@@ -358,7 +358,10 @@ mod platform {
 /// return means the lock was queued; zero means the request was refused, for example
 /// by a policy that disables workstation lock, and `last_error` says why.
 #[cfg(any(target_os = "windows", test))]
-fn lock_workstation_outcome(returned: i32, last_error: u32) -> Result<(), ScreenLockError> {
+pub(crate) fn lock_workstation_outcome(
+    returned: i32,
+    last_error: u32,
+) -> Result<(), ScreenLockError> {
     if returned != 0 {
         return Ok(());
     }

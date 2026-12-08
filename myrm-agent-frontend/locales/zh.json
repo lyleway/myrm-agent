@@ -14547,6 +14547,7 @@
       "toastEngaged": "帷幕已拉起（手动）",
       "toastReleased": "帷幕已收起",
       "toastFailed": "帷幕操作失败: {error}",
+      "relockFailedTitle": "回锁失败：屏幕仍未锁定，帷幕继续遮蔽",
       "lockedUseHint": "无人值守时建议同时开启上方的 Locked Use：Agent 需要操作屏幕时，会在帷幕遮蔽下自动解锁；有人在电脑前或刚碰过帷幕时不会解锁。",
       "platformUnsupported": "当前平台（{platform}）不支持工位防窥帷幕，请在 macOS 或 Windows 上使用 Myrm 桌面客户端。",
       "captureExclusionUnavailable": "本机无法从屏幕捕获中排除帷幕（Windows 需 2004 及以上版本）。已禁用拉起帷幕，避免自动化截图误以为已防窥。"

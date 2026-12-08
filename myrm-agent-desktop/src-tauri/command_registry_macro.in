@@ -36,8 +36,8 @@ macro_rules! tauri_command_registry {
                 crate::commands::privacy_curtain::hide_privacy_curtain
             ),
             (
-                "privacy_curtain_active",
-                crate::commands::privacy_curtain::privacy_curtain_active
+                "privacy_curtain_status",
+                crate::commands::privacy_curtain::privacy_curtain_status
             ),
             (
                 "curtain_set_texts",

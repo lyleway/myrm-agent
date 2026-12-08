@@ -122,7 +122,7 @@ def test_curtain_state_fields_contract_aligned() -> None:
     # server 侧解析键集合（read_curtain_state 的映射目标）与 server 有意不读的壳专属键：
     # 壳新增字段必须在两者之一显式归类，否则契约变红。
     server_keys = {"active", "lastPhysicalInputMs", "pendingAutoUnlock"}
-    shell_only_keys = {"autoEngaged"}
+    shell_only_keys = {"autoEngaged", "relockError"}
     assert expected_keys == server_keys | shell_only_keys, (
         f"curtain_state.json serde contract drifted: rust={sorted(expected_keys)} "
         f"server={sorted(server_keys)} shell_only={sorted(shell_only_keys)}"

@@ -8,8 +8,9 @@
  * - Unit test suite for the privacy curtain settings card
  *
  * [POS]
- * Verifies desktop-only rendering, active-state echo, engage/release IPC
- * routing and toast feedback for the manual curtain entry point.
+ * Verifies desktop-only rendering, status echo, engage/release IPC routing,
+ * toast feedback for the manual curtain entry point, and the relock-failure row:
+ * it shows the last refused re-lock and disappears once a re-lock succeeds or the curtain is released.
  */
 
 import React from 'react';
@@ -43,37 +44,57 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 import { toast } from '@/lib/utils/toast';
 
+const REFUSED = 'screen lock operation failed: LockWorkStation was refused (Win32 error 1314)';
+const SUPPORT = {
+  curtain_supported: true,
+  curtain_capture_excluded_on_desktop: true,
+  curtain_capture_exclusion_ready: true,
+  platform: 'macos',
+};
+
+interface Status {
+  active: boolean;
+  relockError: string | null;
+}
+
+/** Serves the shell's status report; calling it again swaps what `privacy_curtain_status` returns. */
+function serveShell(status: Status) {
+  invokeMock.mockImplementation((cmd: string) => {
+    if (cmd === 'privacy_curtain_status') {
+      return Promise.resolve(status);
+    }
+    if (cmd === 'screen_lock_platform_support') {
+      return Promise.resolve(SUPPORT);
+    }
+    return Promise.resolve(undefined);
+  });
+}
+
+/** Fires the shell's `curtain:state-changed` broadcast at the subscribed card. */
+function broadcastCurtainChange() {
+  const handler = eventMocks.listen.mock.calls[0][1] as () => void;
+  handler();
+}
+
 describe('PrivacyCurtainCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     invokeMock.mockReset();
-    invokeMock.mockImplementation((cmd: string) => {
-      if (cmd === 'screen_lock_platform_support') {
-        return Promise.resolve({
-          curtain_supported: true,
-          curtain_capture_excluded_on_desktop: true,
-          curtain_capture_exclusion_ready: true,
-          platform: 'macos',
-        });
-      }
-      return Promise.resolve(false);
-    });
+    serveShell({ active: false, relockError: null });
     eventMocks.listen.mockReset();
     eventMocks.unlisten.mockReset();
     eventMocks.listen.mockResolvedValue(eventMocks.unlisten);
   });
 
-  it('re-reads the active state when the shell broadcasts a curtain change', async () => {
+  it('re-reads the status when the shell broadcasts a curtain change', async () => {
     useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
-    invokeMock.mockResolvedValue(false);
 
     render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
     expect(await screen.findByText('inactiveBadge')).toBeInTheDocument();
     await waitFor(() => expect(eventMocks.listen).toHaveBeenCalledWith('curtain:state-changed', expect.any(Function)));
 
-    invokeMock.mockResolvedValue(true);
-    const handler = eventMocks.listen.mock.calls[0][1] as () => void;
-    handler();
+    serveShell({ active: true, relockError: null });
+    broadcastCurtainChange();
 
     expect(await screen.findByText('activeBadge')).toBeInTheDocument();
   });
@@ -102,41 +123,27 @@ describe('PrivacyCurtainCard', () => {
 
   it('echoes the inactive state on mount', async () => {
     useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
-    invokeMock.mockResolvedValue(false);
 
     render(<PrivacyCurtainCard enabled={false} onToggle={vi.fn()} />);
 
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('privacy_curtain_active'));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('privacy_curtain_status'));
     expect(await screen.findByText('inactiveBadge')).toBeInTheDocument();
     expect(screen.getByText('engage')).toBeInTheDocument();
   });
 
   it('shows the active badge and release action when the curtain is up', async () => {
     useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
-    invokeMock.mockResolvedValue(true);
+    serveShell({ active: true, relockError: null });
 
     render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
 
     expect(await screen.findByText('activeBadge')).toBeInTheDocument();
     expect(screen.getByText('release')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('engages the curtain and reports success', async () => {
     useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
-    invokeMock.mockImplementation((cmd: string) => {
-      if (cmd === 'show_privacy_curtain') {
-        return Promise.resolve(undefined);
-      }
-      if (cmd === 'screen_lock_platform_support') {
-        return Promise.resolve({
-          curtain_supported: true,
-          curtain_capture_excluded_on_desktop: true,
-          curtain_capture_exclusion_ready: true,
-          platform: 'macos',
-        });
-      }
-      return Promise.resolve(false);
-    });
 
     render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('screen_lock_platform_support'));
@@ -150,12 +157,10 @@ describe('PrivacyCurtainCard', () => {
 
   it('releases the curtain and reports success', async () => {
     useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
-    invokeMock.mockResolvedValue(true);
+    serveShell({ active: true, relockError: null });
 
     render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('privacy_curtain_active'));
-
-    fireEvent.click(screen.getByText('release'));
+    fireEvent.click(await screen.findByText('release'));
 
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('hide_privacy_curtain'));
     expect(toast.success).toHaveBeenCalledWith('toastReleased');
@@ -169,14 +174,9 @@ describe('PrivacyCurtainCard', () => {
         return Promise.reject(new Error('boom'));
       }
       if (cmd === 'screen_lock_platform_support') {
-        return Promise.resolve({
-          curtain_supported: true,
-          curtain_capture_excluded_on_desktop: true,
-          curtain_capture_exclusion_ready: true,
-          platform: 'macos',
-        });
+        return Promise.resolve(SUPPORT);
       }
-      return Promise.resolve(false);
+      return Promise.resolve({ active: false, relockError: null });
     });
 
     render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
@@ -193,7 +193,7 @@ describe('PrivacyCurtainCard', () => {
     const onToggle = vi.fn();
 
     render(<PrivacyCurtainCard enabled={false} onToggle={onToggle} />);
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('privacy_curtain_active'));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('privacy_curtain_status'));
 
     const toggle = screen.getByRole('switch', { name: 'autoTitle' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -211,5 +211,56 @@ describe('PrivacyCurtainCard', () => {
 
     expect(await screen.findByText('autoTitle')).toBeInTheDocument();
     expect(await screen.findByText('inactiveBadge')).toBeInTheDocument();
+  });
+
+  it('shows the last refused re-lock with its reason when the page opens', async () => {
+    useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
+    serveShell({ active: true, relockError: REFUSED });
+
+    render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('relockFailedTitle');
+    expect(alert).toHaveTextContent(REFUSED);
+  });
+
+  it('shows a refused re-lock that the shell reports while the page is open', async () => {
+    useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
+    serveShell({ active: true, relockError: null });
+
+    render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
+    expect(await screen.findByText('activeBadge')).toBeInTheDocument();
+    await waitFor(() => expect(eventMocks.listen).toHaveBeenCalled());
+
+    serveShell({ active: true, relockError: REFUSED });
+    broadcastCurtainChange();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(REFUSED);
+  });
+
+  it('clears the failure once a later re-lock succeeds', async () => {
+    useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
+    serveShell({ active: true, relockError: REFUSED });
+
+    render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
+    await screen.findByRole('alert');
+    await waitFor(() => expect(eventMocks.listen).toHaveBeenCalled());
+
+    serveShell({ active: true, relockError: null });
+    broadcastCurtainChange();
+
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(screen.getByText('activeBadge')).toBeInTheDocument();
+  });
+
+  it('clears the failure when the curtain is released', async () => {
+    useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
+    serveShell({ active: true, relockError: REFUSED });
+
+    render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
+    fireEvent.click(await screen.findByText('release'));
+
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('hide_privacy_curtain'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

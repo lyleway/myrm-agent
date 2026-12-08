@@ -14547,6 +14547,7 @@
       "toastEngaged": "Curtain engaged (manual)",
       "toastReleased": "Curtain released",
       "toastFailed": "Curtain operation failed: {error}",
+      "relockFailedTitle": "Re-lock failed: the screen is still unlocked, so the curtain stays up",
       "lockedUseHint": "For unattended runs, also turn on Locked Use above: when the agent needs the screen, it unlocks it behind the curtain. It will not unlock while someone is at the computer or has just touched the curtain.",
       "platformUnsupported": "Privacy Curtain is not available on this platform ({platform}). Use the Myrm desktop app on macOS or Windows.",
       "captureExclusionUnavailable": "This PC cannot hide the curtain from screen capture (Windows 10 version 2004 or later required). Engaging the curtain is disabled so automated screenshots stay honest."

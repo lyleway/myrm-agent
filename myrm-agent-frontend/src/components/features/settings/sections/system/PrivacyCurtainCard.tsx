@@ -14,6 +14,12 @@ interface PrivacyCurtainCardProps {
   onToggle: (enabled: boolean) => void;
 }
 
+/** 壳侧 `privacy_curtain_status` 的返回形状：开关与最近一次回锁失败的原因（无失败为 null）。 */
+interface CurtainStatus {
+  active: boolean;
+  relockError: string | null;
+}
+
 /**
  * 工位防窥帷幕配置卡。
  *
@@ -25,6 +31,7 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
   const t = useTranslations('settings.privacyCurtain');
   const { isTauri, invoke } = useTauri();
   const [isActive, setIsActive] = useState(false);
+  const [relockError, setRelockError] = useState<string | null>(null);
   const [platformSupport, setPlatformSupport] = useState<{
     curtain_supported: boolean;
     curtain_capture_excluded_on_desktop: boolean;
@@ -32,13 +39,13 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
     platform: string;
   } | null>(null);
 
-  const refreshActive = useCallback(async () => {
+  const refreshStatus = useCallback(async () => {
     if (!isTauri || !invoke) {
       return;
     }
     try {
-      const [active, support] = await Promise.all([
-        invoke<boolean>('privacy_curtain_active'),
+      const [status, support] = await Promise.all([
+        invoke<CurtainStatus>('privacy_curtain_status'),
         invoke<{
           curtain_supported: boolean;
           curtain_capture_excluded_on_desktop: boolean;
@@ -46,7 +53,8 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
           platform: string;
         }>('screen_lock_platform_support'),
       ]);
-      setIsActive(active);
+      setIsActive(status.active);
+      setRelockError(status.relockError);
       setPlatformSupport(support);
     } catch {
       // 状态回显失败不打断设置页
@@ -54,14 +62,14 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
   }, [isTauri, invoke]);
 
   useEffect(() => {
-    void refreshActive();
-  }, [refreshActive]);
+    void refreshStatus();
+  }, [refreshStatus]);
 
   const curtainSupported = platformSupport?.curtain_supported === true;
   const captureExclusionReady = platformSupport?.curtain_capture_exclusion_ready === true;
   const curtainUsable = curtainSupported && captureExclusionReady;
 
-  // 自动拉起/回锁收起由壳侧 watcher 触发，设置页开着时靠事件回显而不是只在挂载读一次。
+  // 自动拉起/回锁收起/回锁失败由壳侧触发，设置页开着时靠事件回显而不是只在挂载读一次。
   useEffect(() => {
     if (!isTauri) {
       return undefined;
@@ -70,7 +78,7 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
     let unlisten: (() => void) | undefined;
 
     void import('@tauri-apps/api/event')
-      .then(({ listen }) => listen('curtain:state-changed', () => void refreshActive()))
+      .then(({ listen }) => listen('curtain:state-changed', () => void refreshStatus()))
       .then((fn) => {
         if (disposed) {
           fn();
@@ -86,7 +94,7 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
       disposed = true;
       unlisten?.();
     };
-  }, [isTauri, refreshActive]);
+  }, [isTauri, refreshStatus]);
 
   const handleEngage = useCallback(async () => {
     if (!invoke) {
@@ -108,6 +116,7 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
     try {
       await invoke('hide_privacy_curtain');
       setIsActive(false);
+      setRelockError(null);
       toast.success(t('toastReleased'));
     } catch (err) {
       toast.error(t('toastFailed', { error: String(err) }));
@@ -179,6 +188,16 @@ const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle })
               {isActive ? t('release') : t('engage')}
             </button>
           </div>
+
+          {relockError && (
+            <div
+              role="alert"
+              className="pl-12 space-y-1 text-xs text-destructive-text bg-destructive/10 border border-destructive/20 rounded-xl px-3 py-2"
+            >
+              <p className="font-medium">{t('relockFailedTitle')}</p>
+              <p className="break-words">{relockError}</p>
+            </div>
+          )}
 
           <p className="pl-12 text-[10px] text-muted-foreground/60">{t('lockedUseHint')}</p>
         </div>
