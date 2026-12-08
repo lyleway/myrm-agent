@@ -3,6 +3,7 @@
 [INPUT]
 - api.channels.connection_probes::router, safe_err_msg (POS: probes for the hosted messaging platforms, error text)
 - api.channels.schemas::*TestRequest, *TestResponse (POS: request and response models of the channel API)
+- api.channels.external_agent_schemas::ExternalAgentTestRequest, ExternalAgentTestResponse (POS: the external-agent check's request and verdict)
 
 [OUTPUT]
 - router: ``POST /{channel}/test`` for every channel, ``POST /test-inbound`` and ``POST /external-agents/test``
@@ -18,16 +19,18 @@ from __future__ import annotations
 
 import asyncio
 import imaplib
+import shlex
+import shutil
 import ssl
 
 from fastapi import APIRouter
 
 from app.api.channels.connection_probes import router as bot_platforms_router
 from app.api.channels.connection_probes import safe_err_msg
+from app.api.channels.external_agent_schemas import ExternalAgentTestRequest, ExternalAgentTestResponse
 from app.api.channels.schemas import (
     ChannelTestResponse,
     EmailTestRequest,
-    ExternalAgentTestRequest,
     IMessageTestRequest,
     IRCTestRequest,
     ReasonedTestResponse,
@@ -42,6 +45,9 @@ router.include_router(bot_platforms_router)
 
 # Seconds the settings page waits on a mail server that does not answer, in line with the other connectivity probes.
 _IMAP_TEST_TIMEOUT = 10
+
+# Seconds a command-line agent has to print its version before the check gives up on it.
+_VERSION_TIMEOUT_SECONDS = 10
 
 # Wire code the settings page turns into localized text (``channels.testReasons``): the mail server's certificate was
 # not accepted, which a user fixes at the server address or the trust store, not in the credentials.
@@ -226,46 +232,71 @@ async def irc_test_connection(
         return ChannelTestResponse(ok=False, message=safe_err_msg(e))
 
 
-@router.post("/external-agents/test", response_model=ChannelTestResponse)
-async def test_external_agent(
-    body: ExternalAgentTestRequest,
-) -> ChannelTestResponse:
-    """Test if an external agent command is available on the system."""
-    import shutil
+@router.post("/external-agents/test", response_model=ExternalAgentTestResponse, response_model_exclude_none=True)
+async def test_external_agent(body: ExternalAgentTestRequest) -> ExternalAgentTestResponse:
+    """Whether the external agent of this entry can take a turn here, judged the way a turn judges it.
 
-    command = body.command.strip()
-    if not command:
-        return ChannelTestResponse(ok=False, message="Command is empty")
+    An ACP agent is started and asked for a session, as a turn starts it. A command-line or app-server agent starts its
+    turn without a handshake, so its command is only looked for on the PATH and asked for its version.
+    """
+    from myrm_agent_harness.api.delegation import PreflightOutcome, preflight
 
-    found = shutil.which(command)
-    if not found:
-        return ChannelTestResponse(ok=False, message=f"Command '{command}' not found in PATH")
+    from app.ai_agents.general_agent.external_agents_runtime_config import runtime_configs
+    from app.services.external_agents.deployment_policy import blocked_backend
 
-    from myrm_agent_harness.api import (
-        EnvInheritPolicy,
-        build_isolated_child_env,
+    if (blocked := blocked_backend(body.command)) is not None:
+        return ExternalAgentTestResponse(
+            ok=False, message=f"{blocked} is not run in this deployment", reason="BLOCKED_IN_DEPLOYMENT"
+        )
+    # The check judges the entry whether or not it is switched on: it is what a user runs before switching one on.
+    config = runtime_configs([{**body.model_dump(by_alias=True), "enabled": True}]).get(body.name)
+    if config is None:
+        return ExternalAgentTestResponse(
+            ok=False, message="The saved settings of this agent cannot run on this machine", reason="UNUSABLE"
+        )
+    if config.backend_type != "acp":
+        return await _found_on_path(body.command)
+
+    result = await preflight(config, body.name)
+    ready = result.outcome is PreflightOutcome.READY
+    return ExternalAgentTestResponse(
+        ok=ready,
+        message=result.message or "The agent can take a turn here",
+        reason=None if ready else result.outcome.name,
+        agent_version=result.agent_version or None,
+        login_command=shlex.join(result.sign_in_command) or None,
     )
 
-    version: str | None = None
-    try:
-        proc = await asyncio.wait_for(
-            asyncio.create_subprocess_exec(
-                found,
-                "--version",
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=build_isolated_child_env(inherit_policy=EnvInheritPolicy.CORE),
-            ),
-            timeout=10,
-        )
-        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=10)
-        output = stdout.decode("utf-8", errors="replace").strip()
-        if output:
-            version = output.split("\n")[0].strip()
-    except (TimeoutError, OSError):
-        pass
 
-    msg = f"Found at {found}"
-    if version:
-        msg += f" ({version})"
-    return ChannelTestResponse(ok=True, message=msg)
+async def _found_on_path(command: str) -> ExternalAgentTestResponse:
+    """A command-line or app-server agent is judged by its command: found on the PATH, and the version it prints."""
+    found = shutil.which(command)
+    if not found:
+        return ExternalAgentTestResponse(ok=False, message=f"Command '{command}' not found in PATH", reason="NOT_FOUND")
+    version = await _version_of(found)
+    message = f"Found at {found}" + (f" ({version})" if version else "")
+    return ExternalAgentTestResponse(ok=True, message=message, agent_version=version)
+
+
+async def _version_of(executable: str) -> str | None:
+    """The first line ``executable --version`` prints, or ``None`` when it prints nothing within the time limit."""
+    from myrm_agent_harness.api import EnvInheritPolicy, build_isolated_child_env
+
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            executable,
+            "--version",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=build_isolated_child_env(inherit_policy=EnvInheritPolicy.CORE),
+        )
+    except OSError:
+        return None
+    try:
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=_VERSION_TIMEOUT_SECONDS)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return None
+    lines = stdout.decode("utf-8", errors="replace").strip().splitlines()
+    return lines[0].strip() if lines else None

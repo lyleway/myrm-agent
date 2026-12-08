@@ -46,7 +46,7 @@ class TestBackendDetectorDetect:
             results = await detector.detect(include_version=False)
 
         assert [backend.name for backend in results] == list(known_backends())
-        assert list(known_backends()) == ["claude", "codex", "gemini", "qwen"]
+        assert list(known_backends()) == ["claude", "codex", "gemini", "qwen", "kimi", "opencode"]
 
     @pytest.mark.asyncio
     async def test_detect_finds_nothing_when_no_backends(self) -> None:

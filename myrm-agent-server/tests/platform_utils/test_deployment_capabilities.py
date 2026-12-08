@@ -136,10 +136,10 @@ def test_a_snapshot_built_without_the_blocked_list_blocks_nothing() -> None:
     assert snapshot.blocked_external_backends == frozenset()
 
 
-def test_a_sandbox_blocks_claude_and_codex(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_sandbox_blocks_the_agents_on_its_list(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DEPLOY_MODE", "sandbox")
 
-    assert get_deployment_capabilities().blocked_external_backends == frozenset({"claude", "codex"})
+    assert get_deployment_capabilities().blocked_external_backends == frozenset({"claude", "codex", "kimi", "opencode"})
 
 
 @pytest.mark.parametrize("mode", ["local", "tauri"])
@@ -161,7 +161,7 @@ def test_a_sandbox_blocks_the_same_agents_whatever_else_is_configured(monkeypatc
     monkeypatch.setenv("WEBUI_MODE", "true")
     monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
 
-    assert get_deployment_capabilities().blocked_external_backends == frozenset({"claude", "codex"})
+    assert get_deployment_capabilities().blocked_external_backends == frozenset({"claude", "codex", "kimi", "opencode"})
 
 
 @pytest.mark.parametrize("mode", ["local", "tauri"])

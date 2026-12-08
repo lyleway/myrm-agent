@@ -26,16 +26,18 @@ from tests.toolkits.acp.cli_contract import cli_binary
 
 pytestmark = pytest.mark.integration
 
-# What each CLI shows when its login has nobody to ask yet. Claude and Codex print the sign-in link; Gemini and Qwen
-# draw their own menu of sign-in methods.
+# What each CLI shows when its login has nobody to ask yet. Claude, Codex and Kimi print the sign-in link; Gemini and Qwen
+# draw their own menu of sign-in methods, and OpenCode opens its integrations screen, whose first frame is the prompt.
 _PROMPTS: dict[str, re.Pattern[str]] = {
     "claude": re.compile(r"https://claude\.ai/oauth/authorize\S+"),
     "codex": re.compile(r"https://auth\.openai\.com/oauth/authorize\S+"),
     "gemini": re.compile(r"authenticat", re.IGNORECASE),
+    "kimi": re.compile(r"https://www\.kimi\.com/code/authorize_device\S+"),
+    "opencode": re.compile(r"Connect an integration"),
     "qwen": re.compile(r"Connect a Provider"),
 }
 # What a CLI keeps in a home of the user's when nothing relocates it.
-_CLI_HOMES = (".claude", ".claude.json", ".codex", ".gemini", ".qwen")
+_CLI_HOMES = (".claude", ".claude.json", ".codex", ".gemini", ".kimi-code", ".local/share/opencode", ".qwen")
 # A cold start of a Node CLI on a loaded runner is slow; a CLI that shows nothing in this time has failed.
 _PROMPT_SECONDS = 90.0
 _ESCAPE_SEQUENCES = re.compile(

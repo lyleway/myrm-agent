@@ -26,7 +26,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/primitives/alert-dialog';
-import { apiRequest } from '@/lib/api';
 import { isLocalMode } from '@/lib/deploy-mode';
 import {
   getConfigSyncManager,
@@ -55,6 +54,7 @@ import {
 } from './externalAgentModel';
 import { useExternalAgentAccounts } from './useExternalAgentAccounts';
 import { useExternalAgentCatalog } from './useExternalAgentCatalog';
+import { useExternalAgentTest } from './useExternalAgentTest';
 import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import SettingsSection from '../SettingsSection';
 import { cn } from '@/lib/utils/classnameUtils';
@@ -76,7 +76,6 @@ const ExternalAgentsConfig = memo(() => {
   const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const stored = useStoredConfig('externalAgents');
-  const [isTesting, setIsTesting] = useState(false);
   const [authStatuses, setAuthStatuses] = useState<ExternalAgentAuthStatus[]>([]);
   const { accounts, refreshAccounts } = useExternalAgentAccounts();
   const known = useExternalAgentCatalog();
@@ -97,6 +96,7 @@ const ExternalAgentsConfig = memo(() => {
   // Until the server has answered, assume a local deployment: the server turns subscription mode into an API key
   // by itself where login is not allowed, so a form opened early is never a way around it.
   const subscriptionLoginAllowed = authStatuses.every((s) => s.subscriptionLoginAllowed);
+  const { isTesting, runTest } = useExternalAgentTest(draft, known, subscriptionLoginAllowed);
 
   const statusForCommand = useCallback(
     (command: string): ExternalAgentAuthStatus | null => {
@@ -214,31 +214,6 @@ const ExternalAgentsConfig = memo(() => {
   const handleCancel = useCallback(() => {
     setEditingIndex(null);
   }, []);
-
-  const handleTest = useCallback(async () => {
-    const command = draft.command.trim();
-    if (!command) {
-      toast.error(t('commandRequired'));
-      return;
-    }
-    setIsTesting(true);
-    try {
-      const result = await apiRequest<{ ok: boolean; message: string }>('/channels/manage/external-agents/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ command }),
-      });
-      if (result.ok) {
-        toast.success(result.message);
-      } else {
-        toast.error(result.message);
-      }
-    } catch {
-      toast.error(t('testFailed'));
-    } finally {
-      setIsTesting(false);
-    }
-  }, [draft.command, t]);
 
   if (isLoading) {
     return (
@@ -358,7 +333,7 @@ const ExternalAgentsConfig = memo(() => {
             onChange={setDraft}
             onSave={handleSave}
             onCancel={handleCancel}
-            onTest={handleTest}
+            onTest={runTest}
           />
         )}
       </SettingsSection>

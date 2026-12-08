@@ -16,20 +16,17 @@ from acp.schema import InitializeResponse
 
 from myrm_agent_harness.toolkits.acp.drivers import all_drivers, resolve_acp_args
 
-# The arguments each agent is started with in ACP mode: the known agents' by their contract, the others' as documented.
+# The arguments each agent is started with in ACP mode, by its contract.
 ACP_ARGS: dict[str, tuple[str, ...]] = {
-    "opencode": ("acp",),
-    **{
-        spec.backend: tuple(resolve_acp_args(spec.backend, []).args)
-        for spec in all_drivers()
-        if spec.transport == "acp"
-    },
+    spec.backend: tuple(resolve_acp_args(spec.backend, []).args) for spec in all_drivers() if spec.transport == "acp"
 }
 
 SESSION_CAPABILITIES = ("list", "delete", "additional_directories", "fork", "resume", "close")
 
-# The session capabilities each agent advertised on 2026-11-26 (opencode 2.3.2, gemini 0.71.1, qwen 0.28.6).
+# The session capabilities each agent advertised when it was measured: kimi 2.9.1 and opencode 2.4.5 on 2026-12-08,
+# gemini 0.71.1 and qwen 0.28.6 on 2026-11-26.
 ADVERTISED_SESSION_CAPABILITIES: dict[str, frozenset[str]] = {
+    "kimi": frozenset({"list", "delete", "additional_directories", "fork", "resume", "close"}),
     "opencode": frozenset({"list", "delete", "additional_directories", "fork", "resume", "close"}),
     "gemini": frozenset(),
     "qwen": frozenset({"list", "resume"}),

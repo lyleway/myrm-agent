@@ -17,13 +17,15 @@ from myrm_agent_harness.toolkits.acp.drivers import (
 
 _CONTRACT = ["--acp", "--approval-mode", "default"]
 _ACP_AGENTS = ["gemini", "qwen"]
+# The entry args each known ACP agent starts with.
+_ENTRY = {"gemini": _CONTRACT, "qwen": _CONTRACT, "kimi": ["acp"], "opencode": ["acp"]}
 
 
-@pytest.mark.parametrize("agent", _ACP_AGENTS)
+@pytest.mark.parametrize("agent", sorted(_ENTRY))
 def test_a_known_acp_agent_starts_with_its_contract_args(agent: str) -> None:
     launch = resolve_acp_args(agent, [])
 
-    assert launch.args == _CONTRACT
+    assert launch.args == _ENTRY[agent]
     assert launch.dropped == []
 
 
@@ -47,6 +49,29 @@ def test_the_flags_that_skip_asking_are_dropped_and_named(
     assert launch.dropped == dropped
 
 
+@pytest.mark.parametrize(
+    ("agent", "configured", "kept", "dropped"),
+    [
+        ("kimi", ["--yolo", "--model", "m"], ["--model", "m"], ["--yolo"]),
+        ("kimi", ["--auto-approve"], [], ["--auto-approve"]),
+        (
+            "opencode",
+            ["--dangerously-skip-permissions", "-c", "a=1"],
+            ["-c", "a=1"],
+            ["--dangerously-skip-permissions"],
+        ),
+        ("opencode", ["--yolo"], [], ["--yolo"]),
+    ],
+)
+def test_kimi_and_opencode_drop_the_flags_that_skip_asking(
+    agent: str, configured: list[str], kept: list[str], dropped: list[str]
+) -> None:
+    launch = resolve_acp_args(agent, configured)
+
+    assert launch.args == [*_ENTRY[agent], *kept]
+    assert launch.dropped == dropped
+
+
 @pytest.mark.parametrize("sandbox", [["-s"], ["--sandbox=true"], ["--sandbox"]])
 def test_an_agents_own_sandbox_toggle_is_not_an_approval_flag(sandbox: list[str]) -> None:
     assert resolve_acp_args("gemini", sandbox).args == [*_CONTRACT, *sandbox]
@@ -66,14 +91,12 @@ def test_the_executable_name_decides_wherever_the_agent_lives(command: str) -> N
     assert resolve_acp_args(command, ["--yolo"]).args == _CONTRACT
 
 
-@pytest.mark.parametrize("agent", _ACP_AGENTS)
+@pytest.mark.parametrize("agent", sorted(_ENTRY))
 def test_a_configured_entry_flag_is_not_repeated(agent: str) -> None:
-    assert resolve_acp_args(agent, ["--acp"]).args == _CONTRACT
+    assert resolve_acp_args(agent, _ENTRY[agent][:1]).args == _ENTRY[agent]
 
 
-@pytest.mark.parametrize(
-    "command", ["my-agent", "opencode", "claude-code-acp", "gemini-wrapper", "codex-acp", "claude", "codex"]
-)
+@pytest.mark.parametrize("command", ["my-agent", "claude-code-acp", "gemini-wrapper", "codex-acp", "claude", "codex"])
 def test_any_other_command_keeps_its_args(command: str) -> None:
     configured = ["--yolo", "--approval-mode", "yolo", "--acp"]
 
@@ -109,13 +132,16 @@ def test_the_configured_list_is_not_modified() -> None:
         # A value nobody recognises is the layer that stored it to report: only a known agent's contract replaces it.
         ("my-agent", "grpc", "grpc"),
         ("gemini", "grpc", "acp"),
+        ("kimi", "cli", "acp"),
+        ("/opt/bin/opencode", "cli", "acp"),
+        ("opencode-wrapper", "cli", "cli"),
     ],
 )
 def test_a_known_agent_runs_over_its_contract_transport(command: str | None, configured: str, expected: str) -> None:
     assert effective_transport(command, configured) == expected
 
 
-@pytest.mark.parametrize("command", [*_ACP_AGENTS, "codex", "gemini-wrapper"])
+@pytest.mark.parametrize("command", [*_ENTRY, "codex", "gemini-wrapper"])
 def test_the_cli_channel_does_not_own_an_agent_driven_another_way(command: str) -> None:
     configured = ["--foo", "bar"]
 

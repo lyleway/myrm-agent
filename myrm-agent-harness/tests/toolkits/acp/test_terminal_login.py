@@ -78,6 +78,8 @@ class TestWhatIsTyped:
             return terminal_login(profile, "/bin/agent", remote=True).argv != terminal_login(profile, "/bin/agent").argv
 
         assert {backend: asks_for_another(backend) for backend in known_backends()} == {
+            "kimi": False,
+            "opencode": False,
             "claude": False,
             "codex": True,
             "gemini": False,

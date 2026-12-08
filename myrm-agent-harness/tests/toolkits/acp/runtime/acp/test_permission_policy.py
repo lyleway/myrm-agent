@@ -347,3 +347,58 @@ class TestFileWrites:
         policy.begin_turn(_Broker(allowed=False), "chat-2")
 
         assert await policy.allows_write(path) is False
+
+
+class TestUnapprovedWrites:
+    """A write a ``safe`` turn completed without the host's allowing it: reported, and the turn goes on."""
+
+    async def test_a_write_the_host_never_asked_about_is_unapproved(self, tmp_path: Path) -> None:
+        assert _policy(tmp_path).unapproved_write(_call("edit")) is True
+
+    async def test_a_write_the_host_refused_is_unapproved_when_it_completes_anyway(self, tmp_path: Path) -> None:
+        policy = _policy(tmp_path, broker=_Broker(allowed=False))
+        await policy.answer(_call("edit"), _ALL_OPTIONS)
+
+        assert policy.unapproved_write(_call("edit")) is True
+
+    async def test_a_write_the_host_allowed_is_approved(self, tmp_path: Path) -> None:
+        policy = _policy(tmp_path, broker=_Broker())
+        await policy.answer(_call("edit"), _ALL_OPTIONS)
+
+        assert policy.unapproved_write(_call("edit")) is False
+
+    async def test_a_write_to_a_file_the_host_allowed_under_another_call_is_approved(self, tmp_path: Path) -> None:
+        policy = _policy(tmp_path, broker=_Broker())
+        target = [ToolCallLocation(path=str(tmp_path / "a.txt"))]
+        await policy.answer(_call("edit", locations=target), _ALL_OPTIONS)
+
+        again = ToolCallUpdate(tool_call_id="call-2", kind="edit", locations=target)
+        assert policy.unapproved_write(again) is False
+
+    async def test_a_write_under_a_read_only_server_is_approved_whatever_kind_the_server_says(
+        self, tmp_path: Path
+    ) -> None:
+        policy = _policy(tmp_path)
+        policy.begin_turn(None, "chat-1", read_only_servers=["docs"])
+        call = ToolCallUpdate.model_validate(
+            {"toolCallId": "m1", "kind": "edit", "_meta": {"gemini-cli": {"mcp": {"server_name": "docs"}}}}
+        )
+        await policy.answer(call, _ALL_OPTIONS)
+
+        assert policy.unapproved_write(call) is False
+
+    async def test_a_read_a_command_or_an_unstated_kind_is_never_an_unapproved_write(self, tmp_path: Path) -> None:
+        policy = _policy(tmp_path)
+
+        assert [policy.unapproved_write(_call(kind)) for kind in ("read", "execute", None)] == [False, False, False]
+
+    async def test_a_write_is_never_unapproved_in_allow_all(self, tmp_path: Path) -> None:
+        assert _policy(tmp_path, "allow_all").unapproved_write(_call("edit")) is False
+
+    async def test_a_new_turn_approves_nothing_of_the_last(self, tmp_path: Path) -> None:
+        policy = _policy(tmp_path, broker=_Broker())
+        await policy.answer(_call("edit"), _ALL_OPTIONS)
+
+        policy.begin_turn(None, "chat-2")
+
+        assert policy.unapproved_write(_call("edit")) is True

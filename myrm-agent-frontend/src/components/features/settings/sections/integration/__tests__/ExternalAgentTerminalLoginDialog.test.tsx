@@ -196,6 +196,17 @@ describe('ExternalAgentTerminalLoginDialog', () => {
 
     const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 
+    it('says the app cannot tell whether the login took, and does not ask again on a timer', async () => {
+      mocks.terminalLogin.mockResolvedValue(answer({ authStatus: 'unknown' }));
+      renderDialog();
+      await screen.findByText('posix-command');
+
+      expect(screen.getByText('terminalLoginUnknown')).toBeInTheDocument();
+      expect(screen.queryByText('terminalLoginWaiting')).not.toBeInTheDocument();
+      await advance(RECHECK_MS * 3);
+      expect(mocks.terminalLogin).toHaveBeenCalledTimes(1);
+    });
+
     it('asks again by itself, and keeps the shell the user picked while it does', async () => {
       renderDialog();
       await screen.findByText('posix-command');

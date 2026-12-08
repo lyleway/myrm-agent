@@ -22,6 +22,15 @@ _POSIX = sys.platform != "win32"
 _BACKENDS = list(known_backends())
 
 
+def _keeps_a_credential_file(backend: str) -> bool:
+    profile = driver_for(backend)
+    return profile is not None and bool(profile.credential_files)
+
+
+# A login a CLI keeps in a database is not a file a test can plant, so only the agents with a credential file take part.
+_FILE_BACKENDS = [backend for backend in _BACKENDS if _keeps_a_credential_file(backend)]
+
+
 @pytest.fixture
 def store(tmp_path: Path) -> AccountStore:
     return AccountStore(tmp_path / "accounts")
@@ -213,7 +222,7 @@ class TestTheCliIsRelocatedIntoTheAccount:
         assert env["HOME"] == "/home/u"
         assert env["PATH"] == "/usr/bin"
 
-    @pytest.mark.parametrize("backend", _BACKENDS)
+    @pytest.mark.parametrize("backend", _FILE_BACKENDS)
     def test_a_credential_stored_for_one_account_is_seen_by_that_account_only(
         self, store: AccountStore, tmp_path: Path, backend: str
     ) -> None:

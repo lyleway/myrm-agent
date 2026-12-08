@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.drivers import DriverSpec, PermissionFlags, driver_for
+from myrm_agent_harness.toolkits.acp.drivers.spec import InlineConfig
 from tests.toolkits.acp.host_paths import absolute
 
 _APPROVAL_FLAGS = PermissionFlags(
@@ -23,6 +24,12 @@ def _spec(backend: str) -> DriverSpec:
     spec = driver_for(backend)
     assert spec is not None
     return spec
+
+
+def _inline_config(backend: str) -> InlineConfig:
+    config = _spec(backend).inline_config
+    assert config is not None
+    return config
 
 
 class TestWhatACliAgentIs:
@@ -97,6 +104,11 @@ class TestWhatAnAgentThatAsksTheHostIs:
     def test_only_an_acp_agent_has_a_minimum_version(self, backend: str) -> None:
         with pytest.raises(ValueError, match="only an ACP agent has a minimum_version"):
             replace(_spec(backend), minimum_version=(1, 0, 0))
+
+    @pytest.mark.parametrize("backend", ["claude", "codex"])
+    def test_only_an_acp_agent_takes_extra_folders_in_its_session(self, backend: str) -> None:
+        with pytest.raises(ValueError, match="only an ACP agent takes extra folders in its session"):
+            replace(_spec(backend), roots_at_create_only=True)
 
     @pytest.mark.parametrize("backend", ["gemini", "qwen"])
     @pytest.mark.parametrize("floor", [None, (1, 2, 3)])
@@ -178,3 +190,47 @@ class TestWhatASpecDerives:
         assert codex.login_command(remote=False) == ("login",)
         assert codex.login_command(remote=True) == ("login", "--device-auth")
         assert _spec("claude").login_command(remote=True) == _spec("claude").login_command(remote=False)
+
+
+class TestTheInlineConfigAndTheLoginMarker:
+    """What the host can own inside an inline config, and the login marker that a credential file alone does not prove."""
+
+    @pytest.mark.parametrize("env", ["", "1BAD", "bad-name", "BAD NAME"])
+    def test_an_inline_config_is_carried_by_an_environment_variable_name(self, env: str) -> None:
+        with pytest.raises(ValueError, match="must be an environment variable name"):
+            replace(_spec("opencode"), inline_config=replace(_inline_config("opencode"), env=env))
+
+    def test_an_inline_config_owns_at_least_one_path(self) -> None:
+        with pytest.raises(ValueError, match="must own at least one path"):
+            replace(_spec("opencode"), inline_config=replace(_inline_config("opencode"), owned=()))
+
+    @pytest.mark.parametrize("path", [(), ("",), ("permission", " ")])
+    def test_every_key_of_an_owned_path_is_named(self, path: tuple[str, ...]) -> None:
+        with pytest.raises(ValueError, match="must name its keys"):
+            replace(_spec("opencode"), inline_config=replace(_inline_config("opencode"), owned=((path, "{}"),)))
+
+    def test_an_owned_value_is_the_json_the_host_writes(self) -> None:
+        with pytest.raises(ValueError, match="is not JSON"):
+            replace(
+                _spec("opencode"),
+                inline_config=replace(_inline_config("opencode"), owned=((("permission",), "ask"),)),
+            )
+
+    @pytest.mark.parametrize("marker_file", [absolute("etc", "config.toml"), "../config.toml", "credentials/../../x"])
+    def test_a_login_marker_names_a_file_inside_the_home(self, marker_file: str) -> None:
+        with pytest.raises(ValueError, match="names a file inside the home"):
+            replace(_spec("kimi"), login_marker=(marker_file, "text"))
+
+    def test_a_login_marker_names_the_text_the_file_must_hold(self) -> None:
+        with pytest.raises(ValueError, match="names a file inside the home"):
+            replace(_spec("kimi"), login_marker=("config.toml", "   "))
+
+    def test_a_login_marker_refines_credential_files_so_an_agent_without_them_has_none(self) -> None:
+        with pytest.raises(ValueError, match="a login marker refines the credential files"):
+            replace(_spec("kimi"), credential_files=())
+
+    def test_the_login_marker_is_a_file_of_the_home(self, tmp_path: Path) -> None:
+        marker = _spec("kimi").login_marker_path({"KIMI_CODE_HOME": str(tmp_path)})
+
+        assert marker == (tmp_path / "config.toml", '[providers."managed:kimi-code"]')
+        assert _spec("claude").login_marker_path({"HOME": str(tmp_path)}) is None

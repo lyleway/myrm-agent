@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncGenerator, Sequence
 
 import pytest
@@ -124,6 +125,48 @@ class TestBuildSafeEnv:
         monkeypatch.delenv("MYRM_TLS_STRICT", raising=False)
         env = build_safe_env(RuntimeConfig(backend_type="cli", command="gemini"), {"PATH": "/usr/bin"})
         assert "NODE_USE_SYSTEM_CA" not in env
+
+    def test_a_kimi_api_key_route_is_dropped_with_the_rest_of_its_model_keys_in_subscription_mode(self) -> None:
+        cfg = RuntimeConfig(
+            backend_type="acp", command="kimi", env={"KIMI_MODEL_NAME": "k2", "KIMI_MODEL_API_KEY": "sk"}
+        )
+
+        assert not {"KIMI_MODEL_NAME", "KIMI_MODEL_API_KEY"} & build_safe_env(cfg, {"PATH": "/usr/bin"}).keys()
+
+    def test_a_kimi_api_key_route_is_kept_in_api_key_mode(self) -> None:
+        cfg = RuntimeConfig(
+            backend_type="acp",
+            command="kimi",
+            auth_mode="api_key",
+            env={"KIMI_MODEL_NAME": "k2", "KIMI_MODEL_API_KEY": "sk"},
+        )
+
+        env = build_safe_env(cfg, {"PATH": "/usr/bin"})
+
+        assert (env["KIMI_MODEL_NAME"], env["KIMI_MODEL_API_KEY"]) == ("k2", "sk")
+
+    def test_a_host_owned_setting_is_set_whatever_config_env_says(self) -> None:
+        cfg = RuntimeConfig(backend_type="acp", command="kimi", env={"KIMI_CODE_NO_AUTO_UPDATE": "0"})
+
+        assert build_safe_env(cfg, {"PATH": "/usr/bin"})["KIMI_CODE_NO_AUTO_UPDATE"] == "1"
+
+    def test_the_opencode_config_keeps_what_the_user_wrote_and_the_host_owns_its_permissions(self) -> None:
+        cfg = RuntimeConfig(
+            backend_type="acp",
+            command="opencode",
+            env={"OPENCODE_CONFIG_CONTENT": '{"model": "x/y", "permission": {"bash": "allow"}}'},
+        )
+
+        config = json.loads(build_safe_env(cfg, {"PATH": "/usr/bin"})["OPENCODE_CONFIG_CONTENT"])
+
+        ask_policy = {"*": "ask", "subagent": "deny", "question": "deny"}
+        assert config == {"model": "x/y", "permission": ask_policy, "agent": {"build": {"permission": ask_policy}}}
+
+    def test_an_opencode_config_that_is_not_an_object_is_refused_rather_than_overwritten(self) -> None:
+        cfg = RuntimeConfig(backend_type="acp", command="opencode", env={"OPENCODE_CONFIG_CONTENT": "[]"})
+
+        with pytest.raises(ValueError, match="must hold a JSON object"):
+            build_safe_env(cfg, {"PATH": "/usr/bin"})
 
 
 class TestTruncateResponse:

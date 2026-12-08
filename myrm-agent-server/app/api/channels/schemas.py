@@ -292,10 +292,6 @@ class MattermostTestRequest(BaseModel):
         populate_by_name = True
 
 
-class ExternalAgentTestRequest(BaseModel):
-    command: str = Field(..., min_length=1)
-
-
 class ChannelTestResponse(BaseModel):
     ok: bool
     message: str

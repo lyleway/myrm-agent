@@ -39,7 +39,8 @@ flag reports no mode at all. ``--login-required`` makes ``session/new`` answer t
 (JSON-RPC ``auth_required``) and ``--bad-session`` with an unrelated JSON-RPC error.
 
 Version: ``initialize`` says the agent is ``1.0.0``, or the ``--agent-version <text>`` it was started with; with
-``--no-agent-info`` it says nothing about itself.
+``--no-agent-info`` it says nothing about itself. ``--terminal-login`` makes ``initialize`` offer one terminal login
+method, to a client that declared ``clientCapabilities.auth.terminal`` only.
 
 Session continuity: ``--state-file <path>`` keeps the sessions and their prompts on disk, so a restarted agent still knows
 them. ``--resume`` advertises ``sessionCapabilities.resume``, ``--roots`` advertises
@@ -47,6 +48,8 @@ them. ``--resume`` advertises ``sessionCapabilities.resume``, ``--roots`` advert
 replays the stored prompts as updates first, ``session/resume`` does not. A session the agent does not know is answered
 with JSON-RPC ``resource_not_found``; ``--continue-needs-login`` answers both with ``auth_required`` instead.
 ``session/close`` makes the agent forget the session, so a later load or resume of it is answered the same way.
+``--close`` and ``--delete`` advertise ``sessionCapabilities.close`` and ``sessionCapabilities.delete``; ``session/delete``
+makes the agent forget a session as ``session/close`` does, and either one takes its record out of the state file.
 """
 
 from __future__ import annotations
@@ -65,6 +68,7 @@ from acp.schema import (
     AgentMessageChunk,
     ClientCapabilities,
     CloseSessionResponse,
+    DeleteSessionResponse,
     FileEditToolCallContent,
     ImageContentBlock,
     Implementation,
@@ -79,13 +83,16 @@ from acp.schema import (
     ResumeSessionResponse,
     SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
+    SessionCloseCapabilities,
     SessionConfigOptionSelect,
     SessionConfigSelectOption,
+    SessionDeleteCapabilities,
     SessionMode,
     SessionModeState,
     SessionResumeCapabilities,
     SetSessionConfigOptionResponse,
     StopReason,
+    TerminalAuthMethod,
     TextContentBlock,
     ToolCallLocation,
     ToolCallProgress,
@@ -198,17 +205,25 @@ class MockAcpAgent:
         self._client_capabilities = client_capabilities
         self._client_info = client_info
         sessions = SessionCapabilities(
+            close=SessionCloseCapabilities() if "--close" in sys.argv[1:] else None,
+            delete=SessionDeleteCapabilities() if "--delete" in sys.argv[1:] else None,
             resume=SessionResumeCapabilities() if "--resume" in sys.argv[1:] else None,
             additional_directories=SessionAdditionalDirectoriesCapabilities() if "--roots" in sys.argv[1:] else None,
         )
+        # A terminal login is offered only to a client that declared it can run one (``clientCapabilities.auth``).
+        client_auth = client_capabilities.auth if client_capabilities is not None else None
+        offers_login = "--terminal-login" in sys.argv[1:] and client_auth is not None and bool(client_auth.terminal)
         return InitializeResponse(
             protocol_version=protocol_version,
             agent_capabilities=AgentCapabilities(
                 load_session="--load" in sys.argv[1:],
                 prompt_capabilities=PromptCapabilities(image=advertise_images),
                 mcp_capabilities=McpCapabilities(http="--mcp-http" in sys.argv[1:]),
-                session_capabilities=sessions if sessions.resume or sessions.additional_directories else None,
+                session_capabilities=sessions if sessions != SessionCapabilities() else None,
             ),
+            auth_methods=[TerminalAuthMethod(id="terminal-login", name="Sign in with Google", args=["--login"])]
+            if offers_login
+            else [],
             agent_info=None
             if "--no-agent-info" in sys.argv[1:]
             else Implementation(name="mock-acp-agent", version=_flag_value("--agent-version") or "1.0.0"),
@@ -449,8 +464,16 @@ class MockAcpAgent:
         return ResumeSessionResponse(**self._mode_report(session_id))
 
     async def close_session(self, session_id: str, **kwargs: Any) -> CloseSessionResponse:
-        self._sessions.pop(session_id, None)
+        self._forget(session_id)
         return CloseSessionResponse()
+
+    async def delete_session(self, session_id: str, **kwargs: Any) -> DeleteSessionResponse:
+        self._forget(session_id)
+        return DeleteSessionResponse()
+
+    def _forget(self, session_id: str) -> None:
+        self._sessions.pop(session_id, None)
+        self._persist()
 
     async def cancel(self, session_id: str, **kwargs: Any) -> None:
         self._cancelled.add(session_id)

@@ -9,7 +9,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.runtime._base::BaseRuntime, build_safe_env (POS: Base class for RuntimeBackend implementations.)
-- toolkits.acp.runtime.acp.ask_mode::hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
+- toolkits.acp.runtime.acp.ask_mode::expected_ask_mode, hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.callback::AcpCallbackHandler, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt, settle_prompt (POS: One ACP prompt of a turn and the events it causes)
@@ -75,7 +75,7 @@ from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_
 from myrm_agent_harness.toolkits.acp.drivers import command_driver
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, read_only_names
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env
-from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import hold_to_ask_mode
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import expected_ask_mode, hold_to_ask_mode
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt, settle_prompt
@@ -353,7 +353,7 @@ class AcpRuntime(BaseRuntime):
         except StartRefusedError:
             await self._stop_agent()  # no later turn finds a refused agent still running
             raise
-        self._agent = AgentCapabilities.of(init_response)
+        self._agent = AgentCapabilities.of(init_response, command_driver(command))
         logger.info("acp_runtime_connected name=%s pid=%s capabilities=%s", self._name, process.pid, self._agent)
 
     async def _open_session(
@@ -378,8 +378,7 @@ class AcpRuntime(BaseRuntime):
         """
         if self._config.permission_mode != "safe" or opened.reported is None:
             return
-        profile = command_driver(self._config.command)
-        expected = profile.acp_ask_mode if profile is not None else self._config.ask_mode
+        expected = expected_ask_mode(self._config)
         problem = await hold_to_ask_mode(conn, opened.agent_session_id, opened.reported, expected, self._name)
         if problem is not None:
             await self._stop_agent()  # no later turn finds an agent whose session cannot be run safely half set up

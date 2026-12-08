@@ -8,10 +8,20 @@ from typing import Self
 
 import pytest
 from acp import RequestError
-from acp.schema import AgentMessageChunk, AgentThoughtChunk, TextContentBlock, ToolCallProgress, ToolCallStart
+from acp.schema import (
+    AgentMessageChunk,
+    AgentThoughtChunk,
+    AllowedOutcome,
+    PermissionOption,
+    TextContentBlock,
+    ToolCallProgress,
+    ToolCallStart,
+    ToolCallUpdate,
+)
 
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler
 from myrm_agent_harness.toolkits.acp.types import (
+    UNAPPROVED_WRITE_STATUS,
     PermissionMode,
     PermissionRequest,
     PermissionVerdict,
@@ -351,6 +361,47 @@ class TestFilesInTheTurnsExtraFolders:
 
         assert [request.paths for request in broker.asked] == [(str(target.resolve()),)]
         assert target.read_text() == "content"
+
+
+_OPTIONS = [
+    PermissionOption(option_id="allow", name="Allow", kind="allow_once"),
+    PermissionOption(option_id="reject", name="Reject", kind="reject_once"),
+]
+
+
+class TestUnapprovedWritesAndTheRequestSnapshot:
+    """A write that completes without the host's allowing it is reported; a request is judged by what its call said."""
+
+    async def test_a_write_that_completes_without_a_request_is_reported(self) -> None:
+        handler = _handler()
+
+        await handler.session_update("agent-session", ToolCallStart(tool_call_id="w1", title="write", kind="edit"))
+        await handler.session_update("agent-session", ToolCallProgress(tool_call_id="w1", status="completed"))
+
+        events = _queued(handler)
+        assert events[-1].type is RuntimeEventType.STATUS_UPDATE
+        assert (events[-1].data["status"], events[-1].data["tool_call_id"]) == (UNAPPROVED_WRITE_STATUS, "w1")
+
+    async def test_a_write_the_host_allowed_is_not_reported(self) -> None:
+        handler = _handler()
+        handler.begin_turn(_Broker(), "s1")
+        await handler.session_update("agent-session", ToolCallStart(tool_call_id="w1", title="write", kind="edit"))
+        await handler.request_permission("agent-session", ToolCallUpdate(tool_call_id="w1"), _OPTIONS)
+
+        await handler.session_update("agent-session", ToolCallProgress(tool_call_id="w1", status="completed"))
+
+        assert UNAPPROVED_WRITE_STATUS not in [event.data.get("status") for event in _queued(handler)]
+
+    async def test_a_request_that_omits_its_call_is_judged_by_what_the_call_said(self) -> None:
+        broker = _Broker()
+        handler = _handler()
+        handler.begin_turn(broker, "s1")
+        await handler.session_update("agent-session", ToolCallStart(tool_call_id="r1", title="read", kind="read"))
+
+        response = await handler.request_permission("agent-session", ToolCallUpdate(tool_call_id="r1"), _OPTIONS)
+
+        assert broker.asked == []
+        assert response.outcome == AllowedOutcome(outcome="selected", option_id="allow")
 
 
 class TestAcpCallbackHelpers:

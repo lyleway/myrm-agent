@@ -276,6 +276,8 @@ describe('the presets the known agents give', () => {
       ['codex', 'Codex CLI'],
       ['gemini', 'Gemini CLI'],
       ['qwen', 'Qwen Code'],
+      ['kimi', 'Kimi Code'],
+      ['opencode', 'OpenCode'],
     ]);
     for (const [index, entry] of KNOWN.entries()) {
       expect(presets[index].config).toEqual({

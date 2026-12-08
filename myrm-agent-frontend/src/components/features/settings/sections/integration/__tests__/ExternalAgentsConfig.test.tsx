@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 
 import { agentRow, contract, knownContracts, type KnownBackend } from './knownAgents';
 
-const stableT = (key: string) => key;
+const stableT = Object.assign((key: string) => key, { has: (key: string) => key.trim().length > 0 });
 
 const mocks = vi.hoisted(() => ({
   saved: undefined as unknown,

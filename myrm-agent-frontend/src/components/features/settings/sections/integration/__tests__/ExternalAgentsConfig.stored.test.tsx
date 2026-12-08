@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const stableT = (key: string) => key;
+const stableT = Object.assign((key: string) => key, { has: (key: string) => key.trim().length > 0 });
 
 const mocks = vi.hoisted(() => ({
   stored: null as unknown,

@@ -19,6 +19,7 @@ depend on this module.
 - StopReason: how an agent ended a turn (the ``stop_reason`` of ``done``), in the vocabulary of ACP, and the notice each unfinished ending earns
 - IMAGES_NOT_SENT_STATUS, images_not_sent_event: the status_update telling that a turn's images were not handed to the agent
 - MCP_NOT_ATTACHED_STATUS, mcp_not_attached_event: the status_update naming the MCP servers a host offered a turn that the agent was not given
+- UNAPPROVED_WRITE_STATUS, unapproved_write_event: the status_update telling that a write of a ``safe`` agent completed without a permission the host gave it.
 - ROOTS_NOT_ATTACHED_STATUS, roots_not_attached_event: the status_update telling that the extra folders a host offered a turn were not handed to the agent
 - BackendType, RESIDENT_BACKEND_TYPES: how a backend is run (ACP, a CLI process per turn, Codex's app server) and which of those keep one resident process
 - RuntimeConfig: Runtime configuration (the working directory is not part of it: a delegated turn names its workspace; the home of a named account, the identity the host announces to the agent and the session mode in which an agent outside the contract asks are)
@@ -149,6 +150,10 @@ MCP_NOT_ATTACHED_STATUS = "mcp_not_attached"
 # backend, or the ACP agent itself, takes only the folder it starts in. The update counts them, so a host tells its
 # user that the agent cannot reach them instead of letting an answer silently lack their files.
 ROOTS_NOT_ATTACHED_STATUS = "roots_not_attached"
+
+# The ``status_update`` status of a write a ``safe`` agent completed without a permission the host gave it: the agent
+# acted on a permission of its own settings, past the host. The turn is not stopped; the host reports it for the user.
+UNAPPROVED_WRITE_STATUS = "unapproved_write"
 
 # ``safe``: the agent reads freely and asks before anything else (an edit, a command, a download); where nobody can
 # answer it, it may only read. ``allow_all``: the agent acts without asking.
@@ -460,6 +465,13 @@ def images_not_sent_event(session_id: str, images: int) -> RuntimeEvent:
 def roots_not_attached_event(session_id: str, roots: int) -> RuntimeEvent:
     """The notice that the ``roots`` extra folders of a turn were not handed to the agent."""
     return create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=ROOTS_NOT_ATTACHED_STATUS, roots=roots)
+
+
+def unapproved_write_event(session_id: str, tool_call_id: str) -> RuntimeEvent:
+    """The notice that the write of the tool call ``tool_call_id`` completed without a permission the host gave it."""
+    return create_event(
+        RuntimeEventType.STATUS_UPDATE, session_id, status=UNAPPROVED_WRITE_STATUS, tool_call_id=tool_call_id
+    )
 
 
 def mcp_not_attached_event(session_id: str, servers: Sequence[str]) -> RuntimeEvent:
