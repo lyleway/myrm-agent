@@ -141,14 +141,10 @@ async def preflight(
     """Start the agent of ``config`` as a turn would and say whether a turn could run; the agent is ended before this returns.
 
     Whatever the agent or the host answers, or fails to do, is the returned outcome, not an exception.
-
-    Raises:
-        ValueError: ``config`` names no command: there is no agent to probe.
     """
     command = config.command
     if command is None:
-        msg = "A preflight needs the command of the agent"
-        raise ValueError(msg)
+        return PreflightResult(PreflightOutcome.NOT_STARTED, message="The agent has no command to start")
     try:
         require_acp_sdk()
         env = build_safe_env(config)

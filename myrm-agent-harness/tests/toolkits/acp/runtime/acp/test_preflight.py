@@ -253,9 +253,10 @@ def _left_then_unfinished[**P](leave: Callable[P, Awaitable[None]]) -> Callable[
 
 
 class TestTheProbeItself:
-    async def test_a_config_without_a_command_is_refused(self) -> None:
-        with pytest.raises(ValueError, match="needs the command of the agent"):
-            await preflight(RuntimeConfig(backend_type="acp"), "mock")
+    async def test_a_config_without_a_command_is_not_started(self) -> None:
+        result = await preflight(RuntimeConfig(backend_type="acp"), "mock")
+
+        assert result == PreflightResult(PreflightOutcome.NOT_STARTED, message="The agent has no command to start")
 
     async def test_a_transport_that_cannot_be_left_is_logged_and_the_verdict_stands(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
