@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -94,7 +95,9 @@ class TestPermissionPayload:
 
         assert len(str(payload["title"])) <= 301
         assert len(str(payload["command"])) <= 2_001
-        assert len(str(payload["tool_input"]["content"])) <= 2_001  # type: ignore[index]
+        tool_input = payload["tool_input"]
+        assert isinstance(tool_input, dict)
+        assert len(str(tool_input["content"])) <= 2_001
         paths = payload["paths"]
         assert isinstance(paths, list) and len(paths) == 20
         assert all(len(path) <= 501 for path in paths)
@@ -192,7 +195,9 @@ class TestDecide:
         verdict = await _broker(ttl_seconds=0.1).decide(_request())
 
         assert verdict == PermissionVerdict(allowed=False, message=NO_ANSWER_MESSAGE)
-        assert (await ApprovalRegistry.get_approval(created[0].id)).status == "TIMEOUT"
+        stored = await ApprovalRegistry.get_approval(created[0].id)
+        assert stored is not None
+        assert stored.status == "TIMEOUT"
         assert [(event["action"], event["decision"]) for event in resolved_events(bus)] == [("withdrawn", "TIMEOUT")]
 
     async def test_a_turn_that_ends_withdraws_its_request(self, bus: MagicMock) -> None:
@@ -203,11 +208,13 @@ class TestDecide:
         with pytest.raises(asyncio.CancelledError):
             await decision
 
-        assert (await ApprovalRegistry.get_approval(record.id)).status == "CANCELLED"
+        stored = await ApprovalRegistry.get_approval(record.id)
+        assert stored is not None
+        assert stored.status == "CANCELLED"
         assert [(event["action"], event["decision"]) for event in resolved_events(bus)] == [("withdrawn", "CANCELLED")]
 
     async def test_an_answer_given_while_the_request_was_still_being_announced_is_not_lost(self) -> None:
-        create = ApprovalRegistry.create_approval
+        create: Callable[..., Awaitable[ApprovalRecord]] = ApprovalRegistry.create_approval
 
         async def create_and_approve(**kwargs: object) -> ApprovalRecord:
             record = await create(**kwargs)
@@ -220,7 +227,7 @@ class TestDecide:
         assert verdict == PermissionVerdict(allowed=True)
 
     async def test_the_reason_for_a_refusal_given_during_the_announcement_is_not_lost_either(self) -> None:
-        create = ApprovalRegistry.create_approval
+        create: Callable[..., Awaitable[ApprovalRecord]] = ApprovalRegistry.create_approval
 
         async def create_and_refuse(**kwargs: object) -> ApprovalRecord:
             record = await create(**kwargs)
