@@ -23,9 +23,6 @@ use std::time::{Duration, Instant};
 pub enum ScreenLockError {
     #[error("screen lock operation failed: {0}")]
     OperationFailed(String),
-    #[error("operation not supported on this platform")]
-    #[allow(dead_code)]
-    UnsupportedPlatform,
 }
 
 /// Interval between probes while waiting for a lock request to take effect.
@@ -342,6 +339,50 @@ mod platform {
     }
 
     pub fn lock_screen() -> Result<(), ScreenLockError> {
-        Err(ScreenLockError::UnsupportedPlatform)
+        #[link(name = "user32")]
+        extern "system" {
+            fn LockWorkStation() -> i32;
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetLastError() -> u32;
+        }
+        // SAFETY: neither function takes arguments; the error code is read right after
+        // the call, before another Win32 call can overwrite it.
+        let (returned, last_error) = unsafe { (LockWorkStation(), GetLastError()) };
+        super::lock_workstation_outcome(returned, last_error)
+    }
+}
+
+/// Maps the `LockWorkStation` return value to the lock request outcome. A non-zero
+/// return means the lock was queued; zero means the request was refused, for example
+/// by a policy that disables workstation lock, and `last_error` says why.
+#[cfg(any(target_os = "windows", test))]
+fn lock_workstation_outcome(returned: i32, last_error: u32) -> Result<(), ScreenLockError> {
+    if returned != 0 {
+        return Ok(());
+    }
+    Err(ScreenLockError::OperationFailed(format!(
+        "LockWorkStation was refused (Win32 error {last_error})"
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{lock_workstation_outcome, ScreenLockError};
+
+    #[test]
+    fn accepted_workstation_lock_request_is_ok() {
+        assert!(lock_workstation_outcome(1, 0).is_ok());
+    }
+
+    #[test]
+    fn refused_workstation_lock_request_is_a_visible_failure() {
+        match lock_workstation_outcome(0, 1314) {
+            Err(ScreenLockError::OperationFailed(message)) => {
+                assert!(message.contains("1314"), "message: {message}");
+            }
+            other => panic!("expected OperationFailed, got {other:?}"),
+        }
     }
 }
