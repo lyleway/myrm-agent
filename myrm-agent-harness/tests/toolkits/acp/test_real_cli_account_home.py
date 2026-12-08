@@ -38,7 +38,7 @@ pytestmark = pytest.mark.integration
 _REPLY = "hello from the scripted model"
 _TURN_SECONDS = 90
 # What a CLI keeps in a home of the user's when nothing relocates it.
-_CLI_HOMES = (".claude", ".claude.json", ".codex", ".gemini", ".qwen")
+_CLI_HOMES = (".claude", ".claude.json", ".codex", ".gemini", ".qwen", ".kimi-code", ".local/share/opencode")
 
 # One turn of an agent run as an account: (the account, the process's own home, the workspace, the session store).
 TurnAs = Callable[[Account, Path, Path, CliSessionStore | None], Awaitable[list[RuntimeEvent]]]
@@ -104,7 +104,14 @@ def _acp(agent: str) -> TurnAs:
     return turn
 
 
-_TURNS: dict[str, TurnAs] = {"claude": _claude, "codex": _codex, "gemini": _acp("gemini"), "qwen": _acp("qwen")}
+_TURNS: dict[str, TurnAs] = {
+    "claude": _claude,
+    "codex": _codex,
+    "gemini": _acp("gemini"),
+    "qwen": _acp("qwen"),
+    "kimi": _acp("kimi"),
+    "opencode": _acp("opencode"),
+}
 
 
 def _text(events: list[RuntimeEvent]) -> str:
