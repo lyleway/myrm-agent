@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import Protocol, TypedDict, cast
+from typing import Protocol, TypedDict, TypeGuard, get_args, runtime_checkable
 
 import acp
 from acp.schema import (
@@ -41,6 +41,13 @@ def _failure(verb: str, error: acp.RequestError) -> str:
     return f"[{verb}] error {error.code} {error} {json.dumps(error.data)}"
 
 
+_STOP_REASONS: frozenset[str] = frozenset(get_args(StopReason))
+
+
+def _is_stop_reason(value: str) -> TypeGuard[StopReason]:
+    return value in _STOP_REASONS
+
+
 class _Notification(TypedDict):
     """The JSON a ``/notify`` prompt carries."""
 
@@ -66,16 +73,11 @@ class _WriteArgs(TypedDict):
     content: str
 
 
+@runtime_checkable
 class _Wire(Protocol):
     """The SDK connection under the client."""
 
     async def send_notification(self, method: str, params: object = None) -> None: ...
-
-
-class _WiredClient(Protocol):
-    """The SDK client object: its connection sends any method name, where ``ext_notification`` prefixes it with ``_``."""
-
-    _conn: _Wire
 
 
 class ScriptedPrompts:
@@ -122,7 +124,9 @@ class ScriptedPrompts:
         if verb == "/roots":
             return f"[roots] {json.dumps(self._roots.get(session_id, []))}"
         if verb == "/stop":
-            self._stop_reason = cast(StopReason, rest)
+            if not _is_stop_reason(rest):
+                raise ValueError(f"/stop takes an ACP stop reason, not {rest!r}")
+            self._stop_reason = rest
             return f"[stop] {rest}"
         if verb == "/notify":
             return await self._notify(json.loads(rest))
@@ -145,7 +149,11 @@ class ScriptedPrompts:
 
     async def _notify(self, args: _Notification) -> str:
         """Send a notification outside the ACP method names (the SDK itself sends only ``_``-prefixed ones)."""
-        await cast(_WiredClient, self._client)._conn.send_notification(args["method"], args["params"])
+        # The SDK's client object holds the connection that sends any method name, as ``_conn``.
+        wire = getattr(self._client, "_conn", None)
+        if not isinstance(wire, _Wire):
+            raise RuntimeError("the client holds no connection to send a notification through")
+        await wire.send_notification(args["method"], args["params"])
         return f"[notify] {args['method']}"
 
     async def _tell_around_a_tool_call(self, session_id: str) -> str:

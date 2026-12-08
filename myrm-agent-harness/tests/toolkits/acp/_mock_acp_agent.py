@@ -1,8 +1,9 @@
 """Minimal ACP agent for end-to-end testing.
 
 Run as a subprocess: python tests/toolkits/acp/_mock_acp_agent.py
-Implements only part of the acp.Agent protocol over stdin/stdout, echoing a prompt that is none of the commands below
-back as ``[echo] <prompt>`` to verify the full ACP roundtrip. With ``--images`` it advertises
+Implements part of the acp.Agent protocol over stdin/stdout, and answers the rest with method-not-found
+(``_mock_acp_agent_refusals.py``). It echoes a prompt that is none of the commands below back as ``[echo] <prompt>``
+to verify the full ACP roundtrip. With ``--images`` it advertises
 ``promptCapabilities.image`` and reports every image block it received as
 ``[images] <mimeType>:<base64 length>:<sha256 prefix>``.
 
@@ -57,16 +58,19 @@ import hashlib
 import json
 import sys
 import uuid
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import acp
 from acp.schema import (
     AgentCapabilities,
     AgentMessageChunk,
+    AudioContentBlock,
     ClientCapabilities,
     CloseSessionResponse,
     DeleteSessionResponse,
+    EmbeddedResourceContentBlock,
     ImageContentBlock,
     Implementation,
     InitializeResponse,
@@ -76,6 +80,7 @@ from acp.schema import (
     NewSessionResponse,
     PromptCapabilities,
     PromptResponse,
+    ResourceContentBlock,
     ResumeSessionResponse,
     SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
@@ -92,15 +97,17 @@ from pydantic import BaseModel
 if TYPE_CHECKING:
     # This file runs as a script, whose folder is the import root; the type checker reads the same module by its package.
     from tests.toolkits.acp._mock_acp_agent_modes import SessionModes
+    from tests.toolkits.acp._mock_acp_agent_refusals import RefusedAgentMethods
     from tests.toolkits.acp._mock_acp_agent_scenarios import ScriptedPrompts
     from tests.toolkits.acp._mock_acp_cli import flag_value
 else:
     from _mock_acp_agent_modes import SessionModes
+    from _mock_acp_agent_refusals import RefusedAgentMethods
     from _mock_acp_agent_scenarios import ScriptedPrompts
     from _mock_acp_cli import flag_value
 
 
-class MockAcpAgent(ScriptedPrompts, SessionModes):
+class MockAcpAgent(ScriptedPrompts, SessionModes, RefusedAgentMethods):
     """Echo agent that mirrors prompts back through ACP protocol."""
 
     def __init__(self) -> None:
@@ -134,7 +141,7 @@ class MockAcpAgent(ScriptedPrompts, SessionModes):
         }
         Path(self._state_path).write_text(json.dumps(stored))
 
-    def _keep_mcp_servers(self, session_id: str, servers: list[BaseModel] | None) -> None:
+    def _keep_mcp_servers(self, session_id: str, servers: Sequence[BaseModel] | None) -> None:
         """What the client handed the session, as it arrived over the wire."""
         self._mcp_servers[session_id] = [
             server.model_dump(by_alias=True, exclude_none=True) for server in servers or []
@@ -191,8 +198,8 @@ class MockAcpAgent(ScriptedPrompts, SessionModes):
     async def new_session(
         self,
         cwd: str,
-        mcp_servers: list[BaseModel] | None = None,
         additional_directories: list[str] | None = None,
+        mcp_servers: Sequence[BaseModel] | None = None,
         **kwargs: object,
     ) -> NewSessionResponse:
         if "--login-required" in sys.argv[1:]:
@@ -215,7 +222,7 @@ class MockAcpAgent(ScriptedPrompts, SessionModes):
         self,
         cwd: str,
         session_id: str,
-        mcp_servers: list[BaseModel] | None = None,
+        mcp_servers: Sequence[BaseModel] | None = None,
         additional_directories: list[str] | None = None,
         **kwargs: object,
     ) -> LoadSessionResponse:
@@ -234,20 +241,24 @@ class MockAcpAgent(ScriptedPrompts, SessionModes):
         report = self._mode_report(session_id)
         return LoadSessionResponse(modes=report.modes, config_options=report.config_options)
 
-    async def list_sessions(self, **kwargs: object) -> ListSessionsResponse:
+    async def list_sessions(
+        self, cwd: str | None = None, cursor: str | None = None, **kwargs: object
+    ) -> ListSessionsResponse:
         return ListSessionsResponse(sessions=[])
-
-    async def set_session_model(self, model_id: str, session_id: str, **kwargs: object) -> None:
-        return None
 
     async def authenticate(self, method_id: str, **kwargs: object) -> None:
         return None
 
     async def prompt(
         self,
-        prompt: list[TextContentBlock | ImageContentBlock],
         session_id: str,
-        message_id: str | None = None,
+        prompt: Sequence[
+            TextContentBlock
+            | ImageContentBlock
+            | AudioContentBlock
+            | ResourceContentBlock
+            | EmbeddedResourceContentBlock
+        ],
         **kwargs: object,
     ) -> PromptResponse:
         text_parts = []
@@ -282,15 +293,12 @@ class MockAcpAgent(ScriptedPrompts, SessionModes):
         self._stop_reason = None
         return PromptResponse(stop_reason="cancelled" if session_id in self._cancelled else stop_reason)
 
-    async def fork_session(self, cwd: str, session_id: str, **kwargs: object) -> None:
-        return None
-
     async def resume_session(
         self,
-        cwd: str,
         session_id: str,
-        mcp_servers: list[BaseModel] | None = None,
+        cwd: str,
         additional_directories: list[str] | None = None,
+        mcp_servers: Sequence[BaseModel] | None = None,
         **kwargs: object,
     ) -> ResumeSessionResponse:
         self._require_known(session_id)
@@ -322,10 +330,7 @@ class MockAcpAgent(ScriptedPrompts, SessionModes):
 
 
 async def main() -> None:
-    agent = MockAcpAgent()
-    # The mock implements only part of ``acp.Agent``, which a type checker rejects without the cast; the SDK finds each
-    # route's handler by name and answers a request for a member the agent lacks with method-not-found.
-    await acp.run_agent(cast(acp.Agent, agent))
+    await acp.run_agent(MockAcpAgent())
 
 
 if __name__ == "__main__":

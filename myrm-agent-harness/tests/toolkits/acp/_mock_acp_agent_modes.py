@@ -79,7 +79,7 @@ class SessionModes:
             options=[SessionConfigSelectOption(value=offer, name=offer) for offer in offered],
         )
 
-    async def set_session_mode(self, mode_id: str, session_id: str, **kwargs: object) -> None:
+    async def set_session_mode(self, session_id: str, mode_id: str, **kwargs: object) -> None:
         if "--keep-mode" in sys.argv[1:]:
             raise acp.RequestError.invalid_params({"mode": mode_id})
         if "--stay-mode" not in sys.argv[1:]:
