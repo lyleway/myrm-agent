@@ -29,14 +29,8 @@ answered, as the real agents do.
 MCP: ``--mcp-http`` advertises ``mcpCapabilities.http``, which a client must see before it hands a session an HTTP MCP
 server; ``/mcp`` reports what the session was opened with.
 
-Session modes: ``--mode <id>`` makes every session the agent opens or gives back report that current mode as session
-modes (so does ``--approval-mode <id>``, the flag that sets the mode of Gemini and Qwen, which ``--mode`` outranks),
-``--config-mode <id>`` as a ``mode`` config option (the way an agent that has no session modes reports it; both
-flags together report both); the modes on offer are ``--modes a,b`` (default ``default,yolo``). ``set_session_mode`` and
-``set_config_option`` switch the mode, unless the agent was started with ``--keep-mode`` (it answers with a JSON-RPC
-error) or ``--stay-mode`` (it answers as if it had switched and stays in the mode). An agent started with neither
-flag reports no mode at all. ``--login-required`` makes ``session/new`` answer the way an agent without a login does
-(JSON-RPC ``auth_required``) and ``--bad-session`` with an unrelated JSON-RPC error.
+Session modes are described in ``_mock_acp_agent_modes.py``. ``--login-required`` makes ``session/new`` answer the way an
+agent without a login does (JSON-RPC ``auth_required``) and ``--bad-session`` with an unrelated JSON-RPC error.
 
 Malformed answers: ``--malformed-initialize`` makes ``initialize`` answer with a protocol version that is no number, and
 ``--malformed-session`` makes ``session/new`` answer with a session id that is no string, as an agent that breaks the
@@ -63,7 +57,6 @@ import hashlib
 import json
 import sys
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -87,14 +80,8 @@ from acp.schema import (
     SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
     SessionCloseCapabilities,
-    SessionConfigOptionBoolean,
-    SessionConfigOptionSelect,
-    SessionConfigSelectOption,
     SessionDeleteCapabilities,
-    SessionMode,
-    SessionModeState,
     SessionResumeCapabilities,
-    SetSessionConfigOptionResponse,
     StopReason,
     TerminalAuthMethod,
     TextContentBlock,
@@ -104,29 +91,16 @@ from pydantic import BaseModel
 
 if TYPE_CHECKING:
     # This file runs as a script, whose folder is the import root; the type checker reads the same module by its package.
+    from tests.toolkits.acp._mock_acp_agent_modes import SessionModes
     from tests.toolkits.acp._mock_acp_agent_scenarios import ScriptedPrompts
+    from tests.toolkits.acp._mock_acp_cli import flag_value
 else:
+    from _mock_acp_agent_modes import SessionModes
     from _mock_acp_agent_scenarios import ScriptedPrompts
+    from _mock_acp_cli import flag_value
 
 
-def _flag_value(name: str) -> str | None:
-    """The value after ``--name`` on the agent's own command line, or None when the flag is absent."""
-    args = sys.argv[1:]
-    return args[args.index(name) + 1] if name in args else None
-
-
-_ConfigOption = SessionConfigOptionSelect | SessionConfigOptionBoolean
-
-
-@dataclass(frozen=True, slots=True)
-class _ModeReport:
-    """The mode fields an agent reports for a session; the ones its flags do not ask for stay None."""
-
-    modes: SessionModeState | None = None
-    config_options: list[_ConfigOption] | None = None
-
-
-class MockAcpAgent(ScriptedPrompts):
+class MockAcpAgent(ScriptedPrompts, SessionModes):
     """Echo agent that mirrors prompts back through ACP protocol."""
 
     def __init__(self) -> None:
@@ -140,7 +114,7 @@ class MockAcpAgent(ScriptedPrompts):
         self._stop_reason: StopReason | None = None
         self._client_capabilities: ClientCapabilities | None = None
         self._client_info: Implementation | None = None
-        self._state_path = _flag_value("--state-file")
+        self._state_path = flag_value("--state-file")
         self._restore()
 
     def _restore(self) -> None:
@@ -211,7 +185,7 @@ class MockAcpAgent(ScriptedPrompts):
             else [],
             agent_info=None
             if "--no-agent-info" in sys.argv[1:]
-            else Implementation(name="mock-acp-agent", version=_flag_value("--agent-version") or "1.0.0"),
+            else Implementation(name="mock-acp-agent", version=flag_value("--agent-version") or "1.0.0"),
         )
 
     async def new_session(
@@ -236,36 +210,6 @@ class MockAcpAgent(ScriptedPrompts):
         self._persist()
         report = self._mode_report(session_id)
         return NewSessionResponse(session_id=session_id, modes=report.modes, config_options=report.config_options)
-
-    def _mode_report(self, session_id: str) -> _ModeReport:
-        """What the agent reports of the mode of a session it opens or gives back, in the shape the flags ask for."""
-        modes_launch = _flag_value("--mode") or _flag_value("--approval-mode")
-        option_launch = _flag_value("--config-mode")
-        launch = modes_launch or option_launch
-        if launch is None:
-            return _ModeReport()
-        current = self._modes.setdefault(session_id, launch)
-        modes: SessionModeState | None = None
-        config_options: list[_ConfigOption] | None = None
-        if modes_launch is not None:
-            offered = (_flag_value("--modes") or "default,yolo").split(",")
-            modes = SessionModeState(
-                current_mode_id=current, available_modes=[SessionMode(id=offer, name=offer) for offer in offered]
-            )
-        if option_launch is not None:
-            config_options = [self._mode_option(session_id)]
-        return _ModeReport(modes=modes, config_options=config_options)
-
-    def _mode_option(self, session_id: str) -> SessionConfigOptionSelect:
-        offered = (_flag_value("--modes") or "default,yolo").split(",")
-        return SessionConfigOptionSelect(
-            id="mode",
-            name="Mode",
-            category="mode",
-            type="select",
-            current_value=self._modes[session_id],
-            options=[SessionConfigSelectOption(value=offer, name=offer) for offer in offered],
-        )
 
     async def load_session(
         self,
@@ -293,23 +237,8 @@ class MockAcpAgent(ScriptedPrompts):
     async def list_sessions(self, **kwargs: object) -> ListSessionsResponse:
         return ListSessionsResponse(sessions=[])
 
-    async def set_session_mode(self, mode_id: str, session_id: str, **kwargs: object) -> None:
-        if "--keep-mode" in sys.argv[1:]:
-            raise acp.RequestError.invalid_params({"mode": mode_id})
-        if "--stay-mode" not in sys.argv[1:]:
-            self._modes[session_id] = mode_id
-
     async def set_session_model(self, model_id: str, session_id: str, **kwargs: object) -> None:
         return None
-
-    async def set_config_option(
-        self, config_id: str, session_id: str, value: str | bool, **kwargs: object
-    ) -> SetSessionConfigOptionResponse:
-        if "--keep-mode" in sys.argv[1:]:
-            raise acp.RequestError.invalid_params({"option": config_id})
-        if "--stay-mode" not in sys.argv[1:]:
-            self._modes[session_id] = str(value)
-        return SetSessionConfigOptionResponse(config_options=[self._mode_option(session_id)])
 
     async def authenticate(self, method_id: str, **kwargs: object) -> None:
         return None
