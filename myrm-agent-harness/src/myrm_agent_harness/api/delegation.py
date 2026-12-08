@@ -36,6 +36,7 @@ from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServer
 from myrm_agent_harness.toolkits.acp.runtime.acp.preflight import PreflightOutcome, PreflightResult, preflight
 from myrm_agent_harness.toolkits.acp.runtime.orphans import reap_orphaned_agents
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus, StopReason
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
     AcpErrorCode,
@@ -43,7 +44,6 @@ from myrm_agent_harness.toolkits.acp.types import (
     BackendType,
     CliSessionRecord,
     CliSessionStore,
-    ContinuityStatus,
     PermissionBroker,
     PermissionMode,
     PermissionRequest,
@@ -51,7 +51,6 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
-    StopReason,
 )
 
 __all__ = [

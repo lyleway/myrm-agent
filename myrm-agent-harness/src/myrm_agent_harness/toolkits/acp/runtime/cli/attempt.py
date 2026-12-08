@@ -5,7 +5,8 @@
 - toolkits.acp.runtime.cli.failure::classify_failure (POS: Error vocabulary of CliRuntime)
 - toolkits.acp.runtime.cli.turn_parser::CliResult (POS: Output parsing of CliRuntime)
 - toolkits.acp.runtime.image_blocks::ImageBlock (POS: Image input shared by CliRuntime and AcpRuntime)
-- toolkits.acp.types::AcpErrorCode, RuntimeEvent, RuntimeEventType, StopReason, create_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.types::AcpErrorCode, RuntimeEvent, RuntimeEventType, create_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.status_updates::StopReason (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 
 [OUTPUT]
 - TurnInput: the prompt, images and history source of a turn, kept apart from the process runs that carry them out
@@ -25,13 +26,8 @@ from typing import TYPE_CHECKING
 from myrm_agent_harness.toolkits.acp.runtime.cli.failure import classify_failure
 from myrm_agent_harness.toolkits.acp.runtime.cli.turn_parser import CliResult
 from myrm_agent_harness.toolkits.acp.runtime.image_blocks import ImageBlock
-from myrm_agent_harness.toolkits.acp.types import (
-    AcpErrorCode,
-    RuntimeEvent,
-    RuntimeEventType,
-    StopReason,
-    create_event,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeEvent, RuntimeEventType, create_event
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider

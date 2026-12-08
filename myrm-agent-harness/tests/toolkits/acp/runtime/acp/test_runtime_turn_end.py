@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.types import RuntimeEventType, StopReason
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
+from myrm_agent_harness.toolkits.acp.types import RuntimeEventType
 
 from ._fakes import make_pool, run_turn
 

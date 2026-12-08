@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.acp_agent_tools import _run_turn_and_collect, create_invoke_acp_agent_tool
+from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_agent_tool
+from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEventType, create_event
 from tests.toolkits.acp._delegate_pool import config, make_pool
 from tests.toolkits.acp.host_paths import absolute
@@ -25,7 +26,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        result, meta = await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        result, meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         assert result == "hello world"
         assert meta["tool_calls"] == 0
         assert meta["errors"] == 0
@@ -41,7 +42,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        _result, meta = await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        _result, meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         assert meta["tool_calls"] == 2
 
     @pytest.mark.asyncio
@@ -55,7 +56,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="write")
 
         pool.run_turn = fake_run_turn
-        result, _meta = await _run_turn_and_collect(pool, "codex", "task", workspace=_WORKSPACE, mode="persistent")
+        result, _meta = await run_turn_and_collect(pool, "codex", "task", workspace=_WORKSPACE, mode="persistent")
         assert "max turns limit reached (2/2)" in result
         pool.cancel.assert_awaited()
 
@@ -69,7 +70,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        _result, meta = await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        _result, meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         assert "usage" in meta
         assert meta["usage"]["input_tokens"] == 300
         assert meta["usage"]["output_tokens"] == 150
@@ -91,7 +92,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        result, meta = await _run_turn_and_collect(pool, "codex", "task", workspace=_WORKSPACE, mode="persistent")
+        result, meta = await run_turn_and_collect(pool, "codex", "task", workspace=_WORKSPACE, mode="persistent")
         assert result == "analysis completed"
         assert meta["errors"] == 1
 
@@ -108,7 +109,7 @@ class TestRunTurnAndCollect:
 
         pool.run_turn = fake_run_turn
         with pytest.raises(RuntimeError, match="API error"):
-            await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+            await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
 
     @pytest.mark.asyncio
     async def test_cancellation_propagation(self) -> None:
@@ -121,8 +122,8 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="partial")
 
         pool.run_turn = fake_run_turn
-        with patch("myrm_agent_harness.toolkits.acp.acp_agent_tools.get_cancel_token", return_value=FakeCancelToken()):
-            result, _meta = await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        with patch("myrm_agent_harness.toolkits.acp.delegate_turn.get_cancel_token", return_value=FakeCancelToken()):
+            result, _meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         assert "cancelled" in result
         pool.cancel.assert_awaited()
 
@@ -136,8 +137,8 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        with patch("myrm_agent_harness.toolkits.acp.acp_agent_tools.get_tool_progress_sink", return_value=sink):
-            _result, _meta = await _run_turn_and_collect(
+        with patch("myrm_agent_harness.toolkits.acp.delegate_turn.get_tool_progress_sink", return_value=sink):
+            _result, _meta = await run_turn_and_collect(
                 pool, "claude", "task", workspace=_WORKSPACE, mode="persistent"
             )
         sink.emit.assert_awaited()
@@ -152,8 +153,8 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        with patch("myrm_agent_harness.toolkits.acp.acp_agent_tools.get_tool_progress_sink", return_value=sink):
-            _result, _meta = await _run_turn_and_collect(
+        with patch("myrm_agent_harness.toolkits.acp.delegate_turn.get_tool_progress_sink", return_value=sink):
+            _result, _meta = await run_turn_and_collect(
                 pool, "claude", "task", workspace=_WORKSPACE, mode="persistent"
             )
         sink.emit.assert_awaited()
@@ -168,8 +169,8 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        with patch("myrm_agent_harness.toolkits.acp.acp_agent_tools.get_tool_progress_sink", return_value=sink):
-            _result, _meta = await _run_turn_and_collect(
+        with patch("myrm_agent_harness.toolkits.acp.delegate_turn.get_tool_progress_sink", return_value=sink):
+            _result, _meta = await run_turn_and_collect(
                 pool, "claude", "task", workspace=_WORKSPACE, mode="persistent"
             )
         sink.emit.assert_awaited()
@@ -184,8 +185,8 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = capture_session
-        await _run_turn_and_collect(pool, "claude", "t1", workspace=_WORKSPACE, mode="oneshot")
-        await _run_turn_and_collect(pool, "claude", "t2", workspace=_WORKSPACE, mode="oneshot")
+        await run_turn_and_collect(pool, "claude", "t1", workspace=_WORKSPACE, mode="oneshot")
+        await run_turn_and_collect(pool, "claude", "t2", workspace=_WORKSPACE, mode="oneshot")
         assert len(captured_sessions) == 2
         assert captured_sessions[0] != captured_sessions[1]
         assert "oneshot" in captured_sessions[0]
@@ -200,8 +201,8 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = capture_session
-        await _run_turn_and_collect(pool, "claude", "t1", workspace=_WORKSPACE, mode="persistent")
-        await _run_turn_and_collect(pool, "claude", "t2", workspace=_WORKSPACE, mode="persistent")
+        await run_turn_and_collect(pool, "claude", "t1", workspace=_WORKSPACE, mode="persistent")
+        await run_turn_and_collect(pool, "claude", "t2", workspace=_WORKSPACE, mode="persistent")
         assert captured_sessions[0] == captured_sessions[1]
         assert "default" in captured_sessions[0]
 
@@ -215,7 +216,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = capture_session
-        await _run_turn_and_collect(
+        await run_turn_and_collect(
             pool,
             "claude",
             "t1",
@@ -235,7 +236,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        result, _meta = await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        result, _meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         assert result == "real text"
 
     @pytest.mark.asyncio
@@ -247,7 +248,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        _result, meta = await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        _result, meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         assert "usage" not in meta
 
     @pytest.mark.asyncio
@@ -259,7 +260,7 @@ class TestRunTurnAndCollect:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
-        result, _meta = await _run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        result, _meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         assert len(result) <= 50_100
 
 

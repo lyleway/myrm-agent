@@ -23,13 +23,8 @@ from myrm_agent_harness.toolkits.acp.auth.launch_env import cli_base_env
 from myrm_agent_harness.toolkits.acp.drivers import known_backends
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.types import (
-    CliSessionStore,
-    ContinuityStatus,
-    RuntimeConfig,
-    RuntimeEvent,
-    RuntimeEventType,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import CliSessionStore, RuntimeConfig, RuntimeEvent, RuntimeEventType
 from tests.toolkits.acp._fake_anthropic import FakeAnthropicApi
 from tests.toolkits.acp._fake_model_apis import FakeResponsesApi
 from tests.toolkits.acp._logins import plant_login

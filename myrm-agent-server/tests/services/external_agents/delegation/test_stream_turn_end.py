@@ -11,16 +11,14 @@ from collections.abc import AsyncGenerator
 import pytest
 from myrm_agent_harness.api import AgentEventType
 from myrm_agent_harness.api.delegation import HISTORY_RELAYED_STATUS
-from myrm_agent_harness.toolkits.acp.types import (
+from myrm_agent_harness.toolkits.acp.status_updates import (
     IMAGES_NOT_SENT_STATUS,
     ROOTS_NOT_ATTACHED_STATUS,
     UNAPPROVED_WRITE_STATUS,
-    AcpErrorCode,
     ContinuityStatus,
-    RuntimeEvent,
-    RuntimeEventType,
     StopReason,
 )
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeEvent, RuntimeEventType
 from myrm_agent_harness.utils import CancellationToken
 
 from app.services.external_agents.delegation.stream import stream_direct_delegate

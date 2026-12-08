@@ -24,7 +24,7 @@ from myrm_agent_harness.toolkits.acp.types import (
 )
 from tests.toolkits.acp.host_paths import absolute
 
-_POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool._create_runtime"
+_POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool.create_runtime"
 _WAIT_SECONDS = 5
 _WORKSPACE = absolute("tmp", "ws")
 

@@ -8,7 +8,8 @@ it is stored the moment the CLI announces it and replayed through the CLI's resu
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
 - toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::McpServerConfig (POS: The MCP servers a host hands a delegated agent)
-- toolkits.acp.types::BackendCapabilities, CliSessionRecord, CliSessionStore, ContinuityStatus, StopReason, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.types::BackendCapabilities, CliSessionRecord, CliSessionStore (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.status_updates::ContinuityStatus, StopReason, mcp_not_attached_event, roots_not_attached_event (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.turn_permissions::TurnPermissions (POS: The permission broker of one turn, as the backend of that turn sees it)
 - toolkits.acp.runtime.cli.permission_bridge::PermissionBridge (POS: Loopback MCP endpoint through which Claude Code puts its permission prompts to the host)
@@ -54,18 +55,20 @@ from myrm_agent_harness.toolkits.acp.runtime.image_blocks import load_image_bloc
 from myrm_agent_harness.toolkits.acp.runtime.process import ManagedProcess, ProcessLaunchError, spawn_managed_process
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
+from myrm_agent_harness.toolkits.acp.status_updates import (
+    ContinuityStatus,
+    mcp_not_attached_event,
+    roots_not_attached_event,
+)
 from myrm_agent_harness.toolkits.acp.types import (
     BackendCapabilities,
     BackendStatus,
     CliSessionRecord,
     CliSessionStore,
-    ContinuityStatus,
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
     create_event,
-    mcp_not_attached_event,
-    roots_not_attached_event,
 )
 
 if TYPE_CHECKING:

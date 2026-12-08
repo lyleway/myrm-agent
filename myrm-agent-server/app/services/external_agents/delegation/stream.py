@@ -31,17 +31,15 @@ from typing import TYPE_CHECKING, TypeAlias
 from myrm_agent_harness.api import AgentEventType, on_token_cancelled, redact_sensitive_text
 from myrm_agent_harness.api.delegation import HISTORY_RELAYED_STATUS
 from myrm_agent_harness.toolkits.acp.drivers import driver_for
-from myrm_agent_harness.toolkits.acp.types import (
+from myrm_agent_harness.toolkits.acp.status_updates import (
     IMAGES_NOT_SENT_STATUS,
     MCP_NOT_ATTACHED_STATUS,
     ROOTS_NOT_ATTACHED_STATUS,
     UNAPPROVED_WRITE_STATUS,
-    AcpError,
-    AcpErrorCode,
     ContinuityStatus,
-    RuntimeEventType,
     StopReason,
 )
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEventType
 
 from app.services.external_agents.delegation.errors import delegate_error_event
 from app.services.external_agents.memory_grants import MEMORY_SERVER_NAME, memory_connected

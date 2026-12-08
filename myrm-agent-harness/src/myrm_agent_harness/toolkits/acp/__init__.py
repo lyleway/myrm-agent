@@ -6,6 +6,7 @@
 Facades and contracts (root):
 - types.py: Core type definitions (RuntimeBackend Protocol, RuntimeEvent, etc.)
 - acp_agent_tools.py: Delegate-to-agent tool factory for the agent layer.
+- delegate_turn.py: One delegated turn run to its end (the reply, its metadata and the notices it reports).
 
 Shared infrastructure (core/):
 - core/backend_detector.py: CLI backend auto-detection

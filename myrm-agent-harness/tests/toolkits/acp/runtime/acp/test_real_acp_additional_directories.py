@@ -23,7 +23,8 @@ from acp.schema import Implementation
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AgentSessions
-from myrm_agent_harness.toolkits.acp.types import ROOTS_NOT_ATTACHED_STATUS, RuntimeConfig, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.status_updates import ROOTS_NOT_ATTACHED_STATUS
+from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventType
 from tests.toolkits.acp.cli_contract import cli_binary, probe_env
 
 from ._fakes import MemorySessionStore, run_turn

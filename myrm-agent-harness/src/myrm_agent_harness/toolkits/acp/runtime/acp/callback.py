@@ -38,6 +38,7 @@ from myrm_agent_harness.core.security.path import is_within_boundary
 from myrm_agent_harness.toolkits.acp.runtime.acp.permission_policy import AcpPermissionPolicy
 from myrm_agent_harness.toolkits.acp.runtime.acp.tool_calls import ToolCallLedger, as_tool_call_update
 from myrm_agent_harness.toolkits.acp.runtime.event_text import paragraph_break
+from myrm_agent_harness.toolkits.acp.status_updates import unapproved_write_event
 from myrm_agent_harness.toolkits.acp.types import (
     PermissionBroker,
     RuntimeConfig,
@@ -45,7 +46,6 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
     create_event,
     normalize_workspace,
-    unapproved_write_event,
 )
 
 if TYPE_CHECKING:

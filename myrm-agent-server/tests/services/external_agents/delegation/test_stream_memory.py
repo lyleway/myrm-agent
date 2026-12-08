@@ -12,13 +12,8 @@ from dataclasses import dataclass
 
 import pytest
 from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer
-from myrm_agent_harness.toolkits.acp.types import (
-    MCP_NOT_ATTACHED_STATUS,
-    AcpErrorCode,
-    RuntimeEvent,
-    RuntimeEventType,
-    StopReason,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import MCP_NOT_ATTACHED_STATUS, StopReason
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeEvent, RuntimeEventType
 from myrm_agent_harness.utils import CancellationToken
 
 from app.services.external_agents import memory_grants

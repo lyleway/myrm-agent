@@ -6,14 +6,10 @@ interface via the unified RuntimePool.
 
 [INPUT]
 - myrm_agent_harness.core.events.types::AgentEventType (POS: streaming event types and enums, framework-agnostic)
-- myrm_agent_harness.toolkits.acp.delegate_report::STOP_NOTES, DelegateMeta, DelegateUsage, as_int, notice_step (POS: What a delegated turn reports)
-- myrm_agent_harness.toolkits.acp.runtime._base::truncate_response (POS: Base class for RuntimeBackend implementations.)
-- myrm_agent_harness.toolkits.acp.runtime.cli.claude::is_claude (POS: Launch knowledge of CliRuntime about the one CLI it knows)
-- myrm_agent_harness.toolkits.acp.types::MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS, AcpErrorCode, ContinuityStatus, RuntimeEventType, StopReason, delegation_session_id, normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
+- myrm_agent_harness.toolkits.acp.delegate_turn::run_turn_and_collect (POS: The runner of one delegated turn: its reply, its metadata and the notices it reports)
+- myrm_agent_harness.toolkits.acp.types::normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
 - myrm_agent_harness.toolkits.acp.types::DelegationPool, PermissionBroker (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module) [TYPE_CHECKING]
-- myrm_agent_harness.utils.runtime.cancellation::get_cancel_token (POS: Cancellation token mechanism. Provides request-level cancellation state management with graceful async cancellation support)
-- myrm_agent_harness.utils.runtime.cancel_hook::on_token_cancelled (POS: Cancellation bridge for streams that must be stopped from outside)
-- myrm_agent_harness.utils.runtime.progress_sink::ToolProgressSink, get_tool_progress_sink (POS: Progress event push mechanism. Tools implicitly obtain a sink via ContextVar to push intermediate progress events to the Agent SSE stream)
+- myrm_agent_harness.utils.runtime.progress_sink::get_tool_progress_sink (POS: Progress event push mechanism. Tools implicitly obtain a sink via ContextVar to push intermediate progress events to the Agent SSE stream)
 
 [OUTPUT]
 - create_invoke_acp_agent_tool: Create the invoke_acp_agent tool.
@@ -26,37 +22,18 @@ from __future__ import annotations
 
 import logging
 import time
-from contextlib import aclosing
 from typing import TYPE_CHECKING, Literal
-from uuid import uuid4
 
 from langchain.tools import tool
 from pydantic import BaseModel, Field
 
 from myrm_agent_harness.core.events.types import AgentEventType
-from myrm_agent_harness.toolkits.acp.delegate_report import (
-    STOP_NOTES,
-    DelegateMeta,
-    DelegateUsage,
-    as_int,
-    notice_step,
-)
-from myrm_agent_harness.toolkits.acp.runtime._base import truncate_response
-from myrm_agent_harness.toolkits.acp.runtime.cli.claude import is_claude
+from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.types import (
-    MCP_NOT_ATTACHED_STATUS,
-    ROOTS_NOT_ATTACHED_STATUS,
-    AcpErrorCode,
-    ContinuityStatus,
-    RuntimeEventType,
-    StopReason,
-    delegation_session_id,
     normalize_roots,
     normalize_workspace,
 )
-from myrm_agent_harness.utils.runtime.cancel_hook import on_token_cancelled
-from myrm_agent_harness.utils.runtime.cancellation import get_cancel_token
-from myrm_agent_harness.utils.runtime.progress_sink import ToolProgressSink, get_tool_progress_sink
+from myrm_agent_harness.utils.runtime.progress_sink import get_tool_progress_sink
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -70,7 +47,6 @@ logger = logging.getLogger(__name__)
 
 MAX_TASK_BYTES = 2 * 1024 * 1024  # 2 MB
 _MAX_RETRIES = 1
-_DEFAULT_MAX_TURNS = 25
 
 
 def create_invoke_acp_agent_tool(
@@ -156,7 +132,7 @@ context and capabilities.
         t0 = time.monotonic()
         for attempt in range(_MAX_RETRIES + 1):
             try:
-                result, meta = await _run_turn_and_collect(
+                result, meta = await run_turn_and_collect(
                     pool,
                     agent_name,
                     task,
@@ -233,174 +209,3 @@ context and capabilities.
         return f"[error] Delegation to '{agent_name}' failed after {_MAX_RETRIES + 1} attempts: {last_error}"
 
     return invoke_acp_agent_func
-
-
-async def _run_turn_and_collect(
-    pool: DelegationPool,
-    agent_name: str,
-    task: str,
-    *,
-    workspace: str,
-    roots: Sequence[str] = (),
-    mode: str,
-    session_scope: str | None = None,
-    permissions: PermissionBroker | None = None,
-) -> tuple[str, DelegateMeta]:
-    """Stream events from pool.run_turn(), collect text, and track metadata.
-
-    When a ToolProgressSink is available (via ContextVar, set by BaseAgent.run),
-    intermediate events (tool starts, status updates) are pushed directly into
-    the Agent's SSE stream, giving the frontend real-time delegation progress.
-
-    Supports cancellation propagation: if the parent Agent's CancellationToken
-    fires, the external agent process is terminated via pool.cancel().
-    """
-    session_id = (
-        f"{agent_name}-oneshot-{uuid4().hex}" if mode == "oneshot" else delegation_session_id(agent_name, session_scope)
-    )
-
-    config = pool.get_config(agent_name)
-    max_turns = config.max_turns if config else _DEFAULT_MAX_TURNS
-    # Claude stops itself at the configured turn limit and says so (DONE with ``max_turn_requests``). Counting its
-    # tool calls here would cut it off early, since one turn can run several tool calls; every other backend is
-    # counted below.
-    native_limit = config is not None and config.backend_type == "cli" and is_claude(config.command)
-
-    sink: ToolProgressSink | None = get_tool_progress_sink()
-    cancel_token = get_cancel_token()
-    text_parts: list[str] = []
-    tool_calls = 0
-    error_count = 0
-    input_tokens = 0
-    output_tokens = 0
-    was_cancelled = False
-    turns_used: int | None = None
-    stopped_early: StopReason | None = None
-
-    # The watcher stops the delegated process the moment the token trips, even while its stream is silent.
-    async with (
-        aclosing(
-            pool.run_turn(
-                agent_name,
-                task,
-                session_id=session_id,
-                workspace=workspace,
-                mode=mode,
-                roots=roots,
-                permissions=permissions,
-            )
-        ) as events,
-        on_token_cancelled(cancel_token, lambda: pool.cancel(agent_name, session_id)),
-    ):
-        async for event in events:
-            if cancel_token and cancel_token.is_cancelled:
-                logger.warning("acp_delegate_cancelled agent=%s session=%s", agent_name, session_id)
-                await pool.cancel(agent_name, session_id)
-                was_cancelled = True
-                break
-
-            if event.type == RuntimeEventType.TEXT_DELTA:
-                content = event.data.get("content")
-                if isinstance(content, str):
-                    text_parts.append(content)
-            elif event.type == RuntimeEventType.REASONING_DELTA:
-                if sink:
-                    reasoning_content = event.data.get("content")
-                    if isinstance(reasoning_content, str) and reasoning_content:
-                        await sink.emit(
-                            {
-                                "type": AgentEventType.REASONING.value,
-                                "data": {"content": reasoning_content, "source": f"delegate:{agent_name}"},
-                            }
-                        )
-            elif event.type == RuntimeEventType.TOOL_START:
-                tool_calls += 1
-                tool_name = event.data.get("tool_name", "unknown")
-                logger.info("acp_delegate_tool agent=%s tool=%s (%d/%d)", agent_name, tool_name, tool_calls, max_turns)
-                if max_turns > 0 and not native_limit and tool_calls >= max_turns:
-                    logger.warning(
-                        "acp_delegate_max_turns agent=%s turns=%d limit=%d",
-                        agent_name,
-                        tool_calls,
-                        max_turns,
-                    )
-                    await pool.cancel(agent_name, session_id)
-                    turns_used = tool_calls
-                    break
-                if sink:
-                    summary = event.data.get("summary")
-                    await sink.emit(
-                        {
-                            "type": AgentEventType.TASKS_STEPS.value,
-                            "step_key": f"delegation_{agent_name}_tool",
-                            "tool_name": f"delegate:{agent_name}",
-                            "data": [{"text": f"{agent_name}: {tool_name}" + (f" — {summary}" if summary else "")}],
-                        }
-                    )
-            elif event.type == RuntimeEventType.USAGE_UPDATE:
-                input_tokens += as_int(event.data.get("input_tokens"))
-                output_tokens += as_int(event.data.get("output_tokens"))
-            elif event.type == RuntimeEventType.ERROR:
-                error_data = event.data.get("error")
-                code = getattr(error_data, "code", None)
-                if code is AcpErrorCode.CANCELLED:
-                    was_cancelled = True
-                else:
-                    error_count += 1
-                    if hasattr(error_data, "message"):
-                        message = getattr(error_data, "message", None)
-                        logger.warning("acp_delegate_event_error agent=%s msg=%s", agent_name, message)
-                        exc = RuntimeError(message)
-                        # A turn that timed out used its whole budget: running it again would use the budget a second
-                        # time and hand the agent the same task twice.
-                        retryable = getattr(error_data, "retryable", False) and code is not AcpErrorCode.TIMEOUT
-                        exc.retryable = retryable  # type: ignore[attr-defined]
-                        raise exc
-            elif event.type == RuntimeEventType.DONE:
-                stop = StopReason.of(event.data.get("stop_reason"))
-                if stop is not None and stop.notice is not None:
-                    logger.info("acp_delegate_stopped_early agent=%s reason=%s", agent_name, stop)
-                    stopped_early = stop
-                    if sink:
-                        await sink.emit(notice_step(agent_name, stop.notice))
-            elif event.type == RuntimeEventType.STATUS_UPDATE:
-                status = event.data.get("status", "")
-                message = event.data.get("message", "")
-                if status == "warning":
-                    error_count += 1
-                logger.info("acp_delegate_status agent=%s status=%s msg=%s", agent_name, status, message)
-                if sink:
-                    continuity = ContinuityStatus.of(status)
-                    if continuity is not None:
-                        await sink.emit(notice_step(agent_name, continuity))
-                    elif status in (MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS):
-                        await sink.emit(notice_step(agent_name, status))
-                    else:
-                        await sink.emit(
-                            {
-                                "type": AgentEventType.TASKS_STEPS.value,
-                                "step_key": f"delegation_{agent_name}_status",
-                                "tool_name": f"delegate:{agent_name}",
-                                "data": [{"text": f"{agent_name}: {status}" + (f" — {message}" if message else "")}],
-                            }
-                        )
-
-    max_chars = config.max_response_chars if config else 50_000
-    collected = "".join(text_parts)
-    if was_cancelled:
-        collected += "\n\n[cancelled — user aborted delegation]"
-    elif turns_used is not None:
-        collected += f"\n\n[stopped — max turns limit reached ({turns_used}/{max_turns})]"
-    elif stopped_early is not None:
-        collected += f"\n\n{STOP_NOTES[stopped_early]}"
-    result = truncate_response(collected, max_chars)
-
-    meta = DelegateMeta(tool_calls=tool_calls, errors=error_count)
-    total_tokens = input_tokens + output_tokens
-    if total_tokens > 0:
-        meta["usage"] = DelegateUsage(
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            total_tokens=total_tokens,
-        )
-    return result, meta

@@ -9,13 +9,8 @@ from contextlib import aclosing
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
-from myrm_agent_harness.toolkits.acp.types import (
-    AcpErrorCode,
-    CliSessionRecord,
-    RuntimeConfig,
-    RuntimeEventType,
-    StopReason,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, RuntimeConfig, RuntimeEventType
 from tests.toolkits.acp._stores import RecordingStore
 
 from ._fakes import FakeCli, errors_of, make_runtime, run_turn, text_of, types_of

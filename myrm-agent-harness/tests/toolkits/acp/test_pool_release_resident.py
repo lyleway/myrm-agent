@@ -20,7 +20,7 @@ from myrm_agent_harness.toolkits.acp.types import (
 )
 from tests.toolkits.acp.host_paths import absolute
 
-_POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool._create_runtime"
+_POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool.create_runtime"
 _WORKSPACE = absolute("tmp", "ws")
 
 
@@ -55,7 +55,7 @@ class _FakeBackend:
 
 
 class _Factory:
-    """Stands in for ``_create_runtime`` and remembers every backend it handed out, per name."""
+    """Stands in for ``create_runtime`` and remembers every backend it handed out, per name."""
 
     def __init__(self, *, failing_close: frozenset[str] = frozenset()) -> None:
         self.created: dict[str, list[_FakeBackend]] = {}

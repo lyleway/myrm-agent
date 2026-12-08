@@ -10,8 +10,8 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.status_updates import ROOTS_NOT_ATTACHED_STATUS
 from myrm_agent_harness.toolkits.acp.types import (
-    ROOTS_NOT_ATTACHED_STATUS,
     BackendCapabilities,
     RuntimeConfig,
     RuntimeEvent,

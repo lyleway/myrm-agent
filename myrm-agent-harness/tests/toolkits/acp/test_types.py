@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
 from myrm_agent_harness.toolkits.acp.types import (
     AcpErrorCode,
     RuntimeConfig,
     RuntimeEventType,
-    StopReason,
     create_event,
     delegation_session_id,
     normalize_roots,

@@ -14,13 +14,8 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.types import (
-    AcpErrorCode,
-    CliSessionRecord,
-    ContinuityStatus,
-    RuntimeEvent,
-    RuntimeEventType,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, RuntimeEvent, RuntimeEventType
 
 from ._fakes import MemorySessionStore, continuity_notices, make_pool, run_turn
 

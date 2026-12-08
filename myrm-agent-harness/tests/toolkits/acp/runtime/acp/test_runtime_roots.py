@@ -9,12 +9,8 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.types import (
-    ROOTS_NOT_ATTACHED_STATUS,
-    ContinuityStatus,
-    RuntimeEvent,
-    RuntimeEventType,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import ROOTS_NOT_ATTACHED_STATUS, ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import RuntimeEvent, RuntimeEventType
 
 from ._fakes import MemorySessionStore, continuity_notices, make_pool, run_turn
 

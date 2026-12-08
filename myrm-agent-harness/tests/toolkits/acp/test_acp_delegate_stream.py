@@ -8,24 +8,20 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.acp_agent_tools import _run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.delegate_report import STOP_NOTES
-from myrm_agent_harness.toolkits.acp.types import (
+from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
+from myrm_agent_harness.toolkits.acp.status_updates import (
     MCP_NOT_ATTACHED_STATUS,
     ROOTS_NOT_ATTACHED_STATUS,
-    AcpError,
-    AcpErrorCode,
     ContinuityStatus,
-    RuntimeConfig,
-    RuntimeEventType,
     StopReason,
-    create_event,
     mcp_not_attached_event,
     roots_not_attached_event,
 )
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeConfig, RuntimeEventType, create_event
 from tests.toolkits.acp.host_paths import absolute
 
-_TOOLS = "myrm_agent_harness.toolkits.acp.acp_agent_tools"
+_RUNNER = "myrm_agent_harness.toolkits.acp.delegate_turn"
 _WORKSPACE = absolute("tmp", "ws")
 
 
@@ -55,7 +51,7 @@ class TestNativeTurnLimit:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
-        result, meta = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        result, meta = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert result == "finished"
         assert meta["tool_calls"] == 3
@@ -70,7 +66,7 @@ class TestNativeTurnLimit:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason=StopReason.MAX_TURN_REQUESTS)
 
         pool.run_turn = stream
-        result, meta = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        result, meta = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert result == f"partial findings\n\n{STOP_NOTES[StopReason.MAX_TURN_REQUESTS]}"
         assert meta["errors"] == 0
@@ -84,7 +80,7 @@ class TestNativeTurnLimit:
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
 
         pool.run_turn = stream
-        result, _ = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        result, _ = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert result.endswith("[stopped — max turns limit reached (2/2)]")
         pool.cancel.assert_awaited()
@@ -101,7 +97,7 @@ class TestNativeTurnLimit:
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
 
         pool.run_turn = stream
-        result, _ = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        result, _ = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert "max turns limit reached" in result
 
@@ -129,7 +125,7 @@ class TestAnAgentThatEndsItsTurnEarly:
         pool = _pool("gemini")
         pool.run_turn = self._ending_with(reason.value)
 
-        result, meta = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        result, meta = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert result == f"the first half\n\n{note}"
         assert meta["errors"] == 0
@@ -141,7 +137,7 @@ class TestAnAgentThatEndsItsTurnEarly:
         pool = _pool("gemini")
         pool.run_turn = self._ending_with(reason)
 
-        result, _ = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        result, _ = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert result == "the first half"
 
@@ -151,8 +147,8 @@ class TestAnAgentThatEndsItsTurnEarly:
         pool.run_turn = self._ending_with(StopReason.MAX_TOKENS.value)
         sink = AsyncMock()
 
-        with patch(f"{_TOOLS}.get_tool_progress_sink", return_value=sink):
-            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        with patch(f"{_RUNNER}.get_tool_progress_sink", return_value=sink):
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert [call.args[0] for call in sink.emit.await_args_list] == [
             {
@@ -175,7 +171,7 @@ class TestStopping:
             yield _error(session_id, AcpErrorCode.CANCELLED)
 
         pool.run_turn = stream
-        result, meta = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        result, meta = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert result == "so far\n\n[cancelled — user aborted delegation]"
         assert meta["errors"] == 0
@@ -203,10 +199,10 @@ class TestStopping:
             await asyncio.sleep(0.1)
             token.is_cancelled = True
 
-        with patch(f"{_TOOLS}.get_cancel_token", return_value=token):
+        with patch(f"{_RUNNER}.get_cancel_token", return_value=token):
             stopper = asyncio.create_task(press_stop())
             async with asyncio.timeout(10):
-                result, _ = await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+                result, _ = await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
             await stopper
 
         assert result.endswith("[cancelled — user aborted delegation]")
@@ -226,7 +222,7 @@ class TestStopping:
                 closed.set()
 
         pool.run_turn = stream
-        await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert closed.is_set()
 
@@ -247,8 +243,8 @@ class TestProgressSteps:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
-        with patch(f"{_TOOLS}.get_tool_progress_sink", return_value=sink):
-            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        with patch(f"{_RUNNER}.get_tool_progress_sink", return_value=sink):
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         steps = self._emitted(sink)
         assert [step["data"] for step in steps] == [[{"text": "agent: Bash — npm test"}], [{"text": "agent: Read"}]]
@@ -266,8 +262,8 @@ class TestProgressSteps:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
-        with patch(f"{_TOOLS}.get_tool_progress_sink", return_value=sink):
-            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        with patch(f"{_RUNNER}.get_tool_progress_sink", return_value=sink):
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert self._emitted(sink) == [
             {
@@ -290,8 +286,8 @@ class TestProgressSteps:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
-        with patch(f"{_TOOLS}.get_tool_progress_sink", return_value=sink):
-            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        with patch(f"{_RUNNER}.get_tool_progress_sink", return_value=sink):
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert self._emitted(sink) == [
             {
@@ -313,7 +309,7 @@ class TestProgressSteps:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
-        await _run_turn_and_collect(
+        await run_turn_and_collect(
             pool, "agent", "task", workspace=_WORKSPACE, roots=["/work/second"], mode="persistent"
         )
 
@@ -330,8 +326,8 @@ class TestProgressSteps:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
-        with patch(f"{_TOOLS}.get_tool_progress_sink", return_value=sink):
-            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        with patch(f"{_RUNNER}.get_tool_progress_sink", return_value=sink):
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert self._emitted(sink) == [
             {
@@ -353,8 +349,8 @@ class TestProgressSteps:
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
-        with patch(f"{_TOOLS}.get_tool_progress_sink", return_value=sink):
-            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+        with patch(f"{_RUNNER}.get_tool_progress_sink", return_value=sink):
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert self._emitted(sink) == [
             {
@@ -380,6 +376,6 @@ class TestErrors:
 
         pool.run_turn = stream
         with pytest.raises(RuntimeError, match="slow down") as raised:
-            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
         assert raised.value.retryable is True  # type: ignore[attr-defined]

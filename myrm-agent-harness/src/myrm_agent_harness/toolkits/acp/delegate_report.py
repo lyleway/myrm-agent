@@ -2,7 +2,7 @@
 
 [INPUT]
 - myrm_agent_harness.core.events.types::AgentEventType (POS: streaming event types and enums, framework-agnostic)
-- myrm_agent_harness.toolkits.acp.types::StopReason (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
+- myrm_agent_harness.toolkits.acp.status_updates::StopReason (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 
 [OUTPUT]
 - DelegateUsage: Token usage statistics from an external agent delegation.
@@ -12,8 +12,8 @@
 - as_int: best-effort int coercion of a loosely typed event payload
 
 [POS]
-Leaf helpers of ``acp_agent_tools``: the shapes a model-initiated delegation hands back, kept apart from the loop that
-collects them.
+Leaf helpers of ``delegate_turn`` and ``acp_agent_tools``: the shapes a model-initiated delegation hands back,
+kept apart from the loop that collects them.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import NotRequired, TypedDict
 
 from myrm_agent_harness.core.events.types import AgentEventType
-from myrm_agent_harness.toolkits.acp.types import StopReason
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
 
 
 class DelegateUsage(TypedDict):

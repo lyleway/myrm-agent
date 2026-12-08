@@ -14,9 +14,9 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.context_brief import HISTORY_RELAYED_STATUS, BriefTurn
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
 from myrm_agent_harness.toolkits.acp.types import (
     CliSessionRecord,
-    ContinuityStatus,
     PermissionRequest,
     PermissionVerdict,
     RuntimeConfig,
