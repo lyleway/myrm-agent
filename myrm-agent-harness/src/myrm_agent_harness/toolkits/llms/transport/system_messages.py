@@ -38,10 +38,16 @@ def _plain_text(content: object) -> str | None:
     """The text of ``content`` when it holds nothing but text; None for an image or any part with another key."""
     if isinstance(content, str):
         return content
-    if isinstance(content, list) and all(
-        isinstance(part, Mapping) and set(part) == {"type", "text"} and part["type"] == "text" for part in content
-    ):
-        return "".join(str(part["text"]) for part in content)
+    if isinstance(content, list):
+        texts: list[str] = []
+        for part in content:
+            if not (isinstance(part, Mapping) and set(part) == {"type", "text"} and part["type"] == "text"):
+                return None
+            text = part["text"]
+            if not isinstance(text, str):
+                return None
+            texts.append(text)
+        return "".join(texts)
     return None
 
 

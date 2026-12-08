@@ -109,8 +109,9 @@ def test_a_user_message_of_content_parts_gets_a_text_part_that_carries_its_own_b
     [
         _system([{"type": "text", "text": "x"}, IMAGE]),
         _system([{"type": "text", "text": "x", "cache_control": {"type": "ephemeral"}}]),
+        _system([{"type": "text", "text": None}]),
     ],
-    ids=["image", "cache-marker"],
+    ids=["image", "cache-marker", "non-string-text"],
 )
 def test_a_later_system_message_that_is_not_plain_text_leaves_the_request_unchanged(late: dict[str, object]) -> None:
     messages: Messages = [_system("main"), _user("q"), late]
