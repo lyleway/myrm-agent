@@ -15185,7 +15185,7 @@
         },
         "facts": {
           "kimi": "Kimi Code signs in with its own login, run in the terminal below. The app keeps it from updating itself while it runs (KIMI_CODE_NO_AUTO_UPDATE=1), so the version you checked is the one that runs. A login counts only when both its token and its provider settings are there.",
-          "opencode": "The app writes OpenCode's permission settings itself: OpenCode asks before each action, and its questions are refused. In allow-all mode the app answers those asks with allow."
+          "opencode": "The app writes OpenCode's permission settings itself: OpenCode is made to ask before each action. In allow-all mode the app answers those asks with allow. Where enterprise-managed settings say otherwise, they take precedence."
         },
         "presets": "Quick add",
         "descriptionLabel": "Description",
