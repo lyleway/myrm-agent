@@ -8,7 +8,7 @@
 - DelegateUsage: Token usage statistics from an external agent delegation.
 - DelegateMeta: Metadata collected during an external agent delegation turn.
 - STOP_NOTES: what the model is told when an agent ended its turn before it finished
-- notice_step: a finished, title-only step the UI words itself
+- notice_step: a title-only step the UI words itself, shown as finished unless it is given another state
 - as_int: best-effort int coercion of a loosely typed event payload
 
 [POS]
@@ -48,13 +48,13 @@ STOP_NOTES = {
 }
 
 
-def notice_step(agent_name: str, kind: str) -> dict[str, object]:
-    """A finished step the UI words itself (title only), not a step that is still running."""
+def notice_step(agent_name: str, kind: str, state: str = "completed") -> dict[str, object]:
+    """A step the UI words itself (title only): ``kind`` picks the sentence, ``state`` how the step is shown."""
     return {
         "type": AgentEventType.TASKS_STEPS.value,
         "step_key": f"delegation_{agent_name}_{kind}",
         "tool_name": f"delegate:{agent_name}",
-        "status": "completed",
+        "status": state,
         "data": [],
     }
 

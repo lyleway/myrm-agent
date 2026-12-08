@@ -29,3 +29,13 @@ def make_pool(backends: dict[str, RuntimeConfig] | None = None) -> MagicMock:
 
 def config(desc: str = "", max_turns: int = 25, command: str = "claude") -> RuntimeConfig:
     return RuntimeConfig(backend_type="cli", command=command, description=desc, max_turns=max_turns)
+
+
+def agent_pool(command: str, *, max_turns: int = 25, name: str = "agent") -> MagicMock:
+    """A pool whose one agent, ``name``, runs as ``command`` and stops after ``max_turns`` tool calls."""
+    config = RuntimeConfig(backend_type="cli", command=command, max_turns=max_turns)
+    pool = MagicMock()
+    pool.available_backends = [name]
+    pool.get_config = MagicMock(return_value=config)
+    pool.cancel = AsyncMock()
+    return pool

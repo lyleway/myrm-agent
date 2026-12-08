@@ -3,6 +3,7 @@
 [INPUT]
 - app.config.settings::settings (POS: The port this server listens on)
 - myrm_agent_harness.toolkits.acp.mcp_servers::HttpMcpServer (POS: The MCP servers a host hands a delegated agent)
+- myrm_agent_harness.toolkits.acp.mcp_servers::MEMORY_SERVER_NAME (POS: The MCP servers a host hands a delegated agent)
 - myrm_agent_harness.toolkits.acp.types::RuntimeConfig (POS: What a pooled external agent is configured with) [TYPE_CHECKING]
 
 [OUTPUT]
@@ -29,12 +30,10 @@ import secrets
 import weakref
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer
+from myrm_agent_harness.toolkits.acp.mcp_servers import MEMORY_SERVER_NAME, HttpMcpServer
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
-
-MEMORY_SERVER_NAME = "myrm-memory"
 
 # An agent connects to its servers right after it opens a session (Qwen Code a moment after ``session/new`` has
 # returned), so a turn that ends first waits this long before its agent counts as not connected.

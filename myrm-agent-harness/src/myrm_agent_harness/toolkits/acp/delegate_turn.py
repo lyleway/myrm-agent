@@ -3,10 +3,12 @@ notices the person is shown for what the turn lacked.
 
 [INPUT]
 - myrm_agent_harness.core.events.types::AgentEventType (POS: streaming event types and enums, framework-agnostic)
+- myrm_agent_harness.toolkits.acp.context_brief::HISTORY_RELAYED_STATUS (POS: The earlier conversation a fresh agent session is given back)
 - myrm_agent_harness.toolkits.acp.delegate_report::STOP_NOTES, DelegateMeta, DelegateUsage, as_int, notice_step (POS: What a delegated turn reports)
+- myrm_agent_harness.toolkits.acp.mcp_servers::MEMORY_SERVER_NAME (POS: The MCP servers a host hands a delegated agent)
 - myrm_agent_harness.toolkits.acp.runtime._base::truncate_response (POS: Base class for RuntimeBackend implementations.)
 - myrm_agent_harness.toolkits.acp.runtime.cli.claude::is_claude (POS: Launch knowledge of CliRuntime about the one CLI it knows)
-- myrm_agent_harness.toolkits.acp.status_updates::MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS, ContinuityStatus, StopReason (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
+- myrm_agent_harness.toolkits.acp.status_updates::IMAGES_NOT_SENT_STATUS, MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS, UNAPPROVED_WRITE_STATUS, ContinuityStatus, StopReason (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 - myrm_agent_harness.toolkits.acp.types::AcpErrorCode, RuntimeEventType, delegation_session_id (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
 - myrm_agent_harness.toolkits.acp.types::DelegationPool, PermissionBroker (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module) [TYPE_CHECKING]
 - myrm_agent_harness.utils.runtime.cancel_hook::on_token_cancelled (POS: Cancellation bridge for streams that must be stopped from outside)
@@ -30,6 +32,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from myrm_agent_harness.core.events.types import AgentEventType
+from myrm_agent_harness.toolkits.acp.context_brief import HISTORY_RELAYED_STATUS
 from myrm_agent_harness.toolkits.acp.delegate_report import (
     STOP_NOTES,
     DelegateMeta,
@@ -37,11 +40,14 @@ from myrm_agent_harness.toolkits.acp.delegate_report import (
     as_int,
     notice_step,
 )
+from myrm_agent_harness.toolkits.acp.mcp_servers import MEMORY_SERVER_NAME
 from myrm_agent_harness.toolkits.acp.runtime._base import truncate_response
 from myrm_agent_harness.toolkits.acp.runtime.cli.claude import is_claude
 from myrm_agent_harness.toolkits.acp.status_updates import (
+    IMAGES_NOT_SENT_STATUS,
     MCP_NOT_ATTACHED_STATUS,
     ROOTS_NOT_ATTACHED_STATUS,
+    UNAPPROVED_WRITE_STATUS,
     ContinuityStatus,
     StopReason,
 )
@@ -51,13 +57,28 @@ from myrm_agent_harness.utils.runtime.cancellation import get_cancel_token
 from myrm_agent_harness.utils.runtime.progress_sink import ToolProgressSink, get_tool_progress_sink
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from myrm_agent_harness.toolkits.acp.types import DelegationPool, PermissionBroker
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MAX_TURNS = 25
+
+# The statuses a turn reports as a notice the UI words itself, each with the state it is shown in. A write the host
+# never approved has already happened, so it is a warning; the others say what the turn lacked, and the turn goes on.
+_HOST_NOTICE_STATES: dict[str, str] = {
+    IMAGES_NOT_SENT_STATUS: "completed",
+    HISTORY_RELAYED_STATUS: "completed",
+    ROOTS_NOT_ATTACHED_STATUS: "completed",
+    UNAPPROVED_WRITE_STATUS: "warning",
+}
+
+
+def _withholds_memory(data: Mapping[str, object]) -> bool:
+    """Whether an ``mcp_not_attached`` status names the memory server, which its notice is worded about."""
+    servers = data.get("servers")
+    return isinstance(servers, list) and MEMORY_SERVER_NAME in servers
 
 
 class DelegatedTurnError(RuntimeError):
@@ -195,7 +216,7 @@ async def run_turn_and_collect(
                     if sink:
                         await sink.emit(notice_step(agent_name, stop.notice))
             elif event.type == RuntimeEventType.STATUS_UPDATE:
-                status = event.data.get("status", "")
+                status = str(event.data.get("status", ""))
                 message = event.data.get("message", "")
                 if status == "warning":
                     error_count += 1
@@ -204,7 +225,9 @@ async def run_turn_and_collect(
                     continuity = ContinuityStatus.of(status)
                     if continuity is not None:
                         await sink.emit(notice_step(agent_name, continuity))
-                    elif status in (MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS):
+                    elif (state := _HOST_NOTICE_STATES.get(status)) is not None:
+                        await sink.emit(notice_step(agent_name, status, state=state))
+                    elif status == MCP_NOT_ATTACHED_STATUS and _withholds_memory(event.data):
                         await sink.emit(notice_step(agent_name, status))
                     else:
                         await sink.emit(
