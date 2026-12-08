@@ -12,6 +12,7 @@
 - agent.skills.runtime.command_paths::rewrite_skill_paths, detect_skill_script_command (POS: Skill command path utilities for bash execution.)
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
 - .constants::MCP_MIN_TIMEOUT, MCP_HOST_MARGIN_SECONDS (POS: MCP timeout floor and the margin the host keeps over the servers' call limits)
+- langchain_core.runnables::RunnableConfig (POS: the active run's config, which carries its StreamWriter)
 
 [OUTPUT]
 - PreparedExecution: what one execution runs and which marker nonce authenticates its output

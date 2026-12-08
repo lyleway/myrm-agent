@@ -10,6 +10,7 @@
 - agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 - agent.skills.mcp.executor::SkillExecutor (POS: one executor serves one agent: it finds the skills a script imports in that agent's ``McpSkillSet``)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: code executor base classes)
+- langchain_core.runnables::RunnableConfig (POS: the active run's config, which carries its StreamWriter)
 
 [OUTPUT]
 - BashExecutor: Code execution orchestrator aggregate root

@@ -4,6 +4,7 @@
 - core.security.types::PathPolicy (POS: the path zones of a run's security configuration)
 - skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 - result_images::ResultImageStore (POS: saves the pictures a tool returns to a script as files and records where they went)
+- langchain_core.runnables::RunnableConfig (POS: the active run's config, which carries its StreamWriter)
 
 [OUTPUT]
 - IPCCallContext: Frozen per-call context (session_id, workspace_root, trace_id, run_config).
