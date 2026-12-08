@@ -56,10 +56,10 @@ async def test_the_executor_runs_the_text_in_the_language_the_callers_judged_it_
 
 
 async def test_the_tool_lets_python_use_an_ampersand_and_refuses_a_detached_shell_job() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError("reached the executor", phase="execution")
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError) as reached:
             await tool.ainvoke({"command": PYTHON_BITWISE_AND, "reason": "mask two flags"})

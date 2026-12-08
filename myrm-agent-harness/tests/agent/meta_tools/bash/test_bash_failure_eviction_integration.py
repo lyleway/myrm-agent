@@ -88,13 +88,6 @@ async def test_bash_failure_small_stdout_visible_in_tool_error(tmp_path: Path) -
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
         pytest.raises(ToolError) as exc_info,
     ):
         await tool.ainvoke(
@@ -121,13 +114,6 @@ async def test_bash_failure_large_stdout_evicted_with_banner(tmp_path: Path) -> 
         patch(
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
-        ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
         ),
         pytest.raises(ToolError) as exc_info,
     ):

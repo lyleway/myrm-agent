@@ -154,13 +154,6 @@ async def test_background_exit_persists_finish_message_to_chat(tmp_path: Path) -
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         spawn_result = await bash_tool.ainvoke(
             {
@@ -221,13 +214,6 @@ async def test_background_killed_does_not_persist_finish_message(
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         spawn_result = await bash_tool.ainvoke(
             {
@@ -274,13 +260,6 @@ async def test_background_nonzero_exit_persists_finish_message(tmp_path: Path) -
         patch(
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
-        ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
         ),
     ):
         spawn_result = await bash_tool.ainvoke(
@@ -337,13 +316,6 @@ async def test_deleting_the_chat_kills_its_jobs_and_skips_chat(tmp_path: Path) -
         patch(
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
-        ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
         ),
     ):
         spawn_result = await bash_tool.ainvoke(

@@ -208,9 +208,6 @@ def create_bash_code_execute_tool(
             from myrm_agent_harness.agent.meta_tools.bash._executor.executor import (
                 BashExecutor,
             )
-            from myrm_agent_harness.agent.skills.mcp.notify_registry import (
-                session_scope,
-            )
 
             executor = ensure_executor(config)
             restore_context_vars(context, executor)
@@ -224,6 +221,7 @@ def create_bash_code_execute_tool(
             run_security = context.get(EFFECTIVE_SECURITY_CONFIG_CONTEXT_KEY)
             if isinstance(run_security, SecurityConfig):
                 bash_executor.set_path_policy(run_security.path_policy)
+            bash_executor.set_run_config(config)
 
             if run_in_background or auto_yield:
                 if not session_id:
@@ -290,13 +288,12 @@ def create_bash_code_execute_tool(
                     },
                 }
 
-            async with session_scope(session_id, config):
-                result = await bash_executor.execute(
-                    command,
-                    session_id=session_id,
-                    skill_paths=skill_paths,
-                    timeout=timeout,
-                )
+            result = await bash_executor.execute(
+                command,
+                session_id=session_id,
+                skill_paths=skill_paths,
+                timeout=timeout,
+            )
 
             transform_hint = bash_executor.consume_python_c_transform_hint()
             if transform_hint:

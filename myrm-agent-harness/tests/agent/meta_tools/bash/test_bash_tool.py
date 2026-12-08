@@ -22,6 +22,7 @@ def _patch_bash_tool_deps():
     mock_bash_executor.set_skill_oauth_issuers = MagicMock()
     mock_bash_executor.set_skill_env_map = MagicMock()
     mock_bash_executor.set_global_env = MagicMock()
+    mock_bash_executor.set_run_config = MagicMock()
     mock_bash_executor.consume_python_c_transform_hint = MagicMock(return_value=None)
 
     return (
@@ -38,22 +39,15 @@ def _patch_bash_tool_deps():
             "myrm_agent_harness.agent.meta_tools.bash._executor.executor.BashExecutor",
             return_value=mock_bash_executor,
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     )
 
 
 @pytest.mark.asyncio
 async def test_bash_tool_myrm_tools_preflight_blocks_before_executor() -> None:
     """Preflight wiring: import myrm_tools must not reach BashExecutor."""
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError, match="myrm_tools") as exc_info:
             await tool.ainvoke(
@@ -71,9 +65,9 @@ async def test_bash_tool_myrm_tools_preflight_blocks_before_executor() -> None:
 @pytest.mark.asyncio
 async def test_bash_tool_myrm_tools_pipe_preflight_blocks_before_executor() -> None:
     """Pipe stdin myrm_tools must not reach BashExecutor."""
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError, match="myrm_tools") as exc_info:
             await tool.ainvoke(
@@ -90,9 +84,9 @@ async def test_bash_tool_myrm_tools_pipe_preflight_blocks_before_executor() -> N
 
 @pytest.mark.asyncio
 async def test_bash_tool_myrm_tools_python_m_preflight_blocks_before_executor() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError, match="myrm_tools") as exc_info:
             await tool.ainvoke(
@@ -112,9 +106,9 @@ async def test_bash_tool_myrm_tools_cat_pipe_preflight_blocks_before_executor(
 ) -> None:
     script_path = tmp_path / "merge.py"
     script_path.write_text("import myrm_tools\n", encoding="utf-8")
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
 
-    with p_ctx as mock_ctx, p_get, p_be, p_scope:
+    with p_ctx as mock_ctx, p_get, p_be:
         mock_ctx.return_value = await real_run_context(tmp_path)
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError, match="myrm_tools") as exc_info:
@@ -131,10 +125,10 @@ async def test_bash_tool_myrm_tools_cat_pipe_preflight_blocks_before_executor(
 
 @pytest.mark.asyncio
 async def test_bash_tool_git_clone_hint():
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError("Command timed out", phase="execution")
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError) as exc_info:
             await tool.ainvoke(
@@ -151,10 +145,10 @@ async def test_bash_tool_git_clone_hint():
 
 @pytest.mark.asyncio
 async def test_bash_tool_no_git_clone_hint_for_other_commands():
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError("Command timed out", phase="execution")
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError) as exc_info:
             await tool.ainvoke({"command": "ls -la", "reason": "test cloning from remote repo"})
@@ -165,7 +159,7 @@ async def test_bash_tool_no_git_clone_hint_for_other_commands():
 
 @pytest.mark.asyncio
 async def test_bash_tool_failure_emits_stderr_evicted_ref():
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError(
         "ValueError: bad row 150",
         phase="execution",
@@ -175,7 +169,7 @@ async def test_bash_tool_failure_emits_stderr_evicted_ref():
         stderr_evicted_storage_truncated=False,
     )
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with (
             patch(
@@ -200,7 +194,7 @@ async def test_bash_tool_failure_emits_stderr_evicted_ref():
 
 @pytest.mark.asyncio
 async def test_bash_tool_failure_emits_both_streams_evicted_refs():
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError(
         "ValueError: bad row 150",
         phase="execution",
@@ -214,7 +208,7 @@ async def test_bash_tool_failure_emits_both_streams_evicted_refs():
         stderr_evicted_storage_truncated=False,
     )
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with (
             patch(
@@ -239,14 +233,14 @@ async def test_bash_tool_failure_emits_both_streams_evicted_refs():
 
 @pytest.mark.asyncio
 async def test_bash_tool_failure_carries_error_category_diagnostic() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError(
         "ValueError: bad row 150",
         phase="execution",
         error_category="EXEC",
     )
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError) as exc_info:
             await tool.ainvoke({"command": "ls -la", "reason": "verify diagnostic category"})
@@ -256,7 +250,7 @@ async def test_bash_tool_failure_carries_error_category_diagnostic() -> None:
 
 @pytest.mark.asyncio
 async def test_bash_tool_emit_failure_does_not_mask_original_error() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError(
         "ValueError: bad row 150",
         phase="execution",
@@ -266,7 +260,7 @@ async def test_bash_tool_emit_failure_does_not_mask_original_error() -> None:
         stderr_evicted_storage_truncated=False,
     )
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with (
             patch(
@@ -282,7 +276,7 @@ async def test_bash_tool_emit_failure_does_not_mask_original_error() -> None:
 
 @pytest.mark.asyncio
 async def test_bash_tool_success_emits_stderr_evicted_ref() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.return_value = {
         "stdout": "ok",
         "stderr": "",
@@ -295,7 +289,7 @@ async def test_bash_tool_success_emits_stderr_evicted_ref() -> None:
         "stderr_evicted_storage_truncated": False,
     }
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with patch(
             "myrm_agent_harness.agent.context_management.infra.evicted.emit_evicted_ref",
@@ -315,7 +309,7 @@ async def test_bash_tool_success_emits_stderr_evicted_ref() -> None:
 
 @pytest.mark.asyncio
 async def test_bash_tool_success_emits_stdout_evicted_ref_with_the_preview_it_returns() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.return_value = {
         "stdout": "ok",
         "stderr": "",
@@ -328,7 +322,7 @@ async def test_bash_tool_success_emits_stdout_evicted_ref_with_the_preview_it_re
         "evicted_storage_truncated": True,
     }
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with patch(
             "myrm_agent_harness.agent.context_management.infra.evicted.emit_evicted_ref",
@@ -357,9 +351,9 @@ def test_mcp_min_timeout_is_120() -> None:
 async def test_bash_tool_logs_a_masked_command(caplog: pytest.LogCaptureFixture) -> None:
     """The BASH_EXECUTE line quotes the issued command: a credential typed into it stays out of the log."""
     caplog.set_level(logging.INFO)
-    _, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    _, p_ctx, p_get, p_be = _patch_bash_tool_deps()
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError):
             await tool.ainvoke(

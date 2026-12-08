@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import (
@@ -90,13 +90,6 @@ async def test_foreground_bash_spill_persists_evicted_output(tmp_path: Path) -> 
             patch(
                 "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
                 side_effect=_capture,
-            ),
-            patch(
-                "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-                return_value=AsyncMock(
-                    __aenter__=AsyncMock(return_value=None),
-                    __aexit__=AsyncMock(return_value=False),
-                ),
             ),
         ):
             result = await bash_tool.ainvoke(

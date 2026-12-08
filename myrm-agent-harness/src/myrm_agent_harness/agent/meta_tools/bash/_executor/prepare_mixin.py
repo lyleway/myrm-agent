@@ -55,6 +55,8 @@ from myrm_agent_harness.toolkits.code_execution.saved_script import resolve_save
 from myrm_agent_harness.toolkits.code_execution.utils import WorkspacePathResolver
 
 if TYPE_CHECKING:
+    from langchain_core.runnables import RunnableConfig
+
     from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import WorkspaceManager
     from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
     from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
@@ -89,6 +91,7 @@ class BashExecutorPrepareMixin:
         _mcp_skills: McpSkillSet
         _workspace_manager: WorkspaceManager
         _path_policy: PathPolicy | None
+        _run_config: RunnableConfig | None
 
         def _execution_workspace_root(self, session_root: str | None) -> str | None: ...
 
@@ -125,6 +128,7 @@ class BashExecutorPrepareMixin:
             script_approved=is_script_call_approved(call_id),
             mcp_skills=self._mcp_skills,
             result_images=ResultImageStore(self._executor, images_dir(session_id)),
+            run_config=self._run_config,
         )
 
     def _script_tools(self, command: str) -> frozenset[str] | None:

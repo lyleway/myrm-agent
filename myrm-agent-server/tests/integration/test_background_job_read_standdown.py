@@ -55,10 +55,6 @@ def _chain() -> Iterator[None]:
     set_global_background_job_finish_handler(ServerBackgroundJobFinishHandler())
     set_global_wakeup_handler(ServerWakeupHandler())
     patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", AsyncMock()).start()
-    patch(
-        "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-        return_value=AsyncMock(__aenter__=AsyncMock(return_value=None), __aexit__=AsyncMock(return_value=False)),
-    ).start()
     yield
     registry._entries.clear()  # type: ignore[attr-defined]
     reset_background_job_store_for_tests()

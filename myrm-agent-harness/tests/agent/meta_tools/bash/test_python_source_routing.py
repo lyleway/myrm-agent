@@ -45,10 +45,10 @@ ANCHORED_REGEX_NAMING_PYTEST = "\n".join(
 
 @pytest.mark.asyncio
 async def test_python_source_with_a_bitwise_and_reaches_the_executor() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
     mock_bash_exec.execute.side_effect = BashExecutionError("reached the executor", phase="execution")
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError) as exc_info:
             await tool.ainvoke({"command": SET_INTERSECTION, "reason": "intersect two sets"})
@@ -59,9 +59,9 @@ async def test_python_source_with_a_bitwise_and_reaches_the_executor() -> None:
 
 @pytest.mark.asyncio
 async def test_a_shell_command_with_a_detached_ampersand_is_still_refused() -> None:
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError, match="Detached background"):
             await tool.ainvoke({"command": "npm run dev & echo started", "reason": "start the dev server"})
@@ -72,9 +72,9 @@ async def test_a_shell_command_with_a_detached_ampersand_is_still_refused() -> N
 @pytest.mark.asyncio
 async def test_python_source_that_a_shell_will_read_keeps_the_ampersand_guard() -> None:
     assert should_auto_yield(command=SET_INTERSECTION_NAMING_PYTEST, run_in_background=False, yield_after_seconds=None)
-    mock_bash_exec, p_ctx, p_get, p_be, p_scope = _patch_bash_tool_deps()
+    mock_bash_exec, p_ctx, p_get, p_be = _patch_bash_tool_deps()
 
-    with p_ctx, p_get, p_be, p_scope:
+    with p_ctx, p_get, p_be:
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError, match="Detached background"):
             await tool.ainvoke({"command": SET_INTERSECTION_NAMING_PYTEST, "reason": "intersect two sets"})

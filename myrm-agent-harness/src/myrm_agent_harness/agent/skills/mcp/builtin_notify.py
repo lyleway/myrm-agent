@@ -6,10 +6,10 @@ ending the script. ``tools.notify`` wraps :func:`dispatch_custom_event` so
 PTC code can fire ``ptc_notify`` events that flow through LangGraph's
 custom stream all the way to the frontend inline activity card.
 
-Cross-task delivery is achieved via :mod:`notify_registry`: the bash tool
-publishes its RunnableConfig under the session_id before invoking the
-executor, and this handler retrieves the same config (looked up via the IPC
-call context) so the event reaches the correct UI session.
+Cross-task delivery needs no registry: the IPC server copies the owning
+run's RunnableConfig from its caller scope into the per-call context, and
+this handler reads it from there, so the event reaches the run the script
+belongs to even when two executions of one session overlap.
 
 A per-session token-bucket rate limit (10 req/s burst 20) protects the UI
 from a runaway ``for i in range(N): notify(...)`` script — overflowing
@@ -21,8 +21,7 @@ instead of stacking textual toasts; they are optional so simple
 ``notify("hello")`` calls stay ergonomic.
 
 [INPUT]
-- agent.skills.mcp.ipc_types::get_ipc_call_context (POS: IPC call context.)
-- agent.skills.mcp.notify_registry::get_session_config (POS: Session→config lookup.)
+- agent.skills.mcp.ipc_types::get_ipc_call_context (POS: IPC call context; carries the owning run's RunnableConfig.)
 - agent.skills.mcp.progress_payload::parse_ptc_notify_params, build_ptc_notify_payload
 - utils.event_utils::dispatch_custom_event (POS: LangGraph custom stream writer.)
 
@@ -101,12 +100,11 @@ async def notify_handler(params: dict[str, object]) -> None:
     fields = parse_ptc_notify_params(params)
 
     from myrm_agent_harness.agent.skills.mcp.ipc_types import get_ipc_call_context
-    from myrm_agent_harness.agent.skills.mcp.notify_registry import get_session_config
     from myrm_agent_harness.utils.event_utils import dispatch_custom_event
 
     ctx = get_ipc_call_context()
     session_id = ctx.session_id if ctx else None
-    config = get_session_config(session_id) if session_id else None
+    config = ctx.run_config if ctx else None
 
     if session_id and not _consume_token(session_id):
         logger.debug("notify_handler: rate limited session=%s (>10 req/s burst 20)", session_id)

@@ -6,9 +6,10 @@
 - result_images::ResultImageStore (POS: saves the pictures a tool returns to a script as files and records where they went)
 
 [OUTPUT]
-- IPCCallContext: Frozen per-call context (session_id, workspace_root, trace_id).
+- IPCCallContext: Frozen per-call context (session_id, workspace_root, trace_id, run_config).
 - ipc_call_context_var / get_ipc_call_context: ContextVar and accessor for builtin handlers.
-- CallerScope: Whom the script's calls are made for; fixed by the host when the server starts.
+- CallerScope: Whom the script's calls are made for; fixed by the host when the server starts, carrying the run's
+  RunnableConfig so handlers emit into that run's stream.
 - IPCEndpoint: What the generated client needs to reach one server (path/port, token, marker nonce).
 - MCPIPCRequest / MCPIPCResponse: Wire types.
 
@@ -18,14 +19,20 @@ Types shared by the IPC server (``ipc_proxy``), its policy gates (``ipc_request_
 script can write to the socket itself, so nothing in a request may say whose run it is.
 """
 
+from __future__ import annotations
+
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
 from myrm_agent_harness.agent.skills.mcp.result_images import ResultImageStore
 from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.core.security.types import PathPolicy
+
+if TYPE_CHECKING:
+    from langchain_core.runnables import RunnableConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +46,10 @@ class IPCCallContext:
     session_id: str | None
     workspace_root: str | None
     trace_id: str
+    run_config: RunnableConfig | None = field(default=None, compare=False, repr=False)
+    """The LangGraph config of the run this call belongs to, copied from the server's scope for handlers that emit
+    into that run's stream. A carrier, not part of the call's identity: it stays out of equality and hashing, and the
+    callbacks and session ids inside it stay out of the repr."""
 
 
 ipc_call_context_var: ContextVar[IPCCallContext | None] = ContextVar("ipc_call_context", default=None)
@@ -88,6 +99,11 @@ class CallerScope:
     """Where the pictures a tool returns to the script are saved: a script receives a reference to the file, never the
     pixels. The host reads the paths back after the run; the default store saves nothing and turns every picture
     into a note. A recorder, not part of whom the scope serves, so it stays out of equality."""
+    run_config: RunnableConfig | None = field(default=None, compare=False, repr=False)
+    """The LangGraph config of the run the server serves, so a handler can emit into that run's stream. Carried per
+    execution like ``result_images``, never looked up by session: two executions of one session overlap, and each
+    must reach its own stream. A carrier, not part of whom the scope serves, so it stays out of equality; the
+    callbacks and session ids inside it stay out of the repr."""
 
 
 @dataclass(frozen=True, slots=True)

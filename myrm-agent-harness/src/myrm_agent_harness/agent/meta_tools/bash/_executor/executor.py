@@ -56,6 +56,8 @@ from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkil
 from myrm_agent_harness.toolkits.code_execution import ExecutionConfig
 
 if TYPE_CHECKING:
+    from langchain_core.runnables import RunnableConfig
+
     from myrm_agent_harness.core.security.types import PathPolicy
     from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
 
@@ -89,6 +91,7 @@ class BashExecutor(
         self._skill_oauth_issuers: dict[str, str] | None = None
         self._global_env: dict[str, str] | None = None
         self._path_policy: PathPolicy | None = None
+        self._run_config: RunnableConfig | None = None
 
         if enable_skill_execution:
             from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
@@ -117,6 +120,10 @@ class BashExecutor(
     def set_path_policy(self, path_policy: PathPolicy) -> None:
         """Set the path zones of the run, which the MCP IPC server holds every path a script's tool call names to."""
         self._path_policy = path_policy
+
+    def set_run_config(self, run_config: RunnableConfig | None) -> None:
+        """Set the LangGraph config of the run, carried into the caller scope so script notifications reach its stream."""
+        self._run_config = run_config
 
 
 __all__ = ["_MCP_MIN_TIMEOUT", "BashExecutionError", "BashExecutor"]
