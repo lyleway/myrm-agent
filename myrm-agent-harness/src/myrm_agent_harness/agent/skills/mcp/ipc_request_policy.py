@@ -15,7 +15,7 @@ hold no server state, so they live apart from the connection handling in ``ipc_p
 - script_file_policy_error: Limit for scripts started from a saved file, whose code the host never reviewed: only built-in tools may run.
 - script_tools_policy_error: Limit for a script the host read whole: only the tools its code names may run.
 - spend_policy_error: Spend guard for MCP tools that look like a payment or transfer: they run only for a script a person approved.
-- path_policy_error: The path floor for tool parameters naming a path, run off the event loop.
+- path_policy_error: The path floor for tool parameters naming a path, run off the event loop under an overall deadline; its concurrency slot is held until the worker thread really ends.
 - scope_gate_error: Employee/agent-scoped MCP discovery gate.
 - first_refusal: The first gate that refuses a request, with the name its refusal is logged under.
 
@@ -26,10 +26,12 @@ Authorization policy of the PTC IPC backbone; ``MCPIPCServer._process_request`` 
 from __future__ import annotations
 
 import asyncio
+import logging
 import weakref
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.agent.security.path_floor import Refusal
     from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
 
 # How many path floors may run at once in a process. A floor is CPU and file-system work that a 10 MiB request can
@@ -37,8 +39,17 @@ if TYPE_CHECKING:
 # worker.
 _FLOOR_CONCURRENCY = 4
 
+logger = logging.getLogger(__name__)
+
 # One semaphore per event loop: a semaphore is bound to the loop that first waits on it.
 _floor_slots: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+# How long one request may spend waiting for a floor slot and for the floor to answer, in seconds. The worst legal
+# floor on record took 2.15 s (a 10 MiB single leaf, before keying cut it to 0.32-0.82 s), so 10 s leaves a wide
+# margin; a floor stuck on a dead mount never answers at all, and a request that cannot be judged in time is refused,
+# never waved through.
+_FLOOR_DEADLINE_SECONDS = 10.0
+_FLOOR_TIMEOUT_MESSAGE = "Path policy violation: the paths in this call could not be checked in time"
 
 
 def _is_builtin(request: MCPIPCRequest) -> bool:
@@ -129,20 +140,52 @@ def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None
     return SPEND_REFUSAL
 
 
+async def _run_floor(request: MCPIPCRequest, scope: CallerScope, slots: asyncio.Semaphore) -> Refusal | None:
+    """Run one path floor in a worker thread, holding *slots* until the thread really ends.
+
+    A worker thread cannot be killed, so releasing the slot when the waiting coroutine gives up (cancellation or the
+    caller's deadline) would let every abandoned call leave one more stuck thread in the shared default executor
+    while the semaphore reports itself free. The slot therefore changes hands in the future's done callback, and
+    ``asyncio.shield`` keeps the waiter's cancellation from reaching the future; the callback also retrieves the
+    exception, so a floor that fails after its waiter left is not reported as an unretrieved exception.
+    """
+    from myrm_agent_harness.agent.security.path_floor import path_floor_refusal
+
+    await slots.acquire()
+    try:
+        future = asyncio.get_running_loop().run_in_executor(
+            None, path_floor_refusal, request.params, scope.path_policy, scope.workspace_root
+        )
+    except BaseException:
+        slots.release()
+        raise
+
+    def release(done: asyncio.Future[Refusal | None]) -> None:
+        slots.release()
+        if not done.cancelled():
+            done.exception()
+
+    future.add_done_callback(release)
+    return await asyncio.shield(future)
+
+
 async def path_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
     """Refuse a request whose parameters name a path the run's path policy forbids, a protected file or a special file.
 
     Every string the parameters hold is judged, not only the ones under a path key: the MCP server forwards the
-    parameters to a tool the host cannot read, so a path can sit under any name.
+    parameters to a tool the host cannot read, so a path can sit under any name. Waiting for a slot and running the
+    floor share one deadline: a floor stuck on a dead mount never answers, and an unjudged request is refused rather
+    than queued forever.
     """
-    from myrm_agent_harness.agent.security.path_floor import path_floor_refusal
-
     loop = asyncio.get_running_loop()
     slots = _floor_slots.get(loop)
     if slots is None:
         slots = _floor_slots[loop] = asyncio.Semaphore(_FLOOR_CONCURRENCY)
-    async with slots:
-        refusal = await asyncio.to_thread(path_floor_refusal, request.params, scope.path_policy, scope.workspace_root)
+    try:
+        refusal = await asyncio.wait_for(_run_floor(request, scope, slots), timeout=_FLOOR_DEADLINE_SECONDS)
+    except TimeoutError:
+        logger.warning("Path floor did not answer within %.1f seconds; refusing the call", _FLOOR_DEADLINE_SECONDS)
+        return _FLOOR_TIMEOUT_MESSAGE
     return None if refusal is None else refusal.message
 
 

@@ -17,6 +17,7 @@ import pytest
 
 from myrm_agent_harness.agent.security import path_floor
 from myrm_agent_harness.agent.security.types import PathPolicy
+from myrm_agent_harness.agent.skills.mcp import ipc_request_policy
 from myrm_agent_harness.agent.skills.mcp import proxy_service as proxy_service_module
 from myrm_agent_harness.agent.skills.mcp.client_templates import generate_ipc_client_code
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
@@ -121,7 +122,89 @@ class TestScope:
         assert service.calls == []
 
 
+_TIMEOUT_TEXT = "Path policy violation: the paths in this call could not be checked in time"
+
+
 class TestThreads:
+    def _hang_the_floor(self, monkeypatch: pytest.MonkeyPatch) -> tuple[threading.Event, list[int]]:
+        """Replace the floor with one that never answers until released; ``started`` counts its threads."""
+        gate = threading.Event()
+        started: list[int] = []
+
+        def floor(*_args: object) -> None:
+            started.append(1)
+            gate.wait(30)
+
+        monkeypatch.setattr(path_floor, "path_floor_refusal", floor)
+        monkeypatch.setattr(ipc_request_policy, "_FLOOR_DEADLINE_SECONDS", 0.3)
+        return gate, started
+
+    async def test_a_floor_that_never_answers_is_refused_within_the_deadline(
+        self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gate, started = self._hang_the_floor(monkeypatch)
+
+        try:
+            before = time.monotonic()
+            body = await ipc_call(ipc_server(tmp_path), {"path": "a.txt"})
+            elapsed = time.monotonic() - before
+        finally:
+            gate.set()
+
+        assert body["success"] is False
+        assert body["error"] == _TIMEOUT_TEXT
+        assert elapsed < 2.0
+        assert started == [1]
+        assert service.calls == []
+
+    async def test_a_burst_against_a_stuck_floor_is_all_refused_and_starts_at_most_four_threads(
+        self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gate, started = self._hang_the_floor(monkeypatch)
+        server = ipc_server(tmp_path)
+
+        try:
+            bodies = await asyncio.gather(*(ipc_call(server, {"path": f"{index}.txt"}) for index in range(5)))
+        finally:
+            gate.set()
+
+        assert all(body["success"] is False for body in bodies)
+        assert all(body["error"] == _TIMEOUT_TEXT for body in bodies)
+        assert 1 <= len(started) <= 4
+        assert service.calls == []
+
+    async def test_cancelled_waits_do_not_free_their_slots_and_recovery_judges_again(
+        self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        gate, started = self._hang_the_floor(monkeypatch)
+        server = ipc_server(tmp_path)
+
+        try:
+            tasks = [asyncio.ensure_future(ipc_call(server, {"path": f"{index}.txt"})) for index in range(5)]
+            for _ in range(200):
+                if len(started) >= 4:
+                    break
+                await asyncio.sleep(0.01)
+            assert len(started) == 4
+
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+            bodies = [await ipc_call(server, {"path": f"later-{index}.txt"}) for index in range(5)]
+
+            assert all(body["success"] is False for body in bodies)
+            assert all(body["error"] == _TIMEOUT_TEXT for body in bodies)
+            assert len(started) <= 4
+            assert await asyncio.wait_for(asyncio.to_thread(lambda: "free"), timeout=1.0) == "free"
+        finally:
+            gate.set()
+
+        body = await ipc_call(server, {"path": "after.txt"})
+
+        assert body["success"] is True
+        assert service.calls == [{"path": "after.txt"}]
+
     async def test_the_floor_runs_off_the_event_loop_thread(
         self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
