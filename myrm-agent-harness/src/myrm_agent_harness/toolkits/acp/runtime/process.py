@@ -41,7 +41,7 @@ import contextlib
 import logging
 import os
 import signal
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 import psutil
@@ -204,7 +204,7 @@ class ManagedProcess:
             with contextlib.suppress(OSError, RuntimeError):
                 stdin.close()
 
-    async def lines(self, idle_tick: float | None = None) -> AsyncIterator[str | None]:
+    async def lines(self, idle_tick: float | None = None) -> AsyncGenerator[str | None]:
         """Non-empty stdout lines until the process closes its stdout.
 
         With ``idle_tick`` a ``None`` is yielded each time that many seconds pass without a line, so a caller can

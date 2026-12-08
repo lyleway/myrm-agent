@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from myrm_agent_harness.core.events.types import AgentEventType
 from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.types import (
+    Retryable,
     normalize_roots,
     normalize_workspace,
 )
@@ -189,8 +190,8 @@ context and capabilities.
                 return f"[error] {exc}. Available backends: {available}"
             except Exception as exc:
                 elapsed = time.monotonic() - t0
-                retryable = getattr(getattr(exc, "__cause__", None), "retryable", False) or getattr(
-                    exc, "retryable", False
+                retryable = any(
+                    isinstance(failure, Retryable) and failure.retryable for failure in (exc, exc.__cause__)
                 )
                 last_error = f"{type(exc).__name__}: {exc}"
                 if retryable and attempt < _MAX_RETRIES:

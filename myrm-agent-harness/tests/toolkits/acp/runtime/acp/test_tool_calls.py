@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from acp.schema import ToolCallLocation, ToolCallProgress, ToolCallStart, ToolCallUpdate
+from acp.schema import ToolCallLocation, ToolCallProgress, ToolCallStart, ToolCallUpdate, ToolKind
 
 from myrm_agent_harness.toolkits.acp.runtime.acp.tool_calls import _CAPACITY, ToolCallLedger, as_tool_call_update
 
 
-def _started(call_id: str, kind: str = "edit") -> ToolCallUpdate:
+def _started(call_id: str, kind: ToolKind = "edit") -> ToolCallUpdate:
     return as_tool_call_update(ToolCallStart(tool_call_id=call_id, title=f"call {call_id}", kind=kind))
 
 

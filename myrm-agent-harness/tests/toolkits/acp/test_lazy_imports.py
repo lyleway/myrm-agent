@@ -27,7 +27,7 @@ class TestLazyImports:
         import myrm_agent_harness.toolkits.acp as acp_mod
 
         with pytest.raises(AttributeError, match="has no attribute"):
-            _ = acp_mod.NonExistentThing  # type: ignore[attr-defined]
+            _ = acp_mod.NonExistentThing
 
     def test_runtime_package_lazy_base_runtime(self) -> None:
         import myrm_agent_harness.toolkits.acp.runtime as runtime_pkg
@@ -44,7 +44,7 @@ class TestLazyImports:
         import myrm_agent_harness.toolkits.acp.runtime as runtime_pkg
 
         with pytest.raises(AttributeError, match="has no attribute"):
-            _ = runtime_pkg.NonExistentThing  # type: ignore[attr-defined]
+            _ = runtime_pkg.NonExistentThing
 
     def test_acp_runtime_package_lazy_acp_runtime(self) -> None:
         import myrm_agent_harness.toolkits.acp.runtime.acp as acp_runtime_pkg
@@ -56,7 +56,7 @@ class TestLazyImports:
         import myrm_agent_harness.toolkits.acp.runtime.acp as acp_runtime_pkg
 
         with pytest.raises(AttributeError, match="has no attribute"):
-            _ = acp_runtime_pkg.NonExistentThing  # type: ignore[attr-defined]
+            _ = acp_runtime_pkg.NonExistentThing
 
     def test_cli_runtime_package_lazy_cli_runtime(self) -> None:
         import myrm_agent_harness.toolkits.acp.runtime.cli as cli_runtime_pkg
@@ -68,7 +68,7 @@ class TestLazyImports:
         import myrm_agent_harness.toolkits.acp.runtime.cli as cli_runtime_pkg
 
         with pytest.raises(AttributeError, match="has no attribute"):
-            _ = cli_runtime_pkg.NonExistentThing  # type: ignore[attr-defined]
+            _ = cli_runtime_pkg.NonExistentThing
 
 
 class TestToolkitExports:

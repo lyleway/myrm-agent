@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
+from typing import Unpack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from myrm_agent_harness.toolkits.acp.delegate_report import STOP_NOTES
-from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
+from myrm_agent_harness.toolkits.acp.delegate_turn import DelegatedTurnError, run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.status_updates import (
     MCP_NOT_ATTACHED_STATUS,
     ROOTS_NOT_ATTACHED_STATUS,
@@ -18,7 +19,15 @@ from myrm_agent_harness.toolkits.acp.status_updates import (
     mcp_not_attached_event,
     roots_not_attached_event,
 )
-from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeConfig, RuntimeEventType, create_event
+from myrm_agent_harness.toolkits.acp.types import (
+    AcpError,
+    AcpErrorCode,
+    RuntimeConfig,
+    RuntimeEvent,
+    RuntimeEventType,
+    create_event,
+)
+from tests.toolkits.acp._delegate_pool import TurnOptions
 from tests.toolkits.acp.host_paths import absolute
 
 _RUNNER = "myrm_agent_harness.toolkits.acp.delegate_turn"
@@ -34,7 +43,7 @@ def _pool(command: str, *, max_turns: int = 25, name: str = "agent") -> MagicMoc
     return pool
 
 
-def _error(session_id: str, code: AcpErrorCode, message: str = "stopped"):
+def _error(session_id: str, code: AcpErrorCode, message: str = "stopped") -> RuntimeEvent:
     return create_event(RuntimeEventType.ERROR, session_id, error=AcpError(code=code, message=message))
 
 
@@ -44,7 +53,9 @@ class TestNativeTurnLimit:
         """One Claude turn can run several tool calls, so counting them would cut it off before its own limit."""
         pool = _pool("claude", max_turns=2)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             for tool in ("Read", "Grep", "Bash"):
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="finished")
@@ -61,7 +72,9 @@ class TestNativeTurnLimit:
     async def test_the_cli_own_turn_limit_ends_the_delegation_with_the_work_it_did(self) -> None:
         pool = _pool("claude", max_turns=7)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="partial findings")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason=StopReason.MAX_TURN_REQUESTS)
 
@@ -75,7 +88,9 @@ class TestNativeTurnLimit:
     async def test_a_cli_without_a_limit_of_its_own_is_still_counted(self) -> None:
         pool = _pool("gemini", max_turns=2)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             for tool in ("a", "b", "c"):
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
 
@@ -92,7 +107,9 @@ class TestNativeTurnLimit:
         pool = _pool("claude")
         pool.get_config = MagicMock(return_value=config)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             for tool in ("a", "b", "c"):
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
 
@@ -104,8 +121,10 @@ class TestNativeTurnLimit:
 
 class TestAnAgentThatEndsItsTurnEarly:
     @staticmethod
-    def _ending_with(reason: str | None):
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+    def _ending_with(reason: str | None) -> Callable[..., AsyncGenerator[RuntimeEvent]]:
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="the first half")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason=reason)
 
@@ -166,7 +185,9 @@ class TestStopping:
     async def test_a_cancelled_delegation_event_is_a_stop_not_a_failure(self) -> None:
         pool = _pool("claude")
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="so far")
             yield _error(session_id, AcpErrorCode.CANCELLED)
 
@@ -189,7 +210,9 @@ class TestStopping:
 
         token = Token()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             await released.wait()
             yield _error(session_id, AcpErrorCode.CANCELLED)
 
@@ -214,7 +237,9 @@ class TestStopping:
         pool = _pool("codex", max_turns=1)
         closed = asyncio.Event()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             try:
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="a")
                 yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="never read")
@@ -237,7 +262,9 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="Bash", summary="npm test")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="Read", summary="")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -257,7 +284,9 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=status)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -281,7 +310,9 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield roots_not_attached_event(session_id, 2)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -304,8 +335,10 @@ class TestProgressSteps:
         pool = _pool("claude")
         seen: list[Sequence[str]] = []
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
-            seen.append(roots)
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
+            seen.append(options["roots"])
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = stream
@@ -321,7 +354,9 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield mcp_not_attached_event(session_id, ["memory"])
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -344,7 +379,9 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status="starting")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -367,7 +404,9 @@ class TestErrors:
     async def test_a_real_error_still_fails_the_delegation_with_its_retry_hint(self) -> None:
         pool = _pool("claude")
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(
                 RuntimeEventType.ERROR,
                 session_id,
@@ -375,7 +414,7 @@ class TestErrors:
             )
 
         pool.run_turn = stream
-        with pytest.raises(RuntimeError, match="slow down") as raised:
+        with pytest.raises(DelegatedTurnError, match="slow down") as raised:
             await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
-        assert raised.value.retryable is True  # type: ignore[attr-defined]
+        assert raised.value.retryable is True

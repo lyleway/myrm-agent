@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from acp.schema import AllowedOutcome, DeniedOutcome, PermissionOption, ToolCallUpdate
+from acp.schema import AllowedOutcome, DeniedOutcome, PermissionOption, ToolCallUpdate, ToolKind
 
 from myrm_agent_harness.toolkits.acp.runtime.acp.mcp_origin import mcp_server_of
 from myrm_agent_harness.toolkits.acp.runtime.acp.permission_policy import AcpPermissionPolicy
@@ -28,8 +28,8 @@ def _qwen(tool: str) -> dict[str, object]:
     return {"toolName": tool}
 
 
-def _call(meta: dict[str, object] | None, kind: str = "other") -> ToolCallUpdate:
-    return ToolCallUpdate(tool_call_id="call-1", kind=kind, title="lookup", field_meta=meta)  # type: ignore[arg-type]
+def _call(meta: dict[str, object] | None, kind: ToolKind = "other") -> ToolCallUpdate:
+    return ToolCallUpdate(tool_call_id="call-1", kind=kind, title="lookup", field_meta=meta)
 
 
 class TestWhichServerACallBelongsTo:

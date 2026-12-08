@@ -12,8 +12,9 @@ does not wait a minute for it.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
+from typing import Unpack
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -32,6 +33,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     create_event,
 )
 from tests.support.shipped_graph import shipped_agent, shipped_session
+from tests.toolkits.acp._fake_backends import DelegationTurnOptions
 
 EXECUTOR_DEADLINE_S = 0.3
 TURN_SECONDS = 1.0
@@ -60,14 +62,14 @@ class TimedPool:
         session_id: str,
         *,
         workspace: str,
-        permissions: PermissionBroker | None = None,
-        **_: object,
-    ) -> AsyncIterator[RuntimeEvent]:
+        **options: Unpack[DelegationTurnOptions],
+    ) -> AsyncGenerator[RuntimeEvent]:
         self.turns += 1
         if self._times_out:
             timeout = AcpError(code=AcpErrorCode.TIMEOUT, message="Agent 'claude' timed out after 600s", retryable=True)
             yield create_event(RuntimeEventType.ERROR, session_id, error=timeout)
             return
+        permissions = options.get("permissions")
         if self._ask and permissions is not None:
             request = PermissionRequest(
                 agent=name, session_id=session_id, tool_name="Edit", kind="edit", title="Edit", input={}

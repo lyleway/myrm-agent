@@ -5,6 +5,7 @@
 - toolkits.acp.runtime._base::build_safe_env (POS: Base class for RuntimeBackend implementations.)
 - toolkits.acp.runtime.acp.ask_mode::SessionReport, expected_ask_mode, hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
+- toolkits.acp.runtime.acp.refused_callbacks::RefusedCallbacks (POS: The client callbacks a host does not serve, each refused as ``method not found``)
 - toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE (POS: The continuity half of AcpRuntime)
 - toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_supported_version, said_version (POS: What must hold before an ACP agent takes a turn)
@@ -34,10 +35,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
+from pydantic import ValidationError
+
 from myrm_agent_harness.toolkits.acp.drivers import command_driver
 from myrm_agent_harness.toolkits.acp.runtime._base import build_safe_env
 from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import SessionReport, expected_ask_mode, hold_to_ask_mode
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
+from myrm_agent_harness.toolkits.acp.runtime.acp.refused_callbacks import RefusedCallbacks
 from myrm_agent_harness.toolkits.acp.runtime.acp.sdk_log import quiet_vendor_notifications
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE
 from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import leave_transport
@@ -56,8 +60,8 @@ if TYPE_CHECKING:
         InitializeResponse,
         PermissionOption,
         RequestPermissionResponse,
-        SessionUpdate,
         ToolCallUpdate,
+        WriteTextFileResponse,
     )
 
     from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
@@ -68,6 +72,8 @@ logger = logging.getLogger(__name__)
 # its process follow, each bounded on its own.
 PREFLIGHT_TIMEOUT_SECONDS = 30.0
 _SESSION_END_TIMEOUT_SECONDS = 4.0
+# What a person is told when an answer of the agent is outside the protocol's shape.
+_UNREADABLE_ANSWER = "The agent answered with a message the host cannot read"
 
 
 class PreflightOutcome(StrEnum):
@@ -95,7 +101,7 @@ class PreflightResult:
     message: str = ""
 
 
-class _ProbeClient:
+class _ProbeClient(RefusedCallbacks):
     """The client of a probe: it opens no turn, so it refuses every permission request and takes no notice of updates."""
 
     async def request_permission(
@@ -105,8 +111,17 @@ class _ProbeClient:
 
         return RequestPermissionResponse(outcome=DeniedOutcome())
 
-    async def session_update(self, session_id: str, update: SessionUpdate, **kwargs: object) -> None:
+    async def session_update(self, session_id: str, update: object, **kwargs: object) -> None:
         return None
+
+    def on_connect(self, conn: object) -> None:
+        return None
+
+    async def write_text_file(self, *args: object, **kwargs: object) -> WriteTextFileResponse | None:
+        # A probe writes nothing: its capabilities declare no file write.
+        from acp import RequestError
+
+        raise RequestError.method_not_found("fs/write_text_file")
 
 
 def _probe_capabilities() -> ClientCapabilities:
@@ -125,6 +140,8 @@ async def preflight(
 ) -> PreflightResult:
     """Start the agent of ``config`` as a turn would and say whether a turn could run; the agent is ended before this returns.
 
+    Whatever the agent or the host answers, or fails to do, is the returned outcome, not an exception.
+
     Raises:
         ValueError: ``config`` names no command: there is no agent to probe.
     """
@@ -138,8 +155,17 @@ async def preflight(
         argv = agent_argv(command, config.args, env, name)
     except StartRefusedError as refusal:
         return PreflightResult(PreflightOutcome.NOT_STARTED, message=refusal.error.message)
+    except ValueError as exc:
+        # The configured environment cannot be merged with the host's settings, so the agent is not started with it.
+        return PreflightResult(PreflightOutcome.NOT_STARTED, message=str(exc))
     quiet_vendor_notifications()
-    with tempfile.TemporaryDirectory(prefix="myrm-acp-preflight-") as folder:
+    try:
+        workspace = tempfile.TemporaryDirectory(prefix="myrm-acp-preflight-", ignore_cleanup_errors=True)
+    except OSError as exc:
+        return PreflightResult(
+            PreflightOutcome.NOT_STARTED, message=f"The host cannot make a folder to probe in: {exc}"
+        )
+    with workspace as folder:
         return await _probe(config, name, argv, env, folder, timeout_seconds)
 
 
@@ -151,26 +177,52 @@ async def _probe(
     folder: str,
     timeout_seconds: float,
 ) -> PreflightResult:
-    from acp import RequestError, spawn_agent_process
+    from acp import PROTOCOL_VERSION, RequestError, spawn_agent_process
+    from acp.schema import Implementation
 
-    ctx = spawn_agent_process(_ProbeClient(), *argv, env=env, cwd=folder)  # type: ignore[arg-type]
+    ctx = spawn_agent_process(_ProbeClient(), *argv, env=env, cwd=folder)
     try:
         conn, process = await ctx.__aenter__()
     except OSError as exc:
         return PreflightResult(PreflightOutcome.NOT_STARTED, message=str(exc))
+    # Set once the agent has answered ``initialize``: every outcome after that names the version and sign-in it declared.
+    init: InitializeResponse | None = None
     try:
         async with asyncio.timeout(timeout_seconds):
-            return await _handshake(conn, config, name, folder)
+            client = config.client
+            init = await conn.initialize(
+                protocol_version=PROTOCOL_VERSION,
+                client_capabilities=_probe_capabilities(),
+                client_info=Implementation(name=client.name, title=client.title, version=client.version),
+            )
+            return await _judge(conn, config, name, folder, init)
     except TimeoutError:
         logger.warning("acp_preflight_no_answer name=%s timeout_s=%g", name, timeout_seconds)
         message = f"The agent did not answer within {timeout_seconds:g} seconds"
-        return PreflightResult(PreflightOutcome.TIMED_OUT, message=message)
+        return _failed(config, init, PreflightOutcome.TIMED_OUT, message)
     except RequestError as exc:
-        return PreflightResult(PreflightOutcome.FAILED, message=str(exc))
-    except ConnectionError as exc:
-        return PreflightResult(PreflightOutcome.FAILED, message=f"The agent stopped before it answered: {exc}")
+        return _failed(config, init, PreflightOutcome.FAILED, str(exc))
+    except ValidationError as exc:
+        # An answer outside the protocol's shape: a turn with this agent would fail on the same answer.
+        logger.warning("acp_preflight_unreadable_answer name=%s errors=%d", name, exc.error_count())
+        return _failed(config, init, PreflightOutcome.FAILED, _UNREADABLE_ANSWER)
+    except OSError as exc:
+        return _failed(config, init, PreflightOutcome.FAILED, f"The agent stopped before it answered: {exc}")
     finally:
-        await leave_transport(ctx, process, name)
+        # The outcome is the handshake's: a transport that cannot be left is logged, and does not replace it.
+        try:
+            await leave_transport(ctx, process, name)
+        except Exception:
+            logger.warning("acp_preflight_transport_not_left name=%s", name, exc_info=True)
+
+
+def _failed(
+    config: RuntimeConfig, init: InitializeResponse | None, outcome: PreflightOutcome, message: str
+) -> PreflightResult:
+    """A probe that reached no verdict; it names the version and sign-in the agent declared, if it answered ``initialize``."""
+    if init is None:
+        return PreflightResult(outcome, message=message)
+    return PreflightResult(outcome, said_version(init), _sign_in_command(config, init), message)
 
 
 def _sign_in_command(config: RuntimeConfig, init: InitializeResponse) -> tuple[str, ...]:
@@ -189,16 +241,12 @@ def _sign_in_command(config: RuntimeConfig, init: InitializeResponse) -> tuple[s
     return (config.command, *launch, *(method.args or ()))
 
 
-async def _handshake(conn: ClientSideConnection, config: RuntimeConfig, name: str, folder: str) -> PreflightResult:
-    from acp import PROTOCOL_VERSION, RequestError
-    from acp.schema import Implementation
+async def _judge(
+    conn: ClientSideConnection, config: RuntimeConfig, name: str, folder: str, init: InitializeResponse
+) -> PreflightResult:
+    """Judge the agent that answered ``initialize``: its version floor, its login, and whether it holds the ask mode."""
+    from acp import RequestError
 
-    client = config.client
-    init = await conn.initialize(
-        protocol_version=PROTOCOL_VERSION,
-        client_capabilities=_probe_capabilities(),
-        client_info=Implementation(name=client.name, title=client.title, version=client.version),
-    )
     said = said_version(init)
     sign_in = _sign_in_command(config, init)
     try:

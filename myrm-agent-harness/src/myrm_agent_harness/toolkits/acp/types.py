@@ -15,6 +15,7 @@ depend on this module.
 - DelegationPool: the pool surface a delegation caller needs (RuntimePool and host-side wrappers satisfy it)
 - RuntimeEvent: Runtime Event type
 - AcpErrorCode: ACP error enum
+- Retryable: a failure that says whether starting the same work again can get past it (matched by its ``retryable`` attribute)
 - BackendType, RESIDENT_BACKEND_TYPES: how a backend is run (ACP, a CLI process per turn, Codex's app server) and which of those keep one resident process
 - RuntimeConfig: Runtime configuration (the working directory is not part of it: a delegated turn names its workspace; the home of a named account, the identity the host announces to the agent and the session mode in which an agent outside the contract asks are)
 - normalize_workspace, normalize_roots: the one check a workspace and the extra folders of a turn go through before a runtime or the pool uses them
@@ -108,6 +109,13 @@ class AcpError:
     message: str
     retryable: bool = False
     details: dict[str, object] | None = None
+
+
+@runtime_checkable
+class Retryable(Protocol):
+    """A failure that says whether starting the same work again can get past it."""
+
+    retryable: bool
 
 
 @dataclass(frozen=True, slots=True)

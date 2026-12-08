@@ -42,24 +42,56 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import cast
+from typing import TypedDict
 
 SCENARIO_PATH = Path(os.environ["MOCK_APP_SERVER_SCENARIO"])
 LOG = SCENARIO_PATH.with_name("log.jsonl")
 
 
-def pick_scenario() -> dict[str, object]:
-    scenario = json.loads(SCENARIO_PATH.read_text())
+class Step(TypedDict, total=False):
+    """One step of a turn; the keys are the step kinds listed in the module docstring."""
+
+    notify: Mapping[str, object]
+    ask: Mapping[str, object]
+    complete: Mapping[str, object]
+    exit: int
+    stderr: str
+    wait_interrupt: bool
+    hang: bool
+    sleep: float
+    refuse: Mapping[str, object]
+
+
+class Scenario(TypedDict, total=False):
+    """The scenario file; the keys are the ones listed in the module docstring."""
+
+    processes: list[Scenario]
+    handshake: str
+    stderr: str
+    exit_code: int
+    silent: list[str]
+    delays: dict[str, float]
+    spawn_child: bool
+    server_version: str
+    user_agent: str
+    login: str
+    config: Mapping[str, object]
+    resume: str
+    turns: list[list[Step]]
+
+
+def pick_scenario() -> Scenario:
+    scenario: Scenario = json.loads(SCENARIO_PATH.read_text())
     processes = scenario.get("processes")
     if not processes:
-        return scenario  # type: ignore[no-any-return]
+        return scenario
     started = sum('{"start"' in line for line in LOG.read_text().splitlines()) if LOG.exists() else 0
-    return processes[min(started, len(processes) - 1)]  # type: ignore[no-any-return]
+    return processes[min(started, len(processes) - 1)]
 
 
 SCENARIO = pick_scenario()
-SILENT = frozenset(cast("list[str]", SCENARIO.get("silent", [])))
-DELAYS = cast("dict[str, float]", SCENARIO.get("delays", {}))
+SILENT = frozenset(SCENARIO.get("silent", []))
+DELAYS = SCENARIO.get("delays", {})
 
 incoming: queue.Queue[dict[str, object] | None] = queue.Queue()
 state = {"threads": 0, "turns": 0, "asked": 1000}
@@ -87,8 +119,12 @@ def substitute(value: object, ids: Mapping[str, str]) -> object:
     if isinstance(value, list):
         return [substitute(item, ids) for item in value]
     if isinstance(value, dict):
-        return {key: substitute(item, ids) for key, item in value.items()}
+        return substitute_fields(value, ids)
     return value
+
+
+def substitute_fields(message: Mapping[str, object], ids: Mapping[str, str]) -> dict[str, object]:
+    return {key: substitute(item, ids) for key, item in message.items()}
 
 
 def take(accept: Callable[[dict[str, object]], bool]) -> dict[str, object]:
@@ -108,20 +144,18 @@ def take(accept: Callable[[dict[str, object]], bool]) -> dict[str, object]:
             return message
 
 
-def run_turn(steps: list[dict[str, object]], ids: Mapping[str, str]) -> None:
+def run_turn(steps: list[Step], ids: Mapping[str, str]) -> None:
     for step in steps:
         if "notify" in step:
-            send(substitute(step["notify"], ids))  # type: ignore[arg-type]
+            send(substitute_fields(step["notify"], ids))
         elif "ask" in step:
             state["asked"] += 1
-            ask = substitute(step["ask"], ids)
-            assert isinstance(ask, dict)
+            ask = substitute_fields(step["ask"], ids)
             send({"id": state["asked"], "method": ask["method"], "params": ask["params"]})
             answer = take(lambda m: m.get("id") == state["asked"] and "method" not in m)
             log({"answer": answer.get("result", answer.get("error"))})
         elif "complete" in step:
             complete = step["complete"]
-            assert isinstance(complete, dict)
             turn: dict[str, object] = {"id": ids["$turn"], "status": complete["status"], "items": []}
             if complete.get("error"):
                 turn["error"] = complete["error"]
@@ -129,7 +163,7 @@ def run_turn(steps: list[dict[str, object]], ids: Mapping[str, str]) -> None:
         elif "exit" in step:
             sys.stderr.write(str(step.get("stderr", "")))
             sys.stderr.flush()
-            sys.exit(int(step["exit"]))  # type: ignore[call-overload]
+            sys.exit(step["exit"])
         elif "wait_interrupt" in step:
             if not state.get("interrupted"):
                 take(lambda m: m.get("method") == "turn/interrupt")
@@ -138,7 +172,7 @@ def run_turn(steps: list[dict[str, object]], ids: Mapping[str, str]) -> None:
             while True:
                 time.sleep(3600)
         elif "sleep" in step:
-            time.sleep(float(step["sleep"]))  # type: ignore[arg-type]
+            time.sleep(step["sleep"])
 
 
 def handle(message: dict[str, object]) -> None:
@@ -148,14 +182,18 @@ def handle(message: dict[str, object]) -> None:
     time.sleep(DELAYS.get(str(method), 0))
     assert isinstance(params, dict) or params is None
     params = params or {}
-    reply: Callable[[object], None] = lambda result: send({"id": message["id"], "result": result})  # noqa: E731
+
+    def reply(result: object) -> None:
+        send({"id": message["id"], "result": result})
+
     match method:
         case "initialize":
             if SCENARIO.get("handshake") == "exit":
                 sys.stderr.write(str(SCENARIO.get("stderr", "")))
                 sys.stderr.flush()
-                sys.exit(cast("int", SCENARIO.get("exit_code", 1)))
-            client = cast("dict[str, str]", params["clientInfo"])
+                sys.exit(SCENARIO.get("exit_code", 1))
+            client = params["clientInfo"]
+            assert isinstance(client, dict)
             version = SCENARIO.get("server_version", "99.0.0")
             user_agent = SCENARIO.get(
                 "user_agent",
@@ -185,7 +223,7 @@ def handle(message: dict[str, object]) -> None:
             else:
                 reply({"thread": {"id": params["threadId"]}})
         case "turn/start":
-            turns = cast("list[list[dict[str, object]]]", SCENARIO.get("turns", [[]]))
+            turns: list[list[Step]] = SCENARIO.get("turns") or [[]]
             steps = turns[min(state["turns"], len(turns) - 1)]
             state["turns"] += 1
             if steps and "refuse" in steps[0]:

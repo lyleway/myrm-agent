@@ -6,10 +6,11 @@ before anything that came after it is handled) and queued for the turn loop, and
 is answered by its own task, so a person taking minutes to decide never stops the reader.
 
 [INPUT]
-- toolkits.acp.runtime.process::ManagedProcess (POS: Process ownership of every runtime that starts an agent)
+- standard library only; the process is reached through ``JsonRpcTransport``, which a managed process satisfies
 
 [OUTPUT]
 - JsonRpcPeer: the connection: ``request``, ``notify``, ``notifications``, ``discard_notifications``, ``aclose``
+- JsonRpcTransport: the two calls the connection makes on its process: ``send`` one line, and ``lines`` it prints
 - Notification: one notification of the server
 - RpcError, RpcClosedError, RpcTimeoutError: the ways a request fails; ``RPC_FAILURES`` names all three
 - ServerRequestHandler, NotificationObserver: what the owner supplies to answer the server and to watch it
@@ -26,10 +27,9 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
-
-from myrm_agent_harness.toolkits.acp.runtime.process import ManagedProcess
+from typing import Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -71,17 +71,25 @@ type ServerRequestHandler = Callable[[str, Mapping[str, object]], Awaitable[Mapp
 type NotificationObserver = Callable[[Notification], None]
 
 
+class JsonRpcTransport(Protocol):
+    """The stdio of one app-server process as the connection uses it: a line out, and the lines the process prints."""
+
+    async def send(self, line: str) -> None: ...
+
+    def lines(self) -> AsyncIterator[str | None]: ...
+
+
 class JsonRpcPeer:
     """The connection to one app-server process. Requests may be made from several tasks at once."""
 
     def __init__(
         self,
-        process: ManagedProcess,
+        transport: JsonRpcTransport,
         *,
         on_server_request: ServerRequestHandler,
         observe: NotificationObserver,
     ) -> None:
-        self._process = process
+        self._transport = transport
         self._on_server_request = on_server_request
         self._observe = observe
         self._pending: dict[int, asyncio.Future[Mapping[str, object]]] = {}
@@ -162,13 +170,13 @@ class JsonRpcPeer:
 
     async def _write(self, message: Mapping[str, object]) -> None:
         try:
-            await self._process.send(json.dumps(message, separators=(",", ":")))
+            await self._transport.send(json.dumps(message, separators=(",", ":")))
         except OSError as exc:
             raise RpcClosedError("The app server takes no more input") from exc
 
     async def _read(self) -> None:
         try:
-            async for line in self._process.lines():
+            async for line in self._transport.lines():
                 if line is not None:
                     self._dispatch(line)
         finally:

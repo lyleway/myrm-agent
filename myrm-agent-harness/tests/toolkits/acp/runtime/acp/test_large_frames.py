@@ -12,8 +12,9 @@ from __future__ import annotations
 import asyncio
 import sys
 from pathlib import Path
+from typing import cast
 
-from acp import PROTOCOL_VERSION, spawn_agent_process
+from acp import PROTOCOL_VERSION, Client, spawn_agent_process
 from acp.schema import AgentMessageChunk, TextContentBlock
 
 from ._fakes import MOCK_AGENT
@@ -38,7 +39,8 @@ async def test_a_frame_far_beyond_the_line_limit_reaches_the_host_whole(tmp_path
     client = _CountingClient()
 
     # The runtime hands the SDK its callback handler the same way, which the SDK takes for a client by its methods.
-    async with spawn_agent_process(client, sys.executable, str(MOCK_AGENT)) as (conn, _process):  # type: ignore[arg-type]
+    # This client implements only the session updates this turn receives, so it is declared a Client on purpose.
+    async with spawn_agent_process(cast("Client", client), sys.executable, str(MOCK_AGENT)) as (conn, _process):
         await conn.initialize(protocol_version=PROTOCOL_VERSION)
         session = await conn.new_session(cwd=str(tmp_path), mcp_servers=[])
         turn = conn.prompt(

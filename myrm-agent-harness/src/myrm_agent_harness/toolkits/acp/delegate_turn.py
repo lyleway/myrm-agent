@@ -15,6 +15,7 @@ notices the person is shown for what the turn lacked.
 
 [OUTPUT]
 - run_turn_and_collect: runs one delegated turn to its end and returns the reply text and the metadata of the turn
+- DelegatedTurnError: the error that ends a delegated turn which failed; ``retryable`` says whether the same task may run again
 
 [POS]
 The runner of one delegated turn: the event stream of the turn becomes the reply, the tool-call count, the token usage and
@@ -57,6 +58,14 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MAX_TURNS = 25
+
+
+class DelegatedTurnError(RuntimeError):
+    """The error event that ended a delegated turn; ``retryable`` says whether starting the same task again can help."""
+
+    def __init__(self, message: str, *, retryable: bool) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 async def run_turn_and_collect(
@@ -174,12 +183,10 @@ async def run_turn_and_collect(
                     if hasattr(error_data, "message"):
                         message = getattr(error_data, "message", None)
                         logger.warning("acp_delegate_event_error agent=%s msg=%s", agent_name, message)
-                        exc = RuntimeError(message)
                         # A turn that timed out used its whole budget: running it again would use the budget a second
                         # time and hand the agent the same task twice.
-                        retryable = getattr(error_data, "retryable", False) and code is not AcpErrorCode.TIMEOUT
-                        exc.retryable = retryable  # type: ignore[attr-defined]
-                        raise exc
+                        retryable = bool(getattr(error_data, "retryable", False)) and code is not AcpErrorCode.TIMEOUT
+                        raise DelegatedTurnError(str(message), retryable=retryable)
             elif event.type == RuntimeEventType.DONE:
                 stop = StopReason.of(event.data.get("stop_reason"))
                 if stop is not None and stop.notice is not None:

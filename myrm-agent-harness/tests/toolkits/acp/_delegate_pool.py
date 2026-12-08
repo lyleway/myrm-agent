@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import TypedDict
 from unittest.mock import AsyncMock, MagicMock
 
-from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
+from myrm_agent_harness.toolkits.acp.types import PermissionBroker, RuntimeConfig
+
+
+class TurnOptions(TypedDict):
+    """The options ``run_turn_and_collect`` passes a pool's ``run_turn`` besides the agent, the task and the session."""
+
+    workspace: str
+    mode: str
+    roots: Sequence[str]
+    permissions: PermissionBroker | None
 
 
 def make_pool(backends: dict[str, RuntimeConfig] | None = None) -> MagicMock:

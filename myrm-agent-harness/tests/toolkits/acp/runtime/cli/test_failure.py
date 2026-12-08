@@ -5,20 +5,26 @@ from __future__ import annotations
 from myrm_agent_harness.toolkits.acp.runtime.cli.failure import classify_failure
 from myrm_agent_harness.toolkits.acp.runtime.cli.turn_parser import CliResult
 from myrm_agent_harness.toolkits.acp.runtime.event_text import FAILURE_TEXT_CHARS
-from myrm_agent_harness.toolkits.acp.types import AcpErrorCode
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode
 
 
-def _result(**overrides: object) -> CliResult:
-    fields: dict[str, object] = {
-        "is_error": True,
-        "subtype": "",
-        "message": "",
-        "terminal_reason": "",
-        "api_error_status": None,
-        "assistant_error": "",
-    }
-    fields.update(overrides)
-    return CliResult(**fields)  # type: ignore[arg-type]
+def _result(
+    *,
+    is_error: bool = True,
+    subtype: str = "",
+    message: str = "",
+    terminal_reason: str = "",
+    api_error_status: int | None = None,
+    assistant_error: str = "",
+) -> CliResult:
+    return CliResult(
+        is_error=is_error,
+        subtype=subtype,
+        message=message,
+        terminal_reason=terminal_reason,
+        api_error_status=api_error_status,
+        assistant_error=assistant_error,
+    )
 
 
 def _classify(
@@ -29,7 +35,7 @@ def _classify(
     killed: bool = False,
     notice: str = "",
     auth_rejection: str = "",
-):
+) -> AcpError | None:
     return classify_failure(
         result=result,
         returncode=returncode,

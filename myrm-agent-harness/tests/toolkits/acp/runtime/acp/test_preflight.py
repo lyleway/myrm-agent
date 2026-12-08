@@ -7,14 +7,20 @@ environment of the account, the arguments of the contract, the session it opens 
 from __future__ import annotations
 
 import json
+import logging
 import stat
 import sys
+import tempfile
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import NoReturn
 
 import pytest
 
 from myrm_agent_harness.toolkits.acp.drivers import driver_for
+from myrm_agent_harness.toolkits.acp.runtime.acp import preflight as preflight_module
+from myrm_agent_harness.toolkits.acp.runtime.acp import stalled_agent
 from myrm_agent_harness.toolkits.acp.runtime.acp.preflight import PreflightOutcome, PreflightResult, preflight
 from myrm_agent_harness.toolkits.acp.types import PermissionMode, RuntimeConfig
 
@@ -27,6 +33,9 @@ _SIGN_IN_ARGS = ("--login",)
 _GEMINI = driver_for("gemini")
 assert _GEMINI is not None and _GEMINI.minimum_version is not None
 _GEMINI_FLOOR = ".".join(map(str, _GEMINI.minimum_version))
+_GEMINI_LAUNCH_ARGS = _GEMINI.launch_args
+# What a person is told when an answer of the agent is outside the protocol's shape.
+_UNREADABLE = "The agent answered with a message the host cannot read"
 
 
 def _agent(*flags: str, mode: PermissionMode = "safe", ask_mode: str | None = "default") -> RuntimeConfig:
@@ -50,7 +59,8 @@ def _stand_in(tmp_path: Path, name: str) -> Path:
 
 def _state(path: Path) -> dict[str, object]:
     """The sessions the scripted agent keeps on disk."""
-    return json.loads(path.read_text(encoding="utf-8"))
+    state: dict[str, object] = json.loads(path.read_text(encoding="utf-8"))
+    return state
 
 
 class TestWhatTheAgentAnswers:
@@ -119,7 +129,7 @@ class TestWhatTheAgentAnswers:
         result = await preflight(config, "gemini")
 
         assert result.outcome is PreflightOutcome.NOT_LOGGED_IN
-        assert result.sign_in_command == (str(wrapper), *_GEMINI.launch_args, *_SIGN_IN_ARGS)
+        assert result.sign_in_command == (str(wrapper), *_GEMINI_LAUNCH_ARGS, *_SIGN_IN_ARGS)
 
 
 class TestTheProbeLeavesNoSession:
@@ -191,8 +201,69 @@ class TestWhatStopsTheAgentFromStarting:
         assert result.agent_version == "0.1.0"
         assert f"{_GEMINI_FLOOR} or newer is needed" in result.message
 
+    async def test_an_inline_configuration_that_is_not_an_object_is_not_started(self) -> None:
+        config = RuntimeConfig(backend_type="acp", command="opencode", env={"OPENCODE_CONFIG_CONTENT": "[]"})
+
+        result = await preflight(config, "opencode")
+
+        assert result.outcome is PreflightOutcome.NOT_STARTED
+        assert "OPENCODE_CONFIG_CONTENT must hold a JSON object" in result.message
+
+    async def test_a_host_that_cannot_make_a_folder_to_probe_in_does_not_start_the_agent(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def no_folder(*_: object, **__: object) -> NoReturn:
+            raise OSError("no space left on device")
+
+        monkeypatch.setattr(tempfile, "TemporaryDirectory", no_folder)
+
+        result = await preflight(_agent("--mode", "default"), "mock")
+
+        assert result == PreflightResult(
+            PreflightOutcome.NOT_STARTED, message="The host cannot make a folder to probe in: no space left on device"
+        )
+
+
+class TestWhatTheAgentSaysThatTheHostCannotRead:
+    async def test_an_initialize_answer_outside_the_protocol_is_failed(self) -> None:
+        result = await preflight(_agent("--malformed-initialize"), "mock")
+
+        assert result == PreflightResult(PreflightOutcome.FAILED, message=_UNREADABLE)
+
+    async def test_a_session_answer_outside_the_protocol_is_failed_and_the_agent_is_still_named(self) -> None:
+        result = await preflight(_agent("--malformed-session", "--mode", "default"), "mock")
+
+        assert result == PreflightResult(PreflightOutcome.FAILED, agent_version="1.0.0", message=_UNREADABLE)
+
+    async def test_a_session_the_agent_refuses_is_failed_and_the_agent_is_still_named(self) -> None:
+        result = await preflight(_agent("--bad-session", "--mode", "default"), "mock")
+
+        assert result.outcome is PreflightOutcome.FAILED
+        assert result.agent_version == "1.0.0"
+
+
+def _left_then_unfinished[**P](leave: Callable[P, Awaitable[None]]) -> Callable[P, Awaitable[None]]:
+    """``leave``, which does end the agent, then a report that the transport could not be left cleanly."""
+
+    async def leave_then_fail(*args: P.args, **kwargs: P.kwargs) -> None:
+        await leave(*args, **kwargs)
+        raise ProcessLookupError("the agent has already exited")
+
+    return leave_then_fail
+
 
 class TestTheProbeItself:
     async def test_a_config_without_a_command_is_refused(self) -> None:
         with pytest.raises(ValueError, match="needs the command of the agent"):
             await preflight(RuntimeConfig(backend_type="acp"), "mock")
+
+    async def test_a_transport_that_cannot_be_left_is_logged_and_the_verdict_stands(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        monkeypatch.setattr(preflight_module, "leave_transport", _left_then_unfinished(stalled_agent.leave_transport))
+
+        with caplog.at_level(logging.WARNING):
+            result = await preflight(_agent("--mode", "default"), "mock")
+
+        assert result == PreflightResult(PreflightOutcome.READY, agent_version="1.0.0")
+        assert "acp_preflight_transport_not_left" in caplog.text

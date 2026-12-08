@@ -18,6 +18,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.runtime import windows_launch
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig, RuntimeEventType
+from tests.toolkits.acp._events import error_of
 
 from ._fakes import ASK_MODE, MOCK_AGENT, run_turn
 
@@ -80,7 +81,7 @@ async def test_a_batch_file_that_cannot_take_its_arguments_ends_the_turn_and_not
     finally:
         await pool.close_all()
 
-    (error,) = [event.data["error"] for event in events if event.type is RuntimeEventType.ERROR]
+    (error,) = [error_of(event) for event in events if event.type is RuntimeEventType.ERROR]
     assert error.code is AcpErrorCode.PROCESS_CRASHED
     assert not error.retryable
     assert error.message.startswith("agent.cmd is a batch file and cmd.exe would read '&'")

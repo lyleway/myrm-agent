@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncGenerator
+from typing import Unpack
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,13 +13,15 @@ from myrm_agent_harness.toolkits.acp.acp_agent_tools import (
     MAX_TASK_BYTES,
     create_invoke_acp_agent_tool,
 )
+from myrm_agent_harness.toolkits.acp.delegate_turn import DelegatedTurnError
 from myrm_agent_harness.toolkits.acp.types import (
     PermissionRequest,
     PermissionVerdict,
+    RuntimeEvent,
     RuntimeEventType,
     create_event,
 )
-from tests.toolkits.acp._delegate_pool import config, make_pool
+from tests.toolkits.acp._delegate_pool import TurnOptions, config, make_pool
 from tests.toolkits.acp.host_paths import absolute
 
 _WORKSPACE = absolute("workspace")
@@ -36,9 +40,11 @@ class TestStableDelegateSchema:
     async def test_key_error_lists_runtime_backends(self) -> None:
         pool = make_pool({"claude": config(), "codex": config()})
 
-        async def raise_key_error(*args, **kwargs):
+        async def raise_key_error(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             raise KeyError("Unknown backend 'nope'")
-            yield  # type: ignore[misc]
+            yield  # unreachable: makes the stand-in an async generator, which fails at its first step
 
         pool.run_turn = raise_key_error
         tool_func = create_invoke_acp_agent_tool(pool, workspace=_WORKSPACE)
@@ -53,8 +59,10 @@ class TestDelegationWorkspace:
         pool = make_pool({"claude": config()})
         seen: list[tuple[str, str]] = []
 
-        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
-            seen.append((task, workspace))
+        async def capture(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
+            seen.append((task, options["workspace"]))
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = capture
@@ -76,8 +84,10 @@ class TestDelegationWorkspace:
         repo, second, third = (absolute("work", name) for name in ("repo", "second", "third"))
         granted = [[second + os.sep, repo + os.sep, second], [third], []]
 
-        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
-            seen.append(tuple(roots))
+        async def capture(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
+            seen.append(tuple(options["roots"]))
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = capture
@@ -93,7 +103,9 @@ class TestDelegationWorkspace:
         pool = make_pool({"claude": config()})
         turns: list[str] = []
 
-        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def capture(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             turns.append(name)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -111,8 +123,10 @@ class TestDelegationPermissions:
         pool = make_pool({"claude": config()})
         seen: list[object] = []
 
-        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
-            seen.append(permissions)
+        async def capture(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
+            seen.append(options["permissions"])
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         class _Broker:
@@ -162,15 +176,8 @@ class TestCreateDelegateTool:
         pool = make_pool({"claude": config()})
 
         async def fake_run_turn(
-            name: str,
-            task: str,
-            session_id: str,
-            *,
-            workspace: str,
-            mode: str = "persistent",
-            roots=(),
-            permissions=None,
-        ):
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="response text")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -184,9 +191,11 @@ class TestCreateDelegateTool:
     async def test_unknown_agent_key_error(self) -> None:
         pool = make_pool()
 
-        async def raise_key_error(*args, **kwargs):
+        async def raise_key_error(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             raise KeyError("Unknown backend 'nope'")
-            yield  # type: ignore[misc]
+            yield  # unreachable: makes the stand-in an async generator, which fails at its first step
 
         pool.run_turn = raise_key_error
         pool.get_config = MagicMock(return_value=None)
@@ -198,9 +207,11 @@ class TestCreateDelegateTool:
     async def test_runtime_error_non_retryable(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def raise_error(*args, **kwargs):
+        async def raise_error(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             raise RuntimeError("boom")
-            yield  # type: ignore[misc]
+            yield  # unreachable: makes the stand-in an async generator, which fails at its first step
 
         pool.run_turn = raise_error
         tool_func = create_invoke_acp_agent_tool(pool, workspace=_WORKSPACE)
@@ -214,14 +225,12 @@ class TestCreateDelegateTool:
         call_count = 0
 
         async def fail_then_succeed(
-            name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None
-        ):
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
-                exc = RuntimeError("transient")
-                exc.retryable = True  # type: ignore[attr-defined]
-                raise exc
+                raise DelegatedTurnError("transient", retryable=True)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="ok")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -235,11 +244,11 @@ class TestCreateDelegateTool:
     async def test_retryable_error_exhausts_retries(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def always_fail(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
-            exc = RuntimeError("always transient")
-            exc.retryable = True  # type: ignore[attr-defined]
-            raise exc
-            yield  # type: ignore[misc]
+        async def always_fail(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
+            raise DelegatedTurnError("always transient", retryable=True)
+            yield  # unreachable: makes the stand-in an async generator, which fails at its first step
 
         pool.run_turn = always_fail
         tool_func = create_invoke_acp_agent_tool(pool, workspace=_WORKSPACE)

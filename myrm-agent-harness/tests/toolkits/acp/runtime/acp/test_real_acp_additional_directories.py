@@ -62,7 +62,7 @@ async def test_an_agent_that_keeps_folders_runs_a_session_with_exactly_the_folde
 
     async with asyncio.timeout(_TIMEOUT_SECONDS):
         async with spawn_agent_process(
-            handler,  # type: ignore[arg-type]
+            handler,
             binary,
             "acp",
             env=probe_env(home),

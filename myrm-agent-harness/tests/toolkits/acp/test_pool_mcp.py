@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
+from typing import Unpack
 from unittest.mock import MagicMock
 
 import pytest
@@ -19,6 +20,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
     create_event,
 )
+from tests.toolkits.acp._fake_backends import BackendTurnOptions
 from tests.toolkits.acp.host_paths import absolute
 
 _WORKSPACE = absolute("tmp", "ws")
@@ -34,7 +36,7 @@ def _withheld(events: list[RuntimeEvent]) -> list[object]:
 
 
 @pytest.mark.asyncio
-async def test_run_turn_forwards_config_mcp_servers_to_backend() -> None:
+async def test_run_turn_forwards_config_mcp_servers_to_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     pool = RuntimePool(max_concurrent=1)
     pool.register(
         "my-agent",
@@ -49,22 +51,16 @@ async def test_run_turn_forwards_config_mcp_servers_to_backend() -> None:
     backend.capabilities = BackendCapabilities(supports_mcp=True)
 
     async def fake_run_turn(
-        prompt: str,
-        session_id: str,
-        *,
-        mcp_servers: Sequence[McpServerConfig] | None = None,
-        images: list[str] | None = None,
-        roots: Sequence[str] | None = None,
-        permissions: object | None = None,
-        history: object | None = None,
-    ):
+        prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
+        mcp_servers = options.get("mcp_servers")
         assert mcp_servers is not None
         assert len(mcp_servers) == 1
         assert mcp_servers[0].name == "fs"
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
     backend.run_turn = fake_run_turn
-    pool.get = MagicMock(return_value=backend)
+    monkeypatch.setattr(pool, "get", MagicMock(return_value=backend))
 
     events = [
         event async for event in pool.run_turn("my-agent", "hello", session_id="my-agent-default", workspace=_WORKSPACE)
@@ -74,7 +70,7 @@ async def test_run_turn_forwards_config_mcp_servers_to_backend() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_turn_explicit_mcp_overrides_config() -> None:
+async def test_run_turn_explicit_mcp_overrides_config(monkeypatch: pytest.MonkeyPatch) -> None:
     pool = RuntimePool(max_concurrent=1)
     pool.register("claude", RuntimeConfig(backend_type="cli", command="claude"))
 
@@ -83,20 +79,13 @@ async def test_run_turn_explicit_mcp_overrides_config() -> None:
     captured: list[Sequence[McpServerConfig] | None] = []
 
     async def fake_run_turn(
-        prompt: str,
-        session_id: str,
-        *,
-        mcp_servers: Sequence[McpServerConfig] | None = None,
-        images: list[str] | None = None,
-        roots: Sequence[str] | None = None,
-        permissions: object | None = None,
-        history: object | None = None,
-    ):
-        captured.append(mcp_servers)
+        prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
+        captured.append(options.get("mcp_servers"))
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
     backend.run_turn = fake_run_turn
-    pool.get = MagicMock(return_value=backend)
+    monkeypatch.setattr(pool, "get", MagicMock(return_value=backend))
 
     override = [StdioMcpServer(name="x", command="cmd", args=[])]
     async for _ in pool.run_turn(
@@ -112,7 +101,7 @@ async def test_run_turn_explicit_mcp_overrides_config() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_turn_serializes_same_backend_concurrent_turns() -> None:
+async def test_run_turn_serializes_same_backend_concurrent_turns(monkeypatch: pytest.MonkeyPatch) -> None:
     """Concurrent turns on the same backend must never overlap.
 
     Regression: a single RuntimeBackend instance (e.g. CliRuntime) holds
@@ -128,15 +117,8 @@ async def test_run_turn_serializes_same_backend_concurrent_turns() -> None:
     peak_active = 0
 
     async def fake_run_turn(
-        prompt: str,
-        session_id: str,
-        *,
-        mcp_servers: Sequence[McpServerConfig] | None = None,
-        images: list[str] | None = None,
-        roots: Sequence[str] | None = None,
-        permissions: object | None = None,
-        history: object | None = None,
-    ):
+        prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
         nonlocal active, peak_active
         active += 1
         peak_active = max(peak_active, active)
@@ -145,7 +127,7 @@ async def test_run_turn_serializes_same_backend_concurrent_turns() -> None:
         active -= 1
 
     backend.run_turn = fake_run_turn
-    pool.get = MagicMock(return_value=backend)
+    monkeypatch.setattr(pool, "get", MagicMock(return_value=backend))
 
     async def consume(session_id: str) -> None:
         async for _ in pool.run_turn("claude", "hello", session_id=session_id, workspace=_WORKSPACE):
@@ -156,7 +138,7 @@ async def test_run_turn_serializes_same_backend_concurrent_turns() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_turn_allows_parallel_different_backends() -> None:
+async def test_run_turn_allows_parallel_different_backends(monkeypatch: pytest.MonkeyPatch) -> None:
     """Concurrent turns on different backends must run in parallel.
 
     The per-backend lock must serialize turns only within one backend instance;
@@ -171,17 +153,10 @@ async def test_run_turn_allows_parallel_different_backends() -> None:
     active = 0
     peak_active = 0
 
-    def _make_fake_run_turn() -> object:
+    def _make_fake_run_turn() -> Callable[..., AsyncGenerator[RuntimeEvent]]:
         async def fake_run_turn(
-            prompt: str,
-            session_id: str,
-            *,
-            mcp_servers: Sequence[McpServerConfig] | None = None,
-            images: list[str] | None = None,
-            roots: Sequence[str] | None = None,
-            permissions: object | None = None,
-            history: object | None = None,
-        ):
+            prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             nonlocal active, peak_active
             active += 1
             peak_active = max(peak_active, active)
@@ -191,11 +166,10 @@ async def test_run_turn_allows_parallel_different_backends() -> None:
 
         return fake_run_turn
 
-    backend_a.run_turn = _make_fake_run_turn()  # type: ignore[method-assign]
-    backend_b.run_turn = _make_fake_run_turn()  # type: ignore[method-assign]
-    pool.get = MagicMock(  # type: ignore[method-assign]
-        side_effect=lambda name, workspace: {"claude": backend_a, "my-agent": backend_b}[name]
-    )
+    backend_a.run_turn = _make_fake_run_turn()
+    backend_b.run_turn = _make_fake_run_turn()
+    backends = {"claude": backend_a, "my-agent": backend_b}
+    monkeypatch.setattr(pool, "get", MagicMock(side_effect=lambda name, workspace: backends[name]))
 
     async def consume(name: str) -> None:
         async for _ in pool.run_turn(name, "hello", session_id=f"s-{name}", workspace=_WORKSPACE):
@@ -206,7 +180,7 @@ async def test_run_turn_allows_parallel_different_backends() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_turn_skips_mcp_for_unsupported_backend() -> None:
+async def test_run_turn_skips_mcp_for_unsupported_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     """MCP servers must not reach a backend whose capabilities declare no MCP support."""
     pool = RuntimePool(max_concurrent=1)
     pool.register("my-agent", RuntimeConfig(backend_type="cli", command="my-agent"))
@@ -217,20 +191,13 @@ async def test_run_turn_skips_mcp_for_unsupported_backend() -> None:
     captured: list[Sequence[McpServerConfig] | None] = []
 
     async def fake_run_turn(
-        prompt: str,
-        session_id: str,
-        *,
-        mcp_servers: Sequence[McpServerConfig] | None = None,
-        images: list[str] | None = None,
-        roots: Sequence[str] | None = None,
-        permissions: object | None = None,
-        history: object | None = None,
-    ):
-        captured.append(mcp_servers)
+        prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
+        captured.append(options.get("mcp_servers"))
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
-    rt.run_turn = fake_run_turn  # type: ignore[method-assign]
-    pool.get = MagicMock(return_value=rt)
+    monkeypatch.setattr(rt, "run_turn", fake_run_turn)
+    monkeypatch.setattr(pool, "get", MagicMock(return_value=rt))
 
     override = [StdioMcpServer(name="fs", command="mcp-fs", args=["--ro"])]
     events = [
@@ -249,7 +216,7 @@ async def test_run_turn_skips_mcp_for_unsupported_backend() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_turn_skips_config_mcp_for_unsupported_backend() -> None:
+async def test_run_turn_skips_config_mcp_for_unsupported_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     """Config-level mcp_servers are also dropped for unsupported backends."""
     pool = RuntimePool(max_concurrent=1)
     pool.register(
@@ -267,20 +234,13 @@ async def test_run_turn_skips_config_mcp_for_unsupported_backend() -> None:
     captured: list[Sequence[McpServerConfig] | None] = []
 
     async def fake_run_turn(
-        prompt: str,
-        session_id: str,
-        *,
-        mcp_servers: Sequence[McpServerConfig] | None = None,
-        images: list[str] | None = None,
-        roots: Sequence[str] | None = None,
-        permissions: object | None = None,
-        history: object | None = None,
-    ):
-        captured.append(mcp_servers)
+        prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
+        captured.append(options.get("mcp_servers"))
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
-    rt.run_turn = fake_run_turn  # type: ignore[method-assign]
-    pool.get = MagicMock(return_value=rt)
+    monkeypatch.setattr(rt, "run_turn", fake_run_turn)
+    monkeypatch.setattr(pool, "get", MagicMock(return_value=rt))
 
     events = [
         event async for event in pool.run_turn("my-agent", "hello", session_id="my-agent-default", workspace=_WORKSPACE)
