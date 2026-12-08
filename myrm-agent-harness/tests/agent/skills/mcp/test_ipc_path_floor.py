@@ -157,6 +157,33 @@ class TestThreads:
         assert started == [1]
         assert service.calls == []
 
+    async def test_a_floor_that_cannot_start_fails_the_call_and_keeps_its_slot(
+        self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        real_run_in_executor = loop.run_in_executor
+        starts: list[int] = []
+
+        def flaky_run_in_executor(executor: object, func: object, *args: object) -> asyncio.Future[object]:
+            starts.append(1)
+            if len(starts) == 1:
+                raise RuntimeError("executor is shut down")
+            return real_run_in_executor(executor, func, *args)
+
+        monkeypatch.setattr(loop, "run_in_executor", flaky_run_in_executor)
+        monkeypatch.setattr(ipc_request_policy, "_FLOOR_DEADLINE_SECONDS", 2.0)
+        server = ipc_server(tmp_path)
+        params: dict[str, object] = {"path": "reports/q1.csv"}
+
+        refused = await ipc_call(server, params)
+        assert refused["success"] is False
+        assert refused["error"] != _TIMEOUT_TEXT
+        assert service.calls == []
+
+        body = await ipc_call(server, params)
+        assert body["success"] is True
+        assert service.calls == [params]
+
     async def test_a_burst_against_a_stuck_floor_is_all_refused_and_starts_at_most_four_threads(
         self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
