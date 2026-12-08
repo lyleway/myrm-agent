@@ -361,7 +361,7 @@ acp/
 │   ├── pool.py             # RuntimePool
 │   ├── stop_signal.py      # StopSignal / stopped_error：停止做成可等待的事件，回合建立之前的等待与它竞速，停止到达时立即结束（ACP 与 Codex 共用）
 │   ├── turn_permissions.py # TurnPermissions：回合内的权限请求守卫（broker 出错按拒绝、点名的文件在询问期间换了地方则收回允许、等人时暂停时间上限、回合结束撤销等待）
-│   ├── acp/                # ACP 后端子包
+│   ├── acp/                # ACP 后端子包（逐文件说明见 runtime/acp/_ARCH.md）
 │   │   ├── __init__.py
 │   │   ├── runtime.py      # AcpRuntime：ACP 子进程 + JSON-RPC（静默心跳；ACP SDK 缺失 → BACKEND_NOT_FOUND）
 │   │   ├── capabilities.py # AgentCapabilities：Agent 在 initialize 里声明的能力（图片、HTTP MCP、load、resume、close），运行时只按它决定调用什么
@@ -369,7 +369,6 @@ acp/
 │   │   ├── ask_mode.py     # SessionReport / hold_to_ask_mode：Agent 报告的会话模式（`modes` 或 mode 选项），`safe` 下把会话守在会询问的那个模式或拒绝（要求的模式由 `expected_ask_mode` 给出）
 │   │   ├── prompting.py    # run_prompt / consume_events / settle_prompt：发出 session/prompt，把回调处理器的事件按静默心跳取出，回合结束时收尾提示
 │   │   ├── callback.py     # ACP 回调处理器（会话更新、工作区内按字节读写的文件回调；权限请求交给 permission_policy）
-│   │   ├── refused_callbacks.py # RefusedCallbacks：宿主不提供的客户端回调（MCP 客户端、终端、询问表单、文件读取，以及未知的扩展方法与通知）一律以 method not found 拒绝；回调处理器与预检探测客户端继承它
 │   │   ├── mcp_origin.py   # mcp_server_of：agent 在权限请求的 _meta 里说一次工具调用属于宿主交给它的哪个 MCP Server
 │   │   ├── permission_policy.py # AcpPermissionPolicy：`safe` 下放行读类动作与宿主声明只读的 MCP Server 的工具、其余交给 broker，记住人同意过的文件；本回合放行的调用号记在 `_approved_calls` 里，供事后监视核对（`unapproved_write`）
 │   │   ├── tool_calls.py   # ToolCallLedger：本回合每个工具调用的最新快照（按调用号合并增量，有界，最旧的先丢）；权限请求的内容由它补全
