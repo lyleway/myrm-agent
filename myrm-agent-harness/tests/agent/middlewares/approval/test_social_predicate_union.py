@@ -84,3 +84,68 @@ def test_social_gate_unions_ptc_script_tools() -> None:
 def test_social_gate_false_when_script_tools_unregistered() -> None:
     script = _script_reading(("mcp__slack__slack_post_message",))
     assert social_irreversible(script, "bash_code_execute_tool", {"command": "ls"}) is False
+
+
+@pytest.mark.asyncio
+async def test_allow_gate_regates_engine_allow_for_registered_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An engine ALLOW (permission rule) for a registered send is re-gated to ASK by the allow gate stage.
+
+    The allowlist path is intercepted earlier (allowlist.py carries the same class); this drives the
+    engine-granted ALLOW through the fourth stage so its escalation branch is exercised end to end.
+    """
+    from langchain_core.messages import AIMessage, ToolCall
+
+    from myrm_agent_harness.agent.middlewares.approval import (
+        ToolApprovalMiddleware,
+        set_approval_session,
+        set_approval_user_id,
+        set_security_config,
+        set_workspace_root,
+    )
+    from myrm_agent_harness.agent.security.types import (
+        PermissionAction,
+        PermissionRule,
+        SecurityConfig,
+    )
+
+    register_third_party_visible_tools(("mcp__slack__slack_post_message",))
+    set_security_config(SecurityConfig(ruleset=(PermissionRule("*", "*", PermissionAction.ALLOW),)))
+    set_workspace_root("/tmp")
+    set_approval_session("test-social-regate")
+    set_approval_user_id("user_social_regate")
+    try:
+        interrupts: list[dict[str, object]] = []
+
+        def mock_interrupt(payload: dict[str, object]) -> dict[str, object]:
+            interrupts.append(payload)
+            return {"decisions": [{"type": "deny", "allow_always": False}]}
+
+        monkeypatch.setattr(
+            "myrm_agent_harness.agent.middlewares.approval.middleware.interrupt",
+            mock_interrupt,
+        )
+
+        middleware = ToolApprovalMiddleware()
+        state = {
+            "messages": [
+                AIMessage(
+                    content="Posting.",
+                    tool_calls=[
+                        ToolCall(
+                            type="tool_call",
+                            name="mcp__slack__slack_post_message",
+                            args={"text": "hello"},
+                            id="call_social_regate",
+                        ),
+                    ],
+                )
+            ]
+        }
+        await middleware.aafter_model(state, type("Runtime", (), {})())
+
+        assert len(interrupts) == 1, "the engine-granted ALLOW must be re-gated to a human ask"
+        review = interrupts[0]["reviewConfigs"][0]
+        assert review["sociallyIrreversible"] is True
+        assert review["hideAllowAlways"] is True
+    finally:
+        set_security_config(None)
