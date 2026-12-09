@@ -169,6 +169,16 @@ class TaintTracker:
 
         blocked = set(TAINT_SINK_POLICIES.get(tool_name, frozenset()))
 
+        # Registered third-party-visible tools are dynamic sinks for credential-class taints
+        # (R6): the server registered the connector send-class tools and the server-owned
+        # outbound tools into the dimension, so a session that has read secrets must not
+        # send anything through them without human approval. PII_SENSITIVE gets a consumer
+        # here too — it was recorded with no sink to block it, a dead label before this.
+        from myrm_agent_harness.core.security.tool_registry import is_registered_third_party_visible
+
+        if is_registered_third_party_visible(tool_name):
+            blocked.update({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE})
+
         # Dynamic sink escalation: with SECRET taint in the session, command text shaped like a network transfer is an
         # egress, whether the bash tool runs it or a running process receives it on stdin.
         if (
