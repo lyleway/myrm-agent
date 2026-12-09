@@ -1,4 +1,4 @@
-"""Tests for the outbound action ledger — the write point at _deliver's two exits."""
+"""Tests for the outbound action ledger model and its fire-and-forget write helper."""
 
 from __future__ import annotations
 
@@ -14,6 +14,18 @@ from app.database.models.outbound_action_ledger import (
 class TestLedgerModel:
     def test_model_tablename(self) -> None:
         assert OutboundActionLedgerModel.__tablename__ == "outbound_action_ledger"
+
+    def test_model_is_registered_by_package_import(self) -> None:
+        """The package __init__ re-exports the model, so create_all sees the table at startup.
+
+        A model module that nothing imports never reaches Base.metadata; the package import is
+        the registration point every server process goes through.
+        """
+        import app.database.models as models
+        from app.database.models.base import Base
+
+        assert models.OutboundActionLedgerModel is OutboundActionLedgerModel
+        assert "outbound_action_ledger" in Base.metadata.tables
 
     def test_outcome_choices_present(self) -> None:
         """The model stores one of four outcomes — no DB-level enum, just the vocabulary."""
