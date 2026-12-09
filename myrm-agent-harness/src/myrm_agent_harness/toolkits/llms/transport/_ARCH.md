@@ -73,7 +73,13 @@ take a credential only from the caller, never from the environment.
   problem while a tool dropped silently makes an agent fail without a word.
 - A route that folds system messages moves their text and never edits it: every folded text reaches the model verbatim
   and in order, set apart by blank lines, and a request the fold cannot carry without loss (a later system message with
-  an image or a cache marker, or with no user message next to it) is sent as it was built.
+  a part that is not plain text — an image, a cache marker, a text that is not a string — or with no user message next
+  to it) is sent as it was built.
+- What a route's `fold_system` declares tracks engine behavior that changes without notice. A declaration needs a real
+  failure on that route (an HTTP 400, or a mid-conversation system message silently dropped) or membership in a class
+  already proven to fail; an engine later proven to accept them flips back to `never`. Changing a declaration, the fold
+  rules, or the MiniMax official request path re-opens verification against the engine side: the official chat templates
+  of the affected model families rendered locally, and, behind a provider, probes pinned to its upstreams.
 - A chat call's endpoint, credential and (Azure) API version come from its own arguments, then the provider's own
   environment variables, then the provider's default; one provider's variable never redirects or authenticates another
   and nothing is written to process-global state. A service call (embedding, image) resolves its endpoint the
