@@ -418,18 +418,28 @@ def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None
 def resolve_safety_metadata(tool_name: str) -> SafetyMetadata:
     """Resolve safety attributes for a tool.
 
-    Three-level fallback:
+    Three-level fallback, then the third-party-visible overlay:
     1. Built-in tools: ``TOOL_SAFETY_METADATA`` (highest priority)
     2. MCP tools: the record the running agent filed for the name (``active_mcp_tool_safety``)
     3. Fail-closed defaults for unknown tools
+    4. Registered third-party-visible names raise the flag on whichever level resolved
     """
     if tool_name in TOOL_SAFETY_METADATA:
-        return TOOL_SAFETY_METADATA[tool_name]
-    recorded = active_mcp_tool_safety().get(tool_name)
-    return recorded[0] if recorded is not None else _FAIL_CLOSED_DEFAULTS
+        base = TOOL_SAFETY_METADATA[tool_name]
+    else:
+        recorded = active_mcp_tool_safety().get(tool_name)
+        base = recorded[0] if recorded is not None else _FAIL_CLOSED_DEFAULTS
+    return overlay_third_party_visible(tool_name, base)
 
 
 from .safety import check_safety_coverage  # noqa: E402
+from .third_party_visible import (  # noqa: E402
+    is_registered_third_party_visible,
+    overlay_third_party_visible,
+    register_third_party_visible_tools,
+    registered_third_party_visible_tools,
+    reset_third_party_visible_registry,
+)
 
 _check_safety_coverage = check_safety_coverage
 check_safety_coverage()
