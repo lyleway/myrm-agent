@@ -85,18 +85,19 @@ async def apply_allowlist(ctx: BatchContext, call: CallState) -> None:
                 tool_name,
                 "MAP_ALLOWLIST_SKIPPED",
                 f"org policy ignores allowlist for model {ctx.agent_primary_model}",
+                tool_call_id=call.tool_call.get("id") or "",
             )
     elif allowlist_would_match:
         call.action = PermissionAction.ALLOW
         if declared_prefix_matches:
             call.reason = "Repo-declared command prefix auto-approve"
-            record_decision(tool_name, "REPO_PREFIX_AUTO_APPROVE", call.reason)
+            record_decision(tool_name, "REPO_PREFIX_AUTO_APPROVE", call.reason, tool_call_id=call.tool_call.get("id") or "")
         elif matching_allowlist_entry is not None and matching_allowlist_entry.session_id is not None:
             call.reason = f"Allowlist session-scoped auto-approve: {effective_tool_name}"
-            record_decision(tool_name, "ALLOWLIST_SESSION_ALLOW", call.reason)
+            record_decision(tool_name, "ALLOWLIST_SESSION_ALLOW", call.reason, tool_call_id=call.tool_call.get("id") or "")
         else:
             call.reason = f"Allowlist auto-approve: {effective_tool_name}"
-            record_decision(tool_name, "ALLOWLIST_AUTO_APPROVE", call.reason)
+            record_decision(tool_name, "ALLOWLIST_AUTO_APPROVE", call.reason, tool_call_id=call.tool_call.get("id") or "")
 
 
 def _covered_by_declared_prefix(command: str | None) -> bool:
@@ -115,6 +116,7 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             tool_name,
             "BATCH_RISK_DUAL_INSURANCE_ESCALATED",
             f"batch high-risk dual insurance blocked allowlist bypass: {effective_tool_name}",
+            tool_call_id=call.tool_call.get("id") or "",
         )
         return True
     if call.spends:
@@ -122,6 +124,7 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             tool_name,
             "FINANCIAL_GATE_ALLOWLIST_BLOCKED",
             f"Financial spend tools cannot be bypassed via allowlist: {effective_tool_name}",
+            tool_call_id=call.tool_call.get("id") or "",
         )
         return True
     if social_irreversible(call.script, tool_name, tool_input):
@@ -129,6 +132,7 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             tool_name,
             "IRREVERSIBLE_ACTION_ALLOWLIST_BLOCKED",
             f"Socially irreversible actions cannot be bypassed via allowlist: {effective_tool_name}",
+            tool_call_id=call.tool_call.get("id") or "",
         )
         return True
     # The writes only a person may answer are named by the reason's code, not by what the call's arguments spell.
@@ -137,6 +141,7 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             tool_name,
             "PROTECTED_INSTRUCTION_ALLOWLIST_BLOCKED",
             f"Protected instruction files cannot be bypassed via allowlist: {effective_tool_name}",
+            tool_call_id=call.tool_call.get("id") or "",
         )
         return True
     # Any other of them (a git hook or config).
@@ -145,6 +150,7 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             tool_name,
             "PROTECTED_WRITE_ALLOWLIST_BLOCKED",
             f"Writes only a person may answer cannot be bypassed via allowlist: {effective_tool_name}",
+            tool_call_id=call.tool_call.get("id") or "",
         )
         return True
     return False

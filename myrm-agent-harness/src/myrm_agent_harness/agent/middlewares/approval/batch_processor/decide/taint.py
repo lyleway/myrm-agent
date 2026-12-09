@@ -98,6 +98,7 @@ async def escalate_tainted(
         "TAINT_ESCALATE",
         f"session contains {conflict_str} data",
         tainted=True,
+        tool_call_id=call.tool_call.get("id") or "",
     )
     call.action = PermissionAction.ASK
     call.reason = f"Taint policy: session contains {conflict_str} data"
@@ -130,7 +131,7 @@ async def escalate_tainted(
             tool_name,
             review_result.reason,
         )
-        record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason)
+        record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
         verdicts.approve(call)
         record_approval(ctx.session_key)
         return True
@@ -140,7 +141,7 @@ async def escalate_tainted(
             tool_name,
             review_result.reason,
         )
-        record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason)
+        record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
         hint = record_denial(tool_name, ctx.session_key)
         verdicts.deny(call, f"Denied by security review (Taint): {review_result.reason}{hint}")
         return True

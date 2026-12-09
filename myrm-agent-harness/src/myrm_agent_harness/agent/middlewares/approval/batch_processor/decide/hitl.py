@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 def settle_denied(ctx: BatchContext, verdicts: Verdicts, call: CallState) -> None:
     """Refuse a call the policy denied."""
     logger.warning("[SECURITY] Tool %s DENIED: %s", call.tool_name, call.reason)
-    record_decision(call.tool_name, "DENY", call.reason)
+    record_decision(call.tool_name, "DENY", call.reason, tool_call_id=call.tool_call.get("id") or "")
     hint = record_denial(call.tool_name, ctx.session_key)
     verdicts.deny(call, build_auto_review_denial_message(call.tool_name, call.reason, hint))
 
@@ -71,6 +71,7 @@ def settle_cron_ask(ctx: BatchContext, verdicts: Verdicts, call: CallState) -> N
         config=ctx.config,
         workspace_root=ctx.workspace_root,
         session_key=ctx.session_key,
+        tool_call_id=call.tool_call.get("id") or "",
     )
     if refusal is None:
         verdicts.approve(call)
@@ -98,6 +99,7 @@ def settle_runtime_domain(ctx: BatchContext, verdicts: Verdicts, call: CallState
         call.tool_name,
         "DOMAIN_RUNTIME_ALLOW",
         f"runtime domain match: {domains}",
+        tool_call_id=call.tool_call.get("id") or "",
     )
     verdicts.approve(call)
     record_approval(ctx.session_key)
@@ -149,7 +151,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason)
+                record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
                 verdicts.approve(call)
                 record_approval(ctx.session_key)
                 return True
@@ -159,7 +161,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason)
+                record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
                 if ctx.is_interactive:
                     extra_ctx = call.context()
                     extra_ctx["smart_denied"] = True
@@ -171,7 +173,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     denial_reason = f"Denied by security review: {review_result.reason}"
                     verdicts.deny(call, build_auto_review_denial_message(tool_name, denial_reason, hint))
                 return True
-            record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason)
+            record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
             call.reason = f"{call.reason}\n\nAI Security Reviewer: {review_result.reason}"
             call.context()["high_risk"] = True
 
@@ -184,7 +186,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
             tool_name,
             ctx.session_key,
         )
-        record_decision(tool_name, "AUTO_MODE_SUSPENDED", f"denial threshold: {breach.value}")
+        record_decision(tool_name, "AUTO_MODE_SUSPENDED", f"denial threshold: {breach.value}", tool_call_id=call.tool_call.get("id") or "")
         extra_ctx = call.context()
         extra_ctx["high_risk"] = True
         extra_ctx["auto_mode_suspended"] = breach.value

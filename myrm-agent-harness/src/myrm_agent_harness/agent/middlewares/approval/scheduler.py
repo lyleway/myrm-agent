@@ -216,6 +216,7 @@ def _record_timeout_audit(key: str, decision: str, timeout: float) -> None:
             tool_name="approval_timeout",
             decision="TIMEOUT_APPROVED" if approved else "TIMEOUT_DENIED",
             reason=f"Auto-{'approved' if approved else 'rejected'} after {timeout:.0f}s timeout (key={key})",
+            tool_call_id=key if not key.startswith("timer:") else key.split(":", 1)[1] or None,
         )
     except Exception:
         logger.debug("Could not record timeout audit for key=%s", key)

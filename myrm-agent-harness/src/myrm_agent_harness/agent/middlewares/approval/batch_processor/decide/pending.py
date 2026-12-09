@@ -137,6 +137,7 @@ def _annotate_protected_instruction(call: CallState) -> None:
         call.tool_name,
         "PROTECTED_INSTRUCTION_ATTEMPT",
         f"Attempted mutation of protected instruction file: {target}",
+        tool_call_id=call.tool_call.get("id") or "",
     )
     logger.warning(
         "[PROTECTED_INSTRUCTION] Gate triggered for %s (file=%s): hide_allow_always enforced",
