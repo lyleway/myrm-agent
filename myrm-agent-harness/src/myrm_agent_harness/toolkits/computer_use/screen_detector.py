@@ -98,6 +98,16 @@ class ScreenDetector:
             ScreenLockState.UNKNOWN,
         )
 
+    def is_locked_or_unknown(self) -> bool:
+        """Return True when the screen is locked or the probe cannot tell — a sleeping display is neither.
+
+        The platform backends' ``is_screen_locked`` reads this: a sleeping display must not
+        be answered with a lock-screen unlock (the host is never asked to "unlock" sleep),
+        so SLEEPING joins UNLOCKED on the false side while an unreadable probe keeps refusing.
+        """
+        state = self.get_state()
+        return state in (ScreenLockState.LOCKED, ScreenLockState.UNKNOWN)
+
     def requires_authentication(self) -> bool:
         """True only when the system demands the login password right now.
 

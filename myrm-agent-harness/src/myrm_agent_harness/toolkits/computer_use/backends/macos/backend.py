@@ -297,7 +297,7 @@ class MacOSBackend:
     def is_screen_locked(self) -> bool:
         from myrm_agent_harness.toolkits.computer_use.screen_detector import get_default_screen_detector
 
-        return get_default_screen_detector().is_locked()
+        return get_default_screen_detector().is_locked_or_unknown()
 
     def is_display_asleep(self) -> bool:
         from myrm_agent_harness.toolkits.computer_use.screen_detector import (

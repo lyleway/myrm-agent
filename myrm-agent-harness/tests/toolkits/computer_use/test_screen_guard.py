@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,12 +14,14 @@ from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSess
 from myrm_agent_harness.toolkits.computer_use.dref.errors import AXTreeEmptyError, DRefStaleError
 from myrm_agent_harness.toolkits.computer_use.dref.types import BBox, ElementRef, SnapshotMeta
 from myrm_agent_harness.toolkits.computer_use.safety import (
+    DISPLAY_SLEEPING_REFUSAL,
+    SNAPSHOT_DISPLAY_SLEEPING_REFUSAL,
     PhysicalSleepInterruptionError,
     ScreenLockedInterruptionError,
 )
 from myrm_agent_harness.toolkits.computer_use.screen_guard import ScreenGuard
 from myrm_agent_harness.toolkits.computer_use.session import ComputerSession
-from myrm_agent_harness.toolkits.computer_use.types import ActionResult, ComputerUseConfig
+from myrm_agent_harness.toolkits.computer_use.types import ActionResult, ComputerUseConfig, ScreenLockState
 
 _LOCKED_REFUSAL = "Safety: Screen is locked"
 _SNAPSHOT_REFUSAL = "Safety: Desktop screen is locked"
@@ -97,6 +100,54 @@ class TestScreenGuardProbes:
 
         assert guard.is_locked() is False
         assert guard.is_sleeping() is False
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the real macOS backend is macOS-only")
+class TestRealBackendLockReadings:
+    """The real backend's lock reading must not fold a sleeping display into "locked"."""
+
+    @pytest.mark.parametrize(
+        ("state", "locked"),
+        [
+            (ScreenLockState.LOCKED, True),
+            (ScreenLockState.UNKNOWN, True),
+            (ScreenLockState.SLEEPING, False),
+            (ScreenLockState.UNLOCKED, False),
+        ],
+    )
+    def test_is_screen_locked_excludes_sleep_and_unlocked(self, state: ScreenLockState, locked: bool) -> None:
+        from myrm_agent_harness.toolkits.computer_use.backends.macos.backend import MacOSBackend
+        from myrm_agent_harness.toolkits.computer_use.screen_detector import get_default_screen_detector
+
+        backend = MacOSBackend()
+        detector = get_default_screen_detector()
+        previous = detector._override_state
+        detector.set_override_state(state)
+        try:
+            assert backend.is_screen_locked() is locked
+            assert backend.is_display_asleep() is (state is ScreenLockState.SLEEPING)
+        finally:
+            detector.set_override_state(previous)
+
+    async def test_a_sleeping_display_is_not_the_host_to_unlock(self) -> None:
+        """真实 macOS 后端 + 检测器休眠覆盖：宿主零回调，输入与快照拒答都是休眠文案。"""
+        from myrm_agent_harness.toolkits.computer_use.backends.macos.backend import MacOSBackend
+        from myrm_agent_harness.toolkits.computer_use.screen_detector import get_default_screen_detector
+
+        backend = MacOSBackend()
+        detector = get_default_screen_detector()
+        previous = detector._override_state
+        detector.set_override_state(ScreenLockState.SLEEPING)
+        try:
+            guard, _ = _guard(backend)
+            host = AsyncMock()
+            guard.unlock_callback = host
+
+            assert await guard.refusal() == DISPLAY_SLEEPING_REFUSAL
+            assert await guard.refusal(snapshot=True) == SNAPSHOT_DISPLAY_SLEEPING_REFUSAL
+            host.assert_not_called()
+        finally:
+            detector.set_override_state(previous)
 
 
 class TestStillLocked:

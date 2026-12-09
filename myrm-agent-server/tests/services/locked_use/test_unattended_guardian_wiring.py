@@ -118,3 +118,36 @@ class TestAttachedSessionCaptureExclusion:
             assert unattended.attach_desktop_session(session) is False
 
         assert any("Capture exclusion is unavailable" in record.getMessage() for record in caplog.records) is warns
+
+
+class TestRealBackendSleepCombination:
+    """真实 macOS 后端 + 检测器休眠覆盖：休眠不走代解锁，失败计数不变，输入收到休眠拒答。"""
+
+    async def test_a_sleeping_display_never_calls_the_unlock_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from myrm_agent_harness.toolkits.computer_use.safety import PhysicalSleepInterruptionError
+        from myrm_agent_harness.toolkits.computer_use.screen_detector import get_default_screen_detector
+        from myrm_agent_harness.toolkits.computer_use.types import ScreenLockState
+
+        calls = {"count": 0}
+
+        async def _counting_unlock() -> None:
+            calls["count"] += 1
+
+        monkeypatch.setattr(unattended, "unlock_screen_on_demand", _counting_unlock)
+        detector = get_default_screen_detector()
+        previous = detector._override_state
+        detector.set_override_state(ScreenLockState.SLEEPING)
+        try:
+            backend = MacOSBackend()
+            session = ComputerSession(backend=backend, config=ComputerUseConfig(screenshot_delay=0.0))
+            monkeypatch.setattr(backend, "type_text", AsyncMock(return_value=ActionResult(success=True)))
+            unattended.attach_desktop_session(session)
+
+            with pytest.raises(PhysicalSleepInterruptionError):
+                await session.type_text("hello")
+
+            assert calls["count"] == 0
+            assert unattended._unlock_failures == 0
+            backend.type_text.assert_not_awaited()
+        finally:
+            detector.set_override_state(previous)

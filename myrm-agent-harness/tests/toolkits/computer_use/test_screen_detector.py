@@ -135,6 +135,27 @@ class TestMacOSProbe:
         assert elapsed < 0.1
 
 
+class TestIsLockedOrUnknown:
+    """The backend lock reading: locked or unreadable refuse; sleep and unlocked do not."""
+
+    @pytest.mark.parametrize(
+        ("state", "refuses"),
+        [
+            (ScreenLockState.LOCKED, True),
+            (ScreenLockState.UNKNOWN, True),
+            (ScreenLockState.SLEEPING, False),
+            (ScreenLockState.UNLOCKED, False),
+        ],
+    )
+    def test_locked_and_unknown_refuse_sleep_and_unlocked_do_not(self, state: ScreenLockState, refuses: bool) -> None:
+        detector = ScreenDetector()
+        detector.set_override_state(state)
+        try:
+            assert detector.is_locked_or_unknown() is refuses
+        finally:
+            detector.set_override_state(None)
+
+
 class TestRequiresAuthentication:
     """Double criterion for the pre-typing gate: session flag AND kernel console lock bit."""
 
