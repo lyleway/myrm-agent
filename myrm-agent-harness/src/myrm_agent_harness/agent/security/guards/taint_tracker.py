@@ -229,7 +229,21 @@ def get_taint_tracker() -> TaintTracker:
 # before the reset and restored after it; EXTERNAL_NETWORK and UNTRUSTED_INGRESS stay per-run
 # (they are near-constant after one web use and would flood coding sessions with approvals).
 _PERSISTED_LABELS = frozenset({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE})
-_persisted_taints: dict[TaintLabel, set[str]] = {}
+# R7: session-scoped (a ContextVar — each async context gets its own snapshot) so credential
+# taints from one session never leak into another running in the same process. The lazy-init
+# pattern matches the tracker's own ContextVar above.
+_persisted_taints_var: ContextVar[dict[TaintLabel, set[str]] | None] = ContextVar(
+    "persisted_taints", default=None
+)
+
+
+def _get_persisted_taints() -> dict[TaintLabel, set[str]]:
+    """The session-scoped credential taint snapshot; each async context lazily creates its own."""
+    persisted = _persisted_taints_var.get()
+    if persisted is None:
+        persisted = {}
+        _persisted_taints_var.set(persisted)
+    return persisted
 
 
 def reset_taint_tracker() -> None:
@@ -242,13 +256,14 @@ def reset_taint_tracker() -> None:
         old_tracker = _taint_tracker_var.get()
     except LookupError:
         old_tracker = None
+    persisted = _get_persisted_taints()
     if old_tracker is not None:
         for label in _PERSISTED_LABELS:
             if label in old_tracker._taints:
-                existing = _persisted_taints.setdefault(label, set())
+                existing = persisted.setdefault(label, set())
                 existing.update(old_tracker._taints[label])
     new_tracker = TaintTracker()
-    for label, sources in _persisted_taints.items():
+    for label, sources in persisted.items():
         if sources:
             new_tracker._taints[label] = set(sources)
     _taint_tracker_var.set(new_tracker)
@@ -256,5 +271,5 @@ def reset_taint_tracker() -> None:
 
 def reset_taint_session() -> None:
     """Clear the session-level credential taint snapshot; call when the session truly ends."""
-    _persisted_taints.clear()
+    _persisted_taints_var.set({})
     _taint_tracker_var.set(TaintTracker())

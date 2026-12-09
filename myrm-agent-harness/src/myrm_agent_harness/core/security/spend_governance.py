@@ -72,11 +72,6 @@ SPEND_REFUSAL = (
 )
 
 
-# The server-owned outbound tools migrated to the business-layer registration
-# (``third_party_visible_tools``); the predicate keeps only the generic shell push-command
-# detection plus the registered dimension and integration-write checks below.
-_IRREVERSIBLE_SOCIAL_TOOLS = frozenset()
-
 # Populated by the composition root (server startup) because core never imports toolkits:
 # the shell integration-write check comes from ``shell_command_analyzer`` via
 # ``register_integration_write_social_check``; with nothing registered the predicate keeps
@@ -155,8 +150,6 @@ def is_irreversible_social_action(tool_name: str, args: dict[str, object] | None
     push-command table, and the registered shell integration-write check.
     """
     lower_name = tool_name.lower().strip()
-    if lower_name in _IRREVERSIBLE_SOCIAL_TOOLS:
-        return True
 
     # Registered third-party-visible dimension (server-owned outbound tools and connector
     # send-class tools): one resolve covers built-in names and per-agent MCP records alike.
