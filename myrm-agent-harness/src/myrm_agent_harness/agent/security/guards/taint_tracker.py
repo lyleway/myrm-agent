@@ -222,6 +222,39 @@ def get_taint_tracker() -> TaintTracker:
         return tracker
 
 
+# R7: credential-class taints persist across runs within the same process (a session).
+# The tracker's class contract says "Once a label is added, it persists for the entire session" —
+# the per-run reset used to violate that (the reset function was called at every Agent run,
+# including approval-resume runs). SECRET and PII_SENSITIVE get their sources snapshotted
+# before the reset and restored after it; EXTERNAL_NETWORK and UNTRUSTED_INGRESS stay per-run
+# (they are near-constant after one web use and would flood coding sessions with approvals).
+_PERSISTED_LABELS = frozenset({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE})
+_persisted_taints: dict[TaintLabel, set[str]] = {}
+
+
 def reset_taint_tracker() -> None:
-    """Reset taint state. Call at the start of each Agent run."""
+    """Reset taint state. Call at the start of each Agent run.
+
+    Credential-class labels (SECRET, PII_SENSITIVE) are snapshotted before the reset
+    and restored after it — the session contract; network-class labels stay per-run.
+    """
+    try:
+        old_tracker = _taint_tracker_var.get()
+    except LookupError:
+        old_tracker = None
+    if old_tracker is not None:
+        for label in _PERSISTED_LABELS:
+            if label in old_tracker._taints:
+                existing = _persisted_taints.setdefault(label, set())
+                existing.update(old_tracker._taints[label])
+    new_tracker = TaintTracker()
+    for label, sources in _persisted_taints.items():
+        if sources:
+            new_tracker._taints[label] = set(sources)
+    _taint_tracker_var.set(new_tracker)
+
+
+def reset_taint_session() -> None:
+    """Clear the session-level credential taint snapshot; call when the session truly ends."""
+    _persisted_taints.clear()
     _taint_tracker_var.set(TaintTracker())

@@ -8,6 +8,7 @@ from myrm_agent_harness.agent.security.guards.taint_tracker import (
     TaintLabel,
     TaintTracker,
     get_taint_tracker,
+    reset_taint_session,
     reset_taint_tracker,
 )
 from myrm_agent_harness.core.security.tool_registry import (
@@ -18,10 +19,10 @@ from myrm_agent_harness.core.security.tool_registry import (
 
 @pytest.fixture(autouse=True)
 def _clean():
-    reset_taint_tracker()
+    reset_taint_session()
     reset_third_party_visible_registry()
     yield
-    reset_taint_tracker()
+    reset_taint_session()
     reset_third_party_visible_registry()
 
 
