@@ -20,6 +20,7 @@ timers are read-only in this view (their cancellation goes through the timer sch
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -82,7 +83,7 @@ def list_waiting(
 
 
 def cancel_outbound(
-    cancel_fn,  # Callable[[str], bool] — returns True when the CAS won (record was still pre-commit)
+    cancel_fn: Callable[[str], bool],  # returns True when the CAS won (record was still pre-commit)
     source_id: str,
 ) -> CancelOutcome:
     """Atomic CAS cancel: exactly one of two terminal outcomes, never both or neither.

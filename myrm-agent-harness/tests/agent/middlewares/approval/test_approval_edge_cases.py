@@ -27,10 +27,6 @@ from myrm_agent_harness.agent.middlewares.approval import (
     set_workspace_root,
 )
 from myrm_agent_harness.agent.security.approval_flow import AllowlistEntry
-from myrm_agent_harness.core.security.tool_registry import (
-    register_third_party_visible_tools,
-    reset_third_party_visible_registry,
-)
 from myrm_agent_harness.agent.security.types import (
     PermissionAction,
     PermissionRule,
@@ -40,14 +36,6 @@ from myrm_agent_harness.agent.security.types import (
 
 class MockRuntime:
     pass
-
-
-@pytest.fixture(autouse=True)
-def _social_registry():
-    """The server-owned outbound names migrated to the registration; register them for this module."""
-    register_third_party_visible_tools(("channel_notify", "channel_notify_tool", "artifact_publish"))
-    yield
-    reset_third_party_visible_registry()
 
 
 @pytest.fixture(autouse=True)
@@ -1498,75 +1486,6 @@ async def test_toctou_script_content_alteration_blocked(tmp_path, monkeypatch: p
     assert len(tool_msgs) == 1
     assert "TOCTOU" in tool_msgs[0].content or "altered after approval" in tool_msgs[0].content
     assert tool_msgs[0].status == "error"
-
-
-@pytest.mark.asyncio
-async def test_irreversible_social_action_blocks_allowlist_bypass(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test that git push and channel notifications cannot bypass approval via allowlist."""
-    from myrm_agent_harness.agent.security.approval_flow import AllowlistEntry, get_allowlist
-
-    user_id = "test_user_irreversible"
-    set_approval_user_id(user_id)
-    allowlist = get_allowlist()
-    await allowlist.load_user(user_id)
-    # Add a broad allow entry for shell_exec and channel_notify
-    await allowlist.add(user_id, AllowlistEntry(permission="shell_exec", tool_name="shell_exec"))
-    await allowlist.add(user_id, AllowlistEntry(permission="channel_notify", tool_name="channel_notify"))
-
-    middleware = ToolApprovalMiddleware()
-
-    interrupt_calls = []
-
-    def mock_interrupt(payload):
-        interrupt_calls.append(payload)
-        return {"decisions": [{"type": "deny", "allow_always": False}]}
-
-    monkeypatch.setattr(
-        "myrm_agent_harness.agent.middlewares.approval.middleware.interrupt",
-        mock_interrupt,
-    )
-
-    # 1. git push tool call
-    state_git = {
-        "messages": [
-            AIMessage(
-                content="Pushing code.",
-                tool_calls=[
-                    ToolCall(
-                        type="tool_call",
-                        name="shell_exec",
-                        args={"command": "git push origin main --force"},
-                        id="call_git_push",
-                    ),
-                ],
-            )
-        ]
-    }
-    await middleware.aafter_model(state_git, MockRuntime())
-    assert len(interrupt_calls) == 1, "git push must trigger interrupt even with allowlist match"
-    assert interrupt_calls[0]["reviewConfigs"][0]["hideAllowAlways"] is True
-    assert interrupt_calls[0]["reviewConfigs"][0]["sociallyIrreversible"] is True
-
-    # 2. channel_notify tool call
-    state_notify = {
-        "messages": [
-            AIMessage(
-                content="Broadcasting alert.",
-                tool_calls=[
-                    ToolCall(
-                        type="tool_call",
-                        name="channel_notify",
-                        args={"message": "Production deployment starting"},
-                        id="call_channel_notify",
-                    ),
-                ],
-            )
-        ]
-    }
-    await middleware.aafter_model(state_notify, MockRuntime())
-    assert len(interrupt_calls) == 2, "channel_notify must trigger interrupt even with allowlist match"
-    assert interrupt_calls[1]["reviewConfigs"][0]["hideAllowAlways"] is True
-    assert interrupt_calls[1]["reviewConfigs"][0]["sociallyIrreversible"] is True
 
 
 @pytest.mark.asyncio

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from myrm_agent_harness.core.security.tool_registry import (
     register_third_party_visible_tools,
@@ -13,6 +16,7 @@ from app.services.approvals.draft_first_tier import (
     should_stage_outbound,
     stage_tool_send_as_draft,
 )
+from app.services.approvals.registry import ApprovalRegistry
 
 
 @pytest.fixture(autouse=True)
@@ -20,14 +24,6 @@ def _clean():
     reset_third_party_visible_registry()
     yield
     reset_third_party_visible_registry()
-
-
-class _StubRegistry:
-    def __init__(self) -> None:
-        self.created: list[dict] = []
-
-    def create_approval(self, **kwargs: object) -> None:
-        self.created.append(kwargs)
 
 
 class TestShouldStageOutbound:
@@ -52,25 +48,51 @@ class TestShouldStageOutbound:
 
 
 class TestStageToolSendAsDraft:
-    def test_staging_creates_outbound_draft_approval(self) -> None:
-        registry = _StubRegistry()
-        approval_id = stage_tool_send_as_draft(
-            registry,
-            tool_name="mcp__slack__slack_post_message",
-            target="#general",
-            content="hello team",
-            chat_id="chat-123",
-            session_id="session-456",
-        )
-        assert len(registry.created) == 1
-        record = registry.created[0]
-        assert record["approval_type"] == "outbound_draft"
-        assert record["chat_id"] == "chat-123"
-        assert record["payload"]["tool_name"] == "mcp__slack__slack_post_message"
-        assert record["payload"]["target"] == "#general"
-        assert record["payload"]["content"] == "hello team"
-        assert record["payload"]["origin"] == "tool_send"
-        assert len(approval_id) == 36  # UUID
+    @pytest.mark.asyncio
+    async def test_staging_creates_outbound_draft_approval(self) -> None:
+        """The call goes through the real ApprovalRegistry.create_approval contract."""
+        record = SimpleNamespace(id="a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6")
+        with patch.object(
+            ApprovalRegistry,
+            "create_approval",
+            new=AsyncMock(return_value=record),
+        ) as create_mock:
+            approval_id = await stage_tool_send_as_draft(
+                tool_name="mcp__slack__slack_post_message",
+                target="#general",
+                content="hello team",
+                chat_id="chat-123",
+                session_id="session-456",
+                agent_id="agent-9",
+            )
+        assert approval_id == record.id
+        create_mock.assert_awaited_once()
+        kwargs = create_mock.await_args.kwargs
+        assert kwargs["action_type"] == "outbound_draft"
+        assert kwargs["agent_id"] == "agent-9"
+        assert kwargs["severity"] == "info"
+        assert kwargs["chat_id"] == "chat-123"
+        assert kwargs["payload"]["tool_name"] == "mcp__slack__slack_post_message"
+        assert kwargs["payload"]["target"] == "#general"
+        assert kwargs["payload"]["content"] == "hello team"
+        assert kwargs["payload"]["origin"] == "tool_send"
+
+    @pytest.mark.asyncio
+    async def test_staging_defaults_to_default_agent_when_unspecified(self) -> None:
+        record = SimpleNamespace(id="b1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6")
+        with patch.object(
+            ApprovalRegistry,
+            "create_approval",
+            new=AsyncMock(return_value=record),
+        ) as create_mock:
+            await stage_tool_send_as_draft(
+                tool_name="mcp__slack__slack_post_message",
+                target="#general",
+                content="hello",
+                chat_id="chat-123",
+                session_id="session-456",
+            )
+        assert create_mock.await_args.kwargs["agent_id"] == "default"
 
 
 class TestDraftFirstTierError:

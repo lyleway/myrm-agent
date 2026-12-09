@@ -62,7 +62,10 @@ def should_invalidate(
     if stored_binding is None:
         return False  # unbound approvals are not invalidated by account changes
     stored_fingerprint = str(stored_binding.get("account_fingerprint", ""))
-    stored_generation = int(stored_binding.get("generation", 0))
+    # A non-int generation means a corrupt payload; treating it as 0 keeps the check fail-safe
+    # (a current binding with any generation reads as advanced and the approval is invalidated).
+    stored_generation_raw = stored_binding.get("generation", 0)
+    stored_generation = stored_generation_raw if isinstance(stored_generation_raw, int) else 0
     if stored_fingerprint != current_binding.account_fingerprint:
         return True  # the account actually changed
     if current_binding.generation > stored_generation:

@@ -24,6 +24,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
+from app.services.approvals.registry import ApprovalRegistry
+
 logger = logging.getLogger(__name__)
 
 
@@ -53,29 +55,24 @@ def should_stage_outbound(tool_name: str, channel: str, draft_first_channels: fr
     return resolve_safety_metadata(tool_name).is_third_party_visible
 
 
-def stage_tool_send_as_draft(
-    registry,  # ApprovalRegistry
+async def stage_tool_send_as_draft(
     *,
     tool_name: str,
     target: str,
     content: str,
     chat_id: str,
     session_id: str,
+    agent_id: str | None = None,
 ) -> str:
     """Stage a third-party-visible tool send as an outbound_draft approval.
 
-    Returns the approval id; the DraftFirstTierError tells the model what happened.
+    Returns the approval record id; the DraftFirstTierError tells the model what happened.
     Entry IS the review — the approval lifecycle's five decision surfaces handle release.
     """
-    import uuid
-
-    approval_id = str(uuid.uuid4())
-    # The outbound_draft type already has its terminal step wired (finalize_outbound_draft);
-    # creating the approval here is the staging: the sender sees a review request, the
-    # content is held, and the model gets the draft code.
-    registry.create_approval(
-        approval_id=approval_id,
-        approval_type="outbound_draft",
+    record = await ApprovalRegistry.create_approval(
+        agent_id=agent_id or "default",
+        action_type="outbound_draft",
+        severity="info",
         chat_id=chat_id,
         payload={
             "tool_name": tool_name,
@@ -87,6 +84,6 @@ def stage_tool_send_as_draft(
     )
     logger.info(
         "[DRAFT_FIRST] Staged %s to %s as outbound_draft %s (session %s)",
-        tool_name, target, approval_id[:8], session_id,
+        tool_name, target, record.id[:8], session_id,
     )
-    return approval_id
+    return record.id

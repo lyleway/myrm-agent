@@ -82,9 +82,6 @@ def _project_tool_calls(events_file: Path) -> list[OutboundActionEntry]:
             if not isinstance(tool_input, dict):
                 tool_input = {}
             classification = _classify_tool(tool_name, tool_input)
-            if classification == "uncovered":
-                # Only project recognized outbound classes; uncovered calls are annotated, not dropped
-                pass
             entries.append(
                 OutboundActionEntry(
                     source="tool",

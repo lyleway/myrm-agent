@@ -129,7 +129,6 @@ def apply_outbound_risk_gate(msg: OutboundMessage) -> OutboundMessage:
 async def _record_outbound_risk_hits(matches: tuple[RiskMatch, ...], msg: OutboundMessage) -> None:
     """Fire-and-forget: persist risk hit records for outbound blocked messages."""
     try:
-        from app.channels.types.messages import get_correlation_context
         from app.platform_utils import get_session_factory
         from app.services.risk.detection import get_detection_service
 
