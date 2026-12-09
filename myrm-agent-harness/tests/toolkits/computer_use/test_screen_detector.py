@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import subprocess
 import sys
 import time
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
@@ -132,6 +133,89 @@ class TestMacOSProbe:
         assert state in (ScreenLockState.UNLOCKED, ScreenLockState.LOCKED, ScreenLockState.SLEEPING)
         # The native call replaces a ~300 ms osascript spawn; stay far below that.
         assert elapsed < 0.1
+
+
+class TestRequiresAuthentication:
+    """Double criterion for the pre-typing gate: session flag AND kernel console lock bit."""
+
+    @pytest.mark.parametrize("platform", ["linux", "win32"])
+    def test_non_macos_platforms_never_demand(self, platform: str) -> None:
+        with patch.object(sys, "platform", platform):
+            assert ScreenDetector().requires_authentication() is False
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Quartz session dictionary is macOS-only")
+class TestRequiresAuthenticationMacOS:
+    """Every unreadable input fails closed: no criterion, no typing."""
+
+    def _locked_session(self) -> dict[str, int]:
+        return {"CGSSessionScreenIsLocked": 1}
+
+    def test_nil_session_dictionary_is_false(self) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=None),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+            mock_run.assert_not_called()
+
+    @pytest.mark.parametrize("session", [{}, {"CGSSessionScreenIsLocked": 0}])
+    def test_missing_or_clear_flag_is_false(self, session: dict[str, int]) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=session),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+            mock_run.assert_not_called()
+
+    @staticmethod
+    def _ioreg_stdout(console_locked: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            args=["ioreg"],
+            returncode=0,
+            stdout=f'+-o Root  <class IORegistryEntry>\n    {{\n      "IOConsoleLocked" = {console_locked}\n    }}\n',
+        )
+
+    def test_flag_true_with_console_bit_no_is_false(self) -> None:
+        """Grace window: the flag is set while the kernel bit is still clear — typing would leak."""
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch("subprocess.run", return_value=self._ioreg_stdout("No")),
+        ):
+            assert ScreenDetector().requires_authentication() is False
+
+    def test_flag_true_with_console_bit_yes_is_true(self) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch("subprocess.run", return_value=self._ioreg_stdout("Yes")),
+        ):
+            assert ScreenDetector().requires_authentication() is True
+
+    @pytest.mark.parametrize("run_behaviour", ["timeout", "nonzero-exit"])
+    def test_ioreg_failure_or_nonzero_exit_is_false(self, run_behaviour: str) -> None:
+        """A wedged registry query and a failing one both fail closed to "no typing"."""
+        mock_run: MagicMock = (
+            MagicMock(side_effect=subprocess.TimeoutExpired(cmd=["ioreg"], timeout=2.0))
+            if run_behaviour == "timeout"
+            else MagicMock(return_value=subprocess.CompletedProcess(args=["ioreg"], returncode=1, stdout=""))
+        )
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch("subprocess.run", mock_run),
+        ):
+            assert ScreenDetector().requires_authentication() is False
+
+    def test_unparseable_ioreg_output_is_false(self) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch(
+                "subprocess.run",
+                return_value=subprocess.CompletedProcess(
+                    args=["ioreg"], returncode=0, stdout="registry came back mangled"
+                ),
+            ),
+        ):
+            assert ScreenDetector().requires_authentication() is False
 
 
 class TestProbeFailureReporting:

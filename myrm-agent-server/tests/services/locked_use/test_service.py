@@ -5,7 +5,9 @@
 
 [OUTPUT]
 - 探测语义（仅确定 LOCKED 才算已锁；硬件输入空闲不足或探测未知即视为人在机前）、
-  解锁串行化与持锁复探锁态/在场、密码仅经 stdin、唤醒键先于密码且不产生字符、阻塞子进程不卡事件循环的断言
+  解锁串行化与持锁复探锁态/在场、键入前的双判据门禁（会话标志 ∧ 内核锁定位，判据为假则
+  零读取零键入、唤醒后窗口内自开记 SUCCESS 否则 STILL_LOCKED）、密码仅经 stdin、
+  唤醒键先于密码且不产生字符、阻塞子进程不卡事件循环的断言
 
 [POS]
 与 test_service_lease.py（回锁校验与租约生命周期）互补；Keychain 密码读取见
@@ -32,9 +34,11 @@ from tests.support.curtain_watcher import set_hid_idle
 
 @pytest.fixture(autouse=True)
 def _no_unlock_delays(monkeypatch: pytest.MonkeyPatch) -> None:
-    """键入前后的真实等待与断言无关，置零避免每个用例白等 1.5 秒。"""
+    """键入前后的真实等待与复探窗口与断言无关，置零避免每个用例白等。"""
     monkeypatch.setattr(service, "_UNLOCK_WAKE_DELAY_SECONDS", 0.0)
     monkeypatch.setattr(service, "_UNLOCK_SETTLE_DELAY_SECONDS", 0.0)
+    monkeypatch.setattr(service, "_UNLOCK_REPROBE_WINDOW_SECONDS", 0.0)
+    monkeypatch.setattr(service, "_UNLOCK_REPROBE_INTERVAL_SECONDS", 0.0)
 
 
 class TestIsLocked:
@@ -128,6 +132,7 @@ class TestUserPresence:
         mock_run.assert_not_called()
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(
         MacScreenUnlocker,
@@ -142,6 +147,7 @@ class TestUserPresence:
         mock_popen: MagicMock,
         mock_is_locked: MagicMock,
         mock_get_password: MagicMock,
+        _mock_criterion: MagicMock,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """阳性对照：与上例同一局面，仅空闲时长满阈值即照常键入（证明上例的拒绝出自在场门禁）。"""
@@ -153,6 +159,7 @@ class TestUserPresence:
 
 class TestMacScreenUnlocker:
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(
         MacScreenUnlocker,
@@ -162,14 +169,20 @@ class TestMacScreenUnlocker:
     @patch("subprocess.Popen")
     @patch("subprocess.run")
     async def test_unlock_success(
-        self, mock_run: MagicMock, mock_popen: MagicMock, mock_is_locked: MagicMock, mock_get_password: MagicMock
+        self,
+        mock_run: MagicMock,
+        mock_popen: MagicMock,
+        mock_is_locked: MagicMock,
+        mock_get_password: MagicMock,
+        _mock_criterion: MagicMock,
     ) -> None:
         mock_run.return_value = subprocess.CompletedProcess([], returncode=0)
         assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.SUCCESS
-        assert mock_popen.called
-        assert mock_run.called
+        mock_popen.assert_called_once()
+        mock_run.assert_called_once()
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(
         MacScreenUnlocker,
@@ -179,7 +192,12 @@ class TestMacScreenUnlocker:
     @patch("subprocess.Popen")
     @patch("subprocess.run")
     async def test_unlock_feeds_password_over_stdin_not_argv(
-        self, mock_run: MagicMock, mock_popen: MagicMock, mock_is_locked: MagicMock, mock_get_password: MagicMock
+        self,
+        mock_run: MagicMock,
+        mock_popen: MagicMock,
+        mock_is_locked: MagicMock,
+        mock_get_password: MagicMock,
+        _mock_criterion: MagicMock,
     ) -> None:
         """密码只经 stdin 进入 osascript：argv 对同机其他进程可见。"""
         mock_run.return_value = subprocess.CompletedProcess([], returncode=0)
@@ -190,6 +208,7 @@ class TestMacScreenUnlocker:
         assert all("my_password" not in part for part in args[0])
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(
         MacScreenUnlocker,
@@ -199,7 +218,12 @@ class TestMacScreenUnlocker:
     @patch("subprocess.Popen")
     @patch("subprocess.run")
     async def test_wake_keypress_inserts_no_character(
-        self, mock_run: MagicMock, mock_popen: MagicMock, mock_is_locked: MagicMock, mock_get_password: MagicMock
+        self,
+        mock_run: MagicMock,
+        mock_popen: MagicMock,
+        mock_is_locked: MagicMock,
+        mock_get_password: MagicMock,
+        _mock_criterion: MagicMock,
     ) -> None:
         """唤醒键先于密码且不产生字符：焦点中的密码框会把可打印键当成密码的第一个字符。"""
         mock_run.return_value = subprocess.CompletedProcess([], returncode=0)
@@ -215,6 +239,49 @@ class TestMacScreenUnlocker:
             "key code 36",  # Return
             "end tell",
         ]
+
+    @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "get_password")
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=False)
+    @patch.object(MacScreenUnlocker, "lock_state", return_value=ScreenLockState.LOCKED)
+    @patch("subprocess.Popen")
+    @patch("subprocess.run")
+    async def test_no_typing_when_the_system_demands_no_password(
+        self,
+        mock_run: MagicMock,
+        mock_popen: MagicMock,
+        _mock_lock_state: MagicMock,
+        _mock_criterion: MagicMock,
+        mock_get_password: MagicMock,
+    ) -> None:
+        """判据为假：零钥匙串读取、零键入；唤醒后复探窗口内仍未解开记 STILL_LOCKED。"""
+        assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.STILL_LOCKED
+        mock_get_password.assert_not_called()
+        mock_run.assert_not_called()
+        mock_popen.assert_called_once()  # 只有唤醒（caffeinate），没有键入
+
+    @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "get_password")
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=False)
+    @patch.object(
+        MacScreenUnlocker,
+        "lock_state",
+        side_effect=[ScreenLockState.LOCKED, ScreenLockState.LOCKED, ScreenLockState.UNLOCKED],
+    )
+    @patch("subprocess.Popen")
+    @patch("subprocess.run")
+    async def test_criterion_false_and_the_session_opens_by_itself(
+        self,
+        mock_run: MagicMock,
+        mock_popen: MagicMock,
+        _mock_lock_state: MagicMock,
+        _mock_criterion: MagicMock,
+        mock_get_password: MagicMock,
+    ) -> None:
+        """判据为假且唤醒后已解开（Touch ID / 手表 / 屏保宽限）：记 SUCCESS，仍零读取零键入。"""
+        assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.SUCCESS
+        mock_get_password.assert_not_called()
+        mock_run.assert_not_called()
 
     @pytest.mark.asyncio
     @patch.object(MacScreenUnlocker, "get_password")
@@ -257,6 +324,7 @@ class TestMacScreenUnlocker:
         assert len(typed) == 1
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(MacScreenUnlocker, "user_present", return_value=False)
     @patch.object(MacScreenUnlocker, "is_verifiably_unlocked", return_value=False)
@@ -271,6 +339,7 @@ class TestMacScreenUnlocker:
         assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.OSASCRIPT_FAILED
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "is_verifiably_unlocked", return_value=False)
     @patch.object(MacScreenUnlocker, "is_locked", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value=None)
@@ -278,6 +347,7 @@ class TestMacScreenUnlocker:
         assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.NO_PASSWORD
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(
         MacScreenUnlocker,
@@ -292,7 +362,12 @@ class TestMacScreenUnlocker:
     @patch("subprocess.Popen")
     @patch("subprocess.run")
     async def test_unlock_failure(
-        self, mock_run: MagicMock, mock_popen: MagicMock, mock_lock_state: MagicMock, mock_get_password: MagicMock
+        self,
+        mock_run: MagicMock,
+        mock_popen: MagicMock,
+        mock_lock_state: MagicMock,
+        mock_get_password: MagicMock,
+        _mock_criterion: MagicMock,
     ) -> None:
         mock_run.return_value = subprocess.CompletedProcess([], returncode=0)
         assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.STILL_LOCKED
@@ -320,6 +395,7 @@ class TestMacScreenUnlocker:
         mock_run.assert_not_called()
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(
         MacScreenUnlocker,
@@ -334,13 +410,19 @@ class TestMacScreenUnlocker:
     @patch("subprocess.Popen")
     @patch("subprocess.run")
     async def test_unlock_unknown_after_typing_counts_as_failure(
-        self, mock_run: MagicMock, mock_popen: MagicMock, mock_lock_state: MagicMock, mock_get_password: MagicMock
+        self,
+        mock_run: MagicMock,
+        mock_popen: MagicMock,
+        mock_lock_state: MagicMock,
+        mock_get_password: MagicMock,
+        _mock_criterion: MagicMock,
     ) -> None:
         """osascript 成功但探针仍 UNKNOWN：不得当作已解锁（fail-closed）。"""
         mock_run.return_value = subprocess.CompletedProcess([], returncode=0)
         assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.UNVERIFIED_SESSION
 
     @pytest.mark.asyncio
+    @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value="my_password")
     @patch.object(MacScreenUnlocker, "user_present", return_value=False)
     @patch.object(MacScreenUnlocker, "is_verifiably_unlocked", return_value=False)
@@ -370,6 +452,7 @@ class TestMacScreenUnlocker:
         ticker = asyncio.create_task(_ticker())
         try:
             with (
+                patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True),
                 patch.object(MacScreenUnlocker, "get_password", return_value="pw"),
                 patch.object(
                     MacScreenUnlocker,
