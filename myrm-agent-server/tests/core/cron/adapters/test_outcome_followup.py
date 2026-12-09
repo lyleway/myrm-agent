@@ -1,4 +1,4 @@
-"""Tests for R15: outbound outcome follow-up — bounce check, silent pass, failure notification + todo."""
+"""Tests for outbound outcome follow-up — bounce check, silent pass, failure notification + todo."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ class TestFollowUpOnOutbound:
         assert len(todos) == 1  # and a todo so it doesn't disappear
 
     def test_normal_pass_is_silent(self) -> None:
-        """Verified outcomes don't notify (R15 ③) and don't create todos."""
+        """Verified outcomes don't notify and don't create todos."""
         notifications: list[tuple] = []
         todos: list[tuple] = []
         verdicts = follow_up_on_outbound(

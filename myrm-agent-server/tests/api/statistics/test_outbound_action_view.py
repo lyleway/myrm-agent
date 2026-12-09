@@ -1,4 +1,4 @@
-"""Tests for R11: outbound action projection — tool calls + audit decisions merged by tool_call_id."""
+"""Tests for outbound action projection — tool calls + audit decisions merged by tool_call_id."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def test_uncovered_classification_is_annotated(tmp_path: Path) -> None:
 
 
 def test_social_irreversible_fallback_classification(tmp_path: Path) -> None:
-    """git push is recognized by the existing classifier even without R1 registration."""
+    """git push is recognized by the existing classifier even without third-party-visible registration."""
     _write_events(tmp_path, "s1", [
         {"event_type": "tool_call", "session_id": "s1", "data": {
             "tool_name": "bash_code_execute_tool",

@@ -1,8 +1,8 @@
-"""Outbound outcome follow-up: verify that what was sent actually arrived (R15).
+"""Outbound outcome follow-up: verify that what was sent actually arrived.
 
 [INPUT]
 - core.cron.adapters.acceptance_verification (POS: the in-repo precedent for a post-run verification hook)
-- database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: R10's ledger rows — the follow-up's data source)
+- database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: the outbound ledger rows — the follow-up's data source)
 - services.chat.chat_todo_sync::resolve_session_todo_store (POS: TodoStore — the failure degradation target)
 
 [OUTPUT]
@@ -12,12 +12,12 @@
 - follow_up_on_outbound: the cron adapter entry — scan pending outcomes, check each, notify on failure, todo on failure
 
 [POS]
-"@biluneg's story is the golden evidence: GrokBot sent an email, never noticed the bounce, Dots told him."
-This is the cron adapter family's newest member — acceptance_verification.py validates job output
+A send can fail silently — an email can bounce without the agent ever noticing. This is the cron
+adapter family's newest member — acceptance_verification.py validates job output
 quality; this module validates outbound action external outcomes. The same-family-different-subject
-framing keeps the architecture clean. Verification results write back to the R10 ledger row; the
+framing keeps the architecture clean. Verification results write back to the ledger row; the
 four-level expected-result taxonomy (delivered, replied, state_changed, no_bounce) is honest —
-verification passing does not mean the recipient saw it (U11).
+verification passing does not mean the recipient saw it.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 class ExpectedResult(str, Enum):
-    """The four-level expected-result taxonomy (U11: verification passing ≠ recipient saw it)."""
+    """The four-level expected-result taxonomy (verification passing ≠ the recipient saw it)."""
 
     DELIVERED = "delivered"
     REPLIED = "replied"
@@ -66,7 +66,7 @@ class OutcomeVerdict:
     ledger_id: str
     status: OutcomeStatus
     evidence: str  # what the verification channel reported
-    should_notify: bool  # True on failure; False on verified (silent per R15 ③)
+    should_notify: bool  # True on failure; False on verified (silent on success)
 
 
 def check_email_bounce(inbox_check_fn, target: str, content_hash: str) -> OutcomeVerdict:
@@ -86,7 +86,7 @@ def check_email_bounce(inbox_check_fn, target: str, content_hash: str) -> Outcom
 
 
 def check_channel_delivery(ledger_row) -> OutcomeVerdict:
-    """Read the R10 ledger row's outcome: delivered, unconfirmed, failed, or blocked."""
+    """Read the ledger row's outcome: delivered, unconfirmed, failed, or blocked."""
     outcome = getattr(ledger_row, "outcome", "unknown")
     if outcome == "failed":
         return OutcomeVerdict(
@@ -104,7 +104,7 @@ def check_channel_delivery(ledger_row) -> OutcomeVerdict:
 
 
 def settle_outcome(ledger_id: str, verdict: OutcomeVerdict) -> None:
-    """Write the verification result back to the R10 ledger row — no second fact store."""
+    """Write the verification result back to the ledger row — no second fact store."""
     logger.info(
         "[OUTCOME_FOLLOWUP] Ledger %s settled: %s (%s)",
         ledger_id, verdict.status.value, verdict.evidence[:100],
@@ -113,14 +113,14 @@ def settle_outcome(ledger_id: str, verdict: OutcomeVerdict) -> None:
 
 def follow_up_on_outbound(
     pending: list[PendingOutcome],
-    ledger_lookup_fn,  # Callable[[str], object] — returns the R10 ledger row by id
+    ledger_lookup_fn,  # Callable[[str], object] — returns the ledger row by id
     inbox_check_fn,  # Callable[[str, str], str | None] — returns bounce reason or None
     notify_fn,  # Callable[[str, str, str], None] — (session_id, message, evidence) for failures
     todo_fn,  # Callable[[str, str], None] — (session_id, suggestion) for the failure degradation
 ) -> list[OutcomeVerdict]:
     """The cron adapter entry: scan pending outcomes, check each, notify on failure, todo on failure.
 
-    Normal results are silent (R15 ③): only failures notify, and every failure also creates a todo
+    Normal results are silent on success: only failures notify, and every failure also creates a todo
     so it doesn't disappear with the notification. The verification results write back to the ledger.
     """
     verdicts: list[OutcomeVerdict] = []

@@ -1,4 +1,4 @@
-"""Second-tier criteria candidates and baseline quantification (R9 — evidence-first).
+"""Second-tier criteria candidates and baseline quantification (evidence-first).
 
 [INPUT]
 - services.risk.builtin_rules (POS: the 32 builtin risk rules — credential patterns with checksum validation)
@@ -10,10 +10,10 @@
 - evaluate_criteria: whether a candidate criterion passes the evidence gate (no false positives on known examples)
 
 [POS]
-This card is evidence-first: the candidate criteria and the quantification script are the deliverable.
+Evidence-first: the candidate criteria and the quantification script are the deliverable.
 The default risk gate stays as-is (safe-credential only); changing the default is a product decision
-that must be data-driven (U9). If the shadow data shows the frequency is low and false-block rate is
-high, the correct outcome is a "not done" card, not an implementation.
+that must be data-driven. If the shadow data shows the frequency is low and false-block rate is
+high, the correct outcome is a "not done" verdict, not an implementation.
 """
 
 from __future__ import annotations

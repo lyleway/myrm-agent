@@ -1,4 +1,4 @@
-"""Tests for R10: outbound action ledger — the write point at _deliver's two exits."""
+"""Tests for the outbound action ledger — the write point at _deliver's two exits."""
 
 from __future__ import annotations
 

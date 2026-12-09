@@ -1,4 +1,4 @@
-"""URL provenance gate: model-assembled URLs carrying session data need human approval (R8).
+"""URL provenance gate: model-assembled URLs carrying session data need human approval.
 
 [INPUT]
 - utils/url_syntax::parse_outbound_url (POS: URL normalization — the canonical form provenance matches against)
@@ -18,7 +18,7 @@
 Read external content → model assembles a URL with session data in it → the URL is fetched silently.
 Three conjuncts, all true at once, escalate: the URL has no provenance (no session-seen match), carries
 data (long query or path or credentials), and the session has read external content. Shadow mode first:
-log only, never block; the threshold values start from Telegram's Dictator and must be recalibrated from
+log only, never block; the threshold values are initial estimates and must be recalibrated from
 shadow data before enforcement.
 """
 
@@ -26,10 +26,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-
-from myrm_agent_harness.core.security.tool_registry.url_args import url_arg_values
 from urllib.parse import urlsplit
 
+from myrm_agent_harness.core.security.tool_registry.url_args import url_arg_values
 from myrm_agent_harness.utils.url_syntax import parse_outbound_url
 
 logger = logging.getLogger(__name__)
@@ -37,10 +36,10 @@ logger = logging.getLogger(__name__)
 # Session-scoped set of normalized URLs the session has legitimately seen.
 _session_urls: set[str] = set()
 
-# Shadow-mode log: every judgment with its four fields (R8's measurement instrument).
+# Shadow-mode log: every judgment with its four fields (the calibration instrument).
 _shadow_log: list[URLProvenanceRecord] = []
 
-# Data-shape thresholds (Dictator's initial values; recalibrate from shadow data before enforcing).
+# Data-shape thresholds (initial estimates; recalibrate from shadow data before enforcing).
 _MAX_QUERY_CHARS = 64
 _MAX_PATH_CHARS = 80
 _MAX_PATH_SEGMENTS = 8
@@ -89,7 +88,7 @@ def has_url_provenance(url: str) -> bool:
 def carries_data_shape(url: str) -> bool:
     """Whether the URL is shaped to carry data away: credential form, long query, long path, many segments.
 
-    Dictator's thresholds are the starting point; short clean URLs (model-known doc addresses) are
+    Thresholds are initial estimates; short clean URLs (model-known doc addresses) are
     not affected. Recalibrate from shadow data before turning enforcement on.
     """
     parsed_url, _ = parse_outbound_url(url)
@@ -97,7 +96,6 @@ def carries_data_shape(url: str) -> bool:
         return False
 
     parts = urlsplit(url)
-    canonical = parts.netloc.rsplit("@", 1)[-1]  # strip credential portion
     if "@" in parts.netloc and parts.netloc.rsplit("@", 1)[0]:
         # Credential shape: username:password in the URL
         return True
@@ -112,10 +110,7 @@ def carries_data_shape(url: str) -> bool:
         return True
 
     # Any single segment too long
-    if any(len(seg) > _MAX_SEGMENT_CHARS for seg in path_segments):
-        return True
-
-    return False
+    return any(len(seg) > _MAX_SEGMENT_CHARS for seg in path_segments)
 
 
 def shadow_judgment(tool_name: str, tool_input: dict[str, object] | None) -> URLProvenanceRecord | None:

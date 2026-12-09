@@ -1,4 +1,4 @@
-"""Tests for R7: credential-class taint persistence across runs (the session contract)."""
+"""Tests for credential-class taint persistence across runs (the session contract)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for R14: unified Waiting view and atomic CAS cancel."""
+"""Tests for the unified Waiting view and atomic CAS cancel."""
 
 from __future__ import annotations
 

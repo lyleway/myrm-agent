@@ -1,8 +1,8 @@
-"""Execution receipts and circuit breaker for high-stakes outbound actions (R12).
+"""Execution receipts and circuit breaker for high-stakes outbound actions.
 
 [INPUT]
 - core.security.spend_governance::compute_action_digest (POS: the existing credential function — reused, not replaced)
-- database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: the R10 ledger rows receipts attach to)
+- database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: the outbound ledger rows receipts attach to)
 
 [OUTPUT]
 - ExecutionReceipt: a cryptographic credential bound to one ledger row — decision context hash, tool ID,
@@ -12,10 +12,10 @@
 - check_circuit_breaker: detect slippage anomalies or drawdown exceeding the hard cap
 
 [POS]
-R12 reuses compute_action_digest (E12: the function exists for financial approval cards) — no new
+Receipts reuse compute_action_digest (the existing financial approval digest function) — no new
 cryptographic primitives. The receipt's success/failure caliber binds the external confirmation
-status code, not an internal assertion. The circuit breaker's implementation order is pinned after
-R10 and R11 (data first, enforcement later — the spec's 表三 dependency).
+status code, not an internal assertion. The circuit breaker detects anomalies on the recorded
+outcomes: data first, enforcement later.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class ExecutionReceipt:
-    """One verifiable execution credential bound to a ledger row (R12).
+    """One verifiable execution credential bound to a ledger row.
 
     The receipt's caliber: the external confirmation status code is the source of truth
     for success/failure — not the agent's own assertion that it "did it".
@@ -94,7 +94,6 @@ def check_circuit_breaker(
 ) -> CircuitBreakerState:
     """Detect whether the circuit breaker should trip.
 
-    Evidence: @eco_king's extreme-market protection demand (source item R12).
     The breaker trips when: (a) consecutive slippage exceeds the anomaly threshold, or
     (b) net P&L drawdown exceeds the hard cap. Both must be calibrated from real data
     before enforcement; the defaults are conservative starting points.

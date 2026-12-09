@@ -1,4 +1,4 @@
-"""Append-only outbound action ledger: what left this system, to whom, with what outcome (R10).
+"""Append-only outbound action ledger: what left this system, to whom, with what outcome.
 
 [INPUT]
 - channels.core.outbound_dispatch::OutboundBus._deliver (POS: the unified settle step both exits write from)
@@ -9,8 +9,8 @@
 - record_outbound_action: fire-and-forget append; delivery must never wait on the audit write
 
 [POS]
-The queue is a todo, not a history: durable outbound acks delete entries on delivery (E13). The
-unified settle step's module contract says "a failure is always recorded exactly once" (E11) — this
+The queue is a todo, not a history: durable outbound acks delete entries on delivery. The
+unified settle step's module contract says "a failure is always recorded exactly once" — this
 table writes a ledger row at both the success and failure exits, the only place all outbound paths
 share. Reply full text stays in channel_messages; this table stores target, hash, and outcome only.
 """

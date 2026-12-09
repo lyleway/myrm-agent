@@ -1,7 +1,7 @@
-"""Unified Waiting view and atomic CAS cancel for queued outbound messages (R14).
+"""Unified Waiting view and atomic CAS cancel for queued outbound messages.
 
 [INPUT]
-- services.approvals.registry::ApprovalRegistry.find_pending_outbound_drafts (POS: the draft staging queue from R13)
+- services.approvals.registry::ApprovalRegistry.find_pending_outbound_drafts (POS: the draft staging queue)
 - channels.reliability.durable_outbound::DurableOutboundGate (POS: the durable delivery queue)
 - app.database.models.approval::ApprovalRecord (POS: staged outbound_draft records)
 
@@ -12,10 +12,9 @@
   phase; returns exactly one of (cancelled, already_sent_lost_race), never both or neither
 
 [POS]
-waku-agent's unified Waiting view and CAS cancel is the direct precedent (E15). The three sources
-keep their own storage; this module only reads them for the view and arbitrates the cancel-vs-send
-race atomically. The cancel targets only the delivery queue and staged drafts — timers are read-only
-in this view (their cancellation goes through the timer scheduler, not here).
+The three sources keep their own storage; this module only reads them for the view and arbitrates
+the cancel-vs-send race atomically. The cancel targets only the delivery queue and staged drafts —
+timers are read-only in this view (their cancellation goes through the timer scheduler, not here).
 """
 
 from __future__ import annotations

@@ -91,8 +91,8 @@ def test_is_irreversible_social_action() -> None:
         reset_third_party_visible_registry,
     )
 
-    # The server-owned names migrated to the business-layer registration (R1/R2 of the
-    # outbound spec): unregistered they stay classified False, registered they fire.
+    # Server-owned names classify via business-layer registration, not the builtin table:
+    # unregistered they stay classified False, registered they fire.
     assert is_irreversible_social_action("channel_notify", {"message": "hello"}) is False
     assert is_irreversible_social_action("channel_notify_tool", {"channel": "ops"}) is False
     assert is_irreversible_social_action("artifact_publish", {"pkg": "foo"}) is False

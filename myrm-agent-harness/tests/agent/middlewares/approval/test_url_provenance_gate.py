@@ -1,4 +1,4 @@
-"""Tests for R8: URL provenance gate — shadow mode, three conjuncts, and shape thresholds."""
+"""Tests for the URL provenance gate — shadow mode, three conjuncts, and shape thresholds."""
 
 from __future__ import annotations
 

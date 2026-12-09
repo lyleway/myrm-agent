@@ -1,4 +1,4 @@
-"""Tests for R12: execution receipts and circuit breaker."""
+"""Tests for execution receipts and circuit breaker."""
 
 from __future__ import annotations
 

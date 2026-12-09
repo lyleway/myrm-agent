@@ -1,4 +1,4 @@
-"""Tests for R5: connector account binding — invalidate pending approvals on account change."""
+"""Tests for connector account binding — invalidate pending approvals on account change."""
 
 from __future__ import annotations
 

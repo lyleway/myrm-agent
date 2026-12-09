@@ -1,4 +1,4 @@
-"""Connector account binding: invalidate pending approvals when the account changes (R5).
+"""Connector account binding: invalidate pending approvals when the account changes.
 
 [INPUT]
 - services.approvals.registry::ApprovalRegistry (POS: the approval store — pending approvals live here)
@@ -11,7 +11,7 @@
 - should_invalidate: whether a binding mismatch means the approval is stale
 
 [POS]
-OpenMuse's mechanism is the precedent: account changes invalidate the pending binding. The binding
+Account changes invalidate the pending approval binding. The binding
 is metadata on the approval record, not a new table — approvals already carry a payload dict. The
 organization's "allow always blocked" policy stays with the existing switch (`allow_always_writes_blocked`);
 this module only handles the pending-approval staleness, not the policy decision.

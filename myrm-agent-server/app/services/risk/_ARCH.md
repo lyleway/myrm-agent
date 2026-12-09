@@ -33,3 +33,4 @@
 | `patterns.py` | 辅助 | 构造规则 pattern 的工具（隐私检测器源、关键词整词匹配）与共用片段（键的起点、赋值、厂商前缀密钥、任意 scheme 的带口令 URL；密钥的起点读 harness 的 `TOKEN_START`，与脱敏用同一条边界） | harness `leak_detector.DISTINCTIVE_KEY_PATTERNS`、`token_start.TOKEN_START` |
 | `builtin_rules.py` | 辅助 | 个人信息与安全凭证内置规则的定义，汇总出全部 32 条 | harness `pii_patterns` / `card_context` |
 | `builtin_business_rules.py` | 辅助 | 公司、客户、财务法务、政治军事内置规则的定义 | — |
+| `second_tier_criteria.py` | 辅助 | 二级分类（健康、个人财务）的候选确定性判据 `SECOND_TIER_CATEGORIES`（内容信号 pattern + 指令意图信号 + 已知反例）、`evaluate_criteria`（证据门：pattern 命中全部正例且不碰任一已知反例才算确定性足够）、`quantify_baseline`（影子数据上量频次与误拦率的脚本入口）；默认闸门维持现状（仅安全凭证类），改默认是数据驱动的产品决策 | — |

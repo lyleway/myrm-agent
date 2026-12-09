@@ -1,4 +1,4 @@
-"""Tests for R9: second-tier criteria candidates and baseline quantification (evidence-first)."""
+"""Tests for second-tier criteria candidates and baseline quantification (evidence-first)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for R13: draft-first tier — tool sends stage as outbound_draft when the channel is in the tier."""
+"""Tests for the draft-first tier — tool sends stage as outbound_draft when the channel is in the tier."""
 
 from __future__ import annotations
 

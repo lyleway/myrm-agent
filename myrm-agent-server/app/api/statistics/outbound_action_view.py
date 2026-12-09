@@ -1,24 +1,24 @@
 """Outbound action projection: identify third-party-visible tool calls from the event stream and
-security_audit events, merge them with the channel ledger, and expose one filterable view (R11).
+security_audit events, merge them with the channel ledger, and expose one filterable view.
 
 [INPUT]
-- core.security.tool_registry::resolve_safety_metadata (POS: the third-party-visible dimension from R1)
+- core.security.tool_registry::resolve_safety_metadata (POS: the third-party-visible safety dimension)
 - core.security.spend_governance::is_irreversible_social_action, is_financial_or_spend_tool (POS: the
   pre-dimension fallback classifiers)
-- database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: the channel ledger from R10)
+- database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: the channel-side outbound ledger)
 
 [OUTPUT]
 - OutboundActionEntry: one outbound action from either source (tool-class or channel), with target,
   outcome, source, and the reason when blocked
 - project_outbound_actions: read-side projection over event stream JSONL + security_audit + channel ledger;
-  no new writes — the tool-class side reads the existing per-session event log, the channel side reads R10
+  no new writes — the tool-class side reads the existing per-session event log, the channel side reads the ledger
 
 [POS]
 The event stream (per-session JSONL) holds tool call facts; the security_audit events hold approval
-decisions; the channel ledger (R10) holds channel-class delivery outcomes. This module projects all
-three into one list, filtering by the R1 dimension. Before the dimension covers every registered tool,
-the projection falls back to the existing irreversible-social and financial classifiers and marks
-unrecognized calls as classification_uncovered — an honest boundary, not a silent gap.
+decisions; the channel ledger holds channel-class delivery outcomes. This module projects all
+three into one list, filtering by the third-party-visible dimension. Before the dimension covers every
+registered tool, the projection falls back to the existing irreversible-social and financial classifiers
+and marks unrecognized calls as classification_uncovered — an honest boundary, not a silent gap.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ class OutboundActionEntry:
 
 
 def _classify_tool(tool_name: str, tool_input: dict[str, object] | None) -> str:
-    """Classify a tool call as outbound using the R1 dimension with pre-dimension fallbacks."""
+    """Classify a tool call as outbound using the third-party-visible dimension with pre-dimension fallbacks."""
     from myrm_agent_harness.core.security.spend_governance import is_irreversible_social_action
     from myrm_agent_harness.core.security.tool_registry import resolve_safety_metadata
 
@@ -143,7 +143,7 @@ def _project_security_audit(events_file: Path) -> dict[str, OutboundActionEntry]
 def project_outbound_actions(events_dir: Path, session_id: str) -> list[OutboundActionEntry]:
     """Project all outbound actions for one session: tool calls + audit decisions, merged by tool_call_id.
 
-    The channel ledger (R10) is a separate source joined at the API layer, not here —
+    The channel ledger is a separate source joined at the API layer, not here —
     this projection covers the tool-class side (events + security_audit).
     """
     events_file = events_dir / f"{session_id}.jsonl"
