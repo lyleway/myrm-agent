@@ -13,7 +13,9 @@ Server-side shell security extensions. Keeps vendor-specific rules out of harnes
 
 from __future__ import annotations
 
+from myrm_agent_harness.core.security.spend_governance import register_integration_write_social_check
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
+    is_integration_mutation_command,
     register_integration_write_patterns,
 )
 
@@ -57,4 +59,7 @@ def register_server_integration_write_patterns() -> None:
     if _registered:
         return
     register_integration_write_patterns(GOOGLE_WORKSPACE_INTEGRATION_WRITE_PATTERNS)
+    # Wire the analyzer's check into the social-irreversible predicate so registered
+    # integration writes gain YOLO immunity and never-lifted allow-always blocking.
+    register_integration_write_social_check(is_integration_mutation_command)
     _registered = True

@@ -4,7 +4,8 @@
 - myrm_agent_harness.agent.security.command_rules::command_text (POS: Pure helpers of ``engine.py``, of the command-egress check in ``guards/taint_tracker.py`` and of the approval stages that read a command: the engine owns the order of the layers, this module owns which tool inputs carry a command, which field of them the tool runs and what a command line means to a rule, so every judge sees the command the shell will run and no other text.)
 - myrm_agent_harness.agent.middlewares.approval._allow_always::protected_instruction_file_target (POS: The allow-always half of applying an approval decision, kept apart from the decision branches so the guard list that decides what may be remembered reads in one place. The pending-approval annotation reads the same ``protected_instruction_file_target``, so a card hides "Allow Always" exactly when this guard would refuse it.)
 - myrm_agent_harness.core.security.remote_ops_ledger::derive_recovery_hint (POS: Foundation layer in core/security. Zero agent-internal dependencies.)
-- myrm_agent_harness.core.security.spend_governance::compute_action_digest / compute_script_content_hash / extract_script_file_target / is_irreversible_social_action / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate::social_irreversible (POS: union predicate over the call and its PTC script tools)
+- myrm_agent_harness.core.security.spend_governance::compute_action_digest / compute_script_content_hash / extract_script_file_target / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
 - myrm_agent_harness.toolkits.code_execution.security.ast_parser::is_destructive_shell_tool_call (POS: Shell execution security: AST semantic parsing and capability boundary gating.)
 - myrm_agent_harness.agent.security.script_operand_verifier::compute_file_content_digest / extract_script_file_operand (POS: Security gate preventing Time-of-Check to Time-of-Use (TOCTOU) attacks on mutable script operands. Protects human-in-the-loop approvals so executing scripts cannot drift after operator review (CVE-2026-32921).)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor._workspace_snapshot::pre_destructive_snapshot_id (POS: A destructive command waits for the user's approval with a rollback point; the decision loop and the YOLO branch both take it through this helper.)
@@ -28,11 +29,11 @@ from myrm_agent_harness.agent.security.approval_reason import is_human_only, is_
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.command_rules import command_text
 from myrm_agent_harness.core.security.remote_ops_ledger import derive_recovery_hint
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.core.security.spend_governance import (
     compute_action_digest,
     compute_script_content_hash,
     extract_script_file_target,
-    is_irreversible_social_action,
     parse_spend_amount,
 )
 from myrm_agent_harness.toolkits.code_execution.security.ast_parser import (
@@ -95,7 +96,7 @@ def _annotate_spend_or_social(call: CallState) -> None:
         extra_ctx["action_digest"] = compute_action_digest(tool_name, tool_input)
         extra_ctx["high_risk"] = True
         extra_ctx["hide_allow_always"] = True
-    elif is_irreversible_social_action(tool_name, tool_input):
+    elif social_irreversible(call.script, tool_name, tool_input):
         extra_ctx = call.context()
         extra_ctx["is_irreversible"] = True
         extra_ctx["socially_irreversible"] = True

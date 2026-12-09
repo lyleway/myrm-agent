@@ -1,7 +1,7 @@
 """[INPUT]
 - myrm_agent_harness.agent.security.audit::record_decision (POS: Security audit log — re-exported from core.security.audit.)
 - myrm_agent_harness.agent.security.types::PermissionAction (POS: Security type definitions — re-exported from core.security.types.)
-- myrm_agent_harness.core.security.spend_governance::is_irreversible_social_action (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate::social_irreversible (POS: union predicate over the call and its PTC script tools)
 - myrm_agent_harness.toolkits.code_execution.security.ast_parser::is_destructive_shell_tool_call (POS: Shell execution security: AST semantic parsing and capability boundary gating.)
 - myrm_agent_harness.agent.middlewares.approval.helpers::ThresholdBreach / is_threshold_breached (POS: Approval middleware helper functions. Implements dual-threshold denial tracking (consecutive + total) with proactive guidance on every denial and automatic consecutive counter reset on any allowed operation.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor._workspace_snapshot::pre_destructive_snapshot_id (POS: A destructive command waits for the user's approval with a rollback point; the decision loop and the YOLO branch both take it through this helper.)
@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.types import PermissionAction
-from myrm_agent_harness.core.security.spend_governance import is_irreversible_social_action
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.toolkits.code_execution.security.ast_parser import (
     is_destructive_shell_tool_call,
 )
@@ -34,7 +34,7 @@ def regate_allowed(ctx: BatchContext, call: CallState) -> None:
     """Escalate an ALLOW to ASK when a gate that no allow source may lift applies."""
     tool_name, tool_input = call.tool_name, call.tool_input
 
-    if call.action == PermissionAction.ALLOW and is_irreversible_social_action(tool_name, tool_input):
+    if call.action == PermissionAction.ALLOW and social_irreversible(call.script, tool_name, tool_input):
         call.action = PermissionAction.ASK
         call.reason = f"Socially irreversible operation ({tool_name}) requires explicit human approval"
         extra_ctx = call.context()

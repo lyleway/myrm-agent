@@ -86,10 +86,21 @@ def test_is_irreversible_social_action() -> None:
     from myrm_agent_harness.core.security.spend_governance import (
         is_irreversible_social_action,
     )
+    from myrm_agent_harness.core.security.tool_registry import (
+        register_third_party_visible_tools,
+        reset_third_party_visible_registry,
+    )
 
+    # The server-owned names migrated to the business-layer registration (R1/R2 of the
+    # outbound spec): unregistered they stay classified False, registered they fire.
+    assert is_irreversible_social_action("channel_notify", {"message": "hello"}) is False
+    assert is_irreversible_social_action("channel_notify_tool", {"channel": "ops"}) is False
+    assert is_irreversible_social_action("artifact_publish", {"pkg": "foo"}) is False
+    register_third_party_visible_tools(("channel_notify", "channel_notify_tool", "artifact_publish"))
     assert is_irreversible_social_action("channel_notify", {"message": "hello"}) is True
     assert is_irreversible_social_action("channel_notify_tool", {"channel": "ops"}) is True
     assert is_irreversible_social_action("artifact_publish", {"pkg": "foo"}) is True
+    reset_third_party_visible_registry()
     assert is_irreversible_social_action("shell_exec", {"command": "git push origin main"}) is True
     assert is_irreversible_social_action("shell_exec", {"command": "git push --force origin main"}) is True
     assert is_irreversible_social_action("shell_exec", {"command": "git -C /workspace push origin main"}) is True

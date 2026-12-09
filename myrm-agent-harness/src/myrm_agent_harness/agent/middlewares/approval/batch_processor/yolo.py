@@ -6,7 +6,8 @@
 - myrm_agent_harness.agent.security.tool_registry::resolve_permission_type (POS: Tool safety registry — re-exported from core.security.tool_registry.)
 - myrm_agent_harness.agent.security.types::PermissionAction / SecurityConfig (POS: Security type definitions — re-exported from core.security.types.)
 - myrm_agent_harness.core.security.readonly_research_sandbox::get_readonly_research_sandbox_facade (POS: Entry of the read-only research lease package.)
-- myrm_agent_harness.core.security.spend_governance::compute_action_digest / is_irreversible_social_action / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate::social_irreversible (POS: union predicate over the call and its PTC script tools)
+- myrm_agent_harness.core.security.spend_governance::compute_action_digest / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
 - myrm_agent_harness.agent.middlewares.approval.script_reading::read_script / is_spending_call (POS: the script a bash call runs, as the approval stages read it)
 - myrm_agent_harness.agent.middlewares.approval.script_paths::script_path_denial (POS: what the path policy says about the paths a script's calls name as literals)
 - myrm_agent_harness.agent.middlewares.approval.script_card::script_card_context (POS: the card fields of a script, built once for every stage that holds one)
@@ -47,9 +48,9 @@ from myrm_agent_harness.agent.security.types import (
     SecurityConfig,
 )
 from myrm_agent_harness.core.security.readonly_research_sandbox import get_readonly_research_sandbox_facade
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.core.security.spend_governance import (
     compute_action_digest,
-    is_irreversible_social_action,
     parse_spend_amount,
 )
 from myrm_agent_harness.toolkits.code_execution.security.ast_parser import (
@@ -217,7 +218,7 @@ async def _evaluate_yolo_batch(
                     spend_ctx,
                 )
             )
-        elif is_irreversible_social_action(tool_name, tool_input):
+        elif social_irreversible(script, tool_name, tool_input):
             logger.warning(
                 "[YOLO_SOCIAL_IRREVERSIBLE_GATE] Tool %s blocked from YOLO auto-approval (socially irreversible)",
                 tool_name,
