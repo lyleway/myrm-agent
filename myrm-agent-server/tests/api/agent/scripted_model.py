@@ -110,6 +110,7 @@ def stream_agent_turn(
     resume_value: dict[str, object] | None = None,
     agent_config: dict[str, object] | None = None,
     mention_references: list[dict[str, str]] | None = None,
+    mcp_cfg: list[dict[str, object]] | None = None,
 ) -> TurnResult:
     """POST one agent-stream turn (a new message, or the answer to a paused one) and collect what it streams."""
     body: dict[str, object] = {
@@ -128,6 +129,8 @@ def stream_agent_turn(
         body["agentConfig"] = agent_config
     if mention_references is not None:
         body["mentionReferences"] = mention_references
+    if mcp_cfg is not None:
+        body["mcp_cfg"] = mcp_cfg
     events: list[dict[str, object]] = []
     with client.stream("POST", "/api/v1/agents/agent-stream", json=body, headers={"X-Chat-ID": chat_id}) as response:
         if response.status_code == 200:
