@@ -388,7 +388,8 @@ class TestMacScreenUnlocker:
         assert worst_gap < 0.2
 
     @patch("subprocess.run")
-    def test_relock(self, mock_run: MagicMock) -> None:
+    def test_relock(self, mock_run: MagicMock, real_relock: None) -> None:
+        """真实键序入口经 real_relock 恢复后单独测试（其余用例默认打桩）。"""
         mock_run.return_value = subprocess.CompletedProcess([], returncode=0)
         assert MacScreenUnlocker.relock() is True
         assert mock_run.called

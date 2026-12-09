@@ -12,8 +12,10 @@
 
 [POS]
 server 无人值守编排与 Tauri 帷幕状态机的唯一共享通道。
-读侧（watcher/goal 截图）容忍文件缺失、损坏或不是 JSON 对象（一律按 None，非桌面端部署零此文件）；
-写侧仅 pendingAutoUnlock 租约位（active/autoEngaged/lastPhysicalInputMs/relockError
+读侧（watcher/goal 截图）对文件缺失、损坏或不是 JSON 对象一律返回 None（非桌面端部署
+零此文件）；None 表示「读不出」，不是「没有租约」——租约属主是服务端内存里的持有标记，
+持租约的 watcher 在 None 时仍走租约出口，壳存活改问 ``shell_alive``。写侧仅
+pendingAutoUnlock 租约位（active/autoEngaged/lastPhysicalInputMs/relockError
 归 Tauri 所有，server 绝不覆写）。该位是**电平**而非脉冲：服务端持有
 代解锁租约期间保持置位（桌面壳据此维持帷幕遮蔽），仅在确认回锁后清除。
 双方都以整文件原子替换写入（读者不会读到撕裂文档）；Windows 上读者撞上对方的替换会短暂得到
@@ -25,7 +27,7 @@ server 无人值守编排与 Tauri 帷幕状态机的唯一共享通道。
 壳崩溃/被强杀后文件不会被任何人更新。因此读侧把 ``CurtainBridgeState.active``
 定义为**有效**帷幕态（文件 active ∧ 壳存活），代解锁授权、手机端「屏幕已保护」
 徽标等所有消费方读到的都是真实遮蔽状态；``shell_alive`` 单独暴露，供 watcher
-区分「主人撤下帷幕（人在场，不反锁）」与「壳失联（无人遮蔽，必须回锁）」。
+在有报告与无报告两种情况下区分「主人撤下帷幕（人在场，不反锁）」与「壳失联（无人遮蔽，必须回锁）」。
 """
 
 from __future__ import annotations
@@ -161,7 +163,11 @@ def shell_alive() -> bool:
 
 
 def read_curtain_state() -> CurtainBridgeState | None:
-    """读帷幕状态；文件缺失/损坏返回 None（调用方按未拉帷幕处理）。"""
+    """读帷幕状态；路径未配置、文件缺失、损坏或瞬时错误耗尽重试预算时返回 None。
+
+    None 是「读不出」，不是「没有租约」。未持租约的调用方（授权闸口、对外载荷）可按
+    未拉帷幕处理；已持租约的 watcher 必须保留持有事实，改用 ``shell_alive`` 判定壳存活。
+    """
     path = curtain_state_path()
     if path is None:
         return None

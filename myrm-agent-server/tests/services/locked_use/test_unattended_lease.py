@@ -6,7 +6,7 @@
 
 [OUTPUT]
 - 回锁成功交还、回锁失败保留并冷却（冷却期内不重放、期满重试）、屏幕外部锁定作废、
-  主人撤帷幕作废（不反锁）、状态桥缺失复位、遗留租约位接管/清除
+  主人撤帷幕作废（不反锁）、状态桥读不出时保留持有事实并按出口事实收敛、遗留租约位接管/清除
 - 壳失联：持租约即刻回锁（不等会话结束）、失败冷却、遗留租约按失联接管后回锁
 - 关闭期交还：停 watcher 后回锁、回锁失败保留租约、无租约不碰屏幕、幂等
 
@@ -207,6 +207,21 @@ def test_stop_relocks_a_held_lease_after_the_watcher_is_cancelled(monkeypatch: p
     assert unattended._lease_held is False
 
 
+def test_stop_relocks_a_held_lease_even_when_the_bridge_is_unreadable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """持租约且读不出：优雅停机仍回锁交还（停机路径只看持有事实，不读状态桥）。"""
+    monkeypatch.setattr(unattended, "_lease_held", True)
+    monkeypatch.setattr(unattended, "read_curtain_state", lambda: None)
+    release = AsyncMock(return_value=True)
+    monkeypatch.setattr(unattended, "release_unlock_lease", release)
+
+    asyncio.run(unattended.stop_unattended_curtain_watcher())
+
+    release.assert_awaited_once()
+    assert unattended._lease_held is False
+
+
 def test_stop_keeps_the_lease_when_relock_fails(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     """关闭期回锁失败：租约位保持置位（安全方向），不抛出打断关闭流程。"""
     monkeypatch.setattr(unattended, "_lease_held", True)
@@ -265,11 +280,87 @@ def test_no_orphaned_lease_is_a_noop(monkeypatch: pytest.MonkeyPatch, state: Cur
     assert cleared == []
 
 
-def test_lease_reset_when_bridge_file_absent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """状态桥缺失（非桌面端部署）：租约状态复位，零成本空转。"""
+def test_held_lease_survives_an_unreadable_bridge_while_the_session_is_healthy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """持租约且读不出：壳仍在、会话仍在、屏幕未外部锁定 → 保留持有事实（不遗忘）。"""
     monkeypatch.setattr(unattended, "_lease_held", True)
     monkeypatch.setattr(unattended, "read_curtain_state", lambda: None)
+    monkeypatch.setattr(unattended, "shell_alive", lambda: True)
+    monkeypatch.setattr(unattended, "_cu_session_active", has_session)
+    set_locked(monkeypatch, False)
+    release = AsyncMock(return_value=True)
+    monkeypatch.setattr(unattended, "release_unlock_lease", release)
+
+    drive(monkeypatch)
+
+    assert unattended._lease_held is True
+    release.assert_not_called()
+
+
+def test_held_lease_relocks_when_the_bridge_is_unreadable_and_the_shell_is_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """持租约且读不出：壳失联 → 校验回锁后交还（与有报告时壳失联同一出口）。"""
+    monkeypatch.setattr(unattended, "_lease_held", True)
+    monkeypatch.setattr(unattended, "read_curtain_state", lambda: None)
+    monkeypatch.setattr(unattended, "shell_alive", lambda: False)
+    release = AsyncMock(return_value=True)
+    monkeypatch.setattr(unattended, "release_unlock_lease", release)
+
+    drive(monkeypatch)
+
+    release.assert_awaited_once()
+    assert unattended._lease_held is False
+
+
+def test_held_lease_is_returned_when_the_bridge_is_unreadable_and_the_session_ends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """持租约且读不出：会话结束 → 校验回锁后交还。"""
+    monkeypatch.setattr(unattended, "_lease_held", True)
+    monkeypatch.setattr(unattended, "read_curtain_state", lambda: None)
+    monkeypatch.setattr(unattended, "shell_alive", lambda: True)
+    monkeypatch.setattr(unattended, "_cu_session_active", no_session)
+    release = AsyncMock(return_value=True)
+    monkeypatch.setattr(unattended, "release_unlock_lease", release)
+
+    drive(monkeypatch)
+
+    release.assert_awaited_once()
+    assert unattended._lease_held is False
+
+
+def test_held_lease_is_dropped_when_the_bridge_is_unreadable_and_the_screen_locks_externally(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """持租约且读不出：屏幕被外部锁定 → 作废租约（不反锁）。"""
+    monkeypatch.setattr(unattended, "_lease_held", True)
+    monkeypatch.setattr(unattended, "read_curtain_state", lambda: None)
+    monkeypatch.setattr(unattended, "shell_alive", lambda: True)
+    monkeypatch.setattr(unattended, "_cu_session_active", has_session)
+    set_locked(monkeypatch, True)
+    release = AsyncMock(return_value=True)
+    monkeypatch.setattr(unattended, "release_unlock_lease", release)
+    cleared = record_clear(monkeypatch)
 
     drive(monkeypatch)
 
     assert unattended._lease_held is False
+    assert cleared == [True]
+    release.assert_not_called()
+
+
+def test_unreadable_bridge_never_judges_owner_take_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    """读不出时不把「无报告」判成主人撤帷幕：壳在、会话在、未外部锁定则保持租约。"""
+    monkeypatch.setattr(unattended, "_lease_held", True)
+    monkeypatch.setattr(unattended, "read_curtain_state", lambda: None)
+    monkeypatch.setattr(unattended, "shell_alive", lambda: True)
+    monkeypatch.setattr(unattended, "_cu_session_active", has_session)
+    set_locked(monkeypatch, False)
+    cleared = record_clear(monkeypatch)
+
+    drive(monkeypatch)
+
+    assert unattended._lease_held is True
+    assert cleared == []

@@ -56,3 +56,38 @@ async def test_locked_use_without_shell_fails() -> None:
         report = await DesktopLockedUseDiagnostic().check_health()
     assert report.status == "fail"
     assert report.code == "ERR_DESKTOP_SHELL_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_authorized_unreadable_bridge_reports_shell_unavailable() -> None:
+    """已授权且状态读不出：与壳不可达同一问题码，不得报通过。"""
+    path = MagicMock()
+    path.name = "curtain_state.json"
+    with (
+        patch("app.core.infra.health.desktop_locked_use_diagnostic.platform.system", return_value="Darwin"),
+        patch("app.services.locked_use.curtain_bridge.curtain_state_path", return_value=path),
+        patch("app.services.locked_use.curtain_bridge.read_curtain_state", return_value=None),
+        patch("app.services.locked_use.curtain_bridge.shell_alive", return_value=True),
+        patch("app.services.locked_use.curtain_bridge.locked_use_enabled", return_value=True),
+    ):
+        report = await DesktopLockedUseDiagnostic().check_health()
+    assert report.status == "fail"
+    assert report.code == "ERR_DESKTOP_SHELL_UNAVAILABLE"
+    assert "unreadable" in report.detail
+
+
+@pytest.mark.asyncio
+async def test_unauthorized_unreadable_bridge_still_passes() -> None:
+    """未授权且状态读不出：桥已配置、壳仍在 → 通过（不把读不出升成失败）。"""
+    path = MagicMock()
+    path.name = "curtain_state.json"
+    with (
+        patch("app.core.infra.health.desktop_locked_use_diagnostic.platform.system", return_value="Darwin"),
+        patch("app.services.locked_use.curtain_bridge.curtain_state_path", return_value=path),
+        patch("app.services.locked_use.curtain_bridge.read_curtain_state", return_value=None),
+        patch("app.services.locked_use.curtain_bridge.shell_alive", return_value=True),
+        patch("app.services.locked_use.curtain_bridge.locked_use_enabled", return_value=False),
+    ):
+        report = await DesktopLockedUseDiagnostic().check_health()
+    assert report.status == "pass"
+    assert report.code == "OK_DESKTOP_LOCKED_USE_READY"
