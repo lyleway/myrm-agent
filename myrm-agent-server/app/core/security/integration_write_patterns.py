@@ -5,17 +5,26 @@
 
 [OUTPUT]
 - GOOGLE_WORKSPACE_INTEGRATION_WRITE_PATTERNS: regex rules for Google Workspace mutations
+- SKILL_INTEGRATION_WRITE_PATTERNS: regex rules for the prebuilt email and X-posting skills
 - register_server_integration_write_patterns(): idempotent startup registration
 
 [POS]
-Server-side shell security extensions. Keeps vendor-specific rules out of harness.
+Server-side shell security extensions. Keeps vendor-specific rules out of harness. The Google
+curl method rules are order-independent (method before or after the URL) and cover POST, PUT,
+PATCH and DELETE so no method-order variant slips through again.
 """
 
 from __future__ import annotations
 
+from myrm_agent_harness.core.security.spend_governance import register_integration_write_social_check
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
+    is_integration_mutation_command,
     register_integration_write_patterns,
 )
+
+# One method alternation covers both orders and every mutating verb; the token rule stays
+# (it serves the token-before-curl shape) but nothing else depends on it.
+_CURL_METHOD = r"(?:-X|--request)\s*(?:POST|PUT|PATCH|DELETE)"
 
 GOOGLE_WORKSPACE_INTEGRATION_WRITE_PATTERNS: tuple[tuple[str, str], ...] = (
     (
@@ -27,24 +36,30 @@ GOOGLE_WORKSPACE_INTEGRATION_WRITE_PATTERNS: tuple[tuple[str, str], ...] = (
         "curl Google API with injected workspace token",
     ),
     (
-        r"\bcurl\b.*(-X\s*POST|--request\s+POST).*\bgoogleapis\.com",
-        "curl POST to Google APIs",
+        rf"\bcurl\b.*{_CURL_METHOD}.*\bgoogleapis\.com",
+        "curl mutating Google API call",
     ),
     (
-        r"\bcurl\b.*\bgoogleapis\.com.*(-X\s*POST|--request\s+POST)",
-        "curl POST to Google APIs",
+        rf"\bcurl\b.*\bgoogleapis\.com.*{_CURL_METHOD}",
+        "curl mutating Google API call",
+    ),
+)
+
+# Prebuilt-skill send surfaces: the IMAP mailer's send/reply and the X posting CLI's write
+# subcommands and raw -X forms. Read-only commands (check, search, read, download, folders,
+# mark-read, mark-unread; xurl like, bookmark, search, mentions, auth, bare GET) stay unlisted.
+SKILL_INTEGRATION_WRITE_PATTERNS: tuple[tuple[str, str], ...] = (
+    (
+        r"email_manager\.py\s+(send|reply)\b",
+        "IMAP skill email send/reply",
     ),
     (
-        r"\bcurl\b.*(-X\s*DELETE|--request\s+DELETE).*\bgoogleapis\.com",
-        "curl DELETE to Google APIs",
+        r"\bxurl\s+(?:post|reply|quote|delete|dm|repost|follow|unfollow)\b",
+        "xurl write subcommand",
     ),
     (
-        r"\bcurl\b.*\bgoogleapis\.com.*(-X\s*DELETE|--request\s+DELETE)",
-        "curl DELETE to Google APIs",
-    ),
-    (
-        r"\bcurl\b.*(-X\s*PUT|--request\s+PUT).*\bgoogleapis\.com",
-        "curl PUT to Google APIs",
+        r"\bxurl\b.*(?:-X|--request)\s*(?:POST|PUT|DELETE)",
+        "xurl raw mutating API call",
     ),
 )
 
@@ -57,4 +72,8 @@ def register_server_integration_write_patterns() -> None:
     if _registered:
         return
     register_integration_write_patterns(GOOGLE_WORKSPACE_INTEGRATION_WRITE_PATTERNS)
+    register_integration_write_patterns(SKILL_INTEGRATION_WRITE_PATTERNS)
+    # Wire the analyzer's check into the social-irreversible predicate so registered
+    # integration writes gain YOLO immunity and never-lifted allow-always blocking.
+    register_integration_write_social_check(is_integration_mutation_command)
     _registered = True

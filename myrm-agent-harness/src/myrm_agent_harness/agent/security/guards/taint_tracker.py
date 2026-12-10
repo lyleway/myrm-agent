@@ -169,6 +169,16 @@ class TaintTracker:
 
         blocked = set(TAINT_SINK_POLICIES.get(tool_name, frozenset()))
 
+        # Registered third-party-visible tools are dynamic sinks for credential-class taints:
+        # the server registers the connector send-class tools and the server-owned outbound
+        # tools into the dimension, so a session that has read secrets must not
+        # send anything through them without human approval. PII_SENSITIVE is blocked here
+        # as well, so recording it has a sink that can enforce it.
+        from myrm_agent_harness.core.security.tool_registry import is_registered_third_party_visible
+
+        if is_registered_third_party_visible(tool_name):
+            blocked.update({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE})
+
         # Dynamic sink escalation: with SECRET taint in the session, command text shaped like a network transfer is an
         # egress, whether the bash tool runs it or a running process receives it on stdin.
         if (
@@ -212,6 +222,54 @@ def get_taint_tracker() -> TaintTracker:
         return tracker
 
 
+# Credential-class taints persist across runs within the same process (a session).
+# The tracker's class contract says "Once a label is added, it persists for the entire session":
+# SECRET and PII_SENSITIVE get their sources snapshotted before the per-run reset (called at
+# every Agent run, including approval-resume runs) and restored after it; EXTERNAL_NETWORK and
+# UNTRUSTED_INGRESS stay per-run (they are near-constant after one web use and would flood
+# coding sessions with approvals).
+_PERSISTED_LABELS = frozenset({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE})
+# Session-scoped (a ContextVar — each async context gets its own snapshot) so credential
+# taints from one session never leak into another running in the same process. The lazy-init
+# pattern matches the tracker's own ContextVar above.
+_persisted_taints_var: ContextVar[dict[TaintLabel, set[str]] | None] = ContextVar(
+    "persisted_taints", default=None
+)
+
+
+def _get_persisted_taints() -> dict[TaintLabel, set[str]]:
+    """The session-scoped credential taint snapshot; each async context lazily creates its own."""
+    persisted = _persisted_taints_var.get()
+    if persisted is None:
+        persisted = {}
+        _persisted_taints_var.set(persisted)
+    return persisted
+
+
 def reset_taint_tracker() -> None:
-    """Reset taint state. Call at the start of each Agent run."""
+    """Reset taint state. Call at the start of each Agent run.
+
+    Credential-class labels (SECRET, PII_SENSITIVE) are snapshotted before the reset
+    and restored after it — the session contract; network-class labels stay per-run.
+    """
+    try:
+        old_tracker = _taint_tracker_var.get()
+    except LookupError:
+        old_tracker = None
+    persisted = _get_persisted_taints()
+    if old_tracker is not None:
+        for label in _PERSISTED_LABELS:
+            if label in old_tracker._taints:
+                existing = persisted.setdefault(label, set())
+                existing.update(old_tracker._taints[label])
+    new_tracker = TaintTracker()
+    for label, sources in persisted.items():
+        if sources:
+            new_tracker._taints[label] = set(sources)
+    _taint_tracker_var.set(new_tracker)
+
+
+def reset_taint_session() -> None:
+    """Clear the session-level credential taint snapshot; call when the session truly ends."""
+    _persisted_taints_var.set({})
     _taint_tracker_var.set(TaintTracker())

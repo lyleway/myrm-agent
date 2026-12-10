@@ -6,10 +6,11 @@ import asyncio
 
 import pytest
 
+from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_session
 from myrm_agent_harness.agent.security.guards.taint_tracker import (
     TaintLabel,
     get_taint_tracker,
-    reset_taint_tracker,
+    reset_taint_session,
 )
 from myrm_agent_harness.agent.security.guards.untrusted_ingress_fence import (
     DISALLOWED_UNTRUSTED_TOOLS,
@@ -24,10 +25,10 @@ from myrm_agent_harness.agent.security.guards.untrusted_ingress_fence import (
 @pytest.fixture(autouse=True)
 def clean_context():
     reset_untrusted_ingress()
-    reset_taint_tracker()
+    reset_taint_session()
     yield
     reset_untrusted_ingress()
-    reset_taint_tracker()
+    reset_taint_session()
 
 
 def test_untrusted_ingress_context_switch():
