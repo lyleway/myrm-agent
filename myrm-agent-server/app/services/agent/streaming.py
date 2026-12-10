@@ -260,12 +260,15 @@ async def _ai_agent_service_stream_inner(
                     action_type = approval_data.get("action_type", "unknown")
 
                     try:
+                        from app.services.approvals.connector_binding import bind_connector_payload
+
                         approval_payload = extract_approval_registry_payload(approval_data)
                         if params.message_id:
                             approval_payload = {
                                 **approval_payload,
                                 "messageId": params.message_id,
                             }
+                        bind_connector_payload(approval_payload, action_type=action_type)
                         record = await ApprovalRegistry.create_approval(
                             agent_id=params.agent_id or "default",
                             chat_id=params.chat_id,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from app.core.cron.adapters.outcome_followup import (
     ExpectedResult,
     OutcomeStatus,
@@ -115,3 +116,84 @@ class TestFollowUpOnOutbound:
         assert verdicts[1].status == OutcomeStatus.VERIFIED  # slack delivered
         assert len(notifications) == 1
         assert len(todos) == 1
+
+
+class TestOutcomeFollowupEnqueueAndSweep:
+    @pytest.mark.asyncio
+    async def test_sweep_notifies_failed_row_once_and_silences_delivered(self) -> None:
+        from unittest.mock import AsyncMock, patch
+
+        from app.core.cron.adapters.outcome_followup import (
+            clear_pending_outcomes,
+            enqueue_pending_outcome,
+            list_pending_outcomes,
+            run_outbound_followup_sweep,
+        )
+        from app.database.models.base import Base
+        from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+        clear_pending_outcomes()
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        maker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+
+        async with maker() as db:
+            db.add(
+                OutboundActionLedgerModel(
+                    id="led-fail-1",
+                    channel="slack",
+                    target="#alerts",
+                    content_summary="msg",
+                    content_hash="a" * 64,
+                    session_id="sess-f",
+                    outcome="failed",
+                    error_detail="webhook 500",
+                )
+            )
+            db.add(
+                OutboundActionLedgerModel(
+                    id="led-ok-1",
+                    channel="slack",
+                    target="#general",
+                    content_summary="ok",
+                    content_hash="b" * 64,
+                    session_id="sess-ok",
+                    outcome="delivered",
+                )
+            )
+            await db.commit()
+
+        enqueue_pending_outcome(
+            PendingOutcome(
+                ledger_id="led-fail-1",
+                session_id="sess-f",
+                channel="slack",
+                target="#alerts",
+                content_hash="a" * 64,
+                expected_result=ExpectedResult.DELIVERED,
+                window_hours=24,
+            )
+        )
+        assert len(list_pending_outcomes()) == 1
+
+        with (
+            patch("app.platform_utils.get_session_factory", return_value=maker),
+            patch(
+                "app.services.infra.system_notification.SystemNotificationService.create_notification",
+                new=AsyncMock(),
+            ) as notify_mock,
+        ):
+            verdicts = await run_outbound_followup_sweep()
+            assert len(verdicts) == 2
+            notify_mock.assert_awaited_once()
+            assert list_pending_outcomes() == []
+
+            # Second sweep must be idempotent (settled rows do not re-notify)
+            verdicts_2 = await run_outbound_followup_sweep()
+            assert verdicts_2 == []
+            notify_mock.assert_awaited_once()
+
+        clear_pending_outcomes()
+        await engine.dispose()

@@ -32,13 +32,6 @@ CONNECTOR_SEND_TOOLS: tuple[str, ...] = (
     "mcp__dingtalk-mcp__send_robot_message",
 )
 
-_registered = False
-
-
 def register_server_third_party_visible_tools() -> None:
-    """Register the server-owned and connector send-class names into the harness registry."""
-    global _registered
-    if _registered:
-        return
+    """Register the server-owned and connector send-class names into the harness registry idempotently."""
     register_third_party_visible_tools((*SERVER_OWNED_THIRD_PARTY_VISIBLE_TOOLS, *CONNECTOR_SEND_TOOLS))
-    _registered = True

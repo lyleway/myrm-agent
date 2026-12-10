@@ -38,6 +38,9 @@ _login_session_cleanup_scheduler_task: asyncio.Task[None] | None = None
 _auth_log_cleanup_scheduler_task: asyncio.Task[None] | None = None
 
 
+_outbound_followup_scheduler_task: asyncio.Task[None] | None = None
+
+
 async def _approval_ttl_job() -> None:
     """Periodic approval TTL job (settles expired approvals)."""
     try:
@@ -301,3 +304,60 @@ async def stop_auth_log_cleanup_scheduler() -> None:
     finally:
         _auth_log_cleanup_scheduler = None
         _auth_log_cleanup_scheduler_task = None
+
+
+async def _outbound_followup_job() -> None:
+    """Periodic outbound outcome follow-up job (checks pending deliveries & notifies on failures)."""
+    try:
+        from app.core.cron.adapters.outcome_followup import run_outbound_followup_sweep
+
+        verdicts = await run_outbound_followup_sweep()
+        failed = sum(1 for v in verdicts if v.should_notify)
+        if failed > 0:
+            logger.info("Outbound outcome follow-up sweep: %d failure(s) notified", failed)
+    except Exception as exc:
+        logger.warning("Outbound outcome follow-up sweep failed: %s", exc)
+
+
+async def start_outbound_followup_scheduler() -> None:
+    """Start outbound outcome follow-up scheduler (every 5 minutes)."""
+    global _outbound_followup_scheduler_task
+
+    try:
+        from apscheduler import AsyncScheduler
+        from apscheduler.triggers.interval import IntervalTrigger
+
+        async def run_scheduler() -> None:
+            async with AsyncScheduler() as scheduler:
+                await scheduler.add_schedule(
+                    _outbound_followup_job,
+                    IntervalTrigger(minutes=5),
+                    id="outbound_outcome_followup",
+                )
+                await scheduler.start_in_background()
+                logger.info("Outbound outcome follow-up scheduler started (every 5 min)")
+                await asyncio.Event().wait()
+
+        _outbound_followup_scheduler_task = spawn_observed_task(run_scheduler(), name="outbound_outcome_followup")
+    except Exception as exc:
+        logger.error("Failed to start outbound outcome follow-up scheduler: %s", exc)
+
+
+async def stop_outbound_followup_scheduler() -> None:
+    """Stop the outbound outcome follow-up scheduler."""
+    global _outbound_followup_scheduler_task
+
+    if _outbound_followup_scheduler_task is None:
+        return
+
+    try:
+        _outbound_followup_scheduler_task.cancel()
+        try:
+            await _outbound_followup_scheduler_task
+        except asyncio.CancelledError:
+            pass
+        logger.info("[Shutdown] Outbound outcome follow-up scheduler stopped")
+    except Exception as exc:
+        logger.error("[Shutdown] Outbound outcome follow-up scheduler stop failed: %s", exc)
+    finally:
+        _outbound_followup_scheduler_task = None

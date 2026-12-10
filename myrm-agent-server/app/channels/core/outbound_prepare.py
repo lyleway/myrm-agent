@@ -122,6 +122,19 @@ def apply_outbound_risk_gate(msg: OutboundMessage) -> OutboundMessage:
     )
 
     asyncio.ensure_future(_record_outbound_risk_hits(result.matches, msg))
+    from app.database.models.outbound_action_ledger import schedule_outbound_ledger_write
+
+    corr = msg.correlation_context or get_correlation_context()
+    schedule_outbound_ledger_write(
+        channel=msg.channel,
+        target=msg.recipient_id,
+        raw_content=msg.content,
+        session_id=(corr.chat_id if corr and getattr(corr, "chat_id", None) else None) or msg.recipient_id or "",
+        trace_id=(corr.trace_id if corr else None) or "",
+        agent_id=(getattr(corr, "agent_id", None) if corr else None) or msg.user_id or "",
+        outcome="blocked",
+        error_detail="; ".join(m.display_name for m in result.matches),
+    )
 
     return dataclasses.replace(msg, content=blocked_content)
 

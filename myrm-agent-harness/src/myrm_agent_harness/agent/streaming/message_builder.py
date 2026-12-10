@@ -57,6 +57,9 @@ def build_messages(
     Returns:
         消息列表，末尾为当前用户消息
     """
+    from myrm_agent_harness.agent.security.guards.url_provenance_gate import note_query_provenance
+
+    note_query_provenance(query)
     messages: list[BaseMessage] = convert_chat_history_simple(chat_history) if chat_history else []
     messages.append(HumanMessage(content=query))  # type: ignore[arg-type]
     return messages
@@ -97,8 +100,9 @@ def inject_datetime_tags(
                 continue
 
             sent_at = meta.get("sent_at")
-            if sent_at is not None:
-                sent_tz = meta.get("sent_timezone") or current_tz
+            if isinstance(sent_at, (int, float, str)) and not isinstance(sent_at, bool):
+                raw_tz = meta.get("sent_timezone")
+                sent_tz = raw_tz if isinstance(raw_tz, str) and raw_tz else current_tz
                 dt = _dt.fromtimestamp(float(sent_at), tz=ZoneInfo("UTC"))
                 time_str = _format_time_with_timezone(dt, sent_tz)
                 prompt = f"[Sent at: {time_str}]"

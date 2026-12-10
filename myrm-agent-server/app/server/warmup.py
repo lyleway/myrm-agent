@@ -40,6 +40,7 @@ from app.lifecycle import (
     start_memory_guardian_guard_telemetry_dispatcher,
     start_memory_guardian_scheduler,
     start_memory_pressure_monitor,
+    start_outbound_followup_scheduler,
     warmup_global_browser_pool,
 )
 from app.services.agent.evolution.evolution_runtime import init_evolution_runtime
@@ -179,6 +180,7 @@ async def run_async_warmup() -> None:
             start_login_session_cleanup_scheduler(),
             start_maintenance_scheduler(),
             start_approval_ttl_scheduler(),
+            start_outbound_followup_scheduler(),
             start_cancellation_cleanup_scheduler(),
             start_memory_guardian_scheduler(),
             start_idle_task_listeners(),

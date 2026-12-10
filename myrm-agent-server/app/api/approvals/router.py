@@ -33,6 +33,7 @@ from app.api.approvals.batch import router as batch_router
 from app.api.approvals.credentials import router as credentials_router
 from app.api.approvals.rule_offer import takes_rule_offer
 from app.api.approvals.test_routes import router as test_routes_router
+from app.api.approvals.waiting import router as waiting_router
 from app.database.models.approval import ApprovalRecord
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
 from app.services.approvals.registry import ApprovalRegistry
@@ -43,6 +44,7 @@ router = APIRouter(prefix="/approvals", tags=["approvals"])
 router.include_router(credentials_router)
 router.include_router(test_routes_router)
 router.include_router(batch_router)
+router.include_router(waiting_router)
 
 
 async def _handle_knowledge_patch_resolution(record: ApprovalRecord, decision: str) -> None:

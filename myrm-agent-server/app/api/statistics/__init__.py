@@ -32,6 +32,7 @@ def build_statistics_router() -> APIRouter:
     from app.api.statistics.daily_wrap import router as daily_wrap_router
     from app.api.statistics.expert_summon import router as expert_summon_router
     from app.api.statistics.growth_dashboard import router as growth_dashboard_router
+    from app.api.statistics.outbound_action_view import router as outbound_action_router
     from app.api.statistics.router import router as base_router
     from app.api.statistics.turn_capability import router as turn_capability_router
     from app.api.statistics.wiki_evidence import router as wiki_evidence_router
@@ -47,6 +48,7 @@ def build_statistics_router() -> APIRouter:
     statistics_router.include_router(wiki_evidence_router)
     statistics_router.include_router(assessment_import_router)
     statistics_router.include_router(assessment_import_value_router)
+    statistics_router.include_router(outbound_action_router)
     return statistics_router
 
 

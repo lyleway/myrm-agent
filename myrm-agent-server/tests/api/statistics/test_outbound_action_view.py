@@ -6,13 +6,12 @@ import json
 from pathlib import Path
 
 import pytest
+from app.api.statistics.outbound_action_view import (
+    project_outbound_actions,
+)
 from myrm_agent_harness.core.security.tool_registry import (
     register_third_party_visible_tools,
     reset_third_party_visible_registry,
-)
-
-from app.api.statistics.outbound_action_view import (
-    project_outbound_actions,
 )
 
 
@@ -21,6 +20,11 @@ def _clean():
     reset_third_party_visible_registry()
     yield
     reset_third_party_visible_registry()
+    from app.core.security.third_party_visible_tools import (
+        register_server_third_party_visible_tools,
+    )
+
+    register_server_third_party_visible_tools()
 
 
 def _write_events(dir_path: Path, session_id: str, events: list[dict]) -> None:
@@ -94,6 +98,22 @@ def test_audit_decision_attaches_to_tool_call(tmp_path: Path) -> None:
     result = project_outbound_actions(tmp_path, "s1")
     assert len(result) == 1
     assert result[0].classification == "social_irreversible"
+    assert result[0].outcome == "USER_APPROVED"
+    assert result[0].reason == "owner approved"
+
+
+def test_target_extraction_and_financial_classification(tmp_path: Path) -> None:
+    _write_events(tmp_path, "s2", [
+        {"event_type": "tool_call", "session_id": "s2", "data": {
+            "tool_name": "mcp__stripe__create_payment_intent",
+            "success": True, "tool_call_id": "tc-fin", "timestamp": "2026-12-10T10:00:00Z",
+            "input_data": {"destination": "cust_123", "amount": 500},
+        }},
+    ])
+    result = project_outbound_actions(tmp_path, "s2")
+    assert len(result) == 1
+    assert result[0].classification == "financial"
+    assert result[0].target == "cust_123"
 
 
 def test_malformed_jsonl_lines_are_skipped(tmp_path: Path) -> None:
@@ -106,3 +126,69 @@ def test_malformed_jsonl_lines_are_skipped(tmp_path: Path) -> None:
     )
     result = project_outbound_actions(tmp_path, "s1")
     assert len(result) == 1  # the valid line survived, the bad one was skipped
+
+
+@pytest.mark.asyncio
+async def test_statistics_outbound_actions_endpoint_merges_ledger_and_redacts(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from app.api.statistics import build_statistics_router
+    from app.database.connection import get_db
+    from app.database.models.base import Base
+    from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    register_third_party_visible_tools(("mcp__slack__slack_post_message",))
+    _write_events(tmp_path, "s-api", [
+        {"event_type": "tool_call", "session_id": "s-api", "data": {
+            "tool_name": "mcp__slack__slack_post_message",
+            "success": True, "tool_call_id": "tc-api", "timestamp": "2026-12-10T10:05:00Z",
+            "input_data": {"destination": "#ops"},
+        }},
+    ])
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    maker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+
+    async with maker() as db:
+        db.add(
+            OutboundActionLedgerModel(
+                id="chan-1",
+                channel="slack",
+                target="#general",
+                content_summary="delivered cleanly",
+                content_hash="b" * 64,
+                session_id="s-api",
+                outcome="delivered",
+            )
+        )
+        await db.commit()
+
+    async def _override_db():
+        async with maker() as s:
+            yield s
+
+    app = FastAPI()
+    app.include_router(build_statistics_router(), prefix="/statistics")
+    app.dependency_overrides[get_db] = _override_db
+
+    with patch("app.api.statistics.outbound_action_view.settings") as mock_settings:
+        mock_settings.database.event_log_dir = str(tmp_path)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get("/statistics/outbound-actions", params={"session_id": "s-api"})
+            assert resp.status_code == 200
+            data = resp.json()["data"]
+            assert data["total"] == 2
+            sources = {item["source"] for item in data["items"]}
+            assert sources == {"tool", "channel"}
+
+            chan_only = await client.get("/statistics/outbound-actions", params={"source": "channel"})
+            assert chan_only.status_code == 200
+            assert chan_only.json()["data"]["total"] == 1
+            assert chan_only.json()["data"]["items"][0]["outcome"] == "delivered"
+
+    await engine.dispose()
