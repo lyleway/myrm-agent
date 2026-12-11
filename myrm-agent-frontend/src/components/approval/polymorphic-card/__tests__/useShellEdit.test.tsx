@@ -110,12 +110,31 @@ describe('useShellEdit', () => {
       });
     });
 
-    it('start over when the call changes', () => {
-      const { result, rerender, initialProps } = setup();
+    it('start over when the call changes, dropping what was typed over the previous call', () => {
+      const { result, rerender, initialProps, setArgs } = setup();
+      setArgs({ command: 'ls -l' });
 
       rerender({ ...initialProps, toolCalls: [shellCall({ command: 'pwd' })] });
 
       expect(result.current.editView.editedArgs).toEqual({ command: 'pwd' });
+    });
+
+    it('take what is typed over the new call once the call has changed', () => {
+      const { result, rerender, initialProps, setArgs } = setup();
+      rerender({ ...initialProps, toolCalls: [shellCall({ command: 'pwd' })] });
+
+      setArgs({ command: 'pwd -P' });
+
+      expect(result.current.editView.editedArgs).toEqual({ command: 'pwd -P' });
+    });
+
+    it('keep what was typed when only the comment changes', () => {
+      const { result, rerender, initialProps, setArgs } = setup();
+      setArgs({ command: 'ls -l' });
+
+      rerender({ ...initialProps, comment: 'looks fine' });
+
+      expect(result.current.editView.editedArgs).toEqual({ command: 'ls -l' });
     });
 
     it('report the edited command, apart from the command the call was made with', () => {

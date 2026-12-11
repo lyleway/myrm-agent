@@ -104,10 +104,6 @@ export function parsePlainExplanation(value: unknown): PlainExplanation | undefi
   return undefined;
 }
 
-export function isShellApprovalMetadataKey(key: string): boolean {
-  return SHELL_METADATA_KEYS.has(key);
-}
-
 /** Remove harness span metadata from shell tool args (not sent back on edit). */
 export function stripShellApprovalMetadata(args: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(args).filter(([key]) => !SHELL_METADATA_KEYS.has(key)));

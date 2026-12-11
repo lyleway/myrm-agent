@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SingleApprovalCard from '@/components/features/chat-window/SingleApprovalCard';
 import { EDIT_VECTORS, editVectorById } from '@/lib/approval/__tests__/editVectors';
+import { scopeToAllowAlwaysValue } from '@/lib/approval/allowAlwaysScope';
 import type { ToolApprovalRequest } from '@/store/chat/types';
 
 import { approvalRequest, kit } from './approvalKit';
@@ -42,13 +43,19 @@ function boxOf(key: string): HTMLInputElement | HTMLTextAreaElement {
   return box as HTMLInputElement | HTMLTextAreaElement;
 }
 
-/** Opens the edit view of a call, types the edits into its boxes and confirms; returns what the card answered. */
-function editAndConfirm(request: ToolApprovalRequest, edits: Record<string, string>) {
+/**
+ * Opens the edit view of a call, types the edits into its boxes, asks for a standing allowance when told to, and
+ * confirms; returns what the card answered.
+ */
+function editAndConfirm(request: ToolApprovalRequest, edits: Record<string, string>, alwaysAllow = false) {
   const onResolve = vi.fn(async () => {});
   render(<SingleApprovalCard request={request} onResolve={onResolve} isLoading={false} />);
   fireEvent.click(screen.getByRole('button', { name: 'edit' }));
   for (const [key, text] of Object.entries(edits)) {
     fireEvent.change(boxOf(key), { target: { value: text } });
+  }
+  if (alwaysAllow) {
+    fireEvent.click(screen.getByRole('checkbox', { name: 'allowAlwaysAfterEdit' }));
   }
   fireEvent.click(screen.getByRole('button', { name: 'confirmEdit' }));
   return onResolve;
@@ -124,6 +131,32 @@ describe('SingleApprovalCard edit then approve', () => {
       allow_always: false,
       ttl_seconds: undefined,
       guidance: undefined,
+    });
+  });
+
+  describe('with a standing allowance asked for', () => {
+    const call = { query: 'select 1', limit: 10 };
+    const allowance = scopeToAllowAlwaysValue('tool', 'session');
+
+    it('sends the allowance along with the edited call', () => {
+      const onResolve = editAndConfirm(toolCall(call), { limit: '20' }, true);
+
+      expect(onResolve).toHaveBeenCalledExactlyOnceWith('req-1', 'edit', {
+        edited_args: { ...call, limit: 20 },
+        allow_always: allowance,
+        ttl_seconds: -1,
+        guidance: undefined,
+      });
+    });
+
+    it('approves the call as it is, with the allowance, when nothing was edited', () => {
+      const onResolve = editAndConfirm(toolCall(call), {}, true);
+
+      expect(onResolve).toHaveBeenCalledExactlyOnceWith('req-1', 'approve', {
+        allow_always: allowance,
+        ttl_seconds: -1,
+        guidance: undefined,
+      });
     });
   });
 
