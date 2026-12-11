@@ -814,6 +814,7 @@ class AllowlistEntry:
 - 任一阈值被突破期间 auto-mode 真的被暂停（`batch_processor/decide/allow_gates.py`、`decide/hitl.py`）：auto mode 下原本 ALLOW 的调用升级为 ASK（审计 `AUTO_MODE_SUSPENDED_ALLOW_ESCALATED`，审批卡标为高风险并隐藏"始终允许"），LLM 安全复核也不再自动放行。定时运行除外：没有人能解除暂停，且每个 ASK 本就由作业声明裁决，所以不因拒绝累积而暂停。
 - 定时运行（作业本身与它委派的子智能体：`SecurityConfig.is_cron` 为真，或 session key 以 `cron:` 开头）没有人可问，升级文案改为"不要重试被拒动作，先完成不依赖它们的部分，并在最终回复里说明被拦下的动作与原因"。
 - 计数按会话键隔离，进程内注册表上限 10000 个会话，超限淘汰最早的一个。
+- 计数与会话级授权都留在进程内，run 结束不会清它们：宿主丢弃会话状态时必须按同一个会话键清，`reset_denial_counter(session_key)` 删掉注册表里的那一项，`get_allowlist().clear_session(user_id, session_key)` 清会话级授权（run 开始的 `reset_denial_counter()` 不带键，见十四「ContextVar 状态管理」）。server 在永久删除（含清空回收站，以及回收站与隐身聊天的两个自动清除）、安全清空与焦点刷新（专注模式的清除历史）时这样做，软删除进回收站不清；触发点以 `myrm-agent-server/app/services/chat/chat_disposal.py` 文件头为准。
 
 连续拒绝触发的升级引导示例：
 
@@ -1521,7 +1522,7 @@ else:
 每次 Agent run 开始时重置所有会话级状态：
 - `reset_taint_tracker()` — 清除污点标签
 - `reset_audit_log()` — 清除审计日志
-- `reset_denial_counter()` — 清除拒绝计数
+- `reset_denial_counter()` — 只重置没有会话键时用的那份拒绝计数；绑定了会话键的计数留在进程内注册表里跨 run 累计，直到宿主按键清除（见 5.2）
 - `reset_loop_guard()` — 新 run 清除 CallRecord 窗口；`is_resume=True` 时保留 CallRecord 窗口与 error_signatures（HITL resume / Goal continuation）；session-key 注册表在 ContextVar 丢失后仍可找回同一 LoopGuard
 
 上下文压缩与裁剪不重置上述任何状态：LoopGuard 的窗口、迭代预算与 error_signatures 记录的是工具调用序列，与模型所见上下文的长短无关。
