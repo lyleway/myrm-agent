@@ -2,8 +2,8 @@
 
 The card shows a call's arguments masked and escaped, and a client sends the whole shown dictionary back after one
 change. These tests drive the real round trip: the payload the harness builds, the dictionary a client echoes with one
-edit, and the call that runs. ``shared/config/approval_edit_vectors.json`` holds the cases both ends of the edit must
-agree on; the card's own tests read the same file for what it sends.
+edit, and the call that runs. ``shared/config/approval_edit_vectors.json`` holds the cases: for each, the call, what the
+card shows, what a client sends once the person has edited it, and the call that must run.
 """
 
 from __future__ import annotations
@@ -89,14 +89,18 @@ async def _apply_edit(
 
 class TestRestoreUntouchedArgs:
     def test_text_left_alone_keeps_its_invisible_characters(self) -> None:
-        original = {"path": "/tmp/a.txt", "content": _TEXT, "mode": "w"}
+        original: dict[str, object] = {"path": "/tmp/a.txt", "content": _TEXT, "mode": "w"}
         sent = _echo(original, mode="a")
         assert sent["content"] != _TEXT
 
         assert restore_untouched_args(original, sent) == {"path": "/tmp/a.txt", "content": _TEXT, "mode": "a"}
 
     def test_masked_credentials_come_back_as_the_real_values(self) -> None:
-        original = {"api_key": _API_KEY, "headers": {"Authorization": _BEARER}, "url": "https://x.test/"}
+        original: dict[str, object] = {
+            "api_key": _API_KEY,
+            "headers": {"Authorization": _BEARER},
+            "url": "https://x.test/",
+        }
         sent = _echo(original, url="https://y.test/")
         assert sent["api_key"] != _API_KEY
         assert sent["headers"] != original["headers"]
@@ -108,7 +112,7 @@ class TestRestoreUntouchedArgs:
         }
 
     def test_a_nested_value_sent_back_as_shown_is_restored(self) -> None:
-        original = {"options": {"note": "v\u200bw", "retries": 1, "tags": ["a\u200bb", "c"]}}
+        original: dict[str, object] = {"options": {"note": "v\u200bw", "retries": 1, "tags": ["a\u200bb", "c"]}}
 
         assert restore_untouched_args(original, _echo(original)) == original
 
@@ -142,7 +146,7 @@ class TestRestoreUntouchedArgs:
         assert restore_untouched_args(original, typed) == typed
 
     def test_the_card_text_itself_is_read_as_untouched(self) -> None:
-        original = {"content": _TEXT}
+        original: dict[str, object] = {"content": _TEXT}
 
         assert restore_untouched_args(original, redact_for_display(original)) == original
 
@@ -175,6 +179,21 @@ class TestRestoreUntouchedArgs:
         restored = restore_untouched_args({"servers": servers}, {"servers": sent})
 
         assert restored == {"servers": [servers[0], {**servers[1], "url": "https://c.test/"}]}
+
+    def test_a_moved_item_takes_the_credential_of_the_position_it_lands_on(self) -> None:
+        servers: list[dict[str, object]] = [
+            {"url": "https://a.test/", "api_key": "k-one"},
+            {"url": "https://b.test/", "api_key": "k-two"},
+        ]
+        shown = cast("list[dict[str, object]]", redact_for_display({"servers": servers})["servers"])
+        # Short credentials all read ``***`` on the card, so it cannot say which item a credential belongs to.
+        assert shown[0]["api_key"] == shown[1]["api_key"]
+
+        restored = restore_untouched_args({"servers": servers}, {"servers": [shown[1], shown[0]]})
+
+        assert restored == {
+            "servers": [{"url": "https://b.test/", "api_key": "k-one"}, {"url": "https://a.test/", "api_key": "k-two"}]
+        }
 
     def test_a_list_of_another_length_is_the_persons_edit(self) -> None:
         original = {"tags": ["a", "b", "c"]}

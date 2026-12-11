@@ -51,8 +51,10 @@ def _restore(original: object, shown: object, sent: object) -> object:
     """``sent`` with each part that is as the card showed it taken back from ``original``.
 
     Dictionary keys are matched by name and the items of lists of one length by position, so one change costs only the
-    part it touches. A list of another length is the person's own edit and a mask inside it cannot be told from text,
-    so it stays as sent.
+    part it touches. A credential therefore stays at the key or the position it was written at: when the person moves an
+    item inside a list and the card shows two credentials alike, the item takes the credential of the position it lands
+    on. A list of another length is the person's own edit and a mask inside it cannot be told from text, so it stays as
+    sent.
     """
     if _same_value(sent, shown):
         return original
