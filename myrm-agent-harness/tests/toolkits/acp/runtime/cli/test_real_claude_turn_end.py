@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
-from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEvent, RuntimeEventType, StopReason
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
+from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEvent, RuntimeEventType
 from tests.toolkits.acp._fake_anthropic import FakeAnthropicApi
 from tests.toolkits.acp.cli_contract import cli_binary
 

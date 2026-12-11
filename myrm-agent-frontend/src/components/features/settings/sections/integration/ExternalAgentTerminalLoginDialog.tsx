@@ -106,7 +106,8 @@ const ExternalAgentTerminalLoginDialog = memo(({ open, onOpenChange, status, acc
           toast.success(latest.current.t('loginSuccess'));
           latest.current.onChanged();
           timer = setTimeout(() => latest.current.onOpenChange(false), SUCCESS_CLOSE_DELAY_MS);
-        } else {
+        } else if (next.authStatus !== 'unknown') {
+          // A login the app cannot check never changes by itself: asking again on a timer would find nothing new.
           timer = setTimeout(() => void check(false), RECHECK_INTERVAL_MS);
         }
       } catch {
@@ -141,13 +142,15 @@ const ExternalAgentTerminalLoginDialog = memo(({ open, onOpenChange, status, acc
     </div>
   );
 
+  // A login the app cannot check never finishes by itself, so the dialog says how to find out instead of waiting.
+  const loginUnknown = login?.authStatus === 'unknown';
   const waiting = login?.authenticated ? (
     <p className="text-sm text-green-600 dark:text-green-400">{t('loginSuccess')}</p>
   ) : (
     !loadFailed && (
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <IconLoader className="w-3.5 h-3.5 animate-spin" />
-        {t('terminalLoginWaiting')}
+        {!loginUnknown && <IconLoader className="w-3.5 h-3.5 animate-spin" />}
+        {t(loginUnknown ? 'terminalLoginUnknown' : 'terminalLoginWaiting')}
       </div>
     )
   );

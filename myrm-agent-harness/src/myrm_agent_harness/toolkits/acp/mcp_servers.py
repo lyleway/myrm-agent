@@ -7,6 +7,7 @@ no - Base type definition module
 - StdioMcpServer: a server the agent starts itself, as a program with arguments and an environment
 - HttpMcpServer: a server the agent connects to over streamable HTTP, with the headers (a credential among them) it connects with
 - McpServerConfig: either of the two; what a runtime or a turn is given
+- MEMORY_SERVER_NAME: the name of the server that gives an agent the user's memory
 - read_only_names: the names of the servers whose tools only read
 
 [POS]
@@ -22,6 +23,10 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
+
+# The server that gives an agent the user's memory. A turn that was not given it says so in words about the memory,
+# so only this server's absence is that notice; the other servers' absence is a plain status.
+MEMORY_SERVER_NAME = "myrm-memory"
 
 # The name is a key in every agent's config and part of the tool names it gives the model (``mcp__<name>__<tool>``),
 # so it stays in the characters all of them take, and no ``__`` can hide inside it: the end of the name would not be

@@ -64,7 +64,7 @@ class PairingCreate(BaseModel):
     channel: str = Field(..., min_length=1, max_length=50)
     sender_id: str = Field(..., min_length=1, max_length=255)
     role: Literal["admin", "member"] = "member"
-    daily_quota: int | None = Field(None, ge=1)
+    daily_quota: int | None = Field(default=None, ge=1)
 
 
 class PairingResponse(BaseModel):
@@ -123,7 +123,7 @@ class EnabledGroupsUpdate(BaseModel):
 class FeishuTestRequest(BaseModel):
     app_id: str = Field(..., alias="appId", min_length=1)
     app_secret: str = Field(..., alias="appSecret", min_length=1)
-    use_lark: bool = Field(False, alias="useLark")
+    use_lark: bool = Field(default=False, alias="useLark")
 
     class Config:
         populate_by_name = True
@@ -181,7 +181,7 @@ class WeChatOfficialTestRequest(BaseModel):
 class TeamsTestRequest(BaseModel):
     app_id: str = Field(..., alias="appId", min_length=1)
     app_password: str = Field(..., alias="appPassword", min_length=1)
-    tenant_id: str = Field("", alias="tenantId")
+    tenant_id: str = Field(default="", alias="tenantId")
 
     class Config:
         populate_by_name = True
@@ -220,7 +220,7 @@ class QQTestRequest(BaseModel):
 
 class EmailTestRequest(BaseModel):
     imap_host: str = Field(..., alias="imapHost", min_length=1)
-    imap_port: int = Field(993, alias="imapPort")
+    imap_port: int = Field(default=993, alias="imapPort")
     username: str = Field(..., min_length=1)
     password: str = Field(..., min_length=1)
 
@@ -270,7 +270,7 @@ class IMessageTestRequest(BaseModel):
 
 class IRCTestRequest(BaseModel):
     server: str = Field(..., min_length=1)
-    port: int = Field(6667)
+    port: int = Field(default=6667)
     nick: str = Field(..., min_length=1)
 
     class Config:
@@ -292,10 +292,6 @@ class MattermostTestRequest(BaseModel):
         populate_by_name = True
 
 
-class ExternalAgentTestRequest(BaseModel):
-    command: str = Field(..., min_length=1)
-
-
 class ChannelTestResponse(BaseModel):
     ok: bool
     message: str
@@ -310,7 +306,7 @@ class ReasonedTestResponse(ChannelTestResponse):
 
 class ChannelInstanceCreate(BaseModel):
     channel_type: str = Field(..., alias="channelType", min_length=1, max_length=50)
-    display_name: str = Field("", alias="displayName", max_length=100)
+    display_name: str = Field(default="", alias="displayName", max_length=100)
     credentials: dict[str, str] | None = None
 
     class Config:
@@ -321,7 +317,7 @@ class ChannelInstanceResponse(BaseModel):
     instance_id: str = Field(..., alias="instanceId")
     channel_type: str = Field(..., alias="channelType")
     channel_name: str = Field(..., alias="channelName")
-    display_name: str = Field("", alias="displayName")
+    display_name: str = Field(default="", alias="displayName")
     status: str
 
     class Config:
@@ -330,20 +326,20 @@ class ChannelInstanceResponse(BaseModel):
 
 class TopicBindingResponse(BaseModel):
     topic_id: str = Field(..., alias="topicId")
-    agent_id: str | None = Field(None, alias="agentId")
-    project_id: str | None = Field(None, alias="projectId")
-    authorized_path: str | None = Field(None, alias="authorizedPath")
-    workspace_label: str | None = Field(None, alias="workspaceLabel")
+    agent_id: str | None = Field(default=None, alias="agentId")
+    project_id: str | None = Field(default=None, alias="projectId")
+    authorized_path: str | None = Field(default=None, alias="authorizedPath")
+    workspace_label: str | None = Field(default=None, alias="workspaceLabel")
     enabled: bool = True
-    bound_at: str | None = Field(None, alias="boundAt")
-    display_name: str | None = Field(None, alias="displayName")
-    avatar_url: str | None = Field(None, alias="avatarUrl")
+    bound_at: str | None = Field(default=None, alias="boundAt")
+    display_name: str | None = Field(default=None, alias="displayName")
+    avatar_url: str | None = Field(default=None, alias="avatarUrl")
     reply_mode: str = Field(default="auto", alias="replyMode")
     draft_timeout_minutes: int = Field(default=5, alias="draftTimeoutMinutes")
     draft_timeout_action: str = Field(default="auto_reject", alias="draftTimeoutAction")
     identity_scope: str = Field(default="inherit", alias="identityScope")
-    identity_id: str | None = Field(None, alias="identityId")
-    identity_name: str | None = Field(None, alias="identityName")
+    identity_id: str | None = Field(default=None, alias="identityId")
+    identity_name: str | None = Field(default=None, alias="identityName")
     identity_revoked: bool = Field(default=False, alias="identityRevoked")
     completion_receipts: bool = Field(default=True, alias="completionReceipts")
     stall_nudge: bool = Field(default=False, alias="stallNudge")
@@ -354,7 +350,7 @@ class TopicBindingResponse(BaseModel):
 
 class ChannelTopicsResponse(BaseModel):
     channel: str
-    global_agent_id: str | None = Field(None, alias="globalAgentId")
+    global_agent_id: str | None = Field(default=None, alias="globalAgentId")
     topics: list[TopicBindingResponse]
 
     class Config:
@@ -369,20 +365,20 @@ class DisplayNameUpdate(BaseModel):
 
 
 class BindTopicRequest(BaseModel):
-    agent_id: str | None = Field(None, alias="agentId")
-    project_id: str | None = Field(None, alias="projectId")
-    authorized_path: str | None = Field(None, alias="authorizedPath")
-    display_name: str | None = Field(None, alias="displayName")
-    avatar_url: str | None = Field(None, alias="avatarUrl")
-    reply_mode: Literal["auto", "draft_review"] | None = Field(None, alias="replyMode")
-    draft_timeout_minutes: int | None = Field(None, alias="draftTimeoutMinutes")
-    draft_timeout_action: Literal["auto_send", "auto_reject"] | None = Field(None, alias="draftTimeoutAction")
-    identity_scope: Literal["inherit", "shared", "private"] | None = Field(None, alias="identityScope")
-    identity_id: str | None = Field(None, alias="identityId")
-    identity_name: str | None = Field(None, alias="identityName")
-    identity_revoked: bool | None = Field(None, alias="identityRevoked")
-    completion_receipts: bool | None = Field(None, alias="completionReceipts")
-    stall_nudge: bool | None = Field(None, alias="stallNudge")
+    agent_id: str | None = Field(default=None, alias="agentId")
+    project_id: str | None = Field(default=None, alias="projectId")
+    authorized_path: str | None = Field(default=None, alias="authorizedPath")
+    display_name: str | None = Field(default=None, alias="displayName")
+    avatar_url: str | None = Field(default=None, alias="avatarUrl")
+    reply_mode: Literal["auto", "draft_review"] | None = Field(default=None, alias="replyMode")
+    draft_timeout_minutes: int | None = Field(default=None, alias="draftTimeoutMinutes")
+    draft_timeout_action: Literal["auto_send", "auto_reject"] | None = Field(default=None, alias="draftTimeoutAction")
+    identity_scope: Literal["inherit", "shared", "private"] | None = Field(default=None, alias="identityScope")
+    identity_id: str | None = Field(default=None, alias="identityId")
+    identity_name: str | None = Field(default=None, alias="identityName")
+    identity_revoked: bool | None = Field(default=None, alias="identityRevoked")
+    completion_receipts: bool | None = Field(default=None, alias="completionReceipts")
+    stall_nudge: bool | None = Field(default=None, alias="stallNudge")
 
     class Config:
         populate_by_name = True

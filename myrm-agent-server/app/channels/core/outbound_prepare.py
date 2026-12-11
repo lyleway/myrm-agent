@@ -122,6 +122,19 @@ def apply_outbound_risk_gate(msg: OutboundMessage) -> OutboundMessage:
     )
 
     asyncio.ensure_future(_record_outbound_risk_hits(result.matches, msg))
+    from app.database.models.outbound_action_ledger import schedule_outbound_ledger_write
+
+    corr = msg.correlation_context or get_correlation_context()
+    schedule_outbound_ledger_write(
+        channel=msg.channel,
+        target=msg.recipient_id,
+        raw_content=msg.content,
+        session_id=(corr.chat_id if corr and getattr(corr, "chat_id", None) else None) or msg.recipient_id or "",
+        trace_id=(corr.trace_id if corr else None) or "",
+        agent_id=(getattr(corr, "agent_id", None) if corr else None) or msg.user_id or "",
+        outcome="blocked",
+        error_detail="; ".join(m.display_name for m in result.matches),
+    )
 
     return dataclasses.replace(msg, content=blocked_content)
 
@@ -134,12 +147,18 @@ async def _record_outbound_risk_hits(matches: tuple[RiskMatch, ...], msg: Outbou
 
         service = get_detection_service()
         session_factory = get_session_factory()
+        # Link the hit to the routing lineage that produced it: the correlation context's
+        # trace_id and the chat the outbound was prepared for — the hit must answer
+        # "which session tried to send this", not invent a fresh UUID and a recipient.
+        corr = get_correlation_context()
+        trace_id = (corr.trace_id if corr else None) or str(uuid.uuid4())
+        session_id = (corr.chat_id if corr and getattr(corr, "chat_id", None) else None) or msg.recipient_id
         async with session_factory() as db:
             await service.record_hits(
                 db,
                 matches,
-                trace_id=str(uuid.uuid4()),
-                session_id=msg.recipient_id,
+                trace_id=trace_id,
+                session_id=session_id,
             )
             await db.commit()
     except Exception:

@@ -23,15 +23,20 @@ Exposes the spending limit gate over REST: caps, merchant allowlist, freeze, res
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.commerce.budget_service import (
     CommerceBudgetConfigDTO,
     get_commerce_budget_service,
 )
+from app.database.connection import get_db
 from app.schemas.responses import StandardSuccessResponse, create_success_response
+from app.services.commerce.execution_receipts import build_receipt
 
 logger = logging.getLogger(__name__)
 
@@ -153,3 +158,41 @@ async def get_spending_ledger(
     service = get_commerce_budget_service()
     entries = service.list_ledger_entries(session_id=session_id, limit=limit)
     return create_success_response(entries)
+
+
+@router.get("/receipts", response_model=StandardSuccessResponse)
+async def get_execution_receipts(
+    session_id: str | None = Query(default=None, description="Filter by session ID"),
+    limit: int = Query(default=50, ge=1, le=200, description="Max receipts to return"),
+    db: AsyncSession = Depends(get_db),
+) -> StandardSuccessResponse:
+    """Return verifiable execution receipts and current circuit breaker evaluation."""
+    from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
+
+    service = get_commerce_budget_service()
+    spend_receipts = [asdict(item) for item in service.list_execution_receipts(session_id=session_id, limit=limit)]
+
+    stmt = select(OutboundActionLedgerModel).order_by(OutboundActionLedgerModel.created_at.desc()).limit(limit)
+    if session_id:
+        stmt = stmt.where(OutboundActionLedgerModel.session_id == session_id)
+    outbound_rows = (await db.execute(stmt)).scalars().all()
+    outbound_receipts = [
+        asdict(
+            build_receipt(
+                ledger_id=row.id,
+                action_digest=row.content_hash or "",
+                tool_name=row.channel,
+                params={"target": row.target or "", "session_id": row.session_id or ""},
+                timestamp=row.created_at.isoformat() if row.created_at else "",
+                external_confirmation=row.outcome,
+            )
+        )
+        for row in outbound_rows
+    ]
+    breaker_state = service.evaluate_circuit_breaker()
+    return create_success_response(
+        {
+            "breaker_state": breaker_state,
+            "receipts": spend_receipts + outbound_receipts,
+        }
+    )

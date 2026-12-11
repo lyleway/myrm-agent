@@ -11,6 +11,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.runtime.codex.approvals import ApprovalResponder
 from myrm_agent_harness.toolkits.acp.runtime.codex.items import ItemBook
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import METHOD_NOT_FOUND, Notification, RpcError
+from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_list
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
 from myrm_agent_harness.toolkits.acp.types import PermissionRequest, PermissionVerdict
 from tests.toolkits.acp._brokers import AnsweringBroker
@@ -160,7 +161,7 @@ async def test_a_huge_patch_is_shown_as_a_bounded_excerpt(clock: asyncio.Timeout
     await responder.handle(_FILE_CHANGE, {"itemId": "f-1", "turnId": "turn-1"})
 
     (request,) = broker.asked
-    assert len(request.input["changes"]) == 20  # type: ignore[arg-type]
+    assert len(as_list(request.input["changes"])) == 20
     assert len(request.paths) == 20
 
 

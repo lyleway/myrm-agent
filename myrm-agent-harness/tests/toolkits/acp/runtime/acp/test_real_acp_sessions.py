@@ -18,7 +18,8 @@ from myrm_agent_harness.runtime.context.transcripts.acp_sessions import AcpSessi
 from myrm_agent_harness.runtime.context.transcripts.session_sources import open_session_source
 from myrm_agent_harness.runtime.context.transcripts.sessions import SessionSourceError, SessionSourceErrorCode
 from myrm_agent_harness.runtime.context.transcripts.types import CanonicalTurnRole
-from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, ContinuityStatus, RuntimeConfig
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, RuntimeConfig
 from tests.toolkits.acp._brokers import AnsweringBroker
 from tests.toolkits.acp._fake_model_apis import ScriptedModelApi, ToolCall
 from tests.toolkits.acp.cli_contract import cli_binary

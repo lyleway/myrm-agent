@@ -1,10 +1,12 @@
-"""The extra folders of a turn against real ACP agents: OpenCode runs a session with exactly the folders named, the others say they cannot.
+"""The extra folders of a turn against real ACP agents: OpenCode runs a session with exactly the folders named, and the
+agents that cannot take them say so.
 
 OpenCode advertises ``sessionCapabilities.additionalDirectories``; it keeps the folders per session, lists them with it
 and takes the whole new list when a session is resumed, so a folder the host stopped naming is no longer reachable.
-Gemini and Qwen do not advertise it: a turn that names folders opens with a ``roots_not_attached`` notice and runs in
-the workspace alone. Nothing here needs a login or a model: OpenCode is only asked to open sessions, Gemini and Qwen
-answer from a scripted model API.
+Kimi Code advertises it too but takes folders only when it creates a session: a resumed session keeps the ones it was
+created with and its list shows none, so the host hands it no folders. Gemini and Qwen do not advertise it. A turn that
+names folders and gets none of them opens with a ``roots_not_attached`` notice and runs in the workspace alone; that holds
+for all three. Nothing here needs a login: OpenCode opens sessions without one, and the scripted model APIs answer the others.
 
 Run with ``-m integration``. An agent that is not installed skips its tests, unless ``MYRM_CONTRACT_REQUIRE_CLIS`` names it.
 """
@@ -21,7 +23,8 @@ from acp.schema import Implementation
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AgentSessions
-from myrm_agent_harness.toolkits.acp.types import ROOTS_NOT_ATTACHED_STATUS, RuntimeConfig, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.status_updates import ROOTS_NOT_ATTACHED_STATUS
+from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventType
 from tests.toolkits.acp.cli_contract import cli_binary, probe_env
 
 from ._fakes import MemorySessionStore, run_turn
@@ -45,18 +48,21 @@ def workspace(tmp_path: Path) -> Path:
     return path
 
 
-async def test_opencode_runs_a_session_with_exactly_the_folders_of_the_turn(tmp_path: Path, workspace: Path) -> None:
-    binary = cli_binary("opencode")
+@pytest.mark.parametrize("name", ["opencode"])
+async def test_an_agent_that_keeps_folders_runs_a_session_with_exactly_the_folders_of_the_turn(
+    name: str, tmp_path: Path, workspace: Path
+) -> None:
+    binary = cli_binary(name)
     home = tmp_path / "home"
     home.mkdir()
-    first, second, third = (_folder(tmp_path, name) for name in ("first", "second repo", "third"))
+    first, second, third = (_folder(tmp_path, folder) for folder in ("first", "second repo", "third"))
     handler = AcpCallbackHandler(
         RuntimeConfig(backend_type="acp", command=binary), agent=binary, workspace=str(workspace)
     )
 
     async with asyncio.timeout(_TIMEOUT_SECONDS):
         async with spawn_agent_process(
-            handler,  # type: ignore[arg-type]
+            handler,
             binary,
             "acp",
             env=probe_env(home),
@@ -68,7 +74,7 @@ async def test_opencode_runs_a_session_with_exactly_the_folders_of_the_turn(tmp_
                 client_info=Implementation(name="myrm-acp-client", version="1.0.0"),
             )
             agent = AgentCapabilities.of(init)
-            sessions = AgentSessions("opencode", str(workspace), MemorySessionStore())
+            sessions = AgentSessions(name, str(workspace), MemorySessionStore())
 
             async def listed() -> dict[str, list[str] | None]:
                 response = await connection.list_sessions(cwd=str(workspace))
@@ -91,8 +97,8 @@ async def test_opencode_runs_a_session_with_exactly_the_folders_of_the_turn(tmp_
     assert not after_removal[opened.agent_session_id]
 
 
-@pytest.mark.parametrize("agent", sorted(SCRIPTED_AGENTS))
-async def test_an_agent_that_does_not_advertise_the_capability_runs_the_turn_in_the_workspace_alone_with_a_notice(
+@pytest.mark.parametrize("agent", ["gemini", "qwen", "kimi"])
+async def test_an_agent_that_cannot_take_folders_runs_the_turn_in_the_workspace_alone_with_a_notice(
     agent: str, workspace: Path, tmp_path: Path
 ) -> None:
     home = tmp_path / "home"

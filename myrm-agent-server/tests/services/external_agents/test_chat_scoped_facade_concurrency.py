@@ -14,6 +14,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     BackendCapabilities,
+    RuntimeBackend,
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
@@ -29,6 +30,17 @@ _WORKSPACE = "/work/repo"
 _CHAT = "chat-1"
 
 
+class _RoutedPool(RuntimePool):
+    """A pool whose ``get`` hands out the given backends, so each turn runs on the backend the test counts."""
+
+    def __init__(self, backends: dict[str, MagicMock]) -> None:
+        super().__init__(max_concurrent=4)
+        self._backend_by_name = backends
+
+    def get(self, name: str, workspace: str) -> RuntimeBackend:
+        return self._backend_by_name[name]
+
+
 class _OpenTurns:
     """A pool whose backends keep every turn open until ``release`` is set, counting the turns open at once."""
 
@@ -36,11 +48,9 @@ class _OpenTurns:
         self.release = asyncio.Event()
         self.open_now = dict.fromkeys(names, 0)
         self.peak = dict.fromkeys(names, 0)
-        self.pool = RuntimePool(max_concurrent=4)
-        backends = {name: self._backend(name) for name in names}
+        self.pool = _RoutedPool({name: self._backend(name) for name in names})
         for name in names:
             self.pool.register(name, RuntimeConfig(backend_type="cli", command=name))
-        self.pool.get = MagicMock(side_effect=lambda name, workspace: backends[name])  # type: ignore[method-assign]
 
     @property
     def open_total(self) -> int:

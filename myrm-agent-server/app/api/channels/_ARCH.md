@@ -18,7 +18,8 @@
 | `login.py` | 模块 | Business layer API router. | ✅ |
 | `router/` | 路由 | Channel 管理核心路由，按资源分 3 个模块（channels / pairings / groups）+ `common`：状态查询、依赖安装、启用切换、账号绑定 CRUD（含 `today_usage`）、群组管理；`channel_credentials_key` 与 `_CHANNEL_CONFIG_KEYS` 由出口继续导出。见 [router/_ARCH.md](router/_ARCH.md) | ✅ |
 | `schemas.py` | 模块 | Channel 管理 API 数据模型。定义 Channel 状态查询、账号绑定（含 `PairingResponse.today_usage`）的 schema；`ReasonedTestResponse` 在失败时可带 `reason`（Telegram 的 `TelegramFailureReason` 编码、邮件的 `EMAIL_CERT_REJECTED`），WebUI 据此换成本地化说明，成功响应不带该字段。 | ✅ |
-| `test_connections.py` | 测试 | 频道连接测试路由入口。用设置表单里的凭据真实探测各渠道，供前端配置时实时测试；挂载 `connection_probes/` 里的消息平台探测，自己保留邮件（IMAP，证书校验、10 秒超时；证书被拒时响应带 `reason=EMAIL_CERT_REJECTED`）、Twilio 语音与短信、Signal、BlueBubbles、IRC 的探测与外部智能体探测，以及模拟入站消息端点。 | ✅ |
+| `external_agent_schemas.py` | 模型 | 外部智能体检测接口的请求与响应模型：`ExternalAgentTestRequest` 接收设置表单保存的一条登记项（检测要读的字段：名称、命令、类型、参数、环境变量、账号、权限、询问模式与鉴权方式，其余字段忽略），`ExternalAgentTestResponse` 在 `ReasonedTestResponse` 之上加 `agentVersion` 与 `loginCommand`。 | ✅ |
+| `test_connections.py` | 测试 | 频道连接测试路由入口。用设置表单里的凭据真实探测各渠道，供前端配置时实时测试；挂载 `connection_probes/` 里的消息平台探测，自己保留邮件（IMAP，证书校验、10 秒超时；证书被拒时响应带 `reason=EMAIL_CERT_REJECTED`）、Twilio 语音与短信、Signal、BlueBubbles、IRC 的探测，以及模拟入站消息端点；外部智能体检测（`POST /channels/manage/external-agents/test`）返回结构化结论：被部署拦截或保存的配置不可用的直接给结论码，CLI 与 app-server 类只查 PATH 与 `--version`，ACP 类经真实握手的 `preflight` 判断能否跑回合，并给出登录命令（只显示、不执行）。 | ✅ |
 | `connection_probes/` | 子包 | 消息平台（飞书、钉钉、Slack、Discord、企业微信、Teams、Matrix、Telegram、Google Chat、QQ、LINE、Zalo、Mattermost）的凭据探测与探测失败文本的凭据脱敏 `safe_err_msg`；Telegram 的失败响应带 `reason`，区分令牌被拒与无法连接，成功响应不带该字段。见 [connection_probes/_ARCH.md](connection_probes/_ARCH.md) | ✅ |
 | `topics.py` | 模块 | 频道 Topic 路由。提供 Topic 列表查询、Agent 绑定和频道级默认 Agent 设置功能。 | ✅ |
 | `wechat.py` | 模块 | WeChat/WhatsApp 专用路由。提供扫码登录、QR 码获取、连接状态查询和登出操作。 | ✅ |

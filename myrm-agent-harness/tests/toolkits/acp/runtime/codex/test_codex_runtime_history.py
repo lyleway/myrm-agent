@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.context_brief import BriefTurn
+from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_list, as_obj
 from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, RuntimeEventType
 from tests.toolkits.acp._stores import RecordingStore
 from tests.toolkits.acp.runtime.codex._real import PROMPT, ended_cleanly, run_turn, statuses_of
@@ -41,8 +42,8 @@ def workspace(tmp_path: Path) -> Path:
 def _sent(server: ScriptedServer, index: int = 0) -> str:
     """The text a ``turn/start`` request carried as the prompt."""
     turn = server.received("turn/start")[index]
-    (item,) = turn["input"]  # type: ignore[misc]
-    return str(item["text"])
+    (item,) = as_list(turn["input"])
+    return str(as_obj(item)["text"])
 
 
 def _is_briefed(text: str, original: str) -> bool:

@@ -11,15 +11,14 @@ from collections.abc import AsyncGenerator
 import pytest
 from myrm_agent_harness.api import AgentEventType
 from myrm_agent_harness.api.delegation import HISTORY_RELAYED_STATUS
-from myrm_agent_harness.toolkits.acp.types import (
+from myrm_agent_harness.toolkits.acp.status_updates import (
     IMAGES_NOT_SENT_STATUS,
     ROOTS_NOT_ATTACHED_STATUS,
-    AcpErrorCode,
+    UNAPPROVED_WRITE_STATUS,
     ContinuityStatus,
-    RuntimeEvent,
-    RuntimeEventType,
     StopReason,
 )
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeEvent, RuntimeEventType
 from myrm_agent_harness.utils import CancellationToken
 
 from app.services.external_agents.delegation.stream import stream_direct_delegate
@@ -133,6 +132,24 @@ async def test_a_status_update_with_nothing_for_the_user_leaves_the_status_step_
     _, step, _ = steps_of(await stream_turn(pool), "delegation_claude_status")
 
     assert step["data"] == []
+
+
+async def test_a_write_the_host_never_approved_is_a_warning_and_the_turn_still_completes() -> None:
+    pool = ScriptedPool(
+        playing(scripted_event(RuntimeEventType.STATUS_UPDATE, status=UNAPPROVED_WRITE_STATUS, tool_call_id="w1"))
+    )
+
+    events = await stream_turn(pool)
+
+    [notice] = steps_of(events, "delegation_claude_unapproved_write")
+    assert notice == {
+        "type": STEPS,
+        "step_key": "delegation_claude_unapproved_write",
+        "tool_name": "delegate:claude",
+        "status": "warning",
+        "data": [],
+    }
+    assert events[-1]["type"] == MESSAGE_END
 
 
 async def test_reaching_the_turn_limit_is_a_stop_and_not_an_error() -> None:

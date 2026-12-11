@@ -25,6 +25,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
 )
 from tests.toolkits.acp._fake_anthropic import (
+    AnthropicApi,
     Call,
     FakeAnthropicApi,
     Reply,
@@ -70,7 +71,7 @@ def extra(tmp_path: Path) -> Path:
     return path
 
 
-def _runtime(api: FakeAnthropicApi, tmp_path: Path, workspace: Path) -> CliRuntime:
+def _runtime(api: AnthropicApi, tmp_path: Path, workspace: Path) -> CliRuntime:
     home = tmp_path / "home"
     (home / ".claude").mkdir(parents=True, exist_ok=True)
     config = RuntimeConfig(

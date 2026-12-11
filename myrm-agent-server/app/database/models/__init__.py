@@ -52,6 +52,7 @@ from .memory import (
 )
 from .milestone import Milestone
 from .notification import SystemNotification
+from .outbound_action_ledger import OutboundActionLedgerModel
 from .project import Project
 from .security import (
     RiskHit,
@@ -148,6 +149,8 @@ __all__ = [
     "Milestone",
     # Notification
     "SystemNotification",
+    # Outbound Action Ledger
+    "OutboundActionLedgerModel",
     # Web Push
     "WebPushSubscription",
     # Message Filter

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.context_brief import BriefTurn
-from myrm_agent_harness.toolkits.acp.types import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
 
 from ._fakes import MemorySessionStore, continuity_notices, make_pool, run_turn
 

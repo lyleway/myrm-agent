@@ -13,6 +13,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.runtime import windows_launch
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig, RuntimeEventType
+from tests.toolkits.acp._events import error_of
 from tests.toolkits.acp._stores import RecordingStore
 
 from ._fakes import FakeCli, errors_of, make_runtime, run_turn, statuses_of, text_of, types_of
@@ -28,9 +29,9 @@ class TestLogin:
         events = await run_turn(make_runtime(fake_cli))
 
         errors = errors_of(events)
-        assert [e.data["error"].code for e in errors] == [AcpErrorCode.AUTH_FAILED]
-        assert errors[0].data["error"].message == "Not logged in \u00b7 Please run /login"
-        assert errors[0].data["error"].retryable is False
+        assert [error_of(e).code for e in errors] == [AcpErrorCode.AUTH_FAILED]
+        assert error_of(errors[0]).message == "Not logged in \u00b7 Please run /login"
+        assert error_of(errors[0]).retryable is False
         assert text_of(events) == ""
         assert RuntimeEventType.DONE not in types_of(events)
 
@@ -55,8 +56,8 @@ class TestErrorLines:
         events = await run_turn(make_runtime(fake_cli, "my-agent"))
 
         errors = errors_of(events)
-        assert [e.data["error"].code for e in errors] == [AcpErrorCode.PROCESS_CRASHED]
-        assert errors[0].data["error"].message == "CLI process exited with code 1: model not supported"
+        assert [error_of(e).code for e in errors] == [AcpErrorCode.PROCESS_CRASHED]
+        assert error_of(errors[0]).message == "CLI process exited with code 1: model not supported"
 
 
 class TestLaunch:
@@ -68,8 +69,8 @@ class TestLaunch:
         events = await run_turn(runtime)
 
         errors = errors_of(events)
-        assert [e.data["error"].code for e in errors] == [AcpErrorCode.BACKEND_NOT_FOUND]
-        assert errors[0].data["error"].message == f"CLI executable not found: {command}"
+        assert [error_of(e).code for e in errors] == [AcpErrorCode.BACKEND_NOT_FOUND]
+        assert error_of(errors[0]).message == f"CLI executable not found: {command}"
         assert types_of(events)[-1] is RuntimeEventType.ERROR
 
     @pytest.mark.asyncio
@@ -83,7 +84,7 @@ class TestLaunch:
 
         events = await run_turn(runtime, prompt="hi & echo pwned > pwned.txt")
 
-        (error,) = [e.data["error"] for e in errors_of(events)]
+        (error,) = [error_of(e) for e in errors_of(events)]
         assert error.code is AcpErrorCode.PROCESS_CRASHED
         assert error.retryable is False
         assert error.message.startswith("agent.cmd is a batch file and cmd.exe would read '&', '>'")
@@ -99,8 +100,8 @@ class TestLaunch:
         events = await run_turn(runtime)
 
         errors = errors_of(events)
-        assert [e.data["error"].code for e in errors] == [AcpErrorCode.UNKNOWN]
-        assert "FileNotFoundError" in errors[0].data["error"].message
+        assert [error_of(e).code for e in errors] == [AcpErrorCode.UNKNOWN]
+        assert "FileNotFoundError" in error_of(errors[0]).message
 
     @pytest.mark.asyncio
     async def test_a_cli_removed_between_turns_fails_once_and_is_not_retried_as_a_new_session(
@@ -112,5 +113,5 @@ class TestLaunch:
 
         events = await run_turn(runtime)
 
-        assert [e.data["error"].code for e in errors_of(events)] == [AcpErrorCode.BACKEND_NOT_FOUND]
+        assert [error_of(e).code for e in errors_of(events)] == [AcpErrorCode.BACKEND_NOT_FOUND]
         assert statuses_of(events) == ["starting"]

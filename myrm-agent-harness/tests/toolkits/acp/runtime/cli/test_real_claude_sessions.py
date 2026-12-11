@@ -18,9 +18,9 @@ from myrm_agent_harness.runtime.context.transcripts.claude_sessions import Claud
 from myrm_agent_harness.runtime.context.transcripts.session_sources import open_session_source
 from myrm_agent_harness.runtime.context.transcripts.types import CanonicalTurnRole
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
 from myrm_agent_harness.toolkits.acp.types import (
     CliSessionRecord,
-    ContinuityStatus,
     PermissionRequest,
     PermissionVerdict,
     RuntimeConfig,

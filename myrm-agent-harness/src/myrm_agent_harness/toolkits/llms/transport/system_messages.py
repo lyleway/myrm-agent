@@ -14,7 +14,9 @@ boundary rules, the canary). A route that declares ``fold_system`` gets them as 
 instead, where every template renders them. Putting them all into the leading message would make the bytes after the
 cached prefix vary from session to session, so each one stays where the conversation put it: a run right behind a
 user message joins that message's end, a run right before one joins its start. A run with no user message next to it
-could only be placed by moving its text across a turn, so that request is sent as it is. The harness puts a later
+could only be placed by moving its text across a turn, so that request is sent as it is. A later system message
+with a part that is not plain text (an image, a cache marker, a text that is not a string) cannot be folded as text
+without losing that part, so that request is sent as it is too. The harness puts a later
 system message before a user message or right behind one, so two calls over the same conversation fold to byte
 prefixes of one another.
 """

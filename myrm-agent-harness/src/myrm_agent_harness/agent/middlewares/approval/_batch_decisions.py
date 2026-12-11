@@ -154,6 +154,7 @@ async def apply_approval_decisions(
                             tool_name,
                             "DIGEST_MISMATCH_REJECT",
                             "Financial action digest mismatch or missing: parameter tampering prevented",
+                            tool_call_id=tool_call_id,
                         )
                         hint = record_denial(tool_name, session_key)
                         artificial_tool_messages.append(
@@ -185,6 +186,7 @@ async def apply_approval_decisions(
                             tool_name,
                             "SCRIPT_OPERAND_DRIFT_REJECT",
                             drift_reason or "Approved script content modified before execution",
+                            tool_call_id=tool_call_id,
                         )
                         hint = record_denial(tool_name, session_key)
                         artificial_tool_messages.append(
@@ -218,6 +220,7 @@ async def apply_approval_decisions(
                             tool_name,
                             "SCRIPT_INTEGRITY_REJECT",
                             script_fail_reason,
+                            tool_call_id=tool_call_id,
                         )
                         hint = record_denial(tool_name, session_key)
                         artificial_tool_messages.append(
@@ -232,7 +235,7 @@ async def apply_approval_decisions(
                     if isinstance(raw_args, dict) and "idempotency_key" not in raw_args:
                         raw_args["idempotency_key"] = f"myrm_tx_{uuid.uuid4().hex[:16]}"
 
-                record_decision(tool_name, "USER_APPROVED", reason)
+                record_decision(tool_name, "USER_APPROVED", reason, tool_call_id=tool_call_id)
                 record_approval(session_key)
 
                 from myrm_agent_harness.agent.middlewares._session_context import (
@@ -252,12 +255,12 @@ async def apply_approval_decisions(
                 for opened_path in grant_paths_once(
                     call_args, permission=permission_type, policy=path_policy, workspace_root=grant_workspace
                 ):
-                    record_decision(tool_name, "PATH_OPENED_ONCE", f"path: {opened_path}")
+                    record_decision(tool_name, "PATH_OPENED_ONCE", f"path: {opened_path}", tool_call_id=tool_call_id)
                 if grant_directory:
                     for granted_path in grant_directories_for_call(
                         call_args, permission=permission_type, policy=path_policy, workspace_root=grant_workspace
                     ):
-                        record_decision(tool_name, "DIRECTORY_GRANTED", f"path: {granted_path}")
+                        record_decision(tool_name, "DIRECTORY_GRANTED", f"path: {granted_path}", tool_call_id=tool_call_id)
 
                 if allow_domain and config and config.domain_hitl_enabled:
                     tool_input: dict[str, object] = tool_call.get("args", {})
@@ -270,7 +273,7 @@ async def apply_approval_decisions(
                             "[DOMAIN_HITL] User approved domain(s) %s for session",
                             domains,
                         )
-                        record_decision(tool_name, "DOMAIN_APPROVED", f"domains: {domains}")
+                        record_decision(tool_name, "DOMAIN_APPROVED", f"domains: {domains}", tool_call_id=tool_call_id)
 
                 await try_add_to_allowlist(
                     tool_call,
@@ -307,14 +310,14 @@ async def apply_approval_decisions(
                             "[APPROVAL] Tool %s: edited shell command blocked",
                             tool_name,
                         )
-                        record_decision(tool_name, "USER_EDIT_REJECTED", edit_block_reason)
+                        record_decision(tool_name, "USER_EDIT_REJECTED", edit_block_reason, tool_call_id=tool_call_id)
                         hint = record_denial(tool_name, session_key)
                         artificial_tool_messages.append(
                             refusal_answer(tool_call, f"{edit_block_reason}{hint}", DenialCause.POLICY)
                         )
                     else:
                         logger.warning("[APPROVAL] Tool %s: user edited args", tool_name)
-                        record_decision(tool_name, "USER_EDITED", reason)
+                        record_decision(tool_name, "USER_EDITED", reason, tool_call_id=tool_call_id)
                         edited_call = ToolCall(
                             type="tool_call",
                             name=tool_call.get("name", "unknown"),
@@ -325,7 +328,7 @@ async def apply_approval_decisions(
                         revised_tool_calls.append(edited_call)
                         edit_applied = True
                 else:
-                    record_decision(tool_name, "USER_EDITED", reason)
+                    record_decision(tool_name, "USER_EDITED", reason, tool_call_id=tool_call_id)
                     approve_script_run(tool_call)
                     revised_tool_calls.append(tool_call)
                     edit_applied = True
@@ -346,7 +349,7 @@ async def apply_approval_decisions(
             else:
                 feedback, content = record_rejection(decision, tool_name, session_key)
                 logger.warning("[SECURITY] Tool %s REJECTED by user: %s", tool_name, feedback)
-                record_decision(tool_name, "USER_REJECTED", feedback)
+                record_decision(tool_name, "USER_REJECTED", feedback, tool_call_id=tool_call_id)
                 artificial_tool_messages.append(refusal_answer(tool_call, content, rejection_cause(decision)))
 
             if guidance_text:

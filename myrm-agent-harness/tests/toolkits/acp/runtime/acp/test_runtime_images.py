@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.types import IMAGES_NOT_SENT_STATUS, RuntimeEvent, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.status_updates import IMAGES_NOT_SENT_STATUS
+from myrm_agent_harness.toolkits.acp.types import RuntimeEvent, RuntimeEventType
 
 from ._fakes import make_png, make_pool, run_turn
 

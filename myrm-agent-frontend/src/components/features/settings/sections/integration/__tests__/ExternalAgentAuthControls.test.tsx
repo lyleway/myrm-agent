@@ -98,6 +98,41 @@ describe('ExternalAgentAuthControls', () => {
     expect(screen.getByText('terminal-login-dialog:codex')).toBeInTheDocument();
   });
 
+  it('reads a login the app cannot check as unknown: a neutral badge and a login entry, but no logout', async () => {
+    render(
+      <ExternalAgentAuthControls status={status({ backend: 'opencode', authStatus: 'unknown' })} onChanged={vi.fn()} />,
+    );
+
+    expect(screen.getByText('badgeUnknown')).toBeInTheDocument();
+    expect(screen.queryByText('badgeLoggedOut')).not.toBeInTheDocument();
+    expect(screen.queryByText('badgeLoggedIn')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'logout' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'login' }));
+
+    expect(screen.getByText('terminal-login-dialog:opencode')).toBeInTheDocument();
+  });
+
+  it('reads the login of a named account the same way: unknown with no logout', () => {
+    const account: ExternalAgentAccount = {
+      backend: 'opencode',
+      name: 'work',
+      authenticated: false,
+      authStatus: 'unknown',
+    };
+    render(
+      <ExternalAgentAuthControls
+        status={status({ backend: 'opencode' })}
+        account="work"
+        accountState={account}
+        onChanged={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('badgeUnknown')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'logout' })).not.toBeInTheDocument();
+  });
+
   it('logs in to the named account in the terminal login', async () => {
     render(<ExternalAgentAuthControls status={status({ backend: 'claude' })} account="work" onChanged={vi.fn()} />);
 

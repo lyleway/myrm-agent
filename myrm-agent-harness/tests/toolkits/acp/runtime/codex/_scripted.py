@@ -76,7 +76,7 @@ class ScriptedServer:
 
     def starts(self) -> list[dict[str, object]]:
         """What each server process was started with (argv, cwd, environment), in order."""
-        return [entry["start"] for entry in self.log() if "start" in entry]  # type: ignore[misc]
+        return [start for entry in self.log() if isinstance(start := entry.get("start"), dict)]
 
     def pids(self) -> list[int]:
         """The pid of every server process that was started, in order."""

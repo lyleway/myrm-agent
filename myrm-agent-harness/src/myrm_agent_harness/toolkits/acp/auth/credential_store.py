@@ -1,7 +1,7 @@
 """Detect and clear subscription login state for CLI agent backends.
 
 Pure, environment-aware filesystem operations against the per-backend credential
-files declared in :mod:`._profiles`. Detection powers pre-flight auth checks and
+files declared by the agents' contracts (``drivers``). Detection powers pre-flight auth checks and
 status badges. The store never writes a credential: a login is made by the CLI
 itself, so a credential the host never holds cannot be mishandled by it.
 
@@ -36,7 +36,7 @@ class AuthStatus(StrEnum):
 
     AUTHENTICATED = "authenticated"  # a non-empty credential file is present
     NOT_AUTHENTICATED = "not_authenticated"  # profile known, but no credential found
-    UNKNOWN = "unknown"  # no auth profile registered for this backend
+    UNKNOWN = "unknown"  # no auth profile for this backend, or a login no file of its home shows
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,13 +69,24 @@ class CredentialStore:
         profile = driver_for(backend)
         if profile is None:
             return CredentialState(backend=backend, status=AuthStatus.UNKNOWN, detail="no auth profile")
+        # Without a credential file the login is kept where no file can say whether it is there (OpenCode's database):
+        # finding none proves nothing, so the state is unknown rather than "not authenticated".
+        if not profile.credential_files:
+            return CredentialState(backend=profile.backend, status=AuthStatus.UNKNOWN, detail="the login is not a file")
 
+        marker = profile.login_marker_path(self._env)
         for path in profile.resolve_credential_paths(self._env):
             if _has_credential(path):
+                if marker is None or _holds_text(*marker):
+                    return CredentialState(
+                        backend=profile.backend,
+                        status=AuthStatus.AUTHENTICATED,
+                        credential_path=str(path),
+                    )
                 return CredentialState(
                     backend=profile.backend,
-                    status=AuthStatus.AUTHENTICATED,
-                    credential_path=str(path),
+                    status=AuthStatus.NOT_AUTHENTICATED,
+                    detail="the provider settings of the login are missing",
                 )
         return CredentialState(
             backend=profile.backend,
@@ -110,5 +121,13 @@ def _has_credential(path: Path) -> bool:
     """Whether a path is an existing, non-empty regular file."""
     try:
         return path.is_file() and path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+def _holds_text(path: Path, text: str) -> bool:
+    """Whether the file at ``path`` holds ``text``; a file that cannot be read holds nothing."""
+    try:
+        return text in path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False

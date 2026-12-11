@@ -23,13 +23,8 @@ from myrm_agent_harness.toolkits.acp.auth.launch_env import cli_base_env
 from myrm_agent_harness.toolkits.acp.drivers import known_backends
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.types import (
-    CliSessionStore,
-    ContinuityStatus,
-    RuntimeConfig,
-    RuntimeEvent,
-    RuntimeEventType,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import CliSessionStore, RuntimeConfig, RuntimeEvent, RuntimeEventType
 from tests.toolkits.acp._fake_anthropic import FakeAnthropicApi
 from tests.toolkits.acp._fake_model_apis import FakeResponsesApi
 from tests.toolkits.acp._logins import plant_login
@@ -43,7 +38,7 @@ pytestmark = pytest.mark.integration
 _REPLY = "hello from the scripted model"
 _TURN_SECONDS = 90
 # What a CLI keeps in a home of the user's when nothing relocates it.
-_CLI_HOMES = (".claude", ".claude.json", ".codex", ".gemini", ".qwen")
+_CLI_HOMES = (".claude", ".claude.json", ".codex", ".gemini", ".qwen", ".kimi-code", ".local/share/opencode")
 
 # One turn of an agent run as an account: (the account, the process's own home, the workspace, the session store).
 TurnAs = Callable[[Account, Path, Path, CliSessionStore | None], Awaitable[list[RuntimeEvent]]]
@@ -109,7 +104,14 @@ def _acp(agent: str) -> TurnAs:
     return turn
 
 
-_TURNS: dict[str, TurnAs] = {"claude": _claude, "codex": _codex, "gemini": _acp("gemini"), "qwen": _acp("qwen")}
+_TURNS: dict[str, TurnAs] = {
+    "claude": _claude,
+    "codex": _codex,
+    "gemini": _acp("gemini"),
+    "qwen": _acp("qwen"),
+    "kimi": _acp("kimi"),
+    "opencode": _acp("opencode"),
+}
 
 
 def _text(events: list[RuntimeEvent]) -> str:

@@ -27,6 +27,7 @@ from myrm_agent_harness.toolkits.acp.drivers import (
     resolve_cli_args,
 )
 from myrm_agent_harness.toolkits.acp.types import PermissionMode
+from tests.toolkits.acp.acp_contract import ACP_ARGS
 from tests.toolkits.acp.cli_contract import (
     SUBCOMMANDS,
     Scopes,
@@ -73,7 +74,8 @@ def _scopes(backend: str, probe_home: Path) -> tuple[str, Scopes]:
 
 
 def test_every_known_backend_is_judged_by_this_contract() -> None:
-    assert set(known_backends()) == {*_TIER_FLAG, _APP_SERVER_AGENT}
+    # An ACP agent has no tier flag: its launch args are judged by the handshake contract in acp_contract.py.
+    assert set(known_backends()) == {*_TIER_FLAG, _APP_SERVER_AGENT, *ACP_ARGS}
 
 
 @pytest.mark.parametrize("backend", sorted(_TIER_FLAG))

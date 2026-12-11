@@ -44,6 +44,8 @@ const ExternalAgentLoginTerminal = memo(({ backend, account, onExit }: Props) =>
   const finished =
     sessionId !== null &&
     (viewState.phase === 'ended' || (viewState.phase === 'closed' && viewState.reason === 'notFound'));
+  // The exit code says only whether the program finished normally; whether the login took is the dialog's to check.
+  const exitCode = viewState.phase === 'ended' ? viewState.exitCode : null;
 
   return (
     <div className="space-y-2">
@@ -57,6 +59,13 @@ const ExternalAgentLoginTerminal = memo(({ backend, account, onExit }: Props) =>
           />
         )}
       </div>
+      {exitCode === 0 && <p className="text-xs text-muted-foreground">{t('terminalLoginEndedOk')}</p>}
+      {exitCode !== null && exitCode !== 0 && (
+        <div className="space-y-1">
+          <p className="text-xs text-red-600 dark:text-red-400">{t('terminalLoginEndedFailed', { code: exitCode })}</p>
+          <p className="text-xs text-muted-foreground">{t('terminalLoginEndedAdvice')}</p>
+        </div>
+      )}
       {finished && (
         <div className="flex justify-end">
           <Button variant="outline" size="sm" onClick={restart}>

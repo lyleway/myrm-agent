@@ -18,6 +18,7 @@ import {
   PERMISSION_MODE_OPTIONS,
   accountBackend,
   effectiveAuthMode,
+  knownBackendOfCommand,
   memoryNeedsTrustedFolder,
   needsAskMode,
   normalizePermissionMode,
@@ -71,6 +72,9 @@ const ExternalAgentForm = memo(
     const authMode = effectiveAuthMode(draft.authMode, subscriptionLoginAllowed);
     const type = fixedTransport ?? draft.type;
     const accountOf = accountBackend(draft.command, draft.authMode, subscriptionLoginAllowed, known);
+    // What the app does for this known agent beyond its contract; an agent without such a fact shows none.
+    const backend = knownBackendOfCommand(draft.command, known);
+    const fact = backend !== null && t.has(`facts.${backend}`) ? t(`facts.${backend}`) : null;
 
     return (
       <div className="border border-border rounded-lg p-4 space-y-4 bg-muted/20">
@@ -130,6 +134,7 @@ const ExternalAgentForm = memo(
             onChange={(e) => onChange({ ...draft, command: e.target.value })}
             placeholder={t('commandPlaceholder')}
           />
+          {fact && <p className="text-xs text-muted-foreground">{fact}</p>}
         </div>
 
         <div className="space-y-1.5">

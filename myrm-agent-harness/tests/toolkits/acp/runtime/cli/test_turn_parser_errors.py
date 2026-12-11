@@ -12,12 +12,13 @@ import pytest
 from myrm_agent_harness.toolkits.acp.runtime.cli.parser import error_text
 from myrm_agent_harness.toolkits.acp.runtime.cli.turn_parser import TurnParser
 from myrm_agent_harness.toolkits.acp.runtime.event_text import FAILURE_TEXT_CHARS, condense_failure_text
+from myrm_agent_harness.toolkits.acp.types import RuntimeEvent
 
 # The notice a CLI prints for a failed request it is about to retry; the verdict comes later.
 _RETRY = "Request failed, retrying (2/5): stream disconnected"
 
 
-def _feed(parser: TurnParser, data: dict[str, object]):
+def _feed(parser: TurnParser, data: dict[str, object]) -> list[RuntimeEvent]:
     return parser.feed(json.dumps(data))
 
 

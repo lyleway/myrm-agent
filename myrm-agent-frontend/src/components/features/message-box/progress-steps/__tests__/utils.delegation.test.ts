@@ -30,6 +30,7 @@ describe('getStepTitle delegation steps', () => {
     ['delegation_claude_turn_limit', 'delegation_turn_limit|claude'],
     ['delegation_claude_max_tokens', 'delegation_max_tokens|claude'],
     ['delegation_claude_refusal', 'delegation_refusal|claude'],
+    ['delegation_claude_unapproved_write', 'delegation_unapproved_write|claude'],
   ])('words the title-only notice %s from its step key alone', (stepKey, title) => {
     expect(getStepTitle(delegationStep(stepKey, { items: [] }), t)).toBe(title);
   });

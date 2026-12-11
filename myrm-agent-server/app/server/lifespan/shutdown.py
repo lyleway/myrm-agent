@@ -32,6 +32,7 @@ from app.lifecycle import (
     stop_memory_guardian_guard_telemetry_dispatcher,
     stop_memory_guardian_scheduler,
     stop_memory_pressure_monitor,
+    stop_outbound_followup_scheduler,
     stop_remote_backup_scheduler,
 )
 from app.server.shutdown import (
@@ -196,6 +197,7 @@ async def _shutdown(app_instance: FastAPI) -> None:
         stop_db_maintenance_scheduler(),
         stop_login_session_cleanup_scheduler(),
         stop_approval_ttl_scheduler(),
+        stop_outbound_followup_scheduler(),
         stop_cancellation_cleanup_scheduler(),
         stop_memory_guardian_scheduler(),
         shutdown_cached_memory_managers(),

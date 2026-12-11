@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -17,7 +18,7 @@ _NEEDS_A_SHELL = pytest.mark.skipif(sys.platform == "win32", reason="the stand-i
 
 
 @pytest.fixture(autouse=True)
-def _reset_backend_detector_cache() -> None:
+def _reset_backend_detector_cache() -> Iterator[None]:
     default_ttl = BackendDetector._cache_ttl_seconds
     BackendDetector._cache_ttl_seconds = 300.0
     BackendDetector.invalidate_shared_cache()
@@ -46,7 +47,7 @@ class TestBackendDetectorDetect:
             results = await detector.detect(include_version=False)
 
         assert [backend.name for backend in results] == list(known_backends())
-        assert list(known_backends()) == ["claude", "codex", "gemini", "qwen"]
+        assert list(known_backends()) == ["claude", "codex", "gemini", "qwen", "kimi", "opencode"]
 
     @pytest.mark.asyncio
     async def test_detect_finds_nothing_when_no_backends(self) -> None:
@@ -289,10 +290,9 @@ class TestDetectWithAuth:
     @pytest.mark.asyncio
     async def test_detect_with_auth_combines_state(self, tmp_path: Path) -> None:
         detector = BackendDetector()
-        detector.detect = AsyncMock(  # type: ignore[method-assign]
-            return_value=[DetectedBackend(name="codex", path=self._cli(tmp_path, "codex", "exit 1\n"))]
-        )
-        pairs = await detector.detect_with_auth(env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
+        found = [DetectedBackend(name="codex", path=self._cli(tmp_path, "codex", "exit 1\n"))]
+        with patch.object(detector, "detect", AsyncMock(return_value=found)):
+            pairs = await detector.detect_with_auth(env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
         assert len(pairs) == 1
         backend, state = pairs[0]
         assert backend.name == "codex"
@@ -302,11 +302,9 @@ class TestDetectWithAuth:
     async def test_the_cli_is_asked_who_is_logged_in(self, tmp_path: Path) -> None:
         detector = BackendDetector()
         claude = self._cli(tmp_path, "claude", 'echo \'{"loggedIn": true, "authMethod": "claude.ai"}\'\n')
-        detector.detect = AsyncMock(  # type: ignore[method-assign]
-            return_value=[DetectedBackend(name="claude", path=claude)]
-        )
-
-        [(_, state)] = await detector.detect_with_auth(env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
+        found = [DetectedBackend(name="claude", path=claude)]
+        with patch.object(detector, "detect", AsyncMock(return_value=found)):
+            [(_, state)] = await detector.detect_with_auth(env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
 
         assert state.authenticated
         assert state.detail == "claude.ai"
@@ -317,10 +315,10 @@ class TestDetectWithAuth:
         mock_detect = AsyncMock(
             return_value=[DetectedBackend(name="codex", path=self._cli(tmp_path, "codex", "exit 1\n"))]
         )
-        detector.detect = mock_detect  # type: ignore[method-assign]
-        await detector.detect_with_auth(
-            env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
-            include_version=True,
-            refresh=True,
-        )
+        with patch.object(detector, "detect", mock_detect):
+            await detector.detect_with_auth(
+                env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+                include_version=True,
+                refresh=True,
+            )
         mock_detect.assert_awaited_once_with(include_version=True, refresh=True)

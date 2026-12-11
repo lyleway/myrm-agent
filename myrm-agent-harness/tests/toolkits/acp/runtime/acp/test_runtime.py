@@ -8,6 +8,7 @@ path that surfaces as an ERROR event.
 from __future__ import annotations
 
 import asyncio
+from typing import Unpack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -26,17 +27,18 @@ from myrm_agent_harness.toolkits.acp.runtime.acp import runtime as acp_runtime
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.runtime import AcpRuntime
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventType
+from tests.toolkits.acp._runtime_config import RuntimeConfigOverrides
 from tests.toolkits.acp.host_paths import absolute
 
 _WORKSPACE = absolute("tmp", "ws")
 
 
-def _make_config(**overrides: object) -> RuntimeConfig:
+def _make_config(**overrides: Unpack[RuntimeConfigOverrides]) -> RuntimeConfig:
     # ``claude`` is outside the driver contract, so ``safe`` cannot hold it to a mode: these tests are about the turn
     # lifecycle, not about that.
-    defaults: dict[str, object] = {"backend_type": "acp", "command": "claude", "permission_mode": "allow_all"}
+    defaults: RuntimeConfigOverrides = {"command": "claude", "permission_mode": "allow_all"}
     defaults.update(overrides)
-    return RuntimeConfig(**defaults)  # type: ignore[arg-type]
+    return RuntimeConfig(backend_type="acp", **defaults)
 
 
 def _fake_ctx(conn: MagicMock, process: MagicMock) -> MagicMock:

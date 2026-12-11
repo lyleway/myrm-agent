@@ -19,6 +19,7 @@ from myrm_agent_harness.toolkits.acp.drivers import all_drivers
 _HARNESS = Path(__file__).resolve().parents[3]
 _WORKFLOWS = _HARNESS.parent / ".github" / "workflows"
 _CONTRACT = _WORKFLOWS / "harness-cli-contract.yml"
+_FLOOR = _WORKFLOWS / "harness-cli-floor.yml"
 _ACP_TESTS = Path(__file__).parent
 
 pytestmark = pytest.mark.skipif(
@@ -31,18 +32,25 @@ _REAL_TURNS = {
     "claude": "runtime/cli/test_real_claude_turn_end.py",
     "codex": "runtime/codex/test_real_codex_app_server.py",
     "gemini": "runtime/acp/test_real_acp_session_continuity.py",
+    "kimi": "runtime/acp/test_real_acp_session_continuity.py",
+    "opencode": "runtime/acp/test_real_acp_session_continuity.py",
     "qwen": "runtime/acp/test_real_acp_session_continuity.py",
 }
 
 
 def _jobs() -> dict[str, dict[str, object]]:
-    jobs = yaml.safe_load(_CONTRACT.read_text(encoding="utf-8"))["jobs"]
-    assert isinstance(jobs, dict)
+    """The jobs of the contract workflow and of the floor workflow it calls."""
+    jobs: dict[str, dict[str, object]] = {}
+    for path in (_CONTRACT, _FLOOR):
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"]
+        assert isinstance(loaded, dict)
+        jobs.update(loaded)
     return jobs
 
 
 def _commands(job: dict[str, object]) -> list[str]:
-    steps = job["steps"]
+    """The shell of a job's steps; a job that calls a reusable workflow has none of its own."""
+    steps = job.get("steps", [])
     assert isinstance(steps, list)
     return [str(step["run"]) for step in steps if isinstance(step, dict) and "run" in step]
 
@@ -104,6 +112,10 @@ def test_every_agent_whose_contract_names_a_floor_is_run_at_exactly_that_version
         assert f"tests/toolkits/acp/{_REAL_TURNS[spec.backend]}" in _run_by(job), (
             f"{spec.backend} has no real turn there"
         )
+
+
+def test_the_contract_workflow_calls_the_floors_so_a_release_gates_on_them() -> None:
+    assert _jobs()["floors"]["uses"] == "./.github/workflows/harness-cli-floor.yml"
 
 
 def test_every_agent_of_the_registry_has_a_real_turn_that_the_workflow_runs() -> None:

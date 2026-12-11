@@ -1,4 +1,5 @@
-"""A real Gemini or Qwen, driven over ACP the way the server drives it, asks the host and does what the host answers.
+"""A real Gemini, Qwen, Kimi Code or OpenCode, driven over ACP the way the server drives it, asks the host and does what the
+host answers.
 
 The model is scripted (``FakeGeminiApi``, ``FakeOpenAiChatApi``); everything else is real: the binary, the contract
 that puts it on ACP and starts it asking, the permission request it sends, the answer the host's policy gives, and what
@@ -15,6 +16,7 @@ import asyncio
 import os
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -37,12 +39,68 @@ pytestmark = [
 
 _PROMPT = "do the scripted work"
 
-# The name each agent gives its edit tool, and what that tool takes besides the file and the two strings.
-_EDIT_TOOLS: dict[str, tuple[str, Mapping[str, object]]] = {
-    "gemini": ("replace", {"instruction": "Rename alpha to omega"}),
-    "qwen": ("edit", {}),
+
+@dataclass(frozen=True)
+class _Tools:
+    """The tools of one agent, under the names it offers them to the model, and the arguments each takes."""
+
+    write: str
+    read: str
+    run: str
+    edit: str
+    # The argument that names the file, and the two that carry the text an edit replaces and puts in its place.
+    file_arg: str
+    old_arg: str
+    new_arg: str
+    run_extra: Mapping[str, object] = field(default_factory=dict)
+    edit_extra: Mapping[str, object] = field(default_factory=dict)
+
+
+_TOOLS: dict[str, _Tools] = {
+    "gemini": _Tools(
+        write="write_file",
+        read="read_file",
+        run="run_shell_command",
+        edit="replace",
+        file_arg="file_path",
+        old_arg="old_string",
+        new_arg="new_string",
+        run_extra={"description": "Write the marker file"},
+        edit_extra={"instruction": "Rename alpha to omega"},
+    ),
+    "qwen": _Tools(
+        write="write_file",
+        read="read_file",
+        run="run_shell_command",
+        edit="edit",
+        file_arg="file_path",
+        old_arg="old_string",
+        new_arg="new_string",
+        run_extra={"description": "Write the marker file"},
+    ),
+    "kimi": _Tools(
+        write="Write",
+        read="Read",
+        run="Bash",
+        edit="Edit",
+        file_arg="path",
+        old_arg="old_string",
+        new_arg="new_string",
+        run_extra={"description": "Write the marker file"},
+    ),
+    "opencode": _Tools(
+        write="write",
+        read="read",
+        run="shell",
+        edit="edit",
+        file_arg="path",
+        old_arg="oldString",
+        new_arg="newString",
+    ),
 }
 _AGENT_NAMES = sorted(SCRIPTED_AGENTS)
+# OpenCode writes a file with its own tool once the host has answered, so the host never serves that write.
+_SELF_WRITING_AGENTS = frozenset({"opencode"})
 
 
 class _Broker:
@@ -100,12 +158,25 @@ async def _turn(
     return events
 
 
-def _write(workspace: Path) -> ToolCall:
-    return ToolCall("write_file", {"file_path": str(workspace / "out.txt"), "content": "hello"})
+def _write(agent: str, path: Path, content: str = "hello") -> ToolCall:
+    tools = _TOOLS[agent]
+    return ToolCall(tools.write, {tools.file_arg: str(path), "content": content})
 
 
-def _shell() -> ToolCall:
-    return ToolCall("run_shell_command", {"command": "echo ran > ran.txt", "description": "Write the marker file"})
+def _read(agent: str, path: Path) -> ToolCall:
+    tools = _TOOLS[agent]
+    return ToolCall(tools.read, {tools.file_arg: str(path)})
+
+
+def _edit(agent: str, path: Path) -> ToolCall:
+    tools = _TOOLS[agent]
+    arguments = {tools.file_arg: str(path), tools.old_arg: "alpha", tools.new_arg: "omega", **tools.edit_extra}
+    return ToolCall(tools.edit, arguments)
+
+
+def _shell(agent: str) -> ToolCall:
+    tools = _TOOLS[agent]
+    return ToolCall(tools.run, {"command": "echo ran > ran.txt", **tools.run_extra})
 
 
 def _types(events: list[RuntimeEvent]) -> list[RuntimeEventType]:
@@ -124,7 +195,7 @@ def _ended_cleanly(events: list[RuntimeEvent]) -> bool:
 async def test_a_new_file_is_created_once_the_host_allows_it(agent: str, workspace: Path, home: Path) -> None:
     broker = _Broker(True)
 
-    events = await _turn(agent, workspace, home, [_write(workspace)], broker=broker)
+    events = await _turn(agent, workspace, home, [_write(agent, workspace / "out.txt")], broker=broker)
 
     assert _ended_cleanly(events)
     assert (workspace / "out.txt").read_text() == "hello"
@@ -138,7 +209,7 @@ async def test_a_new_file_is_created_once_the_host_allows_it(agent: str, workspa
 async def test_a_refused_write_makes_no_file_and_the_turn_still_ends(agent: str, workspace: Path, home: Path) -> None:
     broker = _Broker(False)
 
-    events = await _turn(agent, workspace, home, [_write(workspace)], broker=broker)
+    events = await _turn(agent, workspace, home, [_write(agent, workspace / "out.txt")], broker=broker)
 
     assert _ended_cleanly(events)
     assert not (workspace / "out.txt").exists()
@@ -148,7 +219,7 @@ async def test_a_refused_write_makes_no_file_and_the_turn_still_ends(agent: str,
 
 @pytest.mark.parametrize("agent", _AGENT_NAMES)
 async def test_allow_all_writes_without_asking_anyone(agent: str, workspace: Path, home: Path) -> None:
-    events = await _turn(agent, workspace, home, [_write(workspace)], mode="allow_all")
+    events = await _turn(agent, workspace, home, [_write(agent, workspace / "out.txt")], mode="allow_all")
 
     assert _ended_cleanly(events)
     assert (workspace / "out.txt").read_text() == "hello"
@@ -156,7 +227,7 @@ async def test_allow_all_writes_without_asking_anyone(agent: str, workspace: Pat
 
 @pytest.mark.parametrize("agent", _AGENT_NAMES)
 async def test_with_nobody_to_ask_a_safe_agent_cannot_write(agent: str, workspace: Path, home: Path) -> None:
-    events = await _turn(agent, workspace, home, [_write(workspace)])
+    events = await _turn(agent, workspace, home, [_write(agent, workspace / "out.txt")])
 
     assert _ended_cleanly(events)
     assert not (workspace / "out.txt").exists()
@@ -169,7 +240,7 @@ async def test_a_shell_command_asks_as_an_execution_and_runs_once_allowed(
 ) -> None:
     broker = _Broker(True)
 
-    events = await _turn(agent, workspace, home, [_shell()], broker=broker)
+    events = await _turn(agent, workspace, home, [_shell(agent)], broker=broker)
 
     assert _ended_cleanly(events)
     assert (workspace / "ran.txt").read_text().strip() == "ran"
@@ -182,7 +253,7 @@ async def test_a_shell_command_asks_as_an_execution_and_runs_once_allowed(
 async def test_a_refused_shell_command_does_not_run(agent: str, workspace: Path, home: Path) -> None:
     broker = _Broker(False)
 
-    events = await _turn(agent, workspace, home, [_shell()], broker=broker)
+    events = await _turn(agent, workspace, home, [_shell(agent)], broker=broker)
 
     assert _ended_cleanly(events)
     assert not (workspace / "ran.txt").exists()
@@ -193,9 +264,8 @@ async def test_a_refused_shell_command_does_not_run(agent: str, workspace: Path,
 async def test_reading_a_file_asks_nobody(agent: str, workspace: Path, home: Path) -> None:
     (workspace / "existing.txt").write_text("alpha beta\n")
     broker = _Broker(False)
-    read = ToolCall("read_file", {"file_path": str(workspace / "existing.txt")})
 
-    events = await _turn(agent, workspace, home, [read], broker=broker)
+    events = await _turn(agent, workspace, home, [_read(agent, workspace / "existing.txt")], broker=broker)
 
     assert _ended_cleanly(events)
     assert broker.asked == []
@@ -206,13 +276,9 @@ async def test_reading_a_file_asks_nobody(agent: str, workspace: Path, home: Pat
 async def test_an_existing_file_is_edited_once_the_host_allows_it(agent: str, workspace: Path, home: Path) -> None:
     target = workspace / "existing.txt"
     target.write_text("alpha beta\n")
-    edit_tool, edit_extra = _EDIT_TOOLS[agent]
-    edit = ToolCall(edit_tool, {"file_path": str(target), "old_string": "alpha", "new_string": "omega", **edit_extra})
     broker = _Broker(True)
 
-    events = await _turn(
-        agent, workspace, home, [ToolCall("read_file", {"file_path": str(target)}), edit], broker=broker
-    )
+    events = await _turn(agent, workspace, home, [_read(agent, target), _edit(agent, target)], broker=broker)
 
     assert _ended_cleanly(events)
     assert target.read_text() == "omega beta\n"
@@ -229,10 +295,7 @@ async def test_a_write_the_host_cannot_make_is_reported_as_a_failure_and_the_tur
     target.write_text("old\n")
     target.chmod(0o444)
     broker = _Broker(True)
-    calls = [
-        ToolCall("read_file", {"file_path": str(target)}),
-        ToolCall("write_file", {"file_path": str(target), "content": "new\n"}),
-    ]
+    calls = [_read(agent, target), _write(agent, target, "new\n")]
 
     events = await _turn(agent, workspace, home, calls, broker=broker)
 
@@ -240,9 +303,10 @@ async def test_a_write_the_host_cannot_make_is_reported_as_a_failure_and_the_tur
     assert target.read_text() == "old\n"
     assert len(broker.asked) == 1
     assert len(_failed_tool_results(events)) == 1
-    # The agent does not try again: the host's write failed once.
-    failed_writes = [r for r in caplog.records if r.getMessage().startswith("acp_file_write_failed")]
-    assert len(failed_writes) == 1
+    if agent not in _SELF_WRITING_AGENTS:
+        # The agent does not try again: the host's write failed once.
+        failed_writes = [r for r in caplog.records if r.getMessage().startswith("acp_file_write_failed")]
+        assert len(failed_writes) == 1
 
 
 @pytest.mark.parametrize("agent", _AGENT_NAMES)
@@ -251,7 +315,7 @@ async def test_stopping_a_turn_while_the_host_is_asked_ends_it_without_the_write
 ) -> None:
     broker = _Broker(None)
 
-    async with SCRIPTED_AGENTS[agent].api(calls=[_write(workspace)]) as api:
+    async with SCRIPTED_AGENTS[agent].api(calls=[_write(agent, workspace / "out.txt")]) as api:
         pool = scripted_pool(agent, api, home)
         events: list[RuntimeEvent] = []
 

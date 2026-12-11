@@ -16,14 +16,14 @@ from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventTyp
 from ._fakes import ASK_MODE, MOCK_AGENT
 
 
-def _config(**named: ClientIdentity) -> RuntimeConfig:
+def _config(client: ClientIdentity | None = None) -> RuntimeConfig:
     return RuntimeConfig(
         backend_type="acp",
         command=sys.executable,
         args=[str(MOCK_AGENT), "--mode", ASK_MODE],
         timeout_seconds=60,
         ask_mode=ASK_MODE,
-        **named,
+        client=ClientIdentity() if client is None else client,
     )
 
 
@@ -40,7 +40,8 @@ async def _client_the_agent_saw(workspace: Path, config: RuntimeConfig) -> dict[
         )
     finally:
         await pool.close_all()
-    return json.loads(text.removeprefix("[client] "))
+    seen: dict[str, str] = json.loads(text.removeprefix("[client] "))
+    return seen
 
 
 async def test_an_agent_is_told_what_the_host_named_itself(tmp_path: Path) -> None:

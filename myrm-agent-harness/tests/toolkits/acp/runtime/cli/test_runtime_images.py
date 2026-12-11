@@ -32,9 +32,13 @@ def _png(path: Path, body: bytes = b"pixels") -> Path:
 
 def _stdin_content(fake_cli: FakeCli, index: int = 0) -> list[dict[str, object]]:
     """The content blocks of the one stream-json user message Claude was handed on stdin."""
-    message = json.loads(str(fake_cli.calls("claude")[index]["prompt"]))
+    message: dict[str, object] = json.loads(str(fake_cli.calls("claude")[index]["prompt"]))
     assert message["type"] == "user"
-    return message["message"]["content"]
+    body = message["message"]
+    assert isinstance(body, dict)
+    content = body["content"]
+    assert isinstance(content, list)
+    return content
 
 
 def _decoded(block: dict[str, object]) -> bytes:

@@ -23,7 +23,8 @@ resumes from the thread id the server announced. The prompt and its images trave
 - toolkits.acp.runtime.process::ProcessLaunchError (POS: Process ownership of every runtime that starts an agent)
 - toolkits.acp.runtime.stop_signal::StopSignal, WaitStoppedError, stopped_error (POS: The stop that cuts short the waits before a turn exists)
 - toolkits.acp.runtime.turn_permissions::TurnPermissions (POS: The permission broker of one turn, as the backend of that turn sees it)
-- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, CliSessionStore, StopReason (POS: ACP runtime type definitions layer.)
+- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, CliSessionStore (POS: ACP runtime type definitions layer.)
+- toolkits.acp.status_updates::StopReason (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 
 [OUTPUT]
 - CodexRuntime: RuntimeBackend that runs Codex conversations over its app server
@@ -78,6 +79,7 @@ from myrm_agent_harness.toolkits.acp.runtime.event_text import condense_failure_
 from myrm_agent_harness.toolkits.acp.runtime.process import ProcessLaunchError
 from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal, WaitStoppedError, stopped_error
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
     AcpErrorCode,
@@ -87,7 +89,6 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
-    StopReason,
     create_event,
 )
 

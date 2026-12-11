@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, StopReason
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord
+from tests.toolkits.acp._events import error_of
 from tests.toolkits.acp._stores import RecordingStore
 
 from ._fakes import FakeCli, errors_of, make_runtime, run_turn, statuses_of, text_of, types_of
@@ -71,7 +73,7 @@ class TestClaudeConversation:
         resumed = await run_turn(runtime)
 
         session = store.records["s1"].cli_session_id
-        assert [e.data["error"].code for e in errors_of(stopped)] == [AcpErrorCode.CANCELLED]
+        assert [error_of(e).code for e in errors_of(stopped)] == [AcpErrorCode.CANCELLED]
         assert fake_cli.resume_args() == [None, session]
         assert text_of(resumed) == session
 
@@ -104,7 +106,7 @@ class TestClaudeConversation:
 
         events = await run_turn(runtime)
 
-        assert [e.data["error"].code for e in errors_of(events)] == [AcpErrorCode.PROCESS_CRASHED]
+        assert [error_of(e).code for e in errors_of(events)] == [AcpErrorCode.PROCESS_CRASHED]
         assert statuses_of(events) == ["starting"]
         assert fake_cli.resume_args() == [None, session]
 
@@ -203,8 +205,8 @@ class TestStaleSession:
         events = await run_turn(runtime)
 
         errors = errors_of(events)
-        assert [e.data["error"].code for e in errors] == [AcpErrorCode.PROCESS_CRASHED]
-        assert "not logged in" in errors[0].data["error"].message
+        assert [error_of(e).code for e in errors] == [AcpErrorCode.PROCESS_CRASHED]
+        assert "not logged in" in error_of(errors[0]).message
         assert statuses_of(events) == ["starting", "session_expired"]
         assert fake_cli.resume_args() == [_DEAD, None]
         assert store.records["s1"] == CliSessionRecord(_DEAD, str(work))
@@ -226,7 +228,7 @@ class TestStaleSession:
         fake_cli.set_scenario({})
         after = await run_turn(runtime)
 
-        assert [e.data["error"].code for e in errors_of(stopped)] == [AcpErrorCode.CANCELLED]
+        assert [error_of(e).code for e in errors_of(stopped)] == [AcpErrorCode.CANCELLED]
         assert "session_expired" not in statuses_of(stopped)
         # One process for the stopped turn: stopping it must not start the fresh retry of a forgotten session.
         assert fake_cli.resume_args() == [None, session, session]

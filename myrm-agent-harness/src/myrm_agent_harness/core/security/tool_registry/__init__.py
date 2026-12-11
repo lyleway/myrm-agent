@@ -64,6 +64,13 @@ from .safety_table import (
     TOOL_SAFETY_METADATA,
     SafetyMetadata,
 )
+from .third_party_visible import (
+    is_registered_third_party_visible,
+    overlay_third_party_visible,
+    register_third_party_visible_tools,
+    registered_third_party_visible_tools,
+    reset_third_party_visible_registry,
+)
 from .url_args import URL_BEARING_PERMISSIONS, url_arg_error, url_arg_hosts, url_arg_values, url_host
 
 __all__ = [
@@ -100,6 +107,11 @@ __all__ = [
     "names_host_file",
     "resolve_permission_type",
     "resolve_safety_metadata",
+    "is_registered_third_party_visible",
+    "overlay_third_party_visible",
+    "register_third_party_visible_tools",
+    "registered_third_party_visible_tools",
+    "reset_third_party_visible_registry",
     "strip_read_range",
     "typed_file_args",
     "url_arg_error",

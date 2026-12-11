@@ -151,6 +151,20 @@ class SqlChannelPolicyProvider:
 
         return await get_deploy_identity()
 
+    async def get_draft_first_channels(self) -> frozenset[str]:
+        """Return channel names configured with draft-first staging enabled."""
+        config = await self._load_channels_config()
+        if not config:
+            return frozenset()
+        enabled: set[str] = set()
+        raw_list = config.get("draftFirstChannels")
+        if isinstance(raw_list, list):
+            enabled.update(str(ch).strip() for ch in raw_list if isinstance(ch, str) and ch.strip())
+        for key, value in config.items():
+            if isinstance(value, dict) and value.get("draftFirst") is True:
+                enabled.add(key)
+        return frozenset(enabled)
+
     @classmethod
     def _invalidate_cache(cls) -> None:
         """Force next read to hit the database. Called after config writes."""

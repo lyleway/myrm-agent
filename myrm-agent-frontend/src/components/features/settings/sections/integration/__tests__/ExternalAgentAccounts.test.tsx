@@ -7,7 +7,7 @@ import type { ExternalAgentAccount } from '@/services/external-agents';
 
 import { agentRow, knownContracts } from './knownAgents';
 
-const stableT = (key: string) => key;
+const stableT = Object.assign((key: string) => key, { has: (key: string) => key.trim().length > 0 });
 
 const mocks = vi.hoisted(() => ({
   saved: undefined as unknown,

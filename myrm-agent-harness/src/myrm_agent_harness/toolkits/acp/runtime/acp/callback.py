@@ -9,6 +9,7 @@ JSON-RPC error.
 [INPUT]
 - toolkits.acp.types::PermissionBroker, RuntimeConfig, RuntimeEvent, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.runtime.acp.permission_policy::AcpPermissionPolicy (POS: How a turn of an ACP agent is answered when the agent asks to do something)
+- toolkits.acp.runtime.acp.refused_callbacks::RefusedCallbacks (POS: The client callbacks a host does not serve, each refused as ``method not found``)
 - toolkits.acp.runtime.event_text::paragraph_break (POS: Texts shared by the runtimes)
 - acp (POS: ACP SDK; optional extra, imported when a callback runs)
 
@@ -36,7 +37,10 @@ from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.path import is_within_boundary
 from myrm_agent_harness.toolkits.acp.runtime.acp.permission_policy import AcpPermissionPolicy
+from myrm_agent_harness.toolkits.acp.runtime.acp.refused_callbacks import RefusedCallbacks
+from myrm_agent_harness.toolkits.acp.runtime.acp.tool_calls import ToolCallLedger, as_tool_call_update
 from myrm_agent_harness.toolkits.acp.runtime.event_text import paragraph_break
+from myrm_agent_harness.toolkits.acp.status_updates import unapproved_write_event
 from myrm_agent_harness.toolkits.acp.types import (
     PermissionBroker,
     RuntimeConfig,
@@ -54,6 +58,7 @@ if TYPE_CHECKING:
         ToolCallUpdate,
         WriteTextFileResponse,
     )
+    from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
@@ -123,8 +128,8 @@ def _tool_output_text(content: object) -> str:
     return "\n".join(lines)
 
 
-class AcpCallbackHandler:
-    """Implements acp.Client callbacks for the ACP runtime.
+class AcpCallbackHandler(RefusedCallbacks):
+    """Implements acp.Client callbacks for the ACP runtime; the callbacks it does not serve are refused by its base.
 
     Streams RuntimeEvent instances through an asyncio.Queue for real-time
     consumption by AcpRuntime._do_run_turn.
@@ -138,6 +143,7 @@ class AcpCallbackHandler:
         # The extra folders the running turn's session was opened with: the agent's files there are served too.
         self._roots: tuple[str, ...] = ()
         self._policy = AcpPermissionPolicy(config.permission_mode, agent, self._cwd)
+        self._ledger = ToolCallLedger()
         self._event_queue: asyncio.Queue[RuntimeEvent | None] = asyncio.Queue()
         # The last characters of the text streamed this turn, and whether a tool call has come since.
         self._text_tail = ""
@@ -172,6 +178,7 @@ class AcpCallbackHandler:
                 self._event_queue.get_nowait()
             except asyncio.QueueEmpty:
                 break
+        self._ledger.begin_turn()
         self._policy.begin_turn(permissions, session_id, read_only_servers)
 
     def end_turn(self) -> None:
@@ -194,7 +201,7 @@ class AcpCallbackHandler:
     async def session_update(
         self,
         session_id: str,
-        update: object,
+        update: BaseModel,
         **kwargs: object,
     ) -> None:
         """Convert session_update events to RuntimeEvents and push to queue."""
@@ -208,6 +215,7 @@ class AcpCallbackHandler:
                 self._push_event(create_event(RuntimeEventType.TEXT_DELTA, self._session_id, content=text))
 
         elif update_type == "tool_call":
+            self._ledger.record(as_tool_call_update(update))
             title = str(_get_attr(update, "title") or "unknown")
             # What the agent says next is a new message; it is set apart from the one before the call.
             self._break_pending = True
@@ -222,6 +230,7 @@ class AcpCallbackHandler:
             )
 
         elif update_type == "tool_call_update":
+            call = self._ledger.record(as_tool_call_update(update))
             status = str(_get_attr(update, "status") or "")
             if status in ("completed", "failed"):
                 tool_id = str(_get_attr(update, "tool_call_id", "toolCallId") or "")
@@ -234,6 +243,9 @@ class AcpCallbackHandler:
                         is_error=(status == "failed"),
                     )
                 )
+                if status == "completed" and self._policy.unapproved_write(call):
+                    logger.warning("acp_unapproved_write session=%s tool_call=%s", self._session_id, tool_id)
+                    self._push_event(unapproved_write_event(self._session_id, tool_id))
 
         elif update_type == "agent_thought_chunk":
             text = _extract_text_content(content)
@@ -255,8 +267,11 @@ class AcpCallbackHandler:
         options: list[PermissionOption],
         **kwargs: object,
     ) -> RequestPermissionResponse:
-        """Answer the agent's request for permission to run a tool call, by the backend's permission mode."""
-        return await self._policy.answer(tool_call, options)
+        """Answer the agent's request for permission to run a tool call, by the backend's permission mode.
+
+        The request may omit what the agent said of the call when it started: those fields are taken from the ledger.
+        """
+        return await self._policy.answer(self._ledger.complete(tool_call), options)
 
     async def write_text_file(
         self,

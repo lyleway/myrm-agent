@@ -77,7 +77,7 @@ def watcher() -> _Watcher:
 
 @pytest.fixture
 async def peer(process: FakeProcess, watcher: _Watcher) -> AsyncIterator[JsonRpcPeer]:
-    connection = JsonRpcPeer(process, on_server_request=_no_answer, observe=watcher)  # type: ignore[arg-type]
+    connection = JsonRpcPeer(process, on_server_request=_no_answer, observe=watcher)
     yield connection
     await connection.aclose()
 
@@ -264,7 +264,7 @@ async def test_a_request_of_the_server_is_answered_with_what_the_handler_returns
     async def handler(method: str, params: Mapping[str, object]) -> Mapping[str, object]:
         return {"method": method, "echo": dict(params)}
 
-    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)  # type: ignore[arg-type]
+    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)
     try:
         process.say({"id": "abc", "method": "item/commandExecution/requestApproval", "params": {"command": "ls"}})
         await process.written(1)
@@ -283,7 +283,7 @@ async def test_a_handler_that_raises_an_rpc_error_answers_with_that_error(proces
     async def handler(method: str, params: Mapping[str, object]) -> Mapping[str, object]:
         raise RpcError(-32601, "Method not supported")
 
-    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)  # type: ignore[arg-type]
+    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)
     try:
         process.say({"id": 7, "method": "x", "params": {}})
         await process.written(1)
@@ -299,7 +299,7 @@ async def test_a_handler_that_breaks_answers_with_an_internal_error_that_does_no
     async def handler(method: str, params: Mapping[str, object]) -> Mapping[str, object]:
         raise RuntimeError("secret detail")
 
-    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)  # type: ignore[arg-type]
+    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)
     try:
         with caplog.at_level(logging.WARNING):
             process.say({"id": 8, "method": "x", "params": {}})
@@ -318,13 +318,15 @@ async def test_a_person_taking_minutes_to_decide_never_stops_the_reader(process:
         await release.wait()
         return {"decision": "accept"}
 
-    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)  # type: ignore[arg-type]
+    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)
     try:
         process.say({"id": 1, "method": "ask", "params": {}})
         process.say({"method": "while.waiting", "params": {}})
         stream = connection.notifications(5)
 
-        assert (await anext(stream)).method == "while.waiting"  # type: ignore[union-attr]
+        notice = await anext(stream)
+        assert notice is not None
+        assert notice.method == "while.waiting"
         assert process.sent == []
         release.set()
         await process.written(1)
@@ -345,7 +347,7 @@ async def test_closing_the_peer_cancels_a_request_of_the_server_that_is_still_wa
             raise
         return {}
 
-    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)  # type: ignore[arg-type]
+    connection = JsonRpcPeer(process, on_server_request=handler, observe=lambda _: None)
     process.say({"id": 1, "method": "ask", "params": {}})
     await asyncio.sleep(0.05)
 

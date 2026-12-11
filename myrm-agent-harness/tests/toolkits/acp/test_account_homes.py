@@ -23,13 +23,32 @@ _ISOLATED = {
     "qwen": ({"QWEN_HOME": str(_ROOT)}, _ROOT),
     # Gemini's variable stands in for $HOME, and it keeps its login in the system keychain unless told to use a file.
     "gemini": ({"GEMINI_CLI_HOME": str(_ROOT), "GEMINI_FORCE_FILE_STORAGE": "true"}, _ROOT / ".gemini"),
+    "kimi": ({"KIMI_CODE_HOME": str(_ROOT)}, _ROOT),
+    # OpenCode's variable is the XDG data directory, under which it keeps its own ``opencode`` directory.
+    "opencode": ({"XDG_DATA_HOME": str(_ROOT)}, _ROOT / "opencode"),
+}
+
+# What the host sets on every launch of an agent, over the configured environment (``drivers.host_env``).
+_HOST_OWNED = {
+    "kimi": {"KIMI_CODE_NO_AUTO_UPDATE": "1"},
+    "opencode": {
+        "OPENCODE_CONFIG_CONTENT": '{"permission":{"*":"ask","subagent":"deny","question":"deny"},'
+        '"agent":{"build":{"permission":{"*":"ask","subagent":"deny","question":"deny"}}}}'
+    },
 }
 
 
 class TestResolveHome:
     @pytest.mark.parametrize(
         ("backend", "expected"),
-        [("claude", ".claude"), ("codex", ".codex"), ("gemini", ".gemini"), ("qwen", ".qwen")],
+        [
+            ("claude", ".claude"),
+            ("codex", ".codex"),
+            ("gemini", ".gemini"),
+            ("qwen", ".qwen"),
+            ("kimi", ".kimi-code"),
+            ("opencode", ".local/share/opencode"),
+        ],
     )
     def test_without_a_variable_it_is_a_directory_of_the_users_home(self, backend: str, expected: str) -> None:
         profile = driver_for(backend)
@@ -45,7 +64,7 @@ class TestResolveHome:
 
         resolved = profile.resolve_home(env)
 
-        assert resolved == (Path("/vol/elsewhere") / ".gemini" if backend == "gemini" else Path("/vol/elsewhere"))
+        assert resolved == Path("/vol/elsewhere") / _ISOLATED[backend][1].relative_to(_ROOT)
 
     def test_every_known_agent_can_be_relocated(self) -> None:
         for backend in known_backends():
@@ -98,7 +117,13 @@ class TestLaunchEnvironment:
         env = build_safe_env(config, {"PATH": "/usr/bin", "HOME": "/home/u"})
 
         expected_env, _ = _ISOLATED[backend]
-        assert env == {"PATH": "/usr/bin", "HOME": "/home/u", **expected_env, **host_marker_env()}
+        assert env == {
+            "PATH": "/usr/bin",
+            "HOME": "/home/u",
+            **expected_env,
+            **_HOST_OWNED.get(backend, {}),
+            **host_marker_env(),
+        }
 
     @pytest.mark.parametrize("backend", sorted(_ISOLATED))
     def test_a_subscription_backend_keeps_it_though_two_of_the_variables_carry_a_provider_prefix(

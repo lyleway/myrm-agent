@@ -1,4 +1,4 @@
-"""A real Gemini, Qwen or OpenCode, pointed at a scripted model and registered in a pool: what the real-agent ACP tests share."""
+"""A real Gemini, Qwen, Kimi Code or OpenCode, pointed at a scripted model and registered in a pool: what the real-agent ACP tests share."""
 
 from __future__ import annotations
 
@@ -23,6 +23,16 @@ class ScriptedAgent:
     env: Callable[[str], dict[str, str]]
 
 
+def _kimi_env(url: str) -> dict[str, str]:
+    """Kimi takes its model from the environment once a model name is set: an OpenAI-compatible provider at ``url``."""
+    return {
+        "KIMI_MODEL_NAME": "fake-model",
+        "KIMI_MODEL_API_KEY": "fake-key",
+        "KIMI_MODEL_PROVIDER_TYPE": "openai",
+        "KIMI_MODEL_BASE_URL": f"{url}/v1",
+    }
+
+
 def _opencode_env(url: str) -> dict[str, str]:
     """OpenCode takes its model from an inline config: a provider of the OpenAI-compatible kind, which the binary carries."""
     provider = {
@@ -40,7 +50,7 @@ def _opencode_env(url: str) -> dict[str, str]:
     return {"OPENCODE_CONFIG_CONTENT": json.dumps(config)}
 
 
-# The agents with a driver of their own, which the admission suite holds to the real-binary suites.
+# The agents with a driver in the registry, which the admission suite holds to the real-binary suites.
 SCRIPTED_AGENTS = {
     "gemini": ScriptedAgent(
         api=FakeGeminiApi,
@@ -54,17 +64,9 @@ SCRIPTED_AGENTS = {
         api=FakeOpenAiChatApi,
         env=lambda url: {"OPENAI_API_KEY": "fake-key", "OPENAI_BASE_URL": f"{url}/v1", "OPENAI_MODEL": "fake-model"},
     ),
+    "kimi": ScriptedAgent(api=FakeOpenAiChatApi, env=_kimi_env),
+    "opencode": ScriptedAgent(api=FakeOpenAiChatApi, env=_opencode_env),
 }
-
-# An ACP agent the host runs by its command, with no driver: the suites that name it say so. It declares no mode in which it
-# asks the host, so it runs allowed.
-OPENCODE = "opencode"
-_SCRIPTED_BY_COMMAND = {OPENCODE: ScriptedAgent(api=FakeOpenAiChatApi, env=_opencode_env)}
-
-
-def scripted_agent(name: str) -> ScriptedAgent:
-    """How ``name``, an agent with a driver or OpenCode, is pointed at its scripted model."""
-    return SCRIPTED_AGENTS[name] if name in SCRIPTED_AGENTS else _SCRIPTED_BY_COMMAND[name]
 
 
 def scripted_pool(
@@ -79,22 +81,20 @@ def scripted_pool(
 ) -> RuntimePool:
     """A pool with the agent registered, which the pool runs over the transport its contract names.
 
-    An agent with a driver is registered with the type ``cli``; OpenCode, with the type ``acp`` and its ``acp`` argument.
     ``account_home`` runs it as the account whose home that is; ``home`` stays what the process calls its own.
     ``extra_env`` is added to the agent's environment.
     """
-    by_command = name in _SCRIPTED_BY_COMMAND
     pool = RuntimePool(max_concurrent=1, cli_session_store=session_store)
     pool.register(
         name,
         RuntimeConfig(
-            backend_type="acp" if by_command else "cli",
+            backend_type="cli",
             command=cli_binary(name),
-            args=["acp"] if by_command else [],
+            args=[],
             auth_mode="api_key",
-            env={**scripted_agent(name).env(api.base_url), "HOME": str(home), **(extra_env or {})},
+            env={**SCRIPTED_AGENTS[name].env(api.base_url), "HOME": str(home), **(extra_env or {})},
             timeout_seconds=TURN_SECONDS,
-            permission_mode="allow_all" if by_command else mode,
+            permission_mode=mode,
             account_home=None if account_home is None else str(account_home),
         ),
     )

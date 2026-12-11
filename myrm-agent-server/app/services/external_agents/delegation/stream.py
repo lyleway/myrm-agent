@@ -5,8 +5,9 @@
 - myrm_agent_harness.api.delegation::HISTORY_RELAYED_STATUS, HistoryProvider (POS: 交给新会话的对话更早消息：状态名与提供者)
 - myrm_agent_harness.toolkits.acp.types (POS: 外部 Agent 委托协议：运行时事件、错误码、委托池)
 - myrm_agent_harness.toolkits.acp.drivers::driver_for (POS: 外部 Agent 的契约；API Key 模式读取的环境变量名)
+- myrm_agent_harness.toolkits.acp.mcp_servers::MEMORY_SERVER_NAME (POS: 宿主交给外部 Agent 的 MCP 服务器：记忆服务器的名字)
 - app.services.external_agents.delegation.errors::delegate_error_event (POS: 直连委托失败的用户指引)
-- app.services.external_agents.memory_grants::MEMORY_SERVER_NAME, memory_connected (POS: 外部 Agent 的只读记忆凭据，及它有没有连上记忆)
+- app.services.external_agents.memory_grants::memory_connected (POS: 外部 Agent 的只读记忆凭据，及它有没有连上记忆)
 
 [OUTPUT]
 - stream_direct_delegate: harness RuntimeEvent 流 → 前端 SSE 事件流
@@ -16,7 +17,7 @@
 （开始与结果落在同一步）；子 Agent 做的工具调用带 parent_step_key 指向启动它的那次调用，前端把它们收在那一步之下。
 状态步骤的措辞由前端按当前语言给出，这里只带 CLI 自己给的内容（已运行时长、CLI 的警告原文）；
 会话没有被续接、对话更早的消息交给了开了新会话的外部 Agent、图片没有直接交给外部 Agent、额外文件夹没有交到外部 Agent 手里、记忆没有交到外部 Agent 手里（它不支持，或宿主给了它却始终没连上）、
-回合在中途结束（停在轮数上限、输出被截断、Agent 拒绝继续），都是只有标题的已完成步骤。停止（令牌取消）经 pool.cancel
+回合在中途结束（停在轮数上限、输出被截断、Agent 拒绝继续），都是只有标题的已完成步骤；一次写入未经宿主审批就完成了，是只有标题的警告步骤（回合照常进行）。停止（令牌取消）经 pool.cancel
 终止外部进程，外部 Agent 静默时同样即时生效。失败时：用户能自己处置的（未登录、未安装、超时）给带处置步骤的
 错误事件（API Key 被拒时点名该 Agent 读取的环境变量），CLI 的原话改记 WARNING 日志（脱敏并截断）；其余保持 CLI 的原话。
 """
@@ -31,19 +32,19 @@ from typing import TYPE_CHECKING, TypeAlias
 from myrm_agent_harness.api import AgentEventType, on_token_cancelled, redact_sensitive_text
 from myrm_agent_harness.api.delegation import HISTORY_RELAYED_STATUS
 from myrm_agent_harness.toolkits.acp.drivers import driver_for
-from myrm_agent_harness.toolkits.acp.types import (
+from myrm_agent_harness.toolkits.acp.mcp_servers import MEMORY_SERVER_NAME
+from myrm_agent_harness.toolkits.acp.status_updates import (
     IMAGES_NOT_SENT_STATUS,
     MCP_NOT_ATTACHED_STATUS,
     ROOTS_NOT_ATTACHED_STATUS,
-    AcpError,
-    AcpErrorCode,
+    UNAPPROVED_WRITE_STATUS,
     ContinuityStatus,
-    RuntimeEventType,
     StopReason,
 )
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEventType
 
 from app.services.external_agents.delegation.errors import delegate_error_event
-from app.services.external_agents.memory_grants import MEMORY_SERVER_NAME, memory_connected
+from app.services.external_agents.memory_grants import memory_connected
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping, Sequence
@@ -178,13 +179,13 @@ class _TurnTranslator:
             event["status"] = state
         return event
 
-    def _notice(self, kind: str) -> SseEvent:
-        """A finished step the UI words itself (title only): ``kind`` picks the sentence, not a step still running."""
+    def _notice(self, kind: str, *, state: str = "completed") -> SseEvent:
+        """A step the UI words itself (title only): ``kind`` picks the sentence, ``state`` how the step is shown."""
         return {
             "type": AgentEventType.TASKS_STEPS.value,
             "step_key": f"delegation_{self._agent}_{kind}",
             "tool_name": self._source,
-            "status": "completed",
+            "status": state,
             "data": [],
         }
 
@@ -238,6 +239,9 @@ class _TurnTranslator:
             return self._notice(continuity)
         if status in (IMAGES_NOT_SENT_STATUS, ROOTS_NOT_ATTACHED_STATUS, HISTORY_RELAYED_STATUS):
             return self._notice(status)
+        if status == UNAPPROVED_WRITE_STATUS:
+            # A write the host never approved happened anyway: the user is told in a warning, and the turn goes on.
+            return self._notice(status, state="warning")
         if status == MCP_NOT_ATTACHED_STATUS:
             # The sentence is about the user's memory, so only the memory server being withheld is worth saying.
             servers = data.get("servers")

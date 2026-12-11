@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import pytest
 
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
 from myrm_agent_harness.toolkits.acp.types import (
     AcpErrorCode,
     RuntimeConfig,
     RuntimeEventType,
-    StopReason,
     create_event,
     delegation_session_id,
     normalize_roots,
@@ -67,13 +69,15 @@ class TestRuntimeConfig:
 
     def test_frozen(self) -> None:
         cfg = RuntimeConfig(backend_type="acp", command="test")
+        field = "command"
         with pytest.raises(AttributeError):
-            cfg.command = "other"  # type: ignore[misc]
+            setattr(cfg, field, "other")
 
     def test_a_config_carries_no_directory(self) -> None:
         # The directory a turn runs in belongs to the turn, so the same config can serve any number of workspaces.
+        build: Callable[..., RuntimeConfig] = RuntimeConfig
         with pytest.raises(TypeError):
-            RuntimeConfig(backend_type="cli", command="claude", cwd="/work")  # type: ignore[call-arg]
+            build(backend_type="cli", command="claude", cwd="/work")
 
 
 class TestNormalizeWorkspace:
@@ -145,8 +149,8 @@ class TestRuntimeEvent:
 
     def test_error_codes_count(self) -> None:
         assert len(AcpErrorCode) == 7
-        assert AcpErrorCode.CANCELLED == "cancelled"
-        assert AcpErrorCode.BACKEND_NOT_FOUND == "backend_not_found"
+        assert AcpErrorCode.CANCELLED.value == "cancelled"
+        assert AcpErrorCode.BACKEND_NOT_FOUND.value == "backend_not_found"
 
 
 class TestStopReason:

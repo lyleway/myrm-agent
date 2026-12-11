@@ -26,6 +26,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeConfig,
     RuntimeEventType,
 )
+from tests.toolkits.acp._events import error_of
 
 from ._fakes import MOCK_AGENT
 
@@ -74,7 +75,7 @@ async def _turn(
     try:
         async for event in pool.run_turn("mock", prompt, session_id="chat-1", workspace=str(workspace)):
             if event.type is RuntimeEventType.ERROR:
-                error = event.data["error"]  # type: ignore[assignment]
+                error = error_of(event)
             if event.type is RuntimeEventType.TEXT_DELTA:
                 text.append(str(event.data["content"]))
     finally:
@@ -82,8 +83,15 @@ async def _turn(
     return _Turn("".join(text), error)
 
 
-async def _argv(command: Path, args: list[str], workspace: Path, **kwargs: object) -> list[str]:
-    turn = await _turn(command, args, workspace, "/argv", **kwargs)  # type: ignore[arg-type]
+async def _argv(
+    command: Path,
+    args: list[str],
+    workspace: Path,
+    *,
+    mode: PermissionMode = "safe",
+    backend_type: BackendType = "acp",
+) -> list[str]:
+    turn = await _turn(command, args, workspace, "/argv", mode=mode, backend_type=backend_type)
     assert turn.error is None, turn.error
     argv: list[str] = json.loads(turn.text.removeprefix("[argv] "))
     return argv
@@ -129,7 +137,8 @@ def test_an_unknown_command_keeps_the_transport_it_was_registered_with(tmp_path:
     pool.register("b", RuntimeConfig(backend_type="cli", command=str(tmp_path / "gemini")))
     pool.register("c", RuntimeConfig(backend_type="acp", command=str(tmp_path / "claude")))
 
-    assert [pool.get_config(name).backend_type for name in "abc"] == ["cli", "acp", "cli"]  # type: ignore[union-attr]
+    configs = [pool.get_config(name) for name in "abc"]
+    assert [config.backend_type for config in configs if config] == ["cli", "acp", "cli"]
 
 
 async def test_a_session_in_a_mode_that_never_asks_is_put_back_in_the_mode_that_asks(

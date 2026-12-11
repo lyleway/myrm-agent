@@ -24,6 +24,7 @@ from myrm_agent_harness.toolkits.acp.drivers import DriverSpec, driver_for
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import StartRefusedError, require_supported_version
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeConfig, RuntimeEventType
+from tests.toolkits.acp._events import error_of
 
 from ._fakes import MOCK_AGENT
 
@@ -141,7 +142,7 @@ async def _run(pool: RuntimePool, workspace: Path) -> _Turn:
     error: AcpError | None = None
     async for event in pool.run_turn("agent", "hello", session_id="chat-1", workspace=str(workspace)):
         if event.type is RuntimeEventType.ERROR:
-            error = event.data["error"]  # type: ignore[assignment]
+            error = error_of(event)
         if event.type is RuntimeEventType.TEXT_DELTA:
             text.append(str(event.data["content"]))
     return _Turn("".join(text), error)

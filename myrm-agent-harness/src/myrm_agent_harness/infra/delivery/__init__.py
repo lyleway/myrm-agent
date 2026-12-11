@@ -16,6 +16,7 @@ Durable delivery persistence and dead-letter recovery.
 
 """
 
+from .cas_cancel import cancel_delivery_if_pending, delivery_cas_lock
 from .dead_letter import DeadLetterQueue
 from .storage import (
     QueuedDelivery,
@@ -31,6 +32,8 @@ __all__ = [
     "DeadLetterQueue",
     "QueuedDelivery",
     "ack_delivery",
+    "cancel_delivery_if_pending",
+    "delivery_cas_lock",
     "load_failed_deliveries",
     "load_pending_deliveries",
     "move_to_failed",
