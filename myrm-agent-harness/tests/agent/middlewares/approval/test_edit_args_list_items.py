@@ -34,6 +34,14 @@ _KEYS_APART = (
     "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321",
     "sk-proj-QWERTYUIOPasdfghjkl9876543210",
 )
+# The first and the last item read alike on the card; the middle one reads differently from both.
+_KEYS_MIXED = (_KEYS_ALIKE[0], _KEYS_APART[0], _KEYS_ALIKE[2])
+# The credentials of a call, and how many different masks the card shows for them.
+_DISPLAYS = [
+    pytest.param(_KEYS_ALIKE, 1, id="cards-alike"),
+    pytest.param(_KEYS_MIXED, 2, id="cards-mixed"),
+    pytest.param(_KEYS_APART, 3, id="cards-apart"),
+]
 _NEW_URL = "https://d.test/"
 _NEW_ITEM: dict[str, object] = {"url": _NEW_URL, "api_key": "k-typed-by-the-person"}
 
@@ -55,8 +63,8 @@ _PAIRS = [
 ]
 
 # What a person does to the item at ``place`` with the item at ``other`` in mind, from the items of the call and the
-# items of the card: the item a client sends back, what runs when the card shows the credentials alike, and what runs
-# when it shows them apart.
+# items of the card: the item a client sends back, what runs when the card shows the credentials of the two items alike,
+# and what runs when it shows them apart.
 _EDITS: dict[str, _Edit] = {
     "edit-the-address": lambda real, card, place, other: (
         {**card[place], "url": _NEW_URL},
@@ -105,10 +113,7 @@ def _levels_shown(card_item: object) -> int:
 
 
 class TestListItemsKeepTheirOwnCredentials:
-    @pytest.mark.parametrize(
-        ("keys", "distinct_cards"),
-        [pytest.param(_KEYS_ALIKE, 1, id="cards-alike"), pytest.param(_KEYS_APART, 3, id="cards-apart")],
-    )
+    @pytest.mark.parametrize(("keys", "distinct_cards"), _DISPLAYS)
     @pytest.mark.parametrize("operation", _OPERATIONS.values(), ids=list(_OPERATIONS))
     def test_an_item_keeps_its_own_credential_wherever_the_person_puts_it(
         self, keys: tuple[str, ...], distinct_cards: int, operation: _Operation
@@ -120,10 +125,7 @@ class TestListItemsKeepTheirOwnCredentials:
 
         assert restore_untouched_args(original, {"servers": sent}) == {"servers": expected}
 
-    @pytest.mark.parametrize(
-        ("keys", "distinct_cards"),
-        [pytest.param(_KEYS_ALIKE, 1, id="cards-alike"), pytest.param(_KEYS_APART, 3, id="cards-apart")],
-    )
+    @pytest.mark.parametrize(("keys", "distinct_cards"), _DISPLAYS)
     @pytest.mark.parametrize(("place", "other"), _PAIRS)
     @pytest.mark.parametrize("edit", _EDITS.values(), ids=list(_EDITS))
     def test_an_edited_item_is_read_against_the_card_it_looks_like_or_the_place_it_sits_in(
@@ -133,10 +135,11 @@ class TestListItemsKeepTheirOwnCredentials:
         real, card = _items(original), _items(redact_for_display(original))
         assert len({item["api_key"] for item in card}) == distinct_cards
         sent, runs_alike, runs_apart = edit(real, card, place, other)
+        alike = card[place]["api_key"] == card[other]["api_key"]
 
         restored = _items(restore_untouched_args(original, {"servers": [*card[:place], sent, *card[place + 1 :]]}))
 
-        assert restored == [*real[:place], runs_alike if distinct_cards == 1 else runs_apart, *real[place + 1 :]]
+        assert restored == [*real[:place], runs_alike if alike else runs_apart, *real[place + 1 :]]
 
     def test_the_copy_of_an_item_is_not_the_same_object_as_the_item(self) -> None:
         original = _servers(_KEYS_ALIKE)
