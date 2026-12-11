@@ -125,15 +125,7 @@ describe('messageRequest - agent id fallback', () => {
     ).toBe('builtin-writer');
   });
 
-  it('should return builtin-fast-search in fast mode with normal depth', () => {
-    expect(resolveEffectiveAgentId('fast', baseAgentConfig, 'normal')).toBe('builtin-fast-search');
-  });
-
-  it('should return builtin-fast-search in fast mode with deep depth', () => {
-    expect(resolveEffectiveAgentId('fast', baseAgentConfig, 'deep')).toBe('builtin-fast-search');
-  });
-
-  it('should return builtin-fast-search in fast mode when depth is undefined', () => {
+  it('should return builtin-fast-search in fast mode', () => {
     expect(resolveEffectiveAgentId('fast', baseAgentConfig)).toBe('builtin-fast-search');
   });
 

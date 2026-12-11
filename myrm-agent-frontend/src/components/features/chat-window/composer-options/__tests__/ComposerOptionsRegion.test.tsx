@@ -17,9 +17,6 @@ const received = vi.hoisted(() => ({
   turnCapability: undefined as Record<string, unknown> | undefined,
 }));
 
-vi.mock('@/components/features/message-input-actions/DeepSearchToggle', () => ({
-  default: () => <span data-testid="deep-search" />,
-}));
 vi.mock('@/components/features/message-input-actions/WorkflowModeToggle', () => ({
   default: () => <span data-testid="workflow" />,
 }));
@@ -135,14 +132,7 @@ describe('composer options region', () => {
     render(<ComposerOptionsRegion {...DEFAULT_PROPS} />);
 
     expect(controlsUnder('思考')).toEqual(['thinking-slider', 'thinking-intensity']);
-    expect(controlsUnder('模式')).toEqual([
-      'deep-search',
-      'workflow',
-      'goal',
-      'incognito',
-      'security-preset',
-      'focus-flush',
-    ]);
+    expect(controlsUnder('模式')).toEqual(['workflow', 'goal', 'incognito', 'security-preset', 'focus-flush']);
     expect(controlsUnder('能力')).toEqual([
       'expert-summon',
       'agent-indicator',

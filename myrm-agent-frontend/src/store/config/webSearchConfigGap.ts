@@ -7,7 +7,7 @@
  * SEARCH_SETTINGS_PATH, resolveWebSearchConfigGapActionLabel, runWebSearchConfigGapAction
  *
  * [POS]
- * SSOT for web search config-gap CTA (SSE toast + fast/deep guard). Keeps gapEvents free
+ * SSOT for web search config-gap CTA (SSE toast + fast-search guard). Keeps gapEvents free
  * of static useConfigStore imports for testability.
  */
 
@@ -28,7 +28,7 @@ export function resolveWebSearchConfigGapActionLabelKey(): string {
 }
 
 /**
- * Resolve CTA label for web search config gap (SSE toast + fast/deep guard).
+ * Resolve CTA label for web search config gap (SSE toast + fast-search guard).
  * Uses document lang when isZh is omitted.
  */
 export function resolveWebSearchConfigGapActionLabel(isZh?: boolean): string {

@@ -1,5 +1,6 @@
 """[INPUT]
 - myrm_agent_harness.toolkits.memory.config::RecallMode (POS: how memory reaches the model: injection, tools or both)
+- app.services.agent.builtin_specs.search::FAST_SEARCH_MAX_TOOL_CALLS / FAST_SEARCH_MAX_ITERATIONS (POS: turn budget of a fast-search run)
 - app.services.agent.params.models::AgentRequest (POS: Agent API request DTO)
 - app.services.agent.params.profile_apply::ProfileContext (POS: capability envelope of the turn)
 - app.services.agent.params.sources::ConfigSources (POS: search / retrieval / MCP sources)
@@ -8,7 +9,7 @@
 - app.core.channel_bridge.config_loader::load_user_configs (POS: decrypted user config loader)
 
 [OUTPUT]
-- ToolSurface: builtin tool flags, prompt mode, search depth, memory recall mode and web search mount for this entry surface
+- ToolSurface: builtin tool flags, prompt mode, memory recall mode and web search mount for this entry surface
 - resolve_tool_surface(): pick the fast-search surface or the general web-chat surface
 
 [POS]
@@ -25,6 +26,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.memory.config import RecallMode
+
+from app.services.agent.builtin_specs.search import FAST_SEARCH_MAX_ITERATIONS, FAST_SEARCH_MAX_TOOL_CALLS
 
 from ..models import AgentRequest
 from .profile_apply import ProfileContext
@@ -44,7 +47,6 @@ class ToolSurface:
     tool_flags: BuiltinToolFlags
     prompt_mode: str
     enable_web_search: bool
-    search_depth: str = "normal"
     memory_recall_mode: RecallMode = RecallMode.HYBRID
 
 
@@ -66,7 +68,6 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
     from app.services.agent.tool_mount import ExecutionSurface, resolve_agent_mount
 
     if request.action_mode == "fast":
-        search_depth = request.search_depth if request.search_depth in ("normal", "deep") else "normal"
         # SHPOIB E2E seeds searchServices on the private API immediately before kickoff;
         # bypass stale config-cache reads so web_search_tool mounts on the same turn.
         if sources.search_cfg is None:
@@ -81,8 +82,6 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
             refreshed_configs = await reload_user_configs()
             if refreshed_configs is not None and refreshed_configs.search_cfg is not None:
                 sources.search_cfg = refreshed_configs.search_cfg
-        # Deep vs normal differs by search_depth (prompt suffix, limits),
-        # not browser — deep workflow is web_search → web_fetch → answer.
         tool_flags = resolve_agent_mount(ExecutionSurface.WEB_FAST, resolve_builtin_tool_flags([]))
         prompt_mode = "search"
         enable_web_search = sources.search_cfg is not None
@@ -97,15 +96,14 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
         profile.mcp_configs = None
         profile.agent_subagent_ids = None
         profile.openapi_services = None
-        profile.agent_max_iterations = 50 if search_depth == "deep" else 30
-        profile.engine_params = {"max_tool_calls": 20 if search_depth == "deep" else 8}
+        profile.agent_max_iterations = FAST_SEARCH_MAX_ITERATIONS
+        profile.engine_params = {"max_tool_calls": FAST_SEARCH_MAX_TOOL_CALLS}
         profile.agent_memory_policy = None
         return ToolSurface(
             is_fast=True,
             tool_flags=tool_flags,
             prompt_mode=prompt_mode,
             enable_web_search=enable_web_search,
-            search_depth=search_depth,
             memory_recall_mode=RecallMode.CONTEXT,
         )
 

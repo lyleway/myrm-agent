@@ -12,7 +12,7 @@
 
 import type { TurnOutlineItem } from '@/services/chat';
 import type { ContextBranchRecord } from '@/services/chat';
-import type { ActionMode, AgentConfig, SearchDepth, SelectedModels } from './sessionConfig';
+import type { ActionMode, AgentConfig, SelectedModels } from './sessionConfig';
 import type { ArchiveRestoreAction } from './archiveRestore';
 import type { BuiltinToolId } from './builtinTools';
 import type {
@@ -86,7 +86,6 @@ export interface ChatState {
   actionMode: ActionMode;
   /** Session-level MoA preset from model picker (null = single model). */
   activeMoaPresetId: string | null;
-  searchDepth: SearchDepth;
   optimizationMode: string;
   isGoalMode: boolean;
   isWorkflowMode: boolean;
@@ -204,7 +203,6 @@ export interface ChatState {
   clearMentionReferences: () => void;
   setActionMode: (mode: ActionMode) => void;
   setActiveMoaPresetId: (presetId: string | null) => void;
-  setSearchDepth: (depth: SearchDepth) => void;
   setOptimizationMode: (mode: string) => void;
   setIsGoalMode: (isGoalMode: boolean) => void;
   setIsWorkflowMode: (isWorkflowMode: boolean) => void;

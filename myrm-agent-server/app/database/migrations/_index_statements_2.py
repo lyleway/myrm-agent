@@ -1,7 +1,7 @@
 """索引语句清单第 2 段：``INDEX_STATEMENTS`` 自第 98 位起，新语句追加在本文件末尾。
 
 [INPUT]
-app.database.migrations._sql_constants::STRIP_RETIRED_MCP_SURFACE_MODE_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL (POS: 遗留数据修复语句，本段末尾按位置引用)
+app.database.migrations._sql_constants::STRIP_RETIRED_MCP_SURFACE_MODE_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL, REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL, DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL (POS: 遗留数据修复语句，本段末尾按位置引用)
 
 [OUTPUT]
 INDEX_STATEMENTS_2: 第 98 位起的索引语句
@@ -10,7 +10,12 @@ INDEX_STATEMENTS_2: 第 98 位起的索引语句
 database 层索引语句（也含随索引一并演进的建表与改列语句）。版本号是语句在整条清单里的下标，已发布的语句不删、不改、不挪位；最后一段；本文件接近 400 行时，新开 _index_statements_3.py 接着追加，并在 __init__.py 的拼接处按顺序加入。
 """
 
-from ._sql_constants import STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_SQL
+from ._sql_constants import (
+    DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL,
+    REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL,
+    STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL,
+    STRIP_RETIRED_MCP_SURFACE_MODE_SQL,
+)
 
 INDEX_STATEMENTS_2: list[str] = [
     """CREATE TABLE IF NOT EXISTS widget_kv (
@@ -239,4 +244,9 @@ INDEX_STATEMENTS_2: list[str] = [
     # pre-migration snapshot, for a statement that does nothing to most of them (no code reads the key).
     STRIP_RETIRED_MCP_SURFACE_MODE_SQL,
     STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL,
+    # The Deep Search preset is gone: chats still bound to it move to the general agent, then its row goes (its history,
+    # snapshots and secrets with it, through the foreign keys). They sit in this list because a new MIGRATION_STATEMENTS
+    # entry raises the schema version and an older build would then refuse to open the database after a rollback.
+    REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL,
+    DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL,
 ]

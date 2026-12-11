@@ -181,15 +181,13 @@ async def test_initialize_no_update_when_already_synced(test_db: async_sessionma
 
 
 @pytest.mark.asyncio
-async def test_search_agents_have_correct_extended_fields(test_db: async_sessionmaker[AsyncSession]) -> None:
-    """Search agents should have enabled_builtin_tools, engine_params, prompt_mode and no memory-policy override."""
+async def test_the_search_agent_has_correct_extended_fields(test_db: async_sessionmaker[AsyncSession]) -> None:
+    """The search agent should have enabled_builtin_tools, engine_params, prompt_mode and no memory-policy override."""
     await initialize_builtin_agents()
 
     async with test_db() as session:
-        result = await session.execute(select(Agent).where(Agent.id.in_(["builtin-fast-search", "builtin-deep-search"])))
-        agents = {a.id: a for a in result.scalars().all()}
+        fast = (await session.execute(select(Agent).where(Agent.id == "builtin-fast-search"))).scalar_one()
 
-    fast = agents["builtin-fast-search"]
     assert fast.enabled_builtin_tools == ["web_search"]
     assert fast.prompt_mode == "search"
     assert fast.engine_params == {"max_tool_calls": 8}
@@ -197,14 +195,6 @@ async def test_search_agents_have_correct_extended_fields(test_db: async_session
     assert fast.memory_policy is None
     # 搜索提示词由 prompt_mode="search" 单一提供，system_prompt 留空避免重复注入
     assert not fast.system_prompt
-
-    deep = agents["builtin-deep-search"]
-    assert deep.enabled_builtin_tools == ["web_search"]
-    assert deep.prompt_mode == "search"
-    assert deep.engine_params == {"max_tool_calls": 20}
-    assert deep.max_iterations == 50
-    assert deep.memory_policy is None
-    assert not deep.system_prompt
 
 
 @pytest.mark.asyncio
@@ -246,17 +236,17 @@ async def test_search_agents_update_syncs_extended_fields(test_db: async_session
 
 
 @pytest.mark.asyncio
-async def test_initialize_rewrites_a_deep_search_row_saved_before_answer_tool_was_retired(
+async def test_initialize_rewrites_a_search_row_saved_before_answer_tool_was_retired(
     test_db: async_sessionmaker[AsyncSession],
 ) -> None:
     """Startup stores the spec list without validating it, so the row must come out without the retired entry."""
     async with test_db() as session:
         session.add(
             Agent(
-                id="builtin-deep-search",
-                name="Deep Search",
-                description="Thorough multi-source research — reads full pages, cross-references, and self-validates answers.",
-                avatar="icon:search-deep",
+                id="builtin-fast-search",
+                name="Quick Search",
+                description="Fast web search — reads full pages, cross-references, and self-validates answers.",
+                avatar="icon:search",
                 is_built_in=True,
                 is_public=True,
                 system_prompt="",
@@ -273,9 +263,9 @@ async def test_initialize_rewrites_a_deep_search_row_saved_before_answer_tool_wa
     await initialize_builtin_agents()
 
     async with test_db() as session:
-        agent = (await session.execute(select(Agent).where(Agent.id == "builtin-deep-search"))).scalar_one()
+        agent = (await session.execute(select(Agent).where(Agent.id == "builtin-fast-search"))).scalar_one()
 
-    spec = next(s for s in _BUILTIN_AGENTS if s.id == "builtin-deep-search")
+    spec = next(s for s in _BUILTIN_AGENTS if s.id == "builtin-fast-search")
     assert agent.enabled_builtin_tools == ["web_search"]
     assert agent.description == spec.description
     assert "self-validates" not in agent.description

@@ -13,7 +13,7 @@
 Agent request parameter conversion layer. Orchestrates the conversion stages in a fixed order —
 model plan, routing, config sources, agent profile, model finalization, query enrichment, tool
 surface — then assembles `GeneralAgentParams`. Fast mode (`action_mode='fast'`) overrides builtin
-tools to an empty profile plus forced web search; deep search reads sources in full with web_fetch, not
+tools to an empty profile plus forced web search; it reads sources in full with web_fetch, not
 a browser eager bind.
 """
 
@@ -284,7 +284,6 @@ async def convert_to_general_agent_params(
         goal=request.goal.model_dump(exclude_none=True) if request.goal else None,
         openapi_services=profile.openapi_services,
         prompt_mode=surface.prompt_mode,
-        search_depth=surface.search_depth,
         notify_targets=(profile.resolved.notify_targets if profile.resolved and not surface.is_fast else ()),
         tool_gateway_config=profile.tool_gateway_config,
         force_skill_manage=_is_learn_skill_authoring_query(final_query),

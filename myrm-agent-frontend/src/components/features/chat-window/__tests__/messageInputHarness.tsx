@@ -101,7 +101,6 @@ export const h = state;
 vi.mock('../../message-input-actions/AttachList', () => ({ default: state.stub('AttachList') }));
 vi.mock('../../message-input-actions/AttachButton', () => ({ default: state.stub('AttachButton') }));
 vi.mock('../../message-input-actions/SearchModeSelector', () => ({ default: state.stub('SearchModeSelector') }));
-vi.mock('../../message-input-actions/DeepSearchToggle', () => ({ default: state.stub('DeepSearchToggle') }));
 vi.mock('../../message-input-actions/WorkflowModeToggle', () => ({ default: state.stub('WorkflowModeToggle') }));
 vi.mock('../../message-box/ContextUsageIndicator', () => ({ default: state.stub('ContextUsageIndicator') }));
 vi.mock('../LivenessIndicator', () => ({ default: state.stub('LivenessIndicator') }));

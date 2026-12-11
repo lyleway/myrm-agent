@@ -3,7 +3,7 @@
 ``messages[0]`` of an Agent turn starts with the server core prompt, followed by harness blocks
 (datetime rules, agent core rules, channel output hint). Those parts are pure functions of
 (surface, locale, channel), so their size is pinned here without any model call. The surfaces are the
-general agent and the two search depths (quick and deep).
+general agent and quick search.
 
 Every cap is a fixed ceiling a few percent above the current size. A change that adds text past the ceiling
 must raise it in the same PR and say why, so the first turn cannot grow unnoticed.
@@ -19,10 +19,9 @@ import tiktoken
 from myrm_agent_harness.agent.streaming.agent_core_rules import AGENT_CORE_RULES
 from myrm_agent_harness.agent.streaming.channel_output_hints import resolve_channel_output_hint
 from myrm_agent_harness.agent.streaming.utils import DATETIME_SYSTEM_RULES
-from myrm_agent_harness.utils.locale import is_chinese
 
 from app.ai_agents.agent_middlewares.widget_capability_middleware import WIDGET_CAPABILITY_PROMPT
-from app.ai_agents.prompts.general_agent_prompt import SEARCH_DEEP_SUFFIX, SEARCH_DEEP_SUFFIX_ZH, get_core_system_prompt
+from app.ai_agents.prompts.general_agent_prompt import get_core_system_prompt
 
 # o200k_base is the harness planning encoding (the same for every model).
 # One ceiling per (surface, locale), a few percent above the current size.
@@ -30,10 +29,8 @@ _ENCODING_NAME = "o200k_base"
 _STATIC_FIRST_MESSAGE_CAPS: dict[tuple[str, str], int] = {
     ("full", "zh-CN"): 1217,
     ("full", "en"): 1022,
-    ("search-normal", "zh-CN"): 2268,
-    ("search-normal", "en"): 1557,
-    ("search-deep", "zh-CN"): 2377,
-    ("search-deep", "en"): 1647,
+    ("search", "zh-CN"): 2268,
+    ("search", "en"): 1557,
 }
 # Measured 348 tokens; the block rides in every web chat turn outside the search surface. Cap = measured * 1.05 rounded up.
 _WIDGET_CAPABILITY_CAP = 366
@@ -43,8 +40,7 @@ _SEARCH_MARKERS = ("<identity>", "<response_rules>", "<external_sources_citation
 _HARNESS_MARKERS = ("<datetime_rules>", "<agent_behavior_rules>")
 _MARKERS_BY_SURFACE: dict[str, tuple[str, ...]] = {
     "full": ("<identity>", "<response_rules>", "<task_integrity>", *_HARNESS_MARKERS),
-    "search-normal": (*_SEARCH_MARKERS, *_HARNESS_MARKERS),
-    "search-deep": (*_SEARCH_MARKERS, "<deep_search_mode>", *_HARNESS_MARKERS),
+    "search": (*_SEARCH_MARKERS, *_HARNESS_MARKERS),
 }
 
 
@@ -58,8 +54,6 @@ def _static_first_message(surface: str, locale: str) -> str:
         core = get_core_system_prompt("full", locale=locale)
     else:
         core = get_core_system_prompt("search", locale=locale)
-        if surface == "search-deep":
-            core += SEARCH_DEEP_SUFFIX_ZH if is_chinese(locale) else SEARCH_DEEP_SUFFIX
     return core + DATETIME_SYSTEM_RULES + AGENT_CORE_RULES + resolve_channel_output_hint("web_chat")
 
 

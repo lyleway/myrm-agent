@@ -205,7 +205,6 @@ class AgentFactory:
             goal=params.goal,
             openapi_services=params.openapi_services,
             prompt_mode=params.prompt_mode,
-            search_depth=params.search_depth,
             notify_targets=params.notify_targets,
         )
 

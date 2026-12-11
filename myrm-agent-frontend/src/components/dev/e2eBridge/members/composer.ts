@@ -10,7 +10,7 @@
  * - createComposerMembers(): builtin tools, action mode, search depth, browser source and computer-use readiness
  *
  * [POS]
- * 桥成员（输入区设置）：内置工具、动作模式、搜索深度、浏览器来源与桌面控制就绪。
+ * 桥成员（输入区设置）：内置工具、动作模式、浏览器来源与桌面控制就绪。
  */
 import { flushSync } from 'react-dom';
 import useChatStore from '@/store/useChatStore';
@@ -66,12 +66,6 @@ export function createComposerMembers(): E2eBridgeMembers {
     setActionMode: (mode: ActionMode) => {
       flushSync(() => {
         useChatStore.getState().setActionMode(mode);
-      });
-    },
-    getSearchDepth: () => useChatStore.getState().searchDepth,
-    setSearchDepth: (depth: 'normal' | 'deep') => {
-      flushSync(() => {
-        useChatStore.getState().setSearchDepth(depth);
       });
     },
   } as E2eBridgeMembers;

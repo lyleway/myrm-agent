@@ -226,7 +226,6 @@ class GeneralAgentParams(BaseAgentParams):
     goal: dict[str, object] | None = None
     openapi_services: list[dict[str, object]] | None = None
     prompt_mode: str = "full"
-    search_depth: str = "normal"
     notify_targets: tuple[dict[str, str], ...] = ()
     tool_gateway_config: dict[str, object] | None = None
 

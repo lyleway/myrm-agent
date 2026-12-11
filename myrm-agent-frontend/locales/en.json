@@ -3450,9 +3450,6 @@
     "consensusFeature1": "Parallel queries to diverse models for comprehensive perspectives",
     "consensusFeature2": "Aggregator synthesizes the best parts into a single, high-quality response",
     "hint": "Choose the mode based on task complexity",
-    "deepSearchLabel": "Deep",
-    "deepSearchTitle": "Deep Search",
-    "deepSearchDescription": "Reads full web pages for accurate, detailed answers. Takes a bit longer but delivers higher quality results.",
     "workflowModeLabel": "Orchestration (PTC)",
     "workflowModeTitle": "Dynamic Workflow Concurrent Orchestration",
     "workflowModeDescription": "Orchestration Mode (PTC) generates Python scripts to spawn concurrent sub-agents in sandbox, breaking context window limits for research and full codebase refactoring. Cost Honesty: Direct-FC is recommended for short tasks; PTC adds token overhead for script generation and preflight."
