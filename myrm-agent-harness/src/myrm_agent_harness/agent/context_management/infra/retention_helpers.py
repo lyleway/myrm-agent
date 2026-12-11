@@ -9,7 +9,7 @@
 - extract_failed_tool_call_ids / extract_focus_files / extract_focus_modules / extract_user_goal_hint: read compression intent fields
 - build_tool_call_group_by_id: map tool_call_id to ToolCallGroup for Filter retention
 - tool_message_matches_focus_signals: body-only fallback when group pairing is unavailable
-- should_retain_tool_message: skip LLM semantic filter for failed/error/focus/goal tool outputs (group-aware)
+- should_retain_tool_message: keep failed/error/focus/goal tool outputs out of the generic filter preview (group-aware)
 - effective_keep_recent_calls: eco-adjusted keep_recent_calls shared by ActivePrune + Compress
 - find_keep_recent_prune_cutoff: ActivePrune's positional protection window (the newest keep_recent_calls groups)
 - is_tool_result_consumed: whether the model has read a tool result yet (an AIMessage follows it)
@@ -130,7 +130,7 @@ def should_retain_tool_message(
     user_goal_hint: str = "",
     group: ToolCallGroup | None = None,
 ) -> bool:
-    """Return True when Filter should use deterministic trim instead of LLM summary."""
+    """Return True when Filter should keep a structure trim of the result instead of the generic head/tail preview."""
     tool_call_id = getattr(msg, "tool_call_id", None)
     if isinstance(tool_call_id, str) and tool_call_id and tool_call_id in failed_tool_call_ids:
         return True

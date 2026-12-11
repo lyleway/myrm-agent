@@ -41,8 +41,8 @@ class BaseAgentParams(BaseModel):
     - model_cfg: 主 Agent 模型，用于推理和决策
     - fallback_model_cfg: 主模型备用链首节点（可选），failover 时自动切换
     - fallback_model_cfgs: 主模型有序备用链（可选），流式 graph rebuild 逐级 cascade
-    - lite_model_cfg: 过滤/摘要模型（可选），用于大型工具结果语义过滤和上下文摘要
-    - fallback_lite_model_cfg: 过滤模型备用链首节点（可选）
+    - lite_model_cfg: 轻量模型（可选），用于上下文摘要等后台辅助任务，未配置时复用主模型
+    - fallback_lite_model_cfg: 轻量模型备用链首节点（可选）
     - fallback_lite_model_cfgs: lite 模型有序备用链（可选）
 
     ID 说明：

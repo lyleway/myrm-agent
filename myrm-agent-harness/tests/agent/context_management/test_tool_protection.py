@@ -104,7 +104,6 @@ async def test_a_large_memory_search_result_is_not_filtered() -> None:
     context = ProcessorContext(
         messages=[ToolMessage(content=result_text, tool_call_id="call-1", name=MEMORY_SEARCH_TOOL)],
         user_query="test",
-        llm=None,
     )
 
     result = await FilterProcessor().process(context)

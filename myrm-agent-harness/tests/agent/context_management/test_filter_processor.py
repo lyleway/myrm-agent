@@ -24,8 +24,8 @@ def _filter_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [r.getMessage() for r in caplog.records if r.name == _FILTER_LOGGER and r.levelno >= logging.WARNING]
 
 
-def _make_context(messages: list, user_query: str = "test", llm: object | None = None, **kwargs) -> ProcessorContext:
-    return ProcessorContext(messages=messages, user_query=user_query, llm=llm, **kwargs)
+def _make_context(messages: list, user_query: str = "test", **kwargs) -> ProcessorContext:
+    return ProcessorContext(messages=messages, user_query=user_query, **kwargs)
 
 
 @contextmanager
@@ -96,9 +96,6 @@ class TestFilterProcessor:
         large_content = "word " * 25_000
         ctx = _make_context([ToolMessage(content=large_content, tool_call_id="t1", name="some_tool")])
 
-        mock_result = AsyncMock()
-        mock_result.return_value = type("R", (), {"estimated_tokens": 5000, "structured_summary": "summary"})()
-
         with (
             patch(
                 "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.persist_large_tool_output",
@@ -131,31 +128,6 @@ class TestFilterProcessor:
         assert any("protected_tools" in op for op in result.operations)
 
     @pytest.mark.asyncio
-    async def test_process_no_llm_warning(self) -> None:
-        fp = FilterProcessor()
-        large_content = "word " * 25_000
-        ctx = _make_context([ToolMessage(content=large_content, tool_call_id="t1", name="tool")], llm=None)
-
-        with (
-            patch(
-                "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.persist_large_tool_output",
-                new_callable=AsyncMock,
-                return_value="/tmp/saved.txt",
-            ),
-            patch(
-                "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.create_filtered_result",
-                new_callable=AsyncMock,
-                return_value=type("R", (), {"estimated_tokens": 3000, "structured_summary": "s"})(),
-            ),
-            patch(
-                "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.format_filtered_message",
-                return_value="[Filtered]",
-            ),
-        ):
-            result = await fp.process(ctx)
-            assert result.tokens_saved == 3000
-
-    @pytest.mark.asyncio
     async def test_process_retains_failed_tool_with_structure_trim(self) -> None:
         fp = FilterProcessor()
         error_body = ("Traceback (most recent call last):\nValueError: boom\n" + "detail line\n") * 800
@@ -183,10 +155,10 @@ class TestFilterProcessor:
             patch(
                 "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.create_filtered_result",
                 new_callable=AsyncMock,
-            ) as mock_llm_filter,
+            ) as mock_filtered_result,
         ):
             result = await fp.process(ctx)
-            mock_llm_filter.assert_not_called()
+            mock_filtered_result.assert_not_called()
             assert "RETAINED TOOL OUTPUT" in str(result.messages[0].content)
             assert "Traceback" in str(result.messages[0].content)
             assert "ValueError" in str(result.messages[0].content)
@@ -219,10 +191,10 @@ class TestFilterProcessor:
             patch(
                 "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.create_filtered_result",
                 new_callable=AsyncMock,
-            ) as mock_llm_filter,
+            ) as mock_filtered_result,
         ):
             result = await fp.process(ctx)
-            mock_llm_filter.assert_not_called()
+            mock_filtered_result.assert_not_called()
             assert "RETAINED TOOL OUTPUT" in str(result.messages[0].content)
             assert "myrm-agent-server/app/main.py" in str(result.messages[0].content)
 
@@ -265,10 +237,10 @@ class TestFilterProcessor:
             patch(
                 "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.create_filtered_result",
                 new_callable=AsyncMock,
-            ) as mock_llm_filter,
+            ) as mock_filtered_result,
         ):
             result = await fp.process(ctx)
-            mock_llm_filter.assert_not_called()
+            mock_filtered_result.assert_not_called()
             tool_msg = result.messages[2]
             assert "RETAINED TOOL OUTPUT" in str(tool_msg.content)
             assert "import os" in str(tool_msg.content)
@@ -312,10 +284,10 @@ class TestFilterProcessor:
             patch(
                 "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.create_filtered_result",
                 new_callable=AsyncMock,
-            ) as mock_llm_filter,
+            ) as mock_filtered_result,
         ):
             result = await fp.process(ctx)
-            mock_llm_filter.assert_not_called()
+            mock_filtered_result.assert_not_called()
             tool_msg = result.messages[2]
             assert "RETAINED TOOL OUTPUT" in str(tool_msg.content)
             assert "stdout chunk" in str(tool_msg.content)
@@ -442,12 +414,9 @@ class TestProtectedToolResultsPassThrough:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("tool", ["web_search_tool", "web_fetch_tool", "file_read_tool"])
-    async def test_an_oversized_result_is_left_untouched_with_no_copy_and_no_model_call(
-        self, tmp_path: Path, tool: str
-    ) -> None:
+    async def test_an_oversized_result_is_left_untouched_with_no_copy(self, tmp_path: Path, tool: str) -> None:
         body = "word " * 25_000
-        llm = AsyncMock()
-        context = _make_context([ToolMessage(content=body, tool_call_id="t1", name=tool)], llm=llm)
+        context = _make_context([ToolMessage(content=body, tool_call_id="t1", name=tool)])
 
         with _evicted_scope(str(tmp_path), "chat-1"):
             result = await FilterProcessor().process(context)
@@ -455,7 +424,6 @@ class TestProtectedToolResultsPassThrough:
         assert result.messages[0].content == body
         assert result.tokens_saved == 0
         assert not (tmp_path / ".context").exists()
-        assert llm.mock_calls == []
 
     @pytest.mark.asyncio
     async def test_a_protected_result_stays_whole_next_to_a_filtered_one(self, tmp_path: Path) -> None:
@@ -482,7 +450,7 @@ class TestProtectedToolResultsPassThrough:
     ) -> None:
         """The result stays in context for the rest of the turn, so this pass repeats on every model call."""
         body = "word " * 25_000
-        protected_only = _make_context([ToolMessage(content=body, tool_call_id="t1", name=tool)], llm=AsyncMock())
+        protected_only = _make_context([ToolMessage(content=body, tool_call_id="t1", name=tool)])
         filtered = _make_context([ToolMessage(content=body, tool_call_id="t1", name="some_tool")])
 
         with caplog.at_level(logging.WARNING, logger=_FILTER_LOGGER), _evicted_scope(str(tmp_path), "chat-1"):

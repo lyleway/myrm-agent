@@ -2,7 +2,7 @@
 
 当单个工具结果超过阈值时：
 1. 将完整输出持久化到工作区文件（crash-safe，保留完整内容）
-2. 截断并生成智能预览（grep/glob 行列表保留首尾真实行 / 结构化内容提取 / LLM 摘要）
+2. 截断并生成确定性预览（结构化内容提取结构，其余保留首尾真实行；不调用模型）
 3. 在预览后附加文件路径引用，Agent 可通过 file_read_tool 按需读取
 
 与 bash _output_eviction 的关系：
@@ -17,13 +17,12 @@
 - strategies.filter::create_filtered_result, should_filter (POS: tool result filter)
 
 [OUTPUT]
-- FilterProcessor: oversized ToolMessage filter; retention path uses structure trim instead of LLM summary
+- FilterProcessor: oversized ToolMessage filter; retention path uses structure trim instead of the generic preview
 
 [POS]
-Pipeline filter stage. Persists large tool output to disk, then applies a row sample (grep/glob listings), a structural outline, an LLM summary, or a deterministic retain trim based on compression_intent signals.
+Pipeline filter stage. Persists large tool output to disk, then applies a structural outline (structured data), a head/tail preview (everything else), or a retain trim based on compression_intent signals. It never calls a model.
 """
 
-from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
@@ -73,7 +72,7 @@ class FilterProcessor(BaseProcessor):
 
     当单个工具结果超过阈值时：
     1. 持久化完整输出到磁盘（atomic_write, crash-safe）
-    2. 生成内容描述（grep/glob 行列表保留首尾真实行，结构化数据用代码提取，非结构化用 LLM）
+    2. 生成预览（结构化数据用代码提取结构，其余保留首尾真实行，不调用模型）
     3. 替换消息内容为截断预览 + 文件路径引用
 
     支持工具保护（``ToolProtectionConfig.is_filter_protected``）：技能、任务计划、文件读取与自己已限长的网页工具
@@ -110,10 +109,6 @@ class FilterProcessor(BaseProcessor):
             )
             return context
 
-        filter_llm = context.summarizer_llm or context.llm
-        if filter_llm is None:
-            logger.warning(" [Filter] LLM unavailable, structural filtering only")
-
         filtered_count = 0
         protected_count = 0
         retained_count = 0
@@ -144,7 +139,6 @@ class FilterProcessor(BaseProcessor):
                         focus_modules=focus_modules,
                         user_goal_hint=user_goal_hint,
                         group=_tool_call_group(group_by_tool_call_id, msg),
-                        filter_llm=filter_llm,
                         user_query=context.user_query,
                     )
                     if saved <= 0:
@@ -184,7 +178,6 @@ class FilterProcessor(BaseProcessor):
         focus_modules: frozenset[str],
         user_goal_hint: str,
         group: ToolCallGroup | None,
-        filter_llm: BaseChatModel | None,
         user_query: str,
     ) -> tuple[int, bool]:
         """Filter one tool message. Returns (tokens_saved, retained_error_path)."""
@@ -207,7 +200,6 @@ class FilterProcessor(BaseProcessor):
             content=content,
             file_path=saved_path or "",
             user_query=user_query,
-            llm=filter_llm,
             tool_name=msg.name,
         )
         msg.content = format_filtered_message(result, saved_path=saved_path)

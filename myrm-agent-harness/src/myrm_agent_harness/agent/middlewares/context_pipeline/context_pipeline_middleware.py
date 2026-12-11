@@ -159,7 +159,7 @@ def create_context_pipeline_middleware(
     Args:
         llm: The model that answers the request. Its identity (model name, endpoint, wire protocol) drives
              cache markers and thinking-block handling; it is also the default for ``summarizer_llm``.
-        summarizer_llm: Auxiliary model for filter and summary calls (optional, defaults to ``llm``)
+        summarizer_llm: Auxiliary model for summary calls (optional, defaults to ``llm``)
         pipeline: Custom pipeline (optional)
         tool_result_evict_threshold: Tool result eviction threshold (default 5000 tokens)
         compress_min_save: Minimum compression savings threshold (default 3000 tokens)
