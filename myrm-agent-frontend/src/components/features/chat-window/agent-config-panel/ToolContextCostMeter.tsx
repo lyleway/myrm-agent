@@ -64,13 +64,21 @@ export function ToolContextCostMeter({
   const totalTokens = rows.reduce((sum, row) => sum + row.tokens, 0);
 
   return (
-    <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-2 mb-4">
+    <div
+      data-testid="tool-context-cost"
+      data-state={isEvaluating ? 'evaluating' : 'ready'}
+      className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-2 mb-4"
+    >
       <div className="flex items-center justify-between gap-3 text-sm">
         <span className="font-medium text-foreground flex items-center gap-1.5 min-w-0">
           <Gauge size={14} className="text-primary shrink-0" />
-          <span className="truncate">{t('title')}</span>
+          <span data-testid="tool-context-cost-title" className="truncate">
+            {t('title')}
+          </span>
         </span>
         <span
+          data-testid="tool-context-cost-total"
+          data-tokens={isEvaluating ? undefined : totalTokens}
           className={cn(
             'font-mono text-xs shrink-0',
             isEvaluating ? 'text-muted-foreground animate-pulse' : 'text-foreground font-semibold',
@@ -79,7 +87,11 @@ export function ToolContextCostMeter({
           {isEvaluating ? t('evaluating') : t('tokens', { tokens: totalTokens })}
         </span>
       </div>
-      <div className="h-2 w-full bg-muted rounded-full overflow-hidden flex" aria-hidden>
+      <div
+        data-testid="tool-context-cost-bar"
+        className="h-2 w-full bg-muted rounded-full overflow-hidden flex"
+        aria-hidden
+      >
         {isEvaluating ? (
           <div className="h-full w-full bg-muted-foreground/30 animate-pulse" />
         ) : (
@@ -100,7 +112,13 @@ export function ToolContextCostMeter({
           {rows.length > 0 && (
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
               {rows.map((row, rank) => (
-                <li key={row.key} className="flex items-center justify-between gap-2 text-xs min-w-0">
+                <li
+                  key={row.key}
+                  data-testid="tool-context-cost-row"
+                  data-row-id={row.key}
+                  data-tokens={row.tokens}
+                  className="flex items-center justify-between gap-2 text-xs min-w-0"
+                >
                   <span className="flex items-center gap-1.5 min-w-0">
                     <span aria-hidden className={cn('size-2 rounded-full shrink-0', shadeOf(rank))} />
                     <span className="truncate text-foreground">{row.label}</span>
@@ -115,7 +133,9 @@ export function ToolContextCostMeter({
           {mcpServerCount > 0 && (
             <p className="text-xs text-muted-foreground">{t('mcpServers', { count: mcpServerCount })}</p>
           )}
-          <p className="text-xs text-muted-foreground/80">{t('baselineNote')}</p>
+          <p data-testid="tool-context-cost-note" className="text-xs text-muted-foreground">
+            {t('baselineNote')}
+          </p>
         </>
       )}
 
@@ -142,7 +162,10 @@ export function ToolContextCostMeter({
       )}
 
       {staleCoreSkillCount > 0 && !isEvaluating && (
-        <div className="mt-2 p-2 rounded-lg bg-primary/10 border border-primary/20 flex items-start gap-2">
+        <div
+          data-testid="tool-context-cost-stale"
+          className="mt-2 p-2 rounded-lg bg-primary/10 border border-primary/20 flex items-start gap-2"
+        >
           <Info size={16} className="text-primary mt-0.5 shrink-0" />
           <div className="flex-1">
             <p className="text-xs text-foreground font-medium">
@@ -150,6 +173,7 @@ export function ToolContextCostMeter({
             </p>
             <button
               type="button"
+              data-testid="tool-context-cost-smart-prune"
               disabled={isSmartPruning}
               onClick={onSmartPrune}
               className={cn(
