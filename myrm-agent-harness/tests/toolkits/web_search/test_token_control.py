@@ -110,7 +110,7 @@ class TestHelperFunctions:
         result = truncate_by_tokens_with_boundary(text, max_tokens=100, encoding_name="invalid_encoder")
         assert len(result) <= 405  # 100 * 4 + "..." 后缀
 
-    def test_empty_text_truncation_boundary(self):
+    def test_empty_text_truncation_boundary(self) -> None:
         """空文本和零max_tokens的边界情况"""
         assert truncate_by_tokens_with_boundary("", 100) == ""
         assert truncate_by_tokens_with_boundary("some text", 0) == ""
@@ -120,7 +120,7 @@ class TestHelperFunctions:
 class TestFormatDocumentsWithMetadata:
     """format_documents_with_metadata 基础功能测试"""
 
-    def test_no_cap_keeps_content_whole(self):
+    def test_no_cap_keeps_content_whole(self) -> None:
         """没有上限时原样拼接，长内容也不截断"""
         long_content = "This is a test sentence. " * 2000
         docs = [_doc(1, long_content), _doc(2, "Content 2")]
@@ -167,7 +167,7 @@ class TestFormatDocumentsWithMetadata:
 class TestPerDocumentCap:
     """单篇上限：不超限的原样保留，超限的在句子边界截断，不丢文档、不加截断标记"""
 
-    def test_documents_under_the_cap_are_unchanged(self):
+    def test_documents_under_the_cap_are_unchanged(self) -> None:
         """短摘要形态（Tavily 一类）与不设上限逐字节相同"""
         docs = [_doc(n, f"Short summary {n}. It stays well under the cap.") for n in range(10)]
 
@@ -175,7 +175,7 @@ class TestPerDocumentCap:
             docs
         )
 
-    def test_short_documents_survive_next_to_long_ones(self):
+    def test_short_documents_survive_next_to_long_ones(self) -> None:
         """同一批里只有超限的文档被截断"""
         docs = [_doc(1, "Short"), _doc(2, "x" * 5000), _doc(3, "Medium length content. " * 10)]
 
@@ -186,7 +186,7 @@ class TestPerDocumentCap:
         assert text.count("Medium length content.") == 10
         assert text.count("x") < 5000
 
-    def test_every_document_keeps_its_source_and_label(self):
+    def test_every_document_keeps_its_source_and_label(self) -> None:
         """截断不丢文档：来源条目、标签与网址一个不少"""
         docs = [_doc(n, f"Sentence {n}. " * 5000) for n in range(10)]
 
@@ -195,7 +195,7 @@ class TestPerDocumentCap:
         assert [source["url"] for source in sources] == [f"https://example.com/{n}" for n in range(10)]
         assert all(f"【{n + 1}】 URL: https://example.com/{n}" in text for n in range(10))
 
-    def test_cut_ends_on_a_sentence_boundary_without_a_marker(self):
+    def test_cut_ends_on_a_sentence_boundary_without_a_marker(self) -> None:
         """截断落在句子边界，不追加截断标记"""
         _metadata, text = format_documents_with_metadata(
             [_doc(1, "The cat sat on the mat. " * 3000)], max_content_tokens=100
@@ -207,7 +207,7 @@ class TestPerDocumentCap:
         assert get_token_count(body) <= 100
 
     @pytest.mark.parametrize("shape", sorted(HOSTILE_PAGES))
-    def test_cap_holds_on_hostile_pages(self, shape: str):
+    def test_cap_holds_on_hostile_pages(self, shape: str) -> None:
         """10 篇整页内容：每篇守住上限，交付总量有界，文档与标签一个不少"""
         docs = [_doc(n, HOSTILE_PAGES[shape]) for n in range(10)]
 
