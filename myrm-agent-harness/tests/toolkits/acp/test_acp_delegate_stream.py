@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.delegate_report import STOP_NOTES
-from myrm_agent_harness.toolkits.acp.delegate_turn import DelegatedTurnError, run_turn_and_collect
+from myrm_agent_harness.toolkits.acp.delegate_report import STOP_NOTES, DelegatedTurnError
+from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.status_updates import (
     StopReason,
 )
@@ -240,7 +240,7 @@ class TestStopping:
 
 class TestErrors:
     @pytest.mark.asyncio
-    async def test_a_real_error_still_fails_the_delegation_with_its_retry_hint(self) -> None:
+    async def test_a_real_error_still_fails_the_delegation_with_its_category_and_retry_hint(self) -> None:
         pool = agent_pool("claude")
 
         async def stream(
@@ -256,4 +256,43 @@ class TestErrors:
         with pytest.raises(DelegatedTurnError, match="slow down") as raised:
             await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
 
+        assert raised.value.code is AcpErrorCode.RATE_LIMITED
         assert raised.value.retryable is True
+        assert (raised.value.text, raised.value.tool_calls) == ("", 0)
+
+    @pytest.mark.asyncio
+    async def test_the_failure_carries_what_the_turn_had_produced_and_done_by_then(self) -> None:
+        pool = agent_pool("claude")
+
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
+            yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="part one, ")
+            yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="edit")
+            yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="bash")
+            yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="part two")
+            yield _error(session_id, AcpErrorCode.PROCESS_CRASHED, "agent exited")
+
+        pool.run_turn = stream
+        with pytest.raises(DelegatedTurnError) as raised:
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+
+        assert raised.value.text == "part one, part two"
+        assert raised.value.tool_calls == 2
+
+    @pytest.mark.asyncio
+    async def test_the_text_a_failure_carries_is_cut_at_the_agents_response_limit(self) -> None:
+        pool = agent_pool("claude")
+        pool.get_config.return_value = RuntimeConfig(backend_type="cli", command="claude", max_response_chars=10)
+
+        async def stream(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
+            yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="x" * 50)
+            yield _error(session_id, AcpErrorCode.UNKNOWN, "boom")
+
+        pool.run_turn = stream
+        with pytest.raises(DelegatedTurnError) as raised:
+            await run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+
+        assert raised.value.text == "x" * 10 + "\n\n[truncated — response exceeded limit]"

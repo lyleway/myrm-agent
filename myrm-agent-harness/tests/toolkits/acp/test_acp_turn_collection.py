@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_agent_tool
+from myrm_agent_harness.toolkits.acp.delegate_report import DelegatedTurnError
 from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEvent, RuntimeEventType, create_event
 from tests.toolkits.acp._delegate_pool import TurnOptions, config, make_pool
@@ -122,8 +123,9 @@ class TestRunTurnAndCollect:
             )
 
         pool.run_turn = fake_run_turn
-        with pytest.raises(RuntimeError, match="API error"):
+        with pytest.raises(DelegatedTurnError, match="API error") as raised:
             await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        assert (raised.value.code, raised.value.retryable) == (AcpErrorCode.UNKNOWN, True)
 
     @pytest.mark.asyncio
     async def test_cancellation_propagation(self) -> None:

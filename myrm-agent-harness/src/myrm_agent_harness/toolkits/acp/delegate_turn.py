@@ -4,20 +4,19 @@ notices the person is shown for what the turn lacked.
 [INPUT]
 - myrm_agent_harness.core.events.types::AgentEventType (POS: streaming event types and enums, framework-agnostic)
 - myrm_agent_harness.toolkits.acp.context_brief::HISTORY_RELAYED_STATUS (POS: The earlier conversation a fresh agent session is given back)
-- myrm_agent_harness.toolkits.acp.delegate_report::STOP_NOTES, DelegateMeta, DelegateUsage, as_int, notice_step (POS: What a delegated turn reports)
+- myrm_agent_harness.toolkits.acp.delegate_report::STOP_NOTES, DelegatedTurnError, DelegateMeta, DelegateUsage, as_int, notice_step (POS: What a delegated turn reports)
 - myrm_agent_harness.toolkits.acp.mcp_servers::MEMORY_SERVER_NAME (POS: The MCP servers a host hands a delegated agent)
 - myrm_agent_harness.toolkits.acp.runtime._base::truncate_response (POS: Base class for RuntimeBackend implementations.)
 - myrm_agent_harness.toolkits.acp.runtime.cli.claude::is_claude (POS: Launch knowledge of CliRuntime about the one CLI it knows)
 - myrm_agent_harness.toolkits.acp.status_updates::IMAGES_NOT_SENT_STATUS, MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS, UNAPPROVED_WRITE_STATUS, ContinuityStatus, StopReason (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
-- myrm_agent_harness.toolkits.acp.types::AcpErrorCode, RuntimeEventType, delegation_session_id (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
+- myrm_agent_harness.toolkits.acp.types::AcpError, AcpErrorCode, RuntimeEventType, delegation_session_id (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
 - myrm_agent_harness.toolkits.acp.types::DelegationPool, PermissionBroker (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module) [TYPE_CHECKING]
 - myrm_agent_harness.utils.runtime.cancel_hook::on_token_cancelled (POS: Cancellation bridge for streams that must be stopped from outside)
 - myrm_agent_harness.utils.runtime.cancellation::get_cancel_token (POS: Cancellation token mechanism. Provides request-level cancellation state management with graceful async cancellation support)
 - myrm_agent_harness.utils.runtime.progress_sink::ToolProgressSink, get_tool_progress_sink (POS: Progress event push mechanism. Tools implicitly obtain a sink via ContextVar to push intermediate progress events to the Agent SSE stream)
 
 [OUTPUT]
-- run_turn_and_collect: runs one delegated turn to its end and returns the reply text and the metadata of the turn
-- DelegatedTurnError: the error that ends a delegated turn which failed; ``retryable`` says whether the same task may run again
+- run_turn_and_collect: runs one delegated turn to its end and returns the reply text and the metadata of the turn; a turn that ends in an error raises ``DelegatedTurnError`` with the text and tool calls it had produced
 
 [POS]
 The runner of one delegated turn: the event stream of the turn becomes the reply, the tool-call count, the token usage and
@@ -35,6 +34,7 @@ from myrm_agent_harness.core.events.types import AgentEventType
 from myrm_agent_harness.toolkits.acp.context_brief import HISTORY_RELAYED_STATUS
 from myrm_agent_harness.toolkits.acp.delegate_report import (
     STOP_NOTES,
+    DelegatedTurnError,
     DelegateMeta,
     DelegateUsage,
     as_int,
@@ -51,7 +51,7 @@ from myrm_agent_harness.toolkits.acp.status_updates import (
     ContinuityStatus,
     StopReason,
 )
-from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeEventType, delegation_session_id
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEventType, delegation_session_id
 from myrm_agent_harness.utils.runtime.cancel_hook import on_token_cancelled
 from myrm_agent_harness.utils.runtime.cancellation import get_cancel_token
 from myrm_agent_harness.utils.runtime.progress_sink import ToolProgressSink, get_tool_progress_sink
@@ -64,6 +64,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MAX_TURNS = 25
+_DEFAULT_MAX_RESPONSE_CHARS = 50_000
 
 # The statuses a turn reports as a notice the UI words itself, each with the state it is shown in. A write the host
 # never approved has already happened, so it is a warning; the others say what the turn lacked, and the turn goes on.
@@ -79,14 +80,6 @@ def _withholds_memory(data: Mapping[str, object]) -> bool:
     """Whether an ``mcp_not_attached`` status names the memory server, which its notice is worded about."""
     servers = data.get("servers")
     return isinstance(servers, list) and MEMORY_SERVER_NAME in servers
-
-
-class DelegatedTurnError(RuntimeError):
-    """The error event that ended a delegated turn; ``retryable`` says whether starting the same task again can help."""
-
-    def __init__(self, message: str, *, retryable: bool) -> None:
-        super().__init__(message)
-        self.retryable = retryable
 
 
 async def run_turn_and_collect(
@@ -115,6 +108,7 @@ async def run_turn_and_collect(
 
     config = pool.get_config(agent_name)
     max_turns = config.max_turns if config else _DEFAULT_MAX_TURNS
+    max_chars = config.max_response_chars if config else _DEFAULT_MAX_RESPONSE_CHARS
     # Claude stops itself at the configured turn limit and says so (DONE with ``max_turn_requests``). Counting its
     # tool calls here would cut it off early, since one turn can run several tool calls; every other backend is
     # counted below.
@@ -195,19 +189,21 @@ async def run_turn_and_collect(
                 input_tokens += as_int(event.data.get("input_tokens"))
                 output_tokens += as_int(event.data.get("output_tokens"))
             elif event.type == RuntimeEventType.ERROR:
-                error_data = event.data.get("error")
-                code = getattr(error_data, "code", None)
-                if code is AcpErrorCode.CANCELLED:
+                error = event.data.get("error")
+                if not isinstance(error, AcpError):
+                    # An error event that carries no error has nothing to report; it only counts.
+                    error_count += 1
+                elif error.code is AcpErrorCode.CANCELLED:
                     was_cancelled = True
                 else:
-                    error_count += 1
-                    if hasattr(error_data, "message"):
-                        message = getattr(error_data, "message", None)
-                        logger.warning("acp_delegate_event_error agent=%s msg=%s", agent_name, message)
-                        # A turn that timed out used its whole budget: running it again would use the budget a second
-                        # time and hand the agent the same task twice.
-                        retryable = bool(getattr(error_data, "retryable", False)) and code is not AcpErrorCode.TIMEOUT
-                        raise DelegatedTurnError(str(message), retryable=retryable)
+                    logger.warning("acp_delegate_event_error agent=%s msg=%s", agent_name, error.message)
+                    raise DelegatedTurnError(
+                        error.message,
+                        code=error.code,
+                        retryable=error.retryable,
+                        text=truncate_response("".join(text_parts), max_chars),
+                        tool_calls=tool_calls,
+                    )
             elif event.type == RuntimeEventType.DONE:
                 stop = StopReason.of(event.data.get("stop_reason"))
                 if stop is not None and stop.notice is not None:
@@ -239,7 +235,6 @@ async def run_turn_and_collect(
                             }
                         )
 
-    max_chars = config.max_response_chars if config else 50_000
     collected = "".join(text_parts)
     if was_cancelled:
         collected += "\n\n[cancelled — user aborted delegation]"

@@ -13,8 +13,9 @@ from myrm_agent_harness.toolkits.acp.acp_agent_tools import (
     MAX_TASK_BYTES,
     create_invoke_acp_agent_tool,
 )
-from myrm_agent_harness.toolkits.acp.delegate_turn import DelegatedTurnError
+from myrm_agent_harness.toolkits.acp.delegate_report import DelegatedTurnError
 from myrm_agent_harness.toolkits.acp.types import (
+    AcpErrorCode,
     PermissionRequest,
     PermissionVerdict,
     RuntimeEvent,
@@ -220,38 +221,41 @@ class TestCreateDelegateTool:
         assert "boom" in result
 
     @pytest.mark.asyncio
-    async def test_retryable_error_retries(self) -> None:
+    async def test_a_crash_before_any_tool_call_is_run_once_more(self) -> None:
         pool = make_pool({"claude": config()})
         call_count = 0
 
-        async def fail_then_succeed(
+        async def crash_then_succeed(
             name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
         ) -> AsyncGenerator[RuntimeEvent]:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
-                raise DelegatedTurnError("transient", retryable=True)
+                raise DelegatedTurnError("transient", code=AcpErrorCode.PROCESS_CRASHED, retryable=True)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="ok")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
-        pool.run_turn = fail_then_succeed
+        pool.run_turn = crash_then_succeed
         tool_func = create_invoke_acp_agent_tool(pool, workspace=_WORKSPACE)
         result = await tool_func.ainvoke({"agent_name": "claude", "task": "test", "mode": "persistent"})
         assert "ok" in result
         assert call_count == 2
 
     @pytest.mark.asyncio
-    async def test_retryable_error_exhausts_retries(self) -> None:
+    async def test_a_task_that_crashes_every_time_is_run_twice_and_then_reported(self) -> None:
         pool = make_pool({"claude": config()})
+        call_count = 0
 
-        async def always_fail(
+        async def always_crash(
             name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
         ) -> AsyncGenerator[RuntimeEvent]:
-            raise DelegatedTurnError("always transient", retryable=True)
+            nonlocal call_count
+            call_count += 1
+            raise DelegatedTurnError("always transient", code=AcpErrorCode.PROCESS_CRASHED, retryable=True)
             yield  # unreachable: makes the stand-in an async generator, which fails at its first step
 
-        pool.run_turn = always_fail
+        pool.run_turn = always_crash
         tool_func = create_invoke_acp_agent_tool(pool, workspace=_WORKSPACE)
         result = await tool_func.ainvoke({"agent_name": "claude", "task": "test", "mode": "persistent"})
-        assert "[error]" in result
-        assert "always transient" in result
+        assert result == "[error] Delegation to 'claude' failed: process_crashed: always transient"
+        assert call_count == 2

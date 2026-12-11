@@ -6,8 +6,9 @@ interface via the unified RuntimePool.
 
 [INPUT]
 - myrm_agent_harness.core.events.types::AgentEventType (POS: streaming event types and enums, framework-agnostic)
+- myrm_agent_harness.toolkits.acp.delegate_report::DelegatedTurnError, failure_receipt (POS: What a delegated turn reports)
 - myrm_agent_harness.toolkits.acp.delegate_turn::run_turn_and_collect (POS: The runner of one delegated turn: its reply, its metadata and the notices it reports)
-- myrm_agent_harness.toolkits.acp.types::normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
+- myrm_agent_harness.toolkits.acp.types::AcpErrorCode, normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
 - myrm_agent_harness.toolkits.acp.types::DelegationPool, PermissionBroker (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module) [TYPE_CHECKING]
 - myrm_agent_harness.utils.runtime.progress_sink::get_tool_progress_sink (POS: Progress event push mechanism. Tools implicitly obtain a sink via ContextVar to push intermediate progress events to the Agent SSE stream)
 
@@ -28,9 +29,10 @@ from langchain.tools import tool
 from pydantic import BaseModel, Field
 
 from myrm_agent_harness.core.events.types import AgentEventType
+from myrm_agent_harness.toolkits.acp.delegate_report import DelegatedTurnError, failure_receipt
 from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
 from myrm_agent_harness.toolkits.acp.types import (
-    Retryable,
+    AcpErrorCode,
     normalize_roots,
     normalize_workspace,
 )
@@ -47,7 +49,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 MAX_TASK_BYTES = 2 * 1024 * 1024  # 2 MB
+# How often a task is run again after its agent crashed before it started a tool; no other failure is run again.
 _MAX_RETRIES = 1
+# A rate limit and a timeout are conditions of the agent's service that the operator cannot fix: they are logged as
+# warnings and every other failure as an error.
+_EXPECTED_FAILURES = frozenset({AcpErrorCode.RATE_LIMITED, AcpErrorCode.TIMEOUT})
 
 
 def create_invoke_acp_agent_tool(
@@ -131,7 +137,9 @@ context and capabilities.
         logger.info("acp_invoke agent=%s mode=%s task_length=%d", agent_name, mode, len(task))
 
         t0 = time.monotonic()
-        for attempt in range(_MAX_RETRIES + 1):
+        attempt = 0
+        while True:
+            attempt += 1
             try:
                 result, meta = await run_turn_and_collect(
                     pool,
@@ -188,25 +196,26 @@ context and capabilities.
             except KeyError as exc:
                 available = ", ".join(pool.available_backends) or "(none configured)"
                 return f"[error] {exc}. Available backends: {available}"
-            except Exception as exc:
-                elapsed = time.monotonic() - t0
-                retryable = any(
-                    isinstance(failure, Retryable) and failure.retryable for failure in (exc, exc.__cause__)
-                )
-                last_error = f"{type(exc).__name__}: {exc}"
-                if retryable and attempt < _MAX_RETRIES:
-                    logger.warning(
-                        "acp_invoke_retry agent=%s attempt=%d error=%s",
-                        agent_name,
-                        attempt + 1,
-                        exc,
-                    )
+            except DelegatedTurnError as failure:
+                if failure.crashed_before_any_tool_call and attempt <= _MAX_RETRIES:
+                    logger.warning("acp_invoke_retry agent=%s attempt=%d error=%s", agent_name, attempt, failure)
                     continue
 
+                elapsed = time.monotonic() - t0
+                logger.log(
+                    logging.WARNING if failure.code in _EXPECTED_FAILURES else logging.ERROR,
+                    "acp_invoke_error agent=%s category=%s retryable=%s elapsed=%.1fs tools=%d attempts=%d error=%s",
+                    agent_name,
+                    failure.code,
+                    failure.retryable,
+                    elapsed,
+                    failure.tool_calls,
+                    attempt,
+                    failure,
+                )
+                return failure_receipt(agent_name, failure, elapsed)
+            except Exception as exc:
                 logger.error("acp_invoke_error agent=%s error=%s", agent_name, exc, exc_info=True)
-                return f"[error] Delegation to '{agent_name}' failed: {last_error}"
-
-        logger.error("acp_invoke_retry_exhausted agent=%s retries=%d", agent_name, _MAX_RETRIES)
-        return f"[error] Delegation to '{agent_name}' failed after {_MAX_RETRIES + 1} attempts: {last_error}"
+                return f"[error] Delegation to '{agent_name}' failed: {type(exc).__name__}: {exc}"
 
     return invoke_acp_agent_func
