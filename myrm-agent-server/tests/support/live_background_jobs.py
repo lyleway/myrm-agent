@@ -11,8 +11,8 @@
 
 [POS]
 Server pytest-only helper. A registry stand-in that only records calls cannot tell a job that was stopped from one
-that was never looked up, which is how jobs keyed by the session key of a chat survived teardown tests that asked for
-the bare chat id. Here the job is a real process under a real registry, so only the right key reaches it.
+that was never looked up. Here the job is a real process under a real registry, so a stop call reaches it only when it
+uses the session key the job was started under.
 """
 
 from __future__ import annotations

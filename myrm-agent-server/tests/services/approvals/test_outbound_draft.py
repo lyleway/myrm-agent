@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
 from app.channels.i18n import channel_t
 from app.channels.types import MediaAttachment, MediaType
 from app.database.models.approval import ApprovalRecord
