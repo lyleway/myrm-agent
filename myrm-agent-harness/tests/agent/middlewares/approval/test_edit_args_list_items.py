@@ -10,6 +10,7 @@ alike, and keeps the mask it carried when the card shows them apart.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable
 from typing import cast
 
@@ -23,7 +24,7 @@ from myrm_agent_harness.core.security.redact.nested import MAX_DEPTH
 
 type _Items = list[dict[str, object]]
 type _Operation = Callable[[_Items, _Items], tuple[_Items, _Items]]
-type _Edit = Callable[[_Items, _Items], tuple[dict[str, object], dict[str, object], dict[str, object]]]
+type _Edit = Callable[[_Items, _Items, int, int], tuple[dict[str, object], dict[str, object], dict[str, object]]]
 
 _URLS = ("https://a.test/", "https://b.test/", "https://c.test/")
 # Short credentials all read ``***`` on the card; a token reads as its first six and last four characters.
@@ -47,26 +48,33 @@ _OPERATIONS: dict[str, _Operation] = {
     "copy-the-first-over-the-last": lambda real, card: ([card[0], card[1], dict(card[0])], [real[0], real[1], real[0]]),
 }
 
-# What a person does to the last of three items, from the items of the call and the items of the card: the item a client
-# sends back, what runs when the card shows the credentials alike, and what runs when it shows them apart.
+# Every ordered pair of places: the item a person edits and the other item it is edited towards or copied from.
+_PAIRS = [
+    pytest.param(place, other, id=f"item-{place}-with-item-{other}")
+    for place, other in itertools.permutations(range(len(_URLS)), 2)
+]
+
+# What a person does to the item at ``place`` with the item at ``other`` in mind, from the items of the call and the
+# items of the card: the item a client sends back, what runs when the card shows the credentials alike, and what runs
+# when it shows them apart.
 _EDITS: dict[str, _Edit] = {
-    "edit-the-address": lambda real, card: (
-        {**card[2], "url": _NEW_URL},
-        {**real[2], "url": _NEW_URL},
-        {**real[2], "url": _NEW_URL},
+    "edit-the-address": lambda real, card, place, other: (
+        {**card[place], "url": _NEW_URL},
+        {**real[place], "url": _NEW_URL},
+        {**real[place], "url": _NEW_URL},
     ),
-    # Alike, the whole item now reads like the first one on the card, so it is a copy of the first.
-    "edit-the-address-to-the-first-ones": lambda real, card: (
-        {**card[2], "url": card[0]["url"]},
-        dict(real[0]),
-        {**real[2], "url": real[0]["url"]},
+    # Alike, the whole item now reads like the other one on the card, so it is a copy of the other.
+    "edit-to-read-like-the-other": lambda real, card, place, other: (
+        {**card[place], "url": card[other]["url"]},
+        dict(real[other]),
+        {**real[place], "url": real[other]["url"]},
     ),
     # Alike, the payload is the one of editing the address in place, so the credentials stay with the place; apart, the
     # mask the copy carried is not the one the card shows for the place, so it stays as typed.
-    "copy-the-first-and-edit-its-address": lambda real, card: (
-        {**card[0], "url": _NEW_URL},
-        {**real[2], "url": _NEW_URL},
-        {**card[0], "url": _NEW_URL},
+    "copy-the-other-and-edit-its-address": lambda real, card, place, other: (
+        {**card[other], "url": _NEW_URL},
+        {**real[place], "url": _NEW_URL},
+        {**card[other], "url": _NEW_URL},
     ),
 }
 
@@ -116,18 +124,19 @@ class TestListItemsKeepTheirOwnCredentials:
         ("keys", "distinct_cards"),
         [pytest.param(_KEYS_ALIKE, 1, id="cards-alike"), pytest.param(_KEYS_APART, 3, id="cards-apart")],
     )
+    @pytest.mark.parametrize(("place", "other"), _PAIRS)
     @pytest.mark.parametrize("edit", _EDITS.values(), ids=list(_EDITS))
     def test_an_edited_item_is_read_against_the_card_it_looks_like_or_the_place_it_sits_in(
-        self, keys: tuple[str, ...], distinct_cards: int, edit: _Edit
+        self, keys: tuple[str, ...], distinct_cards: int, place: int, other: int, edit: _Edit
     ) -> None:
         original = _servers(keys)
         real, card = _items(original), _items(redact_for_display(original))
         assert len({item["api_key"] for item in card}) == distinct_cards
-        sent, runs_alike, runs_apart = edit(real, card)
+        sent, runs_alike, runs_apart = edit(real, card, place, other)
 
-        restored = _items(restore_untouched_args(original, {"servers": [card[0], card[1], sent]}))
+        restored = _items(restore_untouched_args(original, {"servers": [*card[:place], sent, *card[place + 1 :]]}))
 
-        assert restored == [real[0], real[1], runs_alike if distinct_cards == 1 else runs_apart]
+        assert restored == [*real[:place], runs_alike if distinct_cards == 1 else runs_apart, *real[place + 1 :]]
 
     def test_the_copy_of_an_item_is_not_the_same_object_as_the_item(self) -> None:
         original = _servers(_KEYS_ALIKE)
