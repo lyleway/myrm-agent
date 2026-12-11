@@ -143,13 +143,23 @@
     },
     {
       "id": "list-item-replaced-by-a-copy-runs-with-the-credential-of-the-item-it-copies",
-      "why": "The second list item is replaced by a copy of the first; the copy runs with the credential of the item it copies, not with the one it replaced.",
+      "why": "The second list item is replaced by a copy of the first, or its address is edited to the first's: the payload is the same either way, so the item runs as a copy of the first, with the first's credential, not the one it replaced.",
       "original": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://b.test/", "api_key": "k-two"}], "mode": "w"},
       "shown": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://b.test/", "api_key": "***"}], "mode": "w"},
       "edits": {"servers": "[\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"***\"\n  }\n]"},
       "payload": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://a.test/", "api_key": "***"}], "mode": "w"},
       "invalid": [],
       "final": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://a.test/", "api_key": "k-one"}], "mode": "w"}
+    },
+    {
+      "id": "list-item-edited-keeps-the-credential-of-its-place-when-the-card-shows-them-alike",
+      "why": "The address of the third list item is edited and the card shows every credential as ***; the item keeps the credential of the place it sits in, which is also how an edited copy of another item reads.",
+      "original": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://b.test/", "api_key": "k-two"}, {"url": "https://c.test/", "api_key": "k-three"}], "mode": "w"},
+      "shown": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://b.test/", "api_key": "***"}, {"url": "https://c.test/", "api_key": "***"}], "mode": "w"},
+      "edits": {"servers": "[\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://b.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://d.test/\",\n    \"api_key\": \"***\"\n  }\n]"},
+      "payload": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://b.test/", "api_key": "***"}, {"url": "https://d.test/", "api_key": "***"}], "mode": "w"},
+      "invalid": [],
+      "final": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://b.test/", "api_key": "k-two"}, {"url": "https://d.test/", "api_key": "k-three"}], "mode": "w"}
     },
     {
       "id": "multiline-value-keeps-its-line-breaks",

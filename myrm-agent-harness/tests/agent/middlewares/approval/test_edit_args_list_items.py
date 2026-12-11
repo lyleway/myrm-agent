@@ -52,6 +52,22 @@ def _items(args: dict[str, object]) -> _Items:
     return cast("_Items", args["servers"])
 
 
+def _descend(item: object, levels: int) -> object:
+    """The value ``levels`` steps down the ``next`` keys of ``item``."""
+    for _ in range(levels):
+        item = cast("dict[str, object]", item)["next"]
+    return item
+
+
+def _levels_shown(card_item: object) -> int:
+    """How many dictionaries of a ``next`` chain the card shows before it cuts the rest off."""
+    levels = 0
+    while isinstance(card_item, dict):
+        card_item = card_item["next"]
+        levels += 1
+    return levels
+
+
 class TestListItemsKeepTheirOwnCredentials:
     @pytest.mark.parametrize(
         ("keys", "distinct_cards"),
@@ -76,6 +92,22 @@ class TestListItemsKeepTheirOwnCredentials:
 
         assert restored[0] == restored[2]
         assert restored[0] is not restored[2]
+
+    def test_a_copy_has_containers_of_its_own_as_far_as_the_card_showed_and_shares_the_rest(self) -> None:
+        deep: object = {"tail": [1, 2, 3]}
+        for _ in range(MAX_DEPTH + 8):
+            deep = {"next": deep}
+        original: dict[str, object] = {"servers": [deep, {"url": "https://b.test/", "api_key": "k-two"}]}
+        card = _items(redact_for_display(original))
+        shown_levels = _levels_shown(card[0])
+        assert 0 < shown_levels < MAX_DEPTH
+
+        restored = _items(restore_untouched_args(original, {"servers": [card[0], dict(card[0])]}))
+
+        assert restored[1] == restored[0]
+        assert all(_descend(restored[1], level) is not _descend(restored[0], level) for level in range(shown_levels))
+        # What the card cut off is shared with the call, so a copy costs no more than what the client sent.
+        assert _descend(restored[1], shown_levels) is _descend(restored[0], shown_levels)
 
     def test_an_item_that_moved_and_was_edited_stays_as_typed(self) -> None:
         original = _servers(_KEYS_ALIKE)

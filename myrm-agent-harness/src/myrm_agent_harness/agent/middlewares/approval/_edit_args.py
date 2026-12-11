@@ -19,7 +19,6 @@ the double a browser holds, so an integer above 2**53 that the card's JSON round
 
 from __future__ import annotations
 
-import copy
 from collections.abc import Hashable, Mapping
 
 from myrm_agent_harness.core.security.redact import redact_for_display
@@ -78,14 +77,26 @@ def _fingerprint(value: object, depth: int = 0) -> Hashable:
     return (type(value), value)
 
 
+def _detach(original: object, shown: object) -> object:
+    """A copy of the containers the card showed of ``original``; what the card cut off stays shared with the call."""
+    if isinstance(original, dict) and isinstance(shown, dict):
+        return {name: _detach(item, shown[name]) if name in shown else item for name, item in original.items()}
+    if isinstance(original, list) and isinstance(shown, list) and len(original) == len(shown):
+        return [_detach(item, card) for item, card in zip(original, shown, strict=True)]
+    return original
+
+
 def _restore_items(original: list[object], shown: list[object], sent: list[object]) -> list[object]:
     """The items of ``sent`` with each one that reads on the card like an item of it taken back from ``original``.
 
     An item is known by the whole of what the card shows for it, so it keeps its own credentials wherever the person
     puts it, even when the card shows two credentials alike: left in place, swapped, copied over another, or moved up
-    by dropping one before it. Items that read alike take the first of their places that is not taken yet. An item the
-    person changed is read key by key against the item at its own place, unless an item that moved took that place:
-    nothing then says whose credentials it carries, so it stays as typed and the call fails where it can be seen.
+    by dropping one before it. An item the person edited to read like another is read as a copy of that one, because the
+    same bytes mean a copy and a copy never pairs a credential with an address the call did not pair it with. Items
+    that read alike take the first of their places that is not taken yet. An item the person changed is read key by key
+    against the item at its own place, so an edited copy keeps the credentials of the place it was put in, unless an
+    item that moved took that place: nothing then says whose credentials it carries, so it stays as typed and the call
+    fails where it can be seen.
     """
     cards = [_fingerprint(item) for item in shown]
     typed = [_fingerprint(item) for item in sent]
@@ -108,8 +119,9 @@ def _restore_items(original: list[object], shown: list[object], sent: list[objec
     for index in moved:
         candidates = places[typed[index]]
         place = next((candidate for candidate in candidates if candidate not in claimed), candidates[0])
-        # A place that is taken again (an item copied) hands out a copy, so no two items of the result share an object.
-        restored[index] = copy.deepcopy(original[place]) if place in claimed else original[place]
+        # A place that is taken again (an item copied) hands out a copy of what the card showed of it: no two items
+        # of the result share a container the person could see, and the copy costs no more than the client sent.
+        restored[index] = _detach(original[place], shown[place]) if place in claimed else original[place]
         claimed.add(place)
     for index in changed:
         if index not in claimed:

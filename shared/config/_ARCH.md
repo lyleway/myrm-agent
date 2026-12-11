@@ -25,7 +25,7 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 | `chat_input_limits.json` | 用户在聊天里输入的文字，服务端允许的最大长度（按字符计）：`history_search_query`（侧栏会话搜索、Cmd+K 消息搜索、`@chat:` 选择器、共享上下文历史搜索共用）、`compact_focus_topic`（压缩上下文的聚焦主题）与 `advisor_question`（向会话顾问提的问题） | [`chat-history-search.ts`](../../myrm-agent-frontend/src/lib/constants/chat-history-search.ts) · [`compact-focus-topic.ts`](../../myrm-agent-frontend/src/lib/constants/compact-focus-topic.ts) · [`advisor-question.ts`](../../myrm-agent-frontend/src/lib/constants/advisor-question.ts) 据此给输入框限长、截断发出的文本 · 服务端只在测试里读它，运行时不读 |
 | `e2ee_noise_vectors.json` | 远程访问 E2EE 的两端共同遵守的字节：官方 cacophony 的 `Noise_NK_25519_ChaChaPoly_SHA256` 握手向量（逐条消息与握手哈希），以及由服务端实现生成的两个方向的传输密钥与 7 个传输帧（含大于 2^32 与 2^53 − 1 的计数器、小写方法名、非 ASCII 路径） | [`test_noise_nk.py`](../../myrm-agent-server/tests/remote_access/test_noise_nk.py) · [`test_e2ee_frames.py`](../../myrm-agent-server/tests/remote_access/test_e2ee_frames.py) · 前端 [`noise.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/noise.test.ts) · [`frames.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/frames.test.ts)（经 `e2eeVectors.ts` 读取）；运行时不读 |
 | `relay_wire_vectors.json` | 自托管中继的线上格式：子协议名与常量（块大小、窗口、控制载荷上限）、8 个帧（OPEN/DATA/END/HEAD/RESET/CREDIT 各一，含非 ASCII 头与最大 stream id）的十六进制字节及其 JSON 内容，以及 10 条必须被拒绝的畸形输入（过短、未知类别、非 JSON、缺字段、状态码越界或为布尔、额度长度错） | [`test_protocol.py`](../../myrm-agent-relay/tests/test_protocol.py)（中继）· [`test_relay_wire_vectors.py`](../../myrm-agent-server/tests/remote_access/test_relay_wire_vectors.py)（桌面连接器，只验它实现的方向）；运行时不读 |
-| `approval_edit_vectors.json` | 审批卡「编辑后批准」两端共同遵守的用例：每条含真实原入参 `original`、卡上的展示形态 `shown`（等于 `redact_for_display(original)`）、改动的字段文本 `edits`、卡片应回传的整份入参 `payload`（不回传时为 null）与应报无效的字段 `invalid`、服务端还原后实际运行的入参 `final`；覆盖数字形态的字符串、2^53 以上的整数、`null`、含换行的值、嵌套对象与列表里的遮蔽令牌、列表元素的对调与以副本覆盖、删一项再追加一项、第 9 个键起的入参与写成非法 JSON 的改动 | [`test_edit_args.py`](../../myrm-agent-harness/tests/agent/middlewares/approval/test_edit_args.py)（用 `original`、`payload` 校验 `final`，并断言 `shown` 等于真实展示形态与真实审批载荷）；运行时不读 |
+| `approval_edit_vectors.json` | 审批卡「编辑后批准」两端共同遵守的用例：每条含真实原入参 `original`、卡上的展示形态 `shown`（等于 `redact_for_display(original)`）、改动的字段文本 `edits`、卡片应回传的整份入参 `payload`（不回传时为 null）与应报无效的字段 `invalid`、服务端还原后实际运行的入参 `final`；覆盖数字形态的字符串、2^53 以上的整数、`null`、含换行的值、嵌套对象与列表里的遮蔽令牌、列表元素的对调与以副本覆盖、删一项再追加一项、短凭据下原地改一项、第 9 个键起的入参与写成非法 JSON 的改动 | [`test_edit_args.py`](../../myrm-agent-harness/tests/agent/middlewares/approval/test_edit_args.py)（用 `original`、`payload` 校验 `final`，并断言 `shown` 等于真实展示形态与真实审批载荷）；运行时不读 |
 
 ## Kanban Blocked Reasons Contract
 
@@ -103,6 +103,6 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 
 - `original` 是模型要调用的真实入参，`shown` 是卡上显示的形态（遮蔽、转义之后）；harness 测试断言它等于真实的 `redact_for_display(original)`，也等于真实审批载荷里的入参。
 - `payload` 是用户按 `edits` 改过之后卡片应回传的整份入参：没改的键取 `shown` 里的值，数字原值仍是数字，字符串仍是字符串；`null` 表示不发编辑（没改动，或有字段无效被卡片拒绝）。
-- `final` 是服务端还原后真正运行的入参：只在用户改过的键上与 `original` 不同；浏览器取整后的 2^53 以上整数仍还原成原值，嵌套对象与等长列表里没改的遮蔽令牌也取原值；列表元素对调、被副本覆盖或因前一项被删而上移后，每个元素仍带着自己的凭据（卡上把两处凭据显示得一样时也如此）。
+- `final` 是服务端还原后真正运行的入参：只在用户改过的键上与 `original` 不同；浏览器取整后的 2^53 以上整数仍还原成原值，嵌套对象与等长列表里没改的遮蔽令牌也取原值；列表元素对调、被副本覆盖或因前一项被删而上移后，每个元素仍带着自己的凭据（卡上把两处凭据显示得一样时也如此）；被改过的元素带所在位置的凭据，被改得与另一项一样的元素读作它的副本。
 
 期望值按用户意图手写，不从任一实现推出。harness 测试逐条用 `original`、`payload` 校验 `final`；改任一端的还原规则或这份文件，都要让该测试保持通过。
