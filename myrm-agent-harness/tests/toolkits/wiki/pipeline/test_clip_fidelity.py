@@ -9,11 +9,22 @@ import pytest
 from myrm_agent_harness.toolkits.wiki.pipeline.ingress.clip_fidelity import (
     NAVIGATION_LINK_SHARE_FLOOR,
     NAVIGATION_RETENTION_CEILING,
+    ClipEvaluation,
     body_retention,
     evaluate_clip_markdown,
     link_row_share,
 )
+from myrm_agent_harness.toolkits.wiki.pipeline.ingress.publish import _html_to_markdown
 from myrm_agent_harness.toolkits.wiki.pipeline.ingress.types import ClipRejectReason
+from tests.toolkits.wiki.pipeline.clip_page_shapes import (
+    PAGE_URL,
+    article_html,
+    docs_home_html,
+    function_manual_html,
+    link_directory_html,
+    portal_html,
+    shell_html,
+)
 
 
 def _link_rows(count: int) -> str:
@@ -121,6 +132,67 @@ def test_prose_page_pruned_to_nothing_is_kept_because_it_is_not_link_heavy() -> 
     assert verdict.retention == 0.0
     assert verdict.link_share < NAVIGATION_LINK_SHARE_FLOOR
     assert verdict.rejected is None
+
+
+# --- the same shapes as HTML, through the real converter and pruner -------------------------------------------------
+# These lock the thresholds against the converter and the pruner: if either changes its output enough to flip a
+# verdict below, the thresholds must be re-measured in the same commit.
+
+
+def _judge_html(html: str) -> tuple[str, str | None, ClipEvaluation]:
+    raw, fit = _html_to_markdown(html, base_url=PAGE_URL, full_page=True)
+    return raw, fit, evaluate_clip_markdown(raw, fit)
+
+
+def test_portal_html_is_navigation_only() -> None:
+    _, fit, verdict = _judge_html(portal_html())
+
+    assert fit is not None
+    assert 0.57 <= verdict.link_share <= 0.78
+    assert verdict.retention == 0.0
+    assert verdict.rejected is ClipRejectReason.NAVIGATION_ONLY
+
+
+def test_function_manual_html_half_links_passes() -> None:
+    _, _, verdict = _judge_html(function_manual_html())
+
+    assert 0.5 <= verdict.link_share < 0.55
+    assert verdict.retention is not None
+    assert verdict.retention >= 0.9
+    assert verdict.rejected is None
+
+
+def test_docs_home_html_mostly_links_passes() -> None:
+    _, _, verdict = _judge_html(docs_home_html())
+
+    assert 0.7 <= verdict.link_share < 0.8
+    assert verdict.retention == 1.0
+    assert verdict.rejected is None
+
+
+def test_link_directory_html_has_no_retention_and_passes() -> None:
+    _, _, verdict = _judge_html(link_directory_html())
+
+    assert verdict.link_share >= 0.9
+    assert verdict.retention is None
+    assert verdict.rejected is None
+
+
+def test_shell_html_is_empty_body() -> None:
+    raw, _, verdict = _judge_html(shell_html())
+
+    assert raw == ""
+    assert verdict.rejected is ClipRejectReason.EMPTY_BODY
+
+
+def test_article_html_passes_and_pruning_drops_what_the_raw_text_keeps() -> None:
+    raw, fit, verdict = _judge_html(article_html())
+
+    assert verdict.rejected is None
+    assert verdict.retention == 1.0
+    assert fit is not None
+    assert "Nav 3" in raw
+    assert "Nav 3" not in fit
 
 
 # --- threshold boundaries -------------------------------------------------------------------------------------------

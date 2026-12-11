@@ -2,26 +2,30 @@
 
 [INPUT]
 - pipeline.raw_gate (POS: raw publication gate)
-- toolkits.web_fetch (POS: HTML→markdown conversion)
+- toolkits.web_fetch (POS: HTML→markdown conversion and the content pruner that yields the fidelity signal)
 - ingress.asset_store (POS: wiki/assets hash store)
+- ingress.clip_fidelity (POS: clip judgement over raw and pruned Markdown)
 - myrm_agent_harness.utils.markdown_links::markdown_links (POS: linear-time Markdown link scan)
 
 [OUTPUT]
 - publish_clip_ingress, publish_url_markdown_ingress (POS: clip + URL ingress writers)
 
 [POS]
-Wiki raw ingress writers. Normalize clip/URL content then call publish_raw.
+Wiki raw ingress writers. Normalize clip/URL content then call publish_raw. A clip always stores the raw
+conversion; the pruned text only feeds the judgement and is discarded.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+from myrm_agent_harness.toolkits.web_fetch.processing.content_pruning import ContentPruningFilter
 from myrm_agent_harness.toolkits.web_fetch.processing.markdown_generator import MarkdownGenerator
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.pipeline.raw_gate import (
@@ -37,6 +41,7 @@ from .asset_store import (
     rewrite_markdown_asset_refs,
     store_clip_assets,
 )
+from .clip_fidelity import PRUNE_MAX_HTML_BYTES, evaluate_clip_markdown
 from .types import (
     ClipIngressRequest,
     ClipIngressResult,
@@ -44,6 +49,8 @@ from .types import (
     IngressAssetStats,
     UrlMarkdownIngressRequest,
 )
+
+logger = logging.getLogger(__name__)
 
 _TITLE_SLUG_RE = re.compile(r"[^\w\s-]", re.UNICODE)
 
@@ -87,12 +94,17 @@ def _build_frontmatter(
     return "\n".join(lines) + "\n\n"
 
 
-def _html_to_markdown(html: str, *, base_url: str) -> str:
-    if not html.strip():
-        return ""
-    generator = MarkdownGenerator()
+def _html_to_markdown(html: str, *, base_url: str, full_page: bool) -> tuple[str, str | None]:
+    """Convert clip HTML to its raw Markdown, the only text that is stored, plus the pruned text for the judgement.
+
+    The pruned text exists only for a full-page clip within ``PRUNE_MAX_HTML_BYTES`` (UTF-8); otherwise it is None.
+    Lossy decodes are sized with ``replace`` so a stray surrogate cannot fail the size check.
+    """
+    prune = full_page and len(html.encode("utf-8", "replace")) <= PRUNE_MAX_HTML_BYTES
+    generator = MarkdownGenerator(content_filter=ContentPruningFilter() if prune else None)
     result = generator.generate_markdown(html, base_url=base_url)
-    return (result.raw_markdown or "").strip()
+    fit = (result.fit_markdown or "").strip() if prune else None
+    return (result.raw_markdown or "").strip(), fit
 
 
 def _resolve_relative_path(request: ClipIngressRequest) -> str:
@@ -134,10 +146,32 @@ async def publish_clip_ingress(
     rel_path = _resolve_relative_path(request)
 
     body = request.markdown.strip()
+    fit: str | None = None
     if not body and request.html.strip():
-        body = await asyncio.to_thread(_html_to_markdown, request.html, base_url=request.source_url)
-    if not body:
-        body = f"# {request.title or 'Untitled'}\n\n(source: {request.source_url})"
+        body, fit = await asyncio.to_thread(
+            _html_to_markdown,
+            request.html,
+            base_url=request.source_url,
+            full_page=request.clip_mode is ClipMode.FULL_PAGE,
+        )
+    evaluation = await asyncio.to_thread(evaluate_clip_markdown, body, fit)
+    if request.clip_mode is ClipMode.FULL_PAGE:
+        logger.info(
+            "Clip judged: verdict=%s link_share=%.3f retention=%s",
+            evaluation.rejected or "accepted",
+            evaluation.link_share,
+            "n/a" if evaluation.retention is None else f"{evaluation.retention:.3f}",
+        )
+    if evaluation.rejected is not None:
+        # Nothing is written, no asset is stored: a rejected clip must leave no trace in the vault.
+        return ClipIngressResult(
+            relative_path="",
+            written=False,
+            skipped=False,
+            conflict=False,
+            security_blocked=False,
+            rejected_reason=evaluation.rejected,
+        )
 
     url_map, asset_stats = store_clip_assets(structure, request.assets)
     had_refs = _has_markdown_image(body)

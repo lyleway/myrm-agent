@@ -86,6 +86,7 @@ class ClipIngressResult:
     asset_stats: IngressAssetStats = field(default_factory=IngressAssetStats)
     superseded: bool = False
     security_redacted: bool = False
+    rejected_reason: ClipRejectReason | None = None
 
 
 @dataclass(frozen=True, slots=True)
