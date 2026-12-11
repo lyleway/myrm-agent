@@ -49,6 +49,21 @@ export function resolveClipNotifyPayload(kind, options, translate) {
   }
 }
 
+/** Server `rejected_reason` → locale key of the copy that tells the user what to do instead. */
+const CLIP_REJECT_MESSAGE_KEYS = new Map([
+  ["empty_body", "errClipEmptyBody"],
+  ["navigation_only", "errClipNavigationOnly"],
+]);
+
+/**
+ * @param {string | undefined} reason The `rejected_reason` of a failed clip job.
+ * @returns {string} The locale key, or "" for a reason this extension does not know (the caller then keeps the
+ *   server's own `error_message`).
+ */
+export function resolveClipRejectMessageKey(reason) {
+  return CLIP_REJECT_MESSAGE_KEYS.get(reason) ?? "";
+}
+
 /**
  * @param {string} openUrl
  * @returns {boolean}

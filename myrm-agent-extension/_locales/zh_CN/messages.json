@@ -122,6 +122,12 @@
   "errSecurityBlocked": {
     "message": "剪藏被安全扫描拦截"
   },
+  "errClipEmptyBody": {
+    "message": "未保存：页面暂无可读正文。请等页面加载完成后重试，或选中文字后右键「剪藏选中内容到 Wiki」。"
+  },
+  "errClipNavigationOnly": {
+    "message": "未保存：这个页面主要是导航链接。请选中正文后右键「剪藏选中内容到 Wiki」。"
+  },
   "errClipUploadFailed": {
     "message": "剪藏上传失败（$STATUS$）",
     "placeholders": {

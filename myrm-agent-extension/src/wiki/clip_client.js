@@ -3,6 +3,7 @@
  */
 
 import { buildWikiClipPostUrl, wikiHttpBaseFromServerUrl } from "./deep_links.js";
+import { resolveClipRejectMessageKey } from "./clip_notify_payload.js";
 import { msg } from "../i18n.js";
 
 async function ensureClipContentScript(tabId) {
@@ -19,14 +20,18 @@ export async function pollClipJob(baseUrl, token, jobId) {
     if (!resp.ok) throw new Error(msg("errClipStatusFailed", resp.status));
     const data = await resp.json();
     if (data.state === "succeeded") return data;
-    if (data.state === "failed") throw new Error(data.error_message || msg("errClipFailed"));
+    if (data.state === "failed") {
+      // A clip the server judged not worth keeping is an outcome, not a transport failure: the caller shows its copy.
+      if (data.rejected_reason) return data;
+      throw new Error(data.error_message || msg("errClipFailed"));
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
   throw new Error(msg("errClipTimedOut"));
 }
 
 /**
- * @returns {Promise<{ ok: boolean, conflict?: boolean, security_blocked?: boolean, relative_path?: string, error?: string }>}
+ * @returns {Promise<{ ok: boolean, conflict?: boolean, security_blocked?: boolean, rejected_reason?: string, relative_path?: string, error?: string }>}
  */
 export async function submitClipToWiki(tab, mode, clipConfig) {
   const { serverUrl, authToken, clipAgentId } = clipConfig;
@@ -68,6 +73,14 @@ export async function submitClipToWiki(tab, mode, clipConfig) {
       authToken,
       accepted.job_id,
     );
+    if (result.state === "failed") {
+      const rejectKey = resolveClipRejectMessageKey(result.rejected_reason);
+      return {
+        ok: false,
+        rejected_reason: result.rejected_reason,
+        error: rejectKey ? msg(rejectKey) : result.error_message || msg("errClipFailed"),
+      };
+    }
     if (result.conflict) {
       return { ok: false, conflict: true, error: msg("errAlreadyClipped") };
     }

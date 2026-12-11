@@ -122,6 +122,12 @@
   "errSecurityBlocked": {
     "message": "Clip blocked by security scan"
   },
+  "errClipEmptyBody": {
+    "message": "Nothing saved: the page has no readable content yet. Retry once it has loaded, or select text and right-click “Clip selection to Wiki”."
+  },
+  "errClipNavigationOnly": {
+    "message": "Not saved: this page is mostly navigation links. Select the content, then right-click “Clip selection to Wiki”."
+  },
   "errClipUploadFailed": {
     "message": "Clip upload failed ($STATUS$)",
     "placeholders": {
