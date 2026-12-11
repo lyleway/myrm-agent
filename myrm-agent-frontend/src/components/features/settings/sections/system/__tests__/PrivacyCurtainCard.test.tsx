@@ -263,4 +263,59 @@ describe('PrivacyCurtainCard', () => {
     await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('hide_privacy_curtain'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('keeps the curtain and its failure row when releasing fails', async () => {
+    useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === 'hide_privacy_curtain') {
+        return Promise.reject(new Error('shell gone'));
+      }
+      if (cmd === 'screen_lock_platform_support') {
+        return Promise.resolve(SUPPORT);
+      }
+      return Promise.resolve({ active: true, relockError: REFUSED });
+    });
+
+    render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
+    fireEvent.click(await screen.findByText('release'));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByText('activeBadge')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(REFUSED);
+  });
+
+  it('drops a subscription that resolves after the card is already gone', async () => {
+    useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
+    let resolveListen: (unlisten: () => void) => void = () => undefined;
+    eventMocks.listen.mockReturnValue(
+      new Promise<() => void>((resolve) => {
+        resolveListen = resolve;
+      }),
+    );
+
+    const { unmount } = render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
+    await waitFor(() => expect(eventMocks.listen).toHaveBeenCalled());
+    unmount();
+    resolveListen(eventMocks.unlisten);
+
+    await waitFor(() => expect(eventMocks.unlisten).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps the card usable when the event bridge cannot be subscribed', async () => {
+    useTauriMock.mockReturnValue({ isTauri: true, invoke: invokeMock });
+    eventMocks.listen.mockRejectedValue(new Error('no event bridge'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    try {
+      render(<PrivacyCurtainCard enabled onToggle={vi.fn()} />);
+
+      expect(await screen.findByText('inactiveBadge')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('curtain:state-changed'), expect.any(Error)),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
