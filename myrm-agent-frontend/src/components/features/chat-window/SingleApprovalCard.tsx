@@ -17,7 +17,7 @@ import GuidanceSection from './approval/GuidanceSection';
 import PathGrantToggle from './approval/PathGrantToggle';
 import OneTimeCredentialsSection from './approval/OneTimeCredentialsSection';
 import { resolveBrowserSession } from '@/lib/approval/browserSession';
-import { hasEditedChanges, initialEditedArgs, parseEditedArgs } from '@/lib/approval/editedArgs';
+import { buildEditedArgs, hasEditedChanges, initialEditedArgs } from '@/lib/approval/editedArgs';
 import { supportsOneTimeCredentials } from '@/lib/approval/oneTimeCredentials';
 import { useApprovalCountdown } from '@/hooks/approval/useApprovalCountdown';
 import { useStagedCredentials } from '@/hooks/approval/useStagedCredentials';
@@ -25,7 +25,7 @@ import {
   extractShellCommand,
   getShellEditInputEntries,
   isShellApprovalTool,
-  mergeShellEditedArgs,
+  stripShellApprovalMetadata,
 } from '@/lib/approval/shellCommandDisplay';
 import {
   type AllowAlwaysDuration,
@@ -71,6 +71,12 @@ function ApprovalCardBody({
     }
     return Object.entries(request.toolInput).slice(0, 8);
   }, [request.toolInput, request.toolName]);
+  // An edit goes back as the whole call: keys the edit view does not list return as they were, and a shell
+  // tool's span metadata stays behind.
+  const originalArgs = useMemo(
+    () => (isShellApprovalTool(request.toolName) ? stripShellApprovalMetadata(request.toolInput) : request.toolInput),
+    [request.toolInput, request.toolName],
+  );
 
   const [mode, setMode] = useState<DialogMode>('default');
   const [editedArgs, setEditedArgs] = useState(() => initialEditedArgs(inputEntries));
@@ -180,7 +186,7 @@ function ApprovalCardBody({
   }, [allowAlwaysDuration, allowAlwaysScope, request.requestId, onResolve]);
 
   const handleConfirmEdit = useCallback(async () => {
-    const { parsed, invalidFields } = parseEditedArgs(editedArgs);
+    const { args, invalidFields } = buildEditedArgs(originalArgs, editedArgs);
 
     if (invalidFields.length > 0) {
       setEditValidationErrors(invalidFields);
@@ -197,13 +203,12 @@ function ApprovalCardBody({
 
     const guidanceValue = guidance.trim() || undefined;
     if (hasEditedChanges(inputEntries, editedArgs)) {
-      const editedArgsPayload = shellCommand ? mergeShellEditedArgs(request.toolInput, parsed) : parsed;
-      if (credentials.staged && extractShellCommand(editedArgsPayload).trim() !== shellCommand.trim()) {
+      if (credentials.staged && extractShellCommand(args).trim() !== shellCommand.trim()) {
         credentials.discard();
         toast.info(t('maskedCredentials.droppedOnEdit'));
       }
       await onResolve(request.requestId, 'edit', {
-        edited_args: editedArgsPayload,
+        edited_args: args,
         allow_always: allowAlwaysValue,
         ttl_seconds: ttlSeconds,
         guidance: guidanceValue,
@@ -221,12 +226,12 @@ function ApprovalCardBody({
   }, [
     editedArgs,
     inputEntries,
+    originalArgs,
     allowAlwaysDurationInEdit,
     allowAlwaysInEdit,
     allowAlwaysScopeInEdit,
     guidance,
     request.requestId,
-    request.toolInput,
     request.toolName,
     shellCommand,
     credentials,

@@ -144,12 +144,12 @@ describe('useShellEdit', () => {
     });
 
     it('clears the allow-always choice and the validation errors when it is cancelled', async () => {
-      const { result, setArgs, confirm } = setup();
+      const { result, setArgs, confirm } = setup({ toolCalls: [shellCall({ command: 'ls', timeout: 30 })] });
       act(() => result.current.startEditing());
       act(() => result.current.editView.setAllowAlwaysInEdit(true));
-      setArgs({ command: '{"broken":' });
+      setArgs({ command: 'ls', timeout: 'soon' });
       await confirm();
-      expect(result.current.editView.editValidationErrors).toEqual(['command']);
+      expect(result.current.editView.editValidationErrors).toEqual(['timeout']);
 
       act(() => result.current.editView.onCancel());
 
@@ -177,8 +177,13 @@ describe('useShellEdit', () => {
       });
     });
 
-    it('does not count an object argument the user left alone as a change', async () => {
-      const { onResolve, confirm } = setup({ toolCalls: [shellCall({ command: 'ls', env: { A: 1 }, paths: ['/'] })] });
+    it.each([
+      ['an object', { env: { A: 1 }, paths: ['/'] }],
+      ['a null', { timeout: null }],
+      ['a number', { timeout: 30 }],
+      ['a missing value', { timeout: undefined }],
+    ])('does not count %s argument the user left alone as a change', async (_kind, extra) => {
+      const { onResolve, confirm } = setup({ toolCalls: [shellCall({ command: 'ls', ...extra })] });
 
       await confirm();
 
@@ -248,7 +253,7 @@ describe('useShellEdit', () => {
       });
     });
 
-    it('keeps an edited field that is not JSON as text, and sends no guidance without a comment', async () => {
+    it('keeps an edited string a string and the rest as it was, and sends no guidance without a comment', async () => {
       const { onResolve, confirm, setArgs } = setup({ toolCalls: [original] });
 
       setArgs({ command: 'echo {hi}', timeout: '30', run_in_background: 'true' });
@@ -260,6 +265,25 @@ describe('useShellEdit', () => {
         ttl_seconds: undefined,
         guidance: undefined,
       });
+    });
+
+    it('sends a command that reads like broken JSON as the text it is', async () => {
+      const { onResolve, confirm, setArgs } = setup();
+
+      setArgs({ command: '{"broken":' });
+      await confirm();
+
+      expect(onResolve.mock.calls[0][3].edited_args).toEqual({ command: '{"broken":' });
+    });
+
+    it('sends the arguments that were not edited with the value and type they came with', async () => {
+      const args = { command: 'ls', note: null, count: '42', flag: 'true', big: 1234567890123456800, cwd: '0123' };
+      const { result, onResolve, confirm, setArgs } = setup({ toolCalls: [shellCall(args)] });
+
+      setArgs({ ...result.current.editView.editedArgs, command: 'ls -l' });
+      await confirm();
+
+      expect(onResolve.mock.calls[0][3].edited_args).toStrictEqual({ ...args, command: 'ls -l' });
     });
 
     it('keeps the original arguments that are not offered for editing', async () => {
@@ -293,44 +317,46 @@ describe('useShellEdit', () => {
   });
 
   describe('validating the edits', () => {
-    it('refuses a field that looks like JSON but is not, names it, and stays in the edit session', async () => {
-      const { result, onResolve, confirm, setArgs } = setup();
+    const typed = shellCall({ command: 'ls', timeout: 30, env: { A: 1 } });
+
+    it('refuses a number written as words, names the field, and stays in the edit session', async () => {
+      const { result, onResolve, confirm, setArgs } = setup({ toolCalls: [typed] });
       act(() => result.current.startEditing());
 
-      setArgs({ command: '{"broken":' });
+      setArgs({ command: 'ls', timeout: 'soon', env: '{\n  "A": 1\n}' });
       await confirm();
 
       expect(onResolve).not.toHaveBeenCalled();
-      expect(result.current.editView.editValidationErrors).toEqual(['command']);
+      expect(result.current.editView.editValidationErrors).toEqual(['timeout']);
       expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(
-        'toolApproval.editValidationError:{"fields":"command"}',
+        'toolApproval.editValidationError:{"fields":"timeout"}',
       );
       expect(result.current.isEditing).toBe(true);
     });
 
-    it('names every such field, also when the JSON-like text follows blanks', async () => {
-      const { onResolve, confirm, setArgs } = setup({ toolCalls: [shellCall({ command: 'ls', cwd: '/' })] });
+    it('names every refused field in the order of the call, also when the text follows blanks', async () => {
+      const { onResolve, confirm, setArgs } = setup({ toolCalls: [typed] });
 
-      setArgs({ command: '[1,', cwd: '  {oops' });
+      setArgs({ command: 'ls -l', timeout: '[1,', env: '  {oops' });
       await confirm();
 
       expect(onResolve).not.toHaveBeenCalled();
       expect(mocks.toast.error).toHaveBeenCalledExactlyOnceWith(
-        'toolApproval.editValidationError:{"fields":"command, cwd"}',
+        'toolApproval.editValidationError:{"fields":"timeout, env"}',
       );
     });
 
     it('clears the errors once the edits are valid again', async () => {
-      const { result, onResolve, confirm, setArgs } = setup();
-      setArgs({ command: '{"broken":' });
+      const { result, onResolve, confirm, setArgs } = setup({ toolCalls: [typed] });
+      setArgs({ command: 'ls', timeout: 'soon', env: '{\n  "A": 1\n}' });
       await confirm();
-      expect(result.current.editView.editValidationErrors).toEqual(['command']);
+      expect(result.current.editView.editValidationErrors).toEqual(['timeout']);
 
-      setArgs({ command: 'ls -l' });
+      setArgs({ command: 'ls', timeout: '45', env: '{\n  "A": 1\n}' });
       await confirm();
 
       expect(result.current.editView.editValidationErrors).toEqual([]);
-      expect(onResolve).toHaveBeenCalledTimes(1);
+      expect(onResolve.mock.calls[0][3].edited_args).toEqual({ command: 'ls', timeout: 45, env: { A: 1 } });
     });
   });
 });

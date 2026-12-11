@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
@@ -8,11 +8,12 @@ import {
   durationToTtlSeconds,
   scopeToAllowAlwaysValue,
 } from '@/lib/approval/allowAlwaysScope';
+import { buildEditedArgs, hasEditedChanges, initialEditedArgs } from '@/lib/approval/editedArgs';
 import {
   extractShellCommand,
   getShellEditInputEntries,
   isShellApprovalTool,
-  mergeShellEditedArgs,
+  stripShellApprovalMetadata,
 } from '@/lib/approval/shellCommandDisplay';
 import type { ApprovalToolCall } from '@/store/useApprovalStore';
 import type { ApprovalResolveHandler } from './types';
@@ -50,7 +51,7 @@ export function useShellEdit({
     setDuration: setAllowAlwaysDurationInEdit,
   } = useAllowAlwaysChoice(approvalId, primaryToolName);
   const [editValidationErrors, setEditValidationErrors] = useState<string[]>([]);
-  const [shellEditedArgs, setShellEditedArgs] = useState<Record<string, string>>({});
+  const [typed, setTyped] = useState<{ over: Record<string, string>; args: Record<string, string> } | null>(null);
 
   const singleShellToolCall = useMemo(() => {
     if (!isSubagentApproval || toolCalls.length !== 1) {
@@ -79,47 +80,28 @@ export function useShellEdit({
     return extractShellCommand(singleShellToolCall.args as Record<string, unknown>);
   }, [singleShellToolCall]);
 
+  // What the user typed belongs to the call it was typed over: another call starts again from its own text.
+  const initialArgs = useMemo(() => initialEditedArgs(shellInputEntries), [shellInputEntries]);
+  const shellEditedArgs = typed?.over === initialArgs ? typed.args : initialArgs;
+  const setShellEditedArgs = useCallback(
+    (args: Record<string, string>) => setTyped({ over: initialArgs, args }),
+    [initialArgs],
+  );
+
   const editedShellCommand = useMemo(
     () => extractShellCommand(shellEditedArgs as Record<string, unknown>),
     [shellEditedArgs],
   );
 
-  useEffect(() => {
-    if (!singleShellToolCall || typeof singleShellToolCall.args !== 'object' || singleShellToolCall.args === null) {
-      return;
-    }
-    const initial: Record<string, string> = {};
-    for (const [key, val] of shellInputEntries) {
-      if (typeof val === 'string') {
-        initial[key] = val;
-      } else if (val === undefined || val === null) {
-        initial[key] = '';
-      } else {
-        initial[key] = JSON.stringify(val, null, 2);
-      }
-    }
-    setShellEditedArgs(initial);
-  }, [shellInputEntries, singleShellToolCall]);
-
   const handleConfirmShellEdit = useCallback(async () => {
-    const parsed: Record<string, unknown> = {};
-    const errors: string[] = [];
+    const { args, invalidFields } = buildEditedArgs(
+      stripShellApprovalMetadata(singleShellToolCall?.args ?? {}),
+      shellEditedArgs,
+    );
 
-    for (const [key, val] of Object.entries(shellEditedArgs)) {
-      const trimmed = val.trim();
-      try {
-        parsed[key] = JSON.parse(val);
-      } catch {
-        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-          errors.push(key);
-        }
-        parsed[key] = val;
-      }
-    }
-
-    if (errors.length > 0) {
-      setEditValidationErrors(errors);
-      toast.error(t('editValidationError', { fields: errors.join(', ') }));
+    if (invalidFields.length > 0) {
+      setEditValidationErrors(invalidFields);
+      toast.error(t('editValidationError', { fields: invalidFields.join(', ') }));
       return;
     }
 
@@ -130,19 +112,9 @@ export function useShellEdit({
       ? false
       : scopeToAllowAlwaysValue(allowAlwaysScopeInEdit, allowAlwaysDurationInEdit);
 
-    const hasChanges = shellInputEntries.some(([key, original]) => {
-      const editedVal = shellEditedArgs[key];
-      const originalStr = typeof original === 'string' ? original : JSON.stringify(original, null, 2);
-      return editedVal !== originalStr;
-    });
-
-    if (hasChanges) {
-      const originalArgs =
-        typeof singleShellToolCall?.args === 'object' && singleShellToolCall.args !== null
-          ? (singleShellToolCall.args as Record<string, unknown>)
-          : {};
+    if (hasEditedChanges(shellInputEntries, shellEditedArgs)) {
       await onResolve('edit', comment, undefined, {
-        edited_args: mergeShellEditedArgs(originalArgs, parsed),
+        edited_args: args,
         allow_always: allowAlwaysValue,
         ttl_seconds: ttlSeconds,
         guidance: comment || undefined,

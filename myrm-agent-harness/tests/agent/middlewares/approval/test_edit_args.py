@@ -4,6 +4,8 @@ The card shows a call's arguments masked and escaped, and a client sends the who
 change. These tests drive the real round trip: the payload the harness builds, the dictionary a client echoes with one
 edit, and the call that runs. ``shared/config/approval_edit_vectors.json`` holds the cases: the call, what the card shows,
 what a client sends once the person has edited it (nothing when the card refuses the edit) and the call that must run.
+The card's own tests (``editedArgs.test.ts``, ``SingleApprovalCard.editArgs.test.tsx``) read the same file and must
+send exactly that payload.
 """
 
 from __future__ import annotations

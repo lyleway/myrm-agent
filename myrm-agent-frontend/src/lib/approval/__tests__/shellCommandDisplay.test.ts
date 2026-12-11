@@ -6,7 +6,6 @@ import {
   getShellEditInputEntries,
   isCompoundShellCommand,
   isShellApprovalTool,
-  mergeShellEditedArgs,
   parseCommandSpanReasons,
   parseCommandSpans,
   stripShellApprovalMetadata,
@@ -76,33 +75,19 @@ describe('shellCommandDisplay', () => {
     expect(keys).toEqual(['command', 'reason', 'timeout']);
   });
 
-  it('mergeShellEditedArgs preserves non-edited fields and strips metadata', () => {
-    const merged = mergeShellEditedArgs(
-      {
+  it('stripShellApprovalMetadata removes span fields only', () => {
+    expect(
+      stripShellApprovalMetadata({
         command: 'ls',
         reason: 'list files',
         timeout: 120,
         run_in_background: true,
         command_spans: [{ startIndex: 0, endIndex: 2 }],
         command_span_risks: ['safe'],
-      },
-      { command: 'pwd' },
-    );
-    expect(merged).toEqual({
-      command: 'pwd',
-      reason: 'list files',
-      timeout: 120,
-      run_in_background: true,
-    });
-  });
-
-  it('stripShellApprovalMetadata removes span fields only', () => {
-    expect(
-      stripShellApprovalMetadata({
-        command: 'ls',
         command_span_reasons: ['safe'],
+        plain_explanation: { en: 'list', zh: '列出' },
       }),
-    ).toEqual({ command: 'ls' });
+    ).toEqual({ command: 'ls', reason: 'list files', timeout: 120, run_in_background: true });
   });
 
   it('derives conservative command patterns for preview', () => {
