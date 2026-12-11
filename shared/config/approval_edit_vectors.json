@@ -112,6 +112,46 @@
       "final": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://c.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"}
     },
     {
+      "id": "list-items-swapped-keep-their-own-credentials-when-the-card-shows-them-alike",
+      "why": "Two list items trade places and the card shows both credentials as ***; each item still runs with its own credential.",
+      "original": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://b.test/", "api_key": "k-two"}], "mode": "w"},
+      "shown": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://b.test/", "api_key": "***"}], "mode": "w"},
+      "edits": {"servers": "[\n  {\n    \"url\": \"https://b.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"***\"\n  }\n]"},
+      "payload": {"servers": [{"url": "https://b.test/", "api_key": "***"}, {"url": "https://a.test/", "api_key": "***"}], "mode": "w"},
+      "invalid": [],
+      "final": {"servers": [{"url": "https://b.test/", "api_key": "k-two"}, {"url": "https://a.test/", "api_key": "k-one"}], "mode": "w"}
+    },
+    {
+      "id": "list-items-swapped-keep-their-own-tokens-when-the-card-shows-them-apart",
+      "why": "Two list items trade places and the card shows their tokens apart; each item runs with its own token, not with the card's mask.",
+      "original": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://b.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"},
+      "shown": {"servers": [{"url": "https://a.test/", "api_key": "sk-pro...6789"}, {"url": "https://b.test/", "api_key": "sk-pro...4321"}], "mode": "w"},
+      "edits": {"servers": "[\n  {\n    \"url\": \"https://b.test/\",\n    \"api_key\": \"sk-pro...4321\"\n  },\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"sk-pro...6789\"\n  }\n]"},
+      "payload": {"servers": [{"url": "https://b.test/", "api_key": "sk-pro...4321"}, {"url": "https://a.test/", "api_key": "sk-pro...6789"}], "mode": "w"},
+      "invalid": [],
+      "final": {"servers": [{"url": "https://b.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"}, {"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}], "mode": "w"}
+    },
+    {
+      "id": "list-item-dropped-and-one-appended-leaves-the-others-their-credentials",
+      "why": "The first of three list items is dropped and a new one is appended; the two that stay run with their own credentials, the new one with the credential typed for it.",
+      "original": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://b.test/", "api_key": "k-two"}, {"url": "https://c.test/", "api_key": "k-three"}], "mode": "w"},
+      "shown": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://b.test/", "api_key": "***"}, {"url": "https://c.test/", "api_key": "***"}], "mode": "w"},
+      "edits": {"servers": "[\n  {\n    \"url\": \"https://b.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://c.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://d.test/\",\n    \"api_key\": \"k-typed-by-the-person\"\n  }\n]"},
+      "payload": {"servers": [{"url": "https://b.test/", "api_key": "***"}, {"url": "https://c.test/", "api_key": "***"}, {"url": "https://d.test/", "api_key": "k-typed-by-the-person"}], "mode": "w"},
+      "invalid": [],
+      "final": {"servers": [{"url": "https://b.test/", "api_key": "k-two"}, {"url": "https://c.test/", "api_key": "k-three"}, {"url": "https://d.test/", "api_key": "k-typed-by-the-person"}], "mode": "w"}
+    },
+    {
+      "id": "list-item-replaced-by-a-copy-runs-with-the-credential-of-the-item-it-copies",
+      "why": "The second list item is replaced by a copy of the first; the copy runs with the credential of the item it copies, not with the one it replaced.",
+      "original": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://b.test/", "api_key": "k-two"}], "mode": "w"},
+      "shown": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://b.test/", "api_key": "***"}], "mode": "w"},
+      "edits": {"servers": "[\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"***\"\n  }\n]"},
+      "payload": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://a.test/", "api_key": "***"}], "mode": "w"},
+      "invalid": [],
+      "final": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://a.test/", "api_key": "k-one"}], "mode": "w"}
+    },
+    {
       "id": "multiline-value-keeps-its-line-breaks",
       "why": "A value with line breaks is edited and every line break survives.",
       "original": {"script": "line1\nline2\nline3", "timeout": 5},

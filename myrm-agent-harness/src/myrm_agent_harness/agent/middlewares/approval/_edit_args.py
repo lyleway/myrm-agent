@@ -2,6 +2,7 @@
 
 [INPUT]
 - core.security.redact::redact_for_display (POS: the form of a call's arguments the approval card shows, which a client edits and sends back)
+- core.security.redact.nested::MAX_DEPTH (POS: how deep the card shows a value, which bounds what an item of the card can be)
 
 [OUTPUT]
 - restore_untouched_args: the edited arguments, with every part the person left as the card showed it taken back from the call.
@@ -11,15 +12,18 @@ The card shows a call's arguments with credentials masked and invisible characte
 A client sends the whole shown dictionary back after one change, so every masked credential and every escape would run
 in place of the real value. ``_batch_decisions`` and the correction hook restore them before they judge or report an
 edit. The restore goes down into dictionaries and equal-length lists, so one changed key inside a nested value costs
-only that key, and it compares numbers as the double a browser holds, so an integer above 2**53 that the card's JSON
-round trip rounded is still the call's own.
+only that key. An item of a list is known by the whole of what the card showed for it, so an item the person swaps,
+copies or moves up keeps its own credentials even when the card shows two credentials alike. Numbers are compared as
+the double a browser holds, so an integer above 2**53 that the card's JSON round trip rounded is still the call's own.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import copy
+from collections.abc import Hashable, Mapping
 
 from myrm_agent_harness.core.security.redact import redact_for_display
+from myrm_agent_harness.core.security.redact.nested import MAX_DEPTH
 
 
 def _same_number(sent: int | float, shown: int | float) -> bool:
@@ -47,14 +51,78 @@ def _same_value(sent: object, shown: object) -> bool:
     return type(sent) is type(shown) and sent == shown
 
 
+def _fingerprint(value: object, depth: int = 0) -> Hashable:
+    """A hashable stand-in for ``value``: two values have equal stand-ins exactly when ``_same_value`` holds for them.
+
+    The one exception is a NaN, which ``_same_value`` does not call the same as itself and whose stand-in equals itself.
+    The card never shows a value nested deeper than ``MAX_DEPTH``, so one that is deeper, like one that cannot be
+    hashed, is only ever the same as itself: what a client sends cannot make the walk deeper than the card is.
+    """
+    if depth > MAX_DEPTH:
+        return (object, id(value))
+    if isinstance(value, bool):
+        return (bool, value)
+    if isinstance(value, int | float):
+        try:
+            return (float, float(value))
+        except OverflowError:
+            return (int, value)
+    if isinstance(value, dict):
+        return (dict, frozenset((name, _fingerprint(item, depth + 1)) for name, item in value.items()))
+    if isinstance(value, list):
+        return (list, tuple(_fingerprint(item, depth + 1) for item in value))
+    try:
+        hash(value)
+    except TypeError:
+        return (object, id(value))
+    return (type(value), value)
+
+
+def _restore_items(original: list[object], shown: list[object], sent: list[object]) -> list[object]:
+    """The items of ``sent`` with each one that reads on the card like an item of it taken back from ``original``.
+
+    An item is known by the whole of what the card shows for it, so it keeps its own credentials wherever the person
+    puts it, even when the card shows two credentials alike: left in place, swapped, copied over another, or moved up
+    by dropping one before it. Items that read alike take the first of their places that is not taken yet. An item the
+    person changed is read key by key against the item at its own place, unless an item that moved took that place:
+    nothing then says whose credentials it carries, so it stays as typed and the call fails where it can be seen.
+    """
+    cards = [_fingerprint(item) for item in shown]
+    typed = [_fingerprint(item) for item in sent]
+    places: dict[Hashable, list[int]] = {}
+    for place, card in enumerate(cards):
+        places.setdefault(card, []).append(place)
+
+    restored = list(sent)
+    claimed: set[int] = set()
+    moved: list[int] = []
+    changed: list[int] = []
+    for index, fingerprint in enumerate(typed):
+        if fingerprint == cards[index]:
+            restored[index] = original[index]
+            claimed.add(index)
+        elif fingerprint in places:
+            moved.append(index)
+        else:
+            changed.append(index)
+    for index in moved:
+        candidates = places[typed[index]]
+        place = next((candidate for candidate in candidates if candidate not in claimed), candidates[0])
+        # A place that is taken again (an item copied) hands out a copy, so no two items of the result share an object.
+        restored[index] = copy.deepcopy(original[place]) if place in claimed else original[place]
+        claimed.add(place)
+    for index in changed:
+        if index not in claimed:
+            restored[index] = _restore(original[index], shown[index], sent[index])
+    return restored
+
+
 def _restore(original: object, shown: object, sent: object) -> object:
     """``sent`` with each part that is as the card showed it taken back from ``original``.
 
-    Dictionary keys are matched by name and the items of lists of one length by position, so one change costs only the
-    part it touches. A credential therefore stays at the key or the position it was written at: when the person moves an
-    item inside a list and the card shows two credentials alike, the item takes the credential of the position it lands
-    on. A list of another length is the person's own edit and a mask inside it cannot be told from text, so it stays as
-    sent.
+    Dictionary keys are matched by name and the items of lists of one length by ``_restore_items``, so one change costs
+    only the part it touches. A list of another length is the person's own edit and a mask inside it cannot be told
+    from text, so it stays as sent.
     """
     if _same_value(sent, shown):
         return original
@@ -69,7 +137,7 @@ def _restore(original: object, shown: object, sent: object) -> object:
         and isinstance(original, list)
         and len(sent) == len(shown) == len(original)
     ):
-        return [_restore(real, card, typed) for real, card, typed in zip(original, shown, sent, strict=True)]
+        return _restore_items(original, shown, sent)
     return sent
 
 

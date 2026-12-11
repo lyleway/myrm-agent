@@ -2,8 +2,8 @@
 
 The card shows a call's arguments masked and escaped, and a client sends the whole shown dictionary back after one
 change. These tests drive the real round trip: the payload the harness builds, the dictionary a client echoes with one
-edit, and the call that runs. ``shared/config/approval_edit_vectors.json`` holds the cases: for each, the call, what the
-card shows, what a client sends once the person has edited it, and the call that must run.
+edit, and the call that runs. ``shared/config/approval_edit_vectors.json`` holds the cases: the call, what the card shows,
+what a client sends once the person has edited it (nothing when the card refuses the edit) and the call that must run.
 """
 
 from __future__ import annotations
@@ -179,21 +179,6 @@ class TestRestoreUntouchedArgs:
         restored = restore_untouched_args({"servers": servers}, {"servers": sent})
 
         assert restored == {"servers": [servers[0], {**servers[1], "url": "https://c.test/"}]}
-
-    def test_a_moved_item_takes_the_credential_of_the_position_it_lands_on(self) -> None:
-        servers: list[dict[str, object]] = [
-            {"url": "https://a.test/", "api_key": "k-one"},
-            {"url": "https://b.test/", "api_key": "k-two"},
-        ]
-        shown = cast("list[dict[str, object]]", redact_for_display({"servers": servers})["servers"])
-        # Short credentials all read ``***`` on the card, so it cannot say which item a credential belongs to.
-        assert shown[0]["api_key"] == shown[1]["api_key"]
-
-        restored = restore_untouched_args({"servers": servers}, {"servers": [shown[1], shown[0]]})
-
-        assert restored == {
-            "servers": [{"url": "https://b.test/", "api_key": "k-one"}, {"url": "https://a.test/", "api_key": "k-two"}]
-        }
 
     def test_a_list_of_another_length_is_the_persons_edit(self) -> None:
         original = {"tags": ["a", "b", "c"]}

@@ -1,0 +1,166 @@
+"""A list item keeps its own credentials wherever the person puts it.
+
+The card shows a list of servers with every credential masked, and a client sends the whole list back. An item is known
+by the whole of what the card shows for it, so an item the person swaps, copies, moves up by dropping one before it or
+appends runs with its own credential even when the card shows two credentials alike (short credentials all read ``***``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import cast
+
+import pytest
+
+# ruff run from the repository root does not know ``myrm_agent_harness`` as first-party; the split keeps both views.
+# isort: split
+from myrm_agent_harness.agent.middlewares.approval._edit_args import _fingerprint, _same_value, restore_untouched_args
+from myrm_agent_harness.core.security.redact import redact_for_display
+from myrm_agent_harness.core.security.redact.nested import MAX_DEPTH
+
+type _Items = list[dict[str, object]]
+type _Operation = Callable[[_Items, _Items], tuple[_Items, _Items]]
+
+_URLS = ("https://a.test/", "https://b.test/", "https://c.test/")
+# Short credentials all read ``***`` on the card; a token reads as its first six and last four characters.
+_KEYS_ALIKE = ("k-one", "k-two", "k-three")
+_KEYS_APART = (
+    "sk-proj-abcdefghijklmnop123456789",
+    "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321",
+    "sk-proj-QWERTYUIOPasdfghjkl9876543210",
+)
+_NEW_ITEM: dict[str, object] = {"url": "https://d.test/", "api_key": "k-typed-by-the-person"}
+
+# What a person does to a list of three items: from the items of the call and the items of the card, the items a client
+# sends back and the items that must run.
+_OPERATIONS: dict[str, _Operation] = {
+    "swap-two": lambda real, card: ([card[1], card[0], card[2]], [real[1], real[0], real[2]]),
+    "rotate": lambda real, card: ([card[2], card[0], card[1]], [real[2], real[0], real[1]]),
+    "reverse": lambda real, card: ([card[2], card[1], card[0]], [real[2], real[1], real[0]]),
+    "drop-the-first-and-append": lambda real, card: ([card[1], card[2], _NEW_ITEM], [real[1], real[2], _NEW_ITEM]),
+    "drop-the-middle-and-append": lambda real, card: ([card[0], card[2], _NEW_ITEM], [real[0], real[2], _NEW_ITEM]),
+    "copy-the-first-over-the-last": lambda real, card: ([card[0], card[1], dict(card[0])], [real[0], real[1], real[0]]),
+}
+
+
+def _servers(keys: tuple[str, ...]) -> dict[str, object]:
+    """A call whose ``servers`` list holds one item per credential, each at an address of its own."""
+    return {"servers": [{"url": url, "api_key": key} for url, key in zip(_URLS, keys, strict=True)]}
+
+
+def _items(args: dict[str, object]) -> _Items:
+    return cast("_Items", args["servers"])
+
+
+class TestListItemsKeepTheirOwnCredentials:
+    @pytest.mark.parametrize(
+        ("keys", "distinct_cards"),
+        [pytest.param(_KEYS_ALIKE, 1, id="cards-alike"), pytest.param(_KEYS_APART, 3, id="cards-apart")],
+    )
+    @pytest.mark.parametrize("operation", _OPERATIONS.values(), ids=list(_OPERATIONS))
+    def test_an_item_keeps_its_own_credential_wherever_the_person_puts_it(
+        self, keys: tuple[str, ...], distinct_cards: int, operation: _Operation
+    ) -> None:
+        original = _servers(keys)
+        card = _items(redact_for_display(original))
+        assert len({item["api_key"] for item in card}) == distinct_cards
+        sent, expected = operation(_items(original), card)
+
+        assert restore_untouched_args(original, {"servers": sent}) == {"servers": expected}
+
+    def test_the_copy_of_an_item_is_not_the_same_object_as_the_item(self) -> None:
+        original = _servers(_KEYS_ALIKE)
+        card = _items(redact_for_display(original))
+
+        restored = _items(restore_untouched_args(original, {"servers": [card[0], card[1], dict(card[0])]}))
+
+        assert restored[0] == restored[2]
+        assert restored[0] is not restored[2]
+
+    def test_an_item_that_moved_and_was_edited_stays_as_typed(self) -> None:
+        original = _servers(_KEYS_ALIKE)
+        real, card = _items(original), _items(redact_for_display(original))
+        edited = {**card[1], "url": "https://b2.test/"}
+
+        restored = restore_untouched_args(original, {"servers": [edited, card[0], card[2]]})
+
+        # The card cannot say whose credential the edited item carries; it keeps the mask, so the call fails where it
+        # can be seen, and not with the credential of another server.
+        assert restored == {"servers": [edited, real[0], real[2]]}
+        assert edited["api_key"] == "***"
+
+    def test_items_that_all_moved_and_were_edited_read_as_edited_in_place(self) -> None:
+        original = _servers(_KEYS_ALIKE)
+        real, card = _items(original), _items(redact_for_display(original))
+        moved_and_edited = [{**card[1], "url": "https://x.test/"}, {**card[0], "url": "https://y.test/"}, card[2]]
+        in_place = [{**card[0], "url": "https://x.test/"}, {**card[1], "url": "https://y.test/"}, card[2]]
+        # Both readings send the same payload, so nothing can tell them apart; the credentials stay at their places.
+        assert moved_and_edited == in_place
+
+        restored = restore_untouched_args(original, {"servers": moved_and_edited})
+
+        assert restored == {
+            "servers": [
+                {"url": "https://x.test/", "api_key": "k-one"},
+                {"url": "https://y.test/", "api_key": "k-two"},
+                real[2],
+            ]
+        }
+
+    def test_reordered_text_comes_back_as_the_call_had_it(self) -> None:
+        original: dict[str, object] = {"tags": ["a\u200bb", "a\u200bc", "plain"]}
+        shown = cast("list[object]", redact_for_display(original)["tags"])
+        assert shown[0] != "a\u200bb"
+
+        restored = restore_untouched_args(original, {"tags": [shown[1], shown[0], shown[2]]})
+
+        assert restored == {"tags": ["a\u200bc", "a\u200bb", "plain"]}
+
+    def test_an_item_nested_far_deeper_than_the_card_can_show_is_taken_as_sent(self) -> None:
+        deep: object = "leaf"
+        for _ in range(5000):
+            deep = [deep]
+        original: dict[str, object] = {"tags": ["a", "b"]}
+
+        restored = restore_untouched_args(original, {"tags": ["a", deep]})
+
+        assert cast("list[object]", restored["tags"])[1] is deep
+
+    def test_an_item_the_card_cut_at_its_depth_limit_comes_back_whole(self) -> None:
+        deep: object = "leaf"
+        for _ in range(MAX_DEPTH + 8):
+            deep = {"next": deep}
+        original: dict[str, object] = {"servers": [deep, {"url": "https://b.test/", "api_key": "k-two"}]}
+        shown = redact_for_display(original)
+        assert shown != original
+
+        assert restore_untouched_args(original, shown) == original
+
+
+class TestFingerprint:
+    """Items are matched by their fingerprint, so it has to say what ``_same_value`` says."""
+
+    @pytest.mark.parametrize(
+        ("one", "other", "same"),
+        [
+            pytest.param(1, 1.0, True, id="integer-and-float-of-one-value"),
+            pytest.param(2**53 + 1, 2**53, True, id="integer-a-browser-rounded"),
+            pytest.param(10**400, 10**400, True, id="integer-beyond-the-double-range"),
+            pytest.param(10**400, 10**400 + 1, False, id="integers-beyond-the-double-range-apart"),
+            pytest.param(True, 1, False, id="true-is-not-one"),
+            pytest.param("1.5", 1.5, False, id="text-is-not-a-number"),
+            pytest.param(None, "None", False, id="null-is-not-its-text"),
+            pytest.param(
+                {"a": 1, "b": [1, "x"]}, {"b": [1.0, "x"], "a": 1}, True, id="dictionary-order-does-not-count"
+            ),
+            pytest.param({"a": 1}, {"a": 1, "b": 1}, False, id="another-set-of-keys"),
+            pytest.param([1, 2], [2, 1], False, id="list-order-counts"),
+            pytest.param([[1]], [[True]], False, id="nested-types-count"),
+            pytest.param([], {}, False, id="list-is-not-dictionary"),
+        ],
+    )
+    def test_two_values_share_a_fingerprint_exactly_when_they_are_the_same(
+        self, one: object, other: object, same: bool
+    ) -> None:
+        assert _same_value(one, other) is same
+        assert (_fingerprint(one) == _fingerprint(other)) is same
