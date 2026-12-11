@@ -6,7 +6,7 @@
 - app.services.wiki.dedup_runner (POS: incremental dedup after clip)
 
 [OUTPUT]
-- schedule_wiki_clip / get_wiki_clip_job (POS: async clip job orchestration)
+- schedule_wiki_clip / get_wiki_clip_job (POS: async clip job orchestration; a clip the harness rejects ends the job failed)
 
 [POS] app.services.wiki.clip — browser clip async job orchestration
 """
@@ -26,6 +26,7 @@ from myrm_agent_harness.toolkits.wiki.pipeline.ingress import (
     ClipIngressRequest,
     ClipIngressResult,
     ClipMode,
+    ClipRejectReason,
     publish_clip_ingress,
 )
 
@@ -36,6 +37,15 @@ logger = logging.getLogger(__name__)
 
 _JOB_TTL_SEC = 3600.0
 _MAX_JOBS = 500
+
+# A rejected clip fails its job: an extension that predates `rejected_reason` shows `error_message` for a failed job
+# but reports any other succeeded job as saved.
+_REJECT_MESSAGES: dict[ClipRejectReason, str] = {
+    ClipRejectReason.EMPTY_BODY: "Clip rejected: the page has no readable body",
+    ClipRejectReason.NAVIGATION_ONLY: (
+        "Clip rejected: the page is mostly navigation links; select the content and clip the selection"
+    ),
+}
 
 
 class WikiClipJobState(StrEnum):
@@ -119,6 +129,10 @@ async def schedule_wiki_clip(
                 ),
             )
             record.result = ingress_result
+            if ingress_result.rejected_reason is not None:
+                record.state = WikiClipJobState.FAILED
+                record.error_message = _REJECT_MESSAGES[ingress_result.rejected_reason]
+                return
             if ingress_result.written and queue_compile:
                 raw_path = archiver._structure.get_raw_file_path(ingress_result.relative_path)
                 if raw_path.exists():
