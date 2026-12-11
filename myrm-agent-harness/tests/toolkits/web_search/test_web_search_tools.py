@@ -15,6 +15,7 @@ from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchAPIError
 from myrm_agent_harness.toolkits.web_search.engine import WebSearchTools
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
+from myrm_agent_harness.utils.text_utils import get_token_count
 
 
 @pytest.mark.asyncio
@@ -85,6 +86,50 @@ class TestWebSearchToolsBasic:
             assert formatted is not None
             assert isinstance(sources, list)
             assert isinstance(formatted, str)
+
+    async def test_fast_search_bounds_full_page_results(self) -> None:
+        """A provider that returns whole pages (100,000 characters each) is cut per source at the real entry point."""
+        tools = WebSearchTools(config=SearchServiceConfig(search_service="perplexity", api_key="test-key"))
+        pages = [
+            Document(
+                page_content=" ".join(f"Sentence {i} of page {n} about the topic." for i in range(2500)),
+                metadata={"url": f"https://example.com/{n}", "title": f"Page {n}"},
+            )
+            for n in range(10)
+        ]
+        assert all(len(page.page_content) > 100_000 for page in pages)
+
+        with patch.object(
+            tools._searcher,
+            "multi_query_parallel_search",
+            new_callable=AsyncMock,
+            return_value=[("topic", pages, None)],
+        ):
+            sources, formatted = await tools.fast_search_with_questions(questions=["topic"], top_k=10)
+
+        assert [source["url"] for source in sources] == [f"https://example.com/{n}" for n in range(10)]
+        assert all(f"【{n + 1}】 URL: https://example.com/{n}" in formatted for n in range(10))
+        assert get_token_count(formatted) <= 16_000
+
+    async def test_fast_search_keeps_short_summaries_whole(self) -> None:
+        """A provider that returns short summaries is not touched by the per-source cap."""
+        tools = WebSearchTools(config=SearchServiceConfig(search_service="perplexity", api_key="test-key"))
+        summary = "A short summary that fits under the per-source cap. " * 5
+        docs = [
+            Document(page_content=summary + f"No. {n}.", metadata={"url": f"https://example.com/{n}", "title": f"T{n}"})
+            for n in range(5)
+        ]
+
+        with patch.object(
+            tools._searcher,
+            "multi_query_parallel_search",
+            new_callable=AsyncMock,
+            return_value=[("topic", docs, None)],
+        ):
+            _sources, formatted = await tools.fast_search_with_questions(questions=["topic"], top_k=5)
+
+        assert all(f"No. {n}." in formatted for n in range(5))
+        assert formatted.count(summary.strip()) == 5
 
 
 @pytest.mark.asyncio

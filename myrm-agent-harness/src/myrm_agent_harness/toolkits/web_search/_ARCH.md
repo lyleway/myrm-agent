@@ -57,10 +57,12 @@ User query → LLM Query Rewriting → questions: list[str]
     → processing.apply_domain_diversity_sort()
     → _drop_blocked_hostname_docs()    (a leading www. does not change which entry matches a host)
     → first top_k of the merged order (search-engine ranking is the relevance signal)
-    → utils.context_format.format_documents_with_metadata(index_for=source_indexer_var.get())
+    → utils.context_format.format_documents_with_metadata(max_content_tokens=1500, index_for=source_indexer_var.get())
+         (each source's text is cut to 1,500 tokens, preferably at a sentence boundary, with no marker and no document dropped: a provider
+         that sends short summaries stays under the cap, one that sends whole pages is bounded at `top_k` x 1,500 tokens)
          (each unique URL gets one label `【n】`; inside a run n is the number the run's SourceTracker.index_for hands out
          for that source, so the card the stream issues later carries the same index, across calls and tools; without a
-         bound run the labels count from 1; a document the token budget drops leaves its number unused)
+         bound run the labels count from 1)
     → sources_metadata: the engine tags each source with the provider that returned it (`search_provider`); the formatted context does not name providers
     → processing.citation_resolver.enrich_sources_with_resolved_urls()
     → web_search_tool: reads the tags for the `Time filter notice`, then returns the sources without them

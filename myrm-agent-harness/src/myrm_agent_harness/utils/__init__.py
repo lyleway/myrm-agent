@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from myrm_agent_harness.utils.chat_utils import extract_answer_text, extract_completion_text
     from myrm_agent_harness.utils.context_format import (
-        TruncationStats,
         format_documents_with_metadata,
         wrap_with_external_sources_tag,
         wrap_with_tool_output_tag,
@@ -78,7 +77,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.utils.context_format",
         "wrap_with_tool_output_tag",
     ),
-    "TruncationStats": ("myrm_agent_harness.utils.context_format", "TruncationStats"),
     # Network utilities
     "get_local_ip": ("myrm_agent_harness.utils.network", "get_local_ip"),
     # File utilities
@@ -125,7 +123,6 @@ __all__ = [
     # Concurrency primitives
     "RWLock",
     "SteeringToken",
-    "TruncationStats",
     "derive_key_from_fingerprint",
     # File & LLM response extraction utilities
     "extract_answer_text",

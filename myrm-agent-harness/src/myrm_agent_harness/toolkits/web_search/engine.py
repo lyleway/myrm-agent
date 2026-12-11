@@ -51,6 +51,11 @@ __all__ = ["SearchServiceConfig", "SearchServiceType", "WebSearchTools"]
 
 logger = logging.getLogger(__name__)
 
+# Most tokens one source hands to the model. A provider that sends short summaries (Tavily) stays under it and its text
+# is unchanged; a provider that sends whole pages (Exa, Firecrawl) is cut here, which bounds one search at
+# ``top_k`` x this many tokens before the tool-result guards see it.
+_MAX_SOURCE_TOKENS = 1500
+
 
 class WebSearchTools:
     """Multi-query web search: parallel search -> merge -> format.
@@ -106,8 +111,10 @@ class WebSearchTools:
 
         Returns:
             (sources_metadata, formatted_context). A source names the provider whose search returned it under
-            ``search_provider``. Both may be empty when every result is filtered out by the hostname blocklist —
-            callers treat that as "no usable results", not an error.
+            ``search_provider``. Each source's text is cut to ``_MAX_SOURCE_TOKENS``, preferably at a sentence
+            boundary, with no marker: a result is an excerpt that carries its URL, and ``web_fetch`` reads the page.
+            Both may be empty when every result is filtered out by the hostname blocklist — callers treat that as
+            "no usable results", not an error.
         """
         start_time = time.perf_counter()
 
@@ -132,9 +139,10 @@ class WebSearchTools:
         if total_time_ms > 5000:
             logger.warning(f"Slow search detected: {total_time_ms:.0f}ms for {len(questions)} queries")
 
-        sources_metadata, formatted_context, _ = format_documents_with_metadata(
+        sources_metadata, formatted_context = format_documents_with_metadata(
             selected_docs,
             questions=questions,
+            max_content_tokens=_MAX_SOURCE_TOKENS,
             index_for=source_indexer_var.get(),
         )
         _attach_search_providers(sources_metadata, selected_docs)
