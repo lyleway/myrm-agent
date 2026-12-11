@@ -77,7 +77,10 @@ export default function ToolApprovalDialog() {
           <DialogDescription>{allHandover ? t('handoverDialogDescription') : t('description')}</DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="max-h-[50vh]">
+        {/* Radix wraps the content in a `display: table` box that grows to its longest unbreakable line (a script's
+            one-line JSON payload), so the dialog would clip the cards at its edge, out of reach of any scrolling;
+            a block box keeps the cards the dialog's width and a long line scrolls inside its own box. */}
+        <ScrollArea className="max-h-[50vh] [&>[data-radix-scroll-area-viewport]>div]:!block">
           <div className="space-y-3 pr-3">
             {batchGroups.map(([batchId, requests]) => (
               <div key={batchId} className="space-y-3 p-4 rounded-lg border-2 border-primary/20 bg-primary/5">

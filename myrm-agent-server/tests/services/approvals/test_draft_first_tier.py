@@ -6,16 +6,17 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from myrm_agent_harness.core.security.tool_registry import (
+    register_third_party_visible_tools,
+    reset_third_party_visible_registry,
+)
+
 from app.services.approvals.draft_first_tier import (
     DraftFirstTierError,
     should_stage_outbound,
     stage_tool_send_as_draft,
 )
 from app.services.approvals.registry import ApprovalRegistry
-from myrm_agent_harness.core.security.tool_registry import (
-    register_third_party_visible_tools,
-    reset_third_party_visible_registry,
-)
 
 
 @pytest.fixture(autouse=True)

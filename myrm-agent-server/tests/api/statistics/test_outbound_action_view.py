@@ -6,12 +6,13 @@ import json
 from pathlib import Path
 
 import pytest
-from app.api.statistics.outbound_action_view import (
-    project_outbound_actions,
-)
 from myrm_agent_harness.core.security.tool_registry import (
     register_third_party_visible_tools,
     reset_third_party_visible_registry,
+)
+
+from app.api.statistics.outbound_action_view import (
+    project_outbound_actions,
 )
 
 
@@ -132,13 +133,14 @@ def test_malformed_jsonl_lines_are_skipped(tmp_path: Path) -> None:
 async def test_statistics_outbound_actions_endpoint_merges_ledger_and_redacts(tmp_path: Path) -> None:
     from unittest.mock import patch
 
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
     from app.api.statistics import build_statistics_router
     from app.database.connection import get_db
     from app.database.models.base import Base
     from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
-    from fastapi import FastAPI
-    from httpx import ASGITransport, AsyncClient
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
     register_third_party_visible_tools(("mcp__slack__slack_post_message",))
     _write_events(tmp_path, "s-api", [
