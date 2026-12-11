@@ -94,9 +94,10 @@ def _restore_items(original: list[object], shown: list[object], sent: list[objec
     by dropping one before it. An item the person edited to read like another is read as a copy of that one, because the
     same bytes mean a copy and a copy never pairs a credential with an address the call did not pair it with. Items
     that read alike take the first of their places that is not taken yet. An item the person changed is read key by key
-    against the item at its own place, so an edited copy keeps the credentials of the place it was put in, unless an
-    item that moved took that place: nothing then says whose credentials it carries, so it stays as typed and the call
-    fails where it can be seen.
+    against the item at its own place, so an edited copy takes the credentials of the place it was put in when the card
+    shows the two credentials alike; when it shows them apart, the mask the copy carried stays as typed and the call
+    fails where it can be seen. So does an item whose place an item that moved took: nothing then says whose credentials
+    it carries.
     """
     cards = [_fingerprint(item) for item in shown]
     typed = [_fingerprint(item) for item in sent]
