@@ -153,7 +153,7 @@
     },
     {
       "id": "list-item-edited-keeps-the-credential-of-its-place-when-the-card-shows-them-alike",
-      "why": "The address of the third list item is edited and the card shows every credential as ***; the item keeps the credential of the place it sits in, which is also how an edited copy of another item reads.",
+      "why": "The address of the third list item is edited and the card shows every credential as ***; the item keeps the credential of the place it sits in, and an edited copy of another item reads the same way because the card shows the credentials alike.",
       "original": {"servers": [{"url": "https://a.test/", "api_key": "k-one"}, {"url": "https://b.test/", "api_key": "k-two"}, {"url": "https://c.test/", "api_key": "k-three"}], "mode": "w"},
       "shown": {"servers": [{"url": "https://a.test/", "api_key": "***"}, {"url": "https://b.test/", "api_key": "***"}, {"url": "https://c.test/", "api_key": "***"}], "mode": "w"},
       "edits": {"servers": "[\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://b.test/\",\n    \"api_key\": \"***\"\n  },\n  {\n    \"url\": \"https://d.test/\",\n    \"api_key\": \"***\"\n  }\n]"},
