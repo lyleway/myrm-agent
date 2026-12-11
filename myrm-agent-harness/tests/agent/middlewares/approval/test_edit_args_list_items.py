@@ -4,8 +4,9 @@ The card shows a list of servers with every credential masked, and a client send
 by the whole of what the card shows for it, so an item the person swaps, copies, moves up by dropping one before it or
 appends runs with its own credential even when the card shows two credentials alike (short credentials all read
 ``***``). An item the person edited is read as the item it now looks like on the card, or else key by key against the
-item at its own place: an edited copy takes the credentials of that place when the card shows the two credentials
-alike, and keeps the mask it carried when the card shows them apart.
+item at its own place: a key as the card shows it there is taken from the call and any other stays as typed, and so
+does the whole item when an item that moved took its place. So an edited copy takes the credentials of that place only
+when the card shows the two credentials alike.
 """
 
 from __future__ import annotations
