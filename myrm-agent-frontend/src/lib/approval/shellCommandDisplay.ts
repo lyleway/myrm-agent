@@ -109,14 +109,14 @@ export function stripShellApprovalMetadata(args: Record<string, unknown>): Recor
   return Object.fromEntries(Object.entries(args).filter(([key]) => !SHELL_METADATA_KEYS.has(key)));
 }
 
-/** Editable shell tool args (excludes harness span metadata). */
+/** Every shell tool arg except the harness span metadata, the command first. */
 export function getShellEditInputEntries(args: Record<string, unknown>): Array<[string, unknown]> {
   const preferredSet = new Set<string>(SHELL_EDIT_PREFERRED_KEYS);
   const preferred = SHELL_EDIT_PREFERRED_KEYS.filter((key) => key in args).map(
     (key) => [key, args[key]] as [string, unknown],
   );
   const rest = Object.entries(args).filter(([key]) => !SHELL_METADATA_KEYS.has(key) && !preferredSet.has(key));
-  return [...preferred, ...rest].slice(0, 8);
+  return [...preferred, ...rest];
 }
 
 export interface IndexedCommandSpan {

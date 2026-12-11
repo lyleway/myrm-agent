@@ -89,6 +89,14 @@ describe('shellCommandDisplay', () => {
     expect(keys).toEqual(['command', 'reason', 'timeout']);
   });
 
+  it('offers every argument, the command first and the rest in the order of the call', () => {
+    const others = Object.fromEntries(Array.from({ length: 11 }, (_, index) => [`opt${index + 1}`, index + 1]));
+
+    const keys = getShellEditInputEntries({ ...others, command_spans: [], command: 'ls' }).map(([key]) => key);
+
+    expect(keys).toEqual(['command', ...Object.keys(others)]);
+  });
+
   it('stripShellApprovalMetadata removes span fields only', () => {
     expect(
       stripShellApprovalMetadata({

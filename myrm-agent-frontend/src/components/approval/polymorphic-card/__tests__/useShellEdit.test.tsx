@@ -305,10 +305,10 @@ describe('useShellEdit', () => {
       expect(onResolve.mock.calls[0][3].edited_args).toStrictEqual({ ...args, command: 'ls -l' });
     });
 
-    it('keeps the original arguments that are not offered for editing', async () => {
+    it('offers every argument for editing and sends the ones left alone back as they were', async () => {
       const args = { command: 'ls', opt1: 1, opt2: 2, opt3: 3, opt4: 4, opt5: 5, opt6: 6, opt7: 7, opt8: 8 };
       const { result, onResolve, confirm, setArgs } = setup({ toolCalls: [shellCall(args)] });
-      expect(result.current.editView.inputEntries).toHaveLength(8);
+      expect(result.current.editView.inputEntries.map(([key]) => key)).toEqual(Object.keys(args));
 
       setArgs({ ...result.current.editView.editedArgs, command: 'ls -l' });
       await confirm();

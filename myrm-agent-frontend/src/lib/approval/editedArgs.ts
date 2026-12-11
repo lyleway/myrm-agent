@@ -4,6 +4,7 @@
  *
  * [OUTPUT]
  * - initialEditedArgs: 把入参条目转成编辑视图的初始文本
+ * - isMultilineValue: 判断一个入参的初始文本是否跨行，编辑视图据此在单行与多行输入框之间选
  * - buildEditedArgs: 把编辑后的文本合回整份原入参：文本没改的键取原值，改过的键按原值的类型还原，写不成该类型的字段一并指出
  * - hasEditedChanges: 判断编辑后的文本相对原入参是否有改动
  *
@@ -30,6 +31,11 @@ export function initialEditedArgs(entries: InputEntry[]): Record<string, string>
     initial[key] = stringifyEntryValue(value);
   }
   return initial;
+}
+
+/** 入参的初始文本是否跨行（脚本、补丁、排版过的 JSON）：单行输入框会去掉换行，这样的值要放进多行框。 */
+export function isMultilineValue(value: unknown): boolean {
+  return /[\r\n]/.test(stringifyEntryValue(value));
 }
 
 function jsonKind(value: unknown): string {

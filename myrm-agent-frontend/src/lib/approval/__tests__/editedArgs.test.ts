@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildEditedArgs, hasEditedChanges, initialEditedArgs, type InputEntry } from '../editedArgs';
+import { buildEditedArgs, hasEditedChanges, initialEditedArgs, isMultilineValue, type InputEntry } from '../editedArgs';
 import { EDIT_VECTORS } from './editVectors';
 
 describe('initialEditedArgs', () => {
@@ -20,6 +20,23 @@ describe('initialEditedArgs', () => {
       cwd: '',
       env: '',
     });
+  });
+});
+
+describe('isMultilineValue', () => {
+  it.each([
+    ['a string with a line break', 'line1\nline2', true],
+    ['a string with a carriage return', 'line1\rline2', true],
+    ['a string of one line', 'select 1', false],
+    ['an object, which starts as indented JSON', { depth: 2 }, true],
+    ['a list, which starts as indented JSON', [1, 2], true],
+    ['an empty object, which starts as one line', {}, false],
+    ['a number', 30, false],
+    ['a boolean', true, false],
+    ['null, which starts as empty text', null, false],
+    ['a missing value, which starts as empty text', undefined, false],
+  ])('reads %s', (_what, value, multiline) => {
+    expect(isMultilineValue(value)).toBe(multiline);
   });
 });
 

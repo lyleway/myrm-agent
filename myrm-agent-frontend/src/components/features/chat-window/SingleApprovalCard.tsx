@@ -69,10 +69,10 @@ function ApprovalCardBody({
     if (isShellApprovalTool(request.toolName)) {
       return getShellEditInputEntries(request.toolInput);
     }
-    return Object.entries(request.toolInput).slice(0, 8);
+    return Object.entries(request.toolInput);
   }, [request.toolInput, request.toolName]);
-  // An edit goes back as the whole call: keys the edit view does not list return as they were, and a shell
-  // tool's span metadata stays behind.
+  // An edit goes back as the whole call; only a shell tool's span metadata, which the edit view never lists,
+  // stays behind.
   const originalArgs = useMemo(
     () => (isShellApprovalTool(request.toolName) ? stripShellApprovalMetadata(request.toolInput) : request.toolInput),
     [request.toolInput, request.toolName],

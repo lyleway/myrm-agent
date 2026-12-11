@@ -68,20 +68,7 @@ describe('SingleApprovalCard edit then approve', () => {
     vi.clearAllMocks();
   });
 
-  // The card lists the first eight keys only and gives every value a one-line box, so the vectors that edit a ninth
-  // or tenth key, or type line breaks, cannot be typed into it.
-  const NOT_TYPEABLE = [
-    'text-shaped-like-other-types-stays-text',
-    'keys-past-the-eighth-are-listed-and-kept',
-    'multiline-value-keeps-its-line-breaks',
-  ];
-  const typeable = EDIT_VECTORS.filter((vector) => !NOT_TYPEABLE.includes(vector.id));
-
-  it('leaves out only vectors the file has', () => {
-    expect(typeable).toHaveLength(EDIT_VECTORS.length - NOT_TYPEABLE.length);
-  });
-
-  it.each(typeable.map((vector) => [vector.id, vector] as const))('answers as vector %s expects', (_id, vector) => {
+  it.each(EDIT_VECTORS.map((vector) => [vector.id, vector] as const))('answers as vector %s expects', (_id, vector) => {
     const onResolve = editAndConfirm(toolCall(vector.shown), vector.edits);
 
     if (vector.invalid.length > 0) {
@@ -121,13 +108,29 @@ describe('SingleApprovalCard edit then approve', () => {
     });
   });
 
-  it('sends the keys of a long call along with the one that was edited', () => {
-    const call = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`k${index + 1}`, `v${index + 1}`]));
+  it('lists every key of a long call in the order of the call, in the preview and in the edit view', () => {
+    const call = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`k${index + 1}`, `v${index + 1}`]));
+    const keys = Object.keys(call);
+    const onResolve = vi.fn(async () => {});
 
-    const onResolve = editAndConfirm(toolCall(call), { k1: 'changed' });
+    const { container } = render(
+      <SingleApprovalCard request={toolCall(call)} onResolve={onResolve} isLoading={false} />,
+    );
+
+    expect(Object.keys(JSON.parse(container.querySelector('pre')?.textContent ?? '{}'))).toEqual(keys);
+
+    fireEvent.click(screen.getByRole('button', { name: 'edit' }));
+
+    expect(screen.getAllByText(/^k\d+$/, { selector: 'label' }).map((label) => label.textContent)).toEqual(keys);
+  });
+
+  it('sends every key of a long call back with the last one, which only the edit view of every key can reach', () => {
+    const call = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`k${index + 1}`, `v${index + 1}`]));
+
+    const onResolve = editAndConfirm(toolCall(call), { k12: 'changed' });
 
     expect(onResolve).toHaveBeenCalledExactlyOnceWith('req-1', 'edit', {
-      edited_args: { ...call, k1: 'changed' },
+      edited_args: { ...call, k12: 'changed' },
       allow_always: false,
       ttl_seconds: undefined,
       guidance: undefined,
@@ -172,6 +175,28 @@ describe('SingleApprovalCard edit then approve', () => {
 
       expect(onResolve).toHaveBeenCalledExactlyOnceWith('req-1', 'edit', {
         edited_args: { command: 'ls -l', timeout: 30, run_in_background: true },
+        allow_always: false,
+        ttl_seconds: undefined,
+        guidance: undefined,
+      });
+    });
+
+    const others = Object.fromEntries(Array.from({ length: 11 }, (_, index) => [`opt${index + 1}`, index + 1]));
+    const longCall = approvalRequest({ toolInput: { ...others, command: 'ls -la', ...SPANS } });
+
+    it('offers every argument of a long call, the command first', () => {
+      render(<SingleApprovalCard request={longCall} onResolve={vi.fn(async () => {})} isLoading={false} />);
+      fireEvent.click(screen.getByRole('button', { name: 'edit' }));
+
+      const labels = screen.getAllByText(/^(command|opt\d+)$/, { selector: 'label' });
+      expect(labels.map((label) => label.textContent)).toEqual(['command', ...Object.keys(others)]);
+    });
+
+    it('sends every argument of a long call back with the last one, edited', () => {
+      const onResolve = editAndConfirm(longCall, { opt11: '99' });
+
+      expect(onResolve).toHaveBeenCalledExactlyOnceWith('req-1', 'edit', {
+        edited_args: { ...others, command: 'ls -la', opt11: 99 },
         allow_always: false,
         ttl_seconds: undefined,
         guidance: undefined,
