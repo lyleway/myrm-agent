@@ -110,6 +110,9 @@ class TestWebSearchToolsBasic:
         assert [source["url"] for source in sources] == [f"https://example.com/{n}" for n in range(10)]
         assert all(f"【{n + 1}】 URL: https://example.com/{n}" in formatted for n in range(10))
         assert get_token_count(formatted) <= 16_000
+        bodies = [part for part in formatted.split("\n\n") if part.startswith("Sentence ")]
+        assert len(bodies) == 10
+        assert all(body.endswith("about the topic.") for body in bodies)
 
     async def test_fast_search_keeps_short_summaries_whole(self) -> None:
         """A provider that returns short summaries is not touched by the per-source cap."""

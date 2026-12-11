@@ -17,6 +17,8 @@ from myrm_agent_harness.utils.text_utils import (
 
 _PAGE_CHARS = 100_000
 _SOURCE_CAP = 1500
+# 10 个来源各 1,500 token，加来源头与关键词前缀
+_TEN_SOURCES_CAP = 15_300
 
 
 def _doc(n: int, content: str) -> Document:
@@ -216,4 +218,4 @@ class TestPerDocumentCap:
         # decode 再编码不一定逐 token 往返，给上限留 25 token 的余量
         bodies = [part for part in text.split("\n\n") if part and not part.startswith("【")]
         assert all(get_token_count(body) <= _SOURCE_CAP + 25 for body in bodies)
-        assert get_token_count(text) <= 10 * (_SOURCE_CAP + 25) + 500
+        assert get_token_count(text) <= _TEN_SOURCES_CAP
