@@ -32,7 +32,8 @@ def install(
 
     Args:
         workspace_path: The absolute path to the allowed workspace.
-        allow_network: Whether to allow AF_INET network access.
+        allow_network: Whether to allow network access. Local AF_UNIX sockets, the channel to the host's tool
+            server, are open either way.
         allowed_hosts: Allowed hosts if network is allowed.
         readonly_workspace: Whether the workspace is strictly read-only.
     """
@@ -59,6 +60,20 @@ def install(
     sys.modules["ctypes"] = None  # type: ignore[assignment]
     sys.modules["_ctypes"] = None  # type: ignore[assignment]
 
+    import _socket
+
+    # The tool server is reached over a local AF_UNIX socket, so the socket's own family decides whether an event is
+    # network: a connected socket's ``sendmsg`` event carries no address to infer it from. The family is read through
+    # the C slot, which a ``socket.socket`` subclass cannot override the way it can the ``family`` property.
+    af_unix: int | None = getattr(_socket, "AF_UNIX", None)
+    family_slot = _socket.socket.family
+
+    def is_local_socket(sock: object) -> bool:
+        try:
+            return int(family_slot.__get__(sock)) == af_unix
+        except TypeError:  # not a socket object: judged as network
+            return False
+
     def audit_hook(event: str, args: tuple[object, ...]) -> None:
         # 1. Process / Command Execution
         if event in (
@@ -76,23 +91,21 @@ def install(
 
         # 3. Network Isolation (TCP connect, UDP send, port bind)
         if event in ("socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg"):
-            # CPython audit event signature for socket: (self, address) or (self, data, [flags], address)
-            # Find the target address tuple/str regardless of whether args comes from real runtime or mock
-            address = None
-            if args:
-                for item in reversed(args):
-                    if isinstance(item, (str, tuple)):
-                        address = item
-                        break
+            # CPython raises these as (socket, address); a connected socket's sendmsg has no address (None).
+            if args and is_local_socket(args[0]):
+                return
 
             if not allow_network:
-                # AF_UNIX sockets use a string address (for IPC). We allow them for MCP IPC even if network is False.
-                if isinstance(address, str):
-                    return
                 raise SecurityError("Network access is blocked by sandbox policy.")
 
+            # Find the target address tuple regardless of whether args comes from real runtime or mock
+            address = None
+            for item in reversed(args):
+                if isinstance(item, (str, tuple)):
+                    address = item
+                    break
+
             if event == "socket.connect" and isinstance(address, tuple) and allowed_hosts is not None:
-                # AF_UNIX sockets use a string address (for IPC). We allow them for MCP IPC.
                 host = address[0]
                 if host not in allowed_hosts:
                     raise SecurityError(

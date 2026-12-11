@@ -35,7 +35,7 @@ def test_a_large_argument_reaches_the_server_with_the_network_on(start_gate: Sta
 
 @pytest.mark.integration
 def test_a_small_argument_reaches_the_server_with_the_network_off(start_gate: StartGate, books: BooksServer) -> None:
-    """The control of the known defect below: with the network off a call still gets through, so only its size fails."""
+    """With the network off, a small argument that fits the socket at once arrives whole."""
     run = start_gate("yolo", _write(_SMALL), network=False)
 
     run.ask()
@@ -44,14 +44,11 @@ def test_a_small_argument_reaches_the_server_with_the_network_off(start_gate: St
 
 
 @pytest.mark.integration
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known defect: with the network off, the sandbox's audit hook refuses the buffered write the event loop makes "
-        "once an argument no longer fits the socket at once, so the call fails with a network-blocked error."
-    ),
-)
 def test_a_large_argument_reaches_the_server_with_the_network_off(start_gate: StartGate, books: BooksServer) -> None:
+    """With the network off, an argument too large for the socket at once arrives whole.
+
+    The event loop writes what fits and flushes the rest later through a send on the already connected socket.
+    """
     run = start_gate("yolo", _write(_LARGE), network=False)
 
     run.ask()
