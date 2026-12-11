@@ -7,7 +7,7 @@
  * - @/components/dev/e2eBridge/members/types::E2eBridgeMembers (POS: 桥成员分组的类型)
  *
  * [OUTPUT]
- * - createComposerMembers(): builtin tools, action mode, search depth, browser source and computer-use readiness
+ * - createComposerMembers(): builtin tools, action mode, browser source and computer-use readiness
  *
  * [POS]
  * 桥成员（输入区设置）：内置工具、动作模式、浏览器来源与桌面控制就绪。
