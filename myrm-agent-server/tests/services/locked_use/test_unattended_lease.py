@@ -28,7 +28,7 @@ from app.services.locked_use import unattended
 from app.services.locked_use.curtain_bridge import (
     CurtainBridgeState,
 )
-from tests.support.curtain_watcher import (
+from tests.support.curtain_watcher import (  # pyright: ignore[reportMissingImports]
     drive,
     has_session,
     make_state,

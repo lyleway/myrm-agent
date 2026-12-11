@@ -29,7 +29,7 @@ from app.services.locked_use.service import (
     MacScreenUnlocker,
     UnlockAttemptOutcome,
 )
-from tests.support.curtain_watcher import set_hid_idle
+from tests.support.curtain_watcher import set_hid_idle  # pyright: ignore[reportMissingImports]
 
 
 @pytest.fixture(autouse=True)

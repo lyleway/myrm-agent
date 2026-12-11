@@ -33,7 +33,7 @@ import pytest
 from app.services.locked_use import bridge_io, unattended
 from app.services.locked_use.curtain_bridge import SHELL_PID_ENV
 from app.services.locked_use.service import MacScreenUnlocker
-from tests.support.curtain_watcher import AWAY_IDLE_SECONDS, dead_process_pid, set_hid_idle
+from tests.support.curtain_watcher import AWAY_IDLE_SECONDS, dead_process_pid, set_hid_idle  # pyright: ignore[reportMissingImports]
 
 # 夹具打桩前的真实回锁入口；专门测键序的用例经 real_relock 恢复它。
 _REAL_RELOCK: Callable[[type[MacScreenUnlocker]], bool] = MacScreenUnlocker.relock.__func__  # noqa: PLC0414 - 捕获被 autouse 夹具替换前的真实键序入口
