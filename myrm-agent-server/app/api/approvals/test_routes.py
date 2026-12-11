@@ -69,7 +69,7 @@ async def seed_test_hardened_mock_approval(
 
     if variant == "auto_mode_suspended":
         payload: dict[str, object] = {
-            "tool_calls": [{"name": "shell_exec", "args": {"command": "cat /tmp/secret"}}],
+            "actionRequests": [{"action": "shell_exec", "args": {"command": "cat /tmp/secret"}}],
             "reviewConfigs": [
                 {
                     "autoModeSuspended": "consecutive",
@@ -81,7 +81,7 @@ async def seed_test_hardened_mock_approval(
         reason = "Auto mode suspended after 3 consecutive denials"
     else:
         payload = {
-            "tool_calls": [{"name": "shell_exec", "args": {"command": "git push origin main"}}],
+            "actionRequests": [{"action": "shell_exec", "args": {"command": "git push origin main"}}],
             "reviewConfigs": [
                 {
                     "sociallyIrreversible": True,

@@ -30,8 +30,8 @@ async function createDrawerResumeAnchor(approval: ApprovalPayload): Promise<Tool
 
   return {
     requestId: approval.approval_id,
-    toolName: approval.payload?.tool_calls?.[0]?.name ?? approval.action_type,
-    toolInput: approval.payload?.tool_calls?.[0]?.args ?? {},
+    toolName: approval.action_type,
+    toolInput: {},
     reason: approval.reason ?? '',
     timeoutSeconds: 300,
     expiresAt: Math.floor(Date.now() / 1000) + 300,
@@ -44,13 +44,13 @@ async function createDrawerResumeAnchor(approval: ApprovalPayload): Promise<Tool
 }
 
 /**
- * [INPUT] Resolved drawer approval + decision extras (allow_always, edited_args for edit)
+ * [INPUT] Resolved drawer approval + decision extras (guidance or rejection feedback)
  * [OUTPUT] Agent stream resumed via shared resumeApprovalStream
  * [POS] Bridges ApprovalDrawer HTTP resolve to LangGraph Command(resume=...) before DB resolve
  */
 export async function resumeDrawerApprovalStream(
   approval: ApprovalPayload,
-  action: 'approve' | 'reject' | 'edit',
+  action: 'approve' | 'reject',
   extra: ToolApprovalResolveExtra | undefined,
   resumeErrorMessage: string,
 ): Promise<void> {

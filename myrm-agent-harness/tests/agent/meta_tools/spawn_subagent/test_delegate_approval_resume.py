@@ -14,6 +14,8 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command
 
+# ruff run from the repository root does not know ``myrm_agent_harness`` as first-party; the split keeps both views.
+# isort: split
 from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import create_delegate_task_tool
 from myrm_agent_harness.agent.sub_agents._verification_parsing import VerificationVerdict
 from myrm_agent_harness.agent.sub_agents.approval_journal import ApprovalJournal
@@ -108,7 +110,7 @@ def _tool_output(state: dict[str, object]) -> dict[str, object]:
 
 def _requested_commands(state: dict[str, object]) -> list[str]:
     (interrupt_,) = state["__interrupt__"]  # type: ignore[misc]
-    return [str(call["args"]["command"]) for call in interrupt_.value["tool_calls"]]
+    return [str(request["args"]["command"]) for request in interrupt_.value["actionRequests"]]
 
 
 @pytest.mark.asyncio

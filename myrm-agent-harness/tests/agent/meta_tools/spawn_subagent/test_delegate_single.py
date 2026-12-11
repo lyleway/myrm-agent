@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from langgraph.errors import GraphInterrupt
 
+# ruff run from the repository root does not know ``myrm_agent_harness`` as first-party; the split keeps both views.
+# isort: split
 from myrm_agent_harness.agent.meta_tools.spawn_subagent._delegate_input import DelegateTaskInput
 from myrm_agent_harness.agent.meta_tools.spawn_subagent._delegate_single import (
     _approval_interrupt_payload,
@@ -105,49 +107,33 @@ async def test_router_forwards_every_single_mode_field_untouched() -> None:
     assert set(forwarded) == _SINGLE_MODE_FIELDS | _ROUTER_CONTEXT
 
 
-def test_approval_payload_lists_each_request_with_its_command_span_details() -> None:
-    pending = _result(
-        SubAgentStatus.PENDING_APPROVAL,
+def test_approval_payload_carries_the_pending_requests_once_as_the_subagent_raised_them() -> None:
+    requests = [
         {
-            "extra": 1,
-            "actionRequests": [
-                {
-                    "action": _BASH,
-                    "args": {"command": "rm x"},
-                    "command_spans": [[0, 4]],
-                    "command_span_risks": ["high"],
-                    "command_span_reasons": ["deletes a file"],
-                },
-                {"action": "file_write_tool", "args": {"path": "a"}, "command_spans": []},
-                {"args": "not-a-dict"},
-                "not-a-request",
-            ],
+            "action": _BASH,
+            "args": {"command": "rm x"},
+            "command_spans": [[0, 4]],
+            "command_span_risks": ["high"],
+            "command_span_reasons": ["deletes a file"],
         },
-    )
+        {"action": "file_write_tool", "args": {"path": "a"}, "command_spans": []},
+    ]
+    pending = _result(SubAgentStatus.PENDING_APPROVAL, {"extra": 1, "actionRequests": requests})
 
     payload = _approval_interrupt_payload("t1", pending)
 
-    assert payload["subagent_task_id"] == "t1"
-    assert payload["extra"] == 1
-    assert payload["tool_calls"] == [
-        {
-            "name": _BASH,
-            "args": {
-                "command": "rm x",
-                "command_spans": [[0, 4]],
-                "command_span_risks": ["high"],
-                "command_span_reasons": ["deletes a file"],
-            },
-        },
-        {"name": "file_write_tool", "args": {"path": "a"}},
-        {"name": "unknown", "args": {}},
-    ]
+    assert payload == {
+        "action_type": "subagent_approval",
+        "subagent_task_id": "t1",
+        "extra": 1,
+        "actionRequests": requests,
+    }
 
 
-def test_approval_payload_has_no_tool_calls_when_the_requests_are_unusable() -> None:
+def test_approval_payload_passes_unusable_requests_through_untouched() -> None:
     payload = _approval_interrupt_payload("t1", _result(SubAgentStatus.PENDING_APPROVAL, {"actionRequests": "bad"}))
 
-    assert "tool_calls" not in payload
+    assert payload == {"action_type": "subagent_approval", "subagent_task_id": "t1", "actionRequests": "bad"}
 
 
 def test_approval_payload_passes_a_missing_payload_through() -> None:
@@ -179,7 +165,8 @@ async def test_pending_approval_resumes_the_same_spawn_with_the_ui_decision() ->
     assert result["success"] is True
     (payload,) = interrupt.call_args.args
     assert payload["action_type"] == "subagent_approval"
-    assert payload["tool_calls"] == [{"name": _BASH, "args": {"command": "ls"}}]
+    assert payload["actionRequests"] == [{"action": _BASH, "args": {"command": "ls"}}]
+    assert "tool_calls" not in payload
     first, resumed = parent._spawn_child.call_args_list
     assert payload["subagent_task_id"] == first.kwargs["task_id"]
     assert "resume_command" not in first.kwargs

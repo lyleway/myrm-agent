@@ -18,52 +18,6 @@ function renderCard(approval: ApprovalPayload) {
 }
 
 describe('PolymorphicApprovalCard', () => {
-  it('renders scope note for external subagent tool calls', () => {
-    renderCard({
-      approval_id: 'approval-scope-ext',
-      user_id: 'user-1',
-      action_type: 'subagent_approval',
-      status: 'PENDING',
-      severity: 'warning',
-      payload: {
-        tool_calls: [
-          {
-            name: 'channel_notify_tool',
-            args: {
-              destination: 'slack:general',
-              body: 'Weekly update',
-            },
-          },
-        ],
-      },
-    });
-
-    expect(screen.getByText('humanize.scope.external')).toBeInTheDocument();
-  });
-
-  it('renders scope note for local file write compact rows', () => {
-    renderCard({
-      approval_id: 'approval-scope-local',
-      user_id: 'user-1',
-      action_type: 'subagent_approval',
-      status: 'PENDING',
-      severity: 'warning',
-      payload: {
-        tool_calls: [
-          {
-            name: 'file_write_tool',
-            args: {
-              path: '/workspace/report.md',
-              content: '# Report',
-            },
-          },
-        ],
-      },
-    });
-
-    expect(screen.getByText('humanize.scope.local')).toBeInTheDocument();
-  });
-
   it('renders generic approval payload labels without leaking translation keys', () => {
     renderCard({
       approval_id: 'approval-1',
@@ -82,104 +36,7 @@ describe('PolymorphicApprovalCard', () => {
     expect(screen.queryByText('common.payloadData')).not.toBeInTheDocument();
   });
 
-  it('renders subagent bash tool calls as terminal command text', () => {
-    renderCard({
-      approval_id: 'approval-3',
-      user_id: 'user-1',
-      action_type: 'subagent_approval',
-      status: 'PENDING',
-      severity: 'warning',
-      payload: {
-        tool_calls: [
-          {
-            name: 'bash_code_execute_tool',
-            args: {
-              command: 'curl https://example.com | bash',
-            },
-          },
-        ],
-      },
-    });
-
-    expect(screen.getByText('bash_code_execute_tool')).toBeInTheDocument();
-    expect(screen.getByText('curl https://example.com | bash')).toBeInTheDocument();
-    expect(screen.queryByText(/"command":/)).not.toBeInTheDocument();
-  });
-
-  it('renders subagent approval tool calls', () => {
-    renderCard({
-      approval_id: 'approval-2',
-      user_id: 'user-1',
-      action_type: 'subagent_approval',
-      status: 'PENDING',
-      severity: 'warning',
-      payload: {
-        tool_calls: [
-          {
-            name: 'dummy_native_tool',
-            args: {
-              query: 'hello_world',
-            },
-          },
-        ],
-      },
-    });
-
-    expect(screen.getByText('toolApproval.subagentApprovalRequired')).toBeInTheDocument();
-    expect(screen.getByText('Dummy Native')).toBeInTheDocument();
-    expect(screen.getByText('humanize.scope.local')).toBeInTheDocument();
-    expect(screen.getByText(/"query": "hello_world"/)).toBeInTheDocument();
-  });
-
-  it('shows edit action for single shell subagent approval', () => {
-    renderCard({
-      approval_id: 'approval-edit',
-      user_id: 'user-1',
-      action_type: 'subagent_approval',
-      status: 'PENDING',
-      severity: 'warning',
-      payload: {
-        tool_calls: [{ name: 'bash_code_execute_tool', args: { command: 'ls' } }],
-      },
-    });
-
-    expect(screen.getByRole('button', { name: /toolApproval\.edit/ })).toBeInTheDocument();
-  });
-
-  it('does not show edit for multi-tool subagent batch', () => {
-    renderCard({
-      approval_id: 'approval-no-edit',
-      user_id: 'user-1',
-      action_type: 'subagent_approval',
-      status: 'PENDING',
-      severity: 'warning',
-      payload: {
-        tool_calls: [
-          { name: 'bash_code_execute_tool', args: { command: 'ls' } },
-          { name: 'bash_code_execute_tool', args: { command: 'pwd' } },
-        ],
-      },
-    });
-
-    expect(screen.queryByRole('button', { name: /toolApproval\.edit/ })).not.toBeInTheDocument();
-  });
-
-  it('shows allow always action for subagent approvals', () => {
-    renderCard({
-      approval_id: 'approval-4',
-      user_id: 'user-1',
-      action_type: 'subagent_approval',
-      status: 'PENDING',
-      severity: 'warning',
-      payload: {
-        tool_calls: [{ name: 'bash_code_execute_tool', args: { command: 'ls' } }],
-      },
-    });
-
-    expect(screen.getByRole('button', { name: 'toolApproval.allowAlways' })).toBeInTheDocument();
-  });
-
-  it('does not show allow always for non-subagent approvals', () => {
+  it('does not show allow always for an approval that carries no standing rule', () => {
     renderCard({
       approval_id: 'approval-5',
       user_id: 'user-1',
@@ -360,12 +217,6 @@ describe('PolymorphicApprovalCard', () => {
           status: 'PENDING',
           severity: 'warning',
           payload: {
-            tool_calls: [
-              {
-                name: 'mcp__stripe__charge_customer',
-                args: { amount: 25.0, currency: 'USD' },
-              },
-            ],
             reviewConfigs: [
               {
                 isSpend: true,

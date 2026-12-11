@@ -15,12 +15,7 @@ const baseApproval: ApprovalPayload = {
   status: 'PENDING',
   severity: 'warning',
   chat_id: 'chat-1',
-  payload: {
-    tool_calls: [
-      { name: 'bash_code_execute_tool', args: { command: 'echo hi' } },
-      { name: 'bash_code_execute_tool', args: { command: 'pwd' } },
-    ],
-  },
+  payload: {},
 };
 
 describe('buildDrawerResumeValue', () => {
@@ -29,24 +24,24 @@ describe('buildDrawerResumeValue', () => {
     expect(shouldResumeDrawerApproval('skill_draft')).toBe(false);
   });
 
-  it('builds one decision per subagent tool call', () => {
+  it('answers a subagent approval record with one decision', () => {
     const resumeValue = buildDrawerResumeValue(baseApproval, 'approve');
     const decisions = decisionsOf(resumeValue);
-    expect(decisions).toHaveLength(2);
+    expect(decisions).toHaveLength(1);
     expect(decisions[0]).toMatchObject({
       type: 'approve',
       extensions: { allowAlways: false },
     });
   });
 
-  it('forwards allow_always to every batch decision', () => {
+  it('forwards allow_always to the decision', () => {
     const resumeValue = buildDrawerResumeValue(baseApproval, 'approve', {
       allow_always: { tool: true },
       feedback: 'ok',
     });
 
     const decisions = decisionsOf(resumeValue);
-    expect(decisions).toHaveLength(2);
+    expect(decisions).toHaveLength(1);
     for (const decision of decisions) {
       expect(decision.extensions.allowAlways).toEqual({ tool: true });
       expect(decision.feedback).toBe('ok');
@@ -61,7 +56,7 @@ describe('buildDrawerResumeValue', () => {
     });
 
     const decisions = decisionsOf(resumeValue);
-    expect(decisions).toHaveLength(2);
+    expect(decisions).toHaveLength(1);
     for (const decision of decisions) {
       expect(decision.action_digest).toBe(digest);
       expect(decision.actionDigest).toBe(digest);
@@ -84,7 +79,7 @@ describe('buildDrawerResumeValue', () => {
     // feedback on an approval is read by nobody.
     const resumeValue = buildDrawerResumeValue(baseApproval, 'approve', { guidance: 'only staging, not prod' });
     const decisions = decisionsOf(resumeValue);
-    expect(decisions).toHaveLength(2);
+    expect(decisions).toHaveLength(1);
     for (const decision of decisions) {
       expect(decision.guidance).toBe('only staging, not prod');
       expect(decision.feedback).toBeUndefined();
@@ -152,26 +147,6 @@ describe('buildDrawerResumeValue', () => {
     expect(buildDrawerResumeValue(costApproval, 'reject', { feedback: 'too expensive' })).toEqual({
       decision: 'reject',
       feedback: 'too expensive',
-    });
-  });
-
-  it('builds edit decision with edited args for single-tool batch', () => {
-    const singleToolApproval: ApprovalPayload = {
-      ...baseApproval,
-      payload: {
-        tool_calls: [{ name: 'bash_code_execute_tool', args: { command: 'ls' } }],
-      },
-    };
-    const resumeValue = buildDrawerResumeValue(singleToolApproval, 'edit', {
-      edited_args: { command: 'pwd' },
-      allow_always: { tool: true },
-    });
-    const decisions = decisionsOf(resumeValue);
-    expect(decisions).toHaveLength(1);
-    expect(decisions[0]).toMatchObject({
-      type: 'edit',
-      args: { command: 'pwd' },
-      extensions: { allowAlways: { tool: true } },
     });
   });
 });

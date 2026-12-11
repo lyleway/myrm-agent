@@ -63,23 +63,6 @@ function extractCommandStrings(payload?: Record<string, unknown>): string[] {
     }
   }
 
-  const toolCalls = payload.tool_calls;
-  if (Array.isArray(toolCalls)) {
-    for (const tc of toolCalls) {
-      if (tc && typeof tc === 'object') {
-        const tcArgs = (tc as Record<string, unknown>).args || (tc as Record<string, unknown>).arguments;
-        if (tcArgs && typeof tcArgs === 'object' && !Array.isArray(tcArgs)) {
-          for (const key of ['command', 'cmd', 'script', 'query', 'sql']) {
-            const val = (tcArgs as Record<string, unknown>)[key];
-            if (typeof val === 'string') {
-              cmds.push(val);
-            }
-          }
-        }
-      }
-    }
-  }
-
   return cmds;
 }
 
@@ -113,12 +96,7 @@ export function classifySingleApprovalRisk(item: ApprovalPayload): { riskLevel: 
   }
 
   // Check tool name
-  const toolName = (
-    item.payload?.tool_name ||
-    item.payload?.tool_calls?.[0]?.name ||
-    item.action_type ||
-    ''
-  ).toLowerCase();
+  const toolName = (item.payload?.tool_name || item.action_type || '').toLowerCase();
   if (['danger', 'destroy', 'drop_db', 'wipe'].some((k) => toolName.includes(k))) {
     return { riskLevel: 'high', reason: `High-risk tool name: ${toolName}` };
   }
@@ -148,7 +126,7 @@ export function classifyBatchApprovalRisk(items: ApprovalPayload[]): BatchRiskRe
   for (const item of items) {
     allItemIds.push(item.approval_id);
     const { riskLevel, reason } = classifySingleApprovalRisk(item);
-    const toolName = item.payload?.tool_name || item.payload?.tool_calls?.[0]?.name || item.action_type || '';
+    const toolName = item.payload?.tool_name || item.action_type || '';
 
     if (riskLevel === 'high') {
       highRiskItems.push({

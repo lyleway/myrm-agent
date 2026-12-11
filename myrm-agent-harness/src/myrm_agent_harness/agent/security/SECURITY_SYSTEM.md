@@ -851,7 +851,7 @@ class AllowlistEntry:
      定时运行没有人答复待审：本批做完后仍待审的调用（例如审核模型对外发检查或 shell 升级审核无法裁决的调用），由 `evaluate_tool_batch` 末尾交 `_cron_settle.settle_pending`，按 a 的规则放行或拒绝；allowlist 或审核模型已放行的调用也在这里过一遍 `_cron_settle.veto_never_classes`，落入 a 里那四类的改为拒绝（审计 `CRON_DENY`）；返回的待审列表恒为空
 7. 限流（evaluate_target）：同一用户在滑动窗口内审批请求过多 → 本批待审调用全部拒绝
 8. 发问（ToolApprovalMiddleware）：被拒调用 → 错误 ToolMessage；待审调用合并为一次 interrupt(payload) 批量审批
-     子 Agent 的 payload 带 action_type=subagent_approval 与 subagent_task_id（缺 task_id 时直接拒绝）；影子 Agent 没有 UI 通道，直接拒绝
+     子 Agent 的 payload 带 action_type=subagent_approval 与 subagent_task_id（缺 task_id 时直接拒绝），待批的调用只以子 Agent 自己的 `actionRequests` 一份出现，不再派生另一份 `tool_calls`；影子 Agent 没有 UI 通道，直接拒绝
      审批过期时各个计时器（前端倒计时、后端 WebUI 与渠道调度器）都按 payload 的 `extensions.timeout.behavior` 应答，且只带决定、不带动作摘要；配置为 allow 时，批次里只要有只能由人答复的写入、社交不可逆调用或破坏性调用，payload 就把它改成 deny（每个这样的调用的审查配置带 `heldForPerson`，由 `_interrupt_payload._is_held_for_a_person` 判定，付款类除外）
      match decision.type:
           approve → 执行（可选 allow_always 写入 Allowlist；批准的是 PTC 脚本时记下这次调用，见第 17 条）

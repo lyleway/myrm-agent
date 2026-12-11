@@ -47,7 +47,6 @@ describe('PolymorphicApprovalCard Destructive Hard Stop', () => {
       status: 'pending',
       severity: 'high',
       payload: {
-        tool_calls: [{ name: 'bash_code_execute_tool', args: { command: 'rm -rf /workspace/project' } }],
         reviewConfigs: [
           {
             irreversibleDestructive: true,

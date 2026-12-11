@@ -4,11 +4,11 @@
  * - approvalDecision::buildApprovalDecision (POS: LangGraph decision 构建)
  *
  * [OUTPUT]
- * - shouldResumeDrawerApproval(), buildDrawerResumeValue(approve|reject|edit)
+ * - shouldResumeDrawerApproval(), buildDrawerResumeValue(approve|reject)
  *
  * [POS]
- * Resume payload builder for ApprovalDrawer HITL (subagent batch, high-risk action,
- * batch cost — incl. shell edit).
+ * Resume payload builder for ApprovalDrawer HITL (subagent approval record, high-risk action,
+ * batch cost).
  */
 
 import type { ApprovalPayload } from '@/store/useApprovalStore';
@@ -23,21 +23,22 @@ const DRAWER_RESUME_ACTION_TYPES = new Set(['subagent_approval', 'high_risk_dom_
 /** Gates that answer a pause with one decision for the whole request (not one per item). */
 const SINGLE_DECISION_ACTION_TYPES = new Set(['high_risk_dom_action', 'batch_cost_approval']);
 
-/**
- * [INPUT] Drawer approval record + user decision
- * [OUTPUT] LangGraph resume_value with per-tool decisions for batch subagent HITL
- * [POS] Resume payload builder for ApprovalDrawer resolve path
- */
+/** Whether answering this drawer record must also resume the paused agent stream. */
 export function shouldResumeDrawerApproval(actionType: string): boolean {
   return DRAWER_RESUME_ACTION_TYPES.has(actionType);
 }
 
+/**
+ * [INPUT] Drawer approval record + user decision
+ * [OUTPUT] LangGraph resume_value: one decision for a gate that answers its pause as a whole, else a one-item decisions list
+ * [POS] Resume payload builder for ApprovalDrawer resolve path
+ */
 export function buildDrawerResumeValue(
   approval: ApprovalPayload,
-  action: 'approve' | 'reject' | 'edit',
+  action: 'approve' | 'reject',
   extra?: ToolApprovalResolveExtra,
 ): DrawerResumeValue {
-  const decisionType = action === 'reject' ? 'reject' : action === 'edit' ? 'edit' : 'approve';
+  const decisionType = action === 'reject' ? 'reject' : 'approve';
   const resolveExtra: ToolApprovalResolveExtra = {
     ...extra,
     feedback: extra?.feedback ?? (action === 'reject' ? 'User rejected this action.' : undefined),
@@ -58,14 +59,6 @@ export function buildDrawerResumeValue(
   }
 
   const decisionExtra: ToolApprovalResolveExtra = guidance ? { ...resolveExtra, guidance } : resolveExtra;
-
-  if (approval.action_type === 'subagent_approval') {
-    const toolCount = approval.payload?.tool_calls?.length ?? 0;
-    const decisionCount = Math.max(toolCount, 1);
-    return {
-      decisions: Array.from({ length: decisionCount }, () => buildApprovalDecision(decisionType, decisionExtra)),
-    };
-  }
 
   return {
     decisions: [buildApprovalDecision(decisionType, decisionExtra)],

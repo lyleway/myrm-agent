@@ -18,6 +18,8 @@ from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
+# ruff run from the repository root does not know ``myrm_agent_harness`` as first-party; the split keeps both views.
+# isort: split
 from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import create_delegate_task_tool
 from myrm_agent_harness.agent.parallel.fission import execute_swarm_fission
 from myrm_agent_harness.agent.sub_agents.approval_journal import ApprovalJournal
@@ -128,7 +130,7 @@ def _tool_outputs(state: dict[str, object]) -> dict[str, dict[str, object]]:
 
 
 def _requested_command(interrupt_: object) -> str:
-    return str(interrupt_.value["tool_calls"][0]["args"]["command"])  # type: ignore[attr-defined]
+    return str(interrupt_.value["actionRequests"][0]["args"]["command"])  # type: ignore[attr-defined]
 
 
 @pytest.mark.asyncio

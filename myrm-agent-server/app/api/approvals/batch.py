@@ -48,14 +48,6 @@ class BatchApprovalListResponse(BaseModel):
     approvals: list[BatchApprovalRecordItem]
 
 
-def _first_tool_name(record: ApprovalRecord) -> str:
-    """The name of the first tool the approval waits on; approvals that are not about tool calls name their action type."""
-    tool_calls = record.payload.get("tool_calls")
-    if isinstance(tool_calls, list) and tool_calls and isinstance(tool_calls[0], dict):
-        return str(tool_calls[0].get("name", record.action_type))
-    return record.action_type
-
-
 @router.post("/batch-resolve", response_model=BatchApprovalListResponse)
 async def batch_resolve_approvals(
     req: BatchResolveApprovalRequest,
@@ -81,7 +73,7 @@ async def batch_resolve_approvals(
         BatchApprovalItem(
             item_id=r.id,
             action_type=r.action_type,
-            tool_name=_first_tool_name(r),
+            tool_name=r.action_type,
             severity=r.severity,
             reason=r.reason,
             payload=r.payload or {},

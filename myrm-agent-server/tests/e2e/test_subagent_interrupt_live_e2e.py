@@ -33,6 +33,8 @@ from cdp_chat.support import (  # noqa: E402
     wait_e2e_provider_ready,
 )
 
+# ruff run from the repository root does not know ``tests`` as first-party; the split keeps both views.
+# isort: split
 from tests.support.chrome_mcp_e2e import http_json  # noqa: E402
 from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
 from tests.support.hitl_live_e2e import pin_and_verify_hitl_mode  # noqa: E402
@@ -99,10 +101,12 @@ def _extract_subagent_tool_args(events: list[dict[str, object]]) -> dict[str, ob
         payload = data.get("payload")
         if not isinstance(payload, dict):
             payload = data
-        tool_calls = payload.get("tool_calls")
-        if not isinstance(tool_calls, list) or not tool_calls:
+        if payload.get("action_type") != "subagent_approval":
             continue
-        first = tool_calls[0]
+        action_requests = payload.get("actionRequests")
+        if not isinstance(action_requests, list) or not action_requests:
+            continue
+        first = action_requests[0]
         if not isinstance(first, dict):
             continue
         raw_args = first.get("args")
@@ -254,16 +258,8 @@ def test_subagent_interrupt_live_edit(
 
     def _decision(events: list[dict[str, object]]) -> list[dict[str, object]]:
         original = _extract_subagent_tool_args(events)
-        metadata_keys = {
-            "command_spans",
-            "commandSpans",
-            "command_span_risks",
-            "commandSpanRisks",
-            "command_span_reasons",
-            "commandSpanReasons",
-        }
-        edited = {k: v for k, v in original.items() if k not in metadata_keys}
-        edited["command"] = "echo edited_live_e2e_ok"
+        assert original.get("command"), "the pending subagent request must carry the original arguments"
+        edited = {**original, "command": "echo edited_live_e2e_ok"}
         return [{"type": "edit", "args": edited, "feedback": "Edited command from LIVE E2E"}]
 
     _run_interrupt_case(

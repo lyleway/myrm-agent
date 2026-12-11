@@ -1,9 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PolymorphicApprovalCard } from '@/components/approval/PolymorphicApprovalCard';
-import { scopeToAllowAlwaysValue } from '@/lib/approval/allowAlwaysScope';
 import type { ApprovalPayload, ApprovalPayloadData } from '@/store/useApprovalStore';
-import { makeApproval, shellCall, subagentApproval } from './approvalKit';
+import { makeApproval } from './approvalKit';
 
 vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -15,21 +14,12 @@ vi.mock(
   '@/components/features/app-shell/lazy-monaco-editor',
   async () => (await import('./approvalStubs')).monacoModule,
 );
-vi.mock(
-  '@/components/features/chat-window/approval/EditModeView',
-  async () => (await import('./approvalStubs')).editModeViewModule,
-);
-vi.mock(
-  '@/components/features/chat-window/approval/AllowAlwaysConfirmDialog',
-  async () => (await import('./approvalStubs')).allowAlwaysDialogModule,
-);
 
 afterEach(cleanup);
 
 const T = {
   reject: 'toolApproval.reject',
   approve: 'toolApproval.approve',
-  edit: 'toolApproval.edit',
   allowAlways: 'toolApproval.allowAlways',
   comment: 'toolApproval.commentsOptional',
 };
@@ -48,21 +38,16 @@ const click = async (name: string | RegExp) => {
   });
 };
 const queryButton = (name: string) => screen.queryByRole('button', { name });
-const dialog = () => screen.getByTestId('AllowAlwaysConfirmDialog');
-const editView = () => screen.getByTestId('EditModeView');
 
-const subagent = (extra: ApprovalPayloadData = {}, call = shellCall()) =>
-  makeApproval('subagent_approval', { tool_calls: [call], ...extra });
+const subagent = (extra: ApprovalPayloadData = {}) => makeApproval('subagent_approval', extra);
 
 describe('PolymorphicApprovalCard', () => {
   describe('the subagent task id', () => {
-    it('is carried by the review layout and the edit layout, the payload one first', async () => {
+    it('is carried by the review layout, the payload one first', () => {
       const approval = subagent({ subagent_task_id: 'task-payload' });
       approval.subagent_task_id = 'task-approval';
       const { container } = renderCard(approval);
-      expect(container.firstElementChild?.getAttribute('data-subagent-task-id')).toBe('task-payload');
 
-      await click(T.edit);
       expect(container.firstElementChild?.getAttribute('data-subagent-task-id')).toBe('task-payload');
     });
 
@@ -183,199 +168,24 @@ describe('PolymorphicApprovalCard', () => {
     });
   });
 
-  describe('editing a single shell call', () => {
-    const open = async (approval = subagent()) => {
-      const rendered = renderCard(approval);
-      await click(T.edit);
-      return rendered;
-    };
-
-    it('is offered for one shell call only', () => {
-      renderCard(subagentApproval([shellCall(), shellCall({ command: 'pwd' })]));
-      expect(queryButton(T.edit)).toBeNull();
-      cleanup();
-
-      renderCard(makeApproval('unknown', { tool_calls: [shellCall()] }));
-      expect(queryButton(T.edit)).toBeNull();
-      cleanup();
-
-      renderCard(subagent());
-      expect(queryButton(T.edit)).not.toBeNull();
-    });
-
-    it('replaces the review with the edit view that is told what it edits', async () => {
-      await open();
-
-      expect(queryButton(T.approve)).toBeNull();
-      expect(editView().getAttribute('data-permission-type')).toBe('toolApproval.permissionTypes.codeInterpreter');
-      expect(editView().getAttribute('data-tool-name')).toBe('bash_code_execute_tool');
-      expect(editView().getAttribute('data-request-id')).toBe('appr-1');
-      expect(editView().getAttribute('data-loading')).toBe('false');
-      expect(editView().getAttribute('data-hide-allow-always')).toBe('false');
-      expect(editView().getAttribute('data-shell-command')).toBe('ls -la');
-    });
-
-    it('cannot be opened while a decision is being submitted', () => {
-      renderCard(subagent(), true);
-
-      expect((screen.getByRole('button', { name: T.edit }) as HTMLButtonElement).disabled).toBe(true);
-    });
-
-    it('tells the edit view while a decision is being submitted', async () => {
-      const approval = subagent();
-      const { rerender, onResolve } = await open(approval);
-
-      rerender(<PolymorphicApprovalCard approval={approval} onResolve={onResolve} isSubmitting />);
-
-      expect(editView().getAttribute('data-loading')).toBe('true');
-    });
-
-    it('hands the edit view the flag that turns standing grants off', async () => {
-      await open(subagent({ reviewConfigs: [{ hideAllowAlways: true }] }));
-
-      expect(editView().getAttribute('data-hide-allow-always')).toBe('true');
-    });
-
-    it('returns to the review when the edit is cancelled', async () => {
-      await open();
-
-      await click('cancel edit');
-
-      expect(screen.queryByTestId('EditModeView')).toBeNull();
-      expect(queryButton(T.approve)).not.toBeNull();
-    });
-
-    it('approves unchanged arguments and returns to the review', async () => {
-      const { onResolve } = await open();
-
-      await click('confirm edit');
-
-      expect(onResolve).toHaveBeenCalledExactlyOnceWith('approve', '', undefined, {
-        allow_always: undefined,
-        ttl_seconds: undefined,
-        guidance: undefined,
-      });
-      expect(screen.queryByTestId('EditModeView')).toBeNull();
-    });
-
-    it('sends changed arguments as an edit', async () => {
-      const { onResolve } = await open();
-
-      await click('type edit');
-      await click('confirm edit');
-
-      expect(onResolve.mock.calls[0][0]).toBe('edit');
-      expect(onResolve.mock.calls[0][3]).toMatchObject({ edited_args: { command: 'echo edited' } });
-    });
-  });
-
   describe('always allowing', () => {
-    it('is offered for a subagent approval unless a review flag turns standing grants off', () => {
-      renderCard(subagent());
-      expect(queryButton(T.allowAlways)).not.toBeNull();
-      cleanup();
-
-      renderCard(makeApproval('unknown', { tool_calls: [shellCall()] }));
-      expect(queryButton(T.allowAlways)).toBeNull();
-      cleanup();
-
-      for (const flag of [
-        { hideAllowAlways: true },
-        { isSpend: true },
-        { sociallyIrreversible: true },
-        { irreversibleDestructive: true },
+    it('is never offered for a subagent approval: it answers the pending calls once, whatever the review flags', () => {
+      for (const extra of [
+        {},
+        { reviewConfigs: [{ hideAllowAlways: true }] },
+        { reviewConfigs: [{ isSpend: true }] },
       ]) {
-        renderCard(subagent({ reviewConfigs: [flag] }));
+        renderCard(subagent(extra));
+
         expect(queryButton(T.allowAlways)).toBeNull();
         cleanup();
       }
     });
 
-    it('has a dialog for a subagent approval only', () => {
+    it('is not offered for an approval of an unknown kind either', () => {
       renderCard(makeApproval('unknown', {}));
 
-      expect(screen.queryByTestId('AllowAlwaysConfirmDialog')).toBeNull();
-    });
-
-    it('opens a dialog that starts at the exact-command scope for the primary tool', async () => {
-      renderCard(subagent());
-      expect(dialog().getAttribute('data-open')).toBe('false');
-
-      await click(T.allowAlways);
-
-      expect(dialog().getAttribute('data-open')).toBe('true');
-      expect(dialog().getAttribute('data-scope')).toBe('exact');
-      expect(dialog().getAttribute('data-duration')).toBe('session');
-      expect(dialog().getAttribute('data-tool-name')).toBe('bash_code_execute_tool');
-      expect(dialog().getAttribute('data-shell-command')).toBe('ls -la');
-      expect(dialog().getAttribute('data-permission-type')).toBe('toolApproval.permissionTypes.codeInterpreter');
-    });
-
-    it('tells the dialog while a decision is being submitted', () => {
-      renderCard(subagent(), true);
-
-      expect(dialog().getAttribute('data-loading')).toBe('true');
-    });
-
-    it('approves with the scope and duration picked, the comment as guidance, and closes', async () => {
-      const { onResolve } = renderCard(subagent());
-      fireEvent.change(screen.getByLabelText(T.comment), { target: { value: 'fine' } });
-      await click(T.allowAlways);
-
-      await click('pick pattern');
-      await click('pick hour');
-      await click('confirm allow always');
-
-      expect(onResolve).toHaveBeenCalledExactlyOnceWith('approve', 'fine', undefined, {
-        allow_always: scopeToAllowAlwaysValue('pattern', '1h'),
-        ttl_seconds: 3600,
-        guidance: 'fine',
-      });
-      expect(dialog().getAttribute('data-open')).toBe('false');
-    });
-
-    it('approves without guidance when there is no comment', async () => {
-      const { onResolve } = renderCard(subagent());
-      await click(T.allowAlways);
-
-      await click('confirm allow always');
-
-      expect(onResolve).toHaveBeenCalledExactlyOnceWith('approve', '', undefined, {
-        allow_always: scopeToAllowAlwaysValue('exact', 'session'),
-        ttl_seconds: -1,
-        guidance: undefined,
-      });
-    });
-
-    it('closes without deciding anything when it is dismissed', async () => {
-      const { onResolve } = renderCard(subagent());
-      await click(T.allowAlways);
-
-      await click('close dialog');
-
-      expect(dialog().getAttribute('data-open')).toBe('false');
-      expect(onResolve).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['bash_code_execute_tool', 'toolApproval.permissionTypes.codeInterpreter'],
-      ['execute_code', 'toolApproval.permissionTypes.codeInterpreter'],
-      ['browser_navigate', 'toolApproval.permissionTypes.browser'],
-      ['web_search_tool', 'toolApproval.permissionTypes.default'],
-    ])('labels the permission of %s as %s', (name, label) => {
-      renderCard(subagent({}, { name, args: { command: 'x' } }));
-
-      expect(dialog().getAttribute('data-permission-type')).toBe(label);
-    });
-
-    it('starts the tool-wide scope for a tool that is not a shell, and calls it "unknown" without tool calls', () => {
-      renderCard(subagent({}, { name: 'web_search_tool', args: { query: 'q' } }));
-      expect(dialog().getAttribute('data-scope')).toBe('tool');
-      cleanup();
-
-      renderCard(subagentApproval([]));
-      expect(dialog().getAttribute('data-tool-name')).toBe('unknown');
-      expect(dialog().getAttribute('data-permission-type')).toBe('toolApproval.permissionTypes.default');
+      expect(queryButton(T.allowAlways)).toBeNull();
     });
   });
 });

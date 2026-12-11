@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+# ruff run from the repository root does not know ``app`` as first-party; the split keeps both views.
+# isort: split
 from app.services.approvals.registry import ApprovalRegistry
 from app.services.event.app_event_bus import AppEventType, get_event_bus
 
@@ -17,7 +19,7 @@ async def test_resolve_strips_allow_always_for_destructive_action(client) -> Non
         agent_id="agent-dest-test",
         action_type="subagent_approval",
         payload={
-            "tool_calls": [{"name": "bash_code_execute_tool", "args": {"command": "rm -rf /test"}}],
+            "actionRequests": [{"action": "bash_code_execute_tool", "args": {"command": "rm -rf /test"}}],
             "reviewConfigs": [
                 {
                     "irreversibleDestructive": True,

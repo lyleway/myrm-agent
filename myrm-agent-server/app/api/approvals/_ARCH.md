@@ -29,7 +29,7 @@
 ## 契约要点
 
 - **全局 Drawer recovery**：仅 `ApprovalRegistry.list_pending` 过滤后的项；growth inbox 走 `GET /api/v1/skills/drafts`。
-- **Web `subagent_approval`**：前端 `resumeDrawerApprovalStream` **先于**本接口 resolve，与主聊天 HITL 同机制。
+- **Web `subagent_approval`**：子智能体的审批以聊天流的 `tool_approval_request` 送达（待审调用只在载荷的 `actionRequests` 里，没有派生副本），在聊天页对话框作答，不建 `ApprovalRegistry` 记录；只有已进抽屉的记录（`approval_required` 事件、开发样例）才由前端 `resumeDrawerApprovalStream` **先于**本接口 resolve。
 - **一次性凭据与审批决策解耦**：暂存发生在批准之前、绑定的是用户所见的命令文本；`resolve` 不携带也不处理凭据 handle。命令被改写后不再匹配摘要，凭据不会送达，由前端在编辑/拒绝时调用 wipe 销毁。
 - **IM 渠道**：审批回调由 `channels/routing` 下发 `Command(resume=...)`，不经本 REST 路径。
 
