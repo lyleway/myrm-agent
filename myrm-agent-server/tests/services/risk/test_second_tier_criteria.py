@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from app.services.risk.second_tier_criteria import (
     SECOND_TIER_CATEGORIES,
     TierCriteriaCandidate,
@@ -59,3 +60,60 @@ class TestQuantifyBaseline:
         )
         assert result["second_tier_matches"] == 0.0
         assert result["false_block_rate"] == 0.0
+
+
+class TestSecondTierRiskRouterWiring:
+    @pytest.mark.asyncio
+    async def test_risk_router_exposes_criteria_and_baseline_readonly(self) -> None:
+        from app.api.risk.router import router as risk_router
+        from app.database.connection import get_db
+        from app.database.models.base import Base
+        from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        maker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+
+        async with maker() as db:
+            db.add(
+                OutboundActionLedgerModel(
+                    id="ledger-1",
+                    channel="slack",
+                    target="#general",
+                    content_summary="my salary is 50000",
+                    content_hash="a" * 64,
+                    outcome="delivered",
+                )
+            )
+            await db.commit()
+
+        async def _override_db():
+            async with maker() as s:
+                yield s
+
+        app = FastAPI()
+        app.include_router(risk_router, prefix="/risk")
+        app.dependency_overrides[get_db] = _override_db
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.get("/risk/second-tier/criteria")
+            assert resp.status_code == 200
+            data = resp.json()["data"]
+            assert data["default_enforced"] is False
+            assert len(data["criteria"]) == 2
+            assert data["baseline"]["second_tier_matches"] >= 1.0
+
+            eval_resp = await client.post(
+                "/risk/second-tier/evaluate",
+                json={"outbound_messages": ["hello world"], "risk_matches": []},
+            )
+            assert eval_resp.status_code == 200
+            eval_data = eval_resp.json()["data"]
+            assert eval_data["default_enforced"] is False
+            assert all(item["evidence_gate_passed"] is True for item in eval_data["evaluations"])
+
+        await engine.dispose()

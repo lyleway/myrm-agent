@@ -6,17 +6,16 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from myrm_agent_harness.core.security.tool_registry import (
-    register_third_party_visible_tools,
-    reset_third_party_visible_registry,
-)
-
 from app.services.approvals.draft_first_tier import (
     DraftFirstTierError,
     should_stage_outbound,
     stage_tool_send_as_draft,
 )
 from app.services.approvals.registry import ApprovalRegistry
+from myrm_agent_harness.core.security.tool_registry import (
+    register_third_party_visible_tools,
+    reset_third_party_visible_registry,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -24,6 +23,11 @@ def _clean():
     reset_third_party_visible_registry()
     yield
     reset_third_party_visible_registry()
+    from app.core.security.third_party_visible_tools import (
+        register_server_third_party_visible_tools,
+    )
+
+    register_server_third_party_visible_tools()
 
 
 class TestShouldStageOutbound:
@@ -101,3 +105,77 @@ class TestDraftFirstTierError:
         assert err.tool_name == "x"
         assert err.draft_code == "abc12345"
         assert err.target == "#ch"
+        assert "abc12345" in str(err)
+        assert "x" in str(err)
+
+
+class TestChannelNotifyDraftFirstWiring:
+    @pytest.mark.asyncio
+    async def test_channel_notify_stages_in_draft_first_interactive_mode(self) -> None:
+        from app.services.agent.outbound_notify.channel_notify_tool import create_channel_notify_tool
+        from app.services.agent.outbound_notify.types import NotifyResult, NotifyTarget, NotifyToolConfig
+
+        register_third_party_visible_tools(("channel_notify_tool",))
+
+        class _StubSender:
+            def __init__(self) -> None:
+                self.calls: list[tuple[NotifyTarget, str]] = []
+
+            async def send(self, target: NotifyTarget, body: str, media=()) -> NotifyResult:
+                self.calls.append((target, body))
+                return NotifyResult(success=True, channel=target.channel, message_id="m1")
+
+        sender = _StubSender()
+        config = NotifyToolConfig(
+            destinations={"slack:general": NotifyTarget(channel="slack", recipient_id="C123")}
+        )
+        tool = create_channel_notify_tool(sender, config, agent_id="agent-1", unattended_mode=False)
+        staged_record = SimpleNamespace(id="d1e2f3a4b5c6d7e8")
+
+        with (
+            patch(
+                "app.services.agent.outbound_notify.channel_notify_tool._load_draft_first_channels",
+                new=AsyncMock(return_value=frozenset({"slack"})),
+            ),
+            patch.object(ApprovalRegistry, "create_approval", new=AsyncMock(return_value=staged_record)) as create_mock,
+        ):
+            output = await tool.ainvoke({"destination": "slack:general", "body": "hello world"})
+
+        assert sender.calls == []
+        assert "d1e2f3a4" in output
+        create_mock.assert_awaited_once()
+        payload = create_mock.await_args.kwargs["payload"]
+        assert payload["origin"] == "tool_send"
+        assert payload["channel"] == "slack"
+        assert payload["recipient_id"] == "C123"
+        assert "outbound" in payload
+
+    @pytest.mark.asyncio
+    async def test_unattended_mode_bypasses_draft_first_staging(self) -> None:
+        from app.services.agent.outbound_notify.channel_notify_tool import create_channel_notify_tool
+        from app.services.agent.outbound_notify.types import NotifyResult, NotifyTarget, NotifyToolConfig
+
+        register_third_party_visible_tools(("channel_notify_tool",))
+
+        class _StubSender:
+            def __init__(self) -> None:
+                self.calls: list[str] = []
+
+            async def send(self, target: NotifyTarget, body: str, media=()) -> NotifyResult:
+                self.calls.append(body)
+                return NotifyResult(success=True, channel=target.channel, message_id="m1")
+
+        sender = _StubSender()
+        config = NotifyToolConfig(
+            destinations={"slack:general": NotifyTarget(channel="slack", recipient_id="C123")}
+        )
+        tool = create_channel_notify_tool(sender, config, agent_id="agent-1", unattended_mode=True)
+
+        with patch(
+            "app.services.agent.outbound_notify.channel_notify_tool._load_draft_first_channels",
+            new=AsyncMock(return_value=frozenset({"slack"})),
+        ):
+            output = await tool.ainvoke({"destination": "slack:general", "body": "cron alert"})
+
+        assert sender.calls == ["cron alert"]
+        assert "sent successfully" in output

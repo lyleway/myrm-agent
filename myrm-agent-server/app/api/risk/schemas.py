@@ -37,3 +37,8 @@ class BatchImportRequest(BaseModel):
 class RuleTestRequest(BaseModel):
     pattern: str = Field(..., min_length=1)
     test_text: str = Field(..., min_length=1)
+
+
+class SecondTierEvaluateRequest(BaseModel):
+    outbound_messages: list[str] = Field(default_factory=list, max_length=500)
+    risk_matches: list[str] = Field(default_factory=list, max_length=500)

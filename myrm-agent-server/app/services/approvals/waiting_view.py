@@ -98,3 +98,134 @@ def cancel_outbound(
         return CancelOutcome.CANCELLED
     logger.info("[WAITING] Cancel lost race for %s: already sent", source_id)
     return CancelOutcome.ALREADY_SENT_LOST_RACE
+
+
+def _redact_summary(text: str) -> str:
+    if not text:
+        return ""
+    from myrm_agent_harness.core.security.redact.engine import redact_sensitive_text
+
+    return redact_sensitive_text(text)[:200]
+
+
+async def cancel_outbound_draft_if_pending(
+    approval_id: str,
+    *,
+    note: str = "Cancelled by owner in Waiting view",
+) -> bool:
+    """CAS cancel one pending ``outbound_draft`` under SQLite write lock; returns False if lost race."""
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from app.database.connection import get_session
+    from app.database.factory import acquire_write_lock
+    from app.database.models.approval import ApprovalRecord
+    from app.services.approvals.outbound_draft import finalize_outbound_draft
+    from app.services.approvals.registry import ApprovalRegistry
+
+    async with get_session() as db:
+        await acquire_write_lock(db)
+        stmt = (
+            select(ApprovalRecord)
+            .where(ApprovalRecord.id == approval_id)
+            .where(ApprovalRecord.action_type == "outbound_draft")
+            .where(ApprovalRecord.status == "PENDING")
+        )
+        record = (await db.execute(stmt)).scalar_one_or_none()
+        if record is None:
+            return False
+        record.status = "REJECTED"
+        record.resolved_at = datetime.now(timezone.utc)
+        record.reason = f"{record.reason}\n\n[{note}]" if record.reason else note
+        await db.commit()
+        await db.refresh(record)
+
+    await finalize_outbound_draft(record)
+    ApprovalRegistry._publish_resolved(record, action="withdrawn")
+    await ApprovalRegistry._sync_copilot_pending(record.chat_id)
+    return True
+
+
+async def collect_waiting_entries() -> list[WaitingEntry]:
+    """Read-only aggregation of staged outbound drafts, durable deliveries, and scheduled cron timers."""
+    from sqlalchemy import select
+
+    from app.database.connection import get_session
+    from app.database.models.approval import ApprovalRecord
+
+    draft_rows: list[tuple[str, str, str, str]] = []
+    async with get_session() as db:
+        records = (
+            (
+                await db.execute(
+                    select(ApprovalRecord)
+                    .where(ApprovalRecord.status == "PENDING")
+                    .where(ApprovalRecord.action_type == "outbound_draft")
+                    .order_by(ApprovalRecord.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for rec in records:
+            payload = rec.payload or {}
+            target = str(payload.get("recipient_id") or payload.get("target") or payload.get("channel") or "")
+            content = str(payload.get("draft_content") or payload.get("content") or "")
+            draft_rows.append((rec.id, "PENDING_HUMAN_RELEASE", _redact_summary(target), _redact_summary(content)))
+
+    delivery_rows: list[tuple[str, str, str, str]] = []
+    try:
+        from app.core.channel_bridge import channel_gateway
+
+        if channel_gateway is not None:
+            pending_deliveries = await channel_gateway.bus._durable_outbound.list_pending_records()
+            for item in pending_deliveries:
+                raw_content = item.content.get("content") if isinstance(item.content, dict) else ""
+                delivery_rows.append(
+                    (
+                        item.id,
+                        item.phase.upper(),
+                        _redact_summary(item.recipient),
+                        _redact_summary(str(raw_content or "")),
+                    )
+                )
+    except Exception:
+        logger.debug("Durable outbound queue unavailable for waiting view", exc_info=True)
+
+    timer_rows: list[tuple[str, str, str, str]] = []
+    try:
+        from myrm_agent_harness.toolkits.cron.types import JobStatus
+
+        from app.core.cron.adapters.setup import get_cron_store
+
+        jobs = await get_cron_store().list_jobs()
+        for job in jobs:
+            if getattr(job, "status", JobStatus.ACTIVE) != JobStatus.ACTIVE:
+                continue
+            delivery = getattr(job, "delivery", None)
+            target = str(getattr(delivery, "target", "") or getattr(delivery, "channel", "") or job.name)
+            timer_rows.append((job.id, "PENDING", _redact_summary(target), _redact_summary(job.name)))
+    except Exception:
+        logger.debug("Cron store unavailable for waiting view", exc_info=True)
+
+    return list_waiting(
+        pending_drafts=draft_rows,
+        queued_deliveries=delivery_rows,
+        triggered_timers=timer_rows,
+    )
+
+
+async def cancel_waiting_item(kind: WaitingKind, source_id: str) -> CancelOutcome:
+    """Execute the atomic CAS cancel for a waiting item and map via ``cancel_outbound``."""
+    if kind == WaitingKind.DRAFT:
+        won = await cancel_outbound_draft_if_pending(source_id)
+        return cancel_outbound(lambda _id: won, source_id)
+    if kind == WaitingKind.DELIVERY:
+        from app.core.channel_bridge import channel_gateway
+
+        if channel_gateway is None:
+            return cancel_outbound(lambda _id: False, source_id)
+        won = await channel_gateway.bus._durable_outbound.cancel_if_pending(source_id)
+        return cancel_outbound(lambda _id: won, source_id)
+    raise ValueError("Timer items are read-only in Waiting view; cancel via cron endpoints")

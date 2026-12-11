@@ -77,17 +77,28 @@ async def _send(payload: dict[str, object], record: ApprovalRecord) -> bool:
 
 
 def _decode_held_reply(payload: dict[str, object], record_id: str) -> OutboundMessage | None:
-    """Rebuild the reply a draft holds (its text lives in ``draft_content``); None without a readable snapshot."""
+    """Rebuild the reply a draft holds (from ``outbound`` snapshot or a ``tool_send`` staged draft)."""
     from app.channels.types import OutboundMessage
 
     snapshot = payload.get("outbound")
-    if not isinstance(snapshot, dict):
-        return None
-    try:
-        return OutboundMessage.from_dict(snapshot)
-    except Exception:
-        logger.warning("Outbound draft %s has an unreadable message snapshot", record_id[:12], exc_info=True)
-        return None
+    if isinstance(snapshot, dict):
+        try:
+            return OutboundMessage.from_dict(snapshot)
+        except Exception:
+            logger.warning("Outbound draft %s has an unreadable message snapshot", record_id[:12], exc_info=True)
+            return None
+
+    if payload.get("origin") == "tool_send":
+        channel = payload.get("channel")
+        recipient_id = payload.get("recipient_id")
+        if isinstance(channel, str) and channel.strip() and isinstance(recipient_id, str) and recipient_id.strip():
+            return OutboundMessage(
+                channel=channel.strip(),
+                recipient_id=recipient_id.strip(),
+                content="",
+                user_id="system",
+            )
+    return None
 
 
 async def send_outbound_draft_payload(
@@ -107,7 +118,8 @@ async def send_outbound_draft_payload(
         logger.warning("Outbound draft %s send skipped: no readable message snapshot", record_id[:12])
         return False
 
-    content = str(payload.get("draft_content", ""))
+    raw_text = payload["draft_content"] if "draft_content" in payload else payload.get("content", "")
+    content = str(raw_text)
     if not content.strip() and not held.media:
         logger.warning("Outbound draft %s send skipped: empty content", record_id[:12])
         return False

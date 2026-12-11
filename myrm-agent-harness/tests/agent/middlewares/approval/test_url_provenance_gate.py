@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from myrm_agent_harness.agent.security.guards.url_provenance_gate import (
     carries_data_shape,
     has_url_provenance,
@@ -99,3 +98,46 @@ def test_user_written_long_query_has_provenance() -> None:
 def test_search_result_url_has_provenance() -> None:
     note_session_urls(["https://api.example.com/data?id=12345"])
     assert should_escalate("web_fetch_tool", {"url": "https://api.example.com/data?id=12345"}, already_exposed=True) is False
+
+
+@pytest.mark.asyncio
+async def test_contextvar_isolates_concurrent_sessions() -> None:
+    import asyncio
+
+    async def run_session(url: str) -> tuple[bool, int]:
+        reset_url_provenance()
+        note_session_url(url)
+        await asyncio.sleep(0)
+        shadow_judgment("web_fetch_tool", {"url": url})
+        return has_url_provenance("https://session-a.example/item"), len(shadow_records())
+
+    res_a, res_b = await asyncio.gather(
+        run_session("https://session-a.example/item"),
+        run_session("https://session-b.example/item"),
+    )
+    assert res_a == (True, 1)
+    assert res_b == (False, 1)
+
+
+def test_reset_all_guards_resets_and_preserves_on_resume() -> None:
+    from myrm_agent_harness.agent._internals._agent_helpers import reset_all_guards
+    from myrm_agent_harness.agent.security.guards.url_provenance_gate import note_tool_provenance
+
+    reset_all_guards()
+    note_tool_provenance(
+        "web_search_tool",
+        {"query": "test"},
+        "Found https://docs.example.org/spec?x=1",
+    )
+    assert has_url_provenance("https://docs.example.org/spec") is True
+    shadow_judgment("web_fetch_tool", {"url": "https://docs.example.org/spec"})
+    assert len(shadow_records()) == 1
+
+    # Resume preserves session URLs while starting a fresh shadow slice
+    reset_all_guards(is_resume=True)
+    assert has_url_provenance("https://docs.example.org/spec") is True
+    assert len(shadow_records()) == 0
+
+    # Fresh run clears everything
+    reset_all_guards(is_resume=False)
+    assert has_url_provenance("https://docs.example.org/spec") is False

@@ -41,6 +41,12 @@ class DraftFirstTierError(Exception):
     draft_code: str
     target: str
 
+    def __str__(self) -> str:
+        return (
+            f"Draft staged for owner review (code={self.draft_code}) for "
+            f"{self.tool_name} -> {self.target}. Do not re-send; wait for owner approval."
+        )
+
 
 def should_stage_outbound(tool_name: str, channel: str, draft_first_channels: frozenset[str]) -> bool:
     """Whether a third-party-visible tool send must stage in this channel.
@@ -63,24 +69,36 @@ async def stage_tool_send_as_draft(
     chat_id: str,
     session_id: str,
     agent_id: str | None = None,
+    channel: str = "",
+    recipient_id: str = "",
+    outbound_snapshot: dict[str, object] | None = None,
 ) -> str:
     """Stage a third-party-visible tool send as an outbound_draft approval.
 
     Returns the approval record id; the DraftFirstTierError tells the model what happened.
     Entry IS the review — the approval lifecycle's five decision surfaces handle release.
     """
+    payload: dict[str, object] = {
+        "tool_name": tool_name,
+        "target": target,
+        "content": content,
+        "draft_content": content,
+        "session_id": session_id,
+        "origin": "tool_send",  # distinguishes tool-class staging from channel replies
+    }
+    if channel:
+        payload["channel"] = channel
+    if recipient_id:
+        payload["recipient_id"] = recipient_id
+    if outbound_snapshot is not None:
+        payload["outbound"] = outbound_snapshot
+
     record = await ApprovalRegistry.create_approval(
         agent_id=agent_id or "default",
         action_type="outbound_draft",
         severity="info",
         chat_id=chat_id,
-        payload={
-            "tool_name": tool_name,
-            "target": target,
-            "content": content,
-            "session_id": session_id,
-            "origin": "tool_send",  # distinguishes tool-class staging from channel replies
-        },
+        payload=payload,
     )
     logger.info(
         "[DRAFT_FIRST] Staged %s to %s as outbound_draft %s (session %s)",

@@ -9,5 +9,5 @@
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | 入口 | Risk governance API module. | ✅ |
-| `router.py` | 路由 | Risk governance API endpoints. | ✅ |
-| `schemas.py` | 模块 | Risk governance API request/response schemas. | ✅ |
+| `router.py` | 路由 | Risk governance API endpoints (rules CRUD, test, hits, seed, read-only second-tier criteria/baseline assessment). | ✅ |
+| `schemas.py` | 模块 | Risk governance API request/response schemas (including `SecondTierEvaluateRequest`). | ✅ |

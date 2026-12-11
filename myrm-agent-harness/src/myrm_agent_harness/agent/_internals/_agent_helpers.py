@@ -195,6 +195,9 @@ def reset_all_guards(
     from myrm_agent_harness.agent.security.guards.tool_turn_budget_guard import (
         reset_tool_turn_budget_guard,
     )
+    from myrm_agent_harness.agent.security.guards.url_provenance_gate import (
+        reset_url_provenance_state,
+    )
 
     reset_loop_guard(
         is_resume=is_resume,
@@ -211,6 +214,7 @@ def reset_all_guards(
     reset_taint_tracker()
     reset_audit_log()
     reset_privacy_tracker()
+    reset_url_provenance_state(is_resume=is_resume)
 
     # Open the per-run store the human's approval notes are handed over in: a gate stashes the
     # note it read from the answer, the tool-call middleware claims it after the tool returned.

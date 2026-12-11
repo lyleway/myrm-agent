@@ -103,10 +103,13 @@ async def delete_oauth_credential_endpoint(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
     """Disauthorize / delete OAuth credential for a platform."""
+    from app.services.approvals.connector_binding import invalidate_connector_approvals
+
     deleted = await remove_oauth_credential(db, issuer)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Integration '{issuer}' is not connected")
 
+    await invalidate_connector_approvals(issuer, force_all=True)
     logger.info("Deleted OAuth integration for '%s'", issuer)
     return {"status": "success", "message": f"Successfully deleted integration '{issuer}'"}
 
@@ -118,6 +121,8 @@ async def save_oauth_credential(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
     """Manually add or connect personal token (PAT/OAuth token) for an integration."""
+    from app.services.approvals.connector_binding import invalidate_connector_approvals
+
     await upsert_oauth_credential(
         db,
         issuer,
@@ -129,5 +134,6 @@ async def save_oauth_credential(
             "allowed_hosts": payload.allowed_hosts,
         },
     )
+    await invalidate_connector_approvals(issuer, account_fingerprint=payload.user_id or "")
     logger.info("Successfully saved OAuth integration credentials for '%s'", issuer)
     return {"status": "success", "message": f"Successfully saved integration '{issuer}'"}

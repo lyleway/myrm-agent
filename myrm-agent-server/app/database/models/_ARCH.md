@@ -47,7 +47,7 @@
 | `wiki_evidence_metric.py` | 域模块 | WikiEvidenceMetricEvent（证据链观测事件：surface/open/close/query/dropped/quality_outcome_negative，含 `context_key` 口径隔离与 retention 查询索引） | ✅ |
 | `wiki_source_ledger.py` | 域模块 | WikiSourceLedgerEntry（外部知识源逐条导入台账：`agent_scope+source+item_key` 主键，记录远端版本、导入状态、保真度与 raw 路径，支撑可续传回填、远端删除检测与导入报告） | ✅ |
 | `faq.py` | 域模块 | FaqCorpus（per-agent FAQ 语料库配置）, FaqEntry（Q&A 条目）, FaqHitLog（命中/未命中追踪记录） | ✅ |
-| `outbound_action_ledger.py` | 域模块 | OutboundActionLedgerModel（外发动作只追加台账：目标、脱敏摘要+哈希、渠道、会话/trace/agent 链接、结局 delivered/unconfirmed/failed/blocked；`record_outbound_action` 为 fire-and-forget 追加——投递绝不等待审计写入；全文留在 channel_messages，本表只存目标、哈希与结局） | ✅ |
+| `outbound_action_ledger.py` | 域模块 | OutboundActionLedgerModel（外发动作只追加台账：目标、脱敏摘要+哈希、渠道、会话/trace/agent 链接、结局 delivered/unconfirmed/failed/blocked）；提供 `record_outbound_action`、`schedule_outbound_ledger_write` 与 `record_dispatch_outcome`（已接 `_deliver` 三态退出、出站风控门 `blocked` 及 R15 回访入队），写前经 G3 脱敏，全文留在 channel_messages | ✅ |
 
 ## 模块依赖
 

@@ -25,7 +25,10 @@ shadow data before enforcement.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+import re
+from collections.abc import Mapping, Sequence
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from myrm_agent_harness.core.security.tool_registry.url_args import url_arg_values
@@ -33,17 +36,13 @@ from myrm_agent_harness.utils.url_syntax import parse_outbound_url
 
 logger = logging.getLogger(__name__)
 
-# Session-scoped set of normalized URLs the session has legitimately seen.
-_session_urls: set[str] = set()
-
-# Shadow-mode log: every judgment with its four fields (the calibration instrument).
-_shadow_log: list[URLProvenanceRecord] = []
-
 # Data-shape thresholds (initial estimates; recalibrate from shadow data before enforcing).
 _MAX_QUERY_CHARS = 64
 _MAX_PATH_CHARS = 80
 _MAX_PATH_SEGMENTS = 8
 _MAX_SEGMENT_CHARS = 64
+_MAX_TEXT_URLS_PER_CALL = 50
+_TEXT_URL_RE = re.compile(r"https?://[^\s<>\"'\\)\]}]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,33 +55,114 @@ class URLProvenanceRecord:
     provenance: str  # "session" | "none"
 
 
+@dataclass(slots=True)
+class URLProvenanceState:
+    """Per-session ContextVar-isolated state for seen URLs and shadow-mode logs."""
+
+    session_urls: set[str] = field(default_factory=set)
+    shadow_log: list[URLProvenanceRecord] = field(default_factory=list)
+
+
+_provenance_state_var: ContextVar[URLProvenanceState | None] = ContextVar(
+    "agent_url_provenance_state",
+    default=None,
+)
+
+
+def get_url_provenance_state() -> URLProvenanceState:
+    """Return the ContextVar-bound provenance state for the current async context."""
+    state = _provenance_state_var.get()
+    if state is None:
+        state = URLProvenanceState()
+        _provenance_state_var.set(state)
+    return state
+
+
+def reset_url_provenance_state(*, is_resume: bool = False) -> URLProvenanceState:
+    """Rebind provenance state for a run (preserving seen session URLs on approval resume)."""
+    prior = _provenance_state_var.get()
+    preserved_urls = set(prior.session_urls) if (is_resume and prior is not None) else set()
+    fresh = URLProvenanceState(session_urls=preserved_urls)
+    _provenance_state_var.set(fresh)
+    return fresh
+
+
 def reset_url_provenance() -> None:
     """Clear the session URL set and shadow log; test isolation hook."""
-    _session_urls.clear()
-    _shadow_log.clear()
+    reset_url_provenance_state(is_resume=False)
+
+
+def _normalize_provenance_key(url: str) -> str | None:
+    parsed_url, _ = parse_outbound_url(url)
+    if parsed_url is None:
+        return None
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parsed_url.hostname}{parts.path}"
 
 
 def note_session_url(url: str) -> None:
     """Record a URL the session has seen: a user message, a search result, a user approval, a same-host link."""
-    parsed_url, _ = parse_outbound_url(url)
-    if parsed_url is not None:
-        parts = urlsplit(url)
-        _session_urls.add(f"{parts.scheme}://{parsed_url.hostname}{parts.path}")
+    key = _normalize_provenance_key(url)
+    if key is not None:
+        get_url_provenance_state().session_urls.add(key)
 
 
-def note_session_urls(urls: list[str]) -> None:
+def note_session_urls(urls: Sequence[str]) -> None:
     for url in urls:
         note_session_url(url)
 
 
+def note_urls_from_text(text: str, *, limit: int = _MAX_TEXT_URLS_PER_CALL) -> int:
+    """Extract and record HTTP/HTTPS URLs appearing in trusted/observed session text."""
+    if not text or limit <= 0:
+        return 0
+    recorded = 0
+    state = get_url_provenance_state()
+    for match in _TEXT_URL_RE.finditer(text):
+        key = _normalize_provenance_key(match.group(0))
+        if key is not None and key not in state.session_urls:
+            state.session_urls.add(key)
+            recorded += 1
+            if recorded >= limit:
+                break
+    return recorded
+
+
+def note_tool_provenance(
+    tool_name: str,
+    tool_args: Mapping[str, object] | None,
+    result_text: str = "",
+) -> int:
+    """Record URLs present in observed tool inputs and outputs within the current session context."""
+    before = len(get_url_provenance_state().session_urls)
+    if tool_args:
+        for url in url_arg_values(dict(tool_args)):
+            note_session_url(url)
+    if result_text:
+        note_urls_from_text(result_text)
+    after = len(get_url_provenance_state().session_urls)
+    return max(0, after - before)
+
+
+def note_query_provenance(query: object) -> int:
+    """Record HTTP/HTTPS URLs supplied in a user query string or multimodal block list."""
+    if isinstance(query, str):
+        return note_urls_from_text(query)
+    if isinstance(query, list):
+        recorded = 0
+        for block in query:
+            if isinstance(block, dict) and isinstance(text_val := block.get("text"), str):
+                recorded += note_urls_from_text(text_val)
+        return recorded
+    return 0
+
+
 def has_url_provenance(url: str) -> bool:
     """Exact-match provenance: the URL (normalized) matches one the session has seen."""
-    parsed_url, _ = parse_outbound_url(url)
-    if parsed_url is None:
+    key = _normalize_provenance_key(url)
+    if key is None:
         return False
-    parts = urlsplit(url)
-    key = f"{parts.scheme}://{parsed_url.hostname}{parts.path}"
-    return key in _session_urls
+    return key in get_url_provenance_state().session_urls
 
 
 def carries_data_shape(url: str) -> bool:
@@ -136,7 +216,15 @@ def shadow_judgment(tool_name: str, tool_input: dict[str, object] | None) -> URL
     provenance = "session" if has_url_provenance(url) else "none"
 
     record = URLProvenanceRecord(url=url, domain=domain, shape=shape, provenance=provenance)
-    _shadow_log.append(record)
+    get_url_provenance_state().shadow_log.append(record)
+    if provenance == "none" and shape != "clean":
+        logger.debug(
+            "[URL_PROVENANCE_SHADOW] tool=%s domain=%s shape=%s provenance=%s",
+            tool_name,
+            domain,
+            shape,
+            provenance,
+        )
     return record
 
 
@@ -161,4 +249,4 @@ def should_escalate(
 
 def shadow_records() -> tuple[URLProvenanceRecord, ...]:
     """The shadow log so far (the calibration instrument)."""
-    return tuple(_shadow_log)
+    return tuple(get_url_provenance_state().shadow_log)

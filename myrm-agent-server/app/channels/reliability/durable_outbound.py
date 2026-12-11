@@ -165,20 +165,40 @@ class DurableOutboundGate:
         if not delivery_id:
             return
 
-        pending = await load_pending_deliveries(base_dir=self._base_dir)
-        existing = next((item for item in pending if item.id == delivery_id), None)
-        enqueued_at = existing.enqueued_at if existing is not None else time.time()
+        from myrm_agent_harness.infra.delivery.cas_cancel import delivery_cas_lock
 
-        delivery = QueuedDelivery(
-            id=delivery_id,
-            channel=msg.channel,
-            recipient=msg.recipient_id,
-            content=msg.to_dict(),
-            enqueued_at=enqueued_at,
-            priority=msg.priority.value,
-            phase="attempting",
-        )
-        await save_delivery(delivery, base_dir=self._base_dir)
+        async with delivery_cas_lock(delivery_id):
+            pending = await load_pending_deliveries(base_dir=self._base_dir)
+            existing = next((item for item in pending if item.id == delivery_id), None)
+            enqueued_at = existing.enqueued_at if existing is not None else time.time()
+
+            delivery = QueuedDelivery(
+                id=delivery_id,
+                channel=msg.channel,
+                recipient=msg.recipient_id,
+                content=msg.to_dict(),
+                enqueued_at=enqueued_at,
+                priority=msg.priority.value,
+                phase="attempting",
+            )
+            await save_delivery(delivery, base_dir=self._base_dir)
+
+    async def list_pending_records(self) -> list[QueuedDelivery]:
+        """List disk-persisted pending deliveries when durable outbound is enabled."""
+        if not self.is_enabled():
+            return []
+        return await load_pending_deliveries(base_dir=self._base_dir)
+
+    async def cancel_if_pending(self, delivery_id: str) -> bool:
+        """Atomically cancel a disk-pending delivery iff it is still in ``pending`` phase."""
+        if not self.is_enabled():
+            return False
+        from myrm_agent_harness.infra.delivery.cas_cancel import cancel_delivery_if_pending
+
+        cancelled = await cancel_delivery_if_pending(delivery_id, base_dir=self._base_dir)
+        if cancelled:
+            self._inflight_ids.discard(delivery_id)
+        return cancelled
 
     async def ack(self, msg: OutboundMessage) -> None:
         """Remove persisted obligation after successful delivery."""
