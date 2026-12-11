@@ -6,7 +6,8 @@ Wiki raw ingress SSOT — browser clip and URL markdown asset localization befor
 
 | File | Role | Description | I/O/P |
 | --- | --- | --- | --- |
-| `types.py` | Types | `ClipMode`, `ClipAssetInput`, `ClipIngressRequest`, `UrlMarkdownIngressRequest`, `ClipIngressResult` | ✅ |
+| `types.py` | Types | `ClipMode`, `ClipRejectReason`, `ClipAssetInput`, `ClipIngressRequest`, `UrlMarkdownIngressRequest`, `ClipIngressResult` | ✅ |
+| `clip_fidelity.py` | Core | `evaluate_clip_markdown` → `ClipEvaluation`: `EMPTY_BODY` / `NAVIGATION_ONLY` verdict from link-row share and pruned-text retention (pure, no I/O); the thresholds' single home | ✅ |
 | `wikiignore.py` | Core | Vault `.wikiignore` load/write + gitignore-like pattern matching | ✅ |
 | `asset_store.py` | Core | Clip asset bytes → `wiki/assets/` hash store; markdown image rewrite + public URL fetch (images are read with the linear scan of `utils.markdown_links`) | ✅ |
 | `publish.py` | Core | `publish_clip_ingress`, `publish_url_markdown_ingress` → `raw_gate.publish_raw` (whether a body embeds an image is read with the same linear scan) | ✅ |

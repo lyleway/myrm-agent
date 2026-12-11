@@ -4,7 +4,7 @@
 - typing.TYPE_CHECKING (POS: lazy typing import)
 
 [OUTPUT]
-- ClipMode, ClipIngressRequest, ClipAssetInput, ClipIngressResult, UrlMarkdownIngressRequest
+- ClipMode, ClipRejectReason, ClipIngressRequest, ClipAssetInput, ClipIngressResult, UrlMarkdownIngressRequest
 
 [POS]
 Shared type contracts for the wiki raw-ingress pipeline, decoupling transport from ingestion logic.
@@ -26,6 +26,13 @@ if TYPE_CHECKING:
 class ClipMode(StrEnum):
     FULL_PAGE = "full_page"
     SELECTION = "selection"
+
+
+class ClipRejectReason(StrEnum):
+    """Why a clip was refused before anything reached the vault (values are the wire names)."""
+
+    EMPTY_BODY = "empty_body"
+    NAVIGATION_ONLY = "navigation_only"
 
 
 @dataclass(frozen=True, slots=True)
