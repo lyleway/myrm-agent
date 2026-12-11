@@ -53,7 +53,7 @@ class _Host:
             self._backend.is_screen_locked.return_value = False
 
 
-def _guard(backend: MagicMock) -> tuple[ScreenGuard, MagicMock]:
+def _guard(backend: ComputerBackend) -> tuple[ScreenGuard, MagicMock]:
     on_unlocked = MagicMock()
     return ScreenGuard(backend, on_unlocked), on_unlocked
 

@@ -39,8 +39,8 @@ pub(crate) fn with_product_plugins<R: Runtime>(builder: Builder<R>) -> Builder<R
 /// 窗口页面经自定义协议提供：`data:` URL 在本应用被 tauri 拒绝，且页内 IPC 属 Remote 来源。
 pub(crate) fn with_page_protocols<R: Runtime>(builder: Builder<R>) -> Builder<R> {
     builder
-        .register_uri_scheme_protocol(curtain_page::SCHEME, |_ctx, _request| {
-            curtain_page::response()
+        .register_uri_scheme_protocol(curtain_page::SCHEME, |ctx, _request| {
+            curtain_page::response(ctx.app_handle())
         })
         .register_uri_scheme_protocol(overlay_page::SCHEME, |_ctx, request| {
             overlay_page::response(&request)

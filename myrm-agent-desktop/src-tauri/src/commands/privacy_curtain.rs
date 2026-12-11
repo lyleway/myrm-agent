@@ -11,7 +11,7 @@
 //! - commands::privacy_curtain_state (POS: 帷幕状态桥，curtain_state.json 的 Tauri 侧唯一读写入口)
 //! - commands::privacy_curtain_state_changes (POS: 状态的具名迁移：手动拉起 / 交还租约 / 物理输入)
 //! - commands::privacy_curtain_transition (POS: 拉起 / 收起帷幕时窗口与状态的固定顺序及其失败收敛)
-//! - commands::privacy_curtain_page (POS: 看板页面内容与承载它的自定义协议 URL)
+//! - commands::privacy_curtain_page (POS: 看板页面内容、承载它的自定义协议 URL，以及回锁失败说明的页面脚本)
 //! - commands::privacy_curtain_presentation (POS: 跨 Space / 菜单栏覆盖的平台呈现层)
 //!
 //! [OUTPUT]
@@ -112,6 +112,16 @@ fn destroy_curtain_windows(app: &AppHandle) {
 pub(crate) fn close_curtain_windows(app: &AppHandle) {
     destroy_curtain_windows(app);
     audit_presentation("overlay_mode", presentation::leave_overlay_mode(app));
+}
+
+/// 把回锁失败状态推给全部已显示的帷幕页；之后新建的页面由协议响应按状态桥渲染。
+fn sync_relock_notice(app: &AppHandle, failed: bool) {
+    let script = page::relock_notice_script(failed);
+    for window in curtain_windows(app) {
+        if let Err(error) = window.eval(&script) {
+            log_audit("relock_notice", false, &error.to_string());
+        }
+    }
 }
 
 fn apply_capture_exclusion(window: &tauri::WebviewWindow) -> Result<(), String> {
@@ -270,7 +280,8 @@ pub fn curtain_set_texts(texts: CurtainTexts) -> Result<(), String> {
 
 /// 请求系统回锁并等待确认，确认后才交还代解锁租约位：先清位会让 watcher 在锁屏生效前
 /// 的 tick 里把解锁态判为用户解锁并收起帷幕（桌面闪现）；锁屏请求被拒时
-/// 保留租约位，帷幕继续遮蔽。每次尝试的结果（失败时含错误文本）都进状态报告，设置页据此提示回锁失败。
+/// 保留租约位，帷幕继续遮蔽。每次尝试的结果（失败时含错误文本）都进状态报告，设置页据此提示回锁失败；
+/// 已显示的帷幕页同步换上失败说明（失败期间不能再声称「任何操作将立即锁定」），成功即换回。
 async fn relock_and_release_lease(
     app: &AppHandle,
     action: &str,
@@ -295,6 +306,7 @@ async fn relock_and_release_lease(
     } else if !stored {
         log_audit("relock_record", false, reason);
     }
+    sync_relock_notice(app, locked.is_err());
     Ok(())
 }
 

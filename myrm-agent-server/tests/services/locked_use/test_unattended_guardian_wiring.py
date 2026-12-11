@@ -140,7 +140,8 @@ class TestRealBackendSleepCombination:
         try:
             backend = MacOSBackend()
             session = ComputerSession(backend=backend, config=ComputerUseConfig(screenshot_delay=0.0))
-            monkeypatch.setattr(backend, "type_text", AsyncMock(return_value=ActionResult(success=True)))
+            type_text = AsyncMock(return_value=ActionResult(success=True))
+            monkeypatch.setattr(backend, "type_text", type_text)
             unattended.attach_desktop_session(session)
 
             with pytest.raises(PhysicalSleepInterruptionError):
@@ -148,6 +149,6 @@ class TestRealBackendSleepCombination:
 
             assert calls["count"] == 0
             assert unattended._unlock_failures == 0
-            backend.type_text.assert_not_awaited()
+            type_text.assert_not_awaited()
         finally:
             detector.set_override_state(previous)

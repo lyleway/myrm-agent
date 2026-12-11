@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::commands::privacy_curtain_state_io::{
     read_document, replace_document, Document, IO_RETRY_PAUSE,
@@ -119,7 +119,7 @@ fn mutate_with(
     store(&state).then_some(Mutation { announce, state })
 }
 
-fn state_path(app: &AppHandle) -> PathBuf {
+fn state_path<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
     app.path()
         .app_data_dir()
         .unwrap_or_else(|_| PathBuf::from("."))
@@ -138,7 +138,8 @@ pub(crate) fn ensure_state_file(app: &AppHandle) -> bool {
 }
 
 /// 读状态。`None` = 读不到：调用方不能把它当成「没有状态」去决策或写回。
-pub(crate) fn try_read_state(app: &AppHandle) -> Option<CurtainState> {
+/// 对运行时泛型：页面自定义协议的注册同样对 `Runtime` 泛型（`app/chain.rs`）。
+pub(crate) fn try_read_state<R: Runtime>(app: &AppHandle<R>) -> Option<CurtainState> {
     read_serialized(&state_path(app))
 }
 

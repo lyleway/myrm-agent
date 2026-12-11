@@ -307,10 +307,16 @@ mod platform {
     }
 
     pub fn lock_screen() -> Result<(), ScreenLockError> {
-        let _ = std::process::Command::new("loginctl")
+        let ran = std::process::Command::new("loginctl")
             .args(["lock-session"])
-            .output();
-        Ok(())
+            .output()
+            .map(|output| {
+                (
+                    output.status.code(),
+                    String::from_utf8_lossy(&output.stderr).into_owned(),
+                )
+            });
+        super::loginctl_lock_outcome(ran)
     }
 }
 
@@ -370,22 +376,24 @@ pub(crate) fn lock_workstation_outcome(
     )))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{lock_workstation_outcome, ScreenLockError};
-
-    #[test]
-    fn accepted_workstation_lock_request_is_ok() {
-        assert!(lock_workstation_outcome(1, 0).is_ok());
-    }
-
-    #[test]
-    fn refused_workstation_lock_request_is_a_visible_failure() {
-        match lock_workstation_outcome(0, 1314) {
-            Err(ScreenLockError::OperationFailed(message)) => {
-                assert!(message.contains("1314"), "message: {message}");
-            }
-            other => panic!("expected OperationFailed, got {other:?}"),
-        }
-    }
+/// Maps the run of `loginctl lock-session` (exit code, stderr) to the lock request
+/// outcome. A binary that cannot run or a non-zero exit means nothing was requested;
+/// the caller must see that instead of waiting for a lock that never comes.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn loginctl_lock_outcome(
+    ran: std::io::Result<(Option<i32>, String)>,
+) -> Result<(), ScreenLockError> {
+    let reason = match ran {
+        Ok((Some(0), _)) => return Ok(()),
+        Ok((Some(code), stderr)) => format!("exited with code {code}: {}", stderr.trim()),
+        Ok((None, _)) => "was terminated by a signal".to_string(),
+        Err(error) => format!("could not run: {error}"),
+    };
+    Err(ScreenLockError::OperationFailed(format!(
+        "loginctl lock-session {reason}"
+    )))
 }
+
+#[cfg(test)]
+#[path = "screen_lock_tests.rs"]
+mod tests;

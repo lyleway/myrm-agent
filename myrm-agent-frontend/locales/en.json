@@ -3,7 +3,8 @@
     "board": {
       "primary": "AI is working — screen protected",
       "sub": "This workstation is running an automated session. Content stays hidden until the owner returns.",
-      "hint": "Any interaction locks this screen instantly"
+      "hint": "Any interaction locks this screen instantly",
+      "relockFailed": "Couldn't lock this screen — see Myrm settings for details"
     }
   },
   "recovery": {

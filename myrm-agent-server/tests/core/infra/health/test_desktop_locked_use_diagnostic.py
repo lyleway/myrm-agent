@@ -73,6 +73,7 @@ async def test_authorized_unreadable_bridge_reports_shell_unavailable() -> None:
         report = await DesktopLockedUseDiagnostic().check_health()
     assert report.status == "fail"
     assert report.code == "ERR_DESKTOP_SHELL_UNAVAILABLE"
+    assert report.detail is not None
     assert "unreadable" in report.detail
 
 
