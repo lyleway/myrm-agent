@@ -255,7 +255,10 @@ def create_context_pipeline_middleware(
     class ContextPipelineMiddleware(AgentMiddleware):
         """Pipeline middleware (Session Notes + summary persistence bridge)."""
 
-        name = "context_pipeline_middleware"
+        @property
+        def name(self) -> str:
+            return "context_pipeline_middleware"
+
         session_notes_manager = _notes_manager
 
         def get_tools(self) -> list[object]:
