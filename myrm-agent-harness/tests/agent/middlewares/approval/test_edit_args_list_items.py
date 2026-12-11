@@ -93,6 +93,17 @@ def _servers(keys: tuple[str, ...]) -> dict[str, object]:
     return {"servers": [{"url": url, "api_key": key} for url, key in zip(_URLS, keys, strict=True)]}
 
 
+def _twins() -> dict[str, object]:
+    """A call whose first two items read alike on the card down to their address, and whose third reads differently."""
+    return {
+        "servers": [
+            {"url": _URLS[0], "api_key": _KEYS_ALIKE[0]},
+            {"url": _URLS[0], "api_key": _KEYS_ALIKE[1]},
+            {"url": _URLS[2], "api_key": _KEYS_ALIKE[2]},
+        ]
+    }
+
+
 def _items(args: dict[str, object]) -> _Items:
     return cast("_Items", args["servers"])
 
@@ -184,6 +195,25 @@ class TestListItemsKeepTheirOwnCredentials:
         assert copy_args is not item_args
         assert copy_args[1] is not item_args[1]
 
+    def test_items_that_read_alike_take_the_first_place_that_is_not_taken_yet(self) -> None:
+        original = _twins()
+        real, card = _items(original), _items(redact_for_display(original))
+        assert card[0] == card[1]
+
+        # The twins cannot be told apart on the card. The one that sits where the card showed a twin keeps that place;
+        # the other takes the first place of the twins that is still free.
+        restored = _items(restore_untouched_args(original, {"servers": [card[2], card[0], card[1]]}))
+
+        assert restored == [real[2], real[1], real[0]]
+
+    def test_a_copy_of_an_item_that_reads_like_another_is_a_copy_of_the_first_of_them(self) -> None:
+        original = _twins()
+        real, card = _items(original), _items(redact_for_display(original))
+
+        restored = _items(restore_untouched_args(original, {"servers": [card[0], card[1], dict(card[0])]}))
+
+        assert restored == [real[0], real[1], real[0]]
+
     def test_an_item_that_moved_and_was_edited_stays_as_typed(self) -> None:
         original = _servers(_KEYS_ALIKE)
         real, card = _items(original), _items(redact_for_display(original))
@@ -273,6 +303,7 @@ class TestFingerprint:
             ),
             pytest.param({"a": 1}, {"a": 1, "b": 1}, False, id="another-set-of-keys"),
             pytest.param([1, 2], [2, 1], False, id="list-order-counts"),
+            pytest.param([1], [1, 2], False, id="list-length-counts"),
             pytest.param([[1]], [[True]], False, id="nested-types-count"),
             pytest.param([], {}, False, id="list-is-not-dictionary"),
         ],

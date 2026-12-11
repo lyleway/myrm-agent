@@ -180,9 +180,17 @@ class TestRestoreUntouchedArgs:
 
         assert restored == {"servers": [servers[0], {**servers[1], "url": "https://c.test/"}]}
 
-    def test_a_list_of_another_length_is_the_persons_edit(self) -> None:
+    @pytest.mark.parametrize(
+        "typed",
+        [
+            pytest.param({"tags": ["a", "c"]}, id="one-dropped-from-the-middle"),
+            pytest.param({"tags": ["a", "b"]}, id="the-last-one-dropped"),
+            pytest.param({"tags": ["a", "b", "c", "d"]}, id="one-appended"),
+            pytest.param({"tags": []}, id="all-dropped"),
+        ],
+    )
+    def test_a_list_of_another_length_is_the_persons_edit(self, typed: dict[str, object]) -> None:
         original = {"tags": ["a", "b", "c"]}
-        typed = {"tags": ["a", "c"]}
 
         assert restore_untouched_args(original, typed) == typed
 
