@@ -1,4 +1,4 @@
-"""Tests for the tool protection sets: each name in them is a tool the agent can call, and the default configuration protects the memory search tool."""
+"""Tests for the tool protection sets: each name in them is a tool the agent can call, each stage reads its own set, and the default configuration protects the memory search tool."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from myrm_agent_harness.agent.context_management.infra.schemas import ToolProtec
 from myrm_agent_harness.agent.context_management.infra.schemas.tool_protection import (
     BUILTIN_ACTIVE_PRUNE_NEVER_TOOLS,
     BUILTIN_FILTER_PROTECTED_TOOLS,
+    BUILTIN_TTL_PROTECTED_TOOLS,
     DEFAULT_BUSINESS_PROTECTED_TOOLS,
     DEFAULT_SOFT_ONLY_TOOLS,
 )
@@ -20,12 +21,14 @@ from myrm_agent_harness.agent.tool_management.tool_layers import is_registered_a
 
 PROTECTION_SETS: dict[str, Collection[str]] = {
     "BUILTIN_FILTER_PROTECTED_TOOLS": BUILTIN_FILTER_PROTECTED_TOOLS,
+    "BUILTIN_TTL_PROTECTED_TOOLS": BUILTIN_TTL_PROTECTED_TOOLS,
     "BUILTIN_ACTIVE_PRUNE_NEVER_TOOLS": BUILTIN_ACTIVE_PRUNE_NEVER_TOOLS,
     "DEFAULT_BUSINESS_PROTECTED_TOOLS": DEFAULT_BUSINESS_PROTECTED_TOOLS,
     "DEFAULT_SOFT_ONLY_TOOLS": DEFAULT_SOFT_ONLY_TOOLS,
 }
 
 MEMORY_SEARCH_TOOL = "memory_search_tool"
+WEB_TOOLS = ("web_search_tool", "web_fetch_tool")
 
 
 @pytest.mark.parametrize("set_name", sorted(PROTECTION_SETS))
@@ -40,8 +43,59 @@ def test_the_default_configuration_protects_the_memory_search_tool_on_every_prun
     config = ToolProtectionConfig.default()
 
     assert config.is_filter_protected(MEMORY_SEARCH_TOOL)
+    assert config.is_ttl_protected(MEMORY_SEARCH_TOOL)
     assert config.is_active_prune_never(MEMORY_SEARCH_TOOL)
     assert config.prune_mode(MEMORY_SEARCH_TOOL) == "protect"
+
+
+@pytest.mark.parametrize("tool", WEB_TOOLS)
+def test_web_tools_skip_the_filter_but_stay_prunable(tool: str) -> None:
+    """The filter exemption is its own set: the cache-TTL and active prunes still archive an old web result."""
+    config = ToolProtectionConfig.default()
+
+    assert config.is_filter_protected(tool)
+    assert not config.is_ttl_protected(tool)
+    assert not config.is_active_prune_never(tool)
+    assert config.prune_mode(tool) == "allow"
+
+
+@pytest.mark.parametrize(
+    ("tool", "active_prune_never"),
+    [("skill_select_tool", True), ("todo_write", True), ("file_read_tool", False)],
+)
+def test_the_original_protected_tools_keep_their_protection(tool: str, active_prune_never: bool) -> None:
+    config = ToolProtectionConfig.default()
+
+    assert config.is_filter_protected(tool)
+    assert config.is_ttl_protected(tool)
+    assert config.is_active_prune_never(tool) is active_prune_never
+    assert config.prune_mode(tool) == "protect"
+
+
+def test_a_business_protected_tool_is_protected_in_every_stage() -> None:
+    config = ToolProtectionConfig(business_protected={"custom_tool"})
+
+    assert config.is_filter_protected("custom_tool")
+    assert config.is_ttl_protected("custom_tool")
+    assert config.is_active_prune_never("custom_tool")
+    assert config.prune_mode("custom_tool") == "protect"
+
+
+def test_a_soft_only_tool_has_its_own_prune_mode_and_is_not_filter_protected() -> None:
+    config = ToolProtectionConfig(business_protected=set(), soft_only_tools={"recall_tool"})
+
+    assert config.prune_mode("recall_tool") == "soft_only"
+    assert not config.is_filter_protected("recall_tool")
+
+
+@pytest.mark.parametrize("tool", ["file_read_tool", *WEB_TOOLS, MEMORY_SEARCH_TOOL])
+def test_a_disabled_configuration_protects_nothing(tool: str) -> None:
+    config = ToolProtectionConfig.disabled()
+
+    assert not config.is_filter_protected(tool)
+    assert not config.is_ttl_protected(tool)
+    assert not config.is_active_prune_never(tool)
+    assert config.prune_mode(tool) == "allow"
 
 
 @pytest.mark.asyncio

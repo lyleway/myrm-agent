@@ -36,7 +36,6 @@ from .eviction_marks import (
 from .infra.archive_reference import ContextArchiveReference
 from .infra.cache_policy import CacheTtlPrunePolicy, resolve_cache_ttl_prune_policy
 from .infra.schemas import (
-    BUILTIN_PROTECTED_TOOLS,
     DEFAULT_BUSINESS_PROTECTED_TOOLS,
     DEFAULT_CONTEXT_CONFIG,
     DEFAULT_SOFT_ONLY_TOOLS,
@@ -128,7 +127,6 @@ from .tracking.task_metrics import (
 
 __all__ = [
     # schemas
-    "BUILTIN_PROTECTED_TOOLS",
     "COMPACT_RULES",
     "DEFAULT_BUSINESS_PROTECTED_TOOLS",
     "DEFAULT_CONTEXT_CONFIG",

@@ -76,7 +76,8 @@ class FilterProcessor(BaseProcessor):
     2. 生成内容描述（grep/glob 行列表保留首尾真实行，结构化数据用代码提取，非结构化用 LLM）
     3. 替换消息内容为截断预览 + 文件路径引用
 
-    支持工具保护：某些关键工具的输出不会被过滤。
+    支持工具保护（``ToolProtectionConfig.is_filter_protected``）：技能、任务计划、文件读取与自己已限长的网页工具
+    （``web_search_tool``、``web_fetch_tool``）的输出原样通过，不改写、不落盘。
     """
 
     def __init__(
@@ -127,7 +128,7 @@ class FilterProcessor(BaseProcessor):
         # 1. Single-tool filtering
         for msg in context.messages:
             if isinstance(msg, ToolMessage):
-                if msg.name and self.protection_config.is_protected(msg.name):
+                if msg.name and self.protection_config.is_filter_protected(msg.name):
                     protected_count += 1
                     protected_tools.append(msg.name)
                     logger.debug(f" [Filter] 跳过保护工具: {msg.name}")
@@ -154,7 +155,9 @@ class FilterProcessor(BaseProcessor):
                     else:
                         filtered_count += 1
 
-        if filtered_count > 0 or protected_count > 0 or retained_count > 0:
+        # A pass that only skipped protected tools repeats on every model call while the result stays in context, so it
+        # logs no summary (the per-message debug line above remains).
+        if filtered_count > 0 or retained_count > 0:
             log_parts = []
             if filtered_count > 0:
                 log_parts.append(f"过滤 {filtered_count} 个，节省 ~{total_saved} tokens")
