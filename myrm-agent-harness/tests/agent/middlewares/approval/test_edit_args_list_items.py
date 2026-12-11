@@ -167,6 +167,23 @@ class TestListItemsKeepTheirOwnCredentials:
         # What the card cut off is shared with the call, so a copy costs no more than what the client sent.
         assert _descend(restored[1], shown_levels) is _descend(restored[0], shown_levels)
 
+    def test_a_copy_has_lists_of_its_own_as_well(self) -> None:
+        original: dict[str, object] = {
+            "servers": [
+                {"url": "https://a.test/", "args": ["--serve", ["--port", "80"]], "api_key": "k-one"},
+                {"url": "https://b.test/", "args": ["--serve"], "api_key": "k-two"},
+            ]
+        }
+        card = _items(redact_for_display(original))
+
+        restored = _items(restore_untouched_args(original, {"servers": [card[0], dict(card[0])]}))
+
+        assert restored[1] == restored[0]
+        item_args = cast("list[object]", restored[0]["args"])
+        copy_args = cast("list[object]", restored[1]["args"])
+        assert copy_args is not item_args
+        assert copy_args[1] is not item_args[1]
+
     def test_an_item_that_moved_and_was_edited_stays_as_typed(self) -> None:
         original = _servers(_KEYS_ALIKE)
         real, card = _items(original), _items(redact_for_display(original))
@@ -215,6 +232,17 @@ class TestListItemsKeepTheirOwnCredentials:
         restored = restore_untouched_args(original, {"tags": ["a", deep]})
 
         assert cast("list[object]", restored["tags"])[1] is deep
+
+    def test_an_item_that_cannot_be_hashed_is_taken_as_sent(self) -> None:
+        original = _servers(_KEYS_ALIKE)
+        card = _items(redact_for_display(original))
+        # JSON never carries a set, but a caller can hand over any object, and a restore must not raise on it.
+        unhashable = {"https://d.test/"}
+
+        restored = restore_untouched_args(original, {"servers": [card[0], card[1], unhashable]})
+
+        assert cast("list[object]", restored["servers"]) == [*_items(original)[:2], unhashable]
+        assert cast("list[object]", restored["servers"])[2] is unhashable
 
     def test_an_item_the_card_cut_at_its_depth_limit_comes_back_whole(self) -> None:
         deep: object = "leaf"
