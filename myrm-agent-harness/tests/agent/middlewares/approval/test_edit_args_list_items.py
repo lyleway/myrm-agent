@@ -6,7 +6,7 @@ appends runs with its own credential even when the card shows two credentials al
 ``***``). An item the person edited is read as the item it now looks like on the card, or else key by key against the
 item at its own place: a key as the card shows it there is taken from the call and any other stays as typed, and so
 does the whole item when an item that moved took its place. So an edited copy takes the credentials of that place only
-when the card shows the two credentials alike.
+when no item that moved took it and the card shows the two credentials alike.
 """
 
 from __future__ import annotations
