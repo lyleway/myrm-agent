@@ -17,6 +17,10 @@ One scenario per node:
 - release: the card's own release button clears the row and asks the shell to hide the curtain once.
 """
 
+# The step gate's pyright cannot see the server's namespace package ``tests`` (the harness' regular ``tests`` package
+# shadows it), so ``tests.support`` imports are reported as unresolved although pytest imports them fine.
+# pyright: reportMissingImports=false
+
 from __future__ import annotations
 
 import json
@@ -27,7 +31,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.chrome_mcp_e2e import (  # pyright: ignore[reportMissingImports]
+from tests.support.chrome_mcp_e2e import (
     SCREENS,
     ChromeMcpClient,
     McpPage,
@@ -43,8 +47,8 @@ from tests.support.chrome_mcp_e2e import (  # pyright: ignore[reportMissingImpor
     wait_for_state,
     warm_ui_route,
 )
-from tests.support.chrome_mcp_e2e.devtools_session import page_devtools_session  # pyright: ignore[reportMissingImports]
-from tests.support.context_compaction_e2e import locale_text, read_locale_cookie, set_locale_cookie  # pyright: ignore[reportMissingImports]
+from tests.support.chrome_mcp_e2e.devtools_session import page_devtools_session
+from tests.support.context_compaction_e2e import locale_text, read_locale_cookie, set_locale_cookie
 
 _FRONTEND_DIR = Path(__file__).resolve().parents[3] / "myrm-agent-frontend"
 _LOCALES = ("en", "zh")

@@ -14,6 +14,10 @@
 test_keychain_password.py。
 """
 
+# 步骤门禁的 pyright 看不到服务端的命名空间包 ``tests``（harness 的常规 ``tests`` 包会遮蔽它），
+# 因而把 ``tests.support`` 导入报为无法解析；pytest 实际导入正常。
+# pyright: reportMissingImports=false
+
 import asyncio
 import subprocess
 import sys
@@ -29,7 +33,7 @@ from app.services.locked_use.service import (
     MacScreenUnlocker,
     UnlockAttemptOutcome,
 )
-from tests.support.curtain_watcher import set_hid_idle  # pyright: ignore[reportMissingImports]
+from tests.support.curtain_watcher import set_hid_idle
 
 
 @pytest.fixture(autouse=True)

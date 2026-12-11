@@ -22,6 +22,10 @@ osascript 发出锁屏键序，任何漏打桩的用例都不能落到真机；�
 ``real_relock``。
 """
 
+# 步骤门禁的 pyright 看不到服务端的命名空间包 ``tests``（harness 的常规 ``tests`` 包会遮蔽它），
+# 因而把 ``tests.support`` 导入报为无法解析；pytest 实际导入正常。
+# pyright: reportMissingImports=false
+
 from __future__ import annotations
 
 import asyncio
@@ -33,7 +37,7 @@ import pytest
 from app.services.locked_use import bridge_io, unattended
 from app.services.locked_use.curtain_bridge import SHELL_PID_ENV
 from app.services.locked_use.service import MacScreenUnlocker
-from tests.support.curtain_watcher import AWAY_IDLE_SECONDS, dead_process_pid, set_hid_idle  # pyright: ignore[reportMissingImports]
+from tests.support.curtain_watcher import AWAY_IDLE_SECONDS, dead_process_pid, set_hid_idle
 
 # 夹具打桩前的真实回锁入口；专门测键序的用例经 real_relock 恢复它。
 _REAL_RELOCK: Callable[[type[MacScreenUnlocker]], bool] = MacScreenUnlocker.relock.__func__  # noqa: PLC0414 - 捕获被 autouse 夹具替换前的真实键序入口

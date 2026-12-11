@@ -15,6 +15,10 @@
 纯 mock，不真 sleep。
 """
 
+# 步骤门禁的 pyright 看不到服务端的命名空间包 ``tests``（harness 的常规 ``tests`` 包会遮蔽它），
+# 因而把 ``tests.support`` 导入报为无法解析；pytest 实际导入正常。
+# pyright: reportMissingImports=false
+
 from __future__ import annotations
 
 import asyncio
@@ -28,7 +32,7 @@ from app.services.locked_use import unattended
 from app.services.locked_use.curtain_bridge import (
     CurtainBridgeState,
 )
-from tests.support.curtain_watcher import (  # pyright: ignore[reportMissingImports]
+from tests.support.curtain_watcher import (
     drive,
     has_session,
     make_state,
