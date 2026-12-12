@@ -81,10 +81,8 @@ export interface StreamRequestBody {
   };
   mention_references?: MentionReferencePayload[];
   mentioned_agent_ids?: string[];
-  quote?: {
-    source_message_id: string;
-    quoted_text: string;
-  };
+  /** The passage the user selected in an earlier message, which the model reads as context for this message only. */
+  quote?: string;
   resume_value?: unknown;
 }
 

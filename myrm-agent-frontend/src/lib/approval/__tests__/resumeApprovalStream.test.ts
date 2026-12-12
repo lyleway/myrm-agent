@@ -120,7 +120,7 @@ function rememberTurn(chatId: string, extra: Record<string, unknown>): void {
         action_mode: 'agent' as const,
         timezone: 'Asia/Shanghai',
         timestamp: 1,
-        quote: { source_message_id: 'message-0', quoted_text: 'earlier' },
+        quote: 'earlier',
       },
       extra,
     ),
