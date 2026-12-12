@@ -525,6 +525,39 @@ async def test_portal_html_clipped_as_a_selection_is_kept(temp_structure: WikiSt
 
 
 @pytest.mark.asyncio
+async def test_a_page_refused_before_it_loaded_is_written_when_clipped_again_once_it_has(
+    temp_structure: WikiStructure, tmp_path: Path
+) -> None:
+    before = _files(tmp_path)
+
+    refused = await publish_clip_ingress(temp_structure, _clip_request(shell_html()))
+    assert refused.rejected_reason is ClipRejectReason.EMPTY_BODY
+    assert _files(tmp_path) == before
+
+    loaded = await publish_clip_ingress(temp_structure, _clip_request(article_html()))
+
+    assert loaded.rejected_reason is None
+    assert loaded.written is True
+    assert _stored_body(temp_structure, loaded.relative_path) == _unpruned_conversion(article_html())
+
+
+@pytest.mark.asyncio
+async def test_a_refused_reclip_leaves_the_version_clipped_earlier_untouched(
+    temp_structure: WikiStructure, tmp_path: Path
+) -> None:
+    first = await publish_clip_ingress(temp_structure, _clip_request(article_html()))
+    earlier = temp_structure.get_raw_file_path(first.relative_path).read_text(encoding="utf-8")
+    before = _files(tmp_path)
+
+    refused = await publish_clip_ingress(temp_structure, _clip_request(shell_html()))
+
+    assert refused.rejected_reason is ClipRejectReason.EMPTY_BODY
+    assert refused.superseded is False
+    assert _files(tmp_path) == before
+    assert temp_structure.get_raw_file_path(first.relative_path).read_text(encoding="utf-8") == earlier
+
+
+@pytest.mark.asyncio
 async def test_link_heavy_caller_supplied_markdown_is_kept(temp_structure: WikiStructure) -> None:
     menu = "\n".join(f"- [Channel {i}](https://example.test/channel/{i})" for i in range(40))
 

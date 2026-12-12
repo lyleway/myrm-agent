@@ -5,7 +5,8 @@
 
 [OUTPUT]
 - multipart_clip_post() / poll_clip_job() / clip_page(): one clip through the extension's multipart contract and its finished job
-- wiki_stats() / queue_stats(): the vault counters and the compile queue counters, of the default vault or of one agent's
+- wiki_stats() / queue_stats() / counter() / raw_file_count(): the vault counters and the compile queue counters, of the default
+  vault or of one agent's, and one of them as a whole number
 - assert_refused() / assert_unreadable_pages_leave_nothing(): a refused clip ends failed with its reason and leaves no raw file
   and no queue entry, although it asked for a compile
 - shell_html() / portal_html() / portal_headlines_html() / article_html(): the page shapes the clip gate judges, as the
@@ -23,6 +24,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from http.client import HTTPResponse
+from typing import cast
 
 from tests.support.chrome_mcp_e2e import guarded_urlopen, http_json
 
@@ -53,7 +56,7 @@ def multipart_clip_post(
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
     try:
-        with guarded_urlopen(request, timeout_sec=30.0) as response:
+        with cast("HTTPResponse", guarded_urlopen(request, timeout_sec=30.0)) as response:
             raw = response.read()
             status = response.status
     except urllib.error.HTTPError as exc:
@@ -91,12 +94,16 @@ def clip_page(
     source_url: str,
     *,
     title: str,
-    html: str,
+    html: str = "",
+    markdown: str = "",
     clip_mode: str = "full_page",
     queue_compile: bool = False,
     agent_id: str | None = None,
 ) -> dict[str, object]:
-    """Clip one page through the extension's multipart contract and return its finished job."""
+    """Clip one page through the extension's multipart contract and return its finished job.
+
+    The extension sends the page's ``html`` and an empty ``markdown``; a REST caller may send ``markdown`` it converted itself.
+    """
     accepted = multipart_clip_post(
         api_url,
         {
@@ -104,7 +111,7 @@ def clip_page(
             "title": title,
             "clip_mode": clip_mode,
             "html": html,
-            "markdown": "",
+            "markdown": markdown,
             "queue_compile": "true" if queue_compile else "false",
         },
         agent_id=agent_id,
@@ -128,6 +135,17 @@ def queue_stats(api_url: str, agent_id: str | None = None) -> dict[str, object]:
     stats = payload.get("stats")
     assert isinstance(stats, dict), payload
     return stats
+
+
+def counter(stats: dict[str, object], name: str) -> int:
+    """One counter of a stats payload: an absent counter is 0, anything but a whole number breaks the contract."""
+    value = stats.get(name, 0)
+    assert isinstance(value, int), f"counter {name!r} is not a whole number: {stats}"
+    return value
+
+
+def raw_file_count(api_url: str, agent_id: str | None = None) -> int:
+    return counter(wiki_stats(api_url, agent_id), "total_raw_files")
 
 
 def assert_refused(job: dict[str, object], reason: str) -> None:
@@ -177,7 +195,7 @@ def assert_unreadable_pages_leave_nothing(api_url: str, suffix: str, agent_id: s
 
     Returns the portal's ``source_url``.
     """
-    raw_before = int(wiki_stats(api_url, agent_id).get("total_raw_files", 0))
+    raw_before = raw_file_count(api_url, agent_id)
     queue_before = queue_stats(api_url, agent_id)
 
     portal_url = f"https://example.com/e2e-portal-{suffix}"
@@ -194,6 +212,6 @@ def assert_unreadable_pages_leave_nothing(api_url: str, suffix: str, agent_id: s
     assert_refused(portal, "navigation_only")
 
     # Nothing was stored, and nothing was queued for the model to compile although the clips asked for it.
-    assert int(wiki_stats(api_url, agent_id).get("total_raw_files", 0)) == raw_before
+    assert raw_file_count(api_url, agent_id) == raw_before
     assert queue_stats(api_url, agent_id) == queue_before
     return portal_url

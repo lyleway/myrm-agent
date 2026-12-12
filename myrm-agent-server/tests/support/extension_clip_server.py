@@ -8,7 +8,8 @@
 - tests.support.extension_real_browser::wait_until (POS: bounded polling for asynchronous conditions)
 
 [OUTPUT]
-- WikiClipServer: ``server_url`` is the address the extension is given, ``raw_files()`` lists what the clips stored
+- WikiClipServer: ``server_url`` is the address the extension is given, ``raw_files()`` lists what the clips stored and
+  ``read()`` returns one of them
 - wiki_clip_server(): serves the clip routes for the length of a block
 
 [POS]
@@ -46,6 +47,10 @@ class WikiClipServer:
     def raw_files(self) -> list[str]:
         """The raw files the clips stored, relative to the vault."""
         return sorted(str(path.relative_to(self._vault_dir)) for path in (self._vault_dir / "raw").rglob("*") if path.is_file())
+
+    def read(self, relative_path: str) -> str:
+        """The text of one stored raw file, named as ``raw_files()`` names it."""
+        return (self._vault_dir / relative_path).read_text(encoding="utf-8")
 
 
 @asynccontextmanager

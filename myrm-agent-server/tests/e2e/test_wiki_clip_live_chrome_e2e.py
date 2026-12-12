@@ -50,7 +50,9 @@ from tests.support.wiki_clip_e2e import (  # noqa: E402
     article_html,
     assert_unreadable_pages_leave_nothing,
     clip_page,
+    counter,
     queue_stats,
+    raw_file_count,
     wiki_stats,
 )
 
@@ -114,9 +116,9 @@ def _publish_compiled_pages(api_url: str, agent_id: str) -> None:
     drafts: list[dict[str, object]] = []
     while time.monotonic() < deadline:
         queue = queue_stats(api_url, agent_id)
-        assert int(queue.get("failed", 0)) == 0, f"the compile of the clip failed: {queue}"
+        assert counter(queue, "failed") == 0, f"the compile of the clip failed: {queue}"
         drafts = _pending_drafts(api_url, agent_id)
-        if int(queue.get("pending", 0)) + int(queue.get("processing", 0)) == 0 and drafts:
+        if counter(queue, "pending") + counter(queue, "processing") == 0 and drafts:
             break
         time.sleep(3.0)
     else:
@@ -125,7 +127,7 @@ def _publish_compiled_pages(api_url: str, agent_id: str) -> None:
     for draft in drafts:
         approved = http_json("POST", f"{api_url}/api/v1/wiki/pending/{draft['id']}/approve?agent_id={agent_id}")
         assert isinstance(approved, dict) and approved.get("success") is True, f"draft {draft['id']} was not approved: {approved}"
-    assert int(wiki_stats(api_url, agent_id).get("total_concepts", 0)) > 0, "approving the drafts published no page"
+    assert counter(wiki_stats(api_url, agent_id), "total_concepts") > 0, "approving the drafts published no page"
 
 
 def _wait_for_retrievable_page(api_url: str, agent_id: str, question: str) -> None:
@@ -167,7 +169,7 @@ async def test_a_clipped_page_is_answered_from_and_unreadable_pages_leave_nothin
     # The refused clips asked for a compile and left neither a raw file nor a queue entry, so the only page the model can
     # ever be answered from is the one the readable clip below writes.
     assert_unreadable_pages_leave_nothing(api_url, suffix, agent_id)
-    raw_before = int(wiki_stats(api_url, agent_id).get("total_raw_files", 0))
+    raw_before = raw_file_count(api_url, agent_id)
     article = clip_page(
         api_url,
         f"https://example.com/e2e-logbook-{suffix}",
@@ -178,7 +180,7 @@ async def test_a_clipped_page_is_answered_from_and_unreadable_pages_leave_nothin
     )
     assert article.get("state") == "succeeded", article
     assert article.get("written") is True, article
-    assert int(wiki_stats(api_url, agent_id).get("total_raw_files", 0)) == raw_before + 1
+    assert raw_file_count(api_url, agent_id) == raw_before + 1
 
     _publish_compiled_pages(api_url, agent_id)
     _wait_for_retrievable_page(api_url, agent_id, _SETTINGS_QUESTION.format(suffix=suffix))
@@ -192,6 +194,9 @@ async def test_a_clipped_page_is_answered_from_and_unreadable_pages_leave_nothin
         answered = composer.wait_for_live_reply(client, page, timeout_sec=_TURN_TIMEOUT_SEC)
 
     reply = str(answered["reply"])
-    print(f"E2E_WIKI_CLIP_GATE_REPLY: code={code} tools={answered['toolNames']} reply_head={reply[:200]!r}", flush=True)
-    assert _WIKI_TOOL in answered["toolNames"], f"the model never looked the clipped page up with the wiki tool: {answered}"
+    tool_names = answered["toolNames"]
+    print(f"E2E_WIKI_CLIP_GATE_REPLY: code={code} tools={tool_names} reply_head={reply[:200]!r}", flush=True)
+    assert isinstance(tool_names, list) and _WIKI_TOOL in tool_names, (
+        f"the model never looked the clipped page up with the wiki tool: {answered}"
+    )
     assert code.lower() in reply.lower(), f"the answer does not carry the code of the clipped page: {answered}"
