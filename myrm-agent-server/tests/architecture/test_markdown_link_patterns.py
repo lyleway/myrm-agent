@@ -47,6 +47,10 @@ _SAFE_BY_CONSTRUCTION: dict[str, tuple[int, str]] = {
         1,
         "runs on a chunk of fewer than _NAVIGATION_MAX_CHARS characters only",
     ),
+    "myrm-agent-harness/src/myrm_agent_harness/toolkits/wiki/pipeline/ingress/clip_fidelity.py": (
+        1,
+        "`fullmatch` on one row at a time, so there is a single start",
+    ),
 }
 
 # file -> (number of patterns, what is not bounded). Each one is a known gap waiting for a decision: read the links

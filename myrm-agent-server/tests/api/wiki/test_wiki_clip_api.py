@@ -101,7 +101,7 @@ def test_wiki_clip_accepts_and_writes_raw(tmp_path: Path) -> None:
 
         assert final["state"] == "succeeded"
         assert final["written"] is True
-        rel_path = final["relative_path"]
+        rel_path = str(final["relative_path"])
         assert rel_path
         raw_path = structure.get_raw_file_path(rel_path)
         assert raw_path.is_file()

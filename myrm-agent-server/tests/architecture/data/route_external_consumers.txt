@@ -20,7 +20,7 @@ GET /config/artifact-mappings | frontend type codegen script fetches the mapping
 GET /security/inbound-quarantine/records/{quarantine_id} | release URL the harness quarantine gate embeds in its notices (myrm-agent-harness/src/myrm_agent_harness/core/security/inbound_quarantine/gate.py:34)
 POST /security/inbound-quarantine/records/{quarantine_id}/release | release URL the harness quarantine gate embeds in its notices (myrm-agent-harness/src/myrm_agent_harness/core/security/inbound_quarantine/gate.py:72)
 POST /wiki/clip | browser extension posts page clips (myrm-agent-extension/src/wiki/deep_links.js:46)
-GET /wiki/clip/{job_id} | browser extension polls the clip job (myrm-agent-extension/src/wiki/clip_client.js:18)
+GET /wiki/clip/{job_id} | browser extension polls the clip job (myrm-agent-extension/src/wiki/clip_client.js:19)
 POST /cron/trigger/event | documented external webhook trigger (myrm-agent-brand/myrm-docs/docs/api-reference/webhooks.mdx:28)
 POST /cron/trigger/system-event | documented external webhook trigger (myrm-agent-brand/myrm-docs/docs/api-reference/webhooks.mdx:36)
 POST /browser/domain-skills/distill | documented skill distillation API (myrm-agent-brand/myrm-docs/docs/guides/browser-automation.mdx:640)

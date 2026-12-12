@@ -6,7 +6,6 @@
 [OUTPUT]
 - ClipEvaluation: verdict plus the two signals behind it (link-row share, body retention)
 - evaluate_clip_markdown: pure verdict for one converted page
-- link_row_share, body_retention: the two signals on their own
 - PRUNE_MAX_HTML_BYTES: largest HTML the clip path prunes; above it no pruned text exists
 - NAVIGATION_RETENTION_CEILING, NAVIGATION_LINK_SHARE_FLOOR: the NAVIGATION_ONLY thresholds (their single home)
 
@@ -80,24 +79,14 @@ def _probe(row: str) -> str:
 
 
 def _retention(body_rows: list[str], fit: str | None) -> float | None:
+    """Share of the body rows whose middle survives in ``fit``; None when it cannot be told.
+
+    ``fit`` is ``None`` when no pruning ran, an empty string when the pruner left nothing (retention 0). It is
+    undefined as well when the page has no body rows.
+    """
     if fit is None or not body_rows:
         return None
     return sum(_probe(row) in fit for row in body_rows) / len(body_rows)
-
-
-def link_row_share(markdown: str) -> float:
-    """Share of the non-whitespace characters that sit in link rows (0.0 for a page with no text)."""
-    scan = _scan(markdown)
-    return scan.link_chars / scan.total_chars if scan.total_chars else 0.0
-
-
-def body_retention(raw: str, fit: str | None) -> float | None:
-    """Share of ``raw``'s body rows whose middle survives in ``fit``; None when it cannot be told.
-
-    ``fit`` is ``None`` when no pruning ran, an empty string when the pruner left nothing (retention 0). It is
-    undefined as well when ``raw`` has no body rows.
-    """
-    return _retention(_scan(raw).body_rows, fit)
 
 
 def evaluate_clip_markdown(raw: str, fit: str | None) -> ClipEvaluation:

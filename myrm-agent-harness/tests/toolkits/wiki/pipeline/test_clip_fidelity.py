@@ -10,9 +10,7 @@ from myrm_agent_harness.toolkits.wiki.pipeline.ingress.clip_fidelity import (
     NAVIGATION_LINK_SHARE_FLOOR,
     NAVIGATION_RETENTION_CEILING,
     ClipEvaluation,
-    body_retention,
     evaluate_clip_markdown,
-    link_row_share,
 )
 from myrm_agent_harness.toolkits.wiki.pipeline.ingress.publish import _html_to_markdown
 from myrm_agent_harness.toolkits.wiki.pipeline.ingress.types import ClipRejectReason
@@ -246,7 +244,7 @@ def test_link_share_floor_boundary_is_inclusive() -> None:
     ["[a](u)", "- [a](u)", "* [a](u)", "+ [a](u)", "1. [a](u)", "12) [a](u)", "   - [a](https://x.test/p)   ", "[](u)"],
 )
 def test_single_link_rows_count_as_links(row: str) -> None:
-    assert link_row_share(row) == 1.0
+    assert evaluate_clip_markdown(row, None).link_share == 1.0
 
 
 @pytest.mark.parametrize(
@@ -263,14 +261,14 @@ def test_single_link_rows_count_as_links(row: str) -> None:
     ],
 )
 def test_other_rows_do_not_count_as_links(row: str) -> None:
-    assert link_row_share(row) == 0.0
+    assert evaluate_clip_markdown(row, None).link_share == 0.0
 
 
 def test_link_share_counts_non_whitespace_characters_only() -> None:
     raw = "[ab](u)\n\n   \nxx  yy\n"
 
-    assert link_row_share(raw) == pytest.approx(7 / 11)
-    assert link_row_share("") == 0.0
+    assert evaluate_clip_markdown(raw, None).link_share == pytest.approx(7 / 11)
+    assert evaluate_clip_markdown("", None).link_share == 0.0
 
 
 @pytest.mark.parametrize(
@@ -285,7 +283,7 @@ def test_link_share_counts_non_whitespace_characters_only() -> None:
     ],
 )
 def test_body_rows_are_prose_sized_non_link_rows(raw: str, expected: float | None) -> None:
-    assert body_retention(raw, "") == expected
+    assert evaluate_clip_markdown(raw, "").retention == expected
 
 
 def test_retention_reads_the_middle_of_each_row_not_its_edges() -> None:
@@ -293,21 +291,21 @@ def test_retention_reads_the_middle_of_each_row_not_its_edges() -> None:
     middle = len(row) // 2
     probe = row[middle - 15 : middle + 15]
 
-    assert body_retention(row, probe) == 1.0
-    assert body_retention(row, row[:30]) == 0.0
-    assert body_retention(row, row[-30:]) == 0.0
+    assert evaluate_clip_markdown(row, probe).retention == 1.0
+    assert evaluate_clip_markdown(row, row[:30]).retention == 0.0
+    assert evaluate_clip_markdown(row, row[-30:]).retention == 0.0
 
 
 def test_retention_is_undefined_without_a_pruned_text() -> None:
-    assert body_retention(_body_row(1), None) is None
-    assert body_retention(_body_row(1), "") == 0.0
+    assert evaluate_clip_markdown(_body_row(1), None).retention is None
+    assert evaluate_clip_markdown(_body_row(1), "").retention == 0.0
 
 
 def test_retention_ignores_where_in_fit_the_row_survives() -> None:
     raw = "\n\n".join(_body_rows(range(4)))
     scrambled = "\n".join(reversed(_body_rows(range(4))))
 
-    assert body_retention(raw, scrambled) == 1.0
+    assert evaluate_clip_markdown(raw, scrambled).retention == 1.0
 
 
 # --- cost -----------------------------------------------------------------------------------------------------------
