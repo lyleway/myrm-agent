@@ -1,12 +1,14 @@
 /**
  * [INPUT]
  * - @/store/chat/types::{AgentConfig, ChatState, File, QueuedAttachments} (POS: Chat domain state and request contracts)
+ * - ./streamErrors::{AgentBusyError, RequestRefusedError, isTransientNetworkError} (POS: Failure classes of an agent-stream turn)
  *
  * [OUTPUT]
  * - resolveRequestState: per-request view of the chat state (agent override + queued attachments).
  * - retractUserBubble: state updater that removes the optimistic user bubble of a request the server refused.
  * - sendFailureToast: toast options reporting a failed turn without exposing raw error texts.
  * - isHeldByOtherTurn: whether a newer turn holds the shared abort handle, so an ended turn must not release the shared turn state.
+ * - isRepeatableSendFailure: whether a failed send never reached the agent and goes out again with the same content.
  *
  * [POS]
  * Pure helpers of the send lifecycle. Kept apart from sendMessage.ts so the queue-drain semantics
@@ -15,6 +17,7 @@
  * stay unit-testable.
  */
 import type { AgentConfig, ChatState, File, QueuedAttachments } from '@/store/chat/types';
+import { AgentBusyError, RequestRefusedError, isTransientNetworkError } from './streamErrors';
 
 interface RequestStateSlice {
   agentConfig: AgentConfig | null;
@@ -63,6 +66,19 @@ export function retractUserBubble(messageId: string): (state: ChatState) => void
       state.messages.pop();
     }
   };
+}
+
+/**
+ * Whether a failed send never reached the agent and goes out again with the same content: a busy chat queues the
+ * message once more, a refused text returns to the composer, a network failure keeps its bubble with a retry notice.
+ * A stop and a turn that broke off after it started are not repeated, so what that message carried stays spent.
+ */
+export function isRepeatableSendFailure(error: unknown): boolean {
+  return (
+    error instanceof AgentBusyError ||
+    error instanceof RequestRefusedError ||
+    (error instanceof Error && isTransientNetworkError(error))
+  );
 }
 
 /**

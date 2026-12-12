@@ -25,7 +25,8 @@ interface CurtainStatus {
  *
  * 锁屏离开时每显示器自动全屏置顶黑幕：AI 经排除截图通道继续作业，
  * 物理路过者只见免扰看板；帷幕上任何交互立即回锁。手动拉起用于
- * 会议/离机场景，无人值守自动解锁需配合 Locked Use。
+ * 会议/离机场景，无人值守自动解锁需配合 Locked Use。回锁被系统拒绝时，
+ * 卡内给出失败原因，直到下一次回锁成功或帷幕收起。
  */
 const PrivacyCurtainCard = memo<PrivacyCurtainCardProps>(({ enabled, onToggle }) => {
   const t = useTranslations('settings.privacyCurtain');

@@ -19,6 +19,10 @@ tool_setup 的装配测试只证明「回调被注册」；本文件让真实会
 排除通道同理：harness 侧单测证明截图后端被正确解析，本文件证明 server 交出的正是契约 title。
 """
 
+# 步骤门禁的 pyright 看不到服务端的命名空间包 ``tests``（harness 的常规 ``tests`` 包会遮蔽它），
+# 因而把 ``tests.support`` 导入报为无法解析；pytest 实际导入正常。
+# pyright: reportMissingImports=false
+
 from __future__ import annotations
 
 import logging

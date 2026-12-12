@@ -7,7 +7,7 @@
 //! curtain input guard.
 //!
 //! [INPUT]
-//! - macOS CoreGraphics session dictionary / Win32 input desktop / loginctl (POS: OS-native lock-state sources)
+//! - macOS CoreGraphics session dictionary and lock chord / Win32 `OpenInputDesktop` and `LockWorkStation` / `loginctl` (POS: OS-native lock-state and lock-request sources)
 //!
 //! [OUTPUT]
 //! - ScreenLockError: failure type of the lock request
@@ -30,8 +30,9 @@ const LOCK_CONFIRM_POLL: Duration = Duration::from_millis(50);
 
 /// Check whether the screen is currently locked.
 ///
-/// A failed probe reports `false` (unlocked): callers treat that as "nothing to
-/// protect", never as proof the screen is safe.
+/// A probe that cannot run reports `false` on macOS and Linux: callers treat that as
+/// "nothing to protect", never as proof the screen is safe. Windows reads a failure to
+/// open the input desktop as locked, because a locked workstation hides it from the app.
 pub fn is_screen_locked() -> bool {
     platform::is_screen_locked()
 }
@@ -291,7 +292,7 @@ mod platform {
     }
 }
 
-// ── Linux stub ────────────────────────────────────────────────────
+// ── Linux implementation ──────────────────────────────────────────
 
 #[cfg(target_os = "linux")]
 mod platform {
@@ -320,7 +321,7 @@ mod platform {
     }
 }
 
-// ── Windows stub ──────────────────────────────────────────────────
+// ── Windows implementation ────────────────────────────────────────
 
 #[cfg(target_os = "windows")]
 mod platform {

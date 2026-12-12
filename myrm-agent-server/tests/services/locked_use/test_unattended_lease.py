@@ -15,6 +15,10 @@
 纯 mock，不真 sleep。
 """
 
+# 步骤门禁的 pyright 看不到服务端的命名空间包 ``tests``（harness 的常规 ``tests`` 包会遮蔽它），
+# 因而把 ``tests.support`` 导入报为无法解析；pytest 实际导入正常。
+# pyright: reportMissingImports=false
+
 from __future__ import annotations
 
 import asyncio

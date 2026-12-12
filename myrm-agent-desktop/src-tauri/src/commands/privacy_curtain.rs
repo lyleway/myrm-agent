@@ -345,7 +345,29 @@ pub async fn curtain_report_physical_input(app: AppHandle, source: String) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::{curtain_label, is_curtain_label};
+    use super::{curtain_label, is_curtain_label, CurtainStatus};
+
+    /// The settings card reads `active` and `relockError` from this payload. A renamed key would leave the
+    /// card without its failure row while every test on either side of the IPC boundary stays green.
+    #[test]
+    fn status_payload_carries_the_keys_the_settings_card_reads() {
+        let failed = CurtainStatus {
+            active: true,
+            relock_error: Some("refused".to_string()),
+        };
+        assert_eq!(
+            serde_json::to_value(&failed).expect("the status serializes"),
+            serde_json::json!({ "active": true, "relockError": "refused" })
+        );
+        let healthy = CurtainStatus {
+            active: false,
+            relock_error: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&healthy).expect("the status serializes"),
+            serde_json::json!({ "active": false, "relockError": null })
+        );
+    }
 
     /// `curtain_windows` 靠 label 前缀枚举帷幕窗：建窗用的 label 必须永远落在这个前缀下。
     #[test]

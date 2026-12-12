@@ -14,7 +14,7 @@
 server 无人值守编排与 Tauri 帷幕状态机的唯一共享通道。
 读侧（watcher/goal 截图）对文件缺失、损坏或不是 JSON 对象一律返回 None（非桌面端部署
 零此文件）；None 表示「读不出」，不是「没有租约」——租约属主是服务端内存里的持有标记，
-持租约的 watcher 在 None 时仍走租约出口，壳存活改问 ``shell_alive``。写侧仅
+持租约的 watcher 在 None 时仍走租约出口，壳存活由 ``shell_alive`` 判定。写侧仅
 pendingAutoUnlock 租约位（active/autoEngaged/lastPhysicalInputMs/relockError
 归 Tauri 所有，server 绝不覆写）。该位是**电平**而非脉冲：服务端持有
 代解锁租约期间保持置位（桌面壳据此维持帷幕遮蔽），仅在确认回锁后清除。

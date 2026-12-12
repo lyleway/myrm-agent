@@ -2,14 +2,15 @@
 
 [INPUT]
 - title_recovery_types: InvalidTitleReason, TitleRecoveryConfig, TitleValidationResult.
+- utils.text_sanitizer::MODEL_TOKEN_PATTERN (POS: the one definition of a chat-template control token).
 
 [OUTPUT]
 - InvalidTitleTaxonomy: Classifies and cleanses raw LLM generated titles.
 
 [POS]
 - Structural validator of the title-recovery sub-package: flags model-emitted titles that carry chain-of-thought tags,
-  option menus, code fences, first-person prose, an out-of-range length or only punctuation, and returns the cleansed title
-  when none of these applies.
+  option menus, code fences, first-person prose, chat-template control tokens, an out-of-range length or only punctuation,
+  and returns the cleansed first line of the title when none of these applies.
 """
 
 import re
@@ -19,6 +20,7 @@ from myrm_agent_harness.agent.context_management.title_recovery.title_recovery_t
     TitleRecoveryConfig,
     TitleValidationResult,
 )
+from myrm_agent_harness.utils.text_sanitizer import MODEL_TOKEN_PATTERN
 
 
 class InvalidTitleTaxonomy:
@@ -50,11 +52,28 @@ class InvalidTitleTaxonomy:
     def __init__(self, config: TitleRecoveryConfig) -> None:
         self._config = config
 
-    def validate_and_cleanse(self, raw_title: str) -> TitleValidationResult:
+    @staticmethod
+    def _strip_trailing_model_tokens(text: str, source_text: str) -> str:
+        """Drops the end-of-text tokens an endpoint appends after a finished answer (``Title<|im_end|>``).
+
+        Tokens anywhere else mean the model printed its own message framing (``<|im_start|>assistant``) instead of
+        answering, which :meth:`validate_and_cleanse` rejects. A token the user wrote stays part of the title.
+        """
+        end = len(text)
+        for match in reversed(list(MODEL_TOKEN_PATTERN.finditer(text))):
+            if text[match.end() : end].strip() or match.group() in source_text:
+                break
+            end = match.start()
+        return text[:end].strip()
+
+    def validate_and_cleanse(self, raw_title: str, source_text: str = "") -> TitleValidationResult:
         """Inspects, classifies, and strips superficial wrappers from candidate title.
 
         Args:
             raw_title: Raw string returned by title generation LLM.
+            source_text: Text the title model was shown. A control token that occurs in it was written by the user,
+                so a title that repeats it is not a leak. Control tokens must still be in ``raw_title``: a sanitizer
+                that removed them first would leave the framing words (``assistant``, ``final``) behind as the title.
 
         Returns:
             TitleValidationResult indicating cleanliness and validity.
@@ -102,6 +121,11 @@ class InvalidTitleTaxonomy:
             if cleaned.lower().startswith(prefix):
                 cleaned = cleaned[len(prefix) :].strip()
 
+        # A title is one line; whatever follows it is the model explaining itself. Cut after the whole-text checks and
+        # the lead-in stripping above, so a bare "Here is a title:" line is never mistaken for the title.
+        lines = cleaned.splitlines()
+        cleaned = self._strip_trailing_model_tokens(lines[0] if lines else "", source_text)
+
         cleaned = cleaned.strip("\"'“”‘’「」『』【】《》（）()[]{}。，,:： \t\n")
 
         # 4. First person conversational prose check on residual/unstripable text
@@ -122,6 +146,10 @@ class InvalidTitleTaxonomy:
         # 6. Garbage punctuation check (contains no alphanumeric or CJK ideographs)
         if cleaned and not re.search(r"[a-zA-Z0-9\u4e00-\u9fff]", cleaned):
             reasons.append(InvalidTitleReason.PUNCTUATION_OR_GARBAGE)
+
+        # 7. Chat-template control token the user did not write
+        if any(match.group() not in source_text for match in MODEL_TOKEN_PATTERN.finditer(cleaned)):
+            reasons.append(InvalidTitleReason.CONTROL_TOKEN)
 
         is_valid = len(reasons) == 0 and len(cleaned) >= self._config.min_length
 

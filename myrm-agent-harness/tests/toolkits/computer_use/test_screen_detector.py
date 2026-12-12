@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import math
 import subprocess
 import sys
@@ -31,7 +32,8 @@ from myrm_agent_harness.toolkits.computer_use.types import (
 )
 
 
-def _make_mock_backend() -> ComputerBackend:
+def _make_mock_backend() -> MagicMock:
+    """A ``ComputerBackend``-shaped double; typed as the mock so call sites can script its return values."""
     backend = MagicMock(spec=ComputerBackend)
     backend.click = AsyncMock(return_value=ActionResult(success=True))
     backend.type_text = AsyncMock(return_value=ActionResult(success=True))
@@ -164,6 +166,26 @@ class TestRequiresAuthentication:
         with patch.object(sys, "platform", platform):
             assert ScreenDetector().requires_authentication() is False
 
+    def test_unimportable_quartz_fails_closed_without_reading_the_kernel(self) -> None:
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch.dict(sys.modules, {"Quartz": None}),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+        mock_run.assert_not_called()
+
+    def test_failing_session_read_fails_closed_without_reading_the_kernel(self) -> None:
+        quartz = MagicMock()
+        quartz.CGSessionCopyCurrentDictionary.side_effect = RuntimeError("window server unavailable")
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch.dict(sys.modules, {"Quartz": quartz}),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+        mock_run.assert_not_called()
+
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="Quartz session dictionary is macOS-only")
 class TestRequiresAuthenticationMacOS:
@@ -276,11 +298,12 @@ class TestHidIdleSeconds:
     @pytest.mark.skipif(sys.platform != "darwin", reason="HID idle probe is macOS-only")
     def test_reads_hardware_state_for_any_input_event(self) -> None:
         """Presence must come from hardware sources: the combined session state also counts synthetic events."""
-        import Quartz
+        # Resolved by name: the pyobjc stubs do not declare these framework constants, the real module has them.
+        quartz = importlib.import_module("Quartz")
 
         with patch("Quartz.CGEventSourceSecondsSinceLastEventType", return_value=3.5) as probe:
             assert hid_idle_seconds() == 3.5
-        probe.assert_called_once_with(Quartz.kCGEventSourceStateHIDSystemState, Quartz.kCGAnyInputEventType)
+        probe.assert_called_once_with(quartz.kCGEventSourceStateHIDSystemState, quartz.kCGAnyInputEventType)
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="HID idle probe is macOS-only")
     @pytest.mark.parametrize("reading", [math.nan, math.inf, -1.0])

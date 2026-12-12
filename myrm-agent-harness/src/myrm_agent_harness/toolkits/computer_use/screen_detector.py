@@ -9,6 +9,9 @@ Zero external heavy dependencies, zero extra daemon processes.
 
 [OUTPUT]
 - ScreenDetector: cross-platform detector with TTL cache
+  - is_locked: the guard's reading (LOCKED / SLEEPING / UNKNOWN refuse)
+  - is_locked_or_unknown: the platform backends' lock reading (a sleeping display is not a lock)
+  - requires_authentication: pre-typing gate, true only when the session flag and the kernel console lock bit agree
 - get_default_screen_detector: singleton accessor
 - hid_idle_seconds: seconds since the last hardware input event (human-presence primitive)
 

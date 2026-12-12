@@ -10,11 +10,22 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchWithTimeout } from '@/lib/api';
+import { FatalNetworkError } from '@/lib/utils/networkResilience';
 import { createAISearchStream } from '@/services/chat';
 import { setGlobalTranslator, showI18nToast } from '@/services/i18nToastService';
 import { sendMessage, type ChatActionsMethods, type ChatActionsState } from '@/store/chat/messageRequest';
-import { isHeldByOtherTurn, resolveRequestState, retractUserBubble } from '@/store/chat/sendLifecycle';
-import { AgentBusyError } from '@/store/chat/streamErrors';
+import {
+  isHeldByOtherTurn,
+  isRepeatableSendFailure,
+  resolveRequestState,
+  retractUserBubble,
+} from '@/store/chat/sendLifecycle';
+import {
+  AgentBusyError,
+  RequestRefusedError,
+  RiskBlockedError,
+  StreamInterruptedError,
+} from '@/store/chat/streamErrors';
 import type { ChatState, File as ChatFile, Message } from '@/store/chat/types';
 import { getInitialDefaultModelConfig } from '@/store/config/providerTypes';
 import useProviderStore from '@/store/useProviderStore';
@@ -116,6 +127,23 @@ describe('sendLifecycle helpers', () => {
     expect(isHeldByOtherTurn(undefined, own)).toBe(false);
     // A pane snapshot is a JSON clone, so its handle is a plain object rather than a live controller.
     expect(isHeldByOtherTurn(JSON.parse(JSON.stringify(new AbortController())), own)).toBe(false);
+  });
+
+  it('isRepeatableSendFailure is true for a busy chat, a refusal (a risk hold included) and a network failure', () => {
+    expect(isRepeatableSendFailure(new AgentBusyError('busy'))).toBe(true);
+    expect(isRepeatableSendFailure(new RequestRefusedError('refused'))).toBe(true);
+    expect(isRepeatableSendFailure(new RiskBlockedError())).toBe(true);
+    expect(isRepeatableSendFailure(new TypeError('Failed to fetch'))).toBe(true);
+    expect(isRepeatableSendFailure(new Error('[TransientHTTP] 503: unavailable'))).toBe(true);
+  });
+
+  it('isRepeatableSendFailure is false for a stop, a stream that broke off and any other failure', () => {
+    expect(isRepeatableSendFailure(Object.assign(new Error('aborted'), { name: 'AbortError' }))).toBe(false);
+    expect(isRepeatableSendFailure(new StreamInterruptedError('Stream interrupted during reading'))).toBe(false);
+    expect(isRepeatableSendFailure(new FatalNetworkError('attach refused', 500))).toBe(false);
+    expect(isRepeatableSendFailure(new Error('invalid request'))).toBe(false);
+    expect(isRepeatableSendFailure('not an error')).toBe(false);
+    expect(isRepeatableSendFailure(undefined)).toBe(false);
   });
 });
 

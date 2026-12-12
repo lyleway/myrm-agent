@@ -210,6 +210,24 @@ mod tests {
         assert!(!texts.relock_failed.is_empty());
     }
 
+    /// `useCurtainTexts` sends the four texts under these camelCase keys. One renamed or missing key makes
+    /// the whole payload fail to deserialize, and the page then keeps its English defaults in every language.
+    #[test]
+    fn frontend_payload_deserializes_into_the_four_texts() {
+        let payload = serde_json::json!({
+            "primary": "p",
+            "sub": "s",
+            "hint": "h",
+            "relockFailed": "r",
+        });
+        let texts: CurtainTexts =
+            serde_json::from_value(payload).expect("the hook's payload deserializes");
+        assert_eq!(
+            [texts.primary, texts.sub, texts.hint, texts.relock_failed],
+            ["p", "s", "h", "r"]
+        );
+    }
+
     /// Only the failed render marks the root; the stylesheet and both lines are in every page, so
     /// the live toggle needs nothing but the class.
     #[test]
