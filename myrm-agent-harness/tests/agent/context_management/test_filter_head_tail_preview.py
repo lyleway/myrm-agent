@@ -137,11 +137,18 @@ def _evicted_scope(workspace: str, chat_id: str) -> Iterator[None]:
         chat_id_var.reset(chat_token)
 
 
-def _tool_context(tool_name: str, content: str, **kwargs: BaseChatModel) -> ProcessorContext:
+def _tool_context(
+    tool_name: str,
+    content: str,
+    *,
+    llm: BaseChatModel | None = None,
+    summarizer_llm: BaseChatModel | None = None,
+) -> ProcessorContext:
     return ProcessorContext(
         messages=[ToolMessage(content=content, tool_call_id="call-1", name=tool_name)],
         user_query="find the imports",
-        **kwargs,
+        llm=llm,
+        summarizer_llm=summarizer_llm,
     )
 
 

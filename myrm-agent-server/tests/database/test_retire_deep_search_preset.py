@@ -28,7 +28,10 @@ _FAST = "builtin-fast-search"
 _CUSTOM = "custom-agent"
 _STAMP = "2026-01-02 03:04:05"
 _OWNED_TABLES = ("agent_profile_history", "agent_profile_snapshots", "agent_secrets")
-_AGENT_TABLES = [model.__table__ for model in (Agent, AgentProfileHistory, AgentProfileSnapshot, AgentSecret, Project)]
+_AGENT_TABLES = [
+    Base.metadata.tables[model.__tablename__]
+    for model in (Agent, AgentProfileHistory, AgentProfileSnapshot, AgentSecret, Project)
+]
 _CHAT_AGENT_COLUMN = next(
     sql for sql in migrations.MIGRATION_STATEMENTS if sql.startswith("ALTER TABLE chats ADD COLUMN agent_id")
 )

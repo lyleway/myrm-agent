@@ -10,7 +10,9 @@ import sys
 import time
 import urllib.error
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlparse
 
 import pytest
@@ -572,15 +574,15 @@ async def _restore_fast_search_bridge_light(
 ) -> dict[str, object]:
     """Re-bind bridge after MUX orphan without shared-ui SEARCH_POLICY contract."""
     await _abort_fast_search_stream(chat)
-    ensure_binding = getattr(chat, "ensure_e2e_api_base_binding", None)
+    ensure_binding: Callable[..., Awaitable[object]] | None = getattr(chat, "ensure_e2e_api_base_binding", None)
     if callable(ensure_binding):
         await ensure_binding()
-    ensure_bridge = getattr(chat, "ensure_react_e2e_bridge", None)
+    ensure_bridge: Callable[..., Awaitable[object]] | None = getattr(chat, "ensure_react_e2e_bridge", None)
     if callable(ensure_bridge):
         try:
             await ensure_bridge(timeout_sec=90.0)
         except TimeoutError:
-            heal_shell = getattr(chat, "_heal_empty_chat_shell_for_bridge", None)
+            heal_shell: Callable[..., Awaitable[object]] | None = getattr(chat, "_heal_empty_chat_shell_for_bridge", None)
             if callable(heal_shell):
                 await heal_shell()
             await ensure_bridge(timeout_sec=60.0)
@@ -709,9 +711,12 @@ async def _kickoff_fast_search_with_retries(
             from cdp_chat.support import signoff_parallel_force_chat_timeout_sec
 
             kickoff_timeout = min(signoff_parallel_force_chat_timeout_sec(120.0), 180.0)
-            kickoff = await asyncio.wait_for(
-                _evaluate_js_sync(chat, kickoff_js, timeout_sec=kickoff_timeout),
-                timeout=kickoff_timeout + 10.0,
+            kickoff = cast(
+                "dict[str, object] | None",
+                await asyncio.wait_for(
+                    _evaluate_js_sync(chat, kickoff_js, timeout_sec=kickoff_timeout),
+                    timeout=kickoff_timeout + 10.0,
+                ),
             )
         except (TimeoutError, asyncio.TimeoutError, RuntimeError) as exc:
             exc_msg = str(exc)
@@ -1262,7 +1267,7 @@ async def _run_fast_evicted_read_live_e2e_once(
             no_tool_progress = not last.get("hasWebFetch") and not (
                 isinstance(tool_names, list) and any(str(t).strip() for t in tool_names)
             )
-            user_count = int(api_last.get("userCount") or 0)
+            user_count = int(cast("int", api_last.get("userCount") or 0))
             ui_streaming = ui_last.get("isStreaming") is True
             kickoff_ok = isinstance(kickoff, dict) and kickoff.get("ok") is True
             empty_kickoff_api = kickoff_ok and api_err == "no-messages" and user_count < 1
@@ -1277,7 +1282,7 @@ async def _run_fast_evicted_read_live_e2e_once(
                 and web_fetch_seen_at is not None
                 and time.monotonic() - web_fetch_seen_at >= 25.0
             )
-            if web_fetch_orphan:
+            if web_fetch_orphan and web_fetch_seen_at is not None:
                 import sys
 
                 print(
