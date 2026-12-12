@@ -4,6 +4,7 @@ import pytest
 
 from myrm_agent_harness.agent.streaming.reasoning_scrubber import THINKING_TAG_NAMES
 from myrm_agent_harness.utils.text_sanitizer import (
+    MODEL_TOKEN_PATTERN,
     extract_and_strip_think_blocks,
     sanitize_llm_output,
     sanitize_text,
@@ -56,6 +57,21 @@ class TestExtractAndStripThinkBlocks:
     def test_sanitize_text_strips_all_tag_names(self, tag_name: str) -> None:
         text = f"A<{tag_name}>hidden</{tag_name}>B"
         assert sanitize_text(text) == "AB"
+
+
+class TestExtractAndStripThinkBlocksKeepsModelTokens:
+    def test_keeps_tokens_while_stripping_think_blocks(self) -> None:
+        clean, reasoning = extract_and_strip_think_blocks(
+            "<think>plan</think><|im_start|>assistant\nTitle<|im_end|>", keep_model_tokens=True
+        )
+
+        assert clean == "<|im_start|>assistant\nTitle<|im_end|>"
+        assert reasoning == "plan"
+
+    def test_default_still_removes_tokens(self) -> None:
+        clean, _ = extract_and_strip_think_blocks("<|im_start|>assistant\nTitle<|im_end|>")
+
+        assert clean == "assistant\nTitle"
 
 
 class TestSanitizeLlmOutput:
@@ -194,3 +210,23 @@ class TestStripControlChars:
     def test_matches_sanitize_text_when_there_is_no_markup(self) -> None:
         raw = "Hi\x00<|endoftext|>\nok\ufffd\x7f\ud800"
         assert strip_control_chars(raw) == sanitize_text(raw)
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("<|im_start|>assistant\nTitle", "<|im_start|>assistant\nTitle"),
+            ("Title<\uff5cend\u2581of\u2581sentence\uff5c>", "Title<\uff5cend\u2581of\u2581sentence\uff5c>"),
+            ("a\x07<|im_end|>b\ufffd", "a<|im_end|>b"),
+        ],
+    )
+    def test_keep_model_tokens_leaves_tokens_but_still_removes_control_characters(
+        self, raw: str, expected: str
+    ) -> None:
+        assert strip_control_chars(raw, keep_model_tokens=True) == expected
+
+    def test_model_token_pattern_is_what_strip_control_chars_removes(self) -> None:
+        raw = "x<|im_start|>y<\uff5cend\uff5c>z<||>w"
+        found = [match.group() for match in MODEL_TOKEN_PATTERN.finditer(raw)]
+
+        assert found == ["<|im_start|>", "<\uff5cend\uff5c>"]
+        assert strip_control_chars(raw) == "xyz<||>w"

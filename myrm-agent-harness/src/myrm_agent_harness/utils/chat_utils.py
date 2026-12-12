@@ -10,7 +10,7 @@
 - ChatHistory, ContentItem, ChatHistoryReq: 聊天历史相关类型定义
 - convert_chat_history_simple(): 将聊天历史转换为 LangChain 消息格式（仅文本）
 - extract_text_content(): 从字符串 / 多媒体列表 / JSON 中提取纯文本
-- extract_answer_text(): 从 LLM 响应提取用户可见答案文本（str / block list / think 剥离 / reasoning 模型回退）
+- extract_answer_text(): 从 LLM 响应提取用户可见答案文本（str / block list / think 剥离 / reasoning 模型回退）；``keep_model_tokens`` 保留模型控制 token，供自己判断泄漏的调用方
 - extract_completion_text(): 从 OpenAI 形态的补全响应（dict）提取用户可见答案文本（choices[0].message / reasoning_content / block list）
 
 [POS]
@@ -104,7 +104,7 @@ def extract_text_content(content: str | Sequence[str | Mapping[str, object]]) ->
     return str(content)
 
 
-def extract_answer_text(response: object) -> str:
+def extract_answer_text(response: object, *, keep_model_tokens: bool = False) -> str:
     """从 LLM 响应提取用户可见的答案文本。
 
     兼容三种响应形态：
@@ -116,14 +116,18 @@ def extract_answer_text(response: object) -> str:
     提取前剥离内联 think/reasoning 标签块（Qwen3 等本地模型会把思考
     过程直接写在 content 里），避免思考文本污染脚本/结果。空文本块列表
     不会泄漏 repr（此时回退到 reasoning_content）。
+
+    模型控制 token（``<|im_end|>`` 一类）默认一并剥离；``keep_model_tokens=True``
+    保留它们：剥离后 ``<|im_start|>assistant`` 只剩一个普通词 ``assistant``，
+    需要判断模型是否泄漏了自己消息框架的调用方得先看到 token。
     """
     raw_content = getattr(response, "content", None)
     kwargs = getattr(response, "additional_kwargs", None)
     reasoning = kwargs.get("reasoning_content") if isinstance(kwargs, dict) else None
-    return _extract_answer_core(raw_content, reasoning)
+    return _extract_answer_core(raw_content, reasoning, keep_model_tokens=keep_model_tokens)
 
 
-def _extract_answer_core(content: object, reasoning: object) -> str:
+def _extract_answer_core(content: object, reasoning: object, *, keep_model_tokens: bool = False) -> str:
     """共享的答案提取核心：空回退 + think 剥离 + reasoning 回退。
 
     ``extract_answer_text`` 与 ``extract_completion_text`` 的字段路径不同，
@@ -132,7 +136,7 @@ def _extract_answer_core(content: object, reasoning: object) -> str:
     """
     text = "" if content is None else extract_text_content(cast("ContentItem", content))
     if text:
-        clean_text, _ = extract_and_strip_think_blocks(text)
+        clean_text, _ = extract_and_strip_think_blocks(text, keep_model_tokens=keep_model_tokens)
         if clean_text:
             return clean_text
     return reasoning.strip() if isinstance(reasoning, str) and reasoning else ""

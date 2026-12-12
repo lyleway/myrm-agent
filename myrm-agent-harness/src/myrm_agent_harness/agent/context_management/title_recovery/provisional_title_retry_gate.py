@@ -52,7 +52,8 @@ class ProvisionalTitleRetryGate:
         Args:
             session_id: Unique conversation identifier.
             raw_candidate: Raw candidate string from title generation model.
-            fallback_content: Dialogue snippet used for deterministic fallback extraction.
+            fallback_content: Dialogue snippet the title was generated from; it feeds the deterministic fallback
+                and tells the validator which control tokens the user wrote.
 
         Returns:
             Tuple of (TitleRecoveryVerdict, effective_title, TitleValidationResult).
@@ -61,10 +62,10 @@ class ProvisionalTitleRetryGate:
 
         # 1. Already finalized session keeps its immutable title
         if state.is_finalized:
-            validation = self._taxonomy.validate_and_cleanse(state.current_title)
+            validation = self._taxonomy.validate_and_cleanse(state.current_title, fallback_content)
             return TitleRecoveryVerdict.ACCEPTED_CLEAN, state.current_title, validation
 
-        validation = self._taxonomy.validate_and_cleanse(raw_candidate)
+        validation = self._taxonomy.validate_and_cleanse(raw_candidate, fallback_content)
 
         # 2. Valid and clean title -> Accept and finalize immediately
         if validation.is_valid:
