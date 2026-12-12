@@ -4,10 +4,12 @@
 - app.services.locked_use.unattended（POS: 模块级租约/计数/在途获取状态）
 - app.services.locked_use.curtain_bridge.SHELL_PID_ENV（POS: 壳进程身份环境变量名）
 - app.services.locked_use.service.MacScreenUnlocker.relock（POS: 真实回锁键序入口）
+- subprocess.Popen（POS: 唤醒屏幕的 caffeinate 进程的唯一出口）
 
 [OUTPUT]
 - 每个用例自动复位 watcher 模块级状态、并默认令桌面壳存活、Locked Use 已授权、机前无人、
   状态桥读写零重试间隔、拦住真实回锁键序的 autouse 夹具
+- 拦住真实唤醒进程（``caffeinate``）的 autouse 夹具：漏打桩的用例在任何平台都当场失败
 - real_relock（恢复真实 ``relock`` 实现，供专门测回锁键序的用例）
 - dead_shell_pid（已退出进程的 PID，模拟壳崩溃）
 
@@ -19,7 +21,9 @@ watcher 的计数器、租约与在途获取状态是模块级全局，复位后
 判定主人已离开，需要「人在机前」的用例经 set_hid_idle 显式声明，避免结果随开发机上的
 真实键鼠活动或 CI 平台而变。``MacScreenUnlocker.relock`` 默认打桩：真实入口会经
 osascript 发出锁屏键序，任何漏打桩的用例都不能落到真机；专门测回锁键序的用例改用
-``real_relock``。
+``real_relock``。唤醒用的 ``caffeinate`` 同样不得被真实拉起：``unlock`` 的唤醒先于一切判据，
+漏打桩的用例在 macOS 上会悄悄唤醒开发机屏幕，在 Linux CI 上才因找不到命令而失败，所以夹具让它
+在任何平台都当场失败；用例对 ``subprocess.Popen`` 打桩即替换这道拦截，结束后自动恢复。
 """
 
 # 步骤门禁的 pyright 看不到服务端的命名空间包 ``tests``（harness 的常规 ``tests`` 包会遮蔽它），
@@ -30,7 +34,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import subprocess
 from collections.abc import Callable
+from unittest.mock import DEFAULT, MagicMock
 
 import pytest
 
@@ -41,6 +47,23 @@ from tests.support.curtain_watcher import AWAY_IDLE_SECONDS, dead_process_pid, s
 
 # 夹具打桩前的真实回锁入口；专门测键序的用例经 real_relock 恢复它。
 _REAL_RELOCK: Callable[[type[MacScreenUnlocker]], bool] = MacScreenUnlocker.relock.__func__  # noqa: PLC0414 - 捕获被 autouse 夹具替换前的真实键序入口
+
+
+# 夹具打桩前的真实 Popen：除唤醒进程外的调用原样转交给它。
+_REAL_POPEN = subprocess.Popen
+
+
+def _refuse_display_wake(args: object, *_: object, **__: object) -> object:
+    """拒绝唤醒屏幕的 ``caffeinate``；其余命令返回 ``DEFAULT``，交给被包装的真实 Popen。"""
+    if isinstance(args, (list, tuple)) and args and args[0] == "caffeinate":
+        raise AssertionError("the test would spawn the real display-wake process; patch subprocess.Popen in the test")
+    return DEFAULT
+
+
+@pytest.fixture(autouse=True)
+def _block_real_display_wake(monkeypatch: pytest.MonkeyPatch) -> None:
+    """拦住真实唤醒进程：漏打桩的用例不得在开发机上唤醒屏幕，也不得只在 Linux CI 上因缺命令而失败。"""
+    monkeypatch.setattr(subprocess, "Popen", MagicMock(wraps=_REAL_POPEN, side_effect=_refuse_display_wake))
 
 
 @pytest.fixture(autouse=True)

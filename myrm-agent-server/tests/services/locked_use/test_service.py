@@ -347,8 +347,16 @@ class TestMacScreenUnlocker:
     @patch.object(MacScreenUnlocker, "is_verifiably_unlocked", return_value=False)
     @patch.object(MacScreenUnlocker, "is_locked", return_value=True)
     @patch.object(MacScreenUnlocker, "get_password", return_value=None)
-    async def test_unlock_no_password(self, mock_get_password: MagicMock, mock_is_locked: MagicMock, *_: MagicMock) -> None:
+    @patch("subprocess.Popen")
+    @patch("subprocess.run")
+    async def test_unlock_no_password(
+        self, mock_run: MagicMock, mock_popen: MagicMock, mock_get_password: MagicMock, *_: MagicMock
+    ) -> None:
+        """判据为真但钥匙串没有口令：只唤醒、不键入。"""
         assert await MacScreenUnlocker.unlock() is UnlockAttemptOutcome.NO_PASSWORD
+        mock_get_password.assert_called_once()
+        mock_popen.assert_called_once()  # 唤醒（caffeinate）先于判据与钥匙串读取
+        mock_run.assert_not_called()  # 没有键入
 
     @pytest.mark.asyncio
     @patch.object(MacScreenUnlocker, "screen_requires_authentication", return_value=True)
