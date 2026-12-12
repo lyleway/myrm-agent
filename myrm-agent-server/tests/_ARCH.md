@@ -993,6 +993,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `e2e/test_wiki_clip_live_chrome_e2e.py` | E2E | 剪藏整链 Chrome LIVE E2E（PRIVATE+LIVE×1，真实模型编译，无 mock）：智能体只挂 wiki 内置工具；壳页与导航门户（均要求编译）的剪藏被拒，不留 raw 文件与队列项；正文页经 multipart 契约写入后，由真实模型编译成草稿（库要求审批，草稿不批准就不进 wiki），按 wiki 设置页的做法批准后设置页问答检索得到；随后在聊天输入框发一条指令式请求（措辞避开聊天的 wiki 知识快车道，那条路径零 LLM 作答），真实模型调用 `wiki_query_tool`（页面渲染出该工具卡）并答出只在该文章出现的随机码 |
 | `api/wiki/test_wiki_clip_model_binding.py` | 模块 | 剪藏排队编译用用户的模型，无论哪个请求唤醒 worker；`.wikiignore` 读写不构建归档器 |
 | `api/wiki/test_wiki_clip_form_parsing.py` | 模块 | 剪藏表单的整页文本字段（multipart part 与 urlencoded 字段）超过解析器默认的 1 MB 仍被接受并写入 raw，超过 8 MB 返回 413（超大资源文件与 `asset_urls` 计入同一个上限）；缺 boundary 的表单保留解析器的具体报错，客户端上传中途断开返回 400 且不向外抛异常 |
+| `api/wiki/test_wiki_clip_rejection_api.py` | 模块 | 剪藏被保真度门禁拒收时的接口契约：壳页（`empty_body`）、导航门户（`navigation_only`）与空选区的剪藏作业以 `failed` 结束，带 `rejected_reason` 与固定英文 `error_message`（不认识 `rejected_reason` 的旧扩展仍显示 `error_message`），`written`、`conflict`、`security_blocked` 均为假；vault 文件数与编译队列不变，后台 worker、去重扫描与摄入快照都不触发；作为选区剪藏的门户页与正文页放行且 `rejected_reason` 为空；`ClipRejectReason` 的每个成员都有对应的作业信息 |
 | `api/wiki/test_wiki_governance_routes.py` | 模块 | 治理工作台端点跑在真实归档器上：overview 计数、archive/revive 经 vault 索引（`archiver._query_engine._indexer`）完成 |
 | `api/wiki/test_wiki_dedup_hold_release.py` | 模块 | 被「先扫描后编译」暂扣的文档，在用户经 REST 处理重复组（trash/dismiss）后由用户的模型编译，无需手动点「编译」；暂扣期间队列与模型都没被触碰 |
 | `services/wiki/test_dedup_runner_model_binding.py` | 模块 | 排重扫描/列表/水合只读 vault，不构建无模型归档器、不抢编译 worker 槽位；处置与恢复走带模型的归档器 |
