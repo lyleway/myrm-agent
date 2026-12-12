@@ -7,7 +7,7 @@
 //! curtain input guard.
 //!
 //! [INPUT]
-//! - macOS CoreGraphics session dictionary / Win32 input desktop / loginctl (POS: OS-native lock-state sources)
+//! - macOS CoreGraphics session dictionary and lock chord / Win32 `OpenInputDesktop` and `LockWorkStation` / `loginctl` (POS: OS-native lock-state and lock-request sources)
 //!
 //! [OUTPUT]
 //! - ScreenLockError: failure type of the lock request
@@ -291,7 +291,7 @@ mod platform {
     }
 }
 
-// ── Linux stub ────────────────────────────────────────────────────
+// ── Linux implementation ──────────────────────────────────────────
 
 #[cfg(target_os = "linux")]
 mod platform {
@@ -320,7 +320,7 @@ mod platform {
     }
 }
 
-// ── Windows stub ──────────────────────────────────────────────────
+// ── Windows implementation ────────────────────────────────────────
 
 #[cfg(target_os = "windows")]
 mod platform {
