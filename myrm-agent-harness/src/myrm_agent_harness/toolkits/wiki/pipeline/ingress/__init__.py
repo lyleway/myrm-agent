@@ -8,6 +8,7 @@
 
 [OUTPUT]
 - publish_clip_ingress, publish_url_markdown_ingress, publish_video_url_ingress, publish_media_ingress, ClipIngressRequest, ClipIngressResult
+- ClipRejectReason: why a clip was refused before it reached the vault (the `rejected_reason` of a ClipIngressResult)
 - VideoTranscriptUnavailableError: a video URL that yields no readable subtitles
 
 [POS]

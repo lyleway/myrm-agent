@@ -6,9 +6,9 @@ MV3 extension wiki clip client — REST multipart upload + Settings deep links.
 
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
-| `clip_client.js` | 核心 | Inject `clip_image_urls.js` + `clip.js` · POST multipart · poll the job; a clip the server rejected (`rejected_reason`) comes back as `{ ok: false, rejected_reason, error }` with localized copy | ✅ |
+| `clip_client.js` | 核心 | Inject `clip_image_urls.js` + `clip.js` · POST multipart · poll the job; a clip the server rejected (`rejected_reason`) comes back as `{ ok: false, rejected_reason, error }` with localized copy；vitest 经 `myrm-agent-frontend/src/lib/extension/__tests__/clipClient.test.ts` 覆盖 | ✅ |
 | `clip_notify.js` | 辅助 | `chrome.notifications` clip outcome · session 存深链 · click/closed 清理 | ✅ |
-| `clip_notify_payload.js` | 辅助 | 纯函数 payload 解析 · `rejected_reason` → locale key（vitest 可测） | ✅ |
+| `clip_notify_payload.js` | 辅助 | 纯函数 payload 解析 · `rejected_reason` → locale key；vitest 经 `myrm-agent-frontend/src/lib/extension/__tests__/clipNotifyPayload.test.ts` 覆盖 | ✅ |
 | `deep_links.js` | 辅助 | Build Settings Wiki deep links (duplicate review · wikiignore) | ✅ |
 
 ## 契约

@@ -8,7 +8,7 @@
 - myrm_agent_harness.toolkits.wiki.pipeline.ingress (POS: clip ingress + wikiignore)
 
 [OUTPUT]
-- POST/GET /clip · GET/PUT /wikiignore
+- POST/GET /clip (the job view carries `rejected_reason` for a clip the harness refused) · GET/PUT /wikiignore
 
 [POS]
 REST layer for browser extension wiki clip upload and vault .wikiignore rules. A clip form carries a whole page as one

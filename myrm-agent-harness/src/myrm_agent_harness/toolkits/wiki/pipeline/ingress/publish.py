@@ -8,11 +8,13 @@
 - myrm_agent_harness.utils.markdown_links::markdown_links (POS: linear-time Markdown link scan)
 
 [OUTPUT]
-- publish_clip_ingress, publish_url_markdown_ingress (POS: clip + URL ingress writers)
+- publish_clip_ingress, publish_url_markdown_ingress (POS: clip + URL ingress writers; a refused clip comes back
+  with `rejected_reason`, `written=False` and no path)
 
 [POS]
-Wiki raw ingress writers. Normalize clip/URL content then call publish_raw. A clip always stores the raw
-conversion; the pruned text only feeds the judgement and is discarded.
+Wiki raw ingress writers. Normalize clip/URL content then call publish_raw. A clip is judged before anything is
+stored: an empty or navigation-only page is refused and leaves no trace in the vault. An accepted clip always stores
+the raw conversion; the pruned text only feeds the judgement and is discarded.
 """
 
 from __future__ import annotations
