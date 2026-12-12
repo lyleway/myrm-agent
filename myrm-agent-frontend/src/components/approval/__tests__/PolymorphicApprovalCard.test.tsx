@@ -237,7 +237,7 @@ describe('PolymorphicApprovalCard', () => {
     expect(screen.getByText('toolApproval.spendProtection.title')).toBeInTheDocument();
     expect(screen.getByText('toolApproval.spendProtection.actionBound')).toBeInTheDocument();
     expect(screen.getByText(/25.00 USD/)).toBeInTheDocument();
-    // Allow Always button should be hidden due to hideAllowAlways
+    // A subagent approval answers the pending calls once: the card offers no Allow Always, whatever the configs say.
     expect(screen.queryByText('toolApproval.allowAlways')).not.toBeInTheDocument();
 
     // Click Approve button

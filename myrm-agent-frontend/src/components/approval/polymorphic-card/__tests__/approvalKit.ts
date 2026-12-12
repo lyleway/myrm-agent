@@ -27,6 +27,5 @@ export const noFlags: ApprovalFlags = {
   isIrreversibleDestructive: false,
   destructiveBlastRadius: undefined,
   destructiveSnapshotId: undefined,
-  hasAnyHideAllowAlways: false,
   spendConfig: null,
 };

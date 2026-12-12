@@ -28,7 +28,6 @@ describe('deriveApprovalFlags', () => {
       smartDenied: 'true',
       sociallyIrreversible: 1,
       irreversibleDestructive: 'yes',
-      hideAllowAlways: 'true',
       isSpend: 1,
     } as unknown as ReviewConfigs[number]);
 
@@ -42,29 +41,23 @@ describe('deriveApprovalFlags', () => {
     expect(flags).toEqual({ ...noFlags, hasAnySmartDenied: true });
   });
 
-  it('keeps standing grants off a socially irreversible action', () => {
+  it('flags a socially irreversible action from any config', () => {
     const flags = deriveApprovalFlags(withConfigs({}, { sociallyIrreversible: true }));
 
-    expect(flags).toEqual({ ...noFlags, isSociallyIrreversible: true, hasAnyHideAllowAlways: true });
+    expect(flags).toEqual({ ...noFlags, isSociallyIrreversible: true });
   });
 
   it.each([
     ['the payload', { irreversibleDestructive: true } satisfies ApprovalPayloadData],
     ['a config', withConfigs({}, { irreversibleDestructive: true })],
-  ])('treats an action marked irreversible by %s as destructive and keeps standing grants off it', (_, payload) => {
+  ])('treats an action marked irreversible by %s as destructive', (_, payload) => {
     const flags = deriveApprovalFlags(payload);
 
-    expect(flags).toEqual({ ...noFlags, isIrreversibleDestructive: true, hasAnyHideAllowAlways: true });
-  });
-
-  it('keeps standing grants off a config that hides them, and nothing else changes', () => {
-    const flags = deriveApprovalFlags(withConfigs({ hideAllowAlways: true }));
-
-    expect(flags).toEqual({ ...noFlags, hasAnyHideAllowAlways: true });
+    expect(flags).toEqual({ ...noFlags, isIrreversibleDestructive: true });
   });
 
   describe('spend', () => {
-    it('describes the first spend config and keeps standing grants off it', () => {
+    it('describes the first spend config', () => {
       const flags = deriveApprovalFlags(
         withConfigs(
           { spendAmount: 1, actionDigest: 'not-a-spend' },
@@ -74,7 +67,6 @@ describe('deriveApprovalFlags', () => {
       );
 
       expect(flags.spendConfig).toEqual({ amount: 12.5, currency: 'EUR', actionDigest: 'digest-1' });
-      expect(flags.hasAnyHideAllowAlways).toBe(true);
     });
 
     it('charges in USD when the config names no currency, and keeps a zero amount', () => {

@@ -59,7 +59,6 @@ export function ApprovalDrawer() {
           comment,
           edited_payload,
           allow_always: extra?.allow_always,
-          ttl_seconds: extra?.ttl_seconds,
           action_digest: extra?.action_digest || extra?.actionDigest,
         }),
       });
