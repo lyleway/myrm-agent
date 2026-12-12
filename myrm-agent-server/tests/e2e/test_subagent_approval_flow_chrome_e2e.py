@@ -28,6 +28,7 @@ import json
 import sys
 import time
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
@@ -379,7 +380,7 @@ async def _run_approval_flow(
 
 
 @pytest.fixture(autouse=True)
-def _pin_hitl_before(_chrome_e2e_item_runtime: object | None) -> None:
+def _pin_hitl_before(_chrome_e2e_item_runtime: object | None) -> Iterator[None]:
     api_base = get_e2e_api_url()
     pin_and_verify_hitl_mode(api_base)
     yield

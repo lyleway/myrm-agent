@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from langchain.agents import create_agent
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
@@ -108,7 +108,10 @@ def _batch(objectives: list[str], call_id: str) -> dict[str, object]:
 
 def _agent_with_turns(tool: BaseTool, turns: list[list[dict[str, object]]]) -> object:
     """An agent whose model messages issue the given tool calls turn by turn, then answers."""
-    messages = [AIMessage(content="", tool_calls=calls) for calls in turns] + [AIMessage(content="all done")]
+    messages: list[BaseMessage] = [
+        *(AIMessage(content="", tool_calls=calls) for calls in turns),
+        AIMessage(content="all done"),
+    ]
     return create_agent(model=_ScriptedModel(responses=messages), tools=[tool], checkpointer=InMemorySaver())
 
 
@@ -226,7 +229,9 @@ async def test_a_swarm_fission_task_that_needs_approval_is_declined_outside_any_
     subagents = _Subagents({"alpha": 0, "beta": 1})
     parent = _parent(subagents)
     parent._cached_tools = [_delegate_tool(parent)]
-    payload = {"tasks": [{"agent_type": "coder", "objective": o, "readonly": True} for o in ("alpha", "beta")]}
+    payload: dict[str, object] = {
+        "tasks": [{"agent_type": "coder", "objective": o, "readonly": True} for o in ("alpha", "beta")]
+    }
 
     with patch(_RELEASE, new=AsyncMock()) as release:
         resumed = await execute_swarm_fission(parent, payload)
