@@ -25,6 +25,15 @@ from cdp_chat.support.api_client import (
 
 GOAL_PERSISTED_STATUSES = frozenset({"active", "budget_limited", "complete", "paused"})
 
+# The control that puts a goal in each status back to work: a goal only takes a control its status allows
+# (shared/config/goal_controls.json), and a review goes back to work through "reject".
+_CONTROL_TO_ACTIVE = {
+    "wait": "unwait",
+    "paused": "resume",
+    "budget_limited": "resume",
+    "needs_human_review": "reject",
+}
+
 
 def is_persisted_e2e_goal(goal: dict[str, object] | None) -> bool:
     """True when a goal record matches Goal Chrome E2E persistence assertions."""
@@ -92,19 +101,14 @@ def ensure_e2e_goal_active(
             "status": status,
         }
 
-    if status == "wait":
-        unwait = post_goal_status_action(chat_id, "unwait", api_url=api_url)
-        if unwait.get("new_status") != "active":
-            return {"ok": False, "err": "unwait-failed", "payload": unwait}
-        status = "active"
-
-    if status in {"paused", "budget_limited", "needs_human_review", "pending_approval"}:
-        resume = post_goal_status_action(chat_id, "resume", api_url=api_url)
-        if resume.get("new_status") != "active":
+    control = _CONTROL_TO_ACTIVE.get(status)
+    if control is not None:
+        outcome = post_goal_status_action(chat_id, str(goal.get("goal_id") or ""), control, api_url=api_url)
+        if outcome.get("new_status") != "active":
             return {
                 "ok": False,
-                "err": "resume-failed",
-                "payload": resume,
+                "err": f"{control}-failed",
+                "payload": outcome,
                 "prior_status": status,
             }
         status = "active"
@@ -117,15 +121,16 @@ def ensure_e2e_goal_active(
 
 def post_goal_status_action(
     chat_id: str,
+    goal_id: str,
     action: str,
     *,
     api_url: str | None = None,
     note: str | None = None,
     wait_reason: str | None = None,
 ) -> dict[str, object]:
-    """POST /api/v1/goals/{chat_id}/status for E2E setup/teardown."""
+    """POST /api/v1/goals/{chat_id}/status for E2E setup/teardown: a control for the goal ``goal_id``."""
     resolved_api = (api_url or get_e2e_api_url()).rstrip("/")
-    body: dict[str, object] = {"action": action}
+    body: dict[str, object] = {"action": action, "goal_id": goal_id}
     if note is not None:
         body["note"] = note
     if wait_reason is not None:

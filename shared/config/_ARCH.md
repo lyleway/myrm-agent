@@ -26,6 +26,7 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 | `agent_request_quote.json` | 划词引用在 agent-stream 请求里的线上形状：用户从前面某条消息选中的一段文字，在请求体里就是字符串字段 `quote`。`passages` 是前端原样发出、服务端原样交给回合的示例段落（含换行与制表符、Markdown 与 HTML 字符、引号、emoji、罕见汉字与组合字符），`rejected_shapes` 是服务端必须拒绝（HTTP 422）的其他形状（带 `source_message_id` 与 `quoted_text` 的对象、列表、数字） | [`messageRequest.quote.test.ts`](../../myrm-agent-frontend/src/store/chat/__tests__/messageRequest.quote.test.ts)（真实发送管线，只换掉网络）· 服务端 [`test_quote_request_contract.py`](../../myrm-agent-server/tests/api/agents/general_agent/test_quote_request_contract.py)（真实路由与请求模型，再到智能体的运行时上下文）· [`test_converter_quote.py`](../../myrm-agent-server/tests/services/agent/params/test_converter_quote.py)（请求到智能体参数）；运行时不读 |
 | `e2ee_noise_vectors.json` | 远程访问 E2EE 的两端共同遵守的字节：官方 cacophony 的 `Noise_NK_25519_ChaChaPoly_SHA256` 握手向量（逐条消息与握手哈希），以及由服务端实现生成的两个方向的传输密钥与 7 个传输帧（含大于 2^32 与 2^53 − 1 的计数器、小写方法名、非 ASCII 路径） | [`test_noise_nk.py`](../../myrm-agent-server/tests/remote_access/test_noise_nk.py) · [`test_e2ee_frames.py`](../../myrm-agent-server/tests/remote_access/test_e2ee_frames.py) · 前端 [`noise.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/noise.test.ts) · [`frames.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/frames.test.ts)（经 `e2eeVectors.ts` 读取）；运行时不读 |
 | `relay_wire_vectors.json` | 自托管中继的线上格式：子协议名与常量（块大小、窗口、控制载荷上限）、8 个帧（OPEN/DATA/END/HEAD/RESET/CREDIT 各一，含非 ASCII 头与最大 stream id）的十六进制字节及其 JSON 内容，以及 10 条必须被拒绝的畸形输入（过短、未知类别、非 JSON、缺字段、状态码越界或为布尔、额度长度错） | [`test_protocol.py`](../../myrm-agent-relay/tests/test_protocol.py)（中继）· [`test_relay_wire_vectors.py`](../../myrm-agent-server/tests/remote_access/test_relay_wire_vectors.py)（桌面连接器，只验它实现的方向）；运行时不读 |
+| `goal_controls.json` | 目标控制（暂停、恢复、取消、批准、驳回、等待、结束等待）各自能从哪些状态发起、会把目标带到哪个状态，以及目标写操作（状态、预算、子目标）被拒绝时 `detail.code` 的三个取值（目标状态已变、上一回合还在收尾、目标不存在） | [`goalControls.ts`](../../myrm-agent-frontend/src/store/chat/goals/goalControls.ts) 据此决定卡片给出哪些按钮、并认出服务端的拒绝 · 服务端 [`test_goal_controls_contract.py`](../../myrm-agent-server/tests/api/goals/test_goal_controls_contract.py) 把每个「控制 × 状态」打到真实路由核对；服务端只在测试里读它，运行时不读 |
 
 ## Kanban Blocked Reasons Contract
 
@@ -107,3 +108,18 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 - `transport`：握手之后两个方向的传输密钥，与服务端实现按这两把密钥生成的 7 个帧（类别、方法、路径、计数器、明文、帧文本）。两端都必须能打开每一帧，并从同样的输入逐字节重新封出同一帧，覆盖关联数据的每一段与 JSON 能精确表示的两端边界（计数器 2^32 + 5 与 2^53 − 1）。
 
 改握手、帧格式或关联数据，两端的代码与这份文件要一起改，并让上表里的四个测试保持通过。
+
+## Goal Controls Contract
+
+目标控制在两处各有一份「哪个状态能做什么」：服务端路由与 IM 命令共用的规则表
+[`goal_controls.py`](../../myrm-agent-server/app/services/agent/goals/goal_controls.py)，以及前端卡片、后台任务面板、`/goal` 命令据以决定给出哪些控制的那一份。
+各写各的，卡片就会给出服务端必拒的按钮（例如给待人工复核的目标一个「恢复」，会绕过复核），或者漏掉服务端接受的操作。
+所以把表写成数据：`goal_controls.json` 的 `controls` 是 `{控制: {from: [起点状态], to: 目标状态}}`，已经在 `to` 状态的目标不写入、直接成功；
+`refusal_codes` 是服务端拒绝时 `detail.code` 的三个取值（`goal_state_conflict` 状态已变、`goal_busy` 上一回合还在收尾、`goal_not_found` 目标不存在），前端据此区分「稍后再试」「目标已变化」与普通失败。
+
+目标写操作（状态、预算、子目标）都点名它面向的目标（`goal_id`）：对不上当前目标就拒绝，所以另一个标签页里换掉了目标，这一端的旧按钮不会作用到新目标上。
+[`test_goal_controls_contract.py`](../../myrm-agent-server/tests/api/goals/test_goal_controls_contract.py)
+要求服务端规则表与这份 JSON 逐项一致，并把 7 个控制 × 9 个状态共 63 对逐一打到真实的 `POST /goals/{session_id}/status`，接受与拒绝必须与表完全一致；
+前端 [`goalControls.test.ts`](../../myrm-agent-frontend/src/store/chat/goals/__tests__/goalControls.test.ts) 与
+[`GoalStatusHeaderActions.test.tsx`](../../myrm-agent-frontend/src/components/features/chat-window/goals/__tests__/GoalStatusHeaderActions.test.tsx)
+核对前端读到的表覆盖网页端发出的全部控制，且卡片头部在每个状态下给出的按钮恰是服务端接受的那些。改服务端规则或这份文件，都要让这几条测试保持通过。

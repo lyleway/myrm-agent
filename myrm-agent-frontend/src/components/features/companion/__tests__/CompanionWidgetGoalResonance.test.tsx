@@ -47,7 +47,7 @@ describe('CompanionWidget goal resonance', () => {
     useGoalStore.getState().setActiveGoal('chat-a', goal('goal-a', 'active'));
     render(<CompanionWidget />);
 
-    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'complete'));
+    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'goal-a', 'complete'));
 
     expect(reaction()).toBe('statusComplete');
   });
@@ -57,10 +57,10 @@ describe('CompanionWidget goal resonance', () => {
     useGoalStore.getState().setActiveGoal('chat-a', goal('goal-a', 'active'));
     render(<CompanionWidget />);
 
-    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'paused'));
+    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'goal-a', 'paused'));
     expect(reaction()).toBe('statusPaused');
 
-    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'active'));
+    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'goal-a', 'active'));
     expect(reaction()).toBe('statusActive');
   });
 
@@ -83,7 +83,7 @@ describe('CompanionWidget goal resonance', () => {
     useGoalStore.getState().setActiveGoal('chat-a', goal('goal-a', 'active'));
     render(<CompanionWidget />);
 
-    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'complete'));
+    act(() => useGoalStore.getState().updateGoalStatus('chat-a', 'goal-a', 'complete'));
     expect(spriteAnim()).toBe('bounce');
 
     act(() => useGoalStore.getState().bindChat('chat-b'));

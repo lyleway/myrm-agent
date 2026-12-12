@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { GoalState, GoalStatus } from '@/components/features/chat-window/goals/goalStatusTypes';
 import { fetchWithTimeout } from '@/lib/api';
 import { riskHeldErrorFromResponse } from '@/services/riskHeldToast';
+import { type GoalWriteFailure, goalWriteFailureOf, needsReread } from './goalWriteOutcome';
 
 export interface QueuedGoal {
   goal_id: string;
@@ -25,8 +26,10 @@ interface GoalStore {
   /** Binds the slot to `chatId`; opening another chat empties it, binding the bound chat again keeps it. */
   bindChat: (chatId: string | null) => void;
   setActiveGoal: (chatId: string, goal: GoalState | null) => void;
-  updateGoalStatus: (chatId: string, status: GoalStatus, reason?: string) => void;
-  updateGoalBudget: (chatId: string, additionalTokens: number) => Promise<void>;
+  /** Writes the status a control's receipt reports onto the goal it names; a receipt for another goal reads the goal again. */
+  updateGoalStatus: (chatId: string, goalId: string, status: GoalStatus, reason?: string) => void;
+  /** Adds tokens to the budget of the goal `goalId` names and says whether the server took them. */
+  updateGoalBudget: (chatId: string, goalId: string, additionalTokens: number) => Promise<GoalBudgetResult>;
   updateObjective: (chatId: string, newObjective: string) => Promise<void>;
   refreshActiveGoal: (chatId: string) => Promise<void>;
   setGitBranch: (chatId: string, branch: string | null) => void;
@@ -34,6 +37,8 @@ interface GoalStore {
   cancelQueuedGoal: (chatId: string, goalId: string) => Promise<void>;
   reorderQueue: (chatId: string, orderedIds: string[]) => Promise<void>;
 }
+
+export type GoalBudgetResult = { outcome: 'done' } | { outcome: GoalWriteFailure };
 
 const UNRANKED = Number.MAX_SAFE_INTEGER;
 
@@ -44,6 +49,22 @@ export const useGoalStore = create<GoalStore>((set, get) => {
    */
   const applyForChat = (chatId: string, patch: (state: GoalStore) => Partial<GoalStore>): void =>
     set((state) => (state.chatId === chatId ? patch(state) : state));
+
+  /**
+   * The goal on screen when it is the goal `goalId` of the bound `chatId`. A reply about another goal of that chat means
+   * the screen is behind (the goal was replaced, or another tab moved on), so the goal is read again instead of written to.
+   */
+  const shownGoal = (chatId: string, goalId: string): GoalState | null => {
+    const { chatId: boundChatId, activeGoal } = get();
+    if (boundChatId !== chatId) {
+      return null;
+    }
+    if (activeGoal?.goalId === goalId) {
+      return activeGoal;
+    }
+    void get().refreshActiveGoal(chatId);
+    return null;
+  };
 
   return {
     chatId: null,
@@ -56,17 +77,14 @@ export const useGoalStore = create<GoalStore>((set, get) => {
       ),
     setGitBranch: (chatId, branch) => applyForChat(chatId, () => ({ gitBranch: branch })),
     setActiveGoal: (chatId, goal) => applyForChat(chatId, () => ({ activeGoal: goal })),
-    updateGoalStatus: (chatId, status, reason) =>
-      applyForChat(chatId, (state) => ({
-        activeGoal: state.activeGoal
-          ? {
-              ...state.activeGoal,
-              status,
-              usageLimit: undefined,
-              ...(reason !== undefined ? { reason } : {}),
-            }
-          : null,
-      })),
+    updateGoalStatus: (chatId, goalId, status, reason) => {
+      const goal = shownGoal(chatId, goalId);
+      if (goal) {
+        applyForChat(chatId, () => ({
+          activeGoal: { ...goal, status, usageLimit: undefined, ...(reason !== undefined ? { reason } : {}) },
+        }));
+      }
+    },
     fetchQueue: async (chatId) => {
       try {
         const res = await fetchWithTimeout(`/goals/${chatId}/queue`);
@@ -149,25 +167,26 @@ export const useGoalStore = create<GoalStore>((set, get) => {
         // Goal refresh is best-effort after background job finish
       }
     },
-    updateGoalBudget: async (chatId, additionalTokens) => {
+    updateGoalBudget: async (chatId, goalId, additionalTokens) => {
       try {
         const res = await fetchWithTimeout(`/goals/${chatId}/budget`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ additionalTokens: additionalTokens }),
+          body: JSON.stringify({ goal_id: goalId, additional_tokens: additionalTokens }),
         });
         if (!res.ok) {
-          console.error('Failed to update goal budget:', await res.text());
-          throw new Error('Failed to update budget');
+          const outcome = await goalWriteFailureOf(res);
+          if (needsReread(outcome)) {
+            void get().refreshActiveGoal(chatId);
+          }
+          return { outcome };
         }
         const data = await res.json();
-        applyForChat(chatId, (state) => {
-          if (!state.activeGoal) {
-            return state;
-          }
-          return {
+        const goal = shownGoal(chatId, goalId);
+        if (goal) {
+          applyForChat(chatId, () => ({
             activeGoal: {
-              ...state.activeGoal,
+              ...goal,
               budget: data.new_budget
                 ? {
                     maxTokens: data.new_budget.max_tokens,
@@ -178,14 +197,15 @@ export const useGoalStore = create<GoalStore>((set, get) => {
                     loopOnPause: data.new_budget.loop_on_pause,
                     maxLoopRestarts: data.new_budget.max_loop_restarts,
                   }
-                : state.activeGoal.budget,
+                : goal.budget,
             },
-          };
-        });
-        console.log(`Successfully updated budget for ${chatId} with ${additionalTokens} tokens`);
-      } catch (e) {
-        console.error(`Network error: failed to update budget`, e);
-        throw e;
+          }));
+        }
+        return { outcome: 'done' };
+      } catch (error) {
+        console.error('Network error: failed to update budget', error);
+        void get().refreshActiveGoal(chatId);
+        return { outcome: 'unconfirmed' };
       }
     },
   };

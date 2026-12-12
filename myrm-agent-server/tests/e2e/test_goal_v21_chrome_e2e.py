@@ -126,8 +126,9 @@ async def test_chrome_ui_goal_v21_pause_draft_bg_refresh(
         assert snap.get("reason") == PAUSE_NOTE, snap
         api_goal = fetch_e2e_goal_status(chat_id, api_url=api_base)
         assert api_goal is not None and api_goal.get("status") == "paused", api_goal
+        goal_id = str(api_goal["goal_id"])
 
-        resume_payload = post_goal_status_action(chat_id, "resume", api_url=api_base)
+        resume_payload = post_goal_status_action(chat_id, goal_id, "resume", api_url=api_base)
         assert resume_payload.get("new_status") == "active", resume_payload
         await _require_active_goal_ui(chat, chat_id, api_base)
 
@@ -148,6 +149,7 @@ async def test_chrome_ui_goal_v21_pause_draft_bg_refresh(
         # D: background_job_finish SSE → refreshActiveGoal (stale WAIT → ACTIVE, unconditional)
         wait_payload = post_goal_status_action(
             chat_id,
+            goal_id,
             "wait",
             api_url=api_base,
             wait_reason="E2E bg bash simulation",
@@ -156,7 +158,7 @@ async def test_chrome_ui_goal_v21_pause_draft_bg_refresh(
         loaded_wait = await chat.load_active_goal_from_api()
         assert loaded_wait.get("status") == "wait", loaded_wait
 
-        unwait_payload = post_goal_status_action(chat_id, "unwait", api_url=api_base)
+        unwait_payload = post_goal_status_action(chat_id, goal_id, "unwait", api_url=api_base)
         assert unwait_payload.get("new_status") == "active", unwait_payload
         stale = await chat.get_active_goal_snapshot()
         assert isinstance(stale, dict) and stale.get("status") == "wait", stale

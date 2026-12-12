@@ -9,6 +9,7 @@
 
 [OUTPUT]
 - NON_TERMINAL_GOAL_STATUSES: statuses a goal can still leave
+- GoalControl / ControlVerdict / ControlRule / CONTROL_RULES / judge_control: the one table of what each control does to a goal in each status (mirrored by shared/config/goal_controls.json for the web client)
 - select_cancellable_goal: the goal a "cancel" / "clear" control acts on
 - stop_goal_turn: stop the turn a goal was working on after it was paused or cancelled, and keep background results from waking the chat
 - note_goal_resumed: the user put the goal back to work, so autonomous wakes are allowed again
@@ -18,14 +19,19 @@
 - continue_resumed_goal: start the turn that carries a just-resumed goal forward
 
 [POS]
-One rule per control, so the web card and the IM command agree on which goal they act on, a pause or
-cancel stops the work in flight, and a resume actually puts the goal back to work.
+One rule per control, so the web card and the IM command agree on which goal they act on and on the status
+each control may start from, a pause or cancel stops the work in flight, and a resume actually puts the goal
+back to work.
 """
 
 from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.agent.goals.types import GoalStatus
@@ -50,6 +56,64 @@ NON_TERMINAL_GOAL_STATUSES: frozenset[GoalStatus] = frozenset(
         GoalStatus.WAIT,
     }
 )
+
+
+class GoalControl(StrEnum):
+    """What a client can ask of a goal; the values are the `action` names of `POST /goals/{session_id}/status`."""
+
+    PAUSE = "pause"
+    RESUME = "resume"
+    CANCEL = "cancel"
+    APPROVE = "approve"
+    REJECT = "reject"
+    WAIT = "wait"
+    UNWAIT = "unwait"
+
+
+class ControlVerdict(StrEnum):
+    """What a control does to a goal in a given status."""
+
+    APPLY = "apply"
+    ALREADY = "already"
+    REFUSE = "refuse"
+
+
+@dataclass(frozen=True, slots=True)
+class ControlRule:
+    """Where a control leads and the statuses it may start from."""
+
+    to: GoalStatus
+    sources: frozenset[GoalStatus]
+
+
+# Approve and reject only answer a review; a goal that is merely active, paused or queued has nothing to approve,
+# and resuming one that is still in review would skip the review.
+CONTROL_RULES: Mapping[GoalControl, ControlRule] = MappingProxyType(
+    {
+        GoalControl.PAUSE: ControlRule(GoalStatus.PAUSED, frozenset({GoalStatus.ACTIVE, GoalStatus.WAIT})),
+        GoalControl.RESUME: ControlRule(GoalStatus.ACTIVE, frozenset({GoalStatus.PAUSED, GoalStatus.BUDGET_LIMITED})),
+        GoalControl.CANCEL: ControlRule(GoalStatus.CANCELLED, NON_TERMINAL_GOAL_STATUSES),
+        GoalControl.APPROVE: ControlRule(GoalStatus.COMPLETE, frozenset({GoalStatus.NEEDS_HUMAN_REVIEW})),
+        GoalControl.REJECT: ControlRule(GoalStatus.ACTIVE, frozenset({GoalStatus.NEEDS_HUMAN_REVIEW})),
+        GoalControl.WAIT: ControlRule(GoalStatus.WAIT, frozenset({GoalStatus.ACTIVE})),
+        GoalControl.UNWAIT: ControlRule(GoalStatus.ACTIVE, frozenset({GoalStatus.WAIT})),
+    }
+)
+
+
+def judge_control(control: GoalControl, status: GoalStatus) -> ControlVerdict:
+    """APPLY when `control` may start from `status`, ALREADY when the goal is where it leads, else REFUSE.
+
+    ALREADY is a success that writes nothing, so a repeated request (a double click, a retry after a lost
+    reply, the same control from a second tab) never turns into a refusal.
+    """
+    rule = CONTROL_RULES[control]
+    if status in rule.sources:
+        return ControlVerdict.APPLY
+    if status is rule.to:
+        return ControlVerdict.ALREADY
+    return ControlVerdict.REFUSE
+
 
 _STOP_WAIT_SECONDS = 3.0
 _STOP_POLL_SECONDS = 0.05

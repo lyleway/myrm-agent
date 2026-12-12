@@ -108,11 +108,11 @@ async def _resume(provider: GoalProvider, session_id: str, goal: Goal) -> bool:
     return True
 
 
-async def resume_goal_after_usage_limit(session_id: str) -> ResumeResult:
-    """Manual "retry now": end the usage-limit wait immediately instead of at the reset time."""
+async def resume_goal_after_usage_limit(session_id: str, goal_id: str) -> ResumeResult:
+    """Manual "retry now": end the usage-limit wait of the named goal immediately instead of at the reset time."""
     provider = GoalRegistry.resolve_provider(session_id)
-    goal = await provider.get_latest_goal(session_id)
-    if goal is None or not _is_usage_limit_wait(goal):
+    goal = await provider.get_goal(goal_id)
+    if goal is None or goal.session_id != session_id or not _is_usage_limit_wait(goal):
         return ResumeResult.NOT_WAITING
     try:
         resumed = await _resume(provider, session_id, goal)

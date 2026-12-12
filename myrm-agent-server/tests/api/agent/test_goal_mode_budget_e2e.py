@@ -115,7 +115,8 @@ class TestGoalModeBudgetE2E:
         assert goal_status["status"] == "budget_limited", "Goal should be budget_limited after exhausting 5 tokens"
         assert goal_status["tokens_used"] >= 5, "Tokens used should be at least the budget"
 
-        assert goal_status["goal_id"], "goal_status should identify the goal"
+        goal_id = goal_status["goal_id"]
+        assert goal_id, "goal_status should identify the goal"
 
         # 验证系统级通知消息 (The backend sends a warning message when budget is limited)
         warning_msg = BUDGET_EXHAUSTED_NOTICE["en"]
@@ -123,7 +124,9 @@ class TestGoalModeBudgetE2E:
         assert has_warning, "Should yield a budget limited warning message to the chat stream"
 
         # 2. 追加预算
-        add_budget_response = client.post(f"/api/v1/goals/{chat_id}/budget", json={"additional_tokens": 100000})
+        add_budget_response = client.post(
+            f"/api/v1/goals/{chat_id}/budget", json={"goal_id": goal_id, "additional_tokens": 100000}
+        )
         if add_budget_response.status_code != 200:
             print("ERROR response:", add_budget_response.json())
         assert add_budget_response.status_code == 200
@@ -132,7 +135,7 @@ class TestGoalModeBudgetE2E:
         assert budget_data["new_budget"]["max_tokens"] >= 100005
 
         # 3. 恢复状态
-        resume_response = client.post(f"/api/v1/goals/{chat_id}/status", json={"action": "resume"})
+        resume_response = client.post(f"/api/v1/goals/{chat_id}/status", json={"action": "resume", "goal_id": goal_id})
         assert resume_response.status_code == 200
         resume_data = resume_response.json()
         assert resume_data["status"] == "success"

@@ -1,0 +1,20 @@
+{
+  "description": "What a control (pause, resume, cancel, approve, reject, wait, unwait) does to a goal in each status, and the `detail.code` of the refusals the goal write routes (status, budget, subgoals) answer with. `from` lists the statuses a control may start from, `to` the status it leads to; a goal that is already in `to` is answered with success and nothing is written.",
+  "controls": {
+    "pause": { "to": "paused", "from": ["active", "wait"] },
+    "resume": { "to": "active", "from": ["paused", "budget_limited"] },
+    "cancel": {
+      "to": "cancelled",
+      "from": ["queued", "active", "paused", "pending_approval", "budget_limited", "needs_human_review", "wait"]
+    },
+    "approve": { "to": "complete", "from": ["needs_human_review"] },
+    "reject": { "to": "active", "from": ["needs_human_review"] },
+    "wait": { "to": "wait", "from": ["active"] },
+    "unwait": { "to": "active", "from": ["wait"] }
+  },
+  "refusal_codes": {
+    "state_conflict": "goal_state_conflict",
+    "busy": "goal_busy",
+    "not_found": "goal_not_found"
+  }
+}

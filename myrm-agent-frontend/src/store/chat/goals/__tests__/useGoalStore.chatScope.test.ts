@@ -12,9 +12,11 @@ vi.mock('@/lib/api', () => ({ fetchWithTimeout: fetchMock }));
 import { useGoalStore } from '../useGoalStore';
 import { normalizeGoalState } from '@/store/chat/messageStream/streamHelpers';
 
+const goalIdOf = (objective: string) => `goal-${objective}`;
+
 const goalOf = (objective: string) =>
   normalizeGoalState({
-    goal_id: `goal-${objective}`,
+    goal_id: goalIdOf(objective),
     objective,
     status: 'active',
     tokens_used: 0,
@@ -22,7 +24,7 @@ const goalOf = (objective: string) =>
   });
 
 const goalPayload = (objective: string) => ({
-  goal_id: `goal-${objective}`,
+  goal_id: goalIdOf(objective),
   objective,
   status: 'active',
   tokens_used: 0,
@@ -89,7 +91,7 @@ describe('useGoalStore chat scope', () => {
       store.setActiveGoal('chat-a', goalOf('Goal of A'));
 
       store.setActiveGoal('chat-b', goalOf('Goal of B'));
-      store.updateGoalStatus('chat-b', 'cancelled');
+      store.updateGoalStatus('chat-b', goalIdOf('Goal of A'), 'cancelled');
       store.setGitBranch('chat-b', 'feature/b');
 
       expect(objectiveOf()).toBe('Goal of A');
@@ -101,7 +103,7 @@ describe('useGoalStore chat scope', () => {
       const store = useGoalStore.getState();
       store.setActiveGoal('chat-a', goalOf('Goal of A'));
 
-      store.updateGoalStatus('chat-a', 'paused', 'Waiting for a decision');
+      store.updateGoalStatus('chat-a', goalIdOf('Goal of A'), 'paused', 'Waiting for a decision');
 
       expect(useGoalStore.getState().activeGoal).toMatchObject({ status: 'paused', reason: 'Waiting for a decision' });
     });
@@ -111,12 +113,91 @@ describe('useGoalStore chat scope', () => {
       store.setActiveGoal('chat-a', goalOf('Goal of A'));
 
       store.setActiveGoal('', goalOf('Goal of nobody'));
-      store.updateGoalStatus('', 'cancelled');
+      store.updateGoalStatus('', goalIdOf('Goal of A'), 'cancelled');
       store.setGitBranch('', 'feature/nobody');
 
       expect(objectiveOf()).toBe('Goal of A');
       expect(useGoalStore.getState().activeGoal?.status).toBe('active');
       expect(useGoalStore.getState().gitBranch).toBeNull();
+    });
+  });
+
+  describe('receipts and budget top-ups name the goal they were made for', () => {
+    const statusReads = () => fetchMock.mock.calls.filter(([url]) => url === '/goals/chat-a/status');
+
+    it('a receipt for another goal than the one on screen reads the goal again instead of writing onto it', async () => {
+      useGoalStore.getState().setActiveGoal('chat-a', goalOf('New goal'));
+      fetchMock.mockResolvedValue(json({ goal: goalPayload('New goal') }));
+
+      useGoalStore.getState().updateGoalStatus('chat-a', goalIdOf('Old goal'), 'cancelled');
+      await vi.waitFor(() => expect(statusReads()).toHaveLength(1));
+
+      expect(useGoalStore.getState().activeGoal).toMatchObject({ goalId: goalIdOf('New goal'), status: 'active' });
+    });
+
+    it('a top-up posts the goal and the amount, and the budget the server reports lands on that goal', async () => {
+      useGoalStore.getState().setActiveGoal('chat-a', goalOf('Goal of A'));
+      fetchMock.mockResolvedValue(json({ status: 'success', new_budget: { max_tokens: 60_000, max_turns: 12 } }));
+
+      const result = await useGoalStore.getState().updateGoalBudget('chat-a', goalIdOf('Goal of A'), 10_000);
+
+      expect(result).toEqual({ outcome: 'done' });
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/goals/chat-a/budget',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ goal_id: goalIdOf('Goal of A'), additional_tokens: 10_000 }),
+        }),
+      );
+      expect(useGoalStore.getState().activeGoal?.budget).toMatchObject({ maxTokens: 60_000, maxTurns: 12 });
+    });
+
+    it('a top-up for a goal that is no longer the one on screen is not written onto the goal that is', async () => {
+      useGoalStore.getState().setActiveGoal('chat-a', goalOf('New goal'));
+      fetchMock.mockImplementation(async (url: string) =>
+        url.endsWith('/budget')
+          ? json({ new_budget: { max_tokens: 60_000 } })
+          : json({ goal: goalPayload('New goal') }),
+      );
+      const budgetBefore = useGoalStore.getState().activeGoal?.budget;
+
+      const result = await useGoalStore.getState().updateGoalBudget('chat-a', goalIdOf('Old goal'), 10_000);
+      await vi.waitFor(() => expect(statusReads()).toHaveLength(1));
+
+      expect(result).toEqual({ outcome: 'done' });
+      expect(useGoalStore.getState().activeGoal?.budget).toEqual(budgetBefore);
+    });
+
+    it('a top-up the server refuses because the goal moved on is stale and reads the goal again', async () => {
+      useGoalStore.getState().setActiveGoal('chat-a', goalOf('Goal of A'));
+      fetchMock.mockImplementation(async (url: string) =>
+        url.endsWith('/budget')
+          ? new Response(JSON.stringify({ detail: { code: 'goal_state_conflict', message: 'finished' } }), {
+              status: 409,
+            })
+          : json({ goal: goalPayload('Goal of A') }),
+      );
+
+      const result = await useGoalStore.getState().updateGoalBudget('chat-a', goalIdOf('Goal of A'), 10_000);
+      await vi.waitFor(() => expect(statusReads()).toHaveLength(1));
+
+      expect(result).toEqual({ outcome: 'stale' });
+    });
+
+    it('a top-up that gets no answer is unconfirmed and reads the goal again', async () => {
+      useGoalStore.getState().setActiveGoal('chat-a', goalOf('Goal of A'));
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url.endsWith('/budget')) {
+          throw new Error('offline');
+        }
+        return json({ goal: goalPayload('Goal of A') });
+      });
+
+      const result = await useGoalStore.getState().updateGoalBudget('chat-a', goalIdOf('Goal of A'), 10_000);
+      await vi.waitFor(() => expect(statusReads()).toHaveLength(1));
+
+      expect(result).toEqual({ outcome: 'unconfirmed' });
     });
   });
 
@@ -187,7 +268,7 @@ describe('useGoalStore chat scope', () => {
     it('updateGoalBudget does not rewrite the budget of the chat that is open now', async () => {
       const slow = pendingReply();
       fetchMock.mockReturnValueOnce(slow.reply);
-      const topping = useGoalStore.getState().updateGoalBudget('chat-a', 10_000);
+      const topping = useGoalStore.getState().updateGoalBudget('chat-a', goalIdOf('Goal of A'), 10_000);
 
       useGoalStore.getState().bindChat('chat-b');
       useGoalStore.getState().setActiveGoal('chat-b', goalOf('Goal of B'));

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { GoalStatusHeader } from '../GoalStatusHeader';
-import type { GoalState } from '../goalStatusTypes';
+import { GOAL_STATUSES, type GoalState, type GoalStatus } from '../goalStatusTypes';
 
 vi.mock('@/components/features/checkpoint/TaskAirbagCapsule', () => ({ TaskAirbagCapsule: () => null }));
 
@@ -16,7 +16,6 @@ function renderHeader(status: GoalState['status'], overrides: Partial<ComponentP
     <GoalStatusHeader
       goal={goal}
       gitBranch={null}
-      isTerminal={status === 'complete' || status === 'cancelled'}
       isWarning={false}
       isCritical={false}
       etaSeconds={null}
@@ -71,6 +70,43 @@ describe('GoalStatusHeader pause control', () => {
     renderHeader('complete');
 
     expect(screen.queryByTestId('goal-pause-trigger')).toBeNull();
+  });
+});
+
+/**
+ * The controls a goal offers in each status, as the user should see them. A review goal offers no "resume" (that
+ * would skip the review), a finished goal offers nothing, and a goal that is queued or waits for approval can only
+ * be cancelled: the server refuses the rest, so the header does not offer it.
+ */
+const OFFERED: Record<GoalStatus, { restart: 'resume' | 'unwait' | null; pause: boolean; cancel: boolean }> = {
+  queued: { restart: null, pause: false, cancel: true },
+  active: { restart: null, pause: true, cancel: true },
+  pending_approval: { restart: null, pause: false, cancel: true },
+  paused: { restart: 'resume', pause: false, cancel: true },
+  wait: { restart: 'unwait', pause: true, cancel: true },
+  budget_limited: { restart: 'resume', pause: false, cancel: true },
+  complete: { restart: null, pause: false, cancel: false },
+  cancelled: { restart: null, pause: false, cancel: false },
+  needs_human_review: { restart: null, pause: false, cancel: true },
+};
+
+describe('GoalStatusHeader controls follow what the server takes', () => {
+  it('covers every status of a goal', () => {
+    expect(Object.keys(OFFERED).sort()).toEqual([...GOAL_STATUSES].sort());
+  });
+
+  it.each(GOAL_STATUSES)('offers a %s goal exactly the controls it can use', (status) => {
+    const { onAction } = renderHeader(status);
+    const expected = OFFERED[status];
+
+    expect(screen.queryByRole('button', { name: 'usageLimitResume' }) !== null).toBe(expected.restart !== null);
+    expect(screen.queryByTestId('goal-pause-trigger') !== null).toBe(expected.pause);
+    expect(screen.queryByRole('button', { name: 'cancel' }) !== null).toBe(expected.cancel);
+
+    if (expected.restart) {
+      fireEvent.click(screen.getByRole('button', { name: 'usageLimitResume' }));
+      expect(onAction).toHaveBeenCalledWith(expected.restart);
+    }
   });
 });
 

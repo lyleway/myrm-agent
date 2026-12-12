@@ -11,14 +11,11 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
-from fastapi import FastAPI
 from myrm_agent_harness.agent.goals.types import Goal, GoalStatus
-from myrm_agent_harness.toolkits.storage.local import LocalStorageBackend
 from myrm_agent_harness.utils.runtime.cancellation import CancellationRegistry, CancellationToken
 
 from app.services.agent.gateway import get_agent_gateway
@@ -89,24 +86,12 @@ def session_id() -> str:
     return f"goal-real-gateway-{uuid.uuid4().hex[:8]}"
 
 
-@pytest.fixture
-async def api(tmp_path: Path, goal_stream_trigger: AsyncMock) -> AsyncIterator[httpx.AsyncClient]:
-    """The goals router served in the test's own event loop, so a turn and a request share one gateway loop."""
-    from app.api.goals.router import router as goals_router
-
-    app = FastAPI()
-    app.include_router(goals_router, prefix="/api/v1")
-    with (
-        patch("app.platform_utils.get_storage_provider", return_value=LocalStorageBackend(str(tmp_path))),
-        patch("app.api.goals.router.get_features") as features,
-    ):
-        features.return_value.get_bool.return_value = True
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            yield client
-
-
 async def _active_goal(session_id: str) -> Goal:
     return await GoalRegistry.register(session_id).create_goal(session_id, "Ship the report")
+
+
+async def _control(api: httpx.AsyncClient, goal: Goal, action: str) -> httpx.Response:
+    return await api.post(f"/api/v1/goals/{goal.session_id}/status", json={"action": action, "goal_id": goal.goal_id})
 
 
 @pytest.mark.parametrize("chat_turn", [False, True], ids=["tokenless_turn", "chat_turn"])
@@ -149,7 +134,7 @@ async def test_the_turn_after_a_stopped_one_is_not_stopping(turns: _Turns, sessi
 async def test_resume_right_after_pause_waits_for_the_turn_then_starts_one_turn(
     api: httpx.AsyncClient, goal_stream_trigger: AsyncMock, turns: _Turns, session_id: str, chat_turn: bool
 ) -> None:
-    await _active_goal(session_id)
+    goal = await _active_goal(session_id)
     turn = await turns.start(session_id, chat_turn=chat_turn)
     session_busy_when_started: list[bool] = []
 
@@ -159,9 +144,9 @@ async def test_resume_right_after_pause_waits_for_the_turn_then_starts_one_turn(
 
     goal_stream_trigger.side_effect = record_busy
 
-    pause = await api.post(f"/api/v1/goals/{session_id}/status", json={"action": "pause"})
+    pause = await _control(api, goal, "pause")
     asyncio.get_running_loop().call_later(0.2, turn.release_event)
-    resume = await api.post(f"/api/v1/goals/{session_id}/status", json={"action": "resume"})
+    resume = await _control(api, goal, "resume")
     await turn.task
 
     assert pause.status_code == 200
@@ -177,14 +162,15 @@ async def test_resume_is_refused_while_a_server_started_turn_is_still_stopping(
     goal = await _active_goal(session_id)
     turn = await turns.start(session_id, chat_turn=False)
 
-    pause = await api.post(f"/api/v1/goals/{session_id}/status", json={"action": "pause"})
+    pause = await _control(api, goal, "pause")
     with patch.object(goal_controls, "_STOP_WAIT_SECONDS", 0.1):
-        resume = await api.post(f"/api/v1/goals/{session_id}/status", json={"action": "resume"})
+        resume = await _control(api, goal, "resume")
     turn.release_event()
     await turn.task
 
     assert pause.status_code == 200
     assert resume.status_code == 409
+    assert resume.json()["detail"]["code"] == "goal_busy"
     stored = await GoalRegistry.resolve_provider(session_id).get_goal(goal.goal_id)
     assert stored is not None
     assert stored.status is GoalStatus.PAUSED

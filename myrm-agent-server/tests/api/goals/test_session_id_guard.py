@@ -106,12 +106,12 @@ def test_a_well_formed_session_id_the_router_has_never_seen_is_served(client: Te
 
 def test_a_well_formed_goal_id_and_subgoal_index_reach_their_handlers(client: TestClient) -> None:
     cancel = client.delete(f"/api/v1/goals/c-1/queue/{uuid.uuid4()}")
-    remove = client.delete("/api/v1/goals/c-1/subgoals/0")
+    remove = client.delete("/api/v1/goals/c-1/subgoals/0", params={"goal_id": str(uuid.uuid4()), "created_at": "x"})
 
     assert cancel.status_code == 404
     assert "Queued goal not found" in cancel.text
     assert remove.status_code == 404
-    assert "No active goal found for this session" in remove.text
+    assert "Goal not found" in remove.text
 
 
 def test_a_route_without_a_path_parameter_is_not_guarded(client: TestClient) -> None:

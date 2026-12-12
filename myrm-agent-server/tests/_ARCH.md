@@ -534,6 +534,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `e2e/test_error_redaction_chrome_e2e.py` | E2E | Chrome E2E：真实 Chrome 浏览器 Control UI Toast 弹窗与设置界面敏感凭据打码防护测试 |
 | `e2e/test_mermaid_preview_sanitize_chrome_e2e.py` | E2E | Chrome E2E：真实 Chrome 浏览器 Mermaid 图表严格净化与 XSS 物理阻断端到端测试 |
 | `unit/test_conversation_recall_cjk_query.py` | 单元 | 会话召回 CJK 中日韩分词与二元词降级规划测试；含标点的 ASCII 词（`a.-b`、`foo#bar.baz`、`v1.2+beta`）合成一个短语，规划出的每条查询在 unicode61 与 trigram 的真实 FTS5 表上都能解析 |
+| `unit/e2e/test_goal_status_helper.py` | 单元 | live E2E 的目标状态辅助：目标按其状态允许的控制回到运行（暂停 / 预算受限用恢复、等待用结束等待、待复核用驳回、已在运行不发控制），没有控制能让它回到运行的状态（已结束、待审批）如实报告而不强行改状态；被拒的控制连同服务端的回答一起报出；状态请求点名目标并带上可选字段 |
 | `unit/e2e/test_skill_undo_hint_wait.py` | 单元 | live 撤销 E2E 的提示等待门控：提示按时出现不诊断不重载；页面证明 store 已被替换才重载聊天并再等一次提示（打印 `E2E_UNDO_RELOAD`）；`storeReplaced` 为 false/null 或状态不是对象一律失败，并带页面状态、服务端落库步骤与期间被保存的前端文件 |
 | `unit/e2e/test_skill_undo_show_rollback.py` | 单元 | 撤销 E2E 共用辅助：`show_rollback_button`（首次点提示即现撤销键则不重复；remount 使 Task Steps 重新折叠或点击落空时再点一次并打印 `E2E_UNDO_REOPEN`；三次仍不现则带页面状态失败）、`describe_chat_page`（失败报告同时给出聊天 store 的载入状态与撤销控件 DOM，某个探针取不到页面时记为 unavailable 而不掩盖原失败）、`wait_until_api_is_quiet`（按约定期限等 API 队列排空并打印阶段，不排空则带探针结果失败） |
 | `api/mcp/test_mcp_endpoint_e2e.py` | 集成 | /mcp HTTP 端点端到端流水线集成测试（DNS 重绑定/Origin 守卫拦截、原生工具免检与 Token 校验鉴权） |
@@ -652,8 +653,12 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/agent/test_sse_heartbeat_filter.py` | 模块 | agent 测试客户端（同步 `TestClient` 与异步 `httpx.AsyncClient`）对行解析器隐藏 SSE keep-alive 帧（帧由真实 `ResilientStreamBuffer` 产出，格式变更在此报红，避免 `data: null` 解析洞在流测试里重开） |
 | `api/agent/test_steer_risk_gate.py` | 模块 | steer / redirect 接口的风险闸门：命中规则的指令返回 `success:false` 且不送达回合，干净指令照常送达，对 Agent 提问的回复同样过闸 |
 | `api/goals/test_goal_stops_running_turn.py` | 模块 | 通过 HTTP 暂停/取消目标：正在干活的目标中断会话在途回合（网关中断信号 + 取消注册表令牌），等待中/待复核/预算受限/已暂停的目标不碰会话回合，没有在途回合时照常成功 |
-| `api/goals/test_goal_cancel_resume.py` | 模块 | 目标取消与恢复（真实 GoalManager，仅替换无人值守流启动）：取消作用于运行中/暂停/预算受限/待复核/等待中/待审批的目标、只剩已结束目标为 404；恢复前只等已被叫停的回合收尾（无人叫停的在途回合不拖住继续，等不到则 409 且目标保持暂停）、回到 active 后启动继续回合、会话忙或应用排空时不重复启动、启动失败不影响恢复结果；驳回复核不启动回合（反馈由客户端发送） |
+| `api/goals/test_goal_cancel_resume.py` | 模块 | 目标取消与恢复（真实 GoalManager，仅替换无人值守流启动；请求都点名目标）：取消作用于运行中/暂停/预算受限/待复核/等待中/待审批的目标，只剩已结束的目标是 409 `goal_state_conflict` 且目标保持原状；恢复前只等已被叫停的回合收尾（无人叫停的在途回合不拖住继续，等不到则 409 `goal_busy` 且目标保持暂停）、回到 active 后启动继续回合、会话忙或应用排空时不重复启动、启动失败不影响恢复结果；驳回复核不启动回合（反馈由客户端发送） |
 | `api/goals/test_goal_stop_real_gateway.py` | 模块 | 暂停后的恢复对「已被叫停」的回合的判定（真实 `AgentGateway`，回合由测试用事件闸门卡住）：无消息 id、无取消令牌的回合（审批超时后的自动恢复）与带令牌的聊天回合同样被识别为正在停止；无人叫停的回合不拖住恢复；停止后的下一个回合不继承停止标记；暂停后立即恢复先等回合收尾、会话空闲时恰好启动一个回合；回合收尾不了则 409、目标保持暂停且不启动 |
+| `api/goals/test_goal_controls_contract.py` | 模块 | 目标控制表契约：服务端规则表与 `shared/config/goal_controls.json` 逐项一致（控制、起点、终点、拒绝码），拒绝码是路由实际回答的那几个；7 个控制 × 9 个状态共 63 对逐一打到真实的 `POST /goals/{id}/status`，接受（含已在终点状态时不写入直接成功）与拒绝必须与表一致，被拒时目标保持原状 |
+| `api/goals/test_goal_control_guards.py` | 模块 | 控制请求点名目标的守卫（真实 GoalManager 与存储）：被换掉的目标的旧卡片不能暂停取代它的目标、非待复核的目标批准被拒、重复的取消成功而已结束的目标拒绝其余、同一会话已有运行中的目标时另一个目标不能变为运行、同时到达的两个恢复只启动一个回合、写入失败是冲突或服务端错误而不是静默成功、会话没有的目标与别的会话的目标是 404 `goal_not_found` |
+| `api/goals/test_budget.py` | 模块 | 预算追加（`POST /goals/{id}/budget`，请求点名目标）：每次追加累加、追加量必须为正、追加到点名的目标而不是会话最近的一个、预算受限的目标收下代币后仍是预算受限（恢复由单独的控制完成）、已结束的目标是 409 且预算不变、未知 / 别的会话 / 不安全的目标 id 是 404、缺 `goal_id` 被拒 |
+| `api/goals/test_subgoal_guards.py` | 模块 | 子目标增删点名目标与卡片看到的列表：位置已挪动（别处改过列表）的删除不删任何子目标，位置超出列表是冲突，已结束的目标不接受增删，没有的目标是 404，新增落到卡片点名的目标上 |
 | `api/goals/test_goal_unwait.py` | 模块 | 经 HTTP 结束等待：等待中的目标回到运行并启动目标回合；会话已被用户消息的回合占用时只置回运行、不另起回合 |
 | `api/goals/test_router_objective.py` | 模块 | 经 HTTP 修改目标文案（`PATCH /goals/{id}/objective`）：运行中的目标改文案成功，没有转向令牌时不转向；空白文案与超过 2000 字的文案 400，恰好 2000 字通过；没有目标 404、已结束的目标 400；中文文案原样保存；会话登记了转向令牌时，新文案包在 `<untrusted_objective>` 标记里转给在跑的回合 |
 | `api/goals/test_active_goals_failure_log.py` | 模块 | `GET /goals/active`：一个会话的提供者抛意外异常时被跳过并由路由以 WARNING 点名；一个会话在存储里的索引读不出来（真实文件故障）时由 `GoalStorage` 点名一次、连续请求不重复；两种情形下其余会话的目标都照常列出 |
@@ -689,7 +694,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `core/channel_bridge/test_goal_commands_between_turns.py` | 模块 | IM `/goal <目标>`（目标写入存储、不登记 provider）与 `/goal status`/`pause`/`resume`/`clear`/`wait`/`unwait`/`budget`/`constraint`、恢复 kickoff 在回合之间（没有注册 provider）作用于存储里的目标；聊天里没有目标时各命令回自己的「无目标」文案，且都不注册 provider |
 | `core/channel_bridge/test_goal_subgoal_command.py` | 模块 | IM `/subgoal add` 在回合之间落在存储里的目标上，且不注册 provider |
 | `core/channel_bridge/test_goal_stop_commands.py` | 模块 | IM `/goal clear` 与 `/goal pause`：与 Web 同一规则，清除运行中/暂停/预算受限/待复核/等待中的目标，已结束的目标不动；正在干活的目标被暂停/清除时中断它的回合，不在干活的目标不碰会话当前回合 |
-| `core/channel_bridge/test_goal_resume_command.py` | 模块 | IM `/goal resume` 与 `/goal unwait`：恢复前只等已被叫停的回合收尾（无人叫停的在途回合不拖住继续，无令牌且仅有中断信号的回合同样算已被叫停，等不到则回复稍后再发且目标保持暂停）；恢复或结束等待后的 kickoff 消息携带目标 objective；会话忙、应用排空、目标非 active 或没有目标时不给 kickoff |
+| `core/channel_bridge/test_goal_resume_command.py` | 模块 | IM `/goal resume` 与 `/goal unwait`：与 Web 同一张目标控制表（`goal_controls.json`），对全部状态逐一核对哪些状态接受、哪些拒绝；恢复前只等已被叫停的回合收尾（无人叫停的在途回合不拖住继续，无令牌且仅有中断信号的回合同样算已被叫停，等不到则回复稍后再发且目标保持暂停）；恢复或结束等待后的 kickoff 消息携带目标 objective；会话忙、应用排空、目标非 active 或没有目标时不给 kickoff |
 | `services/agent/goals/unattended/test_failure_policy.py` | 模块 | 无人值守目标流的失败去向（真实 `GoalRegistry` 与 `ServerGoalManager`，失败时回合已归还自己的 provider）：失败策略（启动失败的目标进 NEEDS_HUMAN_REVIEW，loop 重启与其他续跑入口同一策略）、仅升级仍为 ACTIVE 的目标，已被 run 停放/暂停/完成的目标保持原状态；更新状态本身抛错时目标留在 ACTIVE、不发通知，日志带原因的堆栈 |
 | `services/agent/goals/unattended/test_headless_goal_turn.py` | 模块 | 服务端自启的目标回合在构建 agent 之前预留会话并注册取消令牌，并在回合内登记会话的 provider（真实 `AgentGateway`、`CancellationRegistry` 与 `GoalRegistry`，仅 agent 流为替身）：暂停与 E-Stop 能取消该回合的令牌、agent 构建时注册表里有 provider 且与流上下文里的 `goal_provider` 是同一个、回合以任何方式结束都归还会话、令牌与自己登记的 provider（provider 先于会话归还）、会话已被消息占用且不再等待时不构建、不登记也不夺走对方的预留、二次启动不扰动首个回合、应用排空不算目标失败；共用的驱动与替身在 `headless_turn_testkit.py` |
 | `services/agent/goals/unattended/headless_turn_testkit.py` | 辅助 | 服务端自启目标回合测试共用的真实网关脚手架：`Agent`（`ai_agent_service_stream` 的替身，记下触发器交给它的会话、令牌与 provider，再像真实流一样占住会话）、`trigger_environment`（触发器启动流之前读取的配置与模型解析换成替身，返回失败处理器）、`start` / `settle` / `released`、只存在于内存的 `goal_for`；`test_headless_goal_turn.py` 与 `test_goal_start_wait.py` 共用 |

@@ -1,13 +1,20 @@
-export type GoalStatus =
-  | 'queued'
-  | 'active'
-  | 'pending_approval'
-  | 'paused'
-  | 'wait'
-  | 'budget_limited'
-  | 'complete'
-  | 'cancelled'
-  | 'needs_human_review';
+export const GOAL_STATUSES = [
+  'queued',
+  'active',
+  'pending_approval',
+  'paused',
+  'wait',
+  'budget_limited',
+  'complete',
+  'cancelled',
+  'needs_human_review',
+] as const;
+
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
+
+export function isGoalStatus(value: unknown): value is GoalStatus {
+  return typeof value === 'string' && (GOAL_STATUSES as readonly string[]).includes(value);
+}
 
 export type GoalAction = 'pause' | 'resume' | 'cancel' | 'approve' | 'reject' | 'unwait';
 
@@ -28,6 +35,12 @@ export interface AcceptanceHistoryEntry {
 export interface GoalUsageLimit {
   /** ISO-8601 instant the limit reopens; absent when the provider gave no boundary. */
   resumeAt?: string;
+}
+
+/** A subgoal as the server lists it; `created_at` is what a removal names, so a list that changed since is refused. */
+export interface GoalSubgoal {
+  text: string;
+  created_at: string;
 }
 
 export interface GoalState {
@@ -58,7 +71,7 @@ export interface GoalState {
   acceptanceResults?: AcceptanceResultItem[];
   acceptanceHistory?: AcceptanceHistoryEntry[];
   checkpointMode?: 'none' | 'per_todo';
-  subgoals?: { text: string }[];
+  subgoals?: GoalSubgoal[];
   deliverables?: { id: string; filename: string }[];
   executionSummary?: {
     files_modified: string[];
