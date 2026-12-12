@@ -142,7 +142,7 @@ mod tests {
                 "the launcher script must be executable"
             );
         }
-        assert_eq!(find(dir.path(), &mac), [entry.clone()]);
+        assert_eq!(find(dir.path(), &mac), std::slice::from_ref(&entry));
         assert!(remove(dir.path(), &mac).unwrap());
         assert!(!entry.exists());
         assert!(!remove(dir.path(), &mac).unwrap());
