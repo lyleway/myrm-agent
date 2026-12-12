@@ -14,6 +14,14 @@ Computer Use 会话的屏幕解锁编排：在 macOS 上用 harness 原生探针
 | `curtain_bridge.py` | 核心 | 帷幕状态桥：`curtain_state.json` 读写（server 只写租约位，电平语义，整文件原子替换；读与读-改-写的读取经 `bridge_io` 对替换窗口重试；读到缺失、损坏或不是 JSON 对象的文档一律降级为 `None`（读不出 ≠ 没有租约；持租约的 watcher 另判））、`desktop_runtime.json` 离席授权只读、`locked_use_enabled()`（runtime 优先 / env 兜底；runtime 路径已注入却读不出或没有可用值，按未授权处理、不回落 env）、`curtain_status_payload` 对外载荷、`EXCLUDED_CAPTURE_TITLES`（与 Tauri 帷幕窗口 title 的跨进程契约）；`shell_alive`（`MYRM_SHELL_PID` 指向的进程存在、非僵尸且不晚于本进程创建——PID 被无关新进程复用即判失联；缺失/非法 fail-closed）折入有效帷幕态 `active`（文件 active ∧ 壳存活），代解锁授权 / 目标评估截图授权 / 手机端「屏幕已保护」徽标三个消费方读到的都是真实遮蔽状态 | ✅ |
 | `bridge_io.py` | 核心 | 状态桥文件原语：`read_text_retrying`（`FileNotFoundError` / `PermissionError` 重试）、`replace_retrying`（`os.replace` 的 `PermissionError` 重试），预算 `IO_ATTEMPTS`=10 × `IO_RETRY_PAUSE_SECONDS`=10 ms（与 Tauri `privacy_curtain_state_io` 同值，由契约测试钉死）。Windows 上读者撞上对方整文件替换会短暂读到「不存在 / 拒绝访问」，重试后即得完整文档，耗尽预算仍不存在才算缺失；只在出错时睡眠、仅依赖标准库（壳侧跨进程测试按路径直接加载本文件） | ✅ |
 
+## 边界
+
+- 键入前判据 `screen_requires_authentication` 只认两个来源：会话标志与内核 `IOConsoleLocked`，任何读不出的输入都判否（零钥匙串读取、零键入）。不把它改成「先查口令框」（真锁下口令框查找已有反复失败的公开记录，前置门会把键入绑死在不可靠的查找上），也不退化为只看 `CGSSessionScreenLockedTime` 到点（据 XNU 源码它只是内核锁定位的一个分支，漏掉睡眠过渡与未登录两类原因）。
+- 不靠阻止屏保或系统锁屏来省掉键入：离席时屏幕必须保持锁定，阻止锁屏等于让已解锁桌面常亮。帷幕同样不开点按或口令接管入口，输入守卫见 `myrm-agent-desktop/src-tauri/src/commands/_ARCH.md`。
+- 已知局限：判据在键入前读一次，键入过程中锁定态翻转（宽限到点、或用户自己解锁发生在读取之后、回车之前）不被覆盖，字符一旦送进前台应用不可撤回；`IOConsoleLocked` 的键名、取值与 `ioreg` 输出格式只在一个 macOS 构建上读过，读不到一律判否，后果是代解锁失效而不是误键入。真机键入序列里出现字符落进前台窗口时，把唤醒键与键入拆成两次 `osascript`、键入前再读一次判据。
+- 「已验证」只认真机记录：对外页面与 `myrm-agent-harness/src/myrm_agent_harness/toolkits/computer_use/DESKTOP_SYSTEM.md` 的 Known Limits 把解锁与回锁标为已验证之前，必须有真机记录；单测、CI 与代码就位都不算。
+- 测试：`tests/services/locked_use/conftest.py` 默认拦住真实回锁键序入口（`MacScreenUnlocker.relock`）与唤醒屏幕的 `caffeinate`，漏打桩的用例在任何平台当场失败；新用例不得让测试进程发出真实锁屏键序或拉起真实唤醒进程，要测键序用 `real_relock`，要测唤醒就对 `subprocess.Popen` 打桩。
+
 ## 依赖
 
 - `app.services.infra.sleep_inhibitor` — 显示器休眠抑制
