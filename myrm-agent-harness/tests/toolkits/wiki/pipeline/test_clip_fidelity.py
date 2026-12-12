@@ -22,6 +22,7 @@ from tests.toolkits.wiki.pipeline.clip_page_shapes import (
     link_directory_html,
     portal_html,
     shell_html,
+    zh_article_html,
 )
 
 
@@ -166,6 +167,18 @@ def test_docs_home_html_mostly_links_passes() -> None:
     assert 0.7 <= verdict.link_share < 0.8
     assert verdict.retention == 1.0
     assert verdict.rejected is None
+
+
+def test_zh_article_html_under_a_long_menu_keeps_its_prose_and_passes() -> None:
+    raw, fit, verdict = _judge_html(zh_article_html())
+
+    assert fit is not None
+    assert verdict.link_share >= NAVIGATION_LINK_SHARE_FLOOR
+    assert verdict.retention == 1.0
+    assert verdict.rejected is None
+    assert "频道 3" in raw
+    assert "频道 3" not in fit
+    assert "第0段" in fit
 
 
 def test_link_directory_html_has_no_retention_and_passes() -> None:

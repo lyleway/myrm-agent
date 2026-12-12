@@ -47,6 +47,18 @@ def docs_home_html() -> str:
     )
 
 
+def zh_article_html() -> str:
+    """A Chinese article under a long channel menu: the menu makes the raw text link-heavy, the prose is what pruning must keep."""
+    prose = _paragraphs(
+        6,
+        "第{i}段：这是读者真正想看的正文内容，描述望远镜的校准流程、仪器的维护记录以及观测站每个季度需要提交的数据归档要求，篇幅足够长。",
+    )
+    return (
+        f"<html><body><nav><ul>{_links(60, '频道', '/channel')}</ul></nav>"
+        f"<article><h1>观测站日志</h1>{prose}</article><footer>页脚文字</footer></body></html>"
+    )
+
+
 def link_directory_html() -> str:
     """A page that is only a list of named links: no body rows, so pruning cannot be compared with anything."""
     return f"<html><body><main><h1>Index</h1><ul>{_links(40, 'Entry', '/entry')}</ul></main></body></html>"
