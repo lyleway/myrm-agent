@@ -7,6 +7,7 @@ Contains:
 - toolkits.web_fetch.processing.full_content_delivery::FetchedPage, plan_full_content, all_failed_content (POS: One shared budget for every fetched page) [lazy]
 - toolkits.web_fetch.processing.spill::store_full_text, emit_web_fetch_evicted_ref, stored_copy_capacity (POS: Sandbox persistence of the full text) [lazy]
 - toolkits.web_fetch.processing.content_sanitize::strip_base64_images_from_markdown (POS: Inline image payload removal) [lazy]
+- toolkits.web_fetch.processing.pipeline::FEEDS_KEY, SOURCE_TRUNCATED_KEY (POS: Document metadata the tool reads: the feeds a page declares, a source cut short) [lazy]
 - utils.context_format::wrap_with_external_sources_tag (POS: UNTRUSTED_DATA boundary around fetched content) [lazy]
 - core.context_vars::source_indexer_var (POS: the run's source numbering, so the numbers a result prints are the indexes of its cards)
 - toolkits.web_fetch._url_gate::validate_urls (POS: canonical spelling, blocklist, SSRF and exfiltration gate before any request)
@@ -15,7 +16,8 @@ Contains:
 
 [OUTPUT]
 - create_web_fetch_tool: Create web fetch meta-tool; a call returns ``{"content", "metadata": {"sources"}}``, the page
-  text and the sources of its cards, and nothing else
+  text and the sources of its cards, and nothing else; a page whose head declares RSS or Atom feeds ends with one
+  ``Feeds: <url> | <url>`` line
 
 [POS]
 Web fetch meta-tool: one input, ``(urls, reason)``, and one behaviour, reading the known URLs in full. The user's
@@ -103,7 +105,7 @@ async def _fetch_full_content(
         all_failed_content,
         plan_full_content,
     )
-    from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import SOURCE_TRUNCATED_KEY
+    from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import FEEDS_KEY, SOURCE_TRUNCATED_KEY
     from myrm_agent_harness.toolkits.web_fetch.processing.spill import (
         emit_web_fetch_evicted_ref,
         store_full_text,
@@ -155,7 +157,7 @@ async def _fetch_full_content(
             FetchedPage(
                 url=str(page_url),
                 title=str(title or ""),
-                body=strip_base64_images_from_markdown(doc.page_content),
+                body=_with_feeds_line(strip_base64_images_from_markdown(doc.page_content), doc.metadata.get(FEEDS_KEY)),
                 source_truncated=bool(doc.metadata.get(SOURCE_TRUNCATED_KEY)),
             )
         )
@@ -183,6 +185,16 @@ async def _fetch_full_content(
         )
     content += delivery.source_notice + delivery.failure_notice
     return _full_content_result(content, sources=sources)
+
+
+def _with_feeds_line(body: str, feeds: object) -> str:
+    """The page text closed by one ``Feeds: <url> | <url>`` line when its head declares feeds, else the text as is.
+
+    The line belongs to the page's block, inside the untrusted boundary: the addresses are the page's own claim.
+    """
+    if not isinstance(feeds, tuple) or not feeds:
+        return body
+    return f"{body}\n\nFeeds: {' | '.join(str(feed) for feed in feeds)}"
 
 
 def _full_content_result(content: str, *, sources: list[dict[str, object]]) -> dict[str, object]:

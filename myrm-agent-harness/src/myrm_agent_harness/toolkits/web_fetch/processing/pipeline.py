@@ -6,7 +6,7 @@ it passes through the same processing pipeline.
 
 [INPUT]
 web_fetch.processing.content_pruning::ContentPruningFilter (POS: Boilerplate / noise pruning)
-web_fetch.processing.html_scan::extract_title (POS: Linear-time scans of raw HTML text)
+web_fetch.processing.html_scan::extract_title, alternate_feed_links (POS: Linear-time scans of raw HTML text)
 web_fetch.fetchers.protocols::FetchResult (POS: Fetcher protocol types)
 web_fetch.processing.markdown_generator::MarkdownGenerator (POS: HTML-to-Markdown conversion)
 web_fetch.processing.static_page_gate::pruned_away_the_page (POS: Sufficiency gate for pruned pages)
@@ -20,6 +20,7 @@ ContentPipeline: Transforms raw FetchResult HTML into cleaned, Markdown-formatte
 run_on_conversion_thread: Runs a CPU-bound conversion callable on the dedicated conversion thread while preserving contextvars
 SOURCE_TRUNCATED_KEY: Document metadata flag: the source was cut short (``process`` sets it when the fetcher cut the
 source at its size ceiling; the binary router sets it when it cuts a parsed text)
+FEEDS_KEY: Document metadata of a converted web page: the feed addresses its head declares (absent when none)
 
 [POS]
 Content processing pipeline. Sits between the fetcher layer and the consumer layer,
@@ -44,7 +45,7 @@ from myrm_agent_harness.utils.text_cleaner import clean_text
 
 from ..fetchers.protocols import FetchResult
 from .content_pruning import ContentPruningFilter
-from .html_scan import extract_title
+from .html_scan import alternate_feed_links, extract_title
 from .markdown_generator import MarkdownGenerator
 from .static_page_gate import pruned_away_the_page
 
@@ -54,6 +55,10 @@ _FIT_MARKDOWN_THRESHOLD = 100
 # Document metadata flag: the source was cut short (by the fetcher at its size ceiling, or by the binary router at its
 # parsed-text cap), so the Document holds only the beginning of it.
 SOURCE_TRUNCATED_KEY: Final = "source_truncated"
+
+# Document metadata: the feed addresses the page's head declares, a tuple of at most three absolute http(s) URLs, and no
+# key when it declares none. They stay out of the text, which wiki and IMA ingestion store as the page's content.
+FEEDS_KEY: Final = "feeds"
 
 # One worker on purpose: conversions stay serial (as they were on the event loop) and a conversion that keeps running
 # after its awaiting task was cancelled is the only orphan there can be; futures still queued are dropped unstarted.
@@ -197,10 +202,11 @@ class ContentPipeline:
             return None
 
         title = (extract_title(fetch_result.html) or "").strip()
-        return Document(
-            page_content=content,
-            metadata={"url": fetch_result.url, "title": title, "description": ""},
-        )
+        metadata: dict[str, str | tuple[str, ...]] = {"url": fetch_result.url, "title": title, "description": ""}
+        feeds = alternate_feed_links(fetch_result.html, fetch_result.url)
+        if feeds:
+            metadata[FEEDS_KEY] = feeds
+        return Document(page_content=content, metadata=metadata)
 
     async def aprocess(self, fetch_result: FetchResult) -> Document | None:
         """Run :meth:`process` on the dedicated conversion thread.
