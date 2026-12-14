@@ -359,12 +359,15 @@ def _reset_taint_tracker() -> Iterator[None]:
     ``get_taint_tracker()`` creates one tracker lazily and every later test (sync, or async on a copied
     context) shares that object, so a test that records a taint label leaves every later test of the
     worker tainted; code that propagates child taint to a parent then runs with a label nobody set.
+    ``reset_taint_tracker()`` keeps the credential-class labels (SECRET, PII_SENSITIVE) for the rest of
+    the session, so only ``reset_taint_session()`` hands the next test a session with nothing recorded:
+    a leftover SECRET makes every later tool answer in the process start with the security warning.
     """
-    from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_tracker
+    from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_session
 
-    reset_taint_tracker()
+    reset_taint_session()
     yield
-    reset_taint_tracker()
+    reset_taint_session()
 
 
 @pytest.fixture(autouse=True)

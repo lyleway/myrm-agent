@@ -17,6 +17,7 @@ from myrm_agent_harness.agent.security.guards.taint_tracker import (
     TaintLabel,
     TaintTracker,
     get_taint_tracker,
+    reset_taint_session,
     reset_taint_tracker,
 )
 from myrm_agent_harness.backends.skills.scanning.patterns import (
@@ -269,7 +270,7 @@ class TestContextIsolation:
         tracker1.record(TaintLabel.SECRET, "source1")
         assert tracker1.is_tainted
 
-        reset_taint_tracker()
+        reset_taint_session()
         tracker2 = get_taint_tracker()
         assert not tracker2.is_tainted
         assert TaintLabel.SECRET not in tracker2.labels

@@ -128,6 +128,19 @@ class TestContextVar:
         assert new_tracker is not tracker
 
 
+class TestPerTestIsolation:
+    """``tests/conftest.py`` ends the taint session around every test, credential-class labels included."""
+
+    def test_a_credential_label_outlives_a_run_boundary_inside_one_test(self):
+        get_taint_tracker().record(TaintLabel.SECRET, "left by this test")
+        reset_taint_tracker()
+
+        assert TaintLabel.SECRET in get_taint_tracker().labels
+
+    def test_the_next_test_starts_without_it(self):
+        assert not get_taint_tracker().is_tainted
+
+
 def test_record_tool_output_invalid_label():
     from unittest.mock import MagicMock, patch
 
