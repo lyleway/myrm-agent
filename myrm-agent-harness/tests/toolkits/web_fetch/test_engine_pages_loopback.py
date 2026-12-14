@@ -177,22 +177,23 @@ async def test_a_redirect_to_a_sign_in_page_is_remembered_as_a_sign_in_wall(capl
 
 async def test_a_batch_keeps_its_other_pages_when_one_json_shaped_page_is_nested_past_the_parser_limit() -> None:
     """Such a body is hostile or broken content, not a fault of the crawl: it must not cost the batch its other pages."""
-    deep = ("[" * 12_000 + "]" * 12_000).encode()
+    nested = ("[" * 12_000 + "]" * 12_000).encode()
     engine = FetchEngine(allow_private_networks=True)
     try:
         routes = {
             "/article": Reply(body=_ARTICLE_WITH_CHROME),
-            "/deep": Reply(body=deep, content_type="application/json"),
+            "/deep": Reply(body=nested, content_type="application/json"),
         }
         with serve(routes) as site:
-            pages, failed = await engine.crawl_many([site.url("/article"), site.url("/deep")], allow_escalation=False)
+            article_url, deep_url = site.url("/article"), site.url("/deep")
+            pages, failed = await engine.crawl_many([article_url, deep_url], allow_escalation=False)
     finally:
         await engine.shutdown()
 
     delivered = dict(pages)
     assert failed == []
-    assert delivered[site.url("/article")].page_content.count(_SENTENCE) == 12
-    assert not delivered[site.url("/deep")].page_content.startswith("```json")
+    assert delivered[article_url].page_content.count(_SENTENCE) == 12
+    assert not delivered[deep_url].page_content.startswith("```json")
 
 
 async def test_a_sign_in_page_that_was_asked_for_is_read_like_any_page() -> None:
