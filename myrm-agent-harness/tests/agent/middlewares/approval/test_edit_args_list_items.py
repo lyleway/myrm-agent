@@ -32,8 +32,8 @@ _URLS = ("https://a.test/", "https://b.test/", "https://c.test/")
 _KEYS_ALIKE = ("k-one", "k-two", "k-three")
 _KEYS_APART = (
     "sk-proj-abcdefghijklmnop123456789",
-    "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321",
-    "sk-proj-QWERTYUIOPasdfghjkl9876543210",
+    "sk-proj-test-zyxwvutsrqponmlkjihgfedcba987654321",
+    "sk-proj-test-QWERTYUIOPasdfghjkl9876543210",
 )
 # The first and the last item read alike on the card; the middle one reads differently from both.
 _KEYS_MIXED = (_KEYS_ALIKE[0], _KEYS_APART[0], _KEYS_ALIKE[2])

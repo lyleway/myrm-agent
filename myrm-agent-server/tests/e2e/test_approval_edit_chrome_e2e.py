@@ -8,10 +8,12 @@ Real business flow, no API shortcut for the decision:
     -> the skill's hooks, which see every bash call before and after it runs, recorded the first call with its output.
 
 The first test runs a live model. The others script the model's one call, because a live model drops or rewrites the invisible
-characters it is asked to copy: the call carries the ``reason`` argument with zero-width non-joiners inside a Persian sentence,
-and the browser, the server, the agent and the tool stay real. The form writes each invisible character out (``\\u{200C}``);
-the edit sends that text back for the field the user did not touch, and the plain approval sends nothing back, yet the tool gets
-the model's own text in both, which the hooks' record shows; a field the user does rewrite runs as the user wrote it.
+characters it is asked to copy and does not send a call of an exact shape on request, and the browser, the server, the agent and
+the tool stay real. Three of them send a ``reason`` argument with zero-width non-joiners inside a Persian sentence. The form
+writes each invisible character out (``\\u{200C}``); the edit sends that text back for the field the user did not touch, and the
+plain approval sends nothing back, yet the tool gets the model's own text in both, which the hooks' record shows; a field the user
+does rewrite runs as the user wrote it. The last one sends a command of two lines, a number and a boolean beside the reason: the
+edit view lists all four, keeps the two-line command in a multi-line box, and a number the user rewrites reaches the tool as a number.
 
 Formal run::
 
@@ -27,7 +29,13 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.chrome_approval_edit_form import confirm_edit, field_value, open_edit_view, rewrite_field
+from tests.support.chrome_approval_edit_form import (
+    confirm_edit,
+    edit_view_fields,
+    field_value,
+    open_edit_view,
+    rewrite_field,
+)
 from tests.support.chrome_approval_turn import APPROVAL_PROBE_URL, SHORT_ANSWER, bash_request, run_one_turn
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url
 from tests.support.chrome_skill_hooks_approval import (
@@ -50,6 +58,11 @@ _PERSIAN_SENTENCE = (
 _PERSIAN_SENTENCE_ON_THE_CARD = _PERSIAN_SENTENCE.replace(_ZWNJ, "\\u{200C}")
 _MODELS_COMMAND = f"curl -sS {APPROVAL_PROBE_URL}"
 _REWRITTEN_REASON = "Checking that the probe port refuses the connection."
+_SECOND_LINE = "SECOND-LINE-RAN"
+_TWO_LINE_COMMAND = f"{_MODELS_COMMAND}\necho {_SECOND_LINE}"
+_PLAIN_REASON = "Probe the refused port, then say so."
+_MODELS_TIMEOUT = 30
+_REWRITTEN_TIMEOUT = 45
 
 _Watch = Callable[[ChromeMcpClient, McpPage, SkillChat, str], None]
 
@@ -116,6 +129,17 @@ def _rewritten_call_ran(probe: SkillChat) -> dict[str, object]:
 def _model_that_writes_persian_in_its_reason() -> ScriptedToolCallModel:
     """A model whose one bash call has the Persian sentence, invisible characters included, as its ``reason``."""
     call: dict[str, object] = {"command": _MODELS_COMMAND, "reason": _PERSIAN_SENTENCE}
+    return ScriptedToolCallModel(BASH_TOOL, call, answer=lambda _tool_text: DONE_TOKEN)
+
+
+def _model_that_calls_with_a_number_and_a_boolean() -> ScriptedToolCallModel:
+    """A model whose one bash call has a command of two lines, a number and a boolean beside its reason."""
+    call: dict[str, object] = {
+        "command": _TWO_LINE_COMMAND,
+        "reason": _PLAIN_REASON,
+        "timeout": _MODELS_TIMEOUT,
+        "run_in_background": False,
+    }
     return ScriptedToolCallModel(BASH_TOOL, call, answer=lambda _tool_text: DONE_TOKEN)
 
 
@@ -228,3 +252,44 @@ def test_an_argument_with_an_invisible_character_that_the_user_rewrites_runs_as_
     tool_input, _output = _first_bash_call(probe)
     assert tool_input.get("reason") == _REWRITTEN_REASON
     assert tool_input.get("command") == _MODELS_COMMAND
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_call_is_listed_whole_and_a_number_the_user_rewrites_stays_a_number(
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    def every_argument_is_listed_as_the_model_sent_it(client: ChromeMcpClient, page: McpPage) -> None:
+        listed = edit_view_fields(client, page)
+        assert listed == {
+            "command": ("textarea", _TWO_LINE_COMMAND),
+            "reason": ("input", _PLAIN_REASON),
+            "timeout": ("input", str(_MODELS_TIMEOUT)),
+            "run_in_background": ("input", "false"),
+        }, f"the edit view must list every argument, a text with a line break in a multi-line box: {listed!r}"
+
+    with _model_that_calls_with_a_number_and_a_boolean():
+        probe = run_one_turn(
+            tmp_path,
+            e2e_resource_ledger,
+            "editnumber",
+            "Run the command.",
+            _rewrite_an_argument("timeout", str(_REWRITTEN_TIMEOUT), every_argument_is_listed_as_the_model_sent_it),
+            hooks_for=recording_hooks,
+        )
+    # The user rewrote the number only: it reaches the tool as a number, not as the text typed, and every other argument
+    # arrives as the model sent it, the line break in the command and the boolean included.
+    tool_input, output = _first_bash_call(probe)
+    assert tool_input.get("timeout") == _REWRITTEN_TIMEOUT
+    assert type(tool_input["timeout"]) is int, tool_input
+    assert tool_input.get("run_in_background") is False, tool_input
+    assert tool_input.get("command") == _TWO_LINE_COMMAND
+    assert tool_input.get("reason") == _PLAIN_REASON
+    assert _SECOND_LINE in output, f"the second line of the command did not run: {output}"

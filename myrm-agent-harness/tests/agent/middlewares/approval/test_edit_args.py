@@ -173,7 +173,7 @@ class TestRestoreUntouchedArgs:
     def test_equal_length_lists_come_back_by_position(self) -> None:
         servers: list[dict[str, object]] = [
             {"url": "https://a.test/", "api_key": _API_KEY},
-            {"url": "https://b.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"},
+            {"url": "https://b.test/", "api_key": "sk-proj-test-zyxwvutsrqponmlkjihgfedcba987654321"},
         ]
         shown = cast("list[dict[str, object]]", redact_for_display({"servers": servers})["servers"])
         sent = [shown[0], {**shown[1], "url": "https://c.test/"}]

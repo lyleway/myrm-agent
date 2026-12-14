@@ -104,12 +104,12 @@
     {
       "id": "list-element-edit-keeps-every-credential-by-position",
       "why": "One key of one element of an equal-length list is edited; every masked credential comes back by position.",
-      "original": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://b.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"},
+      "original": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://b.test/", "api_key": "sk-proj-test-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"},
       "shown": {"servers": [{"url": "https://a.test/", "api_key": "sk-pro...6789"}, {"url": "https://b.test/", "api_key": "sk-pro...4321"}], "mode": "w"},
       "edits": {"servers": "[\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"sk-pro...6789\"\n  },\n  {\n    \"url\": \"https://c.test/\",\n    \"api_key\": \"sk-pro...4321\"\n  }\n]"},
       "payload": {"servers": [{"url": "https://a.test/", "api_key": "sk-pro...6789"}, {"url": "https://c.test/", "api_key": "sk-pro...4321"}], "mode": "w"},
       "invalid": [],
-      "final": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://c.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"}
+      "final": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://c.test/", "api_key": "sk-proj-test-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"}
     },
     {
       "id": "list-items-swapped-keep-their-own-credentials-when-the-card-shows-them-alike",
@@ -124,12 +124,12 @@
     {
       "id": "list-items-swapped-keep-their-own-tokens-when-the-card-shows-them-apart",
       "why": "Two list items trade places and the card shows their tokens apart; each item runs with its own token, not with the card's mask.",
-      "original": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://b.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"},
+      "original": {"servers": [{"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}, {"url": "https://b.test/", "api_key": "sk-proj-test-zyxwvutsrqponmlkjihgfedcba987654321"}], "mode": "w"},
       "shown": {"servers": [{"url": "https://a.test/", "api_key": "sk-pro...6789"}, {"url": "https://b.test/", "api_key": "sk-pro...4321"}], "mode": "w"},
       "edits": {"servers": "[\n  {\n    \"url\": \"https://b.test/\",\n    \"api_key\": \"sk-pro...4321\"\n  },\n  {\n    \"url\": \"https://a.test/\",\n    \"api_key\": \"sk-pro...6789\"\n  }\n]"},
       "payload": {"servers": [{"url": "https://b.test/", "api_key": "sk-pro...4321"}, {"url": "https://a.test/", "api_key": "sk-pro...6789"}], "mode": "w"},
       "invalid": [],
-      "final": {"servers": [{"url": "https://b.test/", "api_key": "sk-proj-zyxwvutsrqponmlkjihgfedcba987654321"}, {"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}], "mode": "w"}
+      "final": {"servers": [{"url": "https://b.test/", "api_key": "sk-proj-test-zyxwvutsrqponmlkjihgfedcba987654321"}, {"url": "https://a.test/", "api_key": "sk-proj-abcdefghijklmnop123456789"}], "mode": "w"}
     },
     {
       "id": "list-item-dropped-and-one-appended-leaves-the-others-their-credentials",

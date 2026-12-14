@@ -5,6 +5,7 @@
 
 [OUTPUT]
 - open_edit_view(): press the card's Edit button
+- edit_view_fields(): every argument's field in the edit view: the kind of box it is and what it holds
 - field_value(): what the edit view's field of one argument holds
 - rewrite_field(): put a text in that field the way typing does and check that the page kept it
 - confirm_edit(): press the button that runs the call with the arguments as the form holds them
@@ -41,6 +42,18 @@ def _read_field_js(label: str) -> str:
 }})()"""
 
 
+_LIST_FIELDS_JS = """(() => {
+  const root = document.querySelector('[role="dialog"]') ?? document;
+  const fields = Array.from(root.querySelectorAll('label.font-mono'))
+    .map((label) => {
+      const field = label.parentElement?.querySelector('input, textarea');
+      return field ? { label: (label.textContent || '').trim(), tag: field.tagName.toLowerCase(), value: field.value } : null;
+    })
+    .filter((item) => item !== null);
+  return { ready: fields.length > 0, fields };
+})()"""
+
+
 def _write_field_js(label: str, text: str) -> str:
     # A controlled field takes a value only through the native setter and an input event, which is what typing sends.
     return f"""(() => {{
@@ -73,6 +86,12 @@ def _act(client: ChromeMcpClient, page: McpPage, script: str) -> None:
 
 def open_edit_view(client: ChromeMcpClient, page: McpPage) -> None:
     _act(client, page, _press_js(_EDIT_BUTTON))
+
+
+def edit_view_fields(client: ChromeMcpClient, page: McpPage) -> dict[str, tuple[str, str]]:
+    """Argument name -> (``input`` or ``textarea``, the text it holds) for every argument the edit view lists."""
+    state = wait_for_state(client, page, _LIST_FIELDS_JS, timeout_sec=15.0)
+    return {str(item["label"]): (str(item["tag"]), str(item["value"])) for item in state["fields"]}
 
 
 def field_value(client: ChromeMcpClient, page: McpPage, label: str) -> str:
