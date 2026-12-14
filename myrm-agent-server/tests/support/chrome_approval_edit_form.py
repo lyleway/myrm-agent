@@ -138,7 +138,8 @@ def open_edit_view(client: ChromeMcpClient, page: McpPage) -> None:
 def edit_view_fields(client: ChromeMcpClient, page: McpPage) -> dict[str, tuple[str, str]]:
     """Argument name -> (``input`` or ``textarea``, the text it holds) for every argument the edit view lists."""
     state = wait_for_state(client, page, _LIST_FIELDS_JS, timeout_sec=15.0)
-    return {str(item["label"]): (str(item["tag"]), str(item["value"])) for item in state["fields"]}
+    fields = cast("list[dict[str, object]]", state["fields"])
+    return {str(item["label"]): (str(item["tag"]), str(item["value"])) for item in fields}
 
 
 def field_value(client: ChromeMcpClient, page: McpPage, label: str) -> str:
