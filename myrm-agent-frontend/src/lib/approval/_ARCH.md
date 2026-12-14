@@ -55,6 +55,6 @@
 - `chat-window/approval/VisualApprovalArtifactCard.tsx`：截图 + BBox + 审批操作
 - `chat-window/ToolApprovalDialog.tsx`：modal 审批（非 visual / handover）
 - `chat-window/approval/ShellCommandDisplay.tsx`：shell 命令终端展示 + pipeline span 高亮 + unknown 段 risk reason tooltip
-- `components/approval/PolymorphicApprovalCard.tsx`：全局抽屉里的单条审批卡，只批准或拒绝，没有编辑视图（外部 Agent 权限请求带常驻规则提议时多一个「始终允许」）；子智能体的审批在聊天页对话框（`SingleApprovalCard`）里作答，进了抽屉的 `subagent_approval` 记录只显示文本块
+- `components/approval/PolymorphicApprovalCard.tsx`：全局抽屉里的单条审批卡，决定只有批准与拒绝，没有调用入参的编辑视图（`tool_clarification` 记录批准时可带改过的内容；外部 Agent 权限请求带常驻规则提议时多一个「始终允许」）；子智能体的审批在聊天页对话框（`SingleApprovalCard`）里作答，进了抽屉的 `subagent_approval` 记录只显示文本块
 - `components/approval/ApprovalDrawer.tsx`：全局 Drawer（resume 先于 resolve；batch 逐条 resume）
 - `chat-window/mobile/MobileStatusBoard.tsx`：移动端复用同一 surface 规则
