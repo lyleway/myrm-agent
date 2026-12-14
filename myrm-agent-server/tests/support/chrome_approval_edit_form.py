@@ -9,6 +9,9 @@
 - field_value(): what the edit view's field of one argument holds
 - rewrite_field(): put a text in that field the way typing does and check that the page kept it
 - confirm_edit(): press the button that runs the call with the arguments as the form holds them
+- page_text(): everything a person at the page can read, the text each field holds included
+- refusal(): the arguments the form marks as refused after a confirm, and the notice it shows
+- edit_view_overflows(): what of the edit view sticks out of its dialog or the screen once its confirm button is scrolled into view
 
 [POS]
 Shared by the Chrome E2E files that edit what an approval card asks to run (tests/e2e/test_approval_edit_chrome_e2e.py,
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import json
 import time
+from typing import cast
 
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, wait_for_state
 
@@ -52,6 +56,49 @@ _LIST_FIELDS_JS = """(() => {
     .filter((item) => item !== null);
   return { ready: fields.length > 0, fields };
 })()"""
+
+
+_PAGE_TEXT_JS = """(() => {
+  const held = Array.from(document.querySelectorAll('input, textarea')).map((field) => field.value);
+  return { ready: true, text: [document.body.innerText, ...held].join('\\n') };
+})()"""
+
+# A refused field wears the destructive border; the page's notice names the refused arguments.
+_REFUSAL_JS = """(() => {
+  const root = document.querySelector('[role="dialog"]') ?? document;
+  const refused = Array.from(root.querySelectorAll('label.font-mono'))
+    .filter((label) => label.parentElement?.querySelector('.border-destructive'))
+    .map((label) => (label.textContent || '').trim());
+  const notice = /(?:Parameter format error|参数格式错误)[:：]\\s*([^\\n]+)/.exec(document.body.innerText);
+  return { ready: refused.length > 0 && notice !== null, refused, notice: notice ? notice[1].trim() : '' };
+})()"""
+
+# Scrolls the confirm button into view, as a person does to reach it, then reports what sticks out of the card's dialog or the
+# screen: a field cut off by the dialog's edge is as unreadable as one past the screen's.
+_LAYOUT_JS = """(() => {
+  const root = document.querySelector('[role="dialog"]') ?? document;
+  const confirm = Array.from(root.querySelectorAll('button')).find((node) => new RegExp(__CONFIRM__).test((node.textContent || '').trim()));
+  const labels = Array.from(root.querySelectorAll('label.font-mono'));
+  if (!confirm || labels.length === 0) return { ready: false };
+  confirm.scrollIntoView({ block: 'center' });
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const frame = root === document ? { left: 0, right: width } : root.getBoundingClientRect();
+  const left = Math.max(frame.left, 0);
+  const right = Math.min(frame.right, width);
+  const problems = [];
+  const sideways = Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - width;
+  if (sideways > 0) problems.push('the page scrolls sideways by ' + sideways + 'px');
+  for (const label of labels) {
+    const box = label.parentElement?.querySelector('input, textarea')?.getBoundingClientRect();
+    if (!box || box.left < left - 1 || box.right > right + 1) problems.push('the field of ' + label.textContent + ' spans ' + (box ? box.left + '..' + box.right : 'nothing') + ' of ' + left + '..' + right + 'px');
+  }
+  const reach = confirm.getBoundingClientRect();
+  if (reach.left < left - 1 || reach.right > right + 1 || reach.top < 0 || reach.bottom > height) {
+    problems.push('the confirm button sits at x ' + reach.left + '..' + reach.right + ', y ' + reach.top + '..' + reach.bottom + ' of x ' + left + '..' + right + ', y 0..' + height);
+  }
+  return { ready: true, problems };
+})()""".replace("__CONFIRM__", json.dumps(_CONFIRM_BUTTON))
 
 
 def _write_field_js(label: str, text: str) -> str:
@@ -108,3 +155,19 @@ def rewrite_field(client: ChromeMcpClient, page: McpPage, label: str, text: str)
 
 def confirm_edit(client: ChromeMcpClient, page: McpPage) -> None:
     _act(client, page, _press_js(_CONFIRM_BUTTON))
+
+
+def page_text(client: ChromeMcpClient, page: McpPage) -> str:
+    """Everything a person at the page can read: its text and what every field holds."""
+    return str(wait_for_state(client, page, _PAGE_TEXT_JS, timeout_sec=15.0)["text"])
+
+
+def refusal(client: ChromeMcpClient, page: McpPage) -> tuple[list[str], str]:
+    """The arguments the form marks as refused after a confirm, and the arguments its notice names."""
+    state = wait_for_state(client, page, _REFUSAL_JS, timeout_sec=15.0)
+    return cast("list[str]", state["refused"]), str(state["notice"])
+
+
+def edit_view_overflows(client: ChromeMcpClient, page: McpPage) -> list[str]:
+    """What of the edit view sticks out of its dialog or the screen once the confirm button is scrolled into view; empty when it all fits."""
+    return cast("list[str]", wait_for_state(client, page, _LAYOUT_JS, timeout_sec=15.0)["problems"])
