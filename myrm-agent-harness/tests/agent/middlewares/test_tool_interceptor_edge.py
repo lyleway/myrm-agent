@@ -248,8 +248,8 @@ async def test_inner_clarification_edited_payload() -> None:
 
 
 @pytest.mark.asyncio
-async def test_inner_clarification_rejected_breaks() -> None:
-    """Rejection breaks the loop; missing result routes to handle_execution_error."""
+async def test_inner_clarification_rejected_reraises_the_clarification_error() -> None:
+    """A rejected clarification ends the call as the clarification error itself, through handle_execution_error."""
     usage = MagicMock()
     usage.total_tokens = 0
 
@@ -294,6 +294,7 @@ async def test_inner_clarification_rejected_breaks() -> None:
         assert "clarification_rejected" in res.content
         assert mock_execute.await_count == 1
         mock_handle.assert_called_once()
+        assert isinstance(mock_handle.call_args.args[0], ToolClarificationError)
 
 
 @pytest.mark.asyncio

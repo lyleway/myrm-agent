@@ -393,10 +393,9 @@ async def _tool_interceptor_middleware_inner(
                             request.tool_call["args"] = new_args
                         logger.info("Resuming tool %s with new args", tool_name)
                         continue
-                    else:
-                        break
-                else:
-                    raise e
+                # A clarification the person declined ends the call as the tool's own error: there is no result for the
+                # post guards to judge.
+                raise e
 
         result = await run_post_call_guards(
             result,
