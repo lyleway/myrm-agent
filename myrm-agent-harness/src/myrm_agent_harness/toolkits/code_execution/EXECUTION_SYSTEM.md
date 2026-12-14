@@ -245,7 +245,7 @@ Python wrapper 在用户代码运行前注入一个 import 钩子，惰性拦截
 
 | 字段 | 默认值 | 说明 |
 |------|--------|------|
-| `allow_network` | `false` | 是否允许网络访问（默认关闭） |
+| `allow_network` | `false` | 是否允许网络访问（默认关闭）。关闭时审计钩子拒绝一切非 AF_UNIX 套接字的 connect、bind、sendto、sendmsg；通往宿主工具服务的 AF_UNIX 通道照常通行，参数再大也一样 |
 | `allowed_hosts` | `None` | `allow_network=true` 时生效：`None` = 内置默认白名单；空集合 = 不限制；非空 = 仅这些域名 |
 
 配置参数：`ExecutionConfig.local.*`、`ExecutionConfig.network.allow_network`、`ExecutionConfig.network.allowed_hosts`
