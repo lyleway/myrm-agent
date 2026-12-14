@@ -21,6 +21,13 @@ def _publish_mock() -> AsyncMock:
     return AsyncMock(return_value=MagicMock(written=True, skipped=False, conflict_skipped=False, security_blocked=False))
 
 
+def _published_content(publish: AsyncMock) -> str:
+    """The markdown the last publication carried."""
+    call = publish.await_args
+    assert call is not None
+    return call.kwargs["content"]
+
+
 async def _sync_feed(body: str) -> tuple[WikiSourceSyncResult, AsyncMock]:
     """Sync one feed whose server answers with ``body``; returns the run result and the mocked publish call."""
     publish = _publish_mock()
@@ -94,7 +101,7 @@ async def test_sync_rss_publishes_the_text_of_an_html_entry_body() -> None:
     result, publish = await _sync_feed(_rss_item("<p>Hello <b>world</b></p>"))
 
     assert result.published == 1
-    assert "# T\n\nHello  world\n" in publish.await_args.kwargs["content"]
+    assert "# T\n\nHello  world\n" in _published_content(publish)
 
 
 @pytest.mark.asyncio
@@ -108,7 +115,122 @@ async def test_sync_rss_reads_an_entry_body_of_unterminated_tags_in_linear_time(
 
     assert time.perf_counter() - started < 2.0
     assert result.published == 1
-    assert run in publish.await_args.kwargs["content"]
+    assert run in _published_content(publish)
+
+
+# What each shape of feed turns into: the title, link and body of an entry, and the two keys that decide whether a later
+# sync meets the entry again (``external_id`` is the frontmatter key of its wiki file, ``slug`` the file's name). The
+# expected values were produced by the parser this sync used before the shared feed parser took over: raw/ already holds
+# files under these keys, so a change to any of them would write every entry of every subscribed feed a second time.
+_RSS_2_0 = """<?xml version="1.0"?>
+<rss version="2.0"><channel><title>Blog</title>
+  <item><title>First</title><link>https://example.com/p/1</link><guid isPermaLink="false">post-1</guid>
+    <description><![CDATA[<p>Hello <b>world</b></p>]]></description><pubDate>Mon, 01 Dec 2026 10:00:00 GMT</pubDate></item>
+  <item><title>Second</title><link>https://example.com/p/2</link><guid>https://example.com/p/2?ref=rss</guid>
+    <description>Plain text</description></item>
+  <item><title>Blank guid</title><link>https://example.com/p/3</link><guid> </guid><description>d</description></item>
+  <item><title>Long</title><guid>https://example.com/archive/2026/12/a-post-whose-address-runs-past-the-eighty-character-slug</guid></item>
+</channel></rss>"""
+
+_ATOM = """<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Blog</title>
+  <entry><title>With id</title><id>tag:example.com,2026:1</id><link href="https://example.com/a"/>
+    <summary>Summary wins</summary><content type="html">Content loses</content></entry>
+  <entry><title>Content only</title><id>tag:example.com,2026:2</id><link href="https://example.com/b"/>
+    <content>Only content</content></entry>
+  <entry><title>No id</title><link href="https://example.com/c"/><summary>s</summary></entry>
+</feed>"""
+
+_RDF = """<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">
+  <channel rdf:about="https://example.com/"><title>Blog</title></channel>
+  <item rdf:about="https://example.com/r/1"><title>RDF item</title><link>https://example.com/r/1</link>
+    <description>d</description></item>
+</rdf:RDF>"""
+
+_TITLE_ONLY = """<?xml version="1.0"?>
+<rss version="2.0"><channel><item><title>Only a title</title><description>d</description></item>
+  <item><description>No title either</description></item></channel></rss>"""
+
+_NAMESPACED = """<?xml version="1.0"?>
+<wrapper xmlns:x="urn:example:x"><x:section><x:Entry><x:Title>Nested</x:Title><x:GUID>n-1</x:GUID>
+  <x:Summary>deep</x:Summary></x:Entry></x:section></wrapper>"""
+
+_FEED_URL = "https://example.com/feed.xml"
+
+_Entry = tuple[str, str, str, str, str]  # title, link, body, external_id, slug
+
+
+async def _read_entries(feed: str, *, limit: int = 10) -> list[_Entry]:
+    response = MagicMock()
+    response.text = feed
+    with patch("app.services.wiki.source_sync.rss.fetch_configured_url", AsyncMock(return_value=response)):
+        entries = await rss._fetch_feed_entries(_FEED_URL, limit=limit)
+    return [(e.title, e.link, e.body, e.external_id, e.slug) for e in entries]
+
+
+@pytest.mark.parametrize(
+    ("feed", "expected"),
+    [
+        pytest.param(
+            _RSS_2_0,
+            [
+                ("First", "https://example.com/p/1", "Hello  world", "post-1", "post-1"),
+                (
+                    "Second",
+                    "https://example.com/p/2",
+                    "Plain text",
+                    "https://example.com/p/2?ref=rss",
+                    "https___example.com_p_2_ref_rss",
+                ),
+                # A blank guid is no guid: the key falls through to the link.
+                ("Blank guid", "https://example.com/p/3", "d", "https://example.com/p/3", "https___example.com_p_3"),
+                # The slug is the last 80 characters of the sanitised key, the key itself stays whole.
+                (
+                    "Long",
+                    "",
+                    "",
+                    "https://example.com/archive/2026/12/a-post-whose-address-runs-past-the-eighty-character-slug",
+                    "ple.com_archive_2026_12_a-post-whose-address-runs-past-the-eighty-character-slug",
+                ),
+            ],
+            id="rss-2.0-guid",
+        ),
+        pytest.param(
+            _ATOM,
+            [
+                # The summary is the body when there is one; the content is the body only without it.
+                ("With id", "https://example.com/a", "Summary wins", "tag:example.com,2026:1", "tag_example.com_2026_1"),
+                ("Content only", "https://example.com/b", "Only content", "tag:example.com,2026:2", "tag_example.com_2026_2"),
+                ("No id", "https://example.com/c", "s", "https://example.com/c", "https___example.com_c"),
+            ],
+            id="atom-id",
+        ),
+        pytest.param(
+            _RDF,
+            [("RDF item", "https://example.com/r/1", "d", "https://example.com/r/1", "https___example.com_r_1")],
+            id="rdf-link",
+        ),
+        pytest.param(
+            _TITLE_ONLY,
+            [
+                ("Only a title", "", "d", "Only a title", "Only_a_title"),
+                # Without a title either, the placeholder title is the key.
+                ("(untitled)", "", "No title either", "(untitled)", "_untitled_"),
+            ],
+            id="title-only",
+        ),
+        pytest.param(_NAMESPACED, [("Nested", "", "deep", "n-1", "n-1")], id="namespaced-nested-entry"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_entry_keeps_the_text_and_keys_earlier_syncs_gave_it(feed: str, expected: list[_Entry]) -> None:
+    assert await _read_entries(feed) == expected
+
+
+@pytest.mark.asyncio
+async def test_only_the_first_entries_up_to_the_limit_are_read() -> None:
+    assert [entry[3] for entry in await _read_entries(_RSS_2_0, limit=2)] == ["post-1", "https://example.com/p/2?ref=rss"]
 
 
 @pytest.fixture
@@ -161,7 +283,7 @@ async def test_a_feed_on_a_host_the_operator_allows_is_published(origin: Loopbac
     result, publish = await _sync_urls([origin.url("/feed")])
 
     assert (result.published, result.failed) == (1, 0)
-    assert "# T\n\nHello\n" in publish.await_args.kwargs["content"]
+    assert "# T\n\nHello\n" in _published_content(publish)
 
 
 @pytest.mark.asyncio
