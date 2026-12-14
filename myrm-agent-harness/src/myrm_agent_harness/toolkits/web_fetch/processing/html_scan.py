@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from html import unescape
+from html.entities import html5
 from urllib.parse import unquote, urljoin, urlsplit
 
 _TITLE_OPEN = re.compile(r"<title", re.IGNORECASE)
@@ -48,8 +49,20 @@ _MAX_FEED_LINKS = 3
 _HEAD_CLOSE = re.compile(r"</head\s*>", re.IGNORECASE)
 _LINK_OPEN = re.compile(r"<link(?=[\s/>])", re.IGNORECASE)
 # One attribute: its name and, when it has one, its quoted or bare value. A name with no value matches too, so every
-# character of a tag is consumed once; a pattern that insists on "=" starts over at each character of a long name.
-_ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
+# character of a tag is consumed once; a pattern that insists on "=" starts over at each character of a long name. A bare
+# value runs to the next white space or ">" and, after its first character, holds "=" and quotes, as in a browser:
+# ``href=/feed?format=rss`` is one address.
+_ATTRIBUTE = re.compile(r"""([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?""")
+# A character reference in an attribute value, decoded as a browser decodes it: ``&name;`` when ``name;`` is in the HTML
+# table, and a name the table also lists without its semicolon (``&copy``) only when no letter, digit or "=" follows. So
+# ``&section=2`` stays as written, where ``html.unescape`` decodes its ``&sect`` prefix into ``§ion=2``, and
+# ``&notit;`` stays too, as no entry is called that. A shorter name never wins over a longer one it begins: what follows
+# it would be the letter or digit the longer name continues with.
+_REFERENCE = re.compile(
+    r"&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]*;|(?:"
+    + "|".join(name for name in html5 if not name.endswith(";"))
+    + r")(?![A-Za-z0-9=]))"
+)
 _FEED_TYPES = frozenset({"application/rss+xml", "application/atom+xml"})
 # MediaWiki links the edit stream of the whole site from every page of it, and a language names that special page in its
 # own words (Special:RecentChanges, Spezial:Letzte_Änderungen, 特別:最近の更新): ``index.php?title=<namespace>:<page>&feed=``
@@ -188,11 +201,17 @@ def _attributes(tag: str) -> dict[str, str]:
     return found
 
 
+def _decode_reference(reference: re.Match[str]) -> str:
+    """The character a matched ``_REFERENCE`` stands for; the name of no entry stays as written."""
+    text = reference[0]
+    return unescape(text) if text[1] == "#" else html5.get(text[1:], text)
+
+
 def _feed_address(href: str, base_url: str) -> str | None:
     """The absolute http(s) address ``href`` names on the page at ``base_url``, or None when it names none that can be
     read on one line: a space, a line break or an invisible character (bidi controls included) would split or disguise
     it in the list it goes into. ``urljoin`` and ``urlsplit`` raise ValueError on addresses such as ``http://[``."""
-    address = unescape(href).strip()
+    address = _REFERENCE.sub(_decode_reference, href).strip()
     if not address or " " in address or not address.isprintable():
         return None
     try:

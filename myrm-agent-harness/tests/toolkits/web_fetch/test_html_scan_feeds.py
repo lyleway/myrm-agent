@@ -172,6 +172,59 @@ class TestAlternateFeedLinks:
     def test_the_attribute_syntax_a_browser_accepts_is_read(self, tag: str) -> None:
         assert alternate_feed_links(_head_with(tag), _FEED_BASE) == (_RSS_URL,)
 
+    @pytest.mark.parametrize("href_first", [False, True], ids=["href-last", "href-first"])
+    @pytest.mark.parametrize("href", ["/feed?format=rss", "/feed?a=1&b=2", '/a"b', "/a'b"])
+    def test_a_bare_value_ends_only_at_white_space_or_the_bracket(self, href: str, href_first: bool) -> None:
+        others = "rel=alternate type=application/rss+xml"
+        tag = f"<link href={href} {others}>" if href_first else f"<link {others} href={href}>"
+
+        assert alternate_feed_links(_head_with(tag), _FEED_BASE) == ("https://example.com" + href,)
+
+    def test_a_bare_value_is_judged_whole_by_the_edit_stream_check(self) -> None:
+        stream = (
+            "<link rel=alternate type=application/atom+xml href=/w/index.php?title=Special:RecentChanges&amp;feed=atom>"
+        )
+
+        assert alternate_feed_links(_head_with(stream, _RSS_LINK), _FEED_BASE) == (_RSS_URL,)
+
+    def test_a_quote_that_never_closes_leaves_the_attribute_without_a_value(self) -> None:
+        tag = '<link rel="alternate" type="application/rss+xml" href="/feed.xml>'
+
+        assert alternate_feed_links(_head_with(tag), _FEED_BASE) == ()
+
+    @pytest.mark.parametrize(
+        ("href", "expected"),
+        [
+            ("/f?a=1&AMP;b=2", "https://example.com/f?a=1&b=2"),
+            ("/f?a=1&#x26;b=2", "https://example.com/f?a=1&b=2"),
+            ("/f?a=1&sect;ion", "https://example.com/f?a=1\u00a7ion"),
+            ("/f&quot;x", 'https://example.com/f"x'),
+            # a name the table also has without its semicolon, with no letter, digit or "=" after it
+            ("/f?a=1&copy", "https://example.com/f?a=1\u00a9"),
+            ("/f?a=1&amp", "https://example.com/f?a=1&"),
+            ("/f?a=1&para", "https://example.com/f?a=1\u00b6"),
+            ("/f?a=1&copy&b=2", "https://example.com/f?a=1\u00a9&b=2"),
+        ],
+    )
+    def test_a_character_reference_is_decoded_where_a_browser_decodes_it(self, href: str, expected: str) -> None:
+        assert alternate_feed_links(_head_with(_feed_link(href)), _FEED_BASE) == (expected,)
+
+    @pytest.mark.parametrize(
+        "href",
+        [
+            "/f?a=1&section=2",
+            "/f?a=1&region=2&timestamp=3&notify=4&para=5",
+            "/f?a=1&amp=2",
+            "/f?a=1&paras",
+            # a name that is not in the table, though a name that is begins it
+            "/f?a=1&notit;x",
+            "/f?a=1&copyright;",
+            "/f?a=1&region;x",
+        ],
+    )
+    def test_a_character_reference_is_left_as_written_where_a_browser_leaves_it(self, href: str) -> None:
+        assert alternate_feed_links(_head_with(_feed_link(href)), _FEED_BASE) == ("https://example.com" + href,)
+
     def test_the_first_of_a_repeated_attribute_counts(self) -> None:
         tag = '<link rel="alternate" type="application/rss+xml" href="/first.xml" href="/second.xml">'
 
@@ -257,6 +310,7 @@ class TestAlternateFeedLinksOnRandomMarkup:
         *("<link ", "<LINK\n", "<link", "<linked ", "rel=", 'rel="alternate"', "rel=alternate", "type=", "href="),
         *('type="application/rss+xml"', "type='application/atom+xml'", 'href="/f"', "href='http://[", "href=//x.y/z"),
         *('"', "'", ">", "<", "/", "=", " ", "\n", "\t", "&amp;", "&#0;", "&#38;", "</head>", "<!--", "-->"),
+        *("&", "&amp", "&para", "&notit;", "&#x26", "&section=2"),
         *("javascript:", "http://a.b/c", "Special:RecentChanges", "x"),
     )
 
@@ -315,3 +369,21 @@ class TestFeedScanOnHostilePages:
 
         assert time.perf_counter() - started < 1.0
         assert links == ("https://example.com" + href,)
+
+    @pytest.mark.parametrize(
+        "href",
+        [
+            pytest.param("/f?" + "&" * 1_900, id="ampersand-run"),
+            pytest.param("/f?" + "&amp" * 470, id="legacy-name-run"),
+            pytest.param("/f?" + "&notit;" * 270, id="unknown-name-run"),
+            pytest.param("/f?" + "&#38;" * 370, id="numeric-reference-run"),
+        ],
+    )
+    def test_addresses_full_of_character_references_return_in_under_a_second(self, href: str) -> None:
+        page = "<head>" + _feed_link(href) * 30 + "</head>"
+        started = time.perf_counter()
+
+        links = alternate_feed_links(page, _FEED_BASE)
+
+        assert time.perf_counter() - started < 1.0
+        assert len(links) == 1
