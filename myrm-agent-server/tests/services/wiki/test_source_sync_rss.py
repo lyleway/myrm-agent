@@ -17,8 +17,15 @@ from tests.support.loopback_origin import LoopbackOrigin, page, redirect
 _UNREACHABLE = "the address could not be reached"
 
 
-def _publish_mock() -> AsyncMock:
-    return AsyncMock(return_value=MagicMock(written=True, skipped=False, conflict_skipped=False, security_blocked=False))
+def _publish_mock(
+    *, written: bool = True, skipped: bool = False, conflict_skipped: bool = False, security_blocked: bool = False
+) -> AsyncMock:
+    """A publication that wrote its file unless the flags say what else the raw gate answered."""
+    return AsyncMock(
+        return_value=MagicMock(
+            written=written, skipped=skipped, conflict_skipped=conflict_skipped, security_blocked=security_blocked
+        )
+    )
 
 
 def _published_content(publish: AsyncMock) -> str:
@@ -28,9 +35,10 @@ def _published_content(publish: AsyncMock) -> str:
     return call.kwargs["content"]
 
 
-async def _sync_feed(body: str) -> tuple[WikiSourceSyncResult, AsyncMock]:
+async def _sync_feed(body: str, *, publish: AsyncMock | None = None) -> tuple[WikiSourceSyncResult, AsyncMock]:
     """Sync one feed whose server answers with ``body``; returns the run result and the mocked publish call."""
-    publish = _publish_mock()
+    if publish is None:
+        publish = _publish_mock()
     response = MagicMock()
     response.text = body
     with (
@@ -76,6 +84,14 @@ async def test_sync_rss_skips_invalid_url() -> None:
     )
     assert result.failed == 1
     assert result.published == 0
+
+
+@pytest.mark.asyncio
+async def test_a_blank_feed_address_is_ignored_and_fails_nothing() -> None:
+    result, publish = await _sync_urls(["", "   "])
+
+    assert (result.published, result.skipped, result.failed, result.errors) == (0, 0, 0, [])
+    publish.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -291,6 +307,36 @@ async def test_a_document_without_entries_publishes_nothing_and_fails_nothing() 
 
     assert (result.published, result.failed, result.errors) == (0, 0, [])
     publish.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("skipped", "conflict_skipped", "security_blocked"),
+    [
+        pytest.param(True, False, False, id="already-published"),
+        pytest.param(False, True, False, id="existing-file-kept"),
+        pytest.param(False, False, True, id="blocked-by-the-gate"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_entry_the_raw_gate_does_not_write_counts_as_skipped(
+    skipped: bool, conflict_skipped: bool, security_blocked: bool
+) -> None:
+    publish = _publish_mock(written=False, skipped=skipped, conflict_skipped=conflict_skipped, security_blocked=security_blocked)
+
+    result, _ = await _sync_feed(_rss_item("d"), publish=publish)
+
+    assert (result.published, result.skipped, result.failed) == (0, 1, 0)
+
+
+@pytest.mark.asyncio
+async def test_an_entry_that_fails_to_publish_fails_alone() -> None:
+    publish = _publish_mock()
+    publish.side_effect = [OSError("disk full"), publish.return_value, publish.return_value]
+
+    result, _ = await _sync_feed(_ATOM, publish=publish)
+
+    assert (result.published, result.failed, result.errors) == (2, 1, ["disk full"])
+    assert publish.await_count == 3
 
 
 @pytest.fixture

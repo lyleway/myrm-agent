@@ -429,6 +429,7 @@ include = [
   "*/myrm_agent_harness/toolkits/web_fetch/fetchers/*",
   "*/myrm_agent_harness/toolkits/web_fetch/youtube_extractor.py",
   "*/myrm_agent_harness/toolkits/web_fetch/web_fetch_agent_tools.py",
+  "*/myrm_agent_harness/toolkits/web_fetch/processing/feed.py",
   "*/myrm_agent_harness/toolkits/web_fetch/processing/full_content_delivery.py",
   "*/myrm_agent_harness/toolkits/web_fetch/processing/login_wall.py",
   "*/myrm_agent_harness/toolkits/web_fetch/engine/fetch_mixin.py",
