@@ -135,7 +135,9 @@ class ContentPipeline:
                         "description": "Raw JSON response",
                     },
                 )
-            except (json.JSONDecodeError, ValueError):
+            except (json.JSONDecodeError, ValueError, RecursionError):
+                # Nested past the parser's recursion limit, the body is hostile or broken content, not a program
+                # fault: it is not JSON for us, and an error here would cost a whole batch its other pages.
                 pass
 
         # 2. XML / RSS / Atom bypass

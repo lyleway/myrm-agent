@@ -11,6 +11,7 @@ from myrm_agent_harness.toolkits.web_fetch.processing.charset_detector import (
     probe_meta_charset,
 )
 from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import ContentPipeline
+from myrm_agent_harness.utils.content_sniff import classify_payload
 
 
 def test_normalize_encoding_name():
@@ -203,3 +204,52 @@ def test_pipeline_xml_data_bypass():
     assert doc is not None
     assert "```xml" in doc.page_content
     assert "News Feed" in doc.page_content
+
+
+# json.loads gives up with RecursionError from about 10,000 levels of nesting on CPython 3.13, from a body of 20 KB.
+_PAST_THE_PARSER_LIMIT = 12_000
+_NESTED_BODIES = [
+    pytest.param("[" * _PAST_THE_PARSER_LIMIT + "]" * _PAST_THE_PARSER_LIMIT, id="arrays"),
+    pytest.param('{"a":' * _PAST_THE_PARSER_LIMIT + "1" + "}" * _PAST_THE_PARSER_LIMIT, id="objects"),
+]
+
+
+def _json_shaped(body: str, content_type: str) -> FetchResult:
+    """The result a fetcher hands over for such a response, its payload kind derived the way the fetchers derive it."""
+    return FetchResult(
+        html=body,
+        url="https://api.example.com/v1/deep",
+        status_code=200,
+        headers={"content-type": content_type},
+        fetcher_type=FetcherType.HTTP,
+        kind=classify_payload(content_type, body.encode()),
+    )
+
+
+@pytest.mark.parametrize("body", _NESTED_BODIES)
+def test_the_nesting_used_here_is_past_what_json_loads_accepts(body: str) -> None:
+    # If a newer interpreter raises the limit, the cases below would pass without testing anything: raise the depth.
+    with pytest.raises(RecursionError):
+        json.loads(body)
+
+
+@pytest.mark.parametrize("body", _NESTED_BODIES)
+def test_declared_json_nested_past_the_parser_limit_is_delivered_as_the_text_it_is(body: str) -> None:
+    doc = ContentPipeline().process(_json_shaped(body, "application/json"))
+
+    assert doc is not None and doc.page_content == body
+
+
+@pytest.mark.parametrize("body", _NESTED_BODIES)
+def test_web_page_whose_body_is_nested_past_the_parser_limit_falls_back_to_the_page_conversion(body: str) -> None:
+    doc = ContentPipeline().process(_json_shaped(body, "text/html"))
+
+    # Whether the converter finds anything to read in such a body is its own business; the JSON fence is not it.
+    assert doc is None or not doc.page_content.startswith("```json")
+
+
+def test_json_nested_past_python_recursion_limit_but_within_the_parser_limit_is_still_pretty_printed() -> None:
+    depth = 1_500
+    doc = ContentPipeline().process(_json_shaped("[" * depth + "]" * depth, "application/json"))
+
+    assert doc is not None and doc.page_content.startswith("```json\n[\n  [")
