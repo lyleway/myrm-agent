@@ -156,6 +156,23 @@ _NAMESPACED = """<?xml version="1.0"?>
 <wrapper xmlns:x="urn:example:x"><x:section><x:Entry><x:Title>Nested</x:Title><x:GUID>n-1</x:GUID>
   <x:Summary>deep</x:Summary></x:Entry></x:section></wrapper>"""
 
+# Outside the pinned set, on purpose: Blogger lists an entry's comment feed, edit and self addresses before the page, and
+# the parser this sync used before took the first link whatever its ``rel``, so the link of such an entry was a feed.
+_BLOGGER = """<?xml version="1.0"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Blog</title>
+  <entry><id>tag:blogger.com,1999:blog-1.post-1</id><title>Has an id</title>
+    <link rel="replies" type="application/atom+xml" href="https://b.example/feeds/1/comments/default"/>
+    <link rel="edit" type="application/atom+xml" href="https://b.example/feeds/1/default"/>
+    <link rel="self" type="application/atom+xml" href="https://b.example/feeds/1/default"/>
+    <link rel="alternate" type="text/html" href="https://b.example/1.html"/><summary>s</summary></entry>
+  <entry><title>Has no id</title>
+    <link rel="replies" type="application/atom+xml" href="https://b.example/feeds/2/comments/default"/>
+    <link rel="alternate" type="text/html" href="https://b.example/2.html"/><summary>s</summary></entry>
+</feed>"""
+
+_SITEMAP = """<?xml version="1.0"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>"""
+
 _FEED_URL = "https://example.com/feed.xml"
 
 _Entry = tuple[str, str, str, str, str]  # title, link, body, external_id, slug
@@ -231,6 +248,49 @@ async def test_an_entry_keeps_the_text_and_keys_earlier_syncs_gave_it(feed: str,
 @pytest.mark.asyncio
 async def test_only_the_first_entries_up_to_the_limit_are_read() -> None:
     assert [entry[3] for entry in await _read_entries(_RSS_2_0, limit=2)] == ["post-1", "https://example.com/p/2?ref=rss"]
+
+
+@pytest.mark.asyncio
+async def test_the_link_of_an_entry_is_its_page_not_a_feed_listed_before_it() -> None:
+    assert await _read_entries(_BLOGGER) == [
+        (
+            "Has an id",
+            "https://b.example/1.html",
+            "s",
+            "tag:blogger.com,1999:blog-1.post-1",
+            "tag_blogger.com_1999_blog-1.post-1",
+        ),
+        # The one key that moves: an entry with no guid and no id is keyed by its link, now the page and not the comment feed.
+        ("Has no id", "https://b.example/2.html", "s", "https://b.example/2.html", "https___b.example_2.html"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param('{"version": "https://jsonfeed.org/version/1.1", "items": []}', id="json-feed"),
+        pytest.param("<rss><channel><item><title>cut off", id="truncated"),
+        pytest.param(
+            '<!DOCTYPE rss [<!ENTITY e SYSTEM "file:///etc/hostname">]><rss><channel><item><title>&e;</title></item></channel></rss>',
+            id="entity",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_response_that_is_not_a_feed_fails_the_feed_with_one_text(body: str) -> None:
+    result, publish = await _sync_feed(body)
+
+    assert (result.published, result.failed) == (0, 1)
+    assert result.errors == ["https://example.com/feed.xml: the response is not a feed"]
+    publish.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_document_without_entries_publishes_nothing_and_fails_nothing() -> None:
+    result, publish = await _sync_feed(_SITEMAP)
+
+    assert (result.published, result.failed, result.errors) == (0, 0, [])
+    publish.assert_not_awaited()
 
 
 @pytest.fixture
