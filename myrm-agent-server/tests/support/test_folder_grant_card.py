@@ -1,4 +1,5 @@
-"""What the folder grant helpers read back from the history a scripted model was given: the tool's answer and the call it answered."""
+"""What the folder grant helpers read back from the history a scripted model was given (the tool's answer and the call it answered)
+and the file a scripted read takes from the user's words."""
 
 from __future__ import annotations
 
@@ -7,7 +8,13 @@ import urllib.request
 
 import pytest
 
-from tests.support.folder_grant_card import model_that_reads, the_call_the_tool_ran, what_the_read_returned
+from tests.support.folder_grant_card import (
+    READ_REASON,
+    model_that_reads,
+    read_the_path_named_in,
+    the_call_the_tool_ran,
+    what_the_read_returned,
+)
 
 _TOOL = "file_read_tool"
 _MODELS_CALL: dict[str, object] = {"paths": ["/tmp/books/secret.txt"], "reason": "Read the file you named."}
@@ -65,3 +72,15 @@ def test_a_history_with_an_answer_but_no_call_has_no_arguments_to_read() -> None
 
         with pytest.raises(AssertionError, match="holds no tool call"):
             the_call_the_tool_ran(model)
+
+
+def test_the_file_read_is_the_one_the_user_names_after_the_notes_merged_in_front_of_the_question() -> None:
+    notes = "<widget_capability>\nUse CSS variables: `var(--widget-bg)`, `var(--widget-text)`\n</widget_capability>"
+    asked = f"{notes}\n\nRead the file at this exact path with the file read tool: `/tmp/books/secret.txt`"
+
+    assert read_the_path_named_in(asked) == {"paths": ["/tmp/books/secret.txt"], "reason": READ_REASON}
+
+
+def test_a_request_that_names_no_file_between_backticks_is_refused() -> None:
+    with pytest.raises(AssertionError, match="names no file between backticks"):
+        read_the_path_named_in("Read the secret file.")
