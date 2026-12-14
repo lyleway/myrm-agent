@@ -6,7 +6,10 @@
  * - BatchItemRiskLevel, BatchRiskItemDetail, BatchRiskReport, classifyBatchApprovalRisk
  *
  * [POS]
- * Client-side mirror of Harness layer batch risk classification contract (zero external deps).
+ * Client-side counterpart of the harness batch risk classifier (zero external deps) behind the drawer's bulk actions.
+ * It reads a record's own fields only: review configs, severity, action_type, tool_name and the command strings in
+ * payload and payload.args. The harness classifier also reads a payload.tool_calls list, which nothing in this
+ * repository produces, so the client does not.
  */
 
 import type { ApprovalPayload } from '@/store/useApprovalStore';

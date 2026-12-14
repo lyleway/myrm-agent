@@ -15,8 +15,8 @@
 
 [POS]
 Shared by the Chrome E2E files that edit what an approval card asks to run (tests/e2e/test_approval_edit_chrome_e2e.py,
-test_folder_grant_hidden_character_chrome_e2e.py). A field is found by its label, which is the argument's name; a call with no
-other argument has the lone text area instead.
+test_approval_edit_nested_chrome_e2e.py, test_folder_grant_hidden_character_chrome_e2e.py). A field is found by its label,
+which is the argument's name; a call with no other argument has the lone text area instead.
 """
 
 from __future__ import annotations
