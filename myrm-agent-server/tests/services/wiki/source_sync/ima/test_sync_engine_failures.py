@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,8 @@ from app.services.wiki.source_sync.ima.errors import (
 from app.services.wiki.source_sync.ima.ledger import ImaLedger, LedgerRow, LedgerStatus
 from app.services.wiki.source_sync.ima.models import ImaMediaInfo, ImaNote
 from app.services.wiki.source_sync.ima.state import ImaSyncState, load_ima_state
+from tests.support.loopback_origin import LoopbackOrigin, redirect
+from tests.support.loopback_origin import page as served_page
 
 from .support import (
     NOTE_MS,
@@ -132,6 +135,37 @@ async def test_dead_web_pages_are_item_failures_and_do_not_stall_the_pass(
     assert {(row.status, row.error_kind, row.attempts) for row in listed} == {(LedgerStatus.FAILED, "page_unavailable", 1)}
 
 
+async def test_pages_behind_a_sign_in_fail_under_their_own_kind_and_do_not_stall_the_pass(
+    tmp_path: Path, ima_db: async_sessionmaker[AsyncSession], loopback_web: LoopbackOrigin
+) -> None:
+    sign_in = "/login?next=%2Fmembers"  # the loopback origin routes on the whole request target, query included
+    loopback_web.routes.update(
+        {
+            "/members": redirect(sign_in),
+            sign_in: served_page("<html><body><form>Sign in</form></body></html>"),
+            "/private": served_page("Unauthorized", status=401),
+            "/gone": served_page("Not found", status=404),
+        }
+    )
+    titles = {"members": "Members", "private": "Private", "gone": "Gone"}
+    fake, state = FakeIma(), ImaSyncState()
+    fake.pages[("kb1", "")] = page(*(entry(media_id, title, media_type=2) for media_id, title in titles.items()))
+    fake.media = {
+        media_id: ImaMediaInfo(media_type=2, url=loopback_web.url(f"/{media_id}"), headers={}, note_id="") for media_id in titles
+    }
+
+    outcome = await run_pass(fake, tmp_path, state)
+
+    assert outcome.finished and outcome.error_kind == ""
+    assert state.failure_streak == 0 and state.backfill_complete
+    listed = await rows(ima_db)
+    assert {title: (row.status, row.error_kind, row.attempts) for title, row in listed.items()} == {
+        "Members": (LedgerStatus.FAILED, "needs_login", 1),
+        "Private": (LedgerStatus.FAILED, "needs_login", 1),
+        "Gone": (LedgerStatus.FAILED, "page_unavailable", 1),
+    }
+
+
 async def test_permanent_item_failure_exhausts_its_budget_until_the_user_retries(
     tmp_path: Path, ima_db: async_sessionmaker[AsyncSession], downloads: Downloads
 ) -> None:
@@ -223,12 +257,14 @@ async def test_a_ledger_failure_while_claiming_waits_for_in_flight_items_and_rep
     monkeypatch.setattr("app.services.wiki.source_sync.ima.content.download_media", slow_download)
     real_claim, claims = ImaLedger.claim, 0
 
-    async def claim_once(self: ImaLedger, *args: object, **kwargs: object) -> list[LedgerRow]:
+    async def claim_once(
+        self: ImaLedger, db: AsyncSession, *, limit: int, containers: Sequence[str], exclude: Iterable[str] = ()
+    ) -> list[LedgerRow]:
         nonlocal claims
         claims += 1
         if claims > 1:
             raise RuntimeError("database is locked")
-        return await real_claim(self, *args, **kwargs)  # type: ignore[arg-type]
+        return await real_claim(self, db, limit=limit, containers=containers, exclude=exclude)
 
     monkeypatch.setattr(ImaLedger, "claim", claim_once)
     asyncio.get_running_loop().call_later(0.1, gate.set)

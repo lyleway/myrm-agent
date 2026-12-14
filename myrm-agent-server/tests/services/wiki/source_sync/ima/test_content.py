@@ -22,14 +22,17 @@ from app.services.wiki.source_sync.ima.content import (
     resolve_kb_item,
     resolve_note,
 )
-from app.services.wiki.source_sync.ima.errors import ImaPageUnavailableError
+from app.services.wiki.source_sync.ima.errors import ImaNeedsLoginError, ImaPageUnavailableError
 from app.services.wiki.source_sync.ima.ledger import LedgerRow
 from app.services.wiki.source_sync.ima.models import ImaMediaInfo
+from tests.support.loopback_origin import LoopbackOrigin, Route, page, redirect
 
 from .support import FakeIma, as_client
 
 WEB_URL = "https://mp.weixin.qq.com/s/abc"
 COS_URL = "https://b.cos.ap-guangzhou.myqcloud.com/f"
+SIGN_IN_PATH = "/login?next=%2Fmembers%2Freport"
+SIGN_IN_FORM = "<html><head><title>Sign in</title></head><body><form action='/session'>Sign in to continue</form></body></html>"
 
 
 def row(title: str = "Doc", media_type: int | None = 7) -> LedgerRow:
@@ -158,8 +161,63 @@ async def test_unreachable_web_page_is_retryable_not_unsupported(tmp_path: Path,
     monkeypatch.setattr(web_fetch_tools, "crawl", crawl)
     fake = FakeIma(media={"m1": ImaMediaInfo(media_type=2, url=WEB_URL, headers={}, note_id="")})
 
-    with pytest.raises(ImaPageUnavailableError):
+    with pytest.raises(ImaPageUnavailableError) as raised:
         await _resolve(fake, tmp_path, item=row(media_type=2))
+
+    assert type(raised.value) is ImaPageUnavailableError and raised.value.kind == "page_unavailable"
+
+
+@pytest.mark.parametrize(
+    ("routes", "error_type", "kind"),
+    [
+        pytest.param(
+            # The loopback origin routes on the whole request target, so the sign-in page is registered with its query.
+            {"/members/report": redirect(SIGN_IN_PATH), SIGN_IN_PATH: page(SIGN_IN_FORM)},
+            ImaNeedsLoginError,
+            "needs_login",
+            id="redirected-to-a-sign-in-page",
+        ),
+        pytest.param({"/members/report": page("Unauthorized", status=401)}, ImaNeedsLoginError, "needs_login", id="http-401"),
+        pytest.param(
+            {"/members/report": page("Not found", status=404)}, ImaPageUnavailableError, "page_unavailable", id="http-404"
+        ),
+    ],
+)
+async def test_a_page_behind_a_sign_in_is_named_apart_from_a_page_that_cannot_be_opened(
+    tmp_path: Path,
+    loopback_web: LoopbackOrigin,
+    routes: dict[str, Route],
+    error_type: type[ImaPageUnavailableError],
+    kind: str,
+) -> None:
+    loopback_web.routes.update(routes)
+    fake = FakeIma(media={"m1": ImaMediaInfo(media_type=2, url=loopback_web.url("/members/report"), headers={}, note_id="")})
+
+    with pytest.raises(ImaPageUnavailableError) as raised:
+        await _resolve(fake, tmp_path, item=row(media_type=2))
+
+    assert type(raised.value) is error_type and raised.value.kind == kind
+    if error_type is ImaNeedsLoginError:
+        assert "requires signing in" in str(raised.value)
+
+
+async def test_a_page_that_opened_empty_is_not_blamed_on_a_sign_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sign-in remembered for the address explains a failed fetch only; this page was fetched and held no text."""
+
+    async def crawl(url: str, *, allow_escalation: bool) -> SimpleNamespace:
+        return SimpleNamespace(page_content="  \n")
+
+    def remembered_sign_in(url: str) -> tuple[str, str]:
+        return "needs_login", "Redirected to a sign-in page (/login)"
+
+    monkeypatch.setattr(web_fetch_tools, "crawl", crawl)
+    monkeypatch.setattr(web_fetch_tools, "get_failure_reason", remembered_sign_in)
+    fake = FakeIma(media={"m1": ImaMediaInfo(media_type=2, url=WEB_URL, headers={}, note_id="")})
+
+    with pytest.raises(ImaPageUnavailableError) as raised:
+        await _resolve(fake, tmp_path, item=row(media_type=2))
+
+    assert type(raised.value) is ImaPageUnavailableError
 
 
 async def test_web_snapshot_with_signed_headers_is_downloaded_as_html(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

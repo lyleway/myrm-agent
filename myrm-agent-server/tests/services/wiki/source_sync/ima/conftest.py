@@ -1,4 +1,4 @@
-"""Fixtures for the ima connector suite: an isolated on-disk database and the cron-entry harness.
+"""Fixtures for the ima connector suite: an isolated on-disk database, the cron-entry harness and a loopback web.
 
 A file database (not ``:memory:``) is deliberate: the importer runs concurrent workers with one short session each,
 and an in-memory database would funnel them through a single shared connection whose rollbacks discard each other's
@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
+from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
 from myrm_agent_harness.toolkits.wiki.pipeline.corpus_dedup import CorpusDedupScanner
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -22,6 +23,7 @@ from app.services.wiki.source_sync.ima.context import SyncContext
 from app.services.wiki.source_sync.ima.engine import SliceOutcome
 from app.services.wiki.source_sync.ima.models import ImaCredentials
 from app.services.wiki.source_sync.publish_helpers import RawConflictPolicy, publish_source_markdown
+from tests.support.loopback_origin import LoopbackOrigin
 
 from .job_runner_support import POLL_S, FakeArchiver, Harness, job_id
 from .support import Downloads
@@ -49,6 +51,21 @@ def downloads(monkeypatch: pytest.MonkeyPatch) -> Downloads:
     fake = Downloads()
     monkeypatch.setattr("app.services.wiki.source_sync.ima.content.download_media", fake)
     return fake
+
+
+@pytest_asyncio.fixture
+async def loopback_web(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[LoopbackOrigin]:
+    """A loopback site that saved web pages are read from through a real fetch engine (allowed to reach loopback).
+
+    The sign-in wall and the status codes are the fetch engine's own judgement, so a test that wants them goes through
+    the engine instead of scripting what it would answer.
+    """
+    origin = LoopbackOrigin()
+    engine = FetchEngine(allow_private_networks=True)
+    monkeypatch.setattr("app.services.wiki.source_sync.ima.content.web_fetch_tools", engine)
+    yield origin
+    origin.close()
+    await engine.shutdown()
 
 
 @pytest.fixture
