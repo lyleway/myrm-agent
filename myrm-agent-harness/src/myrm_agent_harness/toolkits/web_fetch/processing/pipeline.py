@@ -7,6 +7,7 @@ it passes through the same processing pipeline.
 [INPUT]
 web_fetch.processing.content_pruning::ContentPruningFilter (POS: Boilerplate / noise pruning)
 web_fetch.processing.html_scan::extract_title, alternate_feed_links (POS: Linear-time scans of raw HTML text)
+web_fetch.processing.feed::looks_like_feed, parse_feed, format_feed_digest (POS: A feed response as its entry list)
 web_fetch.fetchers.protocols::FetchResult (POS: Fetcher protocol types)
 web_fetch.processing.markdown_generator::MarkdownGenerator (POS: HTML-to-Markdown conversion)
 web_fetch.processing.static_page_gate::pruned_away_the_page (POS: Sufficiency gate for pruned pages)
@@ -14,8 +15,9 @@ utils.content_sniff::PayloadKind (POS: Tells text responses from web pages)
 utils.text_cleaner::clean_text (POS: Generic text cleaning utility)
 
 [OUTPUT]
-ContentPipeline: Transforms raw FetchResult HTML into cleaned, Markdown-formatted Documents; text responses
-(plain, markdown, csv, feeds) become Documents verbatim
+ContentPipeline: Transforms raw FetchResult HTML into cleaned, Markdown-formatted Documents; a feed response with
+entries becomes its entry list, one line each, and other text responses (plain, markdown, csv, a feed with no entry)
+become Documents verbatim
 (``process`` synchronously, ``aprocess`` on a dedicated conversion thread)
 run_on_conversion_thread: Runs a CPU-bound conversion callable on the dedicated conversion thread while preserving contextvars
 SOURCE_TRUNCATED_KEY: Document metadata flag: the source was cut short (``process`` sets it when the fetcher cut the
@@ -45,6 +47,7 @@ from myrm_agent_harness.utils.text_cleaner import clean_text
 
 from ..fetchers.protocols import FetchResult
 from .content_pruning import ContentPruningFilter
+from .feed import DIGEST_ENTRIES, feed_heading, format_feed_digest, looks_like_feed, parse_feed
 from .html_scan import alternate_feed_links, extract_title
 from .markdown_generator import MarkdownGenerator
 from .static_page_gate import pruned_away_the_page
@@ -81,6 +84,10 @@ async def run_on_conversion_thread[**P, R](
         return context.run(fn, *args, **kwargs)
 
     return await asyncio.get_running_loop().run_in_executor(_CONVERSION_EXECUTOR, _invoke)
+
+
+def _content_type(fetch_result: FetchResult) -> str:
+    return (fetch_result.headers.get("content-type") or fetch_result.headers.get("Content-Type") or "").lower()
 
 
 class ContentPipeline:
@@ -122,10 +129,23 @@ class ContentPipeline:
             return fit
         return ""
 
+    @staticmethod
+    def _try_feed_digest(fetch_result: FetchResult) -> Document | None:
+        """A feed with entries as its entry list: the page budget would show a window of its XML, and an entry in it
+        costs several times the line it needs. What is not a feed, or has no entry, is left to the other readings."""
+        text = fetch_result.html.strip()
+        if not looks_like_feed(_content_type(fetch_result), text):
+            return None
+        feed = parse_feed(text, limit=DIGEST_ENTRIES)
+        if feed is None or feed.total == 0:
+            return None
+        return Document(
+            page_content=format_feed_digest(feed),
+            metadata={"url": fetch_result.url, "title": feed_heading(feed), "description": "Feed digest"},
+        )
+
     def _try_structured_data_bypass(self, fetch_result: FetchResult) -> Document | None:
-        content_type = (
-            fetch_result.headers.get("content-type") or fetch_result.headers.get("Content-Type") or ""
-        ).lower()
+        content_type = _content_type(fetch_result)
         body_text = fetch_result.html.strip()
 
         # 1. JSON bypass
@@ -184,10 +204,11 @@ class ContentPipeline:
         return document
 
     def _convert(self, fetch_result: FetchResult) -> Document | None:
-        # Fast path: check for structured JSON / XML data bypass
-        structured_doc = self._try_structured_data_bypass(fetch_result)
-        if structured_doc is not None:
-            return structured_doc
+        # Fast path: a feed becomes its entry list, other structured JSON / XML data its formatted text
+        for read in (self._try_feed_digest, self._try_structured_data_bypass):
+            structured_doc = read(fetch_result)
+            if structured_doc is not None:
+                return structured_doc
 
         # Text is already the content: converting it as HTML would drop its line breaks and angle brackets.
         if fetch_result.kind is PayloadKind.TEXT:
