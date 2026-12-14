@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from app.core.cron.adapters.outcome_followup import (
     ExpectedResult,
     OutcomeStatus,
@@ -123,6 +124,8 @@ class TestOutcomeFollowupEnqueueAndSweep:
     async def test_sweep_notifies_failed_row_once_and_silences_delivered(self) -> None:
         from unittest.mock import AsyncMock, patch
 
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
         from app.core.cron.adapters.outcome_followup import (
             clear_pending_outcomes,
             enqueue_pending_outcome,
@@ -131,7 +134,6 @@ class TestOutcomeFollowupEnqueueAndSweep:
         )
         from app.database.models.base import Base
         from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
-        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
         clear_pending_outcomes()
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")

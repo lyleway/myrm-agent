@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncGenerator
+from typing import Unpack
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -12,9 +14,11 @@ from myrm_agent_harness.toolkits.acp.types import (
     BackendCapabilities,
     BackendInfo,
     RuntimeConfig,
+    RuntimeEvent,
     RuntimeEventType,
     create_event,
 )
+from tests.toolkits.acp._fake_backends import BackendTurnOptions
 from tests.toolkits.acp.host_paths import absolute
 
 _POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool.create_runtime"
@@ -32,7 +36,7 @@ class TestRuntimePool:
             return self._name
 
         @property
-        def capabilities(self):
+        def capabilities(self) -> BackendCapabilities:
             return BackendCapabilities()
 
         @property
@@ -40,16 +44,8 @@ class TestRuntimePool:
             return not self.closed
 
         async def run_turn(
-            self,
-            prompt: str,
-            session_id: str,
-            *,
-            mcp_servers=None,
-            images=None,
-            roots=None,
-            permissions=None,
-            history=None,
-        ):
+            self, prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status="starting")
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content=prompt)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -60,7 +56,7 @@ class TestRuntimePool:
         async def resume(self, session_id: str) -> bool:
             return False
 
-        async def get_info(self):
+        async def get_info(self) -> BackendInfo:
             return BackendInfo(name=self._name)
 
         async def close(self) -> None:
@@ -192,7 +188,7 @@ class TestRuntimePoolConcurrency:
             return self._name
 
         @property
-        def capabilities(self):
+        def capabilities(self) -> BackendCapabilities:
             return BackendCapabilities()
 
         @property
@@ -200,16 +196,8 @@ class TestRuntimePoolConcurrency:
             return True
 
         async def run_turn(
-            self,
-            prompt: str,
-            session_id: str,
-            *,
-            mcp_servers=None,
-            images=None,
-            roots=None,
-            permissions=None,
-            history=None,
-        ):
+            self, prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             self.concurrent_count += 1
             self.max_concurrent = max(self.max_concurrent, self.concurrent_count)
             await asyncio.sleep(self._delay)
@@ -223,7 +211,7 @@ class TestRuntimePoolConcurrency:
         async def resume(self, session_id: str) -> bool:
             return False
 
-        async def get_info(self):
+        async def get_info(self) -> BackendInfo:
             return BackendInfo(name=self._name)
 
         async def close(self) -> None:
@@ -248,18 +236,10 @@ class TestRuntimePoolConcurrency:
         pool.register("a", RuntimeConfig(backend_type="cli", command="a"))
         order: list[str] = []
 
-        class _Backend(self._SlowBackend):
+        class _Backend(TestRuntimePoolConcurrency._SlowBackend):
             async def run_turn(
-                self,
-                prompt: str,
-                session_id: str,
-                *,
-                mcp_servers=None,
-                images=None,
-                roots=None,
-                permissions=None,
-                history=None,
-            ):
+                self, prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+            ) -> AsyncGenerator[RuntimeEvent]:
                 order.append(f"{prompt} started")
                 try:
                     while prompt == "first":  # the first turn never ends by itself
@@ -322,8 +302,8 @@ class TestRuntimePoolGetConfig:
         cfg = RuntimeConfig(backend_type="cli", command="claude", max_turns=42, description="test agent")
         pool.register("claude", cfg)
         assert pool.get_config("claude") is cfg
-        assert pool.get_config("claude").max_turns == 42
-        assert pool.get_config("claude").description == "test agent"
+        assert cfg.max_turns == 42
+        assert cfg.description == "test agent"
 
     def test_returns_none_for_unknown(self) -> None:
         pool = RuntimePool()

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
+from typing import Unpack
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_agent_tool
+from myrm_agent_harness.toolkits.acp.delegate_report import DelegatedTurnError
 from myrm_agent_harness.toolkits.acp.delegate_turn import run_turn_and_collect
-from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEventType, create_event
-from tests.toolkits.acp._delegate_pool import config, make_pool
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEvent, RuntimeEventType, create_event
+from tests.toolkits.acp._delegate_pool import TurnOptions, config, make_pool
 from tests.toolkits.acp.host_paths import absolute
 
 _WORKSPACE = absolute("workspace")
@@ -20,7 +23,9 @@ class TestRunTurnAndCollect:
     async def test_text_collection(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="hello ")
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="world")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -35,7 +40,9 @@ class TestRunTurnAndCollect:
     async def test_tool_start_counting(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="bash")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="read")
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="done")
@@ -50,7 +57,9 @@ class TestRunTurnAndCollect:
         """A CLI without a native turn limit is stopped once its tool calls reach the configured limit."""
         pool = make_pool({"codex": config(max_turns=2, command="codex")})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="bash")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="read")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="write")
@@ -64,7 +73,9 @@ class TestRunTurnAndCollect:
     async def test_usage_tracking(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.USAGE_UPDATE, session_id, input_tokens=100, output_tokens=50)
             yield create_event(RuntimeEventType.USAGE_UPDATE, session_id, input_tokens=200, output_tokens=100)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -81,7 +92,9 @@ class TestRunTurnAndCollect:
         """Non-fatal item warning must increment errors in meta and allow text to complete."""
         pool = make_pool({"codex": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(
                 RuntimeEventType.STATUS_UPDATE,
                 session_id,
@@ -100,7 +113,9 @@ class TestRunTurnAndCollect:
     async def test_error_event_raises(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(
                 RuntimeEventType.ERROR,
                 session_id,
@@ -108,8 +123,9 @@ class TestRunTurnAndCollect:
             )
 
         pool.run_turn = fake_run_turn
-        with pytest.raises(RuntimeError, match="API error"):
+        with pytest.raises(DelegatedTurnError, match="API error") as raised:
             await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
+        assert (raised.value.code, raised.value.retryable) == (AcpErrorCode.UNKNOWN, True)
 
     @pytest.mark.asyncio
     async def test_cancellation_propagation(self) -> None:
@@ -118,7 +134,9 @@ class TestRunTurnAndCollect:
         class FakeCancelToken:
             is_cancelled = True
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="partial")
 
         pool.run_turn = fake_run_turn
@@ -132,15 +150,15 @@ class TestRunTurnAndCollect:
         pool = make_pool({"claude": config()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.REASONING_DELTA, session_id, content="thinking...")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
         with patch("myrm_agent_harness.toolkits.acp.delegate_turn.get_tool_progress_sink", return_value=sink):
-            _result, _meta = await run_turn_and_collect(
-                pool, "claude", "task", workspace=_WORKSPACE, mode="persistent"
-            )
+            _result, _meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         sink.emit.assert_awaited()
 
     @pytest.mark.asyncio
@@ -148,15 +166,15 @@ class TestRunTurnAndCollect:
         pool = make_pool({"claude": config()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status="starting", message="boot")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
         with patch("myrm_agent_harness.toolkits.acp.delegate_turn.get_tool_progress_sink", return_value=sink):
-            _result, _meta = await run_turn_and_collect(
-                pool, "claude", "task", workspace=_WORKSPACE, mode="persistent"
-            )
+            _result, _meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         sink.emit.assert_awaited()
 
     @pytest.mark.asyncio
@@ -164,15 +182,15 @@ class TestRunTurnAndCollect:
         pool = make_pool({"claude": config()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="bash")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
         pool.run_turn = fake_run_turn
         with patch("myrm_agent_harness.toolkits.acp.delegate_turn.get_tool_progress_sink", return_value=sink):
-            _result, _meta = await run_turn_and_collect(
-                pool, "claude", "task", workspace=_WORKSPACE, mode="persistent"
-            )
+            _result, _meta = await run_turn_and_collect(pool, "claude", "task", workspace=_WORKSPACE, mode="persistent")
         sink.emit.assert_awaited()
 
     @pytest.mark.asyncio
@@ -180,7 +198,9 @@ class TestRunTurnAndCollect:
         pool = make_pool({"claude": config()})
         captured_sessions: list[str] = []
 
-        async def capture_session(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def capture_session(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             captured_sessions.append(session_id)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -196,7 +216,9 @@ class TestRunTurnAndCollect:
         pool = make_pool({"claude": config()})
         captured_sessions: list[str] = []
 
-        async def capture_session(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def capture_session(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             captured_sessions.append(session_id)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -211,7 +233,9 @@ class TestRunTurnAndCollect:
         pool = make_pool({"claude": config()})
         captured_sessions: list[str] = []
 
-        async def capture_session(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def capture_session(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             captured_sessions.append(session_id)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -230,7 +254,9 @@ class TestRunTurnAndCollect:
     async def test_text_delta_non_string_content_skipped(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content=None)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="real text")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -243,7 +269,9 @@ class TestRunTurnAndCollect:
     async def test_no_usage_when_zero_tokens(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="result")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -255,7 +283,9 @@ class TestRunTurnAndCollect:
     async def test_truncation_applied(self) -> None:
         pool = make_pool({"claude": config()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="x" * 100_000)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -270,7 +300,9 @@ class TestDelegateToolWithUsageEmit:
         pool = make_pool({"claude": config()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+        async def fake_run_turn(
+            name: str, task: str, session_id: str, **options: Unpack[TurnOptions]
+        ) -> AsyncGenerator[RuntimeEvent]:
             yield create_event(RuntimeEventType.USAGE_UPDATE, session_id, input_tokens=100, output_tokens=50)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="done")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")

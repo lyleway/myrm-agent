@@ -157,7 +157,8 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             "apps" => show_and_navigate(app, "tray:apps"),
             // 帷幕切换：拉起状态则收起，未拉起则手动拉起（手动帷幕不受锁屏 watcher 干涉）。
             "privacy_curtain" => {
-                let active = crate::commands::privacy_curtain::privacy_curtain_active(app.clone())
+                let active = crate::commands::privacy_curtain::privacy_curtain_status(app.clone())
+                    .map(|status| status.active)
                     .unwrap_or(false);
                 let result = if active {
                     crate::commands::privacy_curtain::hide_privacy_curtain(app.clone())

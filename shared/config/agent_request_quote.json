@@ -1,0 +1,13 @@
+{
+  "description": "The quote field of an agent-stream request: the passage the user selected in an earlier message, as one plain string. The web client sends every 'passages' entry verbatim as 'quote'; the server accepts each one, hands it to the turn unchanged, and refuses (HTTP 422) every 'rejected_shapes' entry.",
+  "passages": [
+    "A plain sentence the user selected.",
+    "First line\n\n- a list item with `code`, <b>markup</b> & \"quotes\" and 'apostrophes'\n\ttabbed line",
+    "引用的中文段落，含 emoji 😀、罕见汉字 𠮷 与组合字符 e\u0301"
+  ],
+  "rejected_shapes": [
+    { "source_message_id": "message-1", "quoted_text": "A plain sentence the user selected." },
+    ["A plain sentence the user selected."],
+    42
+  ]
+}

@@ -2,7 +2,7 @@
 
 [INPUT]
 - app.channels.types::InboundMessage, app.channels.protocols.goal_command (POS)
-- app.services.agent.goals.goal_registry::GoalRegistry, app.services.agent.goals.goal_controls::select_cancellable_goal, stop_goal_turn, wait_for_stopped_turn, can_start_goal_turn (POS)
+- app.services.agent.goals.goal_registry::GoalRegistry, app.services.agent.goals.goal_controls::select_cancellable_goal, stop_goal_turn, wait_for_stopped_turn, can_start_goal_turn, judge_control (POS: the control table the web card shares)
 - goal_handler.chat_resolution::resolve_chat_id, goal_handler.status_view::render_goal_status (POS)
 
 [OUTPUT]
@@ -181,11 +181,12 @@ class ChannelGoalCommandHandler:
         if not chat_id:
             return get_text(msg, "no_active_goal_to_pause")
 
+        from app.services.agent.goals.goal_controls import ControlVerdict, GoalControl, judge_control
         from app.services.agent.goals.goal_registry import GoalRegistry
 
         provider = GoalRegistry.resolve_provider(chat_id)
         goal = await provider.get_latest_goal(chat_id)
-        if not goal or goal.status != GoalStatus.WAIT:
+        if not goal or judge_control(GoalControl.UNWAIT, goal.status) is not ControlVerdict.APPLY:
             return get_text(msg, "goal_not_waiting")
 
         await provider.exit_wait(goal.goal_id)
@@ -239,7 +240,13 @@ class ChannelGoalCommandHandler:
         if not chat_id:
             return get_text(msg, "no_goal_to_resume")
 
-        from app.services.agent.goals.goal_controls import note_goal_resumed, wait_for_stopped_turn
+        from app.services.agent.goals.goal_controls import (
+            ControlVerdict,
+            GoalControl,
+            judge_control,
+            note_goal_resumed,
+            wait_for_stopped_turn,
+        )
         from app.services.agent.goals.goal_registry import GoalRegistry
 
         provider = GoalRegistry.resolve_provider(chat_id)
@@ -247,10 +254,10 @@ class ChannelGoalCommandHandler:
         if not goal:
             return get_text(msg, "no_goal_to_resume")
 
-        if goal.status == GoalStatus.ACTIVE:
+        verdict = judge_control(GoalControl.RESUME, goal.status)
+        if verdict is ControlVerdict.ALREADY:
             return get_text(msg, "goal_active_exists", objective=goal.objective[:60])
-
-        if goal.status not in {GoalStatus.PAUSED, GoalStatus.BUDGET_LIMITED}:
+        if verdict is ControlVerdict.REFUSE:
             return get_text(msg, "goal_cannot_resume", status=goal.status.value)
 
         if not await wait_for_stopped_turn(chat_id):

@@ -364,7 +364,7 @@ class TestQQSend:
     async def test_send_text_group(self) -> None:
         ch = _make_channel()
         ch._chat_types["G123"] = "group"
-        ch._last_msg_ids["G123"] = "mid_1"
+        ch._ledger.record_inbound("G123", "group", "mid_1")
         msg = OutboundMessage(channel="qq", recipient_id="G123", content="Hello", user_id="U")
         resp = _ok_json({"id": "sent_1"})
         with patch.object(ch._api._http, "post", new_callable=AsyncMock, return_value=resp) as mock_post:
@@ -379,7 +379,7 @@ class TestQQSend:
     async def test_send_text_group_url_sanitized(self) -> None:
         ch = _make_channel()
         ch._chat_types["G123"] = "group"
-        ch._last_msg_ids["G123"] = "mid_1"
+        ch._ledger.record_inbound("G123", "group", "mid_1")
         msg = OutboundMessage(
             channel="qq",
             recipient_id="G123",
@@ -396,7 +396,7 @@ class TestQQSend:
     async def test_send_text_c2c_no_url_sanitize(self) -> None:
         ch = _make_channel()
         ch._chat_types["U456"] = "c2c"
-        ch._last_msg_ids["U456"] = "mid_2"
+        ch._ledger.record_inbound("U456", "c2c", "mid_2")
         msg = OutboundMessage(
             channel="qq",
             recipient_id="U456",
@@ -447,7 +447,7 @@ class TestQQMedia:
     async def test_send_media_2step_success(self) -> None:
         ch = _make_channel()
         ch._chat_types["G123"] = "group"
-        ch._last_msg_ids["G123"] = "mid_1"
+        ch._ledger.record_inbound("G123", "group", "mid_1")
         attachment = MediaAttachment(media_type=MediaType.IMAGE, url="https://img.qq.com/1.png")
         msg = OutboundMessage(
             channel="qq",
@@ -544,34 +544,6 @@ class TestQQMedia:
         assert (excinfo.value.accepted, excinfo.value.retriable) == (True, False)
 
 
-# ── msg_seq ──────────────────────────────────────────────────────────
-
-
-class TestQQMsgSeq:
-    def test_next_seq_increments(self) -> None:
-        ch = _make_channel()
-        ch._msg_seq_counters["chat1"] = 1
-        assert ch._next_seq("chat1") == 1
-        assert ch._next_seq("chat1") == 2
-        assert ch._next_seq("chat1") == 3
-
-    def test_next_seq_default(self) -> None:
-        ch = _make_channel()
-        assert ch._next_seq("new_chat") == 1
-
-    def test_msg_seq_reset_on_new_inbound(self) -> None:
-        ch = _make_channel()
-        ch._msg_seq_counters["chat1"] = 5
-        data: dict[str, object] = {
-            "author": {"member_openid": "sender1"},
-            "content": "hello",
-            "id": "msg_new",
-            "group_openid": "chat1",
-        }
-        ch._parse_event("GROUP_AT_MESSAGE_CREATE", data)
-        assert ch._msg_seq_counters["chat1"] == 1
-
-
 # ── Typing Indicator ─────────────────────────────────────────────────
 
 
@@ -579,7 +551,7 @@ class TestQQTyping:
     @pytest.mark.asyncio
     async def test_start_typing_sends_input_notify(self) -> None:
         ch = _make_channel()
-        ch._last_msg_ids["G123"] = "mid_1"
+        ch._ledger.record_inbound("G123", "group", "mid_1")
         ch._chat_types["G123"] = "group"
         with patch.object(ch._api._http, "post", new_callable=AsyncMock, return_value=_ok_json()) as mock_post:
             await ch.start_typing("G123")
@@ -596,7 +568,7 @@ class TestQQTyping:
     @pytest.mark.asyncio
     async def test_start_typing_exception_ignored(self) -> None:
         ch = _make_channel()
-        ch._last_msg_ids["G123"] = "mid_1"
+        ch._ledger.record_inbound("G123", "group", "mid_1")
         ch._chat_types["G123"] = "group"
         with patch.object(ch._api._http, "post", new_callable=AsyncMock, side_effect=Exception("net")):
             await ch.start_typing("G123")
@@ -676,8 +648,9 @@ class TestQQEventParsing:
         }
         ch._parse_event("GROUP_AT_MESSAGE_CREATE", data)
         assert ch._chat_types["grp_1"] == "group"
-        assert ch._last_msg_ids["grp_1"] == "msg_6"
-        assert ch._msg_seq_counters["grp_1"] == 1
+        ticket = ch._ledger.claim("grp_1")
+        assert ticket is not None
+        assert (ticket.msg_id, ticket.msg_seq) == ("msg_6", 1)
 
 
 # ── Webhook ──────────────────────────────────────────────────────────

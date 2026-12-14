@@ -23,6 +23,7 @@ import asyncio
 import logging
 import re
 import subprocess
+import time
 from enum import StrEnum
 
 from myrm_agent_harness.api.security import ScreenLockState, get_default_screen_detector, hid_idle_seconds
@@ -43,9 +44,17 @@ _RELOCK_SCRIPT = 'tell application "System Events" to keystroke "q" using {contr
 _RELOCK_VERIFY_DELAY_SECONDS = 0.8
 _RELOCK_ATTEMPTS = 3
 
-# Display wake lead time before typing, and settle time before the unlock is verified.
+# Display wake lead time before the password criterion is read, and settle time before
+# the unlock is verified.
 _UNLOCK_WAKE_DELAY_SECONDS = 0.5
 _UNLOCK_SETTLE_DELAY_SECONDS = 1.0
+
+# The system is not demanding the password: re-probe for a session that opens by itself
+# (Touch ID, Apple Watch, or a saver inside its grace window) within this window after the
+# wake; still nothing means STILL_LOCKED, counting toward the failure limit like any
+# failed attempt.
+_UNLOCK_REPROBE_WINDOW_SECONDS = 1.5
+_UNLOCK_REPROBE_INTERVAL_SECONDS = 0.3
 
 # Someone who touched the keyboard or mouse within this window is at the machine: typing the
 # password now would collide with their input and open the screen for whoever stands there.
@@ -119,6 +128,16 @@ class MacScreenUnlocker:
         return cls.lock_state() is ScreenLockState.UNLOCKED
 
     @classmethod
+    def screen_requires_authentication(cls) -> bool:
+        """True only when the system demands the login password right now.
+
+        The double criterion (session flag ∧ kernel console lock bit, fail-closed) is the
+        gate before any credential is read or typed: typing while the system asks for no
+        password sends the characters into whatever window holds focus.
+        """
+        return get_default_screen_detector().requires_authentication()
+
+    @classmethod
     def user_present(cls) -> bool:
         """True unless hardware input has been idle long enough to prove nobody is at the machine.
 
@@ -173,7 +192,7 @@ class MacScreenUnlocker:
 
     @classmethod
     async def _type_password(cls) -> UnlockAttemptOutcome:
-        """Type the Keychain password into the login window.
+        """Wake the display, then type the Keychain password — only if the system demands it right now.
 
         The password never leaves this process through argv or logs: the
         AppleScript is fed over stdin (``osascript -``) and failures report
@@ -181,19 +200,29 @@ class MacScreenUnlocker:
         stderr can both echo the script body. Blocking subprocess calls run
         off the event loop so the API stays responsive during the ~2 s typing.
 
+        Order: wake first, read :meth:`screen_requires_authentication`, then branch.
+        Demanding → read the Keychain and type; no credentials still walk the NO_PASSWORD
+        path. Not demanding → no credential read, no keystroke, and the wake window is
+        waited out by :meth:`_await_unlock_after_wake` instead.
+
         The wake keypress must not insert a character: the password field may already
         hold focus, where a printable key such as Space would become the first character
         of the typed password. Left Arrow does nothing in an empty field, and its key
         code is the same on every keyboard layout (a letter's key code is not).
         """
+        # Wake display: the criterion and any self-opening session both need the display up.
+        subprocess.Popen(["caffeinate", "-u", "-t", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        await asyncio.sleep(_UNLOCK_WAKE_DELAY_SECONDS)
+
+        # The double criterion gates every credential read and keystroke: typing while the
+        # system asks for no password sends the characters into whatever holds focus.
+        if not cls.screen_requires_authentication():
+            return await cls._await_unlock_after_wake()
+
         password = await asyncio.to_thread(cls.get_password)
         if not password:
             logger.warning("Screen is locked but no password found in Keychain")
             return UnlockAttemptOutcome.NO_PASSWORD
-
-        # Wake display
-        subprocess.Popen(["caffeinate", "-u", "-t", "2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        await asyncio.sleep(_UNLOCK_WAKE_DELAY_SECONDS)
 
         escaped_password = password.replace("\\", "\\\\").replace('"', '\\"')
         script = f"""
@@ -234,6 +263,24 @@ class MacScreenUnlocker:
             state.value,
         )
         return UnlockAttemptOutcome.UNVERIFIED_SESSION
+
+    @classmethod
+    async def _await_unlock_after_wake(cls) -> UnlockAttemptOutcome:
+        """No password demanded: wait out the wake window without touching credentials.
+
+        Zero Keychain reads, zero keystrokes. A session that is (or becomes) verifiably
+        unlocked inside the window is SUCCESS; otherwise the attempt is STILL_LOCKED and
+        counts toward the caller's failure limit.
+        """
+        deadline = time.monotonic() + _UNLOCK_REPROBE_WINDOW_SECONDS
+        while True:
+            if cls.is_verifiably_unlocked():
+                return UnlockAttemptOutcome.SUCCESS
+            if time.monotonic() >= deadline:
+                break
+            await asyncio.sleep(_UNLOCK_REPROBE_INTERVAL_SECONDS)
+        logger.warning("No password is demanded but the session did not open; treating as still locked")
+        return UnlockAttemptOutcome.STILL_LOCKED
 
     @classmethod
     def relock(cls) -> bool:

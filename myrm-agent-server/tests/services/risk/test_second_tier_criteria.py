@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from app.services.risk.second_tier_criteria import (
     SECOND_TIER_CATEGORIES,
     TierCriteriaCandidate,
@@ -65,13 +66,14 @@ class TestQuantifyBaseline:
 class TestSecondTierRiskRouterWiring:
     @pytest.mark.asyncio
     async def test_risk_router_exposes_criteria_and_baseline_readonly(self) -> None:
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
         from app.api.risk.router import router as risk_router
         from app.database.connection import get_db
         from app.database.models.base import Base
         from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
-        from fastapi import FastAPI
-        from httpx import ASGITransport, AsyncClient
-        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
         async with engine.begin() as conn:

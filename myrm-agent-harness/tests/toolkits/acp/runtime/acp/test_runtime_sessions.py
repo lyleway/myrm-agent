@@ -16,6 +16,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, RuntimeEvent, RuntimeEventType
+from tests.toolkits.acp._events import error_of
 
 from ._fakes import MemorySessionStore, continuity_notices, make_pool, run_turn
 
@@ -83,9 +84,9 @@ class TestAContinuedSessionIsHeldToAskingToo:
         finally:
             await second.close_all()
 
-        errors = [event.data["error"] for event in events if event.type is RuntimeEventType.ERROR]
+        errors = [error_of(event) for event in events if event.type is RuntimeEventType.ERROR]
         assert text == ""
-        assert [error.message for error in errors] == [  # type: ignore[attr-defined]
+        assert [error.message for error in errors] == [
             "Agent 'mock' failed: RuntimeError: Agent 'mock' reports session mode 'yolo', in which it need not ask the "
             "host, and could not be put in 'default': Invalid params"
         ]

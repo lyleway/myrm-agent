@@ -16,7 +16,12 @@ export function useCurtainTexts() {
     if (!isTauriRuntime()) {
       return;
     }
-    const texts = { primary: t('primary'), sub: t('sub'), hint: t('hint') };
+    const texts = {
+      primary: t('primary'),
+      sub: t('sub'),
+      hint: t('hint'),
+      relockFailed: t('relockFailed'),
+    };
     import('@tauri-apps/api/core')
       .then(({ invoke }) => invoke('curtain_set_texts', { texts }))
       .catch((error) => console.error('Failed to inject curtain texts:', error));

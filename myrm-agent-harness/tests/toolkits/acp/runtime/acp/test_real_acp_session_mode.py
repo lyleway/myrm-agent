@@ -22,7 +22,8 @@ from acp.schema import Implementation
 from myrm_agent_harness.toolkits.acp.drivers import resolve_acp_args
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeConfig, RuntimeEventType
+from tests.toolkits.acp._events import error_of
 from tests.toolkits.acp.cli_contract import cli_binary, probe_env
 
 pytestmark = pytest.mark.integration
@@ -85,7 +86,7 @@ async def _session_mode(agent: str, args: list[str], tmp_path: Path, *, settings
     )
     async with asyncio.timeout(_TIMEOUT_SECONDS):
         async with spawn_agent_process(
-            handler,  # type: ignore[arg-type]
+            handler,
             binary,
             *args,
             env=env,
@@ -137,7 +138,7 @@ async def test_a_missing_login_is_refused_with_the_error_code_of_a_refused_login
     with pytest.raises(RequestError) as refused:
         async with asyncio.timeout(_TIMEOUT_SECONDS):
             async with spawn_agent_process(
-                handler,  # type: ignore[arg-type]
+                handler,
                 binary,
                 *resolve_acp_args(agent, []).args,
                 env=env,
@@ -160,12 +161,12 @@ async def test_the_runtime_ends_a_turn_without_a_login_as_an_authentication_fail
             backend_type="cli", command=cli_binary(agent), env={"HOME": str(home)}, timeout_seconds=_TIMEOUT_SECONDS
         ),
     )
-    errors = []
+    errors: list[AcpError] = []
     try:
         async for event in pool.run_turn(agent, "hello", session_id="chat-1", workspace=str(workspace)):
             if event.type is RuntimeEventType.ERROR:
-                errors.append(event.data["error"])
+                errors.append(error_of(event))
     finally:
         await pool.close_all()
 
-    assert [error.code for error in errors] == [AcpErrorCode.AUTH_FAILED]  # type: ignore[attr-defined]
+    assert [error.code for error in errors] == [AcpErrorCode.AUTH_FAILED]

@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock
 
 import pytest
+
 from app.services.approvals.connector_binding import (
     ConnectorAccountBinding,
     bind_approval_to_connector,
@@ -116,6 +117,8 @@ class TestConnectorDisconnectInvalidation:
         from contextlib import asynccontextmanager
         from unittest.mock import patch
 
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
         from app.database.models.approval import ApprovalRecord
         from app.database.models.base import Base
         from app.services.approvals.connector_binding import (
@@ -123,7 +126,6 @@ class TestConnectorDisconnectInvalidation:
             invalidate_connector_approvals,
             reset_connector_generations,
         )
-        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
         reset_connector_generations()
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")

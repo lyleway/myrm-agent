@@ -79,6 +79,9 @@ class DesktopLockedUseDiagnostic(DiagnosticProtocol):
         issues: list[str] = []
         if locked_use_enabled() and not shell_ok:
             issues.append("Locked Use is enabled but the desktop shell process is not reachable")
+        if locked_use_enabled() and state is None:
+            # 已授权却读不出状态：与壳不可达同一问题码——代解锁协调已不可用，不能报通过。
+            issues.append("Locked Use is enabled but the curtain state bridge is unreadable")
         if state is not None and state.pending_auto_unlock and not shell_ok:
             issues.append("An unlock lease is held but the desktop shell is gone (re-lock may be delayed)")
 

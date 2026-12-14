@@ -25,10 +25,11 @@ watcher（5s tick）监护租约：CU 会话结束时以「校验回锁成功」
 直接作废（人在现场，不反锁）；进程重启时接管上一进程遗留的租约位，经首个 tick 回锁后交还。
 壳失联（崩溃/被强杀）时帷幕窗口随壳消失、无人再遮蔽或回锁：持租约则不论会话是否在跑立即
 校验回锁，未持租约则不再代解锁；壳优雅退出时由 stop_unattended_curtain_watcher 在 lifespan
-关闭最先回锁（在途获取先走完再交还）。密码错误达上限即暂停代解锁（Guardian 照常拒答兜底）；
-用户亲自解锁（在场证明）由 watcher 重置计数。非桌面端部署（无状态桥文件）watcher 静默空转
-零成本。移动端看板经 `GET /remote-access/mobile/sessions` 轮询载体回执帷幕状态
-（移动端无 SSE 通道，见 curtain_bridge）。
+关闭最先回锁（在途获取先走完再交还）。状态桥读不出时不遗忘已持租约：壳存活改走独立探针，
+主人撤帷幕只在有报告时判定；未持租约且读不出则不授予、不探测。密码错误达上限即暂停代解锁
+（Guardian 照常拒答兜底）；用户亲自解锁（在场证明）由 watcher 重置计数。非桌面端部署
+（无状态桥文件）watcher 静默空转零成本。移动端看板经 `GET /remote-access/mobile/sessions`
+轮询载体回执帷幕状态（移动端无 SSE 通道，见 curtain_bridge）。
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ from app.services.locked_use.curtain_bridge import (
     locked_use_enabled,
     mark_pending_auto_unlock,
     read_curtain_state,
+    shell_alive,
 )
 from app.services.locked_use.service import MacScreenUnlocker, release_unlock_lease
 
@@ -235,15 +237,23 @@ async def _acquire_lease() -> None:
         )
 
 
-async def _tick_lease_held(state: CurtainBridgeState) -> None:
-    """租约持有期：屏幕由我方解锁，帷幕必须持续遮蔽（租约位保持置位）。"""
-    if not state.shell_alive:
+async def _tick_lease_held(state: CurtainBridgeState | None) -> None:
+    """租约持有期：屏幕由我方解锁，帷幕必须持续遮蔽（租约位保持置位）。
+
+    ``state`` 可为 ``None``（桥文件缺失、损坏或无权限）：租约属主是本进程，投影读不出
+    不等于租约已交还。壳存活优先取报告内事实，无报告时用独立探针；主人撤下帷幕只在有
+    报告时才能判定（读不出时宁可不撤，也不误判为在场）。
+    """
+    alive = state.shell_alive if state is not None else shell_alive()
+    if not alive:
         # 壳已崩溃/被强杀：帷幕窗口随壳消失，屏幕却仍由我方解锁，没有任何人会再遮蔽或回锁。
         await _release_lease_when_due()
-    elif not state.active:
+        return
+    if state is not None and not state.active:
         # 主人已撤下帷幕（托盘/设置页）：无物可护，且人在现场，不得反锁。
         _drop_lease("curtain taken down by the owner")
-    elif not await _cu_session_active():
+        return
+    if not await _cu_session_active():
         await _release_lease_when_due()
     elif MacScreenUnlocker.is_locked():
         _drop_lease("screen locked externally")
@@ -255,10 +265,12 @@ async def _watch_loop() -> None:
         await asyncio.sleep(WATCH_INTERVAL_SECONDS)
         try:
             state = read_curtain_state()
-            if state is None:
-                _lease_held = False
-            elif _lease_held:
+            if _lease_held:
+                # 持租约时每拍都进租约处理：读不出也不遗忘持有事实。
                 await _tick_lease_held(state)
+            elif state is None:
+                # 未持租约且读不出：不授予、不探测解锁（非桌面端部署也走这里，零成本空转）。
+                pass
             elif MacScreenUnlocker.is_verifiably_unlocked():
                 # 用户亲自解锁 = 在场证明，重置重试计数。
                 _unlock_failures = 0

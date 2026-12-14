@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from app.services.approvals.waiting_view import (
     CancelOutcome,
     WaitingKind,
@@ -88,14 +89,15 @@ class TestWaitingRoutesAndCasWiring:
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
 
-        from app.api.approvals.router import router as approvals_router
-        from app.channels.reliability.durable_outbound import DurableOutboundGate
-        from app.database.models.approval import ApprovalRecord
-        from app.database.models.base import Base
         from fastapi import FastAPI
         from httpx import ASGITransport, AsyncClient
         from myrm_agent_harness.infra.delivery.storage import QueuedDelivery, save_delivery
         from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+        from app.api.approvals.router import router as approvals_router
+        from app.channels.reliability.durable_outbound import DurableOutboundGate
+        from app.database.models.approval import ApprovalRecord
+        from app.database.models.base import Base
 
         engine = create_async_engine("sqlite+aiosqlite:///:memory:")
         async with engine.begin() as conn:

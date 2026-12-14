@@ -12,8 +12,9 @@ does not wait a minute for it.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
 from pathlib import Path
+from typing import Unpack
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -23,6 +24,7 @@ from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_ag
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
     AcpErrorCode,
+    DelegationPool,
     PermissionBroker,
     PermissionRequest,
     PermissionVerdict,
@@ -32,6 +34,8 @@ from myrm_agent_harness.toolkits.acp.types import (
     create_event,
 )
 from tests.support.shipped_graph import shipped_agent, shipped_session
+from tests.toolkits.acp._fake_backends import DelegationTurnOptions
+from tests.toolkits.acp._scripted_pool import FINISH, ScriptedPool, calls, fails, says
 
 EXECUTOR_DEADLINE_S = 0.3
 TURN_SECONDS = 1.0
@@ -60,14 +64,14 @@ class TimedPool:
         session_id: str,
         *,
         workspace: str,
-        permissions: PermissionBroker | None = None,
-        **_: object,
-    ) -> AsyncIterator[RuntimeEvent]:
+        **options: Unpack[DelegationTurnOptions],
+    ) -> AsyncGenerator[RuntimeEvent]:
         self.turns += 1
         if self._times_out:
             timeout = AcpError(code=AcpErrorCode.TIMEOUT, message="Agent 'claude' timed out after 600s", retryable=True)
             yield create_event(RuntimeEventType.ERROR, session_id, error=timeout)
             return
+        permissions = options.get("permissions")
         if self._ask and permissions is not None:
             request = PermissionRequest(
                 agent=name, session_id=session_id, tool_name="Edit", kind="edit", title="Edit", input={}
@@ -101,7 +105,9 @@ def _session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         yield
 
 
-async def _delegate(pool: TimedPool, workspace: Path, permissions: PermissionBroker | None = None) -> list[ToolMessage]:
+async def _delegate(
+    pool: DelegationPool, workspace: Path, permissions: PermissionBroker | None = None
+) -> list[ToolMessage]:
     tool = create_invoke_acp_agent_tool(pool, workspace=str(workspace), permissions=permissions)
     call = AIMessage(
         content="",
@@ -145,3 +151,28 @@ async def test_a_turn_that_ran_out_of_its_own_time_is_not_run_again(tmp_path: Pa
 
     assert "timed out after 600s" in str(answers[0].content)
     assert pool.turns == 1
+
+
+async def test_a_failure_after_work_hands_the_model_the_facts_and_starts_the_agent_once(tmp_path: Path) -> None:
+    pool = ScriptedPool(
+        [says("lexer refactored"), calls("edit"), fails(AcpErrorCode.RATE_LIMITED, "slow down", retryable=True)]
+    )
+
+    answers = await _delegate(pool, tmp_path)
+
+    first_line, *rest = str(answers[0].content).splitlines()
+    assert first_line.startswith("[error] Delegation to 'claude' failed (rate_limited) after ")
+    assert first_line.endswith("s and 1 tool call: slow down")
+    assert rest[-2:] == ["Output before the failure:", "lexer refactored"]
+    assert pool.starts == 1
+
+
+async def test_a_crash_before_any_tool_call_starts_the_agent_twice(tmp_path: Path) -> None:
+    crash = fails(AcpErrorCode.PROCESS_CRASHED, "agent exited", retryable=True)
+    pool = ScriptedPool([crash], [says("finished"), FINISH])
+
+    answers = await _delegate(pool, tmp_path)
+
+    assert [m.status for m in answers] == ["success"]
+    assert "finished" in str(answers[0].content)
+    assert pool.starts == 2

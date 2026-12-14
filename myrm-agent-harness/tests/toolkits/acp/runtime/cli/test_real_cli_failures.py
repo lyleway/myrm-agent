@@ -30,6 +30,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEvent,
     RuntimeEventType,
 )
+from tests.toolkits.acp._events import error_of
 
 pytestmark = pytest.mark.integration
 
@@ -37,9 +38,18 @@ _CLAUDE = shutil.which("claude")
 
 needs_claude = pytest.mark.skipif(_CLAUDE is None, reason="claude CLI not installed")
 
-_AUTH_BODY = {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}}
-_FORBIDDEN_BODY = {"type": "error", "error": {"type": "permission_error", "message": "Request not allowed"}}
-_RATE_LIMIT_BODY = {"type": "error", "error": {"type": "rate_limit_error", "message": "rate limit reached"}}
+_AUTH_BODY: dict[str, object] = {
+    "type": "error",
+    "error": {"type": "authentication_error", "message": "invalid x-api-key"},
+}
+_FORBIDDEN_BODY: dict[str, object] = {
+    "type": "error",
+    "error": {"type": "permission_error", "message": "Request not allowed"},
+}
+_RATE_LIMIT_BODY: dict[str, object] = {
+    "type": "error",
+    "error": {"type": "rate_limit_error", "message": "rate limit reached"},
+}
 
 ServeFailure = Callable[[int, dict[str, object]], str]
 
@@ -116,8 +126,7 @@ def _claude(
 
 async def _errors_of(runtime: CliRuntime) -> tuple[list[RuntimeEvent], list[AcpError]]:
     events = [event async for event in runtime.run_turn("hi", "s1")]
-    errors = [e.data["error"] for e in events if e.type is RuntimeEventType.ERROR]
-    assert all(isinstance(error, AcpError) for error in errors)
+    errors = [error_of(e) for e in events if e.type is RuntimeEventType.ERROR]
     return events, errors
 
 

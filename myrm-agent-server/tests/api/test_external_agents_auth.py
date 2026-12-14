@@ -22,6 +22,17 @@ from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app(preset="external_agents")
 
+# Every known agent in registry order, with what the settings screen is offered for it:
+# (title, default name, transport, whether its MCP servers need a trusted folder).
+_KNOWN_AGENTS: dict[str, tuple[str, str, str, bool]] = {
+    "claude": ("Claude Code", "claude-code", "cli", False),
+    "codex": ("Codex CLI", "codex-cli", "app_server", False),
+    "gemini": ("Gemini CLI", "gemini-cli", "acp", True),
+    "qwen": ("Qwen Code", "qwen-code", "acp", False),
+    "kimi": ("Kimi Code", "kimi-code", "acp", False),
+    "opencode": ("OpenCode", "opencode", "acp", False),
+}
+
 
 @dataclass(frozen=True, slots=True)
 class _FakeIdentity:
@@ -63,15 +74,10 @@ class TestCatalog:
         body = client.get("/api/v1/external-agents/catalog").json()
 
         agents = {a["backend"]: a for a in body["agents"]}
-        assert list(agents) == ["claude", "codex", "gemini", "qwen"]
+        assert list(agents) == list(_KNOWN_AGENTS)
         assert {
             name: (a["title"], a["defaultName"], a["transport"], a["mcpNeedsTrustedFolder"]) for name, a in agents.items()
-        } == {
-            "claude": ("Claude Code", "claude-code", "cli", False),
-            "codex": ("Codex CLI", "codex-cli", "app_server", False),
-            "gemini": ("Gemini CLI", "gemini-cli", "acp", True),
-            "qwen": ("Qwen Code", "qwen-code", "acp", False),
-        }
+        } == _KNOWN_AGENTS
         assert agents["codex"]["description"] == "OpenAI Codex CLI coding agent (requires Responses API provider)"
         assert all(a["description"] and a["availableInDeployment"] is True for a in agents.values())
 
@@ -101,9 +107,9 @@ class TestAuthStatus:
             resp = client.get("/api/v1/external-agents/auth/status")
         assert resp.status_code == 200
         body = resp.json()
-        assert len(body["backends"]) == 4
+        assert len(body["backends"]) == len(_KNOWN_AGENTS)
         backends = {b["backend"]: b for b in body["backends"]}
-        assert {"codex", "claude", "gemini", "qwen"} <= set(backends)
+        assert set(backends) == set(_KNOWN_AGENTS)
         codex = backends["codex"]
         assert codex["installed"] is False
         assert codex["authenticated"] is False
@@ -119,10 +125,7 @@ class TestAuthStatus:
             body = client.get("/api/v1/external-agents/auth/status").json()
 
         assert {b["backend"]: b["transport"] for b in body["backends"]} == {
-            "claude": "cli",
-            "codex": "app_server",
-            "gemini": "acp",
-            "qwen": "acp",
+            name: transport for name, (_, _, transport, _) in _KNOWN_AGENTS.items()
         }
 
     def test_status_reflects_installed_and_authenticated(self, client, tmp_path):

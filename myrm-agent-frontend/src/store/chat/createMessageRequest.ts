@@ -29,7 +29,6 @@ import { buildPrivacyRoutingRequest } from '@/store/config/privacyRoutingSecret'
 import useChatStore from '../useChatStore';
 import { useScopedArtifactStore } from '../useScopedArtifactStore';
 import useAuthStore from '../useAuthStore';
-import useQuoteStore from '../useQuoteStore';
 import { createAISearchStream } from '@/services/chat';
 import { getBrowserTimezone } from '@/lib/utils/messageUtils';
 import { getClientLocale, resolveBackendLocale } from '@/lib/utils/locale';
@@ -87,6 +86,7 @@ export const createMessageRequest = async (
   resumeValue?: unknown,
   archiveRestoreActions?: ArchiveRestoreAction[],
   turnCapabilityTelemetry?: TurnCapabilityTerminalTelemetry,
+  quote?: string | null,
 ): Promise<Response> => {
   const { fetchRawWebpage, mcpConfigs, systemInstructions, enableMemory } = useConfigStore.getState();
   const { chatId, abortController, actionMode, searchDepth, agentConfig, currentBuiltinTools } = state;
@@ -306,6 +306,7 @@ export const createMessageRequest = async (
       },
     }),
     ...buildMentionPayload(state, input),
+    ...(quote ? { quote } : {}),
     ...(() => {
       const fileIds = state.files.map((f) => f.id).filter(Boolean) as string[];
       return fileIds.length > 0 ? { uploaded_file_ids: fileIds } : {};
@@ -329,17 +330,6 @@ export const createMessageRequest = async (
 
   state.clearMentionReferences();
   useScopedArtifactStore.getState().clearTarget();
-
-  const quoteState = useQuoteStore.getState();
-  if (quoteState.quote) {
-    Object.assign(requestBody, {
-      quote: {
-        source_message_id: quoteState.quote.sourceMessageId,
-        quoted_text: quoteState.quote.quotedText,
-      },
-    });
-    quoteState.clearQuote();
-  }
 
   // A resume answers the interrupted turn: it is sent with that turn's build, not with the chat state of now.
   const sentBody = resumeValue === undefined ? requestBody : resumeWithTurnBuild(requestBody);

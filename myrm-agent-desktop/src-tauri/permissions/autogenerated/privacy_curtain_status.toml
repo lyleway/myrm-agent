@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-privacy-curtain-status"
+description = "Enables the privacy_curtain_status command without any pre-configured scope."
+commands.allow = ["privacy_curtain_status"]
+
+[[permission]]
+identifier = "deny-privacy-curtain-status"
+description = "Denies the privacy_curtain_status command without any pre-configured scope."
+commands.deny = ["privacy_curtain_status"]

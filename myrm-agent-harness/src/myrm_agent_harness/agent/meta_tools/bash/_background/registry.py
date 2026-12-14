@@ -87,7 +87,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_PER_SESSION_LIMIT = 5  # Soft cap; raise via env if a power-user complains.
+_DEFAULT_PER_SESSION_LIMIT = 5  # Hard cap on running jobs per session; one more start raises BackgroundQuotaError.
 _DEFAULT_REAP_DELAY_SECONDS = 300.0  # Exited entries are purged from the registry after this idle window.
 
 

@@ -143,7 +143,7 @@ class TestPlatformDelegation:
 
     def test_is_screen_locked_delegates(self, backend: MacOSBackend) -> None:
         detector = MagicMock()
-        detector.is_locked.return_value = True
+        detector.is_locked_or_unknown.return_value = True
         with patch(
             "myrm_agent_harness.toolkits.computer_use.screen_detector.get_default_screen_detector",
             return_value=detector,

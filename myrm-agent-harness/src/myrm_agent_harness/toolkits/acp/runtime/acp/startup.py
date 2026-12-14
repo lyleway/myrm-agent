@@ -25,6 +25,7 @@ and noted, because refusing what cannot be told apart from a current agent would
 
 from __future__ import annotations
 
+import importlib
 import logging
 import re
 from typing import TYPE_CHECKING
@@ -59,7 +60,7 @@ class StartRefusedError(Exception):
 def require_acp_sdk() -> None:
     """Refuse to start an agent on a host without the ACP SDK (the optional ``acp`` extra), saying how to install it."""
     try:
-        import acp  # noqa: F401
+        importlib.import_module("acp")
     except ModuleNotFoundError as exc:
         if exc.name != "acp":
             raise

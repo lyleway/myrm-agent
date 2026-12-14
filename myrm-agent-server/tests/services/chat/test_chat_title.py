@@ -188,3 +188,68 @@ async def test_call_llm_for_title_cleanses_and_rejects_dirty_candidates(monkeypa
     t3 = await call_llm_for_title("Configure Stripe webhook signature verification", cfg)
     assert "Configure Stripe" in t3
     assert t3.endswith("...")
+
+
+def _title_llm(monkeypatch, answer: str) -> _TitleModelConfig:
+    """Make the title model reply with ``answer`` and return its config."""
+    from langchain_core.messages import AIMessage
+    from myrm_agent_harness.toolkits.llms import llm_manager
+
+    class _Llm:
+        async def ainvoke(self, _messages):
+            return AIMessage(content=answer)
+
+    async def _get_llm_from_config(*_args, **_kwargs):
+        return _Llm()
+
+    monkeypatch.setattr(llm_manager, "get_llm_from_config", _get_llm_from_config)
+    return _TitleModelConfig(model="qwen-7b", apiKey="test-key", baseUrl="http://test")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "<|im_start|>assistant\nFix login bug",
+        "<|channel|>final<|message|>Fix login bug",
+        "<|open|>response",
+    ],
+)
+async def test_call_llm_for_title_falls_back_when_the_model_printed_its_message_framing(monkeypatch, answer):
+    """The framing words left once tokens are removed (`assistant`, `final`) must not become the title."""
+    from app.services.chat.chat_title import call_llm_for_title, generate_fallback_title
+
+    content = "Why does the login form reject my password?"
+    title = await call_llm_for_title(content, _title_llm(monkeypatch, answer))
+
+    assert title == generate_fallback_title(content)
+
+
+@pytest.mark.asyncio
+async def test_call_llm_for_title_keeps_a_title_followed_by_end_of_text_tokens(monkeypatch):
+    """Endpoints that print `<|im_end|>` after every answer still give their title."""
+    from app.services.chat.chat_title import call_llm_for_title
+
+    cfg = _title_llm(monkeypatch, "Stripe Webhook<|im_end|>")
+
+    assert await call_llm_for_title("Configure Stripe webhook signature verification", cfg) == "Stripe Webhook"
+
+
+@pytest.mark.asyncio
+async def test_call_llm_for_title_keeps_a_control_token_the_user_wrote(monkeypatch):
+    """A channel message may quote a token itself; repeating it is not a leak."""
+    from app.services.chat.chat_title import call_llm_for_title
+
+    cfg = _title_llm(monkeypatch, "Explain <|im_start|> token")
+
+    assert await call_llm_for_title("What does <|im_start|> mean in ChatML?", cfg) == "Explain <|im_start|> token"
+
+
+@pytest.mark.asyncio
+async def test_call_llm_for_title_keeps_only_the_first_line(monkeypatch):
+    """A title followed by the model's explanation is saved as the first line only."""
+    from app.services.chat.chat_title import call_llm_for_title
+
+    cfg = _title_llm(monkeypatch, "Stripe Webhook\nThe user asks about verifying signatures")
+
+    assert await call_llm_for_title("Configure Stripe webhook signature verification", cfg) == "Stripe Webhook"

@@ -20,7 +20,6 @@ interface QuoteToolbarState {
   isCode: boolean;
   rect: SelectionRect;
   flipDown: boolean;
-  sourceMessageId: string;
 }
 
 const TOOLBAR_HEIGHT = 36;
@@ -54,7 +53,6 @@ export function useQuoteSelection(containerRef: React.RefObject<HTMLDivElement |
     isCode: false,
     rect: { x: 0, y: 0 },
     flipDown: false,
-    sourceMessageId: '',
   });
 
   const dismiss = useCallback(() => {
@@ -99,7 +97,6 @@ export function useQuoteSelection(containerRef: React.RefObject<HTMLDivElement |
     const y = flipDown ? rect.bottom + TOOLBAR_GAP : topY;
 
     const isCode = isInsideCodeBlock(anchorNode);
-    const sourceMessageId = container.dataset.messageId ?? '';
 
     setState({
       visible: true,
@@ -107,7 +104,6 @@ export function useQuoteSelection(containerRef: React.RefObject<HTMLDivElement |
       isCode,
       rect: { x, y },
       flipDown,
-      sourceMessageId,
     });
   }, [containerRef, dismiss]);
 
@@ -163,12 +159,7 @@ export function QuoteToolbar({ state, onDismiss }: { state: QuoteToolbarState; o
     const newValue = inputMessage ? `${inputMessage}\n${formatted}` : formatted;
     setInputMessage(newValue);
 
-    if (state.sourceMessageId) {
-      useQuoteStore.getState().setQuote({
-        sourceMessageId: state.sourceMessageId,
-        quotedText: state.text,
-      });
-    }
+    useQuoteStore.getState().setQuote(state.text);
 
     window.getSelection()?.removeAllRanges();
     onDismiss();
@@ -180,7 +171,7 @@ export function QuoteToolbar({ state, onDismiss }: { state: QuoteToolbarState; o
         textarea.setSelectionRange(textarea.value.length, textarea.value.length);
       }
     });
-  }, [state.text, state.isCode, state.sourceMessageId, onDismiss]);
+  }, [state.text, state.isCode, onDismiss]);
 
   const handleCopy = useCallback(async () => {
     await writeToClipboard(state.text);

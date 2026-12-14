@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.auth import TerminalLogin, default_shell, terminal_login
+from myrm_agent_harness.toolkits.acp.auth import Shell, TerminalLogin, default_shell, terminal_login
 from myrm_agent_harness.toolkits.acp.drivers import driver_for, known_backends
 from myrm_agent_harness.toolkits.acp.toolchains import manager
 
@@ -47,7 +47,8 @@ def _install_stand_in(directory: Path) -> Path:
 def _typed_to_sh(command: str) -> dict[str, object]:
     """What the stand-in reported after a POSIX shell, with only a clean ``PATH``, ran ``command``."""
     done = subprocess.run(["sh", "-c", command], capture_output=True, text=True, env={"PATH": _CLEAN_PATH}, check=True)
-    return json.loads(done.stdout)
+    reached: dict[str, object] = json.loads(done.stdout)
+    return reached
 
 
 class TestWhatIsTyped:
@@ -240,10 +241,10 @@ class TestEveryShell:
         )
 
     @pytest.mark.parametrize("shell", ["posix", "powershell", "cmd"])
-    def test_a_plain_command_is_typed_as_it_is(self, shell: str) -> None:
+    def test_a_plain_command_is_typed_as_it_is(self, shell: Shell) -> None:
         login = TerminalLogin(argv=("claude", "auth", "login", "--claudeai"))
 
-        assert login.render(shell) == "claude auth login --claudeai"  # type: ignore[arg-type]
+        assert login.render(shell) == "claude auth login --claudeai"
 
     @pytest.mark.parametrize("word", ["a,b", "a=b", "a b", "a;b", "a&b"])
     def test_a_word_a_windows_shell_would_read_as_more_than_one_is_quoted(self, word: str) -> None:

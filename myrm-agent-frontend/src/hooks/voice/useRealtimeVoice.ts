@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/api::apiRequest (POS: API request utilities)
+ * - ./useConnectionAttempt::useConnectionAttempt (POS: tells the connect step still wanted from one the user hung up on)
  * - ./voiceTimezone::withSessionTimezone (POS: the user's zone for the session clock)
  *
  * [OUTPUT]
@@ -9,13 +10,15 @@
  * [POS]
  * OpenAI Realtime API WebRTC integration. Connects browser directly to OpenAI
  * for sub-300ms voice latency via RTCPeerConnection. Falls back to agent_bridge
- * mode if WebRTC connection fails.
+ * mode if WebRTC connection fails. A hang-up or unmount while the connection is still being set up releases whatever
+ * arrives afterwards (microphone, peer connection) and reports nothing.
  */
 
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import { useConnectionAttempt } from './useConnectionAttempt';
 import { withSessionTimezone } from './voiceTimezone';
 
 export type RealtimeVoiceState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -75,14 +78,14 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
   const channelRef = useRef<RTCDataChannel | null>(null);
   const mediaRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const closedRef = useRef(false);
+  const { begin: beginAttempt, end: endAttempt } = useConnectionAttempt();
   const transcriptBufferRef = useRef<Array<{ role: 'user' | 'assistant'; text: string }>>([]);
   const handleEventRef = useRef<(data: unknown) => void>(() => {});
   const responseActiveRef = useRef(false);
   const responsePendingRef = useRef(false);
 
   const cleanup = useCallback(() => {
-    closedRef.current = true;
+    endAttempt();
     responseActiveRef.current = false;
     responsePendingRef.current = false;
     channelRef.current?.close();
@@ -95,7 +98,7 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
       audioRef.current.remove();
       audioRef.current = null;
     }
-  }, []);
+  }, [endAttempt]);
 
   const persistTranscript = useCallback(async () => {
     if (!chatId || transcriptBufferRef.current.length === 0) {
@@ -160,7 +163,9 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
     if (!enabled) {
       return;
     }
-    closedRef.current = false;
+    // A connect while another is still going releases what the earlier one holds and makes its late steps stale.
+    cleanup();
+    const attempt = beginAttempt();
     setState('connecting');
     setInterimText('');
     setResponseText('');
@@ -171,6 +176,9 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
         method: 'POST',
         body: JSON.stringify(withSessionTimezone({ agent_id: agentId, voice, model })),
       });
+      if (!attempt.isCurrent()) {
+        return;
+      }
 
       if (!tokenResp.client_secret) {
         throw new Error('Failed to get realtime token');
@@ -194,6 +202,11 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
       const media = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
+      if (!attempt.isCurrent()) {
+        // The hang-up already released the peer connection and the audio element; the microphone arrived after it.
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
       mediaRef.current = media;
       for (const track of media.getAudioTracks()) {
         peer.addTrack(track, media);
@@ -203,20 +216,20 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
       channelRef.current = channel;
 
       channel.addEventListener('open', () => {
-        if (!closedRef.current) {
+        if (attempt.isCurrent()) {
           setState('listening');
         }
       });
 
       channel.addEventListener('message', (event) => {
-        if (closedRef.current) {
+        if (!attempt.isCurrent()) {
           return;
         }
         handleEventRef.current(event.data);
       });
 
       const connectionTimeout = setTimeout(() => {
-        if (peer.connectionState !== 'connected') {
+        if (attempt.isCurrent() && peer.connectionState !== 'connected') {
           cleanup();
           setState('idle');
           onFallback?.();
@@ -228,7 +241,7 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
           clearTimeout(connectionTimeout);
         }
         if (peer.connectionState === 'failed' || peer.connectionState === 'closed') {
-          if (!closedRef.current) {
+          if (attempt.isCurrent()) {
             setState('error');
             onError?.('WebRTC connection lost');
           }
@@ -237,6 +250,9 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
 
       const offer = await peer.createOffer();
       await peer.setLocalDescription(offer);
+      if (!attempt.isCurrent()) {
+        return;
+      }
 
       const sdpResp = await fetch(OPENAI_REALTIME_OFFER_URL, {
         method: 'POST',
@@ -246,20 +262,31 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
           'Content-Type': 'application/sdp',
         },
       });
+      if (!attempt.isCurrent()) {
+        return;
+      }
 
       if (!sdpResp.ok) {
         throw new Error(`WebRTC SDP exchange failed: ${sdpResp.status}`);
       }
 
       const answerSdp = await sdpResp.text();
+      if (!attempt.isCurrent()) {
+        return;
+      }
       await peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
     } catch (err) {
+      // A step of an attempt the user already left (a peer connection closed under it, a prompt answered after the
+      // hang-up) failing is not news to anyone: the session is over and nothing is left to fall back from.
+      if (!attempt.isCurrent()) {
+        return;
+      }
       cleanup();
       setState('idle');
       onError?.(err instanceof Error ? err.message : String(err));
       onFallback?.();
     }
-  }, [enabled, agentId, voice, model, cleanup, fallbackTimeoutMs, onError, onFallback]);
+  }, [enabled, agentId, voice, model, cleanup, beginAttempt, fallbackTimeoutMs, onError, onFallback]);
 
   const handleServerEvent = useCallback(
     (data: unknown) => {

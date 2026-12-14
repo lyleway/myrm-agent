@@ -17,6 +17,7 @@ from app.channels.types import InboundMessage
 from app.core.channel_bridge.goal_handler import ChannelGoalCommandHandler
 from app.services.agent.gateway import AgentGateway
 from app.services.agent.goals import goal_controls
+from app.services.agent.goals.goal_controls import CONTROL_RULES, GoalControl
 from app.services.agent.goals.goal_registry import GoalRegistry
 
 _OBJECTIVE = "Ship the report"
@@ -194,3 +195,47 @@ async def test_unwait_puts_the_goal_back_to_work_with_the_same_kickoff_as_resume
     assert await _status(chat_id, goal.goal_id) is GoalStatus.ACTIVE
     assert kickoff is not None
     assert kickoff.content == _OBJECTIVE
+
+
+async def _goal_in_status(chat_id: str, status: GoalStatus) -> str:
+    provider = GoalRegistry.register(chat_id)
+    goal = await provider.create_goal(chat_id, _OBJECTIVE)
+    await provider.update_status(goal.goal_id, status)
+    return goal.goal_id
+
+
+@pytest.mark.parametrize("status", list(GoalStatus))
+async def test_resume_only_starts_from_the_statuses_the_shared_control_table_lists(
+    chat_id: str, gateway: MagicMock, status: GoalStatus
+) -> None:
+    goal_id = await _goal_in_status(chat_id, status)
+
+    reply = await _resume(chat_id)
+
+    if status in CONTROL_RULES[GoalControl.RESUME].sources:
+        assert reply == get_text(_message(), "goal_resumed", objective=_OBJECTIVE)
+        assert await _status(chat_id, goal_id) is GoalStatus.ACTIVE
+    else:
+        expected = (
+            get_text(_message(), "goal_active_exists", objective=_OBJECTIVE)
+            if status is GoalStatus.ACTIVE
+            else get_text(_message(), "goal_cannot_resume", status=status.value)
+        )
+        assert reply == expected
+        assert await _status(chat_id, goal_id) is status
+
+
+@pytest.mark.parametrize("status", list(GoalStatus))
+async def test_unwait_only_starts_from_the_statuses_the_shared_control_table_lists(
+    chat_id: str, gateway: MagicMock, status: GoalStatus
+) -> None:
+    goal_id = await _goal_in_status(chat_id, status)
+
+    reply = await ChannelGoalCommandHandler()._unwait_goal(_message(), chat_id)  # noqa: SLF001 - command under test
+
+    if status in CONTROL_RULES[GoalControl.UNWAIT].sources:
+        assert reply == get_text(_message(), "goal_unwait", objective=_OBJECTIVE)
+        assert await _status(chat_id, goal_id) is GoalStatus.ACTIVE
+    else:
+        assert reply == get_text(_message(), "goal_not_waiting")
+        assert await _status(chat_id, goal_id) is status

@@ -7,13 +7,12 @@ import gc
 from collections.abc import Iterator
 
 import pytest
-from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, StdioMcpServer
+from myrm_agent_harness.toolkits.acp.mcp_servers import MEMORY_SERVER_NAME, HttpMcpServer, StdioMcpServer
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
 from app.config.settings import settings
 from app.services.external_agents import memory_grants
 from app.services.external_agents.memory_grants import (
-    MEMORY_SERVER_NAME,
     MemoryGrants,
     get_memory_grants,
     memory_connected,
@@ -49,10 +48,13 @@ class TestCredentials:
         owner = _Owner()
         first = grants.issue(owner, agent_id="a", external_agent="gemini")
         second = grants.issue(owner, agent_id="a", external_agent="qwen")
+        first_grant = grants.resolve(first)
+        second_grant = grants.resolve(second)
 
         assert first != second
-        assert grants.resolve(first).external_agent == "gemini"  # type: ignore[union-attr]
-        assert grants.resolve(second).external_agent == "qwen"  # type: ignore[union-attr]
+        assert first_grant is not None
+        assert second_grant is not None
+        assert (first_grant.external_agent, second_grant.external_agent) == ("gemini", "qwen")
 
     @pytest.mark.parametrize("token", ["", "myrm_dlg_guess", "myrm_mcp_a-connect-token"])
     def test_a_credential_that_was_never_issued_reaches_nothing(self, token: str) -> None:

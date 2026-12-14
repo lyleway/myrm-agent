@@ -9,6 +9,7 @@ JSON-RPC error.
 [INPUT]
 - toolkits.acp.types::PermissionBroker, RuntimeConfig, RuntimeEvent, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.runtime.acp.permission_policy::AcpPermissionPolicy (POS: How a turn of an ACP agent is answered when the agent asks to do something)
+- toolkits.acp.runtime.acp.refused_callbacks::RefusedCallbacks (POS: The client callbacks a host does not serve, each refused as ``method not found``)
 - toolkits.acp.runtime.event_text::paragraph_break (POS: Texts shared by the runtimes)
 - acp (POS: ACP SDK; optional extra, imported when a callback runs)
 
@@ -36,6 +37,7 @@ from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.path import is_within_boundary
 from myrm_agent_harness.toolkits.acp.runtime.acp.permission_policy import AcpPermissionPolicy
+from myrm_agent_harness.toolkits.acp.runtime.acp.refused_callbacks import RefusedCallbacks
 from myrm_agent_harness.toolkits.acp.runtime.acp.tool_calls import ToolCallLedger, as_tool_call_update
 from myrm_agent_harness.toolkits.acp.runtime.event_text import paragraph_break
 from myrm_agent_harness.toolkits.acp.status_updates import unapproved_write_event
@@ -126,8 +128,8 @@ def _tool_output_text(content: object) -> str:
     return "\n".join(lines)
 
 
-class AcpCallbackHandler:
-    """Implements acp.Client callbacks for the ACP runtime.
+class AcpCallbackHandler(RefusedCallbacks):
+    """Implements acp.Client callbacks for the ACP runtime; the callbacks it does not serve are refused by its base.
 
     Streams RuntimeEvent instances through an asyncio.Queue for real-time
     consumption by AcpRuntime._do_run_turn.

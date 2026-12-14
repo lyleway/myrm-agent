@@ -41,7 +41,8 @@ async def test_claude_refuses_an_unknown_session_before_announcing_anything(tmp_
 
     async with spawn_managed_process(args, env=env, cwd=str(tmp_path), stdin_text="hello") as process:
         async with asyncio.timeout(60):
-            events = [event for line in [line async for line in process.lines()] for event in parser.feed(line)]
+            output = [line async for line in process.lines() if line is not None]
+            events = [event for line in output for event in parser.feed(line)]
             returncode = await process.wait()
         stderr = process.stderr_text
 

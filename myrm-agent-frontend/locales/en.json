@@ -3,7 +3,8 @@
     "board": {
       "primary": "AI is working — screen protected",
       "sub": "This workstation is running an automated session. Content stays hidden until the owner returns.",
-      "hint": "Any interaction locks this screen instantly"
+      "hint": "Any interaction locks this screen instantly",
+      "relockFailed": "Couldn't lock this screen — see Myrm settings for details"
     }
   },
   "recovery": {
@@ -90,6 +91,7 @@
     "etaCollecting": "Estimating...",
     "budgetExhaustedMessage": "Budget exhausted, task paused automatically",
     "addTokensAndResume": "Add 10,000 Tokens & Resume",
+    "budgetUpdateFailed": "Failed to add tokens",
     "reviewFailedMessage": "Verification failed max retries, needs human intervention",
     "reviewFailedHint": "You can point out errors for the Agent to fix, or force approve.",
     "feedbackPlaceholder": "Feedback for Agent to continue...",
@@ -191,6 +193,8 @@
     "goalActionFailed_reject": "Failed to reject goal",
     "goalActionFailed_unwait": "Failed to resume goal",
     "goalActionBusy": "The goal is still finishing its last step. Please try again shortly.",
+    "goalActionStale": "That doesn't apply to the goal's current state. Showing its latest state.",
+    "goalActionUnconfirmed": "Couldn't confirm the result. Check the goal's current state before trying again.",
     "goalActionSuccess_pause": "Goal paused",
     "goalActionSuccess_resume": "Goal resumed",
     "goalActionSuccess_cancel": "Goal cancelled",
@@ -217,9 +221,7 @@
     "bundleSelectAll": "Select All",
     "bundleClearSelection": "Clear Selection",
     "subgoalAddFailed": "Failed to add subgoal",
-    "subgoalAddNetworkError": "Network error: failed to add subgoal",
     "subgoalRemoveFailed": "Failed to remove subgoal",
-    "subgoalRemoveNetworkError": "Network error: failed to remove subgoal",
     "bundleSelectItem": "Select item for export"
   },
   "commands": {
@@ -286,6 +288,8 @@
       "goalCleared": "Goal cleared",
       "goalActionFailed": "Goal command failed",
       "goalActionBusy": "The goal is still finishing its last step. Please try again shortly.",
+      "goalActionStale": "That doesn't apply to the goal's current state. Check it with /goal status.",
+      "goalActionUnconfirmed": "Couldn't confirm the result. Check the goal's current state.",
       "loop": "Create or manage a recurring scheduled task for this conversation",
       "loopUsage": "Usage: /loop [interval] [--times N] [--until condition] '<prompt>', or /loop stop",
       "loopMissingPrompt": "Please provide a task prompt for /loop",
@@ -14532,6 +14536,7 @@
       "toastEngaged": "Curtain engaged (manual)",
       "toastReleased": "Curtain released",
       "toastFailed": "Curtain operation failed: {error}",
+      "relockFailedTitle": "Re-lock failed: the screen is still unlocked, so the curtain stays up",
       "lockedUseHint": "For unattended runs, also turn on Locked Use above: when the agent needs the screen, it unlocks it behind the curtain. It will not unlock while someone is at the computer or has just touched the curtain.",
       "platformUnsupported": "Privacy Curtain is not available on this platform ({platform}). Use the Myrm desktop app on macOS or Windows.",
       "captureExclusionUnavailable": "This PC cannot hide the curtain from screen capture (Windows 10 version 2004 or later required). Engaging the curtain is disabled so automated screenshots stay honest."
@@ -15169,7 +15174,7 @@
         },
         "facts": {
           "kimi": "Kimi Code signs in with its own login, run in the terminal below. The app keeps it from updating itself while it runs (KIMI_CODE_NO_AUTO_UPDATE=1), so the version you checked is the one that runs. A login counts only when both its token and its provider settings are there.",
-          "opencode": "The app writes OpenCode's permission settings itself: OpenCode asks before each action, and its questions are refused. In allow-all mode the app answers those asks with allow."
+          "opencode": "The app writes OpenCode's permission settings itself: OpenCode is made to ask before each action. In allow-all mode the app answers those asks with allow. Where enterprise-managed settings say otherwise, they take precedence."
         },
         "presets": "Quick add",
         "descriptionLabel": "Description",

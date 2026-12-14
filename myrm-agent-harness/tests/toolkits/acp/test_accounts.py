@@ -261,7 +261,9 @@ class TestApiKeyHome:
         default_home = {"HOME": str(tmp_path / "home")}
         plant_login(store.create("claude", "work").env(default_home), "claude")
 
-        env = {**default_home, **driver_for("claude").isolated_env(store.api_key_home("claude"))}  # type: ignore[union-attr]
+        profile = driver_for("claude")
+        assert profile is not None
+        env = {**default_home, **profile.isolated_env(store.api_key_home("claude"))}
 
         assert not CredentialStore(env).is_authenticated("claude")
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from app.services.commerce.execution_receipts import (
     CircuitBreakerState,
     build_receipt,
@@ -96,13 +97,14 @@ class TestCommerceReceiptsRouterWiring:
     async def test_receipts_endpoint_lists_spend_and_outbound_receipts(self, tmp_path) -> None:
         from unittest.mock import patch
 
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
         from app.api.commerce.spending_router import router as spending_router
         from app.database.connection import get_db
         from app.database.models.base import Base
         from app.database.models.outbound_action_ledger import OutboundActionLedgerModel
-        from fastapi import FastAPI
-        from httpx import ASGITransport, AsyncClient
-        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
         svc = self._setup_temp_service(tmp_path)
         pre = svc.pre_authorize_spend(merchant_domain="stripe.com", amount_cents=50, session_id="s-r")

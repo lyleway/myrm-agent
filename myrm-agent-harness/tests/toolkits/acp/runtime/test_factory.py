@@ -33,7 +33,7 @@ class TestCreateRuntime:
         assert rt.capabilities.supports_resume is False
 
     def test_unknown_backend_type_raises(self) -> None:
-        cfg = RuntimeConfig(backend_type="acp", command="test")  # type: ignore[arg-type]
+        cfg = RuntimeConfig(backend_type="acp", command="test")
         object.__setattr__(cfg, "backend_type", "unknown_type")
         with pytest.raises(ValueError, match="Unknown backend_type"):
             create_runtime("test", cfg, workspace=_WORKSPACE)

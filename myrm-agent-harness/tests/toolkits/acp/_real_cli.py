@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import os
 import shutil
+from typing import Unpack
 
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
+from tests.toolkits.acp._runtime_config import RuntimeConfigOverrides
 
 SIMPLE_PROMPT = (
     "Reply ONLY with the exact text 'PONG' and nothing else. "
@@ -27,14 +29,13 @@ HAS_GEMINI = has_cli("gemini")
 _CODEX_KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY")
 
 
-def codex_config(**overrides: object) -> RuntimeConfig:
+def codex_config(**overrides: Unpack[RuntimeConfigOverrides]) -> RuntimeConfig:
     """Codex as a host registers it: over its app server, with an injected key when the environment has one.
 
     The app server reads no key from its environment, so the runtime logs the injected key in; without one the turn
     runs on the login of Codex itself.
     """
-    defaults: dict[str, object] = {
-        "backend_type": "app_server",
+    defaults: RuntimeConfigOverrides = {
         "command": "codex",
         "permission_mode": "allow_all",
         "timeout_seconds": TIMEOUT,
@@ -43,6 +44,7 @@ def codex_config(**overrides: object) -> RuntimeConfig:
     }
     credentials = {key: value for key, value in os.environ.items() if key in _CODEX_KEYS}
     if credentials:
-        defaults.update(env=credentials, auth_mode="api_key")
+        defaults["env"] = credentials
+        defaults["auth_mode"] = "api_key"
     defaults.update(overrides)
-    return RuntimeConfig(**defaults)  # type: ignore[arg-type]
+    return RuntimeConfig(backend_type="app_server", **defaults)

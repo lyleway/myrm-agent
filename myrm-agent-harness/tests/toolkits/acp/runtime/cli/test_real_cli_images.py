@@ -25,7 +25,14 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.drivers import cli_launch_args
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
-from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig, RuntimeEvent, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.types import (
+    AcpErrorCode,
+    PermissionMode,
+    RuntimeConfig,
+    RuntimeEvent,
+    RuntimeEventType,
+)
+from tests.toolkits.acp._events import error_of
 
 pytestmark = pytest.mark.integration
 
@@ -167,7 +174,9 @@ def stub_api() -> Iterator[_Recorder]:
     recorder.close()
 
 
-def _claude(tmp_path: Path, base_url: str, permission_mode: str, extra_args: tuple[str, ...] = ()) -> CliRuntime:
+def _claude(
+    tmp_path: Path, base_url: str, permission_mode: PermissionMode, extra_args: tuple[str, ...] = ()
+) -> CliRuntime:
     home = tmp_path / "home"
     home.mkdir()
     config = RuntimeConfig(
@@ -184,7 +193,7 @@ def _claude(tmp_path: Path, base_url: str, permission_mode: str, extra_args: tup
             "DISABLE_TELEMETRY": "1",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         },
-        permission_mode=permission_mode,  # type: ignore[arg-type]
+        permission_mode=permission_mode,
         auth_mode="api_key",
         timeout_seconds=90,
     )
@@ -209,7 +218,7 @@ async def _run(runtime: CliRuntime, prompt: str, images: list[str] | None = None
     ],
 )
 async def test_an_image_outside_the_working_directory_is_in_the_first_request_at_any_size_and_permission_mode(
-    tmp_path: Path, stub_api: _Recorder, permission_mode: str, size_kib: int
+    tmp_path: Path, stub_api: _Recorder, permission_mode: PermissionMode, size_kib: int
 ) -> None:
     # The directory name is the one macOS gives application data, which has a space in it.
     image = _write_png(tmp_path.parent / f"{tmp_path.name}-state" / "Application Support" / "a1.png", size_kib)
@@ -281,5 +290,5 @@ async def test_a_stop_ends_a_turn_whose_cli_is_still_in_its_start_hook_with_a_la
     events = await asyncio.wait_for(turn, 30)
 
     assert time.monotonic() - started < 5
-    errors = [event.data["error"].code for event in events if event.type == RuntimeEventType.ERROR]
+    errors = [error_of(event).code for event in events if event.type == RuntimeEventType.ERROR]
     assert errors == [AcpErrorCode.CANCELLED]

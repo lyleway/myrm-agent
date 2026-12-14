@@ -16,8 +16,7 @@ vi.mock('framer-motion', () => ({
   AnimatePresence: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
-const quote = (text: string) =>
-  act(() => useQuoteStore.getState().setQuote({ sourceMessageId: 'm-1', quotedText: text }));
+const quote = (text: string) => act(() => useQuoteStore.getState().setQuote(text));
 
 beforeEach(() => {
   useQuoteStore.setState({ quote: null });

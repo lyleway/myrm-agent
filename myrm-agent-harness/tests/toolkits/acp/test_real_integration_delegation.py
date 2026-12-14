@@ -93,9 +93,9 @@ class TestRuntimePoolReal:
                     )
                 ]
             text = "".join(
-                e.data["content"]
+                content
                 for e in events
-                if e.type == RuntimeEventType.TEXT_DELTA and isinstance(e.data.get("content"), str)
+                if e.type == RuntimeEventType.TEXT_DELTA and isinstance(content := e.data.get("content"), str)
             )
             assert "ran" in text
             assert any(
