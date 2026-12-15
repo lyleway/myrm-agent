@@ -40,6 +40,41 @@ def test_rejects_non_content_block_and_error_pages(title: str, content: str) -> 
     assert reason != "ok"
 
 
+@pytest.mark.parametrize(
+    ("title", "content"),
+    [
+        ("Client Challenge", "A required part of this site could not load. " * 20),
+        ("Verifying your browser | OpenReview", "Complete the check below to continue. " * 14),
+        ("Checking your browser - reCAPTCHA", "Checking your browser before accessing the site. " * 12),
+        (
+            "Making sure you're not a bot!",
+            "This site asks every visitor to complete a short proof-of-work check. " * 16,
+        ),
+        ("CLIENT CHALLENGE | JSTOR", "x " * 400),
+        (
+            "",
+            "Title: Making sure you're not a bot!\n\nURL Source: https://example.com\n\nMarkdown Content:\n"
+            + "Loading... " * 120,
+        ),
+    ],
+)
+def test_rejects_a_verification_page_whatever_its_length(title: str, content: str) -> None:
+    valid, reason = is_valid_escalation_content(content, title=title)
+    assert valid is False
+    assert reason.startswith("challenge_title:")
+
+
+@pytest.mark.parametrize(
+    ("title", "content"),
+    [
+        ("Checking your browser history in Chrome", "How to review the pages your browser has visited. " * 20),
+        ("Bot defences", 'Many sites announce "Making sure you\'re not a bot!" while they run a check. ' * 20),
+    ],
+)
+def test_accepts_an_article_that_only_starts_or_speaks_like_a_browser_check(title: str, content: str) -> None:
+    assert is_valid_escalation_content(content, title=title) == (True, "ok")
+
+
 def test_accepts_substantive_article_mentioning_block_keywords() -> None:
     body = (
         "# Debugging 403 Forbidden and Access Denied Errors\n\n"

@@ -12,7 +12,7 @@ the ContextVar binding only — httpx vendor implementations live in
 |------|------|-------|
 | protocols.py | `FetchEscalationProvider` Protocol + `EscalationFetchResult` | ✅ |
 | context.py | Per-run ContextVar bind (`bind_web_fetch_escalation_context`) | ✅ |
-| content_validator.py | `is_valid_escalation_content` central L4 response quality gate | ✅ |
+| content_validator.py | `is_valid_escalation_content` central L4 response quality gate: rejects provider errors and challenge, login and empty-shell pages (short bodies by their title or first heading; a verification-interstitial title at any length) | ✅ |
 | __init__.py | Public re-exports | ✅ |
 
 ## Usage
