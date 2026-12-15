@@ -1,11 +1,11 @@
 """HTML to Markdown converter built on BeautifulSoup.
 
 [INPUT]
-- web_fetch.processing.html_to_markdown_helpers::ConvertOptions, BLOCK_TAGS, parse_ol_start, resolve_url, strip_non_visible_elements, tables_with_rows (POS: Shared configuration and pure helper functions for HTML2Markdown)
-- web_fetch.processing.markdown_table::render_markdown_table (POS: Markdown table layout for converted HTML tables)
+- web_fetch.processing.html_to_markdown_helpers::ConvertOptions, BLOCK_TAGS, parse_ol_start, read_table_rows, resolve_url, strip_non_visible_elements, tables_with_rows (POS: Shared configuration and pure helper functions for HTML2Markdown)
+- web_fetch.processing.markdown_table::lay_out_cells, render_markdown_table (POS: Markdown table layout for converted HTML tables)
 
 [OUTPUT]
-- HTML2Markdown: HTML-to-Markdown converter for fetched page content; a table becomes one Markdown table that also lists the rows of its nested tables
+- HTML2Markdown: HTML-to-Markdown converter for fetched page content; a table becomes one Markdown table whose cells sit in the columns a browser puts them in and that also lists the rows of its nested tables
 - ConvertOptions: Re-exported conversion parameters dataclass
 
 [POS]
@@ -26,11 +26,12 @@ from .html_to_markdown_helpers import (
     BLOCK_TAGS,
     ConvertOptions,
     parse_ol_start,
+    read_table_rows,
     resolve_url,
     strip_non_visible_elements,
     tables_with_rows,
 )
-from .markdown_table import render_markdown_table
+from .markdown_table import lay_out_cells, render_markdown_table
 
 _MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
 # The lookbehind pins a match to the start of a run of spaces. Without it every later space of a run that no newline
@@ -294,19 +295,10 @@ class HTML2Markdown:
         return "\n\n" + "\n".join(items) + "\n\n"
 
     def _handle_table(self, tag: Tag) -> str:
-        # ``find_all`` reaches the rows of nested tables too, so they become rows of this table and a cell never
-        # renders a nested table itself (see ``tables_with_rows``). Converting them inside the cell as well would
-        # repeat the nested rows once per nesting level: exponential in the depth.
-        rows: list[list[str]] = []
-        for tr in tag.find_all("tr"):
-            if not isinstance(tr, Tag):
-                continue
-            cells = [
-                self._convert_cell(cell) for cell in tr.children if isinstance(cell, Tag) and cell.name in ("td", "th")
-            ]
-            if cells:
-                rows.append(cells)
-
+        # The rows of nested tables become rows of this table, so a cell never renders a nested table itself (see
+        # ``tables_with_rows``). Converting them inside the cell as well would repeat the nested rows once per nesting
+        # level: exponential in the depth.
+        rows = lay_out_cells(read_table_rows(tag, self._convert_cell))
         if not rows:
             return self._convert_children(tag)
         return render_markdown_table(rows, has_header=tag.find("thead") is not None)
