@@ -9697,7 +9697,6 @@
       "confirmAll": "Confirm & Approve All (Including High-Risk)"
     },
     "description": "The agent wants to execute the following action(s). Review and decide: approve, edit parameters, or reject with feedback.",
-    "subagentApprovalRequired": "Subagent Task Approval",
     "outboundDraftTitle": "Channel Reply Draft",
     "outboundDraftDescription": "AI generated a reply that needs your review before sending.",
     "outboundDraftOriginal": "Customer Message",
@@ -10035,21 +10034,6 @@
       "droppedOnEdit": "The password or key was removed because the command changed. Enter it again if it is still needed.",
       "errorRejected": "Check the variable name and value, then try again.",
       "errorUnavailable": "Please try again in a moment."
-    },
-    "escalationTitle": "Sensitive capability boundary request detected",
-    "escalationFallbackReason": "Capability escalation",
-    "escalationReasons": {
-      "symlink_creation": "Create symbolic link (Symlink)",
-      "network_egress": "Outbound network connection (Network Egress)",
-      "privilege_escalation": "System privilege escalation (Privilege Escalation)",
-      "permission_alteration": "Change file permissions (Permission Change)",
-      "process_termination": "Terminate system process (Process Termination)",
-      "system_administration": "System administration and service operations (System Admin)",
-      "filesystem_destruction": "High-risk filesystem formatting (Filesystem Modification)",
-      "raw_disk_write": "Raw low-level disk write (Raw Disk Write)",
-      "system_file_write": "Write to sensitive system files (System File Write)",
-      "git_destructive_action": "Destructive Git reset/clean (Git Destructive Action)",
-      "git_remote_sync": "Git remote sync/push (Git Remote Push)"
     }
   },
   "notifications": {

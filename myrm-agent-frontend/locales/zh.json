@@ -9697,7 +9697,6 @@
       "confirmAll": "确认放行全部（含高危）"
     },
     "description": "Agent 请求执行以下操作。你可以批准、编辑参数后执行、或拒绝并反馈。",
-    "subagentApprovalRequired": "子智能体任务需审批",
     "outboundDraftTitle": "渠道消息草稿审核",
     "outboundDraftDescription": "AI 生成了以下回复，请审核后决定发送或丢弃。",
     "outboundDraftOriginal": "用户原始消息",
@@ -10035,21 +10034,6 @@
       "droppedOnEdit": "因为命令已被修改，密码或密钥已移除。如仍需要，请重新填写。",
       "errorRejected": "请检查变量名和值后重试。",
       "errorUnavailable": "请稍后重试。"
-    },
-    "escalationTitle": "检测到敏感能力边界申请",
-    "escalationFallbackReason": "能力越界",
-    "escalationReasons": {
-      "symlink_creation": "创建符号链接 (Symlink)",
-      "network_egress": "外部网络连接 (Network Egress)",
-      "privilege_escalation": "系统提权操作 (Privilege Escalation)",
-      "permission_alteration": "修改文件权限 (Permission Change)",
-      "process_termination": "终止系统进程 (Process Termination)",
-      "system_administration": "系统管理与服务操作 (System Admin)",
-      "filesystem_destruction": "高危文件系统格式化 (Filesystem Modification)",
-      "raw_disk_write": "裸磁盘底层写入 (Raw Disk Write)",
-      "system_file_write": "系统敏感文件写入 (System File Write)",
-      "git_destructive_action": "Git 仓库破坏性重置/清理 (Git Destructive Action)",
-      "git_remote_sync": "Git 远程分支同步/推送 (Git Remote Push)"
     }
   },
   "notifications": {

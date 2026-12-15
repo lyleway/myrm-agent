@@ -5,11 +5,6 @@ import useChatStore from '@/store/useChatStore';
 import { asRecord } from '@/lib/utils/typeUtils';
 import { normalizeExternalAgentRequest, type ExternalAgentRequest } from '@/lib/approval/externalAgentPermission';
 
-export interface ApprovalToolCall {
-  name: string;
-  args: Record<string, unknown>;
-}
-
 export interface PlanItem {
   id: string;
   content: string;
@@ -29,7 +24,6 @@ export interface ApprovalPayloadData extends ExternalAgentRequest {
   patch_content?: string;
   original_content?: string;
   tool_name?: string;
-  tool_calls?: ApprovalToolCall[];
   artifact_id?: string;
   artifact_name?: string;
   message?: string;
@@ -215,20 +209,6 @@ function parseSizeTuple(value: unknown): [number, number] | undefined {
   return [x, y];
 }
 
-function normalizeToolCalls(value: unknown): ApprovalToolCall[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value.map((item) => {
-    const call = asRecord(item);
-    return {
-      name: asString(call.name, 'unknown'),
-      args: asRecord(call.args),
-    };
-  });
-}
-
 export function normalizeApprovalPayload(raw: Record<string, unknown>): ApprovalPayload {
   const nestedPayload = asRecord(raw.payload);
   const toolInput = asRecord(raw.tool_input ?? nestedPayload.tool_input);
@@ -263,7 +243,6 @@ export function normalizeApprovalPayload(raw: Record<string, unknown>): Approval
       content: asString(nestedPayload.content) || undefined,
       patch_content: asString(nestedPayload.patch_content) || undefined,
       original_content: asString(nestedPayload.original_content) || undefined,
-      tool_calls: normalizeToolCalls(nestedPayload.tool_calls ?? raw.tool_calls),
       artifact_id: asString(nestedPayload.artifact_id) || undefined,
       artifact_name: asString(nestedPayload.artifact_name) || undefined,
       message: asString(nestedPayload.message) || undefined,

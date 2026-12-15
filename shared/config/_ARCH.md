@@ -26,6 +26,7 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 | `agent_request_quote.json` | 划词引用在 agent-stream 请求里的线上形状：用户从前面某条消息选中的一段文字，在请求体里就是字符串字段 `quote`。`passages` 是前端原样发出、服务端原样交给回合的示例段落（含换行与制表符、Markdown 与 HTML 字符、引号、emoji、罕见汉字与组合字符），`rejected_shapes` 是服务端必须拒绝（HTTP 422）的其他形状（带 `source_message_id` 与 `quoted_text` 的对象、列表、数字） | [`messageRequest.quote.test.ts`](../../myrm-agent-frontend/src/store/chat/__tests__/messageRequest.quote.test.ts)（真实发送管线，只换掉网络）· 服务端 [`test_quote_request_contract.py`](../../myrm-agent-server/tests/api/agents/general_agent/test_quote_request_contract.py)（真实路由与请求模型，再到智能体的运行时上下文）· [`test_converter_quote.py`](../../myrm-agent-server/tests/services/agent/params/test_converter_quote.py)（请求到智能体参数）；运行时不读 |
 | `e2ee_noise_vectors.json` | 远程访问 E2EE 的两端共同遵守的字节：官方 cacophony 的 `Noise_NK_25519_ChaChaPoly_SHA256` 握手向量（逐条消息与握手哈希），以及由服务端实现生成的两个方向的传输密钥与 7 个传输帧（含大于 2^32 与 2^53 − 1 的计数器、小写方法名、非 ASCII 路径） | [`test_noise_nk.py`](../../myrm-agent-server/tests/remote_access/test_noise_nk.py) · [`test_e2ee_frames.py`](../../myrm-agent-server/tests/remote_access/test_e2ee_frames.py) · 前端 [`noise.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/noise.test.ts) · [`frames.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/frames.test.ts)（经 `e2eeVectors.ts` 读取）；运行时不读 |
 | `relay_wire_vectors.json` | 自托管中继的线上格式：子协议名与常量（块大小、窗口、控制载荷上限）、8 个帧（OPEN/DATA/END/HEAD/RESET/CREDIT 各一，含非 ASCII 头与最大 stream id）的十六进制字节及其 JSON 内容，以及 10 条必须被拒绝的畸形输入（过短、未知类别、非 JSON、缺字段、状态码越界或为布尔、额度长度错） | [`test_protocol.py`](../../myrm-agent-relay/tests/test_protocol.py)（中继）· [`test_relay_wire_vectors.py`](../../myrm-agent-server/tests/remote_access/test_relay_wire_vectors.py)（桌面连接器，只验它实现的方向）；运行时不读 |
+| `approval_edit_vectors.json` | 审批卡「编辑后批准」两端共同遵守的用例：每条含真实原入参 `original`、卡上的展示形态 `shown`（等于 `redact_for_display(original)`）、改动的字段文本 `edits`、卡片应回传的整份入参 `payload`（不回传时为 null）与应报无效的字段 `invalid`、服务端还原后实际运行的入参 `final`；覆盖数字形态的字符串、2^53 以上的整数、`null`、含换行的值、嵌套对象与列表里的遮蔽令牌、列表元素的对调与以副本覆盖、删一项再追加一项、短凭据下原地改一项、第 9 个键起的入参与写成非法 JSON 的改动 | [`test_edit_args.py`](../../myrm-agent-harness/tests/agent/middlewares/approval/test_edit_args.py)（用 `original`、`payload` 校验 `final`，并断言 `shown` 等于真实展示形态与真实审批载荷）· 前端 [`editedArgs.test.ts`](../../myrm-agent-frontend/src/lib/approval/__tests__/editedArgs.test.ts)（用 `shown`、`edits` 校验 `payload` 与 `invalid`）· [`SingleApprovalCard.editArgs.test.tsx`](../../myrm-agent-frontend/src/components/features/chat-window/__tests__/SingleApprovalCard.editArgs.test.tsx)（把全部用例敲进真实卡片）；运行时不读 |
 | `goal_controls.json` | 目标控制（暂停、恢复、取消、批准、驳回、等待、结束等待）各自能从哪些状态发起、会把目标带到哪个状态，以及目标写操作（状态、预算、子目标）被拒绝时 `detail.code` 的三个取值（目标状态已变、上一回合还在收尾、目标不存在） | [`goalControls.ts`](../../myrm-agent-frontend/src/store/chat/goals/goalControls.ts) 据此决定卡片给出哪些按钮、并认出服务端的拒绝 · 服务端 [`test_goal_controls_contract.py`](../../myrm-agent-server/tests/api/goals/test_goal_controls_contract.py) 把每个「控制 × 状态」打到真实路由核对；服务端只在测试里读它，运行时不读 |
 
 ## Kanban Blocked Reasons Contract
@@ -108,6 +109,16 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 - `transport`：握手之后两个方向的传输密钥，与服务端实现按这两把密钥生成的 7 个帧（类别、方法、路径、计数器、明文、帧文本）。两端都必须能打开每一帧，并从同样的输入逐字节重新封出同一帧，覆盖关联数据的每一段与 JSON 能精确表示的两端边界（计数器 2^32 + 5 与 2^53 − 1）。
 
 改握手、帧格式或关联数据，两端的代码与这份文件要一起改，并让上表里的四个测试保持通过。
+
+## Approval Edit Vectors Contract
+
+编辑后批准的回传由两端各做一半：前端卡片把用户改过的字段文本合回整份入参发回，harness 的 [`restore_untouched_args`](../../myrm-agent-harness/src/myrm_agent_harness/agent/middlewares/approval/_edit_args.py) 再把没改的部分取回调用本来的值（凭据遮蔽与不可见字符转义都不可逆）。任一半偏了，用户没改的参数就会变，所以把对不对的标准写成数据：
+
+- `original` 是模型要调用的真实入参，`shown` 是卡上显示的形态（遮蔽、转义之后）；harness 测试断言它等于真实的 `redact_for_display(original)`，也等于真实审批载荷里的入参。
+- `payload` 是用户按 `edits` 改过之后卡片应回传的整份入参：没改的键取 `shown` 里的值，数字原值仍是数字，字符串仍是字符串；`null` 表示不发编辑（没改动，或有字段无效被卡片拒绝）。
+- `final` 是服务端还原后真正运行的入参：只在用户改过的键上与 `original` 不同；浏览器取整后的 2^53 以上整数仍还原成原值，嵌套对象与等长列表里没改的遮蔽令牌也取原值；列表元素对调、被副本覆盖或因前一项被删而上移后，每个元素仍带着自己的凭据（卡上把两处凭据显示得一样时也如此）；被改得与另一项整段一样的元素读作它的副本；其余被改过的元素逐键与卡上它所在位置的展示比对：与展示相同的键取原值，不同的保持所填，该位置若已被挪来的元素占用则整项保持所填，所以复制到别处再改的元素只有在该位置未被占用、且卡上两处凭据显示得一样时才带所在位置的凭据，其余保持所填的遮蔽形态（这些格不在向量文件里，读法见 [`_edit_args.py`](../../myrm-agent-harness/src/myrm_agent_harness/agent/middlewares/approval/_edit_args.py) 的 `_restore_items`，由 [`test_edit_args_list_items.py`](../../myrm-agent-harness/tests/agent/middlewares/approval/test_edit_args_list_items.py) 钉住）。
+
+期望值按用户意图手写，不从任一实现推出。harness 测试逐条用 `original`、`payload` 校验 `final`；前端测试逐条用 `shown`、`edits` 校验卡片回传的 `payload` 与拒绝的 `invalid`，再把全部用例敲进真实卡片；改任一端的规则或这份文件，都要让这些测试保持通过。
 
 ## Goal Controls Contract
 

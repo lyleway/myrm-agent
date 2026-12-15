@@ -6,8 +6,8 @@ import {
   getShellEditInputEntries,
   isCompoundShellCommand,
   isShellApprovalTool,
-  mergeShellEditedArgs,
   parseCommandSpanReasons,
+  parseCommandSpanRisks,
   parseCommandSpans,
   stripShellApprovalMetadata,
   zipSpansWithRisks,
@@ -41,6 +41,12 @@ describe('shellCommandDisplay', () => {
     expect(parseCommandSpans([{ startIndex: 0, endIndex: 99 }], 10)).toBeUndefined();
   });
 
+  it('ignores span entries that are not objects', () => {
+    expect(parseCommandSpans([null, 'ls', 7, { startIndex: 0, endIndex: 2 }], 10)).toEqual([
+      { startIndex: 0, endIndex: 2 },
+    ]);
+  });
+
   it('keeps risk aligned when spans are unsorted', () => {
     const spans = [
       { startIndex: 5, endIndex: 13 },
@@ -55,6 +61,13 @@ describe('shellCommandDisplay', () => {
   it('parses command span reasons', () => {
     expect(parseCommandSpanReasons(['safe', 'unknown_command'], 2)).toEqual(['safe', 'unknown_command']);
     expect(parseCommandSpanReasons(['safe', 'bad_code'], 2)).toBeUndefined();
+  });
+
+  it('parses command span risks only when every span has a known one', () => {
+    expect(parseCommandSpanRisks(['safe', 'unknown'], 2)).toEqual(['safe', 'unknown']);
+    expect(parseCommandSpanRisks(['safe'], 2)).toBeUndefined();
+    expect(parseCommandSpanRisks(['safe', 'risky'], 2)).toBeUndefined();
+    expect(parseCommandSpanRisks('safe', 1)).toBeUndefined();
   });
 
   it('filters shell metadata from edit entries', () => {
@@ -76,33 +89,27 @@ describe('shellCommandDisplay', () => {
     expect(keys).toEqual(['command', 'reason', 'timeout']);
   });
 
-  it('mergeShellEditedArgs preserves non-edited fields and strips metadata', () => {
-    const merged = mergeShellEditedArgs(
-      {
-        command: 'ls',
-        reason: 'list files',
-        timeout: 120,
-        run_in_background: true,
-        command_spans: [{ startIndex: 0, endIndex: 2 }],
-        command_span_risks: ['safe'],
-      },
-      { command: 'pwd' },
-    );
-    expect(merged).toEqual({
-      command: 'pwd',
-      reason: 'list files',
-      timeout: 120,
-      run_in_background: true,
-    });
+  it('offers every argument, the command first and the rest in the order of the call', () => {
+    const others = Object.fromEntries(Array.from({ length: 11 }, (_, index) => [`opt${index + 1}`, index + 1]));
+
+    const keys = getShellEditInputEntries({ ...others, command_spans: [], command: 'ls' }).map(([key]) => key);
+
+    expect(keys).toEqual(['command', ...Object.keys(others)]);
   });
 
   it('stripShellApprovalMetadata removes span fields only', () => {
     expect(
       stripShellApprovalMetadata({
         command: 'ls',
+        reason: 'list files',
+        timeout: 120,
+        run_in_background: true,
+        command_spans: [{ startIndex: 0, endIndex: 2 }],
+        command_span_risks: ['safe'],
         command_span_reasons: ['safe'],
+        plain_explanation: { en: 'list', zh: '列出' },
       }),
-    ).toEqual({ command: 'ls' });
+    ).toEqual({ command: 'ls', reason: 'list files', timeout: 120, run_in_background: true });
   });
 
   it('derives conservative command patterns for preview', () => {
@@ -135,6 +142,8 @@ describe('shellCommandDisplay', () => {
     ['npm test 2>&1', 'npm test *'],
     ['npm test >/dev/null 2>&1', 'npm test *'],
     ['npm test # run everything; fast', 'npm test *'],
+    ['cp my\\ file.txt dest', 'cp my file.txt *'],
+    ["npm test # it's fast", null],
   ])('deriveCommandPattern parity with harness SSOT vectors: %j', (command, expected) => {
     expect(deriveCommandPattern(command)).toBe(expected);
   });

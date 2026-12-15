@@ -852,7 +852,7 @@ class AllowlistEntry:
      定时运行没有人答复待审：本批做完后仍待审的调用（例如审核模型对外发检查或 shell 升级审核无法裁决的调用），由 `evaluate_tool_batch` 末尾交 `_cron_settle.settle_pending`，按 a 的规则放行或拒绝；allowlist 或审核模型已放行的调用也在这里过一遍 `_cron_settle.veto_never_classes`，落入 a 里那四类的改为拒绝（审计 `CRON_DENY`）；返回的待审列表恒为空
 7. 限流（evaluate_target）：同一用户在滑动窗口内审批请求过多 → 本批待审调用全部拒绝
 8. 发问（ToolApprovalMiddleware）：被拒调用 → 错误 ToolMessage；待审调用合并为一次 interrupt(payload) 批量审批
-     子 Agent 的 payload 带 action_type=subagent_approval 与 subagent_task_id（缺 task_id 时直接拒绝）；影子 Agent 没有 UI 通道，直接拒绝
+     子 Agent 的 payload 带 action_type=subagent_approval 与 subagent_task_id（缺 task_id 时直接拒绝），待批的调用只以子 Agent 自己的 `actionRequests` 一份出现，不再派生另一份 `tool_calls`；影子 Agent 没有 UI 通道，直接拒绝
      审批过期时各个计时器（前端倒计时、后端 WebUI 与渠道调度器）都按 payload 的 `extensions.timeout.behavior` 应答，且只带决定、不带动作摘要；配置为 allow 时，批次里只要有只能由人答复的写入、社交不可逆调用或破坏性调用，payload 就把它改成 deny（每个这样的调用的审查配置带 `heldForPerson`，由 `_interrupt_payload._is_held_for_a_person` 判定，付款类除外）
      match decision.type:
           approve → 执行（可选 allow_always 写入 Allowlist；批准的是 PTC 脚本时记下这次调用，见第 17 条）
@@ -897,7 +897,7 @@ elif decision_type == "edit":
         await try_add_to_allowlist(...)
 ```
 
-**编辑只改人改过的键**：审批卡展示的参数是 `redact_for_display` 的结果（凭据遮蔽、不可见字符转义），两者都不可逆，而客户端改一个键后会把整份展示字典回传。`_edit_args.restore_untouched_args` 先把每个「值与卡片当时展示的完全相同（含 JSON 类型：`true` 不是 `1`，`123` 不是 `"123"`）」的键还原成调用本来的值，再交给 shell 编辑拦截与执行；人改过或新增的键保持所填的值，没写的键不补回。否则只改 `timeout` 的 shell 卡会因命令里的零宽字符被误判为「改了命令」而拒绝，只改 `mode` 的写文件卡会把 `api_key` 的遮蔽值与转义写进真实调用。`APPROVAL_CORRECTION` 钩子报告的 `edited_args` 同样是还原后的字典。
+**编辑只改人改过的键**：审批卡展示的参数是 `redact_for_display` 的结果（凭据遮蔽、不可见字符转义），两者都不可逆，而客户端改一个键后会把整份展示字典回传。`_edit_args.restore_untouched_args` 先把每个「值与卡片当时展示的相同（含 JSON 类型：`true` 不是 `1`，`123` 不是 `"123"`；数字按双精度比较，浏览器取整后的 2^53 以上整数仍算没改）」的部分还原成调用本来的值，字典按键、等长列表逐层下探，所以只改嵌套值里的一个键时，同一嵌套里的令牌仍取原值；列表里的元素以卡上展示它的整段内容为身份，人对调、复制、删掉前面一项让后面的上移，元素都带着自己的凭据，卡上把两处凭据显示得一样（如短凭据一律 `***`）也不例外；整段与某处卡片相同的元素读作那一处的元素，被改得与另一项一样的元素也读作它的副本（出错只是用错账号，不会让凭据配上调用里没配过的地址）；其余改过的元素按它所在的下标逐键还原：把一项复制到别处再改时，卡上两处凭据显示得一样（如短凭据一律 `***`），它带所在位置的凭据，载荷与原地修改无从分辨；显示得不一样（如长令牌），复制来的遮蔽形态保持所填，调用在遮蔽值上失败、看得见；该下标若已被挪来的元素占用，同样保持所填的遮蔽形态；再交给 shell 编辑拦截与执行。人改过或新增的部分保持所填的值，长度不同的列表与没写的键不补回，用户改过的字符串整串按所填的取（里面被遮蔽的片段不会逐段还原，真实凭据不会被带上，也不会多泄露）。否则只改 `timeout` 的 shell 卡会因命令里的零宽字符被误判为「改了命令」而拒绝，只改 `mode` 的写文件卡会把 `api_key` 的遮蔽值与转义写进真实调用。`APPROVAL_CORRECTION` 钩子报告的 `edited_args` 同样是还原后的字典。
 
 **shell 编辑的重新审批**：用户把 shell 命令改成另一条命令时，审批只覆盖了原命令；编辑后的命令经 `classify_command_risk` 判定不是 `SAFE` 就不执行，调用被拒绝并要求模型重新发起，让用户对真正要跑的命令再审批一次。
 

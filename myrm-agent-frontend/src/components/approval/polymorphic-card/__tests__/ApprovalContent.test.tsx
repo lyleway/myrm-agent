@@ -6,7 +6,6 @@ import { makeApproval } from './approvalKit';
 import { propsOf } from './approvalStubs';
 
 vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
-vi.mock('../SubagentApprovalContent', async () => (await import('./approvalStubs')).subagentContentModule);
 vi.mock('../SkillApprovalContent', async () => (await import('./approvalStubs')).skillContentModule);
 vi.mock('../ToolClarificationContent', async () => (await import('./approvalStubs')).toolClarificationModule);
 vi.mock('../KnowledgePatchContent', async () => (await import('./approvalStubs')).knowledgePatchModule);
@@ -29,7 +28,6 @@ const renderContent = (approval: ApprovalPayload, editedArgs = '', onEditedArgsC
 
 describe('ApprovalContent', () => {
   it.each([
-    ['subagent_approval', 'SubagentApprovalContent'],
     ['knowledge_patch', 'KnowledgePatchContent'],
     ['batch_cost_approval', 'BatchCostApprovalContent'],
     ['high_risk_dom_action', 'HighRiskDomActionContent'],
@@ -107,13 +105,16 @@ describe('ApprovalContent', () => {
   });
 
   describe('any other approval', () => {
-    it('shows its payload as formatted JSON under a generic heading', () => {
-      const payload = { content: 'x', reason: 'y' };
+    it.each(['mystery_action', 'subagent_approval'])(
+      'shows the payload of a %s as formatted JSON under a generic heading',
+      (actionType) => {
+        const payload = { content: 'x', reason: 'y' };
 
-      const { container } = renderContent(makeApproval('mystery_action', payload));
+        const { container } = renderContent(makeApproval(actionType, payload));
 
-      expect(screen.getByText('toolApproval.payloadData')).toBeDefined();
-      expect(container.querySelector('.font-mono')?.textContent).toBe(JSON.stringify(payload, null, 2));
-    });
+        expect(screen.getByText('toolApproval.payloadData')).toBeDefined();
+        expect(container.querySelector('.font-mono')?.textContent).toBe(JSON.stringify(payload, null, 2));
+      },
+    );
   });
 });

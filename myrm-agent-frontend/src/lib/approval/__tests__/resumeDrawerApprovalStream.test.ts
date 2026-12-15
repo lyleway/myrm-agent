@@ -28,9 +28,7 @@ describe('resumeDrawerApprovalStream', () => {
       status: 'PENDING',
       severity: 'warning',
       chat_id: 'chat-1',
-      payload: {
-        tool_calls: [{ name: 'bash_code_execute_tool', args: { command: 'echo hi' } }],
-      },
+      payload: {},
     };
 
     await resumeDrawerApprovalStream(
@@ -41,9 +39,16 @@ describe('resumeDrawerApprovalStream', () => {
     );
 
     expect(resumeApprovalStreamMock).toHaveBeenCalledTimes(1);
+    expect(resumeApprovalStreamMock.mock.calls[0]?.[0]).toMatchObject({
+      requestId: 'approval-1',
+      toolName: 'subagent_approval',
+      toolInput: {},
+      chatId: 'chat-1',
+    });
     const resumeValue = resumeApprovalStreamMock.mock.calls[0]?.[1] as {
       decisions: Array<{ extensions: { allowAlways: { tool: boolean } } }>;
     };
+    expect(resumeValue.decisions).toHaveLength(1);
     expect(resumeValue.decisions[0]?.extensions.allowAlways).toEqual({ tool: true });
   });
 

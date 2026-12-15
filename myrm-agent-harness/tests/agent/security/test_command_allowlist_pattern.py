@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+# ruff run from the repository root does not know ``myrm_agent_harness`` as first-party; the split keeps both views.
+# isort: split
 from myrm_agent_harness.agent.security.command_allowlist_pattern import (
     derive_command_pattern,
     is_compound_shell_command,
@@ -34,6 +36,8 @@ DERIVE_PATTERN_PARITY_VECTORS: list[tuple[str, str | None]] = [
     ("npm test 2>&1", "npm test *"),
     ("npm test >/dev/null 2>&1", "npm test *"),
     ("npm test # run everything; fast", "npm test *"),
+    ("cp my\\ file.txt dest", "cp my file.txt *"),
+    ("npm test # it's fast", None),
 ]
 
 

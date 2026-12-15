@@ -1,8 +1,8 @@
 import type { ToolApprovalResolveExtra } from '@/lib/approval/approvalDecision';
 
-export type DrawerDecisionAction = 'approve' | 'reject' | 'edit';
+export type DrawerDecisionAction = 'approve' | 'reject';
 
-/** Resolves the approval; `extra` carries the grant, edit and guidance fields of the decision. */
+/** Resolves the approval; `extra` carries the grant and guidance fields of the decision. */
 export type ApprovalResolveHandler = (
   action: DrawerDecisionAction,
   comment?: string,

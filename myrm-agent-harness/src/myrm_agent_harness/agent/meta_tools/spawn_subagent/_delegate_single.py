@@ -58,31 +58,17 @@ if TYPE_CHECKING:
 
 logger = get_agent_logger(__name__)
 
-# Per-request shell-span details the approval UI shows next to a pending command.
-_COMMAND_SPAN_KEYS = ("command_spans", "command_span_risks", "command_span_reasons")
-
 
 def _approval_interrupt_payload(task_id: str, result: SubAgentResult) -> dict[str, object]:
-    """Build the interrupt payload that asks the UI to approve the tool calls a subagent is paused on."""
-    payload: dict[str, object] = {"action_type": "subagent_approval", "subagent_task_id": task_id}
-    if not (result.payload and isinstance(result.payload, dict)):
-        payload["payload"] = result.payload
-        return payload
+    """Build the interrupt payload that asks the UI to approve the tool calls a subagent is paused on.
 
-    payload.update(result.payload)
-    action_requests = result.payload.get("actionRequests", [])
-    tool_calls: list[dict[str, object]] = []
-    for request in action_requests if isinstance(action_requests, list) else []:
-        if not isinstance(request, dict):
-            continue
-        raw_args = request.get("args", {})
-        args: dict[str, object] = dict(raw_args) if isinstance(raw_args, dict) else {}
-        for key in _COMMAND_SPAN_KEYS:
-            if request.get(key):
-                args[key] = request[key]
-        tool_calls.append({"name": request.get("action", "unknown"), "args": args})
-    if tool_calls:
-        payload["tool_calls"] = tool_calls
+    The pending calls travel once, as the subagent's own ``actionRequests``; nothing is derived from them.
+    """
+    payload: dict[str, object] = {"action_type": "subagent_approval", "subagent_task_id": task_id}
+    if isinstance(result.payload, dict) and result.payload:
+        payload.update(result.payload)
+    else:
+        payload["payload"] = result.payload
     return payload
 
 

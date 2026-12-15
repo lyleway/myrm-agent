@@ -26,7 +26,7 @@ export function ApprovalDrawer() {
   const [isHighRiskDialogOpen, setIsHighRiskDialogOpen] = useState(false);
 
   const handleResolve = async (
-    action: 'approve' | 'reject' | 'edit',
+    action: 'approve' | 'reject',
     approvalId: string,
     comment?: string,
     edited_payload?: Record<string, unknown>,
@@ -57,9 +57,8 @@ export function ApprovalDrawer() {
         body: JSON.stringify({
           decision: httpDecision,
           comment,
-          edited_payload: action === 'edit' ? extra?.edited_args : edited_payload,
+          edited_payload,
           allow_always: extra?.allow_always,
-          ttl_seconds: extra?.ttl_seconds,
           action_digest: extra?.action_digest || extra?.actionDigest,
         }),
       });
