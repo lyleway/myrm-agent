@@ -7,15 +7,15 @@
 - app.core.security.auth.cp_proxy (POS: CP HMAC proxy signature verification)
 - app.config.deploy_mode (POS: sandbox deploy-mode detection)
 - app.remote_access.trust_zone (POS: admission path and trust zone resolution)
-- app.remote_access.mobile_gate (POS: path-scoped pair token authorization, WebSocket voice ticket, pair-token auth_source)
-- app.remote_access.pairing (POS: HMAC-signed pairing token parsing)
+- app.remote_access.mobile_gate (POS: path-scoped pair token authorization, WebSocket voice ticket, the identity a pair credential grants)
 - app.services.webui.access_policy (POS: WebUI session requirement and cookie user resolution)
 - app.services.webui.session (POS: remote idle TTL for WebUI sessions)
 
 [OUTPUT]
 - resolve_identity, resolve_identity_from_http_scope, resolve_identity_from_ws_scope
 - webui_session auth_source when local API protection is enabled
-- pair_token auth_source and pair_bound_chat_id when a remote-exposed mobile path is authorized by a pair token
+- pair_token / e2ee_bootstrap auth_source and pair_bound_chat_id when a mobile path is authorized by a pair credential: for
+  remote-exposed sources, and for LAN or tailnet sources of a host that asks for sign-in
 
 [POS]
 Single identity resolver consumed by HTTP AuthMiddleware and WsAuthMiddleware. A pair credential is read only from
@@ -251,6 +251,8 @@ def resolve_identity(
                 user_id = SANDBOX_FALLBACK_USER_ID
                 auth_source = "loopback"
     elif caps.allows_local_skills:
+        # Lazy: mobile_gate imports trust_zone, which imports this module's address helpers.
+        from app.remote_access.mobile_gate import resolve_pair_identity
         from app.services.webui.access_policy import (
             local_api_requires_session,
             resolve_webui_session_username,
@@ -258,34 +260,22 @@ def resolve_identity(
 
         session_user = resolve_webui_session_username(headers, max_idle_seconds=max_idle_seconds)
         protected = local_api_requires_session()
+        remote_exposed = trust_zone == TrustZone.REMOTE_EXPOSED.value
+        # A phone that scanned the pairing code has no session. Anywhere but this machine, on a host that asks for
+        # sign-in, its pair token is what lets it in; a LAN or tailnet source without a usable one falls through to the
+        # branches below.
+        pair = resolve_pair_identity(path, pair_token) if remote_exposed or (protected and not loopback) else None
         if session_user and protected:
             user_id = LOCAL_USER_ID
             auth_source = "webui_session"
             session_username = session_user
-        elif trust_zone == TrustZone.REMOTE_EXPOSED.value:
-            from app.remote_access.mobile_gate import (
-                PAIR_TOKEN_AUTH_SOURCE,
-                is_e2ee_bootstrap_path,
-                is_mobile_remote_control_path,
-                is_mobile_remote_pairing_path,
-                pair_token_authorizes_path,
-            )
-
-            if is_e2ee_bootstrap_path(path):
-                user_id = LOCAL_USER_ID
-                auth_source = "e2ee_bootstrap"
-            else:
-                mobile_pair_path = is_mobile_remote_control_path(path) or is_mobile_remote_pairing_path(path)
-                if mobile_pair_path and pair_token_authorizes_path(pair_token, path):
-                    user_id = LOCAL_USER_ID
-                    auth_source = PAIR_TOKEN_AUTH_SOURCE
-                    from app.remote_access.pairing import parse_pairing_token
-
-                    parsed = parse_pairing_token(pair_token)
-                    if parsed is not None:
-                        bound = parsed.get("chat_id")
-                        if isinstance(bound, str):
-                            pair_bound_chat_id = bound
+        elif pair is not None:
+            user_id = LOCAL_USER_ID
+            auth_source = pair.auth_source
+            pair_bound_chat_id = pair.bound_chat_id
+        elif remote_exposed:
+            # A remote source is admitted by a session or a pair token and by nothing else.
+            pass
         elif local_trusted and (loopback or ((private_net or is_tailscale_ip(client_ip)) and not protected)):
             user_id = LOCAL_USER_ID
             auth_source = "tailscale" if is_tailscale_ip(client_ip) else "loopback"

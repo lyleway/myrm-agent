@@ -17,6 +17,10 @@
 链尾时，来源是一个替别人转发却没有被声明的上游，它报告的访客无从核实，判 `REMOTE_BIND`（外网），不论访客是谁；把该代理写进
 `FORWARDED_ALLOW_IPS`，uvicorn 就跳过它，改按访客自己的地址判。同机代理、隧道与 Tailscale Serve 的链尾是回环，不命中这条。
 
+设了登录密码的主机上，同一局域网或 Tailscale 里的手机没有会话，凭扫码拿到的配对令牌入场，规则与远程暴露来源相同：令牌只认 E2EE
+会话里密封的那一份，语音 WebSocket 只认票据，E2EE 握手对所有来源开放（令牌要靠它建起的会话才送得进来）。拿不出可用令牌的局域网
+来源继续按 API Key 判，本机不需要令牌；没设登录密码的主机上，网络来源凭网络信任放行，令牌不参与。
+
 ---
 
 ## 文件清单
@@ -24,7 +28,7 @@
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
 | `trust_zone.py` | 核心 | AdmissionPath / TrustZone 解析（桌面自己的中继连接器转发的请求带标记头 `x-myrm-ingress: relay`，仅当连接来自回环时在所有 Host 与转发头判断之前判为 `RELAY`，远程暴露；非回环来源若同时是两跳以上 `X-Forwarded-For` 链的链尾，即未声明的转发者，判 `REMOTE_BIND`）；入站 platform webhook 仅匹配 `/api/channels/{provider}/webhook`，排除 manage API 渠道名 `webhook` 与 shared-context binding target | ✅ |
-| `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（只认 E2EE 会话里密封的令牌，头与 query 里的都不算令牌）；`ws_ticket_from_query`（语音 WebSocket 握手只认地址里 purpose 为 `mobile_ws` 的 `ticket`）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）mobile 控制面路径；`/api/v1/ws/stt/*` 只放行语音票据，控制令牌不能直接开 WebSocket；`admitted_by_pair_token`（身份层是否凭配对令牌或语音票据放行，WebSocket Origin 守卫据此让票据握手跳过静态白名单：手机页面的源是它自己的隧道地址，白名单写不出来，而票据是只有该页面持有的显式凭据） | ✅ |
+| `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（只认 E2EE 会话里密封的令牌，头与 query 里的都不算令牌）；`ws_ticket_from_query`（语音 WebSocket 握手只认地址里 purpose 为 `mobile_ws` 的 `ticket`）；`resolve_pair_identity`（身份层的放行判断：E2EE 握手不要凭据，其余手机控制面路径要令牌授权该路径并带出绑定的 chat；远程暴露来源与设了登录密码的主机上非本机的局域网/Tailscale 来源共用，本机与没设密码的主机不经它）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）mobile 控制面路径；`/api/v1/ws/stt/*` 只放行语音票据，控制令牌不能直接开 WebSocket；`admitted_by_pair_token`（身份层是否凭配对令牌或语音票据放行，WebSocket Origin 守卫据此让票据握手跳过静态白名单：手机页面的源是它自己的隧道地址，白名单写不出来，而票据是只有该页面持有的显式凭据） | ✅ |
 | `mobile_hub_payload.py` | 核心 | Hub sessions 响应组装：agent 显示名解析与注入、recentSessions（≤10，repo 排除回收站与隐身）| ✅ |
 | `web_deep_link.py` | 核心 | Channel → 前端 deep link：`/{chatId}`（IM 回复上的 WebUI 续聊按钮）只指名页面、不带令牌与密钥，读到消息的人不会因此获得访问；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress；不指向中继，中继只服务移动面） | ✅ |
 | `tool_policy.py` | 核心 | 远程暴露时 harness `SecurityConfig.remote_exposed()` 的权限键，经 `with_restriction` 作为一个限制层追加到已保存的配置上，并关闭 YOLO、写入 `requestTrustContext`：已保存的拒绝与询问不会被它放宽，它只在点名某个权限的地方把裁决抬得更严 | ✅ |
@@ -42,7 +46,7 @@
 `app/api/remote_access/router.py` — `/api/v1/remote-access/*`
 
 - `GET /tailscale/status`：Tailscale 守护进程状态、IP、MagicDNS FQDN 与 HTTPS Serve 状态
-- `GET /mobile/sessions`：`trust_zone=remote_exposed` 时需有效 `mobile_hub_list` pair（E2EE 会话里密封的令牌）或 WebUI session；返回进行中会话（含 agentName）、最近完成会话与并行额度
+- `GET /mobile/sessions`：远程暴露来源，或设了登录密码的主机上非本机的局域网/Tailscale 来源，需有效 `mobile_hub_list` pair（E2EE 会话里密封的令牌）或 WebUI session；返回进行中会话（含 agentName）、最近完成会话与并行额度
 - `POST /pairing-token`：WebUI session 签发 Hub QR / takeover deep link；`mobile_hub_list` pair 可 upgrade **存在 chat**（运行中或已完成，repo 排除回收站）的 scoped token；`mobile_hub` scoped token 只能签发**自己那个 chat** 的 `browser_takeover` token（别的 purpose 或别的 chat 返回 403，泄露的控制令牌因此换不出列表令牌或别的 chat 的令牌）；调用者的令牌与门禁用同一个 `resolve_request_pair_token` 取（只认 E2EE 密封头）；`browser_takeover` token 定向 `/mobile/takeover/{chatId}` 并最小权限放行 agent-stream + refresh + chat-scoped takeover snapshot
 - `GET /mobile/takeover/{chatId}/snapshot`：移动 takeover 页面实时预览（pair token 需 chat 绑定一致；返回浏览器截图 + 页面元信息）
 - scoped control token 经 `request.state.pair_bound_chat_id` 绑定 attach/steer/agent-stream/**chat cancel**（不含 `/agents/agent/{message_id}/cancel`）
@@ -79,4 +83,4 @@
 
 - `app/api/remote_access/router.py`
 - `app/server/lifespan/` — 启动时 `get_relay_manager().restore()` 恢复中继连接；shutdown 时 `tunnel_manager.shutdown()` 与 `get_relay_manager().shutdown()`
-- `tests/remote_access/` — trust_zone / pairing / mobile_gate / auth / sessions / pairing upgrade / pairing token scope（隧道明文、隧道密封、中继转发三条路径，应用挂的是服务器实际运行的中间件链：明文头与 query 里的令牌一律不认）/ voice ticket（换取资格、WebSocket 握手只认票据、过期与轮换）/ relay pairing e2e（真中继上手机从 Hub 走到接管链接；`-m e2e` 时手机一侧是 Web 端自己的手机端代码，在真实 Chromium 里走同一条路）
+- `tests/remote_access/` — trust_zone / pairing / mobile_gate / auth / sessions / pairing upgrade / pairing token scope（隧道明文、隧道密封、中继转发三条路径，应用挂的是服务器实际运行的中间件链：明文头与 query 里的令牌一律不认）/ voice ticket（换取资格、WebSocket 握手只认票据、过期与轮换）/ 设了登录密码的主机上局域网与 Tailscale 手机的入场（身份层矩阵：令牌范围与绑定的 chat、握手、语音票据、API Key 兜底、本机与没设密码的主机不受影响、远程来源不被 API Key 放行；端到端走服务器实际运行的中间件链，手机是对着自己的局域网地址直连的客户端）/ relay pairing e2e（真中继上手机从 Hub 走到接管链接；`-m e2e` 时手机一侧是 Web 端自己的手机端代码，在真实 Chromium 里走同一条路）
