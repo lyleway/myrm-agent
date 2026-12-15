@@ -8,6 +8,7 @@
  * - @/store/useChatStore (POS: 聊天状态管理)
  * - ./useChatScroll (POS: 滚动控制：跳转 / 自动跟随 / 阅读位置恢复)
  * - ./useMessageInputWidth (POS: 输入框与消息列同宽)
+ * - ./resumedToolSteps (POS: 续跑回合里重复落库的工具调用步骤，列表里只显示一次)
  * - ./virtual-message-list (POS: 虚拟滚动消息列表)
  * - ../message-box/MessageBox (POS: 消息展示组件)
  * - ./TurnTimelineRail (POS: 会话时间线大纲导航导轨)
@@ -26,6 +27,7 @@
  * [POS]
  * 聊天主组件。负责渲染消息列表、输入框、智能体配置面板与各类浮层，滚动行为交给 useChatScroll。
  * 回退弹窗只在本视图里渲染，其目标随视图卸载一并清掉。
+ * 两种列表渲染的是 collapseResumedToolSteps 投影后的行（行数与顺序不变），滚动、导航、审批条等其余消费者读 store 里的原行。
  * 虚拟滚动模式在长对话场景下提供更好的性能，滚动容器是列表内部的 div 而非 window。
  */
 
@@ -56,6 +58,7 @@ import { useComposerFastFocus } from './useComposerFastFocus';
 import { ComposerClearanceSpacer } from './ComposerClearanceSpacer';
 import { useChatScroll } from './useChatScroll';
 import { useMessageInputWidth } from './useMessageInputWidth';
+import { collapseResumedToolSteps } from './resumedToolSteps';
 import { ListTree } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import HumanAttentionBar from './approval/HumanAttentionBar';
@@ -144,6 +147,10 @@ const Chat = ({
     return safeMessages;
   }, [rawMessages, compactedSummary, chatId]);
 
+  // A turn approved one call at a time is stored as one row per resumed stream, each repeating the call it resumed.
+  // The lists show every call once, in the last row that carries it; row count and indices equal `messages`.
+  const displayMessages = useMemo(() => collapseResumedToolSteps(messages), [messages]);
+
   const searchParams = useSearchParams();
   const highlightMessageId = searchParams.get('highlight');
 
@@ -187,9 +194,9 @@ const Chat = ({
   // Message list summary (id, content length, source count), recomputed only when `messages` gets a new reference.
   const messagesContentHash = useMemo(() => buildMessageRenderFingerprint(messages), [messages]);
 
-  // Rebuilt when `messages`, `loading`, the summary or the highlighted message changes.
+  // Rebuilt when the displayed rows, `loading`, the summary or the highlighted message changes.
   const messageBoxElements = useMemo(() => {
-    const elements = messages.map((msg, i) => {
+    const elements = displayMessages.map((msg, i) => {
       if (msg.isCompactedSummaryView) {
         return (
           <Fragment key={`${msg.messageId}-${i}`}>
@@ -200,7 +207,7 @@ const Chat = ({
         );
       }
 
-      const isLast = i === messages.length - 1;
+      const isLast = i === displayMessages.length - 1;
       const isHighlighted = !!highlightMessageId && String(msg.messageId) === highlightMessageId;
 
       return (
@@ -218,7 +225,7 @@ const Chat = ({
 
     return elements;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, loading, messagesContentHash, highlightMessageId]);
+  }, [displayMessages, loading, messagesContentHash, highlightMessageId]);
 
   const inputElement = useMemo(() => {
     return (
@@ -281,7 +288,7 @@ const Chat = ({
         >
           {isVirtualList ? (
             <VirtualMessageList
-              messages={messages}
+              messages={displayMessages}
               loading={loading}
               messageAppeared={messageAppeared}
               userScrolledRef={userScrolledRef}
