@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from myrm_agent_harness.toolkits.web_fetch import web_fetch_tools
+from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
 from myrm_agent_harness.toolkits.web_fetch.extractors import WEIXIN_BODY_TRUNCATED_MARKER
 from myrm_agent_harness.toolkits.wiki import WikiStructure
 
@@ -227,12 +228,12 @@ async def test_a_page_that_opened_empty_is_not_blamed_on_a_sign_in(tmp_path: Pat
 
 
 async def test_a_fetch_that_never_ends_stays_unavailable_even_with_a_sign_in_on_record(
-    tmp_path: Path, loopback_web: LoopbackOrigin, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, loopback_web: LoopbackOrigin, loopback_engine: FetchEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The engine's memory of a sign-in explains a fetch that failed; one that never ended has no reason to read."""
     loopback_web.routes["/members/report"] = page("Unauthorized", status=401)
     url = loopback_web.url("/members/report")
-    engine = content_module.web_fetch_tools
+    engine = loopback_engine
     assert await engine.crawl(url, allow_escalation=False) is None
     remembered = engine.get_failure_reason(url)
     assert remembered is not None and remembered[0] == "needs_login"

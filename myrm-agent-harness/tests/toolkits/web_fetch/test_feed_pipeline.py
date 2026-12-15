@@ -120,6 +120,12 @@ def _entry(title: str = "Post", link: str = "https://e.com/1", guid: str = "g", 
         pytest.param("application/xml", "<!-- <feed> --><urlset/>", False, id="element-named-in-a-comment"),
         pytest.param("application/xml", "<?pi <feed> ?><urlset/>", False, id="element-named-in-an-instruction"),
         pytest.param("application/xml", "<!--" + "x" * 3_000 + "--><rss/>", False, id="root-past-the-window"),
+        pytest.param(
+            "application/xml", "<!--" + "x" * 2_037 + "--><rss/>", True, id="root-name-ends-at-the-window-edge"
+        ),
+        pytest.param(
+            "application/xml", "<!--" + "x" * 2_038 + "--><rss/>", False, id="root-name-ends-past-the-window-edge"
+        ),
         pytest.param("application/xml", _SITEMAP, False, id="sitemap"),
         pytest.param("application/xml", _XML_API, False, id="xml-api"),
         pytest.param("text/xml", "<!DOCTYPE html><html><body>x</body></html>", False, id="html-under-an-xml-type"),

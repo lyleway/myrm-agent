@@ -54,18 +54,24 @@ def downloads(monkeypatch: pytest.MonkeyPatch) -> Downloads:
 
 
 @pytest_asyncio.fixture
-async def loopback_web(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[LoopbackOrigin]:
-    """A loopback site that saved web pages are read from through a real fetch engine (allowed to reach loopback).
+async def loopback_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[FetchEngine]:
+    """The real fetch engine the connector reads saved web pages through, allowed to reach loopback."""
+    engine = FetchEngine(allow_private_networks=True)
+    monkeypatch.setattr("app.services.wiki.source_sync.ima.content.web_fetch_tools", engine)
+    yield engine
+    await engine.shutdown()
+
+
+@pytest_asyncio.fixture
+async def loopback_web(loopback_engine: FetchEngine) -> AsyncIterator[LoopbackOrigin]:
+    """A loopback site that saved web pages are read from through the real fetch engine.
 
     The sign-in wall and the status codes are the fetch engine's own judgement, so a test that wants them goes through
     the engine instead of scripting what it would answer.
     """
     origin = LoopbackOrigin()
-    engine = FetchEngine(allow_private_networks=True)
-    monkeypatch.setattr("app.services.wiki.source_sync.ima.content.web_fetch_tools", engine)
     yield origin
     origin.close()
-    await engine.shutdown()
 
 
 @pytest.fixture

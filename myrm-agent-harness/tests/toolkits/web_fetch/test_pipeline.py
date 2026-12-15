@@ -7,14 +7,14 @@ from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import FEEDS_KEY,
 from myrm_agent_harness.utils.content_sniff import PayloadKind
 
 
-def test_pipeline_initialization():
+def test_pipeline_initialization() -> None:
     """测试管道初始化"""
     pipeline = ContentPipeline()
 
     assert pipeline._md_generator is not None
 
 
-def test_pipeline_raw_mode():
+def test_pipeline_raw_mode() -> None:
     """测试原始 Markdown 模式"""
     pipeline = ContentPipeline(use_raw_markdown=True)
 
@@ -31,7 +31,7 @@ def test_pipeline_raw_mode():
     assert doc.metadata["url"] == "https://example.com"
 
 
-def test_pipeline_pruned_mode():
+def test_pipeline_pruned_mode() -> None:
     """测试剪枝模式"""
     pipeline = ContentPipeline(use_raw_markdown=False)
 
@@ -61,7 +61,7 @@ def test_pipeline_pruned_mode():
     assert doc.page_content != ""
 
 
-def test_pipeline_with_empty_html():
+def test_pipeline_with_empty_html() -> None:
     """测试空 HTML 处理"""
     pipeline = ContentPipeline()
 
@@ -72,7 +72,7 @@ def test_pipeline_with_empty_html():
     assert doc is None
 
 
-def test_pipeline_http_article_content():
+def test_pipeline_http_article_content() -> None:
     """测试 HTTP 模式下正文提取逻辑"""
     pipeline = ContentPipeline(use_raw_markdown=False)
 
@@ -88,7 +88,7 @@ def test_pipeline_http_article_content():
     assert len(doc.page_content) > 0
 
 
-def test_pipeline_passes_error_page_through():
+def test_pipeline_passes_error_page_through() -> None:
     """Pipeline converts error pages to Document — anti-bot detection is in engine layer."""
     pipeline = ContentPipeline()
 
@@ -112,7 +112,7 @@ def test_pipeline_passes_error_page_through():
 _SENTENCE = "A readable sentence that gives the page enough content to pass the length gate. "
 
 
-def test_pipeline_reads_the_page_title():
+def test_pipeline_reads_the_page_title() -> None:
     """The title metadata is the stripped text of the first title element."""
     fetch_result = FetchResult(
         html=f"<html><head><title>\n  The Page Title \n</title></head><body><p>{_SENTENCE * 3}</p></body></html>",
@@ -126,7 +126,7 @@ def test_pipeline_reads_the_page_title():
 
 
 @pytest.mark.timeout(10)
-def test_pipeline_survives_title_openers_that_are_never_closed():
+def test_pipeline_survives_title_openers_that_are_never_closed() -> None:
     """A page-sized run of unclosed title openers yields an empty title without rescanning the page for each one."""
     fetch_result = FetchResult(
         html=f"<html><body><article><p>{_SENTENCE * 6}</p></article>" + "<title" * 125_000 + "</body></html>",

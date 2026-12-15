@@ -32,7 +32,9 @@ def _published_content(publish: AsyncMock) -> str:
     """The markdown the last publication carried."""
     call = publish.await_args
     assert call is not None
-    return call.kwargs["content"]
+    content = call.kwargs["content"]
+    assert isinstance(content, str)
+    return content
 
 
 async def _sync_feed(body: str, *, publish: AsyncMock | None = None) -> tuple[WikiSourceSyncResult, AsyncMock]:
