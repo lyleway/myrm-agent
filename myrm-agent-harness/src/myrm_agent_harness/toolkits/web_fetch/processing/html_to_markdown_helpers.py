@@ -1,11 +1,10 @@
-"""Options and pure DOM helpers for HTML-to-Markdown conversion.
+"""Pure DOM helpers for HTML-to-Markdown conversion.
 
 [INPUT]
 - bs4::Tag (POS: Parsed HTML DOM node)
 - web_fetch.processing.markdown_table::TableRow (POS: Markdown table layout for converted HTML tables)
 
 [OUTPUT]
-- ConvertOptions: conversion parameters for ``HTML2Markdown``
 - BLOCK_TAGS: block-level HTML tag names
 - MAX_COLSPAN, MAX_ROWSPAN: the largest ``colspan`` / ``rowspan`` a table cell may ask for
 - parse_ol_start: parses ``<ol start>`` per HTML signed integer rules
@@ -17,7 +16,7 @@
 - strip_non_visible_elements: iteratively removes non-visible elements and their subtrees from a DOM tree
 
 [POS]
-Shared configuration and pure helper functions for ``HTML2Markdown``.
+Pure helper functions for ``HTML2Markdown``.
 """
 
 from __future__ import annotations
@@ -25,35 +24,10 @@ from __future__ import annotations
 import re
 import urllib.parse
 from collections.abc import Callable
-from dataclasses import dataclass, field
 
 from bs4 import Tag
 
 from .markdown_table import TableRow
-
-
-@dataclass
-class ConvertOptions:
-    """Conversion parameters for ``HTML2Markdown``."""
-
-    body_width: int = 0
-    ignore_emphasis: bool = False
-    ignore_links: bool = False
-    ignore_images: bool = False
-    protect_links: bool = False
-    single_line_break: bool = False
-    mark_code: bool = False
-    escape_snob: bool = False
-    skip_internal_links: bool = True
-    ignore_mailto_links: bool = True
-    escape_backslash: bool = False
-    escape_dot: bool = False
-    escape_plus: bool = False
-    escape_dash: bool = False
-    include_sup_sub: bool = False
-    preserve_tags: set[str] = field(default_factory=set)
-    handle_code_in_pre: bool = False
-
 
 BLOCK_TAGS: frozenset[str] = frozenset(
     {

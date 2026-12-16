@@ -1,12 +1,11 @@
 """HTML to Markdown converter built on BeautifulSoup.
 
 [INPUT]
-- web_fetch.processing.html_to_markdown_helpers::ConvertOptions, BLOCK_TAGS, parse_ol_start, read_table_rows, resolve_url, strip_non_visible_elements, tables_with_rows (POS: Shared configuration and pure helper functions for HTML2Markdown)
+- web_fetch.processing.html_to_markdown_helpers::BLOCK_TAGS, parse_ol_start, read_table_rows, resolve_url, strip_non_visible_elements, tables_with_rows (POS: Pure helper functions for HTML2Markdown)
 - web_fetch.processing.markdown_table::lay_out_cells, render_markdown_table (POS: Markdown table layout for converted HTML tables)
 
 [OUTPUT]
 - HTML2Markdown: HTML-to-Markdown converter for fetched page content; a table becomes one Markdown table whose cells sit in the columns a browser puts them in and that also lists the rows of its nested tables
-- ConvertOptions: Re-exported conversion parameters dataclass
 
 [POS]
 HTML to Markdown conversion utilities for the web fetch processing pipeline.
@@ -16,15 +15,14 @@ from __future__ import annotations
 
 import html
 import re
-from collections.abc import Callable, Iterable
-from typing import ClassVar, cast
+from collections.abc import Callable
+from typing import ClassVar
 
 from bs4 import BeautifulSoup, Comment, Tag
 from bs4.element import NavigableString
 
 from .html_to_markdown_helpers import (
     BLOCK_TAGS,
-    ConvertOptions,
     parse_ol_start,
     read_table_rows,
     resolve_url,
@@ -42,28 +40,18 @@ _TRAILING_SPACES_RE = re.compile(r"(?<! ) +\n")
 class HTML2Markdown:
     """Convert HTML to Markdown using BeautifulSoup.
 
-    Designed as a drop-in replacement for the vendored html2text module,
-    exposing the same ``handle()`` / ``update_params()`` API used by callers.
+    ``ignore_images`` leaves every ``<img>`` out; it is the only knob, so a misspelled one raises ``TypeError``.
     """
 
     MAX_CONVERSION_DEPTH: ClassVar[int] = 128
 
-    def __init__(self, baseurl: str = "", **kwargs: object) -> None:
+    def __init__(self, baseurl: str = "", *, ignore_images: bool = False) -> None:
         self._baseurl = baseurl
-        self._opts = ConvertOptions()
+        self._ignore_images = ignore_images
         self._current_depth: int = 0
         # Number of table cells being converted: inside one, the rows of the enclosing table are already listed.
         self._cell_depth: int = 0
         self._tables_with_tr: set[int] = set()
-        if kwargs:
-            self.update_params(**kwargs)
-
-    def update_params(self, **kwargs: object) -> None:
-        for key, value in kwargs.items():
-            if key == "preserve_tags":
-                self._opts.preserve_tags = set(cast("Iterable[str]", value))
-            elif hasattr(self._opts, key):
-                setattr(self._opts, key, value)
 
     def handle(self, html_str: str) -> str:
         if not html_str:
@@ -92,8 +80,6 @@ class HTML2Markdown:
 
     def _convert_node(self, node: Tag | NavigableString) -> str:
         if isinstance(node, NavigableString):
-            if isinstance(node, Comment):
-                return ""
             text = str(node)
             text = html.unescape(text)
             text = re.sub(r"[ \t]+", " ", text)
@@ -106,12 +92,6 @@ class HTML2Markdown:
         self._current_depth += 1
         try:
             tag_name = node.name
-            if tag_name is None:
-                return self._convert_children(node)
-
-            if tag_name in self._opts.preserve_tags:
-                return str(node)
-
             if self._cell_depth and (tag_name == "tr" or (tag_name == "table" and id(node) in self._tables_with_tr)):
                 return ""
 
@@ -143,14 +123,6 @@ class HTML2Markdown:
             return ""
         prefix = "#" * level
         return f"\n\n{prefix} {inner}\n\n"
-
-    def _handle_p(self, tag: Tag) -> str:
-        inner = self._convert_children(tag).strip()
-        if not inner:
-            return ""
-        if self._opts.single_line_break:
-            return f"\n{inner}\n"
-        return f"\n\n{inner}\n\n"
 
     def _handle_br(self, _tag: Tag) -> str:
         return "  \n"
@@ -189,9 +161,6 @@ class HTML2Markdown:
         return f"\n\n```{lang}\n{text}```\n\n"
 
     def _handle_code(self, tag: Tag) -> str:
-        parent = tag.parent
-        if parent and parent.name == "pre":
-            return tag.get_text()
         text = tag.get_text()
         if not text:
             return ""
@@ -204,44 +173,30 @@ class HTML2Markdown:
         return f"`{text}`"
 
     def _handle_emphasis(self, tag: Tag) -> str:
-        if self._opts.ignore_emphasis:
-            return self._convert_children(tag)
         inner = self._convert_children(tag).strip()
         if not inner:
             return ""
         return f"_{inner}_"
 
     def _handle_strong(self, tag: Tag) -> str:
-        if self._opts.ignore_emphasis:
-            return self._convert_children(tag)
         inner = self._convert_children(tag).strip()
         if not inner:
             return ""
         return f"**{inner}**"
 
     def _handle_strikethrough(self, tag: Tag) -> str:
-        if self._opts.ignore_emphasis:
-            return self._convert_children(tag)
         inner = self._convert_children(tag).strip()
         if not inner:
             return ""
         return f"~~{inner}~~"
 
     def _handle_link(self, tag: Tag) -> str:
-        href = tag.get("href", "") or ""
-        if isinstance(href, list):
-            href = href[0] if href else ""
-
-        if self._opts.ignore_links:
+        href = str(tag.get("href") or "")
+        # A mail address or an anchor inside the page leads nowhere once the page is flattened: keep only the text.
+        if href.startswith(("mailto:", "#")):
             return self._convert_children(tag)
 
-        if self._opts.ignore_mailto_links and str(href).startswith("mailto:"):
-            return self._convert_children(tag)
-
-        if self._opts.skip_internal_links and str(href).startswith("#"):
-            return self._convert_children(tag)
-
-        href = resolve_url(self._baseurl, str(href))
+        href = resolve_url(self._baseurl, href)
         inner = self._convert_children(tag).strip()
         if not inner:
             inner = href
@@ -252,15 +207,10 @@ class HTML2Markdown:
         return f"[{inner}]({href})"
 
     def _handle_img(self, tag: Tag) -> str:
-        if self._opts.ignore_images:
+        if self._ignore_images:
             return ""
-        src = tag.get("src", "") or ""
-        if isinstance(src, list):
-            src = src[0] if src else ""
-        src = resolve_url(self._baseurl, str(src))
-        alt = tag.get("alt", "") or ""
-        if isinstance(alt, list):
-            alt = " ".join(alt)
+        src = resolve_url(self._baseurl, str(tag.get("src") or ""))
+        alt = str(tag.get("alt") or "")
         title = tag.get("title", "")
         if title:
             return f'![{alt}]({src} "{title}")'
@@ -314,33 +264,12 @@ class HTML2Markdown:
     def _handle_li(self, tag: Tag) -> str:
         return self._convert_children(tag)
 
-    def _handle_sup(self, tag: Tag) -> str:
-        if self._opts.include_sup_sub:
-            inner = self._convert_children(tag).strip()
-            return f"<sup>{inner}</sup>" if inner else ""
-        return self._convert_children(tag)
-
-    def _handle_sub(self, tag: Tag) -> str:
-        if self._opts.include_sup_sub:
-            inner = self._convert_children(tag).strip()
-            return f"<sub>{inner}</sub>" if inner else ""
-        return self._convert_children(tag)
-
     def _handle_q(self, tag: Tag) -> str:
         inner = self._convert_children(tag).strip()
         return f'"{inner}"' if inner else ""
 
     def _handle_abbr(self, tag: Tag) -> str:
         return self._convert_children(tag)
-
-    def _handle_div(self, tag: Tag) -> str:
-        inner = self._convert_children(tag)
-        stripped = inner.strip()
-        if not stripped:
-            return ""
-        if self._opts.single_line_break:
-            return f"\n{stripped}\n"
-        return f"\n\n{stripped}\n\n"
 
 
 _TAG_HANDLERS: dict[str, Callable[[HTML2Markdown, Tag], str]] = {
@@ -350,7 +279,6 @@ _TAG_HANDLERS: dict[str, Callable[[HTML2Markdown, Tag], str]] = {
     "h4": HTML2Markdown._handle_heading,
     "h5": HTML2Markdown._handle_heading,
     "h6": HTML2Markdown._handle_heading,
-    "p": HTML2Markdown._handle_p,
     "br": HTML2Markdown._handle_br,
     "hr": HTML2Markdown._handle_hr,
     "blockquote": HTML2Markdown._handle_blockquote,
@@ -370,9 +298,6 @@ _TAG_HANDLERS: dict[str, Callable[[HTML2Markdown, Tag], str]] = {
     "ol": HTML2Markdown._handle_ol,
     "li": HTML2Markdown._handle_li,
     "table": HTML2Markdown._handle_table,
-    "div": HTML2Markdown._handle_div,
-    "sup": HTML2Markdown._handle_sup,
-    "sub": HTML2Markdown._handle_sub,
     "q": HTML2Markdown._handle_q,
     "abbr": HTML2Markdown._handle_abbr,
 }

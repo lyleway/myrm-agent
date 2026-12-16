@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import cast
+
 import pytest
 
 from myrm_agent_harness.toolkits.web_fetch.processing.html_to_markdown import HTML2Markdown
@@ -97,8 +100,8 @@ _DOCUMENT = [
 ]
 
 
-def _convert(html: str, baseurl: str = "", **options: object) -> str:
-    return HTML2Markdown(baseurl, **options).handle(html)
+def _convert(html: str, baseurl: str = "", *, ignore_images: bool = False) -> str:
+    return HTML2Markdown(baseurl, ignore_images=ignore_images).handle(html)
 
 
 @pytest.mark.parametrize(("html", "markdown"), [*_BLOCKS, *_CODE, *_INLINE, *_LISTS, *_DOCUMENT])
@@ -117,3 +120,29 @@ def test_relative_url_stays_as_written_without_a_base() -> None:
 
 def test_images_are_dropped_on_request() -> None:
     assert _convert('<p>a<img src="x.png" alt="A">b</p>', ignore_images=True) == "ab\n"
+
+
+# ``ignore_images`` is the one option the converter has; a name it does not know must fail loudly, not be dropped.
+_UNKNOWN_OPTIONS: list[tuple[str, object]] = [
+    ("ignore_image", True),
+    ("ignore_emphasis", True),
+    ("ignore_links", True),
+    ("single_line_break", True),
+    ("include_sup_sub", True),
+    ("preserve_tags", {"pre"}),
+]
+
+
+@pytest.mark.parametrize(("option", "value"), _UNKNOWN_OPTIONS)
+def test_an_option_the_converter_does_not_have_is_refused(option: str, value: object) -> None:
+    construct = cast("Callable[..., HTML2Markdown]", HTML2Markdown)
+
+    with pytest.raises(TypeError):
+        construct(**{option: value})
+
+
+def test_ignore_images_cannot_be_given_by_position() -> None:
+    construct = cast("Callable[..., HTML2Markdown]", HTML2Markdown)
+
+    with pytest.raises(TypeError):
+        construct("", True)

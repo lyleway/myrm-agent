@@ -31,6 +31,24 @@ def test_pipeline_raw_mode() -> None:
     assert doc.metadata["url"] == "https://example.com"
 
 
+def test_pipeline_raw_mode_resolves_links_against_the_page_address() -> None:
+    """原始 Markdown 模式把相对链接按页面地址补全"""
+    fetch_result = FetchResult(
+        html=(
+            "<html><body><h1>Title</h1>"
+            '<p>Content with enough text to pass minimum length threshold <a href="/docs/a">the docs</a></p>'
+            "</body></html>"
+        ),
+        url="https://example.com/dir/page",
+        status_code=200,
+    )
+
+    doc = ContentPipeline(use_raw_markdown=True).process(fetch_result)
+
+    assert doc is not None
+    assert "[the docs](https://example.com/docs/a)" in doc.page_content
+
+
 def test_pipeline_pruned_mode() -> None:
     """测试剪枝模式"""
     pipeline = ContentPipeline(use_raw_markdown=False)

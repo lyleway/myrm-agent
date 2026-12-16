@@ -160,6 +160,18 @@ def test_parse_skips_duplicate_and_non_http_images() -> None:
     assert image_urls == ["https://mmbiz.qpic.cn/a.jpg", "https://mmbiz.qpic.cn/b.jpg"]
 
 
+def test_parse_resolves_relative_links_against_the_site() -> None:
+    html = """
+    <html><body><div id="js_content">
+    <p>相对链接补全测试正文，长度超过最小阈值以便 parse 成功返回 Document，随后是一个站内链接。</p>
+    <p><a href="/s/next-article">下一篇</a></p>
+    </div></body></html>
+    """
+    doc = parse_weixin_article_html(html, url=_ARTICLE_URL)
+    assert doc is not None
+    assert "[下一篇](https://mp.weixin.qq.com/s/next-article)" in doc.page_content
+
+
 @pytest.mark.asyncio
 async def test_extract_weixin_article_returns_none_for_non_weixin_url() -> None:
     assert await extract_weixin_article("https://example.com/article") is None

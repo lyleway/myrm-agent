@@ -105,9 +105,7 @@ class ContentPipeline:
     def _extract_raw_markdown(self, html: str, base_url: str) -> str:
         from .html_to_markdown import HTML2Markdown
 
-        h = HTML2Markdown(baseurl=base_url)
-        h.update_params(body_width=0)
-        return h.handle(html).strip()
+        return HTML2Markdown(baseurl=base_url).handle(html).strip()
 
     def _extract_with_generator(self, fetch_result: FetchResult) -> str:
         assert self._md_generator is not None
