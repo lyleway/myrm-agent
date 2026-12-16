@@ -137,6 +137,57 @@ async def test_an_edit_on_lines_another_agent_just_changed_is_refused_although_t
     assert _lines(workspace)[1] == "line 2 by A"
 
 
+async def test_an_edit_on_the_line_above_another_agents_edit_goes_through_although_its_old_str_ends_with_a_newline(
+    workspace: Path,
+) -> None:
+    await _read("A")
+    assert not _refused(await _edit("A", "line 4\n", "line 4 by A\n"))
+    await _read("B")
+
+    assert not _refused(await _edit("B", "line 3\n", "line 3 by B\n"))
+
+    assert _lines(workspace)[2:4] == ["line 3 by B", "line 4 by A"]
+
+
+async def test_an_edit_that_quotes_a_line_another_agent_changed_but_writes_it_back_as_it_is_goes_through(
+    workspace: Path,
+) -> None:
+    await _read("A")
+    assert not _refused(await _edit("A", "line 2\n", "line 2 by A\n"))
+    await _read("B")
+
+    # Only line 3 changes: A's line is in B's old_str and stays what it is.
+    assert not _refused(await _edit("B", "line 2 by A\nline 3\n", "line 2 by A\nline 3 by B\n"))
+
+    assert _lines(workspace)[1:3] == ["line 2 by A", "line 3 by B"]
+
+
+async def test_an_edit_that_matches_only_loosely_is_checked_on_the_lines_it_changes_not_on_the_whole_file(
+    workspace: Path,
+) -> None:
+    await _read("A")
+    assert not _refused(await _edit("A", "line 9\n", "line 9 by A\n"))
+    await _read("B")
+
+    # "line  2" has no exact match; the loose match changes line 2 alone, far from A's line 9.
+    assert not _refused(await _edit("B", "line  2", "line 2 by B"))
+
+    assert _lines(workspace)[1] == "line 2 by B"
+    assert _lines(workspace)[8] == "line 9 by A"
+
+
+async def test_an_edit_that_matches_only_loosely_is_refused_when_the_lines_it_changes_were_just_changed(
+    workspace: Path,
+) -> None:
+    await _read("A")
+    assert not _refused(await _edit("A", "line 9\n", "line 9 by A\n"))
+    await _read("B")
+
+    assert _refused(await _edit("B", "line  9 by A", "line 9 by B"))
+
+    assert _lines(workspace)[8] == "line 9 by A"
+
+
 async def test_two_agents_that_read_one_version_and_edit_the_same_line_at_once_leave_exactly_one_edit(
     workspace: Path,
 ) -> None:

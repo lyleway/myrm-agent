@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import time
 
+import pytest
+
 from myrm_agent_harness.agent.meta_tools.file_ops.core.file_activity_tracker import (
     ConflictLevel,
     ConflictResult,
     FileActivityTracker,
+    changed_line_range,
     get_file_activity_tracker,
 )
 
@@ -156,6 +159,32 @@ class TestFileActivityTracker:
         assert accesses is not None
         assert len(accesses) == 1
         assert before <= accesses[0].timestamp <= after
+
+
+class TestChangedLineRange:
+    """changed_line_range — the lines that differ between two contents, as the writes are recorded and edits checked."""
+
+    @pytest.mark.parametrize(
+        ("old", "new", "expected"),
+        [
+            pytest.param("a\nb\nc\nd", "a\nBB\nc\nd", (2, 2), id="single_line_in_the_middle"),
+            pytest.param("a\nb\nc\nd\ne", "a\nX\nY\nd\ne", (2, 3), id="several_lines"),
+            pytest.param("a\nb", "a\nb\nc\nd", (3, 4), id="insertion_at_the_end"),
+            pytest.param("c\nd", "a\nb\nc\nd", (1, 2), id="insertion_at_the_beginning"),
+            pytest.param("a\nb\nc\nd", "a\nd", (2, 3), id="deletion"),
+            pytest.param("a\nb", "x\ny", (1, 2), id="complete_replacement"),
+            pytest.param("", "a\nb", (1, 2), id="empty_old_content"),
+            pytest.param("hello", "world", (1, 1), id="single_line_content"),
+            pytest.param("a\nb\nc\nd\n", "a\nBB\nc\nd\n", (2, 2), id="line_replaced_with_its_newline"),
+            pytest.param("a\r\nb\r\nc\r\n", "a\r\nBB\r\nc\r\n", (2, 2), id="crlf_content"),
+        ],
+    )
+    def test_the_range_is_the_lines_that_differ(self, old: str, new: str, expected: tuple[int, int]) -> None:
+        assert changed_line_range(old, new) == expected
+
+    def test_identical_content_gives_a_range_of_one_line(self) -> None:
+        start, end = changed_line_range("a\nb\nc", "a\nb\nc")
+        assert start == end
 
 
 class TestConflictResult:

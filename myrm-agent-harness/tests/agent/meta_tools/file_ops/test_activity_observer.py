@@ -11,74 +11,7 @@ from myrm_agent_harness.agent.meta_tools.file_ops.core.file_activity_tracker imp
 )
 from myrm_agent_harness.agent.meta_tools.file_ops.observers.activity_observer import (
     FileActivityObserver,
-    _diff_line_range,
 )
-
-
-class TestDiffLineRange:
-    """Tests for _diff_line_range — finds the changed region between old and new content."""
-
-    def test_single_line_change_in_middle(self) -> None:
-        old = "a\nb\nc\nd"
-        new = "a\nBB\nc\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 2
-        assert end == 2
-
-    def test_multi_line_change(self) -> None:
-        old = "a\nb\nc\nd\ne"
-        new = "a\nX\nY\nd\ne"
-        start, end = _diff_line_range(old, new)
-        assert start == 2
-        assert end == 3
-
-    def test_insertion_at_end(self) -> None:
-        old = "a\nb"
-        new = "a\nb\nc\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 3
-        assert end == 4
-
-    def test_deletion(self) -> None:
-        old = "a\nb\nc\nd"
-        new = "a\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 2
-        assert end == 3
-
-    def test_identical_content(self) -> None:
-        old = "a\nb\nc"
-        new = "a\nb\nc"
-        start, end = _diff_line_range(old, new)
-        assert start == end
-
-    def test_insertion_at_beginning(self) -> None:
-        old = "c\nd"
-        new = "a\nb\nc\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 2
-
-    def test_complete_replacement(self) -> None:
-        old = "a\nb"
-        new = "x\ny"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 2
-
-    def test_empty_old_to_new(self) -> None:
-        old = ""
-        new = "a\nb"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 2
-
-    def test_single_line_change(self) -> None:
-        old = "hello"
-        new = "world"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 1
 
 
 class TestFileActivityObserver:

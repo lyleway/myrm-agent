@@ -177,7 +177,7 @@ async def test_execute_str_replace_delta_failure_rolls_back() -> None:
         )
         stack.enter_context(
             patch(
-                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_conflict_pre_write",
+                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_edit_conflict_pre_write",
                 return_value=None,
             )
         )
@@ -240,7 +240,7 @@ async def test_execute_str_replace_preserves_vault_frontmatter(tmp_path) -> None
         )
         stack.enter_context(
             patch(
-                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_conflict_pre_write",
+                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_edit_conflict_pre_write",
                 return_value=None,
             )
         )
@@ -304,7 +304,7 @@ async def test_execute_str_replace_appends_conflict_warning() -> None:
         )
         stack.enter_context(
             patch(
-                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_conflict_pre_write",
+                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_edit_conflict_pre_write",
                 return_value="Concurrent edit notice",
             )
         )

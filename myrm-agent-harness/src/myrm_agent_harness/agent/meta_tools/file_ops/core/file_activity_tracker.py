@@ -9,6 +9,7 @@ between dangerous overlapping edits and safe non-overlapping parallel edits.
 
 [OUTPUT]
 - FileActivityTracker: Singleton tracker for file write activities
+- changed_line_range: The lines that differ between two contents; the one definition of the range a write covers
 - FileAccess: Dataclass recording a single file write access
 - ConflictResult: Dataclass describing a detected conflict
 - ConflictLevel: Enum for conflict severity
@@ -72,6 +73,34 @@ class ConflictResult:
             f"(lines {self.conflicting_lines[0]}-{self.conflicting_lines[1]}, non-overlapping with your "
             f"lines {self.your_lines[0]}-{self.your_lines[1]}). Proceeding safely."
         )
+
+
+def changed_line_range(old: str, new: str) -> tuple[int, int]:
+    """The 1-indexed lines that differ between ``old`` and ``new``, as one range.
+
+    The range a write is recorded under and the range an edit is checked against both come from here, so one change
+    reads as the same lines on both sides. The range covers the changed lines of ``old`` and of ``new``.
+    """
+    old_lines = old.split("\n")
+    new_lines = new.split("\n")
+
+    # Find common prefix length
+    prefix = 0
+    min_len = min(len(old_lines), len(new_lines))
+    while prefix < min_len and old_lines[prefix] == new_lines[prefix]:
+        prefix += 1
+
+    # Find common suffix length
+    suffix = 0
+    while suffix < (min_len - prefix) and old_lines[-(suffix + 1)] == new_lines[-(suffix + 1)]:
+        suffix += 1
+
+    start = prefix + 1  # 1-indexed
+    end_old = len(old_lines) - suffix
+    end_new = len(new_lines) - suffix
+    end = max(end_old, end_new, start)
+
+    return start, end
 
 
 class FileActivityTracker:

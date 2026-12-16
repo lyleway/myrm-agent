@@ -15,7 +15,7 @@
 - operation_context::OperationContext, OperationType (POS: 操作上下文和类型)
 - result_formatter::ResultFormatter, FileContent, DirectoryListing (POS: 结果格式化器)
 - file_integrity_guard::get_file_integrity_guard, raise_if_integrity_rejection, raise_if_masked_writeback (POS: read/version integrity gates and masked write-back check)
-- core.file_conflict_guard::check_conflict_pre_write (POS: 文件并发编辑冲突守卫)
+- core.file_conflict_guard::check_conflict_pre_write, check_edit_conflict_pre_write (POS: 文件并发编辑冲突守卫)
 - core.batch_str_replace::apply_batch_str_replace, compute_batch_edit_line_range (POS: Batch str-replace engine)
 - core.file_view_service::FileViewService (POS: VIEW operation)
 - validators.auto_verify::run_auto_verify (POS: Smart Auto-Verify; pyright diagnostics appended after a Python edit)
@@ -49,7 +49,7 @@ from ..observers.tracker_observer import TrackerObserver
 from ..strategies.strategy_factory import FileSystemStrategyFactory
 from ..validators.validator_chain import ValidatorChain
 from .batch_str_replace import apply_batch_str_replace, compute_batch_edit_line_range
-from .file_conflict_guard import check_conflict_pre_write
+from .file_conflict_guard import check_conflict_pre_write, check_edit_conflict_pre_write
 from .file_integrity_guard import (
     get_file_integrity_guard,
     raise_if_integrity_rejection,
@@ -206,9 +206,6 @@ class FileOperationService:
             anchor=target_anchors,
         )
 
-        line_start, line_end = compute_batch_edit_line_range(old_content, self.context.edits)
-        conflict_warning = check_conflict_pre_write(path, line_start, line_end)
-
         new_content, strategies = apply_batch_str_replace(old_content, self.context.edits)
         raise_if_masked_writeback(path, old_content, new_content)
         if any(s != "exact" for s in strategies):
@@ -230,6 +227,9 @@ class FileOperationService:
 
         new_content, office_warnings = OfficeWriteGuard.apply(path, new_content)
 
+        # Judged on the (old, new) pair the observers record the write under: the lines checked are the lines recorded.
+        conflict_warning = check_edit_conflict_pre_write(path, old_content, new_content)
+
         await strategy.write_file(path, new_content)
 
         from ..validators.delta_syntax_validator import DeltaSyntaxValidator
@@ -247,6 +247,7 @@ class FileOperationService:
 
         await self.observer_manager.notify_file_modified(path, old_content, new_content)
 
+        line_start, line_end = compute_batch_edit_line_range(old_content, self.context.edits)
         verify_report = await self._auto_verify(path, edit_line_start=line_start, edit_line_end=line_end)
 
         if guard is not None:
