@@ -1,8 +1,7 @@
 """Execution receipts for high-stakes outbound actions.
 
 [INPUT]
-- core.security.spend_governance::compute_action_digest (POS: the existing credential function — reused, not replaced)
-- database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: the outbound ledger rows receipts attach to)
+(No dependencies: plain values in, a frozen dataclass out)
 
 [OUTPUT]
 - ExecutionReceipt: a cryptographic credential bound to one ledger row — decision context hash, tool ID,
