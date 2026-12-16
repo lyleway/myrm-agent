@@ -63,6 +63,13 @@ RETAINED_ON_PURPOSE = {
         "security audit trail",
         "a match summary of at most 500 characters stays as audit evidence",
     ),
+    "outbound_action_ledger": Retained(
+        "append-only audit of what left this system; execution receipts bind to its rows and the spending view reads it",
+        (
+            "the target, a content hash, a redacted summary of at most 200 characters, the session id and the outcome "
+            "stay as audit evidence"
+        ),
+    ),
 }
 
 
