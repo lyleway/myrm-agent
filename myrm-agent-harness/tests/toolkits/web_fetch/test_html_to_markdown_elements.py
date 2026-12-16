@@ -133,16 +133,16 @@ _UNKNOWN_OPTIONS: list[tuple[str, object]] = [
 ]
 
 
+# The class seen as a callable of any arguments, so a call its signature forbids can be written and checked.
+_construct = cast("Callable[..., HTML2Markdown]", HTML2Markdown)
+
+
 @pytest.mark.parametrize(("option", "value"), _UNKNOWN_OPTIONS)
 def test_an_option_the_converter_does_not_have_is_refused(option: str, value: object) -> None:
-    construct = cast("Callable[..., HTML2Markdown]", HTML2Markdown)
-
     with pytest.raises(TypeError):
-        construct(**{option: value})
+        _construct(**{option: value})
 
 
 def test_ignore_images_cannot_be_given_by_position() -> None:
-    construct = cast("Callable[..., HTML2Markdown]", HTML2Markdown)
-
     with pytest.raises(TypeError):
-        construct("", True)
+        _construct("", True)

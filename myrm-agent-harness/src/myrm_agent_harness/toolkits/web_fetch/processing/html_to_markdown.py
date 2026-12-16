@@ -268,9 +268,6 @@ class HTML2Markdown:
         inner = self._convert_children(tag).strip()
         return f'"{inner}"' if inner else ""
 
-    def _handle_abbr(self, tag: Tag) -> str:
-        return self._convert_children(tag)
-
 
 _TAG_HANDLERS: dict[str, Callable[[HTML2Markdown, Tag], str]] = {
     "h1": HTML2Markdown._handle_heading,
@@ -299,5 +296,4 @@ _TAG_HANDLERS: dict[str, Callable[[HTML2Markdown, Tag], str]] = {
     "li": HTML2Markdown._handle_li,
     "table": HTML2Markdown._handle_table,
     "q": HTML2Markdown._handle_q,
-    "abbr": HTML2Markdown._handle_abbr,
 }
