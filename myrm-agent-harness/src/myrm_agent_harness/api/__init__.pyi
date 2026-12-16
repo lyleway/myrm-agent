@@ -162,8 +162,6 @@ from myrm_agent_harness.core.security.redact.nested import (
     redact_nested as redact_nested,
 )
 from myrm_agent_harness.core.security.spend_governance import (
-    is_financial_or_spend_tool as is_financial_or_spend_tool,
-    is_irreversible_social_action as is_irreversible_social_action,
     register_integration_write_social_check as register_integration_write_social_check,
 )
 from myrm_agent_harness.core.skill import (

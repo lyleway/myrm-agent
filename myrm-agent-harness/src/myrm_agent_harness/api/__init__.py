@@ -229,8 +229,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "redact_field_text": ("myrm_agent_harness.core.security.redact.engine", "redact_field_text"),
     "redact_nested": ("myrm_agent_harness.core.security.redact.nested", "redact_nested"),
     "redact_sensitive_text": ("myrm_agent_harness.core.security.redact.engine", "redact_sensitive_text"),
-    "is_financial_or_spend_tool": ("myrm_agent_harness.core.security.spend_governance", "is_financial_or_spend_tool"),
-    "is_irreversible_social_action": ("myrm_agent_harness.core.security.spend_governance", "is_irreversible_social_action"),
     "register_integration_write_social_check": (
         "myrm_agent_harness.core.security.spend_governance",
         "register_integration_write_social_check",
