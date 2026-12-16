@@ -3,8 +3,8 @@ security_audit events, merge them with the channel ledger, and expose one filter
 
 [INPUT]
 - core.security.tool_registry::resolve_safety_metadata (POS: the third-party-visible safety dimension)
-- core.security.spend_governance::is_irreversible_social_action, is_financial_or_spend_tool (POS: the
-  pre-dimension fallback classifiers)
+- harness api::is_irreversible_social_action, is_financial_or_spend_tool, redact_sensitive_text (POS: the
+  pre-dimension fallback classifiers and the redaction of what the view shows)
 - database.models.outbound_action_ledger::OutboundActionLedgerModel (POS: the channel-side outbound ledger)
 
 [OUTPUT]
@@ -61,7 +61,7 @@ _TARGET_INPUT_KEYS = (
 def _redact_view_text(text: str) -> str:
     if not text:
         return ""
-    from myrm_agent_harness.core.security.redact.engine import redact_sensitive_text
+    from myrm_agent_harness.api import redact_sensitive_text
 
     return redact_sensitive_text(text)
 
@@ -84,10 +84,7 @@ class OutboundActionEntry:
 
 def _classify_tool(tool_name: str, tool_input: dict[str, object] | None) -> str:
     """Classify a tool call as outbound using the third-party-visible dimension with pre-dimension fallbacks."""
-    from myrm_agent_harness.core.security.spend_governance import (
-        is_financial_or_spend_tool,
-        is_irreversible_social_action,
-    )
+    from myrm_agent_harness.api import is_financial_or_spend_tool, is_irreversible_social_action
     from myrm_agent_harness.core.security.tool_registry import resolve_safety_metadata
 
     if resolve_safety_metadata(tool_name).is_third_party_visible:

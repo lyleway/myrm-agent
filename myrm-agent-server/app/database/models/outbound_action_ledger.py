@@ -64,7 +64,7 @@ def _hash_redacted_content(redacted_content: str) -> str:
 def _redact_ledger_text(text: str) -> str:
     if not text:
         return ""
-    from myrm_agent_harness.core.security.redact.engine import redact_sensitive_text
+    from myrm_agent_harness.api import redact_sensitive_text
 
     return redact_sensitive_text(text)
 

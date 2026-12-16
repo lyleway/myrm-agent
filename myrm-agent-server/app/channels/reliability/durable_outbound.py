@@ -165,7 +165,7 @@ class DurableOutboundGate:
         if not delivery_id:
             return
 
-        from myrm_agent_harness.infra.delivery.cas_cancel import delivery_cas_lock
+        from myrm_agent_harness.api import delivery_cas_lock
 
         async with delivery_cas_lock(delivery_id):
             pending = await load_pending_deliveries(base_dir=self._base_dir)
@@ -193,7 +193,7 @@ class DurableOutboundGate:
         """Atomically cancel a disk-pending delivery iff it is still in ``pending`` phase."""
         if not self.is_enabled():
             return False
-        from myrm_agent_harness.infra.delivery.cas_cancel import cancel_delivery_if_pending
+        from myrm_agent_harness.api import cancel_delivery_if_pending
 
         cancelled = await cancel_delivery_if_pending(delivery_id, base_dir=self._base_dir)
         if cancelled:
