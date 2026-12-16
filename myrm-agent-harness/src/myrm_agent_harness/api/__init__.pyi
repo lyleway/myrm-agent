@@ -177,10 +177,6 @@ from myrm_agent_harness.infra.data_dir import (
     resolve_data_dir as resolve_data_dir,
     resolve_workspace_state_dir as resolve_workspace_state_dir,
 )
-from myrm_agent_harness.infra.delivery.cas_cancel import (
-    cancel_delivery_if_pending as cancel_delivery_if_pending,
-    delivery_cas_lock as delivery_cas_lock,
-)
 from myrm_agent_harness.infra.git import (
     GitMetadata as GitMetadata,
     resolve_git_branch as resolve_git_branch,

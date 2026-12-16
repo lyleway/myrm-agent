@@ -233,8 +233,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.core.security.spend_governance",
         "register_integration_write_social_check",
     ),
-    "delivery_cas_lock": ("myrm_agent_harness.infra.delivery.cas_cancel", "delivery_cas_lock"),
-    "cancel_delivery_if_pending": ("myrm_agent_harness.infra.delivery.cas_cancel", "cancel_delivery_if_pending"),
     "sanitize_event_data": ("myrm_agent_harness.agent.event_log", "sanitize_event_data"),
     "route_task": ("myrm_agent_harness.toolkits.llms.routing.complexity_router", "route_task"),
     "route_task_specialty": ("myrm_agent_harness.toolkits.llms.routing.specialty_router", "route_task_specialty"),
