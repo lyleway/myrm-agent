@@ -17,7 +17,7 @@ import signal
 import subprocess
 import threading
 import time
-from typing import TextIO
+from typing import TextIO, cast
 
 from . import assets, checks, ports
 from .common import (
@@ -92,6 +92,7 @@ class FrontendLauncher:
             True if the server started and passed health check.
         """
         checks.check_build_artifacts()
+        peer_hook = checks.check_front_door_hook()
         assets.ensure_standalone_assets()
         assets.patch_nextjs_rewrites(self._api_host, self._api_port)
 
@@ -157,7 +158,7 @@ class FrontendLauncher:
 
         standalone_dir = _resolve_standalone_dir()
         self._process = subprocess.Popen(
-            ["node", "-e", wrapper_code],
+            ["node", "--require", str(peer_hook), "-e", wrapper_code],
             cwd=str(standalone_dir),
             env=env,
             stdin=subprocess.PIPE,  # 核心：建立管道
@@ -170,8 +171,9 @@ class FrontendLauncher:
             atexit.register(self.stop)
             self._atexit_registered = True
 
-        stdout_pipe = _LogPrefixPipe(self._process.stdout, "[Frontend]")  # type: ignore[arg-type]
-        stderr_pipe = _LogPrefixPipe(self._process.stderr, "[Frontend]", logging.WARNING)  # type: ignore[arg-type]
+        # Both streams exist: the process was spawned with stdout and stderr piped.
+        stdout_pipe = _LogPrefixPipe(cast(TextIO, self._process.stdout), "[Frontend]")
+        stderr_pipe = _LogPrefixPipe(cast(TextIO, self._process.stderr), "[Frontend]", logging.WARNING)
         stdout_pipe.start()
         stderr_pipe.start()
         self._log_threads = [stdout_pipe, stderr_pipe]

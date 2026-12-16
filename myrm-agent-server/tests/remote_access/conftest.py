@@ -62,3 +62,14 @@ def server_client(server_app: FastAPI) -> Iterator[TestClient]:
     """A loopback peer calling the app, as the tunnel daemon and the relay connector do."""
     with TestClient(server_app, client=("127.0.0.1", 50000)) as client:
         yield client
+
+
+@pytest.fixture
+def protected_webui(remote_webui: None) -> None:
+    """`remote_webui` with an admin and password protection on: whoever is not this machine has to sign in."""
+    from app.services.webui import admin_store
+    from app.services.webui.passwords import hash_password
+    from app.services.webui.protection_store import set_password_protection_enabled
+
+    admin_store.save_admin("admin", hash_password("Str0ng!Pass"))
+    set_password_protection_enabled(True)

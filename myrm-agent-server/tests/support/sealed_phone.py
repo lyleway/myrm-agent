@@ -6,7 +6,7 @@
 - tests.support.e2ee_browser::E2EEBrowser (POS: the browser end of one E2EE session)
 
 [OUTPUT]
-- SealedPhone: a phone with an E2EE session to an app; its calls arrive through a tunnel or the relay connector
+- SealedPhone: a phone with an E2EE session to an app; its calls arrive through a tunnel, the relay connector, or straight from its own network
 - serve_handshake(app): mount the real handshake route on a test app
 - TUNNEL_HOST: the Host header of a request that came in through a quick tunnel
 - TUNNEL_ORIGIN: the Origin a phone's browser sends from a page served through that tunnel
@@ -14,8 +14,9 @@
 
 [POS]
 Test-only. A pair token reaches the server sealed inside an E2EE session, as a plain request from a loopback peer (the
-tunnel daemon) or forwarded by the relay connector. This drives both with a real handshake and real ciphertext, so tests of
-the gate, the auth layer and the routes see the requests a phone actually sends.
+tunnel daemon), forwarded by the relay connector, or sent by a phone on the host's own network. This drives all three with a
+real handshake and real ciphertext, so tests of the gate, the auth layer and the routes see the requests a phone actually
+sends. A direct phone is the ``TestClient`` itself: its peer address and the host it asks for are the client's.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ TUNNEL_ORIGIN = "https://abc.trycloudflare.com"
 VOICE_SOCKET = "/api/v1/ws/stt/stream"
 _RELAY = Ingress(host="phone.example.com", scheme="https")
 
-Via = Literal["tunnel", "relay"]
+Via = Literal["tunnel", "relay", "direct"]
 
 
 def serve_handshake(app: FastAPI) -> None:
@@ -45,7 +46,7 @@ def serve_handshake(app: FastAPI) -> None:
 
 
 class SealedPhone:
-    """One phone with its own E2EE session to the app behind ``client``, calling through a tunnel or the relay connector."""
+    """One phone with its own E2EE session to the app behind ``client``, calling through a tunnel, the relay connector or directly."""
 
     def __init__(self, client: TestClient, via: Via = "tunnel") -> None:
         self._client = client
@@ -61,6 +62,8 @@ class SealedPhone:
 
     def _arrive(self, method: str, path: str, phone: list[tuple[str, str]]) -> dict[str, str]:
         """The headers of a phone's request as the server receives them."""
+        if self._via == "direct":
+            return dict(phone)
         if self._via == "tunnel":
             return {**TUNNEL_HOST, **dict(phone)}
         request = OpenRequest(method=method, target=path, headers=phone, peer="203.0.113.7")

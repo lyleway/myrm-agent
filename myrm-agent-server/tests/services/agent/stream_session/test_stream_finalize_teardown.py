@@ -1,10 +1,11 @@
 """What the end of a turn leaves behind: the stored message, the crash marker, the registrations and the run record.
 
 Real scenario: a turn ends, whether the answer finished or the user pressed Stop. The answer is stored with how long
-the first token took, the write-ahead marker the turn wrote is cleared only once the answer is stored (a turn that
-wrote none clears none), the Stop handle, steering registration and goal provider the turn held are given back (the
-provider by its own handle, so a turn the server started meanwhile keeps its own), and a stopped turn is recorded as
-stopped instead of finished.
+the first token took and under the message id of the request (a request resumed one approval at a time stores one
+message per segment, all under that id), the write-ahead marker the turn wrote is cleared only once the answer is
+stored (a turn that wrote none clears none), the Stop handle, steering registration and goal provider the turn held
+are given back (the provider by its own handle, so a turn the server started meanwhile keeps its own), and a stopped
+turn is recorded as stopped instead of finished.
 """
 
 from __future__ import annotations
@@ -111,6 +112,20 @@ async def test_a_finished_answer_is_stored_with_its_first_token_latency_and_sibl
     assert stored is not None
     assert stored.kwargs["extra_data"]["streamTtftMs"] == 420
     assert stored.kwargs["sibling_group_id"] == "sibling-1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resume_value", [None, {"decisions": [{"type": "approve"}]}], ids=["first_segment", "resumed_segment"])
+async def test_every_segment_of_a_request_is_stored_under_the_requests_message_id(resume_value: dict[str, object] | None) -> None:
+    """The chat page shows a call once by grouping the messages of one request under this id after a reload."""
+    session = _make_session()
+    session.request.resume_value = resume_value
+
+    teardown = await _end_turn(session)
+
+    stored = teardown.persist.await_args
+    assert stored is not None
+    assert stored.kwargs["request_message_id"] == MESSAGE_ID
 
 
 @pytest.mark.asyncio

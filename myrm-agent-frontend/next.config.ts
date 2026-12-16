@@ -81,7 +81,9 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: monorepoRoot,
   outputFileTracingIncludes: {
     '/api/i18n/deferred': ['./locales/namespaces/**/*'],
-    '/*': ['./locales/namespaces/**/*'],
+    // The front door hook is preloaded by the launchers (`node --require`), never imported by the server, so tracing
+    // would leave it out of the standalone output.
+    '/*': ['./locales/namespaces/**/*', './scripts/front-door-peer-hook.cjs'],
   },
 
   turbopack: {

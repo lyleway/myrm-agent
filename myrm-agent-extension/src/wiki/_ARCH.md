@@ -19,6 +19,7 @@ MV3 extension wiki clip client — REST multipart upload + Settings deep links.
 | Config GET | `/api/v1/extension/clip-agent` — agent scope + `web_ui_origin` |
 | Deep links | `{web_ui_origin}/settings?wikiTab=…` when origin seeded |
 | Clip rejected | A failed job with `rejected_reason` (`empty_body`, `navigation_only`) shows `errClipEmptyBody` / `errClipNavigationOnly` (they point at the right-click "Clip selection to Wiki" item); an unknown reason shows the server's `error_message`; a server without the field behaves as before |
+| Clip rejected, gated | The `Frontend build` workflow runs `clipClient.test.ts` and `clipNotifyPayload.test.ts` and triggers on `myrm-agent-extension/**`; a mapping that stopped working would show the person a generic failure and raise no other error |
 
 ## 依赖
 
