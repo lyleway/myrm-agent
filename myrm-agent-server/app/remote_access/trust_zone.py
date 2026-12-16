@@ -6,7 +6,8 @@ the request is effectively public — ``AdmissionPath.PUBLIC_INGRESS`` captures 
 
 [POS]
 Resolve AdmissionPath / TrustZone from request headers and ingress URL. A request the relay connector forwarded
-(``RELAY``) is remote-exposed whatever Host or forwarding headers it carries.
+(``RELAY``) is remote-exposed whatever Host or forwarding headers it carries; so is one whose source is an upstream that
+forwards for another client without being declared in ``FORWARDED_ALLOW_IPS``.
 """
 
 from __future__ import annotations
@@ -156,6 +157,25 @@ def _is_relayed(headers: Mapping[str, str]) -> bool:
     )
 
 
+def _forwarded_chain(headers: Mapping[str, str]) -> list[str]:
+    """The ``X-Forwarded-For`` hops, visitor first and nearest hop last, IPv4-mapped IPv6 unwrapped."""
+    chain: list[str] = []
+    for key, value in headers.items():
+        if key.lower() == "x-forwarded-for":
+            chain.extend(_normalize_client_ip(hop.strip().strip("[]")) for hop in value.split(",") if hop.strip())
+    return chain
+
+
+def _is_undeclared_relay(client_ip: str, headers: Mapping[str, str]) -> bool:
+    """True when the source is the last hop of a chain that names someone before it.
+
+    uvicorn takes the right-most hop outside ``FORWARDED_ALLOW_IPS`` as the source. When that hop is also the last one of
+    a longer chain, the source is a forwarder uvicorn was not told about, vouching for a visitor nobody here can verify.
+    """
+    chain = _forwarded_chain(headers)
+    return len(chain) >= 2 and chain[-1] == _normalize_client_ip(client_ip)
+
+
 def _is_nextjs_local_dev_proxy(headers: Mapping[str, str]) -> bool:
     """Loopback requests with only local X-Forwarded-Host (Next.js dev rewrite)."""
     forwarded_host_local = False
@@ -218,6 +238,12 @@ def resolve_admission_path(
     # Tailscale Serve reverse proxy terminating at loopback with MagicDNS Host header
     if loopback and _host_only(host_header).endswith(".ts.net"):
         return AdmissionPath.TAILSCALE_DIRECT
+
+    # What an undeclared forwarder says about its visitor cannot be checked, so a private or Tailscale source that is
+    # only that forwarder does not read as the LAN or the mesh. Declaring the forwarder in FORWARDED_ALLOW_IPS makes
+    # uvicorn skip it and the visitor becomes the source.
+    if not loopback and _is_undeclared_relay(client_ip, headers):
+        return AdmissionPath.REMOTE_BIND
 
     # Direct mesh access from a verified Tailscale network peer IP
     if tailscale_peer:

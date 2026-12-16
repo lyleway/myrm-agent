@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from starlette.datastructures import Headers
 
-from app.config.deploy_mode import get_deploy_mode
-from app.config.settings import settings
 from app.core.security.auth.identity import resolve_identity_from_http_scope
 from app.remote_access.trust_zone import (
     AdmissionPath,
@@ -13,28 +12,9 @@ from app.remote_access.trust_zone import (
     admission_path_to_trust_zone,
     resolve_admission_path,
 )
-from app.services.webui import admin_store
-from app.services.webui.passwords import hash_password
 from app.services.webui.protection_store import set_password_protection_enabled
 
-
-@pytest.fixture(autouse=True)
-def _local_protected_admin(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DEPLOY_MODE", "local")
-    monkeypatch.setenv("WEBUI_MODE", "true")
-    monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
-    monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
-    get_deploy_mode.cache_clear()
-    from app.platform_utils.deployment_capabilities import (
-        _reset_capabilities_cache_for_testing,
-    )
-
-    _reset_capabilities_cache_for_testing()
-    admin_store.save_admin("admin", hash_password("Str0ng!Pass"))
-    set_password_protection_enabled(True)
-    yield
-    get_deploy_mode.cache_clear()
-    _reset_capabilities_cache_for_testing()
+pytestmark = pytest.mark.usefixtures("protected_webui")
 
 
 def test_resolve_admission_path_loopback_direct() -> None:
@@ -317,3 +297,39 @@ def test_a_relayed_request_is_not_signed_in_as_the_local_user() -> None:
     assert identity.admission_path == AdmissionPath.RELAY.value
     assert identity.trust_zone == TrustZone.REMOTE_EXPOSED.value
     assert identity.user_id is None
+
+
+@pytest.mark.parametrize(
+    ("client_ip", "forwarded_for", "expected"),
+    [
+        ("192.168.1.20", "203.0.113.7, 192.168.1.20", AdmissionPath.REMOTE_BIND),
+        ("192.168.1.20", "192.168.1.77, 192.168.1.20", AdmissionPath.REMOTE_BIND),
+        ("::ffff:192.168.1.20", "203.0.113.7, 192.168.1.20", AdmissionPath.REMOTE_BIND),
+        ("100.101.102.103", "203.0.113.7, 100.101.102.103", AdmissionPath.REMOTE_BIND),
+        ("10.203.80.168", "127.0.0.1, 10.203.80.168", AdmissionPath.REMOTE_BIND),
+        ("10.203.80.168", "10.203.80.168", AdmissionPath.LAN_DIRECT),
+        ("10.203.80.168", "10.203.80.168, 127.0.0.1", AdmissionPath.LAN_DIRECT),
+        ("100.101.102.103", "100.101.102.103", AdmissionPath.TAILSCALE_DIRECT),
+        ("127.0.0.1", "127.0.0.1", AdmissionPath.LOOPBACK_DIRECT),
+        ("127.0.0.1", "127.0.0.1, 127.0.0.1", AdmissionPath.LOOPBACK_DIRECT),
+    ],
+)
+def test_a_source_that_is_only_the_last_hop_of_a_longer_chain_is_not_the_lan(
+    client_ip: str, forwarded_for: str, expected: AdmissionPath
+) -> None:
+    path = resolve_admission_path(
+        path="/api/v1/agents",
+        client_ip=client_ip,
+        host_header="127.0.0.1:8080",
+        headers={"X-Forwarded-For": forwarded_for},
+    )
+
+    assert path == expected
+
+
+def test_a_chain_split_over_several_header_lines_counts_as_one_chain() -> None:
+    headers = Headers(raw=[(b"x-forwarded-for", b"203.0.113.7"), (b"X-Forwarded-For", b"192.168.1.20")])
+
+    path = resolve_admission_path(path="/api/v1/agents", client_ip="192.168.1.20", host_header="127.0.0.1:8080", headers=headers)
+
+    assert path == AdmissionPath.REMOTE_BIND
