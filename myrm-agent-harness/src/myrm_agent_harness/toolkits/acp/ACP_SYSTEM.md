@@ -1,6 +1,6 @@
-# ACP 系统设计方案
+# 外部 Agent 驱动层设计方案（ACP、CLI、app-server 三条通道）
 
-> 委派外部 Agent 的 Runtime 分层，横切能力开箱即用；入站 ACP 服务（IDE 驱动 Myrm）在 `agent/acp/`，不在本包。
+> 委派外部 Agent 的 Runtime 分层，横切能力开箱即用。ACP（Agent Client Protocol）只是三条通道之一，另两条是 CLI 与 Codex app-server，哪个 Agent 走哪条由 `drivers` 契约决定（见 §3.1）；文件名与包名里的 `acp` 不代表本层只有 ACP 一条通道。入站 ACP 服务（IDE 驱动 Myrm）在 `agent/acp/`，不在本包。
 
 ---
 
@@ -17,7 +17,7 @@
 
 ```
 ╔═══════════════════════════════════════════════════════════════╗
-║                     ACP 系统架构                              ║
+║                     外部 Agent 驱动层架构                     ║
 ╠═══════════════════════════════╦═══════════════════════════════╣
 ║  入站 (agent/acp/)            ║  出站 Runtime (runtime/)      ║
 ║  server.py                    ║  RuntimeBackend Protocol      ║
@@ -310,6 +310,7 @@ auth/
 - **命名账号**（`AccountStore`）：同一个 CLI 的两个订阅登录（工作号、个人号）不能共用 CLI 存登录的那个目录。账号就是宿主在自选根目录下按名字建的目录 `<根>/<后端>/<名字>`，目录树本身是登记表（不存第二份记录，也不跟随符号链接）；CLI 被重定向进去后只看得到该账号的登录、设置与历史，用户自己 home 里的登录不被碰。各 CLI 的搬法是它契约的一部分（`DriverSpec.isolated_env`）：Claude `CLAUDE_CONFIG_DIR`、Codex `CODEX_HOME`、Qwen `QWEN_HOME`、Gemini `GEMINI_CLI_HOME`（状态在 `<根>/.gemini` 下）并加 `GEMINI_FORCE_FILE_STORAGE=true`（否则 Gemini 把凭据放进所有 home 共用的系统钥匙串，账号会悄悄共用一个登录）。`AccountStore.api_key_home` 给按 API Key 计费的运行一个从不被登录、不是账号、不被列出的稳定目录，遗留的订阅登录因此不会被读到。会话与账号的绑定不另存：Agent 换账号后先前的会话 id 在新账号里不存在，走既有的“会话失效”重试开新会话并提示。真二进制契约（`test_real_cli_account_home.py`）逐个 CLI 盯住：作为账号跑一回合，写下的一切都在账号目录里（进程自己的 home 保持为空）、对话只在该账号里续接、一个账号里的登录只是该账号的登录
 - **不接受凭据**：`CredentialStore` 只检测与清除，没有写入口；订阅登录由 CLI 自己落盘，harness 无法拦截，业务层必须在不属于用户的宿主（托管沙箱）上于描述终端登录、打开登录终端之前拒绝，检测与清除照常可用，使留下的登录仍能被看到并移除
 - **厂商条款**：订阅登录与 API Key 受各 Agent 厂商自己的商业条款约束（含是否允许被第三方应用驱动）；harness 不替任何使用者取得授权。面向多用户托管的宿主，使用者须自备所用 Agent 的厂商条款（自己的订阅或 API Key），哪些 Agent 可以注册与运行由宿主在自己这一层决定
+- **Claude Code 的订阅只由它自己的 CLI 驱动**：已知 Agent `claude` 的通道由契约定为 `cli`，harness 自己不经 Agent SDK，也不经第三方 ACP 适配器（`claude-agent-acp`）去驱动它的订阅。依据是厂商条款（2026-11 读到，此后没有重读）：基于 Agent SDK 的产品须用 API Key，托管须商业条款；条款会变，要重议先重读原文。上文运行时表里的「ACP 桥接器」只说明 `AcpRuntime` 能驱动什么，不是 harness 为 Claude 订阅开的路；用户自己配置的适配器命令是用户自己的选择，按上一条由用户自备条款
 
 **设计铁律**：
 - 鉴权态**绝不进入** Turn1 工具描述；`create_invoke_acp_agent_tool` 使用**固定 schema**（backend 列表仅在运行时 KeyError 返回值中暴露），不破坏提示词前缀缓存
