@@ -3,6 +3,7 @@
 [INPUT]
 - myrm_agent_harness.core.security.spend.spend_governor::SpendGovernor, SpendGovernorConfig
 - app.commerce.spending_ledger::SpendingLedgerEntry, SpendingLedgerStore, get_spending_ledger_store
+- app.commerce.execution_receipts::build_receipt
 - pydantic::BaseModel, Field
 
 [OUTPUT]
@@ -30,12 +31,12 @@ from myrm_agent_harness.api.security import (
 )
 from pydantic import BaseModel, Field
 
+from app.commerce.execution_receipts import build_receipt
 from app.commerce.spending_ledger import (
     SpendingLedgerEntry,
     SpendingLedgerStore,
     get_spending_ledger_store,
 )
-from app.services.commerce.execution_receipts import build_receipt
 
 logger = logging.getLogger(__name__)
 

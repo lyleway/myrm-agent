@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.services.commerce.execution_receipts import build_receipt
+from app.commerce.execution_receipts import build_receipt
 
 
 class TestExecutionReceipt:
