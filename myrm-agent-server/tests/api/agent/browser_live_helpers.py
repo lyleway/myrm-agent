@@ -7,7 +7,8 @@
 
 [OUTPUT]
 - run_live_turn: one live turn of a browser-only custom agent, answered at every approval it stops at
-- LiveTurn: what the turn left behind (stream events, the answer to the inspector's refresh, the tools the server persisted)
+- LiveTurn: what the turn left behind (stream events, the answer to the inspector's refresh, the tools the server persisted,
+  what each tool returned to the model)
 - approval_of, published_views, published_refs, screenshot_of: reading the stream's events and the pictures they carry
 
 [POS]
@@ -57,7 +58,7 @@ class LiveTurn:
     streams: list[list[dict[str, object]]]
     refresh: RestSnapshot | None
     persisted_tools: list[str]
-    interact_results: list[str]
+    tool_results: dict[str, list[str]]
 
     @property
     def events(self) -> list[dict[str, object]]:
@@ -164,7 +165,8 @@ def screenshot_of(view: dict[str, object]) -> bytes:
     """The picture of an inspector view or REST snapshot, which must be a JPEG: what the inspector shows as its frame."""
     picture = view.get("screenshot_base64")
     assert view.get("mime_type") == "image/jpeg" and isinstance(picture, str) and picture, f"no picture: {sorted(view)}"
-    image = base64.b64decode(picture)
+    # Strict: a string the server cut a span out of must fail here, not decode into a broken picture.
+    image = base64.b64decode(picture, validate=True)
     assert image.startswith(JPEG_SIGNATURE), "the picture is not a JPEG"
     return image
 
@@ -180,19 +182,19 @@ def _persisted_tool_names(client: httpx.Client, backend_url: str, chat_id: str) 
     return names
 
 
-def _interact_results(backend_url: str, chat_id: str) -> list[str]:
-    """What the interact tool returned to the model, in call order, as the server's event log of the chat recorded it.
+def _tool_results(backend_url: str, chat_id: str) -> dict[str, list[str]]:
+    """What each tool returned to the model, per tool in call order, as the server's event log of the chat recorded it.
 
-    The stream carries the tool calls but not their results, and the results are where the model is told a step was not run.
+    The stream carries the tool calls but not their results, and the results are where the model is told what happened.
     """
     data_dir = _backend_runtime_data_dir(backend_url)
     assert data_dir is not None, f"{backend_url} is not an isolated runtime"
-    results: list[str] = []
+    results: dict[str, list[str]] = {}
     for line in (data_dir / "event_logs" / f"{chat_id}.jsonl").read_text(encoding="utf-8").splitlines():
         event = json.loads(line)
         detail = event.get("data")
-        if event.get("type") == "tool_end" and isinstance(detail, dict) and detail.get("tool_name") == "browser_interact_tool":
-            results.append(str(detail.get("result")))
+        if event.get("type") == "tool_end" and isinstance(detail, dict) and detail.get("tool_name"):
+            results.setdefault(str(detail["tool_name"]), []).append(str(detail.get("result")))
     return results
 
 
@@ -217,7 +219,7 @@ def run_live_turn(prompt: str) -> LiveTurn:
             streams=streams,
             refresh=refresh,
             persisted_tools=_persisted_tool_names(client, backend_url, chat_id),
-            interact_results=_interact_results(backend_url, chat_id),
+            tool_results=_tool_results(backend_url, chat_id),
         )
     check_e2e_errors([event for event in turn.events if event.get("type") != "browser_view_update"])
     print(f"E2E_MODEL_USED: {', '.join(models_used(turn.events)) or 'unreported'} chat_id={chat_id}", flush=True)

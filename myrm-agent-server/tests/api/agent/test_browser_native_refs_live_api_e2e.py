@@ -150,7 +150,7 @@ def test_live_model_acts_on_a_page_by_native_refs_through_a_high_risk_approval()
 def test_live_model_told_that_a_batch_step_needs_approval_asks_in_its_own_call_and_repeats_nothing() -> None:
     run = _run_lab_task(_batch_task_prompt)
 
-    told = [result for result in run.interact_results if BATCH_NOTICE in result]
+    told = [result for result in run.tool_results.get("browser_interact_tool", []) if BATCH_NOTICE in result]
     print(f"E2E_BATCH_NOTICE: results={len(told)} streams={len(run.streams)} chat_id={run.chat_id}", flush=True)
     assert told, "the model never put the high-risk click behind other steps of one batch call"
     assert len(run.streams) == 2, f"the person was asked {len(run.streams) - 1} times, wanted once"
