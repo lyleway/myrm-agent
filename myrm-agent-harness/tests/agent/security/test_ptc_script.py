@@ -4,7 +4,8 @@
 - myrm_agent_harness.agent.security.ptc_script (POS: extract_ptc_script, PtcScript, PtcCall)
 
 [OUTPUT]
-- The scripts the reader takes, the tools and call sites it reports, and the scripts it refuses by name.
+- The scripts the reader takes, the tools and call sites it reports, the scripts it refuses by name, and what a star
+  import binds when the caller can say what a skill exports.
 
 [POS]
 Pins the whitelist: a script that aliases a module, reaches a function through ``getattr``, an attribute chain or a
@@ -13,12 +14,22 @@ frame, or names anything outside the vocabulary yields ``None`` and takes the fu
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
+
 import pytest
 
-from myrm_agent_harness.agent.security.ptc_script import PtcCall, extract_ptc_script
+from myrm_agent_harness.agent.security.ptc_script import PtcCall, PtcScript, extract_ptc_script
 from myrm_agent_harness.agent.security.ptc_script.vocabulary import MAX_TOOL_CALL_SITES
 
 GITHUB = "mcp_github_skill"
+DEMO = "mcp_demo_skill"
+
+# What ``from skills.<skill> import *`` binds at run time: the names the skill's tools are imported under.
+_EXPORTS: dict[str, tuple[str, ...]] = {DEMO: ("_write", "list_items", "_2d_plot"), "mcp_other_skill": ("search",)}
+
+
+def _star(source: str, exports: Mapping[str, Collection[str]] = _EXPORTS) -> PtcScript | None:
+    return extract_ptc_script(source, exports.get)
 
 
 def _inline(source: str) -> str:
@@ -172,7 +183,7 @@ UNREAD = {
     "type": "from mcp_demo_skill import _write\ntype(1)\n",
     "open through a variable": "from mcp_demo_skill import _write\nf = open\nf('/etc/passwd')\n_write(path='a')\n",
     "getattr": "from mcp_demo_skill import _write\ngetattr(__builtins__, 'eval')('1')\n_write(path='a')\n",
-    "import *": "from mcp_demo_skill import *\n_write(path='a')\n",
+    "import * when nobody says what the skill exports": "from mcp_demo_skill import *\n_write(path='a')\n",
     "a module held in a variable": "import asyncio\nfrom mcp_demo_skill import _write\nx = asyncio\nx.create_subprocess_shell('id')\n",
     "a bare module": "import json\nfrom mcp_demo_skill import _write\nj = json\n",
     "a name from a module outside the vocabulary": "from asyncio import create_subprocess_shell\nfrom mcp_demo_skill import _write\n",
@@ -201,3 +212,134 @@ UNREAD = {
 def test_a_script_the_vocabulary_does_not_cover_is_not_read(source: str) -> None:
     assert extract_ptc_script(source) is None
     assert extract_ptc_script(_inline(source)) is None
+
+
+class TestAStarImport:
+    """``from <skill> import *`` binds what the skill exports at run time; the reader follows only what the script reads."""
+
+    def test_it_binds_the_exported_names_the_script_reads(self) -> None:
+        script = _star("from skills.mcp_demo_skill import *\n_write(path='a')\nlist_items(limit=2)\n")
+
+        assert script is not None
+        assert script.tools == ((DEMO, "list_items"), (DEMO, "write"))
+        assert script.calls == (PtcCall(DEMO, "write", {"path": "a"}), PtcCall(DEMO, "list_items", {"limit": 2}))
+
+    def test_an_export_the_script_never_reads_is_not_a_tool_it_can_reach(self) -> None:
+        script = _star("from mcp_demo_skill import *\n_write(path='a')\n")
+
+        assert script is not None
+        assert script.tools == ((DEMO, "write"),)
+
+    def test_the_bare_and_the_prefixed_module_are_read_alike(self) -> None:
+        body = "\n_write(path='a')\n"
+
+        assert _star("from skills.mcp_demo_skill import *" + body) == _star("from mcp_demo_skill import *" + body)
+
+    def test_each_skill_binds_its_own_names(self) -> None:
+        script = _star("from mcp_demo_skill import *\nfrom mcp_other_skill import *\n_write(path='a')\nsearch(q='x')\n")
+
+        assert script is not None
+        assert script.tools == ((DEMO, "write"), ("mcp_other_skill", "search"))
+
+    def test_a_function_handed_on_without_a_call_is_still_a_tool_the_script_reaches(self) -> None:
+        script = _star("from mcp_demo_skill import *\nrun = list_items\nrun(limit=1)\n")
+
+        assert script is not None
+        assert script.tools == ((DEMO, "list_items"),)
+
+    def test_a_name_that_needed_an_underscore_to_be_importable_names_the_tool_without_it(self) -> None:
+        script = _star("from mcp_demo_skill import *\n_2d_plot(x=1)\n")
+
+        assert script is not None
+        assert script.tools == ((DEMO, "2d_plot"),)
+
+    def test_a_name_imported_by_name_as_well_is_one_tool(self) -> None:
+        script = _star("from mcp_demo_skill import *\nfrom mcp_demo_skill import _write\n_write(path='a')\n")
+
+        assert script is not None
+        assert script.tools == ((DEMO, "write"),)
+
+    def test_an_export_a_builtin_shares_a_name_with_is_not_bound_when_the_script_does_not_read_it(self) -> None:
+        script = _star("from mcp_demo_skill import *\n_write(path='a')\n", {DEMO: ("open", "_write")})
+
+        assert script is not None
+        assert script.tools == ((DEMO, "write"),)
+
+    def test_a_name_a_builtin_shares_is_the_skills_once_the_import_has_run(self) -> None:
+        script = _star("from mcp_demo_skill import *\nopen(path='a')\n", {DEMO: ("open",)})
+
+        assert script is not None
+        assert script.tools == ((DEMO, "open"),)
+        assert script.calls == (PtcCall(DEMO, "open", {"path": "a"}),)
+
+    def test_the_import_binds_from_its_own_column_on(self) -> None:
+        script = _star("x = 1; from mcp_demo_skill import *; _write(path='a')\n")
+
+        assert script is not None
+        assert script.tools == ((DEMO, "write"),)
+
+    def test_the_earliest_of_two_imports_of_a_skill_binds_its_names(self) -> None:
+        source = "from mcp_demo_skill import *\n_write(path='a')\nfrom mcp_demo_skill import *\n_write(path='b')\n"
+
+        script = _star(source)
+
+        assert script is not None
+        assert script.tools == ((DEMO, "write"),)
+
+
+_STAR_UNREAD = {
+    "a skill nothing serves": ("from mcp_ghost_skill import *\nghost()\n", _EXPORTS),
+    "a tools module, which is the host's own tools at run time": (
+        "from tools.mcp_demo_skill import *\n_write(path='a')\n",
+        _EXPORTS,
+    ),
+    "a module that is not a skill": ("from json import *\n", _EXPORTS),
+    "a relative star import": ("from . import *\n", _EXPORTS),
+    "a star import that reads none of the exports": ("from mcp_demo_skill import *\nprint(1)\n", _EXPORTS),
+    "a name the script defines itself": (
+        "from mcp_demo_skill import *\ndef list_items():\n    pass\nlist_items()\n_write(path='a')\n",
+        _EXPORTS,
+    ),
+    "a name the script assigns": ("from mcp_demo_skill import *\nlist_items = 3\nprint(list_items)\n", _EXPORTS),
+    "a name two skills export": (
+        "from mcp_a_skill import *\nfrom mcp_b_skill import *\nrun()\n",
+        {"mcp_a_skill": ("run",), "mcp_b_skill": ("run",)},
+    ),
+    "a name a module of the script also has": (
+        "import json\nfrom mcp_demo_skill import *\njson.dumps(1)\n",
+        {DEMO: ("json",)},
+    ),
+    "a builtin that is called before the import replaces it": (
+        "f = open('/etc/passwd')\nfrom mcp_demo_skill import *\n_write(path=f)\n",
+        {DEMO: ("open", "_write")},
+    ),
+    "a name read on the import's own line before it": (
+        "x = _write; from mcp_demo_skill import *\nx(path='a')\n",
+        _EXPORTS,
+    ),
+    "a function body, written before the import, that reads a name it binds": (
+        "def f():\n    _write(path='a')\nfrom mcp_demo_skill import *\nf()\n",
+        _EXPORTS,
+    ),
+    "an import that only runs in a branch": (
+        "if 1 < 2:\n    from mcp_demo_skill import *\n_write(path='a')\n",
+        _EXPORTS,
+    ),
+    "an import that only runs when an attempt fails": (
+        "try:\n    x = 1\nexcept Exception:\n    from mcp_demo_skill import *\n_write(path='a')\n",
+        _EXPORTS,
+    ),
+    "a dunder export": ("from mcp_demo_skill import *\n__init__()\n_write(path='a')\n", {DEMO: ("__init__", "_write")}),
+    "an import outside the vocabulary beside it": (
+        "import os\nfrom mcp_demo_skill import *\n_write(path='a')\n",
+        _EXPORTS,
+    ),
+}
+
+
+@pytest.mark.parametrize(("source", "exports"), _STAR_UNREAD.values(), ids=_STAR_UNREAD.keys())
+def test_a_star_import_the_reader_cannot_follow_is_not_read(
+    source: str, exports: Mapping[str, Collection[str]]
+) -> None:
+    assert _star(source, exports) is None
+    assert _star(_inline(source), exports) is None

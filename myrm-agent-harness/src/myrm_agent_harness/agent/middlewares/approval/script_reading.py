@@ -84,11 +84,12 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
     command = command_text(resolve_permission_type(tool_name, tool_input), tool_input)
     if not runs_as_python(command, run_in_background=bool(tool_input.get("run_in_background"))):
         return None
-    script = extract_ptc_script(command)
+    skills = active_mcp_skills()
+    script = extract_ptc_script(command, skills.exports)
     if script is None:
         return None
 
-    resolved = active_mcp_skills().resolve_tools(script.tools)
+    resolved = skills.resolve_tools(script.tools)
     # What the servers claim about each tool; a tool the agent holds no record of has no entry.
     records = active_mcp_tool_safety()
     tool_claims = {tool: recorded[1] for tool in resolved.values() if (recorded := records.get(tool)) is not None}

@@ -17,7 +17,7 @@ Observers module.
 | snapshot_disk.py | Core | Disk form of a message's snapshots — one sealed JSON list per message that every writer adds to and none replaces: a merge runs under a process lock and keeps the earliest row of each path in time order (every reader takes the first row of a file), so the file holds every file the turn touched however many stores its tool calls and runs recorded into, and stays as small as that set. | ✅ |
 | snapshot_observer.py | Core | File snapshot observer — captures pre-modification content for revert; oversized/store-full skips record metadata-only (`skip_reason`, `revertible=false`) for honest UX, and such an entry keeps its persisted timestamp when it is loaded back from disk (`record_skipped(..., timestamp=)`) because a session revert orders snapshots by time. A store lives in the context that first needs one, so a run whose context holds none gives each tool call a store of its own; `persist_to_disk` therefore merges into the message's file (`snapshot_disk`) instead of rewriting it. `scoped_message_id` binds the turn's message id for a `with` block. | ✅ |
 | tracker_observer.py | Core | Provides TrackerObserver. | ✅ |
-| activity_observer.py | Core | File activity observer. Records file writes to FileActivityTracker for conflict detection. | ✅ |
+| activity_observer.py | Core | File activity observer. Records a subagent's file writes in FileActivityTracker for conflict detection, under the lines the write changed in the file it left. Every change to a tracked file, a subagent's or the main agent's, moves the records already there to where their lines sit in the file now; a change made outside the file tools is carried the same way at the next edit. | ✅ |
 
 ## Tests
 
