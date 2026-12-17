@@ -52,12 +52,6 @@ def test_ctypes_dlopen_blocked(audit_hook):
         hook("ctypes.dlopen", ("lib",))
 
 
-def test_network_isolation_af_unix_allowed(audit_hook):
-    hook, _ = audit_hook
-    # AF_UNIX uses string path
-    hook("socket.connect", ("/tmp/socket.sock",))  # Should not raise
-
-
 def test_network_isolation_af_inet_blocked_when_network_false(audit_hook):
     hook, _ = audit_hook
     with pytest.raises(SecurityError, match="Network access is blocked"):
@@ -281,30 +275,3 @@ def test_sensitive_git_and_docker_credentials_blocked_outside_workspace(audit_ho
     # Safe read inside workspace is not blocked
     safe_file = os.path.join(workspace, "config.json")
     hook("open", (safe_file, "r", 0))
-
-
-def test_real_cpython_socket_args_signature(tmp_path):
-    """Test that audit hook works with real CPython (socket_instance, address) signature."""
-    hook_capture = []
-    with patch("sys.addaudithook", side_effect=lambda h: hook_capture.append(h)):
-        install(str(tmp_path), allow_network=True, allowed_hosts=frozenset(["api.github.com"]))
-    hook = hook_capture[0]
-
-    dummy_socket = object()
-
-    # Allowed host with real (socket, address) signature
-    hook("socket.connect", (dummy_socket, ("api.github.com", 443)))
-
-    # Blocked host with real (socket, address) signature
-    with pytest.raises(SecurityError, match=r"Network access to 'evil\.com' is blocked"):
-        hook("socket.connect", (dummy_socket, ("evil.com", 80)))
-
-    # AF_UNIX socket sendto/bind string path allowed when network=False
-    hook_no_net_capture = []
-    with patch("sys.addaudithook", side_effect=lambda h: hook_no_net_capture.append(h)):
-        install(str(tmp_path), allow_network=False)
-    hook_no_net = hook_no_net_capture[0]
-
-    hook_no_net("socket.connect", (dummy_socket, "/tmp/mcp.sock"))
-    hook_no_net("socket.sendto", (dummy_socket, b"data", "/dev/log"))
-    hook_no_net("socket.bind", (dummy_socket, "/tmp/service.sock"))

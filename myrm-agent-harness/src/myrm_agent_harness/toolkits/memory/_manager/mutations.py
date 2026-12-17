@@ -144,6 +144,9 @@ class MemoryManagerMutationsMixin(MemoryManagerHost):
         )
 
         correction_meta = dict(existing.metadata or {})
+        # `corrected` marks a superseded record; the correction is the newest fact and must not inherit it,
+        # or a later correction of it would be refused as `already_corrected`.
+        correction_meta.pop("corrected", None)
         if mutation_res.is_mutated and mutation_res.retained_count > 0:
             correction_meta["last_sparse_mutation"] = mutation_res.summary
             correction_meta["sparse_retained_count"] = mutation_res.retained_count

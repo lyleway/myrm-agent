@@ -47,7 +47,7 @@ async def settle_allowed(ctx: BatchContext, verdicts: Verdicts, call: CallState)
     if await _settled_by_shell_review(ctx, verdicts, call):
         return
 
-    record_decision(call.tool_name, "ALLOW", call.reason)
+    record_decision(call.tool_name, "ALLOW", call.reason, tool_call_id=call.tool_call.get("id") or "")
     verdicts.approve(call)
     record_approval(ctx.session_key)
 
@@ -88,7 +88,7 @@ async def _settled_by_outbound_review(ctx: BatchContext, verdicts: Verdicts, cal
             tool_name,
             review_result.reason,
         )
-        record_decision(tool_name, "OUTBOUND_DENY", review_result.reason)
+        record_decision(tool_name, "OUTBOUND_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
         hint = record_denial(tool_name, ctx.session_key)
         verdicts.deny(call, f"Delegation denied by outbound security check: {review_result.reason}{hint}")
         return True
@@ -98,7 +98,7 @@ async def _settled_by_outbound_review(ctx: BatchContext, verdicts: Verdicts, cal
             tool_name,
             review_result.reason,
         )
-        record_decision(tool_name, "OUTBOUND_UNCERTAIN", review_result.reason)
+        record_decision(tool_name, "OUTBOUND_UNCERTAIN", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
         call.context()["high_risk"] = True
         verdicts.hold(call, f"Delegation needs review: {review_result.reason}")
         return True
@@ -106,6 +106,7 @@ async def _settled_by_outbound_review(ctx: BatchContext, verdicts: Verdicts, cal
         tool_name,
         "OUTBOUND_ALLOW",
         "delegation cleared by outbound check",
+        tool_call_id=call.tool_call.get("id") or "",
     )
     return False
 
@@ -153,6 +154,7 @@ async def _settled_by_shell_review(ctx: BatchContext, verdicts: Verdicts, call: 
             tool_name,
             "SHELL_ESCALATION_DENY",
             review_result.reason,
+            tool_call_id=call.tool_call.get("id") or "",
         )
         if ctx.is_interactive:
             extra_ctx = call.context()
@@ -176,6 +178,7 @@ async def _settled_by_shell_review(ctx: BatchContext, verdicts: Verdicts, call: 
             tool_name,
             "SHELL_ESCALATION_UNCERTAIN",
             review_result.reason,
+            tool_call_id=call.tool_call.get("id") or "",
         )
         call.context()["high_risk"] = True
         verdicts.hold(call, f"Shell command needs review: {review_result.reason}")
@@ -184,5 +187,6 @@ async def _settled_by_shell_review(ctx: BatchContext, verdicts: Verdicts, call: 
         tool_name,
         "SHELL_ESCALATION_ALLOW",
         "shell command cleared by escalation check",
+        tool_call_id=call.tool_call.get("id") or "",
     )
     return False

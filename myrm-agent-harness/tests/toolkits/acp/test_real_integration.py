@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from typing import Unpack
 
 import pytest
 
@@ -25,10 +26,12 @@ from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.runtime.codex import CodexRuntime
 from myrm_agent_harness.toolkits.acp.types import (
     RuntimeConfig,
+    RuntimeEvent,
     RuntimeEventType,
 )
 
 from ._real_cli import HAS_CLAUDE, HAS_CODEX, HAS_GEMINI, SIMPLE_PROMPT, TIMEOUT, codex_config
+from ._runtime_config import RuntimeConfigOverrides
 
 skip_no_claude = pytest.mark.skipif(not HAS_CLAUDE, reason="claude CLI not installed")
 skip_no_codex = pytest.mark.skipif(not HAS_CODEX, reason="codex CLI not installed")
@@ -114,9 +117,8 @@ class TestBackendDetectorReal:
 class TestClaudeCliReal:
     """Live tests against Claude Code CLI."""
 
-    def _make_config(self, **overrides: object) -> RuntimeConfig:
-        defaults: dict[str, object] = {
-            "backend_type": "cli",
+    def _make_config(self, **overrides: Unpack[RuntimeConfigOverrides]) -> RuntimeConfig:
+        defaults: RuntimeConfigOverrides = {
             "command": "claude",
             "args": ["--output-format", "stream-json", "-p"],
             "timeout_seconds": TIMEOUT,
@@ -124,15 +126,16 @@ class TestClaudeCliReal:
         }
         credentials = _claude_credentials()
         if credentials:
-            defaults.update(env=credentials, auth_mode="api_key")
+            defaults["env"] = credentials
+            defaults["auth_mode"] = "api_key"
         defaults.update(overrides)
-        return RuntimeConfig(**defaults)  # type: ignore[arg-type]
+        return RuntimeConfig(backend_type="cli", **defaults)
 
     @pytest.mark.usefixtures("claude_can_answer")
     @pytest.mark.asyncio
     async def test_basic_prompt_returns_text(self) -> None:
         rt = CliRuntime("claude-test", self._make_config(), workspace=os.getcwd())
-        events: list[object] = []
+        events: list[RuntimeEvent] = []
 
         async for event in rt.run_turn(SIMPLE_PROMPT, "claude-real-s1"):
             events.append(event)
@@ -142,9 +145,9 @@ class TestClaudeCliReal:
         assert RuntimeEventType.DONE in types, f"Expected DONE, got: {types}"
 
         text = "".join(
-            e.data["content"]
+            content
             for e in events
-            if e.type == RuntimeEventType.TEXT_DELTA and isinstance(e.data.get("content"), str)
+            if e.type == RuntimeEventType.TEXT_DELTA and isinstance(content := e.data.get("content"), str)
         )
         assert len(text) > 0, "Should receive non-empty text response"
 

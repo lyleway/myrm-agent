@@ -48,7 +48,7 @@ bash/
 | `_executor/executor.py` | Core | BashExecutor 聚合根（DI 编排，MRO: Execute → Background → Prepare → Context），持有这次运行的路径区域。 |
 | `_executor/execute_mixin.py` | Core | 同步 execute() 编排；stdout/stderr 对称 eviction；失败路径双流落盘。 |
 | `_executor/background_mixin.py` | Core | 后台进程 spawn（与前台命令同一起跑目录，命令里的 `/workspace` 与前台一样换成该目录（目录名带空格或 shell 元字符时加引号），由平台自己的 bash 读命令，前面带与前台同一份注入头；没有 bash 的宿主由 `sh` 读不带头的命令）+ 裸尾 `&` 剥离。 |
-| `_executor/prepare_mixin.py` | Core | MCP proxy（`CallerScope` 带这次运行的路径区域）、代码类型检测、保存脚本路由（该脚本不得调用 MCP 工具）、Python 程序前置 `cd` 离开工作区根时拒绝、技能 staging。 |
+| `_executor/prepare_mixin.py` | Core | MCP proxy（`CallerScope` 带这次运行的路径区域与 `RunnableConfig`）、代码类型检测、保存脚本路由（该脚本不得调用 MCP 工具）、Python 程序前置 `cd` 离开工作区根时拒绝、技能 staging。 |
 | `_executor/context_mixin.py` | Core | ExecutionContext 构建、OAuth issuer 作用域、事件日志。 |
 | `_executor/constants.py` | Internal | 共享常量（MCP 超时下限）。 |
 | `_executor/workspace_manager.py` | Core | 工作区薄委托（懒加载绑定存储根）。 |

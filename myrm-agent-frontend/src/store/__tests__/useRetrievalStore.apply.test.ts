@@ -17,7 +17,6 @@ const fetchMock = vi.fn();
 const reply = (body: { success?: boolean; message?: string }, ok = true) => ({ ok, json: async () => body });
 
 const EMBEDDING = { provider: 'siliconflow', model: 'BAAI/bge-m3', apiKey: 'sk-embed', apiBase: '' };
-const RERANKER = { provider: 'siliconflow', model: 'BAAI/bge-reranker-v2-m3', apiKey: 'sk-rerank', apiBase: '' };
 
 /** The JSON body of the n-th request sent to the validation proxy. */
 function requestBody(call = 0): Record<string, string | null> {
@@ -33,7 +32,7 @@ describe('retrieval store: applying a model', () => {
     manager.forceSync.mockReset().mockResolvedValue({ success: true, conflicts: [], newVersions: new Map() });
     vi.stubGlobal('fetch', fetchMock);
     useRetrievalStore.getState().reset();
-    useRetrievalStore.setState({ embeddingConfig: EMBEDDING, rerankerConfig: RERANKER });
+    useRetrievalStore.setState({ embeddingConfig: EMBEDDING });
   });
 
   afterEach(() => {
@@ -57,10 +56,11 @@ describe('retrieval store: applying a model', () => {
       const state = useRetrievalStore.getState();
       expect(state).toMatchObject({ embeddingApplied: true, embeddingApplyStatus: 'success' });
       expect(state.embeddingAppliedAt).toEqual(expect.any(Number));
-      expect(manager.set).toHaveBeenCalledWith(
-        'retrieval',
-        expect.objectContaining({ embeddingApplied: true, embeddingConfig: EMBEDDING, enableAdvancedRetrieval: false }),
-      );
+      expect(manager.set).toHaveBeenCalledWith('retrieval', {
+        embeddingConfig: EMBEDDING,
+        embeddingApplied: true,
+        embeddingAppliedAt: state.embeddingAppliedAt,
+      });
     });
 
     it('asks which memories the new model leaves behind', async () => {
@@ -134,52 +134,7 @@ describe('retrieval store: applying a model', () => {
     });
   });
 
-  describe('reranker', () => {
-    it('validates through the reranker endpoint, records it as applied and syncs it', async () => {
-      fetchMock.mockResolvedValueOnce(reply({ success: true, message: 'Validation successful (returned 1 result)' }));
-
-      const result = await useRetrievalStore.getState().applyReranker();
-
-      expect(result.success).toBe(true);
-      expect(fetchMock.mock.calls[0][0]).toBe('/api/retrieval/validate/reranker');
-      expect(requestBody()).toMatchObject({ model: 'openai/BAAI/bge-reranker-v2-m3', api_key: 'sk-rerank' });
-      expect(useRetrievalStore.getState()).toMatchObject({ rerankerApplied: true, rerankerApplyStatus: 'success' });
-      expect(manager.set).toHaveBeenCalledWith(
-        'retrieval',
-        expect.objectContaining({ rerankerApplied: true, rerankerConfig: RERANKER }),
-      );
-    });
-
-    it('does not look for orphaned memories: only the embedding model owns them', async () => {
-      fetchMock.mockResolvedValueOnce(reply({ success: true, message: 'ok' }));
-
-      await useRetrievalStore.getState().applyReranker();
-
-      expect(estimateMock).not.toHaveBeenCalled();
-    });
-
-    it('refuses a config without a key before sending anything', async () => {
-      useRetrievalStore.setState({ rerankerConfig: { ...RERANKER, apiKey: '' } });
-
-      const result = await useRetrievalStore.getState().applyReranker();
-
-      expect(result).toEqual({ success: false, message: 'Missing required fields' });
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(useRetrievalStore.getState().rerankerApplied).toBe(false);
-    });
-
-    it('reports the reason the service gives and syncs nothing', async () => {
-      fetchMock.mockResolvedValueOnce(reply({ success: false, message: 'Validation failed: Invalid key' }, false));
-
-      const result = await useRetrievalStore.getState().applyReranker();
-
-      expect(result).toEqual({ success: false, message: 'Validation failed: Invalid key' });
-      expect(useRetrievalStore.getState()).toMatchObject({ rerankerApplied: false, rerankerApplyStatus: 'error' });
-      expect(manager.set).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('editing and the switch', () => {
+  describe('editing', () => {
     it('clears the apply outcome when a config is edited, without syncing it', () => {
       useRetrievalStore.setState({ embeddingApplyStatus: 'error', embeddingApplyMessage: 'Validation failed' });
 
@@ -191,20 +146,6 @@ describe('retrieval store: applying a model', () => {
         embeddingConfig: { apiKey: 'sk-new' },
       });
       expect(manager.set).not.toHaveBeenCalled();
-    });
-
-    it('stores the switch and syncs it together with the configs', () => {
-      useRetrievalStore.getState().setEnableAdvancedRetrieval(true);
-
-      expect(useRetrievalStore.getState().enableAdvancedRetrieval).toBe(true);
-      expect(manager.set).toHaveBeenCalledWith(
-        'retrieval',
-        expect.objectContaining({
-          enableAdvancedRetrieval: true,
-          embeddingConfig: EMBEDDING,
-          rerankerConfig: RERANKER,
-        }),
-      );
     });
   });
 });

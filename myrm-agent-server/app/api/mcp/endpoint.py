@@ -76,7 +76,7 @@ async def _memory_manager_for_agent(agent_id: str) -> MemoryManager:
         create_memory_manager,
         resolve_context_binding,
     )
-    from app.services.agent.platform_config import load_platform_retrieval_configs
+    from app.services.agent.platform_config import load_platform_embedding_config
     from app.services.memory.shared_context.shared_context import (
         resolve_shared_context_ids,
     )
@@ -90,7 +90,7 @@ async def _memory_manager_for_agent(agent_id: str) -> MemoryManager:
         task_id=None,
         shared_context_ids=shared_context_ids,
     )
-    embedding_cfg, _ = await load_platform_retrieval_configs()
+    embedding_cfg = await load_platform_embedding_config()
     return await create_memory_manager(
         binding,
         embedding_cfg,
@@ -293,8 +293,9 @@ async def setup_mcp_endpoint(app: FastAPI) -> None:
 
         from mcp.server.transport_security import TransportSecuritySettings
 
-        mcp_server.mcp.list_tools = _filtered_list_tools  # type: ignore[method-assign]
-        mcp_server.mcp.call_tool = _guarded_call_tool  # type: ignore[method-assign]
+        # setattr, not assignment: mypy rejects assigning to a method and pyright flags the ignore that silences it.
+        for attribute, override in (("list_tools", _filtered_list_tools), ("call_tool", _guarded_call_tool)):
+            setattr(mcp_server.mcp, attribute, override)
         mcp_asgi_app = mcp_server.get_streamable_http_app(
             streamable_http_path="/",
             transport_security=TransportSecuritySettings(

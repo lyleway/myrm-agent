@@ -2,29 +2,17 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import {
-  Video,
-  Square,
-  Sparkles,
-  CheckCircle2,
-  AlertTriangle,
-  FileCode,
-  ArrowRight,
-  Plus,
-  Trash2,
-  Loader2,
-  X,
-} from 'lucide-react';
+import { Video, Square, CheckCircle2, AlertTriangle, FileCode, ArrowRight, Loader2, X } from 'lucide-react';
 import {
   WorkflowIntentPlan,
-  WorkflowPlanStep,
   startDesktopRecording,
   stopDesktopRecording,
   getDesktopRecordingSession,
   analyzeDesktopPlan,
   compileDesktopPlan,
   publishDesktopSkill,
-} from '@/services/skill/core';
+} from '@/services/skill/recorder';
+import { PlanReviewPanel, RecordingStatusPanel } from './WorkflowRecorderPanels';
 
 interface WorkflowRecorderModalProps {
   isOpen: boolean;
@@ -98,23 +86,24 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
   // loop: otherwise the platform would keep polling and the session would stay resident.
   // The dialog is mounted for the lifetime of the settings panel, so a dismissed session must
   // be reset on open: otherwise reopening shows stale progress — including a "recording" view
-  // for a session the close handler already stopped.
-  useEffect(() => {
-    if (!isOpen) {
-      return;
+  // for a session the close handler already stopped. The reset happens while rendering the
+  // open transition, so the stale view is never painted.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setStep('idle');
+      setSessionId('');
+      setEventCount(0);
+      setEventsDropped(0);
+      setCaptureActive(false);
+      setCaptureIssue(null);
+      setPublishConflict(null);
+      setError(null);
+      setPlan(null);
+      setCompiledMarkdown('');
     }
-    setStep('idle');
-    setSessionId('');
-    setEventCount(0);
-    setEventsDropped(0);
-    setCaptureActive(false);
-    setCaptureIssue(null);
-    setEventsDropped(0);
-    setPublishConflict(null);
-    setError(null);
-    setPlan(null);
-    setCompiledMarkdown('');
-  }, [isOpen]);
+  }
 
   const handleClose = useCallback(() => {
     if (step === 'recording' && sessionId) {
@@ -161,45 +150,6 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleUpdateStepTitle = (idx: number, newTitle: string) => {
-    if (!plan) {
-      return;
-    }
-    const updated = [...plan.steps];
-    updated[idx] = { ...updated[idx], title: newTitle };
-    setPlan({ ...plan, steps: updated });
-  };
-
-  const handleUpdateStepDesc = (idx: number, newDesc: string) => {
-    if (!plan) {
-      return;
-    }
-    const updated = [...plan.steps];
-    updated[idx] = { ...updated[idx], description: newDesc };
-    setPlan({ ...plan, steps: updated });
-  };
-
-  const handleDeleteStep = (idx: number) => {
-    if (!plan) {
-      return;
-    }
-    const updated = plan.steps.filter((_, i) => i !== idx);
-    setPlan({ ...plan, steps: updated });
-  };
-
-  const handleAddStep = () => {
-    if (!plan) {
-      return;
-    }
-    const newStep: WorkflowPlanStep = {
-      step_id: `step-${plan.steps.length + 1}`,
-      title: 'New Custom Action',
-      description: 'Execute intermediate validation or transformation',
-      tool_hint: 'shell_execute',
-    };
-    setPlan({ ...plan, steps: [...plan.steps, newStep] });
   };
 
   const handleCompileAndPreview = async () => {
@@ -302,94 +252,15 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
           )}
 
           {step === 'recording' && (
-            <div className="space-y-4 py-4">
-              <div className="text-center">
-                <div className="inline-flex p-4 rounded-full bg-primary/10 text-primary">
-                  <Video className="h-8 w-8" />
-                </div>
-                <h4 className="font-medium text-foreground mt-3">
-                  {captureActive ? t('recordingActive') : t('captureUnavailableTitle')}
-                </h4>
-                {captureActive && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {t('captureEventsCaptured', { count: eventCount })}
-                  </p>
-                )}
-                {captureActive && captureIssue === null && (
-                  <p className="text-xs text-muted-foreground/80 mt-1">{t('captureHint')}</p>
-                )}
-              </div>
-
-              {/* An issue is shown whenever capture reports one, so a paused-but-waiting capture
-                  still tells the user that access must be granted. */}
-              {captureIssue !== null && (
-                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>
-                    {captureIssue === 'permission' ? t('capturePermissionNotice') : t('captureUnsupportedNotice')}
-                  </span>
-                </div>
-              )}
-
-              {/* A clipped trace must be stated explicitly: the resulting skill would silently
-                  be missing its opening steps, which is impossible to notice after publishing. */}
-              {eventsDropped > 0 && (
-                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{t('captureTraceTruncatedNotice', { count: eventsDropped })}</span>
-                </div>
-              )}
-            </div>
+            <RecordingStatusPanel
+              captureActive={captureActive}
+              captureIssue={captureIssue}
+              eventCount={eventCount}
+              eventsDropped={eventsDropped}
+            />
           )}
 
-          {step === 'review' && plan && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-primary" />
-                  {t('reviewStepsTitle')}
-                </h4>
-                <button
-                  type="button"
-                  onClick={handleAddStep}
-                  className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  {t('addStep')}
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                {plan.steps.map((s, idx) => (
-                  <div key={s.step_id} className="p-3 rounded-lg border border-border bg-muted/20 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono font-bold text-muted-foreground">#{idx + 1}</span>
-                      <input
-                        type="text"
-                        value={s.title}
-                        onChange={(e) => handleUpdateStepTitle(idx, e.target.value)}
-                        className="flex-1 rounded border border-border bg-background px-2.5 py-1 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteStep(idx)}
-                        className="text-muted-foreground hover:text-destructive-text p-1 rounded transition"
-                        aria-label={t('deleteStep')}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <textarea
-                      value={s.description}
-                      onChange={(e) => handleUpdateStepDesc(idx, e.target.value)}
-                      rows={2}
-                      className="w-full rounded border border-border bg-background px-2.5 py-1 text-xs text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary resize-none"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {step === 'review' && plan && <PlanReviewPanel plan={plan} onChange={setPlan} />}
 
           {step === 'preview' && (
             <div className="space-y-3">
@@ -401,7 +272,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
                 {compiledMarkdown}
               </pre>
               {publishConflict !== null && (
-                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-warning/10 border border-warning/20 text-warning text-xs leading-relaxed">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>{t('publishConflictNotice', { name: publishConflict })}</span>
                 </div>
@@ -411,7 +282,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
 
           {step === 'published' && (
             <div className="text-center py-8 space-y-3">
-              <CheckCircle2 className="h-10 w-10 text-emerald-500 mx-auto" />
+              <CheckCircle2 className="h-10 w-10 text-primary mx-auto" />
               <h4 className="font-semibold text-foreground">{t('publishSuccessTitle')}</h4>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                 {t('publishSuccessDesc', { name: plan?.name || skillName })}
@@ -448,7 +319,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
                 type="button"
                 onClick={handleStopAndAnalyze}
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 transition disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />}
                 {t('stopAndAnalyze')}
@@ -472,7 +343,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
                 type="button"
                 onClick={() => void handlePublish(publishConflict !== null)}
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 {publishConflict !== null ? t('replaceSkill') : t('publishSkill')}

@@ -137,7 +137,9 @@ def _wrap_direct_tool_with_cache(tool: BaseTool, cfg: MCPConfig) -> BaseTool:
 async def discover_mcp_servers(mcp_servers: Sequence[MCPServerConfigProtocol]) -> McpDiscovery:
     """Connect *mcp_servers*, measure what their tools cost, and judge the safety of every tool.
 
-    A server that fails to connect or offers no tool is skipped with a warning.
+    A server that fails to connect or offers no tool is skipped with a warning. One whose latest start failed after
+    taking its connect limit is not started again while this call waits: a background probe retries it, and it joins
+    the first call after the probe succeeds.
     """
     from myrm_agent_harness.toolkits.mcp.connection_manager import (
         get_mcp_connection_manager,
@@ -150,7 +152,7 @@ async def discover_mcp_servers(mcp_servers: Sequence[MCPServerConfigProtocol]) -
     manager = await get_mcp_connection_manager()
 
     conn_results = await asyncio.gather(
-        *(manager.get_connection([cfg]) for cfg in all_mcp_configs),
+        *(manager.get_connection([cfg], defer_slow_failures=True) for cfg in all_mcp_configs),
         return_exceptions=True,
     )
 

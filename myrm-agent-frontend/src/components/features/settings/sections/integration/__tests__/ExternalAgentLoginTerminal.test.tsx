@@ -121,6 +121,34 @@ describe('ExternalAgentLoginTerminal', () => {
       expect(screen.queryByRole('button', { name: 'terminalLoginRestart' })).not.toBeInTheDocument();
     });
 
+    it('says the login command finished when it exits with 0', () => {
+      show({ phase: 'attached', sessionId: 'login-1' });
+
+      viewReports({ phase: 'ended', exitCode: 0 });
+
+      expect(screen.getByText('terminalLoginEndedOk')).toBeInTheDocument();
+      expect(screen.queryByText('terminalLoginEndedFailed')).not.toBeInTheDocument();
+    });
+
+    it('says the login command did not finish normally when it exits otherwise, and advises a delegated task', () => {
+      show({ phase: 'attached', sessionId: 'login-1' });
+
+      viewReports({ phase: 'ended', exitCode: 1 });
+
+      expect(screen.getByText('terminalLoginEndedFailed')).toBeInTheDocument();
+      expect(screen.getByText('terminalLoginEndedAdvice')).toBeInTheDocument();
+      expect(screen.queryByText('terminalLoginEndedOk')).not.toBeInTheDocument();
+    });
+
+    it('says nothing about an exit while the program is still running', () => {
+      show({ phase: 'attached', sessionId: 'login-1' });
+
+      viewReports({ phase: 'live' });
+
+      expect(screen.queryByText('terminalLoginEndedOk')).not.toBeInTheDocument();
+      expect(screen.queryByText('terminalLoginEndedFailed')).not.toBeInTheDocument();
+    });
+
     it('calls the latest callback of its parent, without starting over when the parent renders again', () => {
       const first = vi.fn();
       const second = vi.fn();

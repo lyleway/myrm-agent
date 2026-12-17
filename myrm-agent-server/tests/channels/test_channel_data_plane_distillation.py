@@ -130,6 +130,34 @@ class TestToDistillationCandidate:
         assert res.allowed is False
         assert res.rejection_code == DistillationRejectionCode.REJECT_IDENTITY_UNCONFIRMED
 
+    def test_row_with_no_recorded_identity_rejected_as_unconfirmed(self) -> None:
+        from myrm_agent_harness.toolkits.memory.strategies.distillation_guards import (
+            DistillationOrigin,
+            DistillationRejectionCode,
+            SelfIdentityState,
+            check_distillable,
+        )
+
+        msg = ChannelMessageModel(
+            id="msg_unrecorded_1",
+            channel="webchat",
+            chat_id="legacy_session",
+            sender_id="anon_visitor",
+            content="My favorite color is blue.",
+            is_trigger=True,
+            is_self=None,
+            is_group=False,
+            learning_eligible=True,
+            created_at=datetime.now(timezone.utc),
+        )
+        candidate = ChannelDataPlaneService.to_distillation_candidate(msg)
+        assert candidate.origin == DistillationOrigin.USER
+        assert candidate.is_self == SelfIdentityState.UNCONFIRMED
+
+        res = check_distillable(candidate)
+        assert res.allowed is False
+        assert res.rejection_code == DistillationRejectionCode.REJECT_IDENTITY_UNCONFIRMED
+
     def test_bot_alert_rejected(self) -> None:
         from myrm_agent_harness.toolkits.memory.strategies.distillation_guards import (
             DistillationRejectionCode,

@@ -78,6 +78,22 @@ def test_compute_batch_edit_line_range_empty() -> None:
     assert end == 3
 
 
+@pytest.mark.parametrize(
+    ("content", "old_str", "expected"),
+    [
+        pytest.param("line1\nline2\nline3", "line1", (1, 1), id="match_at_start"),
+        pytest.param("line1\nline2\nline3", "line2", (2, 2), id="match_in_the_middle"),
+        pytest.param("line1\nline2\nline3", "line3", (3, 3), id="match_at_the_end"),
+        pytest.param("line1\nline2\nline3\nline4\nline5", "line2\nline3\nline4", (2, 4), id="several_lines"),
+        pytest.param("line1\nline2\nline3", "nonexistent", (1, 3), id="no_match_is_the_whole_file"),
+        pytest.param("", "anything", (1, 1), id="empty_content"),
+        pytest.param("line1\nline2\n", "line2", (2, 2), id="trailing_newline_in_the_content"),
+    ],
+)
+def test_compute_batch_edit_line_range_of_one_edit(content: str, old_str: str, expected: tuple[int, int]) -> None:
+    assert compute_batch_edit_line_range(content, (StrReplaceEdit(old_str=old_str, new_str="x"),)) == expected
+
+
 def test_compute_batch_edit_line_range_union() -> None:
     content = "line_a\nline_b\nline_c\n"
     edits = (

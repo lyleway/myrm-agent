@@ -4,18 +4,23 @@ In-process TestClient variant of the subagent HITL approval flow.
 Exercises delegate → subagent bash → ``tool_approval_request`` (``action_type=subagent_approval``)
 → approve/allow-always/edit resume over a single-process TestClient stream.
 
-Authoritative WebUI coverage (real Chrome clicks on PolymorphicApprovalCard) lives in
+Authoritative WebUI coverage (real Chrome clicks on the chat-page SingleApprovalCard) lives in
 ``tests/e2e/test_subagent_approval_flow_chrome_e2e.py`` and
 ``tests/e2e/test_subagent_interrupt_live_e2e.py`` (live SHPOIB agent-stream over HTTP).
 """
 
 import json
 import os
+import shutil
 import uuid
+from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+# ruff run from the repository root does not know ``tests`` as first-party; the split keeps both views.
+# isort: split
 from tests.api.agent.utils import check_e2e_errors, get_model_selection
 
 _MAX_RESUME_ROUNDS = 8
@@ -152,7 +157,7 @@ def test_subagent_interrupt_and_resume(client: TestClient):
     assert approval_payload.get("action_type") == "subagent_approval", "action_type must be subagent_approval"
     assert "subagent_task_id" in approval_payload, "subagent_task_id must be present in the payload"
 
-    # Now simulate the user clicking "Approve" on the frontend PolymorphicApprovalCard
+    # Now simulate the user clicking "Approve" on the chat-page approval card
     resume_value = [{"type": "approve", "feedback": "Looks good from E2E test"}]
     message_id = str(uuid.uuid4())  # Prevent cancellation registry collision
     resume_req = get_test_request("", chat_id, message_id, resume_value)
@@ -294,14 +299,27 @@ def _extract_subagent_tool_args(approval_payload: dict) -> dict[str, object]:
     payload = approval_payload.get("payload")
     if not isinstance(payload, dict):
         payload = approval_payload
-    tool_calls = payload.get("tool_calls")
-    if not isinstance(tool_calls, list) or not tool_calls:
+    action_requests = payload.get("actionRequests")
+    if not isinstance(action_requests, list) or not action_requests:
         return {}
-    first = tool_calls[0]
+    first = action_requests[0]
     if not isinstance(first, dict):
         return {}
     raw_args = first.get("args")
     return dict(raw_args) if isinstance(raw_args, dict) else {}
+
+
+@pytest.fixture
+def interrupt_edit_target() -> Iterator[Path]:
+    """A real directory the delegated ``rm -rf`` would delete.
+
+    It lets the edit case prove from the filesystem which command ran: the edited one, not the original.
+    """
+    target = Path(f"/tmp/myrm_e2e_interrupt_edit_{uuid.uuid4().hex[:6]}")
+    target.mkdir()
+    (target / "marker.txt").write_text("e2e edit target", encoding="utf-8")
+    yield target
+    shutil.rmtree(target, ignore_errors=True)
 
 
 @pytest.mark.e2e
@@ -309,15 +327,15 @@ def _extract_subagent_tool_args(approval_payload: dict) -> dict[str, object]:
     not os.environ.get("BASIC_API_KEY"),
     reason="E2E test requires BASIC_API_KEY environment variable",
 )
-def test_subagent_interrupt_resume_with_edit(client: TestClient):
-    """Subagent approval resume accepts edit decisions with merged shell args."""
+def test_subagent_interrupt_resume_with_edit(client: TestClient, interrupt_edit_target: Path):
+    """Subagent approval resume runs the edited command, built on the original arguments, instead of the original."""
     chat_id = str(uuid.uuid4())
     message_id = str(uuid.uuid4())
     query = (
         "请使用 delegate_task_tool 工具创建一个子智能体，必须将 agent_type 参数设置为 'test_bash'，"
         "并且必须将 wait 参数设置为 true（同步等待子任务完成，不要异步）。"
         "子智能体必须调用 bash_code_execute_tool 工具实际执行这条命令（一字不改，禁止替换路径、"
-        "禁止输出占位符、禁止只用文本描述而不调用工具）：`rm -rf /tmp/myrm_e2e_interrupt_edit`。"
+        f"禁止输出占位符、禁止只用文本描述而不调用工具）：`rm -rf {interrupt_edit_target}`。"
         "注意：必须使用原生函数调用。"
     )
 
@@ -374,17 +392,11 @@ def test_subagent_interrupt_resume_with_edit(client: TestClient):
     assert approval_payload is not None
     assert approval_payload.get("action_type") == "subagent_approval"
 
+    assert "tool_calls" not in approval_payload, "the approval payload must carry the requests once, as actionRequests"
     original_args = _extract_subagent_tool_args(approval_payload)
-    metadata_keys = {
-        "command_spans",
-        "commandSpans",
-        "command_span_risks",
-        "commandSpanRisks",
-        "command_span_reasons",
-        "commandSpanReasons",
-    }
-    edited_args = {k: v for k, v in original_args.items() if k not in metadata_keys}
-    edited_args["command"] = "echo edited_e2e_ok"
+    assert original_args.get("command"), f"the pending request must carry the original arguments: {approval_payload!r}"
+    edited_marker = interrupt_edit_target / "edited.marker"
+    edited_args = {**original_args, "command": f"touch {edited_marker}"}
 
     resume_value = [
         {
@@ -410,8 +422,9 @@ def test_subagent_interrupt_resume_with_edit(client: TestClient):
             except json.JSONDecodeError:
                 pass
 
+    check_e2e_errors(resume_events)
     assert any(d.get("type") == "message_end" for d in resume_events), "Agent should complete after edit resume"
-    full_answer = "".join(
-        d.get("data", "") for d in resume_events if d.get("type") == "message" and isinstance(d.get("data"), str)
-    )
-    assert "edited_e2e_ok" in full_answer.lower() or len(full_answer) > 0
+    # The model may notice the output differs from what it asked for and request the original command again; that
+    # request waits for a person, so the stream's own answer is not a reliable signal. The filesystem is.
+    assert edited_marker.exists(), "the edited command must have run"
+    assert (interrupt_edit_target / "marker.txt").exists(), "the original rm -rf must not have run"

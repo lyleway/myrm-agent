@@ -139,5 +139,11 @@ class TestAnAddressThatIsNotAUrl:
 
         assert not any(part in str(refused.value) for part in ("SECRET", "host.example", "11434", "::1"))
 
+    def test_an_embedding_address_is_refused_the_same_way(self) -> None:
+        with pytest.raises(UnsupportedProviderError, match="absolute http:// or https:// URL") as refused:
+            service_route("openai/text-embedding-3-small", api_key="k", api_base="host.example/v1?key=SECRET")
+
+        assert "SECRET" not in str(refused.value)
+
     def test_a_blank_address_is_no_address(self) -> None:
         assert resolve_route("openai/gpt-4o", api_key="k", api_base="   ").base_url == "https://api.openai.com/v1"

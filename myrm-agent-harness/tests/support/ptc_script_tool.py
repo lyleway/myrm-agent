@@ -11,6 +11,7 @@ which tool a call is; a test that patches the lookup seam never would.
 
 [OUTPUT]
 - connected_script_tool: serve one tool of one server under a skill name, with its record bound
+- served_skill: serve several tools of one server under one skill name, each with a plain record (the skill a star import binds from)
 - served_tools: serve several tools at once, each with a plain record and the claims its server makes
 - script_calling: the one-call script a model writes to reach a tool, as the bash tool receives it
 - script_of: a pure script that makes the given calls in order, as plain source
@@ -70,6 +71,28 @@ def connected_script_tool(
 
 # A tool that changes things and is safe to run beside others: what the servers of ``served_tools`` are judged as.
 _PLAIN_RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
+
+
+@contextmanager
+def served_skill(skill_name: str, server: str, tools: tuple[str, ...]) -> Iterator[None]:
+    """Serve all of ``tools`` of ``server`` under the one ``skill_name`` for the block, each with a plain record.
+
+    ``connected_script_tool`` serves one tool per skill name (a second call under the same name replaces the first);
+    a star import binds every tool of a skill, so a test of it needs the skill whole.
+    """
+    prefixed = [f"{mcp_tool_prefix(server)}{tool}" for tool in tools]
+    served = McpSkillSet(
+        MappingProxyType({**active_mcp_skills().skills, skill_name: mcp_skill(skill_name, server, prefixed)})
+    )
+    token = mcp_skills_var.set(served)
+    try:
+        with ExitStack() as stack:
+            for tool in prefixed:
+                stack.enter_context(bound_tool_record(tool, _PLAIN_RECORD, {}))
+            yield
+    finally:
+        mcp_skills_var.reset(token)
+
 
 Call = tuple[str, str, dict[str, object]]
 """One call of a script: the skill, the function and the keyword arguments written as literals."""

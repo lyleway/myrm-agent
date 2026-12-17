@@ -43,17 +43,15 @@ def _marker(chat: str) -> MagicMock:
 
 
 @contextmanager
-def _replay_environment(chat: str, stream: Callable[..., AsyncIterator[object]]) -> Iterator[tuple[AsyncMock, MagicMock]]:
+def _replay_environment(chat: str, stream: Callable[..., AsyncIterator[object]]) -> Iterator[AsyncMock]:
     """Everything ``_dispatch_auto_continue`` touches around the agent stream, with ``stream`` as the agent.
 
-    Yields the notification sender and the registry that ends a stopped turn's background jobs.
+    Yields the notification sender.
     """
     factory = MagicMock()
     db = AsyncMock()
     factory.return_value.__aenter__ = AsyncMock(return_value=db)
     factory.return_value.__aexit__ = AsyncMock(return_value=False)
-    registry = MagicMock()
-    registry.kill_session_jobs = AsyncMock(return_value=0)
     notify = AsyncMock()
     with ExitStack() as stack:
         stack.enter_context(patch("app.platform_utils.get_session_factory", return_value=factory))
@@ -66,14 +64,13 @@ def _replay_environment(chat: str, stream: Callable[..., AsyncIterator[object]])
         stack.enter_context(patch("app.services.chat.chat_service.ChatService.load_web_chat_history", AsyncMock(return_value=[])))
         stack.enter_context(patch("app.services.chat.chat_service.ChatService.persist_assistant_message_safe", AsyncMock()))
         stack.enter_context(patch("app.services.infra.system_notification.SystemNotificationService.create_notification", notify))
-        stack.enter_context(patch("myrm_agent_harness.api.hooks.get_background_registry", return_value=registry))
-        yield notify, registry
+        yield notify
 
 
-async def _replay(chat: str, stream: Callable[..., AsyncIterator[object]]) -> tuple[AsyncMock, MagicMock]:
-    with _replay_environment(chat, stream) as (notify, registry):
+async def _replay(chat: str, stream: Callable[..., AsyncIterator[object]]) -> AsyncMock:
+    with _replay_environment(chat, stream) as notify:
         await _dispatch_auto_continue(_marker(chat), MagicMock())
-    return notify, registry
+    return notify
 
 
 @pytest.mark.asyncio
@@ -108,22 +105,11 @@ async def test_the_replay_gives_back_its_chat_and_token_however_it_ends(chat_id:
             raise RuntimeError("agent could not be created")
         yield {"type": "message_end"}
 
-    notify, _registry = await _replay(chat_id, stream)
+    notify = await _replay(chat_id, stream)
 
     assert not get_agent_gateway().is_session_active(chat_id)
     assert not CancellationRegistry.cancel(_TURN_ID, CancelReason.USER_CANCELLED)
     assert [call.kwargs["type"] for call in notify.await_args_list] == ["error" if fails else "success"]
-
-
-@pytest.mark.asyncio
-async def test_a_stopped_replay_ends_the_background_jobs_it_started(chat_id: str) -> None:
-    async def stream(**_kwargs: object) -> AsyncIterator[dict[str, object]]:
-        CancellationRegistry.cancel(_TURN_ID, CancelReason.ESTOP)
-        yield {"type": "message_end"}
-
-    _notify, registry = await _replay(chat_id, stream)
-
-    registry.kill_session_jobs.assert_awaited_once_with(chat_id)
 
 
 @pytest.mark.asyncio
@@ -136,7 +122,7 @@ async def test_a_chat_a_message_took_first_is_not_replayed_on_top_of_it(chat_id:
         calls.append(1)
         yield {"type": "message_end"}
 
-    notify, _registry = await _replay(chat_id, stream)
+    notify = await _replay(chat_id, stream)
 
     assert calls == []
     assert gateway.get_active_message_id(chat_id) == "user-message"

@@ -28,8 +28,8 @@ interface Props {
 /**
  * Per-agent controls: install while the CLI is missing (the server installs it where it can; elsewhere the user gets the
  * command to install it by hand), otherwise the login-state badge plus login / logout.
- * The login is the CLI's own, run in a terminal. An agent that runs as a named account shows that account's login, and
- * logs in and out of it. A hosted deployment offers no login (agents run on an API key); it only shows a login left
+ * The login is the CLI's own, run in a terminal. A login the app cannot check reads as unknown: it offers the login, not
+ * the logout. An agent that runs as a named account shows that account's login, and logs in and out of it. A hosted deployment offers no login (agents run on an API key); it only shows a login left
  * from before, so that it can be removed. An agent the deployment does not run has no install or login, only a note
  * saying so and, for a login left from before, the way to remove it.
  */
@@ -64,7 +64,8 @@ const ExternalAgentAuthControls = memo(({ status, account, accountState = null, 
     return null;
   }
 
-  const authenticated = account ? (accountState?.authenticated ?? false) : status.authenticated;
+  const authStatus = account ? (accountState?.authStatus ?? 'not_authenticated') : status.authStatus;
+  const authenticated = authStatus === 'authenticated';
   const logoutButton = (
     <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={handleLogout} disabled={loggingOut}>
       {loggingOut && <IconLoader className="w-3 h-3 mr-1 animate-spin" />}
@@ -88,7 +89,11 @@ const ExternalAgentAuthControls = memo(({ status, account, accountState = null, 
     ? 'bg-green-500/10 text-green-600 dark:text-green-400'
     : 'bg-muted text-muted-foreground';
   const dotTone = authenticated ? 'bg-green-500' : 'bg-muted-foreground/40';
-  const badgeLabel = authenticated ? t('badgeLoggedIn') : t('badgeLoggedOut');
+  const badgeLabel = {
+    authenticated: t('badgeLoggedIn'),
+    not_authenticated: t('badgeLoggedOut'),
+    unknown: t('badgeUnknown'),
+  }[authStatus];
   const showLoginState = status.installed && (status.subscriptionLoginAllowed || authenticated);
 
   return (

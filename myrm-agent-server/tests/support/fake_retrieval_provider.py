@@ -1,16 +1,16 @@
-"""Wire-level embedding and rerank provider on loopback.
+"""Wire-level embedding provider on loopback.
 
 [INPUT]
-- `status`, `refusal`, `raw_answer`, `dimension` and `rerank_results` of the provider: what it answers to the next call
+- `status`, `refusal`, `raw_answer` and `dimension` of the provider: what it answers to the next call
 
 [OUTPUT]
-- FakeRetrievalProvider: serves POST {api_base}/embeddings, POST {api_base}/embed (Cohere's own shape) and POST {api_base}/rerank, every call lands in `requests`
+- FakeRetrievalProvider: serves POST {api_base}/embeddings and POST {api_base}/embed (Cohere's own shape), every call lands in `requests`; any other path answers 404
 - ProviderRequest: path, Authorization header and JSON body of one call
 - fake_retrieval_provider(): context manager running one provider on an ephemeral loopback port
 - unreachable_api_base(): an api_base nothing listens on
 
 [POS]
-真实 CloudEmbedding 与 CloudReranker（harness 自带的 httpx 传输）打到的假上游：校验类测试用它代替对客户端类的 patch，
+真实 CloudEmbedding（harness 自带的 httpx 传输）打到的假上游：校验类测试用它代替对客户端类的 patch，
 失败分类走的就是客户端真实抛出的异常类型。
 """
 
@@ -43,8 +43,8 @@ class ProviderRequest:
 
 
 class FakeRetrievalProvider:
-    """Answers every call with `status`: 200 is a valid embedding (one vector per input) or rerank response, anything
-    else an OpenAI-style error.
+    """Answers every call with `status`: 200 is a valid embedding response (one vector per input), anything else an
+    OpenAI-style error.
 
     `refusal` replaces the error text a status comes with by default; `raw_answer` replaces the whole error body with
     text that is not JSON, the way a gateway in front of the provider answers (an HTML page, or nothing at all).
@@ -55,7 +55,6 @@ class FakeRetrievalProvider:
         self.refusal: str | None = None
         self.raw_answer: str | None = None
         self.dimension = 4
-        self.rerank_results: list[dict[str, float]] = [{"index": 1, "relevance_score": 0.9}]
         self.requests: list[ProviderRequest] = []
         self._server = HTTPServer(("127.0.0.1", 0), self._handler())
 
@@ -84,7 +83,7 @@ class FakeRetrievalProvider:
                 ],
                 "usage": {"prompt_tokens": 1, "total_tokens": 1},
             }
-        return 200, {"results": self.rerank_results}
+        return 404, {"error": {"message": f"Unknown path {request.path}", "type": "invalid_request_error", "code": "404"}}
 
     def start(self) -> None:
         threading.Thread(target=self._server.serve_forever, daemon=True).start()

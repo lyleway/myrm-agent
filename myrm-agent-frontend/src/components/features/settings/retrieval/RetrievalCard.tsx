@@ -6,25 +6,19 @@ import { useShallow } from 'zustand/react/shallow';
 import { IconDatabase } from '@/components/features/icons/PremiumIcons';
 import MemoryMigrationNotice from '@/components/features/memory/settings/MemoryMigrationNotice';
 import { Skeleton } from '@/components/primitives/skeleton';
-import { EMBEDDING_PROVIDERS, RERANKER_PROVIDERS, getPresetModel } from '@/lib/search/retrievalProviders';
+import { EMBEDDING_PROVIDERS, getPresetModel } from '@/lib/search/retrievalProviders';
 import useRetrievalStore from '@/store/useRetrievalStore';
 import { ModelCardTitle } from '../default-model/ModelCardParts';
 import SettingsSection from '../sections/SettingsSection';
 import AdvancedSetup from './AdvancedSetup';
-import { EmbeddingRow, RerankRow } from './CapabilityRows';
 import DisclosureNotice from './DisclosureNotice';
+import EmbeddingRow from './EmbeddingRow';
 import QuickSetup from './QuickSetup';
-import {
-  disableReranking,
-  enableEmbedding,
-  enableReranking,
-  readQuickCredentials,
-  type QuickCredentials,
-} from './retrievalSetup';
+import { enableEmbedding, readQuickCredentials, type QuickCredentials } from './retrievalSetup';
 
 /**
- * Semantic search (embedding) and reranking behind one provider and key.
- * The quick setup shows while either model is missing; once both are applied, changes go through the advanced section.
+ * Semantic search (embedding) behind one provider and key.
+ * The quick setup shows until the embedding model is applied; once it is, changes go through the advanced section.
  */
 const RetrievalCard = memo(() => {
   const t = useTranslations('settings.retrieval');
@@ -35,26 +29,11 @@ const RetrievalCard = memo(() => {
       embeddingApplied: state.embeddingApplied,
       embeddingApplyStatus: state.embeddingApplyStatus,
       embeddingApplyMessage: state.embeddingApplyMessage,
-      rerankerConfig: state.rerankerConfig,
-      rerankerApplied: state.rerankerApplied,
-      rerankerApplyStatus: state.rerankerApplyStatus,
-      rerankerApplyMessage: state.rerankerApplyMessage,
-      enableAdvancedRetrieval: state.enableAdvancedRetrieval,
     })),
   );
   // Fields the user has changed; the others keep following the store, so a late sync still shows through.
   const [edits, setEdits] = useState<Partial<QuickCredentials>>({});
-  const credentials: QuickCredentials = { ...readQuickCredentials(retrieval), ...edits };
-
-  const needsQuickSetup = !retrieval.embeddingApplied || !retrieval.rerankerApplied;
-
-  const handleRerankChange = (checked: boolean) => {
-    if (checked) {
-      void enableReranking(credentials);
-    } else {
-      disableReranking();
-    }
-  };
+  const credentials: QuickCredentials = { ...readQuickCredentials(retrieval.embeddingConfig), ...edits };
 
   return (
     <SettingsSection
@@ -69,7 +48,7 @@ const RetrievalCard = memo(() => {
     >
       {retrieval.isInitialized ? (
         <>
-          {needsQuickSetup && (
+          {!retrieval.embeddingApplied && (
             <QuickSetup
               credentials={credentials}
               onChange={(edit) => setEdits((current) => ({ ...current, ...edit }))}
@@ -83,14 +62,6 @@ const RetrievalCard = memo(() => {
             onEnable={() => void enableEmbedding(credentials)}
           />
           <MemoryMigrationNotice />
-          <RerankRow
-            applied={retrieval.rerankerApplied}
-            checked={retrieval.enableAdvancedRetrieval && retrieval.rerankerApplied}
-            status={retrieval.rerankerApplyStatus}
-            message={retrieval.rerankerApplyMessage}
-            presetModel={getPresetModel(RERANKER_PROVIDERS, credentials.providerId)}
-            onChange={handleRerankChange}
-          />
           <DisclosureNotice />
           <AdvancedSetup />
         </>

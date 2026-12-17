@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockApproveSkillDraft = vi.hoisted(() => vi.fn());
 const mockApiRequest = vi.hoisted(() => vi.fn());
 
-vi.mock('../core', () => ({
+vi.mock('../curation', () => ({
   approveSkillDraft: (...args: unknown[]) => mockApproveSkillDraft(...args),
   rejectSkillDraft: vi.fn(),
 }));

@@ -1,11 +1,13 @@
 """The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to.
 
 [INPUT]
+- toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - acp (POS: ACP SDK; optional extra, imported when a report is read)
 
 [OUTPUT]
 - ReportedMode: the mode a session is in as its agent reports it, the modes it offers and the request that changes it
 - SessionReport: what an agent reports of a session it has just opened or given back, and the mode it reports there
+- expected_ask_mode: the mode in which the agent of a config asks the host, from its contract or its own ``ask_mode``
 - hold_to_ask_mode: put a session in the mode in which its agent asks the host, or say why the agent cannot be run in ``safe``
 
 [POS]
@@ -23,9 +25,13 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.toolkits.acp.drivers import command_driver
+
 if TYPE_CHECKING:
     from acp import ClientSideConnection
     from acp.schema import SessionConfigOptionBoolean, SessionConfigOptionSelect, SessionModeState
+
+    from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
     type ConfigOption = SessionConfigOptionSelect | SessionConfigOptionBoolean
 
@@ -82,6 +88,12 @@ def _values(option: SessionConfigOptionSelect) -> Iterator[str]:
             yield from (inner.value for inner in entry.options)
         else:
             yield entry.value
+
+
+def expected_ask_mode(config: RuntimeConfig) -> str | None:
+    """The mode in which the agent of ``config`` asks the host: the contract's for a known agent, else its ``ask_mode``."""
+    profile = command_driver(config.command)
+    return profile.acp_ask_mode if profile is not None else config.ask_mode
 
 
 async def hold_to_ask_mode(

@@ -6,15 +6,17 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 [INPUT]
 - toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::McpServerConfig, read_only_names (POS: The MCP servers a host hands a delegated agent)
-- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.status_updates::images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.runtime._base::BaseRuntime, build_safe_env (POS: Base class for RuntimeBackend implementations.)
-- toolkits.acp.runtime.acp.ask_mode::hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
+- toolkits.acp.runtime.acp.ask_mode::expected_ask_mode, hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.callback::AcpCallbackHandler, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
+- toolkits.acp.runtime.acp.failures::classify_failure (POS: ACP failure classification of AcpRuntime: a refused login and an agent that stopped while working)
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt, settle_prompt (POS: One ACP prompt of a turn and the events it causes)
 - toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure: a notification that no route of the client handles)
-- toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE, AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
+- toolkits.acp.runtime.acp.sessions::AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
 - toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
 - toolkits.acp.runtime.acp.stalled_agent::cancel_session, end_agent, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
@@ -75,12 +77,13 @@ from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_
 from myrm_agent_harness.toolkits.acp.drivers import command_driver
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, read_only_names
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env
-from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import hold_to_ask_mode
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import expected_ask_mode, hold_to_ask_mode
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
+from myrm_agent_harness.toolkits.acp.runtime.acp.failures import classify_failure
 from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt, settle_prompt
 from myrm_agent_harness.toolkits.acp.runtime.acp.sdk_log import quiet_vendor_notifications
-from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE, AgentSessions, OpenedSession
+from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AgentSessions, OpenedSession
 from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, end_agent, leave_transport
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
     StartRefusedError,
@@ -90,9 +93,13 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
 )
 from myrm_agent_harness.toolkits.acp.runtime.image_blocks import ImageBlock, load_image_blocks
 from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal, WaitStoppedError, stopped_error
+from myrm_agent_harness.toolkits.acp.status_updates import (
+    images_not_sent_event,
+    mcp_not_attached_event,
+    roots_not_attached_event,
+)
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
-    AcpErrorCode,
     BackendCapabilities,
     BackendStatus,
     CliSessionStore,
@@ -101,9 +108,6 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEvent,
     RuntimeEventType,
     create_event,
-    images_not_sent_event,
-    mcp_not_attached_event,
-    roots_not_attached_event,
 )
 
 if TYPE_CHECKING:
@@ -324,12 +328,11 @@ class AcpRuntime(BaseRuntime):
             msg = "AcpRuntime requires 'command' in RuntimeConfig"
             raise ValueError(msg)
 
-        # AcpCallbackHandler implements the acp.Client callbacks used here
-        # (permission/session/file); terminal & elicitation callbacks are never
-        # invoked because the connection declares terminal=False.
+        # The handler serves the callbacks this connection uses (permission, session, file writes); the rest of the
+        # client protocol is refused by its base, so the handler is a complete client.
         argv = agent_argv(command, self._config.args, safe_env, self._name)
         ctx = spawn_agent_process(
-            self._handler,  # type: ignore[arg-type]
+            self._handler,
             *argv,
             env=safe_env,
             cwd=self._workspace,
@@ -353,7 +356,7 @@ class AcpRuntime(BaseRuntime):
         except StartRefusedError:
             await self._stop_agent()  # no later turn finds a refused agent still running
             raise
-        self._agent = AgentCapabilities.of(init_response)
+        self._agent = AgentCapabilities.of(init_response, command_driver(command))
         logger.info("acp_runtime_connected name=%s pid=%s capabilities=%s", self._name, process.pid, self._agent)
 
     async def _open_session(
@@ -378,23 +381,11 @@ class AcpRuntime(BaseRuntime):
         """
         if self._config.permission_mode != "safe" or opened.reported is None:
             return
-        profile = command_driver(self._config.command)
-        expected = profile.acp_ask_mode if profile is not None else self._config.ask_mode
+        expected = expected_ask_mode(self._config)
         problem = await hold_to_ask_mode(conn, opened.agent_session_id, opened.reported, expected, self._name)
         if problem is not None:
             await self._stop_agent()  # no later turn finds an agent whose session cannot be run safely half set up
             raise RuntimeError(problem)
 
     def _classify_failure(self, exc: Exception) -> AcpError | None:
-        if isinstance(exc, ConnectionError):
-            # The SDK fails the request in flight this way when the agent's stdio closes under it: the process is gone,
-            # and the next turn starts it again (``is_alive`` is false), as it does for a CLI or app server that crashed.
-            message = f"Agent '{self._name}' stopped while it was working: {exc}"
-            return AcpError(AcpErrorCode.PROCESS_CRASHED, message, retryable=True)
-        try:
-            from acp import RequestError
-        except ImportError:
-            return None
-        if isinstance(exc, RequestError) and exc.code == AUTH_REQUIRED_CODE:
-            return AcpError(AcpErrorCode.AUTH_FAILED, str(exc))
-        return None
+        return classify_failure(self._name, exc)

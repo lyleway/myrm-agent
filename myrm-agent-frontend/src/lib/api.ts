@@ -4,36 +4,44 @@
  * - @/lib/api-url::API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getBackendOrigin, getStorageUrl, getWebuiUrl, getWsUrl (POS: URL 拼接层)
  * - @/lib/api-error::ApiError, inferRetriable, inferSeverity (POS: API 错误模型层)
  * - @/lib/api-error-toast::showApiError (POS: API 错误提示层)
- * - @/lib/mobileRemote::remoteFetch, remoteFetchNow (POS: 远程通道传输：远程页面上加解密请求与响应，本机页面原样 fetch)
+ * - @/lib/mobileRemote::remoteFetch, remoteFetchNow, isMobileRemoteSurface (POS: 远程通道传输：远程页面上加解密请求与响应，本机页面原样 fetch；以及当前页是否为配对手机的遥控面)
  *
  * [OUTPUT]
  * - API_BASE_URL / BACKEND_BASE_URL / getApiUrl / getBackendOrigin / getWebuiUrl / getWsUrl / getStorageUrl: 重新导出 `@/lib/api-url` 的 URL 拼接工具，调用方只认本入口。
  * - ApiError / ErrorSeverity / showApiError: 重新导出错误模型（`@/lib/api-error`）与错误提示（`@/lib/api-error-toast`），调用方只认本入口。
- * - fetchWithTimeout / apiRequest: 前端统一请求入口（local gate + `BACKEND_UNREACHABLE`；relay UI locale via `Accept-Language`；运输失败后 `markLocalBackendUnreachable` 失效缓存；`fetchWithTimeout` 为直连调用 SSOT；401/403 强登出拦截；`apiRequest` 抛出的 `ApiError` 自带 `replayRequest`，错误 toast 的重试按钮重放的就是这个错误自己的请求）
+ * - fetchWithTimeout / apiRequest: 前端统一请求入口（local gate + `BACKEND_UNREACHABLE`；relay UI locale via `Accept-Language`；运输失败后 `markLocalBackendUnreachable` 失效缓存；`fetchWithTimeout` 为直连调用 SSOT；401/403 强登出拦截（跳登录页，登录后回到当前页面；配对手机的遥控面不跳，它凭配对令牌而非密码访问）；`apiRequest` 抛出的 `ApiError` 自带 `replayRequest`，错误 toast 的重试按钮重放的就是这个错误自己的请求）
  *
  * [POS]
  * 前端 API 接入层。统一封装请求基址、超时、错误归一化、存储 URL 拼接以及安全拦截（全局强登出），避免脏配置污染请求链路。
  */
-import { buildAuthLoginPath } from '@/lib/auth-redirect';
+import { buildAuthLoginPath, buildAuthLoginPathForPage } from '@/lib/auth-redirect';
 import { ensureLocalBackendReady, markLocalBackendUnreachable } from '@/lib/backend-health';
 import { getApiUrl } from '@/lib/api-url';
 import { ApiError, inferRetriable, inferSeverity } from '@/lib/api-error';
 import { showApiError } from '@/lib/api-error-toast';
-import { isLocalMode, resolveE2eApiBase, shouldRedirectToLoginOnAuthFailure } from '@/lib/deploy-mode';
+import {
+  type AuthFailure,
+  isLocalMode,
+  resolveE2eApiBase,
+  shouldRedirectToLoginOnAuthFailure,
+} from '@/lib/deploy-mode';
 import { BACKEND_UNREACHABLE_CODE, resolveBackendUnreachableMessage } from '@/lib/local-backend-dev';
 import { clearAuthToken } from '@/lib/guest';
-import { remoteFetch, remoteFetchNow } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface, remoteFetch, remoteFetchNow } from '@/lib/mobileRemote';
 import { getClientLocale, resolveBackendLocale } from '@/lib/utils/locale';
 
 const AUTH_LOGIN_PATH = buildAuthLoginPath();
 
-function redirectToLoginAfterAuthFailure(): void {
-  if (typeof window === 'undefined' || !shouldRedirectToLoginOnAuthFailure()) {
+function redirectToLoginAfterAuthFailure(failure: AuthFailure): void {
+  if (
+    typeof window === 'undefined' ||
+    !shouldRedirectToLoginOnAuthFailure(failure, { pairedPhoneSurface: isMobileRemoteSurface() })
+  ) {
     return;
   }
   clearAuthToken();
   if (!window.location.pathname.startsWith(AUTH_LOGIN_PATH)) {
-    window.location.href = AUTH_LOGIN_PATH;
+    window.location.href = buildAuthLoginPathForPage(window.location);
   }
 }
 
@@ -107,11 +115,11 @@ export const fetchWithTimeout = async (
 
     // 全局 401/403 强制登出拦截 (底层 Fetch 拦截)
     if (response.status === 401) {
-      redirectToLoginAfterAuthFailure();
+      redirectToLoginAfterAuthFailure('unauthenticated');
     } else if (response.status === 403) {
       const companionFeatureGate = typeof url === 'string' && url.includes('/companion/');
       if (!companionFeatureGate) {
-        redirectToLoginAfterAuthFailure();
+        redirectToLoginAfterAuthFailure('forbidden');
       }
     }
 
@@ -342,8 +350,10 @@ export const apiRequest = async <T = unknown>(
       const httpStatus = response.status;
 
       // 全局 401/403 强制登出拦截 (针对业务错误码)
-      if (businessCode === 40101 || businessCode === 40301) {
-        redirectToLoginAfterAuthFailure();
+      if (businessCode === 40101) {
+        redirectToLoginAfterAuthFailure('unauthenticated');
+      } else if (businessCode === 40301) {
+        redirectToLoginAfterAuthFailure('forbidden');
       }
 
       throw new ApiError(

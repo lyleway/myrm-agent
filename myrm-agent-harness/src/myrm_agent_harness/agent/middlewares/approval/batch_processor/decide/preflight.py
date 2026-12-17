@@ -50,6 +50,7 @@ def deny_before_policy(ctx: BatchContext, verdicts: Verdicts, call: CallState) -
             tool_name,
             "OPERATOR_AS_KEY_DENY",
             "Lone printable operator rejected as vision key name",
+            tool_call_id=call.tool_call.get("id") or "",
         )
         verdicts.deny(call, operator_deny)
         return True
@@ -64,6 +65,7 @@ def deny_before_policy(ctx: BatchContext, verdicts: Verdicts, call: CallState) -
             tool_name,
             "INGRESS_FENCE_DENY",
             f"Tool '{tool_name}' stripped under untrusted ingress",
+            tool_call_id=call.tool_call.get("id") or "",
         )
         verdicts.deny(call, f"Untrusted ingress fence: tool '{tool_name}' stripped for external tasks")
         return True
@@ -76,7 +78,7 @@ def deny_before_policy(ctx: BatchContext, verdicts: Verdicts, call: CallState) -
             ctx.session_key,
             ro_reason,
         )
-        record_decision(tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason)
+        record_decision(tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason, tool_call_id=call.tool_call.get("id") or "")
         hint = record_denial(tool_name, ctx.session_key)
         verdicts.deny(call, build_auto_review_denial_message(tool_name, ro_reason, hint))
         return True

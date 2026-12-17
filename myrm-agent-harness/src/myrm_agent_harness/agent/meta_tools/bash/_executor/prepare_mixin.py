@@ -5,6 +5,7 @@
 - agent.skills.mcp.result_images::ResultImageStore, images_dir (POS: saves the pictures a tool returns to a script under the chat's context folder and records where they went)
 - agent.security.ptc_script::extract_ptc_script, agent.skills.mcp.skill_set::McpSkillSet (POS: the tools a pure script's code names, resolved in the agent's skills the way approval and the proxy resolve them)
 - agent.skills.mcp.executor::SkillExecutor (POS: one executor serves one agent: it finds the skills a script imports in that agent's ``McpSkillSet``)
+- observability.metrics.security_metrics::record_script_read (POS: counts the inline scripts the host read whole and the ones it could not read)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: code executor base classes)
 - toolkits.code_execution.code_detector::code_detector, CodeType (POS: Python vs Bash code type detector)
 - toolkits.code_execution.python_program::PythonWrapper, read_python_program (POS: Reader that decides which commands the bash tool hands to Python)
@@ -12,6 +13,7 @@
 - agent.skills.runtime.command_paths::rewrite_skill_paths, detect_skill_script_command (POS: Skill command path utilities for bash execution.)
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
 - .constants::MCP_MIN_TIMEOUT, MCP_HOST_MARGIN_SECONDS (POS: MCP timeout floor and the margin the host keeps over the servers' call limits)
+- langchain_core.runnables::RunnableConfig (POS: the active run's config, which carries its StreamWriter)
 
 [OUTPUT]
 - PreparedExecution: what one execution runs and which marker nonce authenticates its output
@@ -46,6 +48,7 @@ from myrm_agent_harness.agent.skills.runtime.command_paths import (
     detect_skill_script_command,
     rewrite_skill_paths,
 )
+from myrm_agent_harness.observability.metrics.security_metrics import record_script_read
 from myrm_agent_harness.toolkits.code_execution.code_detector import (
     CodeType,
     code_detector,
@@ -55,6 +58,8 @@ from myrm_agent_harness.toolkits.code_execution.saved_script import resolve_save
 from myrm_agent_harness.toolkits.code_execution.utils import WorkspacePathResolver
 
 if TYPE_CHECKING:
+    from langchain_core.runnables import RunnableConfig
+
     from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import WorkspaceManager
     from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
     from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
@@ -89,6 +94,7 @@ class BashExecutorPrepareMixin:
         _mcp_skills: McpSkillSet
         _workspace_manager: WorkspaceManager
         _path_policy: PathPolicy | None
+        _run_config: RunnableConfig | None
 
         def _execution_workspace_root(self, session_root: str | None) -> str | None: ...
 
@@ -125,15 +131,18 @@ class BashExecutorPrepareMixin:
             script_approved=is_script_call_approved(call_id),
             mcp_skills=self._mcp_skills,
             result_images=ResultImageStore(self._executor, images_dir(session_id)),
+            run_config=self._run_config,
         )
 
     def _script_tools(self, command: str) -> frozenset[str] | None:
         """The prefixed names of the tools an inline script's code names; ``None`` when the host cannot read it whole.
 
-        The approval stages read the same command through the same reader, so the server limits the script to the
-        tools they judged.
+        The approval stages read the same command through the same reader and the same skills (a star import is
+        expanded by what those skills export), so the server limits the script to the tools they judged. Every
+        inline script that imports a skill and is run comes through here once, and is counted as read or unread.
         """
-        script = extract_ptc_script(command.strip())
+        script = extract_ptc_script(command.strip(), self._mcp_skills.exports)
+        record_script_read("unread" if script is None else "read")
         return None if script is None else frozenset(self._mcp_skills.resolve_tools(script.tools).values())
 
     async def _prepare_execution(

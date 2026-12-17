@@ -21,13 +21,16 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable, Mapping
 
-from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, PermissionFlags, Transport
+from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, InlineConfig, PermissionFlags, Transport
 
 # The flags gemini and qwen name for the approval policy: the one that picks it, and the ones that skip asking.
 _APPROVAL_MODE_FLAGS = PermissionFlags(
     names=frozenset({"-y", "--yolo", "--approval-mode"}),
     value_names=frozenset({"--approval-mode"}),
 )
+# OpenCode's permission policy, set on every launch: each tool asks the host, a subagent and a question to the user are
+# refused (the host answers no elicitation). Its default allows everything, so the policy is what makes it ask.
+_OPENCODE_ASK_POLICY = '{"*":"ask","subagent":"deny","question":"deny"}'
 
 # Known agents, in the order they are detected and listed. Credential locations and home-override vars below reflect
 # each CLI's documented behaviour.
@@ -124,6 +127,61 @@ _SPECS: tuple[DriverSpec, ...] = (
         launch_args=("--acp", "--approval-mode", "default"),
         acp_ask_mode="default",
         permission_flags=_APPROVAL_MODE_FLAGS,
+    ),
+    DriverSpec(
+        backend="kimi",
+        title="Kimi Code",
+        default_name="kimi-code",
+        description="Moonshot Kimi Code coding agent",
+        npm_package="@moonshot-ai/kimi-code",
+        home_env="KIMI_CODE_HOME",
+        home_dir=".kimi-code",
+        credential_files=("credentials/kimi-code.json",),
+        # ``kimi login`` writes the provider settings beside the token; without them the agent refuses every session.
+        login_marker=("config.toml", '[providers."managed:kimi-code"]'),
+        login_args=("login",),
+        logout_args=None,
+        api_key_env=("KIMI_MODEL_API_KEY",),
+        transport="acp",
+        launch_args=("acp",),
+        acp_ask_mode="default",
+        # The oldest version the real-binary tests run against; 2.6.1 answers a failed turn with ``end_turn`` and no error.
+        minimum_version=(2, 9, 0),
+        # 2.9.1 records the folders of ``session/new`` and leaves them as they were on ``session/resume``.
+        roots_at_create_only=True,
+        # The CLI checks for an update at every start, which would replace the version this contract was checked against.
+        host_env=(("KIMI_CODE_NO_AUTO_UPDATE", "1"),),
+        permission_flags=PermissionFlags(
+            names=frozenset({"-y", "--yolo", "--yes", "--auto-approve", "--auto"}), value_names=frozenset()
+        ),
+    ),
+    DriverSpec(
+        backend="opencode",
+        title="OpenCode",
+        default_name="opencode",
+        description="Open-source terminal coding agent",
+        npm_package="@opencode/cli",
+        home_env="XDG_DATA_HOME",
+        home_dir="opencode",
+        home_env_is_base=True,
+        default_home_dir=".local/share/opencode",
+        # Its credentials and sessions are in a SQLite database, not a file of the home: the login is not readable here.
+        credential_files=(),
+        login_args=("auth", "login"),
+        logout_args=None,
+        api_key_env=(),
+        transport="acp",
+        launch_args=("acp",),
+        acp_ask_mode="build",
+        # The version the real-binary tests were measured against.
+        minimum_version=(2, 4, 5),
+        inline_config=InlineConfig(
+            env="OPENCODE_CONFIG_CONTENT",
+            owned=((("permission",), _OPENCODE_ASK_POLICY), (("agent", "build", "permission"), _OPENCODE_ASK_POLICY)),
+        ),
+        permission_flags=PermissionFlags(
+            names=frozenset({"--auto", "--yolo", "--dangerously-skip-permissions"}), value_names=frozenset()
+        ),
     ),
 )
 

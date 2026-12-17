@@ -25,6 +25,7 @@ from app.services.chat import chat_retention
 from app.services.chat.chat_bound_rows import CHAT_BOUND_TABLES, ChatBoundTable
 from app.services.chat.chat_service import ChatService
 from tests.services.chat.disposal_support import (
+    APPROVAL_KEY,
     CHAT_ID,
     Spies,
     grant_and_checkpoint,
@@ -35,6 +36,7 @@ from tests.services.chat.disposal_support import (
     point_event_log_at_scratch,
     write_event_log,
 )
+from tests.support.live_background_jobs import live_background_jobs
 from tests.support.real_schema_db import seed_row
 
 
@@ -136,7 +138,10 @@ async def test_every_entry_point_tears_down_the_same_state(
     assert await is_stored(checkpointer, CHAT_ID)
     assert is_granted()
 
-    await entry.run()
+    async with live_background_jobs() as jobs:
+        job = await jobs.start(APPROVAL_KEY)
+        await entry.run()
+        assert not job.is_running, "the shell jobs of the deleted chat keep running after it"
 
     assert not own_log.exists(), "the event log holds the full prompts of the deleted chat"
     assert other_log.exists()
@@ -227,7 +232,10 @@ async def test_focus_flush_clears_the_conversation_state_but_keeps_the_chat(
     await _seed_chat(db_session)
     await grant_and_checkpoint(checkpointer)
 
-    assert await ChatService.focus_flush_session(CHAT_ID) is True
+    async with live_background_jobs() as jobs:
+        job = await jobs.start(APPROVAL_KEY)
+        assert await ChatService.focus_flush_session(CHAT_ID) is True
+        assert job.is_running, "a dev server the chat started must survive the conversation being flushed"
 
     assert not await is_stored(checkpointer, CHAT_ID)
     assert not is_granted()
@@ -246,7 +254,10 @@ async def test_soft_delete_stops_runtime_work_but_keeps_everything_restorable(
     await _seed_chat(db_session)
     await grant_and_checkpoint(checkpointer)
 
-    assert await ChatService.delete_chat(CHAT_ID) is True
+    async with live_background_jobs() as jobs:
+        job = await jobs.start(APPROVAL_KEY)
+        assert await ChatService.delete_chat(CHAT_ID) is True
+        assert not job.is_running, "the shell jobs of a chat in the trash keep running"
 
     spies.runtime_pool.assert_awaited_once_with(CHAT_ID)
     spies.execution_cache.assert_awaited_once_with(CHAT_ID)

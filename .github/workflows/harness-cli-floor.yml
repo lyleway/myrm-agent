@@ -1,0 +1,257 @@
+name: Harness CLI floors
+
+# Codex, Gemini, Kimi Code and OpenCode at the oldest version the runtime accepts, read from the code that refuses older
+# ones, so what is tested and what is accepted cannot drift apart. harness-cli-contract.yml calls this workflow, so it runs
+# on the same triggers and gates the same release.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+defaults:
+  run:
+    working-directory: myrm-agent-harness
+
+jobs:
+  codex-floor:
+    name: Codex at the oldest version the runtime accepts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MYRM_CONTRACT_REQUIRE_CLIS: codex
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra all --group dev
+
+      - name: Read the oldest Codex version the runtime accepts
+        id: floor
+        run: |
+          version=$(uv run --no-sync python -c "from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MINIMUM_SERVER_VERSION as v; print('.'.join(map(str, v)))")
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Install that Codex
+        working-directory: ${{ runner.temp }}
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
+          retry npm install --prefix cli "@openai/codex@${FLOOR}"
+          echo "$PWD/cli/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Show the Codex version
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          installed=$(codex --version 2>&1 | head -n 1)
+          echo "### Codex under test: ${installed} (the oldest the runtime accepts: ${FLOOR})" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$installed" in *" ${FLOOR}") ;; *) echo "::error::Installed '${installed}', expected ${FLOOR}"; exit 1 ;; esac
+
+      - name: Allow unprivileged user namespaces
+        run: |
+          if sysctl -n kernel.unprivileged_userns_clone >/dev/null 2>&1; then
+            sudo sysctl -w kernel.unprivileged_userns_clone=1
+          fi
+          if sysctl -n kernel.apparmor_restrict_unprivileged_userns >/dev/null 2>&1; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
+      - name: Run the Codex contract tests
+        run: >-
+          uv run --no-sync pytest -m integration -q --tb=short
+          tests/toolkits/acp/runtime/codex/test_real_codex_protocol_contract.py
+          tests/toolkits/acp/runtime/codex/test_real_codex_app_server.py
+          tests/toolkits/acp/runtime/codex/test_real_codex_threads.py
+          tests/toolkits/acp/runtime/codex/test_real_codex_sessions.py
+          tests/toolkits/acp/runtime/codex/test_real_codex_history.py
+
+  gemini-floor:
+    name: Gemini at the oldest version the runtime accepts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MYRM_CONTRACT_REQUIRE_CLIS: gemini
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra all --group dev
+
+      - name: Read the oldest Gemini version the runtime accepts
+        id: floor
+        run: |
+          version=$(uv run --no-sync python -c "from myrm_agent_harness.toolkits.acp.drivers import driver_for; print('.'.join(map(str, driver_for('gemini').minimum_version)))")
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Install that Gemini
+        working-directory: ${{ runner.temp }}
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
+          retry npm install --prefix cli "@google/gemini-cli@${FLOOR}"
+          echo "$PWD/cli/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Show the Gemini version
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          installed=$(gemini --version 2>&1 | head -n 1)
+          echo "### Gemini under test: ${installed} (the oldest the runtime accepts: ${FLOOR})" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$installed" = "$FLOOR" ] || { echo "::error::Installed '${installed}', expected ${FLOOR}"; exit 1; }
+
+      - name: Run the Gemini contract tests
+        run: >-
+          uv run --no-sync pytest -m integration -q --tb=short
+          tests/toolkits/acp/test_real_cli_launch_contract.py
+          tests/toolkits/acp/test_real_cli_account_home.py
+          tests/toolkits/acp/test_real_cli_terminal_login.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_session_mode.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_stop_before_session.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_history.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_sessions.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_additional_directories.py
+          tests/toolkits/acp/test_real_http_mcp.py
+
+  kimi-floor:
+    name: Kimi Code at the oldest version the runtime accepts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MYRM_CONTRACT_REQUIRE_CLIS: kimi
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra all --group dev
+
+      - name: Read the oldest Kimi Code version the runtime accepts
+        id: floor
+        run: |
+          version=$(uv run --no-sync python -c "from myrm_agent_harness.toolkits.acp.drivers import driver_for; print('.'.join(map(str, driver_for('kimi').minimum_version)))")
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Install that Kimi Code
+        working-directory: ${{ runner.temp }}
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
+          retry npm install --prefix cli "@moonshot-ai/kimi-code@${FLOOR}"
+          echo "$PWD/cli/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Show the Kimi Code version
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          installed=$(kimi --version 2>&1 | head -n 1)
+          echo "### Kimi Code under test: ${installed} (the oldest the runtime accepts: ${FLOOR})" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$installed" = "$FLOOR" ] || { echo "::error::Installed '${installed}', expected ${FLOOR}"; exit 1; }
+
+      - name: Run the Kimi Code contract tests
+        run: >-
+          uv run --no-sync pytest -m integration -q --tb=short
+          tests/toolkits/acp/test_real_cli_terminal_login.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_stop_before_session.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_history.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_images.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_additional_directories.py
+
+  opencode-floor:
+    name: OpenCode at the oldest version the runtime accepts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MYRM_CONTRACT_REQUIRE_CLIS: opencode
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra all --group dev
+
+      - name: Read the oldest OpenCode version the runtime accepts
+        id: floor
+        run: |
+          version=$(uv run --no-sync python -c "from myrm_agent_harness.toolkits.acp.drivers import driver_for; print('.'.join(map(str, driver_for('opencode').minimum_version)))")
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Install that OpenCode
+        working-directory: ${{ runner.temp }}
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
+          retry npm install --prefix cli "@opencode/cli@${FLOOR}"
+          echo "$PWD/cli/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Show the OpenCode version
+        env:
+          FLOOR: ${{ steps.floor.outputs.version }}
+        run: |
+          installed=$(opencode --version 2>&1 | head -n 1)
+          echo "### OpenCode under test: ${installed} (the oldest the runtime accepts: ${FLOOR})" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$installed" = "opencode v${FLOOR}" ] || { echo "::error::Installed '${installed}', expected opencode v${FLOOR}"; exit 1; }
+
+      - name: Run the OpenCode contract tests
+        run: >-
+          uv run --no-sync pytest -m integration -q --tb=short
+          tests/toolkits/acp/test_real_cli_terminal_login.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_stop_before_session.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_history.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_images.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_additional_directories.py

@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 
 from myrm_agent_harness.infra.tls_compat import with_node_system_ca
 from myrm_agent_harness.toolkits.acp.auth.launch_env import account_env, cli_base_env
+from myrm_agent_harness.toolkits.acp.drivers.host_env import host_owned_env
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime.orphans import HOST_ENV, host_marker
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
@@ -93,6 +94,7 @@ _SENSITIVE_ENV_PREFIXES = frozenset(
         "QWEN_",
         "DASHSCOPE_",
         "MOONSHOT_",
+        "KIMI_MODEL_",
         "PERPLEXITY_",
         "CEREBRAS_",
         "FIREWORKS_",
@@ -129,8 +131,10 @@ def build_safe_env(
          secrets are dropped so the CLI is forced onto its own logged-in
          subscription session rather than silently falling back to a key.
 
-    The home of the account the agent runs as (``config.account_home``) is applied last, over whatever the baseline or
-    ``config.env`` says, so the agent can only ever see that account's login.
+    The home of the account the agent runs as (``config.account_home``) is applied over whatever the baseline or
+    ``config.env`` says, so the agent can only ever see that account's login. The variables the host owns
+    (``drivers.host_env.host_owned_env``: a contract's fixed settings and its inline configuration) come after it, so a
+    configured value cannot switch off what the host relies on.
 
     While enterprise network compatibility is on, ``NODE_USE_SYSTEM_CA=1`` is added so a Node-based CLI validates
     against the operating system's trust store the way the host does; a value ``config.env`` sets wins.
@@ -154,6 +158,7 @@ def build_safe_env(
             env.update(config.env)
 
     env.update(account_env(config.command, config.account_home))
+    env.update(host_owned_env(config.command, env))
     env = with_node_system_ca(env)
     marker = host_marker()
     if marker is not None:

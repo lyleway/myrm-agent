@@ -1,5 +1,6 @@
 """AgentRequest wire contract: a turn is always answered on the POST response body."""
 
+from app.services.agent.params.conversion.sources import resolve_config_sources
 from app.services.agent.params.models import AgentRequest
 
 
@@ -12,6 +13,38 @@ def test_a_client_that_still_sends_the_retired_flag_is_accepted_and_nothing_chan
     legacy = AgentRequest.model_validate({"message_id": "m1", "query": "hi", "multiplexed": True})
 
     assert legacy.model_dump() == plain.model_dump()
+
+
+def test_the_request_has_no_advanced_retrieval_switch() -> None:
+    assert "enable_advanced_retrieval" not in AgentRequest.model_fields
+
+
+def test_a_client_that_still_sends_the_advanced_retrieval_switch_is_accepted_and_nothing_changes() -> None:
+    plain = AgentRequest.model_validate({"messageId": "m1", "query": "hi"})
+    legacy = AgentRequest.model_validate({"messageId": "m1", "query": "hi", "enableAdvancedRetrieval": True})
+
+    assert legacy.model_dump() == plain.model_dump()
+
+
+async def test_a_retrieval_block_that_still_carries_the_reranker_resolves_to_the_embedding_alone() -> None:
+    request = AgentRequest.model_validate(
+        {
+            "messageId": "m1",
+            "retrievalDict": {
+                "embeddingApplied": True,
+                "embeddingConfig": {"provider": "openai", "model": "text-embedding-3-small", "apiKey": "sk-embed"},
+                "rerankerApplied": True,
+                "rerankerConfig": {"provider": "cohere", "model": "rerank-v3.5", "apiKey": "sk-rerank"},
+                "enableAdvancedRetrieval": True,
+            },
+        }
+    )
+
+    sources = await resolve_config_sources(request, None)
+
+    assert sources.embedding_cfg is not None
+    assert (sources.embedding_cfg.model, sources.embedding_cfg.api_key) == ("openai/text-embedding-3-small", "sk-embed")
+    assert not hasattr(sources, "reranker_cfg")
 
 
 def test_a_turn_carries_the_folder_the_viewer_picked_before_the_chat_existed() -> None:

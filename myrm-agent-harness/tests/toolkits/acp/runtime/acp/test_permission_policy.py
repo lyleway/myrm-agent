@@ -12,36 +12,16 @@ from acp.schema import (
     ContentToolCallContent,
     DeniedOutcome,
     FileEditToolCallContent,
-    PermissionOption,
     TextContentBlock,
     ToolCallLocation,
     ToolCallUpdate,
 )
 
-from myrm_agent_harness.toolkits.acp.runtime.acp.permission_policy import AcpPermissionPolicy
 from myrm_agent_harness.toolkits.acp.types import (
-    PermissionBroker,
-    PermissionMode,
     PermissionRequest,
     PermissionVerdict,
 )
-
-_ALL_OPTIONS = [
-    PermissionOption(option_id="always-allow", name="Always", kind="allow_always"),
-    PermissionOption(option_id="allow", name="Allow", kind="allow_once"),
-    PermissionOption(option_id="always-reject", name="Never", kind="reject_always"),
-    PermissionOption(option_id="reject", name="Reject", kind="reject_once"),
-]
-
-
-class _Broker:
-    def __init__(self, allowed: bool = True) -> None:
-        self.allowed = allowed
-        self.asked: list[PermissionRequest] = []
-
-    async def decide(self, request: PermissionRequest) -> PermissionVerdict:
-        self.asked.append(request)
-        return PermissionVerdict(allowed=self.allowed)
+from tests.toolkits.acp.runtime.acp._permission_support import _ALL_OPTIONS, _Broker, _call, _policy
 
 
 class _WaitingBroker:
@@ -59,18 +39,6 @@ class _WaitingBroker:
             self.withdrawn = True
             raise
         raise AssertionError("unreachable")
-
-
-def _policy(
-    workspace: Path, mode: PermissionMode = "safe", broker: PermissionBroker | None = None
-) -> AcpPermissionPolicy:
-    policy = AcpPermissionPolicy(mode, "gemini", str(workspace))
-    policy.begin_turn(broker, "chat-1")
-    return policy
-
-
-def _call(kind: str | None = "edit", **fields: object) -> ToolCallUpdate:
-    return ToolCallUpdate(tool_call_id="call-1", kind=kind, title="Do it", **fields)  # type: ignore[arg-type]
 
 
 class TestTheAnswer:
@@ -266,84 +234,3 @@ class TestTheRequestTheBrokerSees:
         await _policy(tmp_path, broker=broker).answer(call, _ALL_OPTIONS)
 
         assert broker.asked[0].paths == (str((tmp_path / "a.txt").resolve()), str((tmp_path / "real.txt").resolve()))
-
-
-class TestFileWrites:
-    async def test_a_file_a_person_allowed_to_edit_may_then_be_written_without_asking_again(
-        self, tmp_path: Path
-    ) -> None:
-        broker = _Broker()
-        policy = _policy(tmp_path, broker=broker)
-        await policy.answer(_call("edit", locations=[ToolCallLocation(path="a.txt")]), _ALL_OPTIONS)
-
-        assert await policy.allows_write(str((tmp_path / "a.txt").resolve())) is True
-        assert len(broker.asked) == 1
-
-    @pytest.mark.parametrize("kind", ["delete", "move"])
-    async def test_deleting_or_moving_a_file_allows_the_files_it_names_too(self, tmp_path: Path, kind: str) -> None:
-        broker = _Broker()
-        policy = _policy(tmp_path, broker=broker)
-        await policy.answer(_call(kind, locations=[ToolCallLocation(path="a.txt")]), _ALL_OPTIONS)
-
-        assert await policy.allows_write(str((tmp_path / "a.txt").resolve())) is True
-        assert len(broker.asked) == 1
-
-    async def test_running_a_command_does_not_allow_writing_the_files_it_mentions(self, tmp_path: Path) -> None:
-        broker = _Broker()
-        policy = _policy(tmp_path, broker=broker)
-        await policy.answer(_call("execute", locations=[ToolCallLocation(path="a.txt")]), _ALL_OPTIONS)
-
-        await policy.allows_write(str((tmp_path / "a.txt").resolve()))
-
-        assert len(broker.asked) == 2
-
-    async def test_a_refused_edit_allows_nothing(self, tmp_path: Path) -> None:
-        broker = _Broker(allowed=False)
-        policy = _policy(tmp_path, broker=broker)
-        await policy.answer(_call("edit", locations=[ToolCallLocation(path="a.txt")]), _ALL_OPTIONS)
-
-        assert await policy.allows_write(str((tmp_path / "a.txt").resolve())) is False
-
-    async def test_a_write_nobody_was_asked_about_is_put_to_the_broker_as_an_edit_of_that_file(
-        self, tmp_path: Path
-    ) -> None:
-        broker = _Broker()
-        policy = _policy(tmp_path, broker=broker)
-        path = str((tmp_path / "b.txt").resolve())
-
-        assert await policy.allows_write(path) is True
-        assert await policy.allows_write(path) is True
-
-        (request,) = broker.asked  # allowed once, remembered for the turn
-        assert (request.tool_name, request.kind, request.paths, request.session_id) == (
-            "write_text_file",
-            "edit",
-            (path,),
-            "chat-1",
-        )
-
-    async def test_a_refused_write_is_asked_about_again_next_time(self, tmp_path: Path) -> None:
-        broker = _Broker(allowed=False)
-        policy = _policy(tmp_path, broker=broker)
-        path = str((tmp_path / "b.txt").resolve())
-
-        assert await policy.allows_write(path) is False
-        assert await policy.allows_write(path) is False
-
-        assert len(broker.asked) == 2
-
-    async def test_allow_all_writes_without_asking(self, tmp_path: Path) -> None:
-        broker = _Broker(allowed=False)
-
-        assert await _policy(tmp_path, "allow_all", broker).allows_write(str(tmp_path / "x")) is True
-        assert broker.asked == []
-
-    async def test_a_new_turn_starts_with_no_file_allowed(self, tmp_path: Path) -> None:
-        broker = _Broker()
-        policy = _policy(tmp_path, broker=broker)
-        path = str((tmp_path / "b.txt").resolve())
-        assert await policy.allows_write(path) is True
-
-        policy.begin_turn(_Broker(allowed=False), "chat-2")
-
-        assert await policy.allows_write(path) is False

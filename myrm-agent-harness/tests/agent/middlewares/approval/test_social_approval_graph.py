@@ -35,6 +35,10 @@ from myrm_agent_harness.agent.middlewares.approval.helpers import clear_all_sess
 from myrm_agent_harness.agent.security.audit import reset_audit_log
 from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_tracker
 from myrm_agent_harness.agent.security.types import PrivacyPolicy, SecurityConfig
+from myrm_agent_harness.core.security.tool_registry import (
+    register_third_party_visible_tools,
+    reset_third_party_visible_registry,
+)
 
 _executed: list[str] = []
 
@@ -101,6 +105,14 @@ class CallsOnce(BaseChatModel):
             reply = AIMessage(content="done")
         self.served += 1
         return ChatResult(generations=[ChatGeneration(message=reply)])
+
+
+@pytest.fixture(autouse=True)
+def _social_registry():
+    """The server-owned outbound names migrated to the registration; register them for this graph."""
+    register_third_party_visible_tools(("channel_notify", "channel_notify_tool", "artifact_publish"))
+    yield
+    reset_third_party_visible_registry()
 
 
 @pytest.fixture(autouse=True)

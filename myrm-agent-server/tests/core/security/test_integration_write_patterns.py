@@ -46,6 +46,76 @@ class TestIntegrationMutationDetection:
         cmd = "python3 .claude/skills/google-workspace/scripts/google_api.py calendar-today"
         assert is_integration_mutation_command(cmd) is False
 
+    def test_curl_patch_and_url_then_put_are_mutations(self) -> None:
+        """The order-independent method alternation: PATCH both orders, PUT after the URL."""
+        assert is_integration_mutation_command(
+            'curl -X PATCH -H "Authorization: Bearer $T" https://www.googleapis.com/calendar/v3/calendars/x/events/1'
+        ) is True
+        assert is_integration_mutation_command(
+            'curl https://www.googleapis.com/calendar/v3/calendars/x/events/1 -X PATCH -d "x"'
+        ) is True
+        assert is_integration_mutation_command(
+            "curl --request PATCH https://www.googleapis.com/drive/v3/files/1 -d x"
+        ) is True
+        assert is_integration_mutation_command(
+            "curl https://www.googleapis.com/upload/drive/v3/files?uploadType=media -X PUT --data-binary @f"
+        ) is True
+        assert is_integration_mutation_command(
+            "curl https://www.googleapis.com/drive/v3/files/1 -X DELETE"
+        ) is True
+        assert is_integration_mutation_command("curl https://www.googleapis.com/drive/v3/files?q=x") is False
+
+    def test_imap_send_and_reply_are_mutations_reads_stay_clean(self) -> None:
+        assert is_integration_mutation_command(
+            "python3 .claude/skills/imap-smtp-email/scripts/email_manager.py send --to a@b.com"
+        ) is True
+        assert is_integration_mutation_command(
+            "python3 .claude/skills/imap-smtp-email/scripts/email_manager.py reply --id 42"
+        ) is True
+        for read_cmd in (
+            "python3 .claude/skills/imap-smtp-email/scripts/email_manager.py check",
+            "python3 .claude/skills/imap-smtp-email/scripts/email_manager.py search --from a@b.com",
+            "python3 .claude/skills/imap-smtp-email/scripts/email_manager.py read --id 7",
+            "python3 .claude/skills/imap-smtp-email/scripts/email_manager.py mark-read --id 7",
+        ):
+            assert is_integration_mutation_command(read_cmd) is False, read_cmd
+
+    def test_xurl_write_subcommands_and_raw_forms_are_mutations(self) -> None:
+        for cmd in (
+            'xurl post "launch day"',
+            'xurl reply 12345 "thanks"',
+            'xurl quote 12345 "q"',
+            "xurl delete 12345",
+            'xurl dm @friend "hi"',
+            "xurl repost 12345",
+            "xurl follow @someone",
+            "xurl unfollow @someone",
+            "xurl -X POST /2/tweets",
+            "xurl -X DELETE /2/tweets/99",
+        ):
+            assert is_integration_mutation_command(cmd) is True, cmd
+        for read_cmd in (
+            'xurl search "news"',
+            "xurl like 12345",
+            "xurl bookmark 12345",
+            "xurl mentions",
+            "xurl auth login",
+            "xurl -X GET /2/tweets/99",
+        ):
+            assert is_integration_mutation_command(read_cmd) is False, read_cmd
+
+    def test_registered_writes_gain_social_irreversibility(self) -> None:
+        from myrm_agent_harness.core.security.spend_governance import is_irreversible_social_action
+
+        assert is_irreversible_social_action(
+            "bash_code_execute_tool", {"command": "python3 google_api.py gmail-send --to a@b.com"}
+        ) is True
+        assert is_irreversible_social_action(
+            "bash_code_execute_tool", {"command": "python3 email_manager.py send --to a@b.com"}
+        ) is True
+        assert is_irreversible_social_action("bash_code_execute_tool", {"command": 'xurl post "hi"'}) is True
+        assert is_irreversible_social_action("bash_code_execute_tool", {"command": "ls"}) is False
+
 
 _GMAIL_SEND = "python3 .claude/skills/google-workspace/scripts/google_api.py gmail-send --to a@b.com --subject Hi --body Hello"
 _CALENDAR_TODAY = "python3 .claude/skills/google-workspace/scripts/google_api.py calendar-today"

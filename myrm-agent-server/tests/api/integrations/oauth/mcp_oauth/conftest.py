@@ -1,4 +1,4 @@
-"""Fixtures of the MCP OAuth endpoint tests: a loopback-authenticated client and an empty pending-authorization table."""
+"""Fixtures of the MCP OAuth endpoint tests: a loopback-authenticated client and empty pending and completed tables."""
 
 from __future__ import annotations
 
@@ -25,9 +25,11 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture(autouse=True)
 def _clean_pending_auth() -> Iterator[None]:
-    """Reset module-level _pending_auth state between tests."""
-    from app.api.integrations.oauth.mcp import _pending_auth
+    """Reset the module-level pending and completed authorization tables between tests."""
+    from app.api.integrations.oauth.mcp import _pending_auth, _successful_auth
 
     _pending_auth.clear()
+    _successful_auth.clear()
     yield
     _pending_auth.clear()
+    _successful_auth.clear()

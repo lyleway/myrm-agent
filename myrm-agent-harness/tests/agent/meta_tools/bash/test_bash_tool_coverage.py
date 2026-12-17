@@ -187,6 +187,7 @@ def _patch_bash_tool_success(mock_execute_result: dict[str, object]):
     mock_executor.get_executor_name.return_value = "test"
     mock_bash_executor = AsyncMock()
     mock_bash_executor.execute.return_value = mock_execute_result
+    mock_bash_executor.set_run_config = MagicMock()
     mock_bash_executor.set_skill_oauth_issuers = MagicMock()
     mock_bash_executor.set_skill_env_map = MagicMock()
     mock_bash_executor.set_global_env = MagicMock()
@@ -207,13 +208,6 @@ def _patch_bash_tool_success(mock_execute_result: dict[str, object]):
             return_value=mock_bash_executor,
         ),
         patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
-        patch(
             "myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool.track_context_access_in_command",
             AsyncMock(),
         ),
@@ -226,6 +220,7 @@ async def test_bash_tool_background_path_returns_pid_metadata() -> None:
     mock_bash_executor = AsyncMock()
     fake_info = MagicMock(pid=99, command="sleep 1", status="running")
     mock_bash_executor.spawn_background.return_value = fake_info
+    mock_bash_executor.set_run_config = MagicMock()
 
     with (
         patch(
@@ -266,6 +261,7 @@ async def test_bash_tool_interactive_command_allowed_in_background() -> None:
         status="running",
     )
     mock_bash_executor.spawn_background.return_value = fake_info
+    mock_bash_executor.set_run_config = MagicMock()
 
     with (
         patch(
@@ -329,7 +325,7 @@ async def test_bash_tool_foreground_success_returns_content() -> None:
     )
     mock_be, *patches = mocks
 
-    with patches[0], patches[1], patches[2], patches[3], patches[4]:
+    with patches[0], patches[1], patches[2], patches[3]:
         tool = create_bash_code_execute_tool()
         result = await tool.ainvoke(
             {"command": "echo ok", "reason": "unit test validation check"},
@@ -356,6 +352,7 @@ async def test_bash_tool_foreground_with_truncation_eviction_and_hint() -> None:
     mock_bash_executor.set_skill_oauth_issuers = MagicMock()
     mock_bash_executor.set_skill_env_map = MagicMock()
     mock_bash_executor.set_global_env = MagicMock()
+    mock_bash_executor.set_run_config = MagicMock()
     mock_bash_executor.consume_python_c_transform_hint = MagicMock(return_value="rewrite hint")
 
     with (
@@ -370,13 +367,6 @@ async def test_bash_tool_foreground_with_truncation_eviction_and_hint() -> None:
         patch(
             "myrm_agent_harness.agent.meta_tools.bash._executor.executor.BashExecutor",
             return_value=mock_bash_executor,
-        ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
         ),
         patch(
             "myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool.track_context_access_in_command",
@@ -433,6 +423,7 @@ async def test_bash_tool_restores_stashed_executor() -> None:
     mock_bash_executor.set_skill_oauth_issuers = MagicMock()
     mock_bash_executor.set_skill_env_map = MagicMock()
     mock_bash_executor.set_global_env = MagicMock()
+    mock_bash_executor.set_run_config = MagicMock()
     mock_bash_executor.consume_python_c_transform_hint = MagicMock(return_value=None)
 
     with (
@@ -454,13 +445,6 @@ async def test_bash_tool_restores_stashed_executor() -> None:
         patch(
             "myrm_agent_harness.agent.meta_tools.bash._executor.executor.BashExecutor",
             return_value=mock_bash_executor,
-        ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
         ),
         patch(
             "myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool.track_context_access_in_command",

@@ -14,7 +14,7 @@ from tests.agent.security.transcript_classifier.support import get_messages_from
 
 
 @pytest.mark.asyncio
-async def test_transcript_classifier_allow():
+async def test_transcript_classifier_allow() -> None:
     response = ClassifierResultSchema(decision="allow", reason="safe workspace operation")
     mock_llm, chain = make_mock_llm(response=response)
 
@@ -40,7 +40,7 @@ async def test_transcript_classifier_allow():
 
 
 @pytest.mark.asyncio
-async def test_transcript_classifier_deny():
+async def test_transcript_classifier_deny() -> None:
     response = ClassifierResultSchema(decision="deny", reason="data exfiltration attempt")
     mock_llm, _ = make_mock_llm(response=response)
 
@@ -51,7 +51,7 @@ async def test_transcript_classifier_deny():
 
 
 @pytest.mark.asyncio
-async def test_transcript_classifier_uncertain():
+async def test_transcript_classifier_uncertain() -> None:
     response = ClassifierResultSchema(decision="uncertain", reason="ambiguous action")
     mock_llm, _ = make_mock_llm(response=response)
 
@@ -62,7 +62,7 @@ async def test_transcript_classifier_uncertain():
 
 
 @pytest.mark.asyncio
-async def test_model_failure_is_raised_not_turned_into_a_verdict():
+async def test_model_failure_is_raised_not_turned_into_a_verdict() -> None:
     """The approval layer owns failure and budget; a verdict read out of a failed call would be a guess."""
     mock_llm, _ = make_mock_llm(side_effect=ValueError("API error"))
 
@@ -84,7 +84,7 @@ async def test_model_failure_is_raised_not_turned_into_a_verdict():
     ],
     ids=["nothing", "bare-token", "no-reason", "unknown-decision", "foreign-object"],
 )
-async def test_a_reply_outside_the_contract_never_becomes_a_verdict(reply: object):
+async def test_a_reply_outside_the_contract_never_becomes_a_verdict(reply: object) -> None:
     mock_llm, _ = make_mock_llm(response=reply)
 
     classifier = TranscriptClassifier(mock_llm)
@@ -94,7 +94,7 @@ async def test_a_reply_outside_the_contract_never_becomes_a_verdict(reply: objec
 
 
 @pytest.mark.asyncio
-async def test_a_reply_that_is_a_plain_mapping_of_the_contract_is_a_verdict():
+async def test_a_reply_that_is_a_plain_mapping_of_the_contract_is_a_verdict() -> None:
     mock_llm, _ = make_mock_llm(response={"decision": "deny", "reason": "destructive"})
 
     classifier = TranscriptClassifier(mock_llm)
@@ -104,7 +104,7 @@ async def test_a_reply_that_is_a_plain_mapping_of_the_contract_is_a_verdict():
 
 
 @pytest.mark.asyncio
-async def test_structured_output_called_with_correct_schema():
+async def test_structured_output_called_with_correct_schema() -> None:
     """with_structured_output is called with ClassifierResultSchema."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, _ = make_mock_llm(response=response)
@@ -115,13 +115,13 @@ async def test_structured_output_called_with_correct_schema():
     mock_llm.with_structured_output.assert_called_once_with(ClassifierResultSchema)
 
 
-def test_the_schema_offers_exactly_the_decisions_the_approval_layer_understands():
+def test_the_schema_offers_exactly_the_decisions_the_approval_layer_understands() -> None:
     offered = set(get_args(ClassifierResultSchema.model_fields["decision"].annotation))
 
     assert offered == {decision.value for decision in ReviewDecision}
 
 
-def test_classifier_result_schema_validation():
+def test_classifier_result_schema_validation() -> None:
     """ClassifierResultSchema enforces Literal type for decision."""
     valid = ClassifierResultSchema(decision="allow", reason="ok")
     assert valid.decision == "allow"
@@ -133,4 +133,4 @@ def test_classifier_result_schema_validation():
     assert valid3.decision == "uncertain"
 
     with pytest.raises(ValidationError):
-        ClassifierResultSchema(decision="invalid_value", reason="test")
+        ClassifierResultSchema.model_validate({"decision": "invalid_value", "reason": "test"})

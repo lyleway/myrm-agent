@@ -1,10 +1,10 @@
 import type { ExternalAgentType } from '@/services/config';
 import type { ExternalAgentAuthStatus, ExternalAgentContract } from '@/services/external-agents';
 
-export type KnownBackend = 'claude' | 'codex' | 'gemini' | 'qwen';
+export type KnownBackend = 'claude' | 'codex' | 'gemini' | 'qwen' | 'kimi' | 'opencode';
 
 /**
- * The catalog the server answers for the four agents the harness registry knows today, in the registry's order. The
+ * The catalog the server answers for the six agents the harness registry knows today, in the registry's order. The
  * registry is the source of every field here; the tests only need entries shaped like the real ones.
  */
 const CONTRACTS: readonly ExternalAgentContract[] = [
@@ -40,6 +40,24 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     title: 'Qwen Code',
     defaultName: 'qwen-code',
     description: 'Alibaba Qwen-powered coding agent',
+    transport: 'acp',
+    mcpNeedsTrustedFolder: false,
+    availableInDeployment: true,
+  },
+  {
+    backend: 'kimi',
+    title: 'Kimi Code',
+    defaultName: 'kimi-code',
+    description: 'Moonshot Kimi Code coding agent',
+    transport: 'acp',
+    mcpNeedsTrustedFolder: false,
+    availableInDeployment: true,
+  },
+  {
+    backend: 'opencode',
+    title: 'OpenCode',
+    defaultName: 'opencode',
+    description: 'Open-source terminal coding agent',
     transport: 'acp',
     mcpNeedsTrustedFolder: false,
     availableInDeployment: true,

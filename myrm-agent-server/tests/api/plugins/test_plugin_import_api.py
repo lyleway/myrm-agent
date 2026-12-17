@@ -529,6 +529,7 @@ def test_uninstall_plugin(client: TestClient) -> None:
                     "plugin_name": "demo-plugin",
                     "removed_servers": 2,
                     "unbound_agents": 1,
+                    "paused_cron_jobs": ["Weekly report"],
                     "removed_files": True,
                 }
             ),
@@ -542,6 +543,7 @@ def test_uninstall_plugin(client: TestClient) -> None:
         "plugin_name": "demo-plugin",
         "removed_servers": 2,
         "unbound_agents": 1,
+        "paused_cron_jobs": ["Weekly report"],
         "removed_files": True,
     }
 

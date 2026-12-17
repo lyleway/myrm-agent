@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/api::ApiError (POS: 前端 API 接入层，错误归一化)
- * - @/services/skill/core::updateSkillLifecycle (POS: 前端技能 API client)
+ * - @/services/skill/curation::updateSkillLifecycle (POS: 前端技能 API client)
  * - @/services/skill/growth::rollbackSkillEvolution (POS: 技能进化（growth）客户端)
  *
  * [OUTPUT]
@@ -13,7 +13,7 @@
  * 技能成长提示出口。把 SSE 事件翻译成面向用户的 toast 与撤销动作，不持有任何状态。
  */
 import { ApiError } from '@/lib/api';
-import { updateSkillLifecycle } from '@/services/skill/core';
+import { updateSkillLifecycle } from '@/services/skill/curation';
 import { rollbackSkillEvolution } from '@/services/skill/growth';
 import type { toast } from '@/lib/utils/toast';
 

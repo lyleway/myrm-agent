@@ -7,9 +7,10 @@
 [OUTPUT]
 - sanitize_llm_output(): 移除 LLM 推理标签、工具协议标签、控制 token 和无效 Unicode
 - sanitize_text(): sanitize_llm_output 的通用名（仅限模型输出）
-- strip_control_chars(): 仅移除控制字符 / 控制 token / 无效 Unicode（第 4 层），保留全部标记，用于不可信的用户原文
+- MODEL_TOKEN_PATTERN: 模型控制 token（``<|…|>`` 与全角 ``<｜…｜>``）的唯一定义，清洗与调用方的泄漏判断共用
+- strip_control_chars(): 仅移除控制字符 / 控制 token / 无效 Unicode（第 4 层），保留全部标记，用于不可信的用户原文；``keep_model_tokens`` 保留控制 token，交给调用方自己判断
 - encodable_text(): 只把孤立代理项换成 U+FFFD、其余原样保留，使文本可被 UTF-8 编码；本来就可编码的文本原对象返回
-- extract_and_strip_think_blocks(): 静态提取 reasoning 内容并剥离原文本标签，用于历史记录提纯与 LLM 响应答案提取（chat_utils.extract_answer_text 复用）
+- extract_and_strip_think_blocks(): 静态提取 reasoning 内容并剥离原文本标签，用于历史记录提纯与 LLM 响应答案提取（chat_utils.extract_answer_text 复用）；同样支持 ``keep_model_tokens``
 
 [POS]
 LLM streaming output sanitizer. Four-layer filtering ensures clean, garble-free text for user display;
@@ -29,6 +30,10 @@ from myrm_agent_harness.core.events import THINKING_TAG_NAMES
 _REASONING_TAG_NAMES = "|".join(THINKING_TAG_NAMES)
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 _REPLACEMENT = "\ufffd"
+
+# Chat-template tokens a model prints when its endpoint does not hide them: ``<|im_end|>`` and the full-width
+# ``<｜end▁of▁sentence｜>`` of DeepSeek.
+MODEL_TOKEN_PATTERN = re.compile(r"<[|\uFF5C][^|\uFF5C>]+[|\uFF5C]>")
 
 
 @lru_cache(maxsize=1)
@@ -66,26 +71,29 @@ def _tool_protocol_tag_re() -> re.Pattern[str]:
     )
 
 
-@lru_cache(maxsize=1)
-def _compiled_sanitizer() -> re.Pattern[str]:
-    """Compiled regex for control-character and model-token removal."""
+@lru_cache(maxsize=2)
+def _compiled_sanitizer(keep_model_tokens: bool) -> re.Pattern[str]:
+    """Compiled regex for control-character removal, and for model-token removal unless the tokens are kept."""
     patterns = [
         r"[\x00-\x08\x0B\x0C\x0E-\x1F]",
         r"[\x7F-\x9F]",
-        r"<[|\uFF5C][^|\uFF5C>]+[|\uFF5C]>",
         r"\uFFFD",
         r"[\uD800-\uDFFF]",
     ]
+    if not keep_model_tokens:
+        patterns.append(MODEL_TOKEN_PATTERN.pattern)
     return re.compile("|".join(patterns))
 
 
-def strip_control_chars(text: str) -> str:
+def strip_control_chars(text: str, *, keep_model_tokens: bool = False) -> str:
     """Remove control characters and invalid Unicode, leaving all markup intact.
 
     This is layer 4 of ``sanitize_text`` on its own: C0/C1 control characters
     (tab, LF and CR are kept), model-specific tokens ``<|…|>`` and their
     full-width ``<｜…｜>`` variants, the replacement character ``\\uFFFD`` and
-    unpaired surrogates.
+    unpaired surrogates. ``keep_model_tokens`` leaves the tokens in place for a
+    caller that judges them itself: once removed, ``<|im_start|>assistant``
+    reads as the plain word ``assistant``.
 
     Use it for untrusted *user-authored* text (chat input, forms, query
     strings), where ``<think>``, ``<function_calls>`` and similar tags are
@@ -94,13 +102,14 @@ def strip_control_chars(text: str) -> str:
 
     Args:
         text: Raw text to clean.
+        keep_model_tokens: Keep the model-specific tokens instead of removing them.
 
     Returns:
         The text without control characters (may be empty string).
     """
     if not text:
         return text
-    return _compiled_sanitizer().sub("", text)
+    return _compiled_sanitizer(keep_model_tokens).sub("", text)
 
 
 def encodable_text(text: str) -> str:
@@ -120,7 +129,7 @@ def encodable_text(text: str) -> str:
     return text
 
 
-def extract_and_strip_think_blocks(text: str) -> tuple[str, str]:
+def extract_and_strip_think_blocks(text: str, *, keep_model_tokens: bool = False) -> tuple[str, str]:
     """Extract reasoning blocks from text and strip them from the original.
 
     This handles extracting ``<think>...</think>`` (and variants) into a combined
@@ -129,6 +138,7 @@ def extract_and_strip_think_blocks(text: str) -> tuple[str, str]:
 
     Args:
         text: Raw text to parse.
+        keep_model_tokens: Keep the model-specific ``<|…|>`` tokens instead of removing them.
 
     Returns:
         A tuple of (clean_content, reasoning_content).
@@ -145,8 +155,8 @@ def extract_and_strip_think_blocks(text: str) -> tuple[str, str]:
         text = _think_orphan_re().sub("", text)
         text = _tool_protocol_tag_re().sub("", text)
 
-    clean_text = strip_control_chars(text).strip()
-    reasoning_text = strip_control_chars("\n\n".join(reasoning_parts)).strip()
+    clean_text = strip_control_chars(text, keep_model_tokens=keep_model_tokens).strip()
+    reasoning_text = strip_control_chars("\n\n".join(reasoning_parts), keep_model_tokens=keep_model_tokens).strip()
 
     return clean_text, reasoning_text
 

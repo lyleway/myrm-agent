@@ -335,15 +335,15 @@ const staleCoreSkills = useMemo(
 
 | 场景 | 工具数量 | Token 消耗 | 说明 |
 |------|--------:|----------:|------|
-| 最小场景 | 8 个 | ~4,330 | CORE 8 工具（`web_fetch` + bash×2 + file×3 + glob/grep） |
-| 典型场景 | 13 个 | ~8,510 | CORE + HIGH_PRIORITY（web_search + memory×3 + skill_select） |
-| 满载场景 | 54 个 | ≥ ~17,640（下限） | 所有层级同轮 bind；EXTENDED/EXTERNAL 只有清单文档 §四 各行描述值求和，不含它们的参数 schema（`delegate_task_tool` 只计固定部分，kanban 两组角色同时计入） |
+| 最小场景 | 8 个 | ~4,325 | CORE 8 工具（`web_fetch` + bash×2 + file×3 + glob/grep） |
+| 典型场景 | 13 个 | ~8,500 | CORE + HIGH_PRIORITY（web_search + memory×3 + skill_select） |
+| 满载场景 | 54 个 | ≥ ~17,630（下限） | 所有层级同轮 bind；EXTENDED/EXTERNAL 只有清单文档 §四 各行描述值求和，不含它们的参数 schema（`delegate_task_tool` 只计固定部分，kanban 两组角色同时计入） |
 
 ### 6.2 Token 消耗构成（典型场景 · 默认 profile）
 
 | 组件 | Token | 缓存特性 |
 |------|------:|---------|
-| System Prompt 层 | ~1,946 | `messages[0]` 1,173（跨用户共享缓存）+ widget 能力声明 348 + 跟随用户输入的 canary ≈53、安全边界 299 与可访问目录 ≈73 |
+| System Prompt 层 | ~1,937 | `messages[0]` 1,164（跨用户共享缓存）+ widget 能力声明 348 + 跟随用户输入的 canary ≈53、安全边界 299 与可访问目录 ≈73 |
 | CORE 工具层 | ~1,536 | 始终缓存 |
 | HIGH_PRIORITY 工具层 | ~2,452 | 默认缓存 |
 | EXTENDED 工具层 | ~0 | 默认 profile 无附加 |

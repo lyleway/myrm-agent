@@ -199,6 +199,17 @@ class TestLearnCommandDispatch:
         assert reply.recipient_id == "chat_1"
 
     @pytest.mark.asyncio
+    async def test_handler_that_builds_no_prompt_tells_the_sender_instead_of_submitting(self) -> None:
+        host = _FakeRouterHost(learn_handler=AsyncMock(return_value=None))
+        msg = _make_msg("/learn https://example.com")
+        await _dispatch_learn(host, msg, "https://example.com")
+
+        assert host._gate.submit.call_count == 0
+        assert len(host.outbound_messages) == 1
+        assert "Failed to build the learning prompt" in host.outbound_messages[0].content
+        assert host.outbound_messages[0].recipient_id == "chat_1"
+
+    @pytest.mark.asyncio
     async def test_preserves_channel_and_sender(self, host: _FakeRouterHost) -> None:
         msg = _make_msg(
             "/learn https://example.com",

@@ -389,7 +389,7 @@ async def test_fetch_memory_snapshot_normal() -> None:
     fake_emb = MagicMock()
     fake_emb.get_embedding_config = MagicMock(return_value=None)
     fake_platform_config = MagicMock()
-    fake_platform_config.load_platform_retrieval_configs = AsyncMock(return_value=(None, None))
+    fake_platform_config.load_platform_embedding_config = AsyncMock(return_value=None)
 
     original_setup = sys.modules.get("app.core.memory.adapters.setup")
     original_emb = sys.modules.get("myrm_agent_harness.toolkits.retriever.embedding.factory")

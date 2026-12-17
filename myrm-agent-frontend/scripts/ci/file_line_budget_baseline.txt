@@ -90,7 +90,6 @@ src/hooks/voice/useVoiceSession.ts
 src/lib/deploy-mode.ts
 src/lib/widget-theme-bridge.ts
 src/services/channels/providersMessaging.ts
-src/services/chat.ts
 src/services/cron.types.ts
 src/services/enterprise-org.ts
 src/services/expertSummonMetrics.ts
@@ -99,8 +98,6 @@ src/services/memory/archive.ts
 src/services/memory/commandCenter.ts
 src/services/memory/core.ts
 src/services/models-dev.ts
-src/services/skill/core.ts
-src/services/skill/growth.ts
 src/services/statistics.ts
 src/services/wiki/service.ts
 src/store/chat/messageManagement.ts

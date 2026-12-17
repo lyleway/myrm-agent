@@ -5,8 +5,10 @@
 - myrm_agent_harness.runtime.context.offload::remove_session_context (POS: Context offload: persist full tool outputs and conversation snapshots to persistent volume.)
 - myrm_agent_harness.runtime.context.session.session_continuity::clear_checkpoint_threads (POS: framework-neutral SSOT dropping a chat's LangGraph checkpoint threads)
 - myrm_agent_harness.agent.security.approval_flow::get_allowlist, reset_denial_counter (POS: session-scoped approval grants and the cross-turn denial circuit breaker)
+- myrm_agent_harness.api.hooks::get_background_registry (POS: the shell jobs a chat's runs started, keyed by the chat's session key)
 - app.config.settings::get_settings (POS: location of the event log directory)
 - app.services.agent.execution_cache::close_execution_cache_for_chat_all_agents (POS: per-chat agent execution scopes)
+- app.services.agent.params.workspace_resolve::chat_session_id (POS: the key a web chat's runs record their approvals, denials and background jobs under)
 - app.services.agent.streaming_support.stream_collector::release_parked_hitl (POS: Agent API persistence helper. Converts transient SSE events into durable Message.extra_data metadata, and holds the registry of each chat's parked run)
 - app.services.external_agents.runtime_pool_registry::close_external_agent_pool_for_chat (POS: per-chat external agent runtimes)
 - app.services.agent.adaptive_wakeup::get_adaptive_wakeup_service (POS: the wake budget and stop flag kept in memory per chat)
@@ -17,7 +19,7 @@
 [OUTPUT]
 - clear_conversation_state: checkpoint threads, session grants and the denial counter of a chat, and the card its parked run waits at
 - reset_external_agent_sessions: the in-memory conversation of a chat's external agents
-- clear_runtime_caches: the card its parked run waits at, running pools, execution scopes, ephemeral session deltas, wake budget and stop flag of a chat
+- clear_runtime_caches: the card its parked run waits at, running pools, execution scopes, background shell jobs, ephemeral session deltas, wake budget and stop flag of a chat
 - remove_chat_event_log: the event log file of a chat
 - clear_extract_retry_queue: pending memory-extraction retries of a chat
 - forget_chat_memories: memories derived from a chat plus its retry queue
@@ -47,6 +49,7 @@ from myrm_agent_harness.runtime.context.session.session_continuity import clear_
 
 from app.config.settings import get_settings
 from app.services.agent.execution_cache import close_execution_cache_for_chat_all_agents
+from app.services.agent.params.workspace_resolve import chat_session_id
 from app.services.agent.streaming_support.stream_collector import release_parked_hitl
 from app.services.external_agents.runtime_pool_registry import close_external_agent_pool_for_chat
 
@@ -61,7 +64,8 @@ async def clear_conversation_state(chat_id: str) -> bool:
     The card a parked run waits at belongs to a checkpoint thread this step deletes, so it is retired first: its timer
     would otherwise resume a conversation that no longer exists. Checkpoints are derived state (every turn rebuilds the
     history from the database), so a failure is reported through the return value instead of raised. Session grants and
-    the denial counter are cleared even when the checkpoint is not, so no privilege outlives the conversation.
+    the denial counter are cleared even when the checkpoint is not, so no privilege outlives the conversation; the runs
+    of a web chat record both under the session key of the chat, not under its id.
 
     Returns:
         True when every checkpoint thread alias of the chat is gone.
@@ -77,8 +81,9 @@ async def clear_conversation_state(chat_id: str) -> bool:
         logger.warning("Failed to clear LangGraph checkpoint threads (chat=%s): %s", chat_id, exc)
 
     try:
-        await get_allowlist().clear_session(_GRANT_OWNER, chat_id)
-        reset_denial_counter(chat_id)
+        approval_key = chat_session_id(chat_id)
+        await get_allowlist().clear_session(_GRANT_OWNER, approval_key)
+        reset_denial_counter(approval_key)
     except Exception as exc:
         logger.warning("Failed to clear session allowlist/denial state (chat=%s): %s", chat_id, exc)
     return checkpoint_cleared
@@ -101,10 +106,27 @@ async def clear_runtime_caches(chat_id: str) -> None:
     release_parked_hitl(chat_id)
     await close_external_agent_pool_for_chat(chat_id)
     await close_execution_cache_for_chat_all_agents(chat_id)
+    await _end_background_jobs(chat_id)
     # The delta store deletes its SQLite rows synchronously and waits up to 30 s for the write lock. A coroutine that
     # holds the lock can only release it when the loop runs, so the wait must not happen on the loop thread.
     await asyncio.to_thread(_clear_ephemeral_deltas, chat_id)
     get_adaptive_wakeup_service().forget_chat(chat_id)
+
+
+async def _end_background_jobs(chat_id: str) -> None:
+    """End the shell jobs a chat's runs started: a deleted chat has nowhere to report their results to.
+
+    A Stop leaves them running on purpose, so deleting the chat is the one thing that ends them. They are keyed by the
+    session key of the chat, not by its id. Fail-open like every teardown step: a job left running is logged.
+    """
+    try:
+        from myrm_agent_harness.api.hooks import get_background_registry
+
+        ended = await get_background_registry().kill_session_jobs(chat_session_id(chat_id))
+        if ended:
+            logger.info("Ended %d background job(s) of a deleted chat (chat=%s)", ended, chat_id)
+    except Exception as exc:
+        logger.warning("Failed to end the background jobs (chat=%s): %s", chat_id, exc)
 
 
 async def remove_chat_event_log(chat_id: str) -> None:

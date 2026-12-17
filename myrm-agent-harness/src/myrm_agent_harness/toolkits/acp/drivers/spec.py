@@ -6,6 +6,7 @@
 [OUTPUT]
 - Transport: How a known agent is driven: as a CLI process, over ACP, or over its own app server.
 - PermissionFlags: The flags of a command line that choose what an agent may do without asking, and how they are taken out of a config's args.
+- InlineConfig: A configuration an agent takes inline in one environment variable, of which the host owns some paths.
 - DriverSpec: Per-agent contract: what it is called, how it is installed, driven, logged in to and made to ask.
 
 [POS]
@@ -17,6 +18,7 @@ than when someone first starts it.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Mapping, Sequence
@@ -32,6 +34,7 @@ Transport = Literal["cli", "acp", "app_server"]
 
 # A backend is the bare lowercase name of its executable: what a command is found by once its path and extension are gone.
 _BACKEND_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+_ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +74,35 @@ class PermissionFlags:
 
 
 @dataclass(frozen=True, slots=True)
+class InlineConfig:
+    """A configuration an agent takes inline, as one JSON object in one environment variable, some of which the host owns.
+
+    Each owned path is set to its value on every launch; every other key the user wrote in the same variable is kept.
+    The host's permission policy is written this way, so a config cannot make the agent act without asking, and a
+    config that carries other settings still works.
+    """
+
+    env: str  # the variable that carries the configuration
+    owned: tuple[tuple[tuple[str, ...], str], ...]  # (key path, JSON text of the value the host sets there)
+
+    def problems(self) -> list[str]:
+        """What is wrong with this configuration, as the contract names it; empty when nothing is."""
+        problems: list[str] = []
+        if not _ENV_NAME.fullmatch(self.env):
+            problems.append(f"the inline config variable {self.env!r} must be an environment variable name")
+        if not self.owned:
+            problems.append("an inline config must own at least one path")
+        for path, value in self.owned:
+            if not path or not all(key.strip() for key in path):
+                problems.append(f"the inline config path {path!r} must name its keys")
+            try:
+                json.loads(value)
+            except json.JSONDecodeError:
+                problems.append(f"the inline config value at {path!r} is not JSON")
+        return problems
+
+
+@dataclass(frozen=True, slots=True)
 class DriverSpec:
     """Everything the host knows about one agent: its names, its install, its login, its launch and its permissions.
 
@@ -107,6 +139,10 @@ class DriverSpec:
     # refused when a turn starts it. Every ACP agent is driven by the same runtime, so what a version is too old for is a
     # fact of the agent and is kept here; Codex's floor stays with its own protocol.
     minimum_version: tuple[int, int, int] | None = None
+    # An ACP agent that takes ``additionalDirectories`` only when it creates a session: a resumed session keeps the
+    # folders it was created with, so the host hands it none (a turn that names folders says so with a
+    # ``roots_not_attached`` status update) rather than run a turn in folders it no longer names.
+    roots_at_create_only: bool = False
     # The args that make the CLI report its own login state; empty: it has no such command.
     login_probe: tuple[str, ...] = ()
     # The login for a browser on another machine than the CLI: a loopback callback cannot reach it from there, so the
@@ -118,6 +154,17 @@ class DriverSpec:
     # shares one login between every home.
     home_env_is_base: bool = False
     isolation_env: tuple[tuple[str, str], ...] = ()
+    # The home under ``$HOME`` when ``home_env`` is unset, where it is not ``home_dir``: OpenCode keeps its data under the
+    # XDG data directory (``~/.local/share/opencode``), and the variable names that directory's parent.
+    default_home_dir: str = ""
+    # Variables the host sets last on every launch, over whatever ``config.env`` says: a setting the host relies on
+    # (an agent's own auto-update, which would replace the version the contract was checked against) cannot be turned back on.
+    host_env: tuple[tuple[str, str], ...] = ()
+    # A configuration the agent takes inline in one variable, of which the host owns some paths (see ``InlineConfig``).
+    inline_config: InlineConfig | None = None
+    # A file of the home, and the text it must hold, that a login needs on top of its credential file: Kimi Code answers
+    # ``-32000`` to a token whose provider settings are missing, so the token alone does not say the agent is logged in.
+    login_marker: tuple[str, str] | None = None
     # The flags the host owns, taken out of a config's args: every CLI and ACP agent has them, an app-server agent is
     # given its approval policy with every turn so no flag of a config can reach it.
     permission_flags: PermissionFlags | None = None
@@ -170,8 +217,20 @@ class DriverSpec:
                 "only an ACP agent has a minimum_version: an app server's floor stays with its protocol, "
                 "and a CLI agent has no handshake that says its version"
             )
+        if self.roots_at_create_only and self.transport != "acp":
+            problems.append("only an ACP agent takes extra folders in its session (roots_at_create_only)")
         if self.transport != "cli" and not self.launch_args:
             problems.append("an ACP or app-server agent needs the launch_args that start it that way")
+        if any(not _ENV_NAME.fullmatch(name) for name, _ in self.host_env):
+            problems.append("host_env names must be environment variable names")
+        if self.inline_config is not None:
+            problems.extend(self.inline_config.problems())
+        if self.login_marker is not None:
+            marker_file, marker_text = self.login_marker
+            if not self.credential_files:
+                problems.append("a login marker refines the credential files, so the agent needs some")
+            if Path(marker_file).is_absolute() or ".." in Path(marker_file).parts or not marker_text.strip():
+                problems.append("a login marker names a file inside the home and the text that file must hold")
         return problems
 
     def _mode_args_problems(self) -> list[str]:
@@ -193,7 +252,7 @@ class DriverSpec:
             base = Path(override).expanduser()
             return base / self.home_dir if self.home_env_is_base else base
         home = env.get("HOME") or os.path.expanduser("~")
-        return Path(home) / self.home_dir
+        return Path(home) / (self.default_home_dir or self.home_dir)
 
     @property
     def relocation_vars(self) -> tuple[str, ...]:
@@ -208,6 +267,13 @@ class DriverSpec:
         """Candidate credential file paths in priority order."""
         base = self.resolve_home(env)
         return [base / name for name in self.credential_files]
+
+    def login_marker_path(self, env: Mapping[str, str]) -> tuple[Path, str] | None:
+        """The file of the home that must hold the login marker, and the text it must hold; ``None`` without a marker."""
+        if self.login_marker is None:
+            return None
+        name, text = self.login_marker
+        return self.resolve_home(env) / name, text
 
     def login_command(self, *, remote: bool) -> tuple[str, ...]:
         """The args that start the login, for a browser on another machine than the CLI when ``remote``."""

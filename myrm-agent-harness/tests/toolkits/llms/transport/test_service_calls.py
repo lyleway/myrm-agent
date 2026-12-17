@@ -1,4 +1,4 @@
-"""Embedding and rerank calls: endpoint resolution, request bodies and answer parsing."""
+"""Embedding calls: endpoint resolution, request bodies and answer parsing."""
 
 from __future__ import annotations
 
@@ -6,19 +6,17 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.transport import embeddings, rerank
+from myrm_agent_harness.toolkits.llms.transport import embeddings
 from myrm_agent_harness.toolkits.llms.transport.http import PreparedRequest
 from myrm_agent_harness.toolkits.llms.transport.profile import PROFILES, UnsupportedProviderError
 from myrm_agent_harness.toolkits.llms.transport.service_routes import service_route
 
 Answer = dict[str, object]
-_ENTRY: list[dict[str, object]] = [{"index": 0, "relevance_score": 0.5}]
-_ONE_RANKED: Answer = {"results": _ENTRY, "data": _ENTRY}  # Voyage answers under "data", the others under "results"
 
 
 @pytest.fixture
 def sent(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Answer], list[PreparedRequest]]]:
-    """Install a fake network for both modules; ``arm(answer)`` returns the list the requests land in."""
+    """Install a fake network for the embedding module; ``arm(answer)`` returns the list the requests land in."""
     requests: list[PreparedRequest] = []
     answer_box: list[Answer] = [{}]
 
@@ -27,7 +25,6 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Answer], list[Pr
         return answer_box[0]
 
     monkeypatch.setattr(embeddings, "asend_json", fake_send)
-    monkeypatch.setattr(rerank, "asend_json", fake_send)
 
     def arm(answer: Answer) -> list[PreparedRequest]:
         answer_box[0] = answer
@@ -65,7 +62,7 @@ class TestServiceRoute:
         route = service_route("openai/BAAI/bge-m3", api_key="k", api_base="https://gw.example/v1")
         assert (route.profile.id, route.model, route.base_url) == ("openai", "BAAI/bge-m3", "https://gw.example/v1")
 
-    @pytest.mark.parametrize("base", ["https://gw.example/v1/embeddings", "https://gw.example/v1/rerank"])
+    @pytest.mark.parametrize("base", ["https://gw.example/v1/embeddings", "https://gw.example/v1/images/generations"])
     def test_operation_url_is_reduced_to_the_root(self, base: str) -> None:
         assert service_route("m", api_key=None, api_base=base).base_url == "https://gw.example/v1"
 
@@ -107,8 +104,8 @@ class TestServiceEndpointFromEnvironment:
             ("openrouter/openai/text-embedding-3-small", "OPENROUTER_API_BASE"),
             ("together_ai/BAAI/bge-large-en-v1.5", "TOGETHER_AI_API_BASE"),
             ("xai/grok-imagine-image", "XAI_API_BASE"),
-            ("cohere/rerank-v3.5", "COHERE_API_BASE"),
-            ("jina_ai/jina-reranker-v2-base-multilingual", "JINA_AI_API_BASE"),
+            ("cohere/embed-english-v3.0", "COHERE_API_BASE"),
+            ("jina_ai/jina-embeddings-v3", "JINA_AI_API_BASE"),
             ("voyage/voyage-3", "VOYAGE_API_BASE"),
         ],
     )
@@ -225,88 +222,3 @@ class TestEmbed:
         sent({"data": [{"index": 0, "embedding": [1.0]}]})
         with pytest.raises(ValueError, match="1 vectors for 2 inputs"):
             await embeddings.aembed("text-embedding-3-small", ["a", "b"], api_key="k")
-
-
-class TestRerank:
-    async def test_shared_shape(self, sent: Callable[[Answer], list[PreparedRequest]]) -> None:
-        requests = sent({"results": [{"index": 1, "relevance_score": 0.9}, {"index": 0, "relevance_score": 0.1}]})
-        ranked = await rerank.arerank("cohere/rerank-v3.5", "q", ["d0", "d1"], top_n=2, api_key="k")
-        assert ranked == [(1, 0.9), (0, 0.1)]
-        request = requests[0]
-        assert request.url == "https://api.cohere.com/v2/rerank"
-        assert request.headers["Authorization"] == "Bearer k"
-        assert request.body == {"model": "rerank-v3.5", "query": "q", "documents": ["d0", "d1"], "top_n": 2}
-
-    async def test_compatible_gateway_keeps_the_whole_model_id(
-        self, sent: Callable[[Answer], list[PreparedRequest]]
-    ) -> None:
-        requests = sent({"results": [{"index": 0, "relevance_score": 0.5}]})
-        await rerank.arerank(
-            "BAAI/bge-reranker-v2-m3", "q", ["d"], top_n=1, api_key="k", api_base="https://api.siliconflow.cn/v1"
-        )
-        assert requests[0].url == "https://api.siliconflow.cn/v1/rerank"
-        assert requests[0].body is not None and requests[0].body["model"] == "BAAI/bge-reranker-v2-m3"
-
-    @pytest.mark.parametrize(
-        ("model", "base", "url"),
-        [
-            ("cohere/rerank-v3.5", "https://gw", "https://gw/v2/rerank"),
-            ("cohere/rerank-v3.5", "https://gw/", "https://gw/v2/rerank"),
-            ("cohere/rerank-v3.5", "https://gw/cohere", "https://gw/cohere/v2/rerank"),
-            ("cohere/rerank-v3.5", "https://gw/v1", "https://gw/v1/rerank"),
-            ("cohere/rerank-v3.5", "https://gw/v2/rerank", "https://gw/v2/rerank"),
-            ("jina_ai/jina-reranker-v2-base-multilingual", "https://gw", "https://gw/v1/rerank"),
-            ("jina_ai/jina-reranker-v2-base-multilingual", "https://gw/jina", "https://gw/jina/v1/rerank"),
-            ("jina_ai/jina-reranker-v2-base-multilingual", "https://gw/jina/v1", "https://gw/jina/v1/rerank"),
-            ("voyage/rerank-2", "https://gw", "https://gw/v1/rerank"),
-            ("voyage/rerank-2", "https://gw/v1/rerank", "https://gw/v1/rerank"),
-            ("together_ai/Salesforce/Llama-Rank-V1", "https://gw/api", "https://gw/api/rerank"),
-            ("BAAI/bge-reranker-v2-m3", "https://gw", "https://gw/rerank"),
-        ],
-    )
-    async def test_a_custom_endpoint_is_completed_with_the_providers_version(
-        self, sent: Callable[[Answer], list[PreparedRequest]], model: str, base: str, url: str
-    ) -> None:
-        requests = sent(_ONE_RANKED)
-        await rerank.arerank(model, "q", ["d"], top_n=1, api_key="k", api_base=base)
-        assert requests[0].url == url
-
-    @pytest.mark.parametrize(
-        ("model", "variable", "url"),
-        [
-            ("cohere/rerank-v3.5", "COHERE_API_BASE", "https://env.example/v2/rerank"),
-            ("jina_ai/jina-reranker-v2-base-multilingual", "JINA_AI_API_BASE", "https://env.example/v1/rerank"),
-            ("voyage/rerank-2", "VOYAGE_API_BASE", "https://env.example/v1/rerank"),
-        ],
-    )
-    async def test_the_endpoint_variable_is_completed_the_same_way(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        sent: Callable[[Answer], list[PreparedRequest]],
-        model: str,
-        variable: str,
-        url: str,
-    ) -> None:
-        monkeypatch.setenv(variable, "https://env.example")
-        requests = sent(_ONE_RANKED)
-        await rerank.arerank(model, "q", ["d"], top_n=1, api_key="k")
-        assert requests[0].url == url
-
-    async def test_voyage_uses_top_k_and_data(self, sent: Callable[[Answer], list[PreparedRequest]]) -> None:
-        requests = sent({"data": [{"index": 0, "relevance_score": 0.7}]})
-        ranked = await rerank.arerank("voyage/rerank-2", "q", ["d"], top_n=1, api_key="k")
-        assert ranked == [(0, 0.7)]
-        assert requests[0].body is not None
-        assert requests[0].body["top_k"] == 1 and "top_n" not in requests[0].body
-
-    async def test_out_of_range_index_is_an_error(self, sent: Callable[[Answer], list[PreparedRequest]]) -> None:
-        sent({"results": [{"index": 5, "relevance_score": 0.5}]})
-        with pytest.raises(ValueError, match="does not match"):
-            await rerank.arerank("cohere/rerank-v3.5", "q", ["d"], top_n=1, api_key="k")
-
-    async def test_provider_without_default_endpoint_needs_a_base(
-        self, sent: Callable[[Answer], list[PreparedRequest]]
-    ) -> None:
-        sent({})
-        with pytest.raises(UnsupportedProviderError):
-            await rerank.arerank("azure/some", "q", ["d"], top_n=1, api_key="k")

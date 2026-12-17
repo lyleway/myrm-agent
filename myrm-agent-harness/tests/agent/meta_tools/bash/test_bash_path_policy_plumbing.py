@@ -41,14 +41,6 @@ async def _run_tool(context: dict[str, object]) -> MagicMock:
                 "myrm_agent_harness.agent.meta_tools.bash._executor.executor.BashExecutor", return_value=bash_executor
             )
         )
-        stack.enter_context(
-            patch(
-                "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-                return_value=AsyncMock(
-                    __aenter__=AsyncMock(return_value=None), __aexit__=AsyncMock(return_value=False)
-                ),
-            )
-        )
         tool = create_bash_code_execute_tool()
         with pytest.raises(ToolError):
             await tool.ainvoke({"command": "ls", "reason": "plumbing"})

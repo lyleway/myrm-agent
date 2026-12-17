@@ -18,4 +18,4 @@
 | `ingress_requirement.py` | 模块 | 汇总已配置渠道与 Cron Webhook，判定是否需公网 Ingress；供 `/system/ingress-requirement` 与渠道 issues 补充。 | ✅ |
 | `lan_link.py` | 模块 | 手机在同一 Wi-Fi 下打开前端的地址：`resolve_lan_link_base` 取 `frontend_port()` 与 harness `get_local_ip()`（私有局域网地址，没有则为空），并对该地址:端口做一次 0.5s 的 TCP 连接自检，连得上才给 `http://地址:端口`，否则返回空串。自检证明前端确实绑在该地址上（前端默认只绑回环，开启远程访问才绑全部网卡），不证明路由可达（路由器的客户端隔离、防火墙在本机看不到）；这是 `resolve_mobile_link_base` 的最后一档，不改变任何信任判定（局域网手机经前端转发后与公网入口同判为远程暴露，依赖前端只透传 `x-forwarded-host`） | ✅ |
 | `tls_config.py` | 模块 | Enterprise TLS configuration bridge (DB→env var sync for MYRM_TLS_STRICT; applies to TLS contexts built afterwards; a runtime toggle retires the model transport's shared clients so the next model request follows it, while a client another component already holds keeps its context until a restart). | ✅ |
-| `ws_origin_guard.py` | 模块 | WebSocket Origin guard. | ✅ |
+| `ws_origin_guard.py` | 模块 | WebSocket Origin guard：浏览器 Origin 须在 `cors_origins` 白名单内，否则握手前以 4003 拒绝；无 Origin（非浏览器）与凭配对语音票据放行的握手不查白名单（手机页面的源是它自己的隧道地址，静态白名单写不出来；票据是只有该页面持有的显式凭据，外站页面没有环境凭据可借用）；环回与会话等环境信任放行的握手照常查 | ✅ |

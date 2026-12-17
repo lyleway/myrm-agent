@@ -2,7 +2,7 @@
 - myrm_agent_harness.agent.security.audit::record_decision (POS: Security audit log — re-exported from core.security.audit.)
 - myrm_agent_harness.agent.security.guards.taint_tracker::get_taint_tracker / TaintLabel (POS: Layer 2 enhancement. Sits between tool_interceptor (records taint after tool execution) and tool_approval (checks taint before tool execution). Prevents the classic prompt-injection → command-injection attack chain by escalating suspicious tool calls to user approval.)
 - myrm_agent_harness.agent.security.types::PermissionAction / ReviewDecision (POS: Security type definitions — re-exported from core.security.types.)
-- myrm_agent_harness.core.security.spend_governance::is_irreversible_social_action (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate::social_irreversible (POS: union predicate over the call and its PTC script tools)
 - myrm_agent_harness.agent.middlewares.approval._batch_review::_security_reviewer / _run_llm_review / _truncate_tool_args (POS: Batch review helpers — LLM review and runtime domain tracking.)
 - myrm_agent_harness.agent.middlewares.approval.helpers::ThresholdBreach / is_threshold_breached / record_approval / record_denial (POS: Approval middleware helper functions. Implements dual-threshold denial tracking (consecutive + total) with proactive guidance on every denial and automatic consecutive counter reset on any allowed operation.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.state::BatchContext / CallState / Verdicts (POS: Shared state of the decision stages in ``decide/``: the stages read the batch context, write the call state, and settle a call by writing it into the verdict lists.)
@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.types import PermissionAction, ReviewDecision
-from myrm_agent_harness.core.security.spend_governance import is_irreversible_social_action
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 
 from ... import _batch_review
 from ..._batch_review import _run_llm_review, _truncate_tool_args
@@ -98,6 +98,7 @@ async def escalate_tainted(
         "TAINT_ESCALATE",
         f"session contains {conflict_str} data",
         tainted=True,
+        tool_call_id=call.tool_call.get("id") or "",
     )
     call.action = PermissionAction.ASK
     call.reason = f"Taint policy: session contains {conflict_str} data"
@@ -108,7 +109,7 @@ async def escalate_tainted(
         ctx.auto_mode_enabled
         and _batch_review._security_reviewer is not None
         and is_threshold_breached(ctx.session_key) == ThresholdBreach.NONE
-        and not is_irreversible_social_action(tool_name, tool_input)
+        and not social_irreversible(call.script, tool_name, tool_input)
     ):
         return False
 
@@ -130,7 +131,7 @@ async def escalate_tainted(
             tool_name,
             review_result.reason,
         )
-        record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason)
+        record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
         verdicts.approve(call)
         record_approval(ctx.session_key)
         return True
@@ -140,7 +141,7 @@ async def escalate_tainted(
             tool_name,
             review_result.reason,
         )
-        record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason)
+        record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
         hint = record_denial(tool_name, ctx.session_key)
         verdicts.deny(call, f"Denied by security review (Taint): {review_result.reason}{hint}")
         return True

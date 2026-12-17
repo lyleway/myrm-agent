@@ -3,12 +3,14 @@ phone a link that opens.
 
 A proxy on the same machine that forwards neither the public Host header nor the client address is
 indistinguishable from a local client, so the banner has to name that requirement where it recommends a proxy.
-The setup page belongs to the frontend, so the link and the QR code point at the frontend's port, not the backend's,
-and never at an address that does not exist.
+The setup and login pages belong to the frontend, so the link and the QR code point at the frontend's port, not the
+backend's, and never at an address that does not exist. The link lands on the page that can take its token: the setup page
+while no admin exists, the login page once one does (the setup page only refuses on an instance that has an admin).
 """
 
 from __future__ import annotations
 
+import webbrowser
 from dataclasses import dataclass
 
 import pytest
@@ -16,6 +18,7 @@ import pytest
 from app.core.infra import frontend_launcher
 from app.core.infra import frontend_port as frontend_port_module
 from app.core.infra.frontend_port import frontend_port
+from app.services.webui import entry_link
 from app.services.webui.temp_token import temp_token_service
 from app.startup import uvicorn_runner
 from app.startup.uvicorn_runner import _setup_webui_mode
@@ -38,10 +41,11 @@ class _Frontend:
 
 @pytest.fixture(autouse=True)
 def _offline_banner(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only the printed text is under test: no frontend process and no real setup token."""
+    """Only the printed text is under test: no frontend process, no real setup token, no admin on disk."""
     monkeypatch.setattr(frontend_launcher, "launch_frontend", lambda **_: None)
     monkeypatch.setattr(temp_token_service, "generate_token", lambda: "setup-token")
     monkeypatch.setattr(frontend_port_module, "_launcher", None)
+    _admin_exists(monkeypatch, False)
 
 
 @pytest.fixture
@@ -55,6 +59,14 @@ def qr_targets(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def _boot(monkeypatch: pytest.MonkeyPatch, *, lan_ip: str, frontend: _Frontend | None) -> None:
     monkeypatch.setattr(frontend_launcher, "launch_frontend", lambda **_: frontend)
     monkeypatch.setattr("myrm_agent_harness.utils.get_local_ip", lambda: lan_ip)
+
+
+def _admin_exists(monkeypatch: pytest.MonkeyPatch, exists: bool) -> None:
+    monkeypatch.setattr(entry_link, "admin_is_configured", lambda: exists)
+
+
+# The page a one-time link lands on, by whether the instance already has an admin.
+_LANDING = [pytest.param(False, "setup", id="no-admin"), pytest.param(True, "login", id="admin-exists")]
 
 
 def test_remote_banner_names_what_the_proxy_must_pass_on(capsys: pytest.CaptureFixture[str]) -> None:
@@ -76,19 +88,39 @@ def test_local_banner_carries_no_proxy_advice(capsys: pytest.CaptureFixture[str]
     assert "X-Forwarded-For" not in banner
 
 
-def test_setup_link_and_qr_point_at_the_frontend_on_the_lan(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], qr_targets: list[str]
+@pytest.mark.parametrize(("admin_exists", "page"), _LANDING)
+def test_entry_link_and_qr_point_at_the_frontend_page_that_takes_the_token_on_the_lan(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    qr_targets: list[str],
+    admin_exists: bool,
+    page: str,
 ) -> None:
+    _admin_exists(monkeypatch, admin_exists)
     _boot(monkeypatch, lan_ip=_LAN_IP, frontend=_Frontend())
 
     _setup_webui_mode("0.0.0.0", _BACKEND_PORT, remote_mode=True, no_qrcode=False, no_browser=True)
 
     banner = capsys.readouterr().out
-    setup_url = f"http://{_LAN_IP}:{_FRONTEND_PORT}/auth/setup?token=setup-token"
+    entry_url = f"http://{_LAN_IP}:{_FRONTEND_PORT}/auth/{page}?token=setup-token"
     assert f"Network: http://{_LAN_IP}:{_FRONTEND_PORT}" in banner
-    assert f"Setup URL (valid for 15 minutes): {setup_url}" in banner
+    assert f"Entry URL (valid for 15 minutes): {entry_url}" in banner
     assert f":{_BACKEND_PORT}/auth" not in banner
-    assert qr_targets == [setup_url]
+    assert qr_targets == [entry_url]
+
+
+@pytest.mark.parametrize(("admin_exists", "page"), _LANDING)
+def test_the_browser_opened_on_this_machine_gets_the_same_page(
+    monkeypatch: pytest.MonkeyPatch, admin_exists: bool, page: str
+) -> None:
+    opened: list[str] = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    _admin_exists(monkeypatch, admin_exists)
+    _boot(monkeypatch, lan_ip=_LAN_IP, frontend=_Frontend())
+
+    _setup_webui_mode("0.0.0.0", _BACKEND_PORT, remote_mode=True, no_qrcode=True, no_browser=False)
+
+    assert opened == [f"http://127.0.0.1:{_FRONTEND_PORT}/auth/{page}?token=setup-token"]
 
 
 def test_the_bare_address_is_offered_when_no_setup_token_could_be_made(
@@ -107,11 +139,17 @@ def test_the_bare_address_is_offered_when_no_setup_token_could_be_made(
     assert qr_targets == [bare]
 
 
-def test_the_setup_path_is_handed_over_without_a_link_when_the_machine_has_no_lan_address(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], qr_targets: list[str]
+@pytest.mark.parametrize(("admin_exists", "page"), _LANDING)
+def test_the_entry_path_is_handed_over_without_a_link_when_the_machine_has_no_lan_address(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    qr_targets: list[str],
+    admin_exists: bool,
+    page: str,
 ) -> None:
     """A host with a public address on its network card, a container or an offline machine has no address to build a
-    link on, but the one-time token is still the only way into the first setup."""
+    link on, but the one-time token is still the only way into the first setup and what lets another device in after it."""
+    _admin_exists(monkeypatch, admin_exists)
     _boot(monkeypatch, lan_ip="", frontend=_Frontend())
 
     _setup_webui_mode("0.0.0.0", _BACKEND_PORT, remote_mode=True, no_qrcode=False, no_browser=True)
@@ -119,7 +157,7 @@ def test_the_setup_path_is_handed_over_without_a_link_when_the_machine_has_no_la
     banner = capsys.readouterr().out
     assert "No private network address found" in banner
     assert "Other devices cannot reach this server" not in banner
-    assert "Setup path (valid for 15 minutes): /auth/setup?token=setup-token" in banner
+    assert f"Entry path (valid for 15 minutes): /auth/{page}?token=setup-token" in banner
     assert f"frontend port {_FRONTEND_PORT}" in banner
     assert "http://:" not in banner
     assert qr_targets == []
@@ -138,14 +176,14 @@ def test_nothing_is_handed_over_when_there_is_neither_an_address_nor_a_token(
 
     banner = capsys.readouterr().out
     assert "No private network address found" in banner
-    assert "/auth/setup" not in banner
+    assert "/auth/" not in banner
     assert qr_targets == []
 
 
 def test_no_link_is_offered_when_there_is_no_frontend_to_open(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], qr_targets: list[str]
 ) -> None:
-    """The backend serves no setup page, so a link to its port would only be a 404."""
+    """The backend serves no setup or login page, so a link to its port would only be a 404."""
     _boot(monkeypatch, lan_ip=_LAN_IP, frontend=None)
 
     _setup_webui_mode("0.0.0.0", _BACKEND_PORT, remote_mode=True, no_qrcode=False, no_browser=True)
@@ -153,7 +191,7 @@ def test_no_link_is_offered_when_there_is_no_frontend_to_open(
     banner = capsys.readouterr().out
     assert "Other devices cannot reach this server" in banner
     assert _LAN_IP not in banner
-    assert "/auth/setup" not in banner
+    assert "/auth/" not in banner
     assert qr_targets == []
 
 

@@ -7,7 +7,6 @@ reaches the ACL in ``resolve_search_corpora`` and gets its explicit answer inste
 
 [INPUT]
 - toolkits.memory.agent_surface.memory_search_policy (POS: the corpora a policy exposes)
-- toolkits.memory.agent_surface.memory_recall_budget::DEFAULT_RECALL_LIMIT (POS: recall limit SSOT)
 
 [OUTPUT]
 - memory_search_input: the pydantic args schema of memory_search_tool under a policy
@@ -24,7 +23,6 @@ from typing import Literal
 from pydantic import BaseModel, create_model
 from pydantic.json_schema import SkipJsonSchema
 
-from myrm_agent_harness.toolkits.memory.agent_surface.memory_recall_budget import DEFAULT_RECALL_LIMIT
 from myrm_agent_harness.toolkits.memory.agent_surface.memory_search_policy import (
     MemorySearchCorpus,
     MemorySearchPolicy,
@@ -33,11 +31,15 @@ from myrm_agent_harness.toolkits.memory.agent_surface.memory_search_policy impor
 
 
 class _SearchArguments(BaseModel):
-    """The arguments every policy offers."""
+    """The arguments every policy offers.
+
+    ``limit`` has no schema default: memory and sessions return different numbers when it is unset, so a default in
+    the schema would name one for both and each corpus applies its own instead.
+    """
 
     query: str = ""
     categories: list[str] | str | None = None
-    limit: int | str | None = DEFAULT_RECALL_LIMIT
+    limit: int | str | None = None
     profile_key: str | None = None
     memory_id: str | None = None
     detail_level: Literal["overview", "full"] = "overview"

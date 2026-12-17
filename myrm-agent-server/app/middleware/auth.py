@@ -3,7 +3,7 @@
 Local/Tauri: loopback requests receive a fixed local user identity.
 Sandbox: trust CP reverse-proxy identity (X-User-Id) on private networks, or
            SANDBOX_API_KEY for direct / remote access.
-WebUI Remote: non-loopback requests require SANDBOX_API_KEY or pair token / session.
+WebUI Remote: non-loopback requests require SANDBOX_API_KEY or a pair token (sealed in an E2EE session) / session.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from app.core.security.auth.identity import (
 )
 from app.core.security.auth.public_paths import is_public_path
 from app.middleware.auth_audit import AuthEventType, log_auth_event
+from app.remote_access.mobile_gate import resolve_request_pair_token
 from app.remote_access.trust_zone import (
     admission_path_to_trust_zone,
     is_local_trusted_admission,
@@ -95,8 +96,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             admission_path=resolved_admission.value,
             trust_zone=admission_path_to_trust_zone(resolved_admission).value,
             local_trusted=is_local_trusted_admission(resolved_admission),
-            query_string=request.url.query,
-            pair_token_override=getattr(request.state, "e2ee_pair_token", None),
+            pair_token=resolve_request_pair_token(request),
         )
 
         if identity.user_id:

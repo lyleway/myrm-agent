@@ -2,17 +2,15 @@
 
 [INPUT]
 - myrm_agent_harness.toolkits.retriever.embedding.factory::get_embedding_service (POS: embedding service factory)
-- myrm_agent_harness.toolkits.retriever.reranker.factory::get_reranker_service (POS: reranker service factory)
 - myrm_agent_harness.toolkits.llms.errors::classify_failover_reason (POS: provider failure classifier)
 - myrm_agent_harness.agent.errors.diagnostics.provider_words::provider_message, error_text (POS: The provider's words an error is read by and shown with)
 
 [OUTPUT]
 - validate_embedding: POST /embedding, embeds one short text through the configured provider
-- validate_reranker: POST /reranker, reranks two short documents through the configured provider
 
 [POS]
-Settings probes an embedding or reranker configuration with one real call before applying it. The probe goes through the
-factories the product builds its services with, so what validates is what the product then reuses. A refused probe is
+Settings probes an embedding configuration with one real call before applying it. The probe goes through the
+factory the product builds its service with, so what validates is what the product then reuses. A refused probe is
 still an HTTP 200 carrying `success=False` and a message that names the cause, in the provider's own words when the failure
 has no cause of its own here: the settings UI shows `message` as is.
 Every probe carries a text no earlier call used, so no cache keyed by the text can answer it in place of the provider.
@@ -28,13 +26,10 @@ from fastapi import APIRouter
 from myrm_agent_harness.agent.errors.diagnostics.provider_words import error_text, provider_message
 from myrm_agent_harness.toolkits.llms.errors import FailoverReason, classify_failover_reason
 from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig, get_embedding_service
-from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig, get_reranker_service
 from pydantic import BaseModel, Field
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
-
-_PROBE_DOCUMENTS = ["doc1", "doc2"]
 
 _CAUSES: dict[FailoverReason, str] = {
     FailoverReason.AUTH_PERMANENT: "the provider rejected the API key",
@@ -47,7 +42,7 @@ _CAUSES: dict[FailoverReason, str] = {
 
 
 class RetrievalProbeRequest(BaseModel):
-    """Embedding or reranker configuration to probe."""
+    """Embedding configuration to probe."""
 
     model: str = Field(..., description="Model name in provider/model format")
     api_key: str = Field(..., description="API key")
@@ -111,10 +106,10 @@ def _without_key(text: str, api_key: str) -> str:
     return text.replace(api_key, "***") if api_key.strip() else text
 
 
-def _refused(kind: str, request: RetrievalProbeRequest, exc: Exception) -> ValidationResult:
+def _refused(request: RetrievalProbeRequest, exc: Exception) -> ValidationResult:
     # Providers may repeat the key in an error body or sentence: it must travel back in neither the message nor the error.
     cause = _without_key(_explain(exc), request.api_key)
-    logger.warning("%s validation failed for model %s: %s (%s)", kind, request.model, cause, type(exc).__name__)
+    logger.warning("Embedding validation failed for model %s: %s (%s)", request.model, cause, type(exc).__name__)
     return _failed(cause, _without_key(str(exc), request.api_key))
 
 
@@ -127,24 +122,7 @@ async def validate_embedding(request: RetrievalProbeRequest) -> ValidationResult
     try:
         vector = await service.embed(_probe_text())
     except Exception as exc:
-        return _refused("Embedding", request, exc)
+        return _refused(request, exc)
     if not vector:
         return _failed("the provider returned no embedding")
     return ValidationResult(success=True, message=f"Validation successful (dimension: {len(vector)})")
-
-
-@router.post("/reranker", response_model=ValidationResult, summary="Validate reranker configuration")
-async def validate_reranker(request: RetrievalProbeRequest) -> ValidationResult:
-    """Rerank two short documents through the configured provider."""
-    if not request.api_key:
-        return _failed("an API key is required")
-    service = get_reranker_service(RerankerConfig(model=request.model, api_key=request.api_key, api_base=request.api_base))
-    try:
-        hits = await service.rerank(_probe_text(), _PROBE_DOCUMENTS, top_k=1)
-    except Exception as exc:
-        return _refused("Reranker", request, exc)
-    if not hits:
-        return _failed("the provider returned no results")
-    return ValidationResult(
-        success=True, message=f"Validation successful (returned {len(hits)} result{'s' if len(hits) > 1 else ''})"
-    )

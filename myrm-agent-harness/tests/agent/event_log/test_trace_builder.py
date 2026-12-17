@@ -323,8 +323,9 @@ class TestEdgeCases:
         """Bookkeeping keys on a tool_start payload must not leak into input_data.
 
         The streaming broadcaster (``ToolCallEventData.to_dict``) attaches
-        status/start_time/session_id/message_id/tool_call_id/version/fault_side
-        next to the real ``args``; only tool input may surface as input_data.
+        status/start_time/session_id/tool_call_id/version/fault_side next to the
+        real ``args``, and a payload from another writer may carry a
+        ``message_id``; only tool input may surface as input_data.
         """
         events = [
             _event(1, "session_start"),
@@ -359,7 +360,6 @@ class TestEdgeCases:
         tc = trace.tool_calls[0]
         assert tc.input_data == {"args": {"command": "echo hi"}}
         assert tc.tool_call_id == "call-7ab3"
-        assert tc.message_id == "msg-9"
         assert tc.success is True
 
     @pytest.mark.asyncio
@@ -712,7 +712,7 @@ class TestEdgeCases:
 
 
 # ---------------------------------------------------------------------------
-# Instruction lineage: tool_call_id / message_id attribution
+# Instruction lineage: tool_call_id attribution
 # ---------------------------------------------------------------------------
 
 
@@ -727,14 +727,12 @@ class TestLineageAttribution:
                 "tool_start",
                 tool_name="bash",
                 tool_call_id="call-a",
-                message_id="msg-1",
             ),
             _event(
                 3,
                 "tool_start",
                 tool_name="bash",
                 tool_call_id="call-b",
-                message_id="msg-2",
             ),
             # End events arrive in reversed completion order.
             _event(
@@ -760,10 +758,8 @@ class TestLineageAttribution:
         by_id = {tc.tool_call_id: tc for tc in trace.tool_calls}
         assert by_id["call-a"].sequence == 2
         assert by_id["call-a"].duration_ms == 100.0
-        assert by_id["call-a"].message_id == "msg-1"
         assert by_id["call-b"].sequence == 3
         assert by_id["call-b"].duration_ms == 200.0
-        assert by_id["call-b"].message_id == "msg-2"
 
     @pytest.mark.asyncio
     async def test_failure_paired_by_call_id(self) -> None:
@@ -775,7 +771,6 @@ class TestLineageAttribution:
                 "tool_start",
                 tool_name="bash",
                 tool_call_id="call-a",
-                message_id="msg-1",
             ),
             _event(3, "tool_start", tool_name="bash", tool_call_id="call-b"),
             _event(
@@ -793,12 +788,11 @@ class TestLineageAttribution:
 
         assert len(trace.tool_calls) == 1
         assert trace.tool_calls[0].tool_call_id == "call-a"
-        assert trace.tool_calls[0].message_id == "msg-1"
         assert trace.tool_calls[0].error == "boom"
 
     @pytest.mark.asyncio
     async def test_to_dict_serializes_lineage_fields(self) -> None:
-        """tool_call_id and message_id survive to_dict serialization."""
+        """tool_call_id survives to_dict serialization and no message_id key is written."""
         events = [
             _event(1, "session_start"),
             _event(
@@ -806,7 +800,6 @@ class TestLineageAttribution:
                 "tool_start",
                 tool_name="bash",
                 tool_call_id="call-1",
-                message_id="msg-1",
             ),
             _event(3, "tool_end", tool_name="bash", tool_call_id="call-1", duration_ms=50.0),
             _event(4, "session_end"),
@@ -816,7 +809,7 @@ class TestLineageAttribution:
 
         d = trace.to_dict()
         assert d["tool_calls"][0]["tool_call_id"] == "call-1"
-        assert d["tool_calls"][0]["message_id"] == "msg-1"
+        assert "message_id" not in d["tool_calls"][0]
 
     @pytest.mark.asyncio
     async def test_legacy_events_fall_back_to_fifo(self) -> None:
@@ -850,7 +843,6 @@ class TestLineageAttribution:
                 "tool_start",
                 tool_name="web_search",
                 tool_call_id="call-9",
-                message_id="msg-9",
             ),
             _event(
                 4,
@@ -866,7 +858,6 @@ class TestLineageAttribution:
 
         assert len(trace.tool_calls) == 1
         assert trace.tool_calls[0].tool_call_id == "call-9"
-        assert trace.tool_calls[0].message_id == "msg-9"
         assert trace.tool_calls[0].duration_ms == 500.0
 
     @pytest.mark.asyncio
@@ -952,7 +943,7 @@ class TestLineageAttribution:
         assert len(trace.llm_calls) == 1
         lc = trace.llm_calls[0]
         assert lc.end_time == ts + 2
-        assert lc.start_time == lc.end_time - 3.0
+        assert lc.end_time is not None and lc.start_time == lc.end_time - 3.0
         assert lc.duration_ms == 3000.0
 
 
@@ -965,9 +956,9 @@ class TestTasksStepsProgress:
     """The streaming layer reports tool invocations as ``tasks_steps`` events.
 
     ``streaming.event_handlers._handle_tool_calls`` emits ``step_key``,
-    ``tool_call_id``, ``tool_name``, ``reason``, ``data`` and ``messageId``;
+    ``tool_call_id``, ``tool_name``, ``reason`` and ``data``;
     ``_handle_tool_result`` emits error steps with ``status=error`` and the
-    same messageId but no tool_call_id.
+    same ``tool_call_id``.
     """
 
     @pytest.mark.asyncio
@@ -983,6 +974,7 @@ class TestTasksStepsProgress:
                 tool_name="bash_code_execute_tool",
                 reason="get cwd",
                 data=[{"text": "run: pwd"}],
+                # A stray messageId is bookkeeping, never tool input.
                 messageId="msg-1",
             ),
             _event(3, "session_end"),
@@ -994,7 +986,6 @@ class TestTasksStepsProgress:
         tc = trace.tool_calls[0]
         assert tc.tool_name == "bash_code_execute_tool"
         assert tc.tool_call_id == "call-7"
-        assert tc.message_id == "msg-1"
         assert tc.start_time > 0
         assert tc.end_time is None
         assert tc.success is True
@@ -1002,7 +993,7 @@ class TestTasksStepsProgress:
         assert tc.input_data == {}
         d = trace.to_dict()
         assert d["tool_calls"][0]["tool_call_id"] == "call-7"
-        assert d["tool_calls"][0]["message_id"] == "msg-1"
+        assert "message_id" not in d["tool_calls"][0]
 
     @pytest.mark.asyncio
     async def test_completed_status_is_success(self) -> None:
@@ -1017,7 +1008,6 @@ class TestTasksStepsProgress:
                 tool_name="bash_code_execute_tool",
                 status="completed",
                 data=[{"text": "run: pwd"}],
-                messageId="msg-1",
             ),
             _event(3, "session_end"),
         ]
@@ -1031,8 +1021,8 @@ class TestTasksStepsProgress:
         assert tc.input_data == {}
 
     @pytest.mark.asyncio
-    async def test_error_step_closes_running_record_by_context(self) -> None:
-        """An error step (no tool_call_id) must close the matching running record."""
+    async def test_error_step_closes_running_record_by_call_id(self) -> None:
+        """An error step carrying the tool_call_id must close the running record of that call."""
         events = [
             _event(1, "session_start"),
             _event(
@@ -1041,16 +1031,15 @@ class TestTasksStepsProgress:
                 step_key="bash_code_execute_tool_tool",
                 tool_call_id="call-8",
                 tool_name="bash_code_execute_tool",
-                messageId="msg-2",
             ),
             _event(
                 3,
                 "tasks_steps",
                 step_key="bash_code_execute_tool_tool_error",
+                tool_call_id="call-8",
                 tool_name="bash_code_execute_tool",
                 status="error",
                 error="exit code 1",
-                messageId="msg-2",
                 fault_side="harness_tool",
             ),
             _event(4, "session_end"),
@@ -1077,7 +1066,6 @@ class TestTasksStepsProgress:
                 step_key="bash_code_execute_tool_tool",
                 tool_call_id="call-10",
                 tool_name="bash_code_execute_tool",
-                messageId="msg-4",
             ),
             _event(
                 3,
@@ -1086,7 +1074,6 @@ class TestTasksStepsProgress:
                 tool_call_id="call-10",
                 tool_name="bash_code_execute_tool",
                 status="completed",
-                messageId="msg-4",
             ),
             _event(4, "session_end"),
         ]
@@ -1110,7 +1097,6 @@ class TestTasksStepsProgress:
                 tool_name="bash_code_execute_tool",
                 status="error",
                 error="exit code 1",
-                messageId="msg-5",
                 fault_side="harness_tool",
             ),
             _event(3, "session_end"),
@@ -1136,7 +1122,6 @@ class TestTasksStepsProgress:
                 step_key="bash_code_execute_tool_tool",
                 tool_call_id="call-9",
                 tool_name="bash_code_execute_tool",
-                messageId="msg-3",
             ),
             _event(
                 3,
@@ -1175,14 +1160,12 @@ class TestTasksStepsProgress:
                 "tool_start",
                 tool_name="bash_code_execute_tool",
                 tool_call_id="call-10",
-                message_id="msg-4",
             ),
             _event(
                 3,
                 "tool_failure",
                 tool_name="bash_code_execute_tool",
                 tool_call_id="call-10",
-                message_id="msg-4",
                 error="exit code 1",
                 fault_side="owner",
             ),
@@ -1194,7 +1177,6 @@ class TestTasksStepsProgress:
                 tool_name="bash_code_execute_tool",
                 status="error",
                 error="exit code 1",
-                messageId="msg-4",
                 fault_side="owner",
             ),
             _event(5, "session_end"),
@@ -1208,7 +1190,6 @@ class TestTasksStepsProgress:
         assert tc.success is False
         assert tc.error == "exit code 1"
         assert tc.fault_side == "owner"
-        assert tc.message_id == "msg-4"
 
     @pytest.mark.asyncio
     async def test_plan_steps_without_tool_name_ignored(self) -> None:
@@ -1248,7 +1229,6 @@ class TestTasksStepsProgress:
                 step_key="bash_code_execute_tool_tool",
                 tool_call_id="call-1",
                 tool_name="bash_code_execute_tool",
-                messageId="msg-1",
             ),
             _event(
                 3,
@@ -1256,7 +1236,6 @@ class TestTasksStepsProgress:
                 step_key="bash_code_execute_tool_tool",
                 tool_call_id="call-1",
                 tool_name="bash_code_execute_tool",
-                messageId="msg-1",
             ),
             _event(
                 4,
@@ -1264,7 +1243,6 @@ class TestTasksStepsProgress:
                 step_key="bash_code_execute_tool_tool",
                 tool_call_id="call-1",
                 tool_name="bash_code_execute_tool",
-                messageId="msg-1",
             ),
             _event(5, "session_end"),
         ]

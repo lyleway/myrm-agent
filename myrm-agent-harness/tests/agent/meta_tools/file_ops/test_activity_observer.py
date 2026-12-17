@@ -2,83 +2,32 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
 
 from myrm_agent_harness.agent.meta_tools.file_ops.core.file_activity_tracker import (
+    ConflictLevel,
     get_file_activity_tracker,
 )
 from myrm_agent_harness.agent.meta_tools.file_ops.observers.activity_observer import (
     FileActivityObserver,
-    _diff_line_range,
 )
 
+_OBSERVER = "myrm_agent_harness.agent.meta_tools.file_ops.observers.activity_observer"
+_TEN_LINES = "\n".join(f"line {n}" for n in range(1, 11))
 
-class TestDiffLineRange:
-    """Tests for _diff_line_range — finds the changed region between old and new content."""
 
-    def test_single_line_change_in_middle(self) -> None:
-        old = "a\nb\nc\nd"
-        new = "a\nBB\nc\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 2
-        assert end == 2
-
-    def test_multi_line_change(self) -> None:
-        old = "a\nb\nc\nd\ne"
-        new = "a\nX\nY\nd\ne"
-        start, end = _diff_line_range(old, new)
-        assert start == 2
-        assert end == 3
-
-    def test_insertion_at_end(self) -> None:
-        old = "a\nb"
-        new = "a\nb\nc\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 3
-        assert end == 4
-
-    def test_deletion(self) -> None:
-        old = "a\nb\nc\nd"
-        new = "a\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 2
-        assert end == 3
-
-    def test_identical_content(self) -> None:
-        old = "a\nb\nc"
-        new = "a\nb\nc"
-        start, end = _diff_line_range(old, new)
-        assert start == end
-
-    def test_insertion_at_beginning(self) -> None:
-        old = "c\nd"
-        new = "a\nb\nc\nd"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 2
-
-    def test_complete_replacement(self) -> None:
-        old = "a\nb"
-        new = "x\ny"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 2
-
-    def test_empty_old_to_new(self) -> None:
-        old = ""
-        new = "a\nb"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 2
-
-    def test_single_line_change(self) -> None:
-        old = "hello"
-        new = "world"
-        start, end = _diff_line_range(old, new)
-        assert start == 1
-        assert end == 1
+@contextmanager
+def _acting_as(task_id: str | None) -> Iterator[None]:
+    """Run as the subagent ``task_id``, or as the main agent when it is None."""
+    with (
+        patch(f"{_OBSERVER}.get_is_subagent", return_value=task_id is not None),
+        patch(f"{_OBSERVER}.get_subagent_task_id", return_value=task_id),
+    ):
+        yield
 
 
 class TestFileActivityObserver:
@@ -175,6 +124,62 @@ class TestFileActivityObserver:
     @pytest.mark.asyncio
     async def test_on_file_viewed_is_noop(self) -> None:
         await self.observer.on_file_viewed("/f.py")
+
+    @pytest.mark.asyncio
+    async def test_a_write_of_another_subagent_moves_the_records_along_with_the_file(self) -> None:
+        edited = _TEN_LINES.replace("line 8", "line 8 by one")
+        with _acting_as("task-1"):
+            await self.observer.on_file_modified("/f.py", _TEN_LINES, edited)
+        with _acting_as("task-2"):
+            await self.observer.on_file_modified("/f.py", edited, "new a\nnew b\nnew c\n" + edited)
+
+        tracker = get_file_activity_tracker()
+        moved = tracker.check_conflict("task-3", "/f.py", 11, 11)
+        assert moved is not None
+        assert (moved.level, moved.conflicting_agent_id, moved.conflicting_lines) == (
+            ConflictLevel.OVERLAPPING,
+            "task-1",
+            (11, 11),
+        )
+        # Line 8 of the file as it is now is text nobody wrote.
+        left_behind = tracker.check_conflict("task-3", "/f.py", 8, 8)
+        assert left_behind is not None
+        assert left_behind.level == ConflictLevel.SAME_FILE_NON_OVERLAPPING
+
+    @pytest.mark.asyncio
+    async def test_a_write_of_the_main_agent_moves_the_records_without_recording_itself(self) -> None:
+        edited = _TEN_LINES.replace("line 8", "line 8 by one")
+        with _acting_as("task-1"):
+            await self.observer.on_file_modified("/f.py", _TEN_LINES, edited)
+        with _acting_as(None):
+            await self.observer.on_file_modified("/f.py", edited, "top\n" + edited)
+
+        tracker = get_file_activity_tracker()
+        moved = tracker.check_conflict("task-2", "/f.py", 9, 9)
+        assert moved is not None
+        assert (moved.conflicting_agent_id, moved.conflicting_lines) == ("task-1", (9, 9))
+        assert tracker.check_conflict("task-1", "/f.py", 1, 1) is None
+
+    @pytest.mark.asyncio
+    async def test_a_change_made_outside_the_file_tools_is_followed_at_the_next_write(self) -> None:
+        edited = _TEN_LINES.replace("line 8", "line 8 by one")
+        with _acting_as("task-1"):
+            await self.observer.on_file_modified("/f.py", _TEN_LINES, edited)
+        # A shell command put two lines at the top; the next write finds the file that way.
+        found = "shell a\nshell b\n" + edited
+        with _acting_as("task-2"):
+            await self.observer.on_file_modified("/f.py", found, found.replace("line 2", "line 2 by two"))
+
+        moved = get_file_activity_tracker().check_conflict("task-3", "/f.py", 10, 10)
+        assert moved is not None
+        assert (moved.conflicting_agent_id, moved.conflicting_lines) == ("task-1", (10, 10))
+
+    @pytest.mark.asyncio
+    async def test_a_create_of_the_main_agent_records_nothing(self) -> None:
+        with _acting_as(None):
+            await self.observer.on_file_created("/f.py", _TEN_LINES)
+
+        assert get_file_activity_tracker().check_conflict("any", "/f.py", 1, 10) is None
 
     def teardown_method(self) -> None:
         get_file_activity_tracker().clear()

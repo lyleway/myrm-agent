@@ -13,13 +13,12 @@ import {
   remoteFetchNow,
   storeMobilePairToken,
 } from '../mobileRemote';
-import { BACKEND, jsonResponse, kit, plainPage, SESSION } from './mobileRemoteKit';
+import { BACKEND, jsonResponse, kit, plainPage, securePage, SERVER_KEY, SESSION } from './mobileRemoteKit';
 
 vi.mock('@/lib/e2ee/sessionManager', async () => (await import('./mobileRemoteKit')).sessionManagerMock());
 vi.mock('@/lib/e2ee/sealedFetch', async () => (await import('./mobileRemoteKit')).sealedFetchMock());
 vi.mock('@/lib/utils/apiConfig', async () => (await import('./mobileRemoteKit')).apiConfigMock());
 
-const SERVER_KEY = 'c2VydmVyLWtleQ';
 const CHATS_URL = `${BACKEND}/api/v1/chats`;
 const RENEWED = new E2EESession('session-2', new Uint8Array(32), {
   initiatorToResponder: new Uint8Array(32),
@@ -33,14 +32,6 @@ const sessionUnknown = () =>
     status: 409,
     headers: { 'content-type': 'application/json' },
   });
-
-/** A page opened from a link that carries the desktop key, with a session open. */
-function securePage(): void {
-  kit.ensureE2EESession.mockResolvedValue(SESSION);
-  kit.getE2EESession.mockReturnValue(SESSION);
-  kit.readServerPublicKey.mockReturnValue(SERVER_KEY);
-  kit.sealedFetch.mockResolvedValue(jsonResponse({ data: { ok: true } }));
-}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -101,26 +92,15 @@ describe('remoteFetch on a page without a desktop key', () => {
     expect(kit.sealedFetch).not.toHaveBeenCalled();
   });
 
-  it('adds the plain pair token next to the given headers without touching them', async () => {
+  it('never puts the pair token in the open: the request goes out exactly as given', async () => {
     storeMobilePairToken('pair-1');
-    const given = { Accept: 'application/json' };
+    const init = { headers: { Accept: 'application/json' } };
 
-    await remoteFetch(CHATS_URL, { headers: given });
+    await remoteFetch(CHATS_URL, init);
 
-    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({ Accept: 'application/json', 'X-Pair-Token': 'pair-1' });
-    expect(given).toEqual({ Accept: 'application/json' });
-  });
-
-  it.each([
-    ['a Headers object', new Headers({ 'X-Custom': '1' }), { 'x-custom': '1' }],
-    ['a list of pairs', [['X-Custom', '1']] as [string, string][], { 'X-Custom': '1' }],
-    ['no headers', undefined, {}],
-  ])('adds the pair token to %s', async (_name, headers, expected) => {
-    storeMobilePairToken('pair-1');
-
-    await remoteFetch(CHATS_URL, { headers });
-
-    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({ ...expected, 'X-Pair-Token': 'pair-1' });
+    expect(fetchMock.mock.calls[0]?.[1]).toBe(init);
+    expect(init).toEqual({ headers: { Accept: 'application/json' } });
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('pair-1');
   });
 });
 
@@ -227,12 +207,12 @@ describe('remoteFetchNow', () => {
     expect(kit.sealedFetch).not.toHaveBeenCalled();
   });
 
-  it('is a plain request, sent in the same task, on a page without a desktop key', () => {
+  it('is a plain request without the pair token, sent in the same task, on a page without a desktop key', () => {
     storeMobilePairToken('pair-1');
 
     void remoteFetchNow(CHATS_URL, { headers: { Accept: 'text/plain' } });
 
-    expect(fetchMock).toHaveBeenCalledWith(CHATS_URL, { headers: { Accept: 'text/plain', 'X-Pair-Token': 'pair-1' } });
+    expect(fetchMock).toHaveBeenCalledWith(CHATS_URL, { headers: { Accept: 'text/plain' } });
   });
 });
 
@@ -299,7 +279,7 @@ describe('buildMobileHubUrl', () => {
 });
 
 describe('mobileApiRequest sending', () => {
-  it('calls the backend with the session cookie and the pair token', async () => {
+  it('calls the backend with the session cookie and without the pair token in the open', async () => {
     storeMobilePairToken('pair-1');
 
     await mobileApiRequest('/api/v1/chats', { method: 'GET' });
@@ -307,7 +287,7 @@ describe('mobileApiRequest sending', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe(CHATS_URL);
-    expect(init).toEqual({ method: 'GET', headers: { 'X-Pair-Token': 'pair-1' }, credentials: 'include' });
+    expect(init).toEqual({ method: 'GET', credentials: 'include' });
   });
 
   it('sends no pair header before a phone was paired', async () => {

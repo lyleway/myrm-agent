@@ -197,8 +197,8 @@ async def test_trigger_goal_stream_injects_profile_into_general_agent_params() -
             return_value=(None, None),
         ),
         patch(
-            "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-            return_value=(None, None),
+            "app.core.channel_bridge.config_parsers.extract_embedding_config",
+            return_value=None,
         ),
         patch(
             "app.core.channel_bridge.config_parsers.verify_search_service_available",
@@ -311,8 +311,8 @@ async def test_trigger_goal_stream_injects_goal_provider_and_memory_switch(tmp_p
             return_value=(None, None),
         ),
         patch(
-            "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-            return_value=(None, None),
+            "app.core.channel_bridge.config_parsers.extract_embedding_config",
+            return_value=None,
         ),
         patch(
             "app.core.channel_bridge.config_parsers.verify_search_service_available",

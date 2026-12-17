@@ -121,7 +121,7 @@ def trigger_environment(stream: Callable[..., AsyncIterator[object]]) -> Iterato
         stack.enter_context(
             patch("app.core.channel_bridge.config_parsers.extract_fallback_model_configs", return_value=(None, None))
         )
-        stack.enter_context(patch("app.core.channel_bridge.config_parsers.extract_retrieval_models", return_value=(None, None)))
+        stack.enter_context(patch("app.core.channel_bridge.config_parsers.extract_embedding_config", return_value=None))
         stack.enter_context(
             patch(
                 "app.core.channel_bridge.config_parsers.verify_search_service_available",

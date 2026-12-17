@@ -38,15 +38,16 @@ type _Approved = tuple[int, ToolCall]
 type _Refused = tuple[int, ToolCall, str]
 
 
-def _refusal(verdict: CronAskVerdict, tool_name: str, session_key: str) -> str:
+def _refusal(verdict: CronAskVerdict, tool_name: str, session_key: str, tool_call_id: str | None = None) -> str:
     """Log and audit the refusal and return the text the model reads."""
     logger.warning("[CRON_POLICY] Tool %s DENIED in session %s: %s", tool_name, session_key, verdict.audit_reason)
-    record_decision(tool_name, "CRON_DENY", verdict.audit_reason)
+    record_decision(tool_name, "CRON_DENY", verdict.audit_reason, tool_call_id=tool_call_id)
     return f"{verdict.tool_message}{record_denial(tool_name, session_key)}"
 
 
 def settle_ask(
     *,
+    tool_call_id: str | None = None,
     permission_type: str,
     tool_name: str,
     tool_input: dict[str, object],
@@ -69,7 +70,7 @@ def settle_ask(
         tool_name,
         session_key,
     )
-    record_decision(tool_name, "ALLOW", verdict.audit_reason)
+    record_decision(tool_name, "ALLOW", verdict.audit_reason, tool_call_id=tool_call_id)
     record_approval(session_key)
     return None
 

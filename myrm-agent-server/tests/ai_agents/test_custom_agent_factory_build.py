@@ -42,8 +42,8 @@ async def test_custom_agent_factory_build_rebinds_memory_search_tool(monkeypatch
     async def fake_create_memory_manager(*args: object, **kwargs: object) -> FakeMemoryManager:
         return FakeMemoryManager()
 
-    async def fake_load_platform_retrieval_configs() -> tuple[object, None]:
-        return (SimpleNamespace(), None)
+    async def fake_load_platform_embedding_config() -> SimpleNamespace:
+        return SimpleNamespace()
 
     async def fake_create_skill_agent(**kwargs: object) -> SimpleNamespace:
         tools = kwargs.get("tools")
@@ -63,8 +63,8 @@ async def test_custom_agent_factory_build_rebinds_memory_search_tool(monkeypatch
         fake_create_memory_manager,
     )
     monkeypatch.setattr(
-        "app.services.agent.platform_config.load_platform_retrieval_configs",
-        fake_load_platform_retrieval_configs,
+        "app.services.agent.platform_config.load_platform_embedding_config",
+        fake_load_platform_embedding_config,
     )
     monkeypatch.setattr(
         "app.services.memory.extract_retry.resolve_chat_extraction_llm.get_platform_dedup_llm",
@@ -438,8 +438,8 @@ async def test_custom_agent_factory_build_memory_manager_failure_is_degraded(mon
 
     captured_memory_manager: list[object | None] = [object()]
 
-    async def fake_load_platform_retrieval_configs() -> tuple[object, None]:
-        return (SimpleNamespace(), None)
+    async def fake_load_platform_embedding_config() -> SimpleNamespace:
+        return SimpleNamespace()
 
     async def fake_create_memory_manager(*args: object, **kwargs: object) -> SimpleNamespace:
         raise RuntimeError("memory manager failed")
@@ -451,8 +451,8 @@ async def test_custom_agent_factory_build_memory_manager_failure_is_degraded(mon
     import myrm_agent_harness.api as api_module
 
     monkeypatch.setattr(
-        "app.services.agent.platform_config.load_platform_retrieval_configs",
-        fake_load_platform_retrieval_configs,
+        "app.services.agent.platform_config.load_platform_embedding_config",
+        fake_load_platform_embedding_config,
     )
     monkeypatch.setattr(
         "app.core.memory.adapters.setup.create_memory_manager",

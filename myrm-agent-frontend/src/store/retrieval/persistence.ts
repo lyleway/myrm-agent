@@ -13,10 +13,6 @@ export function syncToManager(config: RetrievalConfig): void {
     embeddingConfig: config.embeddingConfig,
     embeddingApplied: config.embeddingApplied,
     embeddingAppliedAt: config.embeddingAppliedAt,
-    rerankerConfig: config.rerankerConfig,
-    rerankerApplied: config.rerankerApplied,
-    rerankerAppliedAt: config.rerankerAppliedAt,
-    enableAdvancedRetrieval: config.enableAdvancedRetrieval,
   };
   getConfigSyncManager().set('retrieval', value);
 }

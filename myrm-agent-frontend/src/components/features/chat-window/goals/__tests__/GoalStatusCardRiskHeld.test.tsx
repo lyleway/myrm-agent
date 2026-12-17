@@ -73,6 +73,10 @@ const refusal = {
 
 const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
+/** What the server answers a control it took: the goal and the status the goal is in now. */
+const receipt = (goalId: string, newStatus: GoalStatus) =>
+  jsonResponse(200, { status: 'success', goal_id: goalId, new_status: newStatus });
+
 /** Answers the card's own startup requests with an empty success and the given reply for the one under test. */
 function answer(method: string, urlEnd: string, reply: () => Response): void {
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
@@ -191,7 +195,7 @@ describe('GoalStatusCard when the server holds the text', () => {
   });
 
   it('sends the goal back to work first and then the review feedback to the agent', async () => {
-    answer('POST', '/goals/chat-1/status', () => jsonResponse(200, {}));
+    answer('POST', '/goals/chat-1/status', () => receipt('g1', 'active'));
     await openCard('needs_human_review');
 
     const input = screen.getByPlaceholderText('feedbackPlaceholder');
@@ -208,7 +212,7 @@ describe('GoalStatusCard when the server holds the text', () => {
     const posted = fetchMock.mock.calls
       .filter(([url, init]) => String(url).endsWith('/goals/chat-1/status') && (init as RequestInit)?.method === 'POST')
       .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
-    expect(posted).toEqual([{ action: 'reject', note: 'use the staging data' }]);
+    expect(posted).toEqual([{ action: 'reject', goal_id: 'g1', note: 'use the staging data' }]);
   });
 
   it('neither moves the goal of another chat nor sends the feedback into it when that chat was opened meanwhile', async () => {
@@ -226,7 +230,7 @@ describe('GoalStatusCard when the server holds the text', () => {
           time_used_seconds: 0,
         }),
       );
-      return jsonResponse(200, {});
+      return receipt('g1', 'active');
     });
     await openCard('needs_human_review');
 

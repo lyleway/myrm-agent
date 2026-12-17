@@ -82,7 +82,7 @@ class ToolCallBroadcaster:
 
         Args:
             event_type: "pre_tool_use"
-            payload: {tool_name, tool_input, tool_call_id, session_id, message_id}
+            payload: {tool_name, tool_input, tool_call_id, session_id}
 
         Returns:
             HookResult with success=True.
@@ -100,7 +100,6 @@ class ToolCallBroadcaster:
             start_time=start_time,
             args=tool_input if isinstance(tool_input, dict) else None,
             session_id=str(payload.get("session_id")) if payload.get("session_id") else None,
-            message_id=str(payload.get("message_id")) if payload.get("message_id") else None,
             tool_call_id=tool_call_id if tool_call_id else None,
         )
 
@@ -118,7 +117,7 @@ class ToolCallBroadcaster:
 
         Args:
             event_type: "post_tool_use"
-            payload: {tool_name, tool_output, tool_call_id, session_id, message_id}
+            payload: {tool_name, tool_output, tool_call_id, session_id}
 
         Returns:
             HookResult with success=True.
@@ -145,7 +144,6 @@ class ToolCallBroadcaster:
             duration_ms=duration_ms,
             result=_truncate_for_event(tool_output),
             session_id=str(payload.get("session_id")) if payload.get("session_id") else None,
-            message_id=str(payload.get("message_id")) if payload.get("message_id") else None,
             tool_call_id=tool_call_id if tool_call_id else None,
             evicted_ref=evicted_ref,
         )
@@ -164,7 +162,7 @@ class ToolCallBroadcaster:
 
         Args:
             event_type: "post_tool_use_failure"
-            payload: {tool_name, error, tool_call_id, error_category, session_id, message_id}
+            payload: {tool_name, error, tool_call_id, error_category, session_id}
 
         Returns:
             HookResult with success=True.
@@ -195,7 +193,6 @@ class ToolCallBroadcaster:
             duration_ms=duration_ms,
             error=_truncate_for_event(str(payload.get("error", "Unknown error"))),
             session_id=str(payload.get("session_id")) if payload.get("session_id") else None,
-            message_id=str(payload.get("message_id")) if payload.get("message_id") else None,
             tool_call_id=tool_call_id if tool_call_id else None,
             fault_side=fault_side,
         )
@@ -214,7 +211,7 @@ class ToolCallBroadcaster:
 
         Args:
             event_type: "post_tool_use_cancelled"
-            payload: {tool_name, tool_call_id, session_id, message_id, cancel_reason}
+            payload: {tool_name, tool_call_id, session_id, cancel_reason}
 
         Returns:
             HookResult with success=True.
@@ -235,7 +232,6 @@ class ToolCallBroadcaster:
             duration_ms=duration_ms,
             error="Tool execution was cancelled",
             session_id=str(payload.get("session_id")) if payload.get("session_id") else None,
-            message_id=str(payload.get("message_id")) if payload.get("message_id") else None,
             tool_call_id=tool_call_id if tool_call_id else None,
             cancel_reason=cancel_reason,
         )

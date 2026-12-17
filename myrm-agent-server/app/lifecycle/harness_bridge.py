@@ -109,10 +109,10 @@ async def _emit_subagent_tree(session_id: str) -> None:
 
         children_data: list[dict[str, object]] = []
         gateway_children: list[dict[str, object]] = []
-        if info and info.agent and info.agent() is not None:
-            agent = info.agent()
-            if hasattr(agent, "subagent_manager"):
-                gateway_children = agent.subagent_manager.list_children()
+        agent = info.agent() if info and info.agent else None
+        subagent_manager = getattr(agent, "subagent_manager", None)
+        if subagent_manager is not None:
+            gateway_children = subagent_manager.list_children()
 
         from myrm_agent_harness.agent.sub_agents.session_tree import merge_active_subagent_children
 

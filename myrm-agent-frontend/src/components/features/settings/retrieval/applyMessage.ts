@@ -27,12 +27,6 @@ export function useApplyMessage(): (message: string | undefined) => string | und
         return t('validationMessages.successWithDimension', { dimension: dimensionMatch[1] });
       }
 
-      // Validation successful (returned 1 result / 2 results)
-      const resultsMatch = message.match(/Validation successful \(returned (\d+) results?\)/);
-      if (resultsMatch) {
-        return t('validationMessages.successWithResults', { count: parseInt(resultsMatch[1], 10) });
-      }
-
       // Validation failed: <reason from the service>
       const failedMatch = message.match(/Validation failed: (.+)/);
       if (failedMatch) {

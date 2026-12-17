@@ -114,14 +114,9 @@ export function buildMessageEvents(
     const windowStart = prevUser ? (messageTimestamp(prevUser) ?? sessionStartMs) : sessionStartMs;
     const windowEnd = baseTs;
 
-    // Prefer exact lineage linkage: the tool call's message_id equals this
-    // assistant message's id when the broadcaster persisted it. Falls back to
-    // the time-window heuristic for legacy/untagged event streams so long or
-    // cross-turn calls are never dropped.
+    // The event log carries no link from a tool call to the reply it served, so a call belongs to the reply
+    // whose window (from the previous user message to this reply) holds its start time.
     const turnTools = toolCalls.filter((tc) => {
-      if (m.messageId && tc.message_id) {
-        return tc.message_id === m.messageId;
-      }
       const startMs = tc.start_time * 1000;
       return startMs >= windowStart && startMs <= windowEnd + 1000;
     });

@@ -38,7 +38,7 @@ from app.core.channel_bridge.config_parsers.mcp import (
     extract_org_mcp_configs,
     merge_org_mcp_configs,
 )
-from app.core.channel_bridge.config_parsers.retrieval import extract_retrieval_models
+from app.core.channel_bridge.config_parsers.retrieval import extract_embedding_config
 from app.core.channel_bridge.config_parsers.search import (
     extract_active_search_config,
     extract_search_provider_chain,
@@ -64,11 +64,11 @@ __all__ = [
     "extract_active_search_config",
     "extract_background_evolution_model_config",
     "extract_background_evolution_model_configs",
+    "extract_embedding_config",
     "extract_fallback_model_configs",
     "extract_lite_model_config",
     "extract_mcp_configs",
     "extract_org_mcp_configs",
-    "extract_retrieval_models",
     "extract_search_provider_chain",
     "extract_session_policy",
     "extract_slot_fallback_chain",

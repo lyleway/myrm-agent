@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PluginManagerDialog from '../PluginManagerDialog';
 
-const stableT: (key: string) => string = (key) => {
+const stableT = (key: string, params?: Record<string, string | number>): string => {
   const map: Record<string, string> = {
     title: 'Manage Plugins',
     subtitle: 'Manage imported Agent Plugins',
@@ -21,10 +21,12 @@ const stableT: (key: string) => string = (key) => {
     'errors.uninstallFailed': 'Failed to uninstall the plugin',
     'success.uninstalled': 'Uninstall Successful',
     'success.summary': 'Removed {servers} MCP server(s) and unbound {agents} agent(s)',
+    'success.pausedTasks': 'Paused {count} scheduled task(s): {names}.',
+    'success.pausedTasksMore': '{count} more',
     'confirm.title': 'Confirm Uninstall',
     'confirm.description': 'Uninstalling "{name}" removes its MCP servers.',
   };
-  return map[key] ?? key;
+  return (map[key] ?? key).replace(/\{(\w+)\}/g, (placeholder, name: string) => String(params?.[name] ?? placeholder));
 };
 
 vi.mock('next-intl', () => ({
@@ -86,10 +88,21 @@ vi.stubGlobal('fetch', mockFetch);
 
 const baseProps = { open: true, onOpenChange: vi.fn(), onPluginChanged: vi.fn() };
 
+/** The API's uninstall result: nothing removed and nothing paused unless a test says otherwise. */
+const uninstallResult = (overrides: Record<string, unknown> = {}) => ({
+  plugin_name: 'demo-plugin',
+  removed_servers: 0,
+  unbound_agents: 0,
+  paused_cron_jobs: [] as string[],
+  removed_files: false,
+  ...overrides,
+});
+
 describe('PluginManagerDialog', () => {
   beforeEach(() => {
     reloadKeys.mockReset();
     reloadKeys.mockResolvedValue(undefined);
+    mockToast.mockClear();
     baseProps.onPluginChanged.mockClear();
   });
 
@@ -202,7 +215,7 @@ describe('PluginManagerDialog', () => {
   it('reloads the cached MCP servers after an uninstall that removed servers, so they are not saved back', async () => {
     await uninstallDemoPlugin({
       ok: true,
-      json: async () => ({ plugin_name: 'demo-plugin', removed_servers: 2, unbound_agents: 0, removed_files: false }),
+      json: async () => uninstallResult({ removed_servers: 2 }),
     });
 
     await waitFor(() => expect(reloadKeys).toHaveBeenCalledExactlyOnceWith(['mcpServers']));
@@ -212,10 +225,51 @@ describe('PluginManagerDialog', () => {
   it('leaves the cached MCP servers alone when the uninstall removed none', async () => {
     await uninstallDemoPlugin({
       ok: true,
-      json: async () => ({ plugin_name: 'demo-plugin', removed_servers: 0, unbound_agents: 1, removed_files: false }),
+      json: async () => uninstallResult({ unbound_agents: 1 }),
     });
 
     await waitFor(() => expect(baseProps.onPluginChanged).toHaveBeenCalled());
     expect(reloadKeys).not.toHaveBeenCalled();
+  });
+
+  /** The text of the toast description, which is a plain string or a small element tree. */
+  function toastDescriptionText(): string {
+    const { description } = mockToast.mock.calls[0][0] as { description: React.ReactNode };
+    const { container } = render(<>{description}</>);
+    return container.textContent ?? '';
+  }
+
+  it('shows only the summary when the uninstall paused no scheduled task', async () => {
+    await uninstallDemoPlugin({ ok: true, json: async () => uninstallResult({ unbound_agents: 1 }) });
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalled());
+    expect(mockToast.mock.calls[0][0]).toEqual({
+      title: 'Uninstall Successful',
+      description: 'Removed 0 MCP server(s) and unbound 1 agent(s)',
+    });
+  });
+
+  it('names the scheduled tasks the uninstall paused next to the summary', async () => {
+    await uninstallDemoPlugin({
+      ok: true,
+      json: async () => uninstallResult({ removed_servers: 1, paused_cron_jobs: ['Weekly report', 'ai nightly sync'] }),
+    });
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalled());
+    expect(toastDescriptionText()).toBe(
+      'Removed 1 MCP server(s) and unbound 0 agent(s)Paused 2 scheduled task(s): Weekly report and ai nightly sync.',
+    );
+  });
+
+  it('names at most five paused tasks and counts the rest', async () => {
+    await uninstallDemoPlugin({
+      ok: true,
+      json: async () => uninstallResult({ paused_cron_jobs: ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8'] }),
+    });
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalled());
+    const text = toastDescriptionText();
+    expect(text).toContain('Paused 8 scheduled task(s): t1, t2, t3, t4, t5, and 3 more.');
+    expect(text).not.toContain('t6');
   });
 });

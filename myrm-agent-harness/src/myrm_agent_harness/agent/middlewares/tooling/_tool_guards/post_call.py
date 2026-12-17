@@ -200,8 +200,10 @@ async def run_post_call_guards(
         result = apply_validation_result(result, validation, tool_name)
 
     from myrm_agent_harness.agent.security.guards.taint_tracker import get_taint_tracker
+    from myrm_agent_harness.agent.security.guards.url_provenance_gate import note_tool_provenance
 
     get_taint_tracker().record_tool_output(tool_name, tool_input=tool_args)
+    note_tool_provenance(tool_name, tool_args, result_text)
 
     result, result_text = check_tool_result_pii(result, result_text, tool_name)
 

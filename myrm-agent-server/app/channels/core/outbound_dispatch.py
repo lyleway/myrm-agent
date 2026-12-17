@@ -181,6 +181,11 @@ class OutboundDispatchMixin(OutboundFailureMixin):
             message_id = await self._attempt_send(msg, route, label=label)
         except Exception as exc:
             await self._settle_failure(msg, origin, exc, final_on_error=final_on_error)
+            self._record_ledger_outcome(
+                origin,
+                outcome="unconfirmed" if isinstance(exc, DeliveryUnconfirmedError) else "failed",
+                error_detail=str(exc)[:500],
+            )
             raise
         await self._durable_outbound.ack(msg)
         discard_ephemeral_media(origin.media)
@@ -188,7 +193,29 @@ class OutboundDispatchMixin(OutboundFailureMixin):
             route.channel.activity.record_outbound()
         if route.capabilities.send_rate_limit > 0:
             self._last_send_times[msg.channel] = time.monotonic()
+        self._record_ledger_outcome(origin, outcome="delivered")
         return message_id
+
+    @staticmethod
+    def _record_ledger_outcome(
+        msg: OutboundMessage,
+        *,
+        outcome: str,
+        error_detail: str | None = None,
+    ) -> None:
+        from app.database.models.outbound_action_ledger import record_dispatch_outcome
+
+        corr = msg.correlation_context or get_correlation_context()
+        record_dispatch_outcome(
+            channel=msg.channel,
+            target=msg.recipient_id,
+            raw_content=msg.content or "",
+            session_id=(corr.chat_id if corr and getattr(corr, "chat_id", None) else None) or msg.recipient_id or "",
+            trace_id=(corr.trace_id if corr else None) or "",
+            agent_id=(getattr(corr, "agent_id", None) if corr else None) or msg.user_id or "",
+            outcome=outcome,
+            error_detail=error_detail,
+        )
 
     async def _attempt_send(self, msg: OutboundMessage, route: _Route, *, label: str) -> str | None:
         """One delivery through the route; raises when delivery is not proven."""

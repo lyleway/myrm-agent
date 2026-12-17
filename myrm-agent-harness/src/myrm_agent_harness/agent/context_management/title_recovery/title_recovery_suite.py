@@ -61,13 +61,13 @@ class InvalidGeneratedTitleRecoverySuite:
         """Evaluates a raw LLM title, returning action verdict and effective title."""
         return self._gate.evaluate_title_candidate(session_id, raw_candidate, fallback_content)
 
-    def validate_title(self, raw_candidate: str) -> TitleValidationResult:
+    def validate_title(self, raw_candidate: str, source_text: str = "") -> TitleValidationResult:
         """Directly classifies and cleanses a candidate title string without modifying session state."""
-        return self._taxonomy.validate_and_cleanse(raw_candidate)
+        return self._taxonomy.validate_and_cleanse(raw_candidate, source_text)
 
-    def is_valid_title(self, raw_candidate: str) -> bool:
+    def is_valid_title(self, raw_candidate: str, source_text: str = "") -> bool:
         """Quick boolean check whether candidate title is free of structural defects."""
-        return self._taxonomy.validate_and_cleanse(raw_candidate).is_valid
+        return self._taxonomy.validate_and_cleanse(raw_candidate, source_text).is_valid
 
     def generate_fallback(self, fallback_content: str) -> str:
         """Generates a clean deterministic fallback title from conversation text."""

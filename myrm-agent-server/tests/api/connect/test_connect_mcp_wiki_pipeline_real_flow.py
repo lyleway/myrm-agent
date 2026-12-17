@@ -21,10 +21,10 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -59,7 +59,7 @@ _WORKER_WAIT_SECONDS = 420
 
 
 @pytest.fixture(autouse=True)
-def _cleanup_sessions() -> None:
+def _cleanup_sessions() -> Iterator[None]:
     clear_mcp_desktop_sessions()
     yield
     clear_mcp_desktop_sessions()
@@ -81,12 +81,12 @@ class _MarkdownHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def log_message(self, format: str, *args: Any) -> None:
+    def log_message(self, format: str, *args: object) -> None:
         return  # Silence per-request stderr noise under pytest
 
 
 @pytest.fixture
-def local_markdown_url() -> AsyncIterator[str]:
+def local_markdown_url() -> Iterator[str]:
     """Local HTTP endpoint standing in for a public web document."""
     server = HTTPServer(("127.0.0.1", 0), _MarkdownHandler)
     try:
@@ -217,8 +217,8 @@ async def test_connect_mcp_wiki_pipeline_real_flow(
         patch("app.services.connect.get_connect_service", return_value=service),
         patch("app.api.connect.router.get_connect_service", return_value=service),
         patch(
-            "app.services.agent.platform_config.load_platform_retrieval_configs",
-            AsyncMock(return_value=(MagicMock(), None)),
+            "app.services.agent.platform_config.load_platform_embedding_config",
+            AsyncMock(return_value=MagicMock()),
         ),
         patch(
             "app.core.memory.adapters.setup.create_memory_manager",
@@ -248,7 +248,7 @@ async def test_connect_mcp_wiki_pipeline_real_flow(
                 assert resp.status_code == 200
                 content = resp.json().get("result", {}).get("content", [])
                 assert len(content) == 1
-                return content[0]["text"]
+                return str(content[0]["text"])
 
             vault_raw_dir = (
                 Path(os.environ["MYRM_DATA_DIR"]).expanduser() / "harness" / "wiki" / "agents" / "agent-wiki-pipe" / "raw"

@@ -1,7 +1,7 @@
 # drivers/
 
 ## Overview
-The contract of every known external agent (Codex / Claude Code / Gemini / Qwen): what it is called and which npm
+The contract of every known external agent (Codex / Claude Code / Gemini / Qwen / Kimi Code / OpenCode): what it is called and which npm
 package installs it, where its login lives, how it logs in and out, which transport drives it, which arguments start it,
 which flags decide its permissions. Login, status, launch, install and the settings screens read one `DriverSpec`
 instead of each keeping a copy of what a CLI is, so a fact changes in one place and an agent is added by one entry.
@@ -13,12 +13,13 @@ Framework-level and business-free: a host that embeds the harness gets the same 
 |------|------|-------------|-------|
 | __init__.py | Package | Public surface of the driver registry. | ✅ |
 | launch.py | Core | The command line of a known agent: `resolve_cli_args` (permission mode → flags of a CLI agent), `resolve_acp_args` (the entry args of an ACP agent, every approval-skipping flag dropped and reported) and `resolve_app_server_args` (the subcommand of an app-server agent plus the configuration overrides it understands, everything else dropped and reported). The only place the permission facts of a contract reach a command line. | ✅ |
+| host_env.py | Core | `host_owned_env(command, env)`: the variables a launch of a known agent sets last, over the environment it would otherwise start with: the contract's `host_env` plus its `inline_config`, merged into the value that variable already holds (the keys the user wrote stay, only the owned paths are set; a value that is not a JSON object is refused with `ValueError`). Applied by `toolkits/acp/runtime/_base.py::build_safe_env` after the configured environment and the account's home. | ✅ |
 | registry.py | Core | The known agents: `_SPECS` holds one `DriverSpec` each, in the order agents are detected and listed, and the lookups resolve a name (`driver_for`) or an exact executable (`command_driver`, `effective_transport`) to its contract (`all_drivers`, `known_backends`, `cli_launch_args`). The entries are checked as the module is imported (`_index`): two entries of one backend, two agents that start under one name, and an agent whose starting name carries another backend's name (so that it would be found as that backend) fail the import, not the first start. | ✅ |
-| spec.py | Core | The shape of the contract. `DriverSpec` holds, per agent: what it is called (`title`, the name an agent added from it starts with, the `description` the model is given) and the `npm_package` that installs it, credential paths, the commands that log in (`login_command(remote=…)`: the flow for a browser on this machine or on another), log out and report the login (every login is the CLI's own, which the user runs in a terminal), api-key env, the transport it is driven over (`cli` with its baseline launch args, `acp` with its entry args, the session mode that asks the host and, when an older one cannot be spoken to, the `minimum_version` it must say in `initialize`, or `app_server` with the subcommand that starts its own server), the permission facts (`PermissionFlags`: the flags the host owns, taken out of a config's args with the value of the one that takes it, and for a CLI agent the args of each permission mode) and whether the agent connects to no MCP server in a folder it has not been told to trust. Names how the CLI is relocated into a home of its own (`isolated_env`, `relocation_vars`). A spec that contradicts itself cannot be built (`__post_init__`). | ✅ |
+| spec.py | Core | The shape of the contract. `DriverSpec` holds, per agent: what it is called (`title`, the name an agent added from it starts with, the `description` the model is given) and the `npm_package` that installs it, credential paths, the commands that log in (`login_command(remote=…)`: the flow for a browser on this machine or on another), log out and report the login (every login is the CLI's own, which the user runs in a terminal), api-key env, the transport it is driven over (`cli` with its baseline launch args, `acp` with its entry args, the session mode that asks the host and, when an older one cannot be spoken to, the `minimum_version` it must say in `initialize`, whether it takes extra folders only at creation (`roots_at_create_only`), or `app_server` with the subcommand that starts its own server), the permission facts (`PermissionFlags`: the flags the host owns, taken out of a config's args with the value of the one that takes it, and for a CLI agent the args of each permission mode) and whether the agent connects to no MCP server in a folder it has not been told to trust. Names how the CLI is relocated into a home of its own (`isolated_env`, `relocation_vars`). `host_env`, `inline_config` and `login_marker` add the host's own settings to a contract: variables set last on every launch, a JSON configuration of which the host owns some paths (`InlineConfig`), and a file of the home that a login must hold beside its credential (`login_marker`). `default_home_dir` names the home when `home_env` is unset and the home is not `home_dir` (OpenCode's XDG data directory). A spec that contradicts itself cannot be built (`__post_init__`). | ✅ |
 
 ## Design notes
 - **The contract names the transport**: `DriverSpec.transport` says how a known agent is driven. Claude Code is
-  spawned per turn (`cli`); Gemini and Qwen speak ACP (`acp`); Codex runs its own server (`app_server`). The choice belongs to the agent, not to the type a
+  spawned per turn (`cli`); Gemini, Qwen, Kimi Code and OpenCode speak ACP (`acp`); Codex runs its own server (`app_server`). The choice belongs to the agent, not to the type a
   user stored for it, so `effective_transport` returns the contract's transport for a command that exactly is the agent
   and leaves every other command's stored choice alone (an unrecognised value included, for the layer that stored it to
   report). The exact executable name decides (`command_driver`: the basename, lower-cased, without its extension):
@@ -71,9 +72,18 @@ Framework-level and business-free: a host that embeds the harness gets the same 
   turn: a CLI or ACP agent without permission flags, an app-server agent with them, a CLI agent that does not map
   every permission mode exactly once or whose mode starts with a flag the host does not own (a configured flag would
   repeat it), an ACP agent without the session mode in which it asks, an ACP or app-server agent without the launch
-  args that start it, a minimum version on an agent that is not driven over ACP, a blank title, name, description or
-  package, and a backend that is not the bare lowercase name of its executable. A bad entry stops the import of the
+  args that start it, a minimum version on an agent that is not driven over ACP, an environment variable name in `host_env` or
+  `inline_config` that is not one, an inline configuration that owns no path or holds a value that is not JSON, a login
+  marker without credential files or with a path outside the home, a blank title, name, description or package, and a
+  backend that is not the bare lowercase name of its executable. A bad entry stops the import of the
   harness, not a user's turn.
+- **The host owns some variables of a launch**: `host_env` sets fixed variables last on every launch (Kimi Code's
+  `KIMI_CODE_NO_AUTO_UPDATE=1`: an agent that updates itself would run a version the contract was not checked against),
+  and `inline_config` writes the host's paths into one JSON variable (OpenCode's `OPENCODE_CONFIG_CONTENT`, which carries
+  the permission policy that makes each tool ask and refuses subagents and questions). `host_owned_env` returns both and
+  `toolkits/acp/runtime/_base.py::build_safe_env` applies them after the configured environment, so a configured value cannot switch
+  them off. An inline configuration is the one place a configured value is merged rather than replaced: the keys the
+  user wrote stay. A variable that holds something other than a JSON object is refused, not overwritten.
 - **Admission rules live in tests**: the registry cannot know which suites exercise an agent, so tests hold the rest
   of the checklist. `tests/toolkits/acp/test_login_state.py` requires the parser table of `auth/login_state.py` and
   the agents with a `login_probe` to be the same set; `tests/toolkits/acp/runtime/acp/test_real_agent_admission.py`

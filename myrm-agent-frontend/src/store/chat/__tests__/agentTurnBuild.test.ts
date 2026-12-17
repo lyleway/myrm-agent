@@ -46,7 +46,7 @@ describe('agentTurnBuild', () => {
       mentioned_agent_ids: ['agent-2'],
       uploaded_file_ids: ['file-1'],
       scoped_artifact: { id: 'artifact-1' },
-      quote: { source_message_id: 'message-0', quoted_text: 'earlier' },
+      quote: 'earlier',
       archive_restore_actions: [{ id: 'restore-1' }],
       turn_capability_telemetry: { source: 'turn' },
       migration_readiness_anchor: { id: 'anchor-1' },

@@ -9,7 +9,7 @@ WebUI 浏览器认证 HTTP 层：setup/login/logout/session + VNC 可视化桌�
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | 入口 | WebUI 相关 API | ✅ |
-| `auth_routes.py` | 路由 | WebUI 浏览器认证 HTTP 入口（setup/login/status/logout/token-exchange）。 | ✅ |
+| `auth_routes.py` | 路由 | WebUI 浏览器认证 HTTP 入口（setup/login/status/logout/token-exchange/generate-setup-token）。`generate-setup-token` 签发一次性入口令牌并同时给出入口页路径 `entry_path`，页面由 `services/webui/entry_link.py` 按管理员状态选定：尚无管理员为设置页 `/auth/setup?token=<令牌>`，已有管理员为登录页 `/auth/login?token=<令牌>`——设置页在已有管理员的实例上只会拒绝并烧掉令牌，而尚无管理员时登录页顶替不了设置页（原因见 `entry_link.py`）。出现需要在已设置的实例上重走设置页的入口（如重置管理员）时，重新评估页面选择。 | ✅ |
 | `router.py` | 路由 | WebUI API 聚合路由（挂载 auth、vnc、desktop 三个子路由；自带 og-metadata 代理、二维码、`/welcome`、浏览器快照；`/welcome` 的页面交给 `welcome_page.py`；`host` 查询参数只接受主机名 / IP 字面量字符，因为免登录的 `/welcome` 把它写进 HTML 与脚本） | ✅ |
 | `desktop_routes.py` | 路由 | 桌面面板 API（`/webui/desktop/*`）：`/permissions` 用临时 probe 读权限、不需要活动的桌面会话，`/screen-lock/status` 物理锁屏休眠门禁状态探测，`/snapshot` 三种来源，`/approval/*`（待批列表、处理、重置、仅本地的 `test-seed`，隐藏于 OpenAPI，非本地 404），`/trust/apps`，`/envelope/*`；harness 与 desktop_control 模块在处理函数内延迟导入，没装 computer-use 依赖也能启动；测试 patch 的是源模块，不是本文件 | ✅ |
 | `welcome_page.py` | 页面 | 局域网启动欢迎页（`render_welcome_page(host, port)`）：二维码地址按所在位置分别编码（属性转义、脚本 JSON 字符串、可见文字转义）；颜色一律写在样式表里并满足对比度，按钮有聚焦环；`tests/api/webui/test_welcome_page.py` 钉住 | ✅ |

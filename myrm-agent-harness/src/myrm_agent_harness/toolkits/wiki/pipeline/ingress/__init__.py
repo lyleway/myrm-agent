@@ -2,12 +2,13 @@
 
 [INPUT]
 - .publish::publish_clip_ingress, publish_url_markdown_ingress (POS: clip + URL ingress writers)
-- .types::ClipAssetInput, ClipIngressRequest, ClipIngressResult, ClipMode, MediaIngressRequest, UrlMarkdownIngressRequest, VideoUrlIngressRequest (POS: request/result contracts)
+- .types::ClipAssetInput, ClipIngressRequest, ClipIngressResult, ClipMode, ClipRejectReason, MediaIngressRequest, UrlMarkdownIngressRequest, VideoUrlIngressRequest (POS: request/result contracts)
 - .video_ingress::publish_media_ingress, publish_video_url_ingress, VideoTranscriptUnavailableError (POS: media and video ingress)
 - .wikiignore::load_wikiignore_patterns, path_matches_wikiignore, wikiignore_path (POS: ignore rule checks)
 
 [OUTPUT]
 - publish_clip_ingress, publish_url_markdown_ingress, publish_video_url_ingress, publish_media_ingress, ClipIngressRequest, ClipIngressResult
+- ClipRejectReason: why a clip was refused before it reached the vault (the `rejected_reason` of a ClipIngressResult)
 - VideoTranscriptUnavailableError: a video URL that yields no readable subtitles
 
 [POS]
@@ -23,6 +24,7 @@ from myrm_agent_harness.toolkits.wiki.pipeline.ingress.types import (
     ClipIngressRequest,
     ClipIngressResult,
     ClipMode,
+    ClipRejectReason,
     MediaIngressRequest,
     MediaKeyframe,
     MediaTranscriptSegment,
@@ -48,6 +50,7 @@ __all__ = [
     "ClipIngressRequest",
     "ClipIngressResult",
     "ClipMode",
+    "ClipRejectReason",
     "MediaIngressRequest",
     "MediaKeyframe",
     "MediaTranscriptSegment",

@@ -160,6 +160,64 @@ class TestOutboundRiskHitRecording:
         assert record.levelno == logging.WARNING
         assert record.exc_info is not None
 
+    @pytest.mark.asyncio
+    async def test_hits_are_recorded_with_correlation_lineage(self) -> None:
+        """The hit answers "which session tried to send this": lineage comes from the correlation context."""
+        from unittest.mock import patch
+
+        from app.channels.core import outbound_prepare
+        from app.channels.types.messages import CorrelationContext
+        from app.services.risk.detection import RiskMatch
+
+        recorded: dict[str, object] = {}
+
+        class _StubSession:
+            async def __aenter__(self) -> _StubSession:
+                return self
+
+            async def __aexit__(self, *exc_info: object) -> None:
+                return None
+
+            async def commit(self) -> None:
+                recorded["committed"] = True
+
+        class _StubService:
+            async def record_hits(
+                self,
+                session: _StubSession,
+                matches: tuple[RiskMatch, ...],
+                trace_id: str,
+                session_id: str | None = None,
+            ) -> None:
+                recorded["trace_id"] = trace_id
+                recorded["session_id"] = session_id
+                recorded["matches"] = matches
+
+        match = RiskMatch(
+            rule_id="r1",
+            display_name="CN Mobile",
+            severity="high",
+            category="pii",
+            match_summary="chars:12-23",
+        )
+        outbound_prepare.set_correlation_context(
+            CorrelationContext(channel="web", chat_id="chat-7", trace_id="trace-9")
+        )
+        try:
+            with (
+                patch("app.platform_utils.get_session_factory", return_value=_StubSession),
+                patch("app.services.risk.detection.get_detection_service", return_value=_StubService()),
+            ):
+                await outbound_prepare._record_outbound_risk_hits((match,), make_out(content="blocked"))
+        finally:
+            # The codebase convention resets the ambient context with None (turn.py does the same).
+            outbound_prepare.set_correlation_context(None)
+
+        assert recorded["trace_id"] == "trace-9"
+        assert recorded["session_id"] == "chat-7"
+        assert recorded["matches"] == (match,)
+        assert recorded["committed"] is True
+
 
 class TestCpEgressDispatch:
     @pytest.mark.asyncio

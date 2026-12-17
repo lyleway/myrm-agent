@@ -4,13 +4,20 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 
-from app.middleware.auth import LOCAL_USER_ID, AuthMiddleware
+from app.core.security.auth.identity import ResolvedIdentity
+from app.middleware.auth import (
+    LOCAL_USER_ID,
+    AuthMiddleware,
+    get_local_admin_user_id,
+    is_loopback_client,
+    is_private_network_client,
+)
 
 
 @pytest.fixture
@@ -36,8 +43,6 @@ def auth_app(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
 
 @pytest.mark.asyncio
 async def test_loopback_local_skips_ingress_db_lookup(auth_app: FastAPI) -> None:
-    from unittest.mock import AsyncMock, patch
-
     with patch("app.middleware.auth.get_public_ingress_base_url", new_callable=AsyncMock) as mock_ingress:
         transport = ASGITransport(app=auth_app)
         async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
@@ -149,5 +154,58 @@ async def test_remote_health_probe_is_public_but_diagnostics_and_operator_action
     assert reset_allowed.status_code == 200
 
 
+@pytest.mark.asyncio
+async def test_a_peer_outside_the_machine_has_its_ingress_resolved_and_needs_a_session(remote_auth_app: FastAPI) -> None:
+    with patch(
+        "app.middleware.auth.get_public_ingress_base_url", new_callable=AsyncMock, return_value="https://desk.example.com"
+    ) as ingress:
+        transport = ASGITransport(app=remote_auth_app, client=("203.0.113.10", 50000))
+        async with AsyncClient(transport=transport, base_url="http://203.0.113.10") as client:
+            response = await client.get("/api/v1/protected")
+    assert response.status_code == 401
+    ingress.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_preflight_reaches_the_routes_without_credentials(remote_auth_app: FastAPI) -> None:
+    async with _remote_client(remote_auth_app) as client:
+        response = await client.options("/api/v1/protected")
+    assert response.status_code == 405  # the route answers the method itself; the middleware did not turn it away
+
+
+@pytest.mark.asyncio
+async def test_the_webui_session_name_reaches_the_handlers(auth_app: FastAPI) -> None:
+    identity = ResolvedIdentity(
+        user_id=LOCAL_USER_ID,
+        auth_source="webui_session",
+        client_ip="127.0.0.1",
+        loopback=True,
+        private_net=True,
+        session_username="alice",
+    )
+
+    @auth_app.get("/api/v1/whoami")
+    async def whoami(request: Request) -> dict[str, str]:
+        return {"user": request.state.user_id, "session": request.state.session_username}
+
+    with patch("app.middleware.auth.resolve_identity", return_value=identity):
+        async with AsyncClient(transport=ASGITransport(app=auth_app), base_url="http://127.0.0.1") as client:
+            response = await client.get("/api/v1/whoami")
+    assert response.json() == {"user": LOCAL_USER_ID, "session": "alice"}
+
+
+def _request_from(client: tuple[str, int] | None) -> Request:
+    return Request({"type": "http", "client": client, "headers": []})
+
+
+def test_the_peer_helpers_tell_a_loopback_peer_from_a_lan_peer_from_no_peer() -> None:
+    loopback, lan, nobody = _request_from(("127.0.0.1", 50000)), _request_from(("192.168.1.20", 50000)), _request_from(None)
+
+    assert (is_loopback_client(loopback), is_private_network_client(loopback)) == (True, True)
+    assert (is_loopback_client(lan), is_private_network_client(lan)) == (False, True)
+    assert (is_loopback_client(nobody), is_private_network_client(nobody)) == (False, False)
+
+
 def test_local_admin_user_id_constant() -> None:
     assert LOCAL_USER_ID == "local-user"
+    assert get_local_admin_user_id() == LOCAL_USER_ID

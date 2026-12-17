@@ -49,7 +49,6 @@ describe('QuoteToolbar advisor dispatch', () => {
           isCode: false,
           rect: { x: 0, y: 0 },
           flipDown: false,
-          sourceMessageId: 'msg-1',
         }}
         onDismiss={vi.fn()}
       />,

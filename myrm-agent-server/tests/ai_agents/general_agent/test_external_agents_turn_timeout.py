@@ -6,10 +6,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from app.ai_agents.general_agent.external_agents_cfg_fields import _turn_timeout
 from app.ai_agents.general_agent.external_agents_runtime_config import (
     _config_fingerprint,
     _register_backends_on_pool,
-    _turn_timeout,
 )
 from app.config.settings import settings
 

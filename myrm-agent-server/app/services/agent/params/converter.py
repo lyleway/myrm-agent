@@ -108,14 +108,8 @@ async def convert_to_general_agent_params(
     finalize_model_plan(request, plan, providers_dict)
 
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
-    GeneralAgentParams.model_rebuild(
-        _types_namespace={
-            "EmbeddingConfig": EmbeddingConfig,
-            "RerankerConfig": RerankerConfig,
-        }
-    )
+    GeneralAgentParams.model_rebuild(_types_namespace={"EmbeddingConfig": EmbeddingConfig})
 
     security_config_dict = configs.security_config_dict if configs else None
     request_state = http_request.state if http_request is not None else None
@@ -240,9 +234,7 @@ async def convert_to_general_agent_params(
         ),
         enable_conversation_search=request.enable_conversation_search and not request.incognito_mode,
         incognito_mode=request.incognito_mode,
-        enable_advanced_retrieval=(request.enable_advanced_retrieval if not surface.is_fast else False),
         embedding_config=sources.embedding_cfg if not surface.is_fast else None,
-        reranker_config=sources.reranker_cfg if not surface.is_fast else None,
         auto_restore_domains=profile.auto_restore_domains if not surface.is_fast else [],
         agent_skill_ids=profile.agent_skill_ids,
         agent_skill_configs=profile.agent_skill_configs,

@@ -61,18 +61,20 @@ async def call_llm_for_title(content: str, title_model: "_TitleModelConfig") -> 
     llm = await llm_manager.get_llm_from_config(cfg, streaming=False)
     # Masked before the cut to the prompt window: a PII span straddling the cut would otherwise reach the model as
     # half a number that no pattern matches.
-    visible = sanitize_outbound_text(content)
+    shown = sanitize_outbound_text(content)[:200]
     prompt = (
         "Summarize this conversation into a short title (5-15 characters). "
         "Reply strictly in the SAME LANGUAGE as the user input. Output ONLY the title:\n"
-        f"<user_input>\n{visible[:200]}\n</user_input>"
+        f"<user_input>\n{shown}\n</user_input>"
     )
     response = await llm.ainvoke([HumanMessage(content=prompt)])
-    raw_answer = extract_answer_text(response)
+    # The tokens stay: removed first, `<|im_start|>assistant` would reach the taxonomy as a plain title word.
+    raw_answer = extract_answer_text(response, keep_model_tokens=True)
     from myrm_agent_harness.agent.context_management import InvalidGeneratedTitleRecoverySuite
 
     recovery_suite = InvalidGeneratedTitleRecoverySuite()
-    validation = recovery_suite.taxonomy.validate_and_cleanse(raw_answer)
+    # What the model was shown tells the taxonomy which control tokens are the user's own words.
+    validation = recovery_suite.taxonomy.validate_and_cleanse(raw_answer, source_text=shown)
     if not validation.is_valid:
         logger.warning(
             "Generated chat title rejected by taxonomy (%s): %r",

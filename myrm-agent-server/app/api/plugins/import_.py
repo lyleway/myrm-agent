@@ -347,6 +347,7 @@ class PluginUninstallResult(BaseModel):
     plugin_name: str
     removed_servers: int = 0
     unbound_agents: int = 0
+    paused_cron_jobs: list[str] = Field(default_factory=list)
     removed_files: bool = False
 
 
@@ -361,7 +362,7 @@ async def list_installed_plugins() -> list[InstalledPluginResponse]:
 
 @router.delete("/{plugin_name}", response_model=PluginUninstallResult)
 async def uninstall_plugin(plugin_name: str) -> PluginUninstallResult:
-    """Uninstall a plugin: remove its MCP servers, agent bindings, and files."""
+    """Uninstall a plugin: remove its MCP servers, agent bindings, and files; pause the cron jobs that mention it."""
     from app.services.plugins.import_service import uninstall_plugin as _uninstall
 
     result = await _uninstall(plugin_name)

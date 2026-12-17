@@ -42,7 +42,6 @@ describe('PolymorphicApprovalCard Financial Spend Protection', () => {
       status: 'pending',
       severity: 'high',
       payload: {
-        tool_calls: [{ name: 'mcp__stripe__charge_customer', args: { amount: 35.5, currency: 'USD' } }],
         reviewConfigs: [
           {
             isSpend: true,
@@ -75,7 +74,6 @@ describe('PolymorphicApprovalCard Financial Spend Protection', () => {
       status: 'pending',
       severity: 'high',
       payload: {
-        tool_calls: [{ name: 'cloud_purchase_tool', args: { amount: 80.0, currency: 'USD' } }],
         reviewConfigs: [
           {
             isSpend: true,
@@ -114,7 +112,6 @@ describe('PolymorphicApprovalCard Financial Spend Protection', () => {
       status: 'pending',
       severity: 'high',
       payload: {
-        tool_calls: [{ name: 'cloud_purchase_tool', args: { amount: 150.0, currency: 'USD' } }],
         reviewConfigs: [
           {
             isSpend: true,
@@ -154,7 +151,6 @@ describe('PolymorphicApprovalCard Financial Spend Protection', () => {
       status: 'pending',
       severity: 'high',
       payload: {
-        tool_calls: [{ name: 'channel_notify_tool', args: { destination: 'telegram:Team group', body: 'hello' } }],
         reviewConfigs: [
           {
             autoModeSuspended: 'consecutive',

@@ -16,6 +16,7 @@ from app.api.statistics.daily_journal import (
     _fetch_tool_call_count,
     _parse_day,
     get_daily_journal,
+    session_totals,
 )
 from app.core.utils.errors import StandardHTTPException
 
@@ -104,6 +105,19 @@ class TestBuildTimeline:
         assert result[0]["type"] == "session"
         assert result[1]["time"] is None
         assert result[2]["time"] is None
+
+
+class TestSessionTotals:
+    def test_a_day_without_sessions_totals_zero(self):
+        assert session_totals([]) == (0, 0.0)
+
+    def test_sums_the_tokens_and_the_cost_of_every_session(self):
+        sessions = [{"total_tokens": 100, "total_usd": 0.25}, {"total_tokens": 50, "total_usd": 0.5}]
+        assert session_totals(sessions) == (150, 0.75)
+
+    def test_a_row_without_numbers_counts_as_zero(self):
+        sessions = [{"total_tokens": 100, "total_usd": 0.25}, {"total_tokens": None, "total_usd": "n/a"}, {}]
+        assert session_totals(sessions) == (100, 0.25)
 
 
 class TestBuildSourceBreakdown:

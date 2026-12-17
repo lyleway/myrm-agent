@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useReducer } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
@@ -14,10 +14,9 @@ import {
 } from '@/components/primitives/dialog';
 import { useGoalStore } from '@/store/chat/goals/useGoalStore';
 import useChatStore from '@/store/useChatStore';
-import { fetchWithTimeout } from '@/lib/api';
 import { toast } from 'sonner';
 import { notificationService } from '@/services/notification';
-import { isRiskHeldError, riskHeldErrorFromResponse } from '@/services/riskHeldToast';
+import { isRiskHeldError } from '@/services/riskHeldToast';
 import { GoalStatusHeader } from './GoalStatusHeader';
 import { GoalStatusExpanded } from './GoalStatusExpanded';
 import { GoalUsageLimitRow } from './GoalUsageLimitRow';
@@ -28,7 +27,9 @@ import { useGoalSync } from './useGoalSync';
 export function GoalStatusCard() {
   const t = useTranslations('Goal');
   const [isExpanded, setIsExpanded] = useState(false);
-  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>('default');
+  // The browser owns the permission: the card reads it on every render and re-renders once the user answers the prompt.
+  const [, refreshNotificationPermission] = useReducer((answered: number) => answered + 1, 0);
+  const notificationPermission = notificationService.permission;
   const [isEditingObjective, setIsEditingObjective] = useState(false);
   const [editedObjective, setEditedObjective] = useState('');
   const [isSavingObjective, setIsSavingObjective] = useState(false);
@@ -41,11 +42,7 @@ export function GoalStatusCard() {
   const chatId = useChatStore((state) => state.chatId);
 
   useGoalSync(chatId);
-  const { run: handleAction, pendingAction } = useGoalAction(chatId);
-
-  useEffect(() => {
-    setNotificationPermission(notificationService.permission);
-  }, [chatId]);
+  const { run: handleAction, pendingAction } = useGoalAction(chatId, goal?.goalId);
 
   useEffect(() => {
     const handleBranchSwitched = (e: CustomEvent) => {
@@ -68,7 +65,7 @@ export function GoalStatusCard() {
   const handleRequestNotification = async (e: React.MouseEvent) => {
     e.stopPropagation();
     const permission = await notificationService.requestPermission();
-    setNotificationPermission(permission);
+    refreshNotificationPermission();
     toast[permission === 'granted' ? 'success' : 'error'](
       t(permission === 'granted' ? 'notificationEnabled' : 'notificationDenied'),
     );
@@ -123,46 +120,6 @@ export function GoalStatusCard() {
     }
   };
 
-  /** Resolves whether the server took the sub-goal, so the input can keep a text that was not taken. */
-  const handleAddSubgoal = async (text: string): Promise<boolean> => {
-    if (!text.trim()) {
-      return false;
-    }
-    try {
-      const res = await fetchWithTimeout(`/goals/${chatId}/subgoals`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
-      });
-      if (!res.ok) {
-        if (!(await riskHeldErrorFromResponse(res))) {
-          toast.error(t('subgoalAddFailed'));
-        }
-        return false;
-      }
-      toast.success(t('subgoalAdded'));
-      return true;
-    } catch (e) {
-      console.error('Failed to add subgoal', e);
-      toast.error(t('subgoalAddNetworkError'));
-      return false;
-    }
-  };
-
-  const handleRemoveSubgoal = async (index: number) => {
-    try {
-      const res = await fetchWithTimeout(`/goals/${chatId}/subgoals/${index}`, { method: 'DELETE' });
-      if (!res.ok) {
-        toast.error(t('subgoalRemoveFailed'));
-        return;
-      }
-      toast.success(t('subgoalRemoved'));
-    } catch (e) {
-      console.error('Failed to remove subgoal', e);
-      toast.error(t('subgoalRemoveNetworkError'));
-    }
-  };
-
   const tokenProgress = goal.budget?.maxTokens ? (goal.tokensUsed / goal.budget.maxTokens) * 100 : 0;
   const isTerminal = goal.status === 'complete' || goal.status === 'cancelled';
   const isWarning = tokenProgress >= 80 && tokenProgress < 95;
@@ -181,7 +138,6 @@ export function GoalStatusCard() {
           <GoalStatusHeader
             goal={goal}
             gitBranch={gitBranch}
-            isTerminal={isTerminal}
             isWarning={isWarning}
             isCritical={isCritical}
             etaSeconds={etaSeconds}
@@ -220,8 +176,6 @@ export function GoalStatusCard() {
               onEditedObjectiveChange={setEditedObjective}
               isSavingObjective={isSavingObjective}
               onAction={handleAction}
-              onAddSubgoal={handleAddSubgoal}
-              onRemoveSubgoal={handleRemoveSubgoal}
               t={t}
             />
           )}

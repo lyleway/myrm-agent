@@ -132,6 +132,7 @@ class SubagentSpawnMixin:
         ) -> SubAgentResult | None: ...
         def _build_observability_metadata(self, config: SubagentConfig) -> dict[str, object]: ...
         def _cleanup_child(self, task_id: str, task: SubagentTask) -> None: ...
+        def keep_while_descendants_run(self, task_id: str, agent: BaseAgent) -> None: ...
         def patch_child_running_token_usage(self, task_id: str, token_usage: dict[str, object]) -> None: ...
 
     async def _run_subagent(
@@ -272,8 +273,11 @@ class SubagentSpawnMixin:
                 try:
                     # 正常完成时保留该子代理自己的 wait=false 后台孙代理（与
                     # cleanup_run 的 include_detached 语义一致）；异常/取消路径
-                    # 级联取消所有后代。
+                    # 级联取消所有后代。孙代理还在跑时本管理器继续持有该子代理，
+                    # 上层的忙判定与停止才够得到它们。
                     child.cancel_all_children(include_detached=not completed_normally)
+                    if completed_normally:
+                        self.keep_while_descendants_run(task_id, child)
                 except Exception:
                     logger.debug(
                         "[subagent:%s] Cascade cancel in finally failed",

@@ -1,7 +1,9 @@
-"""Signed short-lived tokens for mobile deep links and session discovery.
+"""Signed short-lived tokens for mobile deep links, session discovery and voice sockets.
 
 [POS]
-HMAC-signed pairing tokens with TTL for mobile remote access deep links.
+HMAC-signed pairing tokens with TTL for mobile remote access deep links. The voice ticket is the one token that may
+appear in an address: a WebSocket address cannot carry the sealed pair header, so the page trades its control token
+for a ticket that lives 60 seconds and opens the voice socket only.
 """
 
 from __future__ import annotations
@@ -20,9 +22,11 @@ from app.config.settings import settings
 
 PAIRING_TOKEN_TTL_SECONDS = 60 * 60
 PAIRING_REFRESH_GRACE_SECONDS = 300
+MOBILE_WS_TICKET_TTL_SECONDS = 60
 MOBILE_HUB_LIST_PURPOSE = "mobile_hub_list"
 MOBILE_HUB_CONTROL_PURPOSE = "mobile_hub"
 BROWSER_TAKEOVER_PURPOSE = "browser_takeover"
+MOBILE_WS_PURPOSE = "mobile_ws"
 _KEY_FILE = Path("webui") / "pairing_key"
 
 
@@ -54,7 +58,8 @@ def create_pairing_token(
     purpose: str = MOBILE_HUB_LIST_PURPOSE,
 ) -> str:
     issued_at = int(time.time())
-    expires_at = issued_at + PAIRING_TOKEN_TTL_SECONDS
+    lifetime = MOBILE_WS_TICKET_TTL_SECONDS if purpose == MOBILE_WS_PURPOSE else PAIRING_TOKEN_TTL_SECONDS
+    expires_at = issued_at + lifetime
     body = json.dumps(
         {
             "chat_id": chat_id,
@@ -126,7 +131,7 @@ def refresh_pairing_token(
     grace_seconds: int = PAIRING_REFRESH_GRACE_SECONDS,
 ) -> str | None:
     body = _decode_pairing_body(token)
-    if body is None:
+    if body is None or body["purpose"] == MOBILE_WS_PURPOSE:
         return None
     if body["exp"] + grace_seconds < int(time.time()):
         return None
@@ -137,6 +142,8 @@ __all__ = [
     "BROWSER_TAKEOVER_PURPOSE",
     "MOBILE_HUB_CONTROL_PURPOSE",
     "MOBILE_HUB_LIST_PURPOSE",
+    "MOBILE_WS_PURPOSE",
+    "MOBILE_WS_TICKET_TTL_SECONDS",
     "PAIRING_REFRESH_GRACE_SECONDS",
     "PAIRING_TOKEN_TTL_SECONDS",
     "PairingBody",

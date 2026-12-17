@@ -302,6 +302,7 @@ class MCPIPCServer:
                 session_id=self._scope.session_id,
                 workspace_root=self._scope.workspace_root,
                 trace_id=tid,
+                run_config=self._scope.run_config,
             )
         )
         try:

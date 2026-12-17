@@ -1,4 +1,4 @@
-"""Tests for the mem0-compatible API deletion endpoints."""
+"""Tests for the mem0-compatible API: the search request mem0 SDK clients send, and the deletion endpoints."""
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
@@ -37,6 +37,19 @@ def _item(memory_id: str, memory_type: str) -> MemoryItem:
         created_at=now,
         updated_at=now,
     )
+
+
+def test_search_from_a_client_that_still_sends_the_rerank_flag_runs_the_same_search(
+    client: TestClient, override_manager: AsyncMock
+) -> None:
+    """The mem0 SDK sends ``rerank`` with every search; the flag is accepted and changes nothing."""
+    override_manager.search.return_value = []
+
+    resp = client.post("/mem0/v3/memories/search/", json={"query": "coffee", "top_k": 3, "rerank": True})
+
+    assert resp.status_code == 200
+    assert resp.json() == {"results": []}
+    override_manager.search.assert_awaited_once_with("coffee", limit=3, track_access=True)
 
 
 def test_delete_all_routes_every_type_to_delete_by_type(client: TestClient, override_manager: AsyncMock) -> None:

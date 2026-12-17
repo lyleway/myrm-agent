@@ -3,7 +3,8 @@
 [POS]
 End-to-end coverage over a minimal app with a real DB (no gateway mocks):
 finished (non-active) chats appear in ``recentSessions`` and can mint scoped
-control tokens from the phone; trashed and missing chats stay rejected.
+control tokens from the phone (the token sealed inside an E2EE session);
+trashed and missing chats stay rejected.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import httpx
 import pytest
 from httpx import ASGITransport
 
+from app.middleware.e2ee import E2EEMiddleware
 from app.remote_access.pairing import (
     MOBILE_HUB_CONTROL_PURPOSE,
     MOBILE_HUB_LIST_PURPOSE,
@@ -22,9 +24,29 @@ from app.remote_access.pairing import (
     parse_pairing_token,
 )
 from app.remote_access.pairing_links import pairing_fragment
+from tests.support.e2ee_browser import E2EEBrowser
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app("remote_access", "chats")
+_ISSUE = "/api/v1/remote-access/pairing-token"
+
+
+async def _issue_sealed(token: str, payload: dict[str, str]) -> tuple[int, dict[str, str]]:
+    """Call the issue endpoint as a phone does, the token sealed inside an E2EE session (this app has no auth layer of its own).
+
+    Returns the status and the data of the answer; an answer without data, an error, has none.
+    """
+    browser = await E2EEBrowser.connect()
+    headers, content = browser.request_parts("POST", _ISSUE, token, payload)
+    async with httpx.AsyncClient(
+        transport=ASGITransport(app=E2EEMiddleware(app)), base_url="http://testserver", timeout=60.0
+    ) as client:
+        response = await client.post(_ISSUE, headers=dict(headers), content=content)
+    answer = browser.open_json("POST", _ISSUE, response.content)
+    assert isinstance(answer, dict)
+    data = answer.get("data", {})
+    assert isinstance(data, dict)
+    return response.status_code, data
 
 
 @pytest.fixture
@@ -92,19 +114,14 @@ async def test_mobile_sessions_lists_recent_finished_chat(async_client: httpx.As
 
 
 @pytest.mark.asyncio
-async def test_pairing_mints_control_token_for_finished_chat(async_client: httpx.AsyncClient) -> None:
+async def test_pairing_mints_control_token_for_finished_chat() -> None:
     """核心放宽：任务跑完后（非活跃）hub_list 仍可为该 chat 签发 control token。"""
     chat_id = str(uuid.uuid4())
     await _create_chat(chat_id, title="Finished Report")
 
     list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-    resp = await async_client.post(
-        "/api/v1/remote-access/pairing-token",
-        headers={"X-Pair-Token": list_token},
-        json={"chat_id": chat_id, "purpose": "mobile_hub"},
-    )
-    assert resp.status_code == 200
-    body = resp.json()["data"]
+    status, body = await _issue_sealed(list_token, {"chat_id": chat_id, "purpose": "mobile_hub"})
+    assert status == 200
     scoped_token = body["token"]
     assert body["mobilePath"] == f"/mobile/status/{chat_id}{pairing_fragment(scoped_token)}"
 
@@ -115,28 +132,20 @@ async def test_pairing_mints_control_token_for_finished_chat(async_client: httpx
 
 
 @pytest.mark.asyncio
-async def test_pairing_rejects_trashed_chat(async_client: httpx.AsyncClient) -> None:
+async def test_pairing_rejects_trashed_chat() -> None:
     """回收站会话（软删除）不签发 control token。"""
     chat_id = str(uuid.uuid4())
     await _create_chat(chat_id, title="Soon Trashed")
     await _soft_delete_chat(chat_id)
 
     list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-    resp = await async_client.post(
-        "/api/v1/remote-access/pairing-token",
-        headers={"X-Pair-Token": list_token},
-        json={"chat_id": chat_id, "purpose": "mobile_hub"},
-    )
-    assert resp.status_code == 404
+    status, _ = await _issue_sealed(list_token, {"chat_id": chat_id, "purpose": "mobile_hub"})
+    assert status == 404
 
 
 @pytest.mark.asyncio
-async def test_pairing_rejects_missing_chat(async_client: httpx.AsyncClient) -> None:
+async def test_pairing_rejects_missing_chat() -> None:
     """不存在的 chat 不签发 control token。"""
     list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-    resp = await async_client.post(
-        "/api/v1/remote-access/pairing-token",
-        headers={"X-Pair-Token": list_token},
-        json={"chat_id": f"ghost-{uuid.uuid4()}", "purpose": "mobile_hub"},
-    )
-    assert resp.status_code == 404
+    status, _ = await _issue_sealed(list_token, {"chat_id": f"ghost-{uuid.uuid4()}", "purpose": "mobile_hub"})
+    assert status == 404

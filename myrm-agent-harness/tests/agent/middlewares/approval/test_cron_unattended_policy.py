@@ -37,7 +37,7 @@ from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
 from myrm_agent_harness.agent.middlewares.approval.helpers import clear_all_session_denials_for_tests
 from myrm_agent_harness.agent.security.audit import get_audit_entries, reset_audit_log
 from myrm_agent_harness.agent.security.channel_presets import build_channel_security_config
-from myrm_agent_harness.agent.security.guards.taint_tracker import TaintLabel, get_taint_tracker, reset_taint_tracker
+from myrm_agent_harness.agent.security.guards.taint_tracker import TaintLabel, get_taint_tracker, reset_taint_session
 from myrm_agent_harness.agent.security.session_access import set_session_access_roots
 from myrm_agent_harness.agent.security.tool_registry import resolve_permission_type
 from myrm_agent_harness.agent.security.types import AccessRoot, SecurityConfig
@@ -69,7 +69,7 @@ class Dirs:
 @pytest.fixture(autouse=True)
 def _isolation() -> Iterator[None]:
     approval_flow._allowlist = approval_flow.Allowlist()
-    reset_taint_tracker()
+    reset_taint_session()
     reset_audit_log()
     clear_all_session_denials_for_tests()
     get_approval_rate_limiter().reset(None)
@@ -78,7 +78,7 @@ def _isolation() -> Iterator[None]:
     yield
     set_session_access_roots(())
     register_security_reviewer(None)
-    reset_taint_tracker()
+    reset_taint_session()
 
 
 @pytest.fixture

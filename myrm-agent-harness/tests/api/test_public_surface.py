@@ -106,6 +106,8 @@ _DELEGATION_SURFACE = frozenset(
         "PermissionMode",
         "PermissionRequest",
         "PermissionVerdict",
+        "PreflightOutcome",
+        "PreflightResult",
         "RuntimeConfig",
         "RuntimeEvent",
         "RuntimeEventType",
@@ -113,6 +115,7 @@ _DELEGATION_SURFACE = frozenset(
         "StdioMcpServer",
         "StopReason",
         "create_invoke_acp_agent_tool",
+        "preflight",
         "reap_orphaned_agents",
     }
 )

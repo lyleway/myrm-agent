@@ -11,12 +11,12 @@
 //! - commands::privacy_curtain_state (POS: 帷幕状态桥，curtain_state.json 的 Tauri 侧唯一读写入口)
 //! - commands::privacy_curtain_state_changes (POS: 状态的具名迁移：手动拉起 / 交还租约 / 物理输入)
 //! - commands::privacy_curtain_transition (POS: 拉起 / 收起帷幕时窗口与状态的固定顺序及其失败收敛)
-//! - commands::privacy_curtain_page (POS: 看板页面内容与承载它的自定义协议 URL)
+//! - commands::privacy_curtain_page (POS: 看板页面内容、承载它的自定义协议 URL，以及回锁失败说明的页面脚本)
 //! - commands::privacy_curtain_presentation (POS: 跨 Space / 菜单栏覆盖的平台呈现层)
 //!
 //! [OUTPUT]
-//! - show/hide/active/set_texts/report_physical_input IPC（状态读不到或没写进去时 show/hide/active 返回 Err）
-//! - curtain:state-changed 事件（由 privacy_curtain_state 在 active 变化时广播，设置页订阅回显）
+//! - show/hide/status/set_texts/report_physical_input IPC（状态读不到或没写进去时 show/hide/status 返回 Err）
+//! - curtain:state-changed 事件（由 privacy_curtain_state 在开关或回锁失败记录变化时广播，设置页订阅回显）
 //! - audit_result（动作结果入审计，watcher 共用）
 //! - relock_outstanding_lease（壳退出前租约仍未交还时的兜底回锁，由 app/lifecycle.rs 调用）
 //! - is_curtain_label（窗口 label 是否属于帷幕；`curtain_windows` 据此枚举帷幕窗）
@@ -40,7 +40,7 @@ use tauri::{AppHandle, Manager, WebviewWindowBuilder};
 
 use crate::commands::privacy_curtain_page::{self as page, CurtainTexts};
 use crate::commands::privacy_curtain_presentation as presentation;
-use crate::commands::privacy_curtain_state::{mutate_state, try_read_state, CurtainState};
+use crate::commands::privacy_curtain_state::{mutate_state, try_read_state};
 use crate::commands::privacy_curtain_transition::{
     raise_curtain, record_release, state_unavailable,
 };
@@ -112,6 +112,16 @@ fn destroy_curtain_windows(app: &AppHandle) {
 pub(crate) fn close_curtain_windows(app: &AppHandle) {
     destroy_curtain_windows(app);
     audit_presentation("overlay_mode", presentation::leave_overlay_mode(app));
+}
+
+/// 把回锁失败状态推给全部已显示的帷幕页；之后新建的页面由协议响应按状态桥渲染。
+fn sync_relock_notice(app: &AppHandle, failed: bool) {
+    let script = page::relock_notice_script(failed);
+    for window in curtain_windows(app) {
+        if let Err(error) = window.eval(&script) {
+            log_audit("relock_notice", false, &error.to_string());
+        }
+    }
 }
 
 fn apply_capture_exclusion(window: &tauri::WebviewWindow) -> Result<(), String> {
@@ -242,11 +252,22 @@ pub fn hide_privacy_curtain(app: AppHandle) -> Result<(), String> {
     released
 }
 
-/// 查询帷幕是否拉起（前端看板/设置页状态回显）。状态读不到时报错而不是谎称「未拉起」。
+/// 设置页回显的帷幕状态：开关，以及最近一次回锁失败的原因（没有失败时为 `null`）。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CurtainStatus {
+    pub active: bool,
+    pub relock_error: Option<String>,
+}
+
+/// 查询帷幕状态（前端看板/设置页回显）。状态读不到时报错而不是谎称「未拉起」。
 #[tauri::command]
-pub fn privacy_curtain_active(app: AppHandle) -> Result<bool, String> {
+pub fn privacy_curtain_status(app: AppHandle) -> Result<CurtainStatus, String> {
     try_read_state(&app)
-        .map(|state| state.active)
+        .map(|state| CurtainStatus {
+            active: state.active,
+            relock_error: state.relock_error,
+        })
         .ok_or_else(state_unavailable)
 }
 
@@ -259,7 +280,8 @@ pub fn curtain_set_texts(texts: CurtainTexts) -> Result<(), String> {
 
 /// 请求系统回锁并等待确认，确认后才交还代解锁租约位：先清位会让 watcher 在锁屏生效前
 /// 的 tick 里把解锁态判为用户解锁并收起帷幕（桌面闪现）；锁屏请求被拒时
-/// 保留租约位，帷幕继续遮蔽。
+/// 保留租约位，帷幕继续遮蔽。每次尝试的结果（失败时含错误文本）都进状态报告，设置页据此提示回锁失败；
+/// 已显示的帷幕页同步换上失败说明（失败期间不能再声称「任何操作将立即锁定」），成功即换回。
 async fn relock_and_release_lease(
     app: &AppHandle,
     action: &str,
@@ -269,14 +291,22 @@ async fn relock_and_release_lease(
         screen_lock::lock_screen_confirmed(LOCK_CONFIRM_TIMEOUT)
     })
     .await
-    .map_err(|error| error.to_string())?;
-    log_audit(action, locked.is_ok(), reason);
-    if locked.is_err() {
-        return Ok(());
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string());
+    audit_result(action, reason, &locked);
+    // 结果与租约交还同一次落盘：只有回锁成功才交还租约位，失败时它保持置位（帷幕继续遮蔽，安全方向）。
+    let stored = mutate_state(app, |state| {
+        state.record_relock(&locked);
+        if locked.is_ok() {
+            state.release_lease();
+        }
+    });
+    if locked.is_ok() {
+        log_audit("lease_clear", stored, reason);
+    } else if !stored {
+        log_audit("relock_record", false, reason);
     }
-    // 清位没成功就保持置位（帷幕继续遮蔽，安全方向）：下一次帷幕上的输入或 server 自己的交还会再清。
-    let cleared = mutate_state(app, CurtainState::release_lease);
-    log_audit("lease_clear", cleared, reason);
+    sync_relock_notice(app, locked.is_err());
     Ok(())
 }
 
@@ -315,7 +345,29 @@ pub async fn curtain_report_physical_input(app: AppHandle, source: String) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::{curtain_label, is_curtain_label};
+    use super::{curtain_label, is_curtain_label, CurtainStatus};
+
+    /// The settings card reads `active` and `relockError` from this payload. A renamed key would leave the
+    /// card without its failure row while every test on either side of the IPC boundary stays green.
+    #[test]
+    fn status_payload_carries_the_keys_the_settings_card_reads() {
+        let failed = CurtainStatus {
+            active: true,
+            relock_error: Some("refused".to_string()),
+        };
+        assert_eq!(
+            serde_json::to_value(&failed).expect("the status serializes"),
+            serde_json::json!({ "active": true, "relockError": "refused" })
+        );
+        let healthy = CurtainStatus {
+            active: false,
+            relock_error: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&healthy).expect("the status serializes"),
+            serde_json::json!({ "active": false, "relockError": null })
+        );
+    }
 
     /// `curtain_windows` 靠 label 前缀枚举帷幕窗：建窗用的 label 必须永远落在这个前缀下。
     #[test]

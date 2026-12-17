@@ -128,7 +128,7 @@ class TestBuildMiddlewares:
             create_registry,
         )
 
-        def wraps_tool_calls(middleware: object) -> bool:
+        def wraps_tool_calls(middleware: AgentMiddleware) -> bool:
             kind = type(middleware)
             return kind.awrap_tool_call is not AgentMiddleware.awrap_tool_call or (
                 kind.wrap_tool_call is not AgentMiddleware.wrap_tool_call
@@ -217,11 +217,14 @@ class TestEmitToolsSnapshot:
         assert emit_tools_snapshot(create_registry()) is None
 
     def test_returns_none_when_no_method(self):
+        from typing import cast
+
         from myrm_agent_harness.agent._internals.agent_runtime import (
             emit_tools_snapshot,
         )
+        from myrm_agent_harness.agent.tool_management import ToolRegistry
 
-        assert emit_tools_snapshot(object()) is None
+        assert emit_tools_snapshot(cast("ToolRegistry", object())) is None
 
     def test_serializes_snapshots(self):
         from myrm_agent_harness.agent._internals.agent_runtime import (

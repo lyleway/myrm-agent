@@ -16,7 +16,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MCP_STARTUP_SECONDS
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_list, as_obj
-from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, PermissionMode, RuntimeEventType
 from tests.toolkits.acp._brokers import AnsweringBroker
 from tests.toolkits.acp._stores import RecordingStore
 from tests.toolkits.acp.runtime.codex._real import (
@@ -124,7 +124,7 @@ async def test_images_travel_as_local_files_and_never_as_arguments(tmp_path: Pat
         await pool.close_all()
 
     (turn,) = server.received("turn/start")
-    assert turn["input"][1] == {"type": "localImage", "path": str(image)}  # type: ignore[index]
+    assert as_list(turn["input"])[1] == {"type": "localImage", "path": str(image)}
     assert server.starts()[0]["argv"] == ["app-server"]
 
 
@@ -369,10 +369,10 @@ async def test_an_approval_request_goes_to_the_broker_and_its_verdict_back_to_th
     ids=["refused", "nobody to ask", "allow_all asks nobody"],
 )
 async def test_a_request_nobody_allows_is_declined_and_the_turn_goes_on(
-    tmp_path: Path, workspace: Path, mode: str, broker: AnsweringBroker | None
+    tmp_path: Path, workspace: Path, mode: PermissionMode, broker: AnsweringBroker | None
 ) -> None:
     server = ScriptedServer(tmp_path / "s", {"turns": [[command_request(), complete()]]})
-    pool = server.pool(mode=mode)  # type: ignore[arg-type]
+    pool = server.pool(mode=mode)
     try:
         events = await run_turn(pool, workspace, broker=broker)
     finally:

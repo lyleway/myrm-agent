@@ -59,10 +59,13 @@ describe('VoiceModeHostReadyGate in useSpeechInput', () => {
       value: { getUserMedia: mockGetUserMedia },
       configurable: true,
     });
+    // jsdom has no MediaRecorder; a start only gets as far as the gate when the browser can record in some format.
+    vi.stubGlobal('MediaRecorder', { isTypeSupported: () => true });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('blocks startRecording when host is not ready and triggers toast & background probe', async () => {

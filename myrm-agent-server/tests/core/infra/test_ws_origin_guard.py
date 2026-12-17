@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.core.infra.ws_origin_guard import _get_allowed_origins, verify_ws_origin
 
+# The origin of a phone's page served through a quick tunnel: a name no configured allowlist can hold ahead of time.
+_TUNNEL_ORIGIN = "https://abc.trycloudflare.com"
 
-def _make_ws(origin: str | None = None) -> MagicMock:
-    """Create a mock WebSocket with optional Origin header."""
+
+def _make_ws(origin: str | None = None, auth_source: str | None = None) -> MagicMock:
+    """Create a mock WebSocket with optional Origin header, admitted by the identity layer on ``auth_source``."""
     ws = AsyncMock()
+    ws.state = SimpleNamespace(auth_source=auth_source)
     headers: dict[str, str] = {}
     if origin is not None:
         headers["origin"] = origin
@@ -139,6 +144,31 @@ class TestVerifyWsOrigin:
         result = await verify_ws_origin(ws)
         assert result is True
         ws.close.assert_not_called()
+
+    @patch(
+        "app.core.infra.ws_origin_guard.settings",
+        new_callable=lambda: type("MockSettings", (), {"cors_origins": "http://localhost:3000,tauri://localhost"}),
+    )
+    @pytest.mark.asyncio
+    async def test_pair_ticket_handshake_passes_the_tunnels_own_origin(self, _mock_settings: object) -> None:
+        """A paired phone's browser sends the origin of its tunnel; the ticket it presents is the credential."""
+        ws = _make_ws(origin=_TUNNEL_ORIGIN, auth_source="pair_token")
+        result = await verify_ws_origin(ws)
+        assert result is True
+        ws.close.assert_not_called()
+
+    @patch(
+        "app.core.infra.ws_origin_guard.settings",
+        new_callable=lambda: type("MockSettings", (), {"cors_origins": "http://localhost:3000,tauri://localhost"}),
+    )
+    @pytest.mark.parametrize("auth_source", ["loopback", "tailscale", "webui_session", "e2ee_bootstrap", None])
+    @pytest.mark.asyncio
+    async def test_ambient_trust_still_faces_the_allowlist(self, _mock_settings: object, auth_source: str | None) -> None:
+        """Loopback and session admission are what a hostile page rides, so the allowlist still decides for them."""
+        ws = _make_ws(origin=_TUNNEL_ORIGIN, auth_source=auth_source)
+        result = await verify_ws_origin(ws)
+        assert result is False
+        ws.close.assert_called_once_with(code=4003, reason="Origin not allowed")
 
 
 class TestGetAllowedOrigins:

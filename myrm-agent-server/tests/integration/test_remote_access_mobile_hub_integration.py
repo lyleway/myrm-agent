@@ -1,7 +1,7 @@
-"""Integration: mobile hub pair-token lifecycle through AuthMiddleware + remote-access + attach.
+"""Integration: mobile hub pair-token lifecycle through E2EE + AuthMiddleware + remote-access + attach.
 
-Critical path (pairing, auth middleware, mobile_gate, gateway session tracking, attach gate)
-uses real implementations — no mocks.
+Critical path (E2EE session, pairing, auth middleware, mobile_gate, gateway session tracking, attach gate)
+uses real implementations — no mocks. The phone's pair token travels sealed inside its E2EE session.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from app.config.deploy_mode import get_deploy_mode
 from app.config.settings import settings
 from app.database.dto import ChatCreate
 from app.middleware.auth import AuthMiddleware
+from app.middleware.e2ee import E2EEMiddleware
 from app.remote_access.pairing import (
     MOBILE_HUB_CONTROL_PURPOSE,
     MOBILE_HUB_LIST_PURPOSE,
@@ -31,8 +32,7 @@ from app.remote_access.pairing import (
 from app.services.agent.gateway import get_agent_gateway
 from app.services.agent.streaming_support.stream_collector import ACTIVE_COLLECTORS, StreamContentCollector
 from app.services.chat.chat_service import ChatService
-
-_REMOTE_HEADERS = {"Host": "abc.trycloudflare.com"}
+from tests.support.sealed_phone import SealedPhone
 
 
 @pytest.fixture(autouse=True)
@@ -76,8 +76,14 @@ def integration_client() -> Iterator[TestClient]:
     app.include_router(agents_attach_router, prefix="/api/v1/agents")
     app.include_router(agents_streaming_router, prefix="/api/v1/agents")
     app.add_middleware(AuthMiddleware)
+    app.add_middleware(E2EEMiddleware)
     with TestClient(app, raise_server_exceptions=True) as client:
         yield client
+
+
+@pytest.fixture
+def phone(integration_client: TestClient) -> SealedPhone:
+    return SealedPhone(integration_client)
 
 
 async def _wait_for_active_session(chat_id: str, *, attempts: int = 100) -> None:
@@ -132,18 +138,15 @@ class TestMobileHubIntegration:
     @pytest.mark.asyncio
     async def test_hub_list_sessions_upgrade_attach_full_chain(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         chat_id = active_chat_with_collector
         list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
 
-        sessions_response = integration_client.get(
-            f"/api/v1/remote-access/mobile/sessions?pair={list_token}",
-            headers=_REMOTE_HEADERS,
-        )
-        assert sessions_response.status_code == 200
-        payload = sessions_response.json()["data"]
+        sessions_status, sessions_body = phone.call("GET", "/api/v1/remote-access/mobile/sessions", list_token)
+        assert sessions_status == 200
+        payload = sessions_body["data"]
         active_sessions = payload["activeSessions"]
         assert any(str(item.get("chatId")) == chat_id for item in active_sessions)
 
@@ -154,32 +157,27 @@ class TestMobileHubIntegration:
         assert isinstance(curtain.get("available"), bool), curtain
         assert isinstance(curtain.get("active"), bool), curtain
 
-        upgrade_response = integration_client.post(
+        upgrade_status, upgrade_body = phone.call(
+            "POST",
             "/api/v1/remote-access/pairing-token",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": list_token},
-            json={"chat_id": chat_id, "purpose": MOBILE_HUB_CONTROL_PURPOSE},
+            list_token,
+            {"chat_id": chat_id, "purpose": MOBILE_HUB_CONTROL_PURPOSE},
         )
-        assert upgrade_response.status_code == 200
-        scoped_token = upgrade_response.json()["data"]["token"]
+        assert upgrade_status == 200
+        scoped_token = upgrade_body["data"]["token"]
         parsed = parse_pairing_token(scoped_token)
         assert parsed is not None
         assert parsed["chat_id"] == chat_id
         assert parsed["purpose"] == MOBILE_HUB_CONTROL_PURPOSE
 
-        attach_response = integration_client.get(
-            f"/api/v1/agents/chat/{chat_id}/attach?multiplexed=true",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-        )
-        assert attach_response.status_code == 200
-        snapshot = attach_response.json()["data"]["catchup_snapshot"]
+        attach_status, attach_body = phone.call("GET", f"/api/v1/agents/chat/{chat_id}/attach?multiplexed=true", scoped_token)
+        assert attach_status == 200
+        snapshot = attach_body["data"]["catchup_snapshot"]
         assert isinstance(snapshot, dict)
 
-        refresh_response = integration_client.post(
-            "/api/v1/remote-access/pairing-token/refresh",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-        )
-        assert refresh_response.status_code == 200
-        refreshed = parse_pairing_token(refresh_response.json()["data"]["token"])
+        refresh_status, refresh_body = phone.call("POST", "/api/v1/remote-access/pairing-token/refresh", scoped_token)
+        assert refresh_status == 200
+        refreshed = parse_pairing_token(refresh_body["data"]["token"])
         assert refreshed is not None
         assert refreshed["chat_id"] == chat_id
         assert refreshed["purpose"] == MOBILE_HUB_CONTROL_PURPOSE
@@ -187,46 +185,44 @@ class TestMobileHubIntegration:
     @pytest.mark.asyncio
     async def test_hub_list_upgrade_rejects_inactive_chat(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         _ = active_chat_with_collector
         list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-        response = integration_client.post(
+        status, _ = phone.call(
+            "POST",
             "/api/v1/remote-access/pairing-token",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": list_token},
-            json={"chat_id": "chat-not-running", "purpose": MOBILE_HUB_CONTROL_PURPOSE},
+            list_token,
+            {"chat_id": "chat-not-running", "purpose": MOBILE_HUB_CONTROL_PURPOSE},
         )
-        assert response.status_code == 404
+        assert status == 404
 
     @pytest.mark.asyncio
     async def test_scoped_pair_rejects_attach_on_other_chat(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         chat_id = active_chat_with_collector
         scoped_token = create_pairing_token(chat_id=chat_id, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-        response = integration_client.get(
-            "/api/v1/agents/chat/other-chat/attach?multiplexed=true",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-        )
-        assert response.status_code == 401
+        status, _ = phone.call("GET", "/api/v1/agents/chat/other-chat/attach?multiplexed=true", scoped_token)
+        assert status == 401
 
     @pytest.mark.asyncio
     async def test_scoped_pair_reads_the_turn_state_of_its_own_chat(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         """The phone's status page samples this before it decides whether a parked tool-approval card can be brought back."""
         chat_id = active_chat_with_collector
         scoped_token = create_pairing_token(chat_id=chat_id, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-        headers = {**_REMOTE_HEADERS, "X-Pair-Token": scoped_token}
+        path = f"/api/v1/agents/chat/{chat_id}/turn-state"
 
-        running = integration_client.get(f"/api/v1/agents/chat/{chat_id}/turn-state", headers=headers)
-        assert running.status_code == 200
-        assert running.json()["data"] == {"running": True, "awaitingApproval": False}
+        status, running = phone.call("GET", path, scoped_token)
+        assert status == 200
+        assert running["data"] == {"running": True, "awaitingApproval": False}
 
         ACTIVE_COLLECTORS[chat_id].feed_event(
             {
@@ -235,57 +231,39 @@ class TestMobileHubIntegration:
                 "data": {"actionRequests": [], "reviewConfigs": []},
             }
         )
-        parked = integration_client.get(f"/api/v1/agents/chat/{chat_id}/turn-state", headers=headers)
-        assert parked.json()["data"] == {"running": True, "awaitingApproval": True}
+        _, parked = phone.call("GET", path, scoped_token)
+        assert parked["data"] == {"running": True, "awaitingApproval": True}
 
     @pytest.mark.asyncio
     async def test_scoped_pair_rejects_turn_state_of_other_chat(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         scoped_token = create_pairing_token(chat_id=active_chat_with_collector, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-        response = integration_client.get(
-            "/api/v1/agents/chat/other-chat/turn-state",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-        )
-        assert response.status_code == 401
+        status, _ = phone.call("GET", "/api/v1/agents/chat/other-chat/turn-state", scoped_token)
+        assert status == 401
 
     @pytest.mark.asyncio
     async def test_scoped_pair_stays_out_of_the_global_session_list(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         """The turn state is per chat so the scoped token needs no view of the other chats' sessions."""
         scoped_token = create_pairing_token(chat_id=active_chat_with_collector, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-        response = integration_client.get(
-            "/api/v1/agents/active-sessions",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-        )
-        assert response.status_code == 401
+        status, _ = phone.call("GET", "/api/v1/agents/active-sessions", scoped_token)
+        assert status == 401
 
-    def test_hub_list_pair_rejected_on_turn_state_without_upgrade(
-        self,
-        integration_client: TestClient,
-    ) -> None:
+    def test_hub_list_pair_rejected_on_turn_state_without_upgrade(self, phone: SealedPhone) -> None:
         list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-        response = integration_client.get(
-            "/api/v1/agents/chat/chat-a/turn-state",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": list_token},
-        )
-        assert response.status_code == 401
+        status, _ = phone.call("GET", "/api/v1/agents/chat/chat-a/turn-state", list_token)
+        assert status == 401
 
-    def test_hub_list_pair_rejected_on_attach_without_upgrade(
-        self,
-        integration_client: TestClient,
-    ) -> None:
+    def test_hub_list_pair_rejected_on_attach_without_upgrade(self, phone: SealedPhone) -> None:
         list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-        response = integration_client.get(
-            "/api/v1/agents/chat/chat-a/attach?multiplexed=true",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": list_token},
-        )
-        assert response.status_code == 401
+        status, _ = phone.call("GET", "/api/v1/agents/chat/chat-a/attach?multiplexed=true", list_token)
+        assert status == 401
 
     def test_pairing_token_requires_identity_on_testclient_loopback(
         self,
@@ -299,51 +277,40 @@ class TestMobileHubIntegration:
         )
         assert response.status_code == 401
 
-    def test_hub_list_token_refresh(self, integration_client: TestClient) -> None:
+    def test_hub_list_token_refresh(self, phone: SealedPhone) -> None:
         list_token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-        response = integration_client.post(
-            "/api/v1/remote-access/pairing-token/refresh",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": list_token},
-        )
-        assert response.status_code == 200
-        refreshed = parse_pairing_token(response.json()["data"]["token"])
+        status, body = phone.call("POST", "/api/v1/remote-access/pairing-token/refresh", list_token)
+        assert status == 200
+        refreshed = parse_pairing_token(body["data"]["token"])
         assert refreshed is not None
         assert refreshed["purpose"] == MOBILE_HUB_LIST_PURPOSE
 
     @pytest.mark.asyncio
     async def test_scoped_pair_steers_matching_chat_auth_only(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         chat_id = active_chat_with_collector
         scoped_token = create_pairing_token(chat_id=chat_id, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-        response = integration_client.post(
-            f"/api/v1/agents/chats/{chat_id}/steer",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-            json={"message": "continue"},
-        )
-        assert response.status_code != 401
+        status, _ = phone.call("POST", f"/api/v1/agents/chats/{chat_id}/steer", scoped_token, {"message": "continue"})
+        assert status != 401
 
     @pytest.mark.asyncio
     async def test_scoped_pair_rejects_steer_on_other_chat(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         chat_id = active_chat_with_collector
         scoped_token = create_pairing_token(chat_id=chat_id, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-        response = integration_client.post(
-            "/api/v1/agents/chats/other-chat/steer",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-            json={"message": "continue"},
-        )
-        assert response.status_code == 401
+        status, _ = phone.call("POST", "/api/v1/agents/chats/other-chat/steer", scoped_token, {"message": "continue"})
+        assert status == 401
 
     @pytest.mark.asyncio
     async def test_scoped_pair_cancels_matching_chat_auth_only(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         chat_id = active_chat_with_collector
@@ -352,31 +319,25 @@ class TestMobileHubIntegration:
             "app.services.agent.gateway.get_agent_gateway",
         ) as mock_get_gateway:
             mock_get_gateway.return_value.interrupt_session.return_value = True
-            response = integration_client.post(
-                f"/api/v1/agents/chats/{chat_id}/cancel",
-                headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-            )
-        assert response.status_code == 200
-        assert response.json()["success"] is True
+            status, body = phone.call("POST", f"/api/v1/agents/chats/{chat_id}/cancel", scoped_token)
+        assert status == 200
+        assert body["success"] is True
 
     @pytest.mark.asyncio
     async def test_scoped_pair_rejects_cancel_on_other_chat(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         chat_id = active_chat_with_collector
         scoped_token = create_pairing_token(chat_id=chat_id, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-        response = integration_client.post(
-            "/api/v1/agents/chats/other-chat/cancel",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-        )
-        assert response.status_code == 401
+        status, _ = phone.call("POST", "/api/v1/agents/chats/other-chat/cancel", scoped_token)
+        assert status == 401
 
     @pytest.mark.asyncio
     async def test_scoped_pair_cancel_interrupts_real_gateway_session(
         self,
-        integration_client: TestClient,
+        phone: SealedPhone,
         active_chat_with_collector: str,
     ) -> None:
         """Full chain: scoped pair token → chat cancel → real gateway interrupt (no mocks)."""
@@ -384,12 +345,8 @@ class TestMobileHubIntegration:
         scoped_token = create_pairing_token(chat_id=chat_id, purpose=MOBILE_HUB_CONTROL_PURPOSE)
         gateway = get_agent_gateway()
 
-        cancel_response = integration_client.post(
-            f"/api/v1/agents/chats/{chat_id}/cancel",
-            headers={**_REMOTE_HEADERS, "X-Pair-Token": scoped_token},
-        )
-        assert cancel_response.status_code == 200
-        body = cancel_response.json()
+        cancel_status, body = phone.call("POST", f"/api/v1/agents/chats/{chat_id}/cancel", scoped_token)
+        assert cancel_status == 200
         assert body["success"] is True
         assert body["data"]["cancelled"] is True
         assert body["data"]["chat_id"] == chat_id

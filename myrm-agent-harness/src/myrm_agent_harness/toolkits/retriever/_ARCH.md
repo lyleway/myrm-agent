@@ -2,7 +2,7 @@
 
 ## Overview
 
-Retrieval primitives (embed, BM25, fusion, rerank, split) that memory, wiki and skill search compose. Framework-agnostic; no business-layer imports.
+Retrieval primitives (embed, BM25, fusion, split) that memory, wiki and skill search compose. Framework-agnostic; no business-layer imports.
 
 Detailed design: [RETRIEVER_SYSTEM.md](RETRIEVER_SYSTEM.md)
 
@@ -19,7 +19,6 @@ Detailed design: [RETRIEVER_SYSTEM.md](RETRIEVER_SYSTEM.md)
 |-----------|-------------|
 | `bm25/` | BM25 algorithm and tokenization |
 | `embedding/` | Local/cloud embedding services |
-| `reranker/` | Post-retrieval reranking |
 | `splitter/` | Document chunking strategies |
 
 ## Key Dependencies

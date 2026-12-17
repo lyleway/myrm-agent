@@ -8,6 +8,8 @@ Architecture:
   in parallel without head-of-line blocking, bounded by a process-wide spawn
   semaphore
 - Exponential startup backoff circuit breaker (``MCPStartupBackoff``)
+- Starts that failed slowly are retried by a background probe (``StartupProbes``) for callers that can go on without
+  the server
 - Transparent cross-TTL proxy tool rebinding via ``actor_resolver``
 
 [INPUT]
@@ -15,13 +17,14 @@ Architecture:
 - session_actor::MCPSessionActor (POS: MCP persistent-session layer)
 - placeholders::resolve_stdio_launch (POS: MCP stdio env/cwd/placeholder resolution)
 - connection_pool_types (POS: ConnectionStatus, ConnectionMetrics, MCPConnection, MCPStartupBackoff)
+- startup_probe::StartupProbes (POS: Internal support module for ``connection_manager.py``; the background retries of the servers whose last start failed slowly)
 - pool_key::pool_key (POS: MCP connection pool layer; names the warm connection a config shares)
 - auth_state::MCPAuthState (POS: MCP auth layer; whether a server refuses the credentials its transport presents, fed by the status of the transport's responses)
 - connection_status::describe_server_runtime (POS: Internal support module for ``connection_manager.py``; the runtime state one server reports)
 
 [OUTPUT]
 - MCPConnection: warm per-config connection
-- MCPConnectionManager: persistent pool with per-hash singleflight, startup backoff, and TTL recycling
+- MCPConnectionManager: persistent pool with per-hash singleflight, startup backoff, slow-failure deferral, and TTL recycling
 - get_mcp_connection_manager(): global singleton accessor
 - get_mcp_connection(): acquire a pooled connection for a config
 
@@ -49,6 +52,7 @@ from .connection_pool_types import (
 )
 from .connection_status import describe_server_runtime
 from .pool_key import pool_key
+from .startup_probe import StartupProbes
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -60,6 +64,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _MAX_CONCURRENT_SPAWNS = 8
+_DEFAULT_CONNECT_TIMEOUT = 15.0
+
+
+def _connect_limit(config: Sequence[MCPServerConfigProtocol]) -> float:
+    """The longest connect limit among *config*: a start that failed after taking this long was a slow one."""
+    limits = (getattr(cfg, "connect_timeout", _DEFAULT_CONNECT_TIMEOUT) for cfg in config)
+    return max(limits, default=_DEFAULT_CONNECT_TIMEOUT)
 
 
 class MCPConnectionManager:
@@ -79,6 +90,7 @@ class MCPConnectionManager:
         self._spawn_semaphore: asyncio.Semaphore | None = None
         self._create_lock_loop: asyncio.AbstractEventLoop | None = None
         self._backoff = MCPStartupBackoff()
+        self._probes = StartupProbes()
         self._auth_states: dict[str, MCPAuthState] = {}
         logger.info("[MCPConnectionManager] Initialized")
 
@@ -176,8 +188,15 @@ class MCPConnectionManager:
     async def get_connection(
         self,
         config: Sequence[MCPServerConfigProtocol],
+        *,
+        defer_slow_failures: bool = False,
     ) -> MCPConnection:
-        """Get (or lazily create) the warm connection for ``config``."""
+        """Get (or lazily create) the warm connection for ``config``.
+
+        ``defer_slow_failures`` is for callers that can go on without the server: a config whose latest start failed
+        after taking its connect limit is refused at once while a background probe retries it, and the first call
+        after the probe succeeded finds it warm. A caller that needs the server now, a tool call, starts it itself.
+        """
         self._ensure_cleanup_running()
         config_hash = pool_key(config)
 
@@ -205,17 +224,21 @@ class MCPConnectionManager:
                 await existing.close()
                 self._connections.pop(config_hash, None)
 
+        if defer_slow_failures:
+            self._probes.defer_slow_failure(config_hash, self._backoff, lambda: self.get_connection(list(config)))
+
         async with self._get_create_lock(config_hash):
             existing = self._connections.get(config_hash)
             if existing is not None and existing.is_bound_to_current_loop() and await existing.health_check():
                 return existing
             self._backoff.check_allowed(config_hash)
             async with self._get_spawn_semaphore():
+                started = time.monotonic()
                 try:
                     conn = await self._create_connection(config, config_hash)
                 except Exception as exc:
-                    server_names = tuple(cfg.name for cfg in config)
-                    self._backoff.record_failure(config_hash, str(exc), server_names)
+                    slow = time.monotonic() - started >= _connect_limit(config)
+                    self._backoff.record_failure(config_hash, str(exc), tuple(cfg.name for cfg in config), slow=slow)
                     raise
                 self._backoff.record_success(config_hash)
                 return conn
@@ -280,7 +303,7 @@ class MCPConnectionManager:
             actor = MCPSessionActor(
                 cfg.name,
                 conn_dict,
-                connect_timeout=getattr(cfg, "connect_timeout", 15.0),
+                connect_timeout=getattr(cfg, "connect_timeout", _DEFAULT_CONNECT_TIMEOUT),
                 execute_timeout=getattr(cfg, "execute_timeout", 120.0),
                 max_output_chars=getattr(cfg, "max_output_chars", 100_000),
                 tool_include=getattr(cfg, "tool_include", None),
@@ -358,11 +381,12 @@ class MCPConnectionManager:
             logger.info("[MCPConnectionManager] Cleaned %d expired connections", len(expired))
 
     async def close_all(self) -> None:
-        """Close every pooled connection and reset backoff and refusal state."""
+        """Stop the background probes, close every pooled connection and reset backoff and refusal state."""
         logger.info(
             "[MCPConnectionManager] Closing all connections (%d total)",
             len(self._connections),
         )
+        await self._probes.cancel_all()
         await asyncio.gather(
             *(conn.close() for conn in self._connections.values()),
             return_exceptions=True,

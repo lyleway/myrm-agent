@@ -12,8 +12,9 @@ resident processes of an idle pool while CLI backends keep their resume state. A
 
 
 [INPUT]
-- myrm_agent_harness.toolkits.acp.types::RuntimeBackend, RuntimeConfig, RuntimeEvent, CliSessionStore, PermissionBroker, delegation_session_id, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event, normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer.)
-- myrm_agent_harness.toolkits.acp.runtime.*::AcpRuntime, CliRuntime, CodexRuntime (POS: runtime backend implementations)
+- myrm_agent_harness.toolkits.acp.types::RuntimeBackend, RuntimeConfig, RuntimeEvent, CliSessionStore, PermissionBroker, delegation_session_id, normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer.)
+- myrm_agent_harness.toolkits.acp.status_updates::images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
+- myrm_agent_harness.toolkits.acp.runtime.factory::create_runtime (POS: which backend class runs a registered agent)
 - myrm_agent_harness.toolkits.acp.mcp_servers::McpServerConfig (POS: the MCP servers a host hands a delegated agent)
 - myrm_agent_harness.toolkits.acp.drivers::command_driver, effective_transport (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - myrm_agent_harness.core.security.redact::command_preview (POS: masked, cut command for a log line)
@@ -42,6 +43,12 @@ from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.toolkits.acp.auth.launch_env import account_env
 from myrm_agent_harness.toolkits.acp.drivers import command_driver, effective_transport
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
+from myrm_agent_harness.toolkits.acp.runtime.factory import create_runtime
+from myrm_agent_harness.toolkits.acp.status_updates import (
+    images_not_sent_event,
+    mcp_not_attached_event,
+    roots_not_attached_event,
+)
 from myrm_agent_harness.toolkits.acp.types import (
     RESIDENT_BACKEND_TYPES,
     CliSessionStore,
@@ -51,11 +58,8 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEvent,
     RuntimeEventType,
     delegation_session_id,
-    images_not_sent_event,
-    mcp_not_attached_event,
     normalize_roots,
     normalize_workspace,
-    roots_not_attached_event,
 )
 
 if TYPE_CHECKING:
@@ -65,33 +69,6 @@ logger = logging.getLogger(__name__)
 
 # (backend name, workspace): the identity of a pooled backend.
 type BackendKey = tuple[str, str]
-
-
-def _create_runtime(
-    name: str,
-    config: RuntimeConfig,
-    *,
-    workspace: str,
-    cli_session_store: CliSessionStore | None = None,
-) -> RuntimeBackend:
-    """Factory: create the appropriate RuntimeBackend based on config.backend_type."""
-    if config.backend_type == "acp":
-        from myrm_agent_harness.toolkits.acp.runtime.acp.runtime import AcpRuntime
-
-        return AcpRuntime(name, config, workspace=workspace, session_store=cli_session_store)
-
-    if config.backend_type == "cli":
-        from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
-
-        return CliRuntime(name, config, workspace=workspace, session_store=cli_session_store)
-
-    if config.backend_type == "app_server":
-        from myrm_agent_harness.toolkits.acp.runtime.codex.runtime import CodexRuntime
-
-        return CodexRuntime(name, config, workspace=workspace, session_store=cli_session_store)
-
-    msg = f"Unknown backend_type: {config.backend_type!r}"
-    raise ValueError(msg)
 
 
 async def _existing_roots(workspace: str, roots: Sequence[str]) -> tuple[str, ...]:
@@ -200,7 +177,7 @@ class RuntimePool:
             available = ", ".join(self._configs) or "(none)"
             msg = f"Unknown backend '{name}'. Available: {available}"
             raise KeyError(msg)
-        return _create_runtime(name, config, workspace=workspace, cli_session_store=cli_session_store)
+        return create_runtime(name, config, workspace=workspace, cli_session_store=cli_session_store)
 
     def get(self, name: str, workspace: str) -> RuntimeBackend:
         """Get or lazily create the shared (persistent) RuntimeBackend of ``name`` in ``workspace``.

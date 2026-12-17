@@ -4,7 +4,7 @@
 app.config.deploy_mode::is_local_mode (POS: local/tauri gate)
 app.services.config.service::config_service (POS: WebUI retrieval config store)
 app.core.memory.adapters.setup::create_memory_manager (POS: real memory pipeline)
-app.services.agent.platform_config::load_platform_retrieval_configs (POS: WebUI retrieval config resolver; embedding may be absent)
+app.services.agent.platform_config::load_platform_embedding_config (POS: WebUI retrieval config resolver; embedding may be absent)
 myrm_agent_harness.toolkits.memory::MemoryManager (POS: memory facade; submit_pending queues approval proposals)
 
 [OUTPUT]
@@ -96,9 +96,9 @@ async def _create_seed_manager() -> MemoryManager:
         create_memory_manager,
         resolve_context_binding,
     )
-    from app.services.agent.platform_config import load_platform_retrieval_configs
+    from app.services.agent.platform_config import load_platform_embedding_config
 
-    embedding_cfg, _ = await load_platform_retrieval_configs()
+    embedding_cfg = await load_platform_embedding_config()
     return await create_memory_manager(
         resolve_context_binding(
             namespaces=None,

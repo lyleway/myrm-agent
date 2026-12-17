@@ -82,11 +82,22 @@ _SELECT_CUSTOM_MIRROR_JS = """(() => {
 })()"""
 
 
+def _get_object(url: str) -> dict[str, object]:
+    """GET `url` and return its JSON object; the skills and agent APIs answer with objects."""
+    payload = http_json("GET", url)
+    assert isinstance(payload, dict), payload
+    return payload
+
+
+def _string_list(value: object) -> list[str]:
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
 def _wait_registry_url(api_url: str, expected_url: str, *, timeout_sec: float = 60.0) -> dict[str, object]:
     deadline = time.monotonic() + timeout_sec
     last: dict[str, object] = {}
     while time.monotonic() < deadline:
-        last = http_json("GET", f"{api_url}/api/v1/skills/config")
+        last = _get_object(f"{api_url}/api/v1/skills/config")
         if last.get("clawhub_registry_url") == expected_url:
             return last
         time.sleep(1.0)
@@ -138,13 +149,12 @@ def _find_prebuilt_target(api_url: str) -> tuple[str, str, str]:
     """Return (search_query, skill_id, skill_name) for a prebuilt skill."""
     for query in ("systematic", "code review", "debugging"):
         encoded = urllib.parse.quote(query)
-        search = http_json(
-            "GET",
-            f"{api_url}/api/v1/skills/discovery/search?q={encoded}&limit=30",
-        )
-        results = search.get("results") or []
+        search = _get_object(f"{api_url}/api/v1/skills/discovery/search?q={encoded}&limit=30")
+        results = search.get("results")
+        if not isinstance(results, list):
+            continue
         for item in results:
-            if item.get("source") != "prebuilt":
+            if not isinstance(item, dict) or item.get("source") != "prebuilt":
                 continue
             skill_id = str(item.get("id") or "")
             skill_name = str(item.get("name") or skill_id)
@@ -156,8 +166,8 @@ def _find_prebuilt_target(api_url: str) -> tuple[str, str, str]:
 
 def _disable_prebuilt_for_install(api_url: str, skill_id: str) -> list[str]:
     """Remove skill_id from catalog enable list so UI install can re-enable it."""
-    config = http_json("GET", f"{api_url}/api/v1/skills/config")
-    enabled = list(config.get("enabled_prebuilt_ids") or [])
+    config = _get_object(f"{api_url}/api/v1/skills/config")
+    enabled = _string_list(config.get("enabled_prebuilt_ids"))
     if skill_id not in enabled:
         return enabled
     updated = [item for item in enabled if item != skill_id]
@@ -170,7 +180,7 @@ def _disable_prebuilt_for_install(api_url: str, skill_id: str) -> list[str]:
 
 
 def _get_agent_skill_ids(api_url: str) -> list[str] | None:
-    agent = http_json("GET", f"{api_url}/api/v1/user-agents/builtin-general")
+    agent = _get_object(f"{api_url}/api/v1/user-agents/builtin-general")
     data = agent.get("data") if isinstance(agent.get("data"), dict) else agent
     if not isinstance(data, dict):
         return None
@@ -238,15 +248,15 @@ def test_discover_prebuilt_install_enables_catalog_without_agent_allowlist() -> 
                 toast_state = raw_toast if isinstance(raw_toast, dict) else {"ready": False}
                 if toast_state.get("ready") is True:
                     break
-                enabled_check = http_json("GET", f"{api_url}/api/v1/skills/config")
-                if skill_id in set(enabled_check.get("enabled_prebuilt_ids") or []):
+                enabled_check = _get_object(f"{api_url}/api/v1/skills/config")
+                if skill_id in set(_string_list(enabled_check.get("enabled_prebuilt_ids"))):
                     toast_state = {"ready": True, "via": "api-catalog"}
                     break
                 time.sleep(1.0)
             assert toast_state.get("ready") is True, toast_state
     finally:
-        config_check = http_json("GET", f"{api_url}/api/v1/skills/config")
-        enabled_now = set(config_check.get("enabled_prebuilt_ids") or [])
+        config_check = _get_object(f"{api_url}/api/v1/skills/config")
+        enabled_now = set(_string_list(config_check.get("enabled_prebuilt_ids")))
         if skill_id not in enabled_now:
             http_json(
                 "PUT",
@@ -254,8 +264,8 @@ def test_discover_prebuilt_install_enables_catalog_without_agent_allowlist() -> 
                 {"enabled_prebuilt_ids": prior_enabled},
             )
 
-    config_after = http_json("GET", f"{api_url}/api/v1/skills/config")
-    enabled_after = set(config_after.get("enabled_prebuilt_ids") or [])
+    config_after = _get_object(f"{api_url}/api/v1/skills/config")
+    enabled_after = set(_string_list(config_after.get("enabled_prebuilt_ids")))
     assert skill_id in enabled_after, f"Expected {skill_id} enabled; got {enabled_after!r}"
     _assert_agent_skill_ids_unchanged(api_url, prior_agent_skill_ids)
 
@@ -275,10 +285,10 @@ def test_discover_cn_mirror_select_save_via_ui() -> None:
     """Discover settings: CN mirror select persists via API."""
     api_url = get_e2e_api_url()
 
-    probe = http_json("GET", f"{api_url}/api/v1/skills/discovery/registry-probe?mirror=cn")
+    probe = _get_object(f"{api_url}/api/v1/skills/discovery/registry-probe?mirror=cn")
     assert probe.get("reachable") is True, probe
 
-    prior_config = http_json("GET", f"{api_url}/api/v1/skills/config")
+    prior_config = _get_object(f"{api_url}/api/v1/skills/config")
     prior_registry_url = str(prior_config.get("clawhub_registry_url") or "")
 
     prepare_e2e_ui_session(api_url)
@@ -293,7 +303,7 @@ def test_discover_cn_mirror_select_save_via_ui() -> None:
             assert isinstance(selected, dict) and selected.get("ok") is True, selected
             mirror_toast = wait_for_state(client, page, _MIRROR_SAVED_TOAST_JS, timeout_sec=60.0)
             assert mirror_toast.get("ready") is True, mirror_toast
-            mirror_config = http_json("GET", f"{api_url}/api/v1/skills/config")
+            mirror_config = _get_object(f"{api_url}/api/v1/skills/config")
             assert mirror_config.get("clawhub_registry_url") == "https://skill.xfyun.cn"
     finally:
         _restore_registry_url(api_url, prior_registry_url)
@@ -306,7 +316,7 @@ def test_discover_custom_mirror_url_save_via_ui() -> None:
     """Discover settings: Custom URL input + Save persists normalized registry URL."""
     api_url = get_e2e_api_url()
 
-    prior_config = http_json("GET", f"{api_url}/api/v1/skills/config")
+    prior_config = _get_object(f"{api_url}/api/v1/skills/config")
     prior_registry_url = str(prior_config.get("clawhub_registry_url") or "")
 
     prepare_e2e_ui_session(api_url)

@@ -41,6 +41,7 @@ class SafetyMetadata:
     is_concurrent_safe: bool = False
     is_destructive: bool = False
     is_idempotent: bool = False
+    is_third_party_visible: bool = False
     taint_label: str | None = None
     taint_extractor: Callable[[dict[str, object]], str | None] | str | None = None
 

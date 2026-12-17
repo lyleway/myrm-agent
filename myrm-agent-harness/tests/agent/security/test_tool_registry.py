@@ -85,6 +85,30 @@ class TestResolvePermissionType:
         assert resolve_permission_type("cron_manage_tool") == "cron_manage"
         assert resolve_permission_type("skill_manage_tool") == "skill_manage"
 
+    def test_browser_interact_action_branches(self) -> None:
+        assert resolve_permission_type("browser_interact_tool", {"action": "fill"}) == "browser_fill"
+        assert resolve_permission_type("browser_interact_tool", {"action": "upload_file"}) == "browser_upload"
+        assert resolve_permission_type("browser_interact_tool", {"action": "scroll"}) == "browser_scroll"
+        assert resolve_permission_type("browser_interact_tool", {"action": "unknown"}) == "browser_click"
+
+    def test_browser_manage_action_branches(self) -> None:
+        assert resolve_permission_type("browser_manage_tool", {"action": "evaluate"}) == "browser_evaluate"
+        assert resolve_permission_type("browser_manage_tool", {"action": "save_session"}) == "browser_session"
+        assert resolve_permission_type("browser_manage_tool", {"action": "download_url"}) == "browser_download"
+        assert resolve_permission_type("browser_manage_tool", {"action": "unknown"}) == "browser_manage"
+
+    def test_bash_process_action_branches(self) -> None:
+        assert resolve_permission_type("bash_process_tool", {"action": "write_stdin"}) == "shell_exec"
+        assert resolve_permission_type("bash_process_tool", {"action": "kill"}) == "shell_exec"
+        assert resolve_permission_type("bash_process_tool", {"action": "read_stdout"}) == "bash_process_tool"
+
+    def test_desktop_tool_branches(self) -> None:
+        assert resolve_permission_type("desktop_vision_tool", {"action": "capture"}) == "desktop_capture"
+        assert resolve_permission_type("desktop_vision_tool", {"action": "move"}) == "desktop_control"
+        assert resolve_permission_type("desktop_vision_tool") == "desktop_control"
+        assert resolve_permission_type("desktop_interact_tool") == "desktop_control"
+        assert resolve_permission_type("desktop_snapshot_tool") == "desktop_capture"
+
     def test_unknown_tool_returns_mcp_invoke(self) -> None:
         assert resolve_permission_type("search-web") == "mcp_invoke"
         assert resolve_permission_type("get-weather") == "mcp_invoke"

@@ -52,6 +52,7 @@ from myrm_agent_harness.toolkits.llms.transport.profile import (
     first_env,
 )
 from myrm_agent_harness.toolkits.llms.transport.retry import DEFAULT_RETRIES
+from myrm_agent_harness.toolkits.llms.transport.system_messages import single_system_message
 
 logger = logging.getLogger(__name__)
 
@@ -87,11 +88,6 @@ def _flatten_text(messages: Sequence[Mapping[str, object]], mode: str) -> list[d
         text = "".join(str(p["text"]) for p in parts if p.get("text"))
         result.append({**message, "content": text} if text else dict(message))
     return result
-
-
-def _keeps_cache_control(route: Route) -> bool:
-    mode = route.profile.cache_control
-    return mode == "always" or (mode == "custom_base" and route.base_url != route.profile.base_url)
 
 
 def _strip_cache_control(value: object) -> object:
@@ -203,11 +199,13 @@ def prepare(route: Route, messages: Sequence[Mapping[str, object]], params: Mapp
     profile = route.profile
     params_body = opts.body
     messages = _without_foreign_message_keys(messages)
-    if not _keeps_cache_control(route):
+    if not route.applies(profile.cache_control):
         messages = [_strip_mapping(m) for m in messages]
         params_body = _strip_mapping(params_body)
     if not _speaks_developer_role(route):
         messages = _demote_developer(messages)
+    if route.applies(profile.fold_system):
+        messages = single_system_message(messages)
     body: dict[str, object] = {"model": route.model, "messages": _flatten_text(messages, profile.flatten_text)}
     body.update(params_body)
     if not opts.stream:

@@ -1,19 +1,22 @@
 """[INPUT]
-- pydantic / typing (POS: model primitives)
+- pydantic (POS: model primitives)
+- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 
 [OUTPUT]
 - MessageBase, MessageDTO, MessageCreate, MessageResponse, CursorPage
 
 [POS]
-Data transfer objects: message DTOs and the message cursor page.
+Data transfer objects: message DTOs and the message cursor page. ``MessageDTO`` is the one place every message read
+passes through, so its times leave here as aware UTC instants.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.utils.time_utils import as_utc
 
 
 class MessageBase(BaseModel):
@@ -21,7 +24,7 @@ class MessageBase(BaseModel):
 
     role: str = Field(..., description="消息角色：user或assistant")
     content: str = Field(..., description="消息内容")
-    metadata: dict[str, Any] | None = Field(default=None, description="消息元数据")
+    metadata: dict[str, object] | None = Field(default=None, description="消息元数据")
 
 
 class MessageDTO(BaseModel):
@@ -36,13 +39,23 @@ class MessageDTO(BaseModel):
     sent_at: datetime
     sent_timezone: str
     created_at: datetime
-    extra_data: dict[str, Any] | None = None
+    extra_data: dict[str, object] | None = None
     sibling_group_id: str | None = None
     is_active: bool = True
     sibling_count: int = 0
     sibling_index: int = 0
 
     model_config = {"from_attributes": True}
+
+    @field_validator("sent_at", "created_at")
+    @classmethod
+    def normalize_times_to_utc(cls, value: datetime) -> datetime:
+        """Hand every reader an aware UTC instant.
+
+        SQLite keeps no offset on a ``DateTime(timezone=True)`` column, so a message read back holds the UTC wall clock
+        it was written with. A reader that takes that value for local time lands a whole zone away from the real moment.
+        """
+        return as_utc(value)
 
 
 class MessageCreate(MessageBase):
@@ -56,7 +69,7 @@ class MessageCreate(MessageBase):
 
     @model_validator(mode="before")
     @classmethod
-    def handle_extra_fields(cls, data: dict[str, Any]) -> dict[str, Any]:
+    def handle_extra_fields(cls, data: object) -> object:
         """将额外字段移动到metadata中"""
         if not isinstance(data, dict):
             return data
@@ -72,8 +85,8 @@ class MessageCreate(MessageBase):
         }
 
         # 提取额外字段
-        extra_fields = {}
-        cleaned_data = {}
+        extra_fields: dict[str, object] = {}
+        cleaned_data: dict[str, object] = {}
 
         for key, value in data.items():
             if key in standard_fields:

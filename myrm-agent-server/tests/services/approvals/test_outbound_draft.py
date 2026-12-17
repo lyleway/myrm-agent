@@ -208,6 +208,7 @@ class TestWaitingMessage:
 
         assert any(r.levelno == logging.WARNING and "rec-1" in r.getMessage() for r in caplog.records)
 
+
     async def test_an_unreachable_gateway_does_not_undo_the_decision(self, caplog: pytest.LogCaptureFixture) -> None:
         with (
             patch("app.core.channel_bridge.get_channel_gateway", side_effect=RuntimeError("gateway is not running")),
@@ -264,3 +265,24 @@ class TestOwnerNotice:
             await finalize_outbound_draft(_record("APPROVED", {"draft_content": "hello", "channel": "telegram"}))
 
         assert any(r.levelno == logging.WARNING and "rec-1" in r.getMessage() for r in caplog.records)
+
+
+async def test_approved_tool_send_origin_publishes_cleanly() -> None:
+    gw = MagicMock()
+    gw.publish = AsyncMock()
+    payload: dict[str, object] = {
+        "origin": "tool_send",
+        "tool_name": "mcp__slack__slack_post_message",
+        "channel": "slack",
+        "recipient_id": "#general",
+        "draft_content": "edited tool send",
+    }
+    with patch("app.core.channel_bridge.get_channel_gateway", return_value=gw):
+        ok = await send_outbound_draft_payload(payload, "agent-1", "rec-tool-1")
+
+    assert ok is True
+    gw.publish.assert_awaited_once()
+    sent_msg = gw.publish.await_args.args[0]
+    assert sent_msg.channel == "slack"
+    assert sent_msg.recipient_id == "#general"
+    assert sent_msg.content == "edited tool send"

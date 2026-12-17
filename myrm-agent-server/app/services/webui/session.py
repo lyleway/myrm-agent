@@ -6,6 +6,7 @@
 - SESSION_COOKIE_NAME, SESSION_TTL_SECONDS: WebUI session cookie contract
 - create_session_value, parse_session_value: signed session payload helpers
 - rotate_session_signing_key: invalidate all outstanding WebUI session cookies
+- session_key_fingerprint: non-secret id of the current signing key (changes on every rotation)
 
 [POS]
 WebUI browser session signing (HMAC cookie, local/remote single-tenant only).
@@ -71,6 +72,11 @@ def rotate_session_signing_key() -> bytes:
     return key
 
 
+def session_key_fingerprint() -> str:
+    """Non-secret identifier of the current signing key; it changes whenever the key is rotated."""
+    return hashlib.sha256(_load_or_create_key()).hexdigest()[:32]
+
+
 def _sign(payload: str) -> str:
     key = _load_or_create_key()
     digest = hmac.new(key, payload.encode("utf-8"), hashlib.sha256).digest()
@@ -124,4 +130,5 @@ __all__ = [
     "create_session_value",
     "parse_session_value",
     "rotate_session_signing_key",
+    "session_key_fingerprint",
 ]

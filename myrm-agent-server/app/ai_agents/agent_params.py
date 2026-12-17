@@ -3,7 +3,6 @@
 - myrm_agent_harness.agent.security::CredentialTrack
 - myrm_agent_harness.toolkits.memory.config::AgentMemoryPolicy, RecallMode
 - myrm_agent_harness.toolkits.retriever.embedding.factory::EmbeddingConfig
-- myrm_agent_harness.toolkits.retriever.reranker.factory::RerankerConfig
 - myrm_agent_harness.toolkits.web_search::SearchServiceConfig
 - app.core.security.session_overlay::SecurityOverlaySpec
 - app.core.types::ChatHistoryReq, MCPServerConfig, ModelConfig
@@ -28,7 +27,6 @@ from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 from myrm_agent_harness.agent.security import CredentialTrack
 from myrm_agent_harness.toolkits.memory.config import AgentMemoryPolicy, RecallMode
 from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 from pydantic import BaseModel, Field
 
@@ -140,9 +138,7 @@ class GeneralAgentParams(BaseAgentParams):
     enable_memory_auto_extraction: bool = True
     enable_conversation_search: bool = False
     incognito_mode: bool = False
-    enable_advanced_retrieval: bool = False
     embedding_config: EmbeddingConfig | None = None
-    reranker_config: RerankerConfig | None = None
     enable_structured_clarify: bool = False
     enable_browser: bool = False
     browser_source: str | None = None

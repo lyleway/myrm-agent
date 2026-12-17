@@ -27,6 +27,7 @@ on demand without caching or mutation.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from ._common import _EVENT_META_KEYS, _output_data, _str_or_none
@@ -36,7 +37,7 @@ from ._pairing import (
     _find_tool_record,
     _PendingTool,
     _pop_pending,
-    _replace_tool_record,
+    _swap_tool_record,
 )
 from ._tasks_steps import _process_tasks_step
 from .trace_types import ExecutionTrace, ToolCallRecord, TraceAnomaly, TraceMetadata, TraceOutcome
@@ -298,19 +299,23 @@ def _process_event(
         tool_name = data.get("tool_name")
         if isinstance(tool_name, str):
             tool_call_id = _str_or_none(data.get("tool_call_id"))
+            input_data = {k: v for k, v in data.items() if k not in _EVENT_META_KEYS}
             # The same invocation may already be recorded from a tasks_steps
             # progress event; keep it as one record instead of duplicating.
-            if _find_tool_record(trace.tool_calls, tool_call_id) is None:
+            existing = _find_tool_record(trace.tool_calls, tool_call_id)
+            if existing is None:
                 pending.setdefault(tool_name, []).append(
                     _PendingTool(
                         sequence=event.sequence,
                         tool_name=tool_name,
                         start_time=event.timestamp,
-                        input_data={k: v for k, v in data.items() if k not in _EVENT_META_KEYS},
+                        input_data=input_data,
                         tool_call_id=tool_call_id,
-                        message_id=_str_or_none(data.get("message_id")),
                     )
                 )
+            elif input_data and not existing.input_data:
+                # The progress step arrives first and carries no arguments; they come with this event.
+                _swap_tool_record(trace, existing, replace(existing, input_data=input_data))
 
     elif et == "tool_end":
         tool_name = data.get("tool_name")
@@ -323,8 +328,7 @@ def _process_event(
             if existing is not None:
                 # The same invocation may already be recorded from a tasks_steps
                 # progress event even when no pending tool_start was seen.
-                _replace_tool_record(
-                    trace,
+                ended = replace(
                     existing,
                     end_time=event.timestamp,
                     duration_ms=duration,
@@ -332,6 +336,7 @@ def _process_event(
                     output_summary=_str_or_none(data.get("output_summary")),
                     output_data=_output_data(data.get("output"), data.get("result")),
                 )
+                _swap_tool_record(trace, existing, ended)
             elif pt is not None:
                 trace.tool_calls.append(
                     ToolCallRecord(
@@ -342,7 +347,6 @@ def _process_event(
                         duration_ms=duration,
                         success=True,
                         tool_call_id=pt.tool_call_id,
-                        message_id=pt.message_id,
                         input_data=pt.input_data,
                         output_summary=_str_or_none(data.get("output_summary")),
                         output_data=_output_data(data.get("output"), data.get("result")),
@@ -359,8 +363,7 @@ def _process_event(
             duration = float(duration_ms) if isinstance(duration_ms, (int, float)) else None
             existing = _find_tool_record(trace.tool_calls, tool_call_id)
             if existing is not None:
-                _replace_tool_record(
-                    trace,
+                failed = replace(
                     existing,
                     end_time=event.timestamp,
                     duration_ms=duration,
@@ -368,6 +371,7 @@ def _process_event(
                     error=str(error_msg) if error_msg else None,
                     fault_side=_str_or_none(data.get("fault_side")) or existing.fault_side,
                 )
+                _swap_tool_record(trace, existing, failed)
             elif pt is not None:
                 trace.tool_calls.append(
                     ToolCallRecord(
@@ -379,7 +383,6 @@ def _process_event(
                         success=False,
                         error=str(error_msg) if error_msg else None,
                         tool_call_id=pt.tool_call_id,
-                        message_id=pt.message_id,
                         input_data=pt.input_data,
                         fault_side=_str_or_none(data.get("fault_side")),
                     )
@@ -395,7 +398,6 @@ def _process_event(
                         success=False,
                         error=str(error_msg) if error_msg else None,
                         tool_call_id=tool_call_id,
-                        message_id=_str_or_none(data.get("message_id")),
                         input_data={},
                         fault_side=_str_or_none(data.get("fault_side")),
                     )

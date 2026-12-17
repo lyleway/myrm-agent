@@ -2,7 +2,8 @@
  * [INPUT]
  * - @/store/useChatStore (POS: 活跃聊天、流式状态与目标模式开关)
  * - @/lib/api::fetchWithTimeout (POS: 目标状态查询)
- * - @/store/chat/goals/goalActionClient::postGoalAction (POS: 目标暂停 / 恢复 / 取消请求)
+ * - @/store/chat/goals/goalActionClient::postGoalAction (POS: 目标暂停 / 恢复 / 取消请求，点名目标并返回服务端回执)
+ * - @/store/chat/goals/useGoalStore (POS: 回执里的状态落到当前聊天的目标卡)
  * - @/services/i18nToastService::showI18nToast (POS: i18n toast 封装)
  *
  * [OUTPUT]
@@ -14,6 +15,14 @@
 
 import { showI18nToast } from '@/services/i18nToastService';
 import type { ActionResult } from '@/types/command';
+
+/** The notice for each way a goal control did not take effect (a held note has been explained already). */
+const FAILURE_TOAST_KEYS = {
+  busy: 'commands.builtin.goalActionBusy',
+  stale: 'commands.builtin.goalActionStale',
+  unconfirmed: 'commands.builtin.goalActionUnconfirmed',
+  failed: 'commands.builtin.goalActionFailed',
+} as const;
 
 export async function executeGoalSlashCommand(inputValue: string): Promise<ActionResult> {
   const { default: useChatStore } = await import('@/store/useChatStore');
@@ -34,22 +43,42 @@ export async function executeGoalSlashCommand(inputValue: string): Promise<Actio
   const firstToken = args.split(/\s+/)[0]?.toLowerCase() ?? '';
   const goalSubcommands = new Set(['status', 'pause', 'resume', 'clear', 'cancel']);
 
-  /** Sends a goal control; a goal still finishing its last step gets its own notice, not "command failed". */
+  /** The chat's current goal as the server has it now; null when the chat has none. */
+  const readCurrentGoal = async (): Promise<{ goal_id?: string; status?: string } | null> => {
+    const res = await fetchWithTimeout(`/goals/${chatId}/status`);
+    if (!res.ok) {
+      throw new Error(`Goal status failed with HTTP ${res.status}`);
+    }
+    const data = (await res.json()) as { goal?: { goal_id?: string; status?: string } | null };
+    return data.goal ?? null;
+  };
+
+  /**
+   * Sends a goal control for the goal the chat has right now. The server tells a goal that moved on, a goal still
+   * finishing its last step and an answer that never came apart from "command failed", and each gets its own notice.
+   */
   const controlGoal = async (action: 'pause' | 'resume' | 'cancel', doneKey: string): Promise<ActionResult> => {
-    const { postGoalAction } = await import('@/store/chat/goals/goalActionClient');
-    const outcome = await postGoalAction(chatId, action);
-    if (outcome === 'done') {
+    const goal = await readCurrentGoal();
+    if (!goal?.goal_id) {
+      showI18nToast('commands.builtin.goalNoActive', undefined, { type: 'info' });
+      return { success: false, error: 'No active goal' };
+    }
+    const [{ postGoalAction }, { needsReread }, { useGoalStore }] = await Promise.all([
+      import('@/store/chat/goals/goalActionClient'),
+      import('@/store/chat/goals/goalWriteOutcome'),
+      import('@/store/chat/goals/useGoalStore'),
+    ]);
+    const result = await postGoalAction(chatId, goal.goal_id, action);
+    if (result.outcome === 'done') {
+      useGoalStore.getState().updateGoalStatus(chatId, result.goalId, result.status);
       showI18nToast(doneKey, undefined, { type: 'success' });
       return { success: true, newInputValue: '' };
     }
-    if (outcome !== 'held') {
-      showI18nToast(
-        outcome === 'busy' ? 'commands.builtin.goalActionBusy' : 'commands.builtin.goalActionFailed',
-        undefined,
-        {
-          type: 'error',
-        },
-      );
+    if (needsReread(result.outcome)) {
+      void useGoalStore.getState().refreshActiveGoal(chatId);
+    }
+    if (result.outcome !== 'held') {
+      showI18nToast(FAILURE_TOAST_KEYS[result.outcome], undefined, { type: 'error' });
     }
     return { success: false, error: 'Goal command failed' };
   };
@@ -57,15 +86,11 @@ export async function executeGoalSlashCommand(inputValue: string): Promise<Actio
   try {
     if (goalSubcommands.has(firstToken)) {
       if (firstToken === 'status') {
-        const res = await fetchWithTimeout(`/goals/${chatId}/status`);
-        if (!res.ok) {
-          throw new Error(`Goal status failed with HTTP ${res.status}`);
-        }
-        const data = (await res.json()) as { goal?: { status?: string } | null };
-        if (!data.goal?.status) {
+        const goal = await readCurrentGoal();
+        if (!goal?.status) {
           showI18nToast('commands.builtin.goalNoActive', undefined, { type: 'info' });
         } else {
-          showI18nToast('commands.builtin.goalStatus', { status: data.goal.status }, { type: 'info' });
+          showI18nToast('commands.builtin.goalStatus', { status: goal.status }, { type: 'info' });
         }
         return { success: true, newInputValue: '' };
       }

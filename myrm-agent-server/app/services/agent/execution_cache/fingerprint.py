@@ -12,7 +12,7 @@ execution_cache 指纹层。将影响 build_general_agent 输出的模型/技能
 判定技能可用性，构建期固化）；模型类字段统一经 _model_sig 提取 build
 固化签名（排除 api_key/api_keys 等凭据；纳入 temperature、model_kwargs 与
 credential_pool_strategy——前者固化进 LLM 实例、后者固化进 CredentialPool，均 build
-期不可逆），结构化配置（媒体生成/搜索服务/嵌入重排/provider 池/OpenAPI 服务/隐私路由）
+期不可逆），结构化配置（媒体生成/搜索服务/嵌入/provider 池/OpenAPI 服务/隐私路由）
 经 _credential_free_json 剔除 api_key/api_keys/apiKeys/_oauthToken/localApiKey 等凭据后
 进哈希。skill_manage_tool 是否挂载（enable_skill_manage 或 /learn 的 force_skill_manage）
 以 skill_manage_mounted 折叠后进哈希：挂载是 build 期决策，缓存单元必须与之一致。活跃
@@ -100,7 +100,7 @@ def _credential_free_json(value: object) -> object:
 
     Mirrors ``_model_sig``'s rule that keys must never enter the fingerprint,
     applied generically to structured configs (media generation, search service,
-    embedding/reranker, provider pool, OpenAPI services) that carry api_key,
+    embedding, provider pool, OpenAPI services) that carry api_key,
     bearer_token, password or client_secret. Key rotation and OAuth token refresh
     do not change build semantics, so credential changes must neither bust the
     POOLED cache nor leak into the hash.
@@ -257,9 +257,7 @@ def compute_execution_fingerprint(
         "memory_policy": _stable_json(agent_wrapper.memory_policy),
         "memory_recall_mode": agent_wrapper.memory_recall_mode.value,
         "enable_conversation_search": agent_wrapper.enable_conversation_search,
-        "enable_advanced_retrieval": agent_wrapper.enable_advanced_retrieval,
         "embedding_config": _credential_free_json(agent_wrapper.embedding_config),
-        "reranker_config": _credential_free_json(agent_wrapper.reranker_config),
         "incognito_mode": agent_wrapper.incognito_mode,
         "enable_wiki": agent_wrapper.enable_wiki,
         "enable_kanban": agent_wrapper.enable_kanban,

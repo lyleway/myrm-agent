@@ -60,15 +60,6 @@ def gateway() -> Iterator[AgentGateway]:
 
 
 @pytest.fixture
-def background_jobs() -> Iterator[AsyncMock]:
-    """The ``kill_session_jobs`` of the registry the resume asks to end a stopped turn's background jobs."""
-    registry = MagicMock()
-    registry.kill_session_jobs = AsyncMock(return_value=0)
-    with patch("myrm_agent_harness.api.hooks.get_background_registry", return_value=registry):
-        yield registry.kill_session_jobs
-
-
-@pytest.fixture
 def persisted() -> Iterator[list[str]]:
     """Chat persistence calls in order, as ``persist:<content>`` and ``answered:<message id>``."""
     calls: list[str] = []
@@ -344,23 +335,6 @@ async def test_the_resume_runs_under_a_cancel_token_a_stop_reaches(
     assert seen["stop_reached_it"] is True
     assert not gateway.is_session_active(CHAT_ID)
     assert not CancellationRegistry.cancel("msg-1", CancelReason.USER_CANCELLED), "the token must be given back"
-
-
-@pytest.mark.asyncio
-async def test_a_stopped_resume_ends_the_background_jobs_it_started(
-    gateway: AgentGateway, persisted: list[str], background_jobs: AsyncMock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async def stream(params: MagicMock, **_kwargs: object) -> AsyncGenerator[dict[str, object], None]:
-        CancellationRegistry.cancel(params.message_id, CancelReason.ESTOP)
-        yield MESSAGE_EVENT
-
-    _arm("clarification", _params(), monkeypatch)
-
-    with patch("app.services.agent.streaming.ai_agent_service_stream", stream):
-        await _settle()
-
-    background_jobs.assert_awaited_once_with(CHAT_ID)
-    assert not gateway.is_session_active(CHAT_ID)
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,5 @@
 """A turn the user stopped is stored as stopped: the stream loop hands its cancel event to the collector that builds the stored row,
-whether the stream still delivers a chunk after the Stop or ends without one."""
+whether the stream still delivers a chunk after the Stop or ends without one. The Stop leaves the background jobs of the chat running."""
 
 from __future__ import annotations
 
@@ -10,12 +10,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, CancelReason
 
+from app.services.agent.params.workspace_resolve import chat_session_id
 from app.services.agent.stream_session.stream_loop import (
     ApprovalTimeoutHolder,
     ClarificationTimeoutHolder,
     iter_agent_stream_chunks,
 )
 from app.services.agent.streaming_support.stream_collector import StreamContentCollector
+from tests.support.live_background_jobs import live_background_jobs
 
 _CHAT_ID = "stopped-turn-chat"
 
@@ -105,6 +107,27 @@ async def test_turn_whose_stream_ends_after_the_stop_without_another_chunk_is_ma
     assert any('"agent_cancelled"' in chunk for chunk in chunks)
     assert collector.content == "Partial reply"
     _assert_stored_as_stopped(collector)
+
+
+@pytest.mark.asyncio
+async def test_a_stop_leaves_the_background_jobs_of_the_chat_running() -> None:
+    """Stop ends the turn, not the dev server or the build the chat started beside it; only deleting the chat does."""
+    token = CancellationToken()
+    collector = StreamContentCollector(chat_id=_CHAT_ID)
+
+    async def stream_stopped_after_a_partial_reply(*_args: object, **_kwargs: object) -> AsyncIterator[str]:
+        yield _message_chunk("Partial reply")
+        token.cancel(CancelReason.USER_CANCELLED)
+        yield _message_chunk(" that is never kept")
+
+    async with live_background_jobs() as jobs:
+        job = await jobs.start(chat_session_id(_CHAT_ID))
+
+        chunks = await _run_turn(token, collector, stream_stopped_after_a_partial_reply)
+
+        assert any('"agent_cancelled"' in chunk for chunk in chunks)
+        assert job.is_running
+        assert job.status == "running"
 
 
 @pytest.mark.asyncio

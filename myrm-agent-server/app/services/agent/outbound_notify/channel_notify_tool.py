@@ -30,8 +30,12 @@ from .types import NotifySessionState, NotifyToolConfig
 
 if TYPE_CHECKING:
     from collections.abc import Collection
+    from typing import Protocol
 
     from app.channels.types.messages import MediaAttachment
+
+    class _Subscriptable(Protocol):
+        def __getitem__(self, item: tuple[str, ...]) -> object: ...
 
     from .protocols import NotificationSender
 
@@ -55,7 +59,7 @@ def _build_args_schema(destinations: Collection[str]) -> type[BaseModel]:
     """The tool's input model: ``destination`` is an enum of the configured destination names."""
     # A ``Literal`` of the configured names cannot be written statically, so it is built at runtime; the checkers type
     # that result as ``object``, hence the cast to the ``str`` type the field validates as.
-    destination_type = cast("type[str]", Literal.__getitem__(tuple(destinations)))
+    destination_type = cast("type[str]", cast("_Subscriptable", Literal)[tuple(destinations)])
     return create_model(
         "NotifyInput",
         destination=(destination_type, Field(description=_DESTINATION_DESCRIPTION)),
@@ -107,15 +111,50 @@ def _resolve_attachments(
     return tuple(attachments), errors
 
 
+def _build_draft_outbound_snapshot(
+    channel: str,
+    recipient_id: str,
+    media: tuple[MediaAttachment, ...],
+) -> dict[str, object]:
+    from app.channels.types import OutboundMessage
+    from app.channels.types.messages import MessagePriority
+
+    from .constants import METADATA_KEY_NOTIFY_SOURCE, NOTIFY_SOURCE_AGENT
+
+    return OutboundMessage(
+        channel=channel,
+        recipient_id=recipient_id,
+        content="",
+        user_id="system",
+        priority=MessagePriority.NORMAL,
+        media=media,
+        metadata={METADATA_KEY_NOTIFY_SOURCE: NOTIFY_SOURCE_AGENT},
+    ).to_dict()
+
+
+async def _load_draft_first_channels() -> frozenset[str]:
+    try:
+        from app.core.channel_bridge.channel_policy import SqlChannelPolicyProvider
+
+        return await SqlChannelPolicyProvider().get_draft_first_channels()
+    except Exception:
+        return frozenset()
+
+
 def create_channel_notify_tool(
     sender: NotificationSender,
     config: NotifyToolConfig,
     *,
     allowed_roots: tuple[str, ...] = (),
+    agent_id: str | None = None,
+    unattended_mode: bool = False,
 ) -> BaseTool:
     """Create channel_notify_tool bound to the given sender and config."""
     if not config.destinations:
         raise ValueError("channel_notify_tool needs at least one destination")
+    from app.core.security.third_party_visible_tools import register_server_third_party_visible_tools
+
+    register_server_third_party_visible_tools()
     session_state = NotifySessionState()
 
     @tool("channel_notify_tool", args_schema=_build_args_schema(config.destinations), description=_TOOL_DESCRIPTION)
@@ -146,10 +185,45 @@ def create_channel_notify_tool(
             if resolve_errors:
                 return "Error resolving attachments: " + "; ".join(resolve_errors)
 
-        # Claim the slot before awaiting the send. Nothing awaits between the limit check above and this claim, so calls
-        # the agent loop runs concurrently cannot all pass the check while earlier sends are still in flight.
+        notify_target = config.destinations[destination]
+
+        # Claim the slot before ANY await (including policy load / send) so concurrent tool calls
+        # in the same turn cannot race past the session rate limit while an earlier call yields.
         session_state.send_count += 1
-        result = await sender.send(config.destinations[destination], body_truncated, media=media)
+
+        if not unattended_mode:
+            from myrm_agent_harness.core.context_vars import chat_id_var
+
+            from app.services.approvals.draft_first_tier import (
+                DraftFirstTierError,
+                should_stage_outbound,
+                stage_tool_send_as_draft,
+            )
+
+            draft_channels = await _load_draft_first_channels()
+            if should_stage_outbound("channel_notify_tool", notify_target.channel, draft_channels):
+                resolved_chat_id = (chat_id_var.get() or "").strip() or notify_target.recipient_id
+                snapshot = _build_draft_outbound_snapshot(notify_target.channel, notify_target.recipient_id, media)
+                approval_id = await stage_tool_send_as_draft(
+                    tool_name="channel_notify_tool",
+                    target=destination,
+                    content=body_truncated,
+                    chat_id=resolved_chat_id,
+                    session_id=resolved_chat_id,
+                    agent_id=agent_id,
+                    channel=notify_target.channel,
+                    recipient_id=notify_target.recipient_id,
+                    outbound_snapshot=snapshot,
+                )
+                return str(
+                    DraftFirstTierError(
+                        tool_name="channel_notify_tool",
+                        draft_code=approval_id[:8],
+                        target=destination,
+                    )
+                )
+
+        result = await sender.send(notify_target, body_truncated, media=media)
 
         if result.success:
             media_note = f" with {len(media)} attachment(s)" if media else ""

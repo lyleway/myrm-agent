@@ -1,5 +1,5 @@
 """Tests for GET /status and DELETE /{server_name} of the MCP OAuth authorization API, and for the lazy
-garbage collection of expired pending authorizations (_evict_expired_pending)."""
+garbage collection of expired pending and completed authorizations (_evict_expired_pending)."""
 
 from __future__ import annotations
 
@@ -27,13 +27,14 @@ class TestStatusEndpoint:
         ):
             resp = client.get(f"{API_PREFIX}/status")
         assert resp.status_code == 200
-        return resp.json()["data"]
+        statuses: dict[str, dict[str, object]] = resp.json()["data"]
+        return statuses
 
     def test_status_returns_empty_when_no_tokens(self, client: TestClient) -> None:
         assert self._get_status(client, {}, None) == {}
 
     def test_status_returns_the_stored_token_state_when_no_pool_exists(self, client: TestClient) -> None:
-        stored = {
+        stored: dict[str, dict[str, object]] = {
             "mcp-1": {"connected": True, "reauth_required": False, "scope": "read"},
             "mcp-2": {"connected": True, "reauth_required": True, "scope": None},
         }
@@ -58,7 +59,7 @@ class TestStatusEndpoint:
         pool = MCPConnectionManager()
         pool.auth_state_for("mcp-1").observe(401)
         pool.auth_state_for("mcp-1").observe(200)
-        stored = {"mcp-1": {"connected": True, "reauth_required": False, "scope": None}}
+        stored: dict[str, dict[str, object]] = {"mcp-1": {"connected": True, "reauth_required": False, "scope": None}}
 
         assert self._get_status(client, stored, pool)["mcp-1"]["reauth_required"] is False
 
@@ -81,7 +82,7 @@ class TestDeleteEndpoint:
 
 
 class TestPendingAuthGC:
-    """Lazy garbage collection of expired pending auth entries."""
+    """Lazy garbage collection of expired pending and completed auth entries."""
 
     def test_gc_evicts_expired_entries(self) -> None:
         from app.api.integrations.oauth.mcp import (
@@ -108,6 +109,21 @@ class TestPendingAuthGC:
 
         expired_keys = [k for k in _pending_auth if k.startswith("old-state-")]
         assert len(expired_keys) == 0
+
+    def test_gc_evicts_expired_completed_attempts_and_keeps_fresh_ones(self) -> None:
+        from app.api.integrations.oauth.mcp import (
+            _MAX_PENDING,
+            _evict_expired_pending,
+            _successful_auth,
+        )
+
+        now = time.time()
+        _successful_auth.update({f"old-state-{i}": now - 700 for i in range(_MAX_PENDING)})
+        _successful_auth["fresh-state"] = now
+
+        _evict_expired_pending()
+
+        assert list(_successful_auth) == ["fresh-state"]
 
     def test_gc_does_not_evict_when_below_max(self) -> None:
         from app.api.integrations.oauth.mcp import (

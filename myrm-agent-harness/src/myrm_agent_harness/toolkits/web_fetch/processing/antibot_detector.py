@@ -12,6 +12,7 @@ Tiers:
   - Tier 1: High-confidence WAF structural markers → any page size
   - Tier 2: Medium-confidence generic patterns → short pages only
   - Tier 3: Structural integrity → catches silent blocks / empty shells / untitled script interstitials
+  - Interstitial title: a 200/202 page titled like a browser check over almost no text → blocked
 
 An HTML page served with 403 or a server error (5xx) is an error or challenge page whatever its size: such pages
 ship inline bundles that push them past every size gate, so the status decides, not the byte count. Other 4xx
@@ -36,6 +37,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from html import unescape
 from typing import Literal
 
 from myrm_agent_harness.utils.html_tags import strip_tags
@@ -61,6 +63,7 @@ _TIER1_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"Incapsula\s+incident\s+ID", re.I), "Imperva/Incapsula incident"),
     (re.compile(r"Sucuri\s+WebSite\s+Firewall", re.I), "Sucuri firewall block"),
     (re.compile(r"KPSDK\.scriptStart\s*=\s*KPSDK\.now\(\)", re.I), "Kasada challenge"),
+    (re.compile(r'<script\b[^>]*\bid=["\']?anubis_challenge\b', re.I), "Anubis proof-of-work challenge"),
     (re.compile(r"blocked\s+by\s+network\s+security", re.I), "Network security block"),
     (re.compile(r"环境异常", re.I), "WeChat verification block"),
     (re.compile(r"完成验证后即可继续访问", re.I), "WeChat verification block"),
@@ -97,6 +100,13 @@ _BODY_RE = re.compile(r"<body\b", re.I)
 # and shows less than a short paragraph; a real page, however small, names itself.
 _SHELL_MIN_SCRIPTS = 3
 _SHELL_MAX_VISIBLE_CHARS = 200
+# A verification interstitial answers 200/202 with a title that names the browser check (optionally followed by the
+# site name after a separator) and shows almost nothing else; a real page, however short, has more to say.
+_VERIFICATION_TITLE_RE = re.compile(
+    r"^(client\s+challenge|checking\s+your\s+browser|verifying\s+your\s+browser)(?:\s*[-\u2013\u2014|:].*)?$",
+    re.I,
+)
+_VERIFICATION_MAX_VISIBLE_CHARS = 600
 
 # ---------------------------------------------------------------------------
 # Error page title patterns
@@ -156,6 +166,21 @@ def _is_refusal_status(status_code: int | None) -> bool:
     return status_code is not None and (status_code == 403 or status_code >= _SERVER_ERROR_MIN_STATUS)
 
 
+def _visible_length(html: str) -> int:
+    """Length of the text a reader sees: the body without tags, scripts and styles."""
+    body = body_content(html)
+    return len(strip_tags(strip_script_and_style(html if body is None else body)).strip())
+
+
+def _verification_phrase(html: str) -> str | None:
+    """The browser-check phrase a verification interstitial is titled with; None for any other page or a data body."""
+    title = extract_title(html)
+    match = _VERIFICATION_TITLE_RE.match(unescape(title).strip()) if title else None
+    if match is None or _looks_like_data(html) or _visible_length(html) >= _VERIFICATION_MAX_VISIBLE_CHARS:
+        return None
+    return " ".join(match.group(1).lower().split())
+
+
 def _structural_integrity_check(html: str) -> tuple[bool, str]:
     """Tier 3: Catch pages that pass pattern detection but are structurally broken."""
     html_len = len(html)
@@ -165,9 +190,7 @@ def _structural_integrity_check(html: str) -> tuple[bool, str]:
     if not _BODY_RE.search(html):
         return True, f"Structural: no <body> tag ({html_len} bytes)"
 
-    body = body_content(html)
-    visible_text = strip_tags(strip_script_and_style(html if body is None else body)).strip()
-    visible_len = len(visible_text)
+    visible_len = _visible_length(html)
 
     signals: list[str] = []
 
@@ -237,7 +260,7 @@ def classify_block(
     """Classify a fetch response as explicit site block, JS-required empty shell, generic error page, or normal content.
 
     Protocol-level signals (HTTP 403/429, ``cf-mitigated: challenge``, ``x-amzn-waf-action: challenge``,
-    HTTP 202 + script shell, WAF markers) classify as ``"blocked"``.
+    HTTP 202 + script shell, WAF markers) and a 200/202 verification interstitial classify as ``"blocked"``.
     HTTP 200 structural empty shells / near-empty non-data pages classify as ``"needs_javascript"``.
     Plain HTTP 5xx server outages without WAF markers and generic non-access-denied error pages
     classify as ``"error_page"``.
@@ -292,6 +315,12 @@ def classify_block(
         if len(stripped) < _EMPTY_CONTENT_THRESHOLD and not _looks_like_data(html):
             kind: BlockKind = "blocked" if status_code == 202 else "needs_javascript"
             return kind, f"Near-empty content ({len(stripped)} bytes) with HTTP {status_code}"
+
+    # --- HTTP 200 / 202 verification interstitial: titled like a browser check, almost nothing else to read ---
+    if status_code in (200, 202) and html_len <= _STRUCTURAL_MAX_SIZE:
+        phrase = _verification_phrase(html)
+        if phrase is not None:
+            return "blocked", f"Verification interstitial ({phrase}, HTTP {status_code}, {html_len} bytes)"
 
     # --- Tier 3: Structural integrity ---
     blocked, reason = _structural_integrity_check(html)

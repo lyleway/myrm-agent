@@ -1,4 +1,4 @@
-"""Retrieval toolkit — embedding, BM25, fusion, rerank and chunk splitting.
+"""Retrieval toolkit — embedding, BM25, fusion and chunk splitting.
 
 [INPUT]
 - .bm25.tokenizer::preload_tokenizer (POS: BM25 tokenizer start-up preload)
@@ -6,11 +6,10 @@
 - .cjk_tokenizer::tokenize_cjk_bigram, build_cjk_* (POS: CJK tokenization for FTS and BM25)
 - .embedding::EmbeddingService, get_embedding_service (POS: vector embedding service)
 - .fusion_strategies::fuse_rrf_deterministic, RankedList, FusedHit, RecallDebug, SourceRank, SourceDebugStats (POS: rank fusion)
-- .reranker::RerankerService, RerankerConfig, get_reranker_service (POS: reranking service)
 - .splitter::TextChunker (POS: token-aware text splitter)
 
 [OUTPUT]
-- EmbeddingService, get_embedding_service, RerankerService, RerankerConfig, get_reranker_service, TextChunker, bm25_retrieval, preload_tokenizer, CJK tokenizers, deterministic RRF fusion types
+- EmbeddingService, get_embedding_service, TextChunker, bm25_retrieval, preload_tokenizer, CJK tokenizers, deterministic RRF fusion types
 
 [POS]
 Retrieval toolkit public facade re-exporting key entrypoints; every attribute is imported on first access.
@@ -36,21 +35,16 @@ if TYPE_CHECKING:
         SourceRank,
         fuse_rrf_deterministic,
     )
-    from myrm_agent_harness.toolkits.retriever.reranker import RerankerConfig, RerankerService, get_reranker_service
     from myrm_agent_harness.toolkits.retriever.splitter import TextChunker
 
 __all__ = [
     # Embedding service
     "EmbeddingService",
-    # Reranker service
-    "RerankerConfig",
-    "RerankerService",
     # Text chunker
     "TextChunker",
     # BM25
     "bm25_retrieval",
     "get_embedding_service",
-    "get_reranker_service",
     "preload_tokenizer",
     # CJK Tokenizer
     "tokenize_cjk_bigram",
@@ -84,9 +78,6 @@ _LAZY_IMPORTS = {
     "preload_tokenizer": ("myrm_agent_harness.toolkits.retriever.bm25.tokenizer", "preload_tokenizer"),
     "EmbeddingService": ("myrm_agent_harness.toolkits.retriever.embedding", "EmbeddingService"),
     "get_embedding_service": ("myrm_agent_harness.toolkits.retriever.embedding", "get_embedding_service"),
-    "RerankerConfig": ("myrm_agent_harness.toolkits.retriever.reranker", "RerankerConfig"),
-    "RerankerService": ("myrm_agent_harness.toolkits.retriever.reranker", "RerankerService"),
-    "get_reranker_service": ("myrm_agent_harness.toolkits.retriever.reranker", "get_reranker_service"),
     "TextChunker": ("myrm_agent_harness.toolkits.retriever.splitter", "TextChunker"),
 }
 

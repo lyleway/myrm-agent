@@ -46,7 +46,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.browser import BrowserSession
     from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.utils import CancellationToken
     from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
@@ -84,9 +83,7 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         enable_memory_auto_extraction: bool = True,
         enable_conversation_search: bool = False,
         incognito_mode: bool = False,
-        enable_advanced_retrieval: bool = False,
         embedding_config: "EmbeddingConfig | None" = None,
-        reranker_config: "RerankerConfig | None" = None,
         enable_structured_clarify: bool = False,
         enable_web_search: bool = True,
         enable_web_fetch: bool = True,
@@ -196,9 +193,7 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         self.enable_memory_auto_extraction = enable_memory_auto_extraction
         self.enable_conversation_search = enable_conversation_search
         self.incognito_mode = incognito_mode
-        self.enable_advanced_retrieval = enable_advanced_retrieval
         self.embedding_config = embedding_config
-        self.reranker_config = reranker_config
         self.enable_structured_clarify = enable_structured_clarify
         self.enable_web_search = enable_web_search
         self.enable_web_fetch = enable_web_fetch

@@ -11,7 +11,10 @@ Stores AI-generated daily activity summaries to avoid redundant LLM calls.
 Each row represents one day's cached wrap (summary, keywords, suggestions).
 """
 
-from sqlalchemy import Column, DateTime, String, Text
+from datetime import datetime
+
+from sqlalchemy import DateTime, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.models.base import Base
 
@@ -21,8 +24,8 @@ class DailyWrapCache(Base):
 
     __tablename__ = "daily_wrap_cache"
 
-    date = Column(String(10), primary_key=True, nullable=False)
-    summary = Column(Text, nullable=False)
-    keywords = Column(Text, nullable=False, default="[]")
-    suggestions = Column(Text, nullable=False, default="[]")
-    generated_at = Column(DateTime, nullable=False)
+    date: Mapped[str] = mapped_column(String(10), primary_key=True, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    keywords: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    suggestions: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    generated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)

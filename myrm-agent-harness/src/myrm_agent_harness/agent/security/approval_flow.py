@@ -486,10 +486,10 @@ def set_allowlist_store(store: AllowlistStore) -> None:
     _allowlist = Allowlist(store=store)
 
 
-def reset_denial_counter(chat_id: str) -> None:
-    """Reset the denial counter for a given chat session."""
+def reset_denial_counter(session_key: str) -> None:
+    """Reset the denial counter kept under *session_key*, the key the session's runs record their denials under."""
     from myrm_agent_harness.agent.middlewares.approval.helpers import (
         reset_denial_counter as _reset,
     )
 
-    _reset(chat_id)
+    _reset(session_key)

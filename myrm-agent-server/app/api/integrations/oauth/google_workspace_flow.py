@@ -6,10 +6,10 @@
 - app.core.skills.store.service::skills_service (POS: prebuilt skill enablement)
 
 [OUTPUT]
-PKCE pending/success state, scope tiers, redirect URI builders, Google userinfo fetch
+PKCE pending/success state (success keeps its skill flags), scope tiers, redirect URI builders, userinfo fetch, skill auto-enable
 
 [POS]
-Shared OAuth flow state, scope tiers, redirect URI resolution, and Google userinfo
+Shared OAuth flow state, scope tiers, redirect URI resolution, Google userinfo and skill auto-enable
 helpers for the Google Workspace integrations API routes.
 """
 
@@ -115,6 +115,8 @@ def evict_expired_pending() -> None:
         expired_success = [k for k, v in successful_auth.items() if now - v > EXPIRY_SECONDS]
         for k in expired_success:
             del successful_auth[k]
+            # The skill flags only describe that success; nothing reads them once it is gone.
+            successful_auth_meta.pop(k, None)
 
 
 def build_google_auth_url(*, state: str, code_challenge: str, redirect_uri: str, scope: str) -> str:

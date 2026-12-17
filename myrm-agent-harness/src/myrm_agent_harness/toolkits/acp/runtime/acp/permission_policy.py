@@ -59,6 +59,8 @@ class AcpPermissionPolicy:
         self._session_id = ""
         self._read_only_servers: Collection[str] = ()
         self._allowed_files: set[str] = set()
+        # The tool calls the host allowed this turn, by call id: a write that completes without one is reported.
+        self._approved_calls: set[str] = set()
         self._asking: set[asyncio.Future[PermissionVerdict]] = set()
 
     def begin_turn(
@@ -73,6 +75,7 @@ class AcpPermissionPolicy:
         self._session_id = session_id
         self._read_only_servers = read_only_servers
         self._allowed_files.clear()
+        self._approved_calls.clear()
 
     def end_turn(self) -> None:
         """End the turn: a request that still arrives finds nobody to ask, so it is refused; one that waits is cancelled."""
@@ -84,14 +87,32 @@ class AcpPermissionPolicy:
         """The answer to one ``session/request_permission``: one of the agent's own options, or a cancel."""
         kind = tool_call.kind or "other"
         if self._mode == "allow_all" or kind in _READ_KINDS or mcp_server_of(tool_call, self._read_only_servers):
+            # The policy allowed the call itself (a read-only MCP server's tool may still say it edits), so the write
+            # it makes is one the host approved.
+            self._approved_calls.add(tool_call.tool_call_id)
             return _choose(options, _ALLOW_OPTIONS)
         request = self._request(tool_call, kind)
         verdict = await self._ask(request)
         if verdict is None:
             return _cancelled()
-        if verdict.allowed and kind in _WRITE_KINDS:
-            self._allowed_files.update(request.paths)
+        if verdict.allowed:
+            self._approved_calls.add(tool_call.tool_call_id)
+            if kind in _WRITE_KINDS:
+                self._allowed_files.update(request.paths)
         return _choose(options, _ALLOW_OPTIONS if verdict.allowed else _REFUSE_OPTIONS)
+
+    def unapproved_write(self, call: ToolCallUpdate) -> bool:
+        """Whether ``call`` is a write a ``safe`` turn completed without the host having allowed it.
+
+        Judged once the call has completed, so the agent has already acted: the report is for the user, the turn goes on.
+        A write to files the host allowed by another call's request is not unapproved.
+        """
+        if self._mode != "safe" or (call.kind or "other") not in _WRITE_KINDS:
+            return False
+        if call.tool_call_id in self._approved_calls:
+            return False
+        files = {self._absolute(location.path) for location in call.locations or ()}
+        return not (files and files <= self._allowed_files)
 
     async def allows_write(self, path: str) -> bool:
         """Whether the agent may write ``path`` (absolute, inside the workspace) through ``fs/write_text_file``."""
@@ -132,7 +153,6 @@ class AcpPermissionPolicy:
 
     def _request(self, tool_call: ToolCallUpdate, kind: str) -> PermissionRequest:
         tool_name = tool_call.name or tool_call.title or "tool"
-        raw_input = tool_call.raw_input
         paths = [location.path for location in tool_call.locations or ()]
         paths.extend(
             content.path
@@ -145,7 +165,7 @@ class AcpPermissionPolicy:
             tool_name=tool_name,
             kind=kind,
             title=tool_call.title or tool_name,
-            input=raw_input if isinstance(raw_input, dict) else ({} if raw_input is None else {"input": raw_input}),
+            input=_input_of(tool_call),
             paths=tuple(dict.fromkeys(self._absolute(path) for path in paths)),
             tool_call_id=tool_call.tool_call_id,
         )
@@ -153,6 +173,25 @@ class AcpPermissionPolicy:
     def _absolute(self, path: str) -> str:
         """``path`` as the file's real location, the form the file callbacks compare it in (a link resolved)."""
         return os.path.realpath(path if os.path.isabs(path) else os.path.join(self._workspace, path))
+
+
+def _input_of(tool_call: ToolCallUpdate) -> dict[str, object]:
+    """What the agent says the call does, as the approval shows it: its raw input, else the text it wrote for the call.
+
+    An agent may name the command or the path only in the text it writes for the request, so that text stands in for a
+    raw input it does not send, and the person is shown what is asked for.
+    """
+    raw_input = tool_call.raw_input
+    if isinstance(raw_input, dict):
+        return raw_input
+    if raw_input is not None:
+        return {"input": raw_input}
+    text = "\n".join(
+        block_text
+        for item in tool_call.content or ()
+        if (block_text := getattr(getattr(item, "content", None), "text", None)) is not None
+    )
+    return {"input": text} if text else {}
 
 
 def _choose(options: Sequence[PermissionOption], kinds: tuple[str, ...]) -> RequestPermissionResponse:

@@ -82,6 +82,32 @@ class TestCredentialStore:
         store = CredentialStore({"HOME": str(tmp_path)})
         assert store.is_authenticated("codex") is False
 
+    def test_a_kimi_token_without_its_provider_settings_is_not_a_login(self, tmp_path: Path) -> None:
+        kimi_home = tmp_path / "kimi"
+        token = kimi_home / "credentials" / "kimi-code.json"
+        token.parent.mkdir(parents=True)
+        token.write_text('{"token": "abc"}', encoding="utf-8")
+
+        state = CredentialStore({"KIMI_CODE_HOME": str(kimi_home)}).state("kimi")
+
+        assert state.status is AuthStatus.NOT_AUTHENTICATED
+        assert state.detail == "the provider settings of the login are missing"
+
+    def test_a_kimi_token_with_its_provider_settings_is_a_login(self, tmp_path: Path) -> None:
+        env = {"KIMI_CODE_HOME": str(tmp_path / "kimi")}
+        path = plant_login(env, "kimi")
+
+        state = CredentialStore(env).state("kimi")
+
+        assert state.status is AuthStatus.AUTHENTICATED
+        assert state.credential_path == str(path)
+
+    def test_an_opencode_login_is_unknown_because_no_file_of_its_home_shows_it(self, tmp_path: Path) -> None:
+        store = CredentialStore({"HOME": str(tmp_path)})
+
+        assert store.state("opencode").status is AuthStatus.UNKNOWN
+        assert store.is_authenticated("opencode") is False
+
     def test_clear_unknown_backend_raises(self, tmp_path: Path) -> None:
         store = CredentialStore({"HOME": str(tmp_path)})
         with pytest.raises(ValueError, match="No auth profile"):

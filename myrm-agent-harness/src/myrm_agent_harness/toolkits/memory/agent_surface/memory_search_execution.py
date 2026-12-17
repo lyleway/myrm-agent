@@ -4,7 +4,7 @@
 - toolkits.memory.manager::MemoryManager (POS: Memory store orchestrator)
 - toolkits.memory.types::ClaimMemory, MemorySearchResult, MemoryType, SemanticMemory (POS: single facade of memory enums, records and search results)
 - toolkits.memory.domain_types::infer_domain_and_category (POS: memory domain ontology and categorization heuristics)
-- toolkits.memory.conversation_search.types::ConversationSearchRequest (POS: Conversation search request DTO)
+- toolkits.memory.conversation_search.types::{ConversationSearchRequest, DEFAULT_CONVERSATION_SEARCH_LIMIT, MAX_CONVERSATION_SEARCH_LIMIT} (POS: Conversation search request DTO and its result-count default and cap)
 - toolkits.memory.agent_surface.memory_citations::cited_memory_ref, emit_cited_memory_ids (POS: cited_memory_ids SSE bridge for recalled memories)
 - toolkits.memory.agent_surface.memory_recall_budget::MAX_RECALL_OUTPUT_CHARS, budget_recall_line, line_cost, normalize_recall_limit (POS: recall output budget guardrails)
 - toolkits.memory.agent_surface.memory_recall_formatting::finalize_recall_tool_output, format_drill_down_output, memory_age_label, channel_label, is_stale (POS: recall sanitize SSOT, line labels, since/until bounds and the by-id read-back output)
@@ -61,6 +61,7 @@ from myrm_agent_harness.toolkits.memory.conversation_search.format_output import
     format_conversation_search_response,
 )
 from myrm_agent_harness.toolkits.memory.conversation_search.types import (
+    DEFAULT_CONVERSATION_SEARCH_LIMIT,
     MAX_CONVERSATION_SEARCH_LIMIT,
     ConversationSearchRequest,
 )
@@ -327,7 +328,7 @@ async def search_sessions_corpus(
     backends: MemorySearchBackends,
     *,
     query: str,
-    limit: int,
+    limit: int | None,
     since: datetime | None,
     until: datetime | None,
     expand_conversation_id: str | None = None,
@@ -336,7 +337,11 @@ async def search_sessions_corpus(
     timeout_seconds: float | None = None,
     zone: str | None = None,
 ) -> str | dict[str, object]:
-    """Search past conversations; the hit times are written in ``zone``, the requester's IANA zone (UTC when None)."""
+    """Search past conversations; the hit times are written in ``zone``, the requester's IANA zone (UTC when None).
+
+    ``limit`` None takes the conversation default; a number is clamped to the conversation cap, which is lower than
+    the memory cap.
+    """
     provider = backends.conversation_provider
     if provider is None:
         return "Conversation history search is not available."
@@ -348,7 +353,7 @@ async def search_sessions_corpus(
         mode=requested_mode,
         scope="current_agent",
         lineage="all",
-        limit=min(max(limit, 1), MAX_CONVERSATION_SEARCH_LIMIT),
+        limit=DEFAULT_CONVERSATION_SEARCH_LIMIT if limit is None else min(max(limit, 1), MAX_CONVERSATION_SEARCH_LIMIT),
         min_score=0.2,
         since=since,
         until=until,

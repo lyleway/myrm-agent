@@ -18,7 +18,8 @@ import pytest
 from myrm_agent_harness.runtime.context.transcripts.codex_sessions import CodexSessionSource
 from myrm_agent_harness.runtime.context.transcripts.sessions import SessionSourceError, SessionSourceErrorCode
 from myrm_agent_harness.runtime.context.transcripts.types import CanonicalTurnRole
-from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, ContinuityStatus, RuntimeConfig
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, RuntimeConfig
 from tests.toolkits.acp._fake_model_apis import FakeResponsesApi, ToolCall
 from tests.toolkits.acp._stores import RecordingStore
 from tests.toolkits.acp.cli_contract import cli_binary

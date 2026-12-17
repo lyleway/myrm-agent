@@ -4,11 +4,12 @@ import type { useTranslations } from 'next-intl';
 import { Button } from '@/components/primitives/button';
 import { Progress } from '@/components/primitives/progress';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';
-import { useGoalStore } from '@/store/chat/goals/useGoalStore';
 import { AcceptanceCriteriaPanel } from './AcceptanceCriteriaPanel';
+import { GoalBudgetLimitedAction } from './GoalBudgetLimitedAction';
 import { GoalHumanReviewAction } from './GoalHumanReviewAction';
 import { GoalSubgoalsSection } from './GoalSubgoalsSection';
-import { AlertIcon, BellIcon } from './goal-icons';
+import { useGoalSubgoalEdits } from './useGoalSubgoalEdits';
+import { BellIcon } from './goal-icons';
 import type { GoalAction, GoalState } from './goalStatusTypes';
 import { formatEta, formatBurnRate, getProgressColor } from './goalStatusUtils';
 import { notificationService } from '@/services/notification';
@@ -36,8 +37,6 @@ interface GoalStatusExpandedProps {
   onEditedObjectiveChange: (value: string) => void;
   isSavingObjective: boolean;
   onAction: (action: GoalAction, note?: string) => Promise<boolean>;
-  onAddSubgoal: (text: string) => Promise<boolean>;
-  onRemoveSubgoal: (index: number) => void;
   t: ReturnType<typeof useTranslations>;
 }
 
@@ -63,11 +62,10 @@ export function GoalStatusExpanded({
   onEditedObjectiveChange,
   isSavingObjective,
   onAction,
-  onAddSubgoal,
-  onRemoveSubgoal,
   t,
 }: GoalStatusExpandedProps) {
   const plan = usePlanStore((s) => s.plan);
+  const { addSubgoal, removeSubgoal } = useGoalSubgoalEdits(chatId, goal);
 
   const completedSteps = plan?.steps.filter((s) => s.status === 'completed' || s.status === 'skipped').length ?? 0;
   const totalSteps = plan?.steps.length ?? 0;
@@ -242,13 +240,15 @@ export function GoalStatusExpanded({
         <GoalSubgoalsSection
           goal={goal}
           isTerminal={isTerminal}
-          onAddSubgoal={onAddSubgoal}
-          onRemoveSubgoal={onRemoveSubgoal}
+          onAddSubgoal={addSubgoal}
+          onRemoveSubgoal={removeSubgoal}
           t={t}
         />
 
         {/* Budget Limited Action */}
-        {goal.status === 'budget_limited' && <BudgetLimitedAction chatId={chatId} onAction={onAction} t={t} />}
+        {goal.status === 'budget_limited' && (
+          <GoalBudgetLimitedAction chatId={chatId} goalId={goal.goalId} onAction={onAction} t={t} />
+        )}
 
         {/* Needs Human Review Action */}
         {goal.status === 'needs_human_review' && <GoalHumanReviewAction onAction={onAction} t={t} />}
@@ -312,43 +312,6 @@ function ObjectiveEditor({
             {isSavingObjective ? '...' : t('save')}
           </Button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function BudgetLimitedAction({
-  chatId,
-  onAction,
-  t,
-}: {
-  chatId: string;
-  onAction: (action: 'resume', note?: string) => void;
-  t: ReturnType<typeof useTranslations>;
-}) {
-  return (
-    <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg">
-      <div className="flex items-center gap-2 mb-2">
-        <AlertIcon className="h-4 w-4 text-red-600" />
-        <p className="text-sm text-red-600 font-medium">{t('budgetExhaustedMessage')}</p>
-      </div>
-      <div className="flex gap-2 items-center">
-        <Button
-          size="sm"
-          variant="outline"
-          className="w-full border-red-200 hover:bg-red-50"
-          onClick={(e) => {
-            e.stopPropagation();
-            useGoalStore
-              .getState()
-              .updateGoalBudget(chatId, 10000)
-              .then(() => {
-                onAction('resume');
-              });
-          }}
-        >
-          {t('addTokensAndResume')}
-        </Button>
       </div>
     </div>
   );

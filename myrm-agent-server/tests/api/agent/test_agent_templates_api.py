@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from starlette.testclient import TestClient
 
 
-def test_list_templates(client: TestClient):
+def test_list_templates(client: TestClient) -> None:
     """Test listing agent templates."""
     response = client.get("/api/v1/agents/templates")
     assert response.status_code == 200
@@ -22,13 +22,13 @@ def test_list_templates(client: TestClient):
         assert "agent_type" in first
 
 
-def test_instantiate_template_not_found(client: TestClient):
+def test_instantiate_template_not_found(client: TestClient) -> None:
     """Test instantiating a non-existent template."""
     response = client.post("/api/v1/agents/instantiate-template/non_existent_template_123")
     assert response.status_code == 404
 
 
-def test_list_templates_includes_team_type(client: TestClient):
+def test_list_templates_includes_team_type(client: TestClient) -> None:
     """Team templates expose members metadata for the expert summon UI."""
     response = client.get("/api/v1/agents/templates")
     assert response.status_code == 200
@@ -40,7 +40,7 @@ def test_list_templates_includes_team_type(client: TestClient):
     assert len(first_team["members"]) >= 1
 
 
-def test_official_document_assistant_template_loaded(client: TestClient):
+def test_official_document_assistant_template_loaded(client: TestClient) -> None:
     """official_document_assistant.yaml is discoverable via templates API."""
     response = client.get("/api/v1/agents/templates")
     assert response.status_code == 200
@@ -53,7 +53,7 @@ def test_official_document_assistant_template_loaded(client: TestClient):
     assert "公文" in tpl["name"] or "Official" in tpl["name"]
 
 
-def test_official_document_assistant_instantiate(client: TestClient):
+def test_official_document_assistant_instantiate(client: TestClient) -> None:
     """Instantiating official_document_assistant creates an agent with correct fields."""
     with patch(
         "app.api.agents.templates._ensure_skills_enabled",
@@ -70,7 +70,7 @@ def test_official_document_assistant_instantiate(client: TestClient):
     assert "office-document" in agent.get("skill_ids", [])
 
 
-def test_official_document_assistant_i18n_zh(client: TestClient):
+def test_official_document_assistant_i18n_zh(client: TestClient) -> None:
     """Accept-Language: zh returns Chinese name and description."""
     response = client.get("/api/v1/agents/templates", headers={"Accept-Language": "zh-CN,zh;q=0.9"})
     assert response.status_code == 200
@@ -80,7 +80,7 @@ def test_official_document_assistant_i18n_zh(client: TestClient):
     assert "GB/T 9704" in tpl.get("description", "")
 
 
-def test_official_document_assistant_i18n_en(client: TestClient):
+def test_official_document_assistant_i18n_en(client: TestClient) -> None:
     """Accept-Language: en returns English name and description."""
     response = client.get("/api/v1/agents/templates", headers={"Accept-Language": "en-US,en;q=0.9"})
     assert response.status_code == 200
@@ -90,7 +90,7 @@ def test_official_document_assistant_i18n_en(client: TestClient):
     assert "GB/T 9704" in tpl.get("description", "")
 
 
-def test_official_document_assistant_instantiate_missing_skill(client: TestClient):
+def test_official_document_assistant_instantiate_missing_skill(client: TestClient) -> None:
     """Instantiation fails gracefully when required skill is not in the system."""
 
     with patch(
@@ -104,7 +104,7 @@ def test_official_document_assistant_instantiate_missing_skill(client: TestClien
     assert "office-document" in response.json()["detail"]
 
 
-def test_pareto_presets_templates_api(client: TestClient):
+def test_pareto_presets_templates_api(client: TestClient) -> None:
     """Pareto preset templates are discoverable with correct Pareto metadata."""
     response = client.get("/api/v1/agents/templates")
     assert response.status_code == 200
@@ -133,7 +133,7 @@ def test_pareto_presets_templates_api(client: TestClient):
     assert len(bs["members"]) >= 2
 
 
-def test_pareto_presets_instantiate(client: TestClient):
+def test_pareto_presets_instantiate(client: TestClient) -> None:
     """Instantiating a Pareto preset persists routing_config and moa_overlay."""
     response = client.post("/api/v1/agents/instantiate-template/pareto_deep_researcher")
     assert response.status_code == 200
@@ -150,7 +150,7 @@ def test_pareto_presets_instantiate(client: TestClient):
     assert agent["engine_params"] is not None
 
 
-def test_office_role_templates_loaded_and_categorized(client: TestClient):
+def test_office_role_templates_loaded_and_categorized(client: TestClient) -> None:
     """Office role templates (HR, finance, growth, admin) are loaded with category 'office'."""
     response = client.get("/api/v1/agents/templates")
     assert response.status_code == 200
@@ -162,7 +162,7 @@ def test_office_role_templates_loaded_and_categorized(client: TestClient):
         assert len(template_map[role_id].get("use_cases", [])) >= 3
 
 
-def test_office_role_template_instantiate_hr(client: TestClient):
+def test_office_role_template_instantiate_hr(client: TestClient) -> None:
     """Instantiating hr_recruiter enables office-document & document-extraction skills."""
     with patch(
         "app.api.agents.templates._ensure_skills_enabled",
@@ -189,7 +189,7 @@ def test_ui_design_expert_instantiate_enables_browser_and_both_design_skills(cli
     assert {"ui-design", "popular-web-designs"} <= set(data.get("skill_ids", []))
 
 
-def test_commerce_role_templates_loaded_and_categorized(client: TestClient):
+def test_commerce_role_templates_loaded_and_categorized(client: TestClient) -> None:
     """Commerce role templates (shopper, merchant) are loaded with category 'commerce'."""
     response = client.get("/api/v1/agents/templates")
     assert response.status_code == 200
@@ -201,7 +201,7 @@ def test_commerce_role_templates_loaded_and_categorized(client: TestClient):
         assert len(template_map[role_id].get("use_cases", [])) >= 3
 
 
-def test_commerce_role_template_instantiate_shopper(client: TestClient):
+def test_commerce_role_template_instantiate_shopper(client: TestClient) -> None:
     """Storefront shopper template instantiates successfully."""
     with patch("app.api.agents.templates._ensure_skills_enabled", new_callable=AsyncMock):
         response = client.post("/api/v1/agents/instantiate-template/storefront_shopper_agent")
@@ -211,7 +211,7 @@ def test_commerce_role_template_instantiate_shopper(client: TestClient):
     assert "智能导购" in data["name"] or "Storefront" in data["name"]
 
 
-def test_commerce_role_template_instantiate_merchant(client: TestClient):
+def test_commerce_role_template_instantiate_merchant(client: TestClient) -> None:
     """Backoffice merchant template instantiates successfully."""
     with patch("app.api.agents.templates._ensure_skills_enabled", new_callable=AsyncMock):
         response = client.post("/api/v1/agents/instantiate-template/backoffice_merchant_agent")
@@ -222,7 +222,7 @@ def test_commerce_role_template_instantiate_merchant(client: TestClient):
 
 
 @pytest.mark.asyncio
-async def test_ensure_skills_enabled_jit_self_healing():
+async def test_ensure_skills_enabled_jit_self_healing() -> None:
     """When a skill is missing from storage but exists in seeds, JIT sync heals and enables it."""
     from app.services.agent.template_utils import ensure_skills_enabled
 
@@ -231,7 +231,7 @@ async def test_ensure_skills_enabled_jit_self_healing():
 
 
 @pytest.mark.asyncio
-async def test_ensure_skills_enabled_truly_missing_skill_raises():
+async def test_ensure_skills_enabled_truly_missing_skill_raises() -> None:
     """When a skill does not exist in seeds or storage, SkillEnablementError is raised."""
     from app.services.agent.template_utils import SkillEnablementError, ensure_skills_enabled
 

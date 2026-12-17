@@ -229,6 +229,10 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "redact_field_text": ("myrm_agent_harness.core.security.redact.engine", "redact_field_text"),
     "redact_nested": ("myrm_agent_harness.core.security.redact.nested", "redact_nested"),
     "redact_sensitive_text": ("myrm_agent_harness.core.security.redact.engine", "redact_sensitive_text"),
+    "register_integration_write_social_check": (
+        "myrm_agent_harness.core.security.spend_governance",
+        "register_integration_write_social_check",
+    ),
     "sanitize_event_data": ("myrm_agent_harness.agent.event_log", "sanitize_event_data"),
     "route_task": ("myrm_agent_harness.toolkits.llms.routing.complexity_router", "route_task"),
     "route_task_specialty": ("myrm_agent_harness.toolkits.llms.routing.specialty_router", "route_task_specialty"),

@@ -289,13 +289,6 @@ async def test_failed_bash_stdout_evicted_and_readable_via_file_read(
                 "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
                 AsyncMock(),
             ),
-            patch(
-                "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-                return_value=AsyncMock(
-                    __aenter__=AsyncMock(return_value=None),
-                    __aexit__=AsyncMock(return_value=False),
-                ),
-            ),
             pytest.raises(ToolError) as exc_info,
         ):
             await bash_tool.ainvoke(
@@ -363,13 +356,6 @@ async def test_failed_bash_stderr_evicted_and_readable_via_file_read(
             patch(
                 "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
                 AsyncMock(),
-            ),
-            patch(
-                "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-                return_value=AsyncMock(
-                    __aenter__=AsyncMock(return_value=None),
-                    __aexit__=AsyncMock(return_value=False),
-                ),
             ),
             pytest.raises(ToolError) as exc_info,
         ):

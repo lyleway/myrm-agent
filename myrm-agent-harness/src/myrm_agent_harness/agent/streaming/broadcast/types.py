@@ -68,7 +68,6 @@ class ToolCallEventData:
     result: object | None = None
     error: str | None = None
     session_id: str | None = None
-    message_id: str | None = None
     tool_call_id: str | None = None
     cancel_reason: str | None = None  # "user_cancelled" | "timeout" | "session_ended"
     evicted_ref: str | None = None  # Evicted output filename (for GUI viewer)
@@ -93,8 +92,6 @@ class ToolCallEventData:
             result["error"] = self.error
         if self.session_id is not None:
             result["session_id"] = self.session_id
-        if self.message_id is not None:
-            result["message_id"] = self.message_id
         if self.tool_call_id is not None:
             result["tool_call_id"] = self.tool_call_id
         if self.cancel_reason is not None:

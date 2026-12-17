@@ -14,9 +14,9 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.context_brief import HISTORY_RELAYED_STATUS, BriefTurn
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
 from myrm_agent_harness.toolkits.acp.types import (
     CliSessionRecord,
-    ContinuityStatus,
     PermissionRequest,
     PermissionVerdict,
     RuntimeConfig,
@@ -110,11 +110,13 @@ def _user_texts(body: Mapping[str, object]) -> list[str]:
 
 def _relayed(events: list[RuntimeEvent]) -> list[int]:
     """How many earlier messages each ``history_relayed`` notice of a turn says the agent was given."""
-    return [
-        int(event.data["turns"])
-        for event in events
-        if event.type is RuntimeEventType.STATUS_UPDATE and event.data.get("status") == HISTORY_RELAYED_STATUS
-    ]
+    counts: list[int] = []
+    for event in events:
+        if event.type is RuntimeEventType.STATUS_UPDATE and event.data.get("status") == HISTORY_RELAYED_STATUS:
+            turns = event.data["turns"]
+            assert isinstance(turns, int)
+            counts.append(turns)
+    return counts
 
 
 def _the_record_and_the_prompt(body: Mapping[str, object]) -> str:

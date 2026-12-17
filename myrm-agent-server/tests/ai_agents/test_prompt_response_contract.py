@@ -34,6 +34,22 @@ class TestIdentityStatesQualityBar:
         assert "comprehensive" not in identity
 
 
+class TestSearchIdentityStatesAccuracyBarOnce:
+    """The search identity states accuracy, timeliness and usefulness once; breadth lives in the response rules."""
+
+    def test_zh_identity(self) -> None:
+        identity = get_core_system_prompt("search", locale="zh-CN").split("</identity>")[0]
+        assert "你的答案应当**事实准确**、时效性强，并对用户真正有用。" in identity
+        assert "绝不提供平庸" not in identity
+        assert "任务成败的关键" not in identity
+
+    def test_en_identity(self) -> None:
+        identity = get_core_system_prompt("search", locale="en").split("</identity>")[0]
+        assert "Your answers should be **factually accurate**, timely, and genuinely useful to the user." in identity
+        assert "Never provide mediocre" not in identity
+        assert "comprehensive" not in identity
+
+
 class TestResponseRulesSplit:
     """Agent and Search answer different jobs, so their response rules must not share quality text."""
 
@@ -68,6 +84,21 @@ class TestResponseRulesSplit:
             (AGENT_RESPONSE_RULES_ZH, SEARCH_RESPONSE_RULES_ZH, "**严格的公式格式**"),
         ):
             assert agent_rules[agent_rules.index(marker) :] == search_rules[search_rules.index(marker) :]
+
+    @pytest.mark.parametrize(
+        ("rules", "ban_naming_percentages"),
+        [
+            (
+                SEARCH_RESPONSE_RULES_EN,
+                "Never wrap non-math text or numbers (e.g. prices, dates, percentages such as 2.7%) in `$$`; write them as plain text.",
+            ),
+            (SEARCH_RESPONSE_RULES_ZH, "（如价格、日期、百分比、ID）"),
+        ],
+    )
+    def test_latex_contract_keeps_percentages_out_of_formulas(self, rules: str, ban_naming_percentages: str) -> None:
+        """No example wraps a percent sign in `$$`, and the ban names percentages next to prices and dates."""
+        assert "$$\\%$$" not in rules
+        assert ban_naming_percentages in rules
 
     @pytest.mark.parametrize(
         ("locale", "agent_rules", "search_rules"),

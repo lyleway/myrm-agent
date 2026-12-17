@@ -42,15 +42,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import ClassVar, Literal, Protocol
 
+from myrm_agent_harness.agent.sub_agents.budget_scaling.types import DEFAULT_MAX_CHILDREN_PER_AGENT
 from myrm_agent_harness.agent.sub_agents.handover import (
     AgentHandoverState as AgentHandoverState,
 )
 from myrm_agent_harness.agent.sub_agents.handover import (
     HandoffFinding as HandoffFinding,
 )
-from myrm_agent_harness.agent.sub_agents.hitl_tool_policy import (
-    HITL_TOOL_POLICY,
-)
+from myrm_agent_harness.agent.sub_agents.hitl_tool_policy import HITL_TOOL_POLICY
 from myrm_agent_harness.core.security.tool_registry import PARENT_BOUND_WRITER_TOOLS
 from myrm_agent_harness.utils.token_economics.tracker import TokenUsage
 
@@ -456,7 +455,7 @@ class SubagentConfig:
     budget_tokens: int | None = None
     max_cost_usd: float | None = None
     max_result_tokens: int | None = None
-    max_children_per_agent: int = 10
+    max_children_per_agent: int = DEFAULT_MAX_CHILDREN_PER_AGENT
     max_descendants_per_run: int = 50
     max_batch_size: int = 10
     auto_vault_threshold: int | None = 8000

@@ -70,8 +70,8 @@ async def test_realtime_tool_exec_injects_runtime_context() -> None:
             return_value=None,
         ),
         patch(
-            "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-            return_value=(None, None),
+            "app.core.channel_bridge.config_parsers.extract_embedding_config",
+            return_value=None,
         ),
         patch(
             "app.services.agent.profile.profile_resolver.get_agent_profile_resolver",

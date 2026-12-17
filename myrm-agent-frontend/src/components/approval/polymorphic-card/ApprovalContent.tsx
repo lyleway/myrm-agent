@@ -9,7 +9,6 @@ import { HighRiskDomActionContent } from './HighRiskDomActionContent';
 import { KnowledgePatchContent } from './KnowledgePatchContent';
 import { McpElicitationContent } from './McpElicitationContent';
 import { SkillApprovalContent } from './SkillApprovalContent';
-import { SubagentApprovalContent } from './SubagentApprovalContent';
 import { ToolClarificationContent } from './ToolClarificationContent';
 
 function PayloadText({ title, text }: { title: string; text: string }) {
@@ -33,8 +32,6 @@ export function ApprovalContent({ approval, editedArgs, onEditedArgsChange }: Ap
   const t = useTranslations('toolApproval');
 
   switch (approval.action_type) {
-    case 'subagent_approval':
-      return <SubagentApprovalContent approval={approval} />;
     case 'skill_draft':
     case 'skill_patch':
       return (

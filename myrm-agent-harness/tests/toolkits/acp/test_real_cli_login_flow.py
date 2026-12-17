@@ -36,14 +36,16 @@ from tests.toolkits.acp.cli_contract import (
 
 pytestmark = pytest.mark.integration
 
-_BACKENDS = ("claude", "codex")
+_LOGIN_BACKENDS = ("claude", "codex", "kimi", "opencode")
+# The CLIs whose login a test can plant as a credential file, so that logging out of it is checked.
+_LOGOUT_BACKENDS = ("claude", "codex")
 _LOGIN_CONTENT = {"claude": CLAUDE_OAUTH, "codex": CODEX_API_KEY}
 
 
 def _login_commands() -> list[object]:
-    """Every command a profile of ``_BACKENDS`` runs about the login, by purpose."""
+    """Every command a profile of ``_LOGIN_BACKENDS`` runs about the login, by purpose."""
     commands: list[object] = []
-    for backend in _BACKENDS:
+    for backend in _LOGIN_BACKENDS:
         profile = driver_for(backend)
         assert profile is not None
         for purpose, args in (
@@ -70,7 +72,7 @@ def probe_home(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_every_profile_with_a_login_command_is_judged_by_this_contract() -> None:
     with_commands = {p.backend for p in all_drivers() if p.login_args or p.logout_args or p.login_probe}
 
-    assert with_commands == set(_BACKENDS)
+    assert with_commands == set(_LOGIN_BACKENDS)
 
 
 @pytest.mark.parametrize(("backend", "args"), _login_commands())
@@ -91,7 +93,7 @@ def test_a_login_command_the_cli_does_not_have_is_refused_by_the_live_judge(prob
     assert problems == ["--not-a-flag-of-claude is not an option of auth login"]
 
 
-@pytest.mark.parametrize("backend", _BACKENDS)
+@pytest.mark.parametrize("backend", _LOGOUT_BACKENDS)
 async def test_the_cli_logs_itself_out_of_the_login_a_home_holds(backend: str, tmp_path: Path) -> None:
     binary = cli_binary(backend)
     profile = driver_for(backend)
@@ -106,7 +108,7 @@ async def test_the_cli_logs_itself_out_of_the_login_a_home_holds(backend: str, t
     assert await _report(backend, env) == LoginReport(False)
 
 
-@pytest.mark.parametrize("backend", _BACKENDS)
+@pytest.mark.parametrize("backend", _LOGOUT_BACKENDS)
 async def test_log_out_leaves_no_login_the_cli_knows_of(backend: str, tmp_path: Path) -> None:
     binary = cli_binary(backend)
     env = probe_env(tmp_path)

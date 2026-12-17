@@ -26,6 +26,7 @@ from collections.abc import Callable
 
 from langchain_core.messages import ToolCall
 
+from myrm_agent_harness.agent.security.guards.url_provenance_gate import shadow_judgment
 from myrm_agent_harness.agent.security.managed_approval_policy import ManagedApprovalPolicy
 from myrm_agent_harness.agent.security.types import (
     PermissionAction,
@@ -95,6 +96,7 @@ async def evaluate_calls(
             continue
 
         evaluate_policy(ctx, call)
+        shadow_judgment(call.tool_name, call.tool_input)
         await apply_allowlist(ctx, call)
         regate_allowed(ctx, call)
 

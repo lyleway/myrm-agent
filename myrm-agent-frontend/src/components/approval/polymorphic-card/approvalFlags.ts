@@ -18,8 +18,6 @@ export interface ApprovalFlags {
   isIrreversibleDestructive: boolean;
   destructiveBlastRadius?: ReviewConfig['blastRadius'];
   destructiveSnapshotId?: string;
-  /** Spend, social and irreversible actions are never offered a standing "always allow". */
-  hasAnyHideAllowAlways: boolean;
   spendConfig: SpendConfig | null;
 }
 
@@ -42,10 +40,6 @@ export function deriveApprovalFlags(payload: ApprovalPayloadData | undefined): A
     isIrreversibleDestructive,
     destructiveBlastRadius: configs.find((c) => c?.blastRadius)?.blastRadius,
     destructiveSnapshotId: payload?.snapshotId || configs.find((c) => c?.snapshotId)?.snapshotId,
-    hasAnyHideAllowAlways:
-      isSociallyIrreversible ||
-      isIrreversibleDestructive ||
-      configs.some((c) => c?.hideAllowAlways === true || c?.isSpend === true),
     spendConfig: spend
       ? { amount: spend.spendAmount, currency: spend.spendCurrency || 'USD', actionDigest: spend.actionDigest }
       : null,

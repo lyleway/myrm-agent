@@ -85,13 +85,6 @@ async def _spawn_background(
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         spawn_result = await bash_tool.ainvoke(
             {

@@ -190,7 +190,9 @@ pythonpath = ["../myrm-agent-harness/src", "."]
 # at about 3.6 GB of resident memory, about 1.9 GB with this cap). xdist documents `--maxprocesses` only for
 # `-n auto|logical`; 3.8.0 also applies it to an explicit `-n N` (xdist/plugin.py), which
 # tests/architecture/test_xdist_worker_cap.py guards. Raise the cap on purpose with `--maxprocesses=N` (or PYTEST_ADDOPTS).
-addopts = "-m 'not e2e and not chrome_e2e and not performance' --timeout=300 --import-mode=importlib --maxprocesses=4"
+# `-p tests.support.preload_sqlalchemy` loads SQLAlchemy before pytest-cov starts coverage: a dotted `--cov=app.pkg.module`
+# otherwise has coverage import the parent packages and drop them again, and the database tests then fail (see the module).
+addopts = "-m 'not e2e and not chrome_e2e and not performance' --timeout=300 --import-mode=importlib --maxprocesses=4 -p tests.support.preload_sqlalchemy"
 markers = [
   "docker: Docker 沙箱测试（内存占用高，默认排除可加 -m 'not docker'）",
   "chrome_e2e: Formal real-Chrome MCP UI E2E with declared runtime resources",

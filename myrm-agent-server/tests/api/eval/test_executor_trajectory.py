@@ -33,13 +33,11 @@ def _executor(**kwargs) -> LocalEvalExecutor:
 
 def _prepare_model_types() -> None:
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
     import app.ai_agents.agents as agent_types_mod
     from app.ai_agents.agents import GeneralAgentParams
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -192,6 +193,66 @@ class TestDailyWrapRegenerateEndpoint:
         """Missing required 'date' param should return 422."""
         resp = await client.post("/api/v1/statistics/daily-wrap/regenerate")
         assert resp.status_code == 422
+
+
+class TestDailyWrapTimezone:
+    """The day a wrap summarizes is counted in the viewer's zone, the way the journal on the same page counts it."""
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [("GET", "daily-wrap"), ("POST", "daily-wrap/regenerate")],
+    )
+    @pytest.mark.parametrize(
+        ("params", "headers", "first_utc_hour", "start_day"),
+        [
+            pytest.param({"timezone": "Asia/Shanghai"}, {}, 16, 10, id="query-east"),
+            pytest.param({}, {"X-Timezone": "America/Los_Angeles"}, 7, 11, id="header-west"),
+            pytest.param({"timezone": "Asia/Shanghai"}, {"X-Timezone": "America/Los_Angeles"}, 16, 10, id="query-beats-header"),
+            pytest.param({}, {}, 0, 11, id="no-zone-is-utc"),
+            pytest.param({"timezone": "Not/AZone"}, {}, 0, 11, id="unknown-zone-is-utc"),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_route_reads_the_day_in_the_viewers_zone(
+        self,
+        client: AsyncClient,
+        method: str,
+        path: str,
+        params: dict[str, str],
+        headers: dict[str, str],
+        first_utc_hour: int,
+        start_day: int,
+    ):
+        """The window the fetchers are asked for runs from the viewer's midnight to the next one, whatever the UTC date is."""
+        fetchers = _patch_fetchers()
+        with fetchers[0] as fetch_sessions, fetchers[1], fetchers[2], fetchers[3]:
+            resp = await client.request(
+                method, f"/api/v1/statistics/{path}", params={"date": "2026-03-11", **params}, headers=headers
+            )
+
+        assert resp.status_code == 200
+        start, end = fetch_sessions.call_args.args[1:3]
+        assert start == datetime(2026, 3, start_day, first_utc_hour, tzinfo=UTC)
+        assert (end - start).total_seconds() == 24 * 3600
+
+
+class TestDailyWrapInstant:
+    """The instant a summary was written names its UTC offset on the answer that wrote it and on every later one."""
+
+    @pytest.mark.asyncio
+    async def test_kept_summary_names_the_instant_it_was_written_in_utc(self, client: AsyncClient):
+        """The store hands the instant back without an offset, which the browser reads as the viewer's own clock."""
+        fetchers = _patch_fetchers(sessions=SAMPLE_SESSIONS)
+        llm = _patch_llm_success(summary="Kept day")
+        with fetchers[0], fetchers[1], fetchers[2], fetchers[3], llm[0], llm[1], llm[2]:
+            written = await client.get("/api/v1/statistics/daily-wrap", params={"date": "2026-06-17"})
+        kept = (await client.get("/api/v1/statistics/daily-wrap", params={"date": "2026-06-17"})).json()["data"]
+
+        written_at = datetime.fromisoformat(written.json()["data"]["generated_at"])
+        kept_at = datetime.fromisoformat(kept["generated_at"])
+        assert kept["cached"] is True
+        assert kept_at.utcoffset() == written_at.utcoffset() == timedelta(0)
+        assert kept_at == written_at
 
 
 class TestDailyWrapEdgeCases:

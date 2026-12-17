@@ -116,13 +116,6 @@ async def test_bash_process_output_and_wait_integration(tmp_path: Path) -> None:
 
     with (
         patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", AsyncMock()),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         spawn = await bash_tool.ainvoke(
             {"command": cmd, "reason": "wait integration", "run_in_background": True},
@@ -160,13 +153,6 @@ async def test_auto_yield_whitelist_command(tmp_path: Path) -> None:
 
     with (
         patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", AsyncMock()),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         result = await bash_tool.ainvoke(
             {

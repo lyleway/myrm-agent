@@ -90,7 +90,7 @@ class TestMemoryBriefPrelude:
                 return_value={"state": "applied", "source": "snapshot"},
             ),
             patch(
-                "app.services.agent.stream_session.stream_loop.enqueue_memory_brief_status_telemetry"
+                "app.services.agent.stream_session.stream_message_end.enqueue_memory_brief_status_telemetry"
             ) as mock_enqueue_status_telemetry,
         ):
             chunks: list[str] = []
@@ -294,7 +294,7 @@ class TestMemoryBriefPrelude:
                 return_value={"state": "applied", "source": "fallback"},
             ),
             patch(
-                "app.services.agent.stream_session.stream_loop.enqueue_memory_brief_status_telemetry",
+                "app.services.agent.stream_session.stream_message_end.enqueue_memory_brief_status_telemetry",
                 side_effect=RuntimeError("telemetry down"),
             ),
         ):

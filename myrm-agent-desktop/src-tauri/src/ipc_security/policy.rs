@@ -66,7 +66,7 @@ fn policy_for_command(command: &str) -> Option<CommandPolicy> {
             | "get_updater_safety"
             | "screen_lock_has_password"
             | "screen_lock_platform_support"
-            | "privacy_curtain_active"
+            | "privacy_curtain_status"
     );
 
     let critical = matches!(

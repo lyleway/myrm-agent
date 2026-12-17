@@ -48,7 +48,6 @@ async def test_cleanup_removes_implicit_execute_workspace(monkeypatch, tmp_path)
     from unittest.mock import AsyncMock, MagicMock, patch
 
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     import app.ai_agents.agents as agent_types_mod
@@ -56,7 +55,6 @@ async def test_cleanup_removes_implicit_execute_workspace(monkeypatch, tmp_path)
     from app.core.types import ModelConfig
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     monkeypatch.chdir(tmp_path)

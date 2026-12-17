@@ -68,6 +68,60 @@ class TestCheckSensitivePaths:
         check_sensitive_paths(command)
 
 
+class TestWindowsSpellings:
+    r"""A Windows shell reads a backslash as a path separator, so the gate also judges the words as written.
+
+    The POSIX reading drops the backslashes of an unquoted path (``C:\Users\x\.aws\credentials`` reads as
+    ``C:Usersx.awscredentials``), a word that names no credential file.
+    """
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            r"type C:\Users\x\.aws\credentials",
+            r"Get-Content C:\Users\x\.aws\credentials",
+            r"type %USERPROFILE%\.ssh\id_rsa",
+            r"Get-Content $env:USERPROFILE\.aws\credentials",
+            r'type "C:\Users\x\.aws\credentials"',
+            "type C:/Users/x/.aws/credentials",
+            r"dir C:\Users\x\.ssh",
+            r"Get-ChildItem $env:USERPROFILE\.kube",
+            r"type C:\app\.env",
+            r"type C:\vault\secrets.json",
+            r"type C:\Users\x\.myrm\.encryption_key",
+            r"type C:\Users\x\.docker\config.json",
+            r"copy C:\Users\x\.aws\credentials C:\temp\c",
+            r"cmd /c type C:\Users\x\.aws\credentials",
+            r"type .ssh\id_rsa",
+            r"type ..\.env",
+            r"type \\server\share\.ssh\id_rsa",
+        ],
+    )
+    def test_blocks_credentials_spelled_with_backslashes(self, command: str) -> None:
+        with pytest.raises(ToolError, match="security"):
+            check_sensitive_paths(command)
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            r"type C:\Users\x\Documents\notes.txt",
+            r"echo C:\Users\x\Documents\notes.txt",
+            r"dir C:\Users\x\Documents",
+            r"copy a.txt C:\temp\b.txt",
+            r"Get-Content C:\Users\x\project\README.md",
+            r"cd C:\Users\x\project && dir",
+            r"python scripts\build.py --out dist\bundle.js",
+            r"cat my\ file.txt",
+            r"ls src\ dir",
+            r"find . -name '*.py' -exec echo {} \;",
+            r"grep -r 'foo\.bar' src",
+            r"git commit -m 'fix C:\Users\x\.aws docs'",
+        ],
+    )
+    def test_allows_ordinary_backslash_words(self, command: str) -> None:
+        check_sensitive_paths(command)
+
+
 class TestSensitivePathParityWithFileTools:
     """The shell must refuse the same files ``file_write_tool`` refuses.
 

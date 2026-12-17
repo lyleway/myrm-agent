@@ -35,7 +35,7 @@ Runtime 阶段 `COPY shared /shared`，供 [providers.py](../app/services/agent/
 
 Runtime 阶段 `COPY myrm-agent-server/assets /app/assets`：服务端按自身根目录读取随包种子——预置技能 `prebuilt_skills/`、Agent 模板 `prebuilt_agents/`、推荐技能清单 `recommended_skills.yaml`。漏拷时镜像照常启动，却什么都种不出来：预置技能同步在 `SEEDS_DIR` 不存在时静默返回空结果，模板列表为空，Second Brain 预设报模板缺失，Discover 货架为空。守卫是 `tests/architecture/test_runtime_image_ships_assets.py`（两个 Dockerfile 的最后一个阶段都要把代码读取的资源目录从构建上下文拷进 `/app`），CI 的 `docker-image` 另在镜像内核对三类种子均非空。
 
-依赖安装：`uv.lock` 把 harness 解析为本仓库 editable path source；镜像内用 `uv sync --frozen --all-extras --no-install-package myrm-agent-harness` 装其余依赖（harness 的依赖仍来自 lock），再 `uv pip install --no-deps` 装入 harness wheel，因此镜像里的 harness 不是 editable。Runtime 校验：`verify-harness-distribution --matplotlib-cjk`。
+依赖安装：`uv.lock` 把 harness 解析为本仓库 editable path source；镜像内用 `uv sync --frozen --all-extras --no-install-package myrm-agent-harness` 装其余依赖（harness 的依赖仍来自 lock），再 `uv pip install --no-deps` 装入 harness wheel，因此镜像里的 harness 不是 editable。Runtime 校验：`/app/.venv/bin/python -m myrm_agent_harness.runtime.install_guard.verify --matplotlib-cjk`。校验经解释器运行，不用 console script `verify-harness-distribution`：venv 在 builder 阶段按 `/build` 路径创建，其 console script 的 shebang 指向 `/build/.../python`，拷到 runtime 阶段的 `/app/.venv` 后该路径不存在，直接执行报 `not found`（退出码 127）。守卫是 `tests/architecture/test_runtime_image_runs_copied_venv_via_interpreter.py`（两个 Dockerfile 的最后一个阶段，构建期只经 `python -m` 运行拷入的 venv）。
 
 Lock 约束：`tests/architecture/test_server_pyproject_lock_parity.py` 要求 harness 为 in-repo path source，且 `uv.lock` 只使用 `pypi.org` / `files.pythonhosted.org`（不含镜像站 URL）。
 

@@ -1,4 +1,4 @@
-"""Tests for the runtime base: child environment, response truncation, turn lifecycle, timeout and streaming truncation."""
+"""Tests for the runtime base: response truncation, turn lifecycle, history, timeout and streaming truncation."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.context_brief import BriefTurn
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
-from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env, truncate_response
+from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, truncate_response
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
     AcpErrorCode,
@@ -19,111 +19,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
     create_event,
 )
-from tests.toolkits.acp.host_marker_env import host_marker_env
 from tests.toolkits.acp.host_paths import absolute
 
 _WORKSPACE = absolute("tmp", "ws")
-
-
-class TestBuildSafeEnv:
-    def test_strips_sensitive_keys(self) -> None:
-        base = {
-            "HOME": "/home/user",
-            "OPENAI_API_KEY": "sk-secret",
-            "ANTHROPIC_API_KEY": "ant-secret",
-            "PATH": "/usr/bin",
-        }
-        cfg = RuntimeConfig(backend_type="acp", command="test")
-        env = build_safe_env(cfg, base)
-        assert "OPENAI_API_KEY" not in env
-        assert "ANTHROPIC_API_KEY" not in env
-        assert env["HOME"] == "/home/user"
-        assert env["PATH"] == "/usr/bin"
-
-    def test_inherits_only_the_core_variables(self) -> None:
-        # A delegated CLI hands its environment on to every command the model runs, so what the operator
-        # exported for other purposes (tokens, connection strings, agent sockets) never reaches it.
-        base = {
-            "PATH": "/usr/bin",
-            "HOME": "/home/user",
-            "LANG": "en_US.UTF-8",
-            "HTTPS_PROXY": "http://proxy:3128",
-            "GITHUB_TOKEN": "ghp_secret",
-            "AWS_ACCESS_KEY_ID": "AKIA",
-            "DATABASE_URL": "postgres://user:pw@db/app",
-            "SSH_AUTH_SOCK": "/tmp/agent.sock",
-            "STRIPE_LIVE": "sk_live",
-            "JAVA_HOME": "/opt/java",
-        }
-        cfg = RuntimeConfig(backend_type="acp", command="test")
-        env = build_safe_env(cfg, base)
-        assert env == {
-            "PATH": "/usr/bin",
-            "HOME": "/home/user",
-            "LANG": "en_US.UTF-8",
-            "HTTPS_PROXY": "http://proxy:3128",
-            **host_marker_env(),
-        }
-
-    def test_keeps_the_login_home_of_its_own_cli_only(self) -> None:
-        base = {"CLAUDE_CONFIG_DIR": "/vol/claude", "CODEX_HOME": "/vol/codex", "PATH": "/usr/bin"}
-        for command, kept, dropped in (
-            ("claude", "CLAUDE_CONFIG_DIR", "CODEX_HOME"),
-            ("/usr/local/bin/codex", "CODEX_HOME", "CLAUDE_CONFIG_DIR"),
-        ):
-            env = build_safe_env(RuntimeConfig(backend_type="cli", command=command), base)
-            assert kept in env
-            assert dropped not in env
-        unknown = build_safe_env(RuntimeConfig(backend_type="cli", command="/opt/custom/agent"), base)
-        assert "CLAUDE_CONFIG_DIR" not in unknown
-        assert "CODEX_HOME" not in unknown
-
-    def test_config_env_adds_what_a_backend_needs_beyond_the_core(self) -> None:
-        cfg = RuntimeConfig(backend_type="cli", command="claude", env={"JAVA_HOME": "/opt/java"})
-        env = build_safe_env(cfg, {"PATH": "/usr/bin", "JAVA_HOME": "/host/java"})
-        assert env == {"PATH": "/usr/bin", "JAVA_HOME": "/opt/java", **host_marker_env()}
-
-    def test_an_empty_base_leaves_only_the_host_marker(self) -> None:
-        env = build_safe_env(RuntimeConfig(backend_type="cli", command="claude"), {})
-        assert env == host_marker_env()
-
-    def test_applies_config_env_after_strip(self) -> None:
-        # api_key mode lets the host inject the provider key this backend bills against;
-        # it is re-applied after the baseline strip removes the inherited one.
-        base = {"OPENAI_API_KEY": "old-key"}
-        cfg = RuntimeConfig(
-            backend_type="acp",
-            command="test",
-            auth_mode="api_key",
-            env={"OPENAI_API_KEY": "new-key"},
-        )
-        env = build_safe_env(cfg, base)
-        assert env["OPENAI_API_KEY"] == "new-key"
-
-    def test_subscription_drops_injected_secret(self) -> None:
-        # subscription mode (default) forces the CLI onto its login session by dropping
-        # any injected provider secret, so a stale key can't silently bill the user.
-        base = {"OPENAI_API_KEY": "old-key"}
-        cfg = RuntimeConfig(backend_type="acp", command="test", env={"OPENAI_API_KEY": "new-key"})
-        env = build_safe_env(cfg, base)
-        assert "OPENAI_API_KEY" not in env
-
-    def test_a_node_cli_is_told_to_trust_the_system_store_while_enterprise_network_is_on(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("MYRM_TLS_STRICT", "0")
-        env = build_safe_env(RuntimeConfig(backend_type="cli", command="gemini"), {"PATH": "/usr/bin"})
-        assert env == {"PATH": "/usr/bin", "NODE_USE_SYSTEM_CA": "1", **host_marker_env()}
-
-    def test_the_backends_own_value_for_it_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("MYRM_TLS_STRICT", "0")
-        cfg = RuntimeConfig(backend_type="acp", command="gemini", env={"NODE_USE_SYSTEM_CA": "0"})
-        assert build_safe_env(cfg, {"PATH": "/usr/bin"})["NODE_USE_SYSTEM_CA"] == "0"
-
-    def test_nothing_is_added_while_strict_verification_is_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("MYRM_TLS_STRICT", raising=False)
-        env = build_safe_env(RuntimeConfig(backend_type="cli", command="gemini"), {"PATH": "/usr/bin"})
-        assert "NODE_USE_SYSTEM_CA" not in env
 
 
 class TestTruncateResponse:

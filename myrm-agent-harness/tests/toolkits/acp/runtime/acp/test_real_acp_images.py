@@ -1,4 +1,4 @@
-"""A real Gemini, Qwen or OpenCode, driven over ACP, hands the model an attached image as it is, wherever the file is kept.
+"""A real Gemini, Qwen, Kimi Code or OpenCode, driven over ACP, hands the model an attached image as it is, wherever the file is kept.
 
 The host sends the image as a base64 block in ``session/prompt``; what the agent sends the model is read from the scripted
 model, which keeps every request. The file sits outside the working folder, so nothing here depends on the agent reading
@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from ._fakes import run_turn
-from ._real_agents import OPENCODE, SCRIPTED_AGENTS, scripted_agent, scripted_pool
+from ._real_agents import SCRIPTED_AGENTS, scripted_pool
 
 pytestmark = pytest.mark.integration
 
@@ -44,7 +44,7 @@ def _png() -> bytes:
     )
 
 
-@pytest.mark.parametrize("agent", [*sorted(SCRIPTED_AGENTS), OPENCODE])
+@pytest.mark.parametrize("agent", sorted(SCRIPTED_AGENTS))
 async def test_an_image_kept_outside_the_working_folder_reaches_the_model_unchanged(agent: str, tmp_path: Path) -> None:
     workspace = tmp_path / "work"
     kept = tmp_path / "kept"
@@ -54,7 +54,7 @@ async def test_an_image_kept_outside_the_working_folder_reaches_the_model_unchan
     image = kept / "shot.png"
     image.write_bytes(_png())
 
-    async with scripted_agent(agent).api(final_text="seen") as api:
+    async with SCRIPTED_AGENTS[agent].api(final_text="seen") as api:
         pool = scripted_pool(agent, api, home, extra_env=_MODEL_NAME.get(agent))
         try:
             text, _ = await run_turn(

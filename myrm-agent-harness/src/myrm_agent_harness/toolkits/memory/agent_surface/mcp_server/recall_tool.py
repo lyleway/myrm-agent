@@ -26,6 +26,7 @@ from myrm_agent_harness.toolkits.memory.agent_surface.mcp_server.common import (
     parse_string_list,
 )
 from myrm_agent_harness.toolkits.memory.agent_surface.memory_recall_budget import (
+    DEFAULT_RECALL_LIMIT,
     MAX_RECALL_OUTPUT_CHARS,
     budget_recall_line,
     line_cost,
@@ -142,7 +143,7 @@ def register_recall_tool(mcp: MCPServer, resolve: ManagerResolver) -> None:
     async def memory_recall(
         query: str,
         categories: str | list[str] | None = None,
-        limit: int = 5,
+        limit: int = DEFAULT_RECALL_LIMIT,
         profile_key: str | None = None,
         since: str | None = None,
         until: str | None = None,
@@ -154,7 +155,7 @@ def register_recall_tool(mcp: MCPServer, resolve: ManagerResolver) -> None:
             categories: Filter: knowledge, claim, event, preference, rule.
                 Accepts a comma-separated string, a JSON array, or a raw list.
                 None = all types.
-            limit: Max results (1-15, default 5).
+            limit: Max results (1-15, default 10).
             profile_key: Quick-access a profile attribute (e.g. "name").
                 When set, query is ignored and returns the attribute value directly.
             since: Only return memories created after this time.

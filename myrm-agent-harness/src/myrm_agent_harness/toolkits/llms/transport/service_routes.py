@@ -1,15 +1,15 @@
-"""Endpoint resolution for the non-chat model services (embeddings, reranking, image generation).
+"""Endpoint resolution for the non-chat model services (embeddings, image generation).
 
 [INPUT]
 - transport.endpoint (POS: the grammar that reduces a user's address to a root and a query)
 - transport.profile (POS: PROFILES, ProviderProfile, Route, UnsupportedProviderError)
 
 [OUTPUT]
-- SERVICE_PROFILES: the providers that serve embeddings, rerank or images and no chat
-- service_route: the provider, bare model id, endpoint root and credential of an embedding, rerank or image call
+- SERVICE_PROFILES: the providers that serve embeddings or images and no chat
+- service_route: the provider, bare model id, endpoint root and credential of an embedding or image call
 
 [POS]
-Embedding, rerank and image providers are a different set from the chat providers (Jina, Voyage, Cohere,
+Embedding and image providers are a different set from the chat providers (Jina, Voyage, Cohere,
 Stability and MiniMax image serve no chat), so they get their own small table next to the chat profiles instead
 of widening ``PROFILES``. A provider with a default endpoint resolves from the ``provider/model`` id; any other
 id is an OpenAI-compatible endpoint and needs an ``api_base``, keeping the whole id as the model name
@@ -39,7 +39,7 @@ SERVICE_PROFILES: Final[dict[str, ProviderProfile]] = {
     "minimax_image": ProviderProfile(id="minimax_image", base_url="https://api.minimax.io"),
 }
 _OPENAI_FAMILY_BARE: Final = ("text-embedding-", "gpt-image")
-_ENDPOINT_SUFFIXES: Final = ("/embeddings", "/embed", "/rerank", "/images/generations", "/images/edits")
+_ENDPOINT_SUFFIXES: Final = ("/embeddings", "/embed", "/images/generations", "/images/edits")
 # Ids a custom endpoint still reads as its own scheme; every other ``provider/model`` there is a gateway route.
 _OWN_SCHEME_UNDER_BASE: Final = frozenset({"openai", "azure"})
 

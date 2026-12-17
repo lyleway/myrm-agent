@@ -3,6 +3,7 @@
 [INPUT]
 - _base::_ChatServiceBase (POS: repository 协议和访问器)
 - chat_helpers::filter_messages, _sanitize_snippet, ChannelHistoryEntry (POS: 消息过滤与格式化)
+- app.core.utils.time_utils::as_utc (POS: 取 epoch 前把时间固定为 UTC)
 
 [OUTPUT]
 - _ChatHistoryMixin: Web/Channel 历史加载、FTS5 消息搜索
@@ -17,7 +18,8 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
-from app.core.types.business import ChatHistoryReq
+from app.core.types.business import ChatHistoryReq, ContentItem
+from app.core.utils.time_utils import as_utc
 from app.database.repositories.uow import UnitOfWork
 
 from ._base import _ChatServiceBase
@@ -76,18 +78,13 @@ class _ChatHistoryMixin(_ChatServiceBase):
         filtered_messages = filter_messages(all_messages, api_key=api_key)
         for msg in filtered_messages:
             if msg.role == "user":
-                sent_at = msg.sent_at
-                if sent_at and sent_at.tzinfo is None:
-                    from datetime import timezone
-
-                    sent_at = sent_at.replace(tzinfo=timezone.utc)
-
-                content = msg.content
-                if msg.extra_data and "original_query" in msg.extra_data:
-                    content = msg.extra_data["original_query"]
+                content: ContentItem = msg.content
+                original_query = msg.extra_data.get("original_query") if msg.extra_data else None
+                if isinstance(original_query, str | list | dict):
+                    content = original_query
 
                 meta = {
-                    "sent_at": sent_at.timestamp() if sent_at else 0.0,
+                    "sent_at": as_utc(msg.sent_at).timestamp(),
                     "sent_timezone": msg.sent_timezone,
                     "message_id": msg.id,
                     "chat_id": msg.chat_id,

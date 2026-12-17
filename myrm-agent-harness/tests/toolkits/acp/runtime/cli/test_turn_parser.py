@@ -91,7 +91,9 @@ class TestClaudeAndGenericFormats:
         event = _parse("not json at all", "s1")
         assert event is not None
         assert event.type == RuntimeEventType.TEXT_DELTA
-        assert "not json at all" in event.data["content"]
+        content = event.data["content"]
+        assert isinstance(content, str)
+        assert "not json at all" in content
 
     def test_non_dict_json_yields_text_delta(self) -> None:
         event = _parse(json.dumps([1, 2, 3]), "s1")

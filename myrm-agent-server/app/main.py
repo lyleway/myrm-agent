@@ -58,6 +58,9 @@ from app.core.monitoring import FASTAPI_TELEMETRY
 from app.core.security.integration_write_patterns import (
     register_server_integration_write_patterns,
 )
+from app.core.security.third_party_visible_tools import (
+    register_server_third_party_visible_tools,
+)
 from app.core.utils.errors import register_exception_handlers
 from app.database.operations.db_operational_handlers import (
     register_database_operational_handlers,
@@ -72,6 +75,7 @@ logger = logging.getLogger(__name__)
 
 configure_logging()
 register_server_integration_write_patterns()
+register_server_third_party_visible_tools()
 
 app = FastAPI(
     title=settings.app_name,

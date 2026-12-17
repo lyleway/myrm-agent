@@ -83,7 +83,6 @@ def test_eval_api_e2e() -> None:
             os.environ["OPENAI_API_BASE"] = os.environ["BASIC_BASE_URL"]
 
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
     import app.ai_agents.agents as agent_types_mod
     from app.ai_agents.agents import GeneralAgentParams
@@ -92,7 +91,6 @@ def test_eval_api_e2e() -> None:
 
     fastapi_app = build_minimal_app(preset="eval")
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     cases_content = '{"message": "Reply with a single short sentence only.", "expected_tools": []}\n'

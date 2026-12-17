@@ -68,14 +68,19 @@ def build_mcp_elicitation_handler(
         message: str,
         schema: dict[str, object],
     ) -> str:
+        from app.services.approvals.connector_binding import (
+            bind_approval_to_connector,
+            get_current_binding,
+        )
         from app.services.approvals.registry import ApprovalRegistry
 
-        payload = {
+        payload: dict[str, object] = {
             "server_name": server_name,
             "message": message,
             "requested_schema": schema,
             "action_type": "mcp_elicitation",
         }
+        bind_approval_to_connector(payload, get_current_binding(server_name))
         expires_at = datetime.now(timezone.utc) + timedelta(seconds=_ELICITATION_TIMEOUT_SECONDS)
 
         record = await ApprovalRegistry.create_approval(

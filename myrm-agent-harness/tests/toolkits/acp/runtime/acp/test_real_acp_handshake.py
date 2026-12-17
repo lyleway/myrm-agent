@@ -34,7 +34,7 @@ async def _initialize(agent: str, home: Path) -> InitializeResponse:
     handler = AcpCallbackHandler(RuntimeConfig(backend_type="acp", command=binary), agent=binary, workspace=str(home))
     async with asyncio.timeout(_HANDSHAKE_TIMEOUT_SECONDS):
         async with spawn_agent_process(
-            handler,  # type: ignore[arg-type]
+            handler,
             binary,
             *ACP_ARGS[agent],
             env=probe_env(home),

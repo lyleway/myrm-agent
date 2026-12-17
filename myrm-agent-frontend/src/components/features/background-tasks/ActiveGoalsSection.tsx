@@ -13,7 +13,7 @@ interface ActiveGoalsSectionProps {
   /** Goals whose previous control is still out; their controls wait for the server. */
   pendingSessionIds: ReadonlySet<string>;
   onNavigateChat: (sessionId: string) => void;
-  onGoalAction: (sessionId: string, action: GoalPanelAction) => void;
+  onGoalAction: (goal: ActiveGoal, action: GoalPanelAction) => void;
 }
 
 export function ActiveGoalsSection({
@@ -76,7 +76,7 @@ export function ActiveGoalsSection({
                         size="sm"
                         className="h-6 px-2 text-xs text-amber-600 dark:text-amber-400"
                         disabled={isPending}
-                        onClick={() => onGoalAction(goal.session_id, 'pause')}
+                        onClick={() => onGoalAction(goal, 'pause')}
                       >
                         {t('goalPause')}
                       </Button>
@@ -87,7 +87,7 @@ export function ActiveGoalsSection({
                         size="sm"
                         className="h-6 px-2 text-xs text-emerald-600 dark:text-emerald-400"
                         disabled={isPending}
-                        onClick={() => onGoalAction(goal.session_id, 'resume')}
+                        onClick={() => onGoalAction(goal, 'resume')}
                       >
                         {t('goalResume')}
                       </Button>
@@ -97,7 +97,7 @@ export function ActiveGoalsSection({
                       size="sm"
                       className="h-6 px-2 text-xs text-destructive-text hover:text-destructive-text"
                       disabled={isPending}
-                      onClick={() => onGoalAction(goal.session_id, 'cancel')}
+                      onClick={() => onGoalAction(goal, 'cancel')}
                     >
                       <IconStop className="mr-1 h-3 w-3" />
                       {t('cancel')}

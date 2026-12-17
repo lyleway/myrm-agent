@@ -4,7 +4,7 @@ Inbound: WebSocket (primary) or HTTP webhook (fallback)
   - QQ WebSocket protocol: Hello→Identify→Ready→Heartbeat→Dispatch→Resume
   - Supports GROUP_AT_MESSAGE_CREATE, AT_MESSAGE_CREATE, C2C_MESSAGE_CREATE, DIRECT_MESSAGE_CREATE
 Outbound: REST API (text/markdown + 2-step rich media upload)
-  - msg_seq per-chat counter for multi-part replies
+  - passive replies booked per inbound message (window, reply budget, msg_seq); active message otherwise
   - URL sanitization for group messages (domain dots → fullwidth period)
 
 [INPUT]
@@ -12,14 +12,15 @@ Outbound: REST API (text/markdown + 2-step rich media upload)
 - channels.core.base::BaseChannel (POS: Channel abstract base class)
 - channels.reliability.reconnect::reconnect_loop (POS: automatic reconnection)
 - channels.types::OutboundMessage (POS: message flowing from the system to an external channel)
-- channels.core.chunk_delivery::deliver_chunks (POS: ordered per-chunk delivery; a chunk after the first is retried alone, a failure there is a partial delivery)
+- .passive::PassiveLedger (POS: booking of the passive reply window and budget of inbound messages)
+- .reply::ReplySender (POS: delivers the chunks and attachments of a message, passive or active)
 
 [OUTPUT]
 - QQChannel: QQ Official Bot bidirectional messaging Channel (WebSocket + REST API)
 
 [POS]
-QQ Official Bot channel. WebSocket real-time event reception, REST API message sending,
-2-step rich media upload, msg_seq multi-reply management, group chat URL sanitization.
+QQ Official Bot channel. WebSocket real-time event reception, inbound booking in the passive-reply ledger,
+REST API message sending through ReplySender, typing indicator.
 """
 
 from __future__ import annotations
@@ -35,7 +36,6 @@ if TYPE_CHECKING:
 
 from app.channels.core.attachment_delivery import deliver_attachments
 from app.channels.core.base import BaseChannel
-from app.channels.core.chunk_delivery import deliver_chunks
 from app.channels.core.credentials import credential_field, credential_spec, parse_bool
 from app.channels.reliability.reconnect import reconnect_loop
 from app.channels.rendering.renderer import render
@@ -46,7 +46,6 @@ from app.channels.types import (
     InboundMessage,
     IssueKind,
     IssueSeverity,
-    MediaAttachment,
     OutboundMessage,
     RenderStyle,
     ToolSummaryDisplay,
@@ -58,8 +57,9 @@ from .helpers import (
     is_supported_event,
     parse_attachments,
     parse_sender_id,
-    sanitize_urls,
 )
+from .passive import PassiveLedger
+from .reply import ReplySender
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,8 @@ _API_BASE = "https://api.sgroup.qq.com"
 _SANDBOX_API = "https://sandbox.api.sgroup.qq.com"
 _MAX_TEXT_LENGTH = 2000
 _HEARTBEAT_TOLERANCE = 5.0
+# The typing indicator is not an answer: it is skipped when fewer than this many replies would remain for the answer.
+_ANSWER_RESERVE = 2
 
 # QQ WebSocket intents
 _INTENT_GROUP_AND_C2C = 1 << 25
@@ -133,10 +135,10 @@ class QQChannel(BaseChannel):
         self._session_id: str = ""
         self._last_seq: int | None = None
 
-        # Per-chat state for passive replies
+        # Inbound messages are booked here; every reply takes its passive ticket from the booking.
         self._chat_types: dict[str, str] = {}
-        self._last_msg_ids: dict[str, str] = {}
-        self._msg_seq_counters: dict[str, int] = {}
+        self._ledger = PassiveLedger()
+        self._replies = ReplySender(self._api, self._ledger)
 
     # ── Lifecycle ──────────────────────────────────────────────────────
 
@@ -186,46 +188,25 @@ class QQChannel(BaseChannel):
     async def send(self, msg: OutboundMessage) -> str | None:
         await self._api.ensure_token()
         chat_type = self._resolve_chat_type(msg)
-        is_group = chat_type == "group"
         last_id: str | None = None
 
         if msg.content:
-
-            async def send_chunk(chunk: str, _index: int) -> str | None:
-                return await self._api.send_text(
-                    msg.recipient_id,
-                    sanitize_urls(chunk) if is_group else chunk,
-                    chat_type,
-                    self._last_msg_ids.get(msg.recipient_id),
-                    self._next_seq(msg.recipient_id),
-                )
-
-            last_id = await deliver_chunks(self, render(msg, self.render_style), send_chunk)
+            last_id = await self._replies.send_text(self, msg, chat_type, render(msg, self.render_style))
 
         attachment_id = await deliver_attachments(
             self.name,
             msg.media,
-            partial(self._send_attachment, msg.recipient_id, chat_type),
+            partial(self._replies.send_attachment, msg, chat_type),
             text_delivered=bool(msg.content),
         )
         return last_id or attachment_id
 
-    async def _send_attachment(self, recipient_id: str, chat_type: str, attachment: MediaAttachment) -> str | None:
-        return await self._api.send_media(
-            recipient_id,
-            attachment,
-            chat_type,
-            self._last_msg_ids.get(recipient_id),
-            self._next_seq(recipient_id),
-        )
-
     async def start_typing(self, chat_id: str) -> None:
-        """Send QQ InputNotify (msg_type=6) typing indicator."""
-        msg_id = self._last_msg_ids.get(chat_id)
-        if not msg_id:
+        """Send QQ InputNotify (msg_type=6) typing indicator, leaving the last reply slots to the answer."""
+        ticket = self._ledger.claim(chat_id, reserve=_ANSWER_RESERVE)
+        if ticket is None:
             return
-        chat_type = self._chat_types.get(chat_id, "group")
-        await self._api.send_typing(chat_id, chat_type, msg_id, self._next_seq(chat_id))
+        await self._api.send_typing(chat_id, self._chat_types.get(chat_id, "group"), ticket)
 
     # ── Webhook (fallback) ────────────────────────────────────────────
 
@@ -408,8 +389,7 @@ class QQChannel(BaseChannel):
 
         chat_type = "group" if is_group else "c2c"
         self._chat_types[chat_id] = chat_type
-        self._last_msg_ids[chat_id] = msg_id
-        self._msg_seq_counters[chat_id] = 1
+        self._ledger.record_inbound(chat_id, chat_type, msg_id)
 
         metadata: dict[str, object] = {
             "event_type": event_type,
@@ -437,8 +417,3 @@ class QQChannel(BaseChannel):
             if isinstance(ct, str) and ct:
                 return ct
         return self._chat_types.get(msg.recipient_id, "group")
-
-    def _next_seq(self, chat_id: str) -> int:
-        seq = self._msg_seq_counters.get(chat_id, 1)
-        self._msg_seq_counters[chat_id] = seq + 1
-        return seq

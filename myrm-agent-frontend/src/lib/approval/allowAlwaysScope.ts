@@ -47,7 +47,7 @@ export function durationToTtlSeconds(duration: AllowAlwaysDuration): number | un
 /**
  * [INPUT] User-selected allow-always scope and duration from confirm dialog
  * [OUTPUT] Harness-compatible allow_always extension value with ttl metadata
- * [POS] Shared mapping for SingleApprovalCard and PolymorphicApprovalCard
+ * [POS] Maps the allow-always choice of SingleApprovalCard (plain or inside the edit view) to the harness value
  */
 export function scopeToAllowAlwaysValue(
   scope: AllowAlwaysScope,

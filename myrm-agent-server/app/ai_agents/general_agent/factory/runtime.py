@@ -84,6 +84,8 @@ def load_channel_notify_tool(agent_wrapper: "GeneralAgent", tools: list[object])
             agent_wrapper.notify_targets,
             tools,
             allowed_roots=agent_wrapper.declared_allowed_roots,
+            agent_id=agent_wrapper.agent_id,
+            unattended_mode=bool(getattr(agent_wrapper, "unattended_mode", False)),
         )
         if destination_count:
             logger.info(

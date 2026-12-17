@@ -29,11 +29,12 @@ import hashlib
 import hmac
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
 from myrm_agent_harness.core.security.shell_command_lexer import read_commands
+from myrm_agent_harness.core.security.tool_registry import resolve_safety_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -71,13 +72,17 @@ SPEND_REFUSAL = (
 )
 
 
-_IRREVERSIBLE_SOCIAL_TOOLS = frozenset(
-    {
-        "channel_notify",
-        "channel_notify_tool",
-        "artifact_publish",
-    }
-)
+# Populated by the composition root (server startup) because core never imports toolkits:
+# the shell integration-write check comes from ``shell_command_analyzer`` via
+# ``register_integration_write_social_check``; with nothing registered the predicate keeps
+# its built-in push-command detection only.
+_INTEGRATION_WRITE_CHECK: Callable[[str], bool] | None = None
+
+
+def register_integration_write_social_check(check: Callable[[str], bool]) -> None:
+    """Wire the shell integration-write check into the social-irreversible predicate."""
+    global _INTEGRATION_WRITE_CHECK
+    _INTEGRATION_WRITE_CHECK = check
 
 _SHELL_TOOL_NAMES = frozenset(
     {
@@ -138,17 +143,25 @@ def _runs_irreversible_command(command_words: Sequence[str]) -> bool:
 def is_irreversible_social_action(tool_name: str, args: dict[str, object] | None = None) -> bool:
     """Determine if a tool call constitutes a socially irreversible external action.
 
-    Socially irreversible actions (e.g. git push, public channel notification, package publishing)
+    Socially irreversible actions (e.g. git push, registered third-party-visible sends, package publishing)
     cannot be rolled back once dispatched into external collaborative environments. A shell line is read command
     by command, so the verb of one command is found whatever joins it to the next (``git push; echo done``).
+    Detection unions three sources: the registered third-party-visible dimension, the built-in generic
+    push-command table, and the registered shell integration-write check.
     """
     lower_name = tool_name.lower().strip()
-    if lower_name in _IRREVERSIBLE_SOCIAL_TOOLS:
+
+    # Registered third-party-visible dimension (server-owned outbound tools and connector
+    # send-class tools): one resolve covers built-in names and per-agent MCP records alike.
+    if resolve_safety_metadata(tool_name).is_third_party_visible or resolve_safety_metadata(lower_name).is_third_party_visible:
         return True
 
     if is_shell_execution_tool(lower_name) and isinstance(args, dict):
         raw_cmd = str(args.get("command") or args.get("cmd") or args.get("code") or args.get("script") or "").strip()
-        return any(_runs_irreversible_command(command.words) for command in read_commands(raw_cmd))
+        if any(_runs_irreversible_command(command.words) for command in read_commands(raw_cmd)):
+            return True
+        check = _INTEGRATION_WRITE_CHECK
+        return check is not None and check(raw_cmd)
 
     return False
 

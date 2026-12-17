@@ -109,9 +109,9 @@ class PatternDiscoverySection:
 
     async def build(self, ctx: SituationContext) -> str | None:
         from app.core.memory.adapters.setup import create_memory_manager, resolve_context_binding
-        from app.services.agent.platform_config import load_platform_retrieval_configs
+        from app.services.agent.platform_config import load_platform_embedding_config
 
-        embedding_cfg, _ = await load_platform_retrieval_configs()
+        embedding_cfg = await load_platform_embedding_config()
 
         binding = resolve_context_binding(
             namespaces=None,

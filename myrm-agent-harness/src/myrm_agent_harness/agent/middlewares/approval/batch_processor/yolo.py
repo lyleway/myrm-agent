@@ -6,7 +6,8 @@
 - myrm_agent_harness.agent.security.tool_registry::resolve_permission_type (POS: Tool safety registry — re-exported from core.security.tool_registry.)
 - myrm_agent_harness.agent.security.types::PermissionAction / SecurityConfig (POS: Security type definitions — re-exported from core.security.types.)
 - myrm_agent_harness.core.security.readonly_research_sandbox::get_readonly_research_sandbox_facade (POS: Entry of the read-only research lease package.)
-- myrm_agent_harness.core.security.spend_governance::compute_action_digest / is_irreversible_social_action / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate::social_irreversible (POS: union predicate over the call and its PTC script tools)
+- myrm_agent_harness.core.security.spend_governance::compute_action_digest / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
 - myrm_agent_harness.agent.middlewares.approval.script_reading::read_script / is_spending_call (POS: the script a bash call runs, as the approval stages read it)
 - myrm_agent_harness.agent.middlewares.approval.script_paths::script_path_denial (POS: what the path policy says about the paths a script's calls name as literals)
 - myrm_agent_harness.agent.middlewares.approval.script_card::script_card_context (POS: the card fields of a script, built once for every stage that holds one)
@@ -47,9 +48,9 @@ from myrm_agent_harness.agent.security.types import (
     SecurityConfig,
 )
 from myrm_agent_harness.core.security.readonly_research_sandbox import get_readonly_research_sandbox_facade
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.core.security.spend_governance import (
     compute_action_digest,
-    is_irreversible_social_action,
     parse_spend_amount,
 )
 from myrm_agent_harness.toolkits.code_execution.security.ast_parser import (
@@ -129,6 +130,7 @@ async def _evaluate_yolo_batch(
                 tool_name,
                 "OPERATOR_AS_KEY_DENY",
                 "Lone printable operator rejected as vision key name",
+                tool_call_id=tool_call.get("id") or "",
             )
             auto_denied.append((idx, tool_call, operator_deny))
             continue
@@ -141,6 +143,7 @@ async def _evaluate_yolo_batch(
                 tool_name,
                 "INGRESS_FENCE_YOLO_BLOCKED",
                 f"Tool '{tool_name}' stripped under untrusted ingress",
+                tool_call_id=tool_call.get("id") or "",
             )
             auto_denied.append(
                 (
@@ -159,7 +162,7 @@ async def _evaluate_yolo_batch(
                 session_key,
                 ro_reason,
             )
-            record_decision(tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason)
+            record_decision(tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason, tool_call_id=tool_call.get("id") or "")
             auto_denied.append((idx, tool_call, build_auto_review_denial_message(tool_name, ro_reason)))
             continue
 
@@ -183,7 +186,7 @@ async def _evaluate_yolo_batch(
                 reason,
                 session_key,
             )
-            record_decision(tool_name, "YOLO_DENY_OVERRIDE", reason)
+            record_decision(tool_name, "YOLO_DENY_OVERRIDE", reason, tool_call_id=tool_call.get("id") or "")
             auto_denied.append((idx, tool_call, build_auto_review_denial_message(tool_name, reason)))
         elif is_spending_call(tool_name, tool_input, script):
             logger.warning(
@@ -194,6 +197,7 @@ async def _evaluate_yolo_batch(
                 tool_name,
                 "YOLO_FINANCIAL_GATE_BLOCKED",
                 "Financial spend tools are immune to YOLO auto-approval",
+                tool_call_id=tool_call.get("id") or "",
             )
             paid = script.spend_arguments if script is not None and script.spends else tool_input
             spend_amt, spend_cur = parse_spend_amount(paid)
@@ -217,7 +221,7 @@ async def _evaluate_yolo_batch(
                     spend_ctx,
                 )
             )
-        elif is_irreversible_social_action(tool_name, tool_input):
+        elif social_irreversible(script, tool_name, tool_input):
             logger.warning(
                 "[YOLO_SOCIAL_IRREVERSIBLE_GATE] Tool %s blocked from YOLO auto-approval (socially irreversible)",
                 tool_name,
@@ -226,6 +230,7 @@ async def _evaluate_yolo_batch(
                 tool_name,
                 "YOLO_SOCIAL_IRREVERSIBLE_BLOCKED",
                 "Socially irreversible operations are immune to YOLO auto-approval",
+                tool_call_id=tool_call.get("id") or "",
             )
             irreversible_ctx: dict[str, object] = {
                 "socially_irreversible": True,
@@ -253,6 +258,7 @@ async def _evaluate_yolo_batch(
                     tool_name,
                     "YOLO_DESTRUCTIVE_IRREVERSIBLE_BLOCKED",
                     f"Irreversible destructive operations are immune to YOLO auto-approval: {destr_reason}",
+                    tool_call_id=tool_call.get("id") or "",
                 )
                 destr_ctx: dict[str, object] = {
                     "irreversible_destructive": True,
@@ -276,12 +282,12 @@ async def _evaluate_yolo_batch(
                     tool_name,
                     reason,
                 )
-                record_decision(tool_name, "YOLO_PROTECTED_WRITE_BLOCKED", reason)
+                record_decision(tool_name, "YOLO_PROTECTED_WRITE_BLOCKED", reason, tool_call_id=tool_call.get("id") or "")
                 # The engine's own reason goes on: the card words it by its code, as it does without YOLO.
                 pending_approval.append(
                     (idx, tool_call, permission_type, reason, {"high_risk": True, "hide_allow_always": True})
                 )
             else:
-                record_decision(tool_name, "YOLO_AUTO_APPROVE", "YOLO mode enabled")
+                record_decision(tool_name, "YOLO_AUTO_APPROVE", "YOLO mode enabled", tool_call_id=tool_call.get("id") or "")
                 auto_approved.append((idx, tool_call))
     return auto_approved, auto_denied, pending_approval

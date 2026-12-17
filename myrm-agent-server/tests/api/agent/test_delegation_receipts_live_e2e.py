@@ -249,11 +249,13 @@ def _blocking_turn(client: TestClient) -> BlockingOutcome:
 def test_a_blocking_delegation_of_a_worker_that_outlasts_the_executors_deadline_comes_back_with_the_workers_reply(
     client: TestClient,
 ) -> None:
-    for attempt in range(1, _BLOCKING_ATTEMPTS + 1):
+    attempt = 0
+    while True:
+        attempt += 1
         outcome = _blocking_turn(client)
         print(f"E2E_DELEGATION_RECEIPTS_blocking: attempt={attempt} {outcome}", flush=True)
         check_e2e_errors(outcome.events)
-        if outcome.conclusive:
+        if outcome.conclusive or attempt == _BLOCKING_ATTEMPTS:
             break
 
     assert outcome.ended, f"the turn did not end within {_BLOCKING_DEADLINE_SECONDS}s: {outcome}"

@@ -10,6 +10,7 @@
 |------|------|------|-------|
 | `__init__.py` | 入口 | 包导出 | — |
 | `router.py` | 路由 | 统一审批入口：`GET /approvals`、`POST /{id}/resolve`、挂载 `test_routes` / `batch` / `credentials` 子路由 | ✅ |
+| `batch.py` | 路由 | `POST /batch-resolve`：批准一批待审记录前先双保险分级——每条待处理记录以自己的 `action_type`（同作 `tool_name`）、`severity`、`reason` 与载荷交 harness `classify_batch_approval_risk`；批准且含高危项时，请求既没带 `confirm_high_risk` 也没要 `safe_only` 就以 409 `BATCH_HIGH_RISK_CONFIRMATION_REQUIRED` 拒绝整批，`safe_only` 只批安全项（全是高危则 409 `NO_SAFE_ITEMS_TO_APPROVE`）；拒绝不受此限 | ✅ |
 | `rule_offer.py` | 辅助 | `takes_rule_offer(request, record, decision, allow_always)`：批准外部 Agent 的权限请求时附带 `allow_always`，即采纳该请求提议的常驻规则；只有受信连接（`zone_trusts_host_tools(trust_zone_of(request))`）可以，其余连接在决定该请求之前就以 409（`BusinessCode.RESOURCE_CONFLICT`，详情 `field=reason` / `issue=remote`）被拒，请求保持待答，人仍可「仅此一次」放行；不回 403，因为前端把任何 403 当作登录失效。不是该类型、不是批准、没带 `allow_always` 时返回 `False` | ✅ |
 | `credentials.py` | 路由 | `POST /credentials`、`POST /credentials/wipe`：为审批卡所示的一条命令（`chat_id` + `command`）内存暂存一次性凭据，摘要与会话键与执行器侧同源，无密文落地与回显 | ✅ |
 | `test_routes.py` | 路由 | local/test-only 调试与 E2E 辅助端点：`POST /test/seed-mock`、`/test/seed-hardened-mock`、`/test/cleanup-hardened-mock`（cleanup 不带 `approval_id` 时驳回最新 100 条待处理审批里由 `seed-hardened-mock` 种下的（`chat_id` 以 `e2ehardened` 开头或 `agent_id` 为 `e2e-hardened-automode`）；`is_local_mode()` 守卫，非 local 返回 404） | ✅ |
@@ -28,7 +29,7 @@
 ## 契约要点
 
 - **全局 Drawer recovery**：仅 `ApprovalRegistry.list_pending` 过滤后的项；growth inbox 走 `GET /api/v1/skills/drafts`。
-- **Web `subagent_approval`**：前端 `resumeDrawerApprovalStream` **先于**本接口 resolve，与主聊天 HITL 同机制。
+- **Web `subagent_approval`**：子智能体的审批以聊天流的 `tool_approval_request` 送达（待审调用只在载荷的 `actionRequests` 里，没有派生副本），在聊天页对话框作答，不建 `ApprovalRegistry` 记录；只有已进抽屉的记录（`approval_required` 事件、开发样例）才由前端 `resumeDrawerApprovalStream` **先于**本接口 resolve。
 - **一次性凭据与审批决策解耦**：暂存发生在批准之前、绑定的是用户所见的命令文本；`resolve` 不携带也不处理凭据 handle。命令被改写后不再匹配摘要，凭据不会送达，由前端在编辑/拒绝时调用 wipe 销毁。
 - **IM 渠道**：审批回调由 `channels/routing` 下发 `Command(resume=...)`，不经本 REST 路径。
 

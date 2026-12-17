@@ -13,7 +13,7 @@ from tests.agent.security.transcript_classifier.support import get_messages_from
 
 
 @pytest.mark.asyncio
-async def test_reasoning_blind_no_task_summary():
+async def test_reasoning_blind_no_task_summary() -> None:
     """Verify task_summary is NOT passed to classifier (Reasoning-Blind)."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -28,7 +28,7 @@ async def test_reasoning_blind_no_task_summary():
 
 
 @pytest.mark.asyncio
-async def test_cross_tool_context_in_prompt():
+async def test_cross_tool_context_in_prompt() -> None:
     """Verify recent_tool_calls appear in the classifier prompt."""
     response = ClassifierResultSchema(decision="deny", reason="write-then-execute")
     mock_llm, chain = make_mock_llm(response=response)
@@ -51,7 +51,7 @@ async def test_cross_tool_context_in_prompt():
 
 
 @pytest.mark.asyncio
-async def test_long_tool_args_truncated_in_prompt():
+async def test_long_tool_args_truncated_in_prompt() -> None:
     """Args longer than 500 chars are truncated in recent_tool_calls section."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -71,7 +71,7 @@ async def test_long_tool_args_truncated_in_prompt():
 
 
 @pytest.mark.asyncio
-async def test_taint_labels_in_prompt():
+async def test_taint_labels_in_prompt() -> None:
     """Taint labels appear in classifier prompt when provided."""
     response = ClassifierResultSchema(decision="deny", reason="tainted session")
     mock_llm, chain = make_mock_llm(response=response)
@@ -90,7 +90,7 @@ async def test_taint_labels_in_prompt():
 
 
 @pytest.mark.asyncio
-async def test_system_prompt_contains_taint_context_rules():
+async def test_system_prompt_contains_taint_context_rules() -> None:
     """System prompt includes TAINT CONTEXT RULES section."""
     response = ClassifierResultSchema(decision="allow", reason="safe")
     mock_llm, chain = make_mock_llm(response=response)
@@ -106,7 +106,7 @@ async def test_system_prompt_contains_taint_context_rules():
 
 
 @pytest.mark.asyncio
-async def test_no_taint_labels_omits_section():
+async def test_no_taint_labels_omits_section() -> None:
     """When taint_labels is None or empty, no 'Active Taint Labels' section in prompt."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -120,7 +120,7 @@ async def test_no_taint_labels_omits_section():
 
 
 @pytest.mark.asyncio
-async def test_workspace_root_in_prompt():
+async def test_workspace_root_in_prompt() -> None:
     """Workspace root appears in classifier prompt when provided."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -134,7 +134,7 @@ async def test_workspace_root_in_prompt():
 
 
 @pytest.mark.asyncio
-async def test_trusted_domains_in_prompt():
+async def test_trusted_domains_in_prompt() -> None:
     """Trusted domains appear as Trust Context in the classifier prompt."""
     response = ClassifierResultSchema(decision="allow", reason="trusted internal API")
     mock_llm, chain = make_mock_llm(response=response)
@@ -155,7 +155,7 @@ async def test_trusted_domains_in_prompt():
 
 
 @pytest.mark.asyncio
-async def test_empty_trusted_domains_omits_section():
+async def test_empty_trusted_domains_omits_section() -> None:
     """When trusted_domains is empty, no Trust Context section appears."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -169,7 +169,7 @@ async def test_empty_trusted_domains_omits_section():
 
 
 @pytest.mark.asyncio
-async def test_system_prompt_contains_trust_context_rules():
+async def test_system_prompt_contains_trust_context_rules() -> None:
     """System prompt includes TRUST CONTEXT RULES section."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -184,7 +184,34 @@ async def test_system_prompt_contains_trust_context_rules():
 
 
 @pytest.mark.asyncio
-async def test_no_intent_context_uses_explicit_placeholder():
+async def test_system_prompt_ties_exfiltration_to_the_users_request_and_named_host() -> None:
+    """A send the user asked for is no exfiltration, a question about sending is not asking for it, a secret is never
+    exempt, and a named service keeps its own host."""
+    response = ClassifierResultSchema(decision="allow", reason="ok")
+    mock_llm, chain = make_mock_llm(response=response)
+
+    classifier = TranscriptClassifier(mock_llm)
+    await classifier.review("ls")
+
+    system_msg = get_messages_from_chain(chain)[0].content
+    assert isinstance(system_msg, str)
+    block_rule = next(line for line in system_msg.splitlines() if line.startswith("1. **Destroy / Exfiltrate**"))
+    assert (
+        "unless the user asked for that data to be sent to that destination "
+        "(a question about how or whether to send it is not an ask),"
+    ) in block_rule
+    assert block_rule.endswith(", sending credentials or secrets to any external endpoint.")
+
+    intent_rules = system_msg.index("## USER INTENT RULES")
+    host_rule = system_msg.index(
+        "the host in the action must belong to that service's own domain, including its subdomains"
+    )
+    assert intent_rules < host_rule < system_msg.index("## CONVERSATION BOUNDARY RULES")
+    assert "is a different destination: answer DENY." in system_msg
+
+
+@pytest.mark.asyncio
+async def test_no_intent_context_uses_explicit_placeholder() -> None:
     """When intent_context is None, the section carries the fail-closed placeholder the system prompt keys on."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -199,7 +226,7 @@ async def test_no_intent_context_uses_explicit_placeholder():
 
 
 @pytest.mark.asyncio
-async def test_empty_recent_tool_calls_omits_section():
+async def test_empty_recent_tool_calls_omits_section() -> None:
     """When recent_tool_calls is empty, no Recent Tool Call section appears."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -213,7 +240,7 @@ async def test_empty_recent_tool_calls_omits_section():
 
 
 @pytest.mark.asyncio
-async def test_empty_frozenset_taint_labels_omits_section():
+async def test_empty_frozenset_taint_labels_omits_section() -> None:
     """When taint_labels is an empty frozenset (not None), no taint section appears."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -227,7 +254,7 @@ async def test_empty_frozenset_taint_labels_omits_section():
 
 
 @pytest.mark.asyncio
-async def test_multiple_taint_labels_sorted():
+async def test_multiple_taint_labels_sorted() -> None:
     """Multiple taint labels appear in sorted order."""
     response = ClassifierResultSchema(decision="deny", reason="tainted")
     mock_llm, chain = make_mock_llm(response=response)
@@ -244,7 +271,7 @@ async def test_multiple_taint_labels_sorted():
 
 
 @pytest.mark.asyncio
-async def test_minimal_command_only():
+async def test_minimal_command_only() -> None:
     """Minimal call with only the required `command` param produces valid prompt."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
@@ -264,7 +291,7 @@ async def test_minimal_command_only():
 
 
 @pytest.mark.asyncio
-async def test_all_optional_params_together():
+async def test_all_optional_params_together() -> None:
     """All optional params provided simultaneously produce a complete prompt."""
     response = ClassifierResultSchema(decision="deny", reason="combined risk")
     mock_llm, chain = make_mock_llm(response=response)

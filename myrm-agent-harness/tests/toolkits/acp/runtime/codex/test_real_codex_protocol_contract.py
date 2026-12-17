@@ -174,7 +174,8 @@ def schema(tmp_path_factory: pytest.TempPathFactory) -> Schema:
         capture_output=True,
         timeout=_GENERATE_SECONDS,
     )
-    return Schema(out, _obj(json.loads((out / _BUNDLE).read_text()).get("definitions")))  # type: ignore[arg-type]
+    definitions = _obj(json.loads((out / _BUNDLE).read_text()).get("definitions"))
+    return Schema(out, {name: _obj(node) for name, node in definitions.items()})
 
 
 def _unknown(used: Iterable[str], offered: set[str]) -> list[str]:

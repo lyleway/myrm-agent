@@ -3,7 +3,8 @@
     "board": {
       "primary": "AI 正在作业 — 屏幕已保护",
       "sub": "本机正在运行自动化任务，屏幕内容已被遮蔽，任务所有者返回前持续保护。",
-      "hint": "任何操作将立即锁定此屏幕"
+      "hint": "任何操作将立即锁定此屏幕",
+      "relockFailed": "无法锁定此屏幕，详情见 Myrm 设置"
     }
   },
   "recovery": {
@@ -90,6 +91,7 @@
     "etaCollecting": "估算中...",
     "budgetExhaustedMessage": "预算已耗尽，任务自动暂停",
     "addTokensAndResume": "追加 10,000 Token 并恢复",
+    "budgetUpdateFailed": "追加 Token 失败",
     "reviewFailedMessage": "验收失败达到上限，需人工介入",
     "reviewFailedHint": "您可以指出错误让 Agent 继续修复，或者强制验收完成。",
     "feedbackPlaceholder": "反馈意见，让 Agent 继续...",
@@ -191,6 +193,8 @@
     "goalActionFailed_reject": "拒绝失败",
     "goalActionFailed_unwait": "恢复失败",
     "goalActionBusy": "目标还在收尾上一步，请稍后再试",
+    "goalActionStale": "目标当前状态不支持该操作，已刷新为最新状态",
+    "goalActionUnconfirmed": "未能确认操作结果，请先查看目标当前状态再重试",
     "goalActionSuccess_pause": "目标已暂停",
     "goalActionSuccess_resume": "目标已恢复",
     "goalActionSuccess_cancel": "目标已取消",
@@ -217,9 +221,7 @@
     "bundleSelectAll": "全选",
     "bundleClearSelection": "清空选择",
     "subgoalAddFailed": "添加子目标失败",
-    "subgoalAddNetworkError": "网络错误：添加子目标失败",
     "subgoalRemoveFailed": "移除子目标失败",
-    "subgoalRemoveNetworkError": "网络错误：移除子目标失败",
     "bundleSelectItem": "选择要导出的条目"
   },
   "commands": {
@@ -286,6 +288,8 @@
       "goalCleared": "目标已清除",
       "goalActionFailed": "目标命令执行失败",
       "goalActionBusy": "目标还在收尾上一步，请稍后再试",
+      "goalActionStale": "目标当前状态不支持该操作，可用 /goal status 查看",
+      "goalActionUnconfirmed": "未能确认操作结果，请先查看目标当前状态",
       "loop": "为当前会话创建或管理周期性循环任务",
       "loopUsage": "用法：/loop [间隔] [--times N] [--until 条件] <任务描述>，或 /loop stop",
       "loopMissingPrompt": "请输入 /loop 循环任务的具体内容",
@@ -1122,7 +1126,7 @@
         "video_generation": "根据描述生成视频",
         "tts": "使用 TTS 模型将文本转换为语音",
         "kanban": "管理看板任务 — 报告进度、阻塞任务、标记完成",
-        "cron": "在对话中直接创建定时任务；关闭时仍可通过能力发现按需加载",
+        "cron": "在对话中直接创建和管理定时任务；关闭时 Agent 没有定时任务工具，请在设置中创建任务",
         "planning": "主 Agent 多步 todo 清单 — 在对话中更新进度树（无 Planner 子 Agent）",
         "structured_clarify": "意图不明确时弹出结构化澄清表单 — Agent 暂停直至你回复",
         "external_cli": "允许 Agent 通过 delegate_to_agent 将编码任务委派给外部 CLI Agent（Claude Code、Codex、Gemini CLI 等）",
@@ -2309,8 +2313,6 @@
       "message": "请先完成以下配置：",
       "chatModel": "主模型未配置",
       "reasoningModel": "轻量模型未配置",
-      "embedding": "嵌入模型未配置或未应用（高级检索需要）",
-      "reranker": "重排序模型未配置或未应用（高级检索需要）",
       "goToSettings": "前往设置",
       "notSupported": "暂不支持",
       "acpModelNotSupported": "ACP 模型仅支持智能代理模式",
@@ -3963,6 +3965,7 @@
     "delegation_session_expired": "之前的对话无法继续，{agentName} 已开启新对话",
     "delegation_session_workspace_changed": "工作文件夹已更改，{agentName} 已开启新对话",
     "delegation_history_relayed": "已把此前的对话内容交给 {agentName}，让它接上之前的话题",
+    "delegation_unapproved_write": "{agentName} 未经你批准就改动了文件",
     "delegation_turn_limit": "{agentName} 已达到回合上限而停止，发送消息即可继续",
     "delegation_max_tokens": "{agentName} 的回复已达长度上限，内容可能不完整，发送消息即可继续",
     "delegation_refusal": "{agentName} 拒绝继续处理此请求",
@@ -7278,7 +7281,7 @@
   "cron": {
     "sectionTitle": "定时任务",
     "sectionDesc": "管理由 Agent 创建的自动定时任务。",
-    "agentChatHint": "也可在对话中说「每天早上 8 点总结 AI 资讯」；在智能体配置中开启「定时任务（对话）」可跳过能力发现、直接创建。",
+    "agentChatHint": "在对话中说「每天早上 8 点总结 AI 资讯」即可创建任务；需先在智能体配置中开启「定时任务（对话）」，未开启时请在此处创建。",
     "title": "定时任务",
     "loading": "加载中...",
     "empty": "暂无定时任务",
@@ -9694,7 +9697,6 @@
       "confirmAll": "确认放行全部（含高危）"
     },
     "description": "Agent 请求执行以下操作。你可以批准、编辑参数后执行、或拒绝并反馈。",
-    "subagentApprovalRequired": "子智能体任务需审批",
     "outboundDraftTitle": "渠道消息草稿审核",
     "outboundDraftDescription": "AI 生成了以下回复，请审核后决定发送或丢弃。",
     "outboundDraftOriginal": "用户原始消息",
@@ -10032,21 +10034,6 @@
       "droppedOnEdit": "因为命令已被修改，密码或密钥已移除。如仍需要，请重新填写。",
       "errorRejected": "请检查变量名和值后重试。",
       "errorUnavailable": "请稍后重试。"
-    },
-    "escalationTitle": "检测到敏感能力边界申请",
-    "escalationFallbackReason": "能力越界",
-    "escalationReasons": {
-      "symlink_creation": "创建符号链接 (Symlink)",
-      "network_egress": "外部网络连接 (Network Egress)",
-      "privilege_escalation": "系统提权操作 (Privilege Escalation)",
-      "permission_alteration": "修改文件权限 (Permission Change)",
-      "process_termination": "终止系统进程 (Process Termination)",
-      "system_administration": "系统管理与服务操作 (System Admin)",
-      "filesystem_destruction": "高危文件系统格式化 (Filesystem Modification)",
-      "raw_disk_write": "裸磁盘底层写入 (Raw Disk Write)",
-      "system_file_write": "系统敏感文件写入 (System File Write)",
-      "git_destructive_action": "Git 仓库破坏性重置/清理 (Git Destructive Action)",
-      "git_remote_sync": "Git 远程分支同步/推送 (Git Remote Push)"
     }
   },
   "notifications": {
@@ -13198,10 +13185,7 @@
     "availableCount": "可用 {count} 个",
     "noAgentsFound": "暂无已注册智能体",
     "runningTasks": "{count} 任务运行中",
-    "idleStatus": "就绪待命",
-    "cronDashboardTitle": "自动化调度计划",
-    "cronActiveCount": "{count} 个运行中",
-    "nextRunIn": "{time} 后触发"
+    "idleStatus": "就绪待命"
   },
   "designerEye": {
     "hudAriaLabel": "设计师之眼交互控制器",
@@ -14549,6 +14533,7 @@
       "toastEngaged": "帷幕已拉起（手动）",
       "toastReleased": "帷幕已收起",
       "toastFailed": "帷幕操作失败: {error}",
+      "relockFailedTitle": "回锁失败：屏幕仍未锁定，帷幕继续遮蔽",
       "lockedUseHint": "无人值守时建议同时开启上方的 Locked Use：Agent 需要操作屏幕时，会在帷幕遮蔽下自动解锁；有人在电脑前或刚碰过帷幕时不会解锁。",
       "platformUnsupported": "当前平台（{platform}）不支持工位防窥帷幕，请在 macOS 或 Windows 上使用 Myrm 桌面客户端。",
       "captureExclusionUnavailable": "本机无法从屏幕捕获中排除帷幕（Windows 需 2004 及以上版本）。已禁用拉起帷幕，避免自动化截图误以为已防窥。"
@@ -15170,6 +15155,24 @@
         "commandRequired": "命令不能为空",
         "testConnection": "测试",
         "testFailed": "连接测试失败",
+        "testReady": "这个 Agent 可以在这里处理一轮对话",
+        "testReadyVersion": "这个 Agent 可以在这里处理一轮对话（版本 {version}）",
+        "testSignInHint": "请先在终端中登录：{command}",
+        "testReasons": {
+          "BLOCKED_IN_DEPLOYMENT": "本部署不运行这个 Agent",
+          "UNUSABLE": "这个 Agent 保存的设置无法在本机运行",
+          "NOT_FOUND": "在本机的 PATH 中找不到这个命令",
+          "NOT_STARTED": "Agent 没有启动",
+          "TOO_OLD": "这个 Agent 版本低于应用支持的版本",
+          "NOT_LOGGED_IN": "Agent 尚未登录",
+          "ASK_MODE_UNAVAILABLE": "这个 Agent 没有行动前询问的模式",
+          "TIMED_OUT": "Agent 没有及时响应",
+          "FAILED": "Agent 未通过检测"
+        },
+        "facts": {
+          "kimi": "Kimi Code 使用它自己的登录，在下方的终端中完成登录。应用会让它在运行时不自动更新（设置 KIMI_CODE_NO_AUTO_UPDATE=1），所以你检查过的版本就是实际运行的版本。只有令牌与服务商设置都存在，登录才算数。",
+          "opencode": "应用自行写入 OpenCode 的权限设置：每个动作前都让 OpenCode 询问。选择全部允许时，应用会对这些询问一律同意。企业统一设置另有规定时，以企业设置为准。"
+        },
         "presets": "快速添加",
         "descriptionLabel": "描述",
         "descriptionPlaceholder": "描述此 Agent 的能力（帮助 LLM 选择合适的 Agent）",
@@ -15237,10 +15240,15 @@
         "terminalLoginOwnTerminal": "改用我自己的终端",
         "terminalLoginInApp": "在此处登录",
         "terminalLoginRestart": "重新开始登录",
+        "terminalLoginEndedOk": "登录命令已正常结束。",
+        "terminalLoginEndedFailed": "登录命令未正常结束（退出码 {code}）。",
+        "terminalLoginEndedAdvice": "可以用一次委托任务来确认这个 Agent 是否能正常工作。",
+        "terminalLoginUnknown": "应用无法从这里判断登录是否成功。请用一次委托任务来确认这个 Agent 能否正常工作。",
         "logoutSuccess": "已退出登录",
         "logoutIncomplete": "未能退出登录：登录仍然有效。",
         "badgeLoggedIn": "已登录",
         "badgeLoggedOut": "未登录",
+        "badgeUnknown": "登录状态未知",
         "badgeInstalled": "已安装",
         "install": "安装",
         "installInProgress": "安装中…",
@@ -16030,7 +16038,7 @@
     "retrieval": {
       "card": {
         "title": "检索增强",
-        "description": "按语义而不是关键词搜索，并把最相关的内容排在最前面。只需选择提供商并填写一次 API 密钥。"
+        "description": "按语义而不是关键词搜索。只需选择提供商并填写一次 API 密钥。"
       },
       "embedding": {
         "title": "语义搜索",
@@ -16039,20 +16047,12 @@
         "enabled": "已启用",
         "notEnabled": "未启用"
       },
-      "rerank": {
-        "title": "重排序",
-        "description": "把与问题最相关的记忆优先交给 LLM。"
-      },
       "disclosure": {
         "title": "会发送给提供商的内容",
-        "embedding": "语义搜索：你的查询，以及知识库、记忆、FAQ 和已连接来源中的文本。",
-        "rerank": "重排序：你的查询，以及待排序的已召回记忆片段。",
-        "coverage": "重排序在聊天（快速搜索除外）和消息通道中生效；定时任务、看板任务、无人值守目标和语音不使用重排序，快速搜索不使用任何检索模型。"
+        "embedding": "语义搜索：你的查询，以及知识库、记忆、FAQ 和已连接来源中的文本。"
       },
       "advanced": {
-        "title": "分别配置",
-        "embeddingModel": "嵌入模型",
-        "rerankerModel": "重排序模型"
+        "title": "高级设置"
       },
       "provider": "提供商",
       "modelName": "模型名称",
@@ -16074,11 +16074,10 @@
         "options": "你可以使用免费或付费服务商模型，如果追求极致的隐私也可使用 OpenAI 兼容的格式在本地部署开源模型。",
         "recommendation": "推荐使用多语言模型，可根据实际使用情况选择。",
         "deployTip": "具体部署方法可以直接询问 AI",
-        "deployQuestion": "如何在本地部署 OpenAI 兼容格式的开源嵌入和重排序模型服务"
+        "deployQuestion": "如何在本地部署 OpenAI 兼容格式的开源嵌入模型服务"
       },
       "validationMessages": {
         "successWithDimension": "验证成功（维度：{dimension}）",
-        "successWithResults": "验证成功（返回 {count, plural, one {# 条结果} other {# 条结果}}）",
         "failedWithError": "验证失败：{error}",
         "missingRequiredFields": "请填写所有必填字段",
         "networkError": "网络错误，请检查连接",
@@ -20187,6 +20186,7 @@
         "changePassword": "修改密码",
         "disableProtection": "关闭密码保护",
         "copySetupLink": "复制首次设置链接",
+        "copyLoginLink": "复制登录链接",
         "passwordMismatch": "两次输入的新密码不一致",
         "passwordChanged": "密码已更新",
         "passwordChangeFailed": "修改密码失败",
@@ -20194,7 +20194,9 @@
         "protectionDisabled": "已关闭密码保护",
         "disableFailed": "关闭密码保护失败",
         "setupLinkCopied": "设置链接已复制",
-        "setupLinkFailed": "无法生成设置链接"
+        "setupLinkFailed": "无法生成设置链接",
+        "loginLinkCopied": "登录链接已复制",
+        "loginLinkFailed": "无法生成登录链接"
       },
       "access": {
         "title": "访问地址",
@@ -20272,7 +20274,7 @@
           "pwaInstall": "安装应用",
           "pwaInstalled": "已添加到主屏幕",
           "e2eeBadge": "端到端加密",
-          "e2eeHint": "移动端链接自动启用端到端加密；配对令牌与实时流对隧道中继不可读。",
+          "e2eeHint": "手机链接使用端到端加密：配对令牌、请求内容与实时流对隧道不可读。隧道仍能看到访问了哪些页面和会话、访问时间与数据量、语音音频，页面本身也经由隧道传送，请使用你信任的隧道。",
           "e2eeAlgorithm": "算法",
           "e2eeFingerprint": "指纹"
         },
@@ -22126,11 +22128,13 @@
         },
         "confirm": {
           "title": "确认卸载插件",
-          "description": "卸载「{name}」将移除其 MCP 服务器配置、智能体绑定及打包文件，此操作不可撤销。"
+          "description": "卸载「{name}」将移除其 MCP 服务器配置、智能体绑定及打包文件；提到它的定时任务只会被暂停、不会被删除。移除操作不可撤销。"
         },
         "success": {
           "uninstalled": "卸载成功",
-          "summary": "已移除 {servers} 个 MCP 服务器，解除 {agents} 个智能体绑定"
+          "summary": "已移除 {servers} 个 MCP 服务器，解除 {agents} 个智能体绑定",
+          "pausedTasks": "已暂停 {count} 个提到该插件的定时任务：{names}。如仍需要，可在「设置 > 定时任务」中恢复。",
+          "pausedTasksMore": "另外 {count} 个"
         },
         "errors": {
           "listFailed": "加载已安装插件失败",

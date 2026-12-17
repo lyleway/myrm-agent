@@ -49,8 +49,8 @@ async def test_subagent_receives_a_keyword_mode_memory_manager_without_an_embedd
     monkeypatch.setattr(api_module, "create_skill_agent", fake_create_skill_agent)
     monkeypatch.setattr("app.core.memory.adapters.setup.create_memory_manager", create_manager)
     monkeypatch.setattr(
-        "app.services.agent.platform_config.load_platform_retrieval_configs",
-        AsyncMock(return_value=(None, None)),
+        "app.services.agent.platform_config.load_platform_embedding_config",
+        AsyncMock(return_value=None),
     )
     monkeypatch.setattr(
         "app.services.memory.extract_retry.resolve_chat_extraction_llm.get_platform_dedup_llm",

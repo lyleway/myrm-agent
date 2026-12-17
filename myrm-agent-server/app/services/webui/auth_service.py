@@ -1,7 +1,7 @@
 """
 [INPUT]
 - app.services.webui.admin_store (POS: admin credential persistence)
-- app.services.webui.temp_token (POS: setup token issuance)
+- app.services.webui.temp_token (POS: setup token issuance, tokens bound to the credential generation)
 - app.services.webui.session (POS: signed session cookies)
 - app.remote_access.pairing (POS: mobile pair token HMAC signing)
 - app.config.deploy_mode (POS: local vs remote WebUI flags)

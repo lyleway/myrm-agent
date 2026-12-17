@@ -10,6 +10,8 @@ type Props = ComponentProps<typeof GoalSubgoalsSection>;
 
 const t = ((key: string) => key) as unknown as Props['t'];
 
+const subgoal = (text: string) => ({ text, created_at: '2026-01-01T00:00:00Z' });
+
 const goal = (status: GoalState['status'], subgoals: GoalState['subgoals'] = []): GoalState => ({
   goalId: 'g1',
   objective: 'Ship it',
@@ -125,7 +127,7 @@ describe('GoalSubgoalsSection adding a sub-goal', () => {
 
 describe('GoalSubgoalsSection listing', () => {
   it('lists the sub-goals and removes one by position', () => {
-    const { onRemoveSubgoal } = setup({ goal: goal('active', [{ text: 'first' }, { text: 'second' }]) });
+    const { onRemoveSubgoal } = setup({ goal: goal('active', [subgoal('first'), subgoal('second')]) });
 
     expect(screen.getByText('first')).toBeInTheDocument();
     const removeButtons = screen.getAllByRole('button', { name: 'removeSubgoal' });
@@ -138,7 +140,7 @@ describe('GoalSubgoalsSection listing', () => {
   it('offers neither the input nor removal once the goal is over', () => {
     render(
       <GoalSubgoalsSection
-        goal={goal('complete', [{ text: 'first' }])}
+        goal={goal('complete', [subgoal('first')])}
         isTerminal
         onAddSubgoal={vi.fn()}
         onRemoveSubgoal={vi.fn()}

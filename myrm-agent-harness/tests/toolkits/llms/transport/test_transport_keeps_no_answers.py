@@ -12,7 +12,7 @@ import asyncio
 import httpx
 import pytest
 
-from myrm_agent_harness.toolkits.llms.transport import embeddings, rerank
+from myrm_agent_harness.toolkits.llms.transport import embeddings
 from myrm_agent_harness.toolkits.llms.transport.client import get_transport
 
 from .gateway_bodies import Body, answer, chunk
@@ -147,7 +147,7 @@ class TestResponses:
         assert len(provider.requests) == 2
 
 
-class TestEmbeddingsAndRerank:
+class TestEmbeddings:
     def test_the_same_texts_are_embedded_by_the_provider_each_time(self, provider: Provider) -> None:
         provider.serves(json_response({"data": [{"index": 0, "embedding": [0.5, 0.25]}]}))
 
@@ -158,16 +158,3 @@ class TestEmbeddingsAndRerank:
         second = asyncio.run(embed())
 
         assert (first, second, len(provider.requests)) == ([[0.5, 0.25]], [[0.5, 0.25]], 2)
-
-    def test_the_same_ranking_is_asked_of_the_provider_each_time(self, provider: Provider) -> None:
-        provider.serves(
-            json_response({"results": [{"index": 1, "relevance_score": 0.9}, {"index": 0, "relevance_score": 0.1}]})
-        )
-
-        async def score() -> list[tuple[int, float]]:
-            return await rerank.arerank("cohere/rerank-v3.5", "q", ["a", "b"], top_n=2, api_key="k", api_base=BASE)
-
-        first = asyncio.run(score())
-        second = asyncio.run(score())
-
-        assert (first, second, len(provider.requests)) == ([(1, 0.9), (0, 0.1)], [(1, 0.9), (0, 0.1)], 2)

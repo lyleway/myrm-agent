@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('@/lib/api', () => ({ ApiError: mocks.ApiError }));
-vi.mock('@/services/skill/core', () => ({ updateSkillLifecycle: mocks.updateSkillLifecycle }));
+vi.mock('@/services/skill/curation', () => ({ updateSkillLifecycle: mocks.updateSkillLifecycle }));
 vi.mock('@/services/skill/growth', () => ({ rollbackSkillEvolution: mocks.rollbackSkillEvolution }));
 
 describe('skill growth toasts', () => {

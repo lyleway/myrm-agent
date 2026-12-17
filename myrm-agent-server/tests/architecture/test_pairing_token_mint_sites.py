@@ -18,9 +18,10 @@ _MINT = "create_pairing_token"
 # file -> (number of calls, what they mint and for whom)
 _MINT_SITES: dict[str, tuple[int, str]] = {
     "api/remote_access/router.py": (
-        3,
+        4,
         "the issue endpoint (the owner gets any token, a hub list token the control token of an existing chat, a "
-        "control token only the takeover link of its own chat) and /mobile/spawn for the chat it has just created",
+        "control token only the takeover link of its own chat), /mobile/spawn for the chat it has just created, and "
+        "the voice ticket endpoint (the holder of a control token gets a one-minute socket ticket for that token's own chat)",
     ),
     "remote_access/pairing.py": (1, "refresh re-issues the same purpose and chat to the holder of a still-valid token"),
     "services/agent/streaming_support/takeover_live_assist.py": (

@@ -608,8 +608,8 @@ async def test_execute_tool_success() -> None:
             return_value=None,
         ),
         patch(
-            "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-            return_value=(None, None),
+            "app.core.channel_bridge.config_parsers.extract_embedding_config",
+            return_value=None,
         ),
         patch(
             "app.services.agent.profile.profile_resolver.get_agent_profile_resolver",
@@ -672,8 +672,8 @@ async def test_execute_tool_honors_disabled_conversation_search() -> None:
             return_value=None,
         ),
         patch(
-            "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-            return_value=(None, None),
+            "app.core.channel_bridge.config_parsers.extract_embedding_config",
+            return_value=None,
         ),
         patch(
             "app.services.agent.profile.profile_resolver.get_agent_profile_resolver",
@@ -734,8 +734,8 @@ async def test_execute_tool_honors_net_fetch_gate() -> None:
             return_value=None,
         ),
         patch(
-            "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-            return_value=(None, None),
+            "app.core.channel_bridge.config_parsers.extract_embedding_config",
+            return_value=None,
         ),
         patch(
             "app.services.agent.profile.profile_resolver.get_agent_profile_resolver",
@@ -832,8 +832,8 @@ async def test_execute_tool_accepts_safe_chat_id() -> None:
             return_value=None,
         ),
         patch(
-            "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-            return_value=(None, None),
+            "app.core.channel_bridge.config_parsers.extract_embedding_config",
+            return_value=None,
         ),
         patch(
             "app.services.agent.profile.profile_resolver.get_agent_profile_resolver",

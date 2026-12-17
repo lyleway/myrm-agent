@@ -87,8 +87,8 @@ async def test_connect_wizard_and_mcp_desktop_flow(tmp_path: Path) -> None:
         patch("app.services.connect.get_connect_service", return_value=service),
         patch("app.api.connect.router.get_connect_service", return_value=service),
         patch(
-            "app.services.agent.platform_config.load_platform_retrieval_configs",
-            AsyncMock(return_value=(MagicMock(), None)),
+            "app.services.agent.platform_config.load_platform_embedding_config",
+            AsyncMock(return_value=MagicMock()),
         ),
         patch(
             "app.core.memory.adapters.setup.create_memory_manager",

@@ -23,6 +23,7 @@ cargo check --locked
 #   runtime::product_origin            product page origin and URL building
 #   runtime::sidecar_path              sidecar entry-point lookup in the bundled resource folder
 #   runtime::node_runtime              bundled Node.js lookup next to the app executable
+#   runtime::nextjs_frontend           the frontend starts only with the front-door hook its artifact ships
 #   utils::process_tree                the force-kill takes every descendant of the target with it
 #                                      (real process tree on POSIX, process-table parsing)
 #   app::chain                         shipped tauri.conf.json is accepted by every plugin (in-process
@@ -36,11 +37,14 @@ cargo check --locked
 #   utils::data_dir                    which data directory the backend, the migration and the recovery
 #                                      commands share (a development build never defaults to ~/.myrm)
 #   commands::recovery                 the crash-recovery export copies the server's data.db with its WAL/SHM
+#   utils::screen_lock::tests          how a refused or failed OS lock request (Windows LockWorkStation,
+#                                      Linux loginctl) becomes a visible error; the mapping is
+#                                      platform-neutral, so the refusal cases run on every host
 cargo test --locked -- config::tests commands::privacy_curtain commands::visual_approval_overlay \
   commands::pet_surface commands::session_window utils::protocol_page runtime::product_origin \
-  runtime::sidecar_path runtime::node_runtime utils::process_tree app::chain ipc_security::acl_tests \
+  runtime::sidecar_path runtime::node_runtime runtime::nextjs_frontend utils::process_tree app::chain ipc_security::acl_tests \
   ipc_security::tests::build_manifest_commands_are_covered_by_policy \
   ipc_security::tests::command_registry app::setup app::autostart utils::data_dir \
-  commands::recovery --nocapture
+  commands::recovery utils::screen_lock::tests --nocapture
 
 echo "[desktop-cargo-check] OK"

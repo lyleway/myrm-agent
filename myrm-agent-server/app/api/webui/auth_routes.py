@@ -1,12 +1,13 @@
 """
 [INPUT]
 - app.services.webui.auth_service::webui_auth_service (POS: WebUI browser auth orchestration)
+- app.services.webui.entry_link::entry_path (POS: frontend page a one-time token link lands on)
 
 [OUTPUT]
 - FastAPI routes under /webui/auth/*
 
 [POS]
-WebUI 浏览器认证 HTTP 入口（setup/login/status/logout/token-exchange）。
+WebUI 浏览器认证 HTTP 入口（setup/login/status/logout/token-exchange/generate-setup-token）。
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from app.services.webui.admin_store import admin_is_configured
 from app.services.webui.auth_service import WebuiAuthStatus, webui_auth_service
+from app.services.webui.entry_link import entry_path
 from app.services.webui.protection_store import is_password_protection_enabled
 
 router = APIRouter(tags=["webui-auth"])
@@ -65,7 +67,7 @@ class DisableProtectionRequest(BaseModel):
 
 class SetupTokenResponse(BaseModel):
     temp_token: str
-    setup_path: str
+    entry_path: str
 
 
 def _to_response(status_payload: WebuiAuthStatus) -> AuthStatusResponse:
@@ -208,4 +210,4 @@ async def generate_setup_token(request: Request) -> SetupTokenResponse:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
-    return SetupTokenResponse(temp_token=token, setup_path=f"/auth/setup?token={token}")
+    return SetupTokenResponse(temp_token=token, entry_path=entry_path(token))

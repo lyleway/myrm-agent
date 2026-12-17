@@ -6,6 +6,7 @@ import asyncio
 import sys
 import time
 import uuid
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -30,6 +31,8 @@ from app.platform_utils import get_session_factory
 from app.services.agent.background_job.background_job_finish_handler import (
     ServerBackgroundJobFinishHandler,
 )
+from app.services.agent.params.workspace_resolve import chat_session_id
+from app.services.chat import chat_disposal
 from app.services.chat.chat_service import ChatService
 
 
@@ -104,7 +107,7 @@ async def _wait_for_finish_messages(chat_id: str) -> list[MessageDTO]:
 
 
 @pytest.fixture(autouse=True)
-def _stop_sandbox_patches() -> None:
+def _stop_sandbox_patches() -> Iterator[None]:
     yield
     import unittest.mock
 
@@ -112,12 +115,12 @@ def _stop_sandbox_patches() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _clear_registry() -> None:
+def _clear_registry() -> Iterator[None]:
     registry = get_background_registry()
-    registry._entries.clear()  # type: ignore[attr-defined]
+    registry._entries.clear()
     set_global_background_job_finish_handler(None)
     yield
-    registry._entries.clear()  # type: ignore[attr-defined]
+    registry._entries.clear()
     set_global_background_job_finish_handler(None)
 
 
@@ -150,13 +153,6 @@ async def test_background_exit_persists_finish_message_to_chat(tmp_path: Path) -
         patch(
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
-        ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
         ),
     ):
         spawn_result = await bash_tool.ainvoke(
@@ -218,13 +214,6 @@ async def test_background_killed_does_not_persist_finish_message(
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         spawn_result = await bash_tool.ainvoke(
             {
@@ -272,13 +261,6 @@ async def test_background_nonzero_exit_persists_finish_message(tmp_path: Path) -
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         spawn_result = await bash_tool.ainvoke(
             {
@@ -300,14 +282,16 @@ async def test_background_nonzero_exit_persists_finish_message(tmp_path: Path) -
 
     bg_messages = await _wait_for_finish_messages(chat_id)
     assert len(bg_messages) == 1
-    assert bg_messages[0].extra_data.get("exit_code") == 2
+    extra_data = bg_messages[0].extra_data
+    assert extra_data is not None
+    assert extra_data.get("exit_code") == 2
 
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_kill_session_jobs_kills_the_jobs_and_skips_chat(tmp_path: Path) -> None:
-    """Stream-cancel path: kill_session_jobs kills all jobs and writes no finish message."""
-    chat_id = f"bg-cancel-{uuid.uuid4().hex[:12]}"
+async def test_deleting_the_chat_kills_its_jobs_and_skips_chat(tmp_path: Path) -> None:
+    """Delete path: the job the bash tool registered under the session key of the chat ends with the chat, silently."""
+    chat_id = f"bg-delete-{uuid.uuid4().hex[:12]}"
     await _create_chat(chat_id)
 
     executor = _make_local_executor(tmp_path)
@@ -318,7 +302,7 @@ async def test_kill_session_jobs_kills_the_jobs_and_skips_chat(tmp_path: Path) -
     config: dict[str, object] = {
         "configurable": {
             "context": {
-                "session_id": chat_id,
+                "session_id": chat_session_id(chat_id),
                 "workspace_path": str(tmp_path),
                 "workspaces_storage_root": str(tmp_path),
             }
@@ -333,26 +317,18 @@ async def test_kill_session_jobs_kills_the_jobs_and_skips_chat(tmp_path: Path) -
             "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
             AsyncMock(),
         ),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.notify_registry.session_scope",
-            return_value=AsyncMock(
-                __aenter__=AsyncMock(return_value=None),
-                __aexit__=AsyncMock(return_value=False),
-            ),
-        ),
     ):
         spawn_result = await bash_tool.ainvoke(
             {
                 "command": long_cmd,
-                "reason": "integration session cancel",
+                "reason": "integration chat delete",
                 "run_in_background": True,
             },
             config=config,
         )
 
     pid = int(spawn_result["metadata"]["pid"])
-    killed = await get_background_registry().kill_session_jobs(chat_id, grace_seconds=0.05)
-    assert killed >= 1
+    await chat_disposal.clear_runtime_caches(chat_id)
     await asyncio.sleep(0.2)
 
     job = get_background_registry().get(pid)

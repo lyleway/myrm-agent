@@ -3,6 +3,7 @@
 [INPUT]
 - myrm_agent_harness.core.security.spend.spend_governor::SpendGovernor, SpendGovernorConfig
 - app.commerce.spending_ledger::SpendingLedgerEntry, SpendingLedgerStore, get_spending_ledger_store
+- app.commerce.execution_receipts::build_receipt
 - pydantic::BaseModel, Field
 
 [OUTPUT]
@@ -21,6 +22,8 @@ import logging
 import os
 import threading
 import time
+from dataclasses import asdict
+from datetime import datetime, timezone
 
 from myrm_agent_harness.api.security import (
     SpendGovernor,
@@ -28,6 +31,7 @@ from myrm_agent_harness.api.security import (
 )
 from pydantic import BaseModel, Field
 
+from app.commerce.execution_receipts import build_receipt
 from app.commerce.spending_ledger import (
     SpendingLedgerEntry,
     SpendingLedgerStore,
@@ -223,11 +227,24 @@ class CommerceBudgetService:
                 return {"success": False, "code": res.code, "message": res.message}
 
             # Update persistent ledger
-            self._ledger.update_status(
+            updated = self._ledger.update_status(
                 lease_id=lease_id,
                 status="committed",
                 entry_hash=res.entry_hash,
                 action_digest=res.action_digest,
+            )
+            receipt = build_receipt(
+                ledger_id=updated.entry_id if updated else lease_id,
+                action_digest=res.action_digest or "",
+                tool_name="commerce_spend_commit",
+                params={
+                    "lease_id": lease_id,
+                    "merchant_domain": updated.merchant_domain if updated else "",
+                    "amount_cents": updated.amount_cents if updated else 0,
+                    "currency": updated.currency if updated else self._governor.config.currency,
+                },
+                timestamp=updated.updated_at if updated else datetime.now(timezone.utc).isoformat(),
+                external_confirmation=res.entry_hash or lease_id,
             )
             return {
                 "success": True,
@@ -235,6 +252,7 @@ class CommerceBudgetService:
                 "message": res.message,
                 "entryHash": res.entry_hash,
                 "actionDigest": res.action_digest,
+                "receipt": asdict(receipt),
             }
 
     def release_spend(self, lease_id: str) -> bool:

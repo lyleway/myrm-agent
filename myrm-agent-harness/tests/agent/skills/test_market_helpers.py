@@ -4,7 +4,7 @@
 - myrm_agent_harness.agent.skills.market.helpers (POS: shared market utilities)
 
 [OUTPUT]
-- Coverage for helpers.py branches not exercised by test_discovery_service.py:
+- Coverage for helpers.py branches not exercised by the test_discovery_service*.py modules:
   fetch_lobehub_as_skill (success + size cap + non-200 + bad JSON), write_origin
   exception path, read_origin missing/corrupt file, scan_all_text_files
   binary-skip and decode-failure branches.
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -50,10 +51,7 @@ class TestScanAllTextFiles:
     def test_non_bytes_content_decode_error_skipped(self) -> None:
         # Defensive branch: a non-bytes value whose .decode() raises is skipped
         # instead of crashing the whole scan.
-        files = {
-            "SKILL.md": b"# ok",
-            "odd.py": "not-bytes",  # type: ignore[arg-type]
-        }
+        files = cast("dict[str, bytes]", {"SKILL.md": b"# ok", "odd.py": "not-bytes"})
         result = scan_all_text_files("demo", files)
         assert result.is_clean
 

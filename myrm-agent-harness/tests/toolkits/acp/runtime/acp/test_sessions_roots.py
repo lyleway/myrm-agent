@@ -11,7 +11,8 @@ from acp import RequestError
 
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE, AgentSessions
-from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, ContinuityStatus
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import CliSessionRecord
 from tests.toolkits.acp.host_paths import absolute
 
 from ._fakes import MemorySessionStore

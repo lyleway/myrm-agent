@@ -167,6 +167,8 @@ def test_status_names_the_npm_command_each_agent_is_installed_with(client: TestC
         "claude": "npm install -g @anthropic-ai/claude-code",
         "codex": "npm install -g @openai/codex",
         "gemini": "npm install -g @google/gemini-cli",
+        "kimi": "npm install -g @moonshot-ai/kimi-code",
+        "opencode": "npm install -g @opencode/cli",
         "qwen": "npm install -g @qwen-code/qwen-code",
     }
 

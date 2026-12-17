@@ -5,9 +5,10 @@
  * ./modelSelection::validateChatModelConfig (POS: Model slot resolution)
  * ./searchRequirement::requiresSearchService (POS: Search-service prerequisite of a turn)
  * @/store/config/searchServiceReady::checkSearchServiceReady (POS: The one gate in front of every entry into the Quick Search mode)
+ * ../useQuoteStore::takeQuote (POS: The passage staged in the composer, sent with the next message)
  *
  * [OUTPUT]
- * sendMessage: Submit user input into the chat stream lifecycle (sendBlocked toasts for a busy chat, missing chat, kanban board guard, processing lock; the search setup prompt when the turn needs a search service the account lacks); resolves whether the turn was dispatched (false when refused locally, by the server with a non-retryable HTTP error, or because the workspace stream was not ready before the first request; an ordinary send tells the user why, a resume with `resumeValue` does not and its store wrapper throws instead), a server busy refusal retracts the optimistic bubble, a text a risk rule holds retracts it too and resolves false with only the risk notice (no failure notice), a resume that someone else (the timeout or another device) already resolved rejects with `ApprovalAlreadyResolvedError` without a failure notice, queued messages send their own attachments, a turn that ends after a newer one took over leaves the turn state (loading, Stop handle, request id, attachments) to the newer one; in an E2E build a turn that ended by itself then looks for an approval card its stream missed, a turn the user stopped does not.
+ * sendMessage: Submit user input into the chat stream lifecycle (sendBlocked toasts for a busy chat, missing chat, kanban board guard, processing lock; the search setup prompt when the turn needs a search service the account lacks); resolves whether the turn was dispatched (false when refused locally, by the server with a non-retryable HTTP error, or because the workspace stream was not ready before the first request; an ordinary send tells the user why, a resume with `resumeValue` does not and its store wrapper throws instead), a server busy refusal retracts the optimistic bubble, a text a risk rule holds retracts it too and resolves false with only the risk notice (no failure notice), a resume that someone else (the timeout or another device) already resolved rejects with `ApprovalAlreadyResolvedError` without a failure notice, queued messages send their own attachments, the passage staged in the composer goes out with the message this call sends and returns to the composer when that message never reached the agent (busy, refused, network failure), a turn that ends after a newer one took over leaves the turn state (loading, Stop handle, request id, attachments) to the newer one; in an E2E build a turn that ended by itself then looks for an approval card its stream missed, a turn the user stopped does not.
  *
  * [POS]
  * Chat send orchestration: guards, optimistic user bubble, stream lifecycle and failure handling of one turn.
@@ -25,13 +26,20 @@ import type {
   TurnCapabilityTerminalTelemetry,
 } from '@/store/chat/types';
 import useCompanionStore from '../useCompanionStore';
+import useQuoteStore, { type TakenQuote } from '../useQuoteStore';
 import useToolApprovalStore from '../useToolApprovalStore';
 import useWorkspaceStore, { type PaneConfig } from '../useWorkspaceStore';
 import type { ChatActionsMethods, ChatActionsState } from './chatActions';
 import { resolveKanbanProjectScope } from './kanbanProjectScope';
 import { validateChatModelConfig } from './modelSelection';
 import { requiresSearchService } from './searchRequirement';
-import { isHeldByOtherTurn, resolveRequestState, retractUserBubble, sendFailureToast } from './sendLifecycle';
+import {
+  isHeldByOtherTurn,
+  isRepeatableSendFailure,
+  resolveRequestState,
+  retractUserBubble,
+  sendFailureToast,
+} from './sendLifecycle';
 import { createSmartUpdater } from './smartUpdater';
 import { executeStreamWithRetry } from './streamConsumer';
 import {
@@ -114,6 +122,7 @@ export const sendMessage = async (
 
   let pushedUserBubble = false;
   let dispatched = false;
+  let quote: TakenQuote | null = null;
   // The abort handle identifies this turn: whoever holds it owns the shared turn state until the turn ends.
   const abortController = new AbortController();
 
@@ -184,6 +193,9 @@ export const sendMessage = async (
     }
 
     dispatched = true;
+    // The passage staged in the composer belongs to the message this call sends and is taken once, so every retry of
+    // the request carries it and the message typed next does not. A resume answers a card and sends no typed message.
+    quote = isHitlResume ? null : useQuoteStore.getState().takeQuote();
     await executeStreamWithRetry(
       input,
       requestMessageId,
@@ -197,10 +209,16 @@ export const sendMessage = async (
       archiveRestoreActions,
       shouldRecordWikiQuerySuccess,
       turnCapabilityTelemetry,
+      quote?.text,
     );
     useCompanionStore.getState().incrementConversation();
   } catch (error) {
     const smartSetMessages = createSmartUpdater(state.chatId, actions.setMessages);
+
+    // A message that never reached the agent is sent again, so its passage goes back to the composer with it.
+    if (isRepeatableSendFailure(error)) {
+      quote?.putBack();
+    }
 
     if (error instanceof AgentBusyError) {
       // The server refused the turn: retract the optimistic bubble so the caller's requeue

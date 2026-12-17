@@ -66,7 +66,7 @@ class TestRelockVerified:
         assert mock_relock.call_count == 3
 
     @patch("subprocess.run")
-    def test_relock_reports_command_failure(self, mock_run: MagicMock) -> None:
+    def test_relock_reports_command_failure(self, mock_run: MagicMock, real_relock: None) -> None:
         mock_run.return_value = subprocess.CompletedProcess([], returncode=1)
         assert MacScreenUnlocker.relock() is False
 

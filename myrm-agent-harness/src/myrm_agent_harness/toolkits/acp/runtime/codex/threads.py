@@ -7,7 +7,8 @@
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
 - toolkits.acp.runtime.session_book::CliSessionBook (POS: Session continuity state of the runtimes that continue an agent's own conversation)
 - toolkits.acp.runtime.stop_signal::StopSignal (POS: The stop that cuts short the waits before a turn exists)
-- toolkits.acp.types::CliSessionRecord, CliSessionStore, ContinuityStatus, McpServerConfig (POS: ACP runtime type definitions layer.)
+- toolkits.acp.types::CliSessionRecord, CliSessionStore, McpServerConfig (POS: ACP runtime type definitions layer.)
+- toolkits.acp.status_updates::ContinuityStatus (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 
 [OUTPUT]
 - ThreadBook: ``open`` the thread of a session, the ``meter`` of a loaded thread, what to forget when the server is lost
@@ -39,7 +40,8 @@ from myrm_agent_harness.toolkits.acp.runtime.codex.usage import UsageMeter
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_obj, as_str
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
 from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal
-from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionStore, ContinuityStatus
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionStore
 
 logger = logging.getLogger(__name__)
 

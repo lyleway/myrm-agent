@@ -7,17 +7,19 @@
 - app.core.security.auth.cp_proxy (POS: CP HMAC proxy signature verification)
 - app.config.deploy_mode (POS: sandbox deploy-mode detection)
 - app.remote_access.trust_zone (POS: admission path and trust zone resolution)
-- app.remote_access.mobile_gate (POS: path-scoped pair token authorization)
-- app.remote_access.pairing (POS: HMAC-signed pairing token parsing)
+- app.remote_access.mobile_gate (POS: path-scoped pair token authorization, WebSocket voice ticket, the identity a pair credential grants)
 - app.services.webui.access_policy (POS: WebUI session requirement and cookie user resolution)
 - app.services.webui.session (POS: remote idle TTL for WebUI sessions)
 
 [OUTPUT]
 - resolve_identity, resolve_identity_from_http_scope, resolve_identity_from_ws_scope
 - webui_session auth_source when local API protection is enabled
+- pair_token / e2ee_bootstrap auth_source and pair_bound_chat_id when a mobile path is authorized by a pair credential: for
+  remote-exposed sources, and for LAN or tailnet sources of a host that asks for sign-in
 
 [POS]
-Single identity resolver consumed by HTTP AuthMiddleware and WsAuthMiddleware.
+Single identity resolver consumed by HTTP AuthMiddleware and WsAuthMiddleware. A pair credential is read only from
+the caller's sealed E2EE session or a WebSocket handshake's voice ticket, never from a header or a query string.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ import hmac
 import ipaddress
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, cast
 
 from app.config.settings import settings
 
@@ -117,7 +119,10 @@ def _header_value(headers: Mapping[str, str], name: str) -> str:
     return ""
 
 
-def _headers_from_scope(raw_headers: Sequence[tuple[bytes, bytes]]) -> dict[str, str]:
+def _headers_from_scope(scope: Mapping[str, object]) -> dict[str, str]:
+    # The ASGI spec fixes raw headers as (name, value) byte pairs; the scope mapping is typed ``object``, so the
+    # narrowing happens here once.
+    raw_headers = cast("Sequence[tuple[bytes, bytes]]", scope.get("headers", []))
     decoded: dict[str, str] = {}
     for key_bytes, value_bytes in raw_headers:
         key = key_bytes.decode("latin-1")
@@ -162,10 +167,13 @@ def resolve_identity(
     admission_path: str | None = None,
     trust_zone: str | None = None,
     local_trusted: bool | None = None,
-    query_string: str = "",
-    pair_token_override: str | None = None,
+    pair_token: str | None = None,
 ) -> ResolvedIdentity:
-    """Resolve user identity from HTTP or WebSocket request metadata."""
+    """Resolve user identity from HTTP or WebSocket request metadata.
+
+    ``pair_token`` is the token the request is allowed to present: the one its E2EE session carried, or the voice
+    ticket of a WebSocket handshake. A token in a header or in a query string is never read from the request here.
+    """
     from app.core.security.auth.public_paths import is_public_path
     from app.platform_utils.deployment_capabilities import get_deployment_capabilities
     from app.remote_access.trust_zone import (
@@ -243,6 +251,8 @@ def resolve_identity(
                 user_id = SANDBOX_FALLBACK_USER_ID
                 auth_source = "loopback"
     elif caps.allows_local_skills:
+        # Lazy: mobile_gate imports trust_zone, which imports this module's address helpers.
+        from app.remote_access.mobile_gate import resolve_pair_identity
         from app.services.webui.access_policy import (
             local_api_requires_session,
             resolve_webui_session_username,
@@ -250,35 +260,22 @@ def resolve_identity(
 
         session_user = resolve_webui_session_username(headers, max_idle_seconds=max_idle_seconds)
         protected = local_api_requires_session()
+        remote_exposed = trust_zone == TrustZone.REMOTE_EXPOSED.value
+        # A phone that scanned the pairing code has no session. Anywhere but this machine, on a host that asks for
+        # sign-in, its pair token is what lets it in; a LAN or tailnet source without a usable one falls through to the
+        # branches below.
+        pair = resolve_pair_identity(path, pair_token) if remote_exposed or (protected and not loopback) else None
         if session_user and protected:
             user_id = LOCAL_USER_ID
             auth_source = "webui_session"
             session_username = session_user
-        elif trust_zone == TrustZone.REMOTE_EXPOSED.value:
-            from app.remote_access.mobile_gate import (
-                extract_pair_token,
-                is_e2ee_bootstrap_path,
-                is_mobile_remote_control_path,
-                is_mobile_remote_pairing_path,
-                pair_token_authorizes_path,
-            )
-
-            if is_e2ee_bootstrap_path(path):
-                user_id = LOCAL_USER_ID
-                auth_source = "e2ee_bootstrap"
-            else:
-                pair_token = pair_token_override or extract_pair_token(headers, query_string)
-                mobile_pair_path = is_mobile_remote_control_path(path) or is_mobile_remote_pairing_path(path)
-                if mobile_pair_path and pair_token_authorizes_path(pair_token, path):
-                    user_id = LOCAL_USER_ID
-                    auth_source = "pair_token"
-                    from app.remote_access.pairing import parse_pairing_token
-
-                    parsed = parse_pairing_token(pair_token)
-                    if parsed is not None:
-                        bound = parsed.get("chat_id")
-                        if isinstance(bound, str):
-                            pair_bound_chat_id = bound
+        elif pair is not None:
+            user_id = LOCAL_USER_ID
+            auth_source = pair.auth_source
+            pair_bound_chat_id = pair.bound_chat_id
+        elif remote_exposed:
+            # A remote source is admitted by a session or a pair token and by nothing else.
+            pass
         elif local_trusted and (loopback or ((private_net or is_tailscale_ip(client_ip)) and not protected)):
             user_id = LOCAL_USER_ID
             auth_source = "tailscale" if is_tailscale_ip(client_ip) else "loopback"
@@ -313,34 +310,36 @@ def _query_string_from_scope(scope: Mapping[str, object]) -> str:
 
 def resolve_identity_from_http_scope(scope: Mapping[str, object]) -> ResolvedIdentity:
     """Resolve identity from a Starlette HTTP ASGI scope."""
-    headers = _headers_from_scope(scope.get("headers", []))  # type: ignore[arg-type]
+    headers = _headers_from_scope(scope)
     client = scope.get("client")
     client_ip = _client_ip_from_scope(client if isinstance(client, tuple) else None)
     path = str(scope.get("path", ""))
     method = str(scope.get("method", "GET"))
-    query_string = _query_string_from_scope(scope)
     return resolve_identity(
         path=path,
         method=method,
         headers=headers,
         client_ip=client_ip,
-        query_string=query_string,
     )
 
 
 def resolve_identity_from_ws_scope(scope: Mapping[str, object]) -> ResolvedIdentity:
-    """Resolve identity from a Starlette WebSocket ASGI scope."""
-    headers = _headers_from_scope(scope.get("headers", []))  # type: ignore[arg-type]
+    """Resolve identity from a Starlette WebSocket ASGI scope.
+
+    A WebSocket cannot carry the sealed pair header, so a paired phone presents the voice ticket in the address.
+    """
+    from app.remote_access.mobile_gate import ws_ticket_from_query
+
+    headers = _headers_from_scope(scope)
     client = scope.get("client")
     client_ip = _client_ip_from_scope(client if isinstance(client, tuple) else None)
     path = str(scope.get("path", ""))
-    query_string = _query_string_from_scope(scope)
     return resolve_identity(
         path=path,
         method="GET",
         headers=headers,
         client_ip=client_ip,
-        query_string=query_string,
+        pair_token=ws_ticket_from_query(_query_string_from_scope(scope)),
     )
 
 

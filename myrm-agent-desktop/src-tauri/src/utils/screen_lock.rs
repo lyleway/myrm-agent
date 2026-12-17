@@ -7,7 +7,7 @@
 //! curtain input guard.
 //!
 //! [INPUT]
-//! - macOS CoreGraphics session dictionary / Win32 input desktop / loginctl (POS: OS-native lock-state sources)
+//! - macOS CoreGraphics session dictionary and lock chord / Win32 `OpenInputDesktop` and `LockWorkStation` / `loginctl` (POS: OS-native lock-state and lock-request sources)
 //!
 //! [OUTPUT]
 //! - ScreenLockError: failure type of the lock request
@@ -23,9 +23,6 @@ use std::time::{Duration, Instant};
 pub enum ScreenLockError {
     #[error("screen lock operation failed: {0}")]
     OperationFailed(String),
-    #[error("operation not supported on this platform")]
-    #[allow(dead_code)]
-    UnsupportedPlatform,
 }
 
 /// Interval between probes while waiting for a lock request to take effect.
@@ -33,8 +30,9 @@ const LOCK_CONFIRM_POLL: Duration = Duration::from_millis(50);
 
 /// Check whether the screen is currently locked.
 ///
-/// A failed probe reports `false` (unlocked): callers treat that as "nothing to
-/// protect", never as proof the screen is safe.
+/// A probe that cannot run reports `false` on macOS and Linux: callers treat that as
+/// "nothing to protect", never as proof the screen is safe. Windows reads a failure to
+/// open the input desktop as locked, because a locked workstation hides it from the app.
 pub fn is_screen_locked() -> bool {
     platform::is_screen_locked()
 }
@@ -294,7 +292,7 @@ mod platform {
     }
 }
 
-// ── Linux stub ────────────────────────────────────────────────────
+// ── Linux implementation ──────────────────────────────────────────
 
 #[cfg(target_os = "linux")]
 mod platform {
@@ -310,14 +308,20 @@ mod platform {
     }
 
     pub fn lock_screen() -> Result<(), ScreenLockError> {
-        let _ = std::process::Command::new("loginctl")
+        let ran = std::process::Command::new("loginctl")
             .args(["lock-session"])
-            .output();
-        Ok(())
+            .output()
+            .map(|output| {
+                (
+                    output.status.code(),
+                    String::from_utf8_lossy(&output.stderr).into_owned(),
+                )
+            });
+        super::loginctl_lock_outcome(ran)
     }
 }
 
-// ── Windows stub ──────────────────────────────────────────────────
+// ── Windows implementation ────────────────────────────────────────
 
 #[cfg(target_os = "windows")]
 mod platform {
@@ -342,6 +346,55 @@ mod platform {
     }
 
     pub fn lock_screen() -> Result<(), ScreenLockError> {
-        Err(ScreenLockError::UnsupportedPlatform)
+        #[link(name = "user32")]
+        extern "system" {
+            fn LockWorkStation() -> i32;
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetLastError() -> u32;
+        }
+        // SAFETY: neither function takes arguments; the error code is read right after
+        // the call, before another Win32 call can overwrite it.
+        let (returned, last_error) = unsafe { (LockWorkStation(), GetLastError()) };
+        super::lock_workstation_outcome(returned, last_error)
     }
 }
+
+/// Maps the `LockWorkStation` return value to the lock request outcome. A non-zero
+/// return means the lock was queued; zero means the request was refused, for example
+/// by a policy that disables workstation lock, and `last_error` says why.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn lock_workstation_outcome(
+    returned: i32,
+    last_error: u32,
+) -> Result<(), ScreenLockError> {
+    if returned != 0 {
+        return Ok(());
+    }
+    Err(ScreenLockError::OperationFailed(format!(
+        "LockWorkStation was refused (Win32 error {last_error})"
+    )))
+}
+
+/// Maps the run of `loginctl lock-session` (exit code, stderr) to the lock request
+/// outcome. A binary that cannot run or a non-zero exit means nothing was requested;
+/// the caller must see that instead of waiting for a lock that never comes.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn loginctl_lock_outcome(
+    ran: std::io::Result<(Option<i32>, String)>,
+) -> Result<(), ScreenLockError> {
+    let reason = match ran {
+        Ok((Some(0), _)) => return Ok(()),
+        Ok((Some(code), stderr)) => format!("exited with code {code}: {}", stderr.trim()),
+        Ok((None, _)) => "was terminated by a signal".to_string(),
+        Err(error) => format!("could not run: {error}"),
+    };
+    Err(ScreenLockError::OperationFailed(format!(
+        "loginctl lock-session {reason}"
+    )))
+}
+
+#[cfg(test)]
+#[path = "screen_lock_tests.rs"]
+mod tests;

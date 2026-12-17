@@ -15,8 +15,8 @@ from myrm_agent_harness.toolkits.llms.adapters.chat_model import (
 )
 
 
-def _make_model(model: str, **kwargs) -> TransportChatModel:
-    return TransportChatModel.model_construct(client=MagicMock(), model=model, **kwargs)
+def _make_model(model: str, **kwargs: object) -> TransportChatModel:
+    return TransportChatModel.model_construct(None, client=MagicMock(), model=model, **kwargs)
 
 
 class TestDeveloperRolePattern:
@@ -122,15 +122,6 @@ class TestShouldPromoteSystemToDeveloper:
     def test_double_provider_prefix(self) -> None:
         model = _make_model("openrouter/openai/gpt-5")
         assert model._should_promote_system_to_developer() is True
-
-    def test_mutual_exclusion_with_minimax(self) -> None:
-        """MiniMax demotion takes priority; promotion should NOT trigger."""
-        model = _make_model(
-            "minimax/gpt-5",
-            api_base="https://api.minimaxi.com/v1",
-            custom_llm_provider="minimax",
-        )
-        assert model._should_promote_system_to_developer() is False
 
     def test_empty_model_name(self) -> None:
         model = _make_model("")
@@ -240,22 +231,6 @@ class TestCreateMessageDictsPromotion:
         message_dicts, _ = model._create_message_dicts(messages, stop=None)
 
         assert message_dicts[0]["role"] == "developer"
-
-    def test_minimax_demotes_not_promotes(self) -> None:
-        """MiniMax path should demote, not promote."""
-        model = _make_model(
-            "minimax/MiniMax-M2.5",
-            api_base="https://api.minimaxi.com/v1",
-            custom_llm_provider="minimax",
-        )
-        messages = [
-            SystemMessage(content="Instructions."),
-            HumanMessage(content="Hello"),
-        ]
-        message_dicts, _ = model._create_message_dicts(messages, stop=None)
-
-        assert message_dicts[0]["role"] == "user"
-        assert "developer" not in [d["role"] for d in message_dicts]
 
     def test_promotion_with_stop_param(self) -> None:
         """stop parameter should not interfere with promotion logic."""

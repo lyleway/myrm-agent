@@ -19,7 +19,12 @@ MODEL_ID = "scripted-model"
 
 @dataclass(frozen=True)
 class ChatRequest:
-    """What the scripted model is asked: the conversation so far and the tools the agent offers."""
+    """What the scripted model is asked: the conversation so far and the tools the agent offers.
+
+    The endpoint is a compatible endpoint (its base URL is not the provider's own), and a route to one sends a single
+    system message: a note the agent keeps in a later system message arrives merged into the user's message beside it,
+    so a test finds the user's words inside the message text, not at its start.
+    """
 
     messages: list[dict[str, object]]
     tool_names: frozenset[str]

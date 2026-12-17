@@ -84,7 +84,7 @@
 | **Agent 委托** `delegate_task_tool`、PTC `spawn_subagent`（Dynamic Workflow） | Agent 之间的内部通信，按设计视为可信来源，不包装 | — |
 | **系统工具** `goals`、`cron`、`tasks` | 系统内部数据，按设计视为可信来源，不包装 | — |
 | **OpenAPI 桥生成的工具** | 第三方 API 的响应正文原样返回（JSON 格式化后最多 8000 个字符，纯文本最多 4000 个字符，错误状态加 `Error {状态码}:` 前缀） | `toolkits/openapi_bridge/http_executor.py::OpenAPIExecutor._format_response` |
-| **外部 Agent 委托** `invoke_acp_agent_tool` | 外部 Agent 的输出文本原样返回，超过 `max_response_chars` 时截断；文本里可以带有该 Agent 读取过的外部内容 | `toolkits/acp/acp_agent_tools.py::_run_turn_and_collect` |
+| **外部 Agent 委托** `invoke_acp_agent_tool` | 外部 Agent 的输出文本原样返回，超过 `max_response_chars` 时截断；文本里可以带有该 Agent 读取过的外部内容 | `toolkits/acp/delegate_turn.py::run_turn_and_collect` |
 | **技能市场** `skill_market_tool` | `search` 动作返回的第三方技能名称与描述，原样拼进结果文本 | `agent/meta_tools/skills/market/skill_market_tool.py::_handle_search` |
 
 最后三行返回的是外部来源的文本，与「包装决策树」对外部来源的要求不一致；这是当前代码的实际状态，本表如实登记。

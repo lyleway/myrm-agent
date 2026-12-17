@@ -127,7 +127,11 @@ def the_call_the_tool_ran(model: ScriptedToolCallModel) -> dict[str, object]:
 
 
 def read_the_path_named_in(asked: str) -> dict[str, object]:
-    """The call of a model that reads the file the user names between backticks."""
-    named = re.search(r"`([^`]+)`", asked)
+    """The call of a model that reads the file the user names between backticks.
+
+    The agent's notes arrive merged in front of the user's words and carry backticks of their own (the widget declaration's
+    ``var(--widget-bg)``), so the file is the last text between backticks.
+    """
+    named = re.findall(r"`([^`]+)`", asked)
     assert named, f"the request names no file between backticks: {asked!r}"
-    return {"paths": [named.group(1)], "reason": READ_REASON}
+    return {"paths": [named[-1]], "reason": READ_REASON}

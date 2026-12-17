@@ -184,7 +184,7 @@ class TestWorkspaceSkillBackend:
         (tmp_path / ".cursor" / "skills").mkdir(parents=True)
         (tmp_path / ".cursor" / "skills" / "stray.txt").write_text("not a skill", encoding="utf-8")
         _write_skill(tmp_path / ".claude" / "skills", "kept")
-        real_backend = loader.LocalSkillBackend
+        real_backend = LocalSkillBackend
 
         def build(path: Path) -> LocalSkillBackend:
             if ".cursor" in str(path):
@@ -316,6 +316,7 @@ class TestCreateSkillBackend:
         with caplog.at_level(logging.WARNING, logger=loader.logger.name):
             backend = await loader.create_skill_backend(MagicMock())
 
+        assert isinstance(backend, IntegrationOAuthSkillBackend)
         assert backend._base is prebuilt  # noqa: SLF001
         assert "Skill optimization storage not available" in caplog.text
 
@@ -330,5 +331,6 @@ class TestCreateSkillBackend:
         with caplog.at_level(logging.ERROR, logger=loader.logger.name):
             backend = await loader.create_skill_backend(MagicMock())
 
+        assert isinstance(backend, IntegrationOAuthSkillBackend)
         assert backend._base is prebuilt  # noqa: SLF001
         assert "Failed to initialize VersionAwareSkillBackend: no database" in caplog.text

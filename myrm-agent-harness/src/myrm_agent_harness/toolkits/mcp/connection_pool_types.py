@@ -7,7 +7,8 @@
 [OUTPUT]
 - ConnectionStatus: connection lifecycle state enum
 - ConnectionMetrics: usage and latency counters
-- MCPStartupBackoff: per-config exponential backoff circuit breaker
+- MCPStartupBackoff: per-config exponential backoff circuit breaker that also remembers whether the latest failed
+  start was slow
 - MCPConnection: warm per-config connection wrapper holding per-server session actors; reads a resource only through
   the session of the credential owner the request names
 
@@ -82,6 +83,7 @@ class _BackoffEntry:
     cooldown_until: float
     last_error: str
     server_names: tuple[str, ...]
+    slow: bool
 
 
 class MCPStartupBackoff:
@@ -90,6 +92,9 @@ class MCPStartupBackoff:
     Schedule: ``1s -> 5s -> 15s -> max 60s``. Prevents dead or misconfigured MCP
     servers from repeatedly blocking concurrent agent requests while allowing
     immediate recovery on ``refresh_server_auth`` or manual reset.
+
+    An entry also records whether the latest failed start was *slow*, meaning it lasted at least the connect
+    limit: the cooldown only spares callers that arrive inside it.
     """
 
     def __init__(self, schedule: tuple[float, ...] = _BACKOFF_SCHEDULE_SECONDS) -> None:
@@ -113,8 +118,10 @@ class MCPStartupBackoff:
         config_hash: str,
         error_detail: str,
         server_names: tuple[str, ...] = (),
+        *,
+        slow: bool = False,
     ) -> float:
-        """Record a failed startup and return the applied cooldown in seconds."""
+        """Record a failed startup (*slow*: it lasted at least the connect limit) and return the cooldown in seconds."""
         prev = self._entries.get(config_hash)
         failures = (prev.failures + 1) if prev is not None else 1
         idx = min(failures - 1, len(self._schedule) - 1)
@@ -124,12 +131,18 @@ class MCPStartupBackoff:
             cooldown_until=time.monotonic() + delay,
             last_error=error_detail,
             server_names=server_names or (prev.server_names if prev is not None else ()),
+            slow=slow,
         )
         return delay
 
     def record_success(self, config_hash: str) -> None:
         """Clear backoff state for *config_hash* after a successful startup."""
         self._entries.pop(config_hash, None)
+
+    def slow_failure_error(self, config_hash: str) -> str | None:
+        """The last error of *config_hash* when its latest startup failed slowly, else None."""
+        entry = self._entries.get(config_hash)
+        return entry.last_error if entry is not None and entry.slow else None
 
     def cooldown_for_server(self, server_name: str) -> tuple[float, str] | None:
         """Remaining cooldown seconds and last error of a connection holding *server_name*, or None if none cools down."""

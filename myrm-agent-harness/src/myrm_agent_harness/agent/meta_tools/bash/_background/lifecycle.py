@@ -1,9 +1,10 @@
 """Stop, reap and shutdown behaviour of the background job registry.
 
-``kill`` stops a job and everything it started, or only what a finished job left behind; ``kill_session_jobs`` ends a
-cancelled session's running jobs concurrently; finished entries are reaped after a delay that is deferred while their
-leftovers run; ``shutdown`` is the ``atexit`` sweep over the groups of running jobs and of finished jobs that left
-something running. A job whose leader pid another process now holds is left alone by ``kill`` and ``shutdown``.
+``kill`` stops a job and everything it started, or only what a finished job left behind; ``kill_session_jobs`` ends,
+concurrently, the jobs of a session that still have something running; finished entries are reaped after a delay that is
+deferred while their leftovers run; ``shutdown`` is the ``atexit`` sweep over the groups of running jobs and of finished
+jobs that left something running. A job whose leader pid another process now holds is left alone by ``kill`` and
+``shutdown``.
 
 [INPUT]
 - agent.meta_tools.bash._background.consume::BackgroundRegistryEntry (POS: live registry row with ring buffers, spill writer, the leader's recorded identity and the processes the job left running)
@@ -39,6 +40,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _DEFAULT_KILL_GRACE_SECONDS = 5.0  # SIGTERM → SIGKILL escalation window.
+
+
+def _has_something_running(entry: BackgroundRegistryEntry) -> bool:
+    """A running job, or a finished one whose group still holds a process it left behind."""
+    return entry.info.status == "running" or bool(refresh_leftovers(entry))
 
 
 class RegistryLifecycleMixin:
@@ -103,27 +109,26 @@ class RegistryLifecycleMixin:
         *,
         grace_seconds: float = _DEFAULT_KILL_GRACE_SECONDS,
     ) -> int:
-        """Terminate every running background job owned by ``session_id``.
+        """End every job owned by ``session_id`` that still has something running.
 
-        Invoked by the server when an agent stream is cancelled (user Stop,
-        budget exhausted, PWA disconnect grace expiry) so that the
-        long-running shells it started (``npm install``, ``webpack --watch``)
-        are stopped instead of left to eat RAM / CPU / sandbox quota; what
-        outlives a stop stays recorded on the entry (see ``kill``). Returns
-        the number of those jobs ``kill`` accepted.
+        That is its running jobs, and the finished ones whose group still
+        holds a process they left behind (a daemon the job detached, a child
+        that kept the pipes open). Invoked by the server when the chat that
+        owns the jobs is deleted, so the long-running shells it started
+        (``npm install``, ``webpack --watch``) do not outlive it and keep
+        eating RAM / CPU / sandbox quota; what outlives a stop stays recorded
+        on the entry (see ``kill``). Returns the number of those jobs ``kill``
+        accepted.
 
         Kills dispatch *concurrently* via ``asyncio.gather`` so worst-case
         latency is bounded by a single ``grace_seconds`` window rather than
-        ``N × grace_seconds``. We snapshot pid+status inside the lock to
-        avoid mutating ``self._entries`` while the iterator is live; the
-        actual ``kill`` runs lock-free.
+        ``N × grace_seconds``. We snapshot the session's entries inside the
+        lock to avoid mutating ``self._entries`` while the iterator is live;
+        the group scan and the actual ``kill`` run lock-free.
         """
         with self._lock:
-            targets = [
-                entry.info.pid
-                for entry in self._entries.values()
-                if entry.info.session_id == session_id and entry.info.status == "running"
-            ]
+            owned = [entry for entry in self._entries.values() if entry.info.session_id == session_id]
+        targets = [entry.info.pid for entry in owned if _has_something_running(entry)]
         if not targets:
             return 0
 
@@ -134,7 +139,7 @@ class RegistryLifecycleMixin:
         killed = sum(1 for r in results if r is True)
         if killed:
             logger.info(
-                "background: cancelled session=%s killed=%d/%d jobs (grace=%.1fs)",
+                "background: ended session=%s killed=%d/%d jobs (grace=%.1fs)",
                 session_id,
                 killed,
                 len(targets),
@@ -191,6 +196,5 @@ class RegistryLifecycleMixin:
         with self._lock:
             entries = list(self._entries.values())
         for entry in entries:
-            if entry.info.status != "running" and not refresh_leftovers(entry):
-                continue
-            signal_group_if_ours(entry.info.pid, entry.leader, SIGKILL)
+            if _has_something_running(entry):
+                signal_group_if_ours(entry.info.pid, entry.leader, SIGKILL)

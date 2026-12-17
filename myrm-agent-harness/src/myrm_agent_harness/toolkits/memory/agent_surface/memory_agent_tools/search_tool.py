@@ -29,10 +29,7 @@ from myrm_agent_harness.toolkits.memory.agent_surface.memory_agent_tools.common 
     parse_string_list,
 )
 from myrm_agent_harness.toolkits.memory.agent_surface.memory_agent_tools.search_input import memory_search_input
-from myrm_agent_harness.toolkits.memory.agent_surface.memory_recall_budget import (
-    DEFAULT_RECALL_LIMIT,
-    normalize_recall_limit,
-)
+from myrm_agent_harness.toolkits.memory.agent_surface.memory_recall_budget import parse_recall_limit
 from myrm_agent_harness.toolkits.memory.agent_surface.memory_recall_formatting import (
     format_profile_recall_output,
 )
@@ -79,7 +76,7 @@ def build_memory_search_tool(
         query: str = "",
         corpus: MemorySearchCorpus = "memory",
         categories: list[str] | str | None = None,
-        limit: int | str | None = DEFAULT_RECALL_LIMIT,
+        limit: int | str | None = None,
         profile_key: str | None = None,
         memory_id: str | None = None,
         detail_level: Literal["overview", "full"] = "overview",
@@ -121,7 +118,8 @@ def build_memory_search_tool(
         zone = request_timezone()
         parsed_since = _parse_time_bound(since, zone=zone)
         parsed_until = _parse_time_bound(until, is_upper_bound=True, zone=zone)
-        recall_limit = normalize_recall_limit(limit)
+        # Memory and sessions differ in default and cap, so each corpus resolves a missing or explicit limit itself.
+        requested_limit = parse_recall_limit(limit)
         sections: list[str] = []
         aggregated_sources: list[dict[str, object]] = []
 
@@ -135,7 +133,7 @@ def build_memory_search_tool(
                     query=query,
                     category_to_type=CATEGORY_TO_TYPE,
                     categories=category_names,
-                    limit=recall_limit,
+                    limit=requested_limit,
                     since=parsed_since,
                     until=parsed_until,
                     detail_level=detail_level,
@@ -157,7 +155,7 @@ def build_memory_search_tool(
                 session_result = await search_sessions_corpus(
                     backends,
                     query=query,
-                    limit=recall_limit,
+                    limit=requested_limit,
                     since=parsed_since,
                     until=parsed_until,
                     expand_conversation_id=expand_conversation_id,

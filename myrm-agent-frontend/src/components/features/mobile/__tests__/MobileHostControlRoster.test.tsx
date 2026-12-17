@@ -6,14 +6,11 @@ import type { SpawnOptionAgent } from '@/services/remoteAccess';
 import type { ActiveSession } from '@/services/agentFleet';
 
 const stableT = (key: string, params?: Record<string, unknown>) => {
-    if (params && 'count' in params) {
-      return `${key}:${String(params.count)}`;
-    }
-    if (params && 'time' in params) {
-      return `${key}:${String(params.time)}`;
-    }
-    return key;
-  };
+  if (params && 'count' in params) {
+    return `${key}:${String(params.count)}`;
+  }
+  return key;
+};
 
 vi.mock('next-intl', () => ({
   useTranslations: () => stableT,
@@ -52,7 +49,7 @@ describe('MobileHostControlRoster', () => {
         activeSessions={mockSessions}
         selectedAgentId="agent-coder"
         onSelectAgent={onSelectAgent}
-      />
+      />,
     );
 
     expect(screen.getByText('agentRosterTitle')).toBeInTheDocument();
@@ -69,26 +66,14 @@ describe('MobileHostControlRoster', () => {
     expect(onSelectAgent).toHaveBeenCalledWith('agent-researcher');
   });
 
-  it('toggles cron automation accordion to view schedules', () => {
-    render(
-      <MobileHostControlRoster
-        agents={mockAgents}
-        activeSessions={[]}
-      />
-    );
+  it('shows the agent roster only: no schedule board listing tasks that do not exist', () => {
+    render(<MobileHostControlRoster agents={mockAgents} activeSessions={[]} />);
 
-    const cronToggle = screen.getByRole('button', { name: /cronDashboardTitle/i });
+    expect(screen.queryByText('cronDashboardTitle')).not.toBeInTheDocument();
     expect(screen.queryByText('Host Health & Keepalive')).not.toBeInTheDocument();
-
-    // Expand
-    fireEvent.click(cronToggle);
-    expect(screen.getByText('Host Health & Keepalive')).toBeInTheDocument();
-    expect(screen.getByText('Vault State Sync')).toBeInTheDocument();
-    expect(screen.getByText('0 * * * *')).toBeInTheDocument();
-
-    // Collapse
-    fireEvent.click(cronToggle);
-    expect(screen.queryByText('Host Health & Keepalive')).not.toBeInTheDocument();
+    expect(screen.queryByText('Vault State Sync')).not.toBeInTheDocument();
+    // Only the agent cards are interactive.
+    expect(screen.getAllByRole('button')).toHaveLength(mockAgents.length);
   });
 
   it('renders empty agent state when agents array is empty', () => {

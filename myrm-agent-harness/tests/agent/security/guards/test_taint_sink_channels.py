@@ -15,12 +15,13 @@ from collections.abc import Iterator
 import pytest
 
 from myrm_agent_harness.agent.middlewares.approval._cron_policy import cron_never_class
+from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_session
 from myrm_agent_harness.agent.security.guards.taint_tracker import (
     TAINT_SINK_POLICIES,
     TaintLabel,
     TaintTracker,
     get_taint_tracker,
-    reset_taint_tracker,
+    reset_taint_session,
 )
 from myrm_agent_harness.agent.security.guards.untrusted_ingress_fence import DISALLOWED_UNTRUSTED_TOOLS
 from myrm_agent_harness.agent.security.types import SecurityConfig
@@ -39,9 +40,9 @@ def _stdin(data: str, action: str = "submit_stdin") -> dict[str, object]:
 
 @pytest.fixture(autouse=True)
 def _fresh_taint() -> Iterator[None]:
-    reset_taint_tracker()
+    reset_taint_session()
     yield
-    reset_taint_tracker()
+    reset_taint_session()
 
 
 def _after_credential_read() -> TaintTracker:

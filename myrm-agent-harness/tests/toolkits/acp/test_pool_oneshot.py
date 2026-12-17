@@ -8,7 +8,8 @@ The real-process form of this contract lives in ``runtime/cli/test_pool_resume.p
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Unpack
 from unittest.mock import patch
 
 import pytest
@@ -22,9 +23,10 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
     create_event,
 )
+from tests.toolkits.acp._fake_backends import BackendTurnOptions
 from tests.toolkits.acp.host_paths import absolute
 
-_POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool._create_runtime"
+_POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool.create_runtime"
 _WAIT_SECONDS = 5
 _WORKSPACE = absolute("tmp", "ws")
 
@@ -46,8 +48,8 @@ class _FakeBackend:
         self.closed = False
 
     async def run_turn(
-        self, prompt: str, session_id: str, *, mcp_servers=None, images=None, roots=None, permissions=None, history=None
-    ) -> AsyncIterator[RuntimeEvent]:
+        self, prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
         self.started.set()
         if self.fail:
             raise RuntimeError("boom")

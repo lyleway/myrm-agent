@@ -1,30 +1,15 @@
 'use client';
 
-import { memo, useState, type ComponentProps } from 'react';
+import { memo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { IconChevronDown, IconSliders } from '@/components/features/icons/PremiumIcons';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/primitives/collapsible';
-import { EMBEDDING_PROVIDERS, RERANKER_PROVIDERS } from '@/lib/search/retrievalProviders';
+import { EMBEDDING_PROVIDERS } from '@/lib/search/retrievalProviders';
 import useRetrievalStore from '@/store/useRetrievalStore';
 import ProviderModelSelector from './ProviderModelSelector';
 
-interface RoleSelectorProps extends ComponentProps<typeof ProviderModelSelector> {
-  title: string;
-}
-
-function RoleSelector({ title, ...selector }: RoleSelectorProps) {
-  return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-medium text-foreground">{title}</h3>
-      <div className="rounded-xl border border-border bg-muted/30 p-5">
-        <ProviderModelSelector {...selector} />
-      </div>
-    </section>
-  );
-}
-
-/** Per-model configuration: different providers, custom models, or a self-hosted OpenAI-compatible endpoint. */
+/** Full configuration of the embedding model: another provider, a custom model, or a self-hosted OpenAI-compatible endpoint. */
 const AdvancedSetup = memo(() => {
   const t = useTranslations('settings.retrieval');
   const [open, setOpen] = useState(false);
@@ -36,12 +21,6 @@ const AdvancedSetup = memo(() => {
       embeddingApplyMessage: state.embeddingApplyMessage,
       setEmbeddingConfig: state.setEmbeddingConfig,
       applyEmbedding: state.applyEmbedding,
-      rerankerConfig: state.rerankerConfig,
-      rerankerApplied: state.rerankerApplied,
-      rerankerApplyStatus: state.rerankerApplyStatus,
-      rerankerApplyMessage: state.rerankerApplyMessage,
-      setRerankerConfig: state.setRerankerConfig,
-      applyReranker: state.applyReranker,
     })),
   );
 
@@ -70,26 +49,17 @@ const AdvancedSetup = memo(() => {
             <span className="ml-2 rounded bg-muted/50 px-2 py-0.5 font-mono">{t('hint.deployQuestion')}</span>
           </p>
         </div>
-        <RoleSelector
-          title={t('advanced.embeddingModel')}
-          value={retrieval.embeddingConfig}
-          onChange={retrieval.setEmbeddingConfig}
-          providers={EMBEDDING_PROVIDERS}
-          applyStatus={retrieval.embeddingApplyStatus}
-          applyMessage={retrieval.embeddingApplyMessage}
-          isApplied={retrieval.embeddingApplied}
-          onApply={retrieval.applyEmbedding}
-        />
-        <RoleSelector
-          title={t('advanced.rerankerModel')}
-          value={retrieval.rerankerConfig}
-          onChange={retrieval.setRerankerConfig}
-          providers={RERANKER_PROVIDERS}
-          applyStatus={retrieval.rerankerApplyStatus}
-          applyMessage={retrieval.rerankerApplyMessage}
-          isApplied={retrieval.rerankerApplied}
-          onApply={retrieval.applyReranker}
-        />
+        <div className="rounded-xl border border-border bg-muted/30 p-5">
+          <ProviderModelSelector
+            value={retrieval.embeddingConfig}
+            onChange={retrieval.setEmbeddingConfig}
+            providers={EMBEDDING_PROVIDERS}
+            applyStatus={retrieval.embeddingApplyStatus}
+            applyMessage={retrieval.embeddingApplyMessage}
+            isApplied={retrieval.embeddingApplied}
+            onApply={retrieval.applyEmbedding}
+          />
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );

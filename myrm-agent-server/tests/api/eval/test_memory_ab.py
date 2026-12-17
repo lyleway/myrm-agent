@@ -42,7 +42,6 @@ async def test_executor_passes_enable_memory_and_base_path_to_params():
     from unittest.mock import AsyncMock
 
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     import app.ai_agents.agents as agent_types_mod
@@ -50,7 +49,6 @@ async def test_executor_passes_enable_memory_and_base_path_to_params():
     from app.core.types import ModelConfig
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     executor = LocalEvalExecutor(

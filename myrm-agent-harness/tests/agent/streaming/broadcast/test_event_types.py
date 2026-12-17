@@ -148,7 +148,6 @@ class TestToolCallEventData:
             args={"command": "echo hi"},
             result="hi\n",
             session_id="sess_1",
-            message_id="msg_1",
             tool_call_id="tc_1",
             evicted_ref="/tmp/output.txt",
         )

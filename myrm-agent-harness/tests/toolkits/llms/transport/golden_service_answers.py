@@ -1,4 +1,4 @@
-"""Canned provider answers for the embedding, rerank, image and web-search golden matrix.
+"""Canned provider answers for the embedding, image and web-search golden matrix.
 
 [INPUT]
 - httpx (POS: request and response types)
@@ -8,7 +8,7 @@
 
 [POS]
 Library-agnostic fake of the provider side. The answer is chosen by the endpoint the request addresses and sized by
-what the request asked for (number of inputs, ``top_n``, ``n``), so the baseline client library and the transport
+what the request asked for (number of inputs, ``n``), so the baseline client library and the transport
 both receive a well-formed answer for whatever URL they chose. Every answer carries the fields of all the provider
 dialects it can be read as: a client picks the fields of its own provider and ignores the rest.
 """
@@ -72,22 +72,6 @@ def _embedding(path: str, body: Mapping[str, object]) -> object:
     }
 
 
-def _rerank(body: Mapping[str, object]) -> object:
-    documents = body.get("documents")
-    total = len(documents) if isinstance(documents, list) else 1
-    wanted = body.get("top_n", body.get("top_k", total))
-    count = min(wanted, total) if isinstance(wanted, int) else total
-    rows = [{"index": i, "relevance_score": round(0.9 - 0.1 * i, 3)} for i in range(count)]
-    return {
-        "id": "r",
-        "model": "m",
-        "results": [{**row, "document": {"text": f"doc{row['index']}"}} for row in rows],
-        "data": rows,
-        "meta": {"billed_units": {"search_units": 1}},
-        "usage": {"total_tokens": 1},
-    }
-
-
 def _image(path: str, body: Mapping[str, object]) -> object:
     n = body.get("n")
     count = n if isinstance(n, int) and n > 0 else 1
@@ -142,9 +126,7 @@ class Answerer:
             return httpx.Response(self.status, json={"error": {"message": "golden failure"}}, request=request)
         split = urlsplit(str(request.url))
         path, body = split.path, _body(request)
-        if "rerank" in path:
-            answer = _rerank(body)
-        elif "embed" in path:
+        if "embed" in path:
             answer = _embedding(path, body)
         elif "image" in path or ":predict" in path or "/generation/" in path:
             answer = _image(path, body if body else _multipart_fields(request))

@@ -1,9 +1,9 @@
-"""Records the outbound HTTP requests and decoded results of the embedding, rerank, image and search entry points.
+"""Records the outbound HTTP requests and decoded results of the embedding, image and search entry points.
 
 [INPUT]
 - golden_recorder (POS: httpx request recorder shared by every golden matrix)
 - golden_service_answers::Answerer (POS: canned provider answers)
-- retriever.embedding.cloud_embedding::CloudEmbedding, retriever.reranker.cloud_reranker::CloudReranker (POS: entries)
+- retriever.embedding.cloud_embedding::CloudEmbedding (POS: entry)
 - llms.image.generator::ImageGenerator, web_search.providers.search_service_factory::build_search_service (POS: entries)
 
 [OUTPUT]
@@ -11,7 +11,7 @@
 - ``python -m tests.toolkits.llms.transport.golden_services OUT.json``: records the matrix into a file
 
 [POS]
-Library-agnostic capture of the four service paths, through the same public classes the product calls. The committed
+Library-agnostic capture of the three service paths, through the same public classes the product calls. The committed
 ``golden_services_baseline.json`` was recorded by running this module against the baseline client library (litellm
 1.97.0); its ``_meta`` names the commit each case was recorded at. The golden test replays the matrix on the transport
 and diffs requests and results. Nothing here imports the client library, so the same module runs against either stack.
@@ -32,7 +32,6 @@ from pydantic import SecretStr
 from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.llms.image.generator import ImageGenerationConfig, ImageGenerator
 from myrm_agent_harness.toolkits.retriever.embedding.cloud_embedding import CloudEmbedding
-from myrm_agent_harness.toolkits.retriever.reranker.cloud_reranker import CloudReranker
 from myrm_agent_harness.toolkits.web_search.providers.search_service_factory import build_search_service
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig, _provider_default_params
 
@@ -63,15 +62,6 @@ EMBEDDING: dict[str, tuple[str, tuple[bool, ...]]] = {
     "siliconflow": ("BAAI/bge-m3", _CUSTOM),
 }
 EMBEDDING_SCENARIOS = ("single", "batch")
-RERANK: dict[str, tuple[str, tuple[bool, ...]]] = {
-    "cohere": ("cohere/rerank-v3.5", _BOTH),
-    "jina_ai": ("jina_ai/jina-reranker-v2-base-multilingual", _BOTH),
-    "voyage": ("voyage/rerank-2", _BOTH),
-    "together_ai": ("together_ai/Salesforce/Llama-Rank-V1", _BOTH),
-    "azure_ai": ("azure_ai/cohere-rerank-v3.5", _CUSTOM),
-    "openai_compat": ("openai/BAAI/bge-reranker-v2-m3", _CUSTOM),
-}
-RERANK_SCENARIOS = ("top_k", "all")
 IMAGE: dict[str, tuple[str, tuple[bool, ...]]] = {
     "gpt_image_1": ("gpt-image-1", _BOTH),
     "openai_gpt_image": ("openai/gpt-image-1", _BOTH),
@@ -126,12 +116,6 @@ async def _embedding(model: str, with_base: bool, scenario: str, answer: Answere
     return await service.embed_batch(["alpha", "", "gamma"])
 
 
-async def _rerank(model: str, with_base: bool, scenario: str, answer: Answerer) -> object:
-    service = CloudReranker(model=model, api_key=_KEY, api_base=_BASE if with_base else None)
-    found = await service.rerank("what is ai", ["d0", "d1", "d2"], top_k=2 if scenario == "top_k" else None)
-    return [[item.index, item.score, item.text] for item in found]
-
-
 async def _image(model: str, with_base: bool, scenario: str, answer: Answerer) -> object:
     config = ImageGenerationConfig(
         model=model,
@@ -184,7 +168,6 @@ async def _search(provider: str, with_base: bool, scenario: str, answer: Answere
 
 _RUNNERS: dict[str, Callable[[str, bool, str, Answerer], Awaitable[object]]] = {
     "embedding": _embedding,
-    "rerank": _rerank,
     "image": _image,
     "search": _search,
 }
@@ -195,7 +178,6 @@ def case_keys() -> list[tuple[str, str, bool, str, str]]:
     keys: list[tuple[str, str, bool, str, str]] = []
     for family, table, scenarios in (
         ("embedding", EMBEDDING, EMBEDDING_SCENARIOS),
-        ("rerank", RERANK, RERANK_SCENARIOS),
         ("image", IMAGE, IMAGE_SCENARIOS),
     ):
         for provider, (model, bases) in table.items():

@@ -813,6 +813,18 @@ def test_caller_scope_carries_the_runs_read_only_state(monkeypatch: pytest.Monke
     assert (scope.session_id, scope.workspace_root) == ("s1", "/ws")
 
 
+def test_caller_scope_carries_the_runs_config() -> None:
+    """tools.notify must reach the stream of the run the script belongs to, so the scope carries its config."""
+    bash_exec = BashExecutor(_mock_code_executor(), enable_skill_execution=False)
+    config = {"configurable": {"thread_id": "t-1"}}
+
+    assert bash_exec._caller_scope("s1", "/ws").run_config is None
+
+    bash_exec.set_run_config(config)
+
+    assert bash_exec._caller_scope("s1", "/ws").run_config is config
+
+
 @pytest.mark.asyncio
 async def test_prepare_execution_without_a_skill_starts_no_ipc_server() -> None:
     bash_exec = BashExecutor(_mock_code_executor(), enable_skill_execution=False)

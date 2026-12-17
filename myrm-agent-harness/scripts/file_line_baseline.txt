@@ -11,7 +11,7 @@ myrm_agent_harness/agent/meta_tools/bash/_compression/compressors.py	579
 myrm_agent_harness/agent/security/guards/loop_guard/detectors.py	571
 myrm_agent_harness/agent/sub_agents/event_forwarder.py	618
 myrm_agent_harness/agent/sub_agents/manager.py	582
-myrm_agent_harness/agent/sub_agents/types.py	527
+myrm_agent_harness/agent/sub_agents/types.py	526
 myrm_agent_harness/eval/assertions.py	676
 myrm_agent_harness/eval/protocols.py	609
 myrm_agent_harness/infra/delivery/storage.py	536

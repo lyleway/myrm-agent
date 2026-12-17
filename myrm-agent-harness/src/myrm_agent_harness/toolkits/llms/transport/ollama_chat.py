@@ -33,6 +33,7 @@ from myrm_agent_harness.toolkits.llms.transport.http import Chunk, PreparedReque
 from myrm_agent_harness.toolkits.llms.transport.params import CallOptions, merge_headers, split_params
 from myrm_agent_harness.toolkits.llms.transport.profile import Route, UnsupportedProviderError
 from myrm_agent_harness.toolkits.llms.transport.retry import DEFAULT_RETRIES
+from myrm_agent_harness.toolkits.llms.transport.system_messages import single_system_message
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +159,8 @@ def _format(response_format: object) -> object | None:
 def _body(route: Route, messages: Sequence[Mapping[str, object]], opts: CallOptions) -> dict[str, object]:
     params = opts.body
     extra = dict(opts.extra_body)
+    if route.applies(route.profile.fold_system):
+        messages = single_system_message(messages)
     body: dict[str, object] = {
         "model": route.model,
         "messages": _messages(messages),

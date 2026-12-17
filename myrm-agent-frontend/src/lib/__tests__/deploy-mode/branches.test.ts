@@ -87,7 +87,8 @@ describe('deploy mode resolution', () => {
     expect(getDeployMode()).toBe('sandbox');
     expect(isSandbox()).toBe(true);
     expect(isSandboxAuthBuild()).toBe(true);
-    expect(shouldRedirectToLoginOnAuthFailure()).toBe(true);
+    expect(shouldRedirectToLoginOnAuthFailure('unauthenticated', { pairedPhoneSurface: false })).toBe(true);
+    expect(shouldRedirectToLoginOnAuthFailure('forbidden', { pairedPhoneSurface: false })).toBe(true);
   });
 
   it('treats a loopback host as a local integration surface', () => {

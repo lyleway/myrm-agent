@@ -5,17 +5,21 @@ from __future__ import annotations
 import asyncio
 import sys
 from contextlib import aclosing
+from typing import Unpack
 
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
+from myrm_agent_harness.toolkits.acp.status_updates import StopReason
 from myrm_agent_harness.toolkits.acp.types import (
     AcpErrorCode,
+    BackendCapabilities,
     CliSessionRecord,
     RuntimeConfig,
     RuntimeEventType,
-    StopReason,
 )
+from tests.toolkits.acp._events import error_of
+from tests.toolkits.acp._runtime_config import RuntimeConfigOverrides
 from tests.toolkits.acp._stores import RecordingStore
 
 from ._fakes import FakeCli, errors_of, make_runtime, run_turn, text_of, types_of
@@ -26,14 +30,12 @@ _STREAM_JSON = ["--output-format", "stream-json"]
 
 
 def _argv(fake_cli: FakeCli, index: int = 0) -> list[str]:
-    argv = fake_cli.calls()[index]["argv"]
-    assert isinstance(argv, list)
-    return argv
+    return fake_cli.calls()[index]["argv"]
 
 
 class TestProperties:
     def test_claude_resumes_conversations_and_other_clis_do_not(self) -> None:
-        def capabilities(command: str):
+        def capabilities(command: str) -> BackendCapabilities:
             return CliRuntime("t", RuntimeConfig(backend_type="cli", command=command), workspace="/tmp/ws").capabilities
 
         caps = capabilities("claude")
@@ -143,9 +145,9 @@ class TestFailures:
 
         errors = errors_of(events)
         assert len(errors) == 1
-        assert errors[0].data["error"].code is AcpErrorCode.PROCESS_CRASHED
-        assert errors[0].data["error"].retryable is True
-        assert "fatal: no credentials" in errors[0].data["error"].message
+        assert error_of(errors[0]).code is AcpErrorCode.PROCESS_CRASHED
+        assert error_of(errors[0]).retryable is True
+        assert "fatal: no credentials" in error_of(errors[0]).message
         assert RuntimeEventType.DONE not in types_of(events)
 
     @pytest.mark.asyncio
@@ -172,9 +174,9 @@ class TestFailures:
 
         errors = errors_of(events)
         assert len(errors) == 1
-        assert errors[0].data["error"].code is AcpErrorCode.UNKNOWN
-        assert errors[0].data["error"].message == "API Error: 400 bad"
-        assert errors[0].data["error"].retryable is False
+        assert error_of(errors[0]).code is AcpErrorCode.UNKNOWN
+        assert error_of(errors[0]).message == "API Error: 400 bad"
+        assert error_of(errors[0]).retryable is False
         assert text_of(events) == ""
         assert RuntimeEventType.DONE not in types_of(events)
 
@@ -216,7 +218,7 @@ class TestLaunchArgs:
 
     @pytest.mark.asyncio
     async def test_permission_mode_args_are_resolved_per_backend(self, fake_cli: FakeCli) -> None:
-        async def launched(name: str, **overrides: object) -> list[str]:
+        async def launched(name: str, **overrides: Unpack[RuntimeConfigOverrides]) -> list[str]:
             before = len(fake_cli.calls())
             await run_turn(make_runtime(fake_cli, name, **overrides), "test prompt")
             argv = fake_cli.calls()[before]["argv"]
@@ -299,7 +301,7 @@ class TestStopping:
         await runtime.cancel("s1")
         events = await asyncio.wait_for(turn, 15)
 
-        assert [e.data["error"].code for e in errors_of(events)] == [AcpErrorCode.CANCELLED]
+        assert [error_of(e).code for e in errors_of(events)] == [AcpErrorCode.CANCELLED]
         assert RuntimeEventType.DONE not in types_of(events)
         assert runtime.is_alive is False
         assert runtime._process is not None and runtime._process.killed_by_us is True
@@ -318,7 +320,7 @@ class TestStopping:
         store.gate.set()
         events = await asyncio.wait_for(turn, 15)
 
-        assert [e.data["error"].code for e in errors_of(events)] == [AcpErrorCode.CANCELLED]
+        assert [error_of(e).code for e in errors_of(events)] == [AcpErrorCode.CANCELLED]
         assert runtime._process is not None and runtime._process.killed_by_us is True
 
     @pytest.mark.asyncio
@@ -367,6 +369,6 @@ class TestStopping:
         events = await run_turn(runtime)
 
         errors = errors_of(events)
-        assert [e.data["error"].code for e in errors] == [AcpErrorCode.TIMEOUT]
+        assert [error_of(e).code for e in errors] == [AcpErrorCode.TIMEOUT]
         assert runtime._process is not None
         assert runtime._process.returncode is not None

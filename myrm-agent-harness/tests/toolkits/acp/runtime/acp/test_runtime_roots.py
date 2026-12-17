@@ -9,12 +9,8 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.types import (
-    ROOTS_NOT_ATTACHED_STATUS,
-    ContinuityStatus,
-    RuntimeEvent,
-    RuntimeEventType,
-)
+from myrm_agent_harness.toolkits.acp.status_updates import ROOTS_NOT_ATTACHED_STATUS, ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import RuntimeEvent, RuntimeEventType
 
 from ._fakes import MemorySessionStore, continuity_notices, make_pool, run_turn
 
@@ -44,7 +40,8 @@ async def _ask(
 
 def _reported(text: str) -> list[str]:
     assert text.startswith("[roots] ")
-    return json.loads(text.removeprefix("[roots] "))
+    reported: list[str] = json.loads(text.removeprefix("[roots] "))
+    return reported
 
 
 def _write(path: Path) -> str:

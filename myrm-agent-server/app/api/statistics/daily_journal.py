@@ -9,20 +9,25 @@ EventLog query runs in parallel via create_task (file-based, no DB session).
 [INPUT]
 - app.database.models (POS: Chat, Message, ApprovalRecord, CronRunModel, KanbanTaskEventModel)
 - myrm_agent_harness.agent.event_log (POS: EventLog file backend)
+- app.api.statistics.timezone_helper::resolve_user_timezone (POS: the viewer's zone from the query string or the X-Timezone header)
+- app.core.utils.time_utils::utc_iso (POS: a stored time as ISO text that names its UTC offset)
 
 [OUTPUT]
-- router: Daily journal APIRouter (get_daily_journal)
+- router: Daily journal APIRouter (get_daily_journal); every time it returns names its UTC offset
+- _parse_day, _fetch_sessions, _fetch_approvals, _fetch_cron_runs, _fetch_kanban_events: the viewer's day as UTC bounds and its rows per source, read by daily_wrap too
+- session_totals: the tokens and cost of a day's session rows, read by daily_wrap too
 
 [POS]
 Daily journal API. Provides a consolidated day-level view of all agent
-activity across sessions, approvals, cron runs, kanban events, and tool calls.
+activity across sessions, approvals, cron runs, kanban events, and tool calls,
+for the viewer's calendar day in the zone the request names (UTC without one).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, Query
@@ -34,6 +39,7 @@ from app.api.statistics.timezone_helper import resolve_user_timezone
 from app.config.settings import settings
 from app.core.utils.errors import StandardHTTPException, internal_error, validation_error
 from app.core.utils.response_utils import success_response
+from app.core.utils.time_utils import utc_iso
 from app.database.connection import get_db
 from app.database.models import Chat, Message
 from app.database.models.approval import ApprovalRecord
@@ -44,7 +50,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def _parse_day(value: str, tz_info: timezone | None = None) -> tuple[datetime, datetime]:
+def _parse_day(value: str, tz_info: tzinfo | None = None) -> tuple[datetime, datetime]:
     """Parse YYYY-MM-DD in user timezone into (day_start_utc, day_end_utc)."""
     try:
         target_tz = tz_info or timezone.utc
@@ -106,7 +112,7 @@ async def _fetch_sessions(
             "action_mode": r[2],
             "source": r[3],
             "agent_id": r[4],
-            "started_at": r[5].isoformat() if r[5] else None,
+            "started_at": utc_iso(r[5]),
             "message_count": msg_counts.get(r[0], 0),
             "total_tokens": r[6] or 0,
             "total_usd": round(r[7] or 0.0, 6),
@@ -138,8 +144,8 @@ async def _fetch_approvals(db: AsyncSession, start: datetime, end: datetime) -> 
             "status": r[2],
             "severity": r[3],
             "reason": (r[4] or "")[:200],
-            "created_at": r[5].isoformat() if r[5] else None,
-            "resolved_at": r[6].isoformat() if r[6] else None,
+            "created_at": utc_iso(r[5]),
+            "resolved_at": utc_iso(r[6]),
         }
         for r in result.all()
     ]
@@ -166,7 +172,7 @@ async def _fetch_cron_runs(db: AsyncSession, start: datetime, end: datetime) -> 
             "job_id": r[1],
             "status": r[2],
             "duration_ms": r[3],
-            "started_at": r[4].isoformat() if r[4] else None,
+            "started_at": utc_iso(r[4]),
             "tokens": r[5] or 0,
             "trigger_source": r[6],
         }
@@ -196,7 +202,7 @@ async def _fetch_kanban_events(db: AsyncSession, start: datetime, end: datetime)
             "id": r[0],
             "task_id": r[1],
             "kind": r[2],
-            "created_at": r[3].isoformat() if r[3] else None,
+            "created_at": utc_iso(r[3]),
         }
         for r in result.all()
     ]
@@ -223,6 +229,12 @@ async def _fetch_tool_call_count(start: datetime, end: datetime, date_str: str, 
     except Exception as exc:
         logger.debug("Failed to fetch tool call count: %s", exc)
     return 0
+
+
+def _time_or_last(entry: dict[str, object]) -> str:
+    """Timeline sort key: the entry's ISO time; an entry without one sorts last."""
+    time = entry.get("time")
+    return time if isinstance(time, str) and time else "9999-12-31T23:59:59"
 
 
 def _build_timeline(
@@ -278,8 +290,21 @@ def _build_timeline(
             }
         )
 
-    timeline.sort(key=lambda x: x.get("time") or "9999-12-31T23:59:59")
+    timeline.sort(key=_time_or_last)
     return timeline
+
+
+def session_totals(sessions: list[dict[str, object]]) -> tuple[int, float]:
+    """Tokens and cost of the day's session rows; a row without a number counts as zero."""
+    tokens = 0
+    cost = 0.0
+    for row in sessions:
+        row_tokens, row_cost = row.get("total_tokens"), row.get("total_usd")
+        if isinstance(row_tokens, int | float):
+            tokens += int(row_tokens)
+        if isinstance(row_cost, int | float):
+            cost += float(row_cost)
+    return tokens, cost
 
 
 def _build_source_breakdown(sessions: list[dict[str, object]]) -> dict[str, int]:
@@ -319,8 +344,7 @@ async def get_daily_journal(
 
         tool_calls = await tool_calls_task
 
-        total_tokens = sum(int(s.get("total_tokens", 0)) for s in sessions)
-        total_usd = sum(float(s.get("total_usd", 0)) for s in sessions)
+        total_tokens, total_usd = session_totals(sessions)
 
         return success_response(
             data={

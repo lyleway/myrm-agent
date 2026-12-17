@@ -18,7 +18,6 @@ const RESOLVE = {
   approve: 'toolApproval.approve',
   confirmDestructive: 'toolApproval.irreversibleDestructive.confirmButton',
   override: 'toolApproval.smartDenied.overrideOnce',
-  edit: 'toolApproval.edit',
   allowAlways: 'toolApproval.allowAlways',
 };
 
@@ -51,7 +50,6 @@ const press = async (name: string) => {
 
 const handlers = () => ({
   onResolve: vi.fn().mockResolvedValue(undefined),
-  onEdit: vi.fn(),
   onAllowAlways: vi.fn(),
 });
 
@@ -62,7 +60,6 @@ interface RenderOptions {
   flags?: Partial<ApprovalFlags>;
   destructiveConfirmed?: boolean;
   isSubmitting?: boolean;
-  canEditShell?: boolean;
   canAllowAlways?: boolean;
 }
 
@@ -76,7 +73,6 @@ const renderActions = (options: RenderOptions = {}) => {
       flags={{ ...noFlags, ...options.flags }}
       destructiveConfirmed={options.destructiveConfirmed ?? false}
       isSubmitting={options.isSubmitting ?? false}
-      canEditShell={options.canEditShell ?? false}
       canAllowAlways={options.canAllowAlways ?? false}
       {...fns}
     />,
@@ -151,35 +147,40 @@ describe('ApprovalActions', () => {
       });
     });
 
-    it('shows edit and always-allow only when the card allows them, and hands the click on', () => {
-      const none = renderActions();
-      expect(screen.queryByRole('button', { name: RESOLVE.edit })).toBeNull();
+    it('shows always-allow only when the card allows it, and hands the click on', () => {
+      renderActions();
       expect(screen.queryByRole('button', { name: RESOLVE.allowAlways })).toBeNull();
-      expect(none.onEdit).not.toHaveBeenCalled();
       cleanup();
 
-      const both = renderActions({ canEditShell: true, canAllowAlways: true });
-      expect(variantOf(button(RESOLVE.edit))).toBe('secondary');
+      const allowed = renderActions({ canAllowAlways: true });
       expect(variantOf(button(RESOLVE.allowAlways))).toBe('ghost');
-      fireEvent.click(button(RESOLVE.edit));
       fireEvent.click(button(RESOLVE.allowAlways));
-      expect(both.onEdit).toHaveBeenCalledTimes(1);
-      expect(both.onAllowAlways).toHaveBeenCalledTimes(1);
-      expect(both.onResolve).not.toHaveBeenCalled();
+      expect(allowed.onAllowAlways).toHaveBeenCalledTimes(1);
+      expect(allowed.onResolve).not.toHaveBeenCalled();
+    });
+
+    it('never offers an edit, whatever else the card allows', () => {
+      renderActions({ canAllowAlways: true });
+
+      expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+        RESOLVE.reject,
+        RESOLVE.allowAlways,
+        RESOLVE.approve,
+      ]);
     });
 
     it('disables every decision while a decision is being submitted', () => {
-      renderActions({ isSubmitting: true, canEditShell: true, canAllowAlways: true });
+      renderActions({ isSubmitting: true, canAllowAlways: true });
 
-      for (const name of [RESOLVE.reject, RESOLVE.edit, RESOLVE.allowAlways, RESOLVE.approve]) {
+      for (const name of [RESOLVE.reject, RESOLVE.allowAlways, RESOLVE.approve]) {
         expect(button(name).disabled).toBe(true);
       }
     });
 
     it('leaves every decision enabled otherwise', () => {
-      renderActions({ canEditShell: true, canAllowAlways: true });
+      renderActions({ canAllowAlways: true });
 
-      for (const name of [RESOLVE.reject, RESOLVE.edit, RESOLVE.allowAlways, RESOLVE.approve]) {
+      for (const name of [RESOLVE.reject, RESOLVE.allowAlways, RESOLVE.approve]) {
         expect(button(name).disabled).toBe(false);
       }
     });
@@ -309,7 +310,7 @@ describe('ApprovalActions', () => {
     const denied = { hasAnySmartDenied: true } satisfies Partial<ApprovalFlags>;
 
     it('offers a destructive reject and an outline override once, and no other decision', () => {
-      renderActions({ flags: denied, canEditShell: true, canAllowAlways: true });
+      renderActions({ flags: denied, canAllowAlways: true });
 
       expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([RESOLVE.reject, RESOLVE.override]);
       expect(variantOf(button(RESOLVE.reject))).toBe('destructive');

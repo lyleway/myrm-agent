@@ -100,7 +100,7 @@ async def test_realtime_tool_exec_http_passes_conversation_search_acl() -> None:
     with (
         patch("app.core.channel_bridge.config_loader.load_user_configs", AsyncMock(return_value=mock_configs)),
         patch("app.core.channel_bridge.config_parsers.extract_lite_model_config", return_value=None),
-        patch("app.core.channel_bridge.config_parsers.extract_retrieval_models", return_value=(None, None)),
+        patch("app.core.channel_bridge.config_parsers.extract_embedding_config", return_value=None),
         patch("app.services.agent.profile.profile_resolver.get_agent_profile_resolver", return_value=mock_resolver),
         patch("app.api.voice.realtime._ensure_model_rebuild_for_tool_exec", return_value=None),
         patch("app.ai_agents.agents.GeneralAgentParams", side_effect=capture_params),
@@ -152,7 +152,7 @@ async def test_realtime_tool_exec_http_blocks_sessions_when_opt_in_off() -> None
     with (
         patch("app.core.channel_bridge.config_loader.load_user_configs", AsyncMock(return_value=mock_configs)),
         patch("app.core.channel_bridge.config_parsers.extract_lite_model_config", return_value=None),
-        patch("app.core.channel_bridge.config_parsers.extract_retrieval_models", return_value=(None, None)),
+        patch("app.core.channel_bridge.config_parsers.extract_embedding_config", return_value=None),
         patch("app.services.agent.profile.profile_resolver.get_agent_profile_resolver", return_value=mock_resolver),
         patch("app.api.voice.realtime._ensure_model_rebuild_for_tool_exec", return_value=None),
         patch("app.ai_agents.agents.GeneralAgentParams", side_effect=capture_params),

@@ -34,6 +34,7 @@ _RESET_REBINDING = frozenset(
         "reset_taint_tracker",
         "reset_audit_log",
         "reset_privacy_tracker",
+        "reset_url_provenance_state",
     }
 )
 

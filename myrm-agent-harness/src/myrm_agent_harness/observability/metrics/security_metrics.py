@@ -8,6 +8,9 @@
 - security_floor_hits_total — Counter for the hits of the path floor and its entry guards, by kind
 - FloorHit — the closed set of kinds ``security_floor_hits_total`` is labelled with
 - record_floor_hit — count one hit of a kind
+- ptc_script_reads_total — Counter for the inline scripts the host read whole or could not read, by outcome
+- ScriptRead — the closed set of outcomes ``ptc_script_reads_total`` is labelled with
+- record_script_read — count one script of an outcome
 
 [POS]
 Harness-layer generic security monitoring metrics.
@@ -41,7 +44,8 @@ FloorHit = Literal[
     "file_url_escape",  # a canonical ``file:`` URL holding an escape outside the unambiguous ones
     "file_url_not_utf8",  # a canonical ``file:`` URL whose escapes are not strict UTF-8
     "file_url_edge_space",  # a canonical ``file:`` URL whose path loses characters when stripped
-    "spend_ipc",  # a script's MCP call refused at the IPC server because its tool looks like a payment or transfer
+    "spend_ipc",  # a read script's MCP call refused at the IPC server because its tool looks like a payment or transfer
+    "spend_ipc_unreadable",  # the same refusal for a script the host could not read, which no approval covers
 ]
 
 security_floor_hits_total = create_counter(
@@ -57,9 +61,29 @@ def record_floor_hit(kind: FloorHit) -> None:
         security_floor_hits_total.labels(kind=kind).inc()
 
 
+# What the host made of an inline script that imports a skill, when the bash tool ran it.
+ScriptRead = Literal["read", "unread"]
+
+ptc_script_reads_total = create_counter(
+    "ptc_script_reads_total",
+    "Total number of inline PTC scripts run, by whether the host read the script whole (counts only; scripts that "
+    "were never run, because they were rejected or refused first, are not counted)",
+    ("outcome",),
+)
+
+
+def record_script_read(outcome: ScriptRead) -> None:
+    """Count one script of *outcome*; a no-op where ``prometheus_client`` is not installed."""
+    if ptc_script_reads_total:
+        ptc_script_reads_total.labels(outcome=outcome).inc()
+
+
 __all__ = [
     "FloorHit",
+    "ScriptRead",
     "policy_denial_total",
+    "ptc_script_reads_total",
     "record_floor_hit",
+    "record_script_read",
     "security_floor_hits_total",
 ]

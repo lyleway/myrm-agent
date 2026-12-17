@@ -19,6 +19,8 @@ def append_channel_notify_tool(
     tools: list[object],
     *,
     allowed_roots: tuple[str, ...] = (),
+    agent_id: str | None = None,
+    unattended_mode: bool = False,
 ) -> int:
     """Append channel_notify_tool when notify_targets are configured.
 
@@ -35,5 +37,13 @@ def append_channel_notify_tool(
         return 0
 
     sender, notify_config = sender_result
-    tools.append(create_channel_notify_tool(sender, notify_config, allowed_roots=allowed_roots))
+    tools.append(
+        create_channel_notify_tool(
+            sender,
+            notify_config,
+            allowed_roots=allowed_roots,
+            agent_id=agent_id,
+            unattended_mode=unattended_mode,
+        )
+    )
     return len(notify_config.destinations)

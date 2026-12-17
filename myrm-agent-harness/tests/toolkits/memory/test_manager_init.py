@@ -69,6 +69,19 @@ class TestMemoryManagerInitialization:
         assert manager.has_graph is False
         assert manager.approval_required is True
 
+    def test_keyword_mode_has_a_vector_store_that_cannot_search_densely(self, mock_vector_store, memory_config):
+        """Without an embedding the BM25 mirror is the store: memories stay writable while dense search is off."""
+        manager = MemoryManager(memory_config, user_id="test_user", vector=mock_vector_store)
+
+        assert manager.has_vector_store is True
+        assert manager.has_vector is False
+
+    def test_an_embedding_alone_is_not_a_vector_store(self, mock_embedding, memory_config):
+        manager = MemoryManager(memory_config, user_id="test_user", embedding=mock_embedding)
+
+        assert manager.has_vector_store is False
+        assert manager.has_vector is False
+
     def test_scope_and_namespaces_are_derived(self, mock_vector_store, mock_embedding, memory_config):
         manager = MemoryManager(
             memory_config,

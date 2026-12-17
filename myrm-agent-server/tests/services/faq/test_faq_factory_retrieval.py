@@ -23,11 +23,11 @@ BGE_M3 = EmbeddingConfig(model="BAAI/bge-m3", api_key="sk-from-webui", api_base=
 @contextmanager
 def _faq_dependencies(*answers: EmbeddingConfig | None | Exception) -> Iterator[tuple[MagicMock, AsyncMock]]:
     """Settings that answer with each of ``answers`` in turn; yields the embedding-service and vector-store factories."""
-    load_configs = AsyncMock(side_effect=[answer if isinstance(answer, Exception) else (answer, None) for answer in answers])
+    load_configs = AsyncMock(side_effect=list(answers))
     get_service = MagicMock(side_effect=lambda config: MagicMock(name=f"embedding_service_{config.model}"))
     create_store = AsyncMock(return_value=MagicMock(name="vector_store"))
     with (
-        patch("app.services.agent.platform_config.load_platform_retrieval_configs", new=load_configs),
+        patch("app.services.agent.platform_config.load_platform_embedding_config", new=load_configs),
         patch("myrm_agent_harness.toolkits.retriever.embedding.factory.get_embedding_service", new=get_service),
         patch("app.core.retriever.vector.defaults.create_default_vector_store", new=create_store),
     ):

@@ -27,8 +27,6 @@ def _make_mixin(**overrides: object) -> ToolSetupMixin:
     defaults: dict[str, object] = {
         "enable_web_search": False,
         "search_service_cfg": None,
-        "reranker_config": None,
-        "enable_advanced_retrieval": False,
         "embedding_config": None,
         "fetch_raw_webpage": False,
         "image_generation_params": None,

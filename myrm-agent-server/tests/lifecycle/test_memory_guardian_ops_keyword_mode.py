@@ -32,8 +32,8 @@ async def test_guardian_manager_is_built_without_an_embedding() -> None:
 
     with (
         patch(
-            "app.services.agent.platform_config.load_platform_retrieval_configs",
-            new=AsyncMock(return_value=(None, None)),
+            "app.services.agent.platform_config.load_platform_embedding_config",
+            new=AsyncMock(return_value=None),
         ),
         patch("app.services.agent.platform_config.load_platform_evolution_llm", new=AsyncMock(return_value=evolution_llm)),
         patch("app.core.memory.adapters.setup.create_memory_manager", new=create),
@@ -54,8 +54,8 @@ async def test_guardian_manager_warns_and_passes_no_consolidation_llm_when_the_e
 
     with (
         patch(
-            "app.services.agent.platform_config.load_platform_retrieval_configs",
-            new=AsyncMock(return_value=(None, None)),
+            "app.services.agent.platform_config.load_platform_embedding_config",
+            new=AsyncMock(return_value=None),
         ),
         patch(
             "app.services.agent.platform_config.load_platform_evolution_llm",

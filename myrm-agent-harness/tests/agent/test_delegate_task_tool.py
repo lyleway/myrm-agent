@@ -9,10 +9,12 @@ Covers:
 
 from __future__ import annotations
 
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import TaskRequest
 from myrm_agent_harness.agent.sub_agents.types import (
     AgentHandoverState,
     ControlScope,
@@ -22,6 +24,7 @@ from myrm_agent_harness.agent.sub_agents.types import (
     SubAgentStatus,
 )
 from myrm_agent_harness.utils.token_economics.budget_guard import BudgetStatus
+from tests.support.typed_doubles import at, coroutine_of
 
 
 def _create_batch_delegate_tasks_tool(
@@ -34,12 +37,8 @@ def _create_batch_delegate_tasks_tool(
     delegate_tool: object | None = None,
 ) -> MagicMock:
     """Test adapter for unified batch delegation (replaces removed LLM tool factory)."""
-    from myrm_agent_harness.agent.meta_tools.spawn_subagent._delegate_batch import (
-        execute_batch_delegation,
-    )
-    from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import (
-        create_delegate_task_tool,
-    )
+    from myrm_agent_harness.agent.meta_tools.spawn_subagent._delegate_batch import execute_batch_delegation
+    from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import create_delegate_task_tool
 
     if delegate_tool is None:
         delegate_tool = create_delegate_task_tool(
@@ -62,7 +61,7 @@ def _create_batch_delegate_tasks_tool(
             parent_agent=parent_agent,
             delegate_tool=delegate_tool,  # type: ignore[arg-type]
             catalog=catalog,  # type: ignore[arg-type]
-            tasks=data.get("tasks") or [],
+            tasks=cast("list[TaskRequest]", data.get("tasks") or []),
             wait=bool(data.get("wait", True)),
             race=bool(data.get("race", False)),
             tournament=bool(data.get("tournament", False)),
@@ -235,9 +234,9 @@ class TestCreateDelegateTaskTool:
         catalog = AsyncMock()
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog, allowed_types=["coder"])
 
-        result = await tool_fn.coroutine(agent_type="forbidden-type", objective="hack the system")
+        result = await coroutine_of(tool_fn)(agent_type="forbidden-type", objective="hack the system")
         assert result["success"] is False
-        assert "not allowed" in result["error"]
+        assert "not allowed" in str(result["error"])
 
     @pytest.mark.asyncio
     async def test_unknown_agent_type_returns_error(self):
@@ -251,9 +250,9 @@ class TestCreateDelegateTaskTool:
         catalog.resolve = AsyncMock(return_value=None)
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
 
-        result = await tool_fn.coroutine(agent_type="nonexistent", objective="do something")
+        result = await coroutine_of(tool_fn)(agent_type="nonexistent", objective="do something")
         assert result["success"] is False
-        assert "not found" in result["error"]
+        assert "not found" in str(result["error"])
 
 
 class TestCreateBatchDelegateTool:
@@ -290,7 +289,8 @@ class TestCreateBatchDelegateTool:
         parent = _make_mock_parent()
         catalog = AsyncMock()
         delegate = create_delegate_task_tool(parent, lambda: [], catalog)
-        delegate.coroutine = AsyncMock(return_value={"success": True, "result": "ok"})
+        run_delegate = AsyncMock(return_value={"success": True, "result": "ok"})
+        delegate.coroutine = run_delegate
 
         batch = _create_batch_delegate_tasks_tool(parent, lambda: [], catalog, delegate_tool=delegate)
 
@@ -298,8 +298,8 @@ class TestCreateBatchDelegateTool:
         result = await batch.coroutine(tasks=tasks, wait=True)
 
         assert result["success"] is True
-        delegate.coroutine.assert_awaited_once()
-        assert delegate.coroutine.call_args.kwargs["complexity_tier"] == "reasoning"
+        run_delegate.assert_awaited_once()
+        assert run_delegate.call_args.kwargs["complexity_tier"] == "reasoning"
 
     @pytest.mark.asyncio
     async def test_empty_tasks_returns_error(self):
@@ -321,7 +321,7 @@ class TestDelegateTaskExecution:
             create_delegate_task_tool,
         )
 
-        config = SubagentConfig(system_prompt="test", tools=("web_search"))
+        config = SubagentConfig(system_prompt="test", tools=("web_search",))
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
@@ -331,7 +331,7 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value=mock_result)
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="coder", objective="write code", wait=True)
+        result = await coroutine_of(tool_fn)(agent_type="coder", objective="write code", wait=True)
 
         assert result["success"] is True
         assert result["result"] == "done"
@@ -343,7 +343,7 @@ class TestDelegateTaskExecution:
             create_delegate_task_tool,
         )
 
-        config = SubagentConfig(system_prompt="test", tools=("web_search"))
+        config = SubagentConfig(system_prompt="test", tools=("web_search",))
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
@@ -359,14 +359,14 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value=mock_result)
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="coder", objective="write code", wait=True)
+        result = await coroutine_of(tool_fn)(agent_type="coder", objective="write code", wait=True)
 
         assert result["success"] is True
         # handover_state is now structured in result_dict via to_dict()
-        assert result["handover_state"]["task_completed"] == ["A"]
-        assert result["handover_state"]["pending_todos"] == ["B"]
+        assert at(result, "handover_state", "task_completed") == ["A"]
+        assert at(result, "handover_state", "pending_todos") == ["B"]
         # No redundant text append in result string
-        assert "Completed:" not in result["result"]
+        assert "Completed:" not in str(result["result"])
         parent._spawn_child.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -390,7 +390,7 @@ class TestDelegateTaskExecution:
         )
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="worker", objective="do work", wait=True)
+        result = await coroutine_of(tool_fn)(agent_type="worker", objective="do work", wait=True)
 
         assert result["success"] is True
 
@@ -412,7 +412,7 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value={"success": True, "result": {}})
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        await tool_fn.coroutine(agent_type="worker", objective="read only", readonly=True)
+        await coroutine_of(tool_fn)(agent_type="worker", objective="read only", readonly=True)
 
         call_kwargs = parent._spawn_child.call_args[1]
         spawned_config = call_kwargs["config"]
@@ -436,7 +436,7 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value={"success": True, "result": {}})
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        await tool_fn.coroutine(agent_type="leaf", objective="leaf task")
+        await coroutine_of(tool_fn)(agent_type="leaf", objective="leaf task")
 
         call_kwargs = parent._spawn_child.call_args[1]
         spawned_config = call_kwargs["config"]
@@ -457,7 +457,7 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value={"success": True, "result": {}})
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="leaf", objective="coordinate", role="orchestrator")
+        result = await coroutine_of(tool_fn)(agent_type="leaf", objective="coordinate", role="orchestrator")
 
         assert result["success"] is False
         assert result["status"] == "policy_denied"
@@ -486,7 +486,7 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value={"success": True, "result": {}})
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog, allowed_types=["worker", "reviewer"])
-        await tool_fn.coroutine(agent_type="worker", objective="coordinate", role="orchestrator")
+        await coroutine_of(tool_fn)(agent_type="worker", objective="coordinate", role="orchestrator")
 
         call_kwargs = parent._spawn_child.call_args[1]
         spawned_config = call_kwargs["config"]
@@ -517,7 +517,7 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value={"success": True, "result": {}})
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="coordinator", objective="coordinate", role="orchestrator")
+        result = await coroutine_of(tool_fn)(agent_type="coordinator", objective="coordinate", role="orchestrator")
 
         assert result["success"] is False
         assert result["status"] == "policy_denied"
@@ -543,7 +543,7 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(return_value={"success": True, "result": {}})
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        await tool_fn.coroutine(agent_type="worker", objective="work", context={"extra": "data"})
+        await coroutine_of(tool_fn)(agent_type="worker", objective="work", context={"extra": "data"})
 
         call_kwargs = parent._spawn_child.call_args[1]
         ctx = call_kwargs["context"]
@@ -569,10 +569,10 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(side_effect=TimeoutError("timed out"))
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="slow", objective="slow task")
+        result = await coroutine_of(tool_fn)(agent_type="slow", objective="slow task")
 
         assert result["success"] is False
-        assert "Timeout" in result["error"]
+        assert "Timeout" in str(result["error"])
 
     @pytest.mark.asyncio
     async def test_generic_exception_handling(self):
@@ -589,11 +589,11 @@ class TestDelegateTaskExecution:
         parent._spawn_child = AsyncMock(side_effect=RuntimeError("boom"))
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="buggy", objective="fail task")
+        result = await coroutine_of(tool_fn)(agent_type="buggy", objective="fail task")
 
         assert result["success"] is False
-        assert "RuntimeError" in result["error"]
-        assert "boom" in result["error"]
+        assert "RuntimeError" in str(result["error"])
+        assert "boom" in str(result["error"])
 
     @pytest.mark.asyncio
     async def test_pending_approval_reraises_graphinterrupt(self):
@@ -635,7 +635,7 @@ class TestDelegateTaskExecution:
             patch("langgraph.types.interrupt", side_effect=graph_interrupt),
             pytest.raises(GraphInterrupt),
         ):
-            await tool_fn.coroutine(
+            await coroutine_of(tool_fn)(
                 agent_type="test_bash",
                 objective="run command",
                 wait=True,
@@ -942,10 +942,10 @@ class TestDelegateTaskNonDictResult:
         parent._spawn_child = AsyncMock(return_value="unexpected string result")
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
-        result = await tool_fn.coroutine(agent_type="worker", objective="odd result")
+        result = await coroutine_of(tool_fn)(agent_type="worker", objective="odd result")
 
         assert result["success"] is False
-        assert "unexpected string result" in result["error"]
+        assert "unexpected string result" in str(result["error"])
 
 
 class TestUpdateDelegateDescription:
@@ -983,12 +983,12 @@ class TestPayloadDeadlock:
 
         tool_fn = create_delegate_task_tool(parent, lambda: [], catalog)
         call = {"agent_type": "worker", "objective": "test deadlock", "context": {"foo": "bar"}}
-        first = await tool_fn.coroutine(**call)
-        repeated = await tool_fn.coroutine(**call)
+        first = await coroutine_of(tool_fn)(**call)
+        repeated = await coroutine_of(tool_fn)(**call)
 
         assert first["success"] is True
         assert repeated["success"] is False
-        assert "Safety interception" in repeated["error"]
+        assert "Safety interception" in str(repeated["error"])
         assert repeated["task_id"] == "repeat-prevented"
         parent._spawn_child.assert_awaited_once()
 
@@ -1016,8 +1016,8 @@ class TestInjectCapacitySignal:
 
         result = _inject_capacity_signal({"success": True}, agent)
         assert "system_state" in result
-        assert result["system_state"]["active_subagents"] == "2/5"
-        assert result["system_state"]["remaining_slots"] == 3
+        assert at(result, "system_state", "active_subagents") == "2/5"
+        assert at(result, "system_state", "remaining_slots") == 3
 
     def test_swallows_exception_gracefully(self):
         from myrm_agent_harness.agent.parallel.summary import (
@@ -1244,7 +1244,7 @@ class TestHandoverStateFormatting:
             success=True,
             task_id="t1",
             agent_type="search",
-            result={"data": "value"},
+            result=cast("str", {"data": "value"}),
             handover_state=handover,
         )
 
@@ -1293,7 +1293,7 @@ class TestHandoverStateFormatting:
             success=True,
             task_id="t2",
             agent_type="search",
-            result=None,
+            result=cast("str", None),
             handover_state=handover,
         )
 
@@ -1498,7 +1498,7 @@ class TestAdmitRaceBudget:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=None)
 
-        tasks = [MagicMock()]
+        tasks: list[TaskRequest] = [MagicMock()]
         tasks[0].agent_type = "search"
 
         result = await _admit_race_budget(parent_agent=parent, catalog=catalog, tasks=tasks)
@@ -1519,7 +1519,7 @@ class TestAdmitRaceBudget:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock()]
+        tasks: list[TaskRequest] = [MagicMock()]
         tasks[0].agent_type = "search"
 
         result = await _admit_race_budget(parent_agent=parent, catalog=catalog, tasks=tasks)
@@ -1544,7 +1544,7 @@ class TestAdmitRaceBudget:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock()]
+        tasks: list[TaskRequest] = [MagicMock()]
         tasks[0].agent_type = "search"
 
         result = await _admit_race_budget(parent_agent=parent, catalog=catalog, tasks=tasks)
@@ -1569,7 +1569,7 @@ class TestAdmitRaceBudget:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock()]
+        tasks: list[TaskRequest] = [MagicMock()]
         tasks[0].agent_type = "search"
 
         result = await _admit_race_budget(parent_agent=parent, catalog=catalog, tasks=tasks)
@@ -1726,7 +1726,7 @@ class TestEstimateBatchCost:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock(agent_type="coder"), MagicMock(agent_type="coder")]
+        tasks: list[TaskRequest] = [MagicMock(agent_type="coder"), MagicMock(agent_type="coder")]
 
         result = await _estimate_batch_cost(parent_agent=parent, catalog=catalog, tasks=tasks)
 
@@ -1748,7 +1748,7 @@ class TestEstimateBatchCost:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=None)
 
-        tasks = [MagicMock(agent_type="nonexistent")]
+        tasks: list[TaskRequest] = [MagicMock(agent_type="nonexistent")]
 
         result = await _estimate_batch_cost(parent_agent=parent, catalog=catalog, tasks=tasks)
 
@@ -1769,7 +1769,7 @@ class TestEstimateBatchCost:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock(agent_type="worker")]
+        tasks: list[TaskRequest] = [MagicMock(agent_type="worker")]
 
         result = await _estimate_batch_cost(parent_agent=parent, catalog=catalog, tasks=tasks)
 
@@ -1793,7 +1793,7 @@ class TestEstimateBatchCost:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock(agent_type="coder")]
+        tasks: list[TaskRequest] = [MagicMock(agent_type="coder")]
 
         result = await _estimate_batch_cost(parent_agent=parent, catalog=catalog, tasks=tasks)
 
@@ -1820,7 +1820,7 @@ class TestEstimateBatchCost:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock(agent_type="expensive")]
+        tasks: list[TaskRequest] = [MagicMock(agent_type="expensive")]
 
         result = await _estimate_batch_cost(parent_agent=parent, catalog=catalog, tasks=tasks)
 
@@ -2459,7 +2459,7 @@ class TestEstimateBatchCostBudgetTokensPath:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [
+        tasks: list[TaskRequest] = [
             MagicMock(
                 agent_type="coder",
                 objective="hello world",
@@ -2500,7 +2500,7 @@ class TestEstimateBatchCostBudgetTokensPath:
         catalog = AsyncMock()
         catalog.resolve = AsyncMock(return_value=config)
 
-        tasks = [MagicMock(agent_type="worker", objective="x", context_files=[], context=None)]
+        tasks: list[TaskRequest] = [MagicMock(agent_type="worker", objective="x", context_files=[], context=None)]
 
         with patch(
             "myrm_agent_harness.agent.meta_tools.spawn_subagent._delegate_budget.compute_cost_by_tokens"
@@ -2533,7 +2533,7 @@ class TestEstimateBatchCostBudgetTokensPath:
 
         catalog.resolve = AsyncMock(side_effect=resolve)
 
-        tasks = [
+        tasks: list[TaskRequest] = [
             MagicMock(agent_type="a"),
             MagicMock(agent_type="b"),
             MagicMock(agent_type="a"),
@@ -2566,7 +2566,7 @@ class TestTournamentBracketEdgeCases:
         result = await _run_tournament_bracket(parent, results, "criteria")
 
         assert result["success"] is False
-        assert "No successful tasks" in result["error"]
+        assert "No successful tasks" in str(result["error"])
 
     @pytest.mark.asyncio
     async def test_single_successful_candidate_wins(self):
@@ -2584,7 +2584,7 @@ class TestTournamentBracketEdgeCases:
 
         assert result["success"] is True
         assert result["tournament_winner"] is True
-        assert result["result"]["result"] == "only winner"
+        assert at(result, "result", "result") == "only winner"
         parent.llm.ainvoke.assert_not_called()
 
     @pytest.mark.asyncio
@@ -2606,7 +2606,7 @@ class TestTournamentBracketEdgeCases:
         result = await _run_tournament_bracket(parent, results, "Best output")
 
         assert result["success"] is True
-        assert result["result"]["result"] == "Output B"
+        assert at(result, "result", "result") == "Output B"
 
     @pytest.mark.asyncio
     async def test_judge_error_falls_back_to_candidate_a(self):
@@ -2625,7 +2625,7 @@ class TestTournamentBracketEdgeCases:
         result = await _run_tournament_bracket(parent, results, "Best output")
 
         assert result["success"] is True
-        assert result["result"]["result"] == "Output A"
+        assert at(result, "result", "result") == "Output A"
 
     @pytest.mark.asyncio
     async def test_no_llm_on_parent_falls_back_to_first(self):
@@ -2643,7 +2643,7 @@ class TestTournamentBracketEdgeCases:
         result = await _run_tournament_bracket(parent, results, "Best output")
 
         assert result["success"] is True
-        assert result["result"]["result"] == "Output A"
+        assert at(result, "result", "result") == "Output A"
 
     @pytest.mark.asyncio
     async def test_three_candidates_bracket(self):

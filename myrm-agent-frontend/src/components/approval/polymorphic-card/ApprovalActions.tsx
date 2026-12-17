@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, Pencil } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
 import { DestructiveUndoCard } from '@/components/approval/DestructiveUndoCard';
@@ -17,14 +17,12 @@ interface ApprovalActionsProps {
   flags: ApprovalFlags;
   destructiveConfirmed: boolean;
   isSubmitting: boolean;
-  canEditShell: boolean;
   canAllowAlways: boolean;
   onResolve: ApprovalResolveHandler;
-  onEdit: () => void;
   onAllowAlways: () => void;
 }
 
-/** Reject / edit / always allow / approve. An irreversible action stays locked until the user has confirmed it. */
+/** Reject / always allow / approve. An irreversible action stays locked until the user has confirmed it. */
 export function ApprovalActions({
   approval,
   comment,
@@ -32,10 +30,8 @@ export function ApprovalActions({
   flags,
   destructiveConfirmed,
   isSubmitting,
-  canEditShell,
   canAllowAlways,
   onResolve,
-  onEdit,
   onAllowAlways,
 }: ApprovalActionsProps) {
   const t = useTranslations('toolApproval');
@@ -75,12 +71,6 @@ export function ApprovalActions({
           >
             {t('reject')}
           </Button>
-          {canEditShell && (
-            <Button variant="secondary" onClick={onEdit} disabled={isSubmitting}>
-              <Pencil className="mr-1 h-3.5 w-3.5" />
-              {t('edit')}
-            </Button>
-          )}
           {canAllowAlways && (
             <Button
               variant="ghost"

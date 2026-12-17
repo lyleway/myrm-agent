@@ -94,8 +94,8 @@ async def execute_agent(
     from app.config.settings import get_settings
     from app.core.channel_bridge.config_loader import load_user_configs
     from app.core.channel_bridge.config_parsers import (
+        extract_embedding_config,
         extract_fallback_model_configs,
-        extract_retrieval_models,
         resolve_vision_fallback_chain_for_agent,
         verify_search_service_available,
     )
@@ -110,7 +110,7 @@ async def execute_agent(
     board = await store.get_board(task.board_id) if task.board_id else None
     zombie_timeout = board.settings.zombie_timeout_seconds if board and board.settings else 120
 
-    embedding_cfg, reranker_cfg = extract_retrieval_models(user_cfgs.retrieval_dict)
+    embedding_cfg = extract_embedding_config(user_cfgs.retrieval_dict)
     fallback_model_cfg, fallback_lite_model_cfg = extract_fallback_model_configs(
         user_cfgs.providers_dict,
     )
@@ -130,16 +130,8 @@ async def execute_agent(
     from myrm_agent_harness.toolkits.retriever.embedding.factory import (
         EmbeddingConfig,
     )
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import (
-        RerankerConfig,
-    )
 
-    GeneralAgentParams.model_rebuild(
-        _types_namespace={
-            "EmbeddingConfig": EmbeddingConfig,
-            "RerankerConfig": RerankerConfig,
-        },
-    )
+    GeneralAgentParams.model_rebuild(_types_namespace={"EmbeddingConfig": EmbeddingConfig})
 
     security_config_raw = _worker_security_config(
         user_cfgs.security_config_dict,
@@ -221,7 +213,6 @@ async def execute_agent(
         chat_id=task.task_id,
         agent_id=task.agent_id,
         embedding_config=embedding_cfg,
-        reranker_config=reranker_cfg,
         security_config_raw=security_config_raw,
         agent_security_raw=kanban_agent_security_raw,
         channel_name=KANBAN_CHANNEL,

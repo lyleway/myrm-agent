@@ -4,7 +4,7 @@
 - myrm_agent_harness.agent.security.command_rules::COMMAND_BEARING_PERMISSIONS / command_text (POS: Pure helpers of ``engine.py``, of the command-egress check in ``guards/taint_tracker.py`` and of the approval stages that read a command: the engine owns the order of the layers, this module owns which tool inputs carry a command, which field of them the tool runs and what a command line means to a rule, so every judge sees the command the shell will run and no other text.)
 - myrm_agent_harness.agent.security.engine::extract_url_domains (POS: Layers 1–5 of the security architecture. Pure deterministic evaluation — no side effects, no I/O, trivially testable.)
 - myrm_agent_harness.agent.security.types::ReviewDecision (POS: Security type definitions — re-exported from core.security.types.)
-- myrm_agent_harness.core.security.spend_governance::is_irreversible_social_action (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate::social_irreversible (POS: union predicate over the call and its PTC script tools)
 - myrm_agent_harness.agent.middlewares.approval._batch_review::_security_reviewer / _get_runtime_domains / _run_llm_review / _truncate_tool_args (POS: Batch review helpers — LLM review and runtime domain tracking.)
 - myrm_agent_harness.agent.middlewares.approval._cron_settle::settle_ask (POS: A run with no approver (a scheduled job, and every agent it delegates to) cannot be paused for an answer: nothing resumes it, so the job would end half done. The job's declared capabilities answer instead, whether the ask comes from the job's own agent, a delegated agent, a workflow node, or a branch that lets no ask through on its own. A call the allowlist or the reviewer approved is checked again against the classes no approval covers.)
 - myrm_agent_harness.agent.middlewares.approval.denial_diagnostic_bridge::build_auto_review_denial_message (POS: Gives the model something to act on instead of a bare refusal. Used by batch_processor to word the refusals of the read-only lease, the permission engine, the shell-escalation check and the LLM security review.)
@@ -33,7 +33,7 @@ from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.command_rules import COMMAND_BEARING_PERMISSIONS, command_text
 from myrm_agent_harness.agent.security.engine import extract_url_domains
 from myrm_agent_harness.agent.security.types import ReviewDecision
-from myrm_agent_harness.core.security.spend_governance import is_irreversible_social_action
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 
 from ... import _batch_review
 from ..._batch_review import (
@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 def settle_denied(ctx: BatchContext, verdicts: Verdicts, call: CallState) -> None:
     """Refuse a call the policy denied."""
     logger.warning("[SECURITY] Tool %s DENIED: %s", call.tool_name, call.reason)
-    record_decision(call.tool_name, "DENY", call.reason)
+    record_decision(call.tool_name, "DENY", call.reason, tool_call_id=call.tool_call.get("id") or "")
     hint = record_denial(call.tool_name, ctx.session_key)
     verdicts.deny(call, build_auto_review_denial_message(call.tool_name, call.reason, hint))
 
@@ -71,6 +71,7 @@ def settle_cron_ask(ctx: BatchContext, verdicts: Verdicts, call: CallState) -> N
         config=ctx.config,
         workspace_root=ctx.workspace_root,
         session_key=ctx.session_key,
+        tool_call_id=call.tool_call.get("id") or "",
     )
     if refusal is None:
         verdicts.approve(call)
@@ -98,6 +99,7 @@ def settle_runtime_domain(ctx: BatchContext, verdicts: Verdicts, call: CallState
         call.tool_name,
         "DOMAIN_RUNTIME_ALLOW",
         f"runtime domain match: {domains}",
+        tool_call_id=call.tool_call.get("id") or "",
     )
     verdicts.approve(call)
     record_approval(ctx.session_key)
@@ -119,7 +121,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
         and _batch_review._security_reviewer is not None
         and is_threshold_breached(ctx.session_key) == ThresholdBreach.NONE
         and not call.reviewed
-        and not is_irreversible_social_action(tool_name, tool_input)
+        and not social_irreversible(call.script, tool_name, tool_input)
         and not call.spends
         and not is_human_only(call.reason)
     ):
@@ -149,7 +151,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason)
+                record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
                 verdicts.approve(call)
                 record_approval(ctx.session_key)
                 return True
@@ -159,7 +161,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason)
+                record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
                 if ctx.is_interactive:
                     extra_ctx = call.context()
                     extra_ctx["smart_denied"] = True
@@ -171,7 +173,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     denial_reason = f"Denied by security review: {review_result.reason}"
                     verdicts.deny(call, build_auto_review_denial_message(tool_name, denial_reason, hint))
                 return True
-            record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason)
+            record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
             call.reason = f"{call.reason}\n\nAI Security Reviewer: {review_result.reason}"
             call.context()["high_risk"] = True
 
@@ -184,7 +186,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
             tool_name,
             ctx.session_key,
         )
-        record_decision(tool_name, "AUTO_MODE_SUSPENDED", f"denial threshold: {breach.value}")
+        record_decision(tool_name, "AUTO_MODE_SUSPENDED", f"denial threshold: {breach.value}", tool_call_id=call.tool_call.get("id") or "")
         extra_ctx = call.context()
         extra_ctx["high_risk"] = True
         extra_ctx["auto_mode_suspended"] = breach.value

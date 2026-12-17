@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
@@ -48,11 +48,17 @@ interface UninstallResult {
   plugin_name: string;
   removed_servers: number;
   unbound_agents: number;
+  /** Names of the scheduled tasks the uninstall paused because they mention the plugin. */
+  paused_cron_jobs: string[];
   removed_files: boolean;
 }
 
+/** More names than this make the toast unreadable; the rest are counted. */
+const MAX_LISTED_PAUSED_TASKS = 5;
+
 const PluginManagerDialog = memo(({ open, onOpenChange, onPluginChanged }: PluginManagerDialogProps) => {
   const t = useTranslations('settings.plugins.manager');
+  const locale = useLocale();
 
   const [plugins, setPlugins] = useState<InstalledPlugin[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -97,12 +103,31 @@ const PluginManagerDialog = memo(({ open, onOpenChange, onPluginChanged }: Plugi
         if (result.removed_servers > 0) {
           void reloadPluginMcpServers();
         }
+        const summary = t('success.summary', {
+          servers: String(result.removed_servers),
+          agents: String(result.unbound_agents),
+        });
+        const pausedTasks = result.paused_cron_jobs;
+        const listed = pausedTasks.slice(0, MAX_LISTED_PAUSED_TASKS);
+        if (pausedTasks.length > listed.length) {
+          listed.push(t('success.pausedTasksMore', { count: pausedTasks.length - listed.length }));
+        }
         toast({
           title: t('success.uninstalled'),
-          description: t('success.summary', {
-            servers: String(result.removed_servers),
-            agents: String(result.unbound_agents),
-          }),
+          description:
+            pausedTasks.length > 0 ? (
+              <>
+                <span className="block">{summary}</span>
+                <span className="mt-1 block">
+                  {t('success.pausedTasks', {
+                    count: pausedTasks.length,
+                    names: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(listed),
+                  })}
+                </span>
+              </>
+            ) : (
+              summary
+            ),
         });
         onPluginChanged();
       } catch (error) {
@@ -113,7 +138,7 @@ const PluginManagerDialog = memo(({ open, onOpenChange, onPluginChanged }: Plugi
         setPendingUninstall(null);
       }
     },
-    [t, onPluginChanged],
+    [t, locale, onPluginChanged],
   );
 
   return (

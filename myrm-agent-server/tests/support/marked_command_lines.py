@@ -1,4 +1,4 @@
-"""Commands that leave a marked program running, and a read-only lookup of live processes by that marker.
+"""Commands that are or leave a marked program running, and a read-only lookup of live processes by that marker.
 
 Used by tests that start a process through the product and then check, without signalling anything, whether it is
 still there.
@@ -27,6 +27,11 @@ def leave_one_child_command(marker: str, *, lifetime_seconds: int) -> str:
         f"subprocess.Popen(['python3', '-c', '{child}', '{marker}'], "
         'stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)"'
     )
+
+
+def run_for_a_while_command(marker: str, *, lifetime_seconds: int) -> str:
+    """A shell command that is itself the marked program: it runs for ``lifetime_seconds`` unless something stops it."""
+    return f'python3 -c "import time; time.sleep({lifetime_seconds})" {marker}'
 
 
 def _live_command_line(proc: psutil.Process) -> list[str]:

@@ -29,7 +29,7 @@ def _spec(backend: str) -> DriverSpec:
 
 class TestTheEntries:
     def test_the_agents_in_the_order_they_are_detected_and_listed(self) -> None:
-        assert known_backends() == ("claude", "codex", "gemini", "qwen")
+        assert known_backends() == ("claude", "codex", "gemini", "qwen", "kimi", "opencode")
         assert tuple(spec.backend for spec in all_drivers()) == known_backends()
 
     def test_how_each_agent_is_driven(self) -> None:
@@ -38,6 +38,8 @@ class TestTheEntries:
             "codex": "app_server",
             "gemini": "acp",
             "qwen": "acp",
+            "kimi": "acp",
+            "opencode": "acp",
         }
 
     def test_what_a_person_is_shown_of_each_agent(self) -> None:
@@ -50,6 +52,8 @@ class TestTheEntries:
             ),
             "gemini": ("Gemini CLI", "gemini-cli", "Google Gemini-powered coding agent"),
             "qwen": ("Qwen Code", "qwen-code", "Alibaba Qwen-powered coding agent"),
+            "kimi": ("Kimi Code", "kimi-code", "Moonshot Kimi Code coding agent"),
+            "opencode": ("OpenCode", "opencode", "Open-source terminal coding agent"),
         }
 
     def test_each_agent_is_installed_from_its_official_package(self) -> None:
@@ -58,6 +62,8 @@ class TestTheEntries:
             "codex": "@openai/codex",
             "gemini": "@google/gemini-cli",
             "qwen": "@qwen-code/qwen-code",
+            "kimi": "@moonshot-ai/kimi-code",
+            "opencode": "@opencode/cli",
         }
 
     def test_only_gemini_needs_a_trusted_folder_to_connect_to_an_mcp_server(self) -> None:
@@ -66,6 +72,8 @@ class TestTheEntries:
             "codex": False,
             "gemini": True,
             "qwen": False,
+            "kimi": False,
+            "opencode": False,
         }
 
     def test_cli_launch_args_only_exist_for_an_agent_driven_as_a_cli_process(self) -> None:

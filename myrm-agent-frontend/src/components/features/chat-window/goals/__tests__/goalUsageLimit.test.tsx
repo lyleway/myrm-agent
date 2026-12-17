@@ -84,15 +84,19 @@ describe('normalizeGoalState usageLimit', () => {
 
 describe('useGoalStore.updateGoalStatus', () => {
   it('drops the usage-limit hold when the user changes the status', () => {
-    useGoalStore
-      .getState()
-      .setActiveGoal(
-        '',
-        normalizeGoalState(
-          payload({ status: 'wait', metadata: { wait_kind: 'usage_limit', wait_resume_at: '2026-10-13T15:42:00Z' } }),
-        ),
-      );
-    useGoalStore.getState().updateGoalStatus('', 'active');
+    const store = useGoalStore.getState();
+    store.bindChat('chat-1');
+    store.setActiveGoal(
+      'chat-1',
+      normalizeGoalState(
+        payload({ status: 'wait', metadata: { wait_kind: 'usage_limit', wait_resume_at: '2026-10-13T15:42:00Z' } }),
+      ),
+    );
+    expect(useGoalStore.getState().activeGoal?.usageLimit).toBeDefined();
+
+    store.updateGoalStatus('chat-1', 'g1', 'active');
+
+    expect(useGoalStore.getState().activeGoal).toMatchObject({ goalId: 'g1', status: 'active' });
     expect(useGoalStore.getState().activeGoal?.usageLimit).toBeUndefined();
   });
 });

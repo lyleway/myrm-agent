@@ -1,8 +1,9 @@
 """The deployment's list of delegated agents: which a command or name refers to, and whether this deployment runs it.
 
 [POS]
-Tests for app/services/external_agents/deployment_policy.py: a sandbox blocks Claude Code and Codex however they are
-spelled, never blocks anything else, and a deployment on the user's own machine blocks nothing.
+Tests for app/services/external_agents/deployment_policy.py: a sandbox blocks the agents on its list (Claude Code, Codex,
+Kimi Code and OpenCode) however they are spelled, never blocks anything else, and a deployment on the user's own machine
+blocks nothing.
 """
 
 from __future__ import annotations
@@ -41,6 +42,10 @@ class TestASandbox:
             ("claude-code", "claude"),
             ("codex-cli", "codex"),
             ("  claude  ", "claude"),
+            ("kimi", "kimi"),
+            ("kimi-code", "kimi"),
+            ("/usr/local/bin/opencode", "opencode"),
+            ("OPENCODE", "opencode"),
         ],
     )
     def test_blocks_the_agent_a_command_names(self, monkeypatch: pytest.MonkeyPatch, command: str, backend: str) -> None:
@@ -63,11 +68,13 @@ class TestASandbox:
 
         assert blocked_backend("claude") == "claude"
         assert blocked_backend("codex") == "codex"
+        assert blocked_backend("kimi") == "kimi"
+        assert blocked_backend("opencode") == "opencode"
 
 
 class TestADeploymentOnTheUsersOwnMachine:
     @pytest.mark.parametrize("mode", ["local", "tauri"])
-    @pytest.mark.parametrize("command", ["claude", "codex", "/usr/local/bin/claude", "gemini", "qwen"])
+    @pytest.mark.parametrize("command", ["claude", "codex", "/usr/local/bin/claude", "kimi", "opencode", "gemini", "qwen"])
     def test_blocks_nothing(self, monkeypatch: pytest.MonkeyPatch, mode: str, command: str) -> None:
         _use_deploy_mode(monkeypatch, mode)
 

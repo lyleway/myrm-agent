@@ -1,7 +1,7 @@
-"""Retrieval-config validation: POST /integrations/retrieval/{embedding,reranker} probe the real provider.
+"""Retrieval-config validation: POST /integrations/retrieval/embedding probes the real provider.
 
-The real embedding and rerank clients run against a loopback provider, so what the endpoints report for a bad key, an
-unknown model or an unreachable host comes from the exceptions those clients actually raise, not from stubs.
+The real embedding client runs against a loopback provider, so what the endpoint reports for a bad key, an unknown
+model or an unreachable host comes from the exceptions that client actually raises, not from stubs.
 """
 
 from __future__ import annotations
@@ -18,9 +18,8 @@ from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app(preset="integrations")
 
-_MODELS = {"embedding": "openai/test-embed", "reranker": "openai/test-rerank"}
-_PROVIDER_PATHS = {"embedding": "/v1/embeddings", "reranker": "/v1/rerank"}
-_KINDS = ["embedding", "reranker"]
+_ENDPOINT = "/api/v1/integrations/retrieval/embedding"
+_MODEL = "openai/test-embed"
 
 
 @pytest.fixture
@@ -37,14 +36,13 @@ def provider() -> Iterator[FakeRetrievalProvider]:
 
 @pytest.fixture
 def api_key() -> str:
-    # The retriever factories keep one service per (model, key, base): a fresh key keeps every test on its own service.
+    # The retriever factory keeps one service per (model, key, base): a fresh key keeps every test on its own service.
     return f"sk-probe-{uuid4().hex}"
 
 
-def _probe(client: TestClient, kind: str, *, api_key: str, api_base: str | None, model: str | None = None) -> dict[str, object]:
+def _probe(client: TestClient, *, api_key: str, api_base: str | None, model: str | None = None) -> dict[str, object]:
     response = client.post(
-        f"/api/v1/integrations/retrieval/{kind}",
-        json={"model": model or _MODELS[kind], "api_key": api_key, "api_base": api_base, "provider": "openai"},
+        _ENDPOINT, json={"model": model or _MODEL, "api_key": api_key, "api_base": api_base, "provider": "openai"}
     )
     # The settings UI reads success / message from a 200, also when the provider refuses the probe.
     assert response.status_code == 200, response.text
@@ -57,7 +55,7 @@ def test_embedding_probe_reports_the_dimension_the_provider_answered(
 ) -> None:
     provider.dimension = 8
 
-    result = _probe(client, "embedding", api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert result == {"success": True, "message": "Validation successful (dimension: 8)", "error": None}
     [seen] = provider.requests
@@ -68,41 +66,24 @@ def test_embedding_probe_reports_the_dimension_the_provider_answered(
     assert str(texts[0]).startswith("probe-")
 
 
-@pytest.mark.parametrize(("hits", "noun"), [(1, "result"), (2, "results")])
-def test_reranker_probe_reports_the_hits_the_provider_answered(
-    client: TestClient, provider: FakeRetrievalProvider, api_key: str, hits: int, noun: str
-) -> None:
-    provider.rerank_results = [{"index": index, "relevance_score": 0.9 - index / 10} for index in range(hits)]
+def test_the_reranker_probe_route_is_gone(client: TestClient, provider: FakeRetrievalProvider, api_key: str) -> None:
+    response = client.post(
+        "/api/v1/integrations/retrieval/reranker",
+        json={"model": "openai/test-rerank", "api_key": api_key, "api_base": provider.api_base},
+    )
 
-    result = _probe(client, "reranker", api_key=api_key, api_base=provider.api_base)
-
-    assert result == {"success": True, "message": f"Validation successful (returned {hits} {noun})", "error": None}
-    [seen] = provider.requests
-    assert seen.path == "/v1/rerank"
-    assert seen.authorization == f"Bearer {api_key}"
-    assert str(seen.body["query"]).startswith("probe-")
-    assert seen.body["documents"] == ["doc1", "doc2"]
-
-
-def test_a_reranker_that_returns_nothing_fails_validation(
-    client: TestClient, provider: FakeRetrievalProvider, api_key: str
-) -> None:
-    provider.rerank_results = []
-
-    result = _probe(client, "reranker", api_key=api_key, api_base=provider.api_base)
-
-    assert result == {"success": False, "message": "Validation failed: the provider returned no results", "error": None}
+    assert response.status_code == 404
+    assert provider.requests == []
 
 
 def test_an_embedding_without_values_fails_validation(client: TestClient, provider: FakeRetrievalProvider, api_key: str) -> None:
     provider.dimension = 0
 
-    result = _probe(client, "embedding", api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert result == {"success": False, "message": "Validation failed: the provider returned no embedding", "error": None}
 
 
-@pytest.mark.parametrize("kind", _KINDS)
 @pytest.mark.parametrize(
     ("status", "cause"),
     [
@@ -114,31 +95,29 @@ def test_an_embedding_without_values_fails_validation(client: TestClient, provid
     ],
 )
 def test_a_provider_refusal_is_named(
-    client: TestClient, provider: FakeRetrievalProvider, api_key: str, kind: str, status: int, cause: str
+    client: TestClient, provider: FakeRetrievalProvider, api_key: str, status: int, cause: str
 ) -> None:
     provider.status = status
 
-    result = _probe(client, kind, api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert result["success"] is False
     assert result["message"] == f"Validation failed: {cause}"
-    assert provider.requests[0].path == _PROVIDER_PATHS[kind]
+    assert provider.requests[0].path == "/v1/embeddings"
 
 
-@pytest.mark.parametrize("kind", _KINDS)
 def test_a_bare_404_means_the_model_or_endpoint_is_unknown(
-    client: TestClient, provider: FakeRetrievalProvider, api_key: str, kind: str
+    client: TestClient, provider: FakeRetrievalProvider, api_key: str
 ) -> None:
     # A wrong api_base path gets a generic "Not Found" from the server: nothing in it names a model.
     provider.status = 404
     provider.refusal = "Not Found"
 
-    result = _probe(client, kind, api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert result["message"] == "Validation failed: the provider does not know this model or endpoint"
 
 
-@pytest.mark.parametrize("kind", _KINDS)
 @pytest.mark.parametrize(
     ("status", "words"),
     [
@@ -148,13 +127,13 @@ def test_a_bare_404_means_the_model_or_endpoint_is_unknown(
     ],
 )
 def test_a_refusal_with_no_cause_of_its_own_is_shown_in_the_providers_words(
-    client: TestClient, provider: FakeRetrievalProvider, api_key: str, kind: str, status: int, words: str
+    client: TestClient, provider: FakeRetrievalProvider, api_key: str, status: int, words: str
 ) -> None:
     # The form shows `message` as is: a class name tells the user nothing, the provider's sentence tells what to change.
     provider.status = status
     provider.refusal = words
 
-    result = _probe(client, kind, api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert result["message"] == f"Validation failed: {words}"
 
@@ -163,7 +142,7 @@ def test_a_gateway_error_page_is_shown_as_its_text(client: TestClient, provider:
     provider.status = 502
     provider.raw_answer = "<html><body><h1>502 Bad Gateway</h1></body></html>"
 
-    result = _probe(client, "embedding", api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert result["message"] == "Validation failed: 502 Bad Gateway"
 
@@ -172,7 +151,7 @@ def test_a_refusal_with_no_words_names_the_status(client: TestClient, provider: 
     provider.status = 500
     provider.raw_answer = ""
 
-    result = _probe(client, "embedding", api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert result["message"] == "Validation failed: the provider answered HTTP 500"
 
@@ -183,17 +162,14 @@ def test_the_key_a_provider_repeats_in_its_words_is_not_shown(
     provider.status = 400
     provider.refusal = f"invalid request for key {api_key}"
 
-    result = _probe(client, "embedding", api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert api_key not in str(result)
     assert str(result["message"]).startswith("Validation failed: invalid request for key ")
 
 
-@pytest.mark.parametrize("kind", _KINDS)
-def test_a_model_no_provider_can_be_resolved_for_is_shown_by_the_text_of_the_failure(
-    client: TestClient, api_key: str, kind: str
-) -> None:
-    result = _probe(client, kind, api_key=api_key, api_base=None, model="nomodel")
+def test_a_model_no_provider_can_be_resolved_for_is_shown_by_the_text_of_the_failure(client: TestClient, api_key: str) -> None:
+    result = _probe(client, api_key=api_key, api_base=None, model="nomodel")
 
     assert result["message"] == (
         "Validation failed: Cannot resolve a provider for model 'nomodel': use a 'provider/model' id or set an api_base"
@@ -205,29 +181,27 @@ def test_an_edited_key_is_checked_against_the_provider(client: TestClient, api_k
     with fake_retrieval_provider() as accepting, fake_retrieval_provider() as refusing:
         refusing.status = 401
 
-        accepted = _probe(client, "embedding", api_key=api_key, api_base=accepting.api_base)
-        refused = _probe(client, "embedding", api_key=f"{api_key}-edited", api_base=refusing.api_base)
+        accepted = _probe(client, api_key=api_key, api_base=accepting.api_base)
+        refused = _probe(client, api_key=f"{api_key}-edited", api_base=refusing.api_base)
 
     assert accepted["success"] is True
     assert refused["message"] == "Validation failed: the provider rejected the API key"
     assert refusing.requests
 
 
-@pytest.mark.parametrize("kind", _KINDS)
 def test_a_repeated_probe_of_an_unchanged_configuration_reaches_the_provider_again(
-    client: TestClient, provider: FakeRetrievalProvider, api_key: str, kind: str
+    client: TestClient, provider: FakeRetrievalProvider, api_key: str
 ) -> None:
     # Every probe carries a text no earlier call used: the provider could have gone away since the last probe, and a
     # fixed text answered from memory would still validate the form.
-    _probe(client, kind, api_key=api_key, api_base=provider.api_base)
-    _probe(client, kind, api_key=api_key, api_base=provider.api_base)
+    _probe(client, api_key=api_key, api_base=provider.api_base)
+    _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert len(provider.requests) == 2
 
 
-@pytest.mark.parametrize("kind", _KINDS)
-def test_an_unreachable_host_is_named(client: TestClient, api_key: str, kind: str) -> None:
-    result = _probe(client, kind, api_key=api_key, api_base=unreachable_api_base())
+def test_an_unreachable_host_is_named(client: TestClient, api_key: str) -> None:
+    result = _probe(client, api_key=api_key, api_base=unreachable_api_base())
 
     assert result["success"] is False
     assert result["message"] == "Validation failed: the provider endpoint could not be reached"
@@ -237,26 +211,22 @@ def test_the_key_a_provider_repeats_is_not_echoed_back(client: TestClient, provi
     # The fake provider repeats the key in its error body; the transport puts that body into the exception text.
     provider.status = 401
 
-    result = _probe(client, "embedding", api_key=api_key, api_base=provider.api_base)
+    result = _probe(client, api_key=api_key, api_base=provider.api_base)
 
     assert api_key not in str(result)
     assert "Incorrect API key provided: ***" in str(result["error"])
 
 
-@pytest.mark.parametrize("kind", _KINDS)
-def test_a_blank_key_does_not_shred_the_message(client: TestClient, provider: FakeRetrievalProvider, kind: str) -> None:
+def test_a_blank_key_does_not_shred_the_message(client: TestClient, provider: FakeRetrievalProvider) -> None:
     # A key of one space matches every gap between words: there is nothing to hide, and hiding it would shred the text.
-    result = _probe(client, kind, api_key=" ", api_base=provider.api_base)
+    result = _probe(client, api_key=" ", api_base=provider.api_base)
 
     assert result["success"] is False
     assert "***" not in str(result)
 
 
-@pytest.mark.parametrize("kind", _KINDS)
-def test_a_missing_key_is_reported_without_calling_the_provider(
-    client: TestClient, provider: FakeRetrievalProvider, kind: str
-) -> None:
-    result = _probe(client, kind, api_key="", api_base=provider.api_base)
+def test_a_missing_key_is_reported_without_calling_the_provider(client: TestClient, provider: FakeRetrievalProvider) -> None:
+    result = _probe(client, api_key="", api_base=provider.api_base)
 
     assert result == {"success": False, "message": "Validation failed: an API key is required", "error": None}
     assert provider.requests == []

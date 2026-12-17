@@ -7,6 +7,7 @@
 - auth_state::MCPAuthState (POS: whether the server refuses our credentials, fed by the transport's responses)
 - credential_owner::credential_owner_of (POS: whose credentials an auth provider presents to its server)
 - session_loss::SessionLossWatch (POS: whether the server forgot the session, fed by the streamable-HTTP responses)
+- owner_shutdown::OwnerShutdown (POS: cancels the owner task, for a stdio server never while the SDK is tearing it down)
 - session_actor_processing::process_actor_tools (POS: the actor's tool post-processing, shared by start and refresh)
 - session_actor_types (POS: queue envelopes, error classification, notification/elicitation builders)
 - session_actor_tools (POS: runtime posture enforcement, dynamic refresh, proxy tool builder)
@@ -38,6 +39,7 @@ from langchain_core.tools import BaseTool
 from .auth_state import MCPAuthState
 from .config import sanitize_mcp_name_component
 from .credential_owner import credential_owner_of
+from .owner_shutdown import OwnerShutdown
 from .session_actor_processing import process_actor_tools
 from .session_actor_tools import (
     build_actor_client_target,
@@ -85,7 +87,8 @@ _RECONNECT_BACKOFF_BASE = 0.5
 _RECONNECT_BACKOFF_CAP = 8.0
 _RECONNECT_RESET_AFTER = 60.0
 _KEEPALIVE_INTERVAL = 180.0
-_KEEPALIVE_TRANSPORTS = frozenset({"sse", "streamable_http"})
+# Transports served over an HTTP client; any other transport is a stdio subprocess.
+_REMOTE_TRANSPORTS = frozenset({"sse", "streamable_http"})
 _ELICITATION_DEFAULT_TIMEOUT = 300.0
 
 
@@ -121,9 +124,12 @@ class MCPSessionActor:
         self._elicitation_handler = elicitation_handler
         self._actor_resolver = actor_resolver
         self._security_terminated = False
-        transport = str(connection.get("transport", "")).lower()
+        remote = str(connection.get("transport", "")).lower() in _REMOTE_TRANSPORTS
         remote_keepalive = float(keepalive_interval) if keepalive_interval is not None else _KEEPALIVE_INTERVAL
-        self._keepalive_interval = remote_keepalive if transport in _KEEPALIVE_TRANSPORTS else 0.0
+        self._keepalive_interval = remote_keepalive if remote else 0.0
+        # Only a stdio teardown is shielded by the SDK and must not be interrupted; a remote session end is a network
+        # request that a cancel has to be able to cut short.
+        self._owner_shutdown = OwnerShutdown(guard_teardown=not remote)
 
         self._queue: asyncio.Queue[_ToolCall | object] = asyncio.Queue()
         self._task: asyncio.Task[None] | None = None
@@ -185,6 +191,11 @@ class MCPSessionActor:
         except TimeoutError as exc:
             await self.close()
             raise RuntimeError(f"MCP server '{self.server_name}' did not become ready within {budget:.0f}s") from exc
+        except asyncio.CancelledError:
+            # The caller gave up and holds no other reference: without this the owner task would go on connecting,
+            # and a server that answers late would serve to nobody for the life of the process.
+            await self.close()
+            raise
         if self._start_error is not None:
             await self.close()
             raise self._start_error
@@ -214,10 +225,12 @@ class MCPSessionActor:
         self._closed = True
         if self._task is not None and not self._task.done():
             await self._queue.put(_SHUTDOWN)
+            # Only a serving session reads the queue; one that is still connecting has nothing to drain.
+            grace = _CLOSE_TIMEOUT if self._ready.is_set() else 0.0
             try:
-                await asyncio.wait_for(asyncio.shield(self._task), timeout=_CLOSE_TIMEOUT)
+                await asyncio.wait_for(asyncio.shield(self._task), timeout=grace)
             except (TimeoutError, asyncio.CancelledError):
-                self._task.cancel()
+                self._owner_shutdown.cancel(self._task)
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await self._task
         self._fail_pending(RuntimeError(f"MCP session '{self.server_name}' closed"))
@@ -275,7 +288,7 @@ class MCPSessionActor:
                 if elicitation_cb is not None:
                     client_kwargs["elicitation_callback"] = elicitation_cb
                 try:
-                    async with target as streams:
+                    async with self._owner_shutdown.watch(target) as streams:
                         read, write = streams[0], streams[1]
                         async with ClientSession(
                             read,
@@ -446,13 +459,13 @@ __all__ = [
     "_CLOSE_TIMEOUT",
     "_ELICITATION_DEFAULT_TIMEOUT",
     "_KEEPALIVE_INTERVAL",
-    "_KEEPALIVE_TRANSPORTS",
     "_RECONNECT_BACKOFF_BASE",
     "_RECONNECT_BACKOFF_CAP",
     "_RECONNECT_MAX_ATTEMPTS",
     "_RECONNECT_RESET_AFTER",
     "_RECONNECT_SIGNAL",
     "_REFRESH_SIGNAL",
+    "_REMOTE_TRANSPORTS",
     "_SESSION_START_BUDGET_SLACK",
     "_SESSION_START_MAX_ATTEMPTS",
     "_SESSION_START_RETRY_BACKOFF",

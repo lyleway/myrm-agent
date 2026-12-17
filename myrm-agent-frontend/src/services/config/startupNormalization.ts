@@ -4,7 +4,8 @@
  * - `./configNormalizer` normalizeConfigValue / isNormalizedDirty / STARTUP_NORMALIZE_KEYS (POS: the migration pipeline)
  *
  * [OUTPUT]
- * runStartupNormalization: re-saves the startup-normalized keys whose cached value differs from the normalized one.
+ * runStartupNormalization: re-saves the given startup-normalized keys (all of them by default) whose cached value
+ * differs from the normalized one.
  *
  * [POS]
  * Startup migration pass over the caches of `ConfigSyncManager`. Writes go through the manager's `commitIfDirty`, so a
@@ -18,9 +19,10 @@ export async function runStartupNormalization(
   cache: ReadonlyMap<ConfigKey, ConfigRecord>,
   baseCache: ReadonlyMap<ConfigKey, ConfigRecord>,
   commitIfDirty: <K extends ConfigKey>(key: K, value: ConfigValueMap[K]) => boolean,
+  keys: readonly ConfigKey[] = STARTUP_NORMALIZE_KEYS,
 ): Promise<void> {
   await withConfigInitLock(async () => {
-    for (const key of STARTUP_NORMALIZE_KEYS) {
+    for (const key of keys) {
       const record = cache.get(key);
       if (!record) {
         continue;

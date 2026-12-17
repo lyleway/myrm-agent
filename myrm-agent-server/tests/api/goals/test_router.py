@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from myrm_agent_harness.agent.goals.types import GoalStatus
 
 from app.services.agent.goals.goal_registry import GoalRegistry
+from tests.api.goals.conftest import ControlCall
 
 
 @pytest.mark.asyncio
@@ -18,7 +19,7 @@ async def test_get_goal_status_none(client: TestClient):
 
 
 @pytest.mark.asyncio
-async def test_goal_status_lifecycle(client: TestClient):
+async def test_goal_status_lifecycle(client: TestClient, control: ControlCall):
     """Test the full lifecycle of a goal via API."""
     session_id = f"test_session_lifecycle_{uuid.uuid4().hex}"
 
@@ -35,7 +36,7 @@ async def test_goal_status_lifecycle(client: TestClient):
     assert data["goal"]["status"] == "active"
 
     # 3. Pause goal
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "pause"})
+    response = control(session_id, goal.goal_id, "pause")
     assert response.status_code == 200
     assert response.json()["new_status"] == "paused"
 
@@ -44,63 +45,58 @@ async def test_goal_status_lifecycle(client: TestClient):
     assert response.json()["goal"]["status"] == "paused"
 
     # 4. Resume goal
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "resume"})
+    response = control(session_id, goal.goal_id, "resume")
     assert response.status_code == 200
     assert response.json()["new_status"] == "active"
 
     # 5. Cancel goal
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "cancel"})
+    response = control(session_id, goal.goal_id, "cancel")
     assert response.status_code == 200
     assert response.json()["new_status"] == "cancelled"
 
-    # 6. Approve goal (force complete)
-    # First, make it active again (just for testing logic, since cancelled is terminal in theory)
-    # Wait, let's create a new goal for approve/reject testing
+    # 6. A second goal reaches human review; approve and reject only answer a review
     provider = GoalRegistry.register(session_id)
     goal2 = await provider.create_goal(session_id, "Test Approve/Reject Goal")
-
-    # Needs human review status usually set by agent
     await provider.update_status(goal2.goal_id, GoalStatus.NEEDS_HUMAN_REVIEW)
 
-    # Reject
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "reject"})
+    # Reject sends it back to work
+    response = control(session_id, goal2.goal_id, "reject")
     assert response.status_code == 200
     assert response.json()["new_status"] == "active"
 
-    # Approve
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "approve"})
+    # Approve works on the next review
+    await provider.update_status(goal2.goal_id, GoalStatus.NEEDS_HUMAN_REVIEW)
+    response = control(session_id, goal2.goal_id, "approve")
     assert response.status_code == 200
     assert response.json()["new_status"] == "complete"
 
 
 @pytest.mark.asyncio
-async def test_update_status_invalid_action(client: TestClient):
-    """Test updating status with invalid action."""
+async def test_update_status_invalid_action(control: ControlCall):
+    """An action outside the control vocabulary is rejected as a malformed request."""
     session_id = f"test_session_invalid_{uuid.uuid4().hex}"
 
     provider = GoalRegistry.register(session_id)
+    goal = await provider.create_goal(session_id, "Test API Goal")
 
-    # Check if goal already exists from previous test run
-    goal = await provider.get_active_goal(session_id)
-    if not goal:
-        goal = await provider.create_goal(session_id, "Test API Goal")
-
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "invalid_action"})
-    assert response.status_code == 400
-    assert "Invalid action" in response.json()["detail"]
+    response = control(session_id, goal.goal_id, "invalid_action")
+    assert response.status_code == 422
+    stored = await provider.get_goal(goal.goal_id)
+    assert stored is not None
+    assert stored.status is GoalStatus.ACTIVE
 
 
 @pytest.mark.asyncio
-async def test_update_status_no_active_goal(client: TestClient):
-    """Test updating status when no active goal exists."""
-    session_id = f"test_session_no_active_{uuid.uuid4().hex}"
+async def test_update_status_unknown_goal(control: ControlCall):
+    """A control that names a goal the session does not have is not found."""
+    session_id = f"test_session_no_goal_{uuid.uuid4().hex}"
 
     # Create provider but no goal
     GoalRegistry.register(session_id)
 
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "pause"})
+    response = control(session_id, str(uuid.uuid4()), "pause")
     assert response.status_code == 404
-    assert "No active goal found" in response.json()["detail"]
+    assert response.json()["detail"]["code"] == "goal_not_found"
 
 
 @pytest.mark.asyncio
@@ -109,32 +105,39 @@ async def test_subgoal_api(client: TestClient):
     session_id = f"test_session_subgoals_{uuid.uuid4().hex}"
 
     provider = GoalRegistry.register(session_id)
-    await provider.create_goal(session_id, "Test Subgoal API Goal")
+    goal = await provider.create_goal(session_id, "Test Subgoal API Goal")
+    base = f"/api/v1/goals/{session_id}/subgoals"
 
     # 1. Add subgoal
-    response = client.post(f"/api/v1/goals/{session_id}/subgoals", json={"text": "First Subgoal"})
+    response = client.post(base, json={"goal_id": goal.goal_id, "text": "First Subgoal"})
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "success"
     assert data["subgoal"]["text"] == "First Subgoal"
+    first_created_at = data["subgoal"]["created_at"]
 
     # 2. Add another subgoal
-    response = client.post(f"/api/v1/goals/{session_id}/subgoals", json={"text": "Second Subgoal"})
+    response = client.post(base, json={"goal_id": goal.goal_id, "text": "Second Subgoal"})
     assert response.status_code == 200
 
     # 3. Remove subgoal
-    response = client.delete(f"/api/v1/goals/{session_id}/subgoals/0")
+    response = client.delete(f"{base}/0", params={"goal_id": goal.goal_id, "created_at": first_created_at})
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "success"
     assert data["removed"]["text"] == "First Subgoal"
 
-    # Verify removal invalid index
-    response = client.delete(f"/api/v1/goals/{session_id}/subgoals/5")
-    assert response.status_code == 404
+    # The same removal again names a subgoal that is gone: the list the client saw is stale
+    response = client.delete(f"{base}/0", params={"goal_id": goal.goal_id, "created_at": first_created_at})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "goal_state_conflict"
+
+    # An index past the end is the same stale list
+    response = client.delete(f"{base}/5", params={"goal_id": goal.goal_id, "created_at": first_created_at})
+    assert response.status_code == 409
 
     # 4. Clear subgoals
-    response = client.delete(f"/api/v1/goals/{session_id}/subgoals")
+    response = client.delete(base, params={"goal_id": goal.goal_id})
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "success"
@@ -231,7 +234,7 @@ async def test_get_goal_status_no_reason_when_active(client: TestClient):
 
 
 @pytest.mark.asyncio
-async def test_resume_clears_pause_reason(client: TestClient):
+async def test_resume_clears_pause_reason(client: TestClient, control: ControlCall):
     """After resume, pause_reason should be cleared from metadata."""
     session_id = f"test_session_resume_clear_{uuid.uuid4().hex}"
 
@@ -248,7 +251,7 @@ async def test_resume_clears_pause_reason(client: TestClient):
     assert response.json()["goal"]["reason"] == "Server restarted — resume when ready"
 
     # Resume
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "resume"})
+    response = control(session_id, goal.goal_id, "resume")
     assert response.status_code == 200
     assert response.json()["new_status"] == "active"
 
@@ -260,17 +263,14 @@ async def test_resume_clears_pause_reason(client: TestClient):
 
 
 @pytest.mark.asyncio
-async def test_pause_with_user_note(client: TestClient):
+async def test_pause_with_user_note(client: TestClient, control: ControlCall):
     """User-initiated pause should persist optional note as pause_reason."""
     session_id = f"test_session_pause_note_{uuid.uuid4().hex}"
 
     provider = GoalRegistry.register(session_id)
-    await provider.create_goal(session_id, "Pausable Goal")
+    goal = await provider.create_goal(session_id, "Pausable Goal")
 
-    response = client.post(
-        f"/api/v1/goals/{session_id}/status",
-        json={"action": "pause", "note": "Waiting for client feedback"},
-    )
+    response = control(session_id, goal.goal_id, "pause", note="Waiting for client feedback")
     assert response.status_code == 200
 
     response = client.get(f"/api/v1/goals/{session_id}/status")
@@ -280,17 +280,14 @@ async def test_pause_with_user_note(client: TestClient):
 
 
 @pytest.mark.asyncio
-async def test_wait_and_unwait(client: TestClient):
+async def test_wait_and_unwait(client: TestClient, control: ControlCall):
     """WAIT / unwait actions should transition goal status."""
     session_id = f"test_session_wait_{uuid.uuid4().hex}"
 
     provider = GoalRegistry.register(session_id)
-    await provider.create_goal(session_id, "CI Goal")
+    goal = await provider.create_goal(session_id, "CI Goal")
 
-    response = client.post(
-        f"/api/v1/goals/{session_id}/status",
-        json={"action": "wait", "wait_reason": "GitHub Actions running"},
-    )
+    response = control(session_id, goal.goal_id, "wait", wait_reason="GitHub Actions running")
     assert response.status_code == 200
 
     response = client.get(f"/api/v1/goals/{session_id}/status")
@@ -298,6 +295,6 @@ async def test_wait_and_unwait(client: TestClient):
     assert data["goal"]["status"] == "wait"
     assert data["goal"]["wait_reason"] == "GitHub Actions running"
 
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "unwait"})
+    response = control(session_id, goal.goal_id, "unwait")
     assert response.status_code == 200
     assert response.json()["new_status"] == "active"

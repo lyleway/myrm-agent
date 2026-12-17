@@ -7,7 +7,7 @@
 - tests.support.ptc_script_trace::reading_of, trace_of, tools_of, names_of, paths_of, request_of, sent_trace_of (POS: the trace and the payload, typed)
 
 [OUTPUT]
-- Tests of the card context, of the policy and YOLO stages giving a script the same card, and of the payload that carries the trace to the client.
+- Tests of the card context, of the policy and YOLO stages giving a script the same card, of a star-import script sending the payload of its named form, and of the payload that carries the trace to the client.
 
 [POS]
 Guards the card half of what an approver sees of a script: every stage that holds a script builds its card fields in
@@ -119,6 +119,40 @@ class TestEveryStageBuildsTheSameCard:
         assert sent["highestRisk"] == "destructive"
         assert names_of(sent) == ["mcp__files__remove", "mcp__demo__list_items"]
         assert paths_of(tools_of(sent)[0]) == ["old.txt"]
+
+
+# The fields of an action request that carry the script's own text, which differs between two spellings of one script.
+_CODE_FIELDS = frozenset({"args", "atomic_actions", "command_spans"})
+
+
+class TestAStarImportScriptAsksWithTheCardOfItsNamedForm:
+    """The page draws a script's card from the payload, so a script that binds its tools by a star import must send
+    the payload of the same script that names them: only the code it shows differs."""
+
+    async def test_the_payload_differs_from_the_named_one_only_in_the_code_it_shows(self, workspace: Path) -> None:
+        named = script_of(
+            ("mcp_demo_skill", "list_items", {"limit": 5}),
+            ("mcp_files_skill", "remove", {"path": "old.txt"}),
+            ("mcp_shop_skill", "create_charge", {"amount": 7}),
+        )
+        star = (
+            "from skills.mcp_demo_skill import *\nfrom skills.mcp_files_skill import *\n"
+            "from skills.mcp_shop_skill import *\n"
+            "list_items(limit=5)\nremove(path='old.txt')\ncreate_charge(amount=7)\n"
+        )
+        requests: list[dict[str, object]] = []
+        with served_tools(DEMO, ("mcp_files_skill", "files", "remove", DESTRUCTIVE), SHOP):
+            for command in (named, star):
+                _approved, _denied, pending = await _stage(command, workspace, _PLAIN)
+                assert len(pending) == 1
+                requests.append(request_of(build_interrupt_payload(pending, "script-card")[0]))
+        by_name, by_star = requests
+
+        assert sent_trace_of(by_star)["highestRisk"] == "spend"
+        assert set(by_star) == set(by_name)
+        differing = {key for key in by_star if by_star[key] != by_name[key]}
+        assert differing <= _CODE_FIELDS, f"a field beyond the script's own code differs: {differing - _CODE_FIELDS}"
+        assert by_star["args"] != by_name["args"]
 
 
 class TestThePayloadRedactsTheTraceForDisplay:

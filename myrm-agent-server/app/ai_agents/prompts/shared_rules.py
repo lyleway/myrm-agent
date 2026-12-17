@@ -81,21 +81,21 @@ DESKTOP_CONTROL_RULES = """
 # Agent 与 Search 的回复规则各自维护；公式格式契约只有一份，两边共用。
 _LATEX_RULES_EN = """  - **Strict LaTeX math**:
       - All mathematical formulas and symbols must use LaTeX format.
-      - Inline formulas: Must be enclosed in double dollar signs `$$...$$` (e.g. `$$E=mc^2$$`, `$$\\frac{a}{b}$$`, `$$x_i$$`, `$$\\%$$`).
+      - Inline formulas: Must be enclosed in double dollar signs `$$...$$` (e.g. `$$E=mc^2$$`, `$$\\frac{a}{b}$$`, `$$x_i$$`).
       - Block formulas: Use newline-wrapped double dollar signs `$$\\n...\\n$$` to center on a separate line.
-      - Never use single `$` for formulas (reserved only for USD currency). Never wrap non-math text or numbers (e.g. prices, dates) in `$$`.
+      - Never use single `$` for formulas (reserved only for USD currency). Never wrap non-math text or numbers (e.g. prices, dates, percentages such as 2.7%) in `$$`; write them as plain text.
 """
 
 _LATEX_RULES_ZH = """  - **严格的公式格式**:
       - **必须格式化**: 所有数学和科学公式、符号都必须使用 LaTeX 格式。
       - **行内公式**: 必须使用**两个美元符号 `$$` 包围**，`$$`...`$$`。
-        示例：`$$E=mc^2$$`, `$$\\frac{a}{b}$$`, `$$x_i$$`, `$$\\%$$`。
+        示例：`$$E=mc^2$$`, `$$\\frac{a}{b}$$`, `$$x_i$$`。
       - **块级公式**: 使用换行的两个美元符号 `$$\\n`...`\\n$$` 包围，使其独立成行并居中。
           - 示例：
               $$\n
               ax^2 + bx + c = 0\n
               $$
-      - **禁止误用**: `$$` 或 `$$\\n...\\n$$` **绝对不能** 用于包裹非公式的普通文本或数字（如价格、日期、ID）。价格应直接写作 `$5.00 美元` 或 `$5.00`。
+      - **禁止误用**: `$$` 或 `$$\\n...\\n$$` **绝对不能** 用于包裹非公式的普通文本或数字（如价格、日期、百分比、ID）。价格应直接写作 `$5.00 美元` 或 `$5.00`。
       - **严禁使用单个 `$` 包裹公式**: 单个 `$` 仅用于表示美元货币，绝不能用于包裹公式。
 """  # noqa: E501
 

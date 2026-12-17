@@ -1,5 +1,5 @@
 """
-[INPUT] channels.types::InboundMessage, ContextEntry, models.channel_message::ChannelMessageModel, myrm_agent_harness.api::redact_sensitive_text (POS: 凭据脱敏 SSOT), routing.identity_scope::is_untrusted_sender (POS: 访客 / 配对成员判定)
+[INPUT] channels.types::InboundMessage, ContextEntry, models.channel_message::ChannelMessageModel, myrm_agent_harness.api::redact_sensitive_text (POS: 凭据脱敏 SSOT), routing.identity_scope::is_untrusted_sender (POS: 访客 / 配对成员判定), core.utils.time_utils::as_utc (POS: SQLite 读回的时间不带偏移，取 epoch 前先固定为 UTC)
 [OUTPUT] ChannelDataPlaneService: 渠道数据平面核心服务
 [POS] 渠道消息数据平面（Channel Data Plane）。负责入站消息脱敏、确定性抗噪打标、持久化明细落盘、自产回复追溯与上下文提取。
 """
@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 from app.channels.routing.identity_scope import is_untrusted_sender
 from app.channels.types import ContextEntry, InboundMessage
+from app.core.utils.time_utils import as_utc
 from app.database.connection import get_session
 from app.database.models.channel_message import ChannelMessageModel
 from app.database.repositories.channel_message_repo import ChannelMessageRepository
@@ -204,7 +205,7 @@ class ChannelDataPlaneService:
                     ContextEntry(
                         sender_id=row.sender_id,
                         content=row.content,
-                        timestamp=row.created_at.timestamp(),
+                        timestamp=as_utc(row.created_at).timestamp(),
                         sender_name=row.sender_name,
                     )
                 )

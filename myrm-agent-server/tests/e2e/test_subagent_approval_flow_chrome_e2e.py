@@ -6,13 +6,13 @@ high-risk shell command:
 1. Real WebUI textarea send asks the main agent to delegate ``rm -rf`` to a subagent.
 2. The subagent's ``bash_code_execute_tool`` hits the approval middleware and emits an
    ``approval_required`` / ``tool_approval_request`` interrupt (action_type=subagent_approval).
-3. The front-end renders the approval card (PolymorphicApprovalCard) and the E2E clicks
-   Approve like a real user.
+3. The front-end renders the approval card in the chat page dialog (SingleApprovalCard) and the
+   E2E clicks Approve like a real user; the click asserts which card owns the button.
 4. The subagent resumes, completes, and the main agent replies with the execution result.
 
 This complements ``test_subagent_interrupt_e2e.py`` (in-process TestClient stream) and
 ``test_subagent_interrupt_live_e2e.py`` (live HTTP SHPOIB) by exercising the real WebUI
-click path on PolymorphicApprovalCard. ``test_subagent_dashboard_ui_chrome_e2e.py`` seeds
+click path on SingleApprovalCard. ``test_subagent_dashboard_ui_chrome_e2e.py`` seeds
 YOLO to skip HITL entirely.
 
 Formal run::
@@ -28,6 +28,7 @@ import json
 import sys
 import time
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
@@ -47,16 +48,18 @@ from cdp_chat.support import (  # noqa: E402
 )
 from dev_gate.contract import EvaluateIntent  # noqa: E402
 
-from tests.support.chrome_allowlist_live_e2e import _RECOVER_HITL_JS
-from tests.support.chrome_mcp_e2e import (
+# ruff run from the repository root does not know ``tests`` as first-party; the split keeps both views.
+# isort: split
+from tests.support.chrome_allowlist_live_e2e import _RECOVER_HITL_JS  # noqa: E402
+from tests.support.chrome_mcp_e2e import (  # noqa: E402
     get_e2e_ui_url,
     http_json,
     open_mcp_page,
 )
-from tests.support.e2e_provider_seed import seed_live_e2e_providers
-from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once
-from tests.support.hitl_live_e2e import pin_and_verify_hitl_mode
-from tests.support.subagent_hitl_stream import run_until_subagent_approval
+from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
+from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
+from tests.support.hitl_live_e2e import pin_and_verify_hitl_mode  # noqa: E402
+from tests.support.subagent_hitl_stream import run_until_subagent_approval  # noqa: E402
 
 _APPROVAL_WAIT_SEC = 300.0
 _POST_APPROVE_WAIT_SEC = 300.0
@@ -105,16 +108,30 @@ _SUBAGENT_APPROVAL_VISIBLE_JS = """(() => {
   return { ready, queueLen, hasApprove, hasShell, sample: text.slice(0, 900) };
 })()"""
 
+# ApprovalDrawer (vaul) hosts PolymorphicApprovalCard; ToolApprovalDialog (Radix Dialog) hosts SingleApprovalCard.
+# The owner is read from the container the clicked button sits in.
 _CLICK_APPROVE_JS = """(() => {
   const buttons = Array.from(document.querySelectorAll('button'));
   const approve = buttons.find((btn) => /Approve|批准/.test((btn.textContent || '').trim()));
   if (!approve) {
     return { ok: false, err: 'approve-button-not-found' };
   }
+  const inDrawer = Boolean(approve.closest('[data-vaul-drawer]'));
+  const inDialog = Boolean(approve.closest('[role="dialog"]'));
+  const owner = inDrawer ? 'PolymorphicApprovalCard' : inDialog ? 'SingleApprovalCard' : 'unknown';
   approve.scrollIntoView({ block: 'center' });
   approve.click();
-  return { ok: true, label: (approve.textContent || '').trim() };
+  return { ok: true, label: (approve.textContent || '').trim(), owner, inDrawer, inDialog };
 })()"""
+
+_EXPECTED_APPROVE_OWNER = "SingleApprovalCard"
+
+
+def _assert_approve_owner(click: object) -> None:
+    owner = click.get("owner") if isinstance(click, dict) else None
+    assert owner == _EXPECTED_APPROVE_OWNER, (
+        f"Approve button belongs to {owner!r}, expected {_EXPECTED_APPROVE_OWNER!r}: {click!r}"
+    )
 
 
 def _seed_chat_via_api(api_url: str, chat_id: str) -> None:
@@ -254,7 +271,10 @@ async def _click_approve_if_visible(chat: McpChatSession) -> bool:
     if visible.get("ready") is not True and int(visible.get("queueLen") or 0) <= 0:
         return False
     click = await chat.evaluate(_CLICK_APPROVE_JS, intent=EvaluateIntent.SYNC_PROBE)
-    return isinstance(click, dict) and click.get("ok") is True
+    if not (isinstance(click, dict) and click.get("ok") is True):
+        return False
+    _assert_approve_owner(click)
+    return True
 
 
 async def _wait_for_subagent_completed_via_api(
@@ -347,6 +367,7 @@ async def _run_approval_flow(
             break
         await asyncio.sleep(0.5)
     assert isinstance(click, dict) and click.get("ok") is True, click
+    _assert_approve_owner(click)
 
     # Resume stream may need multiple WebUI approves (subagent_approval + bash tool_approval).
     await _wait_for_subagent_completed_via_api(
@@ -359,7 +380,7 @@ async def _run_approval_flow(
 
 
 @pytest.fixture(autouse=True)
-def _pin_hitl_before(_chrome_e2e_item_runtime: object | None) -> None:
+def _pin_hitl_before(_chrome_e2e_item_runtime: object | None) -> Iterator[None]:
     api_base = get_e2e_api_url()
     pin_and_verify_hitl_mode(api_base)
     yield

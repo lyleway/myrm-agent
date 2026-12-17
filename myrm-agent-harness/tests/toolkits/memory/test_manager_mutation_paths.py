@@ -53,6 +53,16 @@ class TestCorrectionKeepsStructure:
         assert correction.metadata["sparse_retained_count"] == 1
         assert correction.correction_of == "mem-s"
 
+    @pytest.mark.asyncio
+    async def test_a_correction_needs_a_vector_backend(self, manager, persisted):
+        _serve(manager, SemanticMemory(id="mem-v", content="Likes tea"))
+        manager._vector = None
+
+        with pytest.raises(MemoryError, match="Vector backend required"):
+            await manager.correct_memory("mem-v", "Likes coffee")
+
+        persisted.assert_not_called()
+
 
 class TestUpdateGuards:
     @pytest.mark.asyncio

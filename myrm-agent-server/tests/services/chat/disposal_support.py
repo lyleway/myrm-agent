@@ -15,10 +15,13 @@ from langgraph.checkpoint.memory import MemorySaver
 from myrm_agent_harness.agent.security.approval_flow import AllowlistEntry, get_allowlist
 
 from app.platform_utils import _reset_checkpointer_for_testing, set_checkpointer
+from app.services.agent.params.workspace_resolve import chat_session_id
 from app.services.chat import chat_disposal
 
 CHAT_ID = "chat-disposal-1"
 OWNER = "sandbox"
+# The key a web chat's approvals and denials are recorded under: not the chat id.
+APPROVAL_KEY = chat_session_id(CHAT_ID)
 
 
 @dataclass
@@ -82,7 +85,7 @@ async def installed_checkpointer() -> AsyncIterator[BaseCheckpointSaver[str]]:
         yield saver
     finally:
         _reset_checkpointer_for_testing()
-        await get_allowlist().clear_session(OWNER, CHAT_ID)
+        await get_allowlist().clear_session(OWNER, APPROVAL_KEY)
 
 
 async def _seed_checkpoint(saver: BaseCheckpointSaver[str], thread_id: str) -> None:
@@ -99,7 +102,7 @@ async def _seed_checkpoint(saver: BaseCheckpointSaver[str], thread_id: str) -> N
 async def grant_and_checkpoint(saver: BaseCheckpointSaver[str]) -> None:
     for thread_id in (CHAT_ID, f"chat_{CHAT_ID}"):
         await _seed_checkpoint(saver, thread_id)
-    await get_allowlist().add(OWNER, AllowlistEntry(permission="shell_exec", tool_name="bash", session_id=CHAT_ID))
+    await get_allowlist().add(OWNER, AllowlistEntry(permission="shell_exec", tool_name="bash", session_id=APPROVAL_KEY))
 
 
 async def is_stored(saver: BaseCheckpointSaver[str], thread_id: str) -> bool:
@@ -107,4 +110,4 @@ async def is_stored(saver: BaseCheckpointSaver[str], thread_id: str) -> bool:
 
 
 def is_granted() -> bool:
-    return get_allowlist().check(OWNER, "shell_exec", "bash", session_id=CHAT_ID)
+    return get_allowlist().check(OWNER, "shell_exec", "bash", session_id=APPROVAL_KEY)

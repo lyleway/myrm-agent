@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 from langchain_core.messages import ToolMessage
@@ -103,9 +104,8 @@ class TestIsNonRetryable:
         assert is_non_retryable(ToolError(message="fail"), "any_tool") is True
 
     def test_cancelled_error(self) -> None:
-        import asyncio
-
-        assert is_non_retryable(asyncio.CancelledError(), "any_tool") is True
+        # A cancellation is a BaseException: the executor's `except Exception` never hands one over, the table still lists it.
+        assert is_non_retryable(cast("Exception", asyncio.CancelledError()), "any_tool") is True
 
     def test_graph_interrupt(self) -> None:
         from langgraph.errors import GraphInterrupt
@@ -260,7 +260,7 @@ class TestExtractTextContent:
         assert extract_text_content("hello") == "hello"
 
     def test_list_extraction(self) -> None:
-        content: list[dict[str, str]] = [
+        content: list[str | dict[str, object]] = [
             {"type": "text", "text": "hello "},
             {"type": "image", "data": "..."},
             {"type": "text", "text": "world"},

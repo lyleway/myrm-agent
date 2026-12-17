@@ -66,7 +66,7 @@ class TestToolMounts:
 
         assert bool(harness.calls["cron"]) is mounted
 
-    async def test_cron_tools_stay_lazy_unless_the_agent_asks_for_them_eagerly(self, harness: BuilderHarness) -> None:
+    async def test_cron_tools_are_not_mounted_unless_the_agent_asks_for_them_eagerly(self, harness: BuilderHarness) -> None:
         await harness.build(harness.wrapper(enable_cron_eager=False))
 
         assert harness.calls["cron"] == []

@@ -54,7 +54,7 @@ Child Process ← myrm_tools.py (generated stubs for allowed tools only)
 2. **Length-prefixed binary protocol** — 4-byte big-endian length prefix + JSON body. Simple, fast, no framing ambiguity.
 3. **One connection per call** — Eliminates connection pooling complexity. UDS connect() is ~10μs locally. The client keeps its end open until it has read the answer, so end-of-stream (or a reset) while the call runs means nobody is left to receive the result: the server cancels the call, records it as failed in the trace, and writes nothing. A client that half-closes after sending is treated the same way. A tool body already running in a worker thread cannot be interrupted; its result is dropped.
 4. **Security-first** — Env scrubbing removes all secrets, recursive PTC blocked, terminal params filtered.
-5. **Middleware reuse** — Dispatcher calls tool.ainvoke() which flows through tool_interceptor_middleware guards.
+5. **Direct tool calls** — Dispatcher calls `tool.ainvoke()` itself, outside the agent graph: a script's calls do not pass `tool_interceptor_middleware`, its guards or the executor's request-stop gate. They are bounded by the per-execution call budget (design point 1) and by cancelling the script.
 6. **Project mode** — When enabled, child process runs in user workspace with venv python, allowing import of project dependencies (pandas, numpy, etc.). Resolves paths at runtime from executor ContextVar.
 7. **Prompt contract** — The bash tool description (`TOOL_DESCRIPTION_EN` / `TOOL_DESCRIPTION_ZH`) teaches raw Python source as the command, with skill/MCP calls batched through `asyncio.gather`; single-step work uses native tools. DW orchestration uses inject_ptc with spawn/notify only.
 

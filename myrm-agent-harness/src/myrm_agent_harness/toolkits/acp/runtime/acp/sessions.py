@@ -5,7 +5,8 @@
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.session_book::CliSessionBook (POS: Session continuity state of the runtimes that continue an agent's own conversation)
 - toolkits.acp.mcp_servers::HttpMcpServer, McpServerConfig, StdioMcpServer (POS: The MCP servers a host hands a delegated agent)
-- toolkits.acp.types::CliSessionRecord, CliSessionStore, ContinuityStatus (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.types::CliSessionRecord, CliSessionStore (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.status_updates::ContinuityStatus (POS: ACP status_update vocabulary: the notices a turn reports to its host, and the factories that build them)
 - acp (POS: ACP SDK; optional extra, imported when a session is opened)
 
 [OUTPUT]
@@ -41,7 +42,8 @@ from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServer
 from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import SessionReport
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
-from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionStore, ContinuityStatus
+from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus
+from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionStore
 
 if TYPE_CHECKING:
     from acp import ClientSideConnection

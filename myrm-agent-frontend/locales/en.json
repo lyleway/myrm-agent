@@ -3,7 +3,8 @@
     "board": {
       "primary": "AI is working — screen protected",
       "sub": "This workstation is running an automated session. Content stays hidden until the owner returns.",
-      "hint": "Any interaction locks this screen instantly"
+      "hint": "Any interaction locks this screen instantly",
+      "relockFailed": "Couldn't lock this screen — see Myrm settings for details"
     }
   },
   "recovery": {
@@ -90,6 +91,7 @@
     "etaCollecting": "Estimating...",
     "budgetExhaustedMessage": "Budget exhausted, task paused automatically",
     "addTokensAndResume": "Add 10,000 Tokens & Resume",
+    "budgetUpdateFailed": "Failed to add tokens",
     "reviewFailedMessage": "Verification failed max retries, needs human intervention",
     "reviewFailedHint": "You can point out errors for the Agent to fix, or force approve.",
     "feedbackPlaceholder": "Feedback for Agent to continue...",
@@ -191,6 +193,8 @@
     "goalActionFailed_reject": "Failed to reject goal",
     "goalActionFailed_unwait": "Failed to resume goal",
     "goalActionBusy": "The goal is still finishing its last step. Please try again shortly.",
+    "goalActionStale": "That doesn't apply to the goal's current state. Showing its latest state.",
+    "goalActionUnconfirmed": "Couldn't confirm the result. Check the goal's current state before trying again.",
     "goalActionSuccess_pause": "Goal paused",
     "goalActionSuccess_resume": "Goal resumed",
     "goalActionSuccess_cancel": "Goal cancelled",
@@ -217,9 +221,7 @@
     "bundleSelectAll": "Select All",
     "bundleClearSelection": "Clear Selection",
     "subgoalAddFailed": "Failed to add subgoal",
-    "subgoalAddNetworkError": "Network error: failed to add subgoal",
     "subgoalRemoveFailed": "Failed to remove subgoal",
-    "subgoalRemoveNetworkError": "Network error: failed to remove subgoal",
     "bundleSelectItem": "Select item for export"
   },
   "commands": {
@@ -286,6 +288,8 @@
       "goalCleared": "Goal cleared",
       "goalActionFailed": "Goal command failed",
       "goalActionBusy": "The goal is still finishing its last step. Please try again shortly.",
+      "goalActionStale": "That doesn't apply to the goal's current state. Check it with /goal status.",
+      "goalActionUnconfirmed": "Couldn't confirm the result. Check the goal's current state.",
       "loop": "Create or manage a recurring scheduled task for this conversation",
       "loopUsage": "Usage: /loop [interval] [--times N] [--until condition] '<prompt>', or /loop stop",
       "loopMissingPrompt": "Please provide a task prompt for /loop",
@@ -1122,7 +1126,7 @@
         "video_generation": "Generate videos from text descriptions",
         "tts": "Generate audio from text using TTS models",
         "kanban": "Manage tasks on kanban boards — report progress, block tasks, and mark completion",
-        "cron": "Create scheduled tasks directly in chat; when off, the tool loads on demand via capability discovery",
+        "cron": "Create and manage scheduled tasks directly in chat; when off, the agent has no cron tool and tasks are created in Settings",
         "planning": "Main-agent todo list for multi-step tasks — updates the progress tree in chat (no sub-agent planner)",
         "structured_clarify": "Ask structured clarification forms when user intent is ambiguous — pauses the agent until you respond",
         "external_cli": "Let the agent delegate coding tasks to external CLI agents (Claude Code, Codex, Gemini CLI) via delegate_to_agent",
@@ -2309,8 +2313,6 @@
       "message": "Please complete the following configurations:",
       "chatModel": "Main model not configured",
       "reasoningModel": "Lightweight model not configured",
-      "embedding": "Embedding model not configured or not applied (required by Advanced Retrieval)",
-      "reranker": "Reranker model not configured or not applied (required by Advanced Retrieval)",
       "goToSettings": "Go to Settings",
       "notSupported": "Not Supported",
       "acpModelNotSupported": "ACP models only work in agent mode",
@@ -3963,6 +3965,7 @@
     "delegation_session_expired": "Earlier conversation could not be continued — {agentName} started a new one",
     "delegation_session_workspace_changed": "Working folder changed — {agentName} started a new conversation",
     "delegation_history_relayed": "This chat's earlier messages were shared with {agentName} so it can pick up the thread",
+    "delegation_unapproved_write": "{agentName} changed a file without your approval",
     "delegation_turn_limit": "{agentName} stopped at its turn limit — send a message to continue",
     "delegation_max_tokens": "{agentName} reached its reply length limit — the answer may be incomplete, send a message to continue",
     "delegation_refusal": "{agentName} declined to continue with this request",
@@ -7278,7 +7281,7 @@
   "cron": {
     "sectionTitle": "Scheduled Tasks",
     "sectionDesc": "Manage agent-created tasks that run automatically on a schedule.",
-    "agentChatHint": "You can also say something like \"Summarize AI news every morning at 8\" in chat. Enable \"Scheduled Tasks (Chat)\" in agent settings to create jobs directly without a discovery step.",
+    "agentChatHint": "Say something like \"Summarize AI news every morning at 8\" in chat to create a job. This works when \"Scheduled Tasks (Chat)\" is switched on in the agent settings; without it, create jobs here.",
     "title": "Scheduled Tasks",
     "loading": "Loading...",
     "empty": "No scheduled tasks yet",
@@ -9694,7 +9697,6 @@
       "confirmAll": "Confirm & Approve All (Including High-Risk)"
     },
     "description": "The agent wants to execute the following action(s). Review and decide: approve, edit parameters, or reject with feedback.",
-    "subagentApprovalRequired": "Subagent Task Approval",
     "outboundDraftTitle": "Channel Reply Draft",
     "outboundDraftDescription": "AI generated a reply that needs your review before sending.",
     "outboundDraftOriginal": "Customer Message",
@@ -10032,21 +10034,6 @@
       "droppedOnEdit": "The password or key was removed because the command changed. Enter it again if it is still needed.",
       "errorRejected": "Check the variable name and value, then try again.",
       "errorUnavailable": "Please try again in a moment."
-    },
-    "escalationTitle": "Sensitive capability boundary request detected",
-    "escalationFallbackReason": "Capability escalation",
-    "escalationReasons": {
-      "symlink_creation": "Create symbolic link (Symlink)",
-      "network_egress": "Outbound network connection (Network Egress)",
-      "privilege_escalation": "System privilege escalation (Privilege Escalation)",
-      "permission_alteration": "Change file permissions (Permission Change)",
-      "process_termination": "Terminate system process (Process Termination)",
-      "system_administration": "System administration and service operations (System Admin)",
-      "filesystem_destruction": "High-risk filesystem formatting (Filesystem Modification)",
-      "raw_disk_write": "Raw low-level disk write (Raw Disk Write)",
-      "system_file_write": "Write to sensitive system files (System File Write)",
-      "git_destructive_action": "Destructive Git reset/clean (Git Destructive Action)",
-      "git_remote_sync": "Git remote sync/push (Git Remote Push)"
     }
   },
   "notifications": {
@@ -13198,10 +13185,7 @@
     "availableCount": "{count} available",
     "noAgentsFound": "No registered agents",
     "runningTasks": "{count} running",
-    "idleStatus": "Ready / Idle",
-    "cronDashboardTitle": "Automation Schedules",
-    "cronActiveCount": "{count} active",
-    "nextRunIn": "Next in {time}"
+    "idleStatus": "Ready / Idle"
   },
   "designerEye": {
     "hudAriaLabel": "Designer's Eye controller",
@@ -14549,6 +14533,7 @@
       "toastEngaged": "Curtain engaged (manual)",
       "toastReleased": "Curtain released",
       "toastFailed": "Curtain operation failed: {error}",
+      "relockFailedTitle": "Re-lock failed: the screen is still unlocked, so the curtain stays up",
       "lockedUseHint": "For unattended runs, also turn on Locked Use above: when the agent needs the screen, it unlocks it behind the curtain. It will not unlock while someone is at the computer or has just touched the curtain.",
       "platformUnsupported": "Privacy Curtain is not available on this platform ({platform}). Use the Myrm desktop app on macOS or Windows.",
       "captureExclusionUnavailable": "This PC cannot hide the curtain from screen capture (Windows 10 version 2004 or later required). Engaging the curtain is disabled so automated screenshots stay honest."
@@ -15170,6 +15155,24 @@
         "commandRequired": "Command is required",
         "testConnection": "Test",
         "testFailed": "Connection test failed",
+        "testReady": "The agent can take a turn here",
+        "testReadyVersion": "The agent can take a turn here (version {version})",
+        "testSignInHint": "Sign in first, in a terminal: {command}",
+        "testReasons": {
+          "BLOCKED_IN_DEPLOYMENT": "This deployment does not run this agent",
+          "UNUSABLE": "The saved settings of this agent cannot run on this computer",
+          "NOT_FOUND": "The command was not found on this computer's PATH",
+          "NOT_STARTED": "The agent did not start",
+          "TOO_OLD": "This agent version is older than the app supports",
+          "NOT_LOGGED_IN": "The agent is not signed in",
+          "ASK_MODE_UNAVAILABLE": "The agent has no mode that asks before it acts",
+          "TIMED_OUT": "The agent did not answer in time",
+          "FAILED": "The agent failed the check"
+        },
+        "facts": {
+          "kimi": "Kimi Code signs in with its own login, run in the terminal below. The app keeps it from updating itself while it runs (KIMI_CODE_NO_AUTO_UPDATE=1), so the version you checked is the one that runs. A login counts only when both its token and its provider settings are there.",
+          "opencode": "The app writes OpenCode's permission settings itself: OpenCode is made to ask before each action. In allow-all mode the app answers those asks with allow. Where enterprise-managed settings say otherwise, they take precedence."
+        },
         "presets": "Quick add",
         "descriptionLabel": "Description",
         "descriptionPlaceholder": "Describe this agent's capabilities (helps LLM choose the right agent)",
@@ -15237,10 +15240,15 @@
         "terminalLoginOwnTerminal": "Use my own terminal",
         "terminalLoginInApp": "Sign in here",
         "terminalLoginRestart": "Start sign-in again",
+        "terminalLoginEndedOk": "The login command finished.",
+        "terminalLoginEndedFailed": "The login command did not finish normally (exit code {code}).",
+        "terminalLoginEndedAdvice": "Check whether the agent works by running a delegated task on it.",
+        "terminalLoginUnknown": "This app cannot tell from here whether the sign-in worked. Check it by running a delegated task on the agent.",
         "logoutSuccess": "Logged out",
         "logoutIncomplete": "Could not log out: the login is still active.",
         "badgeLoggedIn": "Logged in",
         "badgeLoggedOut": "Not logged in",
+        "badgeUnknown": "Login status unknown",
         "badgeInstalled": "Installed",
         "install": "Install",
         "installInProgress": "Installing…",
@@ -16030,7 +16038,7 @@
     "retrieval": {
       "card": {
         "title": "Retrieval Enhancement",
-        "description": "Search by meaning instead of keywords and rank the most relevant passages first. Choose a provider and enter its API key once."
+        "description": "Search by meaning instead of keywords. Choose a provider and enter its API key once."
       },
       "embedding": {
         "title": "Semantic search",
@@ -16039,20 +16047,12 @@
         "enabled": "Enabled",
         "notEnabled": "Not enabled"
       },
-      "rerank": {
-        "title": "Reranking",
-        "description": "Puts the most relevant memories in front of the LLM first."
-      },
       "disclosure": {
         "title": "What is sent to your provider",
-        "embedding": "Semantic search: your queries and text from the knowledge base, memory, FAQ and connected sources.",
-        "rerank": "Reranking: your query and the recalled memory snippets being ranked.",
-        "coverage": "Reranking works in chat (except Fast Search) and message channels. Scheduled tasks, kanban tasks, unattended goals and voice do not use it, and Fast Search uses no retrieval models."
+        "embedding": "Semantic search: your queries and text from the knowledge base, memory, FAQ and connected sources."
       },
       "advanced": {
-        "title": "Configure separately",
-        "embeddingModel": "Embedding model",
-        "rerankerModel": "Reranker model"
+        "title": "Advanced setup"
       },
       "provider": "Provider",
       "modelName": "Model Name",
@@ -16074,11 +16074,10 @@
         "options": "You can use free or paid service provider models. For ultimate privacy, you can deploy open-source models locally in OpenAI-compatible format.",
         "recommendation": "Multilingual models are recommended and can be selected based on actual usage.",
         "deployTip": "Ask AI for deployment methods",
-        "deployQuestion": "How to deploy OpenAI-compatible open-source embedding and reranking model services locally"
+        "deployQuestion": "How to deploy an OpenAI-compatible open-source embedding model service locally"
       },
       "validationMessages": {
         "successWithDimension": "Validation successful (dimension: {dimension})",
-        "successWithResults": "Validation successful (returned {count, plural, one {# result} other {# results}})",
         "failedWithError": "Validation failed: {error}",
         "missingRequiredFields": "Please fill in all required fields",
         "networkError": "Network error, please check your connection",
@@ -20187,6 +20186,7 @@
         "changePassword": "Change password",
         "disableProtection": "Disable password protection",
         "copySetupLink": "Copy first-time setup link",
+        "copyLoginLink": "Copy login link",
         "passwordMismatch": "New passwords do not match",
         "passwordChanged": "Password updated",
         "passwordChangeFailed": "Failed to change password",
@@ -20194,7 +20194,9 @@
         "protectionDisabled": "Password protection disabled",
         "disableFailed": "Failed to disable protection",
         "setupLinkCopied": "Setup link copied",
-        "setupLinkFailed": "Failed to generate setup link"
+        "setupLinkFailed": "Failed to generate setup link",
+        "loginLinkCopied": "Login link copied",
+        "loginLinkFailed": "Failed to generate login link"
       },
       "access": {
         "title": "Access URLs",
@@ -20272,7 +20274,7 @@
           "pwaInstall": "Install app",
           "pwaInstalled": "Installed on home screen",
           "e2eeBadge": "E2EE protected",
-          "e2eeHint": "Mobile links include end-to-end encryption. Pair tokens and live streams stay unreadable to the tunnel relay.",
+          "e2eeHint": "Phone links use end-to-end encryption: pair tokens, request contents and live streams are unreadable to the tunnel. The tunnel still sees which pages and chats are opened, when, how much data moves and any voice audio, and it carries the page itself, so use a tunnel you trust.",
           "e2eeAlgorithm": "Algorithm",
           "e2eeFingerprint": "Fingerprint"
         },
@@ -22126,11 +22128,13 @@
         },
         "confirm": {
           "title": "Confirm Uninstall",
-          "description": "Uninstalling \"{name}\" removes its MCP server configurations, agent bindings, and bundled files. This cannot be undone."
+          "description": "Uninstalling \"{name}\" removes its MCP server configurations, agent bindings, and bundled files. Scheduled tasks that mention it are paused, not deleted. The removal cannot be undone."
         },
         "success": {
           "uninstalled": "Uninstall Successful",
-          "summary": "Removed {servers} MCP server(s) and unbound {agents} agent(s)"
+          "summary": "Removed {servers} MCP server(s) and unbound {agents} agent(s)",
+          "pausedTasks": "Paused {count, plural, one {# scheduled task that mentions} other {# scheduled tasks that mention}} this plugin: {names}. Resume in Settings > Scheduled Tasks if still needed.",
+          "pausedTasksMore": "{count} more"
         },
         "errors": {
           "listFailed": "Failed to load installed plugins",

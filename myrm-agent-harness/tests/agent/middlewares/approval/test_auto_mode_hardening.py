@@ -27,6 +27,10 @@ from myrm_agent_harness.agent.middlewares.approval.helpers import (
     ThresholdBreach,
     reset_denial_counter,
 )
+from myrm_agent_harness.core.security.tool_registry import (
+    register_third_party_visible_tools,
+    reset_third_party_visible_registry,
+)
 from myrm_agent_harness.agent.security.types import (
     PermissionAction,
     PermissionRule,
@@ -34,6 +38,14 @@ from myrm_agent_harness.agent.security.types import (
     ReviewResult,
     SecurityConfig,
 )
+
+
+@pytest.fixture(autouse=True)
+def _social_registry():
+    """The server-owned outbound names migrated to the registration; register them for this module."""
+    register_third_party_visible_tools(("channel_notify", "channel_notify_tool", "artifact_publish"))
+    yield
+    reset_third_party_visible_registry()
 
 
 @pytest.fixture(autouse=True)

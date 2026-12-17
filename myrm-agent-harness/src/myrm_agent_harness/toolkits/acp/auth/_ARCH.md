@@ -13,7 +13,7 @@ whether the deployment may keep a user's subscription login at all.
 |------|------|-------------|-------|
 | __init__.py | Package | Public surface of the ACP auth subsystem. | ✅ |
 | accounts.py | Core | Named accounts: one login of a CLI in a home of its own. `AccountStore(root)` keeps `<root>/<backend>/<name>` (the directory tree is the whole registry, a link in an account's place is never followed) with `create` / `ensure` / `get` / `list` / `delete`, and `api_key_home(backend)`: a stable per-agent home under `<root>/_api_key/` for runs that bill an API key, never logged in to and never listed. A name is a lower-case slug (`[a-z0-9][a-z0-9_-]{0,31}`) because it is a path component and a URL segment. `Account.env()` is the environment that reaches the account, for probes, login and import. | ✅ |
-| credential_store.py | Core | Detect / clear subscription credentials. It never writes one: a login is made by the CLI itself, so the host holds none it could mishandle, and a deployment that must not keep subscription logins can still see and remove ones left earlier. | ✅ |
+| credential_store.py | Core | Detect subscription credentials and report the login as one of three states: `AUTHENTICATED`, `NOT_AUTHENTICATED` (a credential file whose provider settings, the contract's `login_marker`, are missing) or `UNKNOWN` (no contract, or a login kept where no file of the home shows it, such as OpenCode's database). It never writes one: a login is made by the CLI itself, so the host holds none it could mishandle, and a deployment that must not keep subscription logins can still see and remove ones left earlier. | ✅ |
 | launch_env.py | Core | `cli_base_env`: the environment every launch of a CLI starts from (core variables, the variables that relocate the CLI's own login home, the managed Node on PATH for a CLI the isolated toolchain installed); shared by turns and probes so a probe sees what a turn will see. `account_env`: the variables that put a known CLI in the home of the account it runs as, applied after everything else a launch is given. | ✅ |
 | logout.py | Core | `log_out`: ask the CLI to log itself out (`logout_args`), then remove the credential files, and return the state the CLI reports afterwards. | ✅ |
 | terminal_login.py | Core | `terminal_login`: the login of a CLI as a person types it in a terminal. `TerminalLogin` holds the CLI as the terminal will find it, its login arguments, the variables that keep the login in an account's home and a directory the CLI needs on `PATH`, and spells them for POSIX shells, PowerShell and cmd.exe (`render`, `commands`: a shell that cannot spell a path is left out). Starts nothing. | ✅ |
@@ -37,6 +37,10 @@ whether the deployment may keep a user's subscription login at all.
   new session with a notice. Measured against the real binaries (`tests/toolkits/acp/test_real_cli_account_home.py`): a turn
   as an account writes everything inside the account's home while the process's own home stays empty, a conversation
   continues in its own account only, and the login one account holds is the login the CLI reports for that account alone.
+- **Three answers, not two**: a login is `AUTHENTICATED` only when its credential file and, where the contract names a
+  `login_marker`, the provider settings beside it are both there. A token without those settings is `NOT_AUTHENTICATED`
+  (Kimi Code answers `-32000` to it). A login kept where no file of the home can show it is `UNKNOWN`: finding no file
+  there proves nothing (OpenCode keeps its login in SQLite), so the state is reported as unknown, never as logged out.
 - **Auth never enters the model**: credentials and auth state stay in the backend /
   config layers; they are never injected into prompts or tool descriptions, so the
   prompt prefix cache is unaffected.

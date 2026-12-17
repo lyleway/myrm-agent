@@ -16,6 +16,7 @@ import json
 
 from app.remote_access.e2ee import (
     E2EE_CONTENT_TYPE,
+    E2EE_PAIR_CIPHERTEXT_HEADER,
     E2EE_SESSION_HEADER,
     FrameContext,
     FrameKind,
@@ -77,6 +78,16 @@ class E2EEBrowser:
 
     def headers(self, content_type: str = E2EE_CONTENT_TYPE) -> list[tuple[str, str]]:
         return [("content-type", content_type), (E2EE_SESSION_HEADER, self.session_id)]
+
+    def request_parts(
+        self, method: str, path: str, token: str | None = None, payload: object | None = None
+    ) -> tuple[list[tuple[str, str]], bytes | None]:
+        """The headers and body of a sealed request; ``token``, if any, rides in the sealed pair header."""
+        headers = self.headers()
+        if token is not None:
+            headers.append((E2EE_PAIR_CIPHERTEXT_HEADER, self.pair_header(method, path, token)))
+        content = self.body(method, path, payload) if payload is not None else None
+        return headers, content
 
     def open(self, kind: FrameKind, method: str, path: str, frame: str) -> bytes:
         context = FrameContext(method=method, path=path)

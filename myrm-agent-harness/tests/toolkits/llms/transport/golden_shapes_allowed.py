@@ -58,23 +58,22 @@ SHAPE_RULES: tuple[ShapeRule, ...] = (
     ),
     ShapeRule(
         "pasted-operation-url-appended-again",
-        "A base saved as the whole URL of an embedding, rerank or image operation was extended with the operation "
-        "again (`/v1/embeddings/embeddings`, `/v1/images/generations/images/edits`, `/v1/rerank/rerank`); the "
-        "transport cuts the pasted operation.",
+        "A base saved as the whole URL of an embedding or image operation was extended with the operation again "
+        "(`/v1/embeddings/embeddings`, `/v1/images/generations/images/edits`); the transport cuts the pasted "
+        "operation.",
         shapes=("full_op",),
     ),
     ShapeRule(
         "trailing-slash-misread",
-        "A base ending in `/` was joined to the call's path as it stood (`//v1/messages`, `/v1//chat/completions`, "
-        "`/v1//rerank`), and for MiniMax the `/v1` check missed the slash and appended a second `/v1`. The transport "
-        "drops the trailing slash first.",
+        "A base ending in `/` was joined to the call's path as it stood (`//v1/messages`, `/v1//chat/completions`), "
+        "and for MiniMax the `/v1` check missed the slash and appended a second `/v1`. The transport drops the "
+        "trailing slash first.",
         providers=(
             "chat/anthropic",
             "chat/deepseek",
             "chat/gemini",
             "chat/minimax",
             "chat/mistral",
-            "rerank/openai_compat",
         ),
         shapes=("slash", "v1slash"),
     ),
@@ -118,33 +117,5 @@ SHAPE_RULES: tuple[ShapeRule, ...] = (
         "so the baseline library refused it up front; called directly, the transport sends `/images/edits`.",
         providers=("image/xai", "image/together_flux"),
         scenarios=("edit",),
-    ),
-    ShapeRule(
-        "together-rerank-honours-base",
-        "Same decision as the golden services registry's rule of that name: the baseline library ignored the given "
-        "base and called api.together.xyz; the transport calls the configured endpoint.",
-        providers=("rerank/together_ai",),
-    ),
-    ShapeRule(
-        "azure-ai-rerank-endpoint",
-        "The settings do not offer Azure AI rerank and the transport has no `azure_ai` provider, so the id goes to "
-        "the given endpoint with `/rerank` appended; for a base that stops short of `/v1` the baseline library "
-        "completed it to `/v1/rerank`.",
-        providers=("rerank/azure_ai",),
-        shapes=("bare", "slash", "gw"),
-    ),
-    ShapeRule(
-        "cohere-rerank-keeps-the-bases-version",
-        "A base that already names a version got Cohere's `/v2/rerank` appended (`/v1/v2/rerank`); the transport "
-        "uses the version the base names, and adds `/v2` only to a base that names none.",
-        providers=("rerank/cohere",),
-        shapes=("v1", "v1slash", "gw_v1"),
-    ),
-    ShapeRule(
-        "jina-rerank-keeps-the-gateway-prefix",
-        "The baseline library dropped a gateway prefix from a Jina endpoint (`/gw` and `/gw/v1` both became "
-        "`/v1/rerank`), so a gateway never saw its own path; the transport keeps it (`/gw/v1/rerank`).",
-        providers=("rerank/jina_ai",),
-        shapes=("gw", "gw_v1"),
     ),
 )

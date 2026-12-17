@@ -1,9 +1,4 @@
-import {
-  DEFAULT_PROVIDER_ID,
-  EMBEDDING_PROVIDERS,
-  RERANKER_PROVIDERS,
-  getPresetModel,
-} from '@/lib/search/retrievalProviders';
+import { DEFAULT_PROVIDER_ID, EMBEDDING_PROVIDERS, getPresetModel } from '@/lib/search/retrievalProviders';
 import type { RetrievalConfig } from './types';
 
 export const DEFAULT_CONFIG: RetrievalConfig = {
@@ -17,17 +12,6 @@ export const DEFAULT_CONFIG: RetrievalConfig = {
   embeddingAppliedAt: undefined,
   embeddingApplyStatus: 'idle',
   embeddingApplyMessage: undefined,
-  rerankerConfig: {
-    provider: DEFAULT_PROVIDER_ID,
-    model: getPresetModel(RERANKER_PROVIDERS, DEFAULT_PROVIDER_ID),
-    apiKey: '',
-    apiBase: '',
-  },
-  rerankerApplied: false,
-  rerankerAppliedAt: undefined,
-  rerankerApplyStatus: 'idle',
-  rerankerApplyMessage: undefined,
-  enableAdvancedRetrieval: false,
   orphanCount: 0,
   reindexStatus: 'idle',
   reindexProgress: { done: 0, total: 0 },

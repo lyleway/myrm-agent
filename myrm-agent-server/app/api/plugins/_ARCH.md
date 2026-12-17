@@ -19,4 +19,4 @@ Agent Plugins 1.0.0 导入/导出 HTTP 层。导入：`preview`（解析 ZIP + �
 - **异步清理**：过期会话清理通过 `BackgroundTasks` 调用 `PluginStaging.cleanup_expired_sessions`。
 - **存储路径**：staging 根目录取自 `get_evolution_skill_store_db_path()`（core 统一 accessor），避免经 API helper 间接构造 store。
 - **导出评审与技能导出同形**：脱敏发现沿用技能导出的契约（`apply_redactions` / `ignored_redactions` / `review_digest`，409 + `{message,error_code}`），前端复用同一评审组件；服务端强制评审（未处置的发现无法下载），不依赖前端自觉。
-- **列表/卸载代理**：`GET /installed` 与 `DELETE /{plugin_name}` 均为薄代理，直接转发 `import_service.list_installed_plugins` / `uninstall_plugin` 结果并做 Pydantic 校验；卸载返回结构化摘要（移除 server 数 / 解绑 Agent 数 / 是否删除文件）供前端展示。
+- **列表/卸载代理**：`GET /installed` 与 `DELETE /{plugin_name}` 均为薄代理，直接转发 `import_service.list_installed_plugins` / `uninstall_plugin` 结果并做 Pydantic 校验；卸载返回结构化摘要（移除 server 数 / 解绑 Agent 数 / 被暂停的定时任务名 `paused_cron_jobs` / 是否删除文件）供前端展示。

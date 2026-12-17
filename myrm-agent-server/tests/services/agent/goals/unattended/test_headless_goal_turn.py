@@ -10,7 +10,7 @@ import asyncio
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from myrm_agent_harness.agent.goals.protocols import GoalProvider
@@ -38,15 +38,6 @@ def storage(tmp_path: Path) -> Iterator[None]:
     """The platform storage behind the registry's provider: a throwaway directory."""
     with patch("app.platform_utils.get_storage_provider", return_value=LocalStorageBackend(str(tmp_path))):
         yield
-
-
-@pytest.fixture
-def background_jobs() -> Iterator[AsyncMock]:
-    """The ``kill_session_jobs`` of the registry the turn asks to end a stopped turn's background jobs."""
-    registry = MagicMock()
-    registry.kill_session_jobs = AsyncMock(return_value=0)
-    with patch("myrm_agent_harness.api.hooks.get_background_registry", return_value=registry):
-        yield registry.kill_session_jobs
 
 
 @pytest.fixture
@@ -128,28 +119,6 @@ async def test_a_pause_stops_the_turn_the_server_started_through_its_cancel_toke
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("stopped", "jobs_ended"), [(True, True), (False, False)], ids=["paused", "ran_to_the_end"])
-async def test_only_a_stopped_turn_ends_the_background_jobs_it_started(
-    chat_id: str, background_jobs: AsyncMock, stopped: bool, jobs_ended: bool
-) -> None:
-    """A pause ends what the turn left running, as the chat Stop button does; a turn that finished leaves it for the goal."""
-    agent = Agent(chat_id)
-
-    with trigger_environment(agent):
-        await start(chat_id)
-        await asyncio.wait_for(agent.running.wait(), timeout=WAIT_SECONDS)
-        if stopped:
-            assert goal_controls.stop_goal_turn(chat_id, goal_for(chat_id))
-        agent.gate.set()
-        await settle()
-
-    assert background_jobs.await_count == int(jobs_ended)
-    if jobs_ended:
-        background_jobs.assert_awaited_once_with(chat_id)
-    assert released(chat_id, agent.turn_id)
-
-
-@pytest.mark.asyncio
 async def test_an_emergency_stop_cancels_the_turn_the_server_started(chat_id: str) -> None:
     agent = Agent(chat_id)
 
@@ -167,17 +136,17 @@ async def test_an_emergency_stop_cancels_the_turn_the_server_started(chat_id: st
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("agent_kwargs", "failure_reported"),
+    ("claims_session", "raises", "failure_reported"),
     [
-        pytest.param({}, False, id="ran_to_the_end"),
-        pytest.param({"claims_session": False}, False, id="ended_without_taking_the_session"),
-        pytest.param({"raises": RuntimeError("mid stream")}, True, id="failed_before_taking_the_session"),
+        pytest.param(True, None, False, id="ran_to_the_end"),
+        pytest.param(False, None, False, id="ended_without_taking_the_session"),
+        pytest.param(True, RuntimeError("mid stream"), True, id="failed_before_taking_the_session"),
     ],
 )
 async def test_the_turn_gives_back_its_session_cancel_token_and_goal_provider_however_it_ends(
-    chat_id: str, agent_kwargs: dict[str, object], failure_reported: bool
+    chat_id: str, claims_session: bool, raises: BaseException | None, failure_reported: bool
 ) -> None:
-    agent = Agent(chat_id, **agent_kwargs)  # type: ignore[arg-type]
+    agent = Agent(chat_id, claims_session=claims_session, raises=raises)
 
     with trigger_environment(agent) as handler:
         await start(chat_id)

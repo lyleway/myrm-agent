@@ -19,7 +19,13 @@ from app.schemas.responses import StandardSuccessResponse
 from app.services.risk.detection import get_detection_service
 from app.services.risk.rule_service import RiskRuleService, RuleValidationError
 
-from .schemas import BatchImportRequest, BatchToggleRequest, RuleCreateRequest, RuleTestRequest, RuleUpdateRequest
+from .schemas import (
+    BatchImportRequest,
+    BatchToggleRequest,
+    RuleCreateRequest,
+    RuleTestRequest,
+    RuleUpdateRequest,
+)
 
 logger = logging.getLogger(__name__)
 

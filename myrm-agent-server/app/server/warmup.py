@@ -40,6 +40,7 @@ from app.lifecycle import (
     start_memory_guardian_guard_telemetry_dispatcher,
     start_memory_guardian_scheduler,
     start_memory_pressure_monitor,
+    start_outbound_followup_scheduler,
     warmup_global_browser_pool,
 )
 from app.services.agent.evolution.evolution_runtime import init_evolution_runtime
@@ -68,11 +69,11 @@ async def _recover_incomplete_memory_import_rollbacks() -> None:
         resolve_context_binding,
     )
     from app.platform_utils import get_session_factory
-    from app.services.agent.platform_config import load_platform_retrieval_configs
+    from app.services.agent.platform_config import load_platform_embedding_config
     from app.services.memory.imports.import_sessions import MemoryImportSessionService
 
     try:
-        embedding_cfg, _ = await load_platform_retrieval_configs()
+        embedding_cfg = await load_platform_embedding_config()
     except Exception as exc:
         logger.warning("[Startup] Memory import rollback recovery skipped: %s", exc)
         return
@@ -179,6 +180,7 @@ async def run_async_warmup() -> None:
             start_login_session_cleanup_scheduler(),
             start_maintenance_scheduler(),
             start_approval_ttl_scheduler(),
+            start_outbound_followup_scheduler(),
             start_cancellation_cleanup_scheduler(),
             start_memory_guardian_scheduler(),
             start_idle_task_listeners(),

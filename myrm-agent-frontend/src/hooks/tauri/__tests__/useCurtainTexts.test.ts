@@ -44,7 +44,7 @@ describe('useCurtainTexts', () => {
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
-  it('injects the three localized board texts on the Tauri runtime', async () => {
+  it('injects the four localized board texts on the Tauri runtime', async () => {
     vi.spyOn(deployMode, 'isTauriRuntime').mockReturnValue(true);
 
     renderHook(() => useCurtainTexts());
@@ -55,6 +55,7 @@ describe('useCurtainTexts', () => {
         primary: 'text:primary',
         sub: 'text:sub',
         hint: 'text:hint',
+        relockFailed: 'text:relockFailed',
       },
     });
   });

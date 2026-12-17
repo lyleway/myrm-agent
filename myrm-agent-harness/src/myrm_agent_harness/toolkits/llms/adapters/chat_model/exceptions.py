@@ -6,7 +6,7 @@
 [OUTPUT]
 - EmptyChoicesError / EmptyStreamError: retryable empty LLM response exceptions
 - StreamStallTimeoutError: stream stall detection (first-event / inter-chunk timeout)
-- DEVELOPER_ROLE_PATTERN, _SYSTEM_MESSAGE_DENYLIST_HINTS
+- DEVELOPER_ROLE_PATTERN
 
 [POS]
 Shared adapter constants and exception types used by TransportChatModel mixins.
@@ -15,8 +15,6 @@ Shared adapter constants and exception types used by TransportChatModel mixins.
 from __future__ import annotations
 
 import re
-
-_SYSTEM_MESSAGE_DENYLIST_HINTS = ("minimax",)
 
 DEVELOPER_ROLE_PATTERN = re.compile(r"^(?:gpt-(?:[5-9]|\d{2,})|codex|o[1-9]\d*)")
 

@@ -9,6 +9,7 @@ import os
 import signal
 import sys
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import pytest
@@ -96,10 +97,10 @@ class TestPrompt:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         spawned: list[asyncio.subprocess.Process] = []
-        create = asyncio.create_subprocess_exec
+        create: Callable[..., Awaitable[asyncio.subprocess.Process]] = asyncio.create_subprocess_exec
 
         async def recording(*args: str, **kwargs: object) -> asyncio.subprocess.Process:
-            process = await create(*args, **kwargs)  # type: ignore[arg-type]
+            process = await create(*args, **kwargs)
             spawned.append(process)
             return process
 

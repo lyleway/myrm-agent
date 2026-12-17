@@ -4,7 +4,7 @@
 
 远程访问（手机经 Quick Tunnel 或中继访问桌面）的端到端加密客户端。协议是 `Noise_NK_25519_ChaChaPoly_SHA256`（prologue `myrm-remote-e2ee/2`）：手机持有桌面静态公钥（来自扫码链接的 `#e2ee=` 片段），一次握手得到两个方向的传输密钥；之后每个请求与响应都是 `LE64(计数器)‖ChaCha20-Poly1305` 帧，计数器同时是随机数，接收端用 65536 位的滑动窗口拒绝重放。会话只存在页面内存里，每次载入页面重新握手，不留可被取走的会话密钥。
 
-调用方不感知加密：`remoteFetch`（`@/lib/mobileRemote`）在握手后把请求交给 `sealedFetch`，拿回的是明文的 JSON `Response` 或明文的事件流。握手失败不降级成明文：有桌面公钥的页面握手不成功就拒绝请求，配对令牌因此不会在未加密的链路上出现。
+调用方不感知加密：`remoteFetch`（`@/lib/mobileRemote`）在握手后把请求交给 `sealedFetch`，拿回的是明文的 JSON `Response` 或明文的事件流。握手失败不降级成明文：有桌面公钥的页面握手不成功就拒绝请求，配对令牌因此不会在未加密的链路上出现；没有桌面公钥的页面发出的明文请求不带配对令牌。
 
 协议细节（帧格式、关联数据、426 版本握手、已知限制）以服务端 `myrm-agent-server/app/remote_access/e2ee/_ARCH.md` 为准；两端靠 `shared/config/e2ee_noise_vectors.json`（官方 cacophony NK 向量 + 服务端生成的传输帧）互证。
 

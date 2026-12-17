@@ -4,12 +4,13 @@ Covers:
 - is_learning_eligible heuristic filtering
 - ChannelDataPlaneService inbound recording, outbound reply persistence, and context reconstruction
 - observed-context hygiene: agent self rows and bot or alert chatter stay out of the group context
+- observed-context times: an entry carries the epoch of the instant its row was written, on any host clock
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from myrm_agent_harness.api import redact_sensitive_text
@@ -19,6 +20,13 @@ from app.channels.routing.channel_data_plane import ChannelDataPlaneService, is_
 from app.channels.types import InboundMessage
 from app.database.models.channel_message import ChannelMessageModel
 from app.database.repositories.channel_message_repo import ChannelMessageRepository
+from tests.support.host_clock import pin_host_clock_to_utc_plus_8
+
+
+def _rendered_warning(patched_logger: MagicMock) -> str:
+    """The text a patched ``logger.warning(template, *args)`` call would have written."""
+    template, *args = patched_logger.warning.call_args.args
+    return str(template) % tuple(args)
 
 
 class TestLearningEligibility:
@@ -81,6 +89,41 @@ class TestChannelDataPlaneService:
             assert entry.is_self is True
             assert entry.learning_eligible is False
             assert entry.sender_id == "agent"
+
+    @pytest.mark.asyncio
+    async def test_record_inbound_write_failure_never_reaches_the_dispatch_pipeline(self) -> None:
+        msg = InboundMessage(channel="slack", sender_id="usr_1", chat_id="chan_1", content="Hello team")
+        with (
+            patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session,
+            patch.object(ChannelMessageRepository, "record_message", new=AsyncMock(side_effect=RuntimeError("write failed"))),
+            patch("app.channels.routing.channel_data_plane.logger") as log,
+        ):
+            mock_session = AsyncMock()
+            mock_get_session.return_value.__aenter__.return_value = mock_session
+
+            entry = await ChannelDataPlaneService.record_inbound(msg, is_trigger=False)
+
+        assert entry is None
+        mock_session.commit.assert_not_awaited()
+        log.warning.assert_called_once()
+        assert "slack/chan_1: write failed" in _rendered_warning(log)
+
+    @pytest.mark.asyncio
+    async def test_record_outbound_write_failure_never_reaches_the_reply_pipeline(self) -> None:
+        with (
+            patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session,
+            patch.object(ChannelMessageRepository, "record_message", new=AsyncMock(side_effect=RuntimeError("write failed"))),
+            patch("app.channels.routing.channel_data_plane.logger") as log,
+        ):
+            mock_session = AsyncMock()
+            mock_get_session.return_value.__aenter__.return_value = mock_session
+
+            entry = await ChannelDataPlaneService.record_outbound("slack", "group_1", "Task completed.")
+
+        assert entry is None
+        mock_session.commit.assert_not_awaited()
+        log.warning.assert_called_once()
+        assert "slack/group_1: write failed" in _rendered_warning(log)
 
     @pytest.mark.asyncio
     async def test_get_recent_context_entries_failure_returns_empty_list(self) -> None:
@@ -295,3 +338,37 @@ class TestObservedContextHygiene:
             entries = await ChannelDataPlaneService.get_recent_context_entries("slack", "c1")
 
         assert [e.sender_name for e in entries] == ["Alice", "Bob"]
+
+
+class TestObservedContextTimes:
+    """An entry's timestamp is the epoch of the instant its row was written, whatever zone the host runs in."""
+
+    @pytest.mark.asyncio
+    async def test_entry_timestamp_is_the_written_instant_on_a_host_that_is_not_on_utc(self, async_db: AsyncSession) -> None:
+        written_at = datetime(2026, 4, 17, 12, 30, 45, tzinfo=timezone.utc)
+        async_db.add(
+            ChannelMessageModel(
+                id="ctx_time",
+                channel="slack",
+                chat_id="c_time",
+                sender_id="u1",
+                sender_name="Alice",
+                content="human line",
+                is_trigger=False,
+                is_self=False,
+                created_at=written_at,
+            )
+        )
+        await async_db.commit()
+        # The written instance still holds the aware value it was given; dropping it makes the read go through SQLite,
+        # which hands the time back without an offset, as it does for a row written by an earlier run.
+        async_db.expunge_all()
+
+        with (
+            pin_host_clock_to_utc_plus_8(),
+            patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session,
+        ):
+            mock_get_session.return_value.__aenter__.return_value = async_db
+            entries = await ChannelDataPlaneService.get_recent_context_entries("slack", "c_time")
+
+        assert [entry.timestamp for entry in entries] == [written_at.timestamp()]

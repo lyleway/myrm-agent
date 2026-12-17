@@ -177,7 +177,7 @@ Does your code need to import anything from agent/?
 | memory/ | Pluggable memory system — vector/relational/graph storage for AI agents; agent I/O in `memory/agent_surface/`. |
 | memory/ephemeral_delta/ | Session tail deltas + SQLite on `memory.db` for restart-safe recency (`sqlite_persistence.py`, `shared_store.py`, `notify.py`). |
 | openapi_bridge/ | OpenAPI Bridge — zero-code REST API integration via OpenAPI 3.x / Swagger 2.0 specs. |
-| retriever/ | Retrieval primitives — embedding, BM25, score fusion, reranking and text splitting that memory, wiki and skill search compose. |
+| retriever/ | Retrieval primitives — embedding, BM25, score fusion and text splitting that memory, wiki and skill search compose. |
 | storage/ | Storage abstraction layer — Protocol + local filesystem implementation. |
 | tasks/ | Async job queue — models, SQLite store, executor protocol. See [TASK_QUEUE_SYSTEM.md](tasks/TASK_QUEUE_SYSTEM.md). |
 | terminal/ | Interactive terminals — a process on a POSIX pty or a Windows ConPTY behind one contract, for a host that shows a shell in a terminal emulator. |

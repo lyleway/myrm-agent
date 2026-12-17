@@ -14,6 +14,7 @@ from myrm_agent_harness.toolkits.memory.agent_surface.memory_search_policy impor
     MemorySearchBackends,
 )
 from myrm_agent_harness.toolkits.memory.conversation_search.types import (
+    DEFAULT_CONVERSATION_SEARCH_LIMIT,
     MAX_CONVERSATION_SEARCH_LIMIT,
     ConversationSearchHit,
     ConversationSearchRequest,
@@ -73,7 +74,7 @@ async def _search(
     provider: _RecordingProvider,
     *,
     query: str,
-    limit: int = 5,
+    limit: int | None = 5,
     since: datetime | None = None,
     until: datetime | None = None,
     expand_conversation_id: str | None = None,
@@ -124,6 +125,25 @@ async def test_text_query_stays_in_search_mode_and_clamps_the_limit() -> None:
     assert request.mode is None
     assert request.limit == MAX_CONVERSATION_SEARCH_LIMIT
     assert request.scope == "current_agent"
+
+
+async def test_an_unset_limit_takes_the_conversation_default() -> None:
+    provider = _RecordingProvider(_empty_search_response())
+
+    await _search(provider, query="deployment", limit=None)
+
+    assert provider.requests[0].limit == DEFAULT_CONVERSATION_SEARCH_LIMIT == 5
+
+
+@pytest.mark.parametrize(("requested", "sent"), [(0, 1), (3, 3), (8, 8), (12, 8)])
+async def test_an_explicit_limit_is_raised_to_one_and_capped_at_the_conversation_maximum(
+    requested: int, sent: int
+) -> None:
+    provider = _RecordingProvider(_empty_search_response())
+
+    await _search(provider, query="deployment", limit=requested)
+
+    assert provider.requests[0].limit == sent
 
 
 async def test_expand_arguments_are_forwarded_to_the_provider() -> None:

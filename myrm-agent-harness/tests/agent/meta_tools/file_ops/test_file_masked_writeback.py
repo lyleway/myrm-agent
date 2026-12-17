@@ -99,6 +99,7 @@ async def _execute(context: OperationContext, strategy: AsyncMock) -> None:
         stack.enter_context(patch(f"{_SERVICE}.ValidatorChain")).return_value.validate = AsyncMock()
         stack.enter_context(patch(f"{_SERVICE}.get_file_integrity_guard", return_value=None))
         stack.enter_context(patch(f"{_SERVICE}.check_conflict_pre_write", return_value=None))
+        stack.enter_context(patch(f"{_SERVICE}.check_edit_conflict_pre_write", return_value=None))
         stack.enter_context(
             patch(
                 "myrm_agent_harness.agent.meta_tools.file_ops.validators.delta_syntax_validator.DeltaSyntaxValidator.validate"

@@ -49,7 +49,6 @@ export interface StreamRequestBody {
   enable_memory?: boolean;
   memory_require_confirmation?: boolean;
   enable_memory_auto_extraction?: boolean;
-  enable_advanced_retrieval?: boolean;
   agent_config?: AgentConfigPayload;
   force_external_agent?: string;
   /** 同意把本对话更早的消息交给 `force_external_agent` 指定的外部 Agent（对话里从未用过它时才需要）。 */
@@ -82,10 +81,8 @@ export interface StreamRequestBody {
   };
   mention_references?: MentionReferencePayload[];
   mentioned_agent_ids?: string[];
-  quote?: {
-    source_message_id: string;
-    quoted_text: string;
-  };
+  /** The passage the user selected in an earlier message, which the model reads as context for this message only. */
+  quote?: string;
   resume_value?: unknown;
 }
 

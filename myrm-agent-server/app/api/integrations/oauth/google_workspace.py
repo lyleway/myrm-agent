@@ -1,6 +1,7 @@
 """Google Workspace OAuth 2.0 + PKCE authorization flow.
 
 [INPUT]
+- app.api.integrations.oauth.callback_gate::admit_callback (POS: reads a redirect, admits its attempt to the exchange once)
 - app.api.integrations.oauth.google_workspace_flow (POS: PKCE state, scopes, redirect URI, skill enablement)
 - app.api.integrations.oauth.result_page::oauth_result_response (POS: the one place the OAuth callbacks write their HTML)
 - app.services.integrations.oauth_store (POS: encrypted oauthCredentials persistence)
@@ -28,6 +29,7 @@ from myrm_agent_harness.toolkits.mcp.oauth import generate_pkce_pair
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.integrations.oauth import google_workspace_flow as flow
+from app.api.integrations.oauth.callback_gate import admit_callback
 from app.api.integrations.oauth.result_page import OAuthOutcome, oauth_result_response
 from app.core.utils.response_utils import success_response
 from app.database.connection import get_db
@@ -45,10 +47,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Re-exported for tests and backward-compatible patch paths.
+# Module-level names for the flow's shared state and skill hook: the routes use them directly, and the tests clear
+# the tables and replace the hook under the same names.
 _pending_auth = flow.pending_auth
 _successful_auth = flow.successful_auth
 _successful_auth_meta = flow.successful_auth_meta
+_maybe_enable_google_workspace_skill = flow.maybe_enable_google_workspace_skill
 
 
 @router.get("/config")
@@ -103,35 +107,41 @@ async def start_google_workspace_oauth(request: Request) -> JSONResponse:
 
 @router.get("/callback")
 async def handle_google_workspace_oauth_callback(
-    code: str,
-    state: str,
+    code: str = "",
+    state: str = "",
     db: AsyncSession = Depends(get_db),
     error: str | None = None,
     error_description: str | None = None,
 ) -> HTMLResponse:
-    """OAuth provider redirect target; exchanges code for tokens and persists credentials."""
-    if error:
-        logger.warning("Google OAuth provider ended the authorization: %r", error[:200])
-        return oauth_result_response(OAuthOutcome.DENIED, detail=error_description)
+    """Answer the provider's redirect with a result page.
 
-    pending = _pending_auth.pop(state, None)
-    if not pending:
-        return oauth_result_response(OAuthOutcome.EXPIRED)
-
-    created_at = float(pending.get("created_at", "0"))
-    if time.time() - created_at > flow.EXPIRY_SECONDS:
-        return oauth_result_response(OAuthOutcome.EXPIRED)
-
-    token_data: dict[str, str] = {
-        "grant_type": "authorization_code",
-        "code": code,
-        "redirect_uri": pending["redirect_uri"],
-        "client_id": flow.client_id(),
-        "client_secret": flow.client_secret(),
-        "code_verifier": pending["code_verifier"],
-    }
-
+    ``code`` and ``state`` default to empty so that a redirect missing either (a refusal carries no code) still
+    ends on a result page rather than a framework 422. A redirect the gate admits exchanges its code for tokens and
+    persists the credentials; the attempt is released however that ends.
+    """
+    admitted = await admit_callback(
+        integration="Google",
+        state=state,
+        code=code,
+        error=error,
+        error_description=error_description,
+        pending_table=_pending_auth,
+        completed_table=_successful_auth,
+        expiry_seconds=flow.EXPIRY_SECONDS,
+    )
+    if isinstance(admitted, HTMLResponse):
+        return admitted
+    pending = admitted
     try:
+        token_data: dict[str, str] = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": pending["redirect_uri"],
+            "client_id": flow.client_id(),
+            "client_secret": flow.client_secret(),
+            "code_verifier": pending["code_verifier"],
+        }
+
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(flow.GOOGLE_TOKEN_ENDPOINT, data=token_data)
 
@@ -165,8 +175,15 @@ async def handle_google_workspace_oauth_callback(
                 "expires_at": time.time() + expires_in,
             },
         )
+        from app.services.approvals.connector_binding import invalidate_connector_approvals
 
-        skill_auto_enabled, skill_was_user_disabled = await _maybe_enable_google_workspace_skill()
+        await invalidate_connector_approvals(GOOGLE_WORKSPACE_ISSUER, account_fingerprint=user_id or "")
+
+        try:
+            skill_auto_enabled, skill_was_user_disabled = await _maybe_enable_google_workspace_skill()
+        except Exception as exc:
+            skill_auto_enabled, skill_was_user_disabled = False, False
+            logger.warning("Failed to enable the Google Workspace skill after OAuth: %s", exc)
 
         try:
             from app.services.wiki.source_sync.defaults import maybe_enable_wiki_gmail_on_google_connect
@@ -192,6 +209,11 @@ async def handle_google_workspace_oauth_callback(
     except httpx.HTTPError as exc:
         logger.error("Google OAuth token exchange network error: %s", exc)
         return oauth_result_response(OAuthOutcome.UNREACHABLE)
+    except Exception:
+        logger.exception("Google OAuth callback failed")
+        return oauth_result_response(OAuthOutcome.FAILED)
+    finally:
+        _pending_auth.pop(state, None)
 
 
 @router.get("/status/{state}")
@@ -260,12 +282,11 @@ async def get_google_workspace_oauth_status(db: AsyncSession = Depends(get_db)) 
 @router.delete("")
 async def disconnect_google_workspace_oauth(db: AsyncSession = Depends(get_db)) -> JSONResponse:
     """Disconnect Google Workspace OAuth credentials."""
+    from app.services.approvals.connector_binding import invalidate_connector_approvals
+
     deleted = await delete_oauth_credential(db, GOOGLE_WORKSPACE_ISSUER)
     if not deleted:
         raise HTTPException(status_code=404, detail="Google Workspace is not connected")
+    await invalidate_connector_approvals(GOOGLE_WORKSPACE_ISSUER, force_all=True)
     logger.info("Google Workspace OAuth disconnected")
     return success_response(data={"issuer": GOOGLE_WORKSPACE_ISSUER, "connected": False})
-
-
-# Backward-compatible alias for tests patching skill enablement.
-_maybe_enable_google_workspace_skill = flow.maybe_enable_google_workspace_skill
