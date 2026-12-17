@@ -69,9 +69,14 @@ CALL_BUDGET = 2_048
 READING_COST = 6
 
 _PREFIX = "Path policy violation: "
+# Told to the model by the IPC server and by the approval stage that previews it: the floor judges every named path as a
+# write, so a script cannot read these files either, and it has no approval step to ask for them. The model needs to be
+# told to stop and hand the matter to the user rather than look for another route.
 HUMAN_ONLY_MESSAGE = (
     _PREFIX
-    + "protected instruction files and git hook or config files can only be changed by the user, not from a script"
+    + "a script can neither read nor change protected instruction files (`AGENTS.md`, `CLAUDE.md` and the like) or git "
+    "hook and config files, and it has no approval step for them. Do not retry or look for another route: tell the "
+    "user which file you could not open and ask them to paste the part you need"
 )
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.agent.security.path_floor import CALL_BUDGET, READING_COST, floor
+from myrm_agent_harness.agent.security.path_floor import CALL_BUDGET, HUMAN_ONLY_MESSAGE, READING_COST, floor
 from myrm_agent_harness.agent.security.path_floor.candidates import MAX_LEAVES, MCP_EXTRA_PATH_KEYS
 from myrm_agent_harness.agent.security.path_floor.fold import HEAD_FLOOR, TAIL_SEGMENTS, count_segments
 from myrm_agent_harness.agent.security.types import PathPolicy
@@ -22,11 +22,6 @@ from tests.agent.security.path_floor.conftest import World
 from tests.support.floor_hits import floor_hit_count
 
 _TOO_LARGE = "Path policy violation: the paths in this call are too large to check"
-_HUMAN_ONLY = (
-    "Path policy violation: protected instruction files and git hook or config files can only be changed by the user, "
-    "not from a script"
-)
-
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="deep real directory chains are POSIX paths here")
 
 
@@ -165,7 +160,7 @@ class TestDeepZones:
 class TestLargeLeaves:
     def test_a_megabyte_path_is_judged_by_its_end(self, world: World) -> None:
         """1,000,000 segments: read in blocks, never split into a list by the floor's own fold."""
-        assert world.keyed("a/" * 1_000_000 + "AGENTS.md") == _HUMAN_ONLY
+        assert world.keyed("a/" * 1_000_000 + "AGENTS.md") == HUMAN_ONLY_MESSAGE
         assert world.keyed("a/" * 1_000_000 + "notes.txt") is None
 
     def test_a_megabyte_of_prose_is_skipped_unread(self, world: World) -> None:

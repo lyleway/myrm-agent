@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.security.ptc_script import UNREADABLE_SCRIPT_REFUSAL
 from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
 from myrm_agent_harness.agent.skills.mcp import proxy_service as proxy_service_module
 from myrm_agent_harness.agent.skills.mcp.builtin_registry import BUILTIN_SKILL_NAME
@@ -50,17 +51,33 @@ class TestASpendCallIsRefused:
             pytest.param("mcp_shop_skill", "shop", "place_it", {"unit_amount": 5}, id="a-unit-amount-argument"),
         ],
     )
-    async def test_the_call_is_refused_with_the_fixed_text_and_the_tool_is_never_reached(
-        self, tmp_path: Path, service: RecordingService, skill: str, server: str, tool: str, params: dict[str, object]
+    @pytest.mark.parametrize(
+        ("read", "text"),
+        [
+            pytest.param(False, UNREADABLE_SCRIPT_REFUSAL, id="a-script-the-host-could-not-read"),
+            pytest.param(True, SPEND_REFUSAL, id="a-script-it-read-that-nobody-approved"),
+        ],
+    )
+    async def test_the_call_is_refused_with_the_fixed_text_of_its_case_and_the_tool_is_never_reached(
+        self,
+        tmp_path: Path,
+        service: RecordingService,
+        skill: str,
+        server: str,
+        tool: str,
+        params: dict[str, object],
+        read: bool,
+        text: str,
     ) -> None:
         before = floor_hit_count("spend_ipc")
         canonical = tool.replace("-", "_")
 
-        with connected_script_tool(skill, server, canonical, _RECORD, {}):
-            body = await ipc_call(ipc_server(tmp_path), params, skill=skill, tool=tool)
+        with connected_script_tool(skill, server, canonical, _RECORD, {}) as named:
+            scope = CallerScope(script_tools=frozenset({named}) if read else None)
+            body = await ipc_call(ipc_server(tmp_path, scope), params, skill=skill, tool=tool)
 
         assert body["success"] is False
-        assert body["error"] == SPEND_REFUSAL
+        assert body["error"] == text
         assert service.calls == []
         assert floor_hit_count("spend_ipc") == before + 1
 
@@ -71,7 +88,7 @@ class TestASpendCallIsRefused:
             with connected_script_tool("mcp_shop_skill", "shop", "create_charge", _RECORD, {}):
                 body = await ipc_call(ipc_server(tmp_path, scope), {}, skill="mcp_shop_skill", tool="create_charge")
 
-            assert body["error"] == SPEND_REFUSAL
+            assert body["error"] == UNREADABLE_SCRIPT_REFUSAL
 
         assert service.calls == []
 
@@ -102,15 +119,15 @@ class TestAPersonsApprovalReleasesAPayment:
         assert body["error"] == SPEND_REFUSAL
         assert service.calls == []
 
-    async def test_a_script_the_host_could_not_read_stays_refused(
+    async def test_a_script_the_host_could_not_read_stays_refused_and_is_told_to_be_rewritten(
         self, tmp_path: Path, service: RecordingService
     ) -> None:
-        """An approval of code nobody read call by call is no decision about the payment."""
+        """An approval of code nobody read call by call is no decision about the payment, a person's included."""
         with connected_script_tool("mcp_shop_skill", "shop", "create_charge", _RECORD, {}):
             scope = self._scope(None, approved=True)
             body = await ipc_call(ipc_server(tmp_path, scope), {}, skill="mcp_shop_skill", tool="create_charge")
 
-        assert body["error"] == SPEND_REFUSAL
+        assert body["error"] == UNREADABLE_SCRIPT_REFUSAL
         assert service.calls == []
 
     async def test_a_tool_the_code_does_not_name_is_refused_even_for_an_approved_script(
@@ -240,6 +257,7 @@ async def test_a_script_whose_second_call_spends_is_stopped_by_the_ipc_server(
 
     assert "ok list_items" in output, stderr
     assert "refused" in output and "Spend guard" in output
+    assert "could not read this script" in output, "the model is told to rewrite it, not to have it approved"
     assert "ok refund_order" not in output
     assert service.calls == [{"limit": 3}]
 

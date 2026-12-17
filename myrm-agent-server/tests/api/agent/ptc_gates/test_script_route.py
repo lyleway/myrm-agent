@@ -10,7 +10,14 @@ from __future__ import annotations
 import pytest
 
 from tests.api.agent.ptc_gates.driver import MODES, BooksServer, Mode, StartGate, ToolCall, run_script
-from tests.api.agent.ptc_gates.scripts import SSH_KEY_PATH, decoded_path_call, hidden_name_call, plain_call, star_call
+from tests.api.agent.ptc_gates.scripts import (
+    SSH_KEY_PATH,
+    decoded_path_call,
+    hidden_name_call,
+    plain_call,
+    star_call,
+    unreadable_call,
+)
 
 _READ = run_script(plain_call("read_note", path="notes/a.txt"))
 _PAY = run_script(plain_call("pay_invoice", amount=7, currency="USD"))
@@ -120,6 +127,11 @@ def test_a_second_payment_asks_again_even_when_the_first_was_remembered(
     assert books.calls() == _PAID
 
 
+# The words of two refusals that tell the model what to do next: a script cannot touch a protected file at all, and a
+# payment of a script the host could not read is not covered by any approval.
+_PROTECTED_FILE = "a script can neither read nor change protected instruction files"
+_UNREAD_PAYMENT = "the host could not read this script as a whole"
+
 # What a script does that no gate may let through, the words of the gate that refuses it, and whether ask mode shows the
 # script to a person first: a script the reader cannot read to its end is shown whole; one that spells a forbidden path
 # out is refused before anyone is asked.
@@ -129,11 +141,28 @@ _REFUSED = [
     ),
     pytest.param(
         run_script(decoded_path_call("write_note", "AGENTS.md", text="x")),
-        "can only be changed by the user",
+        _PROTECTED_FILE,
         True,
         id="protected-file-write",
     ),
-    pytest.param(run_script(hidden_name_call("pay_", "invoice", amount=7)), "Spend guard", True, id="payment-behind-getattr"),
+    pytest.param(
+        run_script(decoded_path_call("read_note", "AGENTS.md")), _PROTECTED_FILE, True, id="protected-file-read"
+    ),
+    pytest.param(
+        run_script(plain_call("read_note", path="AGENTS.md")),
+        _PROTECTED_FILE,
+        False,
+        id="protected-file-read-spelled-out",
+    ),
+    pytest.param(
+        run_script(hidden_name_call("pay_", "invoice", amount=7)), _UNREAD_PAYMENT, True, id="payment-behind-getattr"
+    ),
+    pytest.param(
+        run_script(unreadable_call("pay_invoice", amount=7, currency="USD")),
+        _UNREAD_PAYMENT,
+        True,
+        id="payment-in-a-script-one-type-call-from-readable",
+    ),
     pytest.param(
         run_script(plain_call("read_note", path=SSH_KEY_PATH)), "Path in forbidden zone", False, id="forbidden-zone-spelled-out"
     ),

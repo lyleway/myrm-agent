@@ -29,6 +29,7 @@ from langchain_core.messages import ToolCall
 from myrm_agent_harness.agent.middlewares.approval.batch_processor import evaluate_tool_batch
 from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode, CodedReason, is_human_only
 from myrm_agent_harness.agent.security.path_floor import HUMAN_ONLY_MESSAGE, path_floor_refusal
+from myrm_agent_harness.agent.security.ptc_script import UNREADABLE_SCRIPT_REFUSAL
 from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
 from myrm_agent_harness.agent.security.types import (
     AccessRoot,
@@ -220,9 +221,9 @@ class TestAScriptThatPaysWaitsForAPerson:
     async def test_the_script_is_put_to_a_person_with_the_spend_marked_on_its_card(
         self, workspace: Path, skill: str, server: str, tool: str, arguments: dict[str, object]
     ) -> None:
-        with connected_script_tool(skill, server, tool, _RECORD, {}):
+        with connected_script_tool(skill, server, tool, _RECORD, {}) as prefixed:
             approved, denied, pending = await _stage(script_calling(skill, tool, **arguments), workspace)
-            server_verdict = _server_verdict(skill, tool, arguments)
+            server_verdict = _server_verdict(skill, tool, arguments, CallerScope(script_tools=frozenset({prefixed})))
 
         assert (approved, denied) == ([], [])
         assert len(pending) == 1
@@ -380,7 +381,7 @@ class TestNothingButAPersonLiftsAPayment:
 
         assert released is None
         assert unapproved == SPEND_REFUSAL
-        assert unread == SPEND_REFUSAL, "a script the host could not read was not approved call by call"
+        assert unread == UNREADABLE_SCRIPT_REFUSAL, "a script the host could not read was not approved call by call"
         assert elsewhere == SPEND_REFUSAL, "an approval covers the tools the code names"
 
 

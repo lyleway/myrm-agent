@@ -1,5 +1,5 @@
 """@input: tests.api.agent.ptc_gates.mcp_server (the server name the skill module is named after)
-@output: SSH_KEY_PATH, plain_call, star_call, decoded_path_call, hidden_name_call, built_text_call
+@output: SSH_KEY_PATH, plain_call, star_call, unreadable_call, decoded_path_call, hidden_name_call, built_text_call
 @pos: [T] The Python scripts a scripted model hands to the bash tool: the shapes a script reader can read to the end and the shapes that hide what they do.
 """
 
@@ -40,6 +40,11 @@ def star_call(function: str, **arguments: object) -> str:
         f"    print(await {function}({rendered}))\n\n"
         "asyncio.run(main())\n"
     )
+
+
+def unreadable_call(function: str, **arguments: object) -> str:
+    """``plain_call`` plus one ``type()``: the single habit of a model that puts a script out of the reader's vocabulary."""
+    return plain_call(function, **arguments).replace("asyncio.run(main())", "print(type(1))\nasyncio.run(main())")
 
 
 def _obscured(setup: str, call: str) -> str:

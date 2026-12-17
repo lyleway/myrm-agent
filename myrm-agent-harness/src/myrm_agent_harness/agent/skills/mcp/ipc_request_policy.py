@@ -8,6 +8,7 @@ hold no server state, so they live apart from the connection handling in ``ipc_p
 - ipc_types.MCPIPCRequest, CallerScope (type only): The request under inspection and the run it belongs to; ``CallerScope.mcp_skills`` is the set every name a gate judges is resolved in.
 - agent.security.path_floor::path_floor_refusal (POS: the verdict on every path a request's parameters name)
 - core.security.spend_governance::SPEND_REFUSAL, is_financial_or_spend_tool (POS: what marks a call as a payment or transfer, and how a refusal says so)
+- agent.security.ptc_script::UNREADABLE_SCRIPT_REFUSAL (POS: how the refusal of a payment from a script the host could not read says so)
 - observability.metrics.security_metrics::record_floor_hit (POS: counts a guard that decided on its own)
 
 [OUTPUT]
@@ -127,7 +128,11 @@ def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None
     (``mcp__{server}__{tool}``), which holds the server's name too; a name that reaches no tool (the host's own script
     tools included, which no MCP skill answers to) is left to the proxy, which refuses it before anything outside is
     touched.
+
+    A script the host could not read whole has no tool set, so no approval covers its call, a person's included. It is
+    refused with its own text: the model has to rewrite the script, which "a person has to approve it" does not say.
     """
+    from myrm_agent_harness.agent.security.ptc_script import UNREADABLE_SCRIPT_REFUSAL
     from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL, is_financial_or_spend_tool
     from myrm_agent_harness.observability.metrics.security_metrics import record_floor_hit
 
@@ -137,7 +142,7 @@ def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None
     if scope.script_approved and scope.script_tools is not None and tool in scope.script_tools:
         return None
     record_floor_hit("spend_ipc")
-    return SPEND_REFUSAL
+    return UNREADABLE_SCRIPT_REFUSAL if scope.script_tools is None else SPEND_REFUSAL
 
 
 async def _run_floor(request: MCPIPCRequest, scope: CallerScope, slots: asyncio.Semaphore) -> Refusal | None:
