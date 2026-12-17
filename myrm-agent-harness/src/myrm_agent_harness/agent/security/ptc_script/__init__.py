@@ -1,11 +1,11 @@
 """The pure PTC script: which tools a script reaches and what it passes them.
 
 [INPUT]
-- .reader::extract_ptc_script, PtcScript, PtcCall, PTCArgumentValue (POS: static analysis of PTC scripts for the approval stage)
+- .reader::extract_ptc_script, PtcScript, PtcCall, PTCArgumentValue, SkillExports (POS: static analysis of PTC scripts for the approval stage)
 - .vocabulary::MAX_TOOL_CALL_SITES (POS: how many call sites of a script are read one by one)
 
 [OUTPUT]
-- extract_ptc_script, PtcScript, PtcCall, PTCArgumentValue, MAX_TOOL_CALL_SITES
+- extract_ptc_script, PtcScript, PtcCall, PTCArgumentValue, SkillExports, MAX_TOOL_CALL_SITES
 
 [POS]
 agent/security/ptc_script/__init__.py
@@ -15,7 +15,7 @@ script to tell its IPC server which tools the script may call.
 
 from __future__ import annotations
 
-from .reader import PTCArgumentValue, PtcCall, PtcScript, extract_ptc_script
+from .reader import PTCArgumentValue, PtcCall, PtcScript, SkillExports, extract_ptc_script
 from .vocabulary import MAX_TOOL_CALL_SITES
 
-__all__ = ("MAX_TOOL_CALL_SITES", "PTCArgumentValue", "PtcCall", "PtcScript", "extract_ptc_script")
+__all__ = ("MAX_TOOL_CALL_SITES", "PTCArgumentValue", "PtcCall", "PtcScript", "SkillExports", "extract_ptc_script")

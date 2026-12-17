@@ -2,6 +2,7 @@
 
 [INPUT]
 - myrm_agent_harness.agent.meta_tools.bash._executor.executor::BashExecutor (POS: builds the scope of the IPC server an execution starts)
+- myrm_agent_harness.agent.middlewares.approval.script_reading::read_script (POS: the approval stage's reading of the same script, which the server's tool set must agree with)
 - myrm_agent_harness.agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills of the agent the executor belongs to)
 - myrm_agent_harness.core.context_vars (POS: the tool call id of the running call, and the calls a person approved)
 - tests.support.ptc_script_tool (POS: serves a tool under a skill name, writes the script that calls it)
@@ -21,8 +22,9 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from unittest.mock import MagicMock, patch
 
 from myrm_agent_harness.agent.meta_tools.bash._executor.executor import BashExecutor
+from myrm_agent_harness.agent.middlewares.approval.script_reading import read_script
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
-from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet, active_mcp_skills
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet, active_mcp_skills, mcp_skills_var
 from myrm_agent_harness.core.context_vars import (
     approve_script_call,
     approved_script_calls_var,
@@ -30,7 +32,7 @@ from myrm_agent_harness.core.context_vars import (
     scoped_value,
 )
 from myrm_agent_harness.core.security.tool_registry import SafetyMetadata
-from tests.support.ptc_script_tool import connected_script_tool, script_calling
+from tests.support.ptc_script_tool import connected_script_tool, mcp_skill, script_calling
 
 _RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
 _PREPARE = "myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin"
@@ -83,6 +85,41 @@ class TestTheToolsTheCodeNames:
             names = _executor()._script_tools(script_calling("mcp_demo_skill", "list_items"))
 
         assert names == frozenset()
+
+
+def _heredoc(source: str) -> str:
+    return f"python3 - <<'PY'\n{source}PY"
+
+
+class TestAStarImport:
+    """``from skills.<x> import *`` names the tools the code reads, in the skills of the agent that runs it."""
+
+    _STAR = "from skills.mcp_demo_skill import *\nlist_items(limit=1)\n"
+
+    @staticmethod
+    def _skills() -> McpSkillSet:
+        return McpSkillSet.of(
+            [mcp_skill("mcp_demo_skill", "demo", ["mcp__demo__list_items", "mcp__demo__create_charge"])]
+        )
+
+    def test_it_names_the_tools_the_code_reads_and_not_the_rest_of_the_skill(self) -> None:
+        names = _executor(self._skills())._script_tools(_heredoc(self._STAR))
+
+        assert names == frozenset({"mcp__demo__list_items"})
+
+    def test_the_approval_stage_and_the_server_limit_the_script_to_the_same_tools(self) -> None:
+        skills = self._skills()
+        command = _heredoc(self._STAR + "create_charge(amount=5)\n")
+
+        with scoped_value(mcp_skills_var, skills):
+            reading = read_script("bash_code_execute_tool", {"command": command})
+
+        assert reading is not None
+        assert reading.spends
+        assert frozenset(reading.tools) == _executor(skills)._script_tools(command)
+
+    def test_a_skill_the_agent_does_not_serve_leaves_the_script_unread(self) -> None:
+        assert _executor()._script_tools(_heredoc(self._STAR)) is None
 
 
 class TestTheScopeOfARun:

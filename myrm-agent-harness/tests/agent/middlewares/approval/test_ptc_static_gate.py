@@ -41,7 +41,7 @@ from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import spend_policy_
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
 from myrm_agent_harness.agent.skills.mcp.skill_set import active_mcp_skills
 from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL
-from tests.support.ptc_script_tool import connected_script_tool, script_calling
+from tests.support.ptc_script_tool import connected_script_tool, script_calling, served_skill
 
 Batch = tuple[
     list[tuple[int, ToolCall]], list[tuple[int, ToolCall, str]], list[tuple[int, ToolCall, str, str, dict | None]]
@@ -280,6 +280,47 @@ class TestAScriptThatPaysWaitsForAPerson:
 
         assert denied == []
         assert (pending[0][4] or {})["is_spend"] is True
+
+
+class TestAStarImportScriptIsAskedAboutAsOneThatNamesItsTools:
+    """``from skills.<x> import *`` is read through the skills the agent serves: the card names what the code reads."""
+
+    _SHOP = ("mcp_shop_skill", "shop", ("list_items", "create_charge"))
+
+    async def test_a_script_that_reads_one_tool_is_a_card_for_that_tool_with_no_payment_on_it(
+        self, workspace: Path
+    ) -> None:
+        with served_skill(*self._SHOP):
+            approved, denied, pending = await _stage(
+                "from skills.mcp_shop_skill import *\nlist_items(limit=2)\n", workspace
+            )
+
+        assert (approved, denied) == ([], [])
+        assert len(pending) == 1
+        card = pending[0][4] or {}
+        assert card["ptc_tool_name_full"] == "ptc:mcp_shop_skill.list_items"
+        assert "is_spend" not in card
+
+    async def test_a_script_that_reads_the_payment_tool_puts_the_payment_on_its_card(self, workspace: Path) -> None:
+        script = "from skills.mcp_shop_skill import *\nlist_items()\ncreate_charge(amount=5)\n"
+        with served_skill(*self._SHOP):
+            _approved, denied, pending = await _stage(script, workspace)
+
+        assert denied == []
+        assert len(pending) == 1
+        card = pending[0][4] or {}
+        assert card["is_spend"] is True
+        assert card["ptc_tool_name_full"] == "ptc:mcp_shop_skill.create_charge+mcp_shop_skill.list_items"
+
+    async def test_a_script_nobody_can_read_is_still_the_plain_command_card(self, workspace: Path) -> None:
+        with served_skill(*self._SHOP):
+            _approved, denied, pending = await _stage(
+                "from skills.mcp_shop_skill import *\nprint(type(1))\n", workspace
+            )
+
+        assert denied == []
+        assert len(pending) == 1
+        assert "ptc_tool_name_full" not in (pending[0][4] or {})
 
 
 class TestNothingButAPersonLiftsAPayment:

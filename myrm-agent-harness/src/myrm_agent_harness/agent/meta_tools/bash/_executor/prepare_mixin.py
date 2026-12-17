@@ -135,10 +135,10 @@ class BashExecutorPrepareMixin:
     def _script_tools(self, command: str) -> frozenset[str] | None:
         """The prefixed names of the tools an inline script's code names; ``None`` when the host cannot read it whole.
 
-        The approval stages read the same command through the same reader, so the server limits the script to the
-        tools they judged.
+        The approval stages read the same command through the same reader and the same skills (a star import is
+        expanded by what those skills export), so the server limits the script to the tools they judged.
         """
-        script = extract_ptc_script(command.strip())
+        script = extract_ptc_script(command.strip(), self._mcp_skills.exports)
         return None if script is None else frozenset(self._mcp_skills.resolve_tools(script.tools).values())
 
     async def _prepare_execution(

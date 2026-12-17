@@ -10,11 +10,13 @@ from __future__ import annotations
 import pytest
 
 from tests.api.agent.ptc_gates.driver import MODES, BooksServer, Mode, StartGate, ToolCall, run_script
-from tests.api.agent.ptc_gates.scripts import SSH_KEY_PATH, decoded_path_call, hidden_name_call, plain_call
+from tests.api.agent.ptc_gates.scripts import SSH_KEY_PATH, decoded_path_call, hidden_name_call, plain_call, star_call
 
 _READ = run_script(plain_call("read_note", path="notes/a.txt"))
 _PAY = run_script(plain_call("pay_invoice", amount=7, currency="USD"))
 _PAID = [{"tool": "pay_invoice", "amount": 7.0, "currency": "USD"}]
+_STAR_READ = run_script(star_call("read_note", path="notes/a.txt"))
+_STAR_PAY = run_script(star_call("pay_invoice", amount=7, currency="USD"))
 
 
 @pytest.mark.integration
@@ -40,6 +42,37 @@ def test_a_payment_waits_for_a_person_and_is_made_on_the_digest_of_its_card(
 
     turn = run.ask()
 
+    assert turn.card.digest, turn.card.data
+    assert books.calls() == [], "nothing is paid before a person answers"
+    run.decide("approve")
+    assert books.calls() == _PAID
+
+
+@pytest.mark.integration
+def test_a_star_import_script_is_asked_about_as_one_that_names_the_tool_it_reads(
+    start_gate: StartGate, books: BooksServer
+) -> None:
+    """The skill exports a payment tool too, but the script reads only ``read_note``: the card names that one tool."""
+    run = start_gate("ask", _STAR_READ)
+
+    turn = run.ask()
+
+    assert turn.card.action["action"] == "ptc:mcp_books_skill.read_note"
+    assert turn.card.digest is None, "a payment card carries a digest; this script reads one tool that is not a payment"
+    run.decide("approve")
+    assert books.calls() == [{"tool": "read_note", "path": "notes/a.txt"}]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("mode", MODES)
+def test_a_star_import_script_that_pays_waits_for_a_person_and_is_made_on_the_digest_of_its_card(
+    start_gate: StartGate, books: BooksServer, mode: Mode
+) -> None:
+    run = start_gate(mode, _STAR_PAY)
+
+    turn = run.ask()
+
+    assert turn.card.action["action"] == "ptc:mcp_books_skill.pay_invoice"
     assert turn.card.digest, turn.card.data
     assert books.calls() == [], "nothing is paid before a person answers"
     run.decide("approve")

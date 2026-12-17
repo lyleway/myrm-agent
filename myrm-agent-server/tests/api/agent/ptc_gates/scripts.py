@@ -1,5 +1,5 @@
 """@input: tests.api.agent.ptc_gates.mcp_server (the server name the skill module is named after)
-@output: SSH_KEY_PATH, plain_call, decoded_path_call, hidden_name_call, built_text_call
+@output: SSH_KEY_PATH, plain_call, star_call, decoded_path_call, hidden_name_call, built_text_call
 @pos: [T] The Python scripts a scripted model hands to the bash tool: the shapes a script reader can read to the end and the shapes that hide what they do.
 """
 
@@ -21,6 +21,21 @@ def plain_call(function: str, **arguments: object) -> str:
     return (
         "import asyncio\n"
         f"from {_SKILL_MODULE} import {function}\n\n"
+        "async def main():\n"
+        f"    print(await {function}({rendered}))\n\n"
+        "asyncio.run(main())\n"
+    )
+
+
+def star_call(function: str, **arguments: object) -> str:
+    """A script that star-imports the server's skill and awaits one function: the form the runtime documents.
+
+    The reader follows it to the one function the script reads, not to the other tools the skill exports.
+    """
+    rendered = ", ".join(f"{name}={value!r}" for name, value in arguments.items())
+    return (
+        "import asyncio\n"
+        f"from {_SKILL_MODULE} import *\n\n"
         "async def main():\n"
         f"    print(await {function}({rendered}))\n\n"
         "asyncio.run(main())\n"
