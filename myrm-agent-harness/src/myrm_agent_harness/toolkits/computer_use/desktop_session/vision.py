@@ -4,6 +4,7 @@
 - host::DesktopSessionHost (POS: typed session state, approval revalidation, guard screenshots)
 - perception.ax_dispatch::inspect_backend, read_foreground_identity, foreground_identity_expected, run_ax_call (POS: foreground app probe for the guards, light identity read for the frame check and for a capture whose probe named no app, whether the platform always names the app, a blocking call awaited off the event loop on macOS)
 - iphone_mirror::is_iphone_mirror_app, probe_iphone_mirror_state (POS: connect-prompt gate, awaited off the event loop on macOS)
+- keys::interpret_key, render_for_backend, KeyRejection (POS: key text interpreted once at entry, and rendered in the backend's own spelling)
 - semantic_gate, safety (POS: coordinate landing gate, hard blocks)
 - action_log::log_capture_refused (POS: the log line of a refused or withheld screenshot)
 
@@ -29,6 +30,7 @@ from myrm_agent_harness.toolkits.computer_use.iphone_mirror import (
     is_iphone_mirror_app,
     probe_iphone_mirror_state,
 )
+from myrm_agent_harness.toolkits.computer_use.keys import KeyRejection, interpret_key, render_for_backend
 from myrm_agent_harness.toolkits.computer_use.perception.ax_dispatch import (
     foreground_identity_expected,
     inspect_backend,
@@ -144,20 +146,17 @@ class DesktopVisionMixin(DesktopSessionHost):
         async with self._action_lock:
             # Reject invalid key / type payloads before any display I/O —
             # argument safety must not require a capturable display to fail closed.
+            key_text = ""
             if action == "key":
                 if not text:
                     return "Error: text (key combo) is required for key action"
-                key_blocked = safety.is_blocked_key_combo(text)
+                combo = interpret_key(text, self.key_platform)
+                if isinstance(combo, KeyRejection):
+                    return combo.reply()
+                key_blocked = safety.is_blocked_key_combo(combo, self.key_platform)
                 if key_blocked:
                     return f"Safety: {key_blocked}"
-                operator_blocked = safety.is_operator_as_key_name(text)
-                if operator_blocked:
-                    remedy_hint = (
-                        "[REMEDY_HINT: Printable operators are not keyboard key names. "
-                        "Use action=type to enter the character, or desktop_interact_tool "
-                        "to click the calculator/@dref button.]"
-                    )
-                    return f"Safety: {operator_blocked}\n{remedy_hint}"
+                key_text = render_for_backend(combo, self.key_platform)
             elif action == "type":
                 if not text:
                     return "Error: text is required for type action"
@@ -257,8 +256,8 @@ class DesktopVisionMixin(DesktopSessionHost):
                 # Dangerous type payloads are rejected at method entry (no display I/O).
                 result = await self.type_text(text or "")
             elif action == "key":
-                # Operator / blocked-key payloads are rejected at method entry (no display I/O).
-                result = await self.key_press(text or "")
+                # Interpreted and checked at method entry (no display I/O); the backend gets its own spelling.
+                result = await self.key_press(key_text)
             elif action == "scroll":
                 if coordinate is None or len(coordinate) != 2 or not scroll_direction:
                     return "Error: coordinate and scroll_direction are required for scroll"

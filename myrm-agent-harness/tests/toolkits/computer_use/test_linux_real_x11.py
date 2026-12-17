@@ -23,6 +23,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import LinuxBackend
+from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import backend_names
 
 # The system interpreter carries python3-tk; a managed interpreter may not.
 _TK_PYTHON = "/usr/bin/python3"
@@ -246,6 +247,21 @@ class TestRealXdotool:
 
         assert result.success is False
         assert "notakeyname" in (result.error or "")
+
+    @pytest.mark.asyncio
+    async def test_every_name_of_the_key_vocabulary_is_a_key_xdotool_knows(self, backend: LinuxBackend) -> None:
+        # xdotool exits 0 for a name it does not know, so the backend's `No such key name` check is what tells
+        # them apart. No window is focused here: the presses reach nothing.
+        unknown: dict[str, str] = {}
+        for name in sorted(backend_names("linux")):
+            result = await backend.key(name)
+            if not result.success:
+                unknown[name] = result.error or ""
+            if name == "Caps_Lock":
+                # A toggle: press it back so the tests after this one type in the layout's own case.
+                await backend.key(name)
+
+        assert not unknown, f"names xdotool does not know: {unknown}"
 
     @pytest.mark.asyncio
     async def test_unreachable_display_is_reported_as_a_failure(self) -> None:

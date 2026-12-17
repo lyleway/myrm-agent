@@ -1,173 +1,90 @@
 """Tests for computer_use safety guardrails — blocked key combos and dangerous text patterns.
 
 Covers:
-- canonicalize_key_combo: alias normalization to canonical frozenset
-- is_blocked_key_combo: all 9 blocked combos (5 macOS + 4 Windows) + safe combos pass through
-- is_operator_as_key_name: lone printable operators rejected; modifier combos allowed
+- is_blocked_key_combo: the blocked combinations on the canonical combination, per platform, + safe combos pass through
 - is_dangerous_type_text: all 5 dangerous patterns + safe text passes
+
+Key text interpretation (folding, grammar, vocabulary, operator rejection) is covered in test_key_interpreter.py.
 """
 
 from __future__ import annotations
 
 import pytest
 
+from myrm_agent_harness.toolkits.code_execution.platform import OSType
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo, interpret_key
 from myrm_agent_harness.toolkits.computer_use.safety import (
     _BLOCKED_KEY_COMBOS,
+    _BLOCKED_KEY_COMBOS_OUTSIDE_MACOS,
     _DANGEROUS_TYPE_PATTERNS,
-    _KEY_ALIASES,
-    _OPERATOR_AS_KEY_TOKENS,
-    canonicalize_key_combo,
     is_blocked_key_combo,
     is_dangerous_type_text,
-    is_operator_as_key_name,
 )
 
+_PLATFORMS: tuple[OSType, ...] = ("macos", "windows", "linux")
 
-class TestCanonicalizeKeyCombo:
-    """canonicalize_key_combo: normalize key strings to canonical frozenset."""
 
-    def test_simple_key(self) -> None:
-        assert canonicalize_key_combo("ctrl+c") == frozenset({"ctrl", "c"})
-
-    def test_alias_command_to_cmd(self) -> None:
-        assert canonicalize_key_combo("command+q") == frozenset({"cmd", "q"})
-
-    def test_alias_control_to_ctrl(self) -> None:
-        assert canonicalize_key_combo("control+c") == frozenset({"ctrl", "c"})
-
-    def test_alias_meta_to_cmd(self) -> None:
-        assert canonicalize_key_combo("meta+shift+q") == frozenset({"cmd", "shift", "q"})
-
-    def test_alias_super_to_cmd(self) -> None:
-        assert canonicalize_key_combo("super+q") == frozenset({"cmd", "q"})
-
-    def test_alias_opt_to_option(self) -> None:
-        assert canonicalize_key_combo("opt+backspace") == frozenset({"option", "backspace"})
-
-    def test_alias_alt_to_option(self) -> None:
-        assert canonicalize_key_combo("alt+backspace") == frozenset({"option", "backspace"})
-
-    def test_case_insensitive(self) -> None:
-        assert canonicalize_key_combo("CMD+SHIFT+Q") == frozenset({"cmd", "shift", "q"})
-
-    def test_spaces_around_plus(self) -> None:
-        assert canonicalize_key_combo("ctrl + c") == frozenset({"ctrl", "c"})
-        assert canonicalize_key_combo("ctrl  +  shift  +  q") == frozenset({"ctrl", "shift", "q"})
-
-    def test_single_key(self) -> None:
-        assert canonicalize_key_combo("Return") == frozenset({"return"})
-
-    def test_empty_parts_filtered(self) -> None:
-        result = canonicalize_key_combo("ctrl++c")
-        assert "" not in result
-
-    def test_three_key_combo(self) -> None:
-        assert canonicalize_key_combo("cmd+option+shift+q") == frozenset({"cmd", "option", "shift", "q"})
+def _blocked(text: str, platform: OSType = "macos") -> str | None:
+    combo = interpret_key(text, platform)
+    assert isinstance(combo, KeyCombo), combo
+    return is_blocked_key_combo(combo, platform)
 
 
 class TestIsBlockedKeyCombo:
-    """is_blocked_key_combo: detect dangerous macOS and Windows system shortcuts."""
+    """is_blocked_key_combo: dangerous system shortcuts, judged on the canonical combination."""
 
-    def test_cmd_shift_backspace_blocked(self) -> None:
-        result = is_blocked_key_combo("cmd+shift+backspace")
+    @pytest.mark.parametrize("platform", _PLATFORMS)
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "cmd+shift+backspace",
+            "cmd+option+backspace",
+            "cmd+ctrl+q",
+            "cmd+shift+q",
+            "cmd+option+shift+q",
+            "ctrl+alt+delete",
+            "ctrl+alt+del",
+            "alt+f4",
+        ],
+    )
+    def test_blocked_on_every_platform(self, text: str, platform: OSType) -> None:
+        result = _blocked(text, platform)
         assert result is not None
-        assert "Blocked" in result
+        assert result.startswith("Blocked dangerous key combination: ")
 
-    def test_cmd_option_backspace_blocked(self) -> None:
-        result = is_blocked_key_combo("cmd+option+backspace")
-        assert result is not None
+    def test_message_names_the_canonical_combination(self) -> None:
+        assert _blocked("Command+Shift+Q") == "Blocked dangerous key combination: meta+shift+q"
 
-    def test_cmd_ctrl_q_blocked(self) -> None:
-        result = is_blocked_key_combo("cmd+ctrl+q")
-        assert result is not None
+    @pytest.mark.parametrize("platform", ["windows", "linux"])
+    @pytest.mark.parametrize("text", ["win+l", "windows+l", "super+l", "cmd+l", "meta+l"])
+    def test_every_spelling_of_meta_l_locks_outside_macos(self, text: str, platform: OSType) -> None:
+        assert _blocked(text, platform) is not None
 
-    def test_hyphenated_cmd_ctrl_q_blocked(self) -> None:
-        assert is_blocked_key_combo("cmd-ctrl-q") is not None
-
-    def test_cmd_shift_q_blocked(self) -> None:
-        result = is_blocked_key_combo("cmd+shift+q")
-        assert result is not None
-
-    def test_cmd_option_shift_q_blocked(self) -> None:
-        result = is_blocked_key_combo("cmd+option+shift+q")
-        assert result is not None
-
-    def test_win_l_blocked(self) -> None:
-        assert is_blocked_key_combo("win+l") is not None
-
-    def test_ctrl_alt_delete_blocked(self) -> None:
-        assert is_blocked_key_combo("ctrl+alt+delete") is not None
-
-    def test_ctrl_alt_del_blocked(self) -> None:
-        assert is_blocked_key_combo("ctrl+alt+del") is not None
-
-    def test_alt_f4_blocked(self) -> None:
-        assert is_blocked_key_combo("alt+f4") is not None
-
-    def test_windows_alias_resolves_to_win(self) -> None:
-        assert is_blocked_key_combo("windows+l") is not None
+    @pytest.mark.parametrize("text", ["cmd+l", "win+l", "super+l"])
+    def test_meta_l_is_the_address_bar_on_macos(self, text: str) -> None:
+        assert _blocked(text, "macos") is None
 
     def test_aliases_resolve_to_blocked(self) -> None:
-        assert is_blocked_key_combo("command+shift+q") is not None
-        assert is_blocked_key_combo("meta+shift+q") is not None
-        assert is_blocked_key_combo("super+ctrl+q") is not None
-        assert is_blocked_key_combo("Command+Option+Backspace") is not None
+        assert _blocked("command+shift+q") is not None
+        assert _blocked("meta+shift+q") is not None
+        assert _blocked("super+ctrl+q") is not None
+        assert _blocked("Command+Option+Backspace") is not None
 
-    def test_safe_combo_ctrl_c(self) -> None:
-        assert is_blocked_key_combo("ctrl+c") is None
+    def test_a_windows_key_spelling_cannot_dodge_the_command_entries(self) -> None:
+        """`win` and `super` are the same modifier as `cmd`: a spelling the table never listed does not get past it."""
+        assert _blocked("win+shift+q") is not None
+        assert _blocked("super+alt+shift+q") is not None
 
-    def test_safe_combo_ctrl_z(self) -> None:
-        assert is_blocked_key_combo("ctrl+z") is None
-
-    def test_safe_combo_cmd_v(self) -> None:
-        assert is_blocked_key_combo("cmd+v") is None
-
-    def test_safe_combo_alt_tab(self) -> None:
-        assert is_blocked_key_combo("alt+Tab") is None
-
-    def test_safe_combo_cmd_q_single(self) -> None:
+    @pytest.mark.parametrize("text", ["ctrl+c", "ctrl+z", "cmd+v", "alt+Tab", "cmd+q", "Return", "Escape", "ctrl+/"])
+    def test_safe_combos_pass(self, text: str) -> None:
         """cmd+q alone (quit app) is allowed — only system-level combos are blocked."""
-        assert is_blocked_key_combo("cmd+q") is None
-
-    def test_safe_return_key(self) -> None:
-        assert is_blocked_key_combo("Return") is None
-
-    def test_safe_escape_key(self) -> None:
-        assert is_blocked_key_combo("Escape") is None
+        assert _blocked(text) is None
 
     def test_order_irrelevant(self) -> None:
         """Key order in combo string doesn't affect detection."""
-        assert is_blocked_key_combo("shift+cmd+q") is not None
-        assert is_blocked_key_combo("q+shift+cmd") is not None
-        assert is_blocked_key_combo("backspace+cmd+option") is not None
-
-
-class TestIsOperatorAsKeyName:
-    """Lone printable operators must not be used as vision key names."""
-
-    @pytest.mark.parametrize("token", sorted(_OPERATOR_AS_KEY_TOKENS))
-    def test_lone_operator_rejected(self, token: str) -> None:
-        result = is_operator_as_key_name(token)
-        assert result is not None
-        assert "Rejected printable operator" in result
-        assert token in result
-
-    def test_whitespace_around_operator_rejected(self) -> None:
-        assert is_operator_as_key_name(" * ") is not None
-
-    def test_canonicalized_single_operator_combo_rejected(self) -> None:
-        result = is_operator_as_key_name("+*")
-        assert result is not None
-        assert "Rejected printable operator '*'" in result
-
-    def test_modifier_plus_operator_allowed(self) -> None:
-        assert is_operator_as_key_name("ctrl+/") is None
-        assert is_operator_as_key_name("cmd+-") is None
-
-    def test_special_keys_allowed(self) -> None:
-        assert is_operator_as_key_name("Return") is None
-        assert is_operator_as_key_name("Escape") is None
-        assert is_operator_as_key_name("ctrl+c") is None
+        assert _blocked("shift+cmd+q") is not None
+        assert _blocked("q+shift+cmd") is not None
+        assert _blocked("backspace+cmd+option") is not None
 
 
 class TestIsDangerousTypeText:
@@ -246,21 +163,24 @@ class TestIsDangerousTypeText:
 
 
 class TestBlockedCombosCompleteness:
-    """Verify all 9 documented blocked combos are present (5 macOS + 4 Windows)."""
+    """The table holds the documented combinations: 7 on every platform and `meta+l` outside macOS."""
 
-    def test_exactly_nine_blocked_combos(self) -> None:
-        assert len(_BLOCKED_KEY_COMBOS) == 9
+    def test_exactly_seven_blocked_combos_on_every_platform(self) -> None:
+        assert len(_BLOCKED_KEY_COMBOS) == 7
 
-    def test_all_combos_are_frozensets(self) -> None:
-        for combo in _BLOCKED_KEY_COMBOS:
-            assert isinstance(combo, frozenset)
+    def test_meta_l_is_the_only_combo_scoped_to_other_platforms(self) -> None:
+        scoped = {(frozenset({"meta"}), "l")}
+
+        assert scoped == _BLOCKED_KEY_COMBOS_OUTSIDE_MACOS
+
+    def test_all_combos_are_modifier_sets_with_a_main_key(self) -> None:
+        for modifiers, key in _BLOCKED_KEY_COMBOS | _BLOCKED_KEY_COMBOS_OUTSIDE_MACOS:
+            assert isinstance(modifiers, frozenset)
+            assert modifiers
+            assert isinstance(key, str)
 
     def test_dangerous_patterns_count(self) -> None:
         assert len(_DANGEROUS_TYPE_PATTERNS) == 5
-
-    def test_key_aliases_coverage(self) -> None:
-        expected_aliases = {"command", "control", "alt", "meta", "super", "opt", "windows"}
-        assert set(_KEY_ALIASES.keys()) == expected_aliases
 
 
 class TestSafetyEdgeBranches:
@@ -315,18 +235,6 @@ class TestSafetyEdgeBranches:
         assert normalize_modifiers(None) is None
         assert normalize_modifiers([]) is None
         assert normalize_modifiers(["ctrl", "shift"]) == ["ctrl", "shift"]
-
-    def test_is_operator_as_key_name_split_combo(self) -> None:
-        from myrm_agent_harness.toolkits.computer_use.safety import is_operator_as_key_name
-
-        # Single token that normalizes through canonicalize_key_combo
-        assert is_operator_as_key_name(" / ") is not None
-        assert is_operator_as_key_name(" % ") is not None
-        assert is_operator_as_key_name(" = ") is not None
-        assert is_operator_as_key_name("+*") is not None
-        assert is_operator_as_key_name("ctrl+shift+a") is None
-        assert is_operator_as_key_name("") is None
-        assert is_operator_as_key_name("   ") is None
 
     def test_self_app_edge_branches(self) -> None:
         from myrm_agent_harness.toolkits.computer_use.safety import is_self_app

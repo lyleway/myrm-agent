@@ -5,7 +5,7 @@ single cohesive API surface. Agent tools interact exclusively with this class.
 
 [INPUT]
 - backends.protocols::ComputerBackend (POS: platform-specific I/O)
-- backends.factory::create_native_backend (POS: host OS to its native ComputerBackend)
+- backends.factory::create_native_backend, backend_key_platform (POS: host OS to its native ComputerBackend; the platform whose key names a backend takes)
 - screenshot_processor::ScreenshotProcessor (POS: image preprocessing)
 - coordinate_scaler::CoordinateScaler (POS: coordinate transformation)
 - screen_guard::ScreenGuard (POS: lock / sleep gate with host-provided on-demand unlock)
@@ -25,8 +25,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.computer_use.backends.factory import create_native_backend
+from myrm_agent_harness.toolkits.computer_use.backends.factory import backend_key_platform, create_native_backend
 from myrm_agent_harness.toolkits.computer_use.backends.protocols import ComputerBackend
 from myrm_agent_harness.toolkits.computer_use.coordinate_scaler import CoordinateScaler
 from myrm_agent_harness.toolkits.computer_use.screen_guard import ScreenGuard
@@ -48,6 +49,9 @@ from myrm_agent_harness.utils.runtime.user_control import (
     UserControlTimeoutError,
     get_user_control,
 )
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.code_execution.platform import OSType
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +83,11 @@ class ComputerSession(ComputerPermissionMixin):
         # `observed_generation` is the control hand-over the model last looked at the screen after.
         self.user_control: UserControl = get_user_control()
         self.observed_generation: int = self.user_control.generation
+
+    @property
+    def key_platform(self) -> OSType:
+        """The platform whose key names the backend takes: the input of `keys.interpret_key`."""
+        return backend_key_platform(self._backend)
 
     async def _ensure_not_user_takeover(self, timeout: float = DEFAULT_WAIT_TIMEOUT_S) -> None:
         """Wait while a person drives the desktop: the guard of every session call made outside the tool gate.
@@ -275,14 +284,9 @@ class ComputerSession(ComputerPermissionMixin):
         return result
 
     async def key_press(self, keys: str) -> ActionResult:
-        """Press key combination."""
+        """Press a key combination spelled the way the backend takes it (`keys.render_for_backend`)."""
         await self._ensure_not_user_takeover()
         await self._ensure_screen_safe()
-        from myrm_agent_harness.toolkits.computer_use import safety
-
-        operator_blocked = safety.is_operator_as_key_name(keys)
-        if operator_blocked:
-            return ActionResult(success=False, error=operator_blocked)
         result = await self._backend.key(keys)
         if result.success:
             await asyncio.sleep(self._config.screenshot_delay)
