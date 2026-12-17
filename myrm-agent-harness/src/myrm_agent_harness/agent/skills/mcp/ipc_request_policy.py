@@ -130,7 +130,8 @@ def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None
     touched.
 
     A script the host could not read whole has no tool set, so no approval covers its call, a person's included. It is
-    refused with its own text: the model has to rewrite the script, which "a person has to approve it" does not say.
+    refused with its own text (the model has to rewrite the script, which "a person has to approve it" does not say)
+    and counted apart, so the two refusals add up to every payment refused here.
     """
     from myrm_agent_harness.agent.security.ptc_script import UNREADABLE_SCRIPT_REFUSAL
     from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL, is_financial_or_spend_tool
@@ -139,10 +140,13 @@ def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None
     tool = scope.mcp_skills.resolve_tool(request.skill_name, request.tool_name)
     if tool is None or not is_financial_or_spend_tool(tool, request.params):
         return None
-    if scope.script_approved and scope.script_tools is not None and tool in scope.script_tools:
+    if scope.script_tools is None:
+        record_floor_hit("spend_ipc_unreadable")
+        return UNREADABLE_SCRIPT_REFUSAL
+    if scope.script_approved and tool in scope.script_tools:
         return None
     record_floor_hit("spend_ipc")
-    return UNREADABLE_SCRIPT_REFUSAL if scope.script_tools is None else SPEND_REFUSAL
+    return SPEND_REFUSAL
 
 
 async def _run_floor(request: MCPIPCRequest, scope: CallerScope, slots: asyncio.Semaphore) -> Refusal | None:

@@ -33,6 +33,11 @@ from tests.support.ptc_script_tool import connected_script_tool
 _RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
 
 
+def _spend_hits() -> tuple[float, float]:
+    """The two counts of a refused payment: a script that was read, and one the host could not read."""
+    return floor_hit_count("spend_ipc"), floor_hit_count("spend_ipc_unreadable")
+
+
 @pytest.fixture
 def service(monkeypatch: pytest.MonkeyPatch) -> RecordingService:
     recording = RecordingService()
@@ -52,10 +57,10 @@ class TestASpendCallIsRefused:
         ],
     )
     @pytest.mark.parametrize(
-        ("read", "text"),
+        ("read", "text", "moved"),
         [
-            pytest.param(False, UNREADABLE_SCRIPT_REFUSAL, id="a-script-the-host-could-not-read"),
-            pytest.param(True, SPEND_REFUSAL, id="a-script-it-read-that-nobody-approved"),
+            pytest.param(False, UNREADABLE_SCRIPT_REFUSAL, (0, 1), id="a-script-the-host-could-not-read"),
+            pytest.param(True, SPEND_REFUSAL, (1, 0), id="a-script-it-read-that-nobody-approved"),
         ],
     )
     async def test_the_call_is_refused_with_the_fixed_text_of_its_case_and_the_tool_is_never_reached(
@@ -68,8 +73,9 @@ class TestASpendCallIsRefused:
         params: dict[str, object],
         read: bool,
         text: str,
+        moved: tuple[int, int],
     ) -> None:
-        before = floor_hit_count("spend_ipc")
+        before = _spend_hits()
         canonical = tool.replace("-", "_")
 
         with connected_script_tool(skill, server, canonical, _RECORD, {}) as named:
@@ -79,7 +85,7 @@ class TestASpendCallIsRefused:
         assert body["success"] is False
         assert body["error"] == text
         assert service.calls == []
-        assert floor_hit_count("spend_ipc") == before + 1
+        assert _spend_hits() == (before[0] + moved[0], before[1] + moved[1]), "the two refusals are counted apart"
 
     async def test_the_refusal_does_not_depend_on_who_the_session_is(
         self, tmp_path: Path, service: RecordingService
@@ -99,7 +105,7 @@ class TestAPersonsApprovalReleasesAPayment:
         return CallerScope(session_id="s1", script_tools=tools, script_approved=approved)
 
     async def test_the_call_reaches_the_tool(self, tmp_path: Path, service: RecordingService) -> None:
-        before = floor_hit_count("spend_ipc")
+        before = _spend_hits()
 
         with connected_script_tool("mcp_shop_skill", "shop", "create_charge", _RECORD, {}) as tool:
             scope = self._scope(frozenset({tool}), approved=True)
@@ -109,7 +115,7 @@ class TestAPersonsApprovalReleasesAPayment:
 
         assert body["success"] is True
         assert service.calls == [{"amount": 5}]
-        assert floor_hit_count("spend_ipc") == before
+        assert _spend_hits() == before
 
     async def test_a_script_nobody_approved_stays_refused(self, tmp_path: Path, service: RecordingService) -> None:
         with connected_script_tool("mcp_shop_skill", "shop", "create_charge", _RECORD, {}) as tool:
@@ -157,35 +163,35 @@ class TestAnOrdinaryCallIsLeftAlone:
     async def test_the_call_reaches_the_tool_and_is_not_counted(
         self, tmp_path: Path, service: RecordingService, skill: str, server: str, tool: str, params: dict[str, object]
     ) -> None:
-        before = floor_hit_count("spend_ipc")
+        before = _spend_hits()
 
         with connected_script_tool(skill, server, tool, _RECORD, {}):
             body = await ipc_call(ipc_server(tmp_path), params, skill=skill, tool=tool)
 
         assert body["success"] is True
         assert service.calls == [params]
-        assert floor_hit_count("spend_ipc") == before
+        assert _spend_hits() == before
 
     async def test_a_name_no_tool_answers_to_is_refused_by_the_proxy_before_any_server_is_reached(
         self, tmp_path: Path
     ) -> None:
         """The guard judges the tool the proxy would run; with none, the real proxy itself raises, and nothing runs."""
-        before = floor_hit_count("spend_ipc")
+        before = _spend_hits()
 
         with connected_script_tool("mcp_shop_skill", "shop", "list_items", _RECORD, {}):
             body = await ipc_call(ipc_server(tmp_path), {}, skill="mcp_shop_skill", tool="Create_Charge")
 
         assert body["success"] is False
         assert "Tool 'Create_Charge' not found" in str(body["error"])
-        assert floor_hit_count("spend_ipc") == before
+        assert _spend_hits() == before
 
     async def test_a_host_tool_is_never_judged_as_an_mcp_tool(self) -> None:
         """No MCP skill answers to the host's script tools, so a name that looks like a payment is not refused."""
         request = MCPIPCRequest(skill_name=BUILTIN_SKILL_NAME, tool_name="create_charge", params={"amount": 5})
-        before = floor_hit_count("spend_ipc")
+        before = _spend_hits()
 
         assert spend_policy_error(request, CallerScope()) is None
-        assert floor_hit_count("spend_ipc") == before
+        assert _spend_hits() == before
 
 
 class TestTheRefusalTellsWhatTheCheckIsWorth:

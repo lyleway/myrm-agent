@@ -6,9 +6,11 @@
 - myrm_agent_harness.agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills of the agent the executor belongs to)
 - myrm_agent_harness.core.context_vars (POS: the tool call id of the running call, and the calls a person approved)
 - tests.support.ptc_script_tool (POS: serves a tool under a skill name, writes the script that calls it)
+- tests.support.floor_hits::script_read_count (POS: how many inline scripts the bash tool has counted as read or unread)
 
 [OUTPUT]
-- Tests of the tool set the scope fixes from the script's code, and of the skills, approval and call id it carries.
+- Tests of the tool set the scope fixes from the script's code, of the count of scripts read and unread, and of the
+  skills, approval and call id the scope carries.
 
 [POS]
 The server enforces the scope it is given and the script cannot restate it, so this is where the approval stage's
@@ -32,6 +34,7 @@ from myrm_agent_harness.core.context_vars import (
     scoped_value,
 )
 from myrm_agent_harness.core.security.tool_registry import SafetyMetadata
+from tests.support.floor_hits import script_read_count
 from tests.support.ptc_script_tool import connected_script_tool, mcp_skill, script_calling
 
 _RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
@@ -85,6 +88,34 @@ class TestTheToolsTheCodeNames:
             names = _executor()._script_tools(script_calling("mcp_demo_skill", "list_items"))
 
         assert names == frozenset()
+
+
+class TestEveryScriptThatIsRunIsCounted:
+    """``ptc_script_reads_total``: the ratio of unread scripts is what decides whether the reader's vocabulary grows."""
+
+    @staticmethod
+    def _counts() -> tuple[float, float]:
+        return script_read_count("read"), script_read_count("unread")
+
+    def test_a_script_the_host_read_and_one_it_could_not_read_are_counted_apart(self) -> None:
+        read, unread = self._counts()
+
+        with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}):
+            executor = _executor(active_mcp_skills())
+            executor._script_tools(script_calling("mcp_demo_skill", "list_items"))
+            after_read = self._counts()
+            executor._script_tools("import os\nfrom skills.mcp_demo_skill import _list_items\nos.system('id')")
+            after_unread = self._counts()
+
+        assert after_read == (read + 1, unread)
+        assert after_unread == (read + 1, unread + 1)
+
+    def test_a_script_that_reaches_a_skill_nobody_serves_was_still_read(self) -> None:
+        read, unread = self._counts()
+
+        _executor()._script_tools(script_calling("mcp_ghost_skill", "haunt"))
+
+        assert self._counts() == (read + 1, unread)
 
 
 def _heredoc(source: str) -> str:
@@ -191,6 +222,7 @@ class TestTheServerOfAnExecution:
     async def test_an_inline_script_starts_a_server_limited_to_the_tools_its_code_names(self) -> None:
         scopes: list[CallerScope] = []
         command = script_calling("mcp_demo_skill", "list_items")
+        read, unread = script_read_count("read"), script_read_count("unread")
 
         with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as tool:
             executor = _executor(active_mcp_skills())
@@ -200,6 +232,7 @@ class TestTheServerOfAnExecution:
                 await executor._prepare_execution(command, executor._caller_scope("s1", "/ws"), stack)
 
         (scope,) = scopes
+        assert (script_read_count("read"), script_read_count("unread")) == (read + 1, unread), "counted once"
         assert scope.script_tools == frozenset({tool})
         assert scope.script_file is False
         assert scope.mcp_skills is executor._mcp_skills
@@ -209,12 +242,14 @@ class TestTheServerOfAnExecution:
         executor._enable_skill_execution = True
         executor._skill_executor = _skill_executor(saved=True)
         scopes: list[CallerScope] = []
+        counts = (script_read_count("read"), script_read_count("unread"))
 
         with patch(f"{_PREPARE}.resolve_saved_script", return_value=MagicMock(source="import x")):
             async with _serving(scopes), AsyncExitStack() as stack:
                 await executor._prepare_execution("python3 probe.py", executor._caller_scope("s1", "/ws"), stack)
 
         (scope,) = scopes
+        assert (script_read_count("read"), script_read_count("unread")) == counts, "a saved script is never read"
         assert scope.script_file is True
         assert scope.script_tools is None
 
@@ -223,6 +258,7 @@ class TestTheServerOfAnExecution:
         executor._enable_skill_execution = True
         executor._skill_executor = _skill_executor(saved=False)
         scopes: list[CallerScope] = []
+        read, unread = script_read_count("read"), script_read_count("unread")
 
         with scoped_value(approved_script_calls_var, set()):
             token = current_tool_call_id_var.set("bash-7")
@@ -235,5 +271,6 @@ class TestTheServerOfAnExecution:
                 current_tool_call_id_var.reset(token)
 
         (scope,) = scopes
+        assert (script_read_count("read"), script_read_count("unread")) == (read, unread + 1)
         assert scope.script_tools is None
         assert scope.script_approved is False
