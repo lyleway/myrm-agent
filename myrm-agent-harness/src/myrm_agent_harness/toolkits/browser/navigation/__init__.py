@@ -10,12 +10,11 @@
 - .wait::wait_for_page_ready, WaitStrategy, WaitMetrics (POS: smart wait strategies)
 - .ssrf_guard::goto_with_ssrf_guard, assert_browser_navigation_allowed, assert_landed_url_allowed (POS: Playwright document navigation SSRF guard and the judgement of where a download came from)
 - ..utils.private_origins::private_origin_grants (POS: per-context registry of explicitly navigated private origins)
-- .session.consent_dismisser::ConsentDismisser (POS: cookie consent auto-dismiss)
 - ..exceptions::BrowserNavigationError (POS: intelligent navigation failure diagnostics)
 - ..utils.page_health::abort_pending_navigation, probe_alive, PageUnresponsiveError (POS: bounded browser and page health primitives)
 
 [OUTPUT]
-- Navigator: page navigation manager (with throttling, smart wait and optional consent dismissal) and the SSRF policy of the downloads of a session
+- Navigator: page navigation manager (with throttling and smart wait) and the SSRF policy of the downloads of a session
 
 [POS]
 Page navigation utility module. Responsibilities:
@@ -24,9 +23,7 @@ Page navigation utility module. Responsibilities:
 3. Smart wait (hybrid detection: DOM + network dual guarantee)
 4. Timeout control + full metrics exposure; a navigation that outlives its budget is stopped and
    settled (committed document kept, nothing committed or an unresponsive page raises)
-5. Cookie consent auto-dismiss (optional, auto_dismiss_popups): BrowserSession leaves it off because it
-   dismisses banners itself, once the page has settled and before its snapshot baseline
-6. The SSRF and domain-list judgement of downloads: admission of a URL the agent asks to download, and the
+5. The SSRF and domain-list judgement of downloads: admission of a URL the agent asks to download, and the
    address any download came from (a page-started one included), with the same policy and
    private-origin grants as goto
 
@@ -60,7 +57,6 @@ if TYPE_CHECKING:
     from ..pool.circuit_breaker import CircuitBreaker
     from ..pool.config import BrowserMode, NavigationWaitConfig
     from ..pool.throttle import ThrottleStrategy
-    from ..session.consent_dismisser import ConsentDismisser
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +89,6 @@ class Navigator:
         *,
         allow_private_networks: bool = False,
         private_origins: PrivateOriginGrants | None = None,
-        auto_dismiss_popups: bool = True,
     ):
         """Initialize the Navigator.
 
@@ -110,9 +105,6 @@ class Navigator:
             private_origins: origins already granted in local mode; defaults to the grants
                 shared by every navigator of the page's context. Pass a private set to keep
                 grants from outliving one pooled-page use.
-            auto_dismiss_popups: auto-dismiss cookie consent banners and overlay
-                popups after navigation (default True). BrowserSession passes False: it
-                dismisses banners itself.
         """
         self._page = page
         self._throttle = throttle
@@ -121,11 +113,6 @@ class Navigator:
         self._current_domain: str | None = None
         self._allow_private_networks = allow_private_networks
         self._private_origins = private_origins
-        self._consent_dismisser: ConsentDismisser | None = None
-        if auto_dismiss_popups:
-            from ..session.consent_dismisser import ConsentDismisser
-
-            self._consent_dismisser = ConsentDismisser(enabled=True)
 
         if wait_config is None:
             from ..pool.config import BrowserMode, _navigation_wait_for_mode
@@ -263,15 +250,6 @@ class Navigator:
                     raise
             else:
                 self._log_wait_metrics(metrics)
-
-            if self._consent_dismisser:
-                try:
-                    await self._consent_dismisser.dismiss(self._page)
-                except Exception:
-                    logger.warning(
-                        "Navigator: consent dismiss failed on %s, continuing",
-                        redact_sensitive_text(url)[:80],
-                    )
 
         title = await self._page.title()
         final_url = self._page.url

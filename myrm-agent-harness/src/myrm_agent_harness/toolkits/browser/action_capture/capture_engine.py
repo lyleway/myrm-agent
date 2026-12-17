@@ -4,6 +4,7 @@
 [INPUT]
 - patchright.async_api::Page (POS: Playwright page instance for event attachment)
 - types::ActionStep, ActionType, CaptureSession (POS: structured action models)
+- utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots)
 
 [OUTPUT]
 - ActionCaptureEngine: start/stop/pause/resume capture on a Playwright Page
@@ -59,6 +60,7 @@ from dataclasses import replace
 from importlib.resources import files
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from ..utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
 from .types import ActionStep, ActionType, CaptureSession
 
 if TYPE_CHECKING:
@@ -199,7 +201,8 @@ class ActionCaptureEngine:
         screenshot_b64: str | None = None
         if self._capture_screenshots and action_type != ActionType.HOVER:
             try:
-                raw = await self._page.screenshot(type="png", timeout=3000)
+                # Shown only to the person recording, who sees the page as it is, so nothing is masked.
+                raw = await capture_page_screenshot(self._page, budget_s=ATTACHED_BUDGET_S, mask_passwords=False)
                 screenshot_b64 = base64.b64encode(raw).decode("ascii")
             except Exception:
                 pass
@@ -252,7 +255,9 @@ class ActionCaptureEngine:
            updated to the destination and no standalone NAVIGATE is emitted.
         2. Consecutive NAVIGATE steps collapse to the last hop (redirect chains).
         """
-        steps = self._session.steps
+        session = self._session
+        assert session is not None  # both callers return unless a session is recording
+        steps = session.steps
 
         def _updated(step: ActionStep, **overrides: object) -> ActionStep:
             return replace(step, **overrides)
@@ -273,9 +278,9 @@ class ActionCaptureEngine:
                 steps[-1] = _updated(last, value=url, url=url)
                 return
 
-        self._session.add_step(
+        session.add_step(
             ActionStep(
-                seq=self._session.next_seq,
+                seq=session.next_seq,
                 action=ActionType.NAVIGATE,
                 selector="",
                 value=url,
