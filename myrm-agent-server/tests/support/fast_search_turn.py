@@ -10,6 +10,9 @@ A turn has ended once its assistant message carries the completion status the te
 ``loading`` flag cannot mark the end: it is off until the send pipeline has loaded, and a stream watchdog heal clears it
 while the server may still be working. That is also what a turn must not suffer: it fails when the flag went off
 while the newest assistant message had not completed, because the page then shows an idle chat for a running turn.
+Each drop names the newest progress step of that message: the loop guard's pause after repeated tool failures (a
+search provider that keeps failing, for one) also clears the flag before the terminal event, and a turn paused that
+way has no answer, which fails with its own reason instead of passing for a heal.
 """
 
 from __future__ import annotations
@@ -22,6 +25,9 @@ from tests.support.e2e_runtime_guard import heartbeat_once
 
 _POLL_INTERVAL_SEC = 2.0
 _PROMPT_PLACEHOLDER = "__PROMPT__"
+# The progress step the page writes when the loop guard pauses a run after repeated tool failures (the frontend's
+# tool-progress handler); a run paused this way ends without an answer.
+_LOOP_GUARD_PAUSE_STEP = "tool_stuck_paused"
 
 
 class PageEvaluator(Protocol):
@@ -62,9 +68,9 @@ _WIRE_MODES_JS = """(() => {
   return window.__fastTurnWireModes;
 })()"""
 
-# Every moment the chat's `loading` flag went off while the newest assistant message had not completed. The first
-# call installs the recorder, later calls read it; a page without the chat store reports null, which fails the turn
-# instead of passing it unobserved.
+# Every moment the chat's `loading` flag went off while the newest assistant message had not completed, with the key
+# of that message's newest progress step. The first call installs the recorder, later calls read it; a page without
+# the chat store reports null, which fails the turn instead of passing it unobserved.
 _LOADING_DROPS_JS = """(() => {
   if (!window.__fastTurnLoadingDrops) {
     const store = window.__myrmChatStore;
@@ -75,8 +81,14 @@ _LOADING_DROPS_JS = """(() => {
       const loading = Boolean(state.loading);
       if (wasLoading && !loading) {
         const assistants = (state.messages ?? []).filter((m) => m?.role === 'assistant');
-        if (!assistants[assistants.length - 1]?.completionStatus) {
-          drops.push({ assistants: assistants.length, atMs: Math.round(performance.now()) });
+        const newest = assistants[assistants.length - 1];
+        if (!newest?.completionStatus) {
+          const steps = newest?.progressSteps ?? [];
+          drops.push({
+            assistants: assistants.length,
+            atMs: Math.round(performance.now()),
+            lastStep: steps[steps.length - 1]?.step_key ?? null,
+          });
         }
       }
       wasLoading = loading;
@@ -145,6 +157,13 @@ async def _wait_turn_completed(chat: PageEvaluator, *, assistants: int, timeout_
     raise TimeoutError(f"turn {assistants} did not complete within {timeout_sec:.0f}s: {last} page: {await _probe_page(chat)}")
 
 
+def _paused_by_loop_guard(drops: object) -> bool:
+    """Whether a recorded loading drop is the loop guard's pause and not a heal of a stream that was still running."""
+    return isinstance(drops, list) and any(
+        isinstance(drop, dict) and drop.get("lastStep") == _LOOP_GUARD_PAUSE_STEP for drop in drops
+    )
+
+
 async def run_fast_search_turn(chat: PageEvaluator, prompt: str, *, turn: int, timeout_sec: float) -> dict[str, object]:
     """Send ``prompt`` as turn ``turn`` of the chat, wait for it to end and prove it ran in fast mode.
 
@@ -169,6 +188,10 @@ async def run_fast_search_turn(chat: PageEvaluator, prompt: str, *, turn: int, t
     assert after.get("actionMode") == "fast", f"turn {turn}: the chat left fast mode during the turn: {after}"
     assert isinstance(wire, list) and len(wire) >= turn and set(wire) == {"fast"}, (
         f"turn {turn}: the request did not go out in fast mode: wire={wire} page={after}"
+    )
+    assert not _paused_by_loop_guard(drops), (
+        f"turn {turn}: the loop guard paused the run after repeated tool failures, so the turn has no answer: "
+        f"drops={drops} page={after}"
     )
     assert drops == [], f"turn {turn}: the page showed an idle chat while the turn was still running: drops={drops} page={after}"
     return after

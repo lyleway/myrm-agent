@@ -1,4 +1,4 @@
-"""HTTP tests for the MCP registry proxy: GET /api/v1/integrations/mcp/registry/{search,detail}."""
+"""HTTP tests for the MCP registry endpoint: GET /api/v1/integrations/mcp/registry/search."""
 
 from __future__ import annotations
 
@@ -8,19 +8,14 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
-from app.services.integrations.mcp_registry import (
-    RegistryEnvVar,
-    RegistrySearchResult,
-    RegistryServer,
-    RegistryServerDetail,
-)
+from app.schemas.mcp_registry import RegistryInput, RegistryInstallOption, RegistrySearchResult, RegistryServer
+from app.services.integrations.mcp_registry import MCPRegistryError
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app(preset="integrations")
 
 _SEARCH_URL = "/api/v1/integrations/mcp/registry/search"
-_DETAIL_URL = "/api/v1/integrations/mcp/registry/detail"
-_GET_REGISTRY = "app.services.integrations.mcp_registry.get_mcp_registry"
+_GET_REGISTRY = "app.api.integrations.mcp.probe_registry.get_mcp_registry"
 
 
 @pytest.fixture
@@ -32,146 +27,126 @@ def client() -> Iterator[TestClient]:
         yield TestClient(app)
 
 
-class TestMCPRegistrySearchEndpoint:
-    """Live proxy to Smithery — validates api.smithery.ai wiring (no httpx mock)."""
-
-    def test_registry_search_returns_servers(self, client: TestClient) -> None:
-        response = client.get(
-            _SEARCH_URL,
-            params={"page": 1, "page_size": 5},
-        )
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["success"] is True
-        data = body["data"]
-        assert isinstance(data["servers"], list)
-        assert len(data["servers"]) >= 1
-        first = data["servers"][0]
-        assert first.get("qualifiedName")
-        assert data.get("totalPages", 0) >= 1
-
-    def test_registry_detail_namespaced_server(self, client: TestClient) -> None:
-        response = client.get(f"{_DETAIL_URL}/vercel/grep")
-        assert response.status_code == 200, response.text
-        body = response.json()
-        assert body["success"] is True
-        data = body["data"]
-        assert data.get("qualifiedName") == "vercel/grep"
-        assert data.get("transportType")
-
-
 class _StubRegistry:
-    """Registry double returning real service DTOs (or failing), recording how the endpoint calls it."""
+    """Registry double recording how the endpoint calls it; it answers or fails as told."""
 
-    def __init__(
-        self,
-        *,
-        search_result: RegistrySearchResult | None = None,
-        detail: RegistryServerDetail | None = None,
-        error: Exception | None = None,
-    ) -> None:
-        self._search_result = search_result
-        self._detail = detail
+    def __init__(self, *, result: RegistrySearchResult | None = None, error: Exception | None = None) -> None:
+        self._result = result
         self._error = error
-        self.search_calls: list[tuple[str, int, int]] = []
-        self.detail_calls: list[str] = []
+        self.calls: list[tuple[str, str | None]] = []
 
-    async def search(self, *, query: str, page: int, page_size: int) -> RegistrySearchResult:
-        self.search_calls.append((query, page, page_size))
+    async def search(self, *, query: str, cursor: str | None) -> RegistrySearchResult:
+        self.calls.append((query, cursor))
         if self._error is not None:
             raise self._error
-        assert self._search_result is not None
-        return self._search_result
-
-    async def get_detail(self, qualified_name: str) -> RegistryServerDetail:
-        self.detail_calls.append(qualified_name)
-        if self._error is not None:
-            raise self._error
-        assert self._detail is not None
-        return self._detail
+        assert self._result is not None
+        return self._result
 
 
-class TestMCPRegistryProxyMapping:
-    """Deterministic proxy behaviour against a stub registry: DTO mapping and upstream failure handling."""
-
-    def test_search_forwards_the_query_and_maps_servers(self, client: TestClient) -> None:
+class TestMCPRegistrySearchEndpoint:
+    def test_forwards_query_and_cursor_and_returns_the_contract_in_camel_case(self, client: TestClient) -> None:
         registry = _StubRegistry(
-            search_result=RegistrySearchResult(
+            result=RegistrySearchResult(
                 servers=[
                     RegistryServer(
-                        qualified_name="acme/git",
+                        qualified_name="io.acme/git",
                         display_name="Git",
                         description="Git tools",
+                        version="1.2.3",
                         icon_url="https://cdn.example.com/git.png",
                         homepage="https://example.com/git",
-                        use_count=42,
+                        install_options=[
+                            RegistryInstallOption(
+                                transport="stdio",
+                                command="npx",
+                                args=["-y", "@acme/git@1.2.3"],
+                                env={"ACME_MODE": "readonly"},
+                                inputs=[
+                                    RegistryInput(
+                                        target="env", name="ACME_TOKEN", description="API token", required=True, secret=True
+                                    )
+                                ],
+                            )
+                        ],
                     ),
-                    RegistryServer(qualified_name="acme/bare", display_name="Bare"),
+                    RegistryServer(qualified_name="io.acme/bare", display_name="Bare"),
                 ],
-                page=2,
-                page_size=7,
-                total_pages=9,
+                next_cursor="c2",
             )
         )
 
         with patch(_GET_REGISTRY, return_value=registry):
-            response = client.get(_SEARCH_URL, params={"q": "git", "page": 2, "page_size": 7})
+            response = client.get(_SEARCH_URL, params={"q": "git", "cursor": "c1"})
 
         assert response.status_code == 200, response.text
+        assert registry.calls == [("git", "c1")]
         data = response.json()["data"]
-        assert registry.search_calls == [("git", 2, 7)]
-        assert (data["page"], data["pageSize"], data["totalPages"]) == (2, 7, 9)
+        assert data["nextCursor"] == "c2"
         assert data["servers"][0] == {
-            "qualifiedName": "acme/git",
+            "qualifiedName": "io.acme/git",
             "displayName": "Git",
             "description": "Git tools",
+            "version": "1.2.3",
             "iconUrl": "https://cdn.example.com/git.png",
             "homepage": "https://example.com/git",
-            "useCount": 42,
+            "installOptions": [
+                {
+                    "transport": "stdio",
+                    "url": None,
+                    "command": "npx",
+                    "args": ["-y", "@acme/git@1.2.3"],
+                    "env": {"ACME_MODE": "readonly"},
+                    "headers": {},
+                    "inputs": [
+                        {
+                            "target": "env",
+                            "name": "ACME_TOKEN",
+                            "description": "API token",
+                            "required": True,
+                            "secret": True,
+                            "default": None,
+                            "choices": [],
+                        }
+                    ],
+                }
+            ],
         }
-        assert data["servers"][1]["iconUrl"] is None
-        assert data["servers"][1]["useCount"] == 0
+        bare = data["servers"][1]
+        assert (bare["iconUrl"], bare["homepage"], bare["installOptions"]) == (None, None, [])
 
-    def test_search_upstream_failure_returns_502_with_the_cause(self, client: TestClient) -> None:
-        registry = _StubRegistry(error=RuntimeError("upstream down"))
+    def test_query_and_cursor_are_optional(self, client: TestClient) -> None:
+        registry = _StubRegistry(result=RegistrySearchResult(servers=[], next_cursor=None))
+
+        with patch(_GET_REGISTRY, return_value=registry):
+            response = client.get(_SEARCH_URL)
+
+        assert response.status_code == 200, response.text
+        assert registry.calls == [("", None)]
+        assert response.json()["data"] == {"servers": [], "nextCursor": None}
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            pytest.param({"q": "x" * 101}, id="query-too-long"),
+            pytest.param({"cursor": "x" * 2049}, id="cursor-too-long"),
+        ],
+    )
+    def test_oversized_parameters_are_rejected_before_the_registry_is_asked(
+        self, client: TestClient, params: dict[str, str]
+    ) -> None:
+        registry = _StubRegistry(result=RegistrySearchResult(servers=[]))
+
+        with patch(_GET_REGISTRY, return_value=registry):
+            response = client.get(_SEARCH_URL, params=params)
+
+        assert response.status_code == 422
+        assert registry.calls == []
+
+    def test_registry_failure_returns_502_with_the_cause(self, client: TestClient) -> None:
+        registry = _StubRegistry(error=MCPRegistryError("registry answered HTTP 503"))
 
         with patch(_GET_REGISTRY, return_value=registry):
             response = client.get(_SEARCH_URL)
 
         assert response.status_code == 502
-        assert "Search failed: upstream down" in response.json()["detail"]["message"]
-
-    def test_detail_resolves_namespaced_names_and_maps_env_vars(self, client: TestClient) -> None:
-        registry = _StubRegistry(
-            detail=RegistryServerDetail(
-                qualified_name="vercel/grep",
-                display_name="Grep",
-                description="Code search",
-                transport_type="streamable_http",
-                env_vars=[
-                    RegistryEnvVar(name="GREP_TOKEN", description="API token", required=True),
-                    RegistryEnvVar(name="GREP_REGION"),
-                ],
-            )
-        )
-
-        with patch(_GET_REGISTRY, return_value=registry):
-            response = client.get(f"{_DETAIL_URL}/vercel/grep")
-
-        assert response.status_code == 200, response.text
-        data = response.json()["data"]
-        assert registry.detail_calls == ["vercel/grep"]
-        assert data["transportType"] == "streamable_http"
-        assert data["envVars"] == [
-            {"name": "GREP_TOKEN", "description": "API token", "required": True},
-            {"name": "GREP_REGION", "description": "", "required": True},
-        ]
-
-    def test_detail_upstream_failure_returns_502_with_the_cause(self, client: TestClient) -> None:
-        registry = _StubRegistry(error=LookupError("no such server"))
-
-        with patch(_GET_REGISTRY, return_value=registry):
-            response = client.get(f"{_DETAIL_URL}/acme/missing")
-
-        assert response.status_code == 502
-        assert "Detail lookup failed: no such server" in response.json()["detail"]["message"]
+        assert "Search failed: registry answered HTTP 503" in response.json()["detail"]["message"]
