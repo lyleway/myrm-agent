@@ -134,7 +134,7 @@ class ToolLayer(IntEnum):
 
 | 子类 | 加载条件 | 典型工具 | Token 消耗 |
 |------|---------|---------|----------:|
-| 能力发现网关（**TURN1**，条件绑定） | `hidden_skill_count > 0` 且存在 model_invocable bound skills | skill_search_tool | 277（条件绑定；未挂载 `skill_market_tool` 时 289） |
+| 能力发现网关（**TURN1**，条件绑定） | `hidden_skill_count > 0` 且存在 model_invocable bound skills；线程里的技能目录已把模型引到它时由 `retain` 保持挂载（少一个工具会让整段前缀的缓存失效） | skill_search_tool | 277（条件绑定；未挂载 `skill_market_tool` 时 289） |
 | 技能管理与市场 | 启用技能市场/管理 | skill_manage_tool, skill_market_tool | ~513 |
 | 会话搜索（opt-in） | `memoryEnableConversationSearch=true` 且非无痕 | `memory_search_tool`（corpus=sessions ACL；不新增独立工具） | 含于 memory×3；开启后 memory_search 的 description 约增 120、args schema 约增 60：未开启时 schema 不带 `corpus` 与 `expand_*` |
 | 浏览器工具 | `enabled_builtin_tools: browser` | browser_navigate_tool, browser_snapshot_tool, ... (8个) | ~762 |
@@ -455,7 +455,7 @@ MCP 工具的定义要连上服务才知道真实 token，配置面板只数服�
 
 ### 10.2 工具级延迟加载
 
-Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_tool`（且仅在 `hidden_skill_count > 0` 时挂载）；MCP 与 OpenAPI 的工具走 Direct FC 或 PTC（§2.5）。准确表述是：只有「技能级检索 + PTC」，没有「工具级延迟加载」。
+Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_tool`（`hidden_skill_count > 0` 时挂载；线程里的技能目录已把模型引到它之后，整个线程保持挂载）；MCP 与 OpenAPI 的工具走 Direct FC 或 PTC（§2.5）。准确表述是：只有「技能级检索 + PTC」，没有「工具级延迟加载」。
 
 不提供盲调形态的网关：`catalog_invoke` / `capability_invoke` / RUNTIME proxy gateway 只给工具名与 `arguments: dict`，不把真实 schema 交给模型，准确性劣于 PTC；`invoke_deferred_tool`（入参就是 `arguments: dict`）同属此类。
 
@@ -489,7 +489,7 @@ SSOT：`FRAMEWORK_DESIGN_PRINCIPLES.md` §7 · `TOOL_DESIGN_STRATEGY.md` §2.5 �
 **实现**: `skill_search_tool` (BM25 词法搜索) — indexes agent-bound searchable skills for unified search
 
 **效果**:
-- `hidden_skill_count == 0`（全部 bound skills 在 L1 token 预算内）→ `sync_discover_capability_tool` 不挂载 discover 网关（按需节省 schema token；tiktoken measured）
+- `hidden_skill_count == 0`（全部 bound skills 在 L1 token 预算内）→ `sync_discover_capability_tool` 不挂载 discover 网关（按需节省 schema token；tiktoken measured）；已被目录引到该工具的线程例外，`retain` 让它保持挂载
 - Agent 通过 discover 命中已绑定技能 → `skill_select_tool` 加载 SOP 后执行
 - 严禁 append 非 Turn1 schema 到 bind_tools（框架 11.1 prefix cache 底线）
 
