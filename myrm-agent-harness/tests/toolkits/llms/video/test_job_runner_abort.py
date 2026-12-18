@@ -13,6 +13,7 @@ import logging
 import httpx
 import pytest
 
+from myrm_agent_harness.toolkits.llms._media_shared.upstream_failures import SubmitOutcome
 from myrm_agent_harness.toolkits.llms.video import job_runner
 from myrm_agent_harness.toolkits.llms.video.models import (
     JobState,
@@ -59,6 +60,24 @@ async def test_the_deadline_covers_a_download_that_never_ends() -> None:
 async def _never_returns() -> ProviderOutput:
     await _never()
     raise AssertionError("unreachable")
+
+
+async def test_the_deadline_while_the_submission_is_in_flight_leaves_its_outcome_uncertain() -> None:
+    async def _never_answers(_request: object) -> ProviderJob:
+        await _never()
+        raise AssertionError("unreachable")
+
+    provider = ScriptedProvider(submits=[_never_answers], cancel_supported=True)
+    trace = JobTrace()
+
+    with pytest.raises(TimeoutError):
+        await provider.generate("p", _fast_deadline(_config()), trace=trace)
+
+    assert trace.job is None
+    assert trace.submit_outcome is SubmitOutcome.UNCERTAIN
+    assert "may have accepted the request" in job_runner.unresolved_job_note(trace)
+    assert len(provider.submit_calls) == 1
+    assert provider.cancel_calls == []
 
 
 # --- abort ----------------------------------------------------------------------------------------------------------
@@ -157,4 +176,5 @@ async def test_an_abort_while_the_submission_is_in_flight_has_no_job_to_cancel(
         await _run_until(provider, _config(), trace, ready=started.is_set)
 
     assert provider.cancel_calls == []
+    assert trace.submit_outcome is SubmitOutcome.UNCERTAIN
     assert "may still have accepted the request" in caplog.text

@@ -7,6 +7,9 @@ keeps a paid job from being paid for twice:
 - Polling and downloading repeat in place on the same job id when a read fails for a transient reason; a read the
   provider refuses ends the run at once instead of spinning until the deadline.
 - Giving up (deadline, poll budget) leaves the job and its id to the caller; it never starts another job.
+- A deadline or abort that cuts a submission off in flight leaves its outcome uncertain: the provider may have taken the
+  request although no job id came back, as a provider that answers only once the video is done does whenever
+  generation outlasts the deadline.
 - An abort asks the provider to cancel the job, within a short bound, ignoring failures.
 
 [INPUT]
@@ -106,6 +109,10 @@ async def _submit(
     while True:
         try:
             job = await provider.submit(client, request)
+        except asyncio.CancelledError:
+            # Cut off in flight by the deadline or an abort: nobody knows whether the provider took the request.
+            trace.submit_outcome = SubmitOutcome.UNCERTAIN
+            raise
         except Exception as exc:
             outcome = classify_submit_failure(exc)
             trace.submit_outcome = outcome
