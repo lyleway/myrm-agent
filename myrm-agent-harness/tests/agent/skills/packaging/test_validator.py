@@ -22,7 +22,7 @@ def _build_fake_pe_binary() -> bytes:
     return bytes(payload)
 
 
-def test_suggest_valid_skill_name():
+def test_suggest_valid_skill_name() -> None:
     assert suggest_valid_skill_name("My Skill") == "my-skill"
     assert suggest_valid_skill_name("123-skill") == "skill"
     assert suggest_valid_skill_name("---abc") == "abc"
@@ -30,7 +30,7 @@ def test_suggest_valid_skill_name():
     assert suggest_valid_skill_name("   ") == "my-skill"
 
 
-def test_is_forbidden_file():
+def test_is_forbidden_file() -> None:
     assert is_forbidden_file("__pycache__/main.pyc")
     assert is_forbidden_file(".git/config")
     assert is_forbidden_file(".env")
@@ -43,7 +43,7 @@ def test_is_forbidden_file():
     assert not is_forbidden_file("test.env.example")
 
 
-def test_parse_skill_md_yaml_front_matter():
+def test_parse_skill_md_yaml_front_matter() -> None:
     content = """---
 name: "test_skill"
 description: 'A test skill'
@@ -59,7 +59,7 @@ author: Alice
     assert info.author == "Alice"
 
 
-def test_parse_skill_md_no_front_matter():
+def test_parse_skill_md_no_front_matter() -> None:
     content = """# My Awesome Skill
 description: simple desc
 """
@@ -70,7 +70,7 @@ description: simple desc
     assert info.author is None
 
 
-def test_validate_skill_zip_valid():
+def test_validate_skill_zip_valid() -> None:
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("test_skill/SKILL.md", "---\nname: test_skill\n---")
@@ -85,7 +85,7 @@ def test_validate_skill_zip_valid():
     assert len(info.validation_errors) == 0
 
 
-def test_validate_skill_zip_reads_skill_md_no_further_than_it_declares():
+def test_validate_skill_zip_reads_skill_md_no_further_than_it_declares() -> None:
     # SKILL.md declares 23 bytes and its stream inflates to 64 MiB: the validator reads the 23 and allocates no more.
     zip_content = padded_member_lie("test_skill/SKILL.md", b"---\nname: test_skill\n---", 64 * 1024 * 1024)
 
@@ -96,7 +96,7 @@ def test_validate_skill_zip_reads_skill_md_no_further_than_it_declares():
     assert peak < 4 * 1024 * 1024
 
 
-def test_validate_skill_zip_invalid_no_skill_md():
+def test_validate_skill_zip_invalid_no_skill_md() -> None:
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("test_skill/main.py", "print('hello')")
@@ -108,7 +108,7 @@ def test_validate_skill_zip_invalid_no_skill_md():
     assert any("SKILL.md" in e for e in info.validation_errors)
 
 
-def test_validate_skill_zip_invalid_multiple_roots():
+def test_validate_skill_zip_invalid_multiple_roots() -> None:
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("test_skill/SKILL.md", "---\nname: test_skill\n---")
@@ -121,13 +121,13 @@ def test_validate_skill_zip_invalid_multiple_roots():
     assert any("一个根目录" in e for e in info.validation_errors)
 
 
-def test_validate_skill_zip_bad_zip():
+def test_validate_skill_zip_bad_zip() -> None:
     info = validate_skill_zip(b"not a zip file")
     assert not info.is_valid
     assert any("无效的 ZIP 文件" in e for e in info.validation_errors)
 
 
-def test_validate_skill_zip_empty_zip():
+def test_validate_skill_zip_empty_zip() -> None:
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED):
         pass
@@ -136,7 +136,7 @@ def test_validate_skill_zip_empty_zip():
     assert any("ZIP 文件为空" in e for e in info.validation_errors)
 
 
-def test_validate_skill_zip_too_large():
+def test_validate_skill_zip_too_large() -> None:
     # Make a dummy zip content larger than MAX_SKILL_ZIP_SIZE
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_STORED) as zf:
@@ -151,7 +151,7 @@ def test_validate_skill_zip_too_large():
     assert any("ZIP 文件过大" in e for e in info.validation_errors)
 
 
-def test_validate_skill_zip_forbidden_files_are_ignored():
+def test_validate_skill_zip_forbidden_files_are_ignored() -> None:
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("test_skill/SKILL.md", "---\nname: test_skill\n---")
@@ -167,7 +167,7 @@ def test_validate_skill_zip_forbidden_files_are_ignored():
     assert info.files[0] == "SKILL.md"
 
 
-def test_validate_skill_zip_rejects_too_many_entries(monkeypatch: pytest.MonkeyPatch):
+def test_validate_skill_zip_rejects_too_many_entries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "myrm_agent_harness.agent.skills.packaging.validator.MAX_ZIP_ENTRY_COUNT",
         4,
@@ -185,7 +185,7 @@ def test_validate_skill_zip_rejects_too_many_entries(monkeypatch: pytest.MonkeyP
     assert any("ZIP 文件条目数过多" in error for error in info.validation_errors)
 
 
-def test_validate_skill_zip_allows_entry_count_at_limit(monkeypatch: pytest.MonkeyPatch):
+def test_validate_skill_zip_allows_entry_count_at_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "myrm_agent_harness.agent.skills.packaging.validator.MAX_ZIP_ENTRY_COUNT",
         4,
@@ -202,7 +202,7 @@ def test_validate_skill_zip_allows_entry_count_at_limit(monkeypatch: pytest.Monk
     assert info.is_valid
 
 
-def test_validate_skill_zip_rejects_executable_binary_member():
+def test_validate_skill_zip_rejects_executable_binary_member() -> None:
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_STORED) as zf:
         zf.writestr("test_skill/SKILL.md", "---\nname: test_skill\n---")
