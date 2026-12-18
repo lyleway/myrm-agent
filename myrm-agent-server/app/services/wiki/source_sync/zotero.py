@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 _MAX_PER_REQUEST = 50  # Zotero API page-size cap
 _MAX_RESPONSE_BYTES = 5 * 1024 * 1024  # a page of 50 items with their abstracts is well under 1 MiB
-# The API key travels in a header the redirect guard does not strip across origins, so no redirect is followed.
+# The API key goes to the configured host and to no other: no redirect is followed, whatever host it would name.
 _MAX_REDIRECTS = 0
 
 
