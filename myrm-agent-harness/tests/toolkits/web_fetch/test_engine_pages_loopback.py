@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import logging
 from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit
 
 import pytest
 from langchain_core.documents import Document
 
 from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
-from myrm_agent_harness.toolkits.web_fetch.engine.types import FailureKind
+from myrm_agent_harness.toolkits.web_fetch.engine.types import FailedResult, FailureKind
 from myrm_agent_harness.toolkits.web_fetch.fetchers.http_fetcher import MAX_HTML_BODY_BYTES
 from tests.toolkits.browser._redirect_servers import Reply, redirect, serve
 
@@ -216,25 +217,38 @@ async def test_a_sign_in_wall_is_not_visited_again_while_the_engine_remembers_it
     assert failure == ("needs_login", reason)
 
 
-async def test_a_batch_keeps_its_other_pages_when_one_json_shaped_page_is_nested_past_the_parser_limit() -> None:
-    """Such a body is hostile or broken content, not a fault of the crawl: it must not cost the batch its other pages."""
-    nested = ("[" * 12_000 + "]" * 12_000).encode()
+async def _crawl_beside_an_article(deep: bytes) -> tuple[dict[str, Document], FailedResult]:
+    """The Documents (by path) a batch of the article page and a JSON page serving ``deep`` delivers, and its failures."""
     engine = FetchEngine(allow_private_networks=True)
     try:
         routes = {
             "/article": Reply(body=_ARTICLE_WITH_CHROME),
-            "/deep": Reply(body=nested, content_type="application/json"),
+            "/deep": Reply(body=deep, content_type="application/json"),
         }
         with serve(routes) as site:
-            article_url, deep_url = site.url("/article"), site.url("/deep")
-            pages, failed = await engine.crawl_many([article_url, deep_url], allow_escalation=False)
+            pages, failed = await engine.crawl_many([site.url("/article"), site.url("/deep")], allow_escalation=False)
     finally:
         await engine.shutdown()
+    return {urlsplit(url).path: doc for url, doc in pages}, failed
 
-    delivered = dict(pages)
+
+async def test_a_batch_keeps_its_other_pages_when_one_json_shaped_page_is_nested_past_the_parser_limit() -> None:
+    """Such a body is hostile or broken content, not a fault of the crawl: it must not cost the batch its other pages."""
+    delivered, failed = await _crawl_beside_an_article(("[" * 12_000 + "]" * 12_000).encode())
+
     assert failed == []
-    assert delivered[article_url].page_content.count(_SENTENCE) == 12
-    assert not delivered[deep_url].page_content.startswith("```json")
+    assert delivered["/article"].page_content.count(_SENTENCE) == 12
+    assert not delivered["/deep"].page_content.startswith("```json")
+
+
+async def test_a_json_page_nested_to_the_parser_limit_is_delivered_as_its_compact_text() -> None:
+    """Indented, this 18 KB body would be 162 million characters in the process; the page is as long as the body."""
+    nested = "[" * 9_000 + "]" * 9_000
+    delivered, failed = await _crawl_beside_an_article(nested.encode())
+
+    assert failed == []
+    assert delivered["/article"].page_content.count(_SENTENCE) == 12
+    assert delivered["/deep"].page_content == f"```json\n{nested}\n```"
 
 
 async def test_a_sign_in_page_that_was_asked_for_is_read_like_any_page() -> None:

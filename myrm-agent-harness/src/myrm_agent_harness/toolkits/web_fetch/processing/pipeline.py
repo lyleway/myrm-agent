@@ -23,6 +23,8 @@ run_on_conversion_thread: Runs a CPU-bound conversion callable on the dedicated 
 SOURCE_TRUNCATED_KEY: Document metadata flag: the source was cut short (``process`` sets it when the fetcher cut the
 source at its size ceiling; the binary router sets it when it cuts a parsed text)
 FEEDS_KEY: Document metadata of a converted web page: the feed addresses its head declares (absent when none)
+PRETTY_JSON_MAX_CHARS: The most characters an indented JSON response may take; a response whose indented text would pass
+it, or that nests too deep to be indented lazily, is written compact
 
 [POS]
 Content processing pipeline. Sits between the fetcher layer and the consumer layer,
@@ -35,6 +37,7 @@ from __future__ import annotations
 import asyncio
 import atexit
 import contextvars
+import io
 import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -63,6 +66,16 @@ SOURCE_TRUNCATED_KEY: Final = "source_truncated"
 # key when it declares none. They stay out of the text, which wiki and IMA ingestion store as the page's content.
 FEEDS_KEY: Final = "feeds"
 
+# Indenting writes the nesting depth into every line a level opens, so a 20 KB body nested ten thousand levels deep
+# becomes 200 million characters. A typical JSON response grows about 2.3 times when indented; the budget is 4 times the
+# largest JSON body the fetcher accepts, so only a page built to blow up ever crosses it.
+PRETTY_JSON_MAX_CHARS: Final = 8_000_000
+
+# `iterencode` is the pure-Python encoder: it yields the text in pieces, so the budget is judged while the text is
+# made and never after it exists, and it nests one generator per level, so it raises RecursionError from about a
+# thousand levels, which takes the same way out as the budget.
+_PRETTY_JSON_ENCODER = json.JSONEncoder(indent=2, ensure_ascii=False)
+
 # One worker on purpose: conversions stay serial (as they were on the event loop) and a conversion that keeps running
 # after its awaiting task was cancelled is the only orphan there can be; futures still queued are dropped unstarted.
 _CONVERSION_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="web-fetch-convert")
@@ -88,6 +101,22 @@ async def run_on_conversion_thread[**P, R](
 
 def _content_type(fetch_result: FetchResult) -> str:
     return (fetch_result.headers.get("content-type") or fetch_result.headers.get("Content-Type") or "").lower()
+
+
+def _pretty_json(value: object) -> str | None:
+    """``value`` indented, or None when its indented text would pass ``PRETTY_JSON_MAX_CHARS`` or is nested too deep
+    to be written piece by piece."""
+    text = io.StringIO()
+    written = 0
+    try:
+        for piece in _PRETTY_JSON_ENCODER.iterencode(value):
+            written += len(piece)
+            if written > PRETTY_JSON_MAX_CHARS:
+                return None
+            text.write(piece)
+    except RecursionError:
+        return None
+    return text.getvalue()
 
 
 class ContentPipeline:
@@ -149,7 +178,10 @@ class ContentPipeline:
         # 1. JSON bypass
         if "application/json" in content_type or (body_text.startswith(("{", "[")) and body_text.endswith(("}", "]"))):
             try:
-                formatted_json = json.dumps(json.loads(body_text), indent=2, ensure_ascii=False)
+                value: object = json.loads(body_text)
+                formatted_json = _pretty_json(value)
+                if formatted_json is None:
+                    formatted_json = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
                 return Document(
                     page_content=f"```json\n{formatted_json}\n```",
                     metadata={

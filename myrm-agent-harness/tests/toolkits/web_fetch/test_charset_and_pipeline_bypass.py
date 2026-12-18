@@ -1,16 +1,18 @@
 """Comprehensive Unit tests for CharsetDetector and Pipeline structured data bypass."""
 
 import json
+import tracemalloc
 
 import pytest
 
 from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetcherType, FetchResult
+from myrm_agent_harness.toolkits.web_fetch.processing import pipeline as pipeline_module
 from myrm_agent_harness.toolkits.web_fetch.processing.charset_detector import (
     _normalize_encoding_name,
     detect_and_decode_html,
     probe_meta_charset,
 )
-from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import ContentPipeline
+from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import PRETTY_JSON_MAX_CHARS, ContentPipeline
 from myrm_agent_harness.utils.content_sniff import classify_payload
 
 
@@ -248,8 +250,86 @@ def test_web_page_whose_body_is_nested_past_the_parser_limit_falls_back_to_the_p
     assert doc is None or not doc.page_content.startswith("```json")
 
 
-def test_json_nested_past_python_recursion_limit_but_within_the_parser_limit_is_still_pretty_printed() -> None:
-    depth = 1_500
-    doc = ContentPipeline().process(_json_shaped("[" * depth + "]" * depth, "application/json"))
+# json.loads takes nesting that the pure-Python encoder cannot write: iterencode raises RecursionError from about a
+# thousand levels. json.loads itself gives up from about 10,000 levels, earlier when its caller has already used C
+# recursion (a 9,998-level body read through the pipeline under pytest is past it); 9,000 levels, an 18 KB body, is
+# clear of that.
+_PAST_LAZY_INDENTING = 1_500
+_NEAR_THE_PARSER_LIMIT = 9_000
 
-    assert doc is not None and doc.page_content.startswith("```json\n[\n  [")
+
+def _nested(depth: int) -> str:
+    return "[" * depth + "]" * depth
+
+
+@pytest.mark.parametrize("depth", [_PAST_LAZY_INDENTING, _NEAR_THE_PARSER_LIMIT])
+def test_the_nesting_used_here_is_past_what_the_lazy_indenting_writes(depth: int) -> None:
+    # If a newer interpreter lifts the limit, the cases below would pass without testing the fallback: raise the depth.
+    with pytest.raises(RecursionError):
+        list(json.JSONEncoder(indent=2).iterencode(json.loads(_nested(depth))))
+
+
+@pytest.mark.parametrize("depth", [_PAST_LAZY_INDENTING, _NEAR_THE_PARSER_LIMIT])
+def test_json_nested_too_deep_to_be_indented_lazily_is_written_compact(depth: int) -> None:
+    doc = ContentPipeline().process(_json_shaped(_nested(depth), "application/json"))
+
+    assert doc is not None and doc.page_content == f"```json\n{_nested(depth)}\n```"
+
+
+def test_a_page_nested_to_the_parser_limit_costs_the_process_a_few_megabytes_not_hundreds() -> None:
+    # Indented, this 18 KB body is 162 million characters; before the budget, a 20 KB one cost a process 635 MB.
+    body = _nested(_NEAR_THE_PARSER_LIMIT)
+    tracemalloc.start()
+    try:
+        doc = ContentPipeline().process(_json_shaped(body, "application/json"))
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert doc is not None and len(doc.page_content) < 2 * len(body)
+    assert peak < 50_000_000
+
+
+def test_json_within_the_budget_is_written_exactly_as_json_dumps_indents_it() -> None:
+    # About 2 MB of text holding every kind of value: the size at which the budget is judged most often.
+    records = [
+        {"id": i, "name": f"naïve 日本語 {i}", "tags": ["a", None, True, 1.5], "nested": {"k": [i, {"z": "é"}]}}
+        for i in range(18_000)
+    ]
+    indented = json.dumps(records, indent=2, ensure_ascii=False)
+    assert len(indented) < PRETTY_JSON_MAX_CHARS
+
+    doc = ContentPipeline().process(_json_shaped(json.dumps(records, ensure_ascii=False), "application/json"))
+
+    assert doc is not None and doc.page_content == f"```json\n{indented}\n```"
+
+
+def test_json_that_is_not_deep_but_whose_indented_text_passes_the_budget_is_written_compact() -> None:
+    # 500 levels are within what the lazy indenting writes; the 9,000 values at the bottom each carry 1,002 spaces.
+    body = "[" * 500 + ",".join(["1"] * 9_000) + "]" * 500
+    assert len(json.dumps(json.loads(body), indent=2)) > PRETTY_JSON_MAX_CHARS
+
+    doc = ContentPipeline().process(_json_shaped(body, "application/json"))
+
+    assert doc is not None and doc.page_content == f"```json\n{body}\n```"
+
+
+@pytest.mark.parametrize(("room", "compact"), [(0, False), (-1, True)], ids=["fills-the-budget", "one-over-it"])
+def test_the_budget_is_in_characters_of_the_indented_text(
+    monkeypatch: pytest.MonkeyPatch, room: int, compact: bool
+) -> None:
+    value = {"items": [{"id": 1, "name": "ø"}, {"id": 2, "name": "b"}], "ok": True}
+    indented = json.dumps(value, indent=2, ensure_ascii=False)
+    monkeypatch.setattr(pipeline_module, "PRETTY_JSON_MAX_CHARS", len(indented) + room)
+
+    doc = ContentPipeline().process(_json_shaped(json.dumps(value), "application/json"))
+
+    written = json.dumps(value, separators=(",", ":"), ensure_ascii=False) if compact else indented
+    assert doc is not None and doc.page_content == f"```json\n{written}\n```"
+
+
+@pytest.mark.parametrize("body", ["123", '"text"', "null", "true"])
+def test_a_json_scalar_is_written_as_itself(body: str) -> None:
+    doc = ContentPipeline().process(_json_shaped(body, "application/json"))
+
+    assert doc is not None and doc.page_content == f"```json\n{body}\n```"
