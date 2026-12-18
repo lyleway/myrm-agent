@@ -111,7 +111,7 @@ async def test_str_replace_triggers_auto_verify_with_line_range() -> None:
         )
         stack.enter_context(
             patch(
-                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_conflict_pre_write",
+                "myrm_agent_harness.agent.meta_tools.file_ops.core.file_operation_service.check_edit_conflict_pre_write",
                 return_value=None,
             )
         )

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Page navigation utility used by BrowserSession and open to any caller that drives a pooled page itself. Provides `Navigator` (throttle + circuit breaker + smart wait + optional consent dismissal) and a Playwright document-level SSRF guard.
+Page navigation utility used by BrowserSession and open to any caller that drives a pooled page itself. Provides `Navigator` (throttle + circuit breaker + smart wait) and a Playwright document-level SSRF guard.
 
 A navigation that outlives its budget is settled: the load is stopped over CDP, then the document counts as committed only if the page URL changed. A committed document is returned as partial content (HTTP 200 assumed); otherwise the call fails with `BrowserNavigationError`, and a page that no longer answers raises `PageUnresponsiveError` so the session can heal the tab.
 
@@ -17,6 +17,5 @@ A navigation that outlives its budget is settled: the load is stopped over CDP, 
 
 - `toolkits/browser/wait` — `wait_for_page_ready` + `WaitMetrics`
 - `toolkits/browser/pool` — throttle/circuit-breaker/config
-- `toolkits/browser/session.consent_dismisser` — cookie consent auto-dismiss (only when `auto_dismiss_popups` is on)
 - `core/security` SSRF guards and `redirect_hop_guard` (`RedirectHopEvaluator`, `PrivateOriginGrants`)
 - `toolkits/browser/utils.private_origins` — per-context grants registry

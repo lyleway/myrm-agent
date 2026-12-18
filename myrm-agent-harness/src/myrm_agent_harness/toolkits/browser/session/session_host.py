@@ -5,7 +5,7 @@
 - navigation::Navigator (POS: throttled page navigation)
 - session.snapshot_manager::SnapshotManager, SnapshotResult (POS: snapshot generation)
 - session.interactor::Interactor, session.extractor::Extractor (POS: element interaction, content extraction)
-- session.console_logger / network (NetworkLogger, NetworkIntelligence) / dialog_manager / device_emulator / consent_dismisser / vision_verifier (POS: per-page components owned by the aggregate root)
+- session.console_logger / network (NetworkLogger, NetworkIntelligence) / dialog_manager / device_emulator / vision_verifier (POS: per-page components owned by the aggregate root)
 - pool::GlobalBrowserPool, pool.extension_bridge::ExtensionBridge (POS: browser pool, user-browser extension bridge)
 - observability::BrowserObservability, recording_manager::RecordingManager, session.download::DownloadManager, session.session_persistence::SessionPersistence (POS: optional per-session services owned by the aggregate root)
 - captcha::CaptchaCoordinator, captcha.protocols::CaptchaHandleResult (POS: CAPTCHA detection and solving coordination, the structured result of one detection)
@@ -41,7 +41,6 @@ if TYPE_CHECKING:
     from ..pool.extension_bridge import ExtensionBridge
     from ..recording_manager import RecordingManager
     from ..snapshot import RefInfo
-    from .consent_dismisser import ConsentDismisser
     from .console_logger import ConsoleLogger
     from .device_emulator import DeviceEmulator
     from .dialog_manager import DialogManager
@@ -68,7 +67,6 @@ if TYPE_CHECKING:
         observed_generation: int
         _terminal_challenges: dict[str, float]
         _captcha_coordinator: CaptchaCoordinator | None
-        _consent_dismisser: ConsentDismisser
         _vision_verifier: VisionVerifier
         _tab_controller: TabController
         _device_emulator: DeviceEmulator

@@ -84,8 +84,8 @@ class ToolLayer(IntEnum):
 |------|------|---------|
 | **CORE** | web_fetch + file×3 + bash + glob/grep | 8 登记 | 通用 Agent 基线 | 不依赖搜索 API |
 | **HIGH_PRIORITY** | web_search + memory×3 + skill_select | 5 登记 | 默认 bind web_search + memory×3 + skill_select | 组内搜索优先，记忆紧随，技能选择承接 |
-| **EXTENDED** | 40 登记（仅 harness 可选能力） | 按需 Turn1（profile 开关） | todo_write / browser / wiki 等 |
-| **EXTERNAL** | 6 登记（server vendor）+ 未登记 MCP/OpenAPI 动态工具 | Turn1 when mounted | x_search / MCP direct / OpenAPI |
+| **EXTENDED** | 36 登记（仅 harness 可选能力） | 按需 Turn1（profile 开关） | todo_write / browser / wiki 等 |
+| **EXTERNAL** | 5 登记（server vendor）+ 未登记 MCP/OpenAPI 动态工具 | Turn1 when mounted | x_search / MCP direct / OpenAPI |
 
 `ToolRegistry.resolve()` 执行去重 + 排序：
 

@@ -5,6 +5,7 @@ from langchain_core.messages import AIMessage
 from patchright.async_api import Page
 
 from myrm_agent_harness.toolkits.browser.session.vision_verifier import VisionVerifier
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import ScreenshotUnavailableError
 
 
 @pytest.fixture
@@ -105,3 +106,55 @@ async def test_vision_verifier_invalid_format(mock_page: Page, mock_llm: AsyncMo
 
     assert success is False
     assert "Score 1/5" in msg
+
+
+@pytest.mark.asyncio
+async def test_vision_verifier_screenshot_refused(
+    mock_page: Page, mock_llm: AsyncMock, monkeypatch: pytest.MonkeyPatch
+):
+    """A page that gives no new screenshot in time ends the verification with the reason; no model is asked."""
+    monkeypatch.setattr(
+        "myrm_agent_harness.toolkits.browser.session.vision_verifier.capture_page_screenshot",
+        AsyncMock(side_effect=ScreenshotUnavailableError("page busy")),
+    )
+    verifier = VisionVerifier(llm=mock_llm)
+
+    success, msg = await verifier.verify_action(
+        page=mock_page, baseline_screenshot=b"fake_baseline", verify_goal="Check if button exists"
+    )
+
+    assert success is False
+    assert "Could not take new screenshot" in msg
+    assert "page busy" in msg
+    mock_llm.ainvoke.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_vision_verifier_comparator_error_falls_back_to_llm(mock_page: Page, mock_llm: AsyncMock):
+    """A dHash comparison that cannot run is skipped: the Vision LLM still judges the screenshot."""
+    verifier = VisionVerifier(llm=mock_llm)
+    verifier._comparator.compare = MagicMock(side_effect=ValueError("undecodable image"))
+
+    success, msg = await verifier.verify_action(
+        page=mock_page, baseline_screenshot=b"fake_baseline", verify_goal="Check if button exists"
+    )
+
+    assert success is True
+    assert "Score 5/5" in msg
+    mock_llm.ainvoke.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_vision_verifier_llm_call_error(mock_page: Page, mock_llm: AsyncMock):
+    """A Vision LLM that raises is reported as a failed verification, not propagated."""
+    mock_llm.ainvoke.side_effect = RuntimeError("quota exceeded")
+    verifier = VisionVerifier(llm=mock_llm)
+    verifier._comparator.compare = MagicMock(return_value=MagicMock(similarity=0.5))
+
+    success, msg = await verifier.verify_action(
+        page=mock_page, baseline_screenshot=b"fake_baseline", verify_goal="Check if button exists"
+    )
+
+    assert success is False
+    assert "Layer 3 Error" in msg
+    assert "quota exceeded" in msg

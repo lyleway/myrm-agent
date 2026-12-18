@@ -12,8 +12,10 @@
 [POS]
 Vocabulary of ``reader.py``. A script is pure when every name and attribute in it is one of these; the lists name what
 is allowed, so anything the lists do not name (a function that opens a file, a frame, a loop, a subprocess) is refused
-without the lists having to know it exists. A rare harmless name left out costs one approval of the script, never a
-wrong decision.
+without the lists having to know it exists. A harmless name left out never makes a wrong decision, but it is not always
+cheap: a script that calls no payment tool takes the full approval flow, where a person reads its code, while one that
+calls a payment tool is refused at the server whatever a person approved, after the calls before it have run. The text
+that tells the model what to write instead (``refusal.py``) names forms of these lists, and its contract test follows them.
 """
 
 from __future__ import annotations

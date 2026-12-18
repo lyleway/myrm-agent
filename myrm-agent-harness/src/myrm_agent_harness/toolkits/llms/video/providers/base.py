@@ -1,7 +1,8 @@
 """Abstract base class and registry for video generation providers.
 
 [INPUT]
-- (none)
+- job_runner::run_video_job (POS: the policy that drives a provider's hooks through one paid job)
+- models::VideoRequest, ProviderJob, JobStatus, JobTrace (POS: the data one run passes between its phases)
 
 [OUTPUT]
 - ModelInfo: Metadata for a model supported by a video generation provider.
@@ -10,22 +11,30 @@
 - ProviderRegistry: Thread-safe registry for video generation providers.
 
 [POS]
-Abstract base class and registry for video generation providers.
+Abstract base class and registry for video generation providers. An adapter implements the vendor protocol as four
+hooks; the job runner drives them, so retry, deadline and cancel policy is written once for every provider.
 """
 
 from __future__ import annotations
 
 import logging
+import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, final
 
-from ..models import ProviderCapabilities, VideoAsset
+from ..job_runner import run_video_job
+from ..models import JobTrace, ProviderCapabilities, VideoAsset, VideoRequest
 
 if TYPE_CHECKING:
-    from ..models import VideoGenerationConfig
+    import httpx
+
+    from ..models import JobStatus, ProviderJob, VideoGenerationConfig
 
 logger = logging.getLogger(__name__)
+
+# One status or result read must not block the poll loop for the whole run deadline: a read that hangs is repeated.
+_READ_TIMEOUT_SECONDS = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,8 +61,9 @@ class ProviderOutput:
 class VideoGenerationProvider(ABC):
     """Abstract base class for a video generation provider.
 
-    Each provider encapsulates the API-specific logic for submitting
-    generation requests, polling for results, and downloading video assets.
+    A provider encapsulates one vendor's asynchronous protocol as four hooks: ``submit`` sends the paid request,
+    ``poll`` reads the job, ``retrieve`` downloads the result and ``cancel`` asks the vendor to stop the job. The hooks
+    carry no retry, deadline or cancellation policy; ``generate`` hands them to the job runner, which owns it.
 
     Providers are stateless singletons registered in the ProviderRegistry.
     Per-request state (API keys, timeouts) flows through VideoGenerationConfig.
@@ -67,7 +77,7 @@ class VideoGenerationProvider(ABC):
     @property
     @abstractmethod
     def display_name(self) -> str:
-        """Human-readable display name (e.g. 'Google Veo')."""
+        """Human-readable display name (e.g. 'Google Gemini Omni')."""
 
     @property
     @abstractmethod
@@ -85,6 +95,39 @@ class VideoGenerationProvider(ABC):
         """Declarative capability profile for this provider."""
 
     @abstractmethod
+    def open_client(self, config: VideoGenerationConfig) -> httpx.AsyncClient:
+        """Build the HTTP client every phase of one run shares; raise ``ValueError`` when credentials are missing."""
+
+    @abstractmethod
+    async def submit(self, client: httpx.AsyncClient, request: VideoRequest) -> ProviderJob:
+        """Send the paid generation request once and return the job the provider accepted.
+
+        The runner sends it again only after a failure that proves the provider never took it, so an adapter does
+        not retry and sends ``request.idempotency_key`` where the vendor documents an idempotency header.
+        """
+
+    @abstractmethod
+    async def poll(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> JobStatus:
+        """Read the job's state once; a failed read raises and the runner decides whether to read again."""
+
+    @abstractmethod
+    async def retrieve(
+        self,
+        client: httpx.AsyncClient,
+        job: ProviderJob,
+        completed: dict[str, object],
+        config: VideoGenerationConfig,
+    ) -> ProviderOutput:
+        """Download the finished job's video(s) from ``completed``, the answer of the successful poll.
+
+        Read-only and repeatable: the runner calls it again on the same job after a transient failure.
+        """
+
+    async def cancel(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> bool:
+        """Ask the vendor to cancel the job; ``False`` (nothing sent) when the vendor documents no cancel interface."""
+        return False
+
+    @final
     async def generate(
         self,
         prompt: str,
@@ -98,12 +141,40 @@ class VideoGenerationProvider(ABC):
         reference_images: list[bytes] | None = None,
         reference_videos: list[bytes] | None = None,
         extra_params: dict[str, object] | None = None,
+        trace: JobTrace | None = None,
     ) -> ProviderOutput:
-        """Generate video(s) from a text prompt.
+        """Generate video(s) from a text prompt: submit once, wait on the accepted job, download its result.
 
-        Returns a ProviderOutput containing video assets and optional metadata.
-        This method handles the full lifecycle: submit → poll → download.
+        ``trace`` receives the upstream job as soon as it is accepted, so a caller can name it even when the run
+        raises.
         """
+        request = VideoRequest(
+            prompt=prompt,
+            config=config,
+            idempotency_key=str(uuid.uuid4()),
+            model=model,
+            duration_seconds=duration_seconds,
+            aspect_ratio=aspect_ratio,
+            resolution=resolution,
+            enable_audio=enable_audio,
+            reference_images=reference_images,
+            reference_videos=reference_videos,
+            extra_params=extra_params,
+        )
+        return await run_video_job(self, request, trace if trace is not None else JobTrace())
+
+    @staticmethod
+    def require_api_key(config: VideoGenerationConfig, missing: str) -> str:
+        """The config's API key; ``ValueError(missing)`` when none is set."""
+        api_key = config.api_key.get_secret_value() if config.api_key else ""
+        if not api_key:
+            raise ValueError(missing)
+        return api_key
+
+    @staticmethod
+    def read_timeout(config: VideoGenerationConfig) -> float:
+        """Timeout of one status or result read: short enough that a hung read is repeated well before the deadline."""
+        return min(float(config.timeout_seconds), _READ_TIMEOUT_SECONDS)
 
     async def health_check(self, config: VideoGenerationConfig) -> bool:
         """Optional lightweight availability probe.

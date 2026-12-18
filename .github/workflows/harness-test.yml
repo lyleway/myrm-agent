@@ -254,11 +254,16 @@ jobs:
       # credentials, so every gate must refuse such a path on its text. The Linux job runs these cases with the host
       # flag forced; this job runs them on the real host, where `//host/share`, the reserved device names and the
       # filesystem spy see the native Win32 path functions.
+      # The `TestWindowsSpellings` classes pin how a drive, a UNC share, a backslash and letter case are read: the
+      # containment test swaps `ntpath` in on Linux and meets it as `os.path` here, and the shell credential gate
+      # reads a backslash as a separator on every host, so a reading that starts to depend on the host fails here.
       - name: Run path security tests
         run: >-
           uv run --no-sync pytest -n0 -q --tb=short
           tests/core/security/path/test_network_and_nt_paths.py
           tests/agent/meta_tools/file_ops/test_network_path_refusal.py
+          tests/core/security/path/test_canonical_subpath.py::TestWindowsSpellings
+          tests/agent/meta_tools/bash/test_preflight_sensitive_paths.py::TestWindowsSpellings
 
   windows-acp:
     name: Windows delegation (real Win32 path rules)

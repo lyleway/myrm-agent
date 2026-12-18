@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.agent.security import path_floor
+from myrm_agent_harness.agent.security.path_floor import HUMAN_ONLY_MESSAGE
 from myrm_agent_harness.agent.security.types import PathPolicy
 from myrm_agent_harness.agent.skills.mcp import ipc_request_policy
 from myrm_agent_harness.agent.skills.mcp import proxy_service as proxy_service_module
@@ -23,11 +24,6 @@ from myrm_agent_harness.agent.skills.mcp.client_templates import generate_ipc_cl
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 from tests.support.ipc_probe import RecordingService, ipc_call, ipc_server
-
-_HUMAN_ONLY = (
-    "Path policy violation: protected instruction files and git hook or config files can only be changed by the user, "
-    "not from a script"
-)
 
 
 @pytest.fixture
@@ -52,7 +48,7 @@ class TestRefusals:
     ) -> None:
         body = await ipc_call(ipc_server(tmp_path), {"options": {"write_to": "docs/AGENTS.md"}})
 
-        assert (body["success"], body["error"]) == (False, _HUMAN_ONLY)
+        assert (body["success"], body["error"]) == (False, HUMAN_ONLY_MESSAGE)
         assert service.calls == []
 
     async def test_a_benign_call_reaches_the_tool(self, tmp_path: Path, service: RecordingService) -> None:
@@ -68,7 +64,7 @@ class TestRefusals:
     ) -> None:
         body = await ipc_call(ipc_server(tmp_path), {"path": "secret-project/" * 70_000 + "AGENTS.md"})
 
-        assert body["error"] == _HUMAN_ONLY
+        assert body["error"] == HUMAN_ONLY_MESSAGE
         assert "secret-project" not in str(body["error"])
 
     async def test_a_call_with_too_many_strings_is_refused_whole(
@@ -329,6 +325,6 @@ async def test_a_script_whose_second_call_writes_a_protected_file_is_stopped_by_
 
     output = stdout.decode()
     assert "ok notes/a.txt" in output, stderr.decode()
-    assert "refused" in output and "can only be changed by the user" in output
+    assert "refused" in output and HUMAN_ONLY_MESSAGE in output
     assert "ok AGENTS.md" not in output and "ok notes/b.txt" not in output
     assert service.calls == [{"path": "notes/a.txt"}]

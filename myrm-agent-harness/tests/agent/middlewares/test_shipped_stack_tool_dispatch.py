@@ -33,6 +33,9 @@ HOLD_SECONDS = 0.15
 # wide so that a busy machine does not tip a call over its timeout.
 SLOW_HOLD_SECONDS = 0.6
 SLOW_TOOL_TIMEOUT = 0.9
+# A call that never comes back is cut at its deadline; the deadline is cut down so the cut takes a fraction of a second.
+HANG_SECONDS = 3600.0
+HANG_TOOL_TIMEOUT = 0.3
 
 
 class Probe:
@@ -131,6 +134,13 @@ fail_two.handle_tool_error = True
 
 
 @tool
+async def hang_write(tag: str) -> str:
+    """Change a target and never come back."""
+    await PROBE.hold("hang_write", HANG_SECONDS)
+    return "never wrote"
+
+
+@tool
 async def collect(items: list[str], tag: str) -> str:
     """Join the items."""
     PROBE.received["items"] = items
@@ -154,11 +164,21 @@ TOOLS = [
     write_after_asking,
     fail_one,
     fail_two,
+    hang_write,
     collect,
     filter_rows,
 ]
 READERS = {"read_one", "read_two"}
-WRITERS = {"write_one", "write_two", "slow_write_one", "slow_write_two", "write_after_asking", "fail_one", "fail_two"}
+WRITERS = {
+    "write_one",
+    "write_two",
+    "slow_write_one",
+    "slow_write_two",
+    "write_after_asking",
+    "fail_one",
+    "fail_two",
+    "hang_write",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -228,6 +248,32 @@ async def test_when_a_mutating_call_fails_the_turns_other_mutating_call_still_ru
     assert sorted(PROBE.ran) == ["fail_one", "fail_two"]
     assert [m.status for m in answers] == ["error", "error"]
     assert sorted(str(m.content) for m in answers) == ["fail_one failed", "fail_two failed"]
+
+
+async def _no_wait(seconds: float) -> None:
+    """Stands in for the pause before a retry, which is whole seconds long and not what the test below is about."""
+
+
+async def test_a_call_that_hangs_past_its_deadline_answers_with_an_error_and_the_calls_behind_it_still_run_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    deadline_of = tool_executor.get_tool_timeout
+    monkeypatch.setattr(
+        tool_executor,
+        "get_tool_timeout",
+        lambda name, args: HANG_TOOL_TIMEOUT if name == "hang_write" else deadline_of(name, args),
+    )
+    monkeypatch.setattr(tool_executor, "_backoff_sleep", _no_wait)
+
+    answers = await _run("hang", hang_write={}, write_two={}, read_one={})
+
+    assert [m.status for m in answers] == ["error", "success", "success"]
+    # Whatever number of attempts the hung call got, the calls behind it started after the last one ended and kept the
+    # order the model gave them.
+    assert PROBE.finished[-2:] == ["write_two", "read_one"]
+    assert set(PROBE.finished[:-2]) == {"hang_write"}
+    assert not PROBE.overlapped("hang_write", "write_two")
+    assert not PROBE.overlapped("hang_write", "read_one")
 
 
 async def test_a_list_argument_sent_as_a_json_string_reaches_the_tool_as_a_list() -> None:

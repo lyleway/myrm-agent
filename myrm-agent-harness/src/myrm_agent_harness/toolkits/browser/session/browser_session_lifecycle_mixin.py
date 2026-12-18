@@ -295,7 +295,6 @@ class BrowserSessionLifecycleMixin(SessionHost):
             wait_config=self._browser_pool.config.navigation_wait,
             domain_metrics_manager=get_global_domain_metrics_manager(),
             allow_private_networks=self._allow_private_networks,
-            auto_dismiss_popups=False,
         )
         self._snapshot_manager = SnapshotManager(page)
 

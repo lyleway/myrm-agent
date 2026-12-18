@@ -100,7 +100,7 @@ glob_tool / grep_tool 登记在 CORE 层，Turn1 与 file 工具一并 bind。�
 | # | 工具名 | Token (tiktoken) | 来源文件 | 说明 |
 |---|--------|------------------:|----------|------|
 | 21 | skill_manage_tool | 263 | `harness/agent/meta_tools/skills/manage/skill_manage_tool.py` | 创建/修改/删除技能 |
-| 22 | skill_search_tool | 277 | `harness/agent/meta_tools/discover_capability/discover_capability_tool.py` | 统一能力发现；**条件绑定**（hidden_skill_count > 0）；描述随 `skill_market_tool` 是否挂载而变：挂载 277，未挂载 289 |
+| 22 | skill_search_tool | 277 | `harness/agent/meta_tools/discover_capability/discover_capability_tool.py` | 统一能力发现；**条件绑定**（hidden_skill_count > 0；已被目录引到该工具的线程由 `retain` 保持挂载）；描述随 `skill_market_tool` 是否挂载而变：挂载 277，未挂载 289 |
 | 23 | skill_market_tool | 250 | `harness/agent/meta_tools/skills/market/skill_market_tool.py` | 从外部源搜索并安装技能（宿主在 `enable_skill_market` 开启时 Turn1 挂载）；`skill_search_tool` 的交叉提示经 dynamic_hints 按挂载情况注入：已挂载 250，未挂载 233 |
 
 ### 4.4 交互工具（harness 提供，按配置加载）
@@ -241,11 +241,11 @@ Token 明细（tiktoken o200k_base）：
 
 ---
 
-## 六、格式开销（Turn-1 默认 13 个工具：参数 schema 3,429 + wrapper 845 + 特殊 token ~500 ≈ **~4,774 tokens**，模型/API 相关）
+## 六、格式开销（Turn-1 默认 13 个工具：参数 schema 3,416 + wrapper 845 + 特殊 token ~500 ≈ **~4,761 tokens**，模型/API 相关）
 
 | 组件 | Token (估算) | 说明 |
 |------|------------:|------|
-| 工具参数 schema | 3,429（13 工具，均值 ≈264/tool） | 参数 JSON Schema 本体；`estimate_tool_descriptions_tokens` 不含此项（只数描述 + wrapper），`estimate_request_tools_tokens` 与 `measure_tool_schema_tokens.py` 的全量口径含此项 |
+| 工具参数 schema | 3,416（13 工具，均值 ≈263/tool） | 参数 JSON Schema 本体；`estimate_tool_descriptions_tokens` 不含此项（只数描述 + wrapper），`estimate_request_tools_tokens` 与 `measure_tool_schema_tokens.py` 的全量口径含此项 |
 | schema wrapper 包装 | ~65/tool | 每个工具 API 格式的**包装**开销（function name、schema 外壳等），**不含参数 schema**；参数 schema 见上一行 |
 | Qwen tokenizer 差异 | ~20-30% | Qwen3 tokenizer 对中文分词效率低于 tiktoken，中文内容 token 数会更高 |
 | 特殊 token/消息格式 | ~500 | role tags, tool_use markers, message boundaries 等 |
@@ -320,7 +320,7 @@ Token 明细（tiktoken o200k_base）：
 | 消息格式 | ~500 |
 | **tiktoken 小计** | **≥ ~17,647（下限）** |
 
-> 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind。默认 13 个工具的参数 schema 实测 3,429 token（均值约 264/工具），而 41 个 EXTENDED / EXTERNAL 工具在本表里只有描述值（§四 各行求和），没有参数 schema 的实测，所以满载值高于本表合计，本表只给下限；读满载值之前要先为这 41 个工具补上逐项实测。另：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
+> 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind。默认 13 个工具的参数 schema 实测 3,416 token（均值约 263/工具），而 41 个 EXTENDED / EXTERNAL 工具在本表里只有描述值（§四 各行求和），没有参数 schema 的实测，所以满载值高于本表合计，本表只给下限；读满载值之前要先为这 41 个工具补上逐项实测。另：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
 
 ---
 

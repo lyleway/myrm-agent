@@ -52,9 +52,7 @@ class OutboundActionLedgerModel(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False, index=True
     )
 
-    __table_args__ = (
-        Index("ix_outbound_action_ledger_channel_outcome", "channel", "outcome"),
-    )
+    __table_args__ = (Index("ix_outbound_action_ledger_channel_outcome", "channel", "outcome"),)
 
 
 def _hash_redacted_content(redacted_content: str) -> str:
@@ -64,7 +62,7 @@ def _hash_redacted_content(redacted_content: str) -> str:
 def _redact_ledger_text(text: str) -> str:
     if not text:
         return ""
-    from myrm_agent_harness.core.security.redact.engine import redact_sensitive_text
+    from myrm_agent_harness.api import redact_sensitive_text
 
     return redact_sensitive_text(text)
 
@@ -221,9 +219,7 @@ def record_dispatch_outcome(
             channel=channel,
             target=target,
             content_hash=redacted_hash,
-            expected_result=(
-                ExpectedResult.NO_BOUNCE if channel in ("email", "qq-mail", "gmail") else ExpectedResult.DELIVERED
-            ),
+            expected_result=(ExpectedResult.NO_BOUNCE if channel in ("email", "qq-mail", "gmail") else ExpectedResult.DELIVERED),
             window_hours=24,
         )
     )

@@ -469,6 +469,7 @@ MessageBus 出站管线（队列 publish_outbound 与直发 send_now 共用同�
 **出站媒体 SSRF 防护**：`MediaAttachment.url` 可能来自 Agent 生成内容（受 prompt injection 影响），
 所有出站媒体下载通过 `channels.media.MediaDownloader` 执行（内置 `SSRFValidator`），
 集成 `core.security.guards.ssrf.async_validate_url_for_ssrf`（scheme 白名单 + hostname 黑名单 + DNS 解析 + IP 网络黑名单）。
+URL 指向的主机（及其重定向目标）对渠道而言都是陌生主机，渠道自己的 API 凭据不得发往那里：下载器拒绝带默认请求头的注入客户端（构造时 `ValueError`，只报请求头名、不报值），Slack、Mattermost、Zalo 的客户端带令牌，所以让下载器自建客户端；仍传入客户端的 Provider 由 `tests/architecture/test_media_downloader_client_injection.py` 限定。重定向的每一跳按前一跳判断，离开原来源的一跳只带无凭据头（`strip_sensitive_headers_on_redirect`），不论凭据头叫什么名字。
 
 **出站敏感附件闸**：附件来源（交付物扫描、工具产物、Agent 回复）都不检查文件是什么，IM 聊天又没有确认环节，所以 `prepare_outbound` 的第一步 `withhold_sensitive_attachments`（`core/outbound_attachment_guard.py`）拒发密钥/凭据类本地文件：复用 harness `is_sensitive_file`（大小写不敏感、fail-closed），同时检查符号链接目标；`.key` 仅在文件是 ZIP（Keynote）时放行；系统生成的 `ephemeral` 临时文件与 URL 附件不检查。被拦附件从消息中移除，正文追加本地化说明（`attachment_withheld_note`，中英两语），WARNING 日志只记录文件名。它是安全带而非分类器：按文件名匹配，改名后的密钥会漏过；`config.json`、`*.db` 等误伤按 fail-closed 接受。闸在能力降级之前，收件人看到的是真实原因而非"不支持附件"。
 

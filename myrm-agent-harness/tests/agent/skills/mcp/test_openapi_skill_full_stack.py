@@ -281,7 +281,10 @@ class TestTheGatesOfTheIpcServer:
         self, tmp_path: Path, shop: _Shop
     ):
         skills = await _skills(shop, "stripe")
-        unapproved = ipc_server(tmp_path / "a", CallerScope(session_id="s1", mcp_skills=skills))
+        unapproved = ipc_server(
+            tmp_path / "a",
+            CallerScope(session_id="s1", mcp_skills=skills, script_tools=frozenset({"mcp__stripe__listOrders"})),
+        )
         approved = ipc_server(
             tmp_path / "b",
             CallerScope(

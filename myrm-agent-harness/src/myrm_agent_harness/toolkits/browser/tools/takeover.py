@@ -13,6 +13,7 @@ in-chat banner guiding the user to complete the step in Chrome.
 - langgraph.types::interrupt (POS: LangGraph HITL interrupt mechanism)
 - utils.event_utils::dispatch_custom_event (POS: SSE event dispatch)
 - ..session::BrowserSession (POS: active browser session)
+- ..utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots)
 - .common::mark_untrusted (POS: unified browser output security boundary; page/user-sourced URL, title, and user message are credential-redacted before reaching the LLM)
 
 [OUTPUT]
@@ -36,6 +37,7 @@ from pydantic import BaseModel, Field
 
 from myrm_agent_harness.core.security.redact import redact_sensitive_text
 
+from ..utils.page_screenshot import REQUESTED_BUDGET_S, capture_page_screenshot
 from .common import mark_untrusted
 
 if TYPE_CHECKING:
@@ -99,7 +101,10 @@ def create_takeover_tool(session: BrowserSession):
 
         screenshot_b64: str | None = None
         try:
-            screenshot_bytes = await page.screenshot(type="jpeg", quality=60)
+            # Goes to the person asked to take over, who is about to type into the page, so nothing is masked.
+            screenshot_bytes = await capture_page_screenshot(
+                page, budget_s=REQUESTED_BUDGET_S, image_type="jpeg", quality=60, mask_passwords=False
+            )
             screenshot_b64 = base64.b64encode(screenshot_bytes).decode("ascii")
         except Exception:
             logger.debug("Failed to capture screenshot for takeover request")

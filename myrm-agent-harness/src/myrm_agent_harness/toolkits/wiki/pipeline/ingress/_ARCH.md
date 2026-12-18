@@ -36,6 +36,7 @@ Wiki raw ingress SSOT — browser clip and URL markdown asset localization befor
 - A rejected clip returns `rejected_reason` with `written=False` and an empty `relative_path`; no raw file, no asset, nothing for the callers to queue.
 - What is stored is always the raw conversion; the pruned text is a signal and is discarded after the judgement.
 - Conversion and judgement run in a worker thread. Every full-page judgement logs one INFO line (`Clip judged: verdict=… link_share=… retention=…`) for re-measuring the thresholds.
+- The two thresholds and `PRUNE_MAX_HTML_BYTES` live only in `clip_fidelity.py`, and the judgement stays on the server: the extension has neither the converter nor the pruner, so a judgement there would need a second copy of the thresholds. Fixtures lock them — Markdown cases, threshold boundaries and hand-written page shapes run through the real converter and pruner (`tests/toolkits/wiki/pipeline/test_clip_fidelity.py`, `clip_page_shapes.py`). A converter or pruner change that flips a fixture's verdict fails the test; recalibrate the thresholds in the same commit instead of editing the fixture.
 
 ## Clip path defaults
 
