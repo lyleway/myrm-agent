@@ -270,9 +270,7 @@ def test_video_fallbacks_the_registry_does_not_serve_are_dropped() -> None:
 
     assert len(tools) == 1
     (config,) = captured
-    assert [(fallback.provider, fallback.model) for fallback in config.fallback_configs] == [
-        ("gemini", "gemini-omni-1.2-flash")
-    ]
+    assert [(fallback.provider, fallback.model) for fallback in config.fallback_configs] == [("gemini", "gemini-omni-1.2-flash")]
 
 
 def test_video_tool_load_failure_is_swallowed() -> None:
