@@ -31,7 +31,7 @@ Falls back to manual step injection when no active browser session exists.
 
 1. Frontend sends `{type: "start"}` via WebSocket
 2. Server resolves the active `BrowserSession` via `AgentGateway`
-3. If a Playwright Page exists: creates `ActionCaptureEngine`, injects JS capture script, registers `_WsStepForwarder` callback → **auto mode**
+3. If a Playwright Page exists: creates `ActionCaptureEngine`, injects JS capture script, registers `_WsStepForwarder` callback → **auto mode**. A `start` while a recording runs, or one the page does not answer within the engine's start budget (`CaptureAttachTimeoutError`: a cross-site frame stuck in a script loop leaves the registration of the capture binding unanswered), is answered with `{type: "error"}` and the connection goes on, so `ping` and a later `start` still work
 4. If no Page: creates empty `CaptureSession` → **manual mode** (steps injected by frontend)
 5. Captured steps are forwarded to frontend in real-time via WebSocket
 
