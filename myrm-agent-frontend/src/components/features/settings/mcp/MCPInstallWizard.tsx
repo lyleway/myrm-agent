@@ -1,224 +1,128 @@
-import { useState, useCallback, useEffect, memo } from 'react';
+import { memo, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { IconLoader, IconShieldCheck, IconAlertTriangle } from '@/components/features/icons/PremiumIcons';
-import { getMCPRegistryDetail, type MCPRegistryServerDetail } from '@/services/llm-config';
-import type { MCPServiceConfig } from '@/store/config/types';
-
-const SENSITIVE_KEYWORDS = ['key', 'secret', 'token', 'password', 'credential', 'auth'];
-
-function isSensitiveField(name: string): boolean {
-  const lower = name.toLowerCase();
-  return SENSITIVE_KEYWORDS.some((kw) => lower.includes(kw));
-}
+import {
+  IconAlertTriangle,
+  IconExternalLink,
+  IconGlobe,
+  IconPlug,
+  IconTerminal,
+} from '@/components/features/icons/PremiumIcons';
+import { cn } from '@/lib/utils/classnameUtils';
+import type { McpRegistryInstallRequest } from '@/lib/utils/mcp-config';
+import type { MCPRegistryInstallOption, MCPRegistryServer } from '@/services/mcpRegistry';
+import { MCPInstallOptionForm } from './MCPInstallOptionForm';
 
 interface MCPInstallWizardProps {
-  qualifiedName: string;
-  onInstall: (config: MCPServiceConfig) => void;
+  server: MCPRegistryServer;
+  onInstall: (request: McpRegistryInstallRequest) => Promise<void>;
   onCancel: () => void;
 }
 
-export const MCPInstallWizard = memo(function MCPInstallWizard({
-  qualifiedName,
-  onInstall,
-  onCancel,
-}: MCPInstallWizardProps) {
+/** What the option would set up, as the user will see it in the config: the endpoint, or the exact command line. */
+function optionSummary(option: MCPRegistryInstallOption): string {
+  return option.transport === 'stdio' ? [option.command, ...option.args].join(' ') : (option.url ?? '');
+}
+
+export const MCPInstallWizard = memo(function MCPInstallWizard({ server, onInstall, onCancel }: MCPInstallWizardProps) {
   const t = useTranslations('settings');
-  const [detail, setDetail] = useState<MCPRegistryServerDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [envValues, setEnvValues] = useState<Record<string, string>>({});
-  const [installing, setInstalling] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setError(null);
-    getMCPRegistryDetail(qualifiedName)
-      .then((d) => {
-        if (cancelled) {
-          return;
-        }
-        setDetail(d);
-        const initial: Record<string, string> = {};
-        d.envVars.forEach((ev) => {
-          initial[ev.name] = '';
-        });
-        setEnvValues(initial);
-      })
-      .catch((e) => {
-        if (cancelled) {
-          return;
-        }
-        setError(e instanceof Error ? e.message : t('mcpRegistryLoadFailed'));
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [qualifiedName, t]);
-
-  const handleInstall = useCallback(async () => {
-    if (!detail) {
-      return;
-    }
-
-    const missingRequired = detail.envVars.filter((ev) => ev.required && !envValues[ev.name]?.trim());
-    if (missingRequired.length > 0) {
-      setError(t('mcpRegistryMissingRequired', { fields: missingRequired.map((v) => v.name).join(', ') }));
-      return;
-    }
-
-    setInstalling(true);
-    setError(null);
-
-    try {
-      const config: MCPServiceConfig = buildConfigFromDetail(detail, envValues);
-      onInstall(config);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Install failed');
-    } finally {
-      setInstalling(false);
-    }
-  }, [detail, envValues, onInstall, t]);
-
-  if (loading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 text-muted-foreground text-sm">
-        <IconLoader className="w-5 h-5 animate-spin mb-2" />
-        {t('mcpRegistryLoadingDetail')}
-      </div>
-    );
-  }
-
-  if (error && !detail) {
-    return (
-      <div className="flex flex-col items-center py-8 space-y-3">
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
-          {error}
-        </div>
-        <button onClick={onCancel} className="text-sm text-primary hover:underline">
-          {t('mcpRegistryBackToList')}
-        </button>
-      </div>
-    );
-  }
-
-  if (!detail) {
-    return null;
-  }
+  const groupName = useId();
+  const [selected, setSelected] = useState(0);
+  const option = server.installOptions[selected];
+  const runsLocally = option.transport === 'stdio';
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center space-x-3">
-        {detail.iconUrl ? (
-          <img src={detail.iconUrl} alt="" className="w-10 h-10 rounded-lg object-contain bg-muted" />
+      <button
+        type="button"
+        onClick={onCancel}
+        className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+      >
+        {t('mcpRegistryBackToList')}
+      </button>
+
+      <div className="flex items-center gap-3">
+        {server.iconUrl ? (
+          <img
+            src={server.iconUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="h-10 w-10 shrink-0 rounded-lg bg-muted object-contain"
+          />
         ) : (
-          <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-            <IconShieldCheck className="w-5 h-5 text-primary" />
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+            <IconPlug className="h-5 w-5 text-primary" />
           </div>
         )}
-        <div>
-          <h3 className="text-base font-semibold text-foreground">{detail.displayName}</h3>
-          <p className="text-xs text-muted-foreground">{detail.qualifiedName}</p>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-base font-semibold text-foreground">{server.displayName}</h3>
+          <p className="truncate text-xs text-muted-foreground">
+            {server.qualifiedName}
+            {server.version && ` · v${server.version}`}
+          </p>
         </div>
+        {server.homepage && (
+          <a
+            href={server.homepage}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex shrink-0 items-center gap-1 text-xs text-primary hover:underline"
+          >
+            <IconExternalLink className="h-3.5 w-3.5" />
+            {t('mcpRegistryDetails')}
+          </a>
+        )}
       </div>
 
-      {detail.description && <p className="text-sm text-muted-foreground leading-relaxed">{detail.description}</p>}
+      {server.description && <p className="text-sm leading-relaxed text-muted-foreground">{server.description}</p>}
 
-      <div className="flex items-center gap-2 text-xs text-muted-foreground bg-secondary rounded-lg px-3 py-2">
-        <span className="font-medium">{t('mcpRegistryTransport')}:</span>
-        <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-mono">{detail.transportType}</span>
-      </div>
-
-      <div className="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-3 py-2.5">
-        <IconAlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
-        <p className="text-xs text-amber-700 dark:text-amber-300">{t('mcpRegistrySecurityNotice')}</p>
-      </div>
-
-      {detail.envVars.length > 0 && (
-        <div className="space-y-3">
-          <h4 className="text-sm font-medium text-foreground">{t('mcpRegistryConfiguration')}</h4>
-          {detail.envVars.map((ev) => (
-            <div key={ev.name} className="space-y-1">
-              <label className="flex items-center gap-1 text-xs font-medium text-foreground">
-                {ev.name}
-                {ev.required && <span className="text-destructive-text">*</span>}
+      <fieldset className="m-0 min-w-0 border-0 p-0">
+        <legend className="mb-2 p-0 text-sm font-medium text-foreground">{t('mcpRegistryChooseOption')}</legend>
+        <div className="grid gap-2">
+          {server.installOptions.map((candidate, index) => {
+            const local = candidate.transport === 'stdio';
+            const Icon = local ? IconTerminal : IconGlobe;
+            return (
+              <label
+                key={`${index}:${candidate.transport}`}
+                className={cn(
+                  'flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-primary/40',
+                  index === selected ? 'border-primary bg-primary/5' : 'border-border bg-secondary hover:bg-muted/50',
+                )}
+              >
+                <input
+                  type="radio"
+                  name={groupName}
+                  checked={index === selected}
+                  onChange={() => setSelected(index)}
+                  className="sr-only"
+                />
+                <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-foreground">
+                    {local ? t('mcpRegistryOptionLocal') : t('mcpRegistryOptionRemote')}
+                  </span>
+                  <span className="block break-all font-mono text-[11px] text-muted-foreground">
+                    {optionSummary(candidate)}
+                  </span>
+                </span>
               </label>
-              {ev.description && <p className="text-[11px] text-muted-foreground">{ev.description}</p>}
-              <input
-                type={isSensitiveField(ev.name) ? 'password' : 'text'}
-                value={envValues[ev.name] ?? ''}
-                onChange={(e) => setEnvValues((prev) => ({ ...prev, [ev.name]: e.target.value }))}
-                placeholder={ev.required ? t('mcpRegistryRequired') : t('mcpRegistryOptional')}
-                className="w-full rounded-lg border border-border bg-secondary px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 font-mono"
-              />
-            </div>
-          ))}
+            );
+          })}
         </div>
-      )}
+      </fieldset>
 
-      {error && (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
-          {error}
+      <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-900 dark:bg-amber-950/30">
+        <div className="flex items-start gap-2">
+          <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <p className="text-xs text-amber-700 dark:text-amber-300">{t('mcpRegistryThirdPartyNotice')}</p>
         </div>
-      )}
-
-      <div className="flex items-center justify-end gap-3 pt-2">
-        <button
-          onClick={onCancel}
-          className="px-4 py-2 rounded-lg text-sm text-muted-foreground hover:text-foreground transition-colors"
-        >
-          {t('mcpCancel')}
-        </button>
-        <button
-          onClick={handleInstall}
-          disabled={installing}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
-        >
-          {installing && <IconLoader className="w-3.5 h-3.5 animate-spin" />}
-          {t('mcpRegistryInstallAndScan')}
-        </button>
+        {runsLocally && (
+          <p className="pl-6 text-xs text-amber-700 dark:text-amber-300">{t('mcpRegistryLocalRunNotice')}</p>
+        )}
+        <p className="pl-6 text-xs text-amber-700/80 dark:text-amber-300/80">{t('mcpRegistrySecurityNotice')}</p>
       </div>
+
+      <MCPInstallOptionForm key={selected} server={server} option={option} onInstall={onInstall} onCancel={onCancel} />
     </div>
   );
 });
-
-function buildConfigFromDetail(detail: MCPRegistryServerDetail, envValues: Record<string, string>): MCPServiceConfig {
-  const friendlyName = detail.displayName
-    .replace(/[^a-zA-Z0-9_-]/g, '-')
-    .toLowerCase()
-    .slice(0, 50);
-
-  const type = detail.transportType === 'stdio' ? ('stdio' as const) : ('streamable_http' as const);
-
-  const config: MCPServiceConfig = {
-    name: friendlyName,
-    type,
-    description: detail.description || detail.displayName,
-    enabled: true,
-  };
-
-  if (type === 'stdio') {
-    config.command = 'npx';
-    config.args = ['-y', detail.qualifiedName];
-  } else {
-    const baseUrl = `https://server.smithery.ai/${detail.qualifiedName}`;
-    const configPayload = btoa(JSON.stringify(envValues));
-    config.url = `${baseUrl}/mcp?config=${configPayload}`;
-  }
-
-  const envEntries = Object.entries(envValues).filter(([, v]) => v.trim());
-  const extra: Record<string, unknown> = { registryQualifiedName: detail.qualifiedName };
-  if (type === 'stdio') {
-    for (const [k, v] of envEntries) {
-      extra[k] = v;
-    }
-  }
-  config.extra_params = extra;
-
-  return config;
-}

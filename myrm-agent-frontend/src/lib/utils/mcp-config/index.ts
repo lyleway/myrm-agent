@@ -12,6 +12,13 @@ export {
   normalizeMCPServiceConfigs,
 } from './mcpConfigNormalizer';
 export { parseMCPConfigsFromJSON, parseServerConfig } from './mcpConfigParser';
+export {
+  buildMcpConfigFromRegistry,
+  registryConfigName,
+  registryRequiredSecretKeys,
+  registrySecretKey,
+  type McpRegistryInstallRequest,
+} from './mcpRegistryConfig';
 export { findSameMcpServer, mcpServerNameResolver, partitionByMcpIdentity, uniqueMcpName } from './mcpServerIdentity';
 export {
   formatMcpFindingWithField,
