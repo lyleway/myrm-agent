@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import LinuxBackend
-from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import backend_names
+from tests.toolkits.computer_use._key_vocabulary_support import backend_names
 
 # The system interpreter carries python3-tk; a managed interpreter may not.
 _TK_PYTHON = "/usr/bin/python3"

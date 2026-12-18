@@ -9,7 +9,7 @@
 - Exits: the spelling of one key on each platform, None where the platform has no such key
 - OPERATOR_TOKENS: the printable operators that are characters to type and never key names
 - MODIFIER_ALIASES, MODIFIER_EXITS: modifier spellings folded to the four canonical modifiers, and their platform names
-- KEY_EXITS, resolve_key_name, backend_names: the canonical main keys, a token resolved to one, and the platform names
+- KEY_EXITS, resolve_key_name: the canonical main keys with their platform names, and a token resolved to one
 - normalize_name, is_system_key_name: the comparison form of a name, and the keys that act on the machine itself
 
 [POS]
@@ -216,8 +216,3 @@ def resolve_key_name(token: str) -> str | None:
 def is_system_key_name(token: str) -> bool:
     name = normalize_name(token)
     return name in _SYSTEM_KEY_NAMES or _SYSTEM_KEY_PATTERN.fullmatch(name) is not None
-
-
-def backend_names(platform: OSType) -> frozenset[str]:
-    """Every name the platform's input layer is handed: what its real key table must contain."""
-    return frozenset(name for exits in KEY_EXITS.values() if (name := exits.on(platform)) is not None)

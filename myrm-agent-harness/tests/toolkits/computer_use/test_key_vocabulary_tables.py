@@ -17,7 +17,8 @@ import sys
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.macos.input import _KEYCODES
-from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import KEY_EXITS, backend_names
+from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import KEY_EXITS
+from tests.toolkits.computer_use._key_vocabulary_support import backend_names
 
 
 def test_every_macos_name_is_a_key_of_the_quartz_table() -> None:

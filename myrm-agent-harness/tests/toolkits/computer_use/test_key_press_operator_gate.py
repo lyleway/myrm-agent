@@ -5,7 +5,8 @@ Covers (a fake backend; no input event reaches the machine):
 - Return, F5, ctrl+c, cmd+q and Prior arrive at the backend of each platform in that platform's names
 - Return Tab, cmd-q, a lone printable operator, a blocked combination and a system action key are refused with their
   remedy before the foreground is read, a screenshot is taken or a key is sent
-- the platform is the one of the backend's own class, and ComputerSession.key_press forwards its string untouched
+- the platform is the one of the backend's own class (the three real classes carry the names the routing reads), and
+  ComputerSession.key_press forwards its string untouched
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.code_execution.platform import OSType
+from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import LinuxBackend
+from myrm_agent_harness.toolkits.computer_use.backends.macos.backend import MacOSBackend
+from myrm_agent_harness.toolkits.computer_use.backends.windows.backend import WindowsBackend
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
 from myrm_agent_harness.toolkits.computer_use.session import ComputerSession
 from myrm_agent_harness.toolkits.computer_use.types import ActionResult, ComputerUseConfig, ExecutionMode
@@ -152,30 +156,23 @@ class TestRefusedBeforeAnyDisplayIO:
             assert isinstance(reply, str) == blocked, platform
 
 
-class _BackendNamed:
-    """A stand-in whose class carries the name of a real backend; routing reads the name, not the module."""
-
-
-class MacOSBackend(_BackendNamed): ...
-
-
-class WindowsBackend(_BackendNamed): ...
-
-
-class LinuxBackend(_BackendNamed): ...
-
-
 class TestKeyPlatform:
     @pytest.mark.parametrize(
         ("backend_class", "platform"),
-        [(MacOSBackend, "macos"), (WindowsBackend, "windows"), (LinuxBackend, "linux"), (MagicMock, "linux")],
+        [(MacOSBackend, "macos"), (WindowsBackend, "windows"), (LinuxBackend, "linux")],
     )
-    def test_the_session_reads_the_platform_from_its_backends_class(
+    def test_the_session_reads_the_platform_from_its_real_backends_class(
         self, backend_class: type, platform: OSType
     ) -> None:
-        session = ComputerSession(backend=backend_class(), config=ComputerUseConfig())
+        # Unconstructed: a real backend's constructor reaches for native tools, and the routing reads only its class.
+        session = ComputerSession(backend=object.__new__(backend_class), config=ComputerUseConfig())
 
         assert session.key_platform == platform
+
+    def test_any_other_backend_takes_the_xdotool_names(self) -> None:
+        session = ComputerSession(backend=MagicMock(), config=ComputerUseConfig())
+
+        assert session.key_platform == "linux"
 
 
 class TestSessionKeyPressIsAPlainForward:
