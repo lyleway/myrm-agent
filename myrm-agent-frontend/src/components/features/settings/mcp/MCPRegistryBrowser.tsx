@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef, memo } from 'react';
 import { useTranslations } from 'next-intl';
 import { IconSearch, IconLoader } from '@/components/features/icons/PremiumIcons';
-import { searchMCPRegistry, type MCPRegistryServer } from '@/services/llm-config';
+import { MCP_REGISTRY_MIN_QUERY_LENGTH, searchMCPRegistry, type MCPRegistryServer } from '@/services/mcpRegistry';
 import { MCPRegistryCard } from './MCPRegistryCard';
 
 const DEBOUNCE_MS = 300;
@@ -19,27 +19,35 @@ export const MCPRegistryBrowser = memo(function MCPRegistryBrowser({
   const t = useTranslations('settings');
   const [query, setQuery] = useState('');
   const [servers, setServers] = useState<MCPRegistryServer[]>([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seqRef = useRef(0);
+  // The text the list on screen was fetched with: a cursor only continues the search that issued it,
+  // also when the user has already typed something else and the new search is still debouncing.
+  const listTextRef = useRef('');
+
+  // The registry rejects shorter search text: it is not sent, the browse list stays and a hint explains why.
+  const trimmed = query.trim();
+  const searchText = trimmed.length >= MCP_REGISTRY_MIN_QUERY_LENGTH ? trimmed : '';
+  const tooShort = trimmed.length > 0 && searchText === '';
 
   const fetchPage = useCallback(
-    async (searchQuery: string, pageNum: number, append: boolean) => {
+    async (text: string, cursor: string | null) => {
       const seq = ++seqRef.current;
       setLoading(true);
       setError(null);
       try {
-        const result = await searchMCPRegistry(searchQuery, pageNum, PAGE_SIZE);
+        const result = await searchMCPRegistry(text, cursor, PAGE_SIZE);
         if (seq !== seqRef.current) {
           return;
         }
         const incoming = result.servers ?? [];
-        setServers((prev) => (append ? [...prev, ...incoming] : incoming));
-        setPage(result.page);
-        setTotalPages(result.totalPages);
+        setServers((prev) => (cursor ? [...prev, ...incoming] : incoming));
+        setNextCursor(result.nextCursor);
+        if (!cursor) {
+          listTextRef.current = text;
+        }
       } catch (err) {
         if (seq !== seqRef.current) {
           return;
@@ -55,18 +63,11 @@ export const MCPRegistryBrowser = memo(function MCPRegistryBrowser({
   );
 
   useEffect(() => {
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-    }
-    debounceRef.current = setTimeout(() => {
-      void fetchPage(query, 1, false);
+    const timer = setTimeout(() => {
+      void fetchPage(searchText, null);
     }, DEBOUNCE_MS);
-    return () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
-      }
-    };
-  }, [query, fetchPage]);
+    return () => clearTimeout(timer);
+  }, [searchText, fetchPage]);
 
   const filteredServers = servers.filter((s) => !installedNames.has(s.qualifiedName));
 
@@ -83,6 +84,12 @@ export const MCPRegistryBrowser = memo(function MCPRegistryBrowser({
         />
       </div>
 
+      {tooShort && (
+        <p className="text-xs text-muted-foreground">
+          {t('mcpRegistrySearchMinChars', { min: MCP_REGISTRY_MIN_QUERY_LENGTH })}
+        </p>
+      )}
+
       {error && (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive-text">
           {error}
@@ -94,9 +101,9 @@ export const MCPRegistryBrowser = memo(function MCPRegistryBrowser({
           <IconLoader className="w-4 h-4 animate-spin mr-2" />
           {t('mcpRegistryLoading')}
         </div>
-      ) : filteredServers.length === 0 && !loading ? (
+      ) : filteredServers.length === 0 && !loading && !error ? (
         <div className="text-sm text-muted-foreground py-8 text-center">
-          {query ? t('mcpRegistryNoResultsFor', { query }) : t('mcpRegistryNoResults')}
+          {searchText ? t('mcpRegistryNoResultsFor', { query: searchText }) : t('mcpRegistryNoResults')}
         </div>
       ) : (
         <div className="space-y-2">
@@ -106,11 +113,11 @@ export const MCPRegistryBrowser = memo(function MCPRegistryBrowser({
         </div>
       )}
 
-      {!loading && page < totalPages && (
+      {!loading && nextCursor && (
         <div className="flex justify-center pt-1">
           <button
             type="button"
-            onClick={() => void fetchPage(query, page + 1, true)}
+            onClick={() => void fetchPage(listTextRef.current, nextCursor)}
             className="text-xs font-medium text-primary hover:underline"
           >
             {t('mcpRegistryLoadMore')}

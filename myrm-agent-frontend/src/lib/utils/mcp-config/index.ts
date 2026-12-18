@@ -14,6 +14,12 @@ export {
 export { parseMCPConfigsFromJSON, parseServerConfig } from './mcpConfigParser';
 export { findSameMcpServer, mcpServerNameResolver, partitionByMcpIdentity, uniqueMcpName } from './mcpServerIdentity';
 export {
+  buildRegistryMcpConfig,
+  initialRegistryValues,
+  isSecretRegistryInput,
+  missingRegistryInputs,
+} from './registryInstall';
+export {
   formatMcpFindingWithField,
   formatMcpGateBlockedMessage,
   getMcpFindingDescription,

@@ -19,13 +19,15 @@ MCP 服务配置 UI 子模块：列表、编辑、JSON 导入、注册中心浏�
 | `MCPScanAckDialog.tsx`       | 高风险 MCP 配置确认对话框                                                                                                                                                            |
 | `MCPReloadConfirmDialog.tsx` | MCP 变更保存前 reload 确认（prompt cache 预期；`useMCPConfig.persistConfigs` 触发）                                                                                                  |
 | `DeleteConfirmDialog.tsx`    | 删除确认                                                                                                                                                                             |
-| `MCPRegistryBrowser.tsx`     | 注册中心浏览器：搜索（防抖 300ms）+ 分页加载 + 已安装过滤                                                                                                                            |
-| `MCPRegistryCard.tsx`        | 注册中心服务卡片：图标/名称/描述/安装数/作者/安装按钮                                                                                                                                |
-| `MCPInstallWizard.tsx`       | 安装向导：详情加载 → 环境变量表单（敏感字段密码框）→ 传输协议检测 → 安全扫描确认                                                                                                     |
+| `MCPRegistryBrowser.tsx`     | 注册中心浏览器：搜索框为空时浏览整个注册中心，输入满 3 个字符才发起搜索（防抖 300ms；不足时提示而列表保持不变）；按游标分页「加载更多」；已安装过滤；过期响应丢弃 |
+| `MCPRegistryCard.tsx`        | 注册中心服务卡片：图标（发布者托管，不带 referrer、懒加载）/名称/描述/作者/安装按钮；`installable` 为 false 的条目显示「仅支持手动配置」与主页链接，没有安装按钮 |
+| `MCPInstallWizard.tsx`       | 安装向导：加载安装方案 → 展示将要运行的命令（stdio）或服务地址（远端）与风险提示 → 填写 `inputs`（密钥与名字像凭据的字段用密码框，有可选值的用下拉框，必填项校验）→ 经 `buildRegistryMcpConfig` 在本地合成配置交给 `onInstall` 并等它完成（期间禁用按钮；失败留在表单里并显示原因）；换一台服务器即整体重置 |
 
 ## 依赖
 
 - `hooks/settings/useMcpSecurityGate.ts`：`gateMcpEnable` / `gateMcpConfig` / batch 统一门禁
 - `hooks/settings/useMCPConfig.ts`：配置状态、保存/启用/导入流程；`persistConfigs` 在变更与 baseline 不同时弹出 reload 确认
 - `lib/utils/mcpScanFindingText.ts`：`threat_type` 双语 + verify posture 错误 findings 解析（Editor/Ack/toast/catalog）
-- `services/llm-config.ts`：`/integrations/mcp/scan`、`/integrations/mcp/scan-batch`、`/integrations/mcp/verify`、`/integrations/mcp/registry/search`、`/integrations/mcp/registry/detail`、`/integrations/mcp/oauth/*` API
+- `services/llm-config.ts`：`/integrations/mcp/scan`、`/integrations/mcp/scan-batch`、`/integrations/mcp/verify`、`/integrations/mcp/oauth/*` API
+- `services/mcpRegistry.ts`：`/integrations/mcp/registry/search`、`/integrations/mcp/registry/detail/*`（官方 MCP Registry 经后端代理）
+- `lib/utils/mcp-config`（`registryInstall.ts`）：向导的占位符代入、必填校验、密码框判定与配置合成

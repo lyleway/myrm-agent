@@ -1,7 +1,7 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { IconPlug, IconDownload } from '@/components/features/icons/PremiumIcons';
-import type { MCPRegistryServer } from '@/services/llm-config';
+import type { MCPRegistryServer } from '@/services/mcpRegistry';
 
 interface MCPRegistryCardProps {
   server: MCPRegistryServer;
@@ -13,27 +13,28 @@ function deriveAuthor(qualifiedName: string): string {
   return parts.length > 1 ? parts[0] : '';
 }
 
-function formatUseCount(count: number): string {
-  if (count >= 1000000) {
-    return `${(count / 1000000).toFixed(1)}M`;
-  }
-  if (count >= 1000) {
-    return `${(count / 1000).toFixed(1)}K`;
-  }
-  return String(count);
-}
-
 export const MCPRegistryCard = memo(function MCPRegistryCard({ server, onInstall }: MCPRegistryCardProps) {
   const t = useTranslations('settings');
   const author = deriveAuthor(server.qualifiedName);
+  // A publisher's icon can 404 or be blocked; the placeholder keeps the row from showing a broken image.
+  const [iconFailed, setIconFailed] = useState(false);
 
   return (
     <div className="flex items-center justify-between p-3 bg-secondary rounded-lg border border-border hover:bg-muted/50 transition-colors group">
       <div className="flex items-center space-x-3 min-w-0 flex-1">
-        {server.iconUrl ? (
-          <img src={server.iconUrl} alt="" className="w-8 h-8 rounded-md shrink-0 object-contain bg-muted" />
+        {server.iconUrl && !iconFailed ? (
+          // Icons are publisher-hosted: no referrer, so the registry page is not disclosed to their servers.
+          // oxlint-disable-next-line next/no-img-element -- publisher-hosted addresses that next/image cannot optimize
+          <img
+            src={server.iconUrl}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setIconFailed(true)}
+            className="w-8 h-8 rounded-lg shrink-0 object-contain bg-muted"
+          />
         ) : (
-          <div className="w-8 h-8 rounded-md shrink-0 bg-primary/10 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-lg shrink-0 bg-primary/10 flex items-center justify-center">
             <IconPlug className="w-4 h-4 text-primary" />
           </div>
         )}
@@ -42,26 +43,35 @@ export const MCPRegistryCard = memo(function MCPRegistryCard({ server, onInstall
           {server.description && (
             <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{server.description}</p>
           )}
-          <div className="flex items-center gap-2 mt-1">
-            {author && <span className="text-[10px] text-muted-foreground">{author}</span>}
-            {server.useCount > 0 && (
-              <span className="text-[10px] text-muted-foreground">
-                {formatUseCount(server.useCount)} {t('mcpRegistryInstalls')}
-              </span>
-            )}
-          </div>
+          {author && <p className="text-[10px] text-muted-foreground mt-1 truncate">{author}</p>}
         </div>
       </div>
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onInstall(server.qualifiedName);
-        }}
-        className="shrink-0 ml-3 flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-xs font-medium"
-      >
-        <IconDownload className="w-3.5 h-3.5" />
-        {t('mcpRegistryInstall')}
-      </button>
+      {server.installable ? (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onInstall(server.qualifiedName);
+          }}
+          className="shrink-0 ml-3 flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-xs font-medium"
+        >
+          <IconDownload className="w-3.5 h-3.5" />
+          {t('mcpRegistryInstall')}
+        </button>
+      ) : (
+        <div className="shrink-0 ml-3 flex flex-col items-end gap-1">
+          <span className="text-[10px] text-muted-foreground">{t('mcpRegistryUnsupported')}</span>
+          {server.homepage && (
+            <a
+              href={server.homepage}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-medium text-primary hover:underline"
+            >
+              {t('mcpRegistryOpenPage')}
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 });
