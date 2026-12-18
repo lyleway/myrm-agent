@@ -1,11 +1,12 @@
 """Google Veo video generation provider.
 
 Supports Veo 2.0 / 3.0 / 3.1 via the Gemini generateVideos API.
-Uses the Google GenAI SDK's operation-based polling pattern.
+Implements the submit → poll operation → retrieve hooks the job runner drives; no cancel request
+is sent for the operation (``cancel`` keeps the base default).
 
 [INPUT]
 - toolkits.llms._media_shared.types::ModeCapabilities, ProviderModeCapabilities (POS: Defines the contract between provider capability declarations and the normalization engine.)
-- core.security.http.secure_fetch::secure_get (POS: SSRF-protected result video download with size cap)
+- providers._download::fetch_video (POS: SSRF-protected result video download with size cap)
 
 [OUTPUT]
 - GoogleVeoProvider: Google Veo video generation provider using REST API.
@@ -16,9 +17,7 @@ Google Veo video generation provider.
 
 from __future__ import annotations
 
-import asyncio
 import base64
-import logging
 from typing import TYPE_CHECKING
 
 import httpx
@@ -29,13 +28,12 @@ from myrm_agent_harness.toolkits.llms._media_shared.types import (
     ProviderModeCapabilities,
 )
 
-from ..models import ProviderCapabilities, VideoAsset
+from ..models import JobStatus, ProviderCapabilities, ProviderJob, VideoAsset
+from ._download import fetch_video
 from .base import ModelInfo, ProviderOutput, VideoGenerationProvider
 
 if TYPE_CHECKING:
-    from ..models import VideoGenerationConfig
-
-logger = logging.getLogger(__name__)
+    from ..models import VideoGenerationConfig, VideoRequest
 
 _DEFAULT_MODEL = "veo-3.1-fast-generate-preview"
 _DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com"
@@ -123,92 +121,76 @@ class GoogleVeoProvider(VideoGenerationProvider):
             ),
         )
 
-    async def generate(
-        self,
-        prompt: str,
-        config: VideoGenerationConfig,
-        *,
-        model: str | None = None,
-        duration_seconds: int | None = None,
-        aspect_ratio: str | None = None,
-        resolution: str | None = None,
-        enable_audio: bool | None = None,
-        reference_images: list[bytes] | None = None,
-        reference_videos: list[bytes] | None = None,
-        extra_params: dict[str, object] | None = None,
-    ) -> ProviderOutput:
-        api_key = config.api_key.get_secret_value() if config.api_key else None
-        if not api_key:
-            raise ValueError("Google API key missing")
+    def open_client(self, config: VideoGenerationConfig) -> httpx.AsyncClient:
+        self.require_api_key(config, "Google API key missing")
+        return create_httpx_client(timeout=httpx.Timeout(config.timeout_seconds, connect=30.0))
 
-        effective_model = model or config.model or _DEFAULT_MODEL
-        base_url = (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
+    async def submit(self, client: httpx.AsyncClient, request: VideoRequest) -> ProviderJob:
+        config = request.config
+        api_key = self.require_api_key(config, "Google API key missing")
+        effective_model = request.model or config.model or _DEFAULT_MODEL
 
         gen_config: dict[str, object] = {"numberOfVideos": 1}
-        dur = _resolve_duration(duration_seconds or config.default_duration_seconds)
+        dur = _resolve_duration(request.duration_seconds or config.default_duration_seconds)
         if dur is not None:
             gen_config["durationSeconds"] = dur
-        ar = _resolve_aspect_ratio(aspect_ratio or config.default_aspect_ratio)
+        ar = _resolve_aspect_ratio(request.aspect_ratio or config.default_aspect_ratio)
         if ar:
             gen_config["aspectRatio"] = ar
-        res = _resolve_resolution(resolution or config.default_resolution)
+        res = _resolve_resolution(request.resolution or config.default_resolution)
         if res:
             gen_config["resolution"] = res
-        if enable_audio is True:
+        if request.enable_audio is True:
             gen_config["generateAudio"] = True
 
         body: dict[str, object] = {
             "model": f"models/{effective_model}",
-            "prompt": prompt,
+            "prompt": request.prompt,
             "config": gen_config,
         }
-        if reference_images:
-            body["image"] = _build_image_payload(reference_images[0])
+        if request.reference_images:
+            body["image"] = _build_image_payload(request.reference_images[0])
 
-        timeout = httpx.Timeout(config.timeout_seconds, connect=30.0)
-        async with create_httpx_client(timeout=timeout) as client:
-            url = f"{base_url}/v1beta/models/{effective_model}:generateVideos?key={api_key}"
-            resp = await client.post(url, json=body)
-            resp.raise_for_status()
-            operation = resp.json()
-            op_name = operation.get("name", "")
+        url = f"{self._base_url(config)}/v1beta/models/{effective_model}:generateVideos?key={api_key}"
+        resp = await client.post(url, json=body)
+        resp.raise_for_status()
+        op_name = str(resp.json().get("name", "")).strip()
+        if not op_name:
+            raise ValueError("Google Veo response missing operation name")
 
-            if config.progress_callback:
-                await config.progress_callback("Submitted to Google Veo, polling operation...")
+        if config.progress_callback:
+            await config.progress_callback("Submitted to Google Veo, polling operation...")
+        return ProviderJob(job_id=op_name)
 
-            completed = await self._poll_operation(client, base_url, op_name, api_key, config)
+    async def poll(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> JobStatus:
+        resp = await client.get(
+            f"{self._base_url(config)}/v1beta/{job.job_id}",
+            params={"key": self.require_api_key(config, "Google API key missing")},
+            timeout=self.read_timeout(config),
+        )
+        resp.raise_for_status()
+        op: dict[str, object] = resp.json()
+        if not op.get("done"):
+            return JobStatus.running()
+        if op.get("error"):
+            return JobStatus.failed(f"Google Veo generation failed: {op['error']}")
+        return JobStatus.succeeded(op)
 
-            if config.progress_callback:
-                await config.progress_callback("Generation complete, downloading video...")
-
-            assets = await self._extract_videos(client, completed, config)
-            return ProviderOutput(assets=assets)
-
-    async def _poll_operation(
+    async def retrieve(
         self,
         client: httpx.AsyncClient,
-        base_url: str,
-        op_name: str,
-        api_key: str,
+        job: ProviderJob,
+        completed: dict[str, object],
         config: VideoGenerationConfig,
-    ) -> dict[str, object]:
-        for _ in range(config.max_poll_attempts):
-            resp = await client.get(
-                f"{base_url}/v1beta/{op_name}",
-                params={"key": api_key},
-            )
-            resp.raise_for_status()
-            op: dict[str, object] = resp.json()
-            if op.get("done"):
-                if op.get("error"):
-                    raise RuntimeError(f"Google Veo generation failed: {op['error']}")
-                return op
-            await asyncio.sleep(config.poll_interval_seconds)
-        raise TimeoutError("Google Veo video generation did not finish in time")
+    ) -> ProviderOutput:
+        return ProviderOutput(assets=await self._extract_videos(completed, config))
+
+    @staticmethod
+    def _base_url(config: VideoGenerationConfig) -> str:
+        return (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
 
     async def _extract_videos(
         self,
-        client: httpx.AsyncClient,
         operation: dict[str, object],
         config: VideoGenerationConfig,
     ) -> list[VideoAsset]:
@@ -242,26 +224,10 @@ class GoogleVeoProvider(VideoGenerationProvider):
             else:
                 uri = video.get("uri")
                 if uri:
-                    from myrm_agent_harness.core.security.http.secure_fetch import (
-                        ContentTooLargeError,
-                        secure_get,
-                    )
-
-                    try:
-                        resp = await secure_get(
-                            str(uri),
-                            timeout=config.timeout_seconds,
-                            max_content_length=config.max_download_bytes,
-                        )
-                    except ContentTooLargeError as exc:
-                        raise ValueError(
-                            f"Video exceeds max download size (>{config.max_download_bytes} bytes): {str(uri)[:80]}"
-                        ) from exc
-                    resp.raise_for_status()
-                    data = resp.content
+                    resp = await fetch_video(str(uri), config)
                     videos.append(
                         VideoAsset(
-                            data=data,
+                            data=resp.content,
                             mime_type="video/mp4",
                             filename=f"video-{i + 1}.mp4",
                         )
@@ -277,9 +243,8 @@ class GoogleVeoProvider(VideoGenerationProvider):
             return False
         try:
             async with create_httpx_client(timeout=httpx.Timeout(10.0)) as client:
-                base_url = (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
                 resp = await client.get(
-                    f"{base_url}/v1beta/models",
+                    f"{self._base_url(config)}/v1beta/models",
                     params={"key": api_key},
                 )
                 return resp.status_code == 200

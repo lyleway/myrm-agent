@@ -187,12 +187,10 @@ class TestGoogleVeoGenerateMocked:
             )
         )
 
-        mock_resp = AsyncMock()
-        mock_resp.raise_for_status = lambda: None
-        mock_resp.content = b"\x00\x01\x02"
+        mock_resp = httpx.Response(200, content=b"\x00\x01\x02")
 
         with patch(
-            "myrm_agent_harness.core.security.http.secure_fetch.secure_get",
+            "myrm_agent_harness.toolkits.llms.video.providers._download.secure_get",
             return_value=mock_resp,
         ) as mock_get:
             prov = GoogleVeoProvider()

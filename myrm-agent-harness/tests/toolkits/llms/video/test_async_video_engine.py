@@ -1,7 +1,8 @@
 """Tests for the async video enqueue adapter and the generator's moderation failover rule.
 
 [POS]
-AsyncVideoGenerationTools enqueues one task per call and returns its id; ModerationBlockedError aborts failover.
+AsyncVideoGenerationTools enqueues one task per call and returns its id, with a worker deadline that spans the failover
+chain; ModerationBlockedError aborts failover.
 """
 
 from __future__ import annotations
@@ -14,13 +15,9 @@ from pydantic import SecretStr
 
 from myrm_agent_harness.toolkits.llms.video.async_video_engine import AsyncVideoGenerationTools
 from myrm_agent_harness.toolkits.llms.video.generator import VideoGenerator
-from myrm_agent_harness.toolkits.llms.video.models import (
-    ModerationBlockedError,
-    ProviderCapabilities,
-    VideoGenerationConfig,
-)
-from myrm_agent_harness.toolkits.llms.video.providers.base import VideoGenerationProvider
+from myrm_agent_harness.toolkits.llms.video.models import ModerationBlockedError, VideoGenerationConfig
 from myrm_agent_harness.toolkits.tasks import SQLiteTaskStore, TaskStatus
+from tests.toolkits.llms.video.scripted_provider import ScriptedProvider
 
 _CONFIG = {"provider": "gemini", "model": "veo-3.1-fast-generate-preview"}
 
@@ -112,36 +109,45 @@ def test_provider_and_model_are_required() -> None:
         VideoGenerationConfig()  # type: ignore[call-arg]
 
 
-class _ModerationBlockedProvider(VideoGenerationProvider):
-    @property
-    def provider_id(self) -> str:
-        return "mock-mod"
-
-    @property
-    def display_name(self) -> str:
-        return "Mock Mod"
-
-    @property
-    def default_model(self) -> str:
-        return "mod-1"
-
-    @property
-    def supported_models(self):  # type: ignore[no-untyped-def]
-        return ()
-
-    @property
-    def capabilities(self) -> ProviderCapabilities:
-        return ProviderCapabilities()
-
-    async def generate(self, *args, **kwargs):  # type: ignore[no-untyped-def]
-        raise ModerationBlockedError("Explicit moderation block: NSFW")
-
-
 @pytest.mark.asyncio
 async def test_generator_moderation_blocked_error_aborts_without_retry() -> None:
+    provider = ScriptedProvider(
+        provider_id="mock-mod", submits=[ModerationBlockedError("Explicit moderation block: NSFW")]
+    )
     registry = MagicMock()
-    registry.get.return_value = _ModerationBlockedProvider()
+    registry.get.return_value = provider
     config = VideoGenerationConfig(provider="mock-mod", model="mod-1", max_retries=3)
 
     with pytest.raises(ModerationBlockedError, match="Explicit moderation block: NSFW"):
         await VideoGenerator(config, registry).generate("unsafe scene")
+
+    assert len(provider.submit_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_worker_deadline_spans_the_whole_failover_chain(tmp_path: Path) -> None:
+    """The worker's backstop must outlast every provider run, or it cancels a run before the engine's own deadline."""
+    store = SQLiteTaskStore(db_path=str(tmp_path / "video-tasks-deadline.db"))
+    await store.initialize()
+    fallbacks = [
+        VideoGenerationConfig(provider="qwen", model="wan", timeout_seconds=200),
+        VideoGenerationConfig(provider="fal", model="kling", timeout_seconds=400),
+    ]
+    config = VideoGenerationConfig(**_CONFIG, timeout_seconds=300, fallback_configs=fallbacks)
+
+    task = await store.get_task(await AsyncVideoGenerationTools(config, store).generate_video("a"))
+
+    assert task is not None
+    assert task.timeout == 300 + 200 + 400 + 120
+
+
+@pytest.mark.asyncio
+async def test_a_single_provider_still_gets_its_own_deadline_plus_the_worker_overhead(tmp_path: Path) -> None:
+    store = SQLiteTaskStore(db_path=str(tmp_path / "video-tasks-single-deadline.db"))
+    await store.initialize()
+    engine = AsyncVideoGenerationTools(VideoGenerationConfig(**_CONFIG, timeout_seconds=180), store)
+
+    task = await store.get_task(await engine.generate_video("a"))
+
+    assert task is not None
+    assert task.timeout == 180 + 120
