@@ -245,8 +245,10 @@ class SlackClient:
                     timeout_seconds=_UPLOAD_TIMEOUT,
                     max_size_bytes=MAX_FORWARD_DOWNLOAD_BYTES,
                 )
-                downloader = MediaDownloader(http_client=self._http, enable_default_cache=True)
-                result = await downloader.download(attachment.url, config=config)
+                # The URL names a foreign host, so the fetch uses the downloader's own client: ``self._http`` carries the
+                # bot token on every request it sends.
+                async with MediaDownloader(enable_default_cache=True) as downloader:
+                    result = await downloader.download(attachment.url, config=config)
                 if not result.success or not result.data:
                     return False
                 file_bytes = result.data

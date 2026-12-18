@@ -39,8 +39,8 @@ logger = logging.getLogger(__name__)
 _global_pool: GlobalBrowserPool | None = None
 _SHUTDOWN_TIMEOUT_SEC = 30.0
 
-# Longest an exit hook waits for the pool to close. Closing a healthy pool takes a few seconds
-# (each browser gets 5 s to close gracefully before it is force-killed).
+# Longest an exit hook waits for the pool to close. A healthy pool closes quickly; a browser whose driver does not
+# answer costs 10 s (its contexts, then the browser, are waited for 5 s each) before the driver is stopped.
 _EXIT_SHUTDOWN_DEADLINE_SECONDS = 20.0
 
 

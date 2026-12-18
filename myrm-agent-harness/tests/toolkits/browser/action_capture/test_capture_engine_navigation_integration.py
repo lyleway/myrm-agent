@@ -117,3 +117,32 @@ async def test_capture_survives_navigation_and_restart(
     await asyncio.sleep(0.5)
     new_steps = col.steps[n:]
     assert len(new_steps) == 1, f"restart double-recorded: {new_steps}"
+
+
+async def test_an_engine_made_for_a_later_recording_on_the_same_page_records_and_the_earlier_one_hears_nothing(
+    capture_harness: Any,
+) -> None:
+    """The page accepts the capture binding once, and the server makes an engine for every recording."""
+    page, earlier, first_engine, _ = capture_harness
+    await first_engine.stop()
+
+    def navigation_listeners() -> int:
+        return len(page._impl_obj.listeners("framenavigated"))
+
+    listening_after_first = navigation_listeners()
+    later = _Collector()
+    second_engine = ActionCaptureEngine(page, capture_screenshots=False)
+    second_engine.add_callback(later)
+    await second_engine.start()
+    try:
+        heard = len(earlier.steps)
+        await page.click("#b")
+        await asyncio.sleep(0.5)
+
+        assert len(later.steps) == 1, f"the second recording missed the click: {later.steps}"
+        assert len(earlier.steps) == heard, "a stopped engine kept receiving events"
+    finally:
+        await second_engine.stop()
+
+    # Engines made one after another do not pile their navigation listeners up on the page.
+    assert navigation_listeners() == listening_after_first

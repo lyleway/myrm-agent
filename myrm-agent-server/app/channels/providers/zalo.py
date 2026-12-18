@@ -286,8 +286,10 @@ class ZaloChannel(BaseChannel):
                 timeout_seconds=_UPLOAD_TIMEOUT,
                 max_size_bytes=MAX_FORWARD_DOWNLOAD_BYTES,
             )
-            downloader = MediaDownloader(http_client=self._http, enable_default_cache=True)
-            result = await downloader.download(att.url, config=config)
+            # The URL names a foreign host, so the fetch uses the downloader's own client: ``self._http`` carries the
+            # access token on every request it sends.
+            async with MediaDownloader(enable_default_cache=True) as downloader:
+                result = await downloader.download(att.url, config=config)
             if not result.success or not result.data:
                 raise ChannelSendError(f"Zalo could not download {att.display_name}", channel=self.name)
             file_bytes = result.data

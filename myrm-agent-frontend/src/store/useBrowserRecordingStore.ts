@@ -137,7 +137,11 @@ const useBrowserRecordingStore = create<BrowserRecordingState>((set, get) => ({
             break;
           }
           case 'error':
-            set({ error: msg.message });
+            // `mode` is set by `session_started`: an error before it is a refused start, so nothing is recording.
+            set((s) => ({
+              error: msg.message,
+              status: s.status === 'recording' && s.mode === null ? 'idle' : s.status,
+            }));
             break;
         }
       } catch {

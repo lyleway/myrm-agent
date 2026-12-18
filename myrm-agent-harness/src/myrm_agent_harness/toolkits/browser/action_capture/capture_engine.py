@@ -3,6 +3,7 @@
 
 [INPUT]
 - patchright.async_api::Page (POS: Playwright page instance for event attachment)
+- capture_bridge::attach_sink, detach_sink, ATTACH_BUDGET_S (POS: the page-scoped binding the capture script reports through)
 - types::ActionStep, ActionType, CaptureSession (POS: structured action models)
 - utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots)
 
@@ -13,9 +14,11 @@
 [POS]
 Core engine that attaches JavaScript event listeners to a Playwright Page: the
 listeners are injected into the page's main world through `page.evaluate` on
-every navigation, and report back via a `page.expose_function` bridge. Captured
-DOM events are structured into ActionStep objects and dispatched to registered
-callbacks (e.g. SSE, WebSocket).
+every navigation, and report back via a `page.expose_function` bridge that
+belongs to the page (`capture_bridge`), not to the engine: an engine is made per
+recording, a page accepts the binding once. Captured DOM events are structured
+into ActionStep objects and dispatched to registered callbacks (e.g. SSE,
+WebSocket).
 
 Recording quality notes:
 - Text input uses a session-based fill model: focus starts a session, each
@@ -61,6 +64,7 @@ from importlib.resources import files
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from ..utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
+from .capture_bridge import ATTACH_BUDGET_S, attach_sink, detach_sink
 from .types import ActionStep, ActionType, CaptureSession
 
 if TYPE_CHECKING:
@@ -95,7 +99,9 @@ class ActionCaptureEngine:
         self._capture_screenshots = capture_screenshots
         self._session: CaptureSession | None = None
         self._callbacks: list[CaptureCallback] = []
-        self._attached = False
+        # Whether `_on_navigation` is registered on the page: from `start` until `stop`, so engines that follow one
+        # another on a page do not pile their listeners up there.
+        self._listening = False
         self._lock = asyncio.Lock()
 
     @property
@@ -110,22 +116,25 @@ class ActionCaptureEngine:
             self._callbacks.remove(cb)
 
     async def start(self, start_url: str = "") -> CaptureSession:
-        """Start a new capture session on the attached page."""
+        """Start a new capture session on the attached page.
+
+        Raises:
+            CaptureAttachTimeoutError: The page did not answer the registration of the capture binding within
+                ``ATTACH_BUDGET_S``. The engine is left as it was, and the lock is free again, so ``stop`` and a
+                later ``start`` are not held up; that start waits for the same registration.
+        """
         async with self._lock:
+            # Everything that can wait on the page comes first: a start that fails leaves no session behind.
+            await attach_sink(self._page, self._on_action_event, budget_s=ATTACH_BUDGET_S)
+            if not self._listening:
+                self._page.on("framenavigated", self._on_navigation)
+                self._listening = True
+
             session_id = uuid.uuid4().hex[:12]
             self._session = CaptureSession(
                 session_id=session_id,
                 start_url=start_url or self._page.url,
             )
-
-            if not self._attached:
-                await self._page.expose_function(
-                    "__myrmCaptureCallback",
-                    self._on_action_event,
-                )
-                self._page.on("framenavigated", self._on_navigation)
-                self._attached = True
-
             await self._inject_capture(active=True)
 
             logger.info(f"Action capture started: session={session_id}")
@@ -138,9 +147,17 @@ class ActionCaptureEngine:
                 return None
             self._session.status = "stopped"
             await self._inject_capture(active=False)
+            self._detach()
             session = self._session
             logger.info(f"Action capture stopped: session={session.session_id}, steps={len(session.steps)}")
             return session
+
+    def _detach(self) -> None:
+        """Leave the page: the binding stays on it for the engines that follow, nothing is routed here any more."""
+        detach_sink(self._page, self._on_action_event)
+        if self._listening:
+            self._page.remove_listener("framenavigated", self._on_navigation)
+            self._listening = False
 
     async def pause(self) -> None:
         """Pause capture (events are silently dropped on the JS side)."""
@@ -259,9 +276,6 @@ class ActionCaptureEngine:
         assert session is not None  # both callers return unless a session is recording
         steps = session.steps
 
-        def _updated(step: ActionStep, **overrides: object) -> ActionStep:
-            return replace(step, **overrides)
-
         if steps:
             last = steps[-1]
             now = time.time()
@@ -271,11 +285,11 @@ class ActionCaptureEngine:
                 ActionType.PRESS,
             }
             if action_follow and (now - last.timestamp) < _NAV_ACTION_WINDOW_S:
-                steps[-1] = _updated(last, url=url)
+                steps[-1] = replace(last, url=url)
                 return
 
             if last.action == ActionType.NAVIGATE:
-                steps[-1] = _updated(last, value=url, url=url)
+                steps[-1] = replace(last, value=url, url=url)
                 return
 
         session.add_step(

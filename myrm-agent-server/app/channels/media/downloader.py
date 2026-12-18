@@ -36,6 +36,20 @@ from .validators import (
 
 logger = logging.getLogger(__name__)
 
+# The headers httpx puts on every client by itself. Any other default header was set by a caller and is merged into
+# every request the client sends, whatever host the URL or one of its redirects names.
+_HTTPX_OWN_HEADERS = frozenset({"accept", "accept-encoding", "connection", "user-agent"})
+
+
+def _require_client_without_default_headers(client: httpx.AsyncClient) -> None:
+    """Refuse a client carrying default headers: a credential among them would reach every URL fetched with it.
+
+    Only header names are reported, never values.
+    """
+    extra = sorted({name.lower() for name in client.headers} - _HTTPX_OWN_HEADERS)
+    if extra:
+        raise ValueError(f"MediaDownloader needs an http_client without default headers of its own, got {extra}")
+
 
 @dataclass(frozen=True)
 class MediaDownloadResult:
@@ -110,11 +124,15 @@ class MediaDownloader:
         """Initialize MediaDownloader.
 
         Args:
-            http_client: Optional httpx client. If None, creates a default client.
+            http_client: Optional httpx client without default headers of its own (``ValueError`` otherwise): the URLs
+                fetched here come from message content, so a credential carried by the client would be sent to
+                whatever host they name. If None, creates a default client.
             cache: Optional cache backend. If None and enable_default_cache=True,
                 uses LRUMemoryCache.
             enable_default_cache: Whether to enable default LRU cache. Default: True.
         """
+        if http_client is not None:
+            _require_client_without_default_headers(http_client)
         self._http: httpx.AsyncClient | None = http_client
         self._owns_http = http_client is None
 

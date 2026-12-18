@@ -234,8 +234,10 @@ class MattermostChannel(MattermostInboundMixin, BaseChannel, CachedGroupMixin):
         )
 
         config = MediaDownloadConfig(timeout_seconds=30.0, max_size_bytes=MAX_FORWARD_DOWNLOAD_BYTES)
-        downloader = MediaDownloader(http_client=self._api._get_http(), enable_default_cache=True)
-        result = await downloader.download(attachment.url or "", config=config)
+        # The URL names a foreign host, so the fetch uses the downloader's own client: the API client carries the bot
+        # token on every request it sends.
+        async with MediaDownloader(enable_default_cache=True) as downloader:
+            result = await downloader.download(attachment.url or "", config=config)
         if not result.success or not result.data:
             raise ChannelSendError(f"Mattermost could not download {attachment.display_name}", channel=self.name)
         return result.data

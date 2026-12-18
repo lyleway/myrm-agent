@@ -17,7 +17,10 @@
 Everything that starts, ends or reconfigures the pool as a whole. The loop runs the crash watchdog's tick every 30 s
 and stops on its own when the pool is empty; closing an instance closes its page pools and contexts first and the
 browser itself only when the pool launched it (a user's browser is never closed on the user's behalf). A launched
-browser whose driver has exited cannot be closed that way, so its processes are ended instead. Shutdown ends the egress
+browser whose driver has exited cannot be closed that way, so its processes are ended instead. A close the driver does
+not answer (a page stuck in a script loop can keep it silent) is waited for 5 s and then left running, never cancelled:
+patchright's cancel path waits for the driver's answer again. Shutdown goes on to stop the driver, which ends that
+browser and fails the call left running. Shutdown ends the egress
 guard last, after the browsers whose connections it carried, and leaves the pool closed for good: a caller that still
 holds it gets `BrowserPoolClosedError` (`_raise_if_closed`) and the loop is not started again, because a late call
 would otherwise relaunch browsers that nothing closes again.
@@ -29,6 +32,7 @@ import asyncio
 import contextlib
 import dataclasses
 import logging
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from ..exceptions import BrowserPoolClosedError
@@ -43,6 +47,31 @@ if TYPE_CHECKING:
     from .proxy import ProxyPool
 
 logger = logging.getLogger(__name__)
+
+# The driver closes a healthy browser's contexts, and then the browser, in well under a second. One that stays silent
+# (a page stuck in a script loop can keep it so) is waited for this long each time, so a close costs at most twice this.
+_CLOSE_BUDGET_S = 5.0
+
+
+def _read_outcome(task: asyncio.Future[None]) -> None:
+    """Read a close's outcome: a failure arriving after the pool stopped waiting is not "never retrieved"."""
+    if not task.cancelled():
+        task.exception()
+
+
+async def _finished_within(closes: Sequence[asyncio.Future[None]], budget_s: float) -> bool:
+    """Whether every close finished within ``budget_s`` seconds; one that did not is left running, never cancelled.
+
+    ``asyncio.wait_for`` would cancel it, and patchright's cancel path waits for the driver's answer again: a driver
+    that does not answer holds the caller exactly as long as a call without any timeout. A close that is left running
+    ends with the driver's answer, or with the driver itself, which ``shutdown`` stops afterwards.
+    """
+    for close in closes:
+        close.add_done_callback(_read_outcome)
+    if not closes:
+        return True
+    _, unanswered = await asyncio.wait(closes, timeout=budget_s)
+    return not unanswered
 
 
 class PoolLifecycleMixin:
@@ -119,24 +148,29 @@ class PoolLifecycleMixin:
         A close that fails or times out is only logged: the toolkit holds no browser PID to signal, and a
         process that outlives its launcher is a leftover for Browser Doctor. The exception is a close that fails
         because the driver that launched the browser has exited: nothing can close that browser any more, so the
-        browsers of that driver are ended through its token (``driver_leftovers``).
+        browsers of that driver are ended through its token (``driver_leftovers``). A close the driver does not
+        answer is not cancelled (see ``_finished_within``), so it ends the wait here and nothing else: stopping the
+        driver afterwards (``shutdown``) is what ends that browser.
         """
         for _ctx_key, pool in browser_inst.page_pools.items():
             with contextlib.suppress(Exception):
                 await pool.shutdown()
 
-        for _ctx_key, context in browser_inst.contexts.items():
-            with contextlib.suppress(Exception):
-                await context.close()
+        context_closes = [asyncio.ensure_future(context.close()) for context in browser_inst.contexts.values()]
+        if not await _finished_within(context_closes, _CLOSE_BUDGET_S):
+            logger.warning("Browser contexts did not close within %g s; the driver is not answering", _CLOSE_BUDGET_S)
 
         if browser_inst.is_managed:
             browser_inst.expected_close = True  # the disconnect this triggers is ours, not a crash
-            try:
-                # Try graceful close first with a timeout
-                await asyncio.wait_for(browser_inst.browser.close(), timeout=5.0)
-            except Exception as e:
-                logger.warning(f"Graceful browser close failed or timed out: {e}")
-                if browser_inst.driver_token is not None and is_driver_closed_error(e):
+            browser_close = asyncio.ensure_future(browser_inst.browser.close())
+            error: BaseException | None = (
+                browser_close.exception()
+                if await _finished_within([browser_close], _CLOSE_BUDGET_S)
+                else TimeoutError(f"no answer within {_CLOSE_BUDGET_S:g} s")
+            )
+            if error is not None:
+                logger.warning(f"Graceful browser close failed or timed out: {error}")
+                if browser_inst.driver_token is not None and is_driver_closed_error(error):
                     await terminate_driver_browsers(browser_inst.driver_token)
 
     async def shutdown(self) -> None:

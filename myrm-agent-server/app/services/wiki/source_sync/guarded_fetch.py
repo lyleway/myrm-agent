@@ -47,8 +47,9 @@ async def fetch_configured_url(
     """GET ``url`` and return the successful response, with a body of at most ``max_bytes``.
 
     A body past the cap fails and is never cut short, since a feed or a JSON page that stops half way parses as
-    something else. ``max_redirects=0`` refuses every redirect, for a request that carries a credential header the
-    redirect guard does not know to strip.
+    something else. ``max_redirects=0`` refuses every redirect, for a request that carries a credential header: the
+    credential then goes to the configured host and to no other, without relying on the redirect guard to drop it at
+    the first hop that leaves the origin.
     """
     try:
         async with asyncio.timeout(_DEADLINE_SECONDS):

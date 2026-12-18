@@ -149,7 +149,13 @@ async def resolve_secure_http_target(
     enable_ssrf_shield: bool | None = None,
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
 ) -> SecureHttpTarget:
-    """Follow redirects with SSRF checks and return the pinned final-hop target."""
+    """Follow redirects with SSRF checks and return the pinned final-hop target.
+
+    Every hop is judged against the hop before it: one that leaves the origin carries only the credential-free headers
+    (``strip_sensitive_headers_on_redirect``), and the target's ``headers`` are those of the final hop. Credentials
+    must travel in ``headers``: headers set on ``client`` itself are merged by httpx into every request, whatever
+    origin it goes to, and no filter here can take them back.
+    """
     shield_enabled = is_ssrf_shield_enabled() if enable_ssrf_shield is None else enable_ssrf_shield
     allowed_hosts = parse_allowed_internal_hosts() if allowed_internal_hosts is None else allowed_internal_hosts
 
@@ -197,9 +203,10 @@ async def resolve_secure_http_target(
                     method=current_method,
                 )
 
+            previous_url = logical_url
             logical_url, current_method = redirected
             request_headers = strip_sensitive_headers_on_redirect(
-                from_url=url if redirect_count == 0 else logical_url,
+                from_url=previous_url,
                 to_url=logical_url,
                 headers=request_headers,
                 tool_name="secure_http_target_resolution",
@@ -230,6 +237,11 @@ async def secure_request(
     truncate: bool = False,
 ) -> httpx.Response:
     """Execute an HTTP request with SSRF shield and manual redirect handling.
+
+    Every redirect hop is judged against the hop before it: one that leaves the origin carries only the
+    credential-free headers (``strip_sensitive_headers_on_redirect``). Credentials must travel in ``headers``:
+    headers set on ``client`` itself are merged by httpx into every request, whatever origin it goes to, and no
+    filter here can take them back.
 
     The response body is streamed and aborted as soon as it exceeds
     ``max_content_length`` (secure-by-default cap of 20 MB), so oversized

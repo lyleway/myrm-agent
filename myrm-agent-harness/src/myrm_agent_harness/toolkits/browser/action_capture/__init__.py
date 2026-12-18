@@ -7,6 +7,7 @@ layer to power the Browser Skill Recording Wizard.
 
 [OUTPUT]
 - ActionCaptureEngine: start/stop/pause/resume capture on a Playwright Page
+- CaptureAttachTimeoutError: `start` found the page not answering the registration of the capture binding
 - CaptureCallback: Protocol for real-time step notification
 - ActionStep: Immutable captured browser action
 - ActionType: Enum of capturable action types
@@ -21,6 +22,7 @@ recording user browser interactions. Fully self-contained under toolkits/browser
 with zero imports from agent/, runtime/, or backends/.
 """
 
+from .capture_bridge import CaptureAttachTimeoutError
 from .capture_engine import ActionCaptureEngine, CaptureCallback
 from .serializer import serialize_session, serialize_step, steps_to_natural_language
 from .types import ActionStep, ActionType, CaptureSession
@@ -29,6 +31,7 @@ __all__ = [
     "ActionCaptureEngine",
     "ActionStep",
     "ActionType",
+    "CaptureAttachTimeoutError",
     "CaptureCallback",
     "CaptureSession",
     "serialize_session",
