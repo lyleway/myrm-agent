@@ -119,7 +119,9 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
     from resetting bash's failure count.
     """
 
-    name = "replan_middleware"
+    @property
+    def name(self) -> str:
+        return "replan_middleware"
 
     def __init__(self, max_attempts: int = 3):
         self.max_attempts = max_attempts
