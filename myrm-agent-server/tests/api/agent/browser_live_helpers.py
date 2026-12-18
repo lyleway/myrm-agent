@@ -6,7 +6,8 @@
 - tests.support.bash_compressor_e2e (POS: the isolated runtime's data directory, a model selection that works)
 
 [OUTPUT]
-- run_live_turn: one live turn of a browser-only custom agent, answered at every approval it stops at
+- run_live_turn: one live turn of a browser-only custom agent, answered at every approval it stops at, whose record is
+  settled the way the approval drawer settles it
 - LiveTurn: what the turn left behind (stream events, the answer to the inspector's refresh, the tools the server persisted,
   what each tool returned to the model)
 - approval_of, published_views, published_refs, screenshot_of: reading the stream's events and the pictures they carry
@@ -122,6 +123,28 @@ def _snapshot_of(client: httpx.Client, backend_url: str, chat_id: str) -> RestSn
     return RestSnapshot(response.status_code, body if isinstance(body, dict) else {})
 
 
+def _pending_approval_ids(client: httpx.Client, backend_url: str, chat_id: str) -> list[str]:
+    """The records of the approvals the chat's turn is parked at."""
+    records = data(client.get(f"{backend_url}/api/v1/approvals", params={"limit": 100}, timeout=30.0)).get("approvals")
+    return (
+        [str(r["id"]) for r in records if isinstance(r, dict) and r.get("chat_id") == chat_id]
+        if isinstance(records, list)
+        else []
+    )
+
+
+def _settle_approval_records(client: httpx.Client, backend_url: str, record_ids: list[str]) -> None:
+    """Settle the records of the approvals a resume has just answered, as the approval drawer does after it resumed the stream.
+
+    A stream resume answers the parked run only: its record would stay pending, and the WebUI of a runtime that lives on
+    would offer it as a card to every test that runs there next.
+    """
+    for record_id in record_ids:
+        client.post(
+            f"{backend_url}/api/v1/approvals/{record_id}/resolve", json={"decision": "approve"}, timeout=30.0
+        ).raise_for_status()
+
+
 def _run_task(
     client: httpx.Client, backend_url: str, request: dict[str, object]
 ) -> tuple[list[list[dict[str, object]]], RestSnapshot | None]:
@@ -140,8 +163,10 @@ def _run_task(
     for _ in range(MAX_APPROVALS):
         if approval_of(streams[-1]) is None:
             break
+        answered = _pending_approval_ids(client, backend_url, str(request["chatId"]))
         resume = {**request, "query": "", "resumeValue": build_approval_resume_value()}
         streams.append(_stream(client, backend_url, resume, press_refresh_on_first_view))
+        _settle_approval_records(client, backend_url, answered)
     assert approval_of(streams[-1]) is None, f"the turn still waits for an approval after {MAX_APPROVALS} were answered"
     return streams, pressed[0] if pressed else None
 
