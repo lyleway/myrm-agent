@@ -15,7 +15,8 @@
 [POS]
 Read-through client for any registry that speaks the MCP Registry REST protocol (``GET /v0.1/servers``); ``settings.mcp``
 names which one. It lists what the registry lists, minus superseded versions, deprecated entries and the shells of a
-retired host, and turns each ``server.json`` into install options. It keeps no catalogue of its own.
+retired host, and turns each ``server.json`` into install options. It keeps no catalogue of its own. A cursor leaves this
+module only after the registry has accepted it once, so "load more" does not end on a cursor the registry rejects.
 """
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ from pydantic import ValidationError
 
 from app.config.settings import settings
 from app.schemas.mcp_registry import RegistrySearchResult, RegistryServer
-from app.services.integrations.mcp_registry_install import InstallPolicy, build_install_options
-from app.services.integrations.mcp_registry_upstream import UpstreamEntry, UpstreamPage, UpstreamServer
+from app.services.integrations.mcp_registry_install import InstallPolicy, build_install_options, is_retired_listing
+from app.services.integrations.mcp_registry_upstream import UpstreamEntry, UpstreamIcon, UpstreamPage, UpstreamServer
 
 logger = logging.getLogger(__name__)
 
@@ -45,16 +46,21 @@ MIN_QUERY_CHARS = 3
 MIN_PAGE_SERVERS = 15
 # Pages one call may read towards that (a registry can hold long runs of entries that are filtered out).
 MAX_UPSTREAM_PAGES = 10
+# The GitHub registry mints a cursor from an entry's star count and rejects it once that count has moved on, for minutes.
+# A page one entry shorter ends on another entry, so a page whose cursor is rejected is read again that way, this often.
+BOUNDARY_RETRIES = 3
 CACHE_TTL_SECONDS = 300
 CACHE_MAX_ENTRIES = 100
 HTTP_TIMEOUT = 10.0
-
-# Their remotes point at ``server.smithery.ai``, whose DNS record is gone, so none of them can be reached.
-_DEAD_NAMESPACES = ("ai.smithery/",)
+HTTP_TOO_MANY_REQUESTS = 429
 
 
 class MCPRegistryError(Exception):
     """The registry did not answer with a usable page."""
+
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,10 +130,37 @@ class MCPRegistryService:
         return result
 
     async def _fetch_page(self, base_url: str, query: str, cursor: str | None) -> UpstreamPage:
-        # No ``version=latest``: the GitHub registry derives the cursors of that view from star counts that can lag
-        # behind the ones it validates against, and then rejects its own next page as an invalid cursor until they catch
-        # up. Superseded versions are dropped by their ``isLatest`` flag instead.
-        params: dict[str, str | int] = {"limit": PAGE_LIMIT}
+        """One page whose next cursor the registry has accepted, so the UI is never handed one that is bound to fail."""
+        limit = PAGE_LIMIT
+        while True:
+            page = await self._request_page(base_url, query, cursor, limit)
+            if await self._accepts_cursor(base_url, query, page.metadata.next_cursor):
+                return page
+            if limit <= PAGE_LIMIT - BOUNDARY_RETRIES:
+                logger.warning(
+                    "MCP registry rejected the cursor of %d page sizes in a row; handing out the last one", BOUNDARY_RETRIES + 1
+                )
+                return page
+            limit -= 1
+
+    async def _accepts_cursor(self, base_url: str, query: str, cursor: str | None) -> bool:
+        """Whether the registry takes ``cursor``, asked with a one-entry page (the cursor alone decides the answer)."""
+        if not cursor:
+            return True
+        try:
+            await self._request_page(base_url, query, cursor, 1)
+        except MCPRegistryError as exc:
+            # The same request without the cursor was answered, so a 4xx refuses the cursor (the GitHub registry says
+            # 400). A timeout, a 5xx or a rate limit says nothing about it.
+            status = exc.status_code
+            return not (status is not None and 400 <= status < 500 and status != HTTP_TOO_MANY_REQUESTS)
+        return True
+
+    async def _request_page(self, base_url: str, query: str, cursor: str | None, limit: int) -> UpstreamPage:
+        # No ``version=latest``: the GitHub registry mints the cursors of that view from a snapshot whose star counts
+        # lag behind the ones it validates against, so its next page is rejected for as long as the lag lasts.
+        # Superseded versions are dropped by their ``isLatest`` flag instead.
+        params: dict[str, str | int] = {"limit": limit}
         if query:
             params["search"] = query
         if cursor:
@@ -137,7 +170,8 @@ class MCPRegistryService:
             response.raise_for_status()
             return UpstreamPage.model_validate(response.json())
         except httpx.HTTPStatusError as exc:
-            raise MCPRegistryError(f"registry answered HTTP {exc.response.status_code}") from exc
+            status_code = exc.response.status_code
+            raise MCPRegistryError(f"registry answered HTTP {status_code}", status_code=status_code) from exc
         except (httpx.HTTPError, httpx.InvalidURL) as exc:
             raise MCPRegistryError(f"registry request failed ({type(exc).__name__})") from exc
         except ValueError as exc:
@@ -154,7 +188,7 @@ def _listed_servers(page: UpstreamPage, policy: InstallPolicy) -> list[RegistryS
             first = exc.errors()[0]
             logger.warning("Skipping malformed MCP registry entry: %s (%s)", ".".join(map(str, first["loc"])), first["type"])
             continue
-        if entry.is_latest and entry.is_active and not entry.server.name.startswith(_DEAD_NAMESPACES):
+        if entry.is_latest and entry.is_active and not is_retired_listing(entry.server):
             servers.append(_to_server(entry.server, policy))
     return servers
 
@@ -166,19 +200,25 @@ def _to_server(server: UpstreamServer, policy: InstallPolicy) -> RegistryServer:
         display_name=server.title or server.name.rsplit("/", 1)[-1],
         description=server.description,
         version=server.version,
-        icon_url=next((icon.src for icon in server.icons if _is_web_url(icon.src)), None),
+        icon_url=_icon_url(server.icons),
         homepage=next((url for url in (server.website_url, repository_url) if url and _is_web_url(url)), None),
         install_options=build_install_options(server, policy),
     )
 
 
-def _is_web_url(url: str) -> bool:
-    """Only http(s) targets reach an ``<a href>`` or ``<img src>`` of the Settings page."""
+def _icon_url(icons: list[UpstreamIcon]) -> str | None:
+    """An icon without a theme suits every background; a themed one is only the fallback when it is all there is."""
+    usable = [icon for icon in icons if _is_web_url(icon.src, schemes=("https",))]
+    return next((icon.src for icon in usable if icon.theme is None), usable[0].src if usable else None)
+
+
+def _is_web_url(url: str, schemes: tuple[str, ...] = ("http", "https")) -> bool:
+    """Only web targets reach an ``<a href>`` or ``<img src>`` of the Settings page (an ``http`` image is blocked on an https page)."""
     try:
         parts = urlsplit(url)
     except ValueError:
         return False
-    return parts.scheme in ("http", "https") and bool(parts.hostname)
+    return parts.scheme in schemes and bool(parts.hostname)
 
 
 _registry_instance: MCPRegistryService | None = None

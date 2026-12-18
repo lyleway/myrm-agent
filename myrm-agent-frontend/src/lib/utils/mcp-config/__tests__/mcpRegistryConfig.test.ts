@@ -117,6 +117,19 @@ describe('buildMcpConfigFromRegistry: 托管端点', () => {
     expect(JSON.stringify(config)).not.toContain('leaked-value');
   });
 
+  it.each(['constructor', 'toString', 'hasOwnProperty'])(
+    '注册中心给的输入名「%s」与对象自带成员同名时，没填就是没填，填了才有值',
+    (name) => {
+      const option = remote({ inputs: [input({ name })] });
+
+      const unanswered = buildMcpConfigFromRegistry({ server: server(), option, values: {} }, 'a');
+      const answered = buildMcpConfigFromRegistry({ server: server(), option, values: { [name]: 'v' } }, 'a');
+
+      expect(unanswered.headers).toBeUndefined();
+      expect(answered.headers).toEqual({ [name]: 'v' });
+    },
+  );
+
   it('没有描述时用显示名当描述', () => {
     const config = buildMcpConfigFromRegistry(
       { server: server({ description: '' }), option: remote(), values: {} },

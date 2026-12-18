@@ -1,16 +1,11 @@
 import { memo, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import {
-  IconAlertTriangle,
-  IconExternalLink,
-  IconGlobe,
-  IconPlug,
-  IconTerminal,
-} from '@/components/features/icons/PremiumIcons';
+import { IconAlertTriangle, IconExternalLink, IconGlobe, IconTerminal } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { McpRegistryInstallRequest } from '@/lib/utils/mcp-config';
 import type { MCPRegistryInstallOption, MCPRegistryServer } from '@/services/mcpRegistry';
 import { MCPInstallOptionForm } from './MCPInstallOptionForm';
+import { MCPRegistryIcon } from './MCPRegistryIcon';
 
 interface MCPInstallWizardProps {
   server: MCPRegistryServer;
@@ -41,18 +36,7 @@ export const MCPInstallWizard = memo(function MCPInstallWizard({ server, onInsta
       </button>
 
       <div className="flex items-center gap-3">
-        {server.iconUrl ? (
-          <img
-            src={server.iconUrl}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="h-10 w-10 shrink-0 rounded-lg bg-muted object-contain"
-          />
-        ) : (
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
-            <IconPlug className="h-5 w-5 text-primary" />
-          </div>
-        )}
+        <MCPRegistryIcon src={server.iconUrl} size="md" />
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-base font-semibold text-foreground">{server.displayName}</h3>
           <p className="truncate text-xs text-muted-foreground">

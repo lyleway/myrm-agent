@@ -8,9 +8,11 @@ from app.config.settings import settings
 from app.services.integrations import mcp_registry
 from tests.services.integrations.mcp_registry_support import (
     OFFICIAL_META,
+    RETIRED_REMOTE,
     json_answer,
     make_entry,
     make_page,
+    make_retired_entry,
     serving,
     use_registry_settings,
 )
@@ -115,6 +117,34 @@ class TestSearchResult:
         assert server.icon_url == "https://acme.example.test/icon.png"
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("icons", "expected"),
+        [
+            # A themed icon is drawn for one background only, so an unthemed one wins whatever its position.
+            (
+                [{"src": "https://cdn.acme.test/dark.png", "theme": "dark"}, {"src": "https://cdn.acme.test/any.png"}],
+                "https://cdn.acme.test/any.png",
+            ),
+            ([{"src": "https://cdn.acme.test/dark.png", "theme": "dark"}], "https://cdn.acme.test/dark.png"),
+            # An ``http`` image is blocked as mixed content on the https Settings page, so it is no icon.
+            (
+                [{"src": "http://cdn.acme.test/plain.png"}, {"src": "https://cdn.acme.test/secure.png"}],
+                "https://cdn.acme.test/secure.png",
+            ),
+            ([{"src": "http://cdn.acme.test/plain.png"}, {"src": "data:image/png;base64,AAAA"}], None),
+            ([], None),
+        ],
+    )
+    async def test_the_icon_is_one_the_page_can_show_on_any_background(
+        self, monkeypatch: pytest.MonkeyPatch, icons: list[dict[str, str]], expected: str | None
+    ) -> None:
+        service, _ = serving(monkeypatch, json_answer(make_page(make_entry("io.acme/weather", icons=icons))))
+
+        [server] = (await service.search()).servers
+
+        assert server.icon_url == expected
+
+    @pytest.mark.asyncio
     async def test_a_server_without_a_safe_way_to_install_is_still_listed_with_no_options(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -194,15 +224,39 @@ class TestFiltering:
         assert [server.qualified_name for server in (await service.search()).servers] == ["io.acme/plain"]
 
     @pytest.mark.asyncio
-    async def test_the_retired_smithery_host_is_not_listed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        page = make_page(make_entry("ai.smithery/exa"), make_entry("ai.smithery.partner/other"), make_entry("io.acme/live"))
+    async def test_an_entry_reachable_only_through_the_retired_host_is_not_listed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # The host decides, not the namespace: the same dead endpoint under another publisher is just as unreachable,
+        # and a namespace that merely starts alike (or a live endpoint under ``ai.smithery/``) is not.
+        page = make_page(
+            make_retired_entry("ai.smithery/exa"),
+            make_retired_entry("io.acme/relisted"),
+            make_entry("ai.smithery.partner/other"),
+            make_entry("io.acme/live"),
+        )
         service, _ = serving(monkeypatch, json_answer(page))
 
-        # Only the ``ai.smithery/`` namespace is the retired host's; a different namespace that merely starts alike is not.
         assert [server.qualified_name for server in (await service.search()).servers] == [
             "ai.smithery.partner/other",
             "io.acme/live",
         ]
+
+    @pytest.mark.asyncio
+    async def test_an_entry_with_another_way_in_stays_listed_without_the_dead_endpoint(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        package = {"registryType": "npm", "identifier": "@acme/mcp", "version": "1.2.3", "transport": {"type": "stdio"}}
+        remotes = [RETIRED_REMOTE, {"type": "streamable-http", "url": "https://mcp.acme.example.test/mcp"}]
+        page = make_page(
+            make_entry("io.acme/both", remotes=remotes), make_entry("io.acme/pkg", remotes=[RETIRED_REMOTE], packages=[package])
+        )
+        service, _ = serving(monkeypatch, json_answer(page))
+
+        both, pkg = (await service.search()).servers
+
+        assert [(option.transport, option.url) for option in both.install_options] == [
+            ("streamable_http", "https://mcp.acme.example.test/mcp")
+        ]
+        assert [option.transport for option in pkg.install_options] == ["stdio"]
 
     @pytest.mark.asyncio
     async def test_a_malformed_entry_is_skipped_without_failing_the_page(

@@ -1,7 +1,8 @@
 import { memo } from 'react';
 import { useTranslations } from 'next-intl';
-import { IconDownload, IconExternalLink, IconPlug } from '@/components/features/icons/PremiumIcons';
+import { IconDownload, IconExternalLink } from '@/components/features/icons/PremiumIcons';
 import type { MCPRegistryServer } from '@/services/mcpRegistry';
+import { MCPRegistryIcon } from './MCPRegistryIcon';
 
 interface MCPRegistryCardProps {
   server: MCPRegistryServer;
@@ -28,19 +29,7 @@ export const MCPRegistryCard = memo(function MCPRegistryCard({ server, installed
   return (
     <div className="flex items-center justify-between p-3 bg-secondary rounded-lg border border-border hover:bg-muted/50 transition-colors">
       <div className="flex items-center space-x-3 min-w-0 flex-1">
-        {server.iconUrl ? (
-          <img
-            src={server.iconUrl}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="w-8 h-8 rounded-lg shrink-0 object-contain bg-muted"
-          />
-        ) : (
-          <div className="w-8 h-8 rounded-lg shrink-0 bg-primary/10 flex items-center justify-center">
-            <IconPlug className="w-4 h-4 text-primary" />
-          </div>
-        )}
+        <MCPRegistryIcon src={server.iconUrl} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground truncate">{server.displayName}</p>
           {server.description && (

@@ -75,6 +75,19 @@ describe('MCPRegistryBrowser', () => {
     expect(screen.queryByText('mcpRegistryLoadMore')).toBeNull();
   });
 
+  it('新的搜索词还在防抖时点「加载更多」：接着产生该游标的那次搜索，不把旧游标发给新词', async () => {
+    search.mockResolvedValueOnce(page(['alpha'], 'c1')).mockResolvedValueOnce(page(['beta']));
+    open();
+    await settle();
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'weather' } });
+    fireEvent.click(screen.getByText('mcpRegistryLoadMore'));
+    await act(async () => {});
+
+    expect(search).toHaveBeenLastCalledWith('', 'c1');
+    expect(screen.getAllByText(/^(alpha|beta)$/)).toHaveLength(2);
+  });
+
   it('输入关键字：停顿后才搜索，换了搜索就从第一页重新开始', async () => {
     search.mockResolvedValueOnce(page(['alpha'], 'c1')).mockResolvedValueOnce(page(['weather-a']));
     open();

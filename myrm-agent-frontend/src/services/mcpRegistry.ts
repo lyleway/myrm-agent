@@ -67,8 +67,9 @@ export const searchMCPRegistry = async (
   if (cursor) {
     params.set('cursor', cursor);
   }
-  return apiRequest<MCPRegistrySearchResult>(`/integrations/mcp/registry/search?${params}`, {
-    method: 'GET',
-    silent: true,
-  });
+  const queryString = params.toString();
+  return apiRequest<MCPRegistrySearchResult>(
+    `/integrations/mcp/registry/search${queryString ? `?${queryString}` : ''}`,
+    { method: 'GET', silent: true },
+  );
 };

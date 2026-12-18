@@ -14,6 +14,9 @@ from app.services.integrations.mcp_registry import MCPRegistryService
 BASE_URL: Final = "https://registry.example.test"
 OFFICIAL_META: Final = "io.modelcontextprotocol.registry/official"
 
+# Smithery's hosting is gone: nothing answers at this endpoint any more.
+RETIRED_REMOTE: Final = {"type": "streamable-http", "url": "https://server.smithery.ai/@acme/x/mcp"}
+
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
@@ -30,6 +33,11 @@ def make_entry(name: str, *, status: str | None = "active", latest: bool = True,
     if status is not None:
         entry["_meta"] = {OFFICIAL_META: {"status": status, "isLatest": latest}}
     return entry
+
+
+def make_retired_entry(name: str) -> dict[str, object]:
+    """An entry whose only way in is the retired host."""
+    return make_entry(name, remotes=[RETIRED_REMOTE])
 
 
 def make_page(*entries: dict[str, object], next_cursor: str | None = None) -> dict[str, object]:
@@ -49,6 +57,11 @@ class Upstream:
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         return self._handler(request)
+
+    @property
+    def pages(self) -> list[httpx.Request]:
+        """The page reads; the one-entry requests with which the client checks a cursor are left out."""
+        return [request for request in self.requests if request.url.params.get("limit") != "1"]
 
 
 def serving(monkeypatch: pytest.MonkeyPatch, handler: Handler) -> tuple[MCPRegistryService, Upstream]:

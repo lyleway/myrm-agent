@@ -14,6 +14,7 @@ from tests.services.integrations.mcp_registry_support import (
     json_answer,
     make_entry,
     make_page,
+    make_retired_entry,
     serving,
     use_registry_settings,
 )
@@ -34,20 +35,23 @@ class TestPaging:
 
         assert len(result.servers) == mcp_registry.MIN_PAGE_SERVERS
         assert result.next_cursor == "c1"
-        assert len(upstream.requests) == 1
+        assert len(upstream.pages) == 1
 
     @pytest.mark.asyncio
     async def test_reads_on_until_there_are_enough_servers_to_show(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(mcp_registry, "MIN_PAGE_SERVERS", 3)
         pages = {
             None: make_page(
-                make_entry("io.acme/a"), make_entry("io.acme/a", latest=False), make_entry("ai.smithery/x"), next_cursor="c1"
+                make_entry("io.acme/a"),
+                make_entry("io.acme/a", latest=False),
+                make_retired_entry("ai.smithery/x"),
+                next_cursor="c1",
             ),
             "c1": make_page(make_entry("io.acme/b"), make_entry("io.acme/old", status="deprecated"), next_cursor="c2"),
             "c2": make_page(make_entry("io.acme/c"), make_entry("io.acme/d"), next_cursor="c3"),
         }
         service, upstream = serving(
-            monkeypatch, lambda request: httpx.Response(200, json=pages[request.url.params.get("cursor")])
+            monkeypatch, lambda request: httpx.Response(200, json=pages.get(request.url.params.get("cursor"), make_page()))
         )
 
         result = await service.search()
@@ -55,27 +59,125 @@ class TestPaging:
         # A page read is taken whole, so the cursor that comes back continues right after the last server shown.
         assert [server.qualified_name for server in result.servers] == ["io.acme/a", "io.acme/b", "io.acme/c", "io.acme/d"]
         assert result.next_cursor == "c3"
-        assert [request.url.params.get("cursor") for request in upstream.requests] == [None, "c1", "c2"]
+        assert [request.url.params.get("cursor") for request in upstream.pages] == [None, "c1", "c2"]
 
     @pytest.mark.asyncio
     async def test_gives_up_after_a_bounded_number_of_pages_and_hands_back_the_cursor(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        service, upstream = serving(monkeypatch, json_answer(make_page(make_entry("ai.smithery/a"), next_cursor="more")))
+        service, upstream = serving(monkeypatch, json_answer(make_page(make_retired_entry("ai.smithery/a"), next_cursor="more")))
 
         result = await service.search()
 
         assert result.servers == []
         assert result.next_cursor == "more"
-        assert len(upstream.requests) == mcp_registry.MAX_UPSTREAM_PAGES
+        assert len(upstream.pages) == mcp_registry.MAX_UPSTREAM_PAGES
 
     @pytest.mark.asyncio
     async def test_stops_at_the_last_page_even_when_nothing_is_listable(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        service, upstream = serving(monkeypatch, json_answer(make_page(make_entry("ai.smithery/a"))))
+        service, upstream = serving(monkeypatch, json_answer(make_page(make_retired_entry("ai.smithery/a"))))
 
         result = await service.search()
 
         assert (result.servers, result.next_cursor, len(upstream.requests)) == ([], None, 1)
+
+
+class TestCursors:
+    @pytest.fixture(autouse=True)
+    def _one_server_is_a_page(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # A page that ends the read as soon as it lists a server keeps these tests on the cursor of that one page.
+        monkeypatch.setattr(mcp_registry, "MIN_PAGE_SERVERS", 1)
+
+    @pytest.mark.asyncio
+    async def test_a_cursor_is_checked_once_with_a_one_entry_page_before_it_is_handed_out(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        service, upstream = serving(monkeypatch, json_answer(make_page(make_entry("io.acme/one"), next_cursor="c1")))
+
+        result = await service.search(query="github")
+
+        assert result.next_cursor == "c1"
+        assert [(r.url.params["limit"], r.url.params.get("cursor"), r.url.params["search"]) for r in upstream.requests] == [
+            (str(mcp_registry.PAGE_LIMIT), None, "github"),
+            ("1", "c1", "github"),
+        ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", [400, 404, 422])
+    async def test_a_page_that_ends_on_a_refused_cursor_is_read_again_one_entry_shorter(
+        self, monkeypatch: pytest.MonkeyPatch, status: int
+    ) -> None:
+        def answer(request: httpx.Request) -> httpx.Response:
+            cursor = request.url.params.get("cursor")
+            if cursor == "stale":
+                return httpx.Response(status, text="Invalid cursor parameter")
+            if cursor == "fresh":
+                return httpx.Response(200, json=make_page())
+            shorter = request.url.params["limit"] != str(mcp_registry.PAGE_LIMIT)
+            entry = make_entry("io.acme/shorter" if shorter else "io.acme/full")
+            return httpx.Response(200, json=make_page(entry, next_cursor="fresh" if shorter else "stale"))
+
+        service, upstream = serving(monkeypatch, answer)
+
+        result = await service.search()
+
+        assert [server.qualified_name for server in result.servers] == ["io.acme/shorter"]
+        assert result.next_cursor == "fresh"
+        assert [r.url.params["limit"] for r in upstream.pages] == [
+            str(mcp_registry.PAGE_LIMIT),
+            str(mcp_registry.PAGE_LIMIT - 1),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_gives_up_after_a_few_shorter_pages_and_hands_out_the_last_cursor(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.params.get("cursor"):
+                return httpx.Response(400, text="Invalid cursor parameter")
+            return httpx.Response(200, json=make_page(make_entry("io.acme/one"), next_cursor=f"c{request.url.params['limit']}"))
+
+        service, upstream = serving(monkeypatch, answer)
+
+        with caplog.at_level("WARNING", logger=mcp_registry.logger.name):
+            result = await service.search()
+
+        attempts = mcp_registry.BOUNDARY_RETRIES + 1
+        assert [r.url.params["limit"] for r in upstream.pages] == [
+            str(mcp_registry.PAGE_LIMIT - shrink) for shrink in range(attempts)
+        ]
+        assert result.next_cursor == f"c{mcp_registry.PAGE_LIMIT - attempts + 1}"
+        assert any("rejected the cursor" in record.getMessage() for record in caplog.records)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failure", ["status-429", "status-500", "status-503", "timeout"])
+    async def test_a_check_that_fails_for_another_reason_keeps_the_page_and_its_cursor(
+        self, monkeypatch: pytest.MonkeyPatch, failure: str
+    ) -> None:
+        def answer(request: httpx.Request) -> httpx.Response:
+            if not request.url.params.get("cursor"):
+                return httpx.Response(200, json=make_page(make_entry("io.acme/one"), next_cursor="c1"))
+            if failure == "timeout":
+                raise httpx.ReadTimeout("timed out", request=request)
+            return httpx.Response(int(failure.removeprefix("status-")))
+
+        service, upstream = serving(monkeypatch, answer)
+
+        result = await service.search()
+
+        assert [server.qualified_name for server in result.servers] == ["io.acme/one"]
+        assert result.next_cursor == "c1"
+        assert len(upstream.pages) == 1
+
+    @pytest.mark.asyncio
+    async def test_the_last_page_has_no_cursor_to_check(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        service, upstream = serving(
+            monkeypatch, json_answer({"servers": [make_entry("io.acme/one")], "metadata": {"nextCursor": ""}})
+        )
+
+        await service.search()
+
+        assert len(upstream.requests) == 1
 
 
 class TestCache:

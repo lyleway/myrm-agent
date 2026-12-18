@@ -76,7 +76,9 @@ export function buildMcpConfigFromRegistry(request: McpRegistryInstallRequest, n
       }
       continue;
     }
-    const value = (values[input.name] ?? '').trim();
+    // Input names come from an untrusted registry: `constructor` or `toString` must read as "not answered", not as an
+    // inherited member of `values`.
+    const value = (Object.hasOwn(values, input.name) ? values[input.name] : '').trim();
     if (value) {
       (input.target === 'header' ? headers : env)[input.name] = value;
     }

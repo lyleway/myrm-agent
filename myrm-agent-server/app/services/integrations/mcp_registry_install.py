@@ -8,6 +8,7 @@
 - InstallPolicy: what the deployment accepts (stdio, plain HTTP)
 - build_install_options: every option of a server that can be offered safely: a remote URL, or an ``npx`` / ``uvx`` launch
   of a pinned package
+- is_retired_listing: whether an entry can only be reached through a host that has shut down
 
 [POS]
 Pure conversion, no I/O. An option exists only when every part of it can be written down safely: the publisher's literal
@@ -24,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from app.schemas.mcp_registry import RegistryInput, RegistryInstallOption
 from app.services.integrations.mcp_registry_upstream import (
@@ -45,6 +46,9 @@ _HEADER_NAME = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
 # value under such a name, so these inputs become secret references instead of typed values.
 _ENV_SECRET_TOKENS = ("key", "token", "secret", "password", "credential")
 _HEADER_SECRET_TOKENS = ("authorization", "api-key", "apikey", "token", "secret")
+
+# Smithery shut its hosting down: ``server.smithery.ai`` no longer resolves, so an endpoint there can never connect.
+_RETIRED_DOMAINS = ("smithery.ai",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,14 +129,40 @@ def _remote_option(remote: UpstreamTransport, policy: InstallPolicy) -> Registry
 def _remote_url(url: str | None, policy: InstallPolicy) -> str:
     if not url or not _is_plain(url):
         raise _Unsupported
-    try:
-        parts = urlsplit(url)
-    except ValueError as exc:
-        raise _Unsupported from exc
+    parts = _split(url)
     schemes = ("https",) if policy.require_https else ("https", "http")
-    if parts.scheme not in schemes or not parts.hostname or parts.username or parts.password:
+    if (
+        parts is None
+        or parts.scheme not in schemes
+        or not parts.hostname
+        or parts.username
+        or parts.password
+        or _is_retired_host(parts.hostname)
+    ):
         raise _Unsupported
     return url
+
+
+def _split(url: str) -> SplitResult | None:
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return None
+
+
+def _is_retired_host(hostname: str | None) -> bool:
+    host = hostname or ""
+    return any(host == domain or host.endswith(f".{domain}") for domain in _RETIRED_DOMAINS)
+
+
+def is_retired_listing(server: UpstreamServer) -> bool:
+    """True when every way to reach the entry is an endpoint on a retired host: listing it would only offer a dead end."""
+    return bool(server.remotes) and not server.packages and all(_is_retired_remote(remote) for remote in server.remotes)
+
+
+def _is_retired_remote(remote: UpstreamTransport) -> bool:
+    parts = _split(remote.url) if remote.url else None
+    return parts is not None and _is_retired_host(parts.hostname)
 
 
 def _package_option(package: UpstreamPackage) -> RegistryInstallOption:

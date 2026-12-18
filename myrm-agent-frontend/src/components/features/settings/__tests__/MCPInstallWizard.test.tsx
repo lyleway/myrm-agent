@@ -170,6 +170,21 @@ describe('MCPInstallWizard', () => {
     await waitFor(() => expect(screen.queryByText('mcpRegistryInstallFailed')).toBeNull());
   });
 
+  it('安装进行时按钮被禁用，重复点击不会再提交一次；结束后恢复', async () => {
+    let finish: () => void = () => {};
+    onInstall.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    open(server(remote()));
+    const button = screen.getByRole('button', { name: /mcpRegistryInstallAndScan/ }) as HTMLButtonElement;
+
+    install();
+    await waitFor(() => expect(button.disabled).toBe(true));
+    install();
+
+    expect(onInstall).toHaveBeenCalledTimes(1);
+    finish();
+    await waitFor(() => expect(button.disabled).toBe(false));
+  });
+
   it('返回与取消都回到列表', () => {
     open(server(remote()));
 

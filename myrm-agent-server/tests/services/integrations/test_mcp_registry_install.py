@@ -7,7 +7,7 @@ import pytest
 from app.core.types import MCPServerConfig
 from app.schemas.mcp_registry import RegistryInstallOption
 from app.services.integrations.mcp_posture import run_mcp_config_scan
-from app.services.integrations.mcp_registry_install import InstallPolicy, build_install_options
+from app.services.integrations.mcp_registry_install import InstallPolicy, build_install_options, is_retired_listing
 from app.services.integrations.mcp_registry_upstream import UpstreamServer
 
 STRICT = InstallPolicy(allow_stdio=True, require_https=True)
@@ -123,6 +123,49 @@ class TestRemoteOptions:
         options = _options(InstallPolicy(allow_stdio=True, require_https=False), remotes=[_remote(url="http://mcp.acme.dev/mcp")])
 
         assert [option.url for option in options] == ["http://mcp.acme.dev/mcp"]
+
+
+class TestRetiredHost:
+    """Smithery's hosting has shut down: an endpoint there never connects, so it is neither offered nor worth listing."""
+
+    RETIRED_URLS = (
+        "https://server.smithery.ai/@acme/git/mcp",
+        "https://SERVER.Smithery.AI/@acme/git/mcp",
+        "https://smithery.ai/mcp",
+        "https://{tenant}.smithery.ai/mcp",
+    )
+
+    @pytest.mark.parametrize("url", RETIRED_URLS)
+    def test_an_endpoint_on_it_is_no_option_and_the_entry_is_not_worth_listing(self, url: str) -> None:
+        server = _server(remotes=[_remote(url=url)])
+
+        assert build_install_options(server, STRICT) == []
+        assert is_retired_listing(server) is True
+
+    @pytest.mark.parametrize(
+        "url", ["https://notsmithery.ai/mcp", "https://smithery.ai.example.com/mcp", "https://mcp.acme.dev/smithery.ai"]
+    )
+    def test_a_lookalike_host_is_not_it(self, url: str) -> None:
+        server = _server(remotes=[_remote(url=url)])
+
+        assert [option.url for option in build_install_options(server, STRICT)] == [url]
+        assert is_retired_listing(server) is False
+
+    def test_another_way_in_keeps_the_entry_listed_and_installable(self) -> None:
+        dead = _remote(url="https://server.smithery.ai/@acme/git/mcp")
+        by_remote = _server(remotes=[dead, _remote()])
+        by_package = _server(remotes=[dead], packages=[_package()])
+
+        assert is_retired_listing(by_remote) is False
+        assert is_retired_listing(by_package) is False
+        assert [option.url for option in build_install_options(by_remote, STRICT)] == [URL]
+        assert [option.transport for option in build_install_options(by_package, STRICT)] == ["stdio"]
+
+    @pytest.mark.parametrize(
+        "parts", [{}, {"remotes": [{"type": "streamable-http"}]}, {"remotes": [_remote(url="https://[::1")]}]
+    )
+    def test_an_entry_with_no_readable_endpoint_is_not_called_retired(self, parts: dict[str, object]) -> None:
+        assert is_retired_listing(_server(**parts)) is False
 
 
 class TestPackageOptions:

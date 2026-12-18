@@ -80,6 +80,8 @@ class UpstreamPackage(_Wire):
 
 class UpstreamIcon(_Wire):
     src: str
+    # ``light`` / ``dark``: the background the publisher drew it for; no theme suits any background.
+    theme: str | None = None
 
 
 class UpstreamRepository(_Wire):
