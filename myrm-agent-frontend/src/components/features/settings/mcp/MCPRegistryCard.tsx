@@ -1,76 +1,72 @@
-import { memo, useState } from 'react';
+import { memo } from 'react';
 import { useTranslations } from 'next-intl';
-import { IconPlug, IconDownload } from '@/components/features/icons/PremiumIcons';
+import { IconDownload, IconExternalLink } from '@/components/features/icons/PremiumIcons';
 import type { MCPRegistryServer } from '@/services/mcpRegistry';
+import { MCPRegistryIcon } from './MCPRegistryIcon';
 
 interface MCPRegistryCardProps {
   server: MCPRegistryServer;
-  onInstall: (qualifiedName: string) => void;
+  installed: boolean;
+  onInstall: (server: MCPRegistryServer) => void;
 }
 
-function deriveAuthor(qualifiedName: string): string {
-  const parts = qualifiedName.split('/');
-  return parts.length > 1 ? parts[0] : '';
+/** The publisher part of a registry name: `io.github.acme/weather` → `io.github.acme`. */
+function publisherOf(qualifiedName: string): string {
+  const separator = qualifiedName.indexOf('/');
+  return separator > 0 ? qualifiedName.slice(0, separator) : '';
 }
 
-export const MCPRegistryCard = memo(function MCPRegistryCard({ server, onInstall }: MCPRegistryCardProps) {
+const actionClass =
+  'shrink-0 ml-3 flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors text-xs font-medium';
+
+export const MCPRegistryCard = memo(function MCPRegistryCard({ server, installed, onInstall }: MCPRegistryCardProps) {
   const t = useTranslations('settings');
-  const author = deriveAuthor(server.qualifiedName);
-  // A publisher's icon can 404 or be blocked; the placeholder keeps the row from showing a broken image.
-  const [iconFailed, setIconFailed] = useState(false);
+  const publisher = publisherOf(server.qualifiedName);
+  const installable = server.installOptions.length > 0;
+  const hosted = server.installOptions.some((option) => option.transport !== 'stdio');
+  const local = server.installOptions.some((option) => option.transport === 'stdio');
 
   return (
-    <div className="flex items-center justify-between p-3 bg-secondary rounded-lg border border-border hover:bg-muted/50 transition-colors group">
+    <div className="flex items-center justify-between p-3 bg-secondary rounded-lg border border-border hover:bg-muted/50 transition-colors">
       <div className="flex items-center space-x-3 min-w-0 flex-1">
-        {server.iconUrl && !iconFailed ? (
-          // Icons are publisher-hosted: no referrer, so the registry page is not disclosed to their servers.
-          // oxlint-disable-next-line next/no-img-element -- publisher-hosted addresses that next/image cannot optimize
-          <img
-            src={server.iconUrl}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={() => setIconFailed(true)}
-            className="w-8 h-8 rounded-lg shrink-0 object-contain bg-muted"
-          />
-        ) : (
-          <div className="w-8 h-8 rounded-lg shrink-0 bg-primary/10 flex items-center justify-center">
-            <IconPlug className="w-4 h-4 text-primary" />
-          </div>
-        )}
+        <MCPRegistryIcon src={server.iconUrl} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground truncate">{server.displayName}</p>
           {server.description && (
             <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{server.description}</p>
           )}
-          {author && <p className="text-[10px] text-muted-foreground mt-1 truncate">{author}</p>}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-muted-foreground">
+            {publisher && <span className="truncate max-w-[12rem]">{publisher}</span>}
+            {server.version && <span>v{server.version}</span>}
+            {hosted && <span>{t('mcpRegistryKindRemote')}</span>}
+            {local && <span>{t('mcpRegistryKindLocal')}</span>}
+            {!installable && <span>{t('mcpRegistryManualSetup')}</span>}
+          </div>
         </div>
       </div>
-      {server.installable ? (
+      {installed ? (
+        <span className={`${actionClass} text-muted-foreground`}>{t('mcpRegistryInstalled')}</span>
+      ) : installable ? (
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            onInstall(server.qualifiedName);
-          }}
-          className="shrink-0 ml-3 flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-xs font-medium"
+          type="button"
+          onClick={() => onInstall(server)}
+          className={`${actionClass} bg-primary text-primary-foreground hover:bg-primary/90`}
         >
           <IconDownload className="w-3.5 h-3.5" />
           {t('mcpRegistryInstall')}
         </button>
       ) : (
-        <div className="shrink-0 ml-3 flex flex-col items-end gap-1">
-          <span className="text-[10px] text-muted-foreground">{t('mcpRegistryUnsupported')}</span>
-          {server.homepage && (
-            <a
-              href={server.homepage}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs font-medium text-primary hover:underline"
-            >
-              {t('mcpRegistryOpenPage')}
-            </a>
-          )}
-        </div>
+        server.homepage && (
+          <a
+            href={server.homepage}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${actionClass} border border-border text-foreground hover:bg-muted`}
+          >
+            <IconExternalLink className="w-3.5 h-3.5" />
+            {t('mcpRegistryDetails')}
+          </a>
+        )
       )}
     </div>
   );

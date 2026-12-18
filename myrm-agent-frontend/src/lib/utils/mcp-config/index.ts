@@ -12,13 +12,14 @@ export {
   normalizeMCPServiceConfigs,
 } from './mcpConfigNormalizer';
 export { parseMCPConfigsFromJSON, parseServerConfig } from './mcpConfigParser';
-export { findSameMcpServer, mcpServerNameResolver, partitionByMcpIdentity, uniqueMcpName } from './mcpServerIdentity';
 export {
-  buildRegistryMcpConfig,
-  initialRegistryValues,
-  isSecretRegistryInput,
-  missingRegistryInputs,
-} from './registryInstall';
+  buildMcpConfigFromRegistry,
+  registryConfigName,
+  registryRequiredSecretKeys,
+  registrySecretKey,
+  type McpRegistryInstallRequest,
+} from './mcpRegistryConfig';
+export { findSameMcpServer, mcpServerNameResolver, partitionByMcpIdentity, uniqueMcpName } from './mcpServerIdentity';
 export {
   formatMcpFindingWithField,
   formatMcpGateBlockedMessage,

@@ -1,19 +1,18 @@
+/** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import type { MCPRegistryInput, MCPRegistryServerDetail } from '@/services/mcpRegistry';
-import type { MCPServiceConfig } from '@/store/config/types';
+import type { MCPRegistryInput, MCPRegistryInstallOption, MCPRegistryServer } from '@/services/mcpRegistry';
 
-const apiRequest = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api', () => ({ apiRequest }));
+const stableT = (key: string, values?: Record<string, string>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-const stableT = (key: string, values?: Record<string, string | number>) =>
-  values ? `${key}:${JSON.stringify(values)}` : key;
 vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
 
 import { MCPInstallWizard } from '../mcp/MCPInstallWizard';
 
-const input = (overrides: Partial<MCPRegistryInput> & Pick<MCPRegistryInput, 'name'>): MCPRegistryInput => ({
+const input = (overrides: Partial<MCPRegistryInput>): MCPRegistryInput => ({
+  target: 'env',
+  name: 'REGION',
   description: '',
   required: false,
   secret: false,
@@ -22,183 +21,176 @@ const input = (overrides: Partial<MCPRegistryInput> & Pick<MCPRegistryInput, 'na
   ...overrides,
 });
 
-const stdioDetail: MCPRegistryServerDetail = {
-  qualifiedName: 'io.github.acme/git',
-  displayName: 'Git Tools',
-  description: 'Git tools',
-  iconUrl: null,
-  homepage: null,
-  installable: true,
-  transportType: 'stdio',
-  command: 'npx',
-  args: ['-y', '@acme/git@1.2.3'],
-  env: { API_KEY: '{API_KEY}', REGION: '{REGION}', TEAM: '{TEAM}' },
-  url: null,
-  headers: {},
-  inputs: [
-    input({ name: 'API_KEY', description: 'Key from the dashboard', required: true, secret: true }),
-    input({ name: 'REGION', choices: ['eu', 'us'], default: 'eu' }),
-    input({ name: 'TEAM' }),
-  ],
-};
-
-const remoteDetail: MCPRegistryServerDetail = {
-  ...stdioDetail,
-  transportType: 'streamable_http',
+const remote = (inputs: MCPRegistryInput[] = []): MCPRegistryInstallOption => ({
+  transport: 'streamable_http',
+  url: 'https://mcp.acme.dev/mcp',
   command: null,
   args: [],
   env: {},
-  url: 'https://mcp.acme.dev/git',
-  headers: { Authorization: 'Bearer {token}' },
-  inputs: [input({ name: 'token', required: true })],
-};
+  headers: {},
+  inputs,
+});
 
-const renderWizard = (detail: MCPRegistryServerDetail, onInstall = vi.fn(), onCancel = vi.fn()) => {
-  apiRequest.mockResolvedValue(detail);
-  render(<MCPInstallWizard qualifiedName={detail.qualifiedName} onInstall={onInstall} onCancel={onCancel} />);
-  return { onInstall, onCancel };
-};
+const local = (inputs: MCPRegistryInput[] = []): MCPRegistryInstallOption => ({
+  transport: 'stdio',
+  url: null,
+  command: 'npx',
+  args: ['-y', '@acme/docs@1.2.3'],
+  env: {},
+  headers: {},
+  inputs,
+});
 
-const installedConfig = (onInstall: ReturnType<typeof vi.fn>) => onInstall.mock.calls[0][0] as MCPServiceConfig;
+const server = (...installOptions: MCPRegistryInstallOption[]): MCPRegistryServer => ({
+  qualifiedName: 'io.acme/docs',
+  displayName: 'Acme Docs',
+  description: 'Search the docs',
+  version: '1.2.3',
+  iconUrl: null,
+  homepage: 'https://acme.dev',
+  installOptions,
+});
+
+const onInstall = vi.fn<(request: unknown) => Promise<void>>();
+const onCancel = vi.fn();
+
+const open = (chosen: MCPRegistryServer) =>
+  render(<MCPInstallWizard server={chosen} onInstall={onInstall} onCancel={onCancel} />);
+
+const install = () => fireEvent.click(screen.getByText('mcpRegistryInstallAndScan'));
 
 describe('MCPInstallWizard', () => {
   beforeEach(() => {
-    apiRequest.mockReset();
+    cleanup();
+    onInstall.mockReset().mockResolvedValue(undefined);
+    onCancel.mockReset();
   });
 
-  it('shows what will run, where, and asks for the declared inputs', async () => {
-    renderWizard(stdioDetail);
+  it('展示服务器、第三方未审核的提示与它将写入的端点；托管服务不出现本地运行提示', () => {
+    open(server(remote()));
 
-    expect(await screen.findByText('Git Tools')).toBeInTheDocument();
-    expect(screen.getByText('npx -y @acme/git@1.2.3')).toBeInTheDocument();
-    expect(screen.getByText('mcpRegistryCommand:')).toBeInTheDocument();
-    expect(screen.getByText('mcpRegistryLocalRunNotice')).toBeInTheDocument();
-    expect(screen.getByText('Key from the dashboard')).toBeInTheDocument();
-    // Registry-flagged secrets are masked; the choice list is a select prefilled with the registry default.
-    expect(screen.getByLabelText(/API_KEY/)).toHaveAttribute('type', 'password');
-    expect(screen.getByLabelText(/API_KEY/)).toHaveAttribute('autocomplete', 'new-password');
-    expect(screen.getByLabelText(/REGION/)).toHaveValue('eu');
-    expect(screen.getByLabelText(/TEAM/)).toHaveAttribute('type', 'text');
+    expect(screen.getByText('Acme Docs')).toBeTruthy();
+    expect(screen.getByText('io.acme/docs · v1.2.3')).toBeTruthy();
+    expect(screen.getByText('https://mcp.acme.dev/mcp')).toBeTruthy();
+    expect(screen.getByText('mcpRegistryThirdPartyNotice')).toBeTruthy();
+    expect(screen.queryByText('mcpRegistryLocalRunNotice')).toBeNull();
+    expect(screen.getByRole('link', { name: /mcpRegistryDetails/ }).getAttribute('href')).toBe('https://acme.dev');
   });
 
-  it('refuses to install until required inputs are filled and names the missing ones', async () => {
-    const { onInstall } = renderWizard(stdioDetail);
+  it('点安装才交出请求：选中的方式、服务器与用户的填写', async () => {
+    const chosen = server(remote());
+    open(chosen);
 
-    fireEvent.click(await screen.findByText('mcpRegistryInstallAndScan'));
+    install();
 
-    expect(screen.getByText('mcpRegistryMissingRequired:{"fields":"API_KEY"}')).toBeInTheDocument();
+    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
+    expect(onInstall).toHaveBeenCalledWith({ server: chosen, option: chosen.installOptions[0], values: {} });
+  });
+
+  it('有多种方式时可以切换；本地运行才显示它的命令行与运行提示，表单随方式重置', async () => {
+    const chosen = server(
+      remote([input({ name: 'X-Region', target: 'header' })]),
+      local([input({ name: 'ACME_MODE' })]),
+    );
+    open(chosen);
+    expect(screen.getByLabelText('X-Region')).toBeTruthy();
+    expect(screen.getByText('npx -y @acme/docs@1.2.3')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('radio', { name: /mcpRegistryOptionLocal/ }));
+
+    expect(screen.getByText('mcpRegistryLocalRunNotice')).toBeTruthy();
+    expect(screen.queryByLabelText('X-Region')).toBeNull();
+    fireEvent.change(screen.getByLabelText('ACME_MODE'), { target: { value: 'readonly' } });
+    install();
+    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
+    expect(onInstall).toHaveBeenCalledWith({
+      server: chosen,
+      option: chosen.installOptions[1],
+      values: { ACME_MODE: 'readonly' },
+    });
+  });
+
+  it('必填项没填就不安装并指出缺哪些；默认值预先填好', async () => {
+    open(
+      server(remote([input({ name: 'ACME_REGION', required: true }), input({ name: 'ACME_TIER', default: 'free' })])),
+    );
+
+    install();
+
+    expect(
+      await screen.findByText(`mcpRegistryMissingRequired:${JSON.stringify({ fields: 'ACME_REGION' })}`),
+    ).toBeTruthy();
     expect(onInstall).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('ACME_TIER') as HTMLInputElement).value).toBe('free');
+
+    fireEvent.change(screen.getByLabelText(/ACME_REGION/), { target: { value: ' eu ' } });
+    install();
+    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
+    expect(onInstall.mock.calls[0][0]).toMatchObject({ values: { ACME_REGION: ' eu ', ACME_TIER: 'free' } });
   });
 
-  it('hands the filled recipe to the installer with env where the runtime reads it', async () => {
-    const { onInstall } = renderWizard(stdioDetail);
+  it('有限选项用下拉选择', async () => {
+    open(server(remote([input({ name: 'ACME_TIER', choices: ['free', 'pro'] })])));
 
-    fireEvent.change(await screen.findByLabelText(/API_KEY/), { target: { value: 'sk-123' } });
-    fireEvent.change(screen.getByLabelText(/REGION/), { target: { value: 'us' } });
-    fireEvent.click(screen.getByText('mcpRegistryInstallAndScan'));
+    const select = screen.getByLabelText('ACME_TIER') as HTMLSelectElement;
+    expect(select.tagName).toBe('SELECT');
+    fireEvent.change(select, { target: { value: 'pro' } });
+    install();
 
     await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
-    const config = installedConfig(onInstall);
-    expect(config).toMatchObject({ name: 'acme-git', type: 'stdio', command: 'npx', args: ['-y', '@acme/git@1.2.3'] });
-    // TEAM was left blank, so it is not exported empty.
-    expect(config.extra_params).toEqual({
-      env: { API_KEY: 'sk-123', REGION: 'us' },
-      registryQualifiedName: 'io.github.acme/git',
-    });
+    expect(onInstall.mock.calls[0][0]).toMatchObject({ values: { ACME_TIER: 'pro' } });
   });
 
-  it('describes a hosted server by its endpoint and installs it with the filled header', async () => {
-    const { onInstall } = renderWizard(remoteDetail);
+  it('凭据不给输入框：只列出它们将存放的密钥名与是否必填', () => {
+    open(
+      server(
+        remote([
+          input({ name: 'Authorization', target: 'header', secret: true, required: true, description: 'Bearer token' }),
+          input({ name: 'ACME_TEAM', target: 'env', secret: true }),
+        ]),
+      ),
+    );
 
-    expect(await screen.findByText('https://mcp.acme.dev/git')).toBeInTheDocument();
-    expect(screen.getByText('mcpRegistryEndpoint:')).toBeInTheDocument();
-    expect(screen.getByText('mcpRegistryRemoteNotice')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/token/), { target: { value: 'tok' } });
-    fireEvent.click(screen.getByText('mcpRegistryInstallAndScan'));
-
-    await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(1));
-    expect(installedConfig(onInstall)).toMatchObject({
-      type: 'streamable_http',
-      url: 'https://mcp.acme.dev/git',
-      headers: { Authorization: 'Bearer tok' },
-    });
+    expect(screen.getByText('IO_ACME_DOCS_AUTHORIZATION')).toBeTruthy();
+    expect(screen.getByText('Bearer token')).toBeTruthy();
+    expect(screen.getByText('ACME_TEAM')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText('mcpRegistrySecretsHint')).toBeTruthy();
   });
 
-  it('keeps the form and shows the failure when the installer rejects, then allows a retry', async () => {
-    const onInstall = vi.fn().mockRejectedValueOnce(new Error('scan service down')).mockResolvedValueOnce(undefined);
-    renderWizard(remoteDetail, onInstall);
+  it('安装失败时留在向导里，给出提示并允许重试', async () => {
+    onInstall.mockRejectedValueOnce(new Error('network down'));
+    open(server(remote()));
 
-    fireEvent.change(await screen.findByLabelText(/token/), { target: { value: 'tok' } });
-    fireEvent.click(screen.getByText('mcpRegistryInstallAndScan'));
+    install();
 
-    expect(await screen.findByText('scan service down')).toBeInTheDocument();
-    expect(screen.getByLabelText(/token/)).toHaveValue('tok');
-
-    fireEvent.click(screen.getByText('mcpRegistryInstallAndScan'));
+    expect(await screen.findByText('mcpRegistryInstallFailed')).toBeTruthy();
+    install();
     await waitFor(() => expect(onInstall).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByText('scan service down')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('mcpRegistryInstallFailed')).toBeNull());
   });
 
-  it('blocks a second click while the first install is still being scanned', async () => {
-    let finish: () => void = () => undefined;
-    const onInstall = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-    renderWizard(remoteDetail, onInstall);
+  it('安装进行时按钮被禁用，重复点击不会再提交一次；结束后恢复', async () => {
+    let finish: () => void = () => {};
+    onInstall.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    open(server(remote()));
+    const button = screen.getByRole('button', { name: /mcpRegistryInstallAndScan/ }) as HTMLButtonElement;
 
-    fireEvent.change(await screen.findByLabelText(/token/), { target: { value: 'tok' } });
-    const button = screen.getByText('mcpRegistryInstallAndScan').closest('button') as HTMLButtonElement;
-    fireEvent.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
-    fireEvent.click(button);
+    install();
+    await waitFor(() => expect(button.disabled).toBe(true));
+    install();
 
     expect(onInstall).toHaveBeenCalledTimes(1);
     finish();
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button.disabled).toBe(false));
   });
 
-  it('drops the previous form while another server loads, so it cannot be submitted against the wrong one', async () => {
-    const hosted = { ...remoteDetail, qualifiedName: 'io.github.acme/hosted', displayName: 'Hosted' };
-    let resolveHosted: (detail: MCPRegistryServerDetail) => void = () => undefined;
-    apiRequest.mockImplementation((url: string) =>
-      url.endsWith('/git')
-        ? Promise.resolve(stdioDetail)
-        : new Promise<MCPRegistryServerDetail>((resolve) => (resolveHosted = resolve)),
-    );
-    const { rerender } = render(
-      <MCPInstallWizard qualifiedName="io.github.acme/git" onInstall={vi.fn()} onCancel={vi.fn()} />,
-    );
-    fireEvent.change(await screen.findByLabelText(/API_KEY/), { target: { value: 'sk-1' } });
+  it('返回与取消都回到列表', () => {
+    open(server(remote()));
 
-    rerender(<MCPInstallWizard qualifiedName="io.github.acme/hosted" onInstall={vi.fn()} onCancel={vi.fn()} />);
-
-    expect(screen.getByText('mcpRegistryLoadingDetail')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/API_KEY/)).not.toBeInTheDocument();
-
-    resolveHosted(hosted);
-    expect(await screen.findByText('Hosted')).toBeInTheDocument();
-    expect(screen.getByLabelText(/token/)).toHaveValue('');
-  });
-
-  it('falls back to the placeholder when the publisher icon fails to load', async () => {
-    renderWizard({ ...remoteDetail, iconUrl: 'https://cdn.acme.dev/git.png' });
-    await screen.findByText('Git Tools');
-    const icon = document.querySelector('img') as HTMLImageElement;
-    expect(icon).toHaveAttribute('referrerpolicy', 'no-referrer');
-
-    fireEvent.error(icon);
-
-    expect(document.querySelector('img')).toBeNull();
-    expect(screen.getByText('Git Tools')).toBeInTheDocument();
-  });
-
-  it('reports a failed lookup and lets the user go back', async () => {
-    apiRequest.mockRejectedValue(new Error('This MCP server offers no remote endpoint or package'));
-    const onCancel = vi.fn();
-    render(<MCPInstallWizard qualifiedName="io.github.acme/git" onInstall={vi.fn()} onCancel={onCancel} />);
-
-    expect(await screen.findByText('This MCP server offers no remote endpoint or package')).toBeInTheDocument();
     fireEvent.click(screen.getByText('mcpRegistryBackToList'));
+    fireEvent.click(screen.getByText('mcpCancel'));
 
-    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(2);
   });
 });

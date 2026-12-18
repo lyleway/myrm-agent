@@ -1,14 +1,13 @@
-"""MCP Registry search/detail proxy and localhost connectivity probe endpoints.
+"""MCP registry search and localhost connectivity probe endpoints.
 
 [INPUT]
-- app.core.utils.errors::external_service_error, not_found_error, validation_error (POS: Error response helpers)
+- app.core.utils.errors::external_service_error, validation_error (POS: Error response helpers)
 - app.core.utils.response_utils::success_response (POS: Standard JSON response builder)
 - app.platform_utils.deployment_capabilities::get_deployment_capabilities (POS: Deployment mode capabilities)
-- app.services.integrations.mcp_registry::get_mcp_registry (POS: official MCP registry client)
+- app.services.integrations.mcp_registry::get_mcp_registry, MCPRegistryError (POS: MCP registry client)
 
 [OUTPUT]
-- router: FastAPI APIRouter with /registry/search, /registry/detail/{qualified_name}, and /probe
-- RegistryServerData, RegistrySearchData, RegistryInputData, RegistryDetailData
+- router: FastAPI APIRouter with /registry/search and /probe
 - MCPProbeBody, MCPProbeData
 - _is_tls_verification_connect_error, _is_network_unreachable_connect_error
 
@@ -28,140 +27,37 @@ from urllib.parse import urlparse
 import httpx
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 from pydantic.alias_generators import to_camel
 
-from app.core.utils.errors import external_service_error, not_found_error, validation_error
+from app.core.utils.errors import external_service_error, validation_error
 from app.core.utils.response_utils import success_response
 from app.platform_utils.deployment_capabilities import get_deployment_capabilities
 from app.schemas.responses import StandardSuccessResponse
+from app.services.integrations.mcp_registry import MCPRegistryError, get_mcp_registry
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
 
-class _CamelModel(BaseModel):
-    """Camel-case JSON on the wire; also built straight from the service dataclasses."""
-
-    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True)
-
-
 # =============================================================================
-# Registry proxy endpoints
+# Registry search endpoint
 # =============================================================================
-
-
-class RegistryServerData(_CamelModel):
-    """Single server in registry search results."""
-
-    qualified_name: str
-    display_name: str
-    description: str = ""
-    icon_url: str | None = None
-    homepage: str | None = None
-    installable: bool = False
-
-
-class RegistrySearchData(_CamelModel):
-    """One page of registry search results; ``next_cursor`` is None on the last page."""
-
-    servers: list[RegistryServerData] = Field(default_factory=list)
-    next_cursor: str | None = None
-
-
-class RegistryInputData(_CamelModel):
-    """A value the user supplies before installing."""
-
-    name: str
-    description: str = ""
-    required: bool = False
-    secret: bool = False
-    default: str | None = None
-    choices: list[str] = Field(default_factory=list)
-
-
-class RegistryDetailData(RegistryServerData):
-    """Server summary plus its install recipe; ``{name}`` placeholders in the recipe refer to ``inputs``."""
-
-    transport_type: Literal["stdio", "streamable_http", "sse"]
-    command: str | None = None
-    args: list[str] = Field(default_factory=list)
-    env: dict[str, str] = Field(default_factory=dict)
-    url: str | None = None
-    headers: dict[str, str] = Field(default_factory=dict)
-    inputs: list[RegistryInputData] = Field(default_factory=list)
 
 
 @router.get("/registry/search", response_model=StandardSuccessResponse)
 async def registry_search(
-    request: Request,
-    q: str = Query("", max_length=100, description="Search text; empty browses the whole registry"),
-    cursor: str = Query("", max_length=512, description="Opaque cursor: the previous page's nextCursor"),
-    limit: int = Query(20, ge=1, le=50, description="Results per page"),
+    q: str = Query("", max_length=100, description="Name search; text shorter than 3 characters lists the first page"),
+    cursor: str | None = Query(None, max_length=2048, description="next_cursor of the previous page"),
 ) -> JSONResponse:
-    """Search the official MCP registry with LRU caching."""
-    _ = request
-    from app.services.integrations.mcp_registry import MIN_QUERY_LENGTH, get_mcp_registry
-
-    query = q.strip()
-    if 0 < len(query) < MIN_QUERY_LENGTH:
-        raise validation_error(f"Search text must be at least {MIN_QUERY_LENGTH} characters")
-
+    """One page of servers from the configured MCP registry, each with the ways to install it."""
     try:
-        result = await get_mcp_registry().search(query=query, cursor=cursor or None, limit=limit)
-    except Exception as e:
-        logger.error("MCP registry search failed: %s", e)
-        raise external_service_error("MCP Registry", f"Search failed: {e}") from e
-
-    data = RegistrySearchData(
-        servers=[RegistryServerData.model_validate(server) for server in result.servers],
-        next_cursor=result.next_cursor,
-    )
-    return success_response(data=data.model_dump(by_alias=True))
-
-
-@router.get("/registry/detail/{qualified_name:path}", response_model=StandardSuccessResponse)
-async def registry_detail(
-    request: Request,
-    qualified_name: str,
-) -> JSONResponse:
-    """The install recipe for one MCP server from the registry."""
-    _ = request
-    from app.services.integrations.mcp_registry import get_mcp_registry, is_valid_server_name
-
-    if not is_valid_server_name(qualified_name):
-        raise validation_error("Invalid MCP server name; expected '<namespace>/<name>'")
-
-    try:
-        detail = await get_mcp_registry().get_detail(qualified_name)
-    except Exception as e:
-        if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 404:
-            raise not_found_error("MCP registry server") from e
-        logger.error("MCP registry detail failed for %s: %s", qualified_name, e)
-        raise external_service_error("MCP Registry", f"Detail lookup failed: {e}") from e
-
-    plan = detail.install
-    if plan is None:
-        raise validation_error("This MCP server offers no remote endpoint or npm/PyPI package that can be installed here")
-
-    server = detail.server
-    data = RegistryDetailData(
-        qualified_name=server.qualified_name,
-        display_name=server.display_name,
-        description=server.description,
-        icon_url=server.icon_url,
-        homepage=server.homepage,
-        installable=True,
-        transport_type=plan.transport_type,
-        command=plan.command,
-        args=list(plan.args),
-        env=dict(plan.env),
-        url=plan.url,
-        headers=dict(plan.headers),
-        inputs=[RegistryInputData.model_validate(item) for item in plan.inputs],
-    )
-    return success_response(data=data.model_dump(by_alias=True))
+        result = await get_mcp_registry().search(query=q, cursor=cursor)
+    except MCPRegistryError as exc:
+        logger.warning("MCP registry search failed: %s", exc)
+        raise external_service_error("MCP Registry", f"Search failed: {exc}") from exc
+    return success_response(data=result.model_dump(by_alias=True))
 
 
 # =============================================================================
@@ -169,14 +65,18 @@ async def registry_detail(
 # =============================================================================
 
 
-class MCPProbeBody(_CamelModel):
+class MCPProbeBody(BaseModel):
     """Request body for probing an MCP endpoint reachability."""
 
     url: str = Field(..., description="URL to probe (e.g. http://127.0.0.1:8000/mcp)")
     timeout: float = Field(default=5.0, ge=1.0, le=15.0, description="Probe timeout in seconds")
 
+    class Config:
+        alias_generator = to_camel
+        populate_by_name = True
 
-class MCPProbeData(_CamelModel):
+
+class MCPProbeData(BaseModel):
     """Result of an MCP connectivity probe."""
 
     status: Literal["reachable", "unreachable", "cloud_not_supported"] = Field(
@@ -215,6 +115,10 @@ class MCPProbeData(_CamelModel):
         default=None,
         description="Whether the frontend should stop the connect flow immediately",
     )
+
+    class Config:
+        alias_generator = to_camel
+        populate_by_name = True
 
 
 _TLS_VERIFY_ERROR_MARKERS = (
