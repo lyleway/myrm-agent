@@ -28,7 +28,7 @@ from tests.api.agent.browser_live_helpers import LiveTurn, published_views, run_
 from tests.api.agent.skill_manage_api_helpers import requires_live_model
 from tests.support.browser_consent_lab import HEADLINE, NAME_FIELD, PASSWORD_FIELD, ConsentLab
 
-LEGACY_NOTICE = re.compile(r"consent auto-accepted", re.IGNORECASE)
+CONSENT_HANDLED_NOTICE = re.compile(r"consent auto-accepted", re.IGNORECASE)
 MASK_COLOUR = (255, 0, 255)
 # A JPEG smears the solid mask colour by a few levels at the edges of the box.
 JPEG_TOLERANCE = 48
@@ -84,7 +84,7 @@ def _pictures_of(run: LiveTurn) -> list[dict[str, object]]:
 def _assert_navigation_claims_no_consent(run: LiveTurn) -> None:
     navigations = run.tool_results.get("browser_navigate_tool", [])
     assert navigations, f"the model never navigated; tools: {sorted(run.tool_results)}"
-    claimed = [result for result in navigations if LEGACY_NOTICE.search(result)]
+    claimed = [result for result in navigations if CONSENT_HANDLED_NOTICE.search(result)]
     assert not claimed, f"the navigation told the model a consent was handled for it: {claimed[0][:400]}"
 
 
