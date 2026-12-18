@@ -4,12 +4,14 @@
 - host::DesktopSessionHost (POS: typed session state, approval revalidation, guard screenshots)
 - perception.ax_dispatch::inspect_backend, read_foreground_identity, foreground_identity_expected, run_ax_call (POS: foreground app probe for the guards, light identity read for the frame check and for a capture whose probe named no app, whether the platform always names the app, a blocking call awaited off the event loop on macOS)
 - iphone_mirror::is_iphone_mirror_app, probe_iphone_mirror_state (POS: connect-prompt gate, awaited off the event loop on macOS)
-- keys::interpret_key, render_for_backend, KeyRejection (POS: key text interpreted once at entry, and rendered in the backend's own spelling)
+- keys::admit_key, render_for_backend, KeyRefusal (POS: key text interpreted and checked against the block list once at entry, and rendered in the backend's own spelling)
+- core.security.audit::record_decision (POS: the audit trail a refused key is written to)
+- core.context_vars::current_tool_call_id_var (POS: the tool call a refusal is attributed to)
 - semantic_gate, safety (POS: coordinate landing gate, hard blocks)
 - action_log::log_capture_refused (POS: the log line of a refused or withheld screenshot)
 
 [OUTPUT]
-- DesktopVisionMixin: desktop_vision_capture (screenshot; refused, and logged, while the screen is locked or asleep, a sensitive app is in front, or the app in front cannot be named on a platform that always can name it), desktop_vision_action (coordinate click, type, key, scroll, drag, move, wait; its capture and screenshot actions pass the same app gate), _build_multimodal_response (text plus image result; the text alone, logged, when the context label or the foreground window identity names a sensitive app in front of the frame)
+- DesktopVisionMixin: desktop_vision_capture (screenshot; refused, and logged, while the screen is locked or asleep, a sensitive app is in front, or the app in front cannot be named on a platform that always can name it), desktop_vision_action (coordinate click, type, key, scroll, drag, move, wait; a refused key is audited; its capture and screenshot actions pass the same app gate), _build_multimodal_response (text plus image result; the text alone, logged, when the context label or the foreground window identity names a sensitive app in front of the frame)
 
 [POS]
 Coordinate-based entry for canvas areas and windows without an AX tree; screen, sensitive-app and (for input) argument,
@@ -25,12 +27,14 @@ from __future__ import annotations
 
 import logging
 
+from myrm_agent_harness.core.context_vars import current_tool_call_id_var
+from myrm_agent_harness.core.security.audit import record_decision
 from myrm_agent_harness.toolkits.computer_use import safety
 from myrm_agent_harness.toolkits.computer_use.iphone_mirror import (
     is_iphone_mirror_app,
     probe_iphone_mirror_state,
 )
-from myrm_agent_harness.toolkits.computer_use.keys import KeyRejection, interpret_key, render_for_backend
+from myrm_agent_harness.toolkits.computer_use.keys import KeyRefusal, admit_key, render_for_backend
 from myrm_agent_harness.toolkits.computer_use.perception.ax_dispatch import (
     foreground_identity_expected,
     inspect_backend,
@@ -64,6 +68,14 @@ _UNIDENTIFIED_REFUSAL = (
     "cannot be ruled out. Ask the user to grant Accessibility access in System Settings and reply when done. "
     "After they reply, continue their original request by calling this tool again with the same arguments."
 )
+
+_TOOL_NAME = "desktop_vision_tool"
+
+
+def _audit_key_refusal(refusal: KeyRefusal) -> str:
+    """The reply to refused key text, with the refusal on the audit trail of the call that made it."""
+    record_decision(_TOOL_NAME, refusal.decision, refusal.reason, tool_call_id=current_tool_call_id_var.get() or None)
+    return refusal.reply
 
 
 class DesktopVisionMixin(DesktopSessionHost):
@@ -150,13 +162,10 @@ class DesktopVisionMixin(DesktopSessionHost):
             if action == "key":
                 if not text:
                     return "Error: text (key combo) is required for key action"
-                combo = interpret_key(text, self.key_platform)
-                if isinstance(combo, KeyRejection):
-                    return combo.reply()
-                key_blocked = safety.is_blocked_key_combo(combo, self.key_platform)
-                if key_blocked:
-                    return f"Safety: {key_blocked}"
-                key_text = render_for_backend(combo, self.key_platform)
+                admitted = admit_key(text, self.key_platform)
+                if isinstance(admitted, KeyRefusal):
+                    return _audit_key_refusal(admitted)
+                key_text = render_for_backend(admitted, self.key_platform)
             elif action == "type":
                 if not text:
                     return "Error: text is required for type action"

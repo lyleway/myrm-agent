@@ -1,7 +1,8 @@
 """Session- and tool-level safety of the desktop vision tool: unsafe input is refused before any backend call.
 
 Covers:
-- desktop_vision_tool refuses blocked key combos, lone operators and dangerous text before execution
+- desktop_vision_tool refuses blocked key combos, lone operators and dangerous text before execution, and a refused
+  key is on the audit trail of the call
 - every action of desktop_vision_tool reaches its session call, or reports the missing argument
 - the capture action returns the screenshot, or the failure
 """
@@ -12,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from myrm_agent_harness.core.security.audit import get_audit_entries, reset_audit_log
 from myrm_agent_harness.toolkits.computer_use.desktop_session.guards import Revalidation
 
 
@@ -50,6 +52,15 @@ class TestComputerActionSafetyIntegration:
         assert isinstance(result, str)
         assert "Safety" in result
         assert "Blocked" in result
+
+    @pytest.mark.asyncio
+    async def test_blocked_key_is_on_the_audit_trail_of_the_tool_call(self, action_tool) -> None:
+        reset_audit_log()
+
+        await action_tool.ainvoke({"action": "key", "text": "cmd+option+shift+backspace"})
+
+        [entry] = get_audit_entries()
+        assert (entry.tool_name, entry.decision) == ("desktop_vision_tool", "DESKTOP_KEY_BLOCKED")
 
     @pytest.mark.asyncio
     async def test_operator_as_key_returns_safety_and_remedy(self, action_tool) -> None:

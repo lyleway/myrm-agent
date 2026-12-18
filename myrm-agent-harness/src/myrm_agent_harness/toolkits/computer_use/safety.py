@@ -1,58 +1,34 @@
 """Safety guardrails for desktop control tools.
 
 Covered guardrails:
-- Blocked key combos: prevents dangerous system shortcuts, judged on the canonical combination the key interpreter returns
 - Dangerous type-text patterns: prevents shell injection via typed text
 - Sensitive app guard: prevents interaction with financial, communication, and password management applications; a refusal names the matched application or keyword and never the window title
 - Screen lock and physical sleep gate: hard interruption on locked or asleep desktop
 
 [INPUT]
 - myrm_agent_harness.toolkits.computer_use.iphone_mirror::is_iphone_mirror_app (POS: iPhone Mirroring probe and viewport gate)
-- myrm_agent_harness.toolkits.computer_use.keys.model::KeyCombo (POS: the canonical key combination; type only)
 - myrm_agent_harness.toolkits.computer_use.types::ModifierKey (POS: Shared type definitions consumed by all computer_use submodules)
 - myrm_agent_harness.toolkits.computer_use.screen_detector::get_default_screen_detector (POS: Desktop lock-screen and physical sleep detection gate)
 
 [OUTPUT]
 - ScreenLockedInterruptionError, PhysicalSleepInterruptionError, check_screen_lock_safety, ensure_screen_safe
 - SCREEN_LOCKED_REFUSAL, DISPLAY_SLEEPING_REFUSAL, SNAPSHOT_SCREEN_LOCKED_REFUSAL, SNAPSHOT_DISPLAY_SLEEPING_REFUSAL (model-facing refusal wording for an unusable screen)
-- is_blocked_key_combo, is_dangerous_type_text, is_sensitive_app
+- is_dangerous_type_text, is_sensitive_app
 
 [POS]
-Desktop safety guardrail layer. Intercepts dangerous keystrokes, sensitive applications, and screen lock/sleep states.
+Desktop safety guardrail layer. Intercepts dangerous typed text, sensitive applications, and screen lock/sleep states;
+the block list for key combinations is `keys/blocking.py`.
 """
 
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.computer_use.iphone_mirror import (
     is_iphone_mirror_app,
     is_iphone_mirror_connect_window,
 )
 from myrm_agent_harness.toolkits.computer_use.types import ModifierKey, ScreenLockState
-
-if TYPE_CHECKING:
-    from myrm_agent_harness.toolkits.code_execution.platform import OSType
-    from myrm_agent_harness.toolkits.computer_use.keys.model import KeyCombo
-
-# Key combinations that end the session, wipe data or close the window in front, as (modifiers, main key): the
-# canonical combination of the key interpreter, matched exactly.
-_BLOCKED_KEY_COMBOS: frozenset[tuple[frozenset[ModifierKey], str]] = frozenset(
-    {
-        (frozenset({"meta", "shift"}), "backspace"),
-        (frozenset({"meta", "alt"}), "backspace"),
-        (frozenset({"meta", "ctrl"}), "q"),
-        (frozenset({"meta", "shift"}), "q"),
-        (frozenset({"meta", "alt", "shift"}), "q"),
-        (frozenset({"ctrl", "alt"}), "delete"),
-        (frozenset({"alt"}), "f4"),
-    }
-)
-# `meta+l` locks Windows and most Linux desktops; on macOS the same keys are the address bar of a browser.
-_BLOCKED_KEY_COMBOS_OUTSIDE_MACOS: frozenset[tuple[frozenset[ModifierKey], str]] = frozenset(
-    {(frozenset({"meta"}), "l")}
-)
 
 _DANGEROUS_TYPE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"curl\s+[^|]*\|\s*(?:ba)?sh", re.IGNORECASE),
@@ -61,13 +37,6 @@ _DANGEROUS_TYPE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\brm\s+-rf\s+(?:/|~/|\$HOME)", re.IGNORECASE),
     re.compile(r":\s*\(\)\s*\{[^}]*\}\s*;?\s*:", re.IGNORECASE),
 )
-
-
-def is_blocked_key_combo(combo: KeyCombo, platform: OSType) -> str | None:
-    shape = (combo.modifiers, combo.key)
-    if shape in _BLOCKED_KEY_COMBOS or (platform != "macos" and shape in _BLOCKED_KEY_COMBOS_OUTSIDE_MACOS):
-        return f"Blocked dangerous key combination: {combo.spelling}"
-    return None
 
 
 def is_dangerous_type_text(text: str) -> str | None:

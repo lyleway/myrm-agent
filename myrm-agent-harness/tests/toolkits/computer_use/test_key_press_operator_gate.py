@@ -5,6 +5,8 @@ Covers (a fake backend; no input event reaches the machine):
 - Return, F5, ctrl+c, cmd+q and Prior arrive at the backend of each platform in that platform's names
 - Return Tab, cmd-q, a lone printable operator, a blocked combination and a system action key are refused with their
   remedy before the foreground is read, a screenshot is taken or a key is sent
+- every refusal leaves one audit record (blocked or rejected, a reason without the key text, the tool call it belongs
+  to), and a key that is sent leaves none
 - the platform is the one of the backend's own class (the three real classes carry the names the routing reads), and
   ComputerSession.key_press forwards its string untouched
 """
@@ -12,10 +14,13 @@ Covers (a fake backend; no input event reaches the machine):
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.core.context_vars import current_tool_call_id_var
+from myrm_agent_harness.core.security.audit import DecisionKind, get_audit_entries, reset_audit_log
 from myrm_agent_harness.toolkits.code_execution.platform import OSType
 from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import LinuxBackend
 from myrm_agent_harness.toolkits.computer_use.backends.macos.backend import MacOSBackend
@@ -154,6 +159,92 @@ class TestRefusedBeforeAnyDisplayIO:
 
             assert backend.key.await_count == (0 if blocked else 1), platform
             assert isinstance(reply, str) == blocked, platform
+
+
+class TestRefusalsLeaveAnAuditRecord:
+    """The reply reaches the model; the record is what a person looks at afterwards, so it must hold no key text."""
+
+    @pytest.fixture(autouse=True)
+    def _audit_log(self) -> Iterator[None]:
+        reset_audit_log()
+        yield
+        reset_audit_log()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("text", "platform", "decision", "reason"),
+        [
+            ("cmd+shift+q", "macos", "DESKTOP_KEY_BLOCKED", "Key combination on the block list: meta+shift+q"),
+            (
+                "cmd+option+shift+backspace",
+                "macos",
+                "DESKTOP_KEY_BLOCKED",
+                "Key combination on the block list: meta+shift+backspace",
+            ),
+            ("ctrl+alt+F2", "linux", "DESKTOP_KEY_BLOCKED", "Key combination on the block list: ctrl+alt+f2"),
+            ("super+l", "windows", "DESKTOP_KEY_BLOCKED", "Key combination on the block list: meta+l"),
+            ("XF86PowerOff", "linux", "DESKTOP_KEY_BLOCKED", "System action key"),
+            ("*", "macos", "DESKTOP_KEY_REJECTED", "Lone printable operator as key text"),
+            ("cmd-q", "macos", "DESKTOP_KEY_REJECTED", "Key text outside the key grammar or vocabulary"),
+        ],
+    )
+    async def test_one_record_per_refusal_with_the_reason_of_its_class(
+        self, monkeypatch: pytest.MonkeyPatch, text: str, platform: OSType, decision: DecisionKind, reason: str
+    ) -> None:
+        session, backend = _session(monkeypatch, platform)
+
+        await session.desktop_vision_action(action="key", text=text)
+
+        [entry] = get_audit_entries()
+        assert (entry.tool_name, entry.decision, entry.reason) == ("desktop_vision_tool", decision, reason)
+        assert entry.tool_call_id is None
+        backend.key.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("text", ["command+optionleft+backspace", "ctrl+altleft+delete", "ctrl+alt+F2", "super+l"])
+    async def test_the_chords_the_strict_match_let_through_are_refused_on_linux(
+        self, monkeypatch: pytest.MonkeyPatch, text: str
+    ) -> None:
+        session, backend = _session(monkeypatch, "linux")
+
+        reply = await session.desktop_vision_action(action="key", text=text)
+
+        assert isinstance(reply, str)
+        assert reply.startswith("Safety: Blocked dangerous key combination: ")
+        assert [entry.decision for entry in get_audit_entries()] == ["DESKTOP_KEY_BLOCKED"]
+        backend.key.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("text", ["cmd+q", "alt+Tab", "ctrl+/"])
+    async def test_a_key_that_is_sent_leaves_no_record(self, monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+        session, backend = _session(monkeypatch, "linux")
+
+        with patch(f"{_VISION}.inspect_backend", return_value=NON_SENSITIVE_FG_INFO):
+            await session.desktop_vision_action(action="key", text=text)
+
+        backend.key.assert_awaited_once()
+        assert get_audit_entries() == []
+
+    @pytest.mark.asyncio
+    async def test_the_record_belongs_to_the_tool_call_that_made_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        session, _backend = _session(monkeypatch, "linux")
+        token = current_tool_call_id_var.set("call-7")
+        try:
+            await session.desktop_vision_action(action="key", text="alt+F4")
+        finally:
+            current_tool_call_id_var.reset(token)
+
+        [entry] = get_audit_entries()
+        assert entry.tool_call_id == "call-7"
+
+    @pytest.mark.asyncio
+    async def test_no_record_for_a_call_without_key_text(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        session, _backend = _session(monkeypatch, "linux")
+
+        reply = await session.desktop_vision_action(action="key", text=None)
+
+        assert reply == "Error: text (key combo) is required for key action"
+        assert get_audit_entries() == []
 
 
 class TestKeyPlatform:

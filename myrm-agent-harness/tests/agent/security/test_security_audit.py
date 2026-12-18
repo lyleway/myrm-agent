@@ -2,6 +2,8 @@
 
 import ast
 import asyncio
+import contextvars
+import sys
 from pathlib import Path
 from typing import get_args
 
@@ -11,6 +13,7 @@ import myrm_agent_harness
 from myrm_agent_harness.agent.security.audit import (
     DecisionKind,
     SecurityDecision,
+    ensure_audit_log,
     get_audit_entries,
     is_blocking_decision,
     is_policy_denial,
@@ -274,6 +277,8 @@ _STOPPED = frozenset(
         "SCRIPT_INTEGRITY_REJECT",
         "SCRIPT_OPERAND_DRIFT_REJECT",
         "SCRIPT_CALL_BLOCKED",
+        "DESKTOP_KEY_BLOCKED",
+        "DESKTOP_KEY_REJECTED",
     }
 )
 
@@ -311,6 +316,13 @@ class TestDecisionClassification:
     def test_findings_of_block_deny_redact_or_leak_count_as_denials_in_telemetry(self, decision: str) -> None:
         assert is_policy_denial(decision)
 
+    def test_a_blocked_key_is_a_policy_denial_and_a_rejected_one_is_a_stop_only(self) -> None:
+        """A chord on the block list or a system action key is a safety refusal; key text that is no key is a usage error."""
+        assert is_blocking_decision("DESKTOP_KEY_BLOCKED")
+        assert is_policy_denial("DESKTOP_KEY_BLOCKED")
+        assert is_blocking_decision("DESKTOP_KEY_REJECTED")
+        assert not is_policy_denial("DESKTOP_KEY_REJECTED")
+
 
 class _FakeCounter:
     def __init__(self) -> None:
@@ -338,6 +350,8 @@ class TestPolicyDenialMetric:
             "PII_BLOCKED_REDACTED",
             "CANARY_LEAKED",
             "YOLO_FINANCIAL_GATE_BLOCKED",
+            "DESKTOP_KEY_BLOCKED",
+            "DESKTOP_KEY_REJECTED",
         ):
             record_decision("tool", decision, "reason")
 
@@ -348,4 +362,39 @@ class TestPolicyDenialMetric:
             {"policy": "PII_BLOCKED_REDACTED", "action": "redact"},
             {"policy": "CANARY_LEAKED", "action": "leak"},
             {"policy": "YOLO_FINANCIAL_GATE_BLOCKED", "action": "block"},
+            {"policy": "DESKTOP_KEY_BLOCKED", "action": "block"},
         ]
+
+
+class TestOptionalFieldsAndFallbacks:
+    def test_to_dict_carries_the_device_and_the_recovery_hint_when_set(self) -> None:
+        entry = SecurityDecision("tool", "DENY", "why", device_id="dev-1", recovery_hint="retry later")
+
+        assert entry.to_dict()["device_id"] == "dev-1"
+        assert entry.to_dict()["recovery_hint"] == "retry later"
+
+    def test_a_decision_is_still_recorded_when_the_metrics_module_cannot_be_imported(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "myrm_agent_harness.observability.metrics.security_metrics", None)
+        reset_audit_log()
+
+        record_decision("tool", "SSRF_BLOCKED", "reason")
+
+        assert [entry.decision for entry in get_audit_entries()] == ["SSRF_BLOCKED"]
+
+    def test_ensure_audit_log_opens_a_log_in_a_context_that_has_none(self) -> None:
+        def body() -> list[SecurityDecision]:
+            ensure_audit_log()
+            record_decision("tool", "ALLOW", "ok")
+            return get_audit_entries()
+
+        assert [entry.decision for entry in contextvars.Context().run(body)] == ["ALLOW"]
+
+    def test_ensure_audit_log_keeps_the_log_that_is_open(self) -> None:
+        reset_audit_log()
+        record_decision("tool", "ALLOW", "ok")
+
+        ensure_audit_log()
+
+        assert len(get_audit_entries()) == 1

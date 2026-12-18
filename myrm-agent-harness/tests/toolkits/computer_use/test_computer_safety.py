@@ -1,90 +1,19 @@
-"""Tests for computer_use safety guardrails — blocked key combos and dangerous text patterns.
+"""Tests for computer_use safety guardrails: dangerous text patterns and the other guards of safety.py.
 
 Covers:
-- is_blocked_key_combo: the blocked combinations on the canonical combination, per platform, + safe combos pass through
 - is_dangerous_type_text: all 5 dangerous patterns + safe text passes
+- the sensitive app, self app, iPhone Mirroring and modifier helpers
 
-Key text interpretation (folding, grammar, vocabulary, operator rejection) is covered in test_key_interpreter.py.
+The block list for key combinations is covered in test_key_block_policy.py; key text interpretation (folding,
+grammar, vocabulary, operator rejection) in test_key_interpreter.py.
 """
 
 from __future__ import annotations
 
-import pytest
-
-from myrm_agent_harness.toolkits.code_execution.platform import OSType
-from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo, interpret_key
 from myrm_agent_harness.toolkits.computer_use.safety import (
-    _BLOCKED_KEY_COMBOS,
-    _BLOCKED_KEY_COMBOS_OUTSIDE_MACOS,
     _DANGEROUS_TYPE_PATTERNS,
-    is_blocked_key_combo,
     is_dangerous_type_text,
 )
-
-_PLATFORMS: tuple[OSType, ...] = ("macos", "windows", "linux")
-
-
-def _blocked(text: str, platform: OSType = "macos") -> str | None:
-    combo = interpret_key(text, platform)
-    assert isinstance(combo, KeyCombo), combo
-    return is_blocked_key_combo(combo, platform)
-
-
-class TestIsBlockedKeyCombo:
-    """is_blocked_key_combo: dangerous system shortcuts, judged on the canonical combination."""
-
-    @pytest.mark.parametrize("platform", _PLATFORMS)
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "cmd+shift+backspace",
-            "cmd+option+backspace",
-            "cmd+ctrl+q",
-            "cmd+shift+q",
-            "cmd+option+shift+q",
-            "ctrl+alt+delete",
-            "ctrl+alt+del",
-            "alt+f4",
-        ],
-    )
-    def test_blocked_on_every_platform(self, text: str, platform: OSType) -> None:
-        result = _blocked(text, platform)
-        assert result is not None
-        assert result.startswith("Blocked dangerous key combination: ")
-
-    def test_message_names_the_canonical_combination(self) -> None:
-        assert _blocked("Command+Shift+Q") == "Blocked dangerous key combination: meta+shift+q"
-
-    @pytest.mark.parametrize("platform", ["windows", "linux"])
-    @pytest.mark.parametrize("text", ["win+l", "windows+l", "super+l", "cmd+l", "meta+l"])
-    def test_every_spelling_of_meta_l_locks_outside_macos(self, text: str, platform: OSType) -> None:
-        assert _blocked(text, platform) is not None
-
-    @pytest.mark.parametrize("text", ["cmd+l", "win+l", "super+l"])
-    def test_meta_l_is_the_address_bar_on_macos(self, text: str) -> None:
-        assert _blocked(text, "macos") is None
-
-    def test_aliases_resolve_to_blocked(self) -> None:
-        assert _blocked("command+shift+q") is not None
-        assert _blocked("meta+shift+q") is not None
-        assert _blocked("super+ctrl+q") is not None
-        assert _blocked("Command+Option+Backspace") is not None
-
-    def test_a_windows_key_spelling_cannot_dodge_the_command_entries(self) -> None:
-        """`win` and `super` are the same modifier as `cmd`: a spelling the table never listed does not get past it."""
-        assert _blocked("win+shift+q") is not None
-        assert _blocked("super+alt+shift+q") is not None
-
-    @pytest.mark.parametrize("text", ["ctrl+c", "ctrl+z", "cmd+v", "alt+Tab", "cmd+q", "Return", "Escape", "ctrl+/"])
-    def test_safe_combos_pass(self, text: str) -> None:
-        """cmd+q alone (quit app) is allowed — only system-level combos are blocked."""
-        assert _blocked(text) is None
-
-    def test_order_irrelevant(self) -> None:
-        """Key order in combo string doesn't affect detection."""
-        assert _blocked("shift+cmd+q") is not None
-        assert _blocked("q+shift+cmd") is not None
-        assert _blocked("backspace+cmd+option") is not None
 
 
 class TestIsDangerousTypeText:
@@ -162,23 +91,7 @@ class TestIsDangerousTypeText:
         assert "pattern" in result.lower()
 
 
-class TestBlockedCombosCompleteness:
-    """The table holds the documented combinations: 7 on every platform and `meta+l` outside macOS."""
-
-    def test_exactly_seven_blocked_combos_on_every_platform(self) -> None:
-        assert len(_BLOCKED_KEY_COMBOS) == 7
-
-    def test_meta_l_is_the_only_combo_scoped_to_other_platforms(self) -> None:
-        scoped = {(frozenset({"meta"}), "l")}
-
-        assert scoped == _BLOCKED_KEY_COMBOS_OUTSIDE_MACOS
-
-    def test_all_combos_are_modifier_sets_with_a_main_key(self) -> None:
-        for modifiers, key in _BLOCKED_KEY_COMBOS | _BLOCKED_KEY_COMBOS_OUTSIDE_MACOS:
-            assert isinstance(modifiers, frozenset)
-            assert modifiers
-            assert isinstance(key, str)
-
+class TestDangerousPatternsCompleteness:
     def test_dangerous_patterns_count(self) -> None:
         assert len(_DANGEROUS_TYPE_PATTERNS) == 5
 

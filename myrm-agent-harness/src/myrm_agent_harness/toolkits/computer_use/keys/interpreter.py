@@ -13,10 +13,11 @@
 - render_for_backend: a KeyCombo as the string the platform's backend takes
 
 [POS]
-The one place key text is understood: the vision entry interprets once, checks the canonical combination against the
-block list, and hands the backend the platform's own spelling. Modifiers are folded (`cmd`, `win`, `super` are `meta`;
-`option` is `alt`; left and right are one), modifiers and the main key may come in any order, and a refusal always
-carries the remedy: a spelling the model can send, a key action per key, or the tool that fits.
+The one place key text is understood: the vision entry interprets once (`admit_key` then checks the canonical
+combination against the block list), and hands the backend the platform's own spelling. Modifiers are folded
+(`cmd`, `win`, `super` are `meta`; `option` is `alt`; left and right are one), modifiers and the main key may come
+in any order, and a refusal always carries the remedy: a spelling the model can send, a key action per key, or the
+tool that fits.
 """
 
 from __future__ import annotations
