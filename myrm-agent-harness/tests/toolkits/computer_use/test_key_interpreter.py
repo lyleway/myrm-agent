@@ -57,7 +57,8 @@ class TestAcceptanceTable:
     def test_canonical_combination_and_backend_name(
         self, text: str, canonical: str, macos: str, windows: str, linux: str
     ) -> None:
-        for platform, backend_name in (("macos", macos), ("windows", windows), ("linux", linux)):
+        names: tuple[tuple[OSType, str], ...] = (("macos", macos), ("windows", windows), ("linux", linux))
+        for platform, backend_name in names:
             combo = _combo(text, platform)
             assert combo.spelling == canonical
             assert render_for_backend(combo, platform) == backend_name

@@ -57,7 +57,10 @@ class ComputerBackend(Protocol):
         ...
 
     async def key(self, keys: str) -> ActionResult:
-        """Press key combination (e.g. 'ctrl+c', 'Return')."""
+        """Press one key combination written in this platform's own key names, joined with '+' (e.g. 'ctrl+c').
+
+        The desktop entry has already turned the model's key text into that spelling (``keys.render_for_backend``).
+        """
         ...
 
     async def mouse_move(self, x: int, y: int) -> ActionResult:

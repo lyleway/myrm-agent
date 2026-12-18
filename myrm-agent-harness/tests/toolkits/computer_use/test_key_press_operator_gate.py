@@ -50,7 +50,8 @@ class TestKeyActionHandsTheBackendItsOwnSpelling:
     async def test_acceptance_keys(
         self, monkeypatch: pytest.MonkeyPatch, text: str, macos: str, windows: str, linux: str
     ) -> None:
-        for platform, sent in (("macos", macos), ("windows", windows), ("linux", linux)):
+        spellings: tuple[tuple[OSType, str], ...] = (("macos", macos), ("windows", windows), ("linux", linux))
+        for platform, sent in spellings:
             session, backend = _session(monkeypatch, platform)
 
             with patch(f"{_VISION}.inspect_backend", return_value=NON_SENSITIVE_FG_INFO):
@@ -115,7 +116,8 @@ class TestRefusedBeforeAnyDisplayIO:
     async def test_meta_l_is_blocked_where_it_locks_the_screen_and_sent_on_macos(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        for platform, blocked in (("windows", True), ("linux", True), ("macos", False)):
+        blocked_on: tuple[tuple[OSType, bool], ...] = (("windows", True), ("linux", True), ("macos", False))
+        for platform, blocked in blocked_on:
             session, backend = _session(monkeypatch, platform)
 
             with patch(f"{_VISION}.inspect_backend", return_value=NON_SENSITIVE_FG_INFO):
@@ -155,13 +157,12 @@ class TestSessionKeyPressIsAPlainForward:
     """The entry already interpreted the text; the session sends the string it was given."""
 
     @pytest.mark.asyncio
-    async def test_key_press_hands_the_backend_the_string_as_given(self) -> None:
+    async def test_key_press_hands_the_backend_the_string_as_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
         backend = MagicMock()
         backend.key = AsyncMock(return_value=ActionResult(success=True))
         session = ComputerSession(backend=backend, config=ComputerUseConfig())
-        session.take_screenshot = AsyncMock(
-            return_value=ActionResult(success=True, screenshot_base64="x", screenshot_size=(1, 1))
-        )
+        screenshot = AsyncMock(return_value=ActionResult(success=True, screenshot_base64="x", screenshot_size=(1, 1)))
+        monkeypatch.setattr(session, "take_screenshot", screenshot)
 
         result = await session.key_press("command+q")
 
