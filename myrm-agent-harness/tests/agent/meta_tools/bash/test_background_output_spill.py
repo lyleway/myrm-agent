@@ -213,6 +213,28 @@ def test_a_failed_write_stops_the_log_and_keeps_what_was_written(
     assert _lines(log_path) == [f"line-{n}" for n in range(80)]
 
 
+def test_a_file_that_fails_to_close_is_reported_once_and_keeps_its_lines(
+    log_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    writer = _new_writer(log_path)
+    _write(writer, 80)
+    assert writer._file is not None
+    real_close = writer._file.close
+
+    def close_then_fail() -> None:
+        real_close()
+        raise OSError("flush on close failed")
+
+    monkeypatch.setattr(writer._file, "close", close_then_fail)
+    with caplog.at_level("WARNING", logger=spill_module.__name__):
+        writer.close()
+
+    warnings = [record.getMessage() for record in caplog.records if record.name == spill_module.__name__]
+    assert warnings == ["Background job log close failed job=job: flush on close failed"]
+    assert writer.vault_log_ref == log_path.name
+    assert _lines(log_path) == [f"line-{n}" for n in range(80)]
+
+
 def test_an_existing_file_is_never_overwritten(log_path: Path) -> None:
     log_path.parent.mkdir(parents=True)
     log_path.write_text("someone else's log\n", encoding="utf-8")
