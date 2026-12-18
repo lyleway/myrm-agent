@@ -10,7 +10,7 @@ import { MCPInstallWizard } from '../../mcp/MCPInstallWizard';
 import SettingsSection from '../SettingsSection';
 import { useToast } from '@/hooks/shared/useToast';
 import { gateMcpConfigBatch } from '@/hooks/settings/useMcpSecurityGate';
-import { uniqueMcpName } from '@/lib/utils/mcp-config';
+import { formatMcpGateBlockedMessage, uniqueMcpName } from '@/lib/utils/mcp-config';
 import type { MCPServiceConfig } from '@/store/config/types';
 
 type MCPTab = 'installed' | 'registry';
@@ -49,9 +49,13 @@ const MCPSection = memo(() => {
     async (config: MCPServiceConfig) => {
       const batchGate = await gateMcpConfigBatch([config]);
       if (batchGate.blocked) {
+        // Name what the scan refused (for example a credential typed into the form), not just that it refused.
         toast({
           title: t('mcpScanBlocked'),
-          description: t('mcpRegistryInstallBlocked'),
+          description: formatMcpGateBlockedMessage(
+            { staticFindings: batchGate.scanResults[0]?.findings, fallback: t('mcpRegistryInstallBlocked') },
+            t,
+          ),
           variant: 'destructive',
         });
         return;

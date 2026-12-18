@@ -160,7 +160,7 @@ class MCPRegistryService:
         cursor: str | None = None,
         limit: int = DEFAULT_PAGE_SIZE,
     ) -> RegistrySearchResult:
-        """One page of latest versions, minus entries that only exist on retired platforms.
+        """One page of latest versions, minus deprecated or deleted entries and entries only hosted on retired platforms.
 
         ``query`` is empty (browse) or at least ``MIN_QUERY_LENGTH`` long.
         """
@@ -182,14 +182,14 @@ class MCPRegistryService:
         servers: list[RegistryServer] = []
         for raw in page.servers:
             try:
-                server = WireServerResponse.model_validate(raw).server
+                entry = WireServerResponse.model_validate(raw)
             except ValidationError as e:
                 # One malformed entry must not take the whole page down.
                 logger.warning("Skipping malformed MCP registry entry: %s", e.errors(include_url=False, include_input=False)[0])
                 continue
-            if is_retired_listing(server):
+            if not entry.is_active or is_retired_listing(entry.server):
                 continue
-            servers.append(_summary(server, build_install_plan(server)))
+            servers.append(_summary(entry.server, build_install_plan(entry.server)))
 
         result = RegistrySearchResult(servers=tuple(servers), next_cursor=page.metadata.next_cursor or None)
         self._searches.put(cache_key, result)
@@ -203,10 +203,11 @@ class MCPRegistryService:
         url = f"{REGISTRY_BASE_URL}{SERVERS_PATH}/{quote(qualified_name, safe='')}/versions/latest"
         resp = await self._get_client().get(url)
         resp.raise_for_status()
-        server = WireServerResponse.model_validate(resp.json()).server
+        entry = WireServerResponse.model_validate(resp.json())
 
-        install = build_install_plan(server)
-        detail = RegistryServerDetail(server=_summary(server, install), install=install)
+        # A deprecated or deleted entry is not offered for new installs, whatever it ships.
+        install = build_install_plan(entry.server) if entry.is_active else None
+        detail = RegistryServerDetail(server=_summary(entry.server, install), install=install)
         self._details.put(qualified_name, detail)
         return detail
 

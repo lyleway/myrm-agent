@@ -4,7 +4,7 @@
 - pydantic (POS: validation of the registry's JSON)
 
 [OUTPUT]
-- WireServerResponse: one ``{"server": ...}`` entry of a list or detail response
+- WireServerResponse: one ``{"server": ..., "_meta": ...}`` entry of a list or detail response; ``is_active`` tells whether it may be offered
 - WireServerList: a ``GET /v0.1/servers`` page (entries stay raw so one bad entry cannot sink the page)
 - WireServer / WirePackage / WireTransport / WireInput / WireKeyValue / WireArgument
 
@@ -94,8 +94,24 @@ class WireServer(_Wire):
     packages: list[WirePackage] = Field(default_factory=list)
 
 
+class WireOfficialMeta(_Wire):
+    """The registry's own bookkeeping about an entry; ``status`` is ``active``, ``deprecated`` or ``deleted``."""
+
+    status: str | None = None
+
+
+class WireMeta(_Wire):
+    official: WireOfficialMeta = Field(default_factory=WireOfficialMeta, alias="io.modelcontextprotocol.registry/official")
+
+
 class WireServerResponse(_Wire):
     server: WireServer
+    meta: WireMeta = Field(default_factory=WireMeta, alias="_meta")
+
+    @property
+    def is_active(self) -> bool:
+        """An entry without a status counts as active; anything else the registry names is not offered."""
+        return self.meta.official.status in (None, "active")
 
 
 class WireListMetadata(_Wire):

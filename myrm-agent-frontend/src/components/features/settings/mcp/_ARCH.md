@@ -21,7 +21,7 @@ MCP 服务配置 UI 子模块：列表、编辑、JSON 导入、注册中心浏�
 | `DeleteConfirmDialog.tsx`    | 删除确认                                                                                                                                                                             |
 | `MCPRegistryBrowser.tsx`     | 注册中心浏览器：搜索框为空时浏览整个注册中心，输入满 3 个字符才发起搜索（防抖 300ms；不足时提示而列表保持不变）；按游标分页「加载更多」；已安装过滤；过期响应丢弃 |
 | `MCPRegistryCard.tsx`        | 注册中心服务卡片：图标（发布者托管，不带 referrer、懒加载）/名称/描述/作者/安装按钮；`installable` 为 false 的条目显示「仅支持手动配置」与主页链接，没有安装按钮 |
-| `MCPInstallWizard.tsx`       | 安装向导：加载安装方案 → 展示将要运行的命令（stdio）或服务地址（远端）与风险提示 → 填写 `inputs`（密钥与名字像凭据的字段用密码框，有可选值的用下拉框，必填项校验）→ 经 `buildRegistryMcpConfig` 在本地合成配置交给 `onInstall` 并等它完成（期间禁用按钮；失败留在表单里并显示原因）；换一台服务器即整体重置 |
+| `MCPInstallWizard.tsx`       | 安装向导：加载安装方案 → 展示将要运行的命令（stdio）或服务地址（远端）与风险提示 → 填写 `inputs`（密钥与名字像凭据的字段用密码框，有可选值的用下拉框，必填项校验）→ 经 `buildRegistryMcpConfig` 在本地合成配置交给 `onInstall` 并等它完成（期间禁用按钮；失败留在表单里并显示原因）；换一台服务器即整体重置。配置含明文凭据时会被安全扫描拒绝（`MCPSection` 提示被拒字段），向导不写保险库 |
 
 ## 依赖
 

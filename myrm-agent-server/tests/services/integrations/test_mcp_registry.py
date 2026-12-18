@@ -37,6 +37,11 @@ def _entry(**fields: object) -> dict[str, object]:
     return {"server": {**_SERVER, **fields}, "_meta": {}}
 
 
+def _with_status(status: str, **fields: object) -> dict[str, object]:
+    """An entry the registry has marked ``active``, ``deprecated`` or ``deleted``."""
+    return {"server": {**_SERVER, **fields}, "_meta": {"io.modelcontextprotocol.registry/official": {"status": status}}}
+
+
 def _page(*entries: dict[str, object], next_cursor: str | None = None) -> httpx.Response:
     metadata: dict[str, object] = {"count": len(entries)}
     if next_cursor is not None:
@@ -146,6 +151,25 @@ class TestSearch:
         assert [server.qualified_name for server in result.servers] == ["io.github.acme/git"]
         assert result.next_cursor == "ai.smithery/acme-git:1.0.0"
 
+    async def test_entries_the_registry_no_longer_recommends_are_left_out(
+        self, registry: Callable[[_Handler], _Registry]
+    ) -> None:
+        fake = registry(
+            lambda _: _page(
+                _with_status("deprecated", name="io.github.acme/old"),
+                _with_status("deleted", name="io.github.acme/gone"),
+                _with_status("archived", name="io.github.acme/unknown-state"),
+                _with_status("active", name="io.github.acme/live"),
+                _entry(name="io.github.acme/no-status"),
+                next_cursor="io.github.acme/no-status:1.0.0",
+            )
+        )
+
+        result = await fake.service.search()
+
+        assert [server.qualified_name for server in result.servers] == ["io.github.acme/live", "io.github.acme/no-status"]
+        assert result.next_cursor == "io.github.acme/no-status:1.0.0"
+
     async def test_display_name_homepage_and_icon_fall_back(self, registry: Callable[[_Handler], _Registry]) -> None:
         bare = _entry(
             name="com.acme/plain",
@@ -203,6 +227,14 @@ class TestDetail:
 
     async def test_entry_this_app_cannot_run_has_no_install_plan(self, registry: Callable[[_Handler], _Registry]) -> None:
         fake = registry(lambda _: httpx.Response(200, json=_entry(remotes=[])))
+
+        detail = await fake.service.get_detail("io.github.acme/git")
+
+        assert detail.install is None
+        assert detail.server.installable is False
+
+    async def test_deprecated_entry_is_not_offered_for_install(self, registry: Callable[[_Handler], _Registry]) -> None:
+        fake = registry(lambda _: httpx.Response(200, json=_with_status("deprecated")))
 
         detail = await fake.service.get_detail("io.github.acme/git")
 
