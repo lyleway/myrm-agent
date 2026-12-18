@@ -8,7 +8,6 @@ import os
 import sqlite3
 import sys
 from collections.abc import AsyncIterator, Iterator
-from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
@@ -16,11 +15,7 @@ from unittest.mock import patch
 import psutil
 import pytest
 
-from myrm_agent_harness.agent.meta_tools.bash._background.job_store import (
-    BackgroundJobStore,
-    configure_background_job_store,
-    reset_background_job_store_for_tests,
-)
+from myrm_agent_harness.agent.meta_tools.bash._background.job_store import BackgroundJobStore
 from myrm_agent_harness.agent.meta_tools.bash._background.registry import BackgroundProcessRegistry
 from myrm_agent_harness.agent.meta_tools.bash._background.termination import leader_identity, own_identity
 from myrm_agent_harness.toolkits.code_execution.executors.models import AsyncProcessProtocol
@@ -49,13 +44,6 @@ def _fake_pids_have_no_process_group() -> None:
 def _remove_sleepers() -> Iterator[None]:
     yield
     kill_marked(_SLEEPER)
-
-
-@pytest.fixture
-def ledger(tmp_path: Path) -> Iterator[BackgroundJobStore]:
-    reset_background_job_store_for_tests()
-    yield configure_background_job_store(tmp_path / "jobs.db")
-    reset_background_job_store_for_tests()
 
 
 @pytest.fixture

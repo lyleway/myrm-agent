@@ -12,7 +12,7 @@
 - BackgroundRegistryEntry: Live registry row with ring buffers, the unfinished last line of each stream, log writer, the leader's recorded identity and the processes the job left running
 - UnfinishedTail: What a stream printed after its last newline, with the time it last changed
 - OutputView: The last view of a job's output that a read built, with the line counts and the number of lines asked for that it was built from
-- consume_background_entry: Read pipes in blocks until exit (whole lines go to the log and the ring as printed and through progress parsing; the unfinished line stays visible), record what the job left running, persist terminal state, close the log, invoke finish hook
+- consume_background_entry: Read pipes in blocks until exit (whole lines go to the log and the ring as printed and through progress parsing; the unfinished line stays visible), record what the job left running, persist terminal state, close the log and name it to the entry and the ledger, invoke finish hook
 
 [POS]
 I/O consumer for BackgroundProcessRegistry — keeps registry orchestration separate from pipe reading.
@@ -189,18 +189,21 @@ async def consume_background_entry(
                 exc,
             )
 
+    def _name_the_log() -> None:
+        """Tell the entry and the ledger the log's file name once the writer has a file."""
+        spill = entry.spill_writer
+        if spill is None or not spill.vault_log_ref or entry.info.vault_log_ref == spill.vault_log_ref:
+            return
+        entry.info.vault_log_ref = spill.vault_log_ref
+        from myrm_agent_harness.agent.meta_tools.bash._background.store_sync import persist_vault_log_ref
+
+        persist_vault_log_ref(entry.info)
+
     async def _record_line(line: str, stream_name: StreamName) -> None:
         """A complete line goes to the log and the ring as the program printed it; a read masks the secrets in it."""
-        spill = entry.spill_writer
-        if spill is not None:
-            spill.append_line(stream_name, line)
-            if spill.vault_log_ref and entry.info.vault_log_ref != spill.vault_log_ref:
-                entry.info.vault_log_ref = spill.vault_log_ref
-                from myrm_agent_harness.agent.meta_tools.bash._background.store_sync import (
-                    persist_vault_log_ref,
-                )
-
-                persist_vault_log_ref(entry.info)
+        if entry.spill_writer is not None:
+            entry.spill_writer.append_line(stream_name, line)
+            _name_the_log()
         entry.append_line(stream_name, line)
         progress = try_parse_progress_line(line)
         if progress is not None:
@@ -263,10 +266,13 @@ async def consume_background_entry(
         # would wait on it forever.
         if isinstance(sys.exc_info()[1], GeneratorExit):
             raise
-        # The log is complete before anything is told the job is over; whatever the log does, the job still settles.
+        # The log is complete, and named to the entry and the ledger, before anything is told the job is over: a job
+        # below the line threshold gets its file only now. Whatever the log does, the job still settles.
         if entry.spill_writer is not None:
             with suppress(Exception):
                 entry.spill_writer.close()
+            with suppress(Exception):
+                _name_the_log()
         # Trailing flush: deliver un-emitted tail progress trapped by the 10Hz throttle before finish.
         tail_progress = entry.info.last_progress
         tail_updated_at = tail_progress.get("updated_at") if tail_progress is not None else None

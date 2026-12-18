@@ -15,7 +15,7 @@ import pytest
 
 from myrm_agent_harness.agent.meta_tools.bash._background.registry import get_background_registry
 from myrm_agent_harness.agent.meta_tools.bash._background.types import BackgroundProcessInfo
-from myrm_agent_harness.agent.meta_tools.bash._executor.auto_yield import build_auto_yield_return
+from myrm_agent_harness.agent.meta_tools.bash._executor.auto_yield import build_auto_yield_return, wait_for_yield_window
 from myrm_agent_harness.toolkits.code_execution.executors.models import AsyncProcessProtocol
 from tests.agent.meta_tools.bash.fake_background_proc import FakeOutputPipe, FakeProc, wait_until
 
@@ -79,8 +79,34 @@ async def test_a_running_job_says_so_in_the_partial_output(jobs: list[FakeProc],
 
 
 @pytest.mark.asyncio
-async def test_without_a_log_the_receipt_still_says_lines_are_missing(jobs: list[FakeProc], workspace: Path) -> None:
+async def test_a_job_below_the_log_threshold_names_its_log_once_it_has_ended(
+    jobs: list[FakeProc], workspace: Path
+) -> None:
     receipt = await _receipt(await _job(jobs, 75004, 60, finished=True))
+
+    named = re.search(r"\[Earlier 10 lines not shown\. Full output: (\S+) \(read it with file_read_tool\)\]", receipt)
+    assert named is not None
+    assert (workspace / named.group(1)).read_text(encoding="utf-8").splitlines() == [f"line-{i}" for i in range(1, 61)]
+
+
+@pytest.mark.asyncio
+async def test_a_job_that_ends_inside_the_yield_window_names_its_log(jobs: list[FakeProc], workspace: Path) -> None:
+    registry = get_background_registry()
+    running = await _job(jobs, 75006, 60, finished=False)
+    waiting = asyncio.create_task(wait_for_yield_window(registry, running.pid, yield_seconds=5))
+    await asyncio.sleep(0)
+
+    jobs[-1].finish(0)
+    ended = await asyncio.wait_for(waiting, timeout=5)
+
+    assert ended is not None
+    assert ended.status == "exited"
+    assert "[Earlier 10 lines not shown. Full output: " in await _receipt(ended)
+
+
+@pytest.mark.asyncio
+async def test_without_a_workspace_the_receipt_still_says_lines_are_missing(jobs: list[FakeProc]) -> None:
+    receipt = await _receipt(await _job(jobs, 75007, 60, finished=True))
 
     assert "[Earlier 10 lines not shown.]" in receipt
     assert "Full output" not in receipt
@@ -90,4 +116,4 @@ async def test_without_a_log_the_receipt_still_says_lines_are_missing(jobs: list
 async def test_a_single_missing_line_is_not_called_lines(jobs: list[FakeProc], workspace: Path) -> None:
     receipt = await _receipt(await _job(jobs, 75005, 51, finished=True))
 
-    assert "[Earlier 1 line not shown.]" in receipt
+    assert "[Earlier 1 line not shown. Full output: " in receipt
