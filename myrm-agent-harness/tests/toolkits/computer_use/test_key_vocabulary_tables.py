@@ -11,6 +11,7 @@ Covers:
 
 from __future__ import annotations
 
+import importlib
 import sys
 
 import pytest
@@ -34,7 +35,8 @@ def test_the_vocabulary_lists_names_for_every_platform() -> None:
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the Windows key table is pyautogui's, which loads only on Windows")
 def test_every_windows_name_is_valid_for_pyautogui() -> None:
-    import pyautogui
+    # Loaded by name: the package is installed on Windows only, so type checkers elsewhere cannot resolve its source.
+    pyautogui = importlib.import_module("pyautogui")
 
     invalid = sorted(name for name in backend_names("windows") if not pyautogui.isValidKey(name))
 
