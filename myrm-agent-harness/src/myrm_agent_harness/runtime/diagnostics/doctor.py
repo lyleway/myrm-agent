@@ -2,10 +2,12 @@
 
 [INPUT]
 - myrm_agent_harness.toolkits.browser.doctor::CheckStatus/DoctorCheckResult/DoctorReport (POS: doctor data models)
+- .compliance::ComplianceAuditEngine/ComplianceCheck/ComplianceStatus (POS: six-question compliance audit)
 - .doctor_cli::format_styled_report (POS: styled CLI rendering of a doctor report)
 
 [OUTPUT]
-- Doctor: concurrent global diagnostic engine (python, dependencies, LLM config, deploy mode, compliance, browser suite)
+- Doctor: concurrent global diagnostic engine (python, dependencies, LLM config, deploy mode, browser suite, and the
+  compliance audit when the embedder supplies checks)
 - run_global_doctor / format_global_report / main: programmatic and CLI entry points
 
 [POS]
@@ -20,9 +22,14 @@ import logging
 import os
 import sys
 from collections.abc import Awaitable, Callable
-from functools import lru_cache
+from functools import lru_cache, partial
 from importlib.machinery import ModuleSpec
 
+from myrm_agent_harness.runtime.diagnostics.compliance import (
+    ComplianceAuditEngine,
+    ComplianceCheck,
+    ComplianceStatus,
+)
 from myrm_agent_harness.toolkits.browser.doctor import (
     CheckStatus,
     DoctorCheckResult,
@@ -30,6 +37,9 @@ from myrm_agent_harness.toolkits.browser.doctor import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Supplies the embedder's compliance evidence at diagnosis time.
+type ComplianceCheckProvider = Callable[[], Awaitable[list[ComplianceCheck]]]
 
 REQUIRED_PYTHON_VERSION = (3, 13)
 
@@ -56,11 +66,17 @@ def _get_module_version(import_name: str) -> str | None:
 class Doctor:
     """The diagnostic engine managing parallel check execution."""
 
-    def __init__(self) -> None:
-        self._tasks: list[Callable[[], Awaitable[DoctorCheckResult | list[DoctorCheckResult]]]] = []
-        self._setup_default_tasks()
+    def __init__(self, compliance_checks: ComplianceCheckProvider | None = None) -> None:
+        """Create the engine.
 
-    def _setup_default_tasks(self) -> None:
+        The compliance audit only flips a question when a supplied check fails, so without checks it would report
+        full compliance that nobody verified. Its row therefore appears only when the embedder passes
+        ``compliance_checks``.
+        """
+        self._tasks: list[Callable[[], Awaitable[DoctorCheckResult | list[DoctorCheckResult]]]] = []
+        self._setup_default_tasks(compliance_checks)
+
+    def _setup_default_tasks(self, compliance_checks: ComplianceCheckProvider | None) -> None:
         self._tasks.extend(
             [
                 self._check_python,
@@ -69,10 +85,11 @@ class Doctor:
                 self._check_optional_deps,
                 self._check_llm_config,
                 self._check_deploy_mode,
-                self._check_compliance_state,
-                self._check_plaintext_secrets_hygiene,
             ]
         )
+        if compliance_checks is not None:
+            self._tasks.append(partial(self._check_compliance_state, compliance_checks))
+        self._tasks.append(self._check_plaintext_secrets_hygiene)
 
     async def run(self, include_browser: bool = True, include_llm_test: bool = False) -> DoctorReport:
         """Execute all diagnostics in parallel."""
@@ -256,20 +273,23 @@ class Doctor:
         except Exception as e:
             return DoctorCheckResult("llm_conn", CheckStatus.ERROR, f"LLM probe failed: {str(e)[:100]}")
 
-    async def _check_compliance_state(self) -> DoctorCheckResult:
-        """Verify zero-darkline capability eviction compliance state."""
+    async def _check_compliance_state(self, compliance_checks: ComplianceCheckProvider) -> DoctorCheckResult:
+        """Verify zero-darkline capability eviction compliance over the checks the embedder supplied."""
         try:
-            from myrm_agent_harness.runtime.diagnostics.compliance import (
-                ComplianceAuditEngine,
-                ComplianceStatus,
-            )
-
-            report = ComplianceAuditEngine.evaluate_full_compliance()
+            checks = await compliance_checks()
+            if not checks:
+                return DoctorCheckResult(
+                    "compliance_audit",
+                    CheckStatus.WARNING,
+                    "No compliance checks were evaluated",
+                    fix="Return at least one check from the compliance_checks provider",
+                )
+            report = ComplianceAuditEngine.evaluate_full_compliance(checks)
             if report.status == ComplianceStatus.COMPLIANT:
                 return DoctorCheckResult(
                     "compliance_audit",
                     CheckStatus.OK,
-                    f"Zero-darkline eviction compliant (Score: {report.compliance_score}/100)",
+                    f"Zero-darkline eviction compliant ({len(checks)} checks, Score: {report.compliance_score}/100)",
                 )
             elif report.status == ComplianceStatus.WARNING:
                 return DoctorCheckResult(
@@ -332,9 +352,14 @@ def format_global_report(report: DoctorReport) -> str:
     return format_styled_report(report)
 
 
-async def run_global_doctor(*, include_browser: bool = True, include_llm_test: bool = False) -> DoctorReport:
+async def run_global_doctor(
+    *,
+    include_browser: bool = True,
+    include_llm_test: bool = False,
+    compliance_checks: ComplianceCheckProvider | None = None,
+) -> DoctorReport:
     """Run every global diagnostic and return the aggregated report."""
-    return await Doctor().run(include_browser=include_browser, include_llm_test=include_llm_test)
+    return await Doctor(compliance_checks).run(include_browser=include_browser, include_llm_test=include_llm_test)
 
 
 async def _async_main() -> int:

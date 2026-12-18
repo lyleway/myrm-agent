@@ -10,7 +10,8 @@ Provides the Six-Question Eviction Compliance Checklist (太一/政企采购合�
 6. Q6_VAULT_CLEAN: Are session credentials and access tokens properly revoked/cleared?
 
 [POS]
-Zero-dependency, thread-safe, pure diagnostic and compliance assertion engine.
+Zero-dependency, thread-safe, pure diagnostic and compliance assertion engine. A question only flips when a
+supplied check fails, so a report built from no checks is vacuously compliant and is not evidence of anything.
 """
 
 from __future__ import annotations
@@ -19,9 +20,11 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# One check a business layer reports: (question_id, is_ok, target, failure_reason).
+type ComplianceCheck = tuple[str, bool, str, str]
 
 
 class ComplianceStatus(StrEnum):
@@ -67,7 +70,7 @@ class ComplianceReport:
     def is_fully_compliant(self) -> bool:
         return self.status == ComplianceStatus.COMPLIANT and self.compliance_score == 100
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "status": self.status.value,
             "compliance_score": self.compliance_score,
@@ -85,7 +88,7 @@ class ComplianceAuditEngine:
     @classmethod
     def evaluate_full_compliance(
         cls,
-        custom_checks: list[tuple[str, bool, str, str]] | None = None,
+        custom_checks: list[ComplianceCheck] | None = None,
     ) -> ComplianceReport:
         """Run the comprehensive Six-Question Compliance Audit."""
         violations: list[ComplianceViolation] = []
@@ -98,8 +101,6 @@ class ComplianceAuditEngine:
             "Q6_VAULT_CLEAN": True,
         }
 
-        # Run optional custom / business layer checks
-        # Each item: (question_id, is_ok, target, failure_reason)
         if custom_checks:
             for q_id, is_ok, target, reason in custom_checks:
                 if not is_ok:

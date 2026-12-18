@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from myrm_agent_harness.runtime.diagnostics.compliance import ComplianceCheck
 from myrm_agent_harness.runtime.diagnostics.doctor import (
     Doctor,
     _get_module_version,
@@ -246,6 +247,67 @@ class TestLLMConnectivity:
             result = await Doctor()._check_llm_connectivity()
         assert result.status == CheckStatus.ERROR
         assert "unreachable" in result.message
+
+
+class TestComplianceAudit:
+    """The compliance row exists only when the embedder supplies checks: an audit of no checks passes vacuously."""
+
+    @pytest.mark.asyncio
+    async def test_default_doctor_reports_no_compliance_row(self) -> None:
+        report = await Doctor().run(include_browser=False)
+
+        assert "compliance_audit" not in report.checks
+
+    @pytest.mark.asyncio
+    async def test_passing_checks_report_ok_with_the_number_of_checks_evaluated(self) -> None:
+        async def checks() -> list[ComplianceCheck]:
+            return [("Q2_REGISTRY_CLEAN", True, "registry", ""), ("Q5_PROCESS_CLEAN", True, "pool", "")]
+
+        row = (await Doctor(checks).run(include_browser=False)).checks["compliance_audit"]
+
+        assert row.status == CheckStatus.OK
+        assert "2 checks" in row.message
+        assert "100/100" in row.message
+
+    @pytest.mark.asyncio
+    async def test_a_failing_check_reports_a_warning_with_a_remediation_hint(self) -> None:
+        async def checks() -> list[ComplianceCheck]:
+            return [("Q2_REGISTRY_CLEAN", False, "tool_registry", "tools of a removed server are still registered")]
+
+        row = (await Doctor(checks).run(include_browser=False)).checks["compliance_audit"]
+
+        assert row.status == CheckStatus.WARNING
+        assert "tool_registry" in (row.fix or "")
+
+    @pytest.mark.asyncio
+    async def test_a_provider_with_nothing_to_evaluate_is_a_warning_not_compliance(self) -> None:
+        async def nothing() -> list[ComplianceCheck]:
+            return []
+
+        row = (await Doctor(nothing).run(include_browser=False)).checks["compliance_audit"]
+
+        assert row.status == CheckStatus.WARNING
+        assert "No compliance checks were evaluated" in row.message
+
+    @pytest.mark.asyncio
+    async def test_a_provider_that_raises_is_reported_as_skipped(self) -> None:
+        async def broken() -> list[ComplianceCheck]:
+            raise RuntimeError("registry unreachable")
+
+        row = (await Doctor(broken).run(include_browser=False)).checks["compliance_audit"]
+
+        assert row.status == CheckStatus.WARNING
+        assert "skipped" in row.message
+        assert "registry unreachable" in row.message
+
+    @pytest.mark.asyncio
+    async def test_run_global_doctor_passes_the_provider_through(self) -> None:
+        async def checks() -> list[ComplianceCheck]:
+            return [("Q1_ROUTES_CLEAN", True, "routes", "")]
+
+        report = await run_global_doctor(include_browser=False, compliance_checks=checks)
+
+        assert report.checks["compliance_audit"].status == CheckStatus.OK
 
 
 class TestGetModuleVersion:
