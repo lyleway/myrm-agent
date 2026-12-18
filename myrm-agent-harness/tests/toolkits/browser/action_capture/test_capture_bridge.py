@@ -121,6 +121,18 @@ async def test_the_registration_answered_late_is_used_by_the_next_attach() -> No
     assert sink.received == ["event"]
 
 
+async def test_a_refused_attach_installs_no_receiver() -> None:
+    page, refused = _Page(silent=True), _Sink()
+    with pytest.raises(CaptureAttachTimeoutError):
+        await attach_sink(page, refused, budget_s=_BUDGET_S)  # type: ignore[arg-type]
+
+    page.answer.set()
+    await asyncio.sleep(_BUDGET_S)
+    await _emit(page, "event")
+
+    assert refused.received == []
+
+
 async def test_a_registration_that_failed_is_issued_again_by_the_next_attach() -> None:
     page, sink = _Page(), _Sink()
     page.failure = RuntimeError("page closed")

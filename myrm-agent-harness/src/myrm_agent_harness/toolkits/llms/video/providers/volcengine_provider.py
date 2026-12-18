@@ -1,12 +1,12 @@
 """Volcengine (ByteDance Ark) Seedance video generation provider.
 
 Supports Seedance 2.0 / 2.0-mini / 2.0-fast models via the Ark
-content generation tasks API. Uses the async submit → poll → download
-pattern, mirroring the Qwen provider lifecycle.
+content generation tasks API. Implements the submit → poll → retrieve → cancel
+hooks the job runner drives.
 
 [INPUT]
 - toolkits.llms._media_shared.types::ModeCapabilities, ProviderModeCapabilities (POS: Defines the contract between provider capability declarations and the normalization engine.)
-- core.security.http.secure_fetch::secure_get (POS: SSRF-protected result video download with size cap)
+- providers._download::fetch_video (POS: SSRF-protected result video download with size cap)
 - providers._image_utils.encode_image_data_url (POS: reference image bytes → base64 data URI)
 
 [OUTPUT]
@@ -20,7 +20,6 @@ plus up to six reference images).
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -32,11 +31,12 @@ from myrm_agent_harness.toolkits.llms._media_shared.types import (
     ProviderModeCapabilities,
 )
 
-from ..models import ProviderCapabilities, VideoAsset
+from ..models import JobStatus, ProviderCapabilities, ProviderJob, VideoAsset
+from ._download import fetch_video
 from .base import ModelInfo, ProviderOutput, VideoGenerationProvider
 
 if TYPE_CHECKING:
-    from ..models import VideoGenerationConfig
+    from ..models import VideoGenerationConfig, VideoRequest
 
 logger = logging.getLogger(__name__)
 
@@ -127,68 +127,76 @@ class VolcengineSeedanceProvider(VideoGenerationProvider):
             ),
         )
 
-    async def generate(
-        self,
-        prompt: str,
-        config: VideoGenerationConfig,
-        *,
-        model: str | None = None,
-        duration_seconds: int | None = None,
-        aspect_ratio: str | None = None,
-        resolution: str | None = None,
-        enable_audio: bool | None = None,
-        reference_images: list[bytes] | None = None,
-        reference_videos: list[bytes] | None = None,
-        extra_params: dict[str, object] | None = None,
-    ) -> ProviderOutput:
-        api_key = config.api_key.get_secret_value() if config.api_key else None
-        if not api_key:
-            raise ValueError("Volcengine ARK API key missing")
+    def open_client(self, config: VideoGenerationConfig) -> httpx.AsyncClient:
+        api_key = self.require_api_key(config, "Volcengine ARK API key missing")
+        return create_httpx_client(
+            timeout=httpx.Timeout(config.timeout_seconds, connect=30.0),
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        )
 
-        effective_model = model or config.model or _DEFAULT_MODEL
+    async def submit(self, client: httpx.AsyncClient, request: VideoRequest) -> ProviderJob:
+        config = request.config
+        effective_model = request.model or config.model or _DEFAULT_MODEL
         if effective_model not in _MODEL_WIRE_IDS:
             raise ValueError(
                 f"Unknown Volcengine Seedance model '{effective_model}'. Supported: {', '.join(_MODEL_WIRE_IDS)}"
             )
 
-        base_url = (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
         body = self._build_body(
-            prompt,
+            request.prompt,
             wire_model=_MODEL_WIRE_IDS[effective_model],
-            duration_seconds=duration_seconds,
-            aspect_ratio=aspect_ratio,
-            resolution=resolution,
+            duration_seconds=request.duration_seconds,
+            aspect_ratio=request.aspect_ratio,
+            resolution=request.resolution,
             public_model=effective_model,
-            enable_audio=enable_audio,
-            reference_images=reference_images,
-            extra_params=extra_params,
+            enable_audio=request.enable_audio,
+            reference_images=request.reference_images,
+            extra_params=request.extra_params,
         )
 
-        timeout = httpx.Timeout(config.timeout_seconds, connect=30.0)
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        }
+        resp = await client.post(self._tasks_url(config), json=body)
+        resp.raise_for_status()
+        task_id = str(resp.json().get("id", "")).strip()
+        if not task_id:
+            raise ValueError("Volcengine response missing task id")
 
-        async with create_httpx_client(timeout=timeout, headers=headers) as client:
-            submit_url = f"{base_url}/api/v3/contents/generations/tasks"
-            resp = await client.post(submit_url, json=body)
-            resp.raise_for_status()
-            submitted = resp.json()
-            task_id = str(submitted.get("id", "")).strip()
-            if not task_id:
-                raise ValueError("Volcengine response missing task id")
+        if config.progress_callback:
+            await config.progress_callback(f"Submitted to Volcengine Seedance (task={task_id}), polling...")
+        return ProviderJob(job_id=task_id)
 
-            if config.progress_callback:
-                await config.progress_callback(f"Submitted to Volcengine Seedance (task={task_id}), polling...")
+    async def poll(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> JobStatus:
+        resp = await client.get(f"{self._tasks_url(config)}/{job.job_id}", timeout=self.read_timeout(config))
+        resp.raise_for_status()
+        payload: dict[str, object] = resp.json()
+        status = str(payload.get("status", "")).strip().lower()
+        if status in ("succeeded", "success"):
+            return JobStatus.succeeded(payload)
+        if status in _TERMINAL_FAILED_STATUSES:
+            error = payload.get("error") or payload.get("last_error") or {}
+            message = (
+                error.get("message", "") if isinstance(error, dict) else str(error)
+            ) or f"Volcengine task {job.job_id} {status}"
+            return JobStatus.failed(str(message))
+        return JobStatus.running()
 
-            completed = await self._poll(client, base_url, task_id, config)
+    async def retrieve(
+        self,
+        client: httpx.AsyncClient,
+        job: ProviderJob,
+        completed: dict[str, object],
+        config: VideoGenerationConfig,
+    ) -> ProviderOutput:
+        return ProviderOutput(assets=await self._download_videos(completed, config))
 
-            if config.progress_callback:
-                await config.progress_callback("Generation complete, downloading video...")
+    async def cancel(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> bool:
+        """Ark cancels only a queued task; the same DELETE removes the record of a finished one, which the runner never sends."""
+        resp = await client.delete(f"{self._tasks_url(config)}/{job.job_id}", timeout=self.read_timeout(config))
+        logger.info("Volcengine task %s cancel answered HTTP %d", job.job_id, resp.status_code)
+        return True
 
-            assets = await self._download_videos(client, completed, config)
-            return ProviderOutput(assets=assets)
+    @staticmethod
+    def _tasks_url(config: VideoGenerationConfig) -> str:
+        return f"{(config.base_url or _DEFAULT_BASE_URL).rstrip('/')}/api/v3/contents/generations/tasks"
 
     def _build_body(
         self,
@@ -245,40 +253,11 @@ class VolcengineSeedanceProvider(VideoGenerationProvider):
 
         return body
 
-    async def _poll(
-        self,
-        client: httpx.AsyncClient,
-        base_url: str,
-        task_id: str,
-        config: VideoGenerationConfig,
-    ) -> dict[str, object]:
-        for _ in range(config.max_poll_attempts):
-            resp = await client.get(f"{base_url}/api/v3/contents/generations/tasks/{task_id}")
-            resp.raise_for_status()
-            payload: dict[str, object] = resp.json()
-            status = str(payload.get("status", "")).strip().lower()
-            if status in ("succeeded", "success"):
-                return payload
-            if status in _TERMINAL_FAILED_STATUSES:
-                error = payload.get("error") or payload.get("last_error") or {}
-                message = (
-                    error.get("message", "") if isinstance(error, dict) else str(error)
-                ) or f"Volcengine task {task_id} {status}"
-                raise RuntimeError(str(message))
-            await asyncio.sleep(config.poll_interval_seconds)
-        raise TimeoutError(f"Volcengine Seedance task {task_id} did not finish in time")
-
     async def _download_videos(
         self,
-        client: httpx.AsyncClient,
         payload: dict[str, object],
         config: VideoGenerationConfig,
     ) -> list[VideoAsset]:
-        from myrm_agent_harness.core.security.http.secure_fetch import (
-            ContentTooLargeError,
-            secure_get,
-        )
-
         urls: list[str] = []
         content = payload.get("content")
         if isinstance(content, dict):
@@ -292,17 +271,7 @@ class VolcengineSeedanceProvider(VideoGenerationProvider):
 
         videos: list[VideoAsset] = []
         for index, url in enumerate(urls):
-            try:
-                resp = await secure_get(
-                    url,
-                    timeout=config.timeout_seconds,
-                    max_content_length=config.max_download_bytes,
-                )
-            except ContentTooLargeError as exc:
-                raise ValueError(
-                    f"Video exceeds max download size (>{config.max_download_bytes} bytes): {url[:80]}"
-                ) from exc
-            resp.raise_for_status()
+            resp = await fetch_video(url, config)
             mime = resp.headers.get("content-type", "video/mp4").strip()
             metadata: dict[str, object] = {"source_url": url}
             resolution = payload.get("resolution")
@@ -330,9 +299,8 @@ class VolcengineSeedanceProvider(VideoGenerationProvider):
                 timeout=httpx.Timeout(20.0),
                 headers={"Authorization": f"Bearer {api_key}"},
             ) as client:
-                base_url = (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
                 # Zero-cost credential probe: list one task without creating any.
-                resp = await client.get(f"{base_url}/api/v3/contents/generations/tasks?page_size=1")
+                resp = await client.get(f"{self._tasks_url(config)}?page_size=1")
                 return resp.status_code == 200
         except Exception:
             return False

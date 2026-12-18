@@ -99,6 +99,23 @@ async def test_the_contexts_of_a_browser_are_closed_together_not_one_budget_afte
     assert first.finished and second.finished and browser.finished
 
 
+async def test_the_browser_is_closed_only_after_its_contexts_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pool_lifecycle, "_CLOSE_BUDGET_S", 30.0)
+    context, browser = _Silent(), _Silent()
+    closing = asyncio.create_task(
+        GlobalBrowserPool(max_browsers=1)._close_browser_instance(_instance(browser, context))
+    )
+
+    await asyncio.wait_for(context.started.wait(), timeout=_SOON_S)
+    await asyncio.sleep(_BUDGET_S)
+    assert not browser.started.is_set()
+
+    context.answer()
+    await asyncio.wait_for(browser.started.wait(), timeout=_SOON_S)
+    browser.answer()
+    await asyncio.wait_for(closing, timeout=_SOON_S)
+
+
 async def test_a_failure_that_arrives_after_the_wait_ended_is_not_reported_as_never_retrieved() -> None:
     loop = asyncio.get_running_loop()
     reported: list[dict[str, object]] = []

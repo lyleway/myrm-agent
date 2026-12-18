@@ -48,7 +48,7 @@ const FALLBACK_VIDEO_PROVIDERS: {
   label: string;
   description: string;
 }[] = [
-  { value: 'gemini', label: 'Google Veo', description: 'veo-3.1-fast-generate-preview' },
+  { value: 'gemini', label: 'Google Gemini Omni', description: 'gemini-omni-1.2-flash' },
   { value: 'qwen', label: 'Qwen Wan', description: 'wan2.6-t2v' },
   { value: 'minimax', label: 'MiniMax Hailuo', description: 'MiniMax-Hailuo-2.3' },
   { value: 'xai', label: 'xAI Grok', description: 'grok-imagine-video' },

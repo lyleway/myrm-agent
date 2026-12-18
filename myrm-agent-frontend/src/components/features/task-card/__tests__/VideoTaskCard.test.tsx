@@ -34,7 +34,7 @@ describe('VideoTaskCard', () => {
       result: {
         video_urls: ['https://cdn.example/video.mp4'],
         provider: 'gemini',
-        model: 'veo-3.1-fast-generate-preview',
+        model: 'gemini-omni-1.2-flash',
         latency_ms: 1450,
       },
       priority: 0,
@@ -49,7 +49,7 @@ describe('VideoTaskCard', () => {
     expect(videoElement).not.toBeNull();
     expect(videoElement?.getAttribute('src')).toBe('https://cdn.example/video.mp4');
     expect(screen.getByText('providerLabel: gemini')).toBeInTheDocument();
-    expect(screen.getByText('modelLabel: veo-3.1-fast-generate-preview')).toBeInTheDocument();
+    expect(screen.getByText('modelLabel: gemini-omni-1.2-flash')).toBeInTheDocument();
     expect(screen.getByText('latencyLabel: 1450ms')).toBeInTheDocument();
   });
 

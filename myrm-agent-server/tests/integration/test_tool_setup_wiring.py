@@ -126,7 +126,7 @@ def test_video_generation_accepts_fallback_provider_key_only() -> None:
         provider="volcengine",
         model="seedance-2-0",
         api_key=None,
-        fallback_providers=[{"provider": "gemini", "model": "veo-3.1-fast-generate-preview", "api_key": "fallback-only-key"}],
+        fallback_providers=[{"provider": "gemini", "model": "gemini-omni-1.2-flash", "api_key": "fallback-only-key"}],
     )
     tools: list[object] = []
 

@@ -44,6 +44,8 @@ export interface MCPServiceConfig {
   enabled: boolean;
   headers?: Record<string, string> | null;
   extra_params?: Record<string, unknown> | null;
+  /** Secrets (by vault key) a local server receives as environment variables of the same name. */
+  required_secrets?: string[] | null;
   hostSerial?: boolean | null;
   cacheTtlSeconds?: number | null;
   cacheableTools?: string[] | null;

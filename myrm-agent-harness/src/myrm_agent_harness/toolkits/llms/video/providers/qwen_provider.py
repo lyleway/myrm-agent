@@ -1,11 +1,11 @@
 """Qwen (Tongyi Wanxiang) video generation provider.
 
 Supports Wan 2.6 / 2.7 models via the DashScope AIGC API.
-Uses the async submit → poll → download pattern.
+Implements the submit → poll → retrieve → cancel hooks the job runner drives.
 
 [INPUT]
 - toolkits.llms._media_shared.types::ModeCapabilities, ProviderModeCapabilities (POS: Defines the contract between provider capability declarations and the normalization engine.)
-- core.security.http.secure_fetch::secure_get (POS: SSRF-protected result video download with size cap)
+- providers._download::fetch_video (POS: SSRF-protected result video download with size cap)
 
 [OUTPUT]
 - QwenVideoProvider: Qwen (Tongyi Wanxiang) video generation provider.
@@ -16,7 +16,6 @@ Qwen (Tongyi Wanxiang) video generation provider.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -28,11 +27,12 @@ from myrm_agent_harness.toolkits.llms._media_shared.types import (
     ProviderModeCapabilities,
 )
 
-from ..models import ProviderCapabilities, VideoAsset
+from ..models import JobStatus, ProviderCapabilities, ProviderJob, VideoAsset
+from ._download import fetch_video
 from .base import ModelInfo, ProviderOutput, VideoGenerationProvider
 
 if TYPE_CHECKING:
-    from ..models import VideoGenerationConfig
+    from ..models import VideoGenerationConfig, VideoRequest
 
 logger = logging.getLogger(__name__)
 
@@ -106,41 +106,35 @@ class QwenVideoProvider(VideoGenerationProvider):
             ),
         )
 
-    async def generate(
-        self,
-        prompt: str,
-        config: VideoGenerationConfig,
-        *,
-        model: str | None = None,
-        duration_seconds: int | None = None,
-        aspect_ratio: str | None = None,
-        resolution: str | None = None,
-        enable_audio: bool | None = None,
-        reference_images: list[bytes] | None = None,
-        reference_videos: list[bytes] | None = None,
-        extra_params: dict[str, object] | None = None,
-    ) -> ProviderOutput:
-        api_key = config.api_key.get_secret_value() if config.api_key else None
-        if not api_key:
-            raise ValueError("Qwen API key missing")
+    def open_client(self, config: VideoGenerationConfig) -> httpx.AsyncClient:
+        api_key = self.require_api_key(config, "Qwen API key missing")
+        return create_httpx_client(
+            timeout=httpx.Timeout(config.timeout_seconds, connect=30.0),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "X-DashScope-Async": "enable",
+            },
+        )
 
-        effective_model = model or config.model or _DEFAULT_MODEL
-        if reference_images:
+    async def submit(self, client: httpx.AsyncClient, request: VideoRequest) -> ProviderJob:
+        config = request.config
+        effective_model = request.model or config.model or _DEFAULT_MODEL
+        if request.reference_images:
             effective_model = _resolve_i2v_model(effective_model)
-        base_url = (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
 
         parameters = self._build_parameters(
-            duration_seconds=duration_seconds or config.default_duration_seconds,
-            aspect_ratio=aspect_ratio or config.default_aspect_ratio,
-            resolution=resolution or config.default_resolution,
-            enable_audio=enable_audio,
-            extra_params=extra_params,
+            duration_seconds=request.duration_seconds or config.default_duration_seconds,
+            aspect_ratio=request.aspect_ratio or config.default_aspect_ratio,
+            resolution=request.resolution or config.default_resolution,
+            enable_audio=request.enable_audio,
+            extra_params=request.extra_params,
         )
-        input_payload: dict[str, object] = {"prompt": prompt}
-        if reference_images:
+        input_payload: dict[str, object] = {"prompt": request.prompt}
+        if request.reference_images:
             from ._image_utils import encode_image_data_url
 
-            input_payload["img_url"] = encode_image_data_url(reference_images[0])
+            input_payload["img_url"] = encode_image_data_url(request.reference_images[0])
         body: dict[str, object] = {
             "model": effective_model,
             "input": input_payload,
@@ -148,32 +142,55 @@ class QwenVideoProvider(VideoGenerationProvider):
         if parameters:
             body["parameters"] = parameters
 
-        timeout = httpx.Timeout(config.timeout_seconds, connect=30.0)
-        headers = {
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "X-DashScope-Async": "enable",
-        }
+        resp = await client.post(
+            f"{self._base_url(config)}/api/v1/services/aigc/video-generation/video-synthesis",
+            json=body,
+        )
+        resp.raise_for_status()
+        task_id = (resp.json().get("output", {}).get("task_id") or "").strip()
+        if not task_id:
+            raise ValueError("Qwen response missing task_id")
 
-        async with create_httpx_client(timeout=timeout, headers=headers) as client:
-            submit_url = f"{base_url}/api/v1/services/aigc/video-generation/video-synthesis"
-            resp = await client.post(submit_url, json=body)
-            resp.raise_for_status()
-            submitted = resp.json()
-            task_id = (submitted.get("output", {}).get("task_id") or "").strip()
-            if not task_id:
-                raise ValueError("Qwen response missing task_id")
+        if config.progress_callback:
+            await config.progress_callback(f"Submitted to Qwen (task={task_id}), polling...")
+        return ProviderJob(job_id=task_id)
 
-            if config.progress_callback:
-                await config.progress_callback(f"Submitted to Qwen (task={task_id}), polling...")
+    async def poll(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> JobStatus:
+        resp = await client.get(
+            f"{self._base_url(config)}/api/v1/tasks/{job.job_id}", timeout=self.read_timeout(config)
+        )
+        resp.raise_for_status()
+        payload: dict[str, object] = resp.json()
+        output_obj = payload.get("output")
+        output: dict[str, object] = output_obj if isinstance(output_obj, dict) else {}
+        status = str(output.get("task_status") or "").strip().upper()
+        if status == "SUCCEEDED":
+            return JobStatus.succeeded(payload)
+        if status in ("FAILED", "CANCELED"):
+            msg = output.get("message") or payload.get("message") or f"Qwen task {job.job_id} {status.lower()}"
+            return JobStatus.failed(str(msg))
+        return JobStatus.running()
 
-            completed = await self._poll(client, base_url, task_id, config)
+    async def retrieve(
+        self,
+        client: httpx.AsyncClient,
+        job: ProviderJob,
+        completed: dict[str, object],
+        config: VideoGenerationConfig,
+    ) -> ProviderOutput:
+        return ProviderOutput(assets=await self._download_videos(completed, config))
 
-            if config.progress_callback:
-                await config.progress_callback("Generation complete, downloading video...")
+    async def cancel(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> bool:
+        """DashScope cancels only a task still queued (PENDING); the answer for a running task is an HTTP 400."""
+        resp = await client.post(
+            f"{self._base_url(config)}/api/v1/tasks/{job.job_id}/cancel", timeout=self.read_timeout(config)
+        )
+        logger.info("Qwen task %s cancel answered HTTP %d", job.job_id, resp.status_code)
+        return True
 
-            assets = await self._download_videos(client, completed, config)
-            return ProviderOutput(assets=assets)
+    @staticmethod
+    def _base_url(config: VideoGenerationConfig) -> str:
+        return (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
 
     def _build_parameters(
         self,
@@ -200,31 +217,8 @@ class QwenVideoProvider(VideoGenerationProvider):
                 params["watermark"] = watermark
         return params or None
 
-    async def _poll(
-        self,
-        client: httpx.AsyncClient,
-        base_url: str,
-        task_id: str,
-        config: VideoGenerationConfig,
-    ) -> dict[str, object]:
-        for _ in range(config.max_poll_attempts):
-            resp = await client.get(f"{base_url}/api/v1/tasks/{task_id}")
-            resp.raise_for_status()
-            payload: dict[str, object] = resp.json()
-            output_obj = payload.get("output")
-            output: dict[str, object] = output_obj if isinstance(output_obj, dict) else {}
-            status = str(output.get("task_status") or "").strip().upper()
-            if status == "SUCCEEDED":
-                return payload
-            if status in ("FAILED", "CANCELED"):
-                msg = output.get("message") or payload.get("message") or f"Qwen task {task_id} {status.lower()}"
-                raise RuntimeError(str(msg))
-            await asyncio.sleep(config.poll_interval_seconds)
-        raise TimeoutError(f"Qwen video generation task {task_id} did not finish in time")
-
     async def _download_videos(
         self,
-        client: httpx.AsyncClient,
         payload: dict[str, object],
         config: VideoGenerationConfig,
     ) -> list[VideoAsset]:
@@ -249,29 +243,12 @@ class QwenVideoProvider(VideoGenerationProvider):
             raise ValueError("Qwen completed without output video URLs")
 
         videos: list[VideoAsset] = []
-        dl_timeout = config.timeout_seconds
-        from myrm_agent_harness.core.security.http.secure_fetch import (
-            ContentTooLargeError,
-            secure_get,
-        )
-
         for i, url in enumerate(urls):
-            try:
-                resp = await secure_get(
-                    url,
-                    timeout=dl_timeout,
-                    max_content_length=config.max_download_bytes,
-                )
-            except ContentTooLargeError as exc:
-                raise ValueError(
-                    f"Video exceeds max download size (>{config.max_download_bytes} bytes): {url[:80]}"
-                ) from exc
-            resp.raise_for_status()
-            data = resp.content
+            resp = await fetch_video(url, config)
             mime = resp.headers.get("content-type", "video/mp4").strip()
             videos.append(
                 VideoAsset(
-                    data=data,
+                    data=resp.content,
                     mime_type=mime,
                     filename=f"video-{i + 1}.mp4",
                     metadata={"source_url": url},
@@ -288,8 +265,7 @@ class QwenVideoProvider(VideoGenerationProvider):
                 timeout=httpx.Timeout(10.0),
                 headers={"Authorization": f"Bearer {api_key}"},
             ) as client:
-                base_url = (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
-                resp = await client.get(f"{base_url}/api/v1/tasks/none")
+                resp = await client.get(f"{self._base_url(config)}/api/v1/tasks/none")
                 return resp.status_code in (200, 400, 404)
         except Exception:
             return False

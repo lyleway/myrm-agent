@@ -7,7 +7,7 @@
  * - gateMcpConfig, gateMcpConfigBatch, gateMcpEnable, mcpConfigHasSecretRefs, buildLastScanSummary
  *
  * [POS]
- * Unified MCP security gate for Settings UI save, enable, import, and catalog flows.
+ * Unified MCP security gate for Settings UI save, enable, import, registry, and catalog flows.
  */
 
 import { scanMCPConfig, scanMCPConfigBatch, validateMCPConfig, type MCPScanResult } from '@/services/llm-config';
@@ -37,8 +37,12 @@ export function buildLastScanSummary(scanResult: MCPScanResult): MCPLastScanSumm
   };
 }
 
+/** The config reads agent secrets (`{{secret:KEY}}` headers, `required_secrets` env), which verification does not have. */
 export function mcpConfigHasSecretRefs(config: MCPServiceConfig): boolean {
-  return Object.values(config.headers || {}).some((value) => value.includes('{{secret:'));
+  return (
+    (config.required_secrets?.length ?? 0) > 0 ||
+    Object.values(config.headers || {}).some((value) => value.includes('{{secret:'))
+  );
 }
 
 /** Enable/save gate: static scan + verify when headers have no unresolved secret refs. */

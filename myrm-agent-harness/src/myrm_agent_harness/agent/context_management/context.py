@@ -55,7 +55,8 @@ class AgentContext:
         chat_id: 会话 ID,用于工作空间复用
         user_query: 用户原始查询,用于任务感知的过滤
         user_instructions: 用户自定义指令
-        max_context_tokens: 模型上下文窗口大小,用于动态计算压缩/摘要阈值
+        max_context_tokens: 模型上下文窗口大小,用于动态计算压缩/摘要阈值(缺省按 128,000 算);外部工具池按装配期的
+            AgentRuntimeSpec.max_context_tokens 分档、不读这里,嵌入者给两处同一个值
         compress_start_ratio: 用户/智能体级可配置压缩起始比率 (0.20~0.85)
     """
 

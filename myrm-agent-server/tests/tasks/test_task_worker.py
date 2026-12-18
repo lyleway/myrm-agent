@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from myrm_agent_harness.toolkits.llms.media_inputs import MediaFetchError, MediaInputError
+from myrm_agent_harness.toolkits.llms.video.job_runner import UPSTREAM_CANCEL_TIMEOUT_SECONDS
 from myrm_agent_harness.toolkits.tasks import (
     ErrorRecoverability,
     SQLiteTaskStore,
@@ -438,3 +439,8 @@ async def test_stop_marks_in_flight_runs_interrupted(tmp_path: Path) -> None:
     assert saved.error is not None
     assert saved.error.error_type == "interrupted"
     assert saved.error.recoverable == ErrorRecoverability.TRANSIENT
+
+
+def test_a_video_runs_upstream_cancel_finishes_inside_the_stop_grace_period() -> None:
+    """``stop()`` abandons a run still winding down after the grace period, so the cancel an abort sends must end sooner."""
+    assert UPSTREAM_CANCEL_TIMEOUT_SECONDS < worker_module._STOP_GRACE_SECONDS

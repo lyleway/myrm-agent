@@ -190,7 +190,9 @@ class AgentRuntimeSpec:
     """The context window of the agent's model in tokens, as the host's model settings state it.
 
     The window decides how many external tool schemas the agent is given. ``None`` leaves it to what the model object
-    reports (``get_model_context_limit``); a window nobody knows is planned for as a large one.
+    reports (``get_model_context_limit``); a window nobody knows is planned for as a large one. It is read once, when
+    the agent is assembled. Compaction and summary thresholds do not read it: they read the per-request
+    ``AgentContext.max_context_tokens`` (128,000 when absent), so give both places the same window.
     """
 
 

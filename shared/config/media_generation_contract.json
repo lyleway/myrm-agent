@@ -77,7 +77,7 @@
     "video_result": {
       "video_urls": ["media://media_vid_1"],
       "provider": "gemini",
-      "model": "veo-3.1-fast-generate-preview",
+      "model": "gemini-omni-1.2-flash",
       "prompt": "waves at sunset",
       "latency_ms": 61000,
       "workspace_files": ["./_generated/media_vid_1.mp4"]

@@ -39,19 +39,19 @@ const imageConfig: ImageGenerationConfig = {
 
 const videoConfig: VideoGenerationConfig = {
   provider: 'gemini',
-  model: 'veo-3.1-fast-generate-preview',
+  model: 'gemini-omni-1.2-flash',
   fallbackProviders: [],
   timeoutSeconds: 120,
   maxRetries: 2,
 };
 
 const geminiStatus = (overrides: Partial<MediaProviderStatus> = {}): MediaProviderStatus => ({
-  name: 'Google Veo',
+  name: 'Google Gemini Omni',
   hasApiKey: false,
   healthy: false,
   configured: false,
-  defaultModel: 'veo-3.1-fast-generate-preview',
-  models: [{ id: 'veo-3.1-fast-generate-preview', name: 'Veo 3.1 Fast' }],
+  defaultModel: 'gemini-omni-1.2-flash',
+  models: [{ id: 'gemini-omni-1.2-flash', name: 'Gemini Omni 1.2 Flash' }],
   ...overrides,
 });
 

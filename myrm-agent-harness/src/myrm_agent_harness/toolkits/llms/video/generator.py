@@ -4,34 +4,42 @@ Handles multi-provider failover, content normalization, and task lifecycle.
 
 [INPUT]
 - _overrides::sanitize_overrides (POS: Pure function that fits request params to a provider's declared capabilities)
+- _helpers::moderation_block, safe_truncate, validate_video_content (POS: failure classification, message formatting, content validation)
+- job_runner::unresolved_job_note (POS: tells a failure's reader what became of the upstream job)
+- providers.base::ProviderRegistry (POS: provider lookup by id)
 
 [OUTPUT]
 - VideoGenerator: Video generation with failover and override sanitization.
 
 [POS]
-Video generation orchestrator.
+Video generation orchestrator. A config gets exactly one provider run; a failed run is never repeated on the same
+provider (the provider's own job policy decides what may be resent), it falls over to the next config instead.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from dataclasses import replace
 
-from ._helpers import is_retryable, safe_truncate, validate_video_content
+from ._helpers import moderation_block, safe_truncate, validate_video_content
 from ._overrides import sanitize_overrides
+from .job_runner import unresolved_job_note
 from .models import (
     FailoverAttempt,
+    JobTrace,
     MediaMeta,
     ModerationBlockedError,
     VideoGenerationConfig,
     VideoGenerationError,
     VideoResult,
 )
-from .providers.base import ProviderOutput, ProviderRegistry
+from .providers.base import ProviderRegistry, VideoGenerationProvider
 
 logger = logging.getLogger(__name__)
+
+# The summary of a failed chain names every attempt, including the job each one left behind.
+_ALL_FAILED_ERRORS_MAX_LEN = 2000
 
 
 class VideoGenerator:
@@ -40,8 +48,8 @@ class VideoGenerator:
     Lifecycle:
     1. Resolve provider/model from config chain
     2. Sanitize request params against provider capabilities
-    3. Call provider.generate() with retry
-    4. On failure, try next fallback config
+    3. Run provider.generate() once: it submits the paid job once and waits on that job
+    4. On failure, try next fallback config; the failure names the upstream job it left behind
     5. Persist the winning result via media_callback (fail-closed: a video that cannot be stored fails the call)
     """
 
@@ -79,13 +87,12 @@ class VideoGenerator:
         reference_images: list[bytes] | None = None,
         reference_videos: list[bytes] | None = None,
         extra_params: dict[str, object] | None = None,
-        cancellation_event: asyncio.Event | None = None,
     ) -> VideoResult:
         """Generate video with ordered failover across provider configs.
 
         Priority chain: explicit args → primary config → fallback configs.
         Unsupported overrides are silently dropped and reported in the result.
-        Per-provider timeout is enforced via config.timeout_seconds.
+        Each config's run is bounded by its own config.timeout_seconds, covering submission, waiting and download.
         """
         configs = self._build_config_chain(provider_id, model)
         attempts: list[FailoverAttempt] = []
@@ -104,12 +111,11 @@ class VideoGenerator:
                 continue
 
             effective_model = cfg.model or provider.default_model
-            t_start = time.monotonic()
             try:
-                coro = self._call_with_retry(
+                result = await self._attempt(
                     prompt=prompt,
                     config=cfg,
-                    provider_id=cfg.provider,
+                    provider=provider,
                     model_id=effective_model,
                     duration_seconds=duration_seconds,
                     aspect_ratio=aspect_ratio,
@@ -118,30 +124,7 @@ class VideoGenerator:
                     reference_images=reference_images,
                     reference_videos=reference_videos,
                     extra_params=extra_params,
-                    cancellation_event=cancellation_event,
                 )
-                result = await asyncio.wait_for(coro, timeout=cfg.timeout_seconds)
-
-            except TimeoutError:
-                elapsed_ms = (time.monotonic() - t_start) * 1000
-                timeout_msg = f"Provider '{cfg.provider}/{effective_model}' timed out after {cfg.timeout_seconds}s"
-                logger.warning(timeout_msg)
-                attempts.append(
-                    FailoverAttempt(
-                        provider=cfg.provider,
-                        model=effective_model,
-                        error=timeout_msg,
-                        latency_ms=elapsed_ms,
-                    )
-                )
-                if idx < len(configs) - 1:
-                    continue
-                self._error_count += 1
-                all_errors = "; ".join(f"[{a.provider}/{a.model}] {a.error}" for a in attempts)
-                raise VideoGenerationError(
-                    f"All {len(configs)} provider(s) failed. Attempts: {safe_truncate(all_errors, 1000)}",
-                    latency_ms=sum(a.latency_ms for a in attempts),
-                ) from None
 
             except ModerationBlockedError:
                 self._error_count += 1
@@ -157,8 +140,9 @@ class VideoGenerator:
                     FailoverAttempt(
                         provider=cfg.provider,
                         model=effective_model,
-                        error=safe_truncate(str(e)),
+                        error=str(e),
                         latency_ms=e.latency_ms,
+                        job_id=e.job_id,
                     )
                 )
                 if idx < len(configs) - 1:
@@ -175,7 +159,7 @@ class VideoGenerator:
                 self._error_count += 1
                 all_errors = "; ".join(f"[{a.provider}/{a.model}] {a.error}" for a in attempts)
                 raise VideoGenerationError(
-                    f"All {len(configs)} provider(s) failed. Attempts: {safe_truncate(all_errors, 1000)}",
+                    f"All {len(configs)} provider(s) failed. Attempts: {safe_truncate(all_errors, _ALL_FAILED_ERRORS_MAX_LEN)}",
                     latency_ms=sum(a.latency_ms for a in attempts),
                 ) from e
 
@@ -200,12 +184,12 @@ class VideoGenerator:
             return [override, *self._config.fallback_configs]
         return [self._config, *self._config.fallback_configs]
 
-    async def _call_with_retry(
+    async def _attempt(
         self,
         *,
         prompt: str,
         config: VideoGenerationConfig,
-        provider_id: str,
+        provider: VideoGenerationProvider,
         model_id: str,
         duration_seconds: int | None,
         aspect_ratio: str | None,
@@ -214,12 +198,9 @@ class VideoGenerator:
         reference_images: list[bytes] | None,
         reference_videos: list[bytes] | None,
         extra_params: dict[str, object] | None,
-        cancellation_event: asyncio.Event | None,
     ) -> VideoResult:
-        provider = self._registry.get(provider_id)
-        if not provider:
-            raise VideoGenerationError(f"Provider '{provider_id}' not found")
-
+        """Run the provider once; a failure names the upstream job the run left behind."""
+        provider_id = config.provider
         sanitized, ignored, normalizations = sanitize_overrides(
             provider.capabilities,
             provider_id=provider_id,
@@ -231,109 +212,57 @@ class VideoGenerator:
             reference_videos=reference_videos,
         )
 
-        last_error: Exception | None = None
+        trace = JobTrace()
         t0 = time.monotonic()
-
-        for attempt in range(config.max_retries + 1):
-            if cancellation_event and cancellation_event.is_set():
-                raise VideoGenerationError(
-                    "Video generation cancelled by user",
-                    latency_ms=(time.monotonic() - t0) * 1000,
+        try:
+            output = await provider.generate(
+                prompt,
+                config,
+                model=model_id,
+                duration_seconds=sanitized.duration_seconds,
+                aspect_ratio=sanitized.aspect_ratio,
+                resolution=sanitized.resolution,
+                enable_audio=sanitized.enable_audio,
+                reference_images=sanitized.reference_images,
+                reference_videos=sanitized.reference_videos,
+                extra_params=extra_params,
+                trace=trace,
+            )
+            for video in output.assets:
+                validate_video_content(video.data, provider_id, model_id)
+        except Exception as exc:
+            elapsed_ms = (time.monotonic() - t0) * 1000
+            blocked = moderation_block(exc, latency_ms=elapsed_ms)
+            if blocked is not None:
+                raise blocked from exc
+            detail = str(exc) or f"no result within {config.timeout_seconds}s"
+            raise VideoGenerationError(
+                safe_truncate(
+                    f"Video generation failed ({type(exc).__name__}): {detail} "
+                    f"[provider={provider_id}, model={model_id}, elapsed={elapsed_ms:.0f}ms]"
                 )
-
-            try:
-                output: ProviderOutput = await provider.generate(
-                    prompt,
-                    config,
-                    model=model_id,
-                    duration_seconds=sanitized.duration_seconds,
-                    aspect_ratio=sanitized.aspect_ratio,
-                    resolution=sanitized.resolution,
-                    enable_audio=sanitized.enable_audio,
-                    reference_images=sanitized.reference_images,
-                    reference_videos=sanitized.reference_videos,
-                    extra_params=extra_params,
-                )
-
-                for video in output.assets:
-                    validate_video_content(video.data, provider_id, model_id)
-
-                elapsed_ms = (time.monotonic() - t0) * 1000
-
-                logger.info(
-                    "Video generated: provider=%s model=%s elapsed=%.0fms",
-                    provider_id,
-                    model_id,
-                    elapsed_ms,
-                )
-                return VideoResult(
-                    videos=output.assets,
-                    provider=provider_id,
-                    model=model_id,
-                    latency_ms=elapsed_ms,
-                    ignored_overrides=ignored,
-                    normalizations=normalizations,
-                    revised_prompt=output.revised_prompt,
-                )
-
-            except Exception as exc:
-                msg_lower = str(exc).lower()
-                is_422 = getattr(exc, "status_code", None) == 422 or getattr(exc, "code", None) == 422
-                has_safety_keywords = (
-                    "content_filter" in msg_lower
-                    or "moderation" in msg_lower
-                    or "sensitive" in msg_lower
-                    or "safety" in msg_lower
-                    or "policy" in msg_lower
-                    or "violation" in msg_lower
-                    or "nsfw" in msg_lower
-                    or "copyright" in msg_lower
-                )
-                is_mod_blocked = (
-                    isinstance(exc, ModerationBlockedError)
-                    or (is_422 and has_safety_keywords)
-                    or "content_filter" in msg_lower
-                    or "moderation" in msg_lower
-                    or "sensitive content" in msg_lower
-                    or "safety policy" in msg_lower
-                    or "nsfw" in msg_lower
-                )
-                if is_mod_blocked:
-                    elapsed_ms = (time.monotonic() - t0) * 1000
-                    reason = "Content safety or moderation policy violation"
-                    if "nsfw" in msg_lower:
-                        reason = "Content flagged for NSFW safety policy violation"
-                    elif "copyright" in msg_lower:
-                        reason = "Content flagged for potential copyright or IP violation"
-                    raise ModerationBlockedError(
-                        safe_truncate(f"Video generation rejected by safety filter: {exc}"),
-                        violation_reason=reason,
-                        latency_ms=elapsed_ms,
-                    ) from exc
-
-                last_error = exc
-                if not is_retryable(exc) or attempt >= config.max_retries:
-                    break
-                delay = 2.0 * (attempt + 1)
-                logger.warning(
-                    "Video gen attempt %d/%d (%s/%s) failed: %s. Retrying in %.1fs",
-                    attempt + 1,
-                    config.max_retries + 1,
-                    provider_id,
-                    model_id,
-                    safe_truncate(str(exc)),
-                    delay,
-                )
-                await asyncio.sleep(delay)
+                + unresolved_job_note(trace),
+                latency_ms=elapsed_ms,
+                job_id=trace.unresolved_job_id,
+            ) from exc
 
         elapsed_ms = (time.monotonic() - t0) * 1000
-        raise VideoGenerationError(
-            safe_truncate(
-                f"Video generation failed ({type(last_error).__name__}): {last_error} "
-                f"[provider={provider_id}, model={model_id}, elapsed={elapsed_ms:.0f}ms]"
-            ),
+        logger.info(
+            "Video generated: provider=%s model=%s elapsed=%.0fms",
+            provider_id,
+            model_id,
+            elapsed_ms,
+        )
+        return VideoResult(
+            videos=output.assets,
+            provider=provider_id,
+            model=model_id,
             latency_ms=elapsed_ms,
-        ) from last_error
+            ignored_overrides=ignored,
+            normalizations=normalizations,
+            revised_prompt=output.revised_prompt,
+            job_id=trace.job_id,
+        )
 
     async def _persist(self, result: VideoResult, prompt: str) -> VideoResult:
         """Store every video through the primary config's media callback and attach the stable references.

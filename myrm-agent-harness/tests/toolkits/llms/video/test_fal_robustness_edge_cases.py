@@ -4,29 +4,20 @@ Covers:
 1. Oversized inline raw bytes (>5MB) rejection to protect from HTTP 413.
 2. Parent request id pass-through for continuation.
 3. Unrecognized response formats without video URL.
-4. Transient 500 error on status polling leading to retry.
+4. Transient 500 error on status polling leading to a repeated read of the same request.
 """
 
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import httpx
 import pytest
-from pydantic import SecretStr
 
-from myrm_agent_harness.toolkits.llms.video.models import VideoGenerationConfig
 from myrm_agent_harness.toolkits.llms.video.providers.fal_provider import FalVideoProvider
-
-
-def _cfg() -> VideoGenerationConfig:
-    return VideoGenerationConfig(
-        provider="fal",
-        model="fal-ai/flux-3-video",
-        api_key=SecretStr("test-fal-key"),
-        base_url="https://queue.fal.run",
-        timeout_seconds=30.0,
-    )
+from tests.toolkits.llms.video.fal_support import CLIENT as _CLIENT
+from tests.toolkits.llms.video.fal_support import SECURE_GET as _SECURE_GET
+from tests.toolkits.llms.video.fal_support import cfg as _cfg
+from tests.toolkits.llms.video.fal_support import response as _response
 
 
 @pytest.mark.asyncio
@@ -47,7 +38,7 @@ async def test_generate_parent_request_id_continuation() -> None:
 
     mock_client = MagicMock()
     mock_client.post = AsyncMock(
-        return_value=httpx.Response(
+        return_value=_response(
             200,
             json={
                 "status_url": "https://queue.fal.run/status/req-parent",
@@ -57,16 +48,16 @@ async def test_generate_parent_request_id_continuation() -> None:
     )
     mock_client.get = AsyncMock(
         side_effect=[
-            httpx.Response(200, json={"status": "COMPLETED"}),
-            httpx.Response(200, json={"video": {"url": "https://media.fal.run/video_p.mp4"}}),
+            _response(200, json={"status": "COMPLETED"}),
+            _response(200, json={"video": {"url": "https://media.fal.run/video_p.mp4"}}),
         ]
     )
     mock_client.aclose = AsyncMock()
 
-    fake_resp = httpx.Response(200, content=fake_video_bytes)
+    fake_resp = _response(200, content=fake_video_bytes)
     with (
-        patch("myrm_agent_harness.toolkits.llms.video.providers.fal_provider.create_httpx_client", return_value=mock_client),
-        patch("myrm_agent_harness.toolkits.llms.video.providers.fal_provider.secure_get", AsyncMock(return_value=fake_resp)),
+        patch(_CLIENT, return_value=mock_client),
+        patch(_SECURE_GET, AsyncMock(return_value=fake_resp)),
         patch("asyncio.sleep", AsyncMock()),
     ):
         output = await provider.generate(
@@ -84,13 +75,13 @@ async def test_generate_parent_request_id_continuation() -> None:
 
 @pytest.mark.asyncio
 async def test_generate_status_polling_transient_500_retries() -> None:
-    """When status polling encounters transient 500 error, it continues polling until COMPLETED."""
+    """A status read that fails with a 500 is read again on the same request until it COMPLETES; nothing is resubmitted."""
     provider = FalVideoProvider()
     fake_video_bytes = b"\x00\x00\x00\x18ftypmp42transient-500"
 
     mock_client = MagicMock()
     mock_client.post = AsyncMock(
-        return_value=httpx.Response(
+        return_value=_response(
             200,
             json={
                 "status_url": "https://queue.fal.run/status/req-500",
@@ -100,21 +91,22 @@ async def test_generate_status_polling_transient_500_retries() -> None:
     )
     mock_client.get = AsyncMock(
         side_effect=[
-            httpx.Response(500, text="Internal Server Error"),
-            httpx.Response(200, json={"status": "IN_PROGRESS"}),
-            httpx.Response(200, json={"status": "COMPLETED"}),
-            httpx.Response(200, json={"video": {"url": "https://media.fal.run/video_ok.mp4"}}),
+            _response(500, text="Internal Server Error"),
+            _response(200, json={"status": "IN_PROGRESS"}),
+            _response(200, json={"status": "COMPLETED"}),
+            _response(200, json={"video": {"url": "https://media.fal.run/video_ok.mp4"}}),
         ]
     )
     mock_client.aclose = AsyncMock()
 
-    fake_resp = httpx.Response(200, content=fake_video_bytes)
+    fake_resp = _response(200, content=fake_video_bytes)
     with (
-        patch("myrm_agent_harness.toolkits.llms.video.providers.fal_provider.create_httpx_client", return_value=mock_client),
-        patch("myrm_agent_harness.toolkits.llms.video.providers.fal_provider.secure_get", AsyncMock(return_value=fake_resp)),
+        patch(_CLIENT, return_value=mock_client),
+        patch(_SECURE_GET, AsyncMock(return_value=fake_resp)),
         patch("asyncio.sleep", AsyncMock()),
     ):
         output = await provider.generate("test prompt", _cfg())
 
     assert len(output.assets) == 1
     assert output.assets[0].data == fake_video_bytes
+    assert mock_client.post.await_count == 1

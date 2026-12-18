@@ -109,7 +109,7 @@ def test_video_generation_credential_from_fallback() -> None:
         provider="volcengine",
         model="seedance-2-0",
         api_key=None,
-        fallback_providers=[{"provider": "gemini", "model": "veo-3.1-fast-generate-preview", "api_key": "fallback-key"}],
+        fallback_providers=[{"provider": "gemini", "model": "gemini-omni-1.2-flash", "api_key": "fallback-key"}],
     )
     assert _video_generation_credential_configured(params)
 
@@ -220,7 +220,7 @@ def test_video_tool_is_mounted_when_only_a_fallback_has_a_key() -> None:
     tools = _video_tools(
         provider="volcengine",
         model="seedance-2-0",
-        fallback_providers=[{"provider": "gemini", "model": "veo-3.1-fast-generate-preview", "api_key": "fb-key"}],
+        fallback_providers=[{"provider": "gemini", "model": "gemini-omni-1.2-flash", "api_key": "fb-key"}],
     )
 
     assert [getattr(tool, "name", None) for tool in tools] == ["video_tool"]
@@ -241,7 +241,7 @@ def test_video_engine_and_its_fallbacks_route_through_the_gateway_the_credential
             provider="volcengine",
             model="seedance-2-0",
             gateway_config=saved,
-            fallback_providers=[{"provider": "gemini", "model": "veo-3.1-fast-generate-preview", "api_key": "fb-key"}],
+            fallback_providers=[{"provider": "gemini", "model": "gemini-omni-1.2-flash", "api_key": "fb-key"}],
         )
 
     assert len(tools) == 1
@@ -264,15 +264,13 @@ def test_video_fallbacks_the_registry_does_not_serve_are_dropped() -> None:
             api_key="video-key",
             fallback_providers=[
                 {"provider": "openai", "model": "sora-2", "api_key": "x"},
-                {"provider": "gemini", "model": "veo-3.1-fast-generate-preview", "api_key": "fb-key"},
+                {"provider": "gemini", "model": "gemini-omni-1.2-flash", "api_key": "fb-key"},
             ],
         )
 
     assert len(tools) == 1
     (config,) = captured
-    assert [(fallback.provider, fallback.model) for fallback in config.fallback_configs] == [
-        ("gemini", "veo-3.1-fast-generate-preview")
-    ]
+    assert [(fallback.provider, fallback.model) for fallback in config.fallback_configs] == [("gemini", "gemini-omni-1.2-flash")]
 
 
 def test_video_tool_load_failure_is_swallowed() -> None:

@@ -99,6 +99,40 @@ async def test_publish_inspector_view_throttles_rapid_emits() -> None:
 
 
 @pytest.mark.asyncio
+async def test_publish_inspector_view_drops_a_view_that_got_no_screenshot_and_leaves_the_next_one_unthrottled() -> None:
+    from myrm_agent_harness.toolkits.browser.session.browser_session_view_mixin import (
+        BrowserSessionViewMixin,
+    )
+    from myrm_agent_harness.toolkits.browser.utils.page_screenshot import ScreenshotUnavailableError
+
+    class _Session(BrowserSessionViewMixin):
+        _view_emit_last_monotonic = 0.0
+
+        async def _ensure_components(self) -> None:
+            return None
+
+    session = _Session()
+    sink = _CaptureSink()
+    progress_sink.set_tool_progress_sink(sink)
+    capture = "myrm_agent_harness.toolkits.browser.session.view_update_payload.capture_browser_view_update_data"
+    payload = {"screenshot_base64": "abc", "mime_type": "image/jpeg", "refs": {}}
+
+    try:
+        with patch(capture, new=AsyncMock(side_effect=ScreenshotUnavailableError("page busy"))):
+            await session._publish_inspector_view()
+
+        assert sink.events == []
+
+        # The page answers again: the view that was dropped did not start the throttle window.
+        with patch(capture, new=AsyncMock(return_value=payload)):
+            await session._publish_inspector_view()
+
+        assert [event["data"] for event in sink.events] == [payload]
+    finally:
+        progress_sink.set_tool_progress_sink(None)
+
+
+@pytest.mark.asyncio
 async def test_capture_snapshot_skips_nested_inspector_publish() -> None:
     from myrm_agent_harness.toolkits.browser.session.view_update_payload import (
         capture_browser_view_update_data,

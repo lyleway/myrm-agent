@@ -52,15 +52,12 @@ vi.mock('@/lib/utils/media', async (importOriginal) => ({
 vi.mock('../TtsGenerationSection', () => ({ default: () => null }));
 
 const status = (overrides: Partial<MediaProviderStatus> = {}): MediaProviderStatus => ({
-  name: 'Google Veo',
+  name: 'Google Gemini Omni',
   hasApiKey: true,
   healthy: true,
   configured: true,
-  defaultModel: 'veo-3.1-fast-generate-preview',
-  models: [
-    { id: 'veo-3.1-fast-generate-preview', name: 'Veo 3.1 Fast' },
-    { id: 'veo-3.1-generate-preview', name: 'Veo 3.1' },
-  ],
+  defaultModel: 'gemini-omni-1.2-flash',
+  models: [{ id: 'gemini-omni-1.2-flash', name: 'Gemini Omni 1.2 Flash' }],
   ...overrides,
 });
 
@@ -178,7 +175,14 @@ describe('MediaGenerationSection with nothing chosen', () => {
 
     await user.click(emptyDropdowns()[1]);
 
-    for (const label of ['Google Veo', 'Qwen Wan', 'MiniMax Hailuo', 'xAI Grok', 'FAL.ai', 'Volcengine Seedance']) {
+    for (const label of [
+      'Google Gemini Omni',
+      'Qwen Wan',
+      'MiniMax Hailuo',
+      'xAI Grok',
+      'FAL.ai',
+      'Volcengine Seedance',
+    ]) {
       expect(screen.getByRole('button', { name: new RegExp(`^${label}`) })).toBeInTheDocument();
     }
     expect(screen.queryByText(/Sora/)).toBeNull();
@@ -312,7 +316,7 @@ describe('MediaGenerationSection video choice', () => {
 
     await user.click(emptyDropdowns()[1]);
 
-    expect(screen.getByRole('button', { name: /^Google Veo/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Google Gemini Omni/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^xAI Grok/ })).toBeInTheDocument();
     expect(screen.queryByText(/OpenAI/)).toBeNull();
   });
@@ -335,7 +339,7 @@ describe('MediaGenerationSection video choice', () => {
       videoGeneration: {
         provider: 'xai',
         model: 'grok-imagine-video',
-        fallbackProviders: [{ provider: 'gemini', model: 'veo-3.1-fast-generate-preview' }],
+        fallbackProviders: [{ provider: 'gemini', model: 'gemini-omni-1.2-flash' }],
         timeoutSeconds: 200,
         maxRetries: 2,
         defaultAspectRatio: '16:9',
@@ -345,12 +349,12 @@ describe('MediaGenerationSection video choice', () => {
     await renderSection();
 
     await user.click(screen.getByRole('button', { name: /^xAI Grok/ }));
-    await user.click(screen.getByRole('button', { name: /^Google Veo/ }));
+    await user.click(screen.getByRole('button', { name: /^Google Gemini Omni/ }));
 
     expect(kit.setVideoGeneration).toHaveBeenCalledExactlyOnceWith({
       provider: 'gemini',
-      model: 'veo-3.1-fast-generate-preview',
-      fallbackProviders: [{ provider: 'gemini', model: 'veo-3.1-fast-generate-preview' }],
+      model: 'gemini-omni-1.2-flash',
+      fallbackProviders: [{ provider: 'gemini', model: 'gemini-omni-1.2-flash' }],
       timeoutSeconds: 200,
       maxRetries: 2,
       defaultAspectRatio: '16:9',
@@ -363,7 +367,7 @@ describe('MediaGenerationSection video choice', () => {
     await renderSection();
 
     await user.click(emptyDropdowns()[1]);
-    await user.click(screen.getByRole('button', { name: /^Google Veo/ }));
+    await user.click(screen.getByRole('button', { name: /^Google Gemini Omni/ }));
 
     expect(kit.setVideoGeneration).toHaveBeenCalledExactlyOnceWith({
       provider: 'gemini',
@@ -387,33 +391,43 @@ describe('MediaGenerationSection video choice', () => {
 
     await renderSection();
 
-    expect(screen.getByRole('button', { name: /Google Veo/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Google Gemini Omni/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Select again' })).toBeEnabled();
   });
 
   it('changes only the model when another model of the provider is chosen', async () => {
     const stored = {
-      provider: 'gemini',
-      model: 'veo-3.1-fast-generate-preview',
+      provider: 'xai',
+      model: 'grok-imagine-video',
       fallbackProviders: [],
       timeoutSeconds: 300,
       maxRetries: 1,
     };
     kit.config = { videoGeneration: stored };
+    kit.statuses = {
+      xai: status({
+        name: 'xAI Grok',
+        defaultModel: 'grok-imagine-video',
+        models: [
+          { id: 'grok-imagine-video', name: 'Grok Imagine Video' },
+          { id: 'grok-imagine-video-1.5', name: 'Grok Imagine Video 1.5' },
+        ],
+      }),
+    };
     const user = userEvent.setup();
     await renderSection();
 
-    await user.click(screen.getByRole('button', { name: 'Veo 3.1 Fast' }));
-    await user.click(screen.getByRole('button', { name: 'Veo 3.1' }));
+    await user.click(screen.getByRole('button', { name: 'Grok Imagine Video' }));
+    await user.click(screen.getByRole('button', { name: 'Grok Imagine Video 1.5' }));
 
-    expect(kit.setVideoGeneration).toHaveBeenCalledExactlyOnceWith({ ...stored, model: 'veo-3.1-generate-preview' });
+    expect(kit.setVideoGeneration).toHaveBeenCalledExactlyOnceWith({ ...stored, model: 'grok-imagine-video-1.5' });
   });
 
   it('shows the key form of the chosen provider when it has no key, and saves under its provider-table id', async () => {
     kit.config = {
       videoGeneration: {
         provider: 'gemini',
-        model: 'veo-3.1-fast-generate-preview',
+        model: 'gemini-omni-1.2-flash',
         fallbackProviders: [],
         timeoutSeconds: 300,
         maxRetries: 1,
@@ -435,7 +449,7 @@ describe('MediaGenerationSection video choice', () => {
     kit.config = {
       videoGeneration: {
         provider: 'gemini',
-        model: 'veo-3.1-fast-generate-preview',
+        model: 'gemini-omni-1.2-flash',
         fallbackProviders: [],
         timeoutSeconds: 300,
         maxRetries: 1,

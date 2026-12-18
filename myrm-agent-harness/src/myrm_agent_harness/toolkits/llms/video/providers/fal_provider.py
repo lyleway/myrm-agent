@@ -1,11 +1,12 @@
 """FAL.ai video generation provider (Black Forest Labs FLUX.3 Video, Kling, Luma).
 
 Supports T2V, I2V, Keyframes-to-Video interpolation, and Video Continuation
-via FAL.ai unified queue and submission API endpoints.
+via FAL.ai unified queue and submission API endpoints. Implements the submit → poll → retrieve → cancel
+hooks the job runner drives.
 
 [INPUT]
 - toolkits.llms._media_shared.types::ModeCapabilities, ProviderModeCapabilities (POS: Defines the contract between provider capability declarations and the normalization engine.)
-- core.security.http.secure_fetch::secure_get (SSRF-protected video asset downloads)
+- providers._download::fetch_video (SSRF-protected video asset downloads)
 
 [OUTPUT]
 - FalVideoProvider: class — FAL.ai Video Provider
@@ -16,28 +17,30 @@ FAL.ai video generation provider supporting FLUX.3 Video, Keyframes, and Continu
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import logging
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.core.security.http.secure_fetch import secure_get
+import httpx
+
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
 from myrm_agent_harness.toolkits.llms._media_shared.types import (
     ModeCapabilities,
     ProviderModeCapabilities,
 )
 
-from ..models import ProviderCapabilities, VideoAsset
+from ..models import JobStatus, ProviderCapabilities, ProviderJob, VideoAsset
+from ._download import fetch_video
 from .base import ModelInfo, ProviderOutput, VideoGenerationProvider
 
 if TYPE_CHECKING:
-    from ..models import VideoGenerationConfig
+    from ..models import VideoGenerationConfig, VideoRequest
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MODEL = "fal-ai/flux-3-video"
 _DEFAULT_BASE_URL = "https://queue.fal.run"
+_QUEUE_TIMEOUT_SECONDS = 30.0
 _SUPPORTED_DURATIONS = (5, 10)
 _ASPECT_RATIO_MAP: dict[str, str] = {
     "16:9": "16:9",
@@ -109,42 +112,114 @@ class FalVideoProvider(VideoGenerationProvider):
             ),
         )
 
-    async def generate(
-        self,
-        prompt: str,
-        config: VideoGenerationConfig,
-        *,
-        model: str | None = None,
-        duration_seconds: int | None = None,
-        aspect_ratio: str | None = None,
-        resolution: str | None = None,
-        enable_audio: bool | None = None,
-        reference_images: list[bytes] | None = None,
-        reference_videos: list[bytes] | None = None,
-        extra_params: dict[str, object] | None = None,
-    ) -> ProviderOutput:
-        """Submit generation request to FAL queue, poll for completion, and download assets."""
-        selected_model = model or self.default_model
-        api_key = config.api_key.get_secret_value() if config.api_key else ""
-        if not api_key:
-            raise ValueError("FAL.ai API key is required")
+    def open_client(self, config: VideoGenerationConfig) -> httpx.AsyncClient:
+        api_key = self.require_api_key(config, "FAL.ai API key is required")
+        return create_httpx_client(
+            timeout=_QUEUE_TIMEOUT_SECONDS,
+            headers={"Authorization": f"Key {api_key}", "Content-Type": "application/json"},
+        )
 
+    async def submit(self, client: httpx.AsyncClient, request: VideoRequest) -> ProviderJob:
+        """Send the request to the FAL queue; its answer names the status, result and cancel URLs of the queued request."""
+        config = request.config
+        selected_model = request.model or self.default_model
         base_url = (config.base_url or _DEFAULT_BASE_URL).rstrip("/")
         submit_url = f"{base_url}/{selected_model}"
 
-        headers = {
-            "Authorization": f"Key {api_key}",
-            "Content-Type": "application/json",
-        }
+        logger.info("Submitting video generation to FAL queue model=%s", selected_model)
+        resp = await client.post(submit_url, json=self._build_payload(request))
+        if resp.status_code not in (200, 201, 202):
+            raise httpx.HTTPStatusError(
+                f"FAL submission failed ({resp.status_code}): {resp.text}",
+                request=httpx.Request("POST", submit_url),
+                response=resp,
+            )
 
-        # Build payload
-        payload: dict[str, object] = {"prompt": prompt}
-        if duration_seconds:
-            payload["duration"] = duration_seconds
-        if aspect_ratio and aspect_ratio in _ASPECT_RATIO_MAP:
-            payload["aspect_ratio"] = _ASPECT_RATIO_MAP[aspect_ratio]
-        if enable_audio is not None:
-            payload["enable_audio"] = enable_audio
+        submit_data = resp.json()
+        request_id = str(submit_data.get("request_id") or "")
+        # Queue URLs address the app (owner/app), not the full model path.
+        app_url = f"{base_url}/{'/'.join(selected_model.split('/')[:2])}/requests/{request_id}"
+        context = {"model": selected_model}
+        if submit_data.get("status_url") or request_id:
+            context["status_url"] = str(submit_data.get("status_url") or f"{app_url}/status")
+            context["response_url"] = str(submit_data.get("response_url") or app_url)
+            context["cancel_url"] = str(submit_data.get("cancel_url") or f"{app_url}/cancel")
+            return ProviderJob(job_id=request_id, context=context)
+
+        # Direct synchronous response: the video is already in the answer.
+        video_info = submit_data.get("video") or submit_data
+        video_url = video_info.get("url") if isinstance(video_info, dict) else None
+        if not video_url:
+            raise RuntimeError(f"FAL returned unrecognized response: {submit_data}")
+        context["result_video_url"] = str(video_url)
+        return ProviderJob(job_id=request_id, context=context)
+
+    async def poll(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> JobStatus:
+        if job.context.get("result_video_url"):
+            return JobStatus.succeeded({})
+
+        resp = await client.get(job.context["status_url"], timeout=self.read_timeout(config))
+        resp.raise_for_status()
+        status_info: dict[str, object] = resp.json()
+        status_str = status_info.get("status")
+        if status_str == "COMPLETED":
+            return JobStatus.succeeded(status_info)
+        if status_str in ("FAILED", "ERROR"):
+            return JobStatus.failed(f"FAL video generation failed: {status_info.get('error', 'unknown error')}")
+        return JobStatus.running()
+
+    async def retrieve(
+        self,
+        client: httpx.AsyncClient,
+        job: ProviderJob,
+        completed: dict[str, object],
+        config: VideoGenerationConfig,
+    ) -> ProviderOutput:
+        video_url = job.context.get("result_video_url")
+        if not video_url:
+            # The status answer only says the request completed; the video is in the result it points to.
+            resp = await client.get(
+                job.context.get("response_url") or job.context["status_url"],
+                timeout=self.read_timeout(config),
+            )
+            resp.raise_for_status()
+            result: dict[str, object] = resp.json()
+            video_entry = result.get("video")
+            video_url = video_entry.get("url") if isinstance(video_entry, dict) else None
+            if not video_url:
+                raise RuntimeError(f"FAL result missing video url: {result}")
+
+        response = await fetch_video(str(video_url), config)
+        metadata: dict[str, object] = {"model": job.context["model"]}
+        if job.job_id:
+            metadata["request_id"] = job.job_id
+        return ProviderOutput(
+            assets=[VideoAsset(data=response.content, mime_type="video/mp4")],
+            provider_metadata=metadata,
+        )
+
+    async def cancel(self, client: httpx.AsyncClient, job: ProviderJob, config: VideoGenerationConfig) -> bool:
+        """FAL removes a queued request (HTTP 200) or asks a running one to stop (HTTP 202); a finished one answers 400."""
+        cancel_url = job.context.get("cancel_url")
+        if not cancel_url:
+            return False
+        resp = await client.put(cancel_url, timeout=self.read_timeout(config))
+        logger.info("FAL request %s cancel answered HTTP %d", job.job_id, resp.status_code)
+        return True
+
+    @staticmethod
+    def _build_payload(request: VideoRequest) -> dict[str, object]:
+        extra_params = request.extra_params
+        reference_images = request.reference_images
+        reference_videos = request.reference_videos
+
+        payload: dict[str, object] = {"prompt": request.prompt}
+        if request.duration_seconds:
+            payload["duration"] = request.duration_seconds
+        if request.aspect_ratio and request.aspect_ratio in _ASPECT_RATIO_MAP:
+            payload["aspect_ratio"] = _ASPECT_RATIO_MAP[request.aspect_ratio]
+        if request.enable_audio is not None:
+            payload["enable_audio"] = request.enable_audio
 
         # Explicit generation mode handling: "auto", "t2v", "i2v", "keyframes", "continuation"
         generation_mode = "auto"
@@ -213,104 +288,7 @@ class FalVideoProvider(VideoGenerationProvider):
                 if v is not None:
                     # Explicit extra_params overrides implicit guesses
                     payload[k] = v
-
-        client = create_httpx_client(timeout=30.0)
-        try:
-            # 1. Submit to queue
-            logger.info("Submitting video generation to FAL queue model=%s", selected_model)
-            resp = await client.post(submit_url, headers=headers, json=payload)
-            if resp.status_code not in (200, 201, 202):
-                raise RuntimeError(f"FAL submission failed ({resp.status_code}): {resp.text}")
-
-            submit_data = resp.json()
-            status_url = submit_data.get("status_url")
-            response_url = submit_data.get("response_url")
-            request_id = submit_data.get("request_id")
-
-            if not status_url and request_id:
-                status_url = f"{base_url}/{selected_model}/requests/{request_id}/status"
-            if not response_url and request_id:
-                response_url = f"{base_url}/{selected_model}/requests/{request_id}"
-
-            if not status_url:
-                # Direct synchronous response fallback
-                video_info = submit_data.get("video") or submit_data
-                video_url = video_info.get("url") if isinstance(video_info, dict) else None
-                if video_url:
-                    from myrm_agent_harness.core.security.http.secure_fetch import (
-                        ContentTooLargeError,
-                    )
-
-                    try:
-                        dl_resp = await secure_get(
-                            video_url,
-                            timeout=config.timeout_seconds,
-                            max_content_length=config.max_download_bytes,
-                        )
-                    except ContentTooLargeError as exc:
-                        raise ValueError(
-                            f"Video exceeds max download size (>{config.max_download_bytes} bytes): {video_url[:80]}"
-                        ) from exc
-                    if dl_resp.status_code >= 400:
-                        raise RuntimeError(f"Failed to download video from {video_url}: HTTP {dl_resp.status_code}")
-                    return ProviderOutput(assets=[VideoAsset(data=dl_resp.content, mime_type="video/mp4")])
-                raise RuntimeError(f"FAL returned unrecognized response: {submit_data}")
-
-            # 2. Poll for completion
-            poll_interval = 3.0
-            max_attempts = int(config.timeout_seconds / poll_interval) if config.timeout_seconds else 100
-            for _ in range(max_attempts):
-                await asyncio.sleep(poll_interval)
-                status_resp = await client.get(status_url, headers=headers)
-                if status_resp.status_code != 200:
-                    continue
-                status_info = status_resp.json()
-                status_str = status_info.get("status")
-
-                if status_str == "COMPLETED":
-                    break
-                if status_str in ("FAILED", "ERROR"):
-                    raise RuntimeError(f"FAL video generation failed: {status_info.get('error', 'unknown error')}")
-            else:
-                raise TimeoutError(f"FAL video generation timed out after {config.timeout_seconds}s")
-
-            # 3. Retrieve final result
-            res_target = response_url or status_url
-            final_resp = await client.get(res_target, headers=headers)
-            if final_resp.status_code != 200:
-                raise RuntimeError(f"Failed to fetch FAL result: {final_resp.text}")
-
-            result_data = final_resp.json()
-            video_entry = result_data.get("video")
-            video_url = video_entry.get("url") if isinstance(video_entry, dict) else None
-            if not video_url:
-                raise RuntimeError(f"FAL result missing video url: {result_data}")
-
-            # 4. Download video safely with SSRF protection
-            from myrm_agent_harness.core.security.http.secure_fetch import (
-                ContentTooLargeError,
-            )
-
-            try:
-                dl_resp = await secure_get(
-                    video_url,
-                    timeout=config.timeout_seconds,
-                    max_content_length=config.max_download_bytes,
-                )
-            except ContentTooLargeError as exc:
-                raise ValueError(
-                    f"Video exceeds max download size (>{config.max_download_bytes} bytes): {video_url[:80]}"
-                ) from exc
-
-            if dl_resp.status_code >= 400:
-                raise RuntimeError(f"Failed to download video from {video_url}: HTTP {dl_resp.status_code}")
-
-            return ProviderOutput(
-                assets=[VideoAsset(data=dl_resp.content, mime_type="video/mp4")],
-                provider_metadata={"request_id": request_id, "model": selected_model},
-            )
-        finally:
-            await client.aclose()
+        return payload
 
     async def health_check(self, config: VideoGenerationConfig) -> bool:
         """Probe FAL API connectivity using user API key."""

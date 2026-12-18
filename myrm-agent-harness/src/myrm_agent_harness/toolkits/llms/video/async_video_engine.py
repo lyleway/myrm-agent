@@ -29,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 PayloadPostprocessor = Callable[[dict[str, object]], dict[str, object]]
 
+# Resolving references and storing the result run inside the worker's deadline but outside every provider run.
+_WORKER_OVERHEAD_SECONDS = 120
+
 
 class AsyncVideoGenerationTools:
     """Async video generation tools for non-blocking Agent integration."""
@@ -82,6 +85,15 @@ class AsyncVideoGenerationTools:
     def _execution_config_payload(self) -> dict[str, object]:
         return self._serialize_config(self._config, include_fallbacks=True)
 
+    def _worker_deadline_seconds(self) -> int:
+        """Backstop deadline of the whole task: every config of the failover chain gets its full run deadline.
+
+        It must outlast the chain: when the worker's deadline fires first it cancels the run mid-flight and the
+        failure reaches the user without the upstream job it left behind.
+        """
+        chain = (self._config, *self._config.fallback_configs)
+        return sum(max(int(cfg.timeout_seconds), 1) for cfg in chain) + _WORKER_OVERHEAD_SECONDS
+
     async def generate_video(
         self,
         prompt: str,
@@ -128,7 +140,6 @@ class AsyncVideoGenerationTools:
         if self._payload_postprocessor is not None:
             payload = self._payload_postprocessor(payload)
 
-        timeout_seconds = max(int(self._config.timeout_seconds), 1)
         task = Task(
             task_id=task_id,
             task_type=TASK_TYPE_VIDEO_GENERATE,
@@ -136,7 +147,7 @@ class AsyncVideoGenerationTools:
             status=TaskStatus.PENDING,
             payload=payload,
             priority=5,
-            timeout=timeout_seconds,
+            timeout=self._worker_deadline_seconds(),
         )
         await self._task_store.create_task(task)
         logger.info("Created video generation task: %s", task_id)

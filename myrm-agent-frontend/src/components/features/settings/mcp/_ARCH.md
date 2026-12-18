@@ -19,15 +19,17 @@ MCP 服务配置 UI 子模块：列表、编辑、JSON 导入、注册中心浏�
 | `MCPScanAckDialog.tsx`       | 高风险 MCP 配置确认对话框                                                                                                                                                            |
 | `MCPReloadConfirmDialog.tsx` | MCP 变更保存前 reload 确认（prompt cache 预期；`useMCPConfig.persistConfigs` 触发）                                                                                                  |
 | `DeleteConfirmDialog.tsx`    | 删除确认                                                                                                                                                                             |
-| `MCPRegistryBrowser.tsx`     | 注册中心浏览器：搜索框为空时浏览整个注册中心，输入满 3 个字符才发起搜索（防抖 300ms；不足时提示而列表保持不变）；按游标分页「加载更多」；已安装过滤；过期响应丢弃 |
-| `MCPRegistryCard.tsx`        | 注册中心服务卡片：图标（发布者托管，不带 referrer、懒加载）/名称/描述/作者/安装按钮；`installable` 为 false 的条目显示「仅支持手动配置」与主页链接，没有安装按钮 |
-| `MCPInstallWizard.tsx`       | 安装向导：加载安装方案 → 展示将要运行的命令（stdio）或服务地址（远端）与风险提示 → 填写 `inputs`（密钥与名字像凭据的字段用密码框，有可选值的用下拉框，必填项校验）→ 经 `buildRegistryMcpConfig` 在本地合成配置交给 `onInstall` 并等它完成（期间禁用按钮；失败留在表单里并显示原因）；换一台服务器即整体重置。配置含明文凭据时会被安全扫描拒绝（`MCPSection` 提示被拒字段），向导不写保险库 |
+| `MCPRegistryBrowser.tsx`     | 注册中心浏览器：搜索（防抖 300ms，不足 3 个字符只列第一页）+ 游标分页（「加载更多」沿用产生该游标的那次搜索，跨页重复条目只留一份，只采用最后一次搜索的结果）；失败时给出「重新加载」，因为注册中心不再接受的游标永远不会再成功，重试必须从第一页重来；已安装的服务器显示「已安装」而不是隐藏                       |
+| `MCPRegistryCard.tsx`        | 注册中心服务卡片：图标/名称/描述/发布者/版本/托管或本地运行标记；有可一键安装的方式才给「安装」，否则只给详情链接                                                                      |
+| `MCPRegistryIcon.tsx`        | 发布者图标（卡片与向导共用）：不带来源页地址、懒加载；加载失败（404、被拦截）换成占位，按失败的地址记，换一个地址会重新尝试                                                              |
+| `MCPInstallWizard.tsx`       | 安装向导外壳：服务器信息、运行方式（托管端点 / 本地命令，多种时可切换，并原样展示将写入的端点或命令行）、第三方未审核提示（本地运行再加一条运行环境提示）、安全扫描说明；选中的方式交给 `MCPInstallOptionForm`，切换方式时表单按 `key` 重置 |
+| `MCPInstallOptionForm.tsx`   | 所选方式向用户要的东西：普通输入（默认值预填、有限选项用下拉、必填校验）与凭据清单（只列将存放的密钥名和是否必填，不给输入框）；点安装只交出 `{server, option, values}`，成功后的收尾由调用方的 `useMcpRegistryInstall` 负责 |
 
 ## 依赖
 
 - `hooks/settings/useMcpSecurityGate.ts`：`gateMcpEnable` / `gateMcpConfig` / batch 统一门禁
 - `hooks/settings/useMCPConfig.ts`：配置状态、保存/启用/导入流程；`persistConfigs` 在变更与 baseline 不同时弹出 reload 确认
 - `lib/utils/mcpScanFindingText.ts`：`threat_type` 双语 + verify posture 错误 findings 解析（Editor/Ack/toast/catalog）
+- `hooks/settings/useMcpRegistryInstall.ts`：安装收尾（构造配置 → 静态扫描 → 高风险确认 → 添加并提示还需添加的密钥），由 `MCPSection` 持有，向导只负责收集输入
 - `services/llm-config.ts`：`/integrations/mcp/scan`、`/integrations/mcp/scan-batch`、`/integrations/mcp/verify`、`/integrations/mcp/oauth/*` API
-- `services/mcpRegistry.ts`：`/integrations/mcp/registry/search`、`/integrations/mcp/registry/detail/*`（官方 MCP Registry 经后端代理）
-- `lib/utils/mcp-config`（`registryInstall.ts`）：向导的占位符代入、必填校验、密码框判定与配置合成
+- `services/mcpRegistry.ts`：`/integrations/mcp/registry/search`（注册中心协议的游标分页搜索；服务端读哪个注册中心由 `MCP_REGISTRY_URL` 决定）

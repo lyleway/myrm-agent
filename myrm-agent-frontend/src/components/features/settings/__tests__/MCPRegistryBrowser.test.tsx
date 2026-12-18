@@ -1,149 +1,169 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+/** @vitest-environment jsdom */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-import type { MCPRegistryServer } from '@/services/mcpRegistry';
+import type { MCPRegistryInstallOption, MCPRegistryServer } from '@/services/mcpRegistry';
 
-const apiRequest = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api', () => ({ apiRequest }));
+const search = vi.hoisted(() => vi.fn());
 
 const stableT = (key: string, values?: Record<string, string | number>) =>
   values ? `${key}:${JSON.stringify(values)}` : key;
+
 vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('@/services/mcpRegistry', () => ({ searchMCPRegistry: search }));
 
 import { MCPRegistryBrowser } from '../mcp/MCPRegistryBrowser';
 
-const server = (name: string, overrides: Partial<MCPRegistryServer> = {}): MCPRegistryServer => ({
-  qualifiedName: `acme/${name}`,
+const option: MCPRegistryInstallOption = {
+  transport: 'streamable_http',
+  url: 'https://mcp.acme.dev/mcp',
+  command: null,
+  args: [],
+  env: {},
+  headers: {},
+  inputs: [],
+};
+
+const listed = (name: string): MCPRegistryServer => ({
+  qualifiedName: `io.acme/${name}`,
   displayName: name,
-  description: `${name} tools`,
+  description: '',
+  version: '1.0.0',
   iconUrl: null,
   homepage: null,
-  installable: true,
-  ...overrides,
+  installOptions: [option],
 });
 
-/** The query parameters of every registry search request made so far. */
-const searches = () =>
-  apiRequest.mock.calls.map(([url]) => Object.fromEntries(new URL(url as string, 'http://localhost').searchParams));
+const page = (names: string[], nextCursor: string | null = null) => ({ servers: names.map(listed), nextCursor });
 
-const renderBrowser = (installed: string[] = [], onSelectInstall = vi.fn()) => {
+const onSelectInstall = vi.fn();
+
+/** Lets the 300 ms search debounce elapse and the answer settle. */
+const settle = () => act(() => vi.advanceTimersByTimeAsync(300));
+
+const open = (installed: string[] = []) =>
   render(<MCPRegistryBrowser installedNames={new Set(installed)} onSelectInstall={onSelectInstall} />);
-  return onSelectInstall;
-};
 
 describe('MCPRegistryBrowser', () => {
   beforeEach(() => {
-    apiRequest.mockReset();
-    apiRequest.mockResolvedValue({ servers: [], nextCursor: null });
+    vi.useFakeTimers();
+    search.mockReset().mockResolvedValue(page([]));
+    onSelectInstall.mockReset();
   });
 
-  it('browses on open and hides servers that are already installed', async () => {
-    apiRequest.mockResolvedValue({ servers: [server('git'), server('slack')], nextCursor: null });
-
-    renderBrowser(['acme/slack']);
-
-    expect(await screen.findByText('git')).toBeInTheDocument();
-    expect(screen.queryByText('slack')).not.toBeInTheDocument();
-    expect(searches()).toEqual([{ limit: '20' }]);
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
   });
 
-  it('searches once the text reaches the registry minimum and sends it trimmed', async () => {
-    renderBrowser();
-    await waitFor(() => expect(searches()).toHaveLength(1));
+  it('打开就列出第一页；再点「加载更多」按同一个搜索接着取下一页，并且重复的条目只留一份', async () => {
+    search.mockResolvedValueOnce(page(['alpha', 'beta'], 'c1')).mockResolvedValueOnce(page(['beta', 'gamma']));
+    open();
+    await settle();
+    expect(search).toHaveBeenLastCalledWith('', null);
+    expect(screen.getAllByText(/^(alpha|beta)$/)).toHaveLength(2);
 
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '  github  ' } });
+    fireEvent.click(screen.getByText('mcpRegistryLoadMore'));
+    await settle();
 
-    await waitFor(() => expect(searches()).toHaveLength(2));
-    expect(searches()[1]).toEqual({ limit: '20', q: 'github' });
-    expect(await screen.findByText('mcpRegistryNoResultsFor:{"query":"github"}')).toBeInTheDocument();
+    expect(search).toHaveBeenLastCalledWith('', 'c1');
+    expect(screen.getAllByText(/^(alpha|beta|gamma)$/).map((node) => node.textContent)).toEqual([
+      'alpha',
+      'beta',
+      'gamma',
+    ]);
+    expect(screen.queryByText('mcpRegistryLoadMore')).toBeNull();
   });
 
-  it('does not search text shorter than the minimum and says why', async () => {
-    renderBrowser();
-    await waitFor(() => expect(searches()).toHaveLength(1));
+  it('新的搜索词还在防抖时点「加载更多」：接着产生该游标的那次搜索，不把旧游标发给新词', async () => {
+    search.mockResolvedValueOnce(page(['alpha'], 'c1')).mockResolvedValueOnce(page(['beta']));
+    open();
+    await settle();
 
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'gi' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'weather' } });
+    fireEvent.click(screen.getByText('mcpRegistryLoadMore'));
+    await act(async () => {});
 
-    expect(screen.getByText('mcpRegistrySearchMinChars:{"min":3}')).toBeInTheDocument();
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(searches()).toHaveLength(1);
+    expect(search).toHaveBeenLastCalledWith('', 'c1');
+    expect(screen.getAllByText(/^(alpha|beta)$/)).toHaveLength(2);
   });
 
-  it('loads the next page with the cursor and stops offering more on the last page', async () => {
-    apiRequest.mockResolvedValueOnce({ servers: [server('git')], nextCursor: 'cursor-1' });
-    apiRequest.mockResolvedValueOnce({ servers: [server('slack')], nextCursor: null });
+  it('输入关键字：停顿后才搜索，换了搜索就从第一页重新开始', async () => {
+    search.mockResolvedValueOnce(page(['alpha'], 'c1')).mockResolvedValueOnce(page(['weather-a']));
+    open();
+    await settle();
 
-    renderBrowser();
-    fireEvent.click(await screen.findByText('mcpRegistryLoadMore'));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' weather ' } });
+    expect(search).toHaveBeenCalledTimes(1);
+    await settle();
 
-    expect(await screen.findByText('slack')).toBeInTheDocument();
-    expect(screen.getByText('git')).toBeInTheDocument();
-    expect(searches()[1]).toEqual({ limit: '20', cursor: 'cursor-1' });
-    expect(screen.queryByText('mcpRegistryLoadMore')).not.toBeInTheDocument();
+    expect(search).toHaveBeenLastCalledWith('weather', null);
+    expect(screen.queryByText('alpha')).toBeNull();
+    expect(screen.getByText('weather-a')).toBeTruthy();
   });
 
-  it('continues the list on screen when "load more" is clicked while a new search is still debouncing', async () => {
-    apiRequest.mockResolvedValueOnce({ servers: [server('git')], nextCursor: 'cursor-1' });
-    renderBrowser();
-    const loadMore = await screen.findByText('mcpRegistryLoadMore');
+  it('输入的字数不够搜索时，说明文字换成最少字数的提示', async () => {
+    open();
+    await settle();
+    expect(screen.getByText('mcpRegistryBrowseNotice')).toBeTruthy();
 
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'github' } });
-    fireEvent.click(loadMore);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ab' } });
 
-    await waitFor(() => expect(searches()).toHaveLength(2));
-    // The cursor belongs to the browse listing: it must not be paired with the text typed since.
-    expect(searches()[1]).toEqual({ limit: '20', cursor: 'cursor-1' });
+    expect(screen.getByText(`mcpRegistrySearchMinChars:${JSON.stringify({ count: 3 })}`)).toBeTruthy();
   });
 
-  it('offers install for runnable servers and only a link for the rest', async () => {
-    apiRequest.mockResolvedValue({
-      servers: [
-        server('git'),
-        server('imageonly', { installable: false, homepage: 'https://acme.dev/imageonly' }),
-        server('nolink', { installable: false }),
-      ],
-      nextCursor: null,
-    });
+  it('只采用最后一次搜索的结果：先发出的搜索晚到也不会盖掉新的', async () => {
+    let finishOld: (result: ReturnType<typeof page>) => void = () => {};
+    search
+      .mockImplementationOnce(() => new Promise((resolve) => (finishOld = resolve)))
+      .mockResolvedValueOnce(page(['fresh']));
+    open();
+    await settle();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fresh' } });
+    await settle();
 
-    const onSelectInstall = renderBrowser();
-    await screen.findByText('imageonly');
+    await act(async () => finishOld(page(['stale'])));
 
-    expect(screen.getAllByText('mcpRegistryInstall')).toHaveLength(1);
-    expect(screen.getAllByText('mcpRegistryUnsupported')).toHaveLength(2);
-    const link = screen.getByRole('link', { name: 'mcpRegistryOpenPage' });
-    expect(link).toHaveAttribute('href', 'https://acme.dev/imageonly');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getByText('fresh')).toBeTruthy();
+    expect(screen.queryByText('stale')).toBeNull();
+  });
 
+  it('加载失败：提示失败并给出重新加载，重新加载从第一页开始', async () => {
+    search.mockResolvedValueOnce(page(['alpha'], 'stale-cursor')).mockRejectedValueOnce(new Error('HTTP 400'));
+    search.mockResolvedValueOnce(page(['alpha', 'beta']));
+    open();
+    await settle();
+
+    fireEvent.click(screen.getByText('mcpRegistryLoadMore'));
+    await settle();
+    expect(screen.getByText('mcpRegistryLoadFailed')).toBeTruthy();
+    expect(screen.getByText('alpha')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('mcpRegistryReload'));
+    await settle();
+
+    expect(search).toHaveBeenLastCalledWith('', null);
+    expect(screen.queryByText('mcpRegistryLoadFailed')).toBeNull();
+    expect(screen.getByText('beta')).toBeTruthy();
+  });
+
+  it('第一页就失败时只提示失败，不说「没有结果」', async () => {
+    search.mockRejectedValueOnce(new Error('offline'));
+    open();
+    await settle();
+
+    expect(screen.getByText('mcpRegistryLoadFailed')).toBeTruthy();
+    expect(screen.queryByText('mcpRegistryNoResults')).toBeNull();
+  });
+
+  it('已装的服务器显示「已安装」，其余点「安装」把整台服务器交给调用方', async () => {
+    search.mockResolvedValueOnce(page(['alpha', 'beta']));
+    open(['io.acme/alpha']);
+    await settle();
+
+    expect(screen.getAllByText('mcpRegistryInstalled')).toHaveLength(1);
     fireEvent.click(screen.getByText('mcpRegistryInstall'));
-    expect(onSelectInstall).toHaveBeenCalledWith('acme/git');
-  });
 
-  it('shows a publisher icon without a referrer and falls back to the placeholder when it fails to load', async () => {
-    apiRequest.mockResolvedValue({
-      servers: [server('git', { iconUrl: 'https://cdn.acme.dev/git.png' })],
-      nextCursor: null,
-    });
-
-    const { container } = render(<MCPRegistryBrowser installedNames={new Set()} onSelectInstall={vi.fn()} />);
-    await screen.findByText('git');
-
-    const icon = container.querySelector('img') as HTMLImageElement;
-    expect(icon).toHaveAttribute('src', 'https://cdn.acme.dev/git.png');
-    expect(icon).toHaveAttribute('referrerpolicy', 'no-referrer');
-
-    fireEvent.error(icon);
-
-    expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByText('git')).toBeInTheDocument();
-  });
-
-  it('shows the failure instead of an empty list', async () => {
-    apiRequest.mockRejectedValue(new Error('registry unreachable'));
-
-    renderBrowser();
-
-    expect(await screen.findByText('registry unreachable')).toBeInTheDocument();
-    expect(screen.queryByText('mcpRegistryNoResults')).not.toBeInTheDocument();
+    expect(onSelectInstall).toHaveBeenCalledWith(listed('beta'));
   });
 });

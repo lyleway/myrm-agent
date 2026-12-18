@@ -1,36 +1,58 @@
-"""Internal helpers for video generation — validation, retryability, truncation.
+"""Internal helpers for video generation — validation, moderation detection, truncation.
 
 [OUTPUT]
-- is_retryable: Decide whether an exception is retryable based on type name
+- moderation_block: Recognize a provider's content-safety refusal and describe it as a ModerationBlockedError
 - safe_truncate: Truncate long error messages with indicator
 - validate_video_content: Magic-bytes validation to reject non-video responses
 
 [POS]
-Used by generator.py for retry logic, error formatting, and content validation.
+Used by generator.py for failure classification, error formatting, and content validation.
 """
 
 from __future__ import annotations
 
 from myrm_agent_harness.utils.mime_types import is_video_content
 
-from .models import VideoGenerationError
+from .models import ModerationBlockedError, VideoGenerationError
 
 _ERROR_MSG_MAX_LEN = 500
 
-_NON_RETRYABLE_NAMES = frozenset(
-    {
-        "AuthenticationError",
-        "BadRequestError",
-        "ModerationBlockedError",
-        "NotFoundError",
-        "ValueError",
-    }
+# A 422 whose message carries any of these is a safety refusal; these words alone are too common elsewhere to decide.
+_SAFETY_KEYWORDS = (
+    "content_filter",
+    "moderation",
+    "sensitive",
+    "safety",
+    "policy",
+    "violation",
+    "nsfw",
+    "copyright",
 )
+# Phrases specific enough to decide on their own whatever the status code.
+_DEFINITE_BLOCK_KEYWORDS = ("content_filter", "moderation", "sensitive content", "safety policy", "nsfw")
 
 
-def is_retryable(exc: Exception) -> bool:
-    """True if the exception type is NOT in the known non-retryable set."""
-    return type(exc).__name__ not in _NON_RETRYABLE_NAMES
+def moderation_block(exc: BaseException, *, latency_ms: float) -> ModerationBlockedError | None:
+    """The ModerationBlockedError describing ``exc`` when a provider refused the content for safety reasons, else None."""
+    msg_lower = str(exc).lower()
+    is_422 = getattr(exc, "status_code", None) == 422 or getattr(exc, "code", None) == 422
+    blocked = (
+        isinstance(exc, ModerationBlockedError)
+        or (is_422 and any(keyword in msg_lower for keyword in _SAFETY_KEYWORDS))
+        or any(keyword in msg_lower for keyword in _DEFINITE_BLOCK_KEYWORDS)
+    )
+    if not blocked:
+        return None
+    reason = "Content safety or moderation policy violation"
+    if "nsfw" in msg_lower:
+        reason = "Content flagged for NSFW safety policy violation"
+    elif "copyright" in msg_lower:
+        reason = "Content flagged for potential copyright or IP violation"
+    return ModerationBlockedError(
+        safe_truncate(f"Video generation rejected by safety filter: {exc}"),
+        violation_reason=reason,
+        latency_ms=latency_ms,
+    )
 
 
 def safe_truncate(msg: str, max_len: int = _ERROR_MSG_MAX_LEN) -> str:

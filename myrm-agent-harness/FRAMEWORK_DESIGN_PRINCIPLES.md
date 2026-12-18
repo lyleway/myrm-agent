@@ -105,6 +105,7 @@ MCP 服务器与 OpenAPI 服务的工具溢出走同一条规则：预算与降�
 - PTC 的三级渐进披露：L1 元数据 → L2 SKILL.md（带工具签名，超预算退化为仅列名）→ L3 单工具文档（`agent/skills/mcp/core_generator.py`）。
 - **不采用的形态**：`catalog_invoke` / `capability_invoke_tool` /「一个 invoke 工具代理所有 deferred MCP」/ RUNTIME 池 + Turn1 proxy gateway（盲调，准确性劣于 PTC）。
 - 窗口取 `AgentRuntimeSpec.max_context_tokens`，未设置时取主模型的窗口（`get_model_context_limit`；`PrivacyRoutingModel` 取云端与本地中较小者，`ManagedLLM` 只看主模型、不看兜底模型，`KeyPoolLLM` 看主实例）。窗口未知按标准池 15,000 tok；脚本不可运行时即使窗口很小也保持标准池，因为被降级的服务将完全无法调用。
+- 窗口有两个读取点、生命期不同：工具池分档读装配期的 `AgentRuntimeSpec.max_context_tokens`，之后 `tools[]` 在会话内字节恒定；压缩与摘要阈值读每次请求的 `AgentContext.max_context_tokens`（缺省按 128,000 算），不读前者。框架不把两处并成一个读取点（并到装配期，请求带来的窗口不再生效；并到请求级，工具池随请求抖动、破坏前缀缓存），也不在装配期告警（装配期看不到请求级的值），嵌入者自己给两处同一个值。
 - 阈值目前只有两个：合计 15,000 与小窗口 32,768。33K 到 64K 之间的窗口仍按标准池，该区间的抖动不由本规则处理。
 - 目前的工具暴露模型与动作空间就是上述两个结局；连接稳定性、OAuth、stdio 生命周期、重试属于实现细节，可独立演进。
 

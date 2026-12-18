@@ -113,7 +113,7 @@ def test_fal_video_task_flow_full_lifecycle(client: TestClient) -> None:
 
     with (
         patch("myrm_agent_harness.toolkits.llms.video.providers.fal_provider.create_httpx_client") as mock_client_factory,
-        patch("myrm_agent_harness.toolkits.llms.video.providers.fal_provider.secure_get", return_value=mock_dl_resp),
+        patch("myrm_agent_harness.toolkits.llms.video.providers._download.secure_get", return_value=mock_dl_resp),
     ):
         mock_http = AsyncMock()
         mock_http.post.return_value = fake_submit_resp

@@ -5,12 +5,14 @@ Real business flow through the WebUI, no mocks and no API shortcut for the chat 
     user sends a task about a local lab page -> live model snapshots the page and acts on its elements by their native refs
     -> the click on one of three identical "Remove" buttons parks behind an approval: a toast offers "Review Now"
     -> the approval drawer's card names the target (role, name, ref) -> user presses Approve
-    -> the click runs -> the page's own record shows that only the Beta row was removed.
+    -> the click runs -> the page's own record shows that only the Beta row was removed
+    -> the user opens the browser inspector and sees a picture of the page that the browser decodes.
 
 The page's record, not the model's account, decides whether the ref reached the element the model meant. One approval is
 enough: the resumed run continues in the browser session it was parked in, so the approved ref still names its element.
 A second card means the session was lost and the model started the task again. When the run has ended, no approval of
-the chat is left waiting for a decision.
+the chat is left waiting for a decision. The inspector's picture passes the server's outbound event scrub on its way to the
+page, so only the browser's own decoding of it shows that it arrived whole.
 
 The second test reloads the page behind the card. The reloaded page has no memory of the turn it answers, and its chat
 state is not the state the turn was sent with, yet the resume must still land in the parked session.
@@ -99,6 +101,15 @@ _APPROVE_JS = r"""(() => {
   if (!approve) return { ok: false };
   approve.click();
   return { ok: true };
+})()"""
+
+# The browser inspector opens from its toggle (pressed only while no picture is on screen, so a second tick never closes it
+# again) and shows the last picture of the page the server published: what the user sees there is the browser's own decoding.
+_INSPECTOR_PICTURE_JS = r"""(() => {
+  const picture = () => document.querySelector('img[src^="data:image/jpeg;base64,"]');
+  if (!picture()) document.querySelector('[data-testid="browser-inspector-toggle-button"]')?.click();
+  const img = picture();
+  return { shown: Boolean(img), decoded: Boolean(img?.complete && img.naturalWidth > 0), width: img?.naturalWidth ?? 0, height: img?.naturalHeight ?? 0 };
 })()"""
 
 
@@ -228,6 +239,18 @@ async def _wait_until_no_approval_waits(chat_id: str, api_url: str) -> None:
     assert not waiting, f"approval(s) {waiting} still wait for a decision {SETTLE_TIMEOUT_SEC:.0f}s after the approved run ended"
 
 
+async def _open_inspector_and_read_its_picture(chat: McpChatSession) -> dict[str, object]:
+    """The user opens the browser inspector after the turn; the picture in it must be one the browser decodes."""
+    deadline = time.monotonic() + SETTLE_TIMEOUT_SEC
+    shown: object = None
+    while time.monotonic() < deadline:
+        shown = await chat.evaluate(_INSPECTOR_PICTURE_JS, intent=EvaluateIntent.SYNC_PROBE)
+        if isinstance(shown, dict) and shown.get("decoded") is True:
+            return shown
+        await asyncio.sleep(1.0)
+    raise AssertionError(f"the browser inspector shows no picture of the page that the browser decodes: {shown!r}")
+
+
 async def run_native_refs_flow(
     chat: McpChatSession, *, log: FlowLogger, ledger: E2EResourceLedger, reload_behind_the_card: bool = False
 ) -> str:
@@ -266,6 +289,8 @@ async def run_native_refs_flow(
         listed = re.search(r"ROWS\s*=\s*([^;\n]+)", reply)
         assert listed and [name.strip(" .\"'`") for name in listed.group(1).split(",")] == REMAINING_ROWS, reply[-400:]
         await _wait_until_no_approval_waits(chat_id, api_url)
+        picture = await _open_inspector_and_read_its_picture(chat)
+        print(f"E2E_INSPECTOR_PICTURE: {picture!r}", flush=True)
         return chat_id
 
 

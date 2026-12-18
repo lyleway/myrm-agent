@@ -22,6 +22,7 @@ from patchright.async_api import Page
 from myrm_agent_harness.toolkits.browser import BrowserSession
 from myrm_agent_harness.toolkits.browser.action_capture.capture_engine import ActionCaptureEngine
 from myrm_agent_harness.toolkits.browser.action_capture.types import ActionStep, ActionType
+from myrm_agent_harness.toolkits.browser.session.view_update_payload import capture_browser_view_update_data
 from myrm_agent_harness.toolkits.browser.session.vision_verifier import VisionVerifier
 from myrm_agent_harness.toolkits.browser.tools.execute_script import create_execute_script_tool
 from myrm_agent_harness.toolkits.browser.tools.takeover import create_takeover_tool
@@ -187,6 +188,16 @@ async def _record(host: _Host) -> None:
     assert recorded.steps[0].screenshot_b64 is None
 
 
+async def _view_update(host: _Host) -> None:
+    # The page's own snapshot is read before the stall and handed in, as a snapshot's own publish does: reading the tree
+    # of a page with an iframe that does not answer takes up to 10 s whatever the picture's budget is.
+    tree = await host.session.snapshot(scope="interactive", diff=False)
+    await host.stall()
+
+    with pytest.raises(ScreenshotUnavailableError):
+        await capture_browser_view_update_data(host.session, snapshot_result=tree)
+
+
 async def _take_over(host: _Host) -> None:
     await host.stall()
     tool = create_takeover_tool(host.session)
@@ -209,6 +220,7 @@ _ENTRIES = {
     "interact_at_baseline": _Entry(ATTACHED_BUDGET_S, _interact_at),
     "vision_verifier": _Entry(ATTACHED_BUDGET_S, _verify),
     "execute_script_baseline": _Entry(ATTACHED_BUDGET_S, _script),
+    "inspector_view": _Entry(ATTACHED_BUDGET_S, _view_update),
     "action_recording": _Entry(ATTACHED_BUDGET_S, _record),
     "takeover_request": _Entry(REQUESTED_BUDGET_S, _take_over),
 }

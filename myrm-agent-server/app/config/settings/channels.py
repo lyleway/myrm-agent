@@ -10,7 +10,7 @@ Application settings: channel, MCP and browser-pool settings.
 
 from __future__ import annotations
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -28,7 +28,7 @@ class DingTalkChannelSettings(BaseSettings):
 
 
 class McpSettings(BaseSettings):
-    """MCP transport and SSRF protection policy."""
+    """MCP transport and SSRF protection policy, plus the registry Settings browses."""
 
     model_config = SettingsConfigDict(env_prefix="MCP_")
 
@@ -37,6 +37,16 @@ class McpSettings(BaseSettings):
     enable_ssrf_protection: bool = True  # MCP_ENABLE_SSRF_PROTECTION
     verify_timeout: int = 10  # MCP_VERIFY_TIMEOUT (seconds)
     max_response_size: int = 10 * 1024 * 1024  # MCP_MAX_RESPONSE_SIZE (bytes)
+    registry_url: str = "https://api.mcp.github.com"  # MCP_REGISTRY_URL (base URL of an MCP Registry REST API)
+
+    @field_validator("registry_url")
+    @classmethod
+    def _normalize_registry_url(cls, value: str) -> str:
+        """Endpoints are appended to the base URL, so it carries no trailing slash."""
+        url = value.strip().rstrip("/")
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("MCP_REGISTRY_URL must start with http:// or https://")
+        return url
 
 
 class BrowserPoolSettings(BaseSettings):
