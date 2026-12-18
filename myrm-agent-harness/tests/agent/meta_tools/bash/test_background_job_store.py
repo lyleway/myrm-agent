@@ -137,15 +137,17 @@ def test_the_log_reference_can_be_attached_after_the_job_ended(store: Background
     assert record.vault_log_ref == "vault://late"
 
 
-def test_lookup_by_pid_returns_the_newest_job_of_a_reused_pid(store: BackgroundJobStore) -> None:
+def test_lookup_by_session_and_pid_returns_the_newest_job_of_a_reused_pid(store: BackgroundJobStore) -> None:
     store.insert_running(job_id="job-old", pid=9, session_id="s", command="a", started_at=1.0)
     store.insert_running(job_id="job-new", pid=9, session_id="s", command="b", started_at=2.0)
+    store.insert_running(job_id="job-other", pid=9, session_id="t", command="c", started_at=3.0)
 
-    newest = store.get_by_pid(9)
+    newest = store.get_by_session_pid("s", 9)
 
     assert newest is not None
     assert newest.job_id == "job-new"
-    assert store.get_by_pid(10) is None
+    assert store.get_by_session_pid("s", 10) is None
+    assert store.get_by_session_pid("u", 9) is None
     assert store.get_by_job_id("job-missing") is None
 
 

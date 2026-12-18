@@ -73,7 +73,7 @@ bash/
 | `_tool/background_listeners.py` | Core | 后台 spawn ptc_notify 监听与退出分类。 |
 | `_tool/evicted_emit.py` | Core | 把被整份存下的 stdout / stderr 告知 UI；成功路径带预览（只对 stdout），失败路径不带，某条告知出错只记警告。 |
 | `_tool/failure.py` | Core | `build_failure_error`：异常变成交给模型的 `ToolError`，`BashExecutionError` 另带修复提示、错误类别和输出模式诊断。 |
-| `_tool/process_handlers.py` | Core | `bash_process_tool` 各 action 的处理器；`kill_report` 如实说明停止效果。 |
+| `_tool/process_handlers.py` | Core | `bash_process_tool` 各 action 的处理器；登记表没有的 pid 按台账如实回答；`kill_report` 如实说明停止效果。 |
 
 ### `_compression/` 输出压缩域
 

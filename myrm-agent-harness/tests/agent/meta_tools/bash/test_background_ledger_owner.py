@@ -86,7 +86,7 @@ async def test_a_registered_job_records_this_server_as_its_owner(
     pid = await _register_sleeper(registry, session_id="owner-record")
     await wait_until(lambda: process_alive(_SLEEPER))
 
-    record = ledger.get_by_pid(pid)
+    record = ledger.get_by_session_pid("owner-record", pid)
 
     server = own_identity()
     assert server is not None

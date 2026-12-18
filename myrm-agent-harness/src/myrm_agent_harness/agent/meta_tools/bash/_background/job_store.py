@@ -6,7 +6,7 @@
 - utils.db.sqlite::CACHE, harden_connection_sync (POS: SQLite hardening)
 
 [OUTPUT]
-- BackgroundJobStore: CRUD + finish dedupe + the server that registered each job + restart reconcile (stops the groups of orphaned jobs whose server is gone, then marks them orphaned); a ledger opened without the server columns gets them added
+- BackgroundJobStore: CRUD + finish dedupe + the newest row a session holds for a pid (``get_by_session_pid``, what answers an action on a pid the registry dropped) + the server that registered each job + restart reconcile (stops the groups of orphaned jobs whose server is gone, then marks them orphaned); a ledger opened without the server columns gets them added
 - configure_background_job_store / get_background_job_store: the host sets the one process-wide store; with none set there is no ledger (nothing binds to a workspace on its own)
 
 [POS]
@@ -252,11 +252,12 @@ class BackgroundJobStore:
             ).fetchone()
         return self._row_to_record(row) if row else None
 
-    def get_by_pid(self, pid: int) -> BackgroundJobRecord | None:
+    def get_by_session_pid(self, session_id: str, pid: int) -> BackgroundJobRecord | None:
+        """The newest row of this session for ``pid``: a pid is reused over time, and another session's rows stay hidden."""
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM background_jobs WHERE pid = ? ORDER BY started_at DESC LIMIT 1",
-                (pid,),
+                "SELECT * FROM background_jobs WHERE session_id = ? AND pid = ? ORDER BY started_at DESC LIMIT 1",
+                (session_id, pid),
             ).fetchone()
         return self._row_to_record(row) if row else None
 
