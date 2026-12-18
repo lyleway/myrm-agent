@@ -19,7 +19,7 @@ from myrm_agent_harness.toolkits.llms.video.models import ModerationBlockedError
 from myrm_agent_harness.toolkits.tasks import SQLiteTaskStore, TaskStatus
 from tests.toolkits.llms.video.scripted_provider import ScriptedProvider
 
-_CONFIG = {"provider": "gemini", "model": "veo-3.1-fast-generate-preview"}
+_CONFIG = {"provider": "gemini", "model": "gemini-omni-1.2-flash"}
 
 
 @pytest.mark.asyncio
@@ -45,7 +45,7 @@ async def test_async_video_engine_enqueues_a_task_and_returns_its_id(tmp_path: P
     assert task.payload["prompt"] == "a sunset over the ocean"
     assert task.payload["reference_images"] == ["media://img1"]
     assert task.payload["provider"] == "gemini"
-    assert task.payload["model"] == "veo-3.1-fast-generate-preview"
+    assert task.payload["model"] == "gemini-omni-1.2-flash"
     assert task.payload["api_key"] == "sk-video-test"
     assert task.payload["agent_id"] == "agent-1"
     assert task.payload["chat_id"] == "chat-1"

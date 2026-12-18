@@ -26,12 +26,22 @@ if TYPE_CHECKING:
 _URL_PREVIEW_CHARS = 80
 
 
-async def fetch_video(url: str, config: VideoGenerationConfig) -> httpx.Response:
-    """Download ``url`` within the config's size cap; raise ``ValueError`` when oversized, a status error on HTTP >= 400."""
+async def fetch_video(
+    url: str,
+    config: VideoGenerationConfig,
+    *,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    """Download ``url`` within the config's size cap; raise ``ValueError`` when oversized, a status error on HTTP >= 400.
+
+    ``headers`` carry the credential of a download only the provider's own host serves. They travel with the request
+    itself, so a redirect to another origin drops them (``secure_get`` filters every hop).
+    """
     try:
         response = await secure_get(
             url,
             timeout=config.timeout_seconds,
+            headers=headers,
             max_content_length=config.max_download_bytes,
         )
     except ContentTooLargeError as exc:

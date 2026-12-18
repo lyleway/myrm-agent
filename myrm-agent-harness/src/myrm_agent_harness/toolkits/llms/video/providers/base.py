@@ -77,7 +77,7 @@ class VideoGenerationProvider(ABC):
     @property
     @abstractmethod
     def display_name(self) -> str:
-        """Human-readable display name (e.g. 'Google Veo')."""
+        """Human-readable display name (e.g. 'Google Gemini Omni')."""
 
     @property
     @abstractmethod

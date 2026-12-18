@@ -17,11 +17,12 @@ from pydantic import SecretStr
 from myrm_agent_harness.toolkits.llms.video.models import VideoGenerationConfig
 from myrm_agent_harness.toolkits.llms.video.providers.base import VideoGenerationProvider
 from myrm_agent_harness.toolkits.llms.video.providers.fal_provider import FalVideoProvider
-from myrm_agent_harness.toolkits.llms.video.providers.google_provider import GoogleVeoProvider
+from myrm_agent_harness.toolkits.llms.video.providers.google_provider import GoogleOmniProvider
 from myrm_agent_harness.toolkits.llms.video.providers.minimax_provider import MiniMaxVideoProvider
 from myrm_agent_harness.toolkits.llms.video.providers.qwen_provider import QwenVideoProvider
 from myrm_agent_harness.toolkits.llms.video.providers.volcengine_provider import VolcengineSeedanceProvider
 from myrm_agent_harness.toolkits.llms.video.providers.xai_provider import XAIGrokProvider
+from tests.toolkits.llms.video.google_omni import docs as omni
 
 VIDEO_URL = "https://cdn.example.com/out.mp4"
 VIDEO_BYTES = b"\x00\x00\x00\x18ftypmp42" + b"conformance"
@@ -31,7 +32,6 @@ _FAL_QUEUE = "https://queue.fal.run/fal-ai/flux-3-video"
 _QWEN = "https://dashscope-intl.aliyuncs.com"
 _MINIMAX = "https://api.minimax.io"
 _VOLCENGINE_TASKS = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
-_GOOGLE = "https://generativelanguage.googleapis.com/v1beta"
 _XAI = "https://api.x.ai/v1"
 
 
@@ -135,17 +135,16 @@ def _mount_volcengine(router: respx.MockRouter) -> Mounted:
 
 
 def _mount_google(router: respx.MockRouter) -> Mounted:
-    submitted = _json({"name": "operations/op-1"})
+    """Gemini Omni answers the create call with the finished interaction; the poll reads the generated file's state."""
+    submitted = _json(omni.completed_interaction())
     return Mounted(
-        submit=router.post(url__regex=rf"{_GOOGLE}/models/[^/:]+:generateVideos\?key=.+").mock(
-            return_value=submitted()
-        ),
-        status=router.get(f"{_GOOGLE}/operations/op-1", params={"key": "test-key"}),
+        submit=router.post(f"{omni.API_ROOT}/interactions").mock(return_value=submitted()),
+        status=router.get(f"{omni.API_ROOT}/files/{omni.SAMPLE_FILE_ID}"),
         cancel=None,
         submitted=submitted,
-        running=_json({"done": False}),
-        finished=_json({"done": True, "response": {"generatedVideos": [{"video": {"uri": VIDEO_URL}}]}}),
-        failed=_json({"done": True, "error": {"message": FAILURE_MESSAGE}}),
+        running=_json(omni.file_resource("PROCESSING")),
+        finished=_json(omni.file_resource("ACTIVE")),
+        failed=_json(omni.file_resource("FAILED", error={"code": 13, "message": FAILURE_MESSAGE})),
     )
 
 
@@ -176,6 +175,6 @@ WIRES: tuple[Wire, ...] = (
     Wire("qwen", QwenVideoProvider, _mount_qwen),
     Wire("minimax", MiniMaxVideoProvider, _mount_minimax),
     Wire("volcengine", VolcengineSeedanceProvider, _mount_volcengine),
-    Wire("gemini", GoogleVeoProvider, _mount_google),
+    Wire("gemini", GoogleOmniProvider, _mount_google),
     Wire("fal", FalVideoProvider, _mount_fal),
 )
