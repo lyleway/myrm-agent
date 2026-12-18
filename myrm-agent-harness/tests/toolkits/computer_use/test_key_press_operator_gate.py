@@ -69,6 +69,31 @@ class TestKeyActionHandsTheBackendItsOwnSpelling:
 
         backend.key.assert_awaited_once_with("ctrl+/")
 
+    @pytest.mark.asyncio
+    async def test_a_key_one_platform_lacks_is_refused_there_and_sent_where_it_exists(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """`playpause` has no macOS key code: the entry judges it against the backend's own platform."""
+        sent: tuple[tuple[OSType, str | None], ...] = (
+            ("macos", None),
+            ("windows", "playpause"),
+            ("linux", "XF86AudioPlay"),
+        )
+        for platform, spelling in sent:
+            session, backend = _session(monkeypatch, platform)
+
+            with patch(f"{_VISION}.inspect_backend", return_value=NON_SENSITIVE_FG_INFO) as foreground:
+                reply = await session.desktop_vision_action(action="key", text="playpause")
+
+            if spelling is None:
+                assert isinstance(reply, str)
+                assert reply.startswith("Error: The key 'playpause' does not exist on macOS."), reply
+                assert "[REMEDY_HINT: " in reply
+                foreground.assert_not_called()
+                backend.key.assert_not_called()
+            else:
+                backend.key.assert_awaited_once_with(spelling)
+
 
 class TestRefusedBeforeAnyDisplayIO:
     @pytest.mark.asyncio
