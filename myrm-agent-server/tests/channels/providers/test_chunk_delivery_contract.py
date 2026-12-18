@@ -2,9 +2,10 @@
 
 Posting the chunks in a loop of its own leaves the first chunks to be sent again when a later one fails and
 the message bus retries ``send()`` as a whole. Two checks hold the line. A provider file that renders a reply
-calls the helper; and no provider file awaits inside a loop over the result of ``render`` or a ``split…`` helper,
-which is what a second hand-written delivery path looks like, in a file that also calls the helper. The files
-below render a reply but never post it chunk by chunk.
+calls the helper, or hands the chunks to a delivery file of its own package that does; and no provider file
+awaits inside a loop over the result of ``render`` or a ``split…`` helper, which is what a second hand-written
+delivery path looks like, in a file that also calls the helper. The files below render a reply but never post
+it chunk by chunk.
 """
 
 from __future__ import annotations
@@ -20,6 +21,11 @@ _NOT_POSTED_CHUNK_BY_CHUNK = {
     "email/channel.py": "the chunks are joined into the body of one mail",
     "voice_channel.py": "the chunks are joined into one text frame of the call",
     "wechat/ilink_channel.py": "all chunks go into the items of one request",
+}
+
+# Renderers that pass their chunks to a delivery file of the same package: the delivery file calls the helper.
+_HANDED_TO_DELIVERY_FILE = {
+    "qq/channel.py": "qq/reply.py",
 }
 
 # The two ways a reply becomes several chunks: the renderer and the splitters it is built on.
@@ -67,9 +73,10 @@ def _loops_awaiting_on_chunks(source: str) -> list[int]:
 
 
 _FILES = sorted(_PROVIDERS.rglob("*.py"))
+_RENDERERS = [p for p in _FILES if "render" in _calls(p)]
 
 
-@pytest.mark.parametrize("path", [p for p in _FILES if "render" in _calls(p)], ids=_relative)
+@pytest.mark.parametrize("path", [p for p in _RENDERERS if _relative(p) not in _HANDED_TO_DELIVERY_FILE], ids=_relative)
 def test_a_provider_that_renders_chunks_delivers_them_through_the_helper(path: Path) -> None:
     relative = _relative(path)
     delivers = "deliver_chunks" in _calls(path)
@@ -81,9 +88,19 @@ def test_a_provider_that_renders_chunks_delivers_them_through_the_helper(path: P
 
 
 def test_every_exemption_still_names_a_file_that_renders() -> None:
-    renders = {_relative(p) for p in _FILES if "render" in _calls(p)}
+    assert set(_NOT_POSTED_CHUNK_BY_CHUNK) <= {_relative(p) for p in _RENDERERS}
 
-    assert set(_NOT_POSTED_CHUNK_BY_CHUNK) <= renders
+
+@pytest.mark.parametrize(("renderer", "delivery"), list(_HANDED_TO_DELIVERY_FILE.items()), ids=list(_HANDED_TO_DELIVERY_FILE))
+def test_the_delivery_file_that_takes_a_renderers_chunks_calls_the_helper(renderer: str, delivery: str) -> None:
+    assert Path(renderer).parent == Path(delivery).parent, f"{delivery} is not in the package of {renderer}"
+    assert "deliver_chunks" in _calls(_PROVIDERS / delivery), (
+        f"{delivery} takes the chunks {renderer} renders but does not post them through deliver_chunks"
+    )
+
+
+def test_every_renderer_handed_to_a_delivery_file_still_renders() -> None:
+    assert set(_HANDED_TO_DELIVERY_FILE) <= {_relative(p) for p in _RENDERERS}
 
 
 def test_no_provider_posts_chunks_in_a_loop_of_its_own() -> None:

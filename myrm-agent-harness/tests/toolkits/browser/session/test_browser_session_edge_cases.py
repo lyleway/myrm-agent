@@ -127,51 +127,6 @@ class TestBrowserSessionEdgeCases:
 
         await session.notify_progress("Step 1/3: Loading page")
 
-    @pytest.mark.asyncio
-    async def test_get_final_screenshot_no_tabs(self, mock_browser_pool):
-        """Test get_final_screenshot raises error when no tabs."""
-        session = BrowserSession(browser_pool=mock_browser_pool, context_type=ContextType.AGENT)
-
-        session._tab_controller = MagicMock()
-        session._tab_controller.list_tabs = Mock(return_value=[])
-
-        with pytest.raises(RuntimeError, match="Cannot capture screenshot: no active tabs"):
-            await session.get_final_screenshot()
-
-    @pytest.mark.asyncio
-    async def test_get_final_screenshot_success(self, mock_browser_pool):
-        """Test get_final_screenshot returns screenshot bytes."""
-        session = BrowserSession(browser_pool=mock_browser_pool, context_type=ContextType.AGENT)
-
-        mock_page = AsyncMock()
-        # page.on/cdp.on are synchronous event-registration APIs; an AsyncMock
-        # default would turn them into async calls returning un-awaited coroutines
-        # (RuntimeWarning) when get_final_screenshot -> _ensure_components attaches
-        # the network/dialog loggers to the page.
-        mock_page.on = Mock()
-        # page.locator must be a synchronous call as well: get_final_screenshot
-        # passes its result into screenshot(mask=[...]) without awaiting it.
-        mock_page.locator = Mock(return_value=MagicMock())
-        cdp = Mock()
-        cdp.on = Mock()
-        cdp.send = AsyncMock()
-        mock_page.context = Mock()
-        mock_page.context.new_cdp_session = AsyncMock(return_value=cdp)
-        mock_page.screenshot = AsyncMock(return_value=b"screenshot_data")
-
-        session._tab_controller = MagicMock()
-        session._tab_controller.list_tabs = Mock(return_value=[{"id": 1}])
-        session._tab_controller.get_active_page = Mock(return_value=mock_page)
-
-        result = await session.get_final_screenshot()
-
-        assert result == b"screenshot_data"
-        # 忽略 mask 参数，因为它可能是动态生成的 locator
-        mock_page.screenshot.assert_called_once()
-        call_kwargs = mock_page.screenshot.call_args.kwargs
-        assert call_kwargs.get("type") == "png"
-        assert call_kwargs.get("full_page") is False
-
     def test_mark_task_success_with_observability(self, mock_browser_pool, mock_observability):
         """Test mark_task_success calls observability."""
         session = BrowserSession(

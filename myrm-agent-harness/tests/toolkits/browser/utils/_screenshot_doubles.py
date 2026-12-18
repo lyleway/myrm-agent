@@ -1,0 +1,129 @@
+"""Page doubles for the tests of the single screenshot exit: a screenshot call that can be held or failed.
+
+[INPUT]
+- toolkits.browser.utils.page_screenshot::capture_page_screenshot (POS: the exit the doubles are photographed through)
+
+[OUTPUT]
+- IMAGE, SHORT_S, LONG_S, WAIT_S: the image the doubles answer with and the time scales of the tests
+- Frame, ScreenshotPage, SlowListingPage: the doubles
+- capture: start a capture of a double
+- until: let the loop run until a condition holds
+
+[POS]
+The doubles record how the exit asked the driver and let a test decide whether and when the call answers, which makes a
+stalled, slow or failing page deterministic without a browser.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+from typing import TYPE_CHECKING, cast
+
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import capture_page_screenshot
+
+if TYPE_CHECKING:
+    from patchright.async_api import Page
+
+IMAGE = b"\x89PNG-image"
+SHORT_S = 0.05
+LONG_S = 30.0
+WAIT_S = 5.0  # wall-clock ceiling for events that must happen at once, generous for a loaded machine
+
+
+class Frame:
+    """Frame double: its mask reads ``<name>:<selector>``."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def locator(self, selector: str) -> str:
+        return f"{self.name}:{selector}"
+
+
+class ScreenshotPage:
+    """Page double whose screenshot call can be held or failed, and which records how it was asked.
+
+    A mask of the page itself reads ``page:<selector>``.
+    """
+
+    def __init__(
+        self,
+        *,
+        held: bool = False,
+        outcome: BaseException | None = None,
+        frames: list[Frame] | None = None,
+        closed: bool = False,
+    ) -> None:
+        self.calls: list[dict[str, object]] = []
+        self.listings = 0
+        self.cancelled = 0
+        self.in_flight = 0
+        self.max_in_flight = 0
+        self._frames = frames if frames is not None else [Frame("main")]
+        self._outcome = outcome
+        self._closed = closed
+        self._gate = asyncio.Event()
+        if not held:
+            self._gate.set()
+
+    @property
+    def frames(self) -> list[Frame]:
+        self.listings += 1
+        return self._frames
+
+    def is_closed(self) -> bool:
+        return self._closed
+
+    def locator(self, selector: str) -> str:
+        return f"page:{selector}"
+
+    def release(self, outcome: BaseException | None = None) -> None:
+        """Let every held call return; ``outcome`` replaces the result of the calls still to finish."""
+        self._outcome = outcome
+        self._gate.set()
+
+    async def screenshot(self, **options: object) -> bytes:
+        self.calls.append(options)
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await self._gate.wait()
+            if self._outcome is not None:
+                raise self._outcome
+            return IMAGE
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        finally:
+            self.in_flight -= 1
+
+    async def settled(self) -> None:
+        """Wait until no call is in flight and the exit has had the loop turn it frees the page's slot in."""
+        async with asyncio.timeout(WAIT_S):
+            while self.in_flight:
+                await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+
+class SlowListingPage(ScreenshotPage):
+    """Listing the frames blocks the loop for longer than the caller's budget, as a busy process would."""
+
+    @property
+    def frames(self) -> list[Frame]:
+        time.sleep(SHORT_S * 3)
+        return super().frames
+
+
+def capture(page: ScreenshotPage, *, budget_s: float = LONG_S, mask_passwords: bool = True) -> asyncio.Future[bytes]:
+    return asyncio.ensure_future(
+        capture_page_screenshot(cast("Page", page), budget_s=budget_s, mask_passwords=mask_passwords)
+    )
+
+
+async def until(condition: Callable[[], bool]) -> None:
+    """Let the loop run until ``condition`` holds."""
+    async with asyncio.timeout(WAIT_S):
+        while not condition():
+            await asyncio.sleep(0)

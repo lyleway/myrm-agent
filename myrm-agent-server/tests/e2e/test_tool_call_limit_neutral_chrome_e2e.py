@@ -1,8 +1,9 @@
 """Chrome LIVE E2E: a fast-search turn that spends its tool-call budget shows the refused call as a spent budget.
 
 A real fast-search turn in the WebUI asks for more searches than the mode's tool-call budget allows, so the call over the
-budget is refused by LangChain's tool-call cap. Nothing is mocked: the real model, the real search service and the real
-stream. The run spends about one search per budget slot, so it needs a working search key.
+budget is refused by LangChain's tool-call cap. The real model and the real stream run the turn; the search service is a
+loopback provider that answers every query, so the budget is spent by the model's calls and neither a provider's quota nor
+its outage decides whether the turn reaches the cap.
 
 Contract asserted on the real UI and on the persisted history:
 * the refused call's step is drawn in the warning tone, named "Call Limit Reached" (not as a failure of a tool) and carries
@@ -16,10 +17,9 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
-import time
 import urllib.error
 import urllib.request
-import uuid
+from collections.abc import Iterator
 from http.client import HTTPResponse
 from pathlib import Path
 from typing import cast
@@ -33,9 +33,7 @@ if str(_LIB) not in sys.path:
 from cdp_chat.mcp_ui import McpChatSession  # noqa: E402
 from cdp_chat.support import (  # noqa: E402
     fetch_chat_messages,
-    fetch_config_value,
     get_e2e_api_url,
-    put_config_value,
     wait_e2e_provider_ready,
 )
 from e2e_core.wave_ledger import maybe_register_e2e_chat  # noqa: E402
@@ -50,7 +48,7 @@ from tests.support.chrome_mcp_e2e import (  # noqa: E402
 from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 from tests.support.fast_search_turn import run_fast_search_turn  # noqa: E402
-from tests.support.test_secrets import resolve_test_env  # noqa: E402
+from tests.support.search_provider_standins import ServingSearchProvider, pin_search_through  # noqa: E402
 
 _TURN_WAIT_SEC = 420.0
 _UI_WAIT_SEC = 60.0
@@ -121,25 +119,11 @@ _STEP_PANEL_JS = """((limitLabels, faultLabels) => {
 })"""
 
 
-def _ensure_search_services(api_url: str) -> None:
-    """Configure the search service the turn searches with, exactly as the settings page persists it."""
-    current = fetch_config_value("searchServices", api_url=api_url)
-    configs = current.get("searchServiceConfigs")
-    if isinstance(configs, list) and configs:
-        return
-    api_key = resolve_test_env("TAVILY_API_KEY") or resolve_test_env("SEARCH_API_KEY")
-    if not api_key:
-        pytest.fail("The turn runs real searches: set TAVILY_API_KEY or SEARCH_API_KEY, or configure a search service")
-    item: dict[str, object] = {
-        "id": f"e2e-search-{uuid.uuid4().hex[:8]}",
-        "name": "E2E Search",
-        "enabled": True,
-        "priority": 1,
-        "search_service": resolve_test_env("SEARCH_SERVICE", "tavily") or "tavily",
-        "api_key": api_key,
-        "createdAt": int(time.time() * 1000),
-    }
-    put_config_value("searchServices", {"searchServiceConfigs": [item]}, api_url=api_url)
+@pytest.fixture
+def search_stand_in() -> Iterator[ServingSearchProvider]:
+    """The loopback search provider the turn searches through; it answers every query and counts the ones it got."""
+    with ServingSearchProvider() as provider:
+        yield provider
 
 
 def _delete_chat(api_url: str, chat_id: str) -> None:
@@ -207,13 +191,13 @@ def _outline(steps: list[dict[str, object]]) -> str:
 @pytest.mark.timeout(600)
 @pytest.mark.asyncio
 async def test_the_call_over_the_tool_call_budget_is_shown_as_a_spent_budget_chrome_e2e(
-    e2e_resource_ledger: E2EResourceLedger,
+    e2e_resource_ledger: E2EResourceLedger, search_stand_in: ServingSearchProvider
 ) -> None:
     """Lane-C: fast search over its budget -> refused step -> warning tone, no fault side, limit still reported."""
     api_base = get_e2e_api_url()
     prepare_e2e_ui_session(api_base)
     seed_live_e2e_providers(api_base)
-    _ensure_search_services(api_base)
+    pin_search_through(api_base, search_stand_in)
     if not wait_e2e_provider_ready(timeout_sec=90.0):
         pytest.fail("Provider readiness gate failed - run ./myrm-dev ready --chrome")
 
@@ -224,7 +208,7 @@ async def test_the_call_over_the_tool_call_budget_is_shown_as_a_spent_budget_chr
     try:
         active_api_base = get_e2e_api_url()
         seed_live_e2e_providers(active_api_base)
-        _ensure_search_services(active_api_base)
+        pin_search_through(active_api_base, search_stand_in)
         chat = McpChatSession(session.client, session.page)
         await chat.bootstrap(ui_base, navigate=False, timeout_sec=180.0)
         prep = await chat.evaluate(_PREP_FAST_SEARCH_JS, await_promise=True)
@@ -241,6 +225,8 @@ async def test_the_call_over_the_tool_call_budget_is_shown_as_a_spent_budget_chr
 
         steps, metadata = await _wait_stored_refusal(active_api_base, chat_id)
         print(f"E2E_LIMIT_STORED_STEPS: {_outline(steps)}", flush=True)
+        print(f"E2E_LIMIT_PROVIDER_REQUESTS: {len(search_stand_in.tokens)}", flush=True)
+        assert search_stand_in.tokens, f"no search reached the loopback provider, the turn searched elsewhere: {_outline(steps)}"
         refused = [step for step in steps if step.get("error_category") == "tool_call_limit"]
         assert refused, f"no step was refused by the tool-call cap (the model stopped before the budget?): {_outline(steps)}"
         assert all(step.get("fault_side") in (None, "unknown") for step in refused), refused

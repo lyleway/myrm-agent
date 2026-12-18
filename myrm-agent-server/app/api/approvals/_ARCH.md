@@ -9,9 +9,8 @@
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | 入口 | 包导出 | — |
-| `router.py` | 路由 | 统一审批入口：`GET /approvals`、`POST /{id}/resolve`、挂载 `test_routes` / `batch` / `credentials` / `waiting` 子路由 | ✅ |
+| `router.py` | 路由 | 统一审批入口：`GET /approvals`、`POST /{id}/resolve`、挂载 `test_routes` / `batch` / `credentials` 子路由 | ✅ |
 | `batch.py` | 路由 | `POST /batch-resolve`：批准一批待审记录前先双保险分级——每条待处理记录以自己的 `action_type`（同作 `tool_name`）、`severity`、`reason` 与载荷交 harness `classify_batch_approval_risk`；批准且含高危项时，请求既没带 `confirm_high_risk` 也没要 `safe_only` 就以 409 `BATCH_HIGH_RISK_CONFIRMATION_REQUIRED` 拒绝整批，`safe_only` 只批安全项（全是高危则 409 `NO_SAFE_ITEMS_TO_APPROVE`）；拒绝不受此限 | ✅ |
-| `waiting.py` | 路由 | Waiting 统一视图与原子 CAS 取消端点：`GET /waiting`、`POST /waiting/{kind}/{source_id}/cancel` | ✅ |
 | `rule_offer.py` | 辅助 | `takes_rule_offer(request, record, decision, allow_always)`：批准外部 Agent 的权限请求时附带 `allow_always`，即采纳该请求提议的常驻规则；只有受信连接（`zone_trusts_host_tools(trust_zone_of(request))`）可以，其余连接在决定该请求之前就以 409（`BusinessCode.RESOURCE_CONFLICT`，详情 `field=reason` / `issue=remote`）被拒，请求保持待答，人仍可「仅此一次」放行；不回 403，因为前端把任何 403 当作登录失效。不是该类型、不是批准、没带 `allow_always` 时返回 `False` | ✅ |
 | `credentials.py` | 路由 | `POST /credentials`、`POST /credentials/wipe`：为审批卡所示的一条命令（`chat_id` + `command`）内存暂存一次性凭据，摘要与会话键与执行器侧同源，无密文落地与回显 | ✅ |
 | `test_routes.py` | 路由 | local/test-only 调试与 E2E 辅助端点：`POST /test/seed-mock`、`/test/seed-hardened-mock`、`/test/cleanup-hardened-mock`（cleanup 不带 `approval_id` 时驳回最新 100 条待处理审批里由 `seed-hardened-mock` 种下的（`chat_id` 以 `e2ehardened` 开头或 `agent_id` 为 `e2e-hardened-automode`）；`is_local_mode()` 守卫，非 local 返回 404） | ✅ |

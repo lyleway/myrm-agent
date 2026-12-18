@@ -28,7 +28,7 @@ from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_tu
 from tests.support.chrome_skill_hooks_live_e2e import new_agent_chat, setup_auto_approving_agent  # noqa: E402
 from tests.support.chrome_skill_hooks_observe import stored_messages  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
-from tests.support.search_provider_standins import KEY, RefusingSearchProvider  # noqa: E402
+from tests.support.search_provider_standins import KEY, RefusingSearchProvider, pin_search_through  # noqa: E402
 from tests.support.web_fetch_chat_e2e import panel_text, read_reply_row  # noqa: E402
 
 _SYSTEM_PROMPT = "You are a helpful assistant. Use web_search_tool when asked to look something up."
@@ -42,19 +42,11 @@ _FINISHED_STATUSES = ("complete", "error", "cancelled")
 _STORED_TURN_TIMEOUT_SEC = 300.0
 
 
-def _pin_search(api_url: str, provider: RefusingSearchProvider) -> None:
-    """Save the refusing provider as the only search service, unless the settings already name it."""
-    configs = fetch_config_value("searchServices", api_url=api_url).get("searchServiceConfigs")
-    first = configs[0] if isinstance(configs, list) and configs else None
-    if not (isinstance(first, dict) and first.get("api_base") == provider.url):
-        put_config_value("searchServices", provider.search_services, api_url=api_url)
-
-
 @contextmanager
 def _searching_through(api_url: str, provider: RefusingSearchProvider) -> Iterator[None]:
     """The user's search setting names ``provider``; the stack's own setting is put back afterwards."""
     previous = fetch_config_value("searchServices", api_url=api_url)
-    _pin_search(api_url, provider)
+    pin_search_through(api_url, provider)
     try:
         yield
     finally:
@@ -106,7 +98,7 @@ def test_a_search_key_the_provider_refuses_shows_as_a_failed_search_and_the_turn
 
         def before_send(client: ChromeMcpClient, page: McpPage) -> None:
             agent_is_bound(client, page)
-            _pin_search(api_url, provider)  # the page's own settings sync may have replaced it since the setup
+            pin_search_through(api_url, provider)  # the page's own settings sync may have replaced it since the setup
 
         def read_settled_turn(client: ChromeMcpClient, page: McpPage) -> None:
             seen["stored"] = _wait_finished_turn(probe.chat_id, api_url)
@@ -135,7 +127,7 @@ def test_a_search_key_the_provider_refuses_shows_as_a_failed_search_and_the_turn
     assert all(step.get("error_category") == "circuit_breaker" for step in turned_away), turned_away
 
     # The provider was asked once per question of the searches that reached it, and always with the key the user saved.
-    asked = sum(len(step["items"]) for step in reached if isinstance(step.get("items"), list))
+    asked = sum(len(items) for step in reached if isinstance(items := step.get("items"), list))
     assert tokens == [KEY] * asked, f"{len(tokens)} request(s) reached the provider for {asked} refused question(s): {steps}"
 
     # The screen tells the same story, and the turn still ends with an answer that does not repeat the key.

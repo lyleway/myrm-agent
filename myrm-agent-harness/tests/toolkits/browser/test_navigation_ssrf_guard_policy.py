@@ -257,13 +257,14 @@ class TestNavigatorGrantsWiring:
         """Navigate once and return the grants the guard received (the guard itself is stubbed to refuse)."""
         from myrm_agent_harness.toolkits.browser.navigation import Navigator
 
-        navigator = Navigator(page=page, auto_dismiss_popups=False, **navigator_kwargs)  # type: ignore[arg-type]
+        navigator = Navigator(page=page, **navigator_kwargs)  # type: ignore[arg-type]
         guard = AsyncMock(side_effect=BrowserNavigationBlockedError("stub"))
         with (
             patch("myrm_agent_harness.toolkits.browser.navigation.ssrf_guard.goto_with_ssrf_guard", guard),
             pytest.raises(BrowserNavigationBlockedError),
         ):
             await navigator.goto("http://localhost:3000/")
+        assert guard.await_args is not None
         return guard.await_args.kwargs["grants"]
 
     @pytest.mark.asyncio

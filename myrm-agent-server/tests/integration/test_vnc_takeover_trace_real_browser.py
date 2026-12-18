@@ -31,7 +31,7 @@ async def agent_tab() -> AsyncIterator[tuple[BrowserSession, Page]]:
         if not Path(playwright.chromium.executable_path).exists():
             pytest.skip("Chromium is not installed for patchright")
     pool = GlobalBrowserPool(max_browsers=1)
-    session = BrowserSession(pool, ContextType.AGENT, auto_dismiss_consent=False)
+    session = BrowserSession(pool, ContextType.AGENT)
     try:
         await session.new_tab()
         page = session.get_active_page()

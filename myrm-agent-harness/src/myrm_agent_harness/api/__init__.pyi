@@ -161,6 +161,9 @@ from myrm_agent_harness.core.security.redact.engine import (
 from myrm_agent_harness.core.security.redact.nested import (
     redact_nested as redact_nested,
 )
+from myrm_agent_harness.core.security.spend_governance import (
+    register_integration_write_social_check as register_integration_write_social_check,
+)
 from myrm_agent_harness.core.skill import (
     DEFAULT_ALLOWED_TOOLS as DEFAULT_ALLOWED_TOOLS,
 )

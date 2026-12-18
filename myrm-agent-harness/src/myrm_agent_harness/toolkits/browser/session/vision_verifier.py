@@ -5,6 +5,7 @@
 - patchright.async_api::Page (POS: Browser page)
 - diff.fast_comparator::FastComparator (POS: dHash comparator)
 - utils.chat_utils::extract_answer_text (POS: LLM response text extraction)
+- utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots; masks password fields)
 
 [OUTPUT]
 - VisionVerifier: Component that executes the 3-layer verification funnel.
@@ -24,6 +25,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from ..diff.fast_comparator import FastComparator
+from ..utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -64,10 +66,7 @@ class VisionVerifier:
 
         # Take new screenshot
         try:
-            from ..utils.selectors import PASSWORD_FIELD_SELECTOR
-
-            password_locator = page.locator(PASSWORD_FIELD_SELECTOR)
-            new_screenshot = await page.screenshot(type="png", full_page=False, mask=[password_locator])
+            new_screenshot = await capture_page_screenshot(page, budget_s=ATTACHED_BUDGET_S)
         except Exception as e:
             return False, f"Verification failed: Could not take new screenshot ({e})"
 

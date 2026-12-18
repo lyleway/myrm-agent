@@ -3,6 +3,7 @@
 [INPUT]
 - session.extractor::Extractor (POS: content extraction manager)
 - utils.chat_utils::extract_answer_text (POS: LLM response text extraction)
+- utils.page_screenshot::REQUESTED_BUDGET_S (POS: the time-bounded single exit to page screenshots; the budget of a screenshot somebody asked for)
 
 [OUTPUT]
 - BrowserSessionExtractionMixin: extract_text, extract_structured, extract_media, screenshot compare/export helpers
@@ -17,6 +18,7 @@ import logging
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from myrm_agent_harness.toolkits.browser.diff import ComparisonResult
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import REQUESTED_BUDGET_S
 
 if TYPE_CHECKING:
     from .extractor import Extractor
@@ -220,13 +222,13 @@ class BrowserSessionExtractionMixin:
             logger.warning("BrowserSession: Vision structured fallback failed: %s", e)
             return "[Error] Vision structured extraction failed"
 
-    async def extract_screenshot(self, scale: float = 1.0) -> str:
-        """ExtractScreenshot(Base64 JPEG)"""
+    async def extract_screenshot(self, scale: float = 1.0, *, budget_s: float = REQUESTED_BUDGET_S) -> str:
+        """Screenshot of the active page (Base64 JPEG); ``ScreenshotUnavailableError`` after ``budget_s`` seconds."""
         await self._ensure_components()
         extractor = self._require_extractor()
 
         retina = scale >= 2.0
-        return await extractor.extract_screenshot(retina)
+        return await extractor.extract_screenshot(retina, budget_s=budget_s)
 
     async def extract_media(
         self,

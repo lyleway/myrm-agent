@@ -34,6 +34,10 @@ def middleware() -> ReplanMiddleware:
     return ReplanMiddleware()
 
 
+def test_graph_node_name_is_fixed(middleware: ReplanMiddleware) -> None:
+    assert middleware.name == "replan_middleware"
+
+
 @pytest.mark.asyncio
 async def test_awrap_tool_call_success(middleware: ReplanMiddleware) -> None:
     """Test that awrap_tool_call returns handler result on success."""

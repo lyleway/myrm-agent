@@ -16,7 +16,7 @@ PATCH and DELETE so no method-order variant slips through again.
 
 from __future__ import annotations
 
-from myrm_agent_harness.core.security.spend_governance import register_integration_write_social_check
+from myrm_agent_harness.api import register_integration_write_social_check
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     is_integration_mutation_command,
     register_integration_write_patterns,

@@ -1,6 +1,6 @@
-"""@input: http.server, json, threading (stdlib), app.core.channel_bridge (user configs, search config parser)
-@output: KEY, SERVED_KEY, SERVED_TITLE, RefusingSearchProvider, ServingSearchProvider, EmptySearchProvider (url, tokens), search_services, route_search_through
-@pos: [T] Brave-shaped search APIs on loopback: one refuses every request the way Brave refuses a key it does not accept, one answers every request with a result, one answers every request with no result. A test puts them in the user's search chain, in process through route_search_through or in a running backend by saving search_services as its searchServices setting, and runs a real agent through them; or points a configuration at one by its url and verifies it.
+"""@input: http.server, json, threading (stdlib), app.core.channel_bridge (user configs, search config parser), cdp_chat.support (config store of the E2E stack, read when a stack is pinned)
+@output: KEY, SERVED_KEY, SERVED_TITLE, RefusingSearchProvider, ServingSearchProvider, EmptySearchProvider (url, tokens), search_services, route_search_through, pin_search_through
+@pos: [T] Brave-shaped search APIs on loopback: one refuses every request the way Brave refuses a key it does not accept, one answers every request with a result, one answers every request with no result. A test puts them in the user's search chain, in process through route_search_through or in a running backend through pin_search_through (which saves search_services as its searchServices setting), and runs a real agent through them; or points a configuration at one by its url and verifies it.
 """
 
 from __future__ import annotations
@@ -96,11 +96,6 @@ class RefusingSearchProvider(_BraveStandIn):
     def __init__(self) -> None:
         super().__init__(422, _REFUSAL, KEY, "brave-refusing")
 
-    @property
-    def search_services(self) -> dict[str, object]:
-        """The ``searchServices`` setting whose only provider is this one."""
-        return search_services(self)
-
 
 class ServingSearchProvider(_BraveStandIn):
     """Answers every request with the one result titled ``SERVED_TITLE``; ``SERVED_KEY`` is the key it accepts."""
@@ -125,3 +120,16 @@ def route_search_through(configs: UserConfigs, *providers: _BraveStandIn) -> Non
     """Make ``providers`` the user's search chain, through the parser a real saved setting goes through."""
     configs.search_cfg = extract_active_search_config(search_services(*providers))
     configs.search_is_user_configured = True
+
+
+def pin_search_through(api_url: str, provider: _BraveStandIn) -> None:
+    """Save ``provider`` as the only search service of the E2E stack at ``api_url``, unless its first one already is it.
+
+    The page's own settings sync may write its copy back, so a test pins again right before it sends.
+    """
+    from cdp_chat.support import fetch_config_value, put_config_value  # only the E2E tests put scripts/dev/lib on the path
+
+    configs = fetch_config_value("searchServices", api_url=api_url).get("searchServiceConfigs")
+    first = configs[0] if isinstance(configs, list) and configs else None
+    if not (isinstance(first, dict) and first.get("api_base") == provider.url):
+        put_config_value("searchServices", search_services(provider), api_url=api_url)

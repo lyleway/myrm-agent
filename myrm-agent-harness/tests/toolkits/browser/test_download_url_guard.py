@@ -170,7 +170,7 @@ class TestRequestThatEndedOnAPage:
 
 
 def _navigator(page: MagicMock, *, local: bool = False, grants: PrivateOriginGrants | None = None) -> Navigator:
-    return Navigator(page, allow_private_networks=local, private_origins=grants, auto_dismiss_popups=False)
+    return Navigator(page, allow_private_networks=local, private_origins=grants)
 
 
 def _page() -> MagicMock:

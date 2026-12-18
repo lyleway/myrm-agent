@@ -3,6 +3,7 @@
 [INPUT]
 - myrm_agent_harness.core.security.spend.spend_governor::SpendGovernor, SpendGovernorConfig
 - app.commerce.spending_ledger::SpendingLedgerEntry, SpendingLedgerStore, get_spending_ledger_store
+- app.commerce.execution_receipts::build_receipt
 - pydantic::BaseModel, Field
 
 [OUTPUT]
@@ -30,15 +31,11 @@ from myrm_agent_harness.api.security import (
 )
 from pydantic import BaseModel, Field
 
+from app.commerce.execution_receipts import build_receipt
 from app.commerce.spending_ledger import (
     SpendingLedgerEntry,
     SpendingLedgerStore,
     get_spending_ledger_store,
-)
-from app.services.commerce.execution_receipts import (
-    ExecutionReceipt,
-    build_receipt,
-    check_circuit_breaker,
 )
 
 logger = logging.getLogger(__name__)
@@ -257,44 +254,6 @@ class CommerceBudgetService:
                 "actionDigest": res.action_digest,
                 "receipt": asdict(receipt),
             }
-
-    def list_execution_receipts(
-        self,
-        session_id: str | None = None,
-        limit: int = 50,
-    ) -> list[ExecutionReceipt]:
-        """Build verifiable execution receipts for committed spending ledger entries."""
-        entries = self._ledger.list_entries(session_id=session_id, status="committed", limit=limit)
-        return [
-            build_receipt(
-                ledger_id=entry.entry_id,
-                action_digest=entry.action_digest or "",
-                tool_name="commerce_spend_commit",
-                params={
-                    "lease_id": entry.lease_id,
-                    "merchant_domain": entry.merchant_domain,
-                    "amount_cents": entry.amount_cents,
-                    "currency": entry.currency,
-                },
-                timestamp=entry.updated_at,
-                external_confirmation=entry.entry_hash or entry.lease_id,
-            )
-            for entry in entries
-        ]
-
-    @staticmethod
-    def evaluate_circuit_breaker(
-        *,
-        slippage_values: list[float] | None = None,
-        net_pnl: float = 0.0,
-        drawdown_hard_cap: float = 0.03,
-    ) -> str:
-        """Return circuit breaker state string from observed slippage and P&L readings."""
-        return check_circuit_breaker(
-            slippage_values=slippage_values or [],
-            net_pnl=net_pnl,
-            drawdown_hard_cap=drawdown_hard_cap,
-        ).value
 
     def release_spend(self, lease_id: str) -> bool:
         """Release a reserved spend lease and mark refunded in ledger."""

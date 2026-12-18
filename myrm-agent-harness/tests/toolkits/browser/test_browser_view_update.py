@@ -125,7 +125,7 @@ async def test_capture_snapshot_skips_nested_inspector_publish() -> None:
                 is_incremental=False,
             )
 
-        async def extract_screenshot(self, *, scale: float = 1.0) -> str:
+        async def extract_screenshot(self, *, scale: float = 1.0, budget_s: float) -> str:
             return "img"
 
         _tab_controller = None
@@ -191,7 +191,7 @@ async def test_capture_browser_view_update_data_builds_payload_from_the_session(
                 is_incremental=False,
             )
 
-        async def extract_screenshot(self, *, scale: float = 1.0) -> str:
+        async def extract_screenshot(self, *, scale: float = 1.0, budget_s: float) -> str:
             return "img-b64"
 
     session = _MockSession()

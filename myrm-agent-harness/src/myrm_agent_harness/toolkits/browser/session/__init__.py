@@ -6,7 +6,6 @@ Single-responsibility components following SOLID principles. Navigator lives in
 
 from .browser_session import BrowserSession
 from .browser_session_extraction_mixin import ContentVault
-from .consent_dismisser import ConsentDismisser
 from .dialog_manager import DialogManager, DialogPolicy
 from .download import DownloadConfig, DownloadError, DownloadManager, DownloadResult
 from .extractor import Extractor
@@ -24,7 +23,6 @@ from .tab_controller import TabController
 
 __all__ = [
     "BrowserSession",
-    "ConsentDismisser",
     "ContentVault",
     "DialogManager",
     "DialogPolicy",

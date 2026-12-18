@@ -304,23 +304,26 @@ async def test_what_switches_the_memory_callbacks_off(
     assert _memory_callbacks(runtime) == callbacks
 
 
+def _notify_wrapper(*targets: dict[str, str]) -> GeneralAgent:
+    """Stands in for the agent: the notify wiring reads its destinations, its allowed roots and its agent id."""
+    return cast("GeneralAgent", SimpleNamespace(notify_targets=targets, declared_allowed_roots=(), agent_id="agent_1"))
+
+
 def test_the_notify_tool_is_appended_for_the_configured_destinations(caplog: pytest.LogCaptureFixture) -> None:
-    wrapper = SimpleNamespace(notify_targets=({"channel": "telegram", "recipient_id": "chat_1"},), declared_allowed_roots=())
     tools: list[object] = []
 
     with caplog.at_level(logging.INFO, logger=RUNTIME_LOGGER):
-        load_channel_notify_tool(cast("GeneralAgent", wrapper), tools)
+        load_channel_notify_tool(_notify_wrapper({"channel": "telegram", "recipient_id": "chat_1"}), tools)
 
     assert [getattr(tool, "name", None) for tool in tools] == ["channel_notify_tool"]
     assert "Loaded channel_notify_tool (1 destinations)" in caplog.text
 
 
 def test_no_notify_tool_is_appended_without_destinations(caplog: pytest.LogCaptureFixture) -> None:
-    wrapper = SimpleNamespace(notify_targets=(), declared_allowed_roots=())
     tools: list[object] = []
 
     with caplog.at_level(logging.INFO, logger=RUNTIME_LOGGER):
-        load_channel_notify_tool(cast("GeneralAgent", wrapper), tools)
+        load_channel_notify_tool(_notify_wrapper(), tools)
 
     assert tools == []
     assert "Loaded channel_notify_tool" not in caplog.text
@@ -333,11 +336,10 @@ def test_a_failing_notify_wiring_degrades_instead_of_raising(
         raise RuntimeError("wiring broke")
 
     monkeypatch.setattr("app.services.agent.outbound_notify.factory_wiring.append_channel_notify_tool", broken)
-    wrapper = SimpleNamespace(notify_targets=({"channel": "slack", "recipient_id": "C1"},), declared_allowed_roots=())
     tools: list[object] = []
 
     with caplog.at_level(logging.WARNING, logger=RUNTIME_LOGGER):
-        load_channel_notify_tool(cast("GeneralAgent", wrapper), tools)
+        load_channel_notify_tool(_notify_wrapper({"channel": "slack", "recipient_id": "C1"}), tools)
 
     assert tools == []
     assert "channel_notify_tool load failed (degraded): wiring broke" in caplog.text
