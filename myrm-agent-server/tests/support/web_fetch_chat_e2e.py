@@ -236,18 +236,30 @@ def _bound_and_hooked(agent_id: str) -> Callable[[ChromeMcpClient, McpPage], Non
     return hook
 
 
-def _bind_prebuilt_skill(api_url: str, agent_id: str, skill_id: str) -> None:
-    """Enable the prebuilt skill, grant it network access and make it one of the agent's own.
+def _payload(reply: object) -> dict[str, object]:
+    """The body of an API reply, whether or not the server wraps it in ``data``."""
+    assert isinstance(reply, dict), reply
+    data = reply.get("data")
+    return data if isinstance(data, dict) else reply
 
-    The grant is what a user gives in the skill's permission manager: the guard around a loaded skill refuses its
-    network tools until then, and a skill that declares no permission is not asked about it when it is enabled.
-    The slash palette lists an agent's own skills.
+
+def _bind_prebuilt_skill(api_url: str, agent_id: str, skill_id: str) -> None:
+    """Switch the prebuilt skill on as a user does, then make it one of the agent's own.
+
+    Enabling a skill that declares permissions switches nothing on and names them; approving them is the user's step in
+    the permission dialog, and only the enable after it takes (a runtime that kept an earlier approval enables at once).
+    The guard around a loaded skill refuses a tool whose permission was not approved. The slash palette lists an agent's
+    own skills.
     """
-    enabled = http_json("POST", f"{api_url}/api/v1/skills/{skill_id}/enable")
-    enabled_body = enabled.get("data") if isinstance(enabled, dict) and isinstance(enabled.get("data"), dict) else enabled
-    assert isinstance(enabled_body, dict) and enabled_body.get("enabled") is True, enabled
-    granted = http_json("POST", f"{api_url}/api/v1/skills/{skill_id}/permissions/grant", body={"permissions": ["network_access"]})
-    assert isinstance(granted, dict) and granted.get("success") is True, granted
+    skill_url = f"{api_url}/api/v1/skills/{skill_id}"
+    enabled = _payload(http_json("POST", f"{skill_url}/enable"))
+    if enabled.get("pending_approval") is True:
+        declared = enabled.get("required_permissions")
+        assert isinstance(declared, list) and declared, enabled
+        granted = http_json("POST", f"{skill_url}/permissions/grant", body={"permissions": declared})
+        assert isinstance(granted, dict) and granted.get("success") is True, granted
+        enabled = _payload(http_json("POST", f"{skill_url}/enable"))
+    assert enabled.get("enabled") is True, enabled
     bound = http_json("PUT", f"{api_url}/api/v1/user-agents/{agent_id}", body={"skill_ids": [skill_id]})
     assert isinstance(bound, dict) and bound.get("success") is not False, bound
 

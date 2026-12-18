@@ -12,6 +12,10 @@ tags:
   - blogs
   - content-curation
 allowed-tools: web_search_tool web_fetch_tool bash_code_execute_tool file_write_tool memory_save_tool
+required_permissions:
+  - code_interpreter
+  - file_write
+  - network_access
 contract:
   steps:
     - "Phase 1: Configure — define monitoring targets (keywords, sources, frequency)"

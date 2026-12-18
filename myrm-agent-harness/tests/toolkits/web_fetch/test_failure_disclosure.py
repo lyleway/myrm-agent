@@ -12,6 +12,7 @@ from typing import Literal, get_args, get_origin
 
 import pytest
 
+from myrm_agent_harness.toolkits.web_fetch import FetchEngine, web_fetch_tools
 from myrm_agent_harness.toolkits.web_fetch.engine.types import FailureKind
 from myrm_agent_harness.toolkits.web_fetch.processing.full_content_delivery import (
     _FAILURE_GUIDANCE,
@@ -90,3 +91,27 @@ async def test_a_sign_in_wall_reaches_the_model_through_the_fetch_tool() -> None
     assert f"- {url} (sign-in required)" in content
     assert dict(_FAILURE_GUIDANCE)["needs_login"] in content
     assert "Sign in to continue" not in content
+
+
+async def test_a_sign_in_wall_read_again_through_the_shared_engine_is_named_alike_and_not_visited_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every call shares the default engine, which remembers a wall for a while: a model that ignores the advice not to
+    retry gets the same label and guidance, and the site is not asked a second time."""
+    engine = FetchEngine(allow_private_networks=True)
+    monkeypatch.setattr(web_fetch_tools, "crawl_many", engine.crawl_many)
+    monkeypatch.setattr(web_fetch_tools, "get_failure_reason", engine.get_failure_reason)
+    try:
+        with serve({"/members": redirect("/login"), "/login": page("Sign in to continue")}) as site:
+            url = site.url("/members")
+            first, second = await _fetch_full_content([url]), await _fetch_full_content([url])
+            visits = site.paths()
+    finally:
+        await engine.shutdown()
+
+    for result in (first, second):
+        content = str(result["content"])
+        assert f"- {url} (sign-in required)" in content
+        assert dict(_FAILURE_GUIDANCE)["needs_login"] in content
+        assert "Sign in to continue" not in content
+    assert visits == ["/members", "/login"]

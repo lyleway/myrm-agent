@@ -12,7 +12,7 @@ from collections.abc import Iterator, Mapping
 import pytest
 from langchain_core.documents import Document
 
-from myrm_agent_harness.toolkits.web_fetch import web_fetch_tools
+from myrm_agent_harness.toolkits.web_fetch import FetchEngine, web_fetch_tools
 from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetchResult
 from myrm_agent_harness.toolkits.web_fetch.processing import spill as spill_mod
 from myrm_agent_harness.toolkits.web_fetch.processing.full_content_delivery import FetchedPage, plan_full_content
@@ -149,3 +149,26 @@ async def test_a_served_page_reaches_the_model_through_the_real_engine_with_its_
     payload, outside = _split(result["content"])
     assert payload.endswith(f"\n\n{feeds_line}\n\n")
     assert "Feeds:" not in outside
+
+
+@pytest.mark.asyncio
+async def test_a_page_read_again_from_the_shared_engines_memory_keeps_its_feeds_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A model that reads the page a second time is served from the shared engine's memory: the feeds stay with it."""
+    engine = FetchEngine(allow_private_networks=True)
+    monkeypatch.setattr(web_fetch_tools, "crawl_many", engine.crawl_many)
+    try:
+        with serve({"/post": Reply(body=_SERVED_PAGE)}) as site:
+            first = await _fetch_full_content([site.url("/post")])
+            second = await _fetch_full_content([site.url("/post")])
+            visits = site.paths()
+            feeds_line = f"Feeds: {site.url('/notes.xml')} | http://feeds.example.org/notes.atom"
+    finally:
+        await engine.shutdown()
+
+    assert visits == ["/post"]
+    for result in (first, second):
+        payload, outside = _split(result["content"])
+        assert payload.endswith(f"\n\n{feeds_line}\n\n")
+        assert "Feeds:" not in outside

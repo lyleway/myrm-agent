@@ -7,6 +7,8 @@ step card and the source cards).
 - one call naming an open page, a page that answers 401 and a page that redirects to its sign-in page: the open page is
   delivered and is the one source, the other two are named as needing a sign-in with the guidance not to retry them, and
   the sign-in form is not delivered as content (scripted model)
+- a model that reads the page that answers 401 a second time (the advice not to retry ignored) is told the same both
+  times: the same naming and guidance, no body of the page, no source (scripted model)
 - one call naming a page that declares a feed and that feed: the page's text ends with its ``Feeds:`` line and the feed
   comes back as an entry list, not as XML (scripted model)
 - a real model that is told a page needs a sign-in does not read it again and tells the user so
@@ -186,6 +188,33 @@ def test_pages_that_need_a_sign_in_are_named_with_the_guidance_not_to_retry_and_
     assert_every_marker_resolves(turn)
     panel = str(turn.seen["panel"])
     assert "3 URLs" in panel and "127.0.0.1" in panel, panel[:600]
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_model_that_reads_a_sign_in_page_again_is_told_the_same_both_times(
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    with _site() as origin:
+        _gated_routes(origin)
+        members = origin.url("/members")
+        plan = FetchPlan(urls=(members,), retry_urls=(members,), answer="The page needs a sign-in, so none of it was read.")
+        prompt = f"请调用 web_fetch_tool 读取 {members} ，告诉我页面里的内容；引用读到的内容时用【编号】标注来源。"
+        with ScriptedWebFetchModel(plan) as model:
+            turn = read_with_web_fetch(tmp_path, e2e_resource_ledger, "e2ewfretry", prompt)
+        hits = list(origin.hits)
+    print_turn_evidence("RETRY", turn)
+    print(f"E2E_WEB_FETCH_RETRY_HITS[{turn.chat_id}]: {hits}", flush=True)
+
+    assert len(model.tool_texts) == 2 and len(turn.steps) == 2, (model.tool_texts, turn.steps)
+    for handed in model.tool_texts:
+        assert f"- {members} {_SIGN_IN_LABEL}" in handed and _DO_NOT_RETRY in handed, (
+            f"a repeated read of the wall is not named as needing a sign-in with the guidance not to retry: {handed!r}"
+        )
+        assert _BODY_OF_401 not in handed, handed
+    assert turn.sources == [] and turn.page["sources"] == [], (turn.sources, turn.page["sources"])
 
 
 @pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")

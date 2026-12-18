@@ -175,6 +175,47 @@ async def test_a_redirect_to_a_sign_in_page_is_remembered_as_a_sign_in_wall(capl
     assert "s3cr3t" not in wall and "next=" not in wall
 
 
+@pytest.mark.parametrize(
+    ("routes", "visits", "reason"),
+    [
+        pytest.param(
+            {
+                "/members/report": redirect("/login?next=%2Fmembers%2Freport"),
+                "/login": Reply(body=_ARTICLE_WITH_CHROME),
+            },
+            ["/members/report", "/login"],
+            "Redirected to a sign-in page (/login)",
+            id="redirect-to-a-sign-in-page",
+        ),
+        pytest.param(
+            {"/members/report": Reply(status=401, body=b"credentials required")},
+            ["/members/report"],
+            "HTTP 401",
+            id="http-401",
+        ),
+    ],
+)
+async def test_a_sign_in_wall_is_not_visited_again_while_the_engine_remembers_it(
+    routes: dict[str, Reply], visits: list[str], reason: str
+) -> None:
+    """A model that ignores the advice not to retry asks again: the site is not visited twice and the reason stays."""
+    engine = FetchEngine(allow_private_networks=True)
+    try:
+        with serve(routes) as site:
+            url = site.url("/members/report")
+            first = await engine.crawl(url, allow_escalation=False)
+            visited = site.paths()
+            second = await engine.crawl(url, allow_escalation=False)
+            failure = engine.get_failure_reason(url)
+            revisited = site.paths()
+    finally:
+        await engine.shutdown()
+
+    assert first is None and second is None
+    assert visited == revisited == visits
+    assert failure == ("needs_login", reason)
+
+
 async def test_a_batch_keeps_its_other_pages_when_one_json_shaped_page_is_nested_past_the_parser_limit() -> None:
     """Such a body is hostile or broken content, not a fault of the crawl: it must not cost the batch its other pages."""
     nested = ("[" * 12_000 + "]" * 12_000).encode()
