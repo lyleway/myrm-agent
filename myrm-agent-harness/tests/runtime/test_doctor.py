@@ -249,8 +249,25 @@ class TestLLMConnectivity:
         assert "unreachable" in result.message
 
 
+ALL_COMPLIANCE_QUESTIONS = (
+    "Q1_ROUTES_CLEAN",
+    "Q2_REGISTRY_CLEAN",
+    "Q3_CRON_CLEAN",
+    "Q4_FILESYSTEM_CLEAN",
+    "Q5_PROCESS_CLEAN",
+    "Q6_VAULT_CLEAN",
+)
+
+
+def _passing_checks(*questions: str) -> list[ComplianceCheck]:
+    return [(question, True, f"{question}-target", "") for question in questions]
+
+
 class TestComplianceAudit:
-    """The compliance row exists only when the embedder supplies checks: an audit of no checks passes vacuously."""
+    """The compliance row exists only when the embedder supplies checks and is green only when they cover every question.
+
+    The audit flips a question only when a check fails, so a question nobody checked stays compliant.
+    """
 
     @pytest.mark.asyncio
     async def test_default_doctor_reports_no_compliance_row(self) -> None:
@@ -259,15 +276,38 @@ class TestComplianceAudit:
         assert "compliance_audit" not in report.checks
 
     @pytest.mark.asyncio
-    async def test_passing_checks_report_ok_with_the_number_of_checks_evaluated(self) -> None:
+    async def test_checks_covering_every_question_report_ok(self) -> None:
         async def checks() -> list[ComplianceCheck]:
-            return [("Q2_REGISTRY_CLEAN", True, "registry", ""), ("Q5_PROCESS_CLEAN", True, "pool", "")]
+            return _passing_checks(*ALL_COMPLIANCE_QUESTIONS)
 
         row = (await Doctor(checks).run(include_browser=False)).checks["compliance_audit"]
 
         assert row.status == CheckStatus.OK
-        assert "2 checks" in row.message
+        assert "all 6 questions evaluated by 6 checks" in row.message
         assert "100/100" in row.message
+
+    @pytest.mark.asyncio
+    async def test_checks_covering_some_questions_name_the_ones_not_evaluated(self) -> None:
+        async def checks() -> list[ComplianceCheck]:
+            return _passing_checks("Q2_REGISTRY_CLEAN", "Q5_PROCESS_CLEAN")
+
+        row = (await Doctor(checks).run(include_browser=False)).checks["compliance_audit"]
+
+        assert row.status == CheckStatus.WARNING
+        assert "evaluated 2 of 6 questions" in row.message
+        assert "Q1_ROUTES_CLEAN" in row.message
+        assert "Q2_REGISTRY_CLEAN" not in row.message
+        assert row.fix is not None
+
+    @pytest.mark.asyncio
+    async def test_a_provider_with_nothing_to_evaluate_is_a_warning_not_compliance(self) -> None:
+        async def nothing() -> list[ComplianceCheck]:
+            return []
+
+        row = (await Doctor(nothing).run(include_browser=False)).checks["compliance_audit"]
+
+        assert row.status == CheckStatus.WARNING
+        assert "evaluated 0 of 6 questions" in row.message
 
     @pytest.mark.asyncio
     async def test_a_failing_check_reports_a_warning_with_a_remediation_hint(self) -> None:
@@ -278,16 +318,6 @@ class TestComplianceAudit:
 
         assert row.status == CheckStatus.WARNING
         assert "tool_registry" in (row.fix or "")
-
-    @pytest.mark.asyncio
-    async def test_a_provider_with_nothing_to_evaluate_is_a_warning_not_compliance(self) -> None:
-        async def nothing() -> list[ComplianceCheck]:
-            return []
-
-        row = (await Doctor(nothing).run(include_browser=False)).checks["compliance_audit"]
-
-        assert row.status == CheckStatus.WARNING
-        assert "No compliance checks were evaluated" in row.message
 
     @pytest.mark.asyncio
     async def test_a_provider_that_raises_is_reported_as_skipped(self) -> None:
@@ -303,7 +333,7 @@ class TestComplianceAudit:
     @pytest.mark.asyncio
     async def test_run_global_doctor_passes_the_provider_through(self) -> None:
         async def checks() -> list[ComplianceCheck]:
-            return [("Q1_ROUTES_CLEAN", True, "routes", "")]
+            return _passing_checks(*ALL_COMPLIANCE_QUESTIONS)
 
         report = await run_global_doctor(include_browser=False, compliance_checks=checks)
 

@@ -11,7 +11,8 @@ Provides the Six-Question Eviction Compliance Checklist (太一/政企采购合�
 
 [POS]
 Zero-dependency, thread-safe, pure diagnostic and compliance assertion engine. A question only flips when a
-supplied check fails, so a report built from no checks is vacuously compliant and is not evidence of anything.
+supplied check fails, so a question nobody checked stays compliant: a report is evidence only for the questions
+its checks cover, and one built from no checks is evidence of nothing.
 """
 
 from __future__ import annotations

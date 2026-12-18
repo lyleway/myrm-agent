@@ -69,9 +69,9 @@ class Doctor:
     def __init__(self, compliance_checks: ComplianceCheckProvider | None = None) -> None:
         """Create the engine.
 
-        The compliance audit only flips a question when a supplied check fails, so without checks it would report
-        full compliance that nobody verified. Its row therefore appears only when the embedder passes
-        ``compliance_checks``.
+        The compliance audit only flips a question when a supplied check fails, so a question nobody checked stays
+        compliant. Its row therefore appears only when the embedder passes ``compliance_checks``, and it reports
+        compliance only when the checks cover every question.
         """
         self._tasks: list[Callable[[], Awaitable[DoctorCheckResult | list[DoctorCheckResult]]]] = []
         self._setup_default_tasks(compliance_checks)
@@ -277,19 +277,23 @@ class Doctor:
         """Verify zero-darkline capability eviction compliance over the checks the embedder supplied."""
         try:
             checks = await compliance_checks()
-            if not checks:
-                return DoctorCheckResult(
-                    "compliance_audit",
-                    CheckStatus.WARNING,
-                    "No compliance checks were evaluated",
-                    fix="Return at least one check from the compliance_checks provider",
-                )
             report = ComplianceAuditEngine.evaluate_full_compliance(checks)
             if report.status == ComplianceStatus.COMPLIANT:
+                evaluated = {question_id for question_id, _, _, _ in checks}
+                unevaluated = [question for question in report.questions if question not in evaluated]
+                if unevaluated:
+                    return DoctorCheckResult(
+                        "compliance_audit",
+                        CheckStatus.WARNING,
+                        f"Compliance audit evaluated {len(report.questions) - len(unevaluated)} of "
+                        f"{len(report.questions)} questions, not evaluated: {', '.join(unevaluated)}",
+                        fix="Supply a check for every question that was not evaluated",
+                    )
                 return DoctorCheckResult(
                     "compliance_audit",
                     CheckStatus.OK,
-                    f"Zero-darkline eviction compliant ({len(checks)} checks, Score: {report.compliance_score}/100)",
+                    f"Zero-darkline eviction compliant (all {len(report.questions)} questions evaluated by "
+                    f"{len(checks)} checks, Score: {report.compliance_score}/100)",
                 )
             elif report.status == ComplianceStatus.WARNING:
                 return DoctorCheckResult(
