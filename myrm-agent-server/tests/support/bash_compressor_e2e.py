@@ -34,10 +34,34 @@ E2E_FILTERS_YAML = """filters:
 _DEFAULT_BACKEND_URL = os.environ.get("BACKEND_URL", shared_api_base()).rstrip("/")
 
 
+def _monorepo_root(inner_root: Path) -> Path | None:
+    """The monorepo checkout this inner repo belongs to, although a worktree of it sits outside the monorepo.
+
+    ``MYRM_MONOREPO_ROOT`` wins when a launcher set it. Otherwise the ``.git`` file of the inner repo or of one of its
+    worktrees names a directory under ``<monorepo>/.git/modules/``, which says where the monorepo is.
+    """
+    declared = os.environ.get("MYRM_MONOREPO_ROOT", "").strip()
+    if declared:
+        return Path(declared)
+    pointer = inner_root / ".git"
+    if not pointer.is_file():
+        return None
+    git_dir = pointer.read_text(encoding="utf-8").strip().removeprefix("gitdir:").strip()
+    monorepo, found, _ = git_dir.partition("/.git/modules/")
+    return (inner_root / monorepo).resolve() if found else None
+
+
+def _dev_script_dirs(inner_root: Path) -> list[Path]:
+    """Where the ``scripts/dev`` of the product and of the monorepo (home of ``isolated_runtime``) may be."""
+    roots = [inner_root, inner_root.parent]
+    if (monorepo := _monorepo_root(inner_root)) is not None:
+        roots.append(monorepo)
+    return [root / "scripts" / "dev" for root in roots]
+
+
 def _ensure_scripts_dev_importable() -> None:
     """Put the product and monorepo dev-script roots on sys.path so isolated_runtime imports resolve."""
-    root = Path(__file__).resolve().parents[3]
-    for dev_dir in (root / "scripts" / "dev", root.parent / "scripts" / "dev"):
+    for dev_dir in _dev_script_dirs(Path(__file__).resolve().parents[3]):
         dev_str = str(dev_dir)
         if dev_str not in sys.path:
             sys.path.insert(0, dev_str)

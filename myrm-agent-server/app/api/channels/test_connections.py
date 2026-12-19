@@ -263,8 +263,8 @@ async def test_external_agent(body: ExternalAgentTestRequest) -> ExternalAgentTe
         ok=ready,
         message=result.message or "The agent can take a turn here",
         reason=None if ready else result.outcome.name,
-        agent_version=result.agent_version or None,
-        login_command=shlex.join(result.sign_in_command) or None,
+        agentVersion=result.agent_version or None,
+        loginCommand=shlex.join(result.sign_in_command) or None,
     )
 
 
@@ -275,7 +275,7 @@ async def _found_on_path(command: str) -> ExternalAgentTestResponse:
         return ExternalAgentTestResponse(ok=False, message=f"Command '{command}' not found in PATH", reason="NOT_FOUND")
     version = await _version_of(found)
     message = f"Found at {found}" + (f" ({version})" if version else "")
-    return ExternalAgentTestResponse(ok=True, message=message, agent_version=version)
+    return ExternalAgentTestResponse(ok=True, message=message, agentVersion=version)
 
 
 async def _version_of(executable: str) -> str | None:

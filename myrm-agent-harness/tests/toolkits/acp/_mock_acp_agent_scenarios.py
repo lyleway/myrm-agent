@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import Any, Protocol, TypedDict, cast
+from typing import Protocol, TypedDict, TypeGuard, get_args, runtime_checkable
 
 import acp
 from acp.schema import (
     AgentMessageChunk,
+    ClientCapabilities,
     FileEditToolCallContent,
+    Implementation,
     PermissionOption,
     StopReason,
     TextContentBlock,
@@ -23,6 +25,7 @@ from acp.schema import (
     ToolCallProgress,
     ToolCallStart,
     ToolCallUpdate,
+    ToolKind,
 )
 
 _OPTIONS = [
@@ -38,6 +41,13 @@ def _failure(verb: str, error: acp.RequestError) -> str:
     return f"[{verb}] error {error.code} {error} {json.dumps(error.data)}"
 
 
+_STOP_REASONS: frozenset[str] = frozenset(get_args(StopReason))
+
+
+def _is_stop_reason(value: str) -> TypeGuard[StopReason]:
+    return value in _STOP_REASONS
+
+
 class _Notification(TypedDict):
     """The JSON a ``/notify`` prompt carries."""
 
@@ -45,20 +55,49 @@ class _Notification(TypedDict):
     params: object
 
 
+class _PermissionArgs(TypedDict, total=False):
+    """The JSON a ``/permission`` or ``/edit`` prompt carries: the tool call the agent asks the client about."""
+
+    kind: ToolKind
+    title: str
+    raw_input: object
+    locations: list[str]
+    diff_path: str
+    meta: dict[str, object]
+
+
+class _WriteArgs(TypedDict):
+    """The JSON a ``/write`` or ``/edit`` prompt carries: the file to write and the content to write into it."""
+
+    path: str
+    content: str
+
+
+@runtime_checkable
 class _Wire(Protocol):
     """The SDK connection under the client."""
 
     async def send_notification(self, method: str, params: object = None) -> None: ...
 
 
-class _WiredClient(Protocol):
-    """The SDK client object: its connection sends any method name, where ``ext_notification`` prefixes it with ``_``."""
-
-    _conn: _Wire
-
-
 class ScriptedPrompts:
     """The scripted prompts of MockAcpAgent: each one reports what the client did or said back."""
+
+    # The state MockAcpAgent holds for the prompts: the connection to the client, what the client introduced itself
+    # with and offered, and the records of the sessions.
+    _conn: acp.Client | None
+    _client_capabilities: ClientCapabilities | None
+    _client_info: Implementation | None
+    _history: dict[str, list[str]]
+    _mcp_servers: dict[str, list[dict[str, object]]]
+    _modes: dict[str, str]
+    _roots: dict[str, list[str]]
+    _stop_reason: StopReason | None
+
+    @property
+    def _client(self) -> acp.Client:
+        assert self._conn is not None, "the agent is not connected to a client"
+        return self._conn
 
     async def _run_script(self, session_id: str, text: str) -> str | None:
         """The report of a ``/permission``, ``/write``, ``/edit`` or introspection prompt, or None for any other prompt."""
@@ -72,7 +111,8 @@ class ScriptedPrompts:
             dumped = None if offered is None else offered.model_dump(exclude_none=True)
             return f"[capabilities] {json.dumps(dumped, sort_keys=True)}"
         if verb == "/client":
-            return f"[client] {json.dumps(cast(Any, self._client_info).model_dump(exclude_none=True), sort_keys=True)}"
+            introduced = None if self._client_info is None else self._client_info.model_dump(exclude_none=True)
+            return f"[client] {json.dumps(introduced, sort_keys=True)}"
         if verb == "/session":
             return f"[session] {session_id}"
         if verb == "/history":
@@ -84,7 +124,9 @@ class ScriptedPrompts:
         if verb == "/roots":
             return f"[roots] {json.dumps(self._roots.get(session_id, []))}"
         if verb == "/stop":
-            self._stop_reason = cast(StopReason, rest)
+            if not _is_stop_reason(rest):
+                raise ValueError(f"/stop takes an ACP stop reason, not {rest!r}")
+            self._stop_reason = rest
             return f"[stop] {rest}"
         if verb == "/notify":
             return await self._notify(json.loads(rest))
@@ -107,7 +149,11 @@ class ScriptedPrompts:
 
     async def _notify(self, args: _Notification) -> str:
         """Send a notification outside the ACP method names (the SDK itself sends only ``_``-prefixed ones)."""
-        await cast(_WiredClient, self._client)._conn.send_notification(args["method"], args["params"])
+        # The SDK's client object holds the connection that sends any method name, as ``_conn``.
+        wire = getattr(self._client, "_conn", None)
+        if not isinstance(wire, _Wire):
+            raise RuntimeError("the client holds no connection to send a notification through")
+        await wire.send_notification(args["method"], args["params"])
         return f"[notify] {args['method']}"
 
     async def _tell_around_a_tool_call(self, session_id: str) -> str:
@@ -123,7 +169,7 @@ class ScriptedPrompts:
         )
         return "after"
 
-    async def _ask(self, session_id: str, args: dict[str, Any]) -> str:
+    async def _ask(self, session_id: str, args: _PermissionArgs) -> str:
         tool_call = ToolCallUpdate(
             tool_call_id="call-1",
             kind=args.get("kind"),
@@ -138,7 +184,7 @@ class ScriptedPrompts:
         response = await self._client.request_permission(session_id=session_id, tool_call=tool_call, options=_OPTIONS)
         return f"[permission] {response.outcome.outcome} {getattr(response.outcome, 'option_id', '')}".strip()
 
-    async def _write(self, session_id: str, args: dict[str, Any]) -> str:
+    async def _write(self, session_id: str, args: _WriteArgs) -> str:
         try:
             await self._client.write_text_file(session_id=session_id, path=args["path"], content=args["content"])
         except acp.RequestError as error:

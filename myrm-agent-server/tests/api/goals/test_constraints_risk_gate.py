@@ -50,6 +50,13 @@ async def session_id() -> str:
     return session
 
 
+@pytest.fixture
+async def goal_id(session_id: str) -> str:
+    goal = await GoalRegistry.get_provider(session_id).get_latest_goal(session_id)
+    assert goal is not None
+    return goal.goal_id
+
+
 async def test_objective_with_a_secret_is_refused_and_unchanged(client: TestClient, session_id: str) -> None:
     response = client.patch(f"/api/v1/goals/{session_id}/objective", json={"objective": f"deploy with {SECRET}"})
 
@@ -82,8 +89,10 @@ async def test_clean_constraints_are_stored(client: TestClient, session_id: str)
     assert response.json()["constraints"] == ["be brief"]
 
 
-async def test_subgoal_with_a_secret_is_refused_and_not_added(client: TestClient, session_id: str) -> None:
-    response = client.post(f"/api/v1/goals/{session_id}/subgoals", json={"text": f"call the API with {SECRET}"})
+async def test_subgoal_with_a_secret_is_refused_and_not_added(client: TestClient, session_id: str, goal_id: str) -> None:
+    response = client.post(
+        f"/api/v1/goals/{session_id}/subgoals", json={"goal_id": goal_id, "text": f"call the API with {SECRET}"}
+    )
 
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == RISK_HELD_CODE
@@ -91,8 +100,8 @@ async def test_subgoal_with_a_secret_is_refused_and_not_added(client: TestClient
     assert goal.subgoals == []
 
 
-async def test_clean_subgoal_is_added(client: TestClient, session_id: str) -> None:
-    response = client.post(f"/api/v1/goals/{session_id}/subgoals", json={"text": "collect the 2026 rows"})
+async def test_clean_subgoal_is_added(client: TestClient, session_id: str, goal_id: str) -> None:
+    response = client.post(f"/api/v1/goals/{session_id}/subgoals", json={"goal_id": goal_id, "text": "collect the 2026 rows"})
 
     assert response.status_code == 200
     goal = await GoalRegistry.get_provider(session_id).get_latest_goal(session_id)
@@ -108,8 +117,13 @@ async def reviewed_session(session_id: str) -> str:
     return session_id
 
 
-async def test_review_feedback_with_a_secret_keeps_the_goal_in_review(client: TestClient, reviewed_session: str) -> None:
-    response = client.post(f"/api/v1/goals/{reviewed_session}/status", json={"action": "reject", "note": f"retry with {SECRET}"})
+async def test_review_feedback_with_a_secret_keeps_the_goal_in_review(
+    client: TestClient, reviewed_session: str, goal_id: str
+) -> None:
+    response = client.post(
+        f"/api/v1/goals/{reviewed_session}/status",
+        json={"action": "reject", "goal_id": goal_id, "note": f"retry with {SECRET}"},
+    )
 
     assert response.status_code == 400
     assert response.json()["detail"]["code"] == RISK_HELD_CODE
@@ -119,9 +133,9 @@ async def test_review_feedback_with_a_secret_keeps_the_goal_in_review(client: Te
 
 @pytest.mark.parametrize("body", [{"action": "reject", "note": "use the staging data"}, {"action": "reject"}])
 async def test_review_feedback_without_a_secret_sends_the_goal_back_to_work(
-    client: TestClient, reviewed_session: str, body: dict[str, str]
+    client: TestClient, reviewed_session: str, goal_id: str, body: dict[str, str]
 ) -> None:
-    response = client.post(f"/api/v1/goals/{reviewed_session}/status", json=body)
+    response = client.post(f"/api/v1/goals/{reviewed_session}/status", json={**body, "goal_id": goal_id})
 
     assert response.status_code == 200
     goal = await GoalRegistry.get_provider(reviewed_session).get_latest_goal(reviewed_session)

@@ -68,6 +68,25 @@ class TestTheSnapshot:
 
         assert resolved == {(_SKILL, "list_items"): "list_items"}
 
+    def test_it_answers_which_names_a_star_import_of_a_skill_binds(self) -> None:
+        skills = McpSkillSet.of([_mcp_skill("mcp__demo__list_items", "mcp__demo__2d-plot")])
+
+        assert sorted(skills.exports(_SKILL) or ()) == ["_2d_plot", "list_items"]
+
+    def test_it_has_no_exports_for_a_skill_it_does_not_serve_or_one_without_tools(self) -> None:
+        skills = McpSkillSet.of([_mcp_skill(name="mcp_empty")])
+
+        assert skills.exports("mcp_empty") is None
+        assert skills.exports("mcp_ghost") is None
+        assert NO_MCP_SKILLS.exports(_SKILL) is None
+
+    def test_the_client_a_script_runs_behind_binds_exactly_those_names(self) -> None:
+        skills = McpSkillSet.of([_mcp_skill("mcp__demo__list_items", "mcp__demo__2d-plot")])
+
+        exported = SkillExecutor(skills)._collect_skill_functions([_SKILL, "mcp_ghost"])
+
+        assert exported == {_SKILL: list(skills.exports(_SKILL) or ())}
+
     def test_it_cannot_be_changed_after_it_was_built(self) -> None:
         skills = McpSkillSet.of([_mcp_skill("list_items")])
 

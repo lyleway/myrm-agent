@@ -4,6 +4,7 @@ import { useId } from 'react';
 import type { useTranslations } from 'next-intl';
 import { Button } from '@/components/primitives/button';
 import { TaskAirbagCapsule } from '@/components/features/checkpoint/TaskAirbagCapsule';
+import { canControlGoal, restartActionFor } from '@/store/chat/goals/goalControls';
 import { PlayIcon, PauseIcon, XCircleIcon, CheckCircleIcon, AlertIcon, GoalIcon } from './goal-icons';
 import type { GoalAction, GoalState, GoalStatus } from './goalStatusTypes';
 import { formatEta } from './goalStatusUtils';
@@ -11,7 +12,6 @@ import { formatEta } from './goalStatusUtils';
 export function GoalStatusHeader({
   goal,
   gitBranch,
-  isTerminal,
   isWarning,
   isCritical,
   etaSeconds,
@@ -26,7 +26,6 @@ export function GoalStatusHeader({
 }: {
   goal: GoalState;
   gitBranch: string | null;
-  isTerminal: boolean;
   isWarning: boolean;
   isCritical: boolean;
   etaSeconds: number | null;
@@ -44,6 +43,10 @@ export function GoalStatusHeader({
   const statusText = getStatusText(goal, t);
   const isActionPending = pendingAction !== null;
   const summaryId = useId();
+  // The controls the server would take for the goal in this status; a goal that is finished or in review offers fewer.
+  const restartAction = restartActionFor(goal.status);
+  const canPause = canControlGoal('pause', goal.status);
+  const canCancel = canControlGoal('cancel', goal.status);
 
   return (
     <div className="relative p-3 flex items-center justify-between hover:bg-muted/50">
@@ -139,46 +142,33 @@ export function GoalStatusHeader({
         onKeyDown={(e) => e.stopPropagation()}
       >
         <TaskAirbagCapsule taskId={goal.goalId} refreshKey={`${goal.status}:${goal.turnsUsed ?? 0}`} />
-        {!isTerminal && (
+        {(restartAction || canPause || canCancel) && (
           <div className="flex items-center gap-1">
-            {goal.status === 'wait' ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8"
-                  aria-label={t('usageLimitResume')}
-                  disabled={isActionPending}
-                  onClick={() => onAction('unwait')}
-                >
-                  <PlayIcon className="h-4 w-4" />
-                </Button>
-                <GoalPauseButton label={t('pauseDialogTitle')} disabled={isActionPending} onPause={onPause} />
-              </>
-            ) : goal.status === 'active' ? (
-              <GoalPauseButton label={t('pauseDialogTitle')} disabled={isActionPending} onPause={onPause} />
-            ) : (
+            {restartAction && (
               <Button
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
                 aria-label={t('usageLimitResume')}
                 disabled={isActionPending}
-                onClick={() => onAction('resume')}
+                onClick={() => onAction(restartAction)}
               >
                 <PlayIcon className="h-4 w-4" />
               </Button>
             )}
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-destructive-text hover:text-destructive-text"
-              aria-label={t('cancel')}
-              disabled={isActionPending}
-              onClick={() => onAction('cancel')}
-            >
-              <XCircleIcon className="h-4 w-4" />
-            </Button>
+            {canPause && <GoalPauseButton label={t('pauseDialogTitle')} disabled={isActionPending} onPause={onPause} />}
+            {canCancel && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-destructive-text hover:text-destructive-text"
+                aria-label={t('cancel')}
+                disabled={isActionPending}
+                onClick={() => onAction('cancel')}
+              >
+                <XCircleIcon className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         )}
       </div>

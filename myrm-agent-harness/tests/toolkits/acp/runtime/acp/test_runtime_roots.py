@@ -40,7 +40,8 @@ async def _ask(
 
 def _reported(text: str) -> list[str]:
     assert text.startswith("[roots] ")
-    return json.loads(text.removeprefix("[roots] "))
+    reported: list[str] = json.loads(text.removeprefix("[roots] "))
+    return reported
 
 
 def _write(path: Path) -> str:

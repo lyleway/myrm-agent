@@ -26,4 +26,4 @@ WebUI 辅助服务：二维码/URL 组装、Open Graph 链接预览抓取，以�
 
 见 `app/api/webui/auth_routes.py`（挂载在 `/webui` 前缀下）。
 
-LAN 开启密码保护时，`access_policy.local_api_requires_session()` 同时约束 HTTP（`identity`）与 WebSocket（`WsAuthMiddleware`）。
+LAN 开启密码保护时，`access_policy.local_api_requires_session()` 同时约束 HTTP（`identity`）与 WebSocket（`WsAuthMiddleware`）；手机控制面是例外：局域网手机凭密封的配对令牌（语音 WebSocket 为票据）入场、不经登录，放行判断见 `app/remote_access/mobile_gate.py::resolve_pair_identity`。

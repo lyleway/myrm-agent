@@ -7,14 +7,12 @@ import pytest
 from app.services.hosting.packager import PublishFile
 from app.services.hosting.providers.http_webhook import HttpWebhookProvider
 from app.services.hosting.types import HostingTarget
-from tests.support.hosting_webhook_receiver import PAGE_HOST, WebhookReceiver
+from tests.support.hosting_webhook_receiver import PAGE_HOST, WebhookReceiver, unpinned_webhook_target
 
 
 @pytest.mark.asyncio
 async def test_the_receiver_records_the_fields_and_files_the_webhook_provider_posts(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "app.services.hosting.providers.http_webhook.validate_webhook_url", lambda url, *, allow_http=False: url.strip()
-    )
+    monkeypatch.setattr("app.services.hosting.providers.http_webhook.pin_webhook_target", unpinned_webhook_target)
     with WebhookReceiver() as receiver:
         target = HostingTarget("tgt", "Site", "http_webhook", {"webhook_url": receiver.url, "allow_http": "true"})
         result = await HttpWebhookProvider().publish(

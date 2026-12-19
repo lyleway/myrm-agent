@@ -9,6 +9,9 @@ Zero external heavy dependencies, zero extra daemon processes.
 
 [OUTPUT]
 - ScreenDetector: cross-platform detector with TTL cache
+  - is_locked: the guard's reading (LOCKED / SLEEPING / UNKNOWN refuse)
+  - is_locked_or_unknown: the platform backends' lock reading (a sleeping display is not a lock)
+  - requires_authentication: pre-typing gate, true only when the session flag and the kernel console lock bit agree
 - get_default_screen_detector: singleton accessor
 - hid_idle_seconds: seconds since the last hardware input event (human-presence primitive)
 
@@ -22,6 +25,7 @@ import ctypes
 import logging
 import math
 import os
+import re
 import subprocess
 import sys
 import time
@@ -32,6 +36,13 @@ from myrm_agent_harness.toolkits.computer_use.types import ScreenLockState
 logger = logging.getLogger(__name__)
 
 _DEFAULT_CACHE_TTL_SEC: Final[float] = 0.2
+
+# ioreg is the only in-tree reader of the kernel's console lock bit; ~30 ms per read on
+# this class of machine, so 2 s bounds a wedged registry query without ever biting in practice.
+_IOREG_TIMEOUT_SEC: Final[float] = 2.0
+# ioreg prints properties as `"IOConsoleLocked" = Yes`; anything else (missing key,
+# "No", mangled output) means the bit cannot be proven set.
+_CONSOLE_LOCKED_YES: Final[re.Pattern[str]] = re.compile(r'"IOConsoleLocked"\s*=\s*Yes')
 
 
 class ScreenDetector:
@@ -89,6 +100,64 @@ class ScreenDetector:
             ScreenLockState.SLEEPING,
             ScreenLockState.UNKNOWN,
         )
+
+    def is_locked_or_unknown(self) -> bool:
+        """Return True when the screen is locked or the probe cannot tell — a sleeping display is neither.
+
+        The platform backends' ``is_screen_locked`` reads this: a sleeping display must not
+        be answered with a lock-screen unlock (the host is never asked to "unlock" sleep),
+        so SLEEPING joins UNLOCKED on the false side while an unreadable probe keeps refusing.
+        """
+        state = self.get_state()
+        return state in (ScreenLockState.LOCKED, ScreenLockState.UNKNOWN)
+
+    def requires_authentication(self) -> bool:
+        """True only when the system demands the login password right now.
+
+        Two signals must agree: the session flag ``CGSSessionScreenIsLocked`` (the lock
+        screen is displayed) and the kernel-published ``IOConsoleLocked`` bit read via
+        ``ioreg`` (no console session, a sleep transition, paging disabled, or the lock
+        time key has arrived). The flag alone is set while a screen saver is still inside
+        its password grace window, and the kernel bit alone can mean "asleep" rather than
+        "asking for a password" — typing on the strength of a single signal sends password
+        characters into whatever holds focus when no password is actually demanded.
+
+        Fail-closed: an empty session dictionary, a missing flag, a subprocess failure or
+        timeout, an unreadable exit, unparseable output, and any non-macOS platform all
+        return False, so the caller types nothing. Both signals are read fresh on every
+        call; this verdict is never cached.
+        """
+        if not sys.platform.startswith("darwin"):
+            return False
+        try:
+            from Quartz import CGSessionCopyCurrentDictionary
+
+            session_dict = CGSessionCopyCurrentDictionary()
+        except Exception as exc:
+            logger.debug("[SCREEN_GUARD] Authentication criterion probe error: %s", exc)
+            return False
+        if session_dict is None:
+            return False
+        if session_dict.get("CGSSessionScreenIsLocked", 0) != 1:
+            return False
+        return self._console_lock_bit_set()
+
+    def _console_lock_bit_set(self) -> bool:
+        """Read the kernel's ``IOConsoleLocked`` bit; unprovable reads return False."""
+        try:
+            result = subprocess.run(
+                ["ioreg", "-r", "-d", "1", "-k", "IOConsoleLocked"],
+                capture_output=True,
+                text=True,
+                timeout=_IOREG_TIMEOUT_SEC,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("[SCREEN_GUARD] ioreg console-lock read failed: %s", exc)
+            return False
+        if result.returncode != 0:
+            return False
+        return _CONSOLE_LOCKED_YES.search(result.stdout) is not None
 
     def _probe_native_state(self) -> ScreenLockState:
         """Probe operating system native APIs for session and display status."""

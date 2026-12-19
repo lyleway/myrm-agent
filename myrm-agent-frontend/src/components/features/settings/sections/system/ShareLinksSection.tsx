@@ -16,6 +16,7 @@ import {
 } from '@/components/primitives/alert-dialog';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';
+import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { cn } from '@/lib/utils/classnameUtils';
 import {
   buildPublicArtifactShareUrl,
@@ -41,22 +42,34 @@ export default function ShareLinksSection() {
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<ArtifactShareRecord | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const load = useCallback(async () => {
-    setLoadState('loading');
-    try {
-      const rows = await fetchArtifactShares();
-      setRecords(rows);
-      setLoadState('ready');
-    } catch (err) {
-      setLoadState('error');
-      toast.error(err instanceof Error ? err.message : t('loadError'));
-    }
-  }, [t]);
-
+  // State is set only in the promise callbacks, so the effect never renders synchronously; `cancelled` drops a stale answer.
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    fetchArtifactShares().then(
+      (rows) => {
+        if (!cancelled) {
+          setRecords(rows);
+          setLoadState('ready');
+        }
+      },
+      (err: unknown) => {
+        if (!cancelled) {
+          setLoadState('error');
+          toast.error(err instanceof Error ? err.message : t('loadError'));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey, t]);
+
+  const reload = useCallback(() => {
+    setLoadState('loading');
+    setReloadKey((key) => key + 1);
+  }, []);
 
   const handleRevoke = useCallback(
     async (record: ArtifactShareRecord) => {
@@ -89,15 +102,15 @@ export default function ShareLinksSection() {
       if (!url) {
         return;
       }
-      try {
-        await navigator.clipboard.writeText(buildPublicArtifactShareUrl(url));
-        setCopiedId(record.id);
-        window.setTimeout(() => {
-          setCopiedId((current) => (current === record.id ? null : current));
-        }, 2000);
-      } catch {
+      // Plain-http pages (LAN addresses) have no `navigator.clipboard`; the shared helper falls back to execCommand.
+      if (!(await writeToClipboard(buildPublicArtifactShareUrl(url), true))) {
         toast.error(t('copyError'));
+        return;
       }
+      setCopiedId(record.id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === record.id ? null : current));
+      }, 2000);
     },
     [t],
   );
@@ -117,7 +130,7 @@ export default function ShareLinksSection() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => void load()}
+          onClick={reload}
           disabled={loadState === 'loading'}
           aria-label={t('refresh')}
         >
@@ -134,7 +147,7 @@ export default function ShareLinksSection() {
         {loadState === 'error' && (
           <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center">
             <p className="text-sm text-destructive-text">{t('loadError')}</p>
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
+            <Button variant="outline" size="sm" className="mt-3" onClick={reload}>
               {t('retry')}
             </Button>
           </div>

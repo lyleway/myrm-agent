@@ -88,7 +88,7 @@ export interface GoalStatusPayload {
   constraints?: string[];
   acceptance_criteria?: { type: string; command?: string; criteria?: string }[];
   checkpoint_mode?: string;
-  subgoals?: { text: string }[];
+  subgoals?: import('@/components/features/chat-window/goals/goalStatusTypes').GoalSubgoal[];
   deliverables?: { id: string; filename: string }[];
   metadata?: {
     execution_summary?: {

@@ -7,8 +7,12 @@ callback exceptions via a mock Page (no real browser).
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Awaitable, Callable
+
 import pytest
 
+from myrm_agent_harness.toolkits.browser.action_capture import CaptureAttachTimeoutError, capture_engine
 from myrm_agent_harness.toolkits.browser.action_capture.capture_engine import (
     ActionCaptureEngine,
 )
@@ -30,13 +34,15 @@ class _FakePage:
         self.url = "https://example.com"
         self.main_frame = _FakeFrame("https://example.com")
         self.exposed: list[str] = []
+        self.bindings: dict[str, Callable[[str], Awaitable[None]]] = {}
         self.init_scripts: list[str] = []
         self.evaluated: list[str] = []
         self.listeners: dict[str, object] = {}
         self.screenshot_raises = False
 
-    async def expose_function(self, name: str, _fn: object) -> None:
+    async def expose_function(self, name: str, fn: Callable[[str], Awaitable[None]]) -> None:
         self.exposed.append(name)
+        self.bindings[name] = fn
 
     async def add_init_script(self, js: str) -> None:
         self.init_scripts.append(js)
@@ -47,6 +53,10 @@ class _FakePage:
 
     def on(self, event: str, cb: object) -> None:
         self.listeners[event] = cb
+
+    def remove_listener(self, event: str, cb: object) -> None:
+        if self.listeners.get(event) == cb:
+            del self.listeners[event]
 
     async def screenshot(self, **_kwargs: object) -> bytes:
         if self.screenshot_raises:
@@ -64,7 +74,7 @@ async def test_init_sets_attributes() -> None:
     eng = await _make_engine(page)
     assert eng.session is None
     assert eng._callbacks == []
-    assert eng._attached is False
+    assert eng._listening is False
 
 
 async def test_add_and_remove_callback() -> None:
@@ -111,6 +121,83 @@ async def test_start_attaches_bridge_only_once() -> None:
     eng = await _make_engine(page)
     await eng.start()
     await eng.start()
+    assert page.exposed == ["__myrmCaptureCallback"]
+
+
+async def test_stop_leaves_the_page_without_the_navigation_listener_and_start_puts_it_back() -> None:
+    page = _FakePage()
+    eng = await _make_engine(page)
+    await eng.start()
+
+    await eng.stop()
+    assert "framenavigated" not in page.listeners
+
+    await eng.start()
+    assert "framenavigated" in page.listeners
+
+
+_CLICK = '{"action":"click","selector":"#x","value":"","url":"u","title":"","ts":1.0}'
+
+
+async def test_an_engine_started_on_a_page_an_earlier_engine_recorded_gets_the_events() -> None:
+    page = _FakePage()
+    first = await _make_engine(page)
+    await first.start()
+    await first.stop()
+
+    second = await _make_engine(page)
+    await second.start()
+    await page.bindings["__myrmCaptureCallback"](_CLICK)
+
+    # The page accepts the binding once; the engine that records is the one that receives.
+    assert page.exposed == ["__myrmCaptureCallback"]
+    assert len(second.session.steps) == 1
+    assert len(first.session.steps) == 0
+
+
+async def test_a_stopped_engine_does_not_take_the_events_of_the_engine_that_followed_it() -> None:
+    page = _FakePage()
+    first = await _make_engine(page)
+    await first.start()
+    second = await _make_engine(page)
+    await second.start()
+
+    await first.stop()
+    await page.bindings["__myrmCaptureCallback"](_CLICK)
+
+    assert len(second.session.steps) == 1
+
+
+class _SilentPage(_FakePage):
+    """A page that does not answer the registration of the binding until ``answer`` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.answer = asyncio.Event()
+
+    async def expose_function(self, name: str, fn: Callable[[str], Awaitable[None]]) -> None:
+        await self.answer.wait()
+        await super().expose_function(name, fn)
+
+
+async def test_start_without_an_answer_raises_and_leaves_the_engine_and_the_page_untouched(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(capture_engine, "ATTACH_BUDGET_S", 0.05)
+    page = _SilentPage()
+    eng = await _make_engine(page)
+
+    with pytest.raises(CaptureAttachTimeoutError):
+        await eng.start()
+
+    assert eng.session is None
+    assert page.listeners == {}
+    assert page.evaluated == []
+    # The lock is free again: a stop is not held up, and a start finds the registration the first one left running.
+    assert await asyncio.wait_for(eng.stop(), timeout=1.0) is None
+    page.answer.set()
+    session = await asyncio.wait_for(eng.start(), timeout=1.0)
+    assert session is eng.session
     assert page.exposed == ["__myrmCaptureCallback"]
 
 

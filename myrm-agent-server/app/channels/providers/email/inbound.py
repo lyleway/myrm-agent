@@ -127,9 +127,7 @@ def _html_to_markdown(html: str) -> str:
         return ""
     from myrm_agent_harness.toolkits.web_fetch.processing.html_to_markdown import HTML2Markdown
 
-    converter = HTML2Markdown()
-    converter.update_params(ignore_images=True)
-    return converter.handle(html).strip()
+    return HTML2Markdown(ignore_images=True).handle(html).strip()
 
 
 # An attachment is saved with the extension of the sender's file name so that extraction can route by it, but only a plain

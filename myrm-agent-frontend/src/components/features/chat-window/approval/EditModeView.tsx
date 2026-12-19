@@ -11,7 +11,13 @@ import { Input } from '@/components/primitives/input';
 import { Checkbox } from '@/components/primitives/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import type { AllowAlwaysDuration, AllowAlwaysScope } from '@/lib/approval/allowAlwaysScope';
+import { isMultilineValue } from '@/lib/approval/editedArgs';
 import { deriveCommandPattern } from '@/lib/approval/shellCommandDisplay';
+
+// A multi-line box grows with its text between these rows: too short hides most of a script, too tall lets one
+// field fill the card.
+const MULTILINE_MIN_ROWS = 3;
+const MULTILINE_MAX_ROWS = 12;
 
 interface EditModeViewProps {
   editedArgs: Record<string, string>;
@@ -60,6 +66,13 @@ export default function EditModeView({
   hideAllowAlways = false,
 }: EditModeViewProps) {
   const t = useTranslations('toolApproval');
+  // Decided by the text a key starts with, not the text now in its box: deleting the last line break must not swap
+  // the box for a one-line one under the person's cursor.
+  const multilineKeys = useMemo(
+    () => new Set(inputEntries.filter(([, value]) => isMultilineValue(value)).map(([key]) => key)),
+    [inputEntries],
+  );
+  const setText = (key: string, text: string) => setEditedArgs({ ...editedArgs, [key]: text });
   const effectiveShellCommand = useMemo(() => {
     if (isSingleStringParam && inputEntries[0]) {
       const edited = editedArgs[inputEntries[0][0]];
@@ -89,22 +102,35 @@ export default function EditModeView({
         {isSingleStringParam ? (
           <Textarea
             value={editedArgs[inputEntries[0][0]] ?? ''}
-            onChange={(e) => setEditedArgs({ ...editedArgs, [inputEntries[0][0]]: e.target.value })}
+            onChange={(e) => setText(inputEntries[0][0], e.target.value)}
             className="font-mono text-xs min-h-[80px]"
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- focus follows the user action that revealed this field
             autoFocus
           />
         ) : (
-          inputEntries.map(([key]) => (
-            <div key={key} className="space-y-1">
-              <Label className="text-xs font-mono">{key}</Label>
-              <Input
-                value={editedArgs[key] ?? ''}
-                onChange={(e) => setEditedArgs({ ...editedArgs, [key]: e.target.value })}
-                className={`font-mono text-xs ${editValidationErrors.includes(key) ? 'border-destructive' : ''}`}
-              />
-            </div>
-          ))
+          inputEntries.map(([key]) => {
+            const text = editedArgs[key] ?? '';
+            const refused = editValidationErrors.includes(key) ? 'border-destructive' : '';
+            return (
+              <div key={key} className="space-y-1">
+                <Label className="text-xs font-mono">{key}</Label>
+                {multilineKeys.has(key) ? (
+                  <Textarea
+                    value={text}
+                    onChange={(e) => setText(key, e.target.value)}
+                    rows={Math.min(MULTILINE_MAX_ROWS, Math.max(MULTILINE_MIN_ROWS, text.split('\n').length))}
+                    className={`font-mono text-xs min-h-[80px] ${refused}`}
+                  />
+                ) : (
+                  <Input
+                    value={text}
+                    onChange={(e) => setText(key, e.target.value)}
+                    className={`font-mono text-xs ${refused}`}
+                  />
+                )}
+              </div>
+            );
+          })
         )}
       </div>
       {!hideAllowAlways && (

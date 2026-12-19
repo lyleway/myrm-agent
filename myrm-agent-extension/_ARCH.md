@@ -33,7 +33,7 @@ Server 侧见 `myrm-agent-server/app/api/extension/` 与 `app/services/extension
 | `src/background/clip.js` | 辅助 | Wiki clip 与 Service Worker 的衔接：同步剪藏目标 agent、提交剪藏、结果回写 `lastClipErrorKind` 并发 `chrome.notifications`；上传本身在 `src/wiki/*` | ✅ |
 | `src/background/context_menu.js` | 辅助 | 右键菜单（`chrome.i18n`）与键盘快捷键：打开 Side Panel、剪藏页面/选区 | ✅ |
 | `src/wiki/deep_links.js` | 辅助 | Settings Wiki 深链 builder | ✅ |
-| `src/wiki/clip_client.js` | 核心 | Wiki clip REST 客户端；错误文案 `chrome.i18n` | ✅ |
+| `src/wiki/clip_client.js` | 核心 | Wiki clip REST 客户端；错误文案 `chrome.i18n`；服务端拒绝的剪藏（`rejected_reason`）给出本地化提示 | ✅ |
 | `src/wiki/` | 子模块 | Extension wiki clip 客户端与深链 — 见 [src/wiki/_ARCH.md](src/wiki/_ARCH.md) | ✅ |
 | `src/popup.html` | 辅助 | Popup 结构；静态文案 `data-i18n` + 运行时 `applyDocumentI18n` | — |
 | `src/popup.js` | 辅助 | Popup 控制器：连接状态；clip conflict/security/success 深链（`lastClipErrorKind` 结构化，非 regex）；审批提醒开关（`approvalNotifyEnabled`，默认开）；`chrome.i18n` 双语 | ✅ |

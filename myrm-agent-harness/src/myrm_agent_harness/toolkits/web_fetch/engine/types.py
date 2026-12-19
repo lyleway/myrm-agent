@@ -4,7 +4,7 @@
 - web_fetch.processing.antibot_detector::BlockKind (POS: Anti-bot/JS/error-page classification literal)
 
 [OUTPUT]
-- FailureKind: Fetch outcome failure literal ("blocked" | "needs_javascript" | "error_page" | "not_found")
+- FailureKind: Fetch outcome failure literal ("blocked" | "needs_javascript" | "error_page" | "not_found" | "needs_login")
 - SuccessResult, FailedResult, NoSharedResult, NO_SHARED_RESULT, InFlightFetch, DEGRADABLE_4XX, CachedDocument
 
 [POS]
@@ -21,7 +21,8 @@ from langchain_core.documents import Document
 
 from ..processing.antibot_detector import BlockKind
 
-FailureKind = BlockKind | Literal["not_found"]
+# ``needs_login`` is no ``BlockKind``: it is read from the status line (401) or the redirect target, never from the body.
+FailureKind = BlockKind | Literal["not_found", "needs_login"]
 
 SuccessResult = list[tuple[str, Document]]
 FailedResult = list[tuple[str, None]]

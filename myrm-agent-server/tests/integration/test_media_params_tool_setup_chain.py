@@ -186,7 +186,7 @@ def test_video_fallback_only_chain_mounts_video_tool() -> None:
         {
             "videoGeneration": {
                 **_VIDEO,
-                "fallbackProviders": [{"provider": "gemini", "model": "veo-3.1-fast-generate-preview"}],
+                "fallbackProviders": [{"provider": "gemini", "model": "gemini-omni-1.2-flash"}],
             }
         },
         _providers("gemini", key="sk-fallback-only"),

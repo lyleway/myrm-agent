@@ -5,6 +5,8 @@
  * [OUTPUT]
  * - sanitizeAuthRedirectPath: safe internal path for post-login navigation
  * - readAuthRedirectParam: read `redirect` from URLSearchParams
+ * - authRedirectQueryParam / buildAuthLoginPath: login page path carrying a sanitized return target
+ * - buildAuthLoginPathForPage: login page path that returns to the page the visitor is on (path and query; the fragment stays in the browser)
  *
  * [POS]
  * Post-auth navigation guard; blocks open redirects while preserving query strings.
@@ -43,4 +45,13 @@ export function buildAuthLoginPath(returnPath?: string | null): string {
     return '/auth/login';
   }
   return `/auth/login?${authRedirectQueryParam(safe)}`;
+}
+
+/**
+ * Login page path that brings the visitor back to the page they were on once signed in. The fragment is left out: it
+ * is the part of an address that no server sees (pairing links keep the pair token there), and this path travels in
+ * a query.
+ */
+export function buildAuthLoginPathForPage(page: Pick<Location, 'pathname' | 'search'>): string {
+  return buildAuthLoginPath(`${page.pathname}${page.search}`);
 }

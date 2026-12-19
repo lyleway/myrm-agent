@@ -3,6 +3,7 @@
 [INPUT]
 - api.channels.schemas::BindTopicRequest, TopicBindingResponse, ChannelTopicsResponse (POS: Channel API 请求响应模型)
 - core.channel_bridge.topic_config::SqlTopicManager (POS: Topic 配置管理器)
+- channels.types::DraftTimeoutAction, IdentityScopeMode, ReplyMode (POS: 绑定字段的枚举类型，仅用于类型标注)
 
 [OUTPUT]
 - router: Topic 发现、绑定和默认 Agent 设置端点
@@ -14,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING, TypedDict
 
 from fastapi import APIRouter, HTTPException
 
@@ -23,8 +25,30 @@ from app.api.channels.schemas import (
     TopicBindingResponse,
 )
 
+if TYPE_CHECKING:
+    from app.channels.types import DraftTimeoutAction, IdentityScopeMode, ReplyMode
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+class _BindOptions(TypedDict, total=False):
+    """The fields a binding request may set: a field left out keeps the value stored for it."""
+
+    agent_id: str | None
+    display_name: str | None
+    avatar_url: str | None
+    reply_mode: ReplyMode
+    draft_timeout_minutes: int
+    draft_timeout_action: DraftTimeoutAction
+    project_id: str | None
+    authorized_path: str | None
+    identity_scope: IdentityScopeMode
+    identity_id: str | None
+    identity_name: str | None
+    identity_revoked: bool
+    completion_receipts: bool
+    stall_nudge: bool
 
 
 def _as_meta_mapping(meta: object) -> dict[str, object]:
@@ -172,10 +196,7 @@ async def bind_channel_topic(
 
     manager = SqlTopicManager()
     try:
-        bind_kwargs: dict[str, object] = {
-            "channel": channel,
-            "chat_id": chat_id,
-            "thread_id": thread_id,
+        bind_kwargs: _BindOptions = {
             "agent_id": body.agent_id,
             "display_name": body.display_name,
             "avatar_url": body.avatar_url,
@@ -203,7 +224,7 @@ async def bind_channel_topic(
             bind_kwargs["completion_receipts"] = body.completion_receipts
         if body.stall_nudge is not None:
             bind_kwargs["stall_nudge"] = body.stall_nudge
-        ctx = await manager.bind_topic(**bind_kwargs)
+        ctx = await manager.bind_topic(channel=channel, chat_id=chat_id, thread_id=thread_id, **bind_kwargs)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

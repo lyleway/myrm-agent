@@ -3,6 +3,7 @@
 [INPUT]
 - session.snapshot_result::SnapshotResult (POS: immutable browser ARIA snapshot result)
 - toolkits.browser.snapshot::RefInfo (POS: element reference metadata with optional BBox)
+- toolkits.browser.utils.page_screenshot::ATTACHED_BUDGET_S (POS: the time-bounded single exit to page screenshots; the budget of an image that rides along with an action)
 
 [OUTPUT]
 - capture_browser_view_update_data: live screenshot + refs payload from BrowserSession
@@ -18,6 +19,7 @@ from collections.abc import Mapping
 
 from myrm_agent_harness.toolkits.browser.session.snapshot_result import SnapshotResult
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import ATTACHED_BUDGET_S
 
 
 def refs_data_from_ref_map(
@@ -115,7 +117,7 @@ async def capture_browser_view_update_data(
         )
 
     refs_data = refs_data_from_snapshot_result(snapshot_result)
-    screenshot_b64 = await session.extract_screenshot(scale=1.0)
+    screenshot_b64 = await session.extract_screenshot(scale=1.0, budget_s=ATTACHED_BUDGET_S)
 
     page_url = ""
     page_title = ""

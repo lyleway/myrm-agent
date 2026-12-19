@@ -80,6 +80,7 @@ CI 架构门禁：层边界、分形文档、PyPI wheel 打包不变量、tool r
 | `test_skill_analyze_tool_removed.py` | Gate | `skill_analyze` Agent tool 包不得存在（Curator GUI 为 SSOT） | — |
 | `test_skill_embedding_removed.py` | Gate | 技能侧三处（curator 聚类与相似度阈值、技能搜索的 embedding 一半、创建期相似度检查）不得出现 embedding / 语义相似度实现：按词扫描范围内的代码、注释、docstring 与同目录架构文档，被删文件不得回归 | — |
 | `test_ssrf_single_source.py` | Gate | SSRF 校验仅允许位于 `core/security/guards`，禁止散落 | — |
+| `test_browser_screenshot_single_exit.py` | Gate | AST：浏览器工具包里只有 `toolkits/browser/utils/page_screenshot.py` 可以触到截图原语（`.screenshot` 属性、CDP `Page.captureScreenshot`），其余入口（动作前后基线与核验、观察窗、接管、录制、抽取）一律经它的时限与同页单飞；自带检测器正反例，并钉住出口自身仍在调用 `.screenshot`，防门禁因出口被改名而空转 | — |
 | `test_tool_catalog_product_id.py` | Gate | `tool_catalog` product_id 须派生自已有 group SSOT | — |
 | `test_tool_layer_boundary.py` | Gate | harness 与 external tool 层 SSOT 边界 | — |
 | `test_tool_prompt_placement.py` | Gate | harness tool invoke 规则须留在 tool schema | — |

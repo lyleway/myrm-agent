@@ -21,10 +21,12 @@ from app.api.remote_access.schemas import (
     TunnelStartRequest,
 )
 from app.config.settings import settings
+from app.core.security.client_address import client_ip
 from app.core.utils.response_utils import success_response
 from app.remote_access.e2ee import (
     E2EE_PROTOCOL_VERSION,
     E2EECryptoError,
+    admit_handshake,
     b64url_decode,
     b64url_encode,
     get_e2ee_session_store,
@@ -58,8 +60,15 @@ router.include_router(relay_router, prefix="/relay")
 
 
 @router.post("/e2ee/handshake")
-async def e2ee_handshake(body: E2EEHelloRequest) -> JSONResponse:
+async def e2ee_handshake(body: E2EEHelloRequest, request: Request) -> JSONResponse:
     """Answer the browser's first Noise message; the session id comes back inside the encrypted reply."""
+    retry_after = admit_handshake(client_ip(request))
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many handshakes. Try again in {retry_after} seconds.",
+            headers={"Retry-After": str(retry_after)},
+        )
     if body.type != "e2ee_hello":
         raise HTTPException(status_code=400, detail="Expected e2ee_hello")
     if body.version != E2EE_PROTOCOL_VERSION or not body.msg:

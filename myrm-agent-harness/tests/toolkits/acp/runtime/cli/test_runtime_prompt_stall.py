@@ -9,6 +9,7 @@ import time
 import pytest
 
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeEventType
+from tests.toolkits.acp._events import error_of
 
 from ._fakes import FakeCli, errors_of, make_runtime, run_turn, types_of
 
@@ -33,7 +34,7 @@ async def test_a_stop_ends_a_turn_whose_cli_has_not_read_its_prompt_yet(fake_cli
     events = await asyncio.wait_for(turn, 15)
 
     assert time.monotonic() - started < 8
-    assert [e.data["error"].code for e in errors_of(events)] == [AcpErrorCode.CANCELLED]
+    assert [error_of(e).code for e in errors_of(events)] == [AcpErrorCode.CANCELLED]
     assert runtime._process is not None and runtime._process.killed_by_us is True
 
 

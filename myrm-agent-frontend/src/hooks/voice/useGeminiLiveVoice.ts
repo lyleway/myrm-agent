@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/api::apiRequest (POS: API request utilities)
+ * - ./useConnectionAttempt::useConnectionAttempt (POS: tells the connect step still wanted from one the user hung up on)
  * - ./voiceTimezone::withSessionTimezone (POS: the user's zone for the session clock)
  *
  * [OUTPUT]
@@ -8,13 +9,15 @@
  *
  * [POS]
  * Gemini Multimodal Live API WebSocket integration. Connects browser directly
- * to Google for sub-300ms voice latency via WebSocket + AudioWorklet.
+ * to Google for sub-300ms voice latency via WebSocket + AudioWorklet. A hang-up or unmount while the connection is
+ * still being set up releases whatever arrives afterwards (microphone, socket) and reports nothing.
  */
 
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import { useConnectionAttempt } from './useConnectionAttempt';
 import { withSessionTimezone } from './voiceTimezone';
 
 export type GeminiLiveState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -66,13 +69,13 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
   const audioCtxRef = useRef<AudioContext | null>(null);
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const mediaRef = useRef<MediaStream | null>(null);
-  const closedRef = useRef(false);
+  const { begin: beginAttempt, end: endAttempt } = useConnectionAttempt();
   const transcriptBufferRef = useRef<Array<{ role: 'user' | 'assistant'; text: string }>>([]);
   const audioQueueRef = useRef<ArrayBuffer[]>([]);
   const nextPlayTimeRef = useRef(0);
 
   const cleanup = useCallback(() => {
-    closedRef.current = true;
+    endAttempt();
     wsRef.current?.close();
     wsRef.current = null;
     processorNodeRef.current?.disconnect();
@@ -83,7 +86,7 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
     mediaRef.current = null;
     audioQueueRef.current = [];
     nextPlayTimeRef.current = 0;
-  }, []);
+  }, [endAttempt]);
 
   const scheduleAudioChunk = useCallback((pcmData: ArrayBuffer) => {
     const ctx = audioCtxRef.current;
@@ -272,7 +275,9 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
     if (!enabled) {
       return;
     }
-    closedRef.current = false;
+    // A connect while another is still going releases what the earlier one holds and makes its late steps stale.
+    cleanup();
+    const attempt = beginAttempt();
     setState('connecting');
     setInterimText('');
     setResponseText('');
@@ -284,6 +289,9 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
         method: 'POST',
         body: JSON.stringify(withSessionTimezone({ agent_id: agentId, model })),
       });
+      if (!attempt.isCurrent()) {
+        return;
+      }
 
       if (!tokenResp.ws_url) {
         throw new Error('Failed to get Gemini Live token');
@@ -295,13 +303,18 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
       const media = await navigator.mediaDevices.getUserMedia({
         audio: { sampleRate: AUDIO_SAMPLE_RATE_INPUT, channelCount: 1, echoCancellation: true, noiseSuppression: true },
       });
+      if (!attempt.isCurrent()) {
+        // The hang-up already closed the audio context; the microphone arrived after it.
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
       mediaRef.current = media;
 
       const ws = new WebSocket(tokenResp.ws_url);
       wsRef.current = ws;
 
       const connectTimeout = setTimeout(() => {
-        if (ws.readyState !== WebSocket.OPEN) {
+        if (attempt.isCurrent() && ws.readyState !== WebSocket.OPEN) {
           cleanup();
           setState('idle');
           onFallback?.();
@@ -310,6 +323,9 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
 
       ws.addEventListener('open', () => {
         clearTimeout(connectTimeout);
+        if (!attempt.isCurrent()) {
+          return;
+        }
         const setupPayload: Record<string, unknown> = {
           model: `models/${tokenResp.model}`,
           generationConfig: {
@@ -335,20 +351,20 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
       });
 
       ws.addEventListener('message', (event) => {
-        if (closedRef.current) {
+        if (!attempt.isCurrent()) {
           return;
         }
         void handleServerMessage(event.data);
       });
 
       ws.addEventListener('close', () => {
-        if (!closedRef.current) {
+        if (attempt.isCurrent()) {
           setState('idle');
         }
       });
 
       ws.addEventListener('error', () => {
-        if (!closedRef.current) {
+        if (attempt.isCurrent()) {
           cleanup();
           setState('idle');
           onError?.('Gemini Live WebSocket error');
@@ -356,12 +372,17 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
         }
       });
     } catch (err) {
+      // A step of an attempt the user already left (a prompt answered after the hang-up) failing is not news to
+      // anyone: the session is over and nothing is left to fall back from.
+      if (!attempt.isCurrent()) {
+        return;
+      }
       cleanup();
       setState('idle');
       onError?.(err instanceof Error ? err.message : String(err));
       onFallback?.();
     }
-  }, [enabled, agentId, model, cleanup, onError, onFallback, handleServerMessage]);
+  }, [enabled, agentId, model, cleanup, beginAttempt, onError, onFallback, handleServerMessage]);
 
   const disconnect = useCallback(() => {
     cleanup();

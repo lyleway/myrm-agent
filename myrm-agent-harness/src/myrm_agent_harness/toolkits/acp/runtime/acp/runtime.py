@@ -328,12 +328,11 @@ class AcpRuntime(BaseRuntime):
             msg = "AcpRuntime requires 'command' in RuntimeConfig"
             raise ValueError(msg)
 
-        # AcpCallbackHandler implements the acp.Client callbacks used here
-        # (permission/session/file); terminal & elicitation callbacks are never
-        # invoked because the connection declares terminal=False.
+        # The handler serves the callbacks this connection uses (permission, session, file writes); the rest of the
+        # client protocol is refused by its base, so the handler is a complete client.
         argv = agent_argv(command, self._config.args, safe_env, self._name)
         ctx = spawn_agent_process(
-            self._handler,  # type: ignore[arg-type]
+            self._handler,
             *argv,
             env=safe_env,
             cwd=self._workspace,

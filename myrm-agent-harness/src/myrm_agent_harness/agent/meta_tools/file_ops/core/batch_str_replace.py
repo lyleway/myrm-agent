@@ -3,7 +3,6 @@
 [INPUT]
 - utils.fuzzy_match::fuzzy_replace, CONTENT_PRESERVING_MIN_CONFIDENCE (POS: Progressive fuzzy match chain and the floor that keeps edits from rewriting lines the caller did not name)
 - utils.closest_lines::find_closest_lines (POS: "Did you mean?" hint for a text that was not found)
-- core.file_conflict_guard::compute_edit_line_range (POS: Edit line range calculator)
 - core.operation_context::StrReplaceEdit (POS: Single edit payload)
 - utils.line_endings::detect_line_ending, normalize_line_endings (POS: Line-ending rules shared by the edit pipeline and the view)
 
@@ -26,7 +25,6 @@ from typing import Literal
 from myrm_agent_harness.utils.closest_lines import find_closest_lines
 from myrm_agent_harness.utils.fuzzy_match import CONTENT_PRESERVING_MIN_CONFIDENCE, fuzzy_replace
 
-from .file_conflict_guard import compute_edit_line_range
 from .operation_context import StrReplaceEdit
 
 logger = logging.getLogger(__name__)
@@ -109,8 +107,20 @@ def _as_lf(content: str, edits: Sequence[StrReplaceEdit]) -> tuple[str, Sequence
     return lf_content, lf_edits
 
 
+def _compute_edit_line_range(content: str, old_str: str) -> tuple[int, int]:
+    """Compute the 1-indexed line range affected by a str_replace operation."""
+    idx = content.find(old_str)
+    if idx < 0:
+        total = content.count("\n") + 1
+        return 1, total
+
+    start_line = content[:idx].count("\n") + 1
+    end_line = start_line + old_str.count("\n")
+    return start_line, end_line
+
+
 def compute_batch_edit_line_range(content: str, edits: Sequence[StrReplaceEdit]) -> tuple[int, int]:
-    """Union of 1-indexed line ranges affected by all edits on original content."""
+    """Union of 1-indexed line ranges affected by all edits on original content: the window auto-verify keeps diagnostics in."""
     from ..utils.line_endings import detect_line_ending
 
     if not edits:
@@ -121,7 +131,7 @@ def compute_batch_edit_line_range(content: str, edits: Sequence[StrReplaceEdit])
     starts: list[int] = []
     ends: list[int] = []
     for edit in edits:
-        start, end = compute_edit_line_range(content, edit.old_str)
+        start, end = _compute_edit_line_range(content, edit.old_str)
         starts.append(start)
         ends.append(end)
     return min(starts), max(ends)

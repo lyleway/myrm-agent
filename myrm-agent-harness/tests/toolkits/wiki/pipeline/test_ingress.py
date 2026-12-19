@@ -27,13 +27,6 @@ from myrm_agent_harness.toolkits.wiki.pipeline.ingress.wikiignore import (
 )
 
 
-@pytest.fixture
-def temp_structure(tmp_path) -> WikiStructure:
-    structure = WikiStructure(base_dir=tmp_path)
-    structure.ensure_structure()
-    return structure
-
-
 def test_path_matches_wikiignore_patterns() -> None:
     patterns = ("drafts/**", "*.tmp", "secret.md")
     assert path_matches_wikiignore("drafts/note.md", patterns)
@@ -277,26 +270,6 @@ async def test_publish_clip_ingress_localizes_remote_markdown_images(
     content = temp_structure.get_raw_file_path(result.relative_path).read_text(encoding="utf-8")
     assert "wiki/assets/" in content or "../wiki/assets/" in content
     assert "cdn.example.com" not in content
-
-
-@pytest.mark.asyncio
-async def test_publish_clip_ingress_empty_body_writes_placeholder(
-    temp_structure: WikiStructure,
-) -> None:
-    result = await publish_clip_ingress(
-        temp_structure,
-        ClipIngressRequest(
-            source_url="https://example.com/empty-clip",
-            title="Empty Clip",
-            clip_mode=ClipMode.FULL_PAGE,
-            html="   ",
-            markdown="",
-        ),
-    )
-    assert result.written is True
-    content = temp_structure.get_raw_file_path(result.relative_path).read_text(encoding="utf-8")
-    assert "# Empty Clip" in content
-    assert "(source: https://example.com/empty-clip)" in content
 
 
 @pytest.mark.asyncio

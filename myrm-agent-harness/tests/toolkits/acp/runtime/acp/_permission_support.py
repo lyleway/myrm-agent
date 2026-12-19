@@ -44,4 +44,4 @@ def _policy(
 
 
 def _call(kind: str | None = "edit", **fields: object) -> ToolCallUpdate:
-    return ToolCallUpdate(tool_call_id="call-1", kind=kind, title="Do it", **fields)  # type: ignore[arg-type]
+    return ToolCallUpdate.model_validate({"tool_call_id": "call-1", "kind": kind, "title": "Do it", **fields})

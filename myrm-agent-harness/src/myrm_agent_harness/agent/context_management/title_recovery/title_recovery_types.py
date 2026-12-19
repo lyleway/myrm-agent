@@ -25,6 +25,7 @@ class InvalidTitleReason(StrEnum):
     FIRST_PERSON_PROSE = "first_person_prose"
     CODE_BLOCK_WRAP = "code_block_wrap"
     PUNCTUATION_OR_GARBAGE = "punctuation_or_garbage"
+    CONTROL_TOKEN = "control_token"
     LENGTH_OUT_OF_BOUNDS = "length_out_of_bounds"
     EMPTY_OR_WHITESPACE = "empty_or_whitespace"
 

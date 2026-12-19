@@ -5,7 +5,7 @@
 Single frontend module that turns raw `tool_name` + args into human-readable one-liners for:
 
 - ProgressSteps titles
-- Approval card headlines (SingleApprovalCard, PolymorphicApprovalCard)
+- Approval card headlines (`SingleApprovalCard`, through `ApprovalDetails`)
 
 ## Public API (`index.ts`)
 
@@ -48,11 +48,10 @@ The resolver is injected: this module reads no store. `hooks/shared/useMcpServer
 | `ApprovalDetails.tsx`                     | title + scope note                                                      |
 | `PtcTraceSummary.tsx`                     | rows of the script overview: `mcpToolLabel` for each tool               |
 | `SingleApprovalCard.tsx`                  | compact payload hide                                                    |
-| `PolymorphicApprovalCard.tsx`             | subagent tool call headers + scope (`ApprovalScopeNoteLine`)            |
 | `features/cron/CronRunBlockedActions.tsx` | rows of the actions a run's safety rules stopped, in `ask` tense        |
 | `artifacts/renderers/McpAppViewer.tsx`    | iframe title and the source named in the desktop link prompt            |
 
-`ProgressSteps`, `ApprovalDetails`, `PtcTraceSummary`, `SubagentApprovalContent` and `CronRunBlockedActions` each call `useMcpServerNameResolver()` and pass the result on; `McpAppViewer` calls it and asks `readableMcpServerName` itself.
+`ProgressSteps`, `ApprovalDetails`, `PtcTraceSummary` and `CronRunBlockedActions` each call `useMcpServerNameResolver()` and pass the result on; `McpAppViewer` calls it and asks `readableMcpServerName` itself.
 
 ## Boundaries
 

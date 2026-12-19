@@ -104,37 +104,19 @@ export function parsePlainExplanation(value: unknown): PlainExplanation | undefi
   return undefined;
 }
 
-export function isShellApprovalMetadataKey(key: string): boolean {
-  return SHELL_METADATA_KEYS.has(key);
-}
-
 /** Remove harness span metadata from shell tool args (not sent back on edit). */
 export function stripShellApprovalMetadata(args: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(args).filter(([key]) => !SHELL_METADATA_KEYS.has(key)));
 }
 
-/**
- * Merge user-edited fields onto original tool args.
- * Harness replaces tool args wholesale on edit — preserve timeout, run_in_background, etc.
- */
-export function mergeShellEditedArgs(
-  originalArgs: Record<string, unknown>,
-  editedFields: Record<string, unknown>,
-): Record<string, unknown> {
-  return {
-    ...stripShellApprovalMetadata(originalArgs),
-    ...editedFields,
-  };
-}
-
-/** Editable shell tool args (excludes harness span metadata). */
+/** Every shell tool arg except the harness span metadata, the command first. */
 export function getShellEditInputEntries(args: Record<string, unknown>): Array<[string, unknown]> {
   const preferredSet = new Set<string>(SHELL_EDIT_PREFERRED_KEYS);
   const preferred = SHELL_EDIT_PREFERRED_KEYS.filter((key) => key in args).map(
     (key) => [key, args[key]] as [string, unknown],
   );
   const rest = Object.entries(args).filter(([key]) => !SHELL_METADATA_KEYS.has(key) && !preferredSet.has(key));
-  return [...preferred, ...rest].slice(0, 8);
+  return [...preferred, ...rest];
 }
 
 export interface IndexedCommandSpan {

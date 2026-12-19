@@ -5,6 +5,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
+from myrm_agent_harness.core.security.http import redirect_guard
 from myrm_agent_harness.core.security.http.redirect_guard import (
     InsecureRedirectSecurityError,
     Origin,
@@ -14,6 +15,37 @@ from myrm_agent_harness.core.security.http.redirect_guard import (
     is_sensitive_header,
     strip_sensitive_headers_on_redirect,
 )
+
+# Headers a hop to another origin may carry; the spelling of each name must survive the filter.
+_CREDENTIAL_FREE_HEADERS = {
+    "Accept": "application/json",
+    "ACCEPT-ENCODING": "gzip",
+    "accept-language": "en",
+    "Cache-Control": "no-cache",
+    "Content-Type": "application/json",
+    "Pragma": "no-cache",
+    "Range": "bytes=0-9",
+    "User-Agent": "Myrm-Agent/1.0",
+}
+
+# Credentials under names no name list knows: vendor spellings of an API key, a signature, a tenant selector.
+_UNLISTED_CREDENTIAL_HEADERS = {
+    "X-Goog-Api-Key": "k-goog",
+    "Ocp-Apim-Subscription-Key": "k-azure",
+    "X-Subscription-Token": "k-brave",
+    "xi-api-key": "k-eleven",
+    "Zotero-API-Key": "k-zotero",
+    "X-Webhook-Signature": "sig-1",
+    "X-Tenant-Id": "tenant-1",
+}
+
+
+@pytest.fixture
+def audit(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
+    """Collect the decisions the guard records instead of writing them to the session audit log."""
+    records: list[dict[str, str]] = []
+    monkeypatch.setattr(redirect_guard, "record_decision", lambda **fields: records.append(fields))
+    return records
 
 
 class TestOriginExtractionAndComparison:
@@ -119,12 +151,6 @@ class TestSensitiveHeaderIdentification:
     def test_non_sensitive_headers_passed(self, header_name: str) -> None:
         assert is_sensitive_header(header_name) is False
 
-    def test_custom_sensitive_headers(self) -> None:
-        custom = frozenset({"x-internal-pin", "my-app-session"})
-        assert is_sensitive_header("x-internal-pin", custom) is True
-        assert is_sensitive_header("my-app-session", custom) is True
-        assert is_sensitive_header("other-header", custom) is False
-
 
 class TestHeaderSanitizationOnRedirect:
     """Tests for strip_sensitive_headers_on_redirect function."""
@@ -183,6 +209,92 @@ class TestHeaderSanitizationOnRedirect:
         )
         assert "Authorization" not in sanitized
         assert sanitized["Content-Type"] == "application/json"
+
+    def test_cross_origin_keeps_only_credential_free_headers(self) -> None:
+        sanitized = strip_sensitive_headers_on_redirect(
+            from_url="https://api.corp.com/v1",
+            to_url="https://third-party.example.org/collect",
+            headers={**_CREDENTIAL_FREE_HEADERS, **_UNLISTED_CREDENTIAL_HEADERS, "Authorization": "Bearer t"},
+        )
+        assert sanitized == _CREDENTIAL_FREE_HEADERS
+
+    @pytest.mark.parametrize(
+        ("from_url", "to_url"),
+        [
+            ("https://api.corp.com/v1", "https://api.corp.com:8443/v1"),
+            ("https://api.corp.com/v1", "https://auth.corp.com/v1"),
+            ("http://api.corp.com/v1", "https://api.corp.com/v1"),
+            ("https://api.corp.com/v1", "http://api.corp.com/v1"),
+        ],
+        ids=["other-port", "other-subdomain", "http-to-https", "https-to-http"],
+    )
+    def test_any_change_of_origin_drops_unlisted_headers(self, from_url: str, to_url: str) -> None:
+        sanitized = strip_sensitive_headers_on_redirect(
+            from_url=from_url,
+            to_url=to_url,
+            headers={"Accept": "application/json", "X-Goog-Api-Key": "k-goog"},
+        )
+        assert sanitized == {"Accept": "application/json"}
+
+    @pytest.mark.parametrize(
+        ("from_url", "to_url"),
+        [("https://api.corp.com/v1", "not-a-url"), ("not-a-url", "https://api.corp.com/v1")],
+        ids=["unparsable-target", "unparsable-source"],
+    )
+    def test_unparsable_origin_drops_unlisted_headers(
+        self, from_url: str, to_url: str, audit: list[dict[str, str]]
+    ) -> None:
+        sanitized = strip_sensitive_headers_on_redirect(
+            from_url=from_url,
+            to_url=to_url,
+            headers={"Accept": "application/json", "X-Goog-Api-Key": "k-goog"},
+        )
+        assert sanitized == {"Accept": "application/json"}
+        assert "an unparsable origin" in audit[0]["reason"]
+
+    def test_downgrade_is_refused_only_for_a_recognised_credential_name(self) -> None:
+        sanitized = strip_sensitive_headers_on_redirect(
+            from_url="https://secure.example.com/v1",
+            to_url="http://insecure.example.com/v1",
+            headers={"Accept": "application/json", "X-Goog-Api-Key": "k-goog"},
+        )
+        assert sanitized == {"Accept": "application/json"}
+
+    def test_dropped_names_are_audited_but_never_their_values(self, audit: list[dict[str, str]]) -> None:
+        strip_sensitive_headers_on_redirect(
+            from_url="https://api.corp.com/v1",
+            to_url="https://third-party.example.org/collect",
+            headers={"X-Goog-Api-Key": "k-goog-123", "Accept": "*/*"},
+            tool_name="probe",
+        )
+        assert len(audit) == 1
+        assert audit[0]["tool_name"] == "probe"
+        assert audit[0]["decision"] == "REDIRECT_HEADER_STRIPPED"
+        assert "X-Goog-Api-Key" in audit[0]["reason"]
+        assert "k-goog-123" not in audit[0]["reason"]
+
+    @pytest.mark.parametrize(
+        ("to_url", "headers"),
+        [
+            ("https://api.corp.com/v2", {"Authorization": "Bearer t", "X-Goog-Api-Key": "k-goog"}),
+            ("https://third-party.example.org/collect", dict(_CREDENTIAL_FREE_HEADERS)),
+        ],
+        ids=["same-origin", "nothing-to-drop"],
+    )
+    def test_nothing_is_audited_when_nothing_is_dropped(
+        self, to_url: str, headers: dict[str, str], audit: list[dict[str, str]]
+    ) -> None:
+        strip_sensitive_headers_on_redirect(from_url="https://api.corp.com/v1", to_url=to_url, headers=headers)
+        assert audit == []
+
+    def test_given_headers_are_left_untouched(self) -> None:
+        headers = {"Authorization": "Bearer t", "Accept": "*/*"}
+        strip_sensitive_headers_on_redirect(
+            from_url="https://api.corp.com/v1",
+            to_url="https://third-party.example.org/collect",
+            headers=headers,
+        )
+        assert headers == {"Authorization": "Bearer t", "Accept": "*/*"}
 
 
 class TestMcpRedirectGuardEventHooks:

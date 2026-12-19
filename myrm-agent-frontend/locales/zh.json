@@ -3,7 +3,8 @@
     "board": {
       "primary": "AI 正在作业 — 屏幕已保护",
       "sub": "本机正在运行自动化任务，屏幕内容已被遮蔽，任务所有者返回前持续保护。",
-      "hint": "任何操作将立即锁定此屏幕"
+      "hint": "任何操作将立即锁定此屏幕",
+      "relockFailed": "无法锁定此屏幕，详情见 Myrm 设置"
     }
   },
   "recovery": {
@@ -90,6 +91,7 @@
     "etaCollecting": "估算中...",
     "budgetExhaustedMessage": "预算已耗尽，任务自动暂停",
     "addTokensAndResume": "追加 10,000 Token 并恢复",
+    "budgetUpdateFailed": "追加 Token 失败",
     "reviewFailedMessage": "验收失败达到上限，需人工介入",
     "reviewFailedHint": "您可以指出错误让 Agent 继续修复，或者强制验收完成。",
     "feedbackPlaceholder": "反馈意见，让 Agent 继续...",
@@ -191,6 +193,8 @@
     "goalActionFailed_reject": "拒绝失败",
     "goalActionFailed_unwait": "恢复失败",
     "goalActionBusy": "目标还在收尾上一步，请稍后再试",
+    "goalActionStale": "目标当前状态不支持该操作，已刷新为最新状态",
+    "goalActionUnconfirmed": "未能确认操作结果，请先查看目标当前状态再重试",
     "goalActionSuccess_pause": "目标已暂停",
     "goalActionSuccess_resume": "目标已恢复",
     "goalActionSuccess_cancel": "目标已取消",
@@ -217,9 +221,7 @@
     "bundleSelectAll": "全选",
     "bundleClearSelection": "清空选择",
     "subgoalAddFailed": "添加子目标失败",
-    "subgoalAddNetworkError": "网络错误：添加子目标失败",
     "subgoalRemoveFailed": "移除子目标失败",
-    "subgoalRemoveNetworkError": "网络错误：移除子目标失败",
     "bundleSelectItem": "选择要导出的条目"
   },
   "commands": {
@@ -286,6 +288,8 @@
       "goalCleared": "目标已清除",
       "goalActionFailed": "目标命令执行失败",
       "goalActionBusy": "目标还在收尾上一步，请稍后再试",
+      "goalActionStale": "目标当前状态不支持该操作，可用 /goal status 查看",
+      "goalActionUnconfirmed": "未能确认操作结果，请先查看目标当前状态",
       "loop": "为当前会话创建或管理周期性循环任务",
       "loopUsage": "用法：/loop [间隔] [--times N] [--until 条件] <任务描述>，或 /loop stop",
       "loopMissingPrompt": "请输入 /loop 循环任务的具体内容",
@@ -9690,7 +9694,6 @@
       "confirmAll": "确认放行全部（含高危）"
     },
     "description": "Agent 请求执行以下操作。你可以批准、编辑参数后执行、或拒绝并反馈。",
-    "subagentApprovalRequired": "子智能体任务需审批",
     "outboundDraftTitle": "渠道消息草稿审核",
     "outboundDraftDescription": "AI 生成了以下回复，请审核后决定发送或丢弃。",
     "outboundDraftOriginal": "用户原始消息",
@@ -10028,21 +10031,6 @@
       "droppedOnEdit": "因为命令已被修改，密码或密钥已移除。如仍需要，请重新填写。",
       "errorRejected": "请检查变量名和值后重试。",
       "errorUnavailable": "请稍后重试。"
-    },
-    "escalationTitle": "检测到敏感能力边界申请",
-    "escalationFallbackReason": "能力越界",
-    "escalationReasons": {
-      "symlink_creation": "创建符号链接 (Symlink)",
-      "network_egress": "外部网络连接 (Network Egress)",
-      "privilege_escalation": "系统提权操作 (Privilege Escalation)",
-      "permission_alteration": "修改文件权限 (Permission Change)",
-      "process_termination": "终止系统进程 (Process Termination)",
-      "system_administration": "系统管理与服务操作 (System Admin)",
-      "filesystem_destruction": "高危文件系统格式化 (Filesystem Modification)",
-      "raw_disk_write": "裸磁盘底层写入 (Raw Disk Write)",
-      "system_file_write": "系统敏感文件写入 (System File Write)",
-      "git_destructive_action": "Git 仓库破坏性重置/清理 (Git Destructive Action)",
-      "git_remote_sync": "Git 远程分支同步/推送 (Git Remote Push)"
     }
   },
   "notifications": {
@@ -13194,10 +13182,7 @@
     "availableCount": "可用 {count} 个",
     "noAgentsFound": "暂无已注册智能体",
     "runningTasks": "{count} 任务运行中",
-    "idleStatus": "就绪待命",
-    "cronDashboardTitle": "自动化调度计划",
-    "cronActiveCount": "{count} 个运行中",
-    "nextRunIn": "{time} 后触发"
+    "idleStatus": "就绪待命"
   },
   "designerEye": {
     "hudAriaLabel": "设计师之眼交互控制器",
@@ -14545,6 +14530,7 @@
       "toastEngaged": "帷幕已拉起（手动）",
       "toastReleased": "帷幕已收起",
       "toastFailed": "帷幕操作失败: {error}",
+      "relockFailedTitle": "回锁失败：屏幕仍未锁定，帷幕继续遮蔽",
       "lockedUseHint": "无人值守时建议同时开启上方的 Locked Use：Agent 需要操作屏幕时，会在帷幕遮蔽下自动解锁；有人在电脑前或刚碰过帷幕时不会解锁。",
       "platformUnsupported": "当前平台（{platform}）不支持工位防窥帷幕，请在 macOS 或 Windows 上使用 Myrm 桌面客户端。",
       "captureExclusionUnavailable": "本机无法从屏幕捕获中排除帷幕（Windows 需 2004 及以上版本）。已禁用拉起帷幕，避免自动化截图误以为已防窥。"
@@ -15182,7 +15168,7 @@
         },
         "facts": {
           "kimi": "Kimi Code 使用它自己的登录，在下方的终端中完成登录。应用会让它在运行时不自动更新（设置 KIMI_CODE_NO_AUTO_UPDATE=1），所以你检查过的版本就是实际运行的版本。只有令牌与服务商设置都存在，登录才算数。",
-          "opencode": "应用自行写入 OpenCode 的权限设置：OpenCode 每个动作前都会询问，它的提问一律拒绝。选择全部允许时，应用会对这些询问一律同意。"
+          "opencode": "应用自行写入 OpenCode 的权限设置：每个动作前都让 OpenCode 询问。选择全部允许时，应用会对这些询问一律同意。企业统一设置另有规定时，以企业设置为准。"
         },
         "presets": "快速添加",
         "descriptionLabel": "描述",
@@ -17161,7 +17147,8 @@
           "timeout": "读取超时，可稍后重试",
           "transient": "暂时无法读取，可稍后重试",
           "permanent": "ima 返回的内容无法处理",
-          "page_unavailable": "网页无法打开，可能需要登录或验证，也可能已经失效",
+          "page_unavailable": "网页无法打开，可能被拦截，也可能已经失效",
+          "needs_login": "网页需要登录后才能查看，未能导入",
           "auth": "ima 拒绝了访问，请重新连接",
           "rate_limit": "ima 暂时限制了访问频率",
           "permission": "没有权限读取这一项，获得授权后可重试",
@@ -20751,25 +20738,39 @@
     "mcpOrgManaged": "组织统一管理",
     "mcpOrgBadge": "组织",
     "mcpRegistrySearchPlaceholder": "搜索 MCP 服务器...",
+    "mcpRegistrySearchMinChars": "至少输入 {count} 个字符才会搜索。",
+    "mcpRegistryBrowseNotice": "列表来自 MCP 注册中心，服务器由第三方发布，未经我们审核。",
     "mcpRegistryLoading": "加载服务器中...",
     "mcpRegistryLoadFailed": "加载注册中心失败",
+    "mcpRegistryReload": "重新加载",
     "mcpRegistryNoResults": "暂无可用的 MCP 服务器",
     "mcpRegistryNoResultsFor": "未找到 \"{query}\" 的相关结果",
     "mcpRegistryLoadMore": "加载更多",
     "mcpRegistryInstall": "安装",
-    "mcpRegistryInstalls": "次安装",
-    "mcpRegistryLoadingDetail": "加载服务器详情...",
+    "mcpRegistryInstalled": "已安装",
+    "mcpRegistryDetails": "详情",
+    "mcpRegistryKindRemote": "托管服务",
+    "mcpRegistryKindLocal": "本地运行",
+    "mcpRegistryManualSetup": "需手动配置",
     "mcpRegistryBackToList": "返回列表",
-    "mcpRegistryTransport": "传输协议",
-    "mcpRegistrySecurityNotice": "该服务器在添加到配置前将自动进行安全风险扫描。",
+    "mcpRegistryChooseOption": "运行方式",
+    "mcpRegistryOptionRemote": "托管端点",
+    "mcpRegistryOptionLocal": "本地运行",
+    "mcpRegistryThirdPartyNotice": "该服务器由第三方发布，未经审核。仅在信任其发布者时安装。",
+    "mcpRegistryLocalRunNotice": "它会作为进程运行在承载智能体的环境中，并在启动时下载其软件包。",
+    "mcpRegistrySecurityNotice": "添加到配置前会先进行安全扫描。",
     "mcpRegistryConfiguration": "配置参数",
+    "mcpRegistrySecretsTitle": "凭据",
+    "mcpRegistrySecretsHint": "凭据不会在这里填写。安装后请在「智能体密钥」中添加对应的键，取值加密保存在智能体的密钥库中。",
     "mcpRegistryRequired": "必填",
     "mcpRegistryOptional": "可选",
     "mcpRegistryMissingRequired": "请填写必填字段: {fields}",
     "mcpRegistryInstallAndScan": "安装并扫描",
+    "mcpRegistryInstallFailed": "安装失败",
     "mcpRegistryInstallBlocked": "安全扫描阻止了该服务器的安装",
     "mcpRegistryInstallSuccess": "服务器已安装",
     "mcpRegistryInstallSuccessDesc": "MCP 服务器 \"{name}\" 已添加并完成扫描",
+    "mcpRegistryInstallNeedsSecretsDesc": "\"{name}\" 已添加，需先在「智能体密钥」中添加 {keys}，之后再启用",
     "reasoningModel": "推理模型",
     "configError": "配置错误",
     "visionModelRequired": "请先配置视觉模型后再启用此功能",

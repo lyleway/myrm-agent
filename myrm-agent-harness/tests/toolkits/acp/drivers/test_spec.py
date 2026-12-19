@@ -6,6 +6,7 @@ fact, and for no other.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -13,6 +14,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.drivers import DriverSpec, PermissionFlags, driver_for
 from myrm_agent_harness.toolkits.acp.drivers.spec import InlineConfig
+from myrm_agent_harness.toolkits.acp.types import PermissionMode
 from tests.toolkits.acp.host_paths import absolute
 
 _APPROVAL_FLAGS = PermissionFlags(
@@ -41,8 +43,10 @@ class TestWhatACliAgentIs:
     @pytest.mark.parametrize("field", ["title", "default_name", "description", "npm_package"])
     @pytest.mark.parametrize("blank", ["", "   "])
     def test_what_a_person_and_the_installer_need_to_know_is_never_blank(self, field: str, blank: str) -> None:
+        # The field is chosen by name, which the checker cannot follow; a loose callable carries the change.
+        rebuild: Callable[..., DriverSpec] = replace
         with pytest.raises(ValueError, match=f"{field} must not be blank"):
-            replace(_spec("claude"), **{field: blank})
+            rebuild(_spec("claude"), **{field: blank})
 
     def test_every_problem_is_reported_at_once_with_the_agent_it_is_in(self) -> None:
         with pytest.raises(ValueError, match="'claude' contradicts itself") as raised:
@@ -85,7 +89,10 @@ class TestWhatAnAgentThatAsksTheHostIs:
 
     @pytest.mark.parametrize("backend", ["gemini", "codex"])
     def test_only_a_cli_agent_has_a_permission_mode_mapping(self, backend: str) -> None:
-        mapping = (("safe", ("--approval-mode", "plan")), ("allow_all", ("--approval-mode", "yolo")))
+        mapping: tuple[tuple[PermissionMode, tuple[str, ...]], ...] = (
+            ("safe", ("--approval-mode", "plan")),
+            ("allow_all", ("--approval-mode", "yolo")),
+        )
 
         with pytest.raises(ValueError, match="only a CLI agent has permission_mode_args"):
             replace(_spec(backend), permission_mode_args=mapping)

@@ -16,10 +16,16 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+# <root>/myrm-agent-server/app/core/infra/frontend_launcher/common.py: the frontend is the server directory's sibling.
+_SERVER_ROOT = Path(__file__).resolve().parents[4]
 
 
-_FRONTEND_DIR = _PROJECT_ROOT.parent / "myrm-agent-frontend"
+_FRONTEND_DIR = _SERVER_ROOT.parent / "myrm-agent-frontend"
+
+
+# Preloaded into the frontend process: it appends the TCP peer it saw to X-Forwarded-For before anything reads the header.
+# Read from the source tree, so a standalone build made before the hook existed still gets it.
+_FRONT_DOOR_PEER_HOOK = _FRONTEND_DIR / "scripts" / "front-door-peer-hook.cjs"
 
 
 _STANDALONE_DIR = _FRONTEND_DIR / ".next" / "standalone"

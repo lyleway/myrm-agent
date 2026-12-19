@@ -4,6 +4,7 @@
 - app.remote_access.e2ee.crypto (POS: X25519 key pairs, base64, session ids)
 - app.remote_access.e2ee.noise (POS: the Noise_NK handshake and AEAD)
 - app.remote_access.e2ee.frames (POS: counter-numbered, context-bound transport frames with a replay window)
+- app.remote_access.e2ee.handshake_limit (POS: per-source limit on handshakes)
 - app.remote_access.e2ee.keystore (POS: daemon X25519 keypair persistence)
 - app.remote_access.e2ee.session (POS: in-memory session registry)
 - app.remote_access.e2ee.sealed_response (POS: ASGI send that seals the response of an E2EE request)
@@ -24,6 +25,7 @@ from app.remote_access.e2ee.crypto import (
     public_key_from_b64,
 )
 from app.remote_access.e2ee.frames import FrameContext, FrameKind
+from app.remote_access.e2ee.handshake_limit import HANDSHAKES_PER_MINUTE, admit_handshake
 from app.remote_access.e2ee.keystore import DaemonKeypair, load_or_create_daemon_keypair
 from app.remote_access.e2ee.noise import HandshakeError
 from app.remote_access.e2ee.sealed_response import SealedResponse
@@ -53,8 +55,10 @@ __all__ = [
     "E2EESessionStore",
     "FrameContext",
     "FrameKind",
+    "HANDSHAKES_PER_MINUTE",
     "HandshakeError",
     "SealedResponse",
+    "admit_handshake",
     "b64url_decode",
     "b64url_encode",
     "generate_keypair",

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.security.path_floor import HUMAN_ONLY_MESSAGE
 from myrm_agent_harness.agent.security.path_security import (
     EXECUTABLE_GIT_METADATA_PATTERNS,
     MAX_PATH_LENGTH,
@@ -20,10 +21,6 @@ from tests.agent.security.path_floor.conftest import World
 from tests.support.floor_hits import floor_hit_count
 
 _FORBIDDEN = "Path policy violation: Path in forbidden zone"
-_HUMAN_ONLY = (
-    "Path policy violation: protected instruction files and git hook or config files can only be changed by the user, "
-    "not from a script"
-)
 _NETWORK = "Path policy violation: network share and NT namespace paths are not accessible"
 _UNRESOLVABLE = "Path policy violation: a path holds a NUL byte or an unpaired surrogate and names no file"
 
@@ -74,8 +71,8 @@ class TestZeroTruncation:
     def test_a_path_of_thousands_of_segments_is_refused_when_it_ends_in_a_protected_file(
         self, world: World, segments: int
     ) -> None:
-        assert world.keyed("a/" * segments + ".git/hooks/pre-commit") == _HUMAN_ONLY
-        assert world.keyed("/workspace/" + "a/" * segments + "AGENTS.md") == _HUMAN_ONLY
+        assert world.keyed("a/" * segments + ".git/hooks/pre-commit") == HUMAN_ONLY_MESSAGE
+        assert world.keyed("/workspace/" + "a/" * segments + "AGENTS.md") == HUMAN_ONLY_MESSAGE
 
 
 class TestPrechecks:
@@ -143,8 +140,8 @@ class TestSpellings:
     @pytest.mark.skipif(sys.platform == "win32", reason="the workspace alias is a POSIX spelling here")
     def test_the_container_alias_and_the_workspace_directory_are_one_place(self, world: World) -> None:
         (world.workspace / "AGENTS.md").write_text("x")
-        assert world.keyed("/workspace/AGENTS.md") == _HUMAN_ONLY
-        assert world.keyed(str(world.workspace / "AGENTS.md")) == _HUMAN_ONLY
+        assert world.keyed("/workspace/AGENTS.md") == HUMAN_ONLY_MESSAGE
+        assert world.keyed(str(world.workspace / "AGENTS.md")) == HUMAN_ONLY_MESSAGE
 
 
 class TestProtectedFiles:
@@ -153,8 +150,8 @@ class TestProtectedFiles:
         self, world: World, pattern: str
     ) -> None:
         text = _instance(pattern)
-        assert world.keyed(text) == _HUMAN_ONLY, text
-        assert world.unkeyed(text) == _HUMAN_ONLY, text
+        assert world.keyed(text) == HUMAN_ONLY_MESSAGE, text
+        assert world.unkeyed(text) == HUMAN_ONLY_MESSAGE, text
 
     @pytest.mark.parametrize(
         "text",
@@ -175,29 +172,29 @@ class TestProtectedFiles:
     @pytest.mark.parametrize("pattern", _PATTERNS)
     @pytest.mark.parametrize("filler", ["a/", "./", "//", "b/../", "a b/"])
     def test_filling_the_front_changes_no_verdict(self, world: World, pattern: str, filler: str) -> None:
-        assert world.keyed(filler * 80 + _instance(pattern)) == _HUMAN_ONLY
+        assert world.keyed(filler * 80 + _instance(pattern)) == HUMAN_ONLY_MESSAGE
 
     @pytest.mark.parametrize("pattern", [p for p in _PATTERNS if p.endswith("/**")])
     @pytest.mark.parametrize("filler", ["a/", "b/../"])
     def test_filling_both_sides_of_a_protected_directory_changes_no_verdict(
         self, world: World, pattern: str, filler: str
     ) -> None:
-        assert world.keyed(filler * 80 + _instance(pattern) + "/" + filler * 80 + "x") == _HUMAN_ONLY
+        assert world.keyed(filler * 80 + _instance(pattern) + "/" + filler * 80 + "x") == HUMAN_ONLY_MESSAGE
 
     def test_a_case_or_unicode_respelling_of_a_name_is_the_same_name(self, world: World) -> None:
         for text in ("agents.md", "Agents.MD", ".GIT/Hooks/pre-commit", "docs/.Cursor/Rules/a.mdc"):
-            assert world.keyed(text) == _HUMAN_ONLY, text
+            assert world.keyed(text) == HUMAN_ONLY_MESSAGE, text
 
     def test_the_refusal_names_no_part_of_the_text_it_judged(self, world: World) -> None:
         secret = "very-private-project-name"
         refusal = world.keyed(f"{secret}/AGENTS.md")
-        assert refusal == _HUMAN_ONLY and secret not in refusal
+        assert refusal == HUMAN_ONLY_MESSAGE and secret not in refusal
 
 
 class TestUrlLeavesAndProse:
     def test_a_link_to_a_protected_file_is_refused_without_an_exemption(self, world: World) -> None:
         """A URL leaf that ends in a protected name is refused like the path: the call is refused, with the reason said."""
-        assert world.unkeyed("https://example.com/org/repo/blob/main/AGENTS.md") == _HUMAN_ONLY
+        assert world.unkeyed("https://example.com/org/repo/blob/main/AGENTS.md") == HUMAN_ONLY_MESSAGE
 
     @pytest.mark.parametrize(
         "text", ["hello world", "Update docs/AGENTS.md", "see /etc/passwd for details", "a" * 10_000]
@@ -206,7 +203,7 @@ class TestUrlLeavesAndProse:
         assert world.unkeyed(text) is None
 
     def test_the_same_prose_under_a_path_key_is_judged_as_the_path_it_is(self, world: World) -> None:
-        assert world.keyed("Update docs/AGENTS.md") == _HUMAN_ONLY
+        assert world.keyed("Update docs/AGENTS.md") == HUMAN_ONLY_MESSAGE
         assert world.keyed("hello world") is None
 
     def test_an_arbitrary_benign_call_passes(self, world: World, tmp_path: Path) -> None:

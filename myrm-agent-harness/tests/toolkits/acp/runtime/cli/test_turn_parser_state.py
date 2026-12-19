@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 
 from myrm_agent_harness.toolkits.acp.runtime.cli.turn_parser import CliResult, TurnParser
 from myrm_agent_harness.toolkits.acp.runtime.event_text import tool_summary
@@ -11,7 +12,7 @@ from myrm_agent_harness.toolkits.acp.types import RuntimeEvent, RuntimeEventType
 _ID = "11111111-2222-3333-4444-555555555555"
 
 
-def _feed(parser: TurnParser, *lines: dict[str, object] | str) -> list[RuntimeEvent]:
+def _feed(parser: TurnParser, *lines: Mapping[str, object] | str) -> list[RuntimeEvent]:
     events: list[RuntimeEvent] = []
     for line in lines:
         events.extend(parser.feed(line if isinstance(line, str) else json.dumps(line)))

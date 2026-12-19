@@ -4,13 +4,13 @@ import uuid
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.services.agent.goals.goal_registry import GoalRegistry
+from tests.api.goals.conftest import ControlCall
 
 
 @pytest.mark.asyncio
-async def test_unwait_starts_the_goal_turn(client: TestClient, goal_stream_trigger: AsyncMock) -> None:
+async def test_unwait_starts_the_goal_turn(control: ControlCall, goal_stream_trigger: AsyncMock) -> None:
     session_id = f"test_session_unwait_{uuid.uuid4().hex}"
     provider = GoalRegistry.register(session_id)
     goal = await provider.create_goal(session_id, "CI Goal")
@@ -18,7 +18,7 @@ async def test_unwait_starts_the_goal_turn(client: TestClient, goal_stream_trigg
 
     goal_stream_trigger.assert_not_awaited()
 
-    response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "unwait"})
+    response = control(session_id, goal.goal_id, "unwait")
 
     assert response.status_code == 200
     assert response.json()["new_status"] == "active"
@@ -30,7 +30,7 @@ async def test_unwait_starts_the_goal_turn(client: TestClient, goal_stream_trigg
 
 @pytest.mark.asyncio
 async def test_unwait_leaves_the_goal_to_the_running_turn_when_the_session_is_busy(
-    client: TestClient, goal_stream_trigger: AsyncMock
+    control: ControlCall, goal_stream_trigger: AsyncMock
 ) -> None:
     """A message the user sent while the goal waited already has a turn; it carries the goal on."""
     session_id = f"test_session_unwait_busy_{uuid.uuid4().hex}"
@@ -39,7 +39,7 @@ async def test_unwait_leaves_the_goal_to_the_running_turn_when_the_session_is_bu
     await provider.enter_wait(goal.goal_id, reason="GitHub Actions running")
 
     with patch("app.services.agent.goals.goal_controls.can_start_goal_turn", return_value=False):
-        response = client.post(f"/api/v1/goals/{session_id}/status", json={"action": "unwait"})
+        response = control(session_id, goal.goal_id, "unwait")
 
     assert response.status_code == 200
     assert response.json()["new_status"] == "active"

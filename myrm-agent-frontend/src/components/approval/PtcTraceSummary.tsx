@@ -44,10 +44,17 @@ function ToolRow({ entry, t, tHumanize, serverName }: ToolRowProps) {
     <li data-testid="ptc-trace-tool" className="flex flex-col gap-1.5 px-3 py-2">
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 break-words text-xs">
-          <span className="font-medium">{label?.tool ?? entry.tool}</span>
-          {label ? <span className="text-muted-foreground"> · {label.server}</span> : null}
+          <span data-testid="ptc-trace-tool-name" className="font-medium">
+            {label?.tool ?? entry.tool}
+          </span>
+          {label ? (
+            <span data-testid="ptc-trace-tool-server" className="text-muted-foreground">
+              {' '}
+              · {label.server}
+            </span>
+          ) : null}
         </p>
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+        <span data-testid="ptc-trace-tool-calls" className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
           {entry.calls > 0 ? t('ptcTrace.callCount', { count: entry.calls }) : t('ptcTrace.notCalledDirectly')}
         </span>
       </div>
@@ -96,7 +103,7 @@ export default function PtcTraceSummary({ trace }: { trace: PtcTrace }) {
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
           )}
           <ListTree className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="min-w-0 font-medium">
+          <span data-testid="ptc-trace-summary" className="min-w-0 font-medium">
             {t('ptcTrace.summary', { tools: trace.toolCount, calls: trace.callCount })}
           </span>
           <PtcHintBadges annotations={NO_CLAIMS} spends={spends} t={t} />

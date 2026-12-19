@@ -6,7 +6,8 @@ released and respawned) and ``runtime/cli/test_pool_resume.py`` (CLI ``--resume`
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
+from typing import Unpack
 from unittest.mock import patch
 
 import pytest
@@ -15,9 +16,13 @@ from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     BackendCapabilities,
     BackendInfo,
+    BackendType,
+    CliSessionStore,
+    RuntimeBackend,
     RuntimeConfig,
     RuntimeEvent,
 )
+from tests.toolkits.acp._fake_backends import BackendTurnOptions
 from tests.toolkits.acp.host_paths import absolute
 
 _POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool.create_runtime"
@@ -34,8 +39,8 @@ class _FakeBackend:
         self._close_error = close_error
 
     async def run_turn(
-        self, prompt: str, session_id: str, *, mcp_servers=None, images=None, roots=None, permissions=None, history=None
-    ) -> AsyncIterator[RuntimeEvent]:
+        self, prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
         return
         yield  # pragma: no cover - makes this an async generator
 
@@ -54,6 +59,12 @@ class _FakeBackend:
             raise self._close_error
 
 
+def _fake(backend: RuntimeBackend) -> _FakeBackend:
+    """The stand-in behind a backend the pool handed out."""
+    assert isinstance(backend, _FakeBackend)
+    return backend
+
+
 class _Factory:
     """Stands in for ``create_runtime`` and remembers every backend it handed out, per name."""
 
@@ -61,17 +72,19 @@ class _Factory:
         self.created: dict[str, list[_FakeBackend]] = {}
         self._failing_close = failing_close
 
-    def __call__(self, name: str, config: RuntimeConfig, *, workspace: str, cli_session_store=None) -> _FakeBackend:
+    def __call__(
+        self, name: str, config: RuntimeConfig, *, workspace: str, cli_session_store: CliSessionStore | None = None
+    ) -> _FakeBackend:
         error = RuntimeError("close failed") if name in self._failing_close else None
         backend = _FakeBackend(close_error=error)
         self.created.setdefault(name, []).append(backend)
         return backend
 
 
-def _pool(**backend_types: str) -> RuntimePool:
+def _pool(**backend_types: BackendType) -> RuntimePool:
     pool = RuntimePool()
     for name, backend_type in backend_types.items():
-        pool.register(name, RuntimeConfig(backend_type=backend_type, command=name))  # type: ignore[arg-type]
+        pool.register(name, RuntimeConfig(backend_type=backend_type, command=name))
     return pool
 
 
@@ -81,8 +94,8 @@ async def test_release_resident_closes_acp_backends_and_keeps_cli_backends() -> 
     factory = _Factory()
 
     with patch(_POOL_FACTORY, factory):
-        resident = pool.get("resident", _WORKSPACE)
-        per_turn = pool.get("per_turn", _WORKSPACE)
+        resident = _fake(pool.get("resident", _WORKSPACE))
+        per_turn = _fake(pool.get("per_turn", _WORKSPACE))
         await pool.release_resident()
 
         assert resident.closed
@@ -101,8 +114,8 @@ async def test_release_resident_closes_the_acp_backend_of_every_workspace() -> N
     factory = _Factory()
 
     with patch(_POOL_FACTORY, factory):
-        in_a = pool.get("resident", absolute("work", "a"))
-        in_b = pool.get("resident", absolute("work", "b"))
+        in_a = _fake(pool.get("resident", absolute("work", "a")))
+        in_b = _fake(pool.get("resident", absolute("work", "b")))
         await pool.release_resident()
 
     assert in_a.closed
@@ -115,11 +128,11 @@ async def test_release_resident_leaves_a_cli_only_pool_untouched() -> None:
     factory = _Factory()
 
     with patch(_POOL_FACTORY, factory):
-        backends = [pool.get("first", _WORKSPACE), pool.get("second", _WORKSPACE)]
+        backends = [_fake(pool.get("first", _WORKSPACE)), _fake(pool.get("second", _WORKSPACE))]
         await pool.release_resident()
 
         assert not any(backend.closed for backend in backends)
-        assert [pool.get("first", _WORKSPACE), pool.get("second", _WORKSPACE)] == backends
+        assert [_fake(pool.get("first", _WORKSPACE)), _fake(pool.get("second", _WORKSPACE))] == backends
 
 
 @pytest.mark.asyncio
@@ -133,7 +146,7 @@ async def test_release_resident_swallows_a_failing_close_and_still_drops_the_bac
     factory = _Factory(failing_close=frozenset({"resident"}))
 
     with patch(_POOL_FACTORY, factory):
-        broken = pool.get("resident", _WORKSPACE)
+        broken = _fake(pool.get("resident", _WORKSPACE))
         await pool.release_resident()
 
         assert broken.closed

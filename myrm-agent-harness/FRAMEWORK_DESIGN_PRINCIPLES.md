@@ -9,7 +9,7 @@
 
 - **零业务规则**：不含用户体系、计费、渠道校验、多租户调度。
 - **零反向依赖**：`src/myrm_agent_harness/**` 只允许 import 自身与第三方包。业务层与宿主包前缀（以 `scripts/boundary_config.py` 的 `BANNED_PREFIXES` 为准）被硬拦截，由 pre-commit `harness-boundary-check` 与 CI `harness-boundary.yml` 全量执行。
-- **核心依赖 26 项**：`[project].dependencies` 只有 26 个运行时包，由 `tests/architecture/test_core_dependencies.py::test_core_dependency_count_is_stable` 锁定。浏览器、Qdrant、检索、OCR、FastAPI 宿主适配全部是 optional extras；harness 源码不 import `fastapi`。
+- **核心依赖 27 项**：`[project].dependencies` 只有 27 个运行时包，由 `tests/architecture/test_core_dependencies.py::test_core_dependency_count_is_stable` 锁定。浏览器、Qdrant、检索、OCR、FastAPI 宿主适配全部是 optional extras；harness 源码不 import `fastapi`。
 - **契约优先**：跨层扩展点用 `Protocol` 或 Pydantic 模型定义（`api/protocols.py`、`api/hooks.py`、`toolkits/**/protocols.py`）。业务系统实现契约，框架不反向读取业务文件。
 - **单实例、单用户**：一个 agent 实例服务一个用户；多用户靠多进程 / 多容器 / 多实例横向扩展。框架内不得引入租户隔离、跨用户共享状态或隐式 `user_id`。
 
@@ -102,9 +102,10 @@ MCP 服务器与 OpenAPI 服务的工具溢出走同一条规则：预算与降�
 
 - 走 PTC 的 skill（MCP 与 OpenAPI 都是）只能从脚本里调用：Agent 自己的配置没有可运行脚本的工具（shell 工具关闭或 `no_builtin_tools`）时，装配以 `ConfigIncompleteError`（`external_tools_require_shell`）失败，而不是交付一个目录里列着永远调不通的函数的 Agent；被委派的子 Agent 若所持能力句柄不含 EXECUTE，它自己的任何设置都改变不了这一点、其余工具仍可用，则这些 skill 被跳过并记 warning，子 Agent 照常构建（`agent/_factory/external_tools.py`）。
 - Direct FC 的 schema 预处理：描述截断到 2048 字符、`$ref` 内联、key 规范化排序（保 prompt cache 前缀稳定）、非规范 key 重命名、深层 schema 扁平化为点号路径、调用时反向还原；工具名统一加 `mcp__{server}__{tool}` 前缀。
-- PTC 的三级渐进披露：L1 元数据 → L2 SKILL.md（带工具签名，超预算退化为仅列名）→ L3 单工具文档（`agent/skills/mcp/core_generator.py`）。
+- PTC 的三级渐进披露：L1 元数据 → L2 SKILL.md（带工具签名，超预算退化为仅列名；仅列名也放不下时截掉尾部，截断提示指向 `/mcp/{skill}:K-`，`file_read_tool` 读它按条目号翻页列出其余函数名）→ L3 单工具文档（`agent/skills/mcp/core_generator.py`）。
 - **不采用的形态**：`catalog_invoke` / `capability_invoke_tool` /「一个 invoke 工具代理所有 deferred MCP」/ RUNTIME 池 + Turn1 proxy gateway（盲调，准确性劣于 PTC）。
 - 窗口取 `AgentRuntimeSpec.max_context_tokens`，未设置时取主模型的窗口（`get_model_context_limit`；`PrivacyRoutingModel` 取云端与本地中较小者，`ManagedLLM` 只看主模型、不看兜底模型，`KeyPoolLLM` 看主实例）。窗口未知按标准池 15,000 tok；脚本不可运行时即使窗口很小也保持标准池，因为被降级的服务将完全无法调用。
+- 窗口有两个读取点、生命期不同：工具池分档读装配期的 `AgentRuntimeSpec.max_context_tokens`，之后 `tools[]` 在会话内字节恒定；压缩与摘要阈值读每次请求的 `AgentContext.max_context_tokens`（缺省按 128,000 算），不读前者。框架不把两处并成一个读取点（并到装配期，请求带来的窗口不再生效；并到请求级，工具池随请求抖动、破坏前缀缓存），也不在装配期告警（装配期看不到请求级的值），嵌入者自己给两处同一个值。
 - 阈值目前只有两个：合计 15,000 与小窗口 32,768。33K 到 64K 之间的窗口仍按标准池，该区间的抖动不由本规则处理。
 - 目前的工具暴露模型与动作空间就是上述两个结局；连接稳定性、OAuth、stdio 生命周期、重试属于实现细节，可独立演进。
 

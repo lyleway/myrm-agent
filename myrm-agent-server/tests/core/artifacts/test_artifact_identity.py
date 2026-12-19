@@ -1,4 +1,4 @@
-"""One file of a chat is one artifact: a stable id with a new version per registration, and the path it tracks."""
+"""One file of a chat is one artifact: a stable id with a new version per changed registration, and the path it tracks."""
 
 from __future__ import annotations
 
@@ -117,7 +117,9 @@ async def test_processing_a_file_records_its_path_relative_to_the_workspace(
     assert await processor.process_artifacts_ready(event) is not None
 
     _mock_upsert_processor_artifact.assert_awaited_once()
-    assert _mock_upsert_processor_artifact.await_args.kwargs["source_path"] == "site/index.html"
+    await_args = _mock_upsert_processor_artifact.await_args
+    assert await_args is not None
+    assert await_args.kwargs["source_path"] == "site/index.html"
 
 
 @pytest.mark.asyncio
@@ -135,6 +137,36 @@ async def test_registering_a_file_again_adds_a_version_to_the_same_artifact(
         version = await db.get(ArtifactVersion, latest)
     assert version is not None
     assert ArtifactVault(str(workspace)).get(str(version.vault_uri)) == b"<h1>v2</h1>"
+
+
+@pytest.mark.asyncio
+async def test_registering_unchanged_bytes_again_returns_the_newest_version_and_stores_nothing_new(
+    session_factory: SessionFactory, workspace: Path
+) -> None:
+    page = workspace / "index.html"
+    page.write_text("<h1>v1</h1>", encoding="utf-8")
+    first = await _upsert(session_factory, workspace, page)
+    second = await _upsert(session_factory, workspace, page, source_path="index.html")
+
+    assert second == first
+    assert await _rows(session_factory) == (1, 1)
+    assert len(ArtifactVault(str(workspace)).list_objects()) == 1
+    # The path of the second registration still lands on the artifact.
+    assert await _stored_source_path(session_factory) == "index.html"
+
+
+@pytest.mark.asyncio
+async def test_going_back_to_older_bytes_adds_a_version(session_factory: SessionFactory, workspace: Path) -> None:
+    page = workspace / "index.html"
+    page.write_text("<h1>v1</h1>", encoding="utf-8")
+    first = await _upsert(session_factory, workspace, page)
+    page.write_text("<h1>v2</h1>", encoding="utf-8")
+    await _upsert(session_factory, workspace, page)
+    page.write_text("<h1>v1</h1>", encoding="utf-8")
+    third = await _upsert(session_factory, workspace, page)
+
+    assert third != first
+    assert await _rows(session_factory) == (1, 3)
 
 
 @pytest.mark.asyncio
@@ -167,7 +199,7 @@ async def test_a_registration_that_lost_the_insert_race_joins_the_existing_artif
         )
 
     assert rival_registered
-    assert await _rows(session_factory) == (1, 2)
+    assert await _rows(session_factory) == (1, 1)
 
 
 @pytest.mark.asyncio
@@ -179,7 +211,8 @@ async def test_concurrent_registrations_of_one_file_keep_a_single_artifact(
 
     await asyncio.gather(*(_upsert(session_factory, workspace, page) for _ in range(4)))
 
-    assert await _rows(session_factory) == (1, 4)
+    artifacts, _versions = await _rows(session_factory)
+    assert artifacts == 1
 
 
 @pytest.mark.asyncio

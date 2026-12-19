@@ -46,6 +46,7 @@ const probes = vi.hoisted(() => ({
     scrollToIndex: vi.fn(),
     scrollToBottom: vi.fn(),
     lastProps: null as { messageCount: number; highlightMessageId: string | null | undefined } | null,
+    lastMessages: null as Message[] | null,
     centeredHighlightRef: null as MutableRefObject<string | null> | null,
   },
   messageInputMounts: [] as string[],
@@ -122,6 +123,7 @@ vi.mock('../../message-box/MessageBox', () => ({
       data-index={messageIndex}
       data-loading={String(loading)}
       data-last={String(isLast)}
+      data-calls={(message.progressSteps ?? []).flatMap((step) => step.tool_call_id ?? []).join(',')}
     />
   ),
 }));
@@ -142,6 +144,7 @@ vi.mock('../virtual-message-list', () => ({
       scrollToBottomRef.current = probes.virtual.scrollToBottom;
     }, [scrollToMessageRef, scrollToBottomRef]);
     probes.virtual.lastProps = { messageCount: props.messages.length, highlightMessageId: props.highlightMessageId };
+    probes.virtual.lastMessages = props.messages;
     probes.virtual.centeredHighlightRef = props.centeredHighlightRef;
     return (
       <div data-testid="virtual-list" data-count={props.messages.length}>
@@ -396,6 +399,7 @@ export function setUpChatTest(): BrowserStubs {
   probes.configError.value = null;
   probes.messageInputMounts.length = 0;
   probes.virtual.lastProps = null;
+  probes.virtual.lastMessages = null;
   probes.virtual.centeredHighlightRef = null;
   probes.scroll.snapshot.mockReturnValue(null);
   useFeatureGateStore.setState({ enabledFeatures: new Set() });

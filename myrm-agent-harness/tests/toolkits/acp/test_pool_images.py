@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator
+from typing import Unpack
 from unittest.mock import MagicMock
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.status_updates import IMAGES_NOT_SENT_STATUS
 from myrm_agent_harness.toolkits.acp.types import (
@@ -17,32 +17,25 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
     create_event,
 )
+from tests.toolkits.acp._fake_backends import BackendTurnOptions, SingleBackendPool
 from tests.toolkits.acp.host_paths import absolute
 
 _WORKSPACE = absolute("tmp", "ws")
 
 
-def _pool_with_backend(supports_images: bool, captured: list[list[str] | None]) -> RuntimePool:
-    pool = RuntimePool(max_concurrent=1)
-    pool.register("claude", RuntimeConfig(backend_type="cli", command="claude"))
+def _pool_with_backend(supports_images: bool, captured: list[list[str] | None]) -> SingleBackendPool:
     backend = MagicMock()
     backend.capabilities = BackendCapabilities(supports_images=supports_images)
 
     async def fake_run_turn(
-        prompt: str,
-        session_id: str,
-        *,
-        mcp_servers: Sequence[McpServerConfig] | None = None,
-        images: list[str] | None = None,
-        roots: Sequence[str] | None = None,
-        permissions: object | None = None,
-        history: object | None = None,
-    ):
-        captured.append(images)
+        prompt: str, session_id: str, **options: Unpack[BackendTurnOptions]
+    ) -> AsyncGenerator[RuntimeEvent]:
+        captured.append(options.get("images"))
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
     backend.run_turn = fake_run_turn
-    pool.get = MagicMock(return_value=backend)
+    pool = SingleBackendPool(backend)
+    pool.register("claude", RuntimeConfig(backend_type="cli", command="claude"))
     return pool
 
 

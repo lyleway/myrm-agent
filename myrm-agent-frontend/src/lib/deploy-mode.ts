@@ -252,9 +252,29 @@ export function isSandboxAuthBuild(): boolean {
   return process.env.NEXT_PUBLIC_DEPLOY_MODE === 'sandbox';
 }
 
-/** Redirect to /auth/login on 401 for sandbox builds or when Tauri Desktop uses remote gateway. */
-export function shouldRedirectToLoginOnAuthFailure(): boolean {
-  return isSandboxAuthBuild() || isRemoteGatewayActive();
+/** What the server said: the request carries no valid sign-in (401), or refuses what the signed-in visitor may do (403). */
+export type AuthFailure = 'unauthenticated' | 'forbidden';
+
+/**
+ * Whether an authentication failure signs the visitor out and sends the page to /auth/login.
+ *
+ * Sandbox builds and a Tauri Desktop on a remote gateway do it for both kinds. A browser tab that reaches this server
+ * over the network (a phone or another computer on the LAN, a tunnel) does it for `unauthenticated` only: a 401 on a
+ * password-protected host leaves it no other way to the login page, while a 403 is a feature or permission refusal
+ * that signing in again cannot lift. The paired phone's remote surface is left out: the phone holds a pair token, not
+ * the password, and the requests the page shell makes in the background lie outside that token's scope, so their 401
+ * does not mean the phone is signed out. A loopback tab is never challenged, and the desktop shell is left out because
+ * its page host is not necessarily loopback.
+ */
+export function shouldRedirectToLoginOnAuthFailure(
+  failure: AuthFailure,
+  page: { pairedPhoneSurface: boolean },
+): boolean {
+  if (isSandboxAuthBuild() || isRemoteGatewayActive()) {
+    return true;
+  }
+  const browserOverTheNetwork = typeof window !== 'undefined' && !isTauriRuntime() && !isLoopbackDevHost();
+  return failure === 'unauthenticated' && browserOverTheNetwork && !page.pairedPhoneSurface;
 }
 
 /**

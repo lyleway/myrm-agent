@@ -17,6 +17,8 @@ extension, so a harness option the extension cannot honour fails here instead of
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from myrm_agent_harness.toolkits.browser.exceptions import BrowserNavigationError
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
@@ -25,12 +27,16 @@ from tests.support.extension_real_browser import INTRANET_HOST, OTHER_HOST, Real
 
 pytestmark = pytest.mark.e2e
 
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+JPEG_SIGNATURE = b"\xff\xd8\xff"
 
 
 async def _ref_named(session: BrowserSession, name: str) -> str:
     snapshot = await session.snapshot()
     return next(ref for ref, info in snapshot.refs.items() if info.name == name)
+
+
+async def _screenshot(session: BrowserSession) -> bytes:
+    return base64.b64decode(await session.extract_screenshot())
 
 
 async def test_session_navigates_to_a_signed_in_page_and_reads_it(stack: RealExtensionStack) -> None:
@@ -42,7 +48,7 @@ async def test_session_navigates_to_a_signed_in_page_and_reads_it(stack: RealExt
 
         assert "Secret" in result
         assert "private-data-42" in (await session.snapshot()).aria_tree
-        assert (await session.get_final_screenshot()).startswith(PNG_SIGNATURE)
+        assert (await _screenshot(session)).startswith(JPEG_SIGNATURE)
 
 
 async def test_session_clicks_through_the_signed_in_site(stack: RealExtensionStack) -> None:
@@ -99,7 +105,7 @@ async def test_session_switches_between_its_tabs_without_moving_the_users_view(s
         await session.switch_tab(first_tab)
 
         assert "private-data-42" in (await session.snapshot()).aria_tree  # the earlier tab is readable while behind
-        assert (await session.get_final_screenshot()).startswith(PNG_SIGNATURE)
+        assert (await _screenshot(session)).startswith(JPEG_SIGNATURE)
         assert await stack.browser.users_view() == users_view
 
 

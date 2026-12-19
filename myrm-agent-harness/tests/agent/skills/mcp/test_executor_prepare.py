@@ -3,10 +3,11 @@
 [INPUT]
 - myrm_agent_harness.agent.skills.mcp::executor (POS: PTC detection, client assembly)
 - myrm_agent_harness.agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
+- myrm_agent_harness.agent.security.ptc_script::extract_ptc_script (POS: the approval reader, whose star expansion must match the client's run time exports)
 
 [OUTPUT]
 - Coverage for prepare_for_execution, saved-script detection and preparation, regex fallback, import rewrite,
-  and client assembly from an endpoint.
+  client assembly from an endpoint, and the agreement of the reader's star expansion with the client's ``__all__``.
 
 [POS]
 Executor preparation tests. Keeps PTC detection and generated-client assembly covered
@@ -15,12 +16,14 @@ without spawning a sandbox or an IPC server.
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
 from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCEndpoint
 from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
@@ -304,6 +307,32 @@ def test_prepared_inline_code_supports_multi_skill_star_imports_in_subprocess() 
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == "list_pods run_query"
+
+
+def test_the_names_the_reader_binds_for_a_star_import_are_exports_of_the_client_at_run_time() -> None:
+    skills = McpSkillSet.of(
+        [
+            _mcp_skill(
+                "mcp_star_demo_skill",
+                ["mcp__star__list_namespaces", "mcp__star__2d-plot", "mcp__star__create_payment"],
+                [{"name": "star", "type": "stdio", "command": "echo", "args": []}],
+            )
+        ]
+    )
+    script = extract_ptc_script(
+        "from skills.mcp_star_demo_skill import *\nlist_namespaces()\n_2d_plot(x=1)\n", skills.exports
+    )
+    probe = "import json\nimport skills.mcp_star_demo_skill as m\nprint(json.dumps(sorted(m.__all__)))\n"
+    context = SkillExecutor(skills).prepare_for_execution(f"python3 -c '{probe}'", _ENDPOINT)
+
+    proc = subprocess.run(
+        [sys.executable, "-c", context.prepared_code], capture_output=True, text=True, check=False, timeout=60
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert {"list_namespaces", "_2d_plot"} <= set(json.loads(proc.stdout))
+    assert script is not None
+    assert sorted(skills.resolve_tools(script.tools).values()) == ["mcp__star__2d-plot", "mcp__star__list_namespaces"]
 
 
 def test_prepared_saved_script_supports_star_import_in_subprocess(tmp_path: Path) -> None:

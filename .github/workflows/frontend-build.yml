@@ -1,19 +1,21 @@
 name: Frontend build
 
-# The paths cover what the jobs read: the frontend, shared/, and the compose file whose frontend service the
-# docker-image job runs.
+# The paths cover what the jobs read: the frontend, the extension (the clip contract below reads its sources and
+# locales), shared/, and the compose file whose frontend service the docker-image job runs.
 on:
   push:
     branches:
       - main
     paths:
       - 'myrm-agent-frontend/**'
+      - 'myrm-agent-extension/**'
       - 'shared/**'
       - 'myrm-agent-server/docker-compose.yaml'
       - '.github/workflows/frontend-build.yml'
   pull_request:
     paths:
       - 'myrm-agent-frontend/**'
+      - 'myrm-agent-extension/**'
       - 'shared/**'
       - 'myrm-agent-server/docker-compose.yaml'
       - '.github/workflows/frontend-build.yml'
@@ -87,10 +89,17 @@ jobs:
       # setting: rows written by earlier clients carry four fields of the retired reranker setting, which the startup
       # normalization sheds (in local mode, and in cloud mode where the key arrives after startup) and must not rewrite
       # a value that has none, or the dead fields stay in the stored value and raise no error; and the routed model id
-      # of an embedding provider names the service a request reaches, so a wrong route fails only at the provider. The two
-      # directories are passed whole and the phone remote and voice tests as `<name>*.test.ts` globs, so a test added to
-      # a directory or split off from one of those files under the same name prefix runs without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset, retired retrieval fields, embedding provider routes)
+      # of an embedding provider names the service a request reaches, so a wrong route fails only at the provider. One
+      # more concerns a chat reloaded after approvals given call by call: that request is stored as several assistant
+      # rows, each repeating the call the previous row left pending, and the list must show each call once, on the row
+      # that ran it; a list that stopped doing so would show every approved command twice and raise no error. One more
+      # is read from the extension, outside the frontend: a clip the server refused as an empty page or as nothing but
+      # navigation comes back with a `rejected_reason`, and the extension turns it into copy that points at the
+      # selection clip; a mapping that stopped doing so would show the person a generic failure and raise no error. The
+      # two directories are passed whole and the phone remote, voice and approved-call tests as `<name>*.test.ts`
+      # globs, so a test added to a directory or split off from one of those files under the same name prefix runs
+      # without touching this list.
+      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset, retired retrieval fields, embedding provider routes, approved calls shown once after a reload, refused clips explained in the extension)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -128,6 +137,10 @@ jobs:
             src/services/config/__tests__/configNormalizer.test.ts
             src/services/config/__tests__/ConfigSyncManager.lateNormalization.test.ts
             src/lib/search/__tests__/retrievalProviders.test.ts
+            src/components/features/chat-window/__tests__/resumedToolSteps*.test.ts*
+            src/components/features/chat-window/__tests__/Chat.resumedToolSteps.test.tsx
+            src/lib/extension/__tests__/clipClient.test.ts
+            src/lib/extension/__tests__/clipNotifyPayload.test.ts
           )
           # Vitest reads each path as a name filter and drops one that matches nothing without a word, so a moved or
           # renamed contract would stop running while the step stays green. A glob that matches nothing stays literal

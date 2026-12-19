@@ -1,12 +1,14 @@
-"""Mobile remote API access gate: pair token or WebUI session on remote-exposed paths.
+"""Mobile remote API access gate: pair token or WebUI session for a phone that reaches this host over a network.
 
 [POS]
-Path-scoped pair token and session authorization for mobile hub APIs. A pair token reaches the gate only sealed inside
-an E2EE session; the one thing an address may carry is the voice ticket of a WebSocket handshake.
+Path-scoped pair token and session authorization for mobile hub APIs, and the identity a pair credential grants: remote-exposed
+sources and the LAN or tailnet sources of a host that asks for sign-in are admitted by it. A pair token reaches the gate only
+sealed inside an E2EE session; the one thing an address may carry is the voice ticket of a WebSocket handshake.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from urllib.parse import parse_qs
 
 from app.remote_access.pairing import (
@@ -21,6 +23,7 @@ from app.remote_access.trust_zone import TrustZone
 WS_TICKET_PARAM = "ticket"
 # The ``auth_source`` the identity layer records for a request or handshake admitted on a pair token or voice ticket.
 PAIR_TOKEN_AUTH_SOURCE = "pair_token"
+E2EE_BOOTSTRAP_AUTH_SOURCE = "e2ee_bootstrap"
 
 
 def admitted_by_pair_token(connection: object) -> bool:
@@ -74,7 +77,7 @@ def is_mobile_remote_ws_path(path: str) -> bool:
 
 
 def is_mobile_remote_control_path(path: str) -> bool:
-    """HTTP or WS paths that accept mobile pair tokens on remote-exposed admission."""
+    """HTTP or WS paths that accept mobile pair tokens."""
     return is_mobile_remote_api_path(path) or is_mobile_remote_ws_path(path)
 
 
@@ -113,7 +116,7 @@ def is_mobile_takeover_snapshot_path(path: str) -> bool:
 
 
 def is_e2ee_bootstrap_path(path: str) -> bool:
-    """The E2EE handshake is allowed before pair tokens on remote-exposed paths: it is what creates the session."""
+    """The E2EE handshake is admitted without a pair token: it is what creates the session a token travels in."""
     return path == E2EE_HANDSHAKE_PATH
 
 
@@ -176,6 +179,30 @@ def pair_token_grants_access(token: str | None) -> bool:
     return parse_pairing_token(token) is not None
 
 
+@dataclass(frozen=True, slots=True)
+class PairIdentity:
+    """What the E2EE handshake or a pair credential entitles a request to."""
+
+    auth_source: str
+    bound_chat_id: str | None = None
+
+
+def resolve_pair_identity(path: str, pair_token: str | None) -> PairIdentity | None:
+    """Admit the E2EE handshake, or a request whose pair token or voice ticket authorizes its path.
+
+    The handshake needs no credential: it is what creates the session a token can travel in.
+    """
+    if is_e2ee_bootstrap_path(path):
+        return PairIdentity(auth_source=E2EE_BOOTSTRAP_AUTH_SOURCE)
+    if not (is_mobile_remote_control_path(path) or is_mobile_remote_pairing_path(path)):
+        return None
+    if not pair_token_authorizes_path(pair_token, path):
+        return None
+    body = parse_pairing_token(pair_token)
+    bound = body.get("chat_id") if body is not None else None
+    return PairIdentity(auth_source=PAIR_TOKEN_AUTH_SOURCE, bound_chat_id=bound if isinstance(bound, str) else None)
+
+
 def requires_mobile_remote_gate(*, trust_zone: str | None, path: str) -> bool:
     return trust_zone == TrustZone.REMOTE_EXPOSED.value and is_mobile_remote_api_path(path)
 
@@ -216,6 +243,7 @@ def require_mobile_pair_chat_access(request: object, chat_id: str | None) -> Non
 
 
 __all__ = [
+    "E2EE_BOOTSTRAP_AUTH_SOURCE",
     "E2EE_HANDSHAKE_PATH",
     "MOBILE_PAIRING_ISSUE_PATH",
     "MOBILE_PAIRING_REFRESH_PATH",
@@ -226,7 +254,9 @@ __all__ = [
     "NODE_EVENTS_PATH",
     "PAIR_TOKEN_AUTH_SOURCE",
     "WS_TICKET_PARAM",
+    "PairIdentity",
     "admitted_by_pair_token",
+    "resolve_pair_identity",
     "resolve_request_pair_token",
     "ws_ticket_from_query",
     "is_e2ee_bootstrap_path",

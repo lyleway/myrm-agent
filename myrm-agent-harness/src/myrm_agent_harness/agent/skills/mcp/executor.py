@@ -10,8 +10,7 @@
 
 [INPUT]
 - agent.skills.mcp.ipc_types::IPCEndpoint (POS: what the generated client needs to reach one IPC server)
-- agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
-- agent.skills.mcp.tool_name_utils::build_tool_name_map (POS: canonical MCP tool names → Python identifiers)
+- agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script, and the names a star import of one binds)
 - toolkits.code_execution::MCPConfigItem (POS: Code execution toolkit entry point. Aggregates execution configuration, executor implementations, workspace management, and factory functions for the Agent-in-Sandbox architecture.)
 - toolkits.code_execution.python_extractor::SKILL_IMPORT_RE, TOOLS_IMPORT_RE, detect_ptc_imports (POS: Python text helpers of the skill executor, the bash tool's guards and the execution syntax pre-check)
 - toolkits.code_execution.python_program::extract_python_from_bash (POS: Reader that decides which commands the bash tool hands to Python)
@@ -35,7 +34,6 @@ from dataclasses import dataclass
 
 from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCEndpoint
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
-from myrm_agent_harness.agent.skills.mcp.tool_name_utils import build_tool_name_map
 from myrm_agent_harness.toolkits.code_execution import MCPConfigItem
 from myrm_agent_harness.toolkits.code_execution.python_extractor import (
     SKILL_IMPORT_RE,
@@ -362,9 +360,9 @@ class SkillExecutor:
         """Resolve each MCP skill's callable Python names for wildcard-import module exports."""
         exported: dict[str, list[str]] = {}
         for skill_name in skill_names:
-            meta = self._skills.get(skill_name)
-            if meta and meta.mcp and meta.mcp.tools:
-                exported[skill_name] = list(build_tool_name_map(meta.mcp.tools).values())
+            names = self._skills.exports(skill_name)
+            if names is not None:
+                exported[skill_name] = list(names)
         return exported
 
     @staticmethod

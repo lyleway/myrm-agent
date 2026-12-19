@@ -1,7 +1,8 @@
 """Async video generation tools that return task_id instead of blocking.
 
 [INPUT]
-- models::VideoGenerationConfig (POS: shared video engine configuration)
+- models::VideoGenerationConfig (POS: shared video engine configuration; its run_chain names the configs a request tries)
+- providers::get_registry (POS: finds the provider whose run deadline a config gets)
 - tasks::SQLiteTaskStore, Task, TaskStatus (POS: generic async job queue)
 - media_task_types::TASK_TYPE_VIDEO_GENERATE (POS: media async job type SSOT)
 
@@ -17,6 +18,7 @@ returns immediately so the frontend can track progress through TaskStore + SSE.
 from __future__ import annotations
 
 import logging
+import math
 import uuid
 from collections.abc import Callable, Sequence
 
@@ -24,10 +26,21 @@ from myrm_agent_harness.toolkits.llms.media_task_types import TASK_TYPE_VIDEO_GE
 from myrm_agent_harness.toolkits.tasks import SQLiteTaskStore, Task, TaskStatus
 
 from .models import VideoGenerationConfig
+from .providers import ProviderRegistry, get_registry
 
 logger = logging.getLogger(__name__)
 
 PayloadPostprocessor = Callable[[dict[str, object]], dict[str, object]]
+
+# Resolving references and storing the result run inside the worker's deadline but outside every provider run.
+_WORKER_OVERHEAD_SECONDS = 120
+
+
+def _run_deadline_seconds(registry: ProviderRegistry, config: VideoGenerationConfig) -> int:
+    """Whole seconds one run of ``config`` may take: its provider's run deadline, or the config's own if unregistered."""
+    provider = registry.get(config.provider)
+    seconds = provider.run_deadline_seconds(config) if provider else config.timeout_seconds
+    return max(math.ceil(seconds), 1)
 
 
 class AsyncVideoGenerationTools:
@@ -82,6 +95,17 @@ class AsyncVideoGenerationTools:
     def _execution_config_payload(self) -> dict[str, object]:
         return self._serialize_config(self._config, include_fallbacks=True)
 
+    def _worker_deadline_seconds(self, provider: str | None, model: str | None) -> int:
+        """Backstop deadline of the whole task: every config the request can try gets its full run deadline.
+
+        It must outlast the chain the generator will run, an explicit provider or model included: when the worker's
+        deadline fires first it cancels the run mid-flight and the failure reaches the user without the upstream job
+        it left behind.
+        """
+        registry = get_registry()
+        chain = self._config.run_chain(provider, model)
+        return sum(_run_deadline_seconds(registry, cfg) for cfg in chain) + _WORKER_OVERHEAD_SECONDS
+
     async def generate_video(
         self,
         prompt: str,
@@ -128,7 +152,6 @@ class AsyncVideoGenerationTools:
         if self._payload_postprocessor is not None:
             payload = self._payload_postprocessor(payload)
 
-        timeout_seconds = max(int(self._config.timeout_seconds), 1)
         task = Task(
             task_id=task_id,
             task_type=TASK_TYPE_VIDEO_GENERATE,
@@ -136,7 +159,7 @@ class AsyncVideoGenerationTools:
             status=TaskStatus.PENDING,
             payload=payload,
             priority=5,
-            timeout=timeout_seconds,
+            timeout=self._worker_deadline_seconds(provider, model),
         )
         await self._task_store.create_task(task)
         logger.info("Created video generation task: %s", task_id)

@@ -2,10 +2,10 @@
 - .common (POS: shared constants and error type)
 
 [OUTPUT]
-- check_node_environment, check_build_artifacts
+- check_node_environment, check_build_artifacts, check_front_door_hook
 
 [POS]
-Frontend launcher: node version and build-artifact checks.
+Frontend launcher: node version, build-artifact and front-door-hook checks.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 from .common import (
+    _FRONT_DOOR_PEER_HOOK,
     _FRONTEND_DIR,
     _MIN_NODE_VERSION,
     FrontendEnvironmentError,
@@ -55,6 +56,23 @@ def check_node_environment() -> str:
         return version_str
     except (subprocess.TimeoutExpired, ValueError, IndexError) as exc:
         raise FrontendEnvironmentError(f"Failed to detect Node.js version: {exc}") from exc
+
+
+def check_front_door_hook() -> Path:
+    """Verify the preload that states the real TCP peer in X-Forwarded-For is present.
+
+    Without it the backend would read a chain a visitor wrote as the address of that visitor, so the frontend does not
+    start without it.
+
+    Raises:
+        FrontendEnvironmentError: If the hook file is missing.
+    """
+    if not _FRONT_DOOR_PEER_HOOK.is_file():
+        raise FrontendEnvironmentError(
+            f"Frontend front door hook not found at {_FRONT_DOOR_PEER_HOOK}\n"
+            "The frontend source directory is incomplete; restore it from the repository."
+        )
+    return _FRONT_DOOR_PEER_HOOK
 
 
 def check_build_artifacts(*, auto_build: bool = True) -> Path:

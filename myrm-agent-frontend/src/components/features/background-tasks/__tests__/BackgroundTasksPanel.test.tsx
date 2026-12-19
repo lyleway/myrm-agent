@@ -117,7 +117,13 @@ vi.mock('@/hooks/tasks/useGlobalMediaTaskNotifications', () => ({
   useGlobalMediaTaskNotifications: vi.fn(),
 }));
 
-let goalActionHttpStatus = 200;
+const goalReceipt = (newStatus: string) =>
+  new Response(JSON.stringify({ status: 'success', goal_id: 'goal-1', new_status: newStatus }), { status: 200 });
+const goalRefusal = (status: number, code: string) =>
+  new Response(JSON.stringify({ detail: { code, message: 'refused' } }), { status });
+
+/** What the server answers a goal control; a function that throws stands for an answer that never came. */
+let goalActionReply: () => Response = () => goalReceipt('paused');
 let goalStatus = 'active';
 /** While set, the server has not answered the goal control yet. */
 let goalActionGate: Promise<void> | null = null;
@@ -126,7 +132,7 @@ vi.mock('@/lib/api', () => ({
   fetchWithTimeout: vi.fn(async (url: string) => {
     if (url === '/goals/chat-g1/status') {
       await goalActionGate;
-      return { ok: goalActionHttpStatus < 400, status: goalActionHttpStatus };
+      return goalActionReply();
     }
     if (url === '/goals/active') {
       return {
@@ -160,7 +166,7 @@ describe('BackgroundTasksPanel with Search and Filter', () => {
       task_id: 'shell-left-1',
       leftover_processes: 0,
     });
-    goalActionHttpStatus = 200;
+    goalActionReply = () => goalReceipt('paused');
     goalStatus = 'active';
     goalActionGate = null;
     mockListBackgroundTasks.mockResolvedValue({
@@ -391,38 +397,66 @@ describe('BackgroundTasksPanel with Search and Filter', () => {
   });
 
   describe('goal controls', () => {
-    async function pressPauseWhenServerAnswers(status: number) {
-      goalActionHttpStatus = status;
+    const goalStatusPosts = () =>
+      vi.mocked(fetchWithTimeout).mock.calls.filter(([url]) => url === '/goals/chat-g1/status');
+    const goalListReads = () => vi.mocked(fetchWithTimeout).mock.calls.filter(([url]) => url === '/goals/active');
+
+    /** Presses pause on the listed goal and lets the server answer with `reply` once the request is out. */
+    async function pressPauseWhenServerAnswers(reply: () => Response) {
+      goalActionReply = reply;
+      let release: () => void = () => undefined;
+      goalActionGate = new Promise<void>((resolve) => (release = resolve));
       render(<BackgroundTasksPanel trigger={<button data-testid="panel-trigger">Open</button>} />);
       fireEvent.click(screen.getByTestId('panel-trigger'));
       await screen.findByText('Refactor database models');
+      const goalListReadsBeforeThePress = goalListReads().length;
       fireEvent.click(screen.getByRole('button', { name: 'goalPause' }));
-      await waitFor(() =>
-        expect(vi.mocked(fetchWithTimeout)).toHaveBeenCalledWith('/goals/chat-g1/status', expect.anything()),
-      );
+      await waitFor(() => expect(goalStatusPosts()).toHaveLength(1));
+      release();
+      return { goalListReadsBeforeThePress };
     }
 
     it('names the goal action that failed, not a task cancel', async () => {
-      await pressPauseWhenServerAnswers(409);
+      await pressPauseWhenServerAnswers(() => new Response('boom', { status: 500 }));
 
       await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('goalActionFailed_pause'));
       expect(toastMock.error).not.toHaveBeenCalledWith('cancelFailed');
       expect(toastMock.success).not.toHaveBeenCalledWith('goalActionSuccess');
     });
 
-    it('confirms the action once the server took it', async () => {
-      await pressPauseWhenServerAnswers(200);
+    it('confirms the action once the server took it, naming the goal the panel lists', async () => {
+      await pressPauseWhenServerAnswers(() => goalReceipt('paused'));
 
       await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('goalActionSuccess'));
       expect(toastMock.error).not.toHaveBeenCalled();
+      const [, init] = vi.mocked(fetchWithTimeout).mock.calls.find(([url]) => url === '/goals/chat-g1/status') ?? [];
+      expect(JSON.parse(String((init as RequestInit).body))).toEqual({ action: 'pause', goal_id: 'goal-1' });
     });
 
-    const goalStatusPosts = () =>
-      vi.mocked(fetchWithTimeout).mock.calls.filter(([url]) => url === '/goals/chat-g1/status');
+    it('says the goal has changed, and lists the goals again, when the server refuses a control for a goal that moved on', async () => {
+      const { goalListReadsBeforeThePress } = await pressPauseWhenServerAnswers(() =>
+        goalRefusal(409, 'goal_state_conflict'),
+      );
+
+      await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('goalActionStale'));
+      await waitFor(() => expect(goalListReads().length).toBeGreaterThan(goalListReadsBeforeThePress));
+      expect(toastMock.success).not.toHaveBeenCalled();
+    });
+
+    it('says the result is not confirmed, and lists the goals again, when no answer comes back', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { goalListReadsBeforeThePress } = await pressPauseWhenServerAnswers(() => {
+        throw new Error('timed out');
+      });
+
+      await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('goalActionUnconfirmed'));
+      await waitFor(() => expect(goalListReads().length).toBeGreaterThan(goalListReadsBeforeThePress));
+      expect(toastMock.success).not.toHaveBeenCalled();
+    });
 
     it('says the goal is still finishing its last step when the server refuses the resume', async () => {
       goalStatus = 'paused';
-      goalActionHttpStatus = 409;
+      goalActionReply = () => goalRefusal(409, 'goal_busy');
       render(<BackgroundTasksPanel trigger={<button data-testid="panel-trigger">Open</button>} />);
       fireEvent.click(screen.getByTestId('panel-trigger'));
       await screen.findByText('Refactor database models');

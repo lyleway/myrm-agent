@@ -27,9 +27,10 @@ redacted, so no caller can show a text path unredacted.
 ``preview`` and ``stream`` open files themselves, so they pass the service's path gate and the spawn's capability
 scope first; a refused path is read through the service, which words the refusal exactly as it does for ``all``.
 Neither records a read for the edit gate: a file the model saw only through them is edited after a read through the
-service. A path with a line range and archived context (``.context/<session>/compacted/``) are read through the
-service whatever the mode: the direct readers open whole files, and an archive's session-ownership and restore-budget
-guards live in the service. Any other colon in a path is part of its file name.
+service. A path with a range (the lines of a file, the entries of a directory) and archived context
+(``.context/<session>/compacted/``) are read through the service whatever the mode: the direct readers open whole
+files, and an archive's session-ownership and restore-budget guards live in the service. Any other colon in a path is
+part of its file name.
 """
 
 from __future__ import annotations

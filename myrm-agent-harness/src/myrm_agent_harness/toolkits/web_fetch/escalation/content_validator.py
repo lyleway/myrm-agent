@@ -50,6 +50,13 @@ _BLOCK_TITLE_MARKERS = (
     "captcha",
 )
 
+# Verification interstitials explain themselves for a paragraph or two, so the short-body title check in
+# is_valid_escalation_content would wave them through; these phrases are specific enough to reject at any length.
+_CHALLENGE_TITLE_RE = re.compile(
+    r"^(client challenge|checking your browser|verifying your browser|making sure you're not a bot)"
+    r"(?:\s*[-\u2013\u2014|:!].*)?$",
+)
+
 _JINA_HEADER_LINE_RE = re.compile(
     r"^(?:Title|URL Source|Published Time|Warning|Markdown Content):.*$",
     re.IGNORECASE,
@@ -90,6 +97,10 @@ def is_valid_escalation_content(content: str, *, title: str = "") -> tuple[bool,
     body, header_title, warnings = _extract_visible_body(stripped)
     effective_title = (title or header_title).strip().lower()
     body_len = len(body)
+
+    challenge = _CHALLENGE_TITLE_RE.match(effective_title)
+    if challenge is not None:
+        return False, f"challenge_title:{challenge.group(1)}"
 
     for warning in warnings:
         if warning.startswith(_PROVIDER_WARNING_PREFIXES):

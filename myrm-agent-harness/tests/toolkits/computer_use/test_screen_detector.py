@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
 import math
+import subprocess
 import sys
 import time
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
@@ -30,7 +32,8 @@ from myrm_agent_harness.toolkits.computer_use.types import (
 )
 
 
-def _make_mock_backend() -> ComputerBackend:
+def _make_mock_backend() -> MagicMock:
+    """A ``ComputerBackend``-shaped double; typed as the mock so call sites can script its return values."""
     backend = MagicMock(spec=ComputerBackend)
     backend.click = AsyncMock(return_value=ActionResult(success=True))
     backend.type_text = AsyncMock(return_value=ActionResult(success=True))
@@ -134,6 +137,130 @@ class TestMacOSProbe:
         assert elapsed < 0.1
 
 
+class TestIsLockedOrUnknown:
+    """The backend lock reading: locked or unreadable refuse; sleep and unlocked do not."""
+
+    @pytest.mark.parametrize(
+        ("state", "refuses"),
+        [
+            (ScreenLockState.LOCKED, True),
+            (ScreenLockState.UNKNOWN, True),
+            (ScreenLockState.SLEEPING, False),
+            (ScreenLockState.UNLOCKED, False),
+        ],
+    )
+    def test_locked_and_unknown_refuse_sleep_and_unlocked_do_not(self, state: ScreenLockState, refuses: bool) -> None:
+        detector = ScreenDetector()
+        detector.set_override_state(state)
+        try:
+            assert detector.is_locked_or_unknown() is refuses
+        finally:
+            detector.set_override_state(None)
+
+
+class TestRequiresAuthentication:
+    """Double criterion for the pre-typing gate: session flag AND kernel console lock bit."""
+
+    @pytest.mark.parametrize("platform", ["linux", "win32"])
+    def test_non_macos_platforms_never_demand(self, platform: str) -> None:
+        with patch.object(sys, "platform", platform):
+            assert ScreenDetector().requires_authentication() is False
+
+    def test_unimportable_quartz_fails_closed_without_reading_the_kernel(self) -> None:
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch.dict(sys.modules, {"Quartz": None}),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+        mock_run.assert_not_called()
+
+    def test_failing_session_read_fails_closed_without_reading_the_kernel(self) -> None:
+        quartz = MagicMock()
+        quartz.CGSessionCopyCurrentDictionary.side_effect = RuntimeError("window server unavailable")
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch.dict(sys.modules, {"Quartz": quartz}),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+        mock_run.assert_not_called()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Quartz session dictionary is macOS-only")
+class TestRequiresAuthenticationMacOS:
+    """Every unreadable input fails closed: no criterion, no typing."""
+
+    def _locked_session(self) -> dict[str, int]:
+        return {"CGSSessionScreenIsLocked": 1}
+
+    def test_nil_session_dictionary_is_false(self) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=None),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+            mock_run.assert_not_called()
+
+    @pytest.mark.parametrize("session", [{}, {"CGSSessionScreenIsLocked": 0}])
+    def test_missing_or_clear_flag_is_false(self, session: dict[str, int]) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=session),
+            patch("subprocess.run") as mock_run,
+        ):
+            assert ScreenDetector().requires_authentication() is False
+            mock_run.assert_not_called()
+
+    @staticmethod
+    def _ioreg_stdout(console_locked: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(
+            args=["ioreg"],
+            returncode=0,
+            stdout=f'+-o Root  <class IORegistryEntry>\n    {{\n      "IOConsoleLocked" = {console_locked}\n    }}\n',
+        )
+
+    def test_flag_true_with_console_bit_no_is_false(self) -> None:
+        """Grace window: the flag is set while the kernel bit is still clear — typing would leak."""
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch("subprocess.run", return_value=self._ioreg_stdout("No")),
+        ):
+            assert ScreenDetector().requires_authentication() is False
+
+    def test_flag_true_with_console_bit_yes_is_true(self) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch("subprocess.run", return_value=self._ioreg_stdout("Yes")),
+        ):
+            assert ScreenDetector().requires_authentication() is True
+
+    @pytest.mark.parametrize("run_behaviour", ["timeout", "nonzero-exit"])
+    def test_ioreg_failure_or_nonzero_exit_is_false(self, run_behaviour: str) -> None:
+        """A wedged registry query and a failing one both fail closed to "no typing"."""
+        mock_run: MagicMock = (
+            MagicMock(side_effect=subprocess.TimeoutExpired(cmd=["ioreg"], timeout=2.0))
+            if run_behaviour == "timeout"
+            else MagicMock(return_value=subprocess.CompletedProcess(args=["ioreg"], returncode=1, stdout=""))
+        )
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch("subprocess.run", mock_run),
+        ):
+            assert ScreenDetector().requires_authentication() is False
+
+    def test_unparseable_ioreg_output_is_false(self) -> None:
+        with (
+            patch("Quartz.CGSessionCopyCurrentDictionary", return_value=self._locked_session()),
+            patch(
+                "subprocess.run",
+                return_value=subprocess.CompletedProcess(
+                    args=["ioreg"], returncode=0, stdout="registry came back mangled"
+                ),
+            ),
+        ):
+            assert ScreenDetector().requires_authentication() is False
+
+
 class TestProbeFailureReporting:
     def test_nil_session_dictionary_reports_unknown(self) -> None:
         detector = ScreenDetector()
@@ -171,11 +298,12 @@ class TestHidIdleSeconds:
     @pytest.mark.skipif(sys.platform != "darwin", reason="HID idle probe is macOS-only")
     def test_reads_hardware_state_for_any_input_event(self) -> None:
         """Presence must come from hardware sources: the combined session state also counts synthetic events."""
-        import Quartz
+        # Resolved by name: the pyobjc stubs do not declare these framework constants, the real module has them.
+        quartz = importlib.import_module("Quartz")
 
         with patch("Quartz.CGEventSourceSecondsSinceLastEventType", return_value=3.5) as probe:
             assert hid_idle_seconds() == 3.5
-        probe.assert_called_once_with(Quartz.kCGEventSourceStateHIDSystemState, Quartz.kCGAnyInputEventType)
+        probe.assert_called_once_with(quartz.kCGEventSourceStateHIDSystemState, quartz.kCGAnyInputEventType)
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="HID idle probe is macOS-only")
     @pytest.mark.parametrize("reading", [math.nan, math.inf, -1.0])

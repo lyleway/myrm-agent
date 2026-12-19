@@ -14,6 +14,7 @@ import time
 import pytest
 
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeEventType
+from tests.toolkits.acp._events import error_of
 
 from ._fakes import FakeCli, errors_of, make_runtime, run_turn, text_of, types_of
 
@@ -34,9 +35,9 @@ class TestRejectedLogin:
 
         assert time.monotonic() - started < _FAST
         errors = errors_of(events)
-        assert [e.data["error"].code for e in errors] == [AcpErrorCode.AUTH_FAILED]
-        assert errors[0].data["error"].message == "API request rejected with HTTP 401 (authentication_failed)"
-        assert errors[0].data["error"].retryable is False
+        assert [error_of(e).code for e in errors] == [AcpErrorCode.AUTH_FAILED]
+        assert error_of(errors[0]).message == "API request rejected with HTTP 401 (authentication_failed)"
+        assert error_of(errors[0]).retryable is False
         assert types_of(events)[-1] is RuntimeEventType.ERROR
         assert RuntimeEventType.DONE not in types_of(events)
         assert not runtime.is_alive

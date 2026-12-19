@@ -8,7 +8,7 @@
 - myrm_agent_harness.toolkits.wiki.pipeline.ingress (POS: clip ingress + wikiignore)
 
 [OUTPUT]
-- POST/GET /clip · GET/PUT /wikiignore
+- POST/GET /clip (the job view carries `rejected_reason` for a clip the harness refused) · GET/PUT /wikiignore
 
 [POS]
 REST layer for browser extension wiki clip upload and vault .wikiignore rules. A clip form carries a whole page as one
@@ -80,6 +80,7 @@ class WikiClipJobResponse(BaseModel):
     conflict: bool | None = None
     security_blocked: bool | None = None
     assets_localized: str | None = None
+    rejected_reason: str | None = None
     error_message: str = ""
 
 
@@ -175,6 +176,7 @@ async def get_wiki_clip_job_status(job_id: str) -> WikiClipJobResponse:
         conflict=result.conflict if result else None,
         security_blocked=result.security_blocked if result else None,
         assets_localized=result.assets_localized if result else None,
+        rejected_reason=result.rejected_reason.value if result and result.rejected_reason else None,
     )
 
 

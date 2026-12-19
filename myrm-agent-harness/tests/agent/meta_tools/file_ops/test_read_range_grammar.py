@@ -55,7 +55,7 @@ def test_the_file_named_is_the_one_the_reader_opens(argument: str, _file_path: s
 
 def test_stripping_the_range_validates_nothing() -> None:
     assert strip_read_range("a.py:50-10") == "a.py"
-    with pytest.raises(ValueError, match="cannot be less than start line"):
+    with pytest.raises(ValueError, match="cannot be less than start"):
         parse_path_with_range("a.py:50-10")
 
 

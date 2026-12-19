@@ -135,10 +135,11 @@ class _FailingReader:
 
 
 def _patch_open(monkeypatch: pytest.MonkeyPatch, target: Path, opener: Callable[[], object]) -> None:
-    real_open = Path.open
+    # `Path.open` is overloaded by mode; the patch forwards whatever it was called with.
+    real_open = cast(Callable[..., object], Path.open)
 
     def patched(self: Path, *args: object, **kwargs: object) -> object:
-        return opener() if self == target else real_open(self, *args, **kwargs)  # type: ignore[arg-type]
+        return opener() if self == target else real_open(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", patched)
 

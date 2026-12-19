@@ -166,7 +166,7 @@ describe('fetchWithTimeout Global Auth Interceptor', () => {
     vi.restoreAllMocks();
   });
 
-  it('removes auth_token and redirects to /auth/login on 401 response', async () => {
+  it('removes auth_token and redirects to /auth/login, returning to the current page, on 401 response', async () => {
     localStorage.setItem('auth_token', 'test-token');
 
     (fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
@@ -177,7 +177,7 @@ describe('fetchWithTimeout Global Auth Interceptor', () => {
     await fetchWithTimeout('/some-endpoint', {}, 0);
 
     expect(localStorage.getItem('auth_token')).toBeNull();
-    expect(window.location.href).toBe('/auth/login');
+    expect(window.location.href).toBe('/auth/login?redirect=%2Ftest');
   });
 
   it('does not redirect if already on /auth/login', async () => {

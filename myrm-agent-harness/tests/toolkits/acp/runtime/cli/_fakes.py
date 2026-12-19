@@ -5,18 +5,20 @@ from __future__ import annotations
 import json
 import stat
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.types import (
-    AcpError,
     AcpErrorCode,
     CliSessionStore,
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
 )
+from tests.toolkits.acp._events import error_of
+from tests.toolkits.acp._runtime_config import RuntimeConfigOverrides
 
 # A POSIX script standing in for the CLI agents. It behaves as the real binary does (verified against claude 2.1.x):
 # a new conversation announces its id first (``system/init``) and is only found again from the directory that created
@@ -215,11 +217,11 @@ class FakeCli:
     def set_scenario(self, scenario: dict[str, object] | list[dict[str, object]]) -> None:
         (self.bin_dir / "scenario.json").write_text(json.dumps(scenario))
 
-    def calls(self, name: str | None = None) -> list[dict[str, object]]:
+    def calls(self, name: str | None = None) -> list[FakeCall]:
         path = self.bin_dir / "calls.jsonl"
         if not path.exists():
             return []
-        calls = [json.loads(line) for line in path.read_text().splitlines()]
+        calls: list[FakeCall] = [json.loads(line) for line in path.read_text().splitlines()]
         return [call for call in calls if name is None or call["name"] == name]
 
     def mcp_configs(self, name: str = "claude") -> list[dict[str, dict[str, dict[str, object]]]]:
@@ -238,29 +240,39 @@ class FakeCli:
         return resumed
 
 
+class FakeCall(TypedDict):
+    """One invocation of the stand-in CLI, as the stand-in logged it."""
+
+    name: str
+    argv: list[str]
+    cwd: str
+    prompt: str
+    env: dict[str, str]
+    mcp_configs: list[dict[str, dict[str, dict[str, object]]]]
+
+
 def make_runtime(
     fake_cli: FakeCli,
     name: str = "claude",
     *,
     store: CliSessionStore | None = None,
     workspace: str | None = None,
-    **overrides: object,
+    **overrides: Unpack[RuntimeConfigOverrides],
 ) -> CliRuntime:
     """A ``CliRuntime`` for the stand-in that plays ``name``; ``overrides`` replace ``RuntimeConfig`` fields.
 
     The runtime starts the CLI in ``workspace``, by default ``fake_cli.workspace``.
     """
-    settings: dict[str, object] = {
-        "backend_type": "cli",
-        "command": str(fake_cli.command(name)),
-        "args": ["-p", "--output-format", "stream-json"] if name == "claude" else [],
-        "permission_mode": "safe",
-        "timeout_seconds": 20,
-    }
-    settings.update(overrides)
+    base = RuntimeConfig(
+        backend_type="cli",
+        command=str(fake_cli.command(name)),
+        args=["-p", "--output-format", "stream-json"] if name == "claude" else [],
+        permission_mode="safe",
+        timeout_seconds=20,
+    )
     return CliRuntime(
         name,
-        RuntimeConfig(**settings),  # type: ignore[arg-type]
+        replace(base, **overrides),
         workspace=workspace or str(fake_cli.workspace),
         session_store=store,
     )
@@ -283,12 +295,7 @@ def errors_of(events: list[RuntimeEvent]) -> list[RuntimeEvent]:
 
 
 def error_codes_of(events: list[RuntimeEvent]) -> list[AcpErrorCode]:
-    codes: list[AcpErrorCode] = []
-    for event in errors_of(events):
-        error = event.data["error"]
-        assert isinstance(error, AcpError)
-        codes.append(error.code)
-    return codes
+    return [error_of(event).code for event in errors_of(events)]
 
 
 def statuses_of(events: list[RuntimeEvent]) -> list[str]:

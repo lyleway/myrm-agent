@@ -274,6 +274,8 @@ def _setup_webui_mode(
         print("   use a reverse proxy (nginx/Caddy) with HTTPS to encrypt traffic.")
         print("   The proxy must pass through the public Host header or the client address")
         print("   (X-Forwarded-For); otherwise its requests count as local and skip login.")
+        print("   A proxy on another machine counts as remote whoever its visitor is, unless its")
+        print("   address is listed in FORWARDED_ALLOW_IPS; then the visitor's own address decides.")
     else:
         print("📍 Local Mode - No authentication required")
 

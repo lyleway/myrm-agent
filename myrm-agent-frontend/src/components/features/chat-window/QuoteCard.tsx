@@ -25,9 +25,7 @@ export function QuoteCard() {
           <div className="flex items-start gap-2 mb-2 px-1 py-2 rounded-full bg-primary/5 border border-primary/15">
             <Quote className="h-3.5 w-3.5 mt-0.5 flex-shrink-0 text-primary/60" />
             <p className="text-xs text-muted-foreground leading-relaxed flex-1 line-clamp-3 break-all">
-              {quote.quotedText.length > PREVIEW_MAX_LEN
-                ? `${quote.quotedText.slice(0, PREVIEW_MAX_LEN)}…`
-                : quote.quotedText}
+              {quote.length > PREVIEW_MAX_LEN ? `${quote.slice(0, PREVIEW_MAX_LEN)}…` : quote}
             </p>
             <button
               type="button"

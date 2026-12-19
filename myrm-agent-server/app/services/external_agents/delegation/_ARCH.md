@@ -23,6 +23,7 @@
 - `myrm_agent_harness.agent.security.{engine,tool_registry,trust_context,types}` — `gate.py` 的求值、工具名到权限的解析、远程请求判别与裁决类型
 - `app.core.security.session_overlay.SecurityOverlaySpec` — `gate.py` 的请求覆盖（拒因归属时放开其中一项）
 - `myrm_agent_harness.toolkits.acp.drivers.driver_for` — `stream.py` 取 API Key 模式读取的环境变量名
+- `myrm_agent_harness.toolkits.acp.mcp_servers` — `stream.py` 认出记忆服务器的名字（`MEMORY_SERVER_NAME`）
 - `app.services.external_agents.memory_grants` — `stream.py` 判断交出了记忆的 Agent 有没有连上
 - `app.services.external_agents.cli_session_store.chat_lineage_holds_session` / `myrm_agent_harness.api.delegation` — `relay.py` 判断聊天的谱系里有没有该 Agent 的会话，以及交给运行时的条目与提供者类型
 - `app.core.utils.files_utils.read_image_bytes` / `app.config.settings` — `images.py` 读存储图片与定位状态目录

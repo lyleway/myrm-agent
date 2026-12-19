@@ -14,10 +14,6 @@ vi.mock(
   '@/components/features/app-shell/lazy-monaco-editor',
   async () => (await import('./approvalStubs')).monacoModule,
 );
-vi.mock(
-  '@/components/features/chat-window/approval/EditModeView',
-  async () => (await import('./approvalStubs')).editModeViewModule,
-);
 vi.mock('../ExternalAgentRuleDialog', async () => (await import('./approvalStubs')).externalAgentRuleDialogModule);
 
 afterEach(cleanup);

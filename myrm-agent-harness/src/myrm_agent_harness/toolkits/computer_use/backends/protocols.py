@@ -107,7 +107,11 @@ class ComputerBackend(Protocol):
         ...
 
     def is_screen_locked(self) -> bool:
-        """Return True if the screen is currently locked or asleep."""
+        """Return True if the screen is locked or the probe is unreadable.
+
+        A sleeping display is not a locked screen — ``is_display_asleep`` reports it and
+        the guard answers it with the sleep refusal instead of a lock-screen unlock.
+        """
         ...
 
     def is_display_asleep(self) -> bool:

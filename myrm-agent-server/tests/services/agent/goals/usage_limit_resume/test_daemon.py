@@ -209,7 +209,7 @@ async def test_manual_retry_resumes_before_the_reset_and_disarms(manager, clock,
     monkeypatch.setattr(daemon_module, "_daemon", fresh)
     fresh.arm(SESSION, NOW + 3600)
 
-    result = await resume_goal_after_usage_limit(SESSION)
+    result = await resume_goal_after_usage_limit(SESSION, goal.goal_id)
 
     assert result is ResumeResult.RESUMED
     resumed = await manager.get_goal(goal.goal_id)
@@ -224,7 +224,7 @@ async def test_manual_retry_reports_busy_without_leaving_wait(manager, clock, ef
     goal = await park_owned_goal(manager, clock)
     effects.active_sessions.add(SESSION)
 
-    result = await resume_goal_after_usage_limit(SESSION)
+    result = await resume_goal_after_usage_limit(SESSION, goal.goal_id)
 
     assert result is ResumeResult.BUSY
     parked = await manager.get_goal(goal.goal_id)
@@ -233,9 +233,37 @@ async def test_manual_retry_reports_busy_without_leaving_wait(manager, clock, ef
 
 
 async def test_manual_retry_without_a_usage_limit_wait_is_refused(manager, effects) -> None:
-    await manager.create_goal(SESSION, "plain")
+    goal = await manager.create_goal(SESSION, "plain")
 
-    assert await resume_goal_after_usage_limit(SESSION) is ResumeResult.NOT_WAITING
+    assert await resume_goal_after_usage_limit(SESSION, goal.goal_id) is ResumeResult.NOT_WAITING
+    effects.trigger.assert_not_awaited()
+
+
+async def test_manual_retry_resumes_only_the_named_goal(manager, clock, effects) -> None:
+    older = await park_owned_goal(manager, clock, wait_s=3600)
+    newer = await park_owned_goal(manager, clock, wait_s=3600)
+
+    result = await resume_goal_after_usage_limit(SESSION, older.goal_id)
+
+    assert result is ResumeResult.RESUMED
+    resumed = await manager.get_goal(older.goal_id)
+    still_parked = await manager.get_goal(newer.goal_id)
+    assert resumed is not None
+    assert resumed.status is GoalStatus.ACTIVE
+    assert still_parked is not None
+    assert still_parked.status is GoalStatus.WAIT
+    effects.trigger.assert_awaited_once()
+    assert effects.trigger.await_args.args[1].goal_id == older.goal_id
+
+
+async def test_manual_retry_refuses_a_goal_of_another_session(manager, clock, effects) -> None:
+    goal = await park_owned_goal(manager, clock)
+
+    assert await resume_goal_after_usage_limit("chat-2", goal.goal_id) is ResumeResult.NOT_WAITING
+
+    parked = await manager.get_goal(goal.goal_id)
+    assert parked is not None
+    assert parked.status is GoalStatus.WAIT
     effects.trigger.assert_not_awaited()
 
 
@@ -299,9 +327,9 @@ async def test_a_wake_leaves_no_provider_registered_once_its_turn_is_started(sto
 
 
 async def test_a_manual_retry_leaves_no_provider_registered_once_its_turn_is_started(storage_registry, clock, effects) -> None:
-    await park_owned_goal(storage_registry, clock, wait_s=3600)
+    goal = await park_owned_goal(storage_registry, clock, wait_s=3600)
 
-    result = await resume_goal_after_usage_limit(SESSION)
+    result = await resume_goal_after_usage_limit(SESSION, goal.goal_id)
 
     assert result is ResumeResult.RESUMED
     effects.trigger.assert_awaited_once()
