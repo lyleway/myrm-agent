@@ -129,7 +129,6 @@ SERVICES_ONLY_DOMAINS: frozenset[str] = frozenset(
         "project",
         "repair",
         "sandbox_wake",
-        "ssh_bridge",
         "ui_interaction",
         "web_fetch",
     }
