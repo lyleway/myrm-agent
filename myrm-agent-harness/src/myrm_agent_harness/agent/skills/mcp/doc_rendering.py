@@ -74,8 +74,8 @@ the assembled body can never exceed this.
 L2_NAMES_MAX_TOKENS = 3_000
 """Ceiling for a name-only SKILL.md body (the ``names`` tier), and the space instructions are measured against.
 
-Names are an index, not documentation: past this size the tail is dropped and the model lists
-`/mcp/<skill>/` for the rest, so a larger server does not buy a larger prompt.
+Names are an index, not documentation: past this size the tail is dropped and the truncation line points at
+the page of `/mcp/<skill>` that lists the rest, so a larger server does not buy a larger prompt.
 """
 
 INDEX_NOTE_TOKENS = 96
