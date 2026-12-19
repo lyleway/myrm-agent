@@ -2,7 +2,8 @@
 
 The only built-in capability on that surface is the read-only file access over spill files and uploads that the
 surface itself grants. It sets no turn budget of its own either: the round cap and engine parameters a saved
-profile carries do not apply, so the run keeps the product-wide round budget and loop guards.
+profile carries do not apply, so the run keeps the product-wide round budget and loop guards. An agent turn keeps
+the budget its own profile carries.
 """
 
 from __future__ import annotations
@@ -46,20 +47,37 @@ async def test_a_fast_turn_mounts_no_builtin_toggle_even_when_the_profile_lists_
     assert flags["file_access_mode"] == FileAccessMode.SPILL_AND_UPLOADS
 
 
-# What a saved profile or a preset row of an earlier release could carry into a fast turn.
-_STALE_ROUND_CAP = 30
-_STALE_ENGINE_PARAMS: dict[str, object] = {"max_tool_calls": 8}
+# The budget a saved profile can carry: a preset row of an earlier release, or a user's agent that sets its own cap.
+_PROFILE_ROUND_CAP = 30
+_PROFILE_ENGINE_PARAMS: dict[str, object] = {"max_tool_calls": 8}
 
 
 @pytest.mark.asyncio
 async def test_a_fast_turn_sets_no_budget_of_its_own_and_drops_the_one_a_profile_carries() -> None:
     profile = ProfileContext(
-        enabled_builtin_tools=[], agent_max_iterations=_STALE_ROUND_CAP, engine_params=dict(_STALE_ENGINE_PARAMS)
+        enabled_builtin_tools=[], agent_max_iterations=_PROFILE_ROUND_CAP, engine_params=dict(_PROFILE_ENGINE_PARAMS)
     )
 
     await resolve_tool_surface(_fast_request(), profile, _sources_with_search())
 
     assert (profile.agent_max_iterations, profile.engine_params) == (None, None)
+
+
+@pytest.mark.asyncio
+async def test_an_agent_turn_keeps_the_budget_its_own_profile_carries() -> None:
+    profile = ProfileContext(
+        enabled_builtin_tools=["web_search"],
+        agent_max_iterations=_PROFILE_ROUND_CAP,
+        engine_params=dict(_PROFILE_ENGINE_PARAMS),
+    )
+    request = AgentRequest.model_validate(
+        {"message_id": "m-1", "chat_id": "c-1", "query": "Latest Python release?", "action_mode": "agent"}
+    )
+
+    surface = await resolve_tool_surface(request, profile, _sources_with_search())
+
+    assert not surface.is_fast
+    assert (profile.agent_max_iterations, profile.engine_params) == (_PROFILE_ROUND_CAP, _PROFILE_ENGINE_PARAMS)
 
 
 def test_the_quick_search_preset_row_carries_no_budget() -> None:
@@ -75,7 +93,7 @@ async def test_a_request_from_an_older_client_that_still_names_a_search_depth_ru
     field: str, old_client_depth: str
 ) -> None:
     profile = ProfileContext(
-        enabled_builtin_tools=[], agent_max_iterations=_STALE_ROUND_CAP, engine_params=dict(_STALE_ENGINE_PARAMS)
+        enabled_builtin_tools=[], agent_max_iterations=_PROFILE_ROUND_CAP, engine_params=dict(_PROFILE_ENGINE_PARAMS)
     )
 
     surface = await resolve_tool_surface(_fast_request(**{field: old_client_depth}), profile, _sources_with_search())
