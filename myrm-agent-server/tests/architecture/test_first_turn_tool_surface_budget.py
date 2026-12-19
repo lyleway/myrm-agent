@@ -31,9 +31,9 @@ from app.services.agent.params.models import AgentRequest
 
 _SEARCH_SURFACE_TOOLS = frozenset({"file_read_tool", "web_fetch_tool", "web_search_tool"})
 
-# Measured 1,895 (en) and 2,050 (zh-CN) tokens: file_read_tool 336 / 344, web_fetch_tool 198 / 203 and
+# Measured 1,901 (en) and 2,056 (zh-CN) tokens: file_read_tool 342 / 350, web_fetch_tool 198 / 203 and
 # web_search_tool 1,361 / 1,503 with the Tavily placeholder below. Cap = measured * 1.05 rounded up.
-_TOOL_TOKEN_CAPS: dict[str, int] = {"en": 1990, "zh-CN": 2153}
+_TOOL_TOKEN_CAPS: dict[str, int] = {"en": 1997, "zh-CN": 2159}
 
 _CJK = re.compile("[\u4e00-\u9fff]")
 
