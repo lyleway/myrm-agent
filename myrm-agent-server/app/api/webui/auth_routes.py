@@ -1,6 +1,7 @@
 """
 [INPUT]
 - app.services.webui.auth_service::webui_auth_service (POS: WebUI browser auth orchestration)
+- app.services.webui.auth_service::AdminPasswordLockedError (POS: login, change-password and disable-protection share one lockout)
 - app.services.webui.entry_link::entry_path (POS: frontend page a one-time token link lands on)
 
 [OUTPUT]
@@ -17,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.services.webui.admin_store import admin_is_configured
-from app.services.webui.auth_service import WebuiAuthStatus, webui_auth_service
+from app.services.webui.auth_service import AdminPasswordLockedError, WebuiAuthStatus, webui_auth_service
 from app.services.webui.entry_link import entry_path
 from app.services.webui.protection_store import is_password_protection_enabled
 
@@ -90,6 +91,14 @@ def _authenticated_payload(username: str) -> dict[str, object]:
     }
 
 
+def _locked_out(exc: AdminPasswordLockedError) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=str(exc),
+        headers={"Retry-After": str(exc.retry_after)},
+    )
+
+
 def _json_with_session(username: str, request: Request) -> JSONResponse:
     response = JSONResponse(content=_authenticated_payload(username))
     webui_auth_service.attach_session_cookie(response, username, request=request)
@@ -125,18 +134,8 @@ async def login(request: Request, body: LoginRequest) -> JSONResponse:
             username=body.username,
             password=body.password,
         )
-    except PermissionError as exc:
-        retry_after = 60
-        message = str(exc)
-        if message.endswith("seconds."):
-            tail = message.rsplit(" ", 2)[-2]
-            if tail.isdigit():
-                retry_after = int(tail)
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=message,
-            headers={"Retry-After": str(retry_after)},
-        ) from exc
+    except AdminPasswordLockedError as exc:
+        raise _locked_out(exc) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
 
@@ -188,6 +187,8 @@ async def change_password(request: Request, body: ChangePasswordRequest) -> JSON
             current_password=body.current_password,
             new_password=body.new_password,
         )
+    except AdminPasswordLockedError as exc:
+        raise _locked_out(exc) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return _json_with_session(username, request)
@@ -197,6 +198,8 @@ async def change_password(request: Request, body: ChangePasswordRequest) -> JSON
 async def disable_protection(request: Request, body: DisableProtectionRequest) -> dict[str, bool]:
     try:
         webui_auth_service.disable_password_protection(request, password=body.password)
+    except AdminPasswordLockedError as exc:
+        raise _locked_out(exc) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
     return {"ok": True}

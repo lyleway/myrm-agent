@@ -5,11 +5,12 @@
 - app.services.webui.session (POS: signed session cookies)
 - app.remote_access.pairing (POS: mobile pair token HMAC signing)
 - app.config.deploy_mode (POS: local vs remote WebUI flags)
-- app.core.security.auth.failed_attempt_guard (POS: login brute-force lockout)
+- app.core.security.auth.failed_attempt_guard (POS: one failure budget for every admin-password check)
 - app.services.audit.lockout_events (POS: lockout log/audit report)
 
 [OUTPUT]
-- WebuiAuthService: resolve_status, setup_admin, login, exchange_temp_token
+- WebuiAuthService: resolve_status, setup_admin, login, exchange_temp_token, verify_admin_password
+- AdminPasswordLockedError: raised while a client is locked out of the admin-password budget
 - webui_auth_service: process singleton
 
 [POS]
@@ -28,7 +29,7 @@ from app.core.security.auth.identity import is_loopback_ip
 from app.remote_access.pairing import rotate_pairing_key
 from app.services.audit.lockout_events import report_lockout
 from app.services.webui.access_policy import local_api_requires_session
-from app.services.webui.admin_store import admin_is_configured, load_admin, save_admin
+from app.services.webui.admin_store import WebuiAdminRecord, admin_is_configured, load_admin, save_admin
 from app.services.webui.passwords import hash_password, verify_password
 from app.services.webui.protection_store import (
     set_password_protection_enabled,
@@ -43,6 +44,14 @@ from app.services.webui.session import (
 from app.services.webui.temp_token import temp_token_service
 
 _LOCAL_USER_ID = "local-user"
+
+
+class AdminPasswordLockedError(PermissionError):
+    """The client used up its failure budget for admin-password checks and is locked out for ``retry_after`` seconds."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"Too many failed attempts. Retry after {retry_after} seconds.")
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +183,32 @@ class WebuiAuthService:
             raise ValueError("Password must be at least 8 characters")
         save_admin(cleaned, hash_password(password))
 
+    def verify_admin_password(
+        self,
+        request: Request,
+        admin: WebuiAdminRecord,
+        password: str,
+        *,
+        username: str | None = None,
+    ) -> bool:
+        """Check *password* (and *username*, when given) against the single admin credential.
+
+        Login, change-password and disable-protection verify the same secret, so they spend one failure budget per
+        client: a locked client is refused before any hash is computed, a mismatch is counted, a match clears the count.
+        """
+        client = self._client_key(request)
+        retry_after = self._login_guard.retry_after(client)
+        if retry_after is not None:
+            raise AdminPasswordLockedError(retry_after)
+
+        username_matches = username is None or username.strip() == admin.username
+        matches = username_matches and verify_password(password, admin.password_hash)
+        if matches:
+            self._login_guard.clear(client)
+        elif self._login_guard.record_failure(client):
+            report_lockout("webui_login", client=client)
+        return matches
+
     def login(
         self,
         request: Request,
@@ -181,25 +216,16 @@ class WebuiAuthService:
         username: str,
         password: str,
     ) -> str:
-        client = self._client_key(request)
-        retry_after = self._login_guard.retry_after(client)
-        if retry_after is not None:
-            raise PermissionError(f"Too many failed attempts. Retry after {retry_after} seconds.")
-
         if not self._password_required() and not admin_is_configured():
-            self._login_guard.clear(client)
+            self._login_guard.clear(self._client_key(request))
             return "Local User"
 
         admin = load_admin()
         if admin is None:
             raise ValueError("Admin account is not configured")
 
-        if username.strip() != admin.username or not verify_password(password, admin.password_hash):
-            if self._login_guard.record_failure(client):
-                report_lockout("webui_login", client=client)
+        if not self.verify_admin_password(request, admin, password, username=username):
             raise ValueError("Invalid username or password")
-
-        self._login_guard.clear(client)
         return admin.username
 
     def exchange_temp_token(self, request: Request, *, temp_token: str) -> str:
@@ -223,7 +249,7 @@ class WebuiAuthService:
         admin = load_admin()
         if admin is None:
             raise ValueError("Admin account is not configured")
-        if not verify_password(current_password, admin.password_hash):
+        if not self.verify_admin_password(request, admin, current_password):
             raise ValueError("Invalid current password")
         if len(new_password) < 8:
             raise ValueError("Password must be at least 8 characters")
@@ -236,7 +262,7 @@ class WebuiAuthService:
         if admin is None:
             set_password_protection_enabled(False)
             return
-        if not verify_password(password, admin.password_hash):
+        if not self.verify_admin_password(request, admin, password):
             raise ValueError("Invalid password")
         set_password_protection_enabled(False)
 
@@ -260,4 +286,4 @@ class WebuiAuthService:
 webui_auth_service = WebuiAuthService()
 
 
-__all__ = ["WebuiAuthStatus", "WebuiAuthService", "webui_auth_service"]
+__all__ = ["AdminPasswordLockedError", "WebuiAuthStatus", "WebuiAuthService", "webui_auth_service"]
