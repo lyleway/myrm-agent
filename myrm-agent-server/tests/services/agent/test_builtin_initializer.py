@@ -182,7 +182,7 @@ async def test_initialize_no_update_when_already_synced(test_db: async_sessionma
 
 @pytest.mark.asyncio
 async def test_the_search_agent_has_correct_extended_fields(test_db: async_sessionmaker[AsyncSession]) -> None:
-    """The search agent should have enabled_builtin_tools, engine_params, prompt_mode and no memory-policy override."""
+    """The search agent should have enabled_builtin_tools, prompt_mode, no turn budget and no memory-policy override."""
     await initialize_builtin_agents()
 
     async with test_db() as session:
@@ -190,8 +190,8 @@ async def test_the_search_agent_has_correct_extended_fields(test_db: async_sessi
 
     assert fast.enabled_builtin_tools == ["web_search"]
     assert fast.prompt_mode == "search"
-    assert fast.engine_params == {"max_tool_calls": 8}
-    assert fast.max_iterations == 30
+    assert fast.engine_params is None
+    assert fast.max_iterations is None
     assert fast.memory_policy is None
     # 搜索提示词由 prompt_mode="search" 单一提供，system_prompt 留空避免重复注入
     assert not fast.system_prompt
@@ -212,7 +212,6 @@ async def test_search_agents_update_syncs_extended_fields(test_db: async_session
                 system_prompt="old prompt",
                 enabled_builtin_tools=["browser"],
                 prompt_mode="full",
-                engine_params={"max_tool_calls": 3},
                 skill_ids=[],
                 mcp_servers=[],
                 subagent_ids=[],
@@ -229,8 +228,6 @@ async def test_search_agents_update_syncs_extended_fields(test_db: async_session
 
     assert agent.enabled_builtin_tools == ["web_search"]
     assert agent.prompt_mode == "search"
-    assert agent.engine_params == {"max_tool_calls": 8}
-    assert agent.max_iterations == 30
     # 旧的冗余 system_prompt 被同步清空，避免双重注入
     assert not agent.system_prompt
 

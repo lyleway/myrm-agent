@@ -1,7 +1,7 @@
 """索引语句清单第 2 段：``INDEX_STATEMENTS`` 自第 98 位起，新语句追加在本文件末尾。
 
 [INPUT]
-app.database.migrations._sql_constants::STRIP_RETIRED_MCP_SURFACE_MODE_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL, REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL, DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL (POS: 遗留数据修复语句，本段末尾按位置引用)
+app.database.migrations._sql_constants::STRIP_RETIRED_MCP_SURFACE_MODE_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL, REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL, DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL, CLEAR_FAST_SEARCH_TURN_BUDGET_SQL (POS: 遗留数据修复语句，本段末尾按位置引用)
 
 [OUTPUT]
 INDEX_STATEMENTS_2: 第 98 位起的索引语句
@@ -11,6 +11,7 @@ database 层索引语句（也含随索引一并演进的建表与改列语句�
 """
 
 from ._sql_constants import (
+    CLEAR_FAST_SEARCH_TURN_BUDGET_SQL,
     DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL,
     REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL,
     STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL,
@@ -249,4 +250,7 @@ INDEX_STATEMENTS_2: list[str] = [
     # entry raises the schema version and an older build would then refuse to open the database after a rollback.
     REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL,
     DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL,
+    # The Quick Search preset keeps no turn budget in its row: the 30 rounds and 8 tool calls an earlier release seeded
+    # there are cleared. It sits in this list for the same reason as the statements above.
+    CLEAR_FAST_SEARCH_TURN_BUDGET_SQL,
 ]

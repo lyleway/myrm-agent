@@ -258,7 +258,7 @@ Token 明细（tiktoken o200k_base）：
 
 | Turn1 eager 工具 | 说明 |
 |------------------|------|
-| web_search + web_fetch + file_read（只读，spill 与 `_uploaded/`；不挂载记忆工具） | max_tool_calls=8，max_iterations=30 |
+| web_search + web_fetch + file_read（只读，spill 与 `_uploaded/`；不挂载记忆工具） | 不设自己的工具调用数与轮数上限，沿用全产品默认的轮数预算与循环检测 |
 
 **不含**：bash、file_write/file_edit/glob/grep、memory 工具（记忆只经 `<user_memory_context>` 注入，`RecallMode.CONTEXT`）、browser（browser 仅 Agent profile `browser` 开关 opt-in）、kanban、wiki、planning、子 Agent 委托。
 

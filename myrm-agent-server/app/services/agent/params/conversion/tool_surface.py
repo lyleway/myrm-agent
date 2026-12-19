@@ -1,6 +1,5 @@
 """[INPUT]
 - myrm_agent_harness.toolkits.memory.config::RecallMode (POS: how memory reaches the model: injection, tools or both)
-- app.services.agent.builtin_specs.search::FAST_SEARCH_MAX_TOOL_CALLS / FAST_SEARCH_MAX_ITERATIONS (POS: turn budget of a fast-search run)
 - app.services.agent.params.models::AgentRequest (POS: Agent API request DTO)
 - app.services.agent.params.profile_apply::ProfileContext (POS: capability envelope of the turn)
 - app.services.agent.params.sources::ConfigSources (POS: search / retrieval / MCP sources)
@@ -15,8 +14,9 @@
 [POS]
 Entry-surface stage of Agent request conversion. Fast mode is the only surface without bash and file-write tools
 (it keeps a read-only file_read_tool over spill files and uploads): it forces an empty builtin-tool profile, wipes
-skills / MCP / subagents / media generation and mounts no memory tools. It also decides whether web search is
-mounted, from the search configuration and the profile alone.
+skills / MCP / subagents / media generation and mounts no memory tools. It sets no turn budget of its own: a fast run
+keeps the product-wide round budget and loop guards, and a saved profile's round cap and engine parameters do not
+apply to it. It also decides whether web search is mounted, from the search configuration and the profile alone.
 """
 
 from __future__ import annotations
@@ -26,8 +26,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.memory.config import RecallMode
-
-from app.services.agent.builtin_specs.search import FAST_SEARCH_MAX_ITERATIONS, FAST_SEARCH_MAX_TOOL_CALLS
 
 from ..models import AgentRequest
 from .profile_apply import ProfileContext
@@ -96,8 +94,8 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
         profile.mcp_configs = None
         profile.agent_subagent_ids = None
         profile.openapi_services = None
-        profile.agent_max_iterations = FAST_SEARCH_MAX_ITERATIONS
-        profile.engine_params = {"max_tool_calls": FAST_SEARCH_MAX_TOOL_CALLS}
+        profile.agent_max_iterations = None
+        profile.engine_params = None
         profile.agent_memory_policy = None
         return ToolSurface(
             is_fast=True,

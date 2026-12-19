@@ -15,7 +15,7 @@
 | `types.py` | 核心 | `_BuiltInAgentSpec` dataclass（含 `max_iterations` 轮数语义字段）+ `_TOOL_*` 工具集常量 SSOT（含 `_TOOL_COWORK` = default + kanban） | ✅ |
 | `concise_reply_style.py` | 辅助 | `CONCISE_REPLY_STYLE`：简洁型预置智能体共用的简短回复规则（含作用域一句），追加在各自 `system_prompt` 末尾；其余风格文本（创意 / 详尽 / 友好）直接写在对应规格的 `system_prompt` 里 | ✅ |
 | `core.py` | 核心 | 核心预置智能体规格（`_CORE_BUILTIN_AGENTS`）；`builtin-economy` = Knowledge Work Cowork preset（`KNOWLEDGE_WORK_SYSTEM_PROMPT` + `CONCISE_REPLY_STYLE`） | ✅ |
-| `search.py` | 核心 | Web 搜索预置智能体（`prompt_mode=search`，`max_iterations=30/50` 轮数预算）；Web UI  persona，非 Channel 绑定目标 | ✅ |
+| `search.py` | 核心 | Web 搜索预置智能体（`prompt_mode=search`，不带自己的轮次预算，沿用全产品默认的轮数与循环检测）；Web UI  persona，非 Channel 绑定目标 | ✅ |
 | `extended.py` | 核心 | 扩展预置智能体规格（`_EXTENDED_BUILTIN_AGENTS`） | ✅ |
 | `vertical.py` | 核心 | 垂直领域预置智能体规格（`_VERTICAL_BUILTIN_AGENTS`） | ✅ |
 | `builtin_tool_ids.py` | 核心 | `enabled_builtin_tools` SSOT：19 canonical IDs（17 UI 可切换 + 2 Agent 基线无开关）；含 `skill_market` / `skill_manage`（默认 OFF，Turn1 条件挂载）；`strip_deploy_incompatible_builtin_tools()` 按 deploy 剔除 `computer_use`（VNC）与 `external_cli`（仅 local/Tauri）；`normalize` 静默剥离 baseline ID；`persist_enabled_builtin_tools` DB 写校验 | ✅ |

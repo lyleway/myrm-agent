@@ -4,7 +4,7 @@
 (none — frozen SQL constants)
 
 [OUTPUT]
-CLEAR_LEGACY_PROJECT_WORKSPACE_PATHS_SQL（项目里指向不存在沙箱目录的历史假工作区路径清空） / BACKFILL_LEGACY_WAKEUP_NOTICE_SQL（没有标记的后台完成通知行补 followup 标记） / REJECT_LEGACY_TOOL_STUCK_APPROVALS_SQL（遗留的循环守卫暂停 PENDING 审批行置为 REJECTED） / CLEAR_BUILTIN_SEARCH_MEMORY_POLICY_SQL（快速 / 深度搜索预置体行里的记忆策略覆盖清空） / NORMALIZE_RETIRED_PROMPT_MODES_SQL（已退役的 lean / naked 提示词模式行改为 full） / REARM_STALLED_CRON_JOBS_SQL（启用却无下一时刻的周期任务重订） / PAUSE_STALLED_ONCE_CRON_JOBS_SQL（同样停摆的一次性任务置为暂停） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_SQL（智能体参数里已退役的回复语体键移除） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_FROM_SNAPSHOTS_SQL（回滚快照里的同一键移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_AGENTS_SQL（智能体能力清单里已退役的 answer_tool 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_SNAPSHOTS_SQL（回滚快照能力清单里的同一 ID 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL（定时任务限定清单里与其它 ID 并存的同一 ID 移除，单独存在的不动） / STRIP_RETIRED_MCP_SURFACE_MODE_SQL（智能体参数里已退役的 MCP 暴露面开关键移除） / STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL（回滚快照里的同一键移除） / REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL（仍绑定已退役深度搜索预置体的会话改绑 builtin-general） / DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL（已退役的深度搜索预置体行删除，级联表随行删除、项目默认智能体置空）
+CLEAR_LEGACY_PROJECT_WORKSPACE_PATHS_SQL（项目里指向不存在沙箱目录的历史假工作区路径清空） / BACKFILL_LEGACY_WAKEUP_NOTICE_SQL（没有标记的后台完成通知行补 followup 标记） / REJECT_LEGACY_TOOL_STUCK_APPROVALS_SQL（遗留的循环守卫暂停 PENDING 审批行置为 REJECTED） / CLEAR_BUILTIN_SEARCH_MEMORY_POLICY_SQL（快速 / 深度搜索预置体行里的记忆策略覆盖清空） / NORMALIZE_RETIRED_PROMPT_MODES_SQL（已退役的 lean / naked 提示词模式行改为 full） / REARM_STALLED_CRON_JOBS_SQL（启用却无下一时刻的周期任务重订） / PAUSE_STALLED_ONCE_CRON_JOBS_SQL（同样停摆的一次性任务置为暂停） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_SQL（智能体参数里已退役的回复语体键移除） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_FROM_SNAPSHOTS_SQL（回滚快照里的同一键移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_AGENTS_SQL（智能体能力清单里已退役的 answer_tool 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_SNAPSHOTS_SQL（回滚快照能力清单里的同一 ID 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL（定时任务限定清单里与其它 ID 并存的同一 ID 移除，单独存在的不动） / STRIP_RETIRED_MCP_SURFACE_MODE_SQL（智能体参数里已退役的 MCP 暴露面开关键移除） / STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL（回滚快照里的同一键移除） / REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL（仍绑定已退役深度搜索预置体的会话改绑 builtin-general） / DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL（已退役的深度搜索预置体行删除，级联表随行删除、项目默认智能体置空） / CLEAR_FAST_SEARCH_TURN_BUDGET_SQL（快速搜索预置体行里早先种入的轮数与调用数上限清空）
 
 [POS]
 database 层迁移语句常量：每条常量在 MIGRATION_STATEMENTS 或 INDEX_STATEMENTS 里占一个位置，是一次性的数据修复。语句文本是迁移账本的校验源，
@@ -158,3 +158,13 @@ REBIND_RETIRED_DEEP_SEARCH_CHATS_SQL = (
 # because every connection of the application's engine turns them on. The preset seeding at every start only writes
 # the presets that still have a spec, so the row does not come back.
 DELETE_RETIRED_DEEP_SEARCH_PRESET_SQL = "DELETE FROM agents WHERE id = 'builtin-deep-search'"
+
+# The Quick Search preset (``builtin-fast-search``) carries no turn budget of its own: a run of it keeps the product-wide
+# round budget and loop guards. An earlier release seeded 30 rounds and a tool-call cap of 8 into this row, and the preset
+# seeding only writes the values a spec holds, so it never clears them; left in place, a chat that picks the preset in agent
+# mode would still stop at them. Built-in agents cannot be edited, so anything on this row is a seeded budget. Only this
+# row changes, and a second pass finds nothing to change.
+CLEAR_FAST_SEARCH_TURN_BUDGET_SQL = (
+    "UPDATE agents SET engine_params = NULL, max_iterations = NULL "
+    "WHERE id = 'builtin-fast-search' AND (engine_params IS NOT NULL OR max_iterations IS NOT NULL)"
+)

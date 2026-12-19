@@ -66,7 +66,7 @@ class TestFastSearchPrompt:
 class TestFastSearchBuiltinAgentSpecs:
     """快速搜索预置智能体的规格验证（无需 LLM/DB）
 
-    验证 `builtin-fast-search` 的规格（引擎参数、提示词模式、system_prompt 留空）；深度搜索预置体已退役，不再有规格。
+    验证 `builtin-fast-search` 的规格（提示词模式、system_prompt 留空、不带自己的轮次预算）；深度搜索预置体已退役，不再有规格。
     """
 
     def test_builtin_initializer_search_agents_exist(self) -> None:
@@ -81,8 +81,9 @@ class TestFastSearchBuiltinAgentSpecs:
 
         spec = next(s for s in _BUILTIN_AGENTS if s.id == "builtin-fast-search")
         assert spec.prompt_mode == "search"
-        assert spec.engine_params is not None
-        assert spec.engine_params["max_tool_calls"] == 8
+        # 一次快速搜索不带自己的轮数与调用数上限，沿用全产品默认的轮次预算与循环检测
+        assert spec.engine_params is None
+        assert spec.max_iterations is None
         # 搜索提示词由 prompt_mode="search" 单一提供，system_prompt 必须留空
         assert spec.system_prompt == ""
 

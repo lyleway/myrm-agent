@@ -1,7 +1,8 @@
 """A fast turn is a one-shot answer run: it mounts no built-in tool toggle, whatever the saved profile lists.
 
 The only built-in capability on that surface is the read-only file access over spill files and uploads that the
-surface itself grants.
+surface itself grants. It sets no turn budget of its own either: the round cap and engine parameters a saved
+profile carries do not apply, so the run keeps the product-wide round budget and loop guards.
 """
 
 from __future__ import annotations
@@ -11,7 +12,6 @@ from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
 from app.services.agent.builtin_agent_specs import _BUILTIN_AGENTS
-from app.services.agent.builtin_specs.search import FAST_SEARCH_MAX_ITERATIONS, FAST_SEARCH_MAX_TOOL_CALLS
 from app.services.agent.params.conversion import ConfigSources, ProfileContext, resolve_tool_surface
 from app.services.agent.params.models import AgentRequest
 
@@ -46,29 +46,39 @@ async def test_a_fast_turn_mounts_no_builtin_toggle_even_when_the_profile_lists_
     assert flags["file_access_mode"] == FileAccessMode.SPILL_AND_UPLOADS
 
 
+# What a saved profile or a preset row of an earlier release could carry into a fast turn.
+_STALE_ROUND_CAP = 30
+_STALE_ENGINE_PARAMS: dict[str, object] = {"max_tool_calls": 8}
+
+
 @pytest.mark.asyncio
-async def test_a_fast_turn_runs_on_the_one_budget_the_preset_row_also_stores() -> None:
-    profile = ProfileContext(enabled_builtin_tools=[])
+async def test_a_fast_turn_sets_no_budget_of_its_own_and_drops_the_one_a_profile_carries() -> None:
+    profile = ProfileContext(
+        enabled_builtin_tools=[], agent_max_iterations=_STALE_ROUND_CAP, engine_params=dict(_STALE_ENGINE_PARAMS)
+    )
 
     await resolve_tool_surface(_fast_request(), profile, _sources_with_search())
 
-    assert (profile.agent_max_iterations, profile.engine_params) == (30, {"max_tool_calls": 8})
+    assert (profile.agent_max_iterations, profile.engine_params) == (None, None)
+
+
+def test_the_quick_search_preset_row_carries_no_budget() -> None:
     preset = next(spec for spec in _BUILTIN_AGENTS if spec.id == "builtin-fast-search")
-    assert (preset.max_iterations, preset.engine_params) == (
-        FAST_SEARCH_MAX_ITERATIONS,
-        {"max_tool_calls": FAST_SEARCH_MAX_TOOL_CALLS},
-    )
+
+    assert (preset.max_iterations, preset.engine_params) == (None, None)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("field", ["search_depth", "searchDepth"])
 @pytest.mark.parametrize("old_client_depth", ["deep", "normal", "anything"])
-async def test_a_request_from_an_older_client_that_still_names_a_search_depth_runs_on_the_one_budget(
+async def test_a_request_from_an_older_client_that_still_names_a_search_depth_runs_with_no_budget_of_its_own(
     field: str, old_client_depth: str
 ) -> None:
-    profile = ProfileContext(enabled_builtin_tools=[])
+    profile = ProfileContext(
+        enabled_builtin_tools=[], agent_max_iterations=_STALE_ROUND_CAP, engine_params=dict(_STALE_ENGINE_PARAMS)
+    )
 
     surface = await resolve_tool_surface(_fast_request(**{field: old_client_depth}), profile, _sources_with_search())
 
     assert surface.is_fast
-    assert (profile.agent_max_iterations, profile.engine_params) == (30, {"max_tool_calls": 8})
+    assert (profile.agent_max_iterations, profile.engine_params) == (None, None)

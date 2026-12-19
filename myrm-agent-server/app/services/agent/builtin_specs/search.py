@@ -5,20 +5,14 @@ app.services.agent.builtin_specs.types::_BuiltInAgentSpec, _TOOL_* (POS: 类型�
 
 [OUTPUT]
 _SEARCH_BUILTIN_AGENTS: Tuple segment for _BUILTIN_AGENTS aggregation.
-FAST_SEARCH_MAX_TOOL_CALLS, FAST_SEARCH_MAX_ITERATIONS: the turn budget of a fast-search run.
 
 [POS]
-builtin_specs 子包：1 个搜索预置智能体规格与快速搜索的轮次预算（预置行与快速模式入口共用同一份数字）
+builtin_specs 子包：1 个搜索预置智能体规格；它不带自己的轮次预算，一次运行沿用全产品默认的轮数预算与循环检测
 """
 
 from app.services.agent.builtin_specs.types import (
     _BuiltInAgentSpec,
 )
-
-# A fast-search turn is a one-shot answer run: the entry surface writes this budget to every fast turn's profile, and
-# the preset row stores the same numbers, so both read them from here.
-FAST_SEARCH_MAX_TOOL_CALLS = 8
-FAST_SEARCH_MAX_ITERATIONS = 30
 
 _SEARCH_BUILTIN_AGENTS: tuple[_BuiltInAgentSpec, ...] = (
     # ─── Search 1 ─────────────────────────────────────────────────────────
@@ -30,8 +24,6 @@ _SEARCH_BUILTIN_AGENTS: tuple[_BuiltInAgentSpec, ...] = (
         system_prompt="",
         enabled_builtin_tools=("web_search",),
         prompt_mode="search",
-        engine_params={"max_tool_calls": FAST_SEARCH_MAX_TOOL_CALLS},
-        max_iterations=FAST_SEARCH_MAX_ITERATIONS,
         suggestion_prompts=(
             "What happened in the world today?",
             "What's the current weather in Tokyo?",
