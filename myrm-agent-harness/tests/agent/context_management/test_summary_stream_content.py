@@ -25,7 +25,7 @@ class _StreamingModel:
         self._chunks = chunks
         self.ainvoke_calls = 0
 
-    def astream(self, messages: list[BaseMessage]) -> AsyncIterator[AIMessageChunk]:
+    def astream(self, messages: list[BaseMessage], **kwargs: object) -> AsyncIterator[AIMessageChunk]:
         async def generate() -> AsyncIterator[AIMessageChunk]:
             for chunk in self._chunks:
                 yield chunk

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal
 
 from langchain_core.messages import HumanMessage
 
+from myrm_agent_harness.agent.context_management.infra.internal_call import internal_call_config
 from myrm_agent_harness.agent.context_management.tracking.task_metrics import (
     get_task_metrics,
 )
@@ -178,7 +179,8 @@ class ArchiveSummaryService:
             f"Tool: {tool_name}. Archive path: {archive_path}.\n\n"
             f"{clipped}"
         )
-        response = await summarizer_llm.ainvoke([HumanMessage(content=prompt)])
+        # The task inherits the run it was spawned in, so the call is tagged out of that run's messages stream.
+        response = await summarizer_llm.ainvoke([HumanMessage(content=prompt)], config=internal_call_config())
         # 兼容 Anthropic 块列表 / reasoning 模型 content 空回退
         summary = extract_answer_text(response).strip()
         if not summary.strip():

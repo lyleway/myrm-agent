@@ -4,6 +4,7 @@
 - myrm_agent_harness.agent.security.detection.pii_redactor::redact_pii (POS: PII redactor. Type-aware smart masking (phone numbers retain first 3 and last 4 digits, emails retain domain, cards and IBANs their last 4 characters, etc.) for user-friendly redaction, applied for the levels the caller names, so one level's redaction never masks another level's content.)
 - myrm_agent_harness.core.thinking_blocks::without_thinking_blocks (POS: drops the signed reasoning a call under another prompt cannot replay)
 - myrm_agent_harness.utils.logger_utils::get_agent_logger (POS: Unified logging utilities. Provides consistent log format and convenience methods (step/success/error_detail) for project-wide log output.)
+- myrm_agent_harness.agent.context_management.infra.internal_call::internal_call_config (POS: the surrounding run's config, tagged so the run's messages stream skips the call)
 - myrm_agent_harness.agent.context_management.infra.schemas::StructuredSummary (POS: Context management shared data structures. Defines compact format types, summary schemas, and configuration constants as)
 - myrm_agent_harness.agent.context_management.strategies.summary.progress_timeout::ProgressClock / SummaryProgressTracker (POS: Progress-aware timeout primitives for summarization. Decouples timeout detection from LLM invocation, allowing watchdog coroutines to observe liveness without coupling to specific streaming implementations.)
 - myrm_agent_harness.agent.context_management.strategies.summary.summary_parser::_build_summary_from_dict / parse_summary_response (POS: Summary parsing and message formatting utilities.)
@@ -12,7 +13,7 @@
 - _FallbackSummaryModel: _FallbackSummaryModel
 - _get_structured_llm_or_parser: _get_structured_llm_or_parser
 - _StreamLivenessCallback: Reset the progress tracker for every chunk a streaming model delivers, reasoning chunks included.
-- _liveness_config: The surrounding run's config plus the liveness handler, so a blocking summary call reports progress.
+- _summary_call_config: The surrounding run's config, kept out of its messages stream, plus the liveness handler, so a blocking summary call reports progress.
 - _redact_summary_fields: Apply credential and PII redaction to all text fields of a StructuredSummary.
 - _coerce_to_structured_summary: Normalize ``with_structured_output``/parser output into a ``StructuredSummary``.
 - _invoke_summary: _invoke_summary
@@ -29,7 +30,7 @@ from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.output_parsers import PydanticOutputParser
-from langchain_core.runnables import RunnableConfig, ensure_config
+from langchain_core.runnables import RunnableConfig
 from langchain_core.runnables.config import merge_configs
 from pydantic import BaseModel, Field
 
@@ -39,6 +40,7 @@ from myrm_agent_harness.agent.security.detection.pii_redactor import redact_pii
 from myrm_agent_harness.core.thinking_blocks import without_thinking_blocks
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
+from ....infra.internal_call import internal_call_config
 from ....infra.schemas import StructuredSummary
 from ..progress_timeout import (
     ProgressClock,
@@ -109,17 +111,19 @@ class _StreamLivenessCallback(AsyncCallbackHandler):
     def __init__(self, tracker: SummaryProgressTracker) -> None:
         self._tracker = tracker
 
-    async def on_llm_new_token(self, token: str, **kwargs: object) -> None:
+    async def on_llm_new_token(self, token: object, **kwargs: object) -> None:
         self._tracker.touch()
 
 
-def _liveness_config(tracker: SummaryProgressTracker) -> RunnableConfig:
-    """The config of the run the call belongs to plus the liveness handler.
+def _summary_call_config(tracker: SummaryProgressTracker) -> RunnableConfig:
+    """The config of the run the call belongs to, kept out of that run's messages stream, plus the liveness handler.
 
-    The handler joins the callbacks of the surrounding run (tracing, a stream) instead of replacing them: a config
-    passed explicitly would otherwise cut the summary call off from a run it was part of.
+    The summary is the agent's own bookkeeping: its text must not reach the user as part of the answer, so the call is
+    tagged out of the stream. The handler joins the callbacks of the surrounding run (tracing, usage accounting)
+    instead of replacing them: a config passed explicitly would otherwise cut the summary call off from a run it was
+    part of.
     """
-    return merge_configs(ensure_config(), {"callbacks": [_StreamLivenessCallback(tracker)]})
+    return merge_configs(internal_call_config(), {"callbacks": [_StreamLivenessCallback(tracker)]})
 
 
 _REDACT_SKIP_FIELDS = frozenset({"context_dump_path", "files_modified"})
@@ -190,7 +194,7 @@ async def _invoke_summary(
     else:
         messages = _build_summary_invocation_messages(prompt, cache_prefix_messages)
         tracker.touch()
-        response = await structured_llm.ainvoke(messages, config=_liveness_config(tracker))  # type: ignore
+        response = await structured_llm.ainvoke(messages, config=_summary_call_config(tracker))  # type: ignore
         tracker.touch()
         summary = _coerce_to_structured_summary(response, dump_path)
 
@@ -210,7 +214,7 @@ async def _stream_with_progress(
     astream fails (e.g. in test mocks that don't implement async iteration).
     """
     try:
-        stream = llm.astream(messages)
+        stream = llm.astream(messages, config=_summary_call_config(tracker))
         if not hasattr(stream, "__aiter__"):
             raise NotImplementedError("astream did not return an async iterator")
         chunks: list[str] = []
@@ -223,7 +227,7 @@ async def _stream_with_progress(
         return AIMessage(content="".join(chunks))
     except (NotImplementedError, TypeError, AttributeError):
         tracker.touch()
-        response = await llm.ainvoke(messages, config=_liveness_config(tracker))
+        response = await llm.ainvoke(messages, config=_summary_call_config(tracker))
         tracker.touch()
         return (
             response
