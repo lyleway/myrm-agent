@@ -35,7 +35,7 @@ from myrm_agent_harness.utils.token_estimation import estimate_tools_schema_toke
 _WIRE_MODEL_ID = "gpt-5"
 _BASH_TOOL_NAME = "bash_code_execute_tool"
 
-# Default Turn-1 wire measured at 6,386 tokens (host-independent); the ceiling leaves ~2.4% headroom.
+# Default Turn-1 wire measured at 6,392 tokens (host-independent); the ceiling leaves ~2.3% headroom.
 _MAX_WIRE_TOKENS = 6_540
 
 # The total ceiling lets one tool balloon while another shrinks, so each tool also has its own. A tool that is not
