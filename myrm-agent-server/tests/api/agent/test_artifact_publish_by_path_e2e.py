@@ -52,7 +52,7 @@ from app.core.cron.adapters.agent_runner import AgentJobRunner
 from app.core.security.third_party_visible_tools import register_server_third_party_visible_tools
 from tests.api.agent.conftest import _build_mock_user_configs
 from tests.api.agent.utils import check_e2e_errors
-from tests.support.hosting_webhook_receiver import PAGE_HOST, WebhookReceiver
+from tests.support.hosting_webhook_receiver import PAGE_HOST, WebhookReceiver, unpinned_webhook_target
 from tests.support.real_model_workspace_turns import harness_workspace, new_chat, perform_agent_stream
 from tests.support.test_secrets import resolve_test_env
 
@@ -109,9 +109,7 @@ def approve_every_pending_action(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def receiver(monkeypatch: pytest.MonkeyPatch) -> Iterator[WebhookReceiver]:
     # The SSRF guard refuses loopback webhooks; the platform of this test is the receiver on loopback.
-    monkeypatch.setattr(
-        "app.services.hosting.providers.http_webhook.validate_webhook_url", lambda url, *, allow_http=False: url.strip()
-    )
+    monkeypatch.setattr("app.services.hosting.providers.http_webhook.pin_webhook_target", unpinned_webhook_target)
     with WebhookReceiver() as running:
         yield running
 
