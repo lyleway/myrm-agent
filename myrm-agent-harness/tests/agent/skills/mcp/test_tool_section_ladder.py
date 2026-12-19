@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
+from myrm_agent_harness.agent.meta_tools.file_ops.strategies.mcp_strategy import MCPFileSystemStrategy
 from myrm_agent_harness.agent.skills.mcp.core_generator import mcp_skill_generator
 from myrm_agent_harness.agent.skills.mcp.doc_rendering import (
     INDEX_NOTE_TOKENS,
@@ -227,3 +230,14 @@ class TestGeneratedBody:
         lines = [line for line in body.splitlines() if line.startswith("- tool_")]
         assert len(lines) == count and all("(*, id" in line for line in lines)
         assert "only names are listed" not in body
+
+    async def test_the_names_tier_points_at_the_first_tool_it_left_out(self) -> None:
+        meta = _meta(_schemas(1_500))
+        body = mcp_skill_generator.generate_skill_content(meta)
+        listed = [line[2:] for line in body.splitlines() if line.startswith("- tool_")]
+        pointer = re.search(r"`(/mcp/mcp_ladder_skill):(\d+)-`", body)
+        assert pointer is not None and int(pointer.group(2)) == len(listed) + 1
+        entries = await MCPFileSystemStrategy([meta]).list_directory(pointer.group(1))
+        names = [name.removesuffix(".md") for name, _, _ in entries]
+        assert names[: len(listed)] == listed  # the skill directory lists the tools in the order of this section
+        assert f"[{len(names) - len(listed)} more tools not shown" in body
