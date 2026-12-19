@@ -27,7 +27,7 @@
 | `allow_gates.py` | 核心 | ALLOW 的统一复核：社交不可逆、资金、破坏性 shell、auto-mode 暂停 | ✅ |
 | `taint.py` | 核心 | 污点 sink 冲突检测；冲突的 ALLOW 退回 ASK，auto-mode 下可由安全复核落定 | ✅ |
 | `allow_review.py` | 核心 | 无污点 ALLOW 的 auto-mode 出站复核与 shell 升级复核，通过后放行 | ✅ |
-| `hitl.py` | 核心 | DENY 拒绝、定时运行的 ASK 裁决、会话域名放行、auto-mode 安全复核（资金、社交不可逆与只能由人答复的写入除外）与暂停标记 | ✅ |
+| `hitl.py` | 核心 | DENY 拒绝、定时运行的 ASK 裁决、会话域名放行、auto-mode 安全复核（资金、社交不可逆与只能由人答复的写入除外）与暂停标记；审查员排除只在此处生效，依赖第四阶段先于它（`tests/agent/middlewares/approval/test_social_reviewer_exclusion.py` 钉住） | ✅ |
 | `pending.py` | 核心 | 挂起调用的审批卡上下文：风险、批量影响、恢复提示、资金与不可逆标记、只能由人答复的写入隐藏「始终允许」（受保护指令文件按引擎的码认；引擎认不出的工具才看它在文件参数里点名的受保护文件）、回滚快照、脚本内容摘要 | ✅ |
 
 ## 依赖关系

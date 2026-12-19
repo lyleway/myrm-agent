@@ -4,6 +4,9 @@ With the shipped middleware stack on a real LangGraph agent, the call pauses the
 1. A socially irreversible call (a git push, a channel notice, a publish) runs when the person approves it. Its card
    carries no digest for the client to echo, so the approval needs none.
 2. A payment is held to a stronger check: its card carries a digest, and an approval that does not echo it is refused.
+3. In auto mode a reviewer that releases every call it is asked about does not release such a call: the run still pauses
+   for the person and the reviewer is never asked. The same call with its name unregistered is released by the reviewer,
+   so a reviewer that is never reached cannot make this pass.
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from myrm_agent_harness.agent.middlewares.approval.batch_processor import regist
 from myrm_agent_harness.agent.middlewares.approval.helpers import clear_all_session_denials_for_tests
 from myrm_agent_harness.agent.security.audit import reset_audit_log
 from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_tracker
-from myrm_agent_harness.agent.security.types import PrivacyPolicy, SecurityConfig
+from myrm_agent_harness.agent.security.types import PrivacyPolicy, ReviewDecision, ReviewResult, SecurityConfig
 from myrm_agent_harness.core.security.tool_registry import (
     register_third_party_visible_tools,
     reset_third_party_visible_registry,
@@ -107,6 +110,17 @@ class CallsOnce(BaseChatModel):
         return ChatResult(generations=[ChatGeneration(message=reply)])
 
 
+class ReleasesEverything:
+    """An auto-mode security reviewer that releases every call it is asked about, and counts the asking."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    async def review(self, command: str, **kwargs: object) -> ReviewResult:
+        self.asked += 1
+        return ReviewResult(decision=ReviewDecision.ALLOW, reason="the user asked for this")
+
+
 @pytest.fixture(autouse=True)
 def _social_registry():
     """The server-owned outbound names migrated to the registration; register them for this graph."""
@@ -170,6 +184,46 @@ async def test_approving_a_social_call_runs_it(tool_name: str, args: dict[str, o
     assert _executed == [ran]
     assert not [m for m in messages if isinstance(m, ToolMessage) and m.status == "error"]
     assert messages[-1].content == "done"
+
+
+def _auto_mode_with(reviewer: ReleasesEverything) -> None:
+    register_security_reviewer(reviewer)
+    set_security_config(
+        SecurityConfig(yolo_mode_enabled=False, auto_mode_enabled=True, privacy_policy=PrivacyPolicy(enabled=False))
+    )
+
+
+@_SOCIAL_CALLS
+async def test_auto_mode_reviewer_does_not_release_a_social_call(
+    tool_name: str, args: dict[str, object], ran: str
+) -> None:
+    reviewer = ReleasesEverything()
+    _auto_mode_with(reviewer)
+    agent = _agent(tool_name, args)
+
+    card = await _pause(agent)
+    ran_before_approval = list(_executed)
+    messages = await _approve(agent, {"type": "approve"})
+
+    assert card["sociallyIrreversible"] is True
+    assert ran_before_approval == []
+    assert reviewer.asked == 0
+    assert _executed == [ran]
+    assert messages[-1].content == "done"
+
+
+async def test_auto_mode_reviewer_releases_the_same_call_when_its_name_is_not_registered() -> None:
+    reset_third_party_visible_registry()
+    reviewer = ReleasesEverything()
+    _auto_mode_with(reviewer)
+
+    final = await _agent("channel_notify_tool", {"message": "hello"}).ainvoke(
+        {"messages": [HumanMessage(content="go")]}, {"configurable": {"thread_id": "t"}}
+    )
+
+    assert "__interrupt__" not in final
+    assert reviewer.asked == 1
+    assert _executed == ["notify:hello"]
 
 
 async def test_a_payment_card_carries_the_digest_its_approval_must_echo() -> None:
