@@ -8,7 +8,7 @@
 - result_formatter::ResultFormatter, FileContent, DirectoryListing (POS: result formatter)
 - file_integrity_guard::get_file_integrity_guard (POS: records what the model has read, for the read-before-edit gate)
 - context_management.infra.session_lock::get_current_chat_id (POS: current chat context)
-- utils.file_utils::parse_path_with_range (POS: a path argument's file and validated line range)
+- utils.file_utils::parse_path_with_range (POS: the path and the validated range of a path argument: lines of a file, entries of a directory)
 - core.security.tool_registry::strip_read_range (POS: the file path of a path argument, without its ``:START-END`` range, for display)
 - utils.token_estimation::estimate_content_tokens (POS: token estimate of the lines an archived-context read asks for)
 - utils.line_endings::view_lines (POS: the lines a view counts, so a range read is charged for the lines its range selects)
@@ -116,15 +116,15 @@ class FileViewService:
         """查看单个路径
 
         Args:
-            path_str: 路径字符串(可能包含行号范围)
+            path_str: 路径字符串(可能带范围：文件的行号范围，或目录的条目号范围)
 
         Returns:
             格式化后的内容
         """
-        # 解析路径和行号范围
+        # 解析路径和范围
         resolved_path, view_range = parse_path_with_range(path_str)
 
-        # 提取显示路径(不含行号范围)
+        # 提取显示路径(不含范围)
         display_path = strip_read_range(path_str)
 
         # 创建策略

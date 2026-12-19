@@ -188,3 +188,14 @@ class TestThroughTheViewService:
                     break
                 path = resume.group(1)
         assert listed == tools
+
+    async def test_an_invalid_range_after_a_directory_is_refused_as_a_range(self) -> None:
+        strategy = AsyncMock()
+        strategy.is_directory.return_value = True
+        strategy.list_directory.return_value = _entries(10)
+        with _serving(strategy):
+            from_zero = await _view("/big:0-5")
+            inverted = await _view("/big:5-2")
+        assert "Invalid range start in '/big:0-5': start must be a positive integer" in from_zero
+        assert "Invalid range in '/big:5-2': end (2) cannot be less than start (5)" in inverted
+        strategy.list_directory.assert_not_awaited()

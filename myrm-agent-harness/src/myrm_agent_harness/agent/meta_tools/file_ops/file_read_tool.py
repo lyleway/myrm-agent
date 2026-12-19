@@ -10,7 +10,7 @@
 - file_search.path_hint::suggest_similar_paths, format_path_not_found_hint (POS: 路径不存在提示)
 - core.security.path::is_blocked_device_path, is_network_or_nt_path, network_path_refusal, find_existing_unicode_path (POS: Pre-IO 设备路径与网络共享路径安全阻断；路径不存在时的 Unicode 探测自愈，权限引擎对读取目标同样判定该自愈名)
 - utils.vault_read::is_vault_uri, read_vault_paths_to_parts (POS: vault:// URI 读取)
-- core.security.tool_registry::PATHS_ALIAS_KEYS, coerce_path_list, strip_read_range (POS: 路径参数别名与数组参数的统一读法；路径参数去掉行号范围后的文件路径)
+- core.security.tool_registry::PATHS_ALIAS_KEYS, coerce_path_list, strip_read_range (POS: 路径参数别名与数组参数的统一读法；路径参数去掉范围后的路径)
 - mcp_read_next_step_hint::append_mcp_docs_next_step_hint (POS: MCP 函数文档批量读取后的下一步操作提示)
 - unsupported_arguments::FileToolInput, name_unsupported_arguments (POS: 输入模型保留未声明参数；回复里点名它们)
 - utils.*_reader (POS: 多模态与文档读取)
@@ -18,7 +18,7 @@
 
 [OUTPUT]
 - create_file_read_tool(): 工厂函数，创建 file_read_tool（可选 path_policy=evicted_uploaded）
-- file_read_tool: LangChain Tool（本地/MCP/vault:// 路径、批量读取、行号范围、多模态、Office/Jupyter 解析）
+- file_read_tool: LangChain Tool（本地/MCP/vault:// 路径、批量读取、文件行号范围与目录条目号范围、多模态、Office/Jupyter 解析）
 
 [POS]
 File read tool factory and orchestration. Supports full workspace reads or Fast-track
