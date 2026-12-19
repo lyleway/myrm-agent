@@ -92,7 +92,8 @@ class FileReadInput(FileToolInput):
     # The parameter descriptions are the English schema every locale sends; only the tool description is localized.
     paths: list[str] = Field(
         description=(
-            "Files or directories. Line range suffix (text/code files only): 'f.py:1-50' or 'f.py:100-' (to the end). "
+            "Files or directories. Range suffix (lines of a text/code file, entries of a directory): "
+            "'f.py:1-50' or 'f.py:100-' (to the end). "
             "Also accepts vault://uuid[:range] and /mcp/... paths."
         )
     )

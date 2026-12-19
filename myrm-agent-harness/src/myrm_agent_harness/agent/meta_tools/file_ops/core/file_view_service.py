@@ -61,7 +61,7 @@ logger = logging.getLogger(__name__)
 
 
 class FileViewService:
-    """VIEW operation: files (optionally a line range) and directory listings."""
+    """VIEW operation: files (optionally a line range) and directory listings (optionally an entry range)."""
 
     def __init__(
         self,
