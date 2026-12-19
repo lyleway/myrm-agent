@@ -3,11 +3,13 @@
 [INPUT]
 - myrm_agent_harness.core.security.detection.leak_detector::scan_for_leaks (POS: credential leak pattern detector)
 - config_scan_patterns::INJECTION_PATTERN_SPECS (POS: compiled MCP security regex patterns)
+- config_scan_patterns::CREDENTIAL_ENV_NAME_TOKENS, CREDENTIAL_HEADER_NAME_TOKENS (POS: name fragments that mark credentials)
 
 [OUTPUT]
 - MCPScanSeverity, MCPScanFinding, MCPConfigSnapshot, MCPConfigScanResult
 - MCPRuntimeToolSurface, MCPRuntimeScanResult
 - scan_mcp_config(), scan_mcp_runtime_surface(), format_mcp_scan_block_message()
+- is_credential_env_name(), is_credential_header_name() (the one definition of which names hold credentials)
 
 [POS]
 Static pre-flight and runtime-surface scanners for MCP integrations.
@@ -22,6 +24,8 @@ from enum import StrEnum
 from myrm_agent_harness.core.security.detection.leak_detector import scan_for_leaks
 
 from .config_scan_patterns import (
+    CREDENTIAL_ENV_NAME_TOKENS,
+    CREDENTIAL_HEADER_NAME_TOKENS,
     EXFILTRATION_URL_PATTERNS,
     INJECTION_PATTERN_SPECS,
     NAME_INJECTION_PATTERNS,
@@ -134,6 +138,22 @@ class MCPRuntimeScanResult:
 
 def _is_secret_reference(value: str) -> bool:
     return SECRET_REF_PREFIX in value
+
+
+def _name_has_token(name: str, tokens: tuple[str, ...]) -> bool:
+    """Case-insensitive substring match: the lowercased name contains any of the lowercase tokens."""
+    lowered = name.lower()
+    return any(token in lowered for token in tokens)
+
+
+def is_credential_env_name(name: str) -> bool:
+    """True for an environment variable name that holds a credential: the scan blocks a plaintext value under it."""
+    return _name_has_token(name, CREDENTIAL_ENV_NAME_TOKENS)
+
+
+def is_credential_header_name(name: str) -> bool:
+    """True for a header name that holds a credential: the scan blocks a plaintext value under it."""
+    return _name_has_token(name, CREDENTIAL_HEADER_NAME_TOKENS)
 
 
 def _extract_env_map(extra_params: dict[str, object] | None) -> dict[str, str]:
@@ -293,18 +313,16 @@ def scan_mcp_config(config: MCPConfigSnapshot) -> MCPConfigScanResult:
     if config.headers:
         for key, value in config.headers.items():
             _append_credential_findings(findings, content=value, field=f"headers.{key}")
-            if value and not _is_secret_reference(value) and len(value) > 8:
-                key_lower = key.lower()
-                if any(token in key_lower for token in ("authorization", "api-key", "apikey", "token", "secret")):
-                    findings.append(
-                        MCPScanFinding(
-                            threat_type="hardcoded_secret",
-                            severity=MCPScanSeverity.CRITICAL,
-                            description=f"Header '{key}' appears to contain a hardcoded secret; use {{{{secret:KEY}}}}",
-                            field=f"headers.{key}",
-                            recommendation="Move the secret to the vault and reference it with {{secret:KEY}}",
-                        )
+            if value and not _is_secret_reference(value) and len(value) > 8 and is_credential_header_name(key):
+                findings.append(
+                    MCPScanFinding(
+                        threat_type="hardcoded_secret",
+                        severity=MCPScanSeverity.CRITICAL,
+                        description=f"Header '{key}' appears to contain a hardcoded secret; use {{{{secret:KEY}}}}",
+                        field=f"headers.{key}",
+                        recommendation="Move the secret to the vault and reference it with {{secret:KEY}}",
                     )
+                )
 
     for env_key, env_value in _extract_env_map(config.extra_params).items():
         from .env_guard import is_dangerous_env_key
@@ -322,21 +340,19 @@ def scan_mcp_config(config: MCPConfigSnapshot) -> MCPConfigScanResult:
             )
 
         _append_credential_findings(findings, content=env_value, field=f"extra_params.env.{env_key}")
-        if env_value and not _is_secret_reference(env_value):
-            key_lower = env_key.lower()
-            if any(token in key_lower for token in ("key", "token", "secret", "password", "credential")):
-                findings.append(
-                    MCPScanFinding(
-                        threat_type="hardcoded_secret",
-                        severity=MCPScanSeverity.CRITICAL,
-                        description=(
-                            f"Environment variable '{env_key}' contains a plaintext value; "
-                            "use {{{{secret:KEY}}}} in headers or required_secrets"
-                        ),
-                        field=f"extra_params.env.{env_key}",
-                        recommendation="Store credentials in the vault and inject via {{secret:KEY}}",
-                    )
+        if env_value and not _is_secret_reference(env_value) and is_credential_env_name(env_key):
+            findings.append(
+                MCPScanFinding(
+                    threat_type="hardcoded_secret",
+                    severity=MCPScanSeverity.CRITICAL,
+                    description=(
+                        f"Environment variable '{env_key}' contains a plaintext value; "
+                        "use {{{{secret:KEY}}}} in headers or required_secrets"
+                    ),
+                    field=f"extra_params.env.{env_key}",
+                    recommendation="Store credentials in the vault and inject via {{secret:KEY}}",
                 )
+            )
 
     findings.extend(_scan_text_for_injection(config.description, field="description", label="description"))
 

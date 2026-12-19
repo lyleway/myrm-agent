@@ -20,7 +20,7 @@ via constructor parameters, not environment checks.
 - MCPResponseError: Response validation failure
 - MCPResponseValidator: Response size and structure validator
 - check_osv_malware: OSV MAL-* malware advisory check
-- Re-exports from config_scan (POS: static MCP configuration/runtime scanners)
+- Re-exports from config_scan (POS: static MCP configuration/runtime scanners and their credential-name rules)
 - config_scan_patterns (POS: compiled MCP security regex patterns, used by config_scan)
 
 [POS]
@@ -51,6 +51,8 @@ from myrm_agent_harness.toolkits.mcp.config_scan import (
     MCPScanFinding,
     MCPScanSeverity,
     format_mcp_scan_block_message,
+    is_credential_env_name,
+    is_credential_header_name,
     scan_mcp_config,
     scan_mcp_runtime_surface,
 )
@@ -300,6 +302,8 @@ __all__ = [
     "check_osv_malware",
     "clear_osv_malware_cache",
     "format_mcp_scan_block_message",
+    "is_credential_env_name",
+    "is_credential_header_name",
     "scan_mcp_config",
     "scan_mcp_runtime_surface",
 ]

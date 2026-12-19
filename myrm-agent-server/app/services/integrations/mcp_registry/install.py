@@ -3,6 +3,7 @@
 [INPUT]
 - app.schemas.mcp_registry (POS: the install option contract)
 - app.services.integrations.mcp_registry.upstream (POS: registry wire models)
+- myrm_agent_harness.toolkits.mcp.security::is_credential_env_name, is_credential_header_name (POS: which names the MCP scan treats as credentials)
 
 [OUTPUT]
 - InstallPolicy: what the deployment accepts (stdio, plain HTTP)
@@ -14,8 +15,9 @@
 Pure conversion, no I/O. An option exists only when every part of it can be written down safely: the publisher's literal
 values are taken as they are, and anything left open is either a user input or a declared secret. A server that needs more
 (templated URLs or values, runtime arguments, custom package registries, unpinned versions, containers) gets no option and
-is shown with a details link. A credential is never an input: its value belongs in the agent's secret vault, so the option
-only names it (``required_secrets`` for an env var, ``{{secret:NAME}}`` for a header).
+is shown with a details link. A credential (declared secret, or named like one by the static MCP scan's rule) is never an
+input: its value belongs in the agent's secret vault, so the option only names it (``required_secrets`` for an env var,
+``{{secret:NAME}}`` for a header).
 """
 
 from __future__ import annotations
@@ -26,6 +28,8 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Literal
 from urllib.parse import SplitResult, urlsplit
+
+from myrm_agent_harness.toolkits.mcp.security import is_credential_env_name, is_credential_header_name
 
 from app.schemas.mcp_registry import RegistryInput, RegistryInstallOption
 
@@ -42,11 +46,6 @@ _REMOTE_TRANSPORTS: dict[str, Literal["streamable_http", "sse"]] = {"streamable-
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # RFC 9110 token characters.
 _HEADER_NAME = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
-
-# The name tokens the harness static scan (``toolkits/mcp/config_scan.py``) treats as credentials: it blocks a plaintext
-# value under such a name, so these inputs become secret references instead of typed values.
-_ENV_SECRET_TOKENS = ("key", "token", "secret", "password", "credential")
-_HEADER_SECRET_TOKENS = ("authorization", "api-key", "apikey", "token", "secret")
 
 # Smithery shut its hosting down: ``server.smithery.ai`` no longer resolves, so an endpoint there can never connect.
 _RETIRED_DOMAINS = ("smithery.ai",)
@@ -226,6 +225,8 @@ def _flag(argument: UpstreamArgument) -> str:
 def _key_values(items: list[UpstreamKeyValue], target: Literal["env", "header"]) -> tuple[dict[str, str], list[RegistryInput]]:
     """Split env vars or headers into publisher-fixed values and slots to fill; the first of a repeated name wins."""
     pattern = _ENV_NAME if target == "env" else _HEADER_NAME
+    # The static scan blocks a plaintext value under such a name, so the input becomes a secret reference instead.
+    is_credential = is_credential_env_name if target == "env" else is_credential_header_name
     fixed: dict[str, str] = {}
     inputs: list[RegistryInput] = []
     seen: set[str] = set()
@@ -235,7 +236,7 @@ def _key_values(items: list[UpstreamKeyValue], target: Literal["env", "header"])
         seen.add(item.name)
         if not pattern.fullmatch(item.name) or item.variables:
             raise _Unsupported
-        secret = item.is_secret or _is_credential_name(item.name, target)
+        secret = item.is_secret or is_credential(item.name)
         if not secret and item.value:
             if not _is_plain(item.value):
                 raise _Unsupported
@@ -253,12 +254,6 @@ def _key_values(items: list[UpstreamKeyValue], target: Literal["env", "header"])
             )
         )
     return fixed, inputs
-
-
-def _is_credential_name(name: str, target: Literal["env", "header"]) -> bool:
-    tokens = _ENV_SECRET_TOKENS if target == "env" else _HEADER_SECRET_TOKENS
-    lowered = name.lower()
-    return any(token in lowered for token in tokens)
 
 
 def _is_plain(text: str) -> bool:
