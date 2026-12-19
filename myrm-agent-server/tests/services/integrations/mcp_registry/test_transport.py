@@ -8,9 +8,9 @@ import httpx
 import pytest
 
 from app.config.settings import settings
-from app.services.integrations import mcp_registry
 from app.services.integrations.mcp_registry import MCPRegistryError
-from tests.services.integrations.mcp_registry_support import (
+from app.services.integrations.mcp_registry import client as registry_client
+from tests.services.integrations.mcp_registry.support import (
     json_answer,
     make_entry,
     make_page,
@@ -28,18 +28,18 @@ def _registry_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestPaging:
     @pytest.mark.asyncio
     async def test_a_page_with_enough_servers_is_one_request(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        entries = [make_entry(f"io.acme/s{index}") for index in range(mcp_registry.MIN_PAGE_SERVERS)]
+        entries = [make_entry(f"io.acme/s{index}") for index in range(registry_client.MIN_PAGE_SERVERS)]
         service, upstream = serving(monkeypatch, json_answer(make_page(*entries, next_cursor="c1")))
 
         result = await service.search()
 
-        assert len(result.servers) == mcp_registry.MIN_PAGE_SERVERS
+        assert len(result.servers) == registry_client.MIN_PAGE_SERVERS
         assert result.next_cursor == "c1"
         assert len(upstream.pages) == 1
 
     @pytest.mark.asyncio
     async def test_reads_on_until_there_are_enough_servers_to_show(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(mcp_registry, "MIN_PAGE_SERVERS", 3)
+        monkeypatch.setattr(registry_client, "MIN_PAGE_SERVERS", 3)
         pages = {
             None: make_page(
                 make_entry("io.acme/a"),
@@ -71,7 +71,7 @@ class TestPaging:
 
         assert result.servers == []
         assert result.next_cursor == "more"
-        assert len(upstream.pages) == mcp_registry.MAX_UPSTREAM_PAGES
+        assert len(upstream.pages) == registry_client.MAX_UPSTREAM_PAGES
 
     @pytest.mark.asyncio
     async def test_stops_at_the_last_page_even_when_nothing_is_listable(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,7 +86,7 @@ class TestCursors:
     @pytest.fixture(autouse=True)
     def _one_server_is_a_page(self, monkeypatch: pytest.MonkeyPatch) -> None:
         # A page that ends the read as soon as it lists a server keeps these tests on the cursor of that one page.
-        monkeypatch.setattr(mcp_registry, "MIN_PAGE_SERVERS", 1)
+        monkeypatch.setattr(registry_client, "MIN_PAGE_SERVERS", 1)
 
     @pytest.mark.asyncio
     async def test_a_cursor_is_checked_once_with_a_one_entry_page_before_it_is_handed_out(
@@ -98,7 +98,7 @@ class TestCursors:
 
         assert result.next_cursor == "c1"
         assert [(r.url.params["limit"], r.url.params.get("cursor"), r.url.params["search"]) for r in upstream.requests] == [
-            (str(mcp_registry.PAGE_LIMIT), None, "github"),
+            (str(registry_client.PAGE_LIMIT), None, "github"),
             ("1", "c1", "github"),
         ]
 
@@ -113,7 +113,7 @@ class TestCursors:
                 return httpx.Response(status, text="Invalid cursor parameter")
             if cursor == "fresh":
                 return httpx.Response(200, json=make_page())
-            shorter = request.url.params["limit"] != str(mcp_registry.PAGE_LIMIT)
+            shorter = request.url.params["limit"] != str(registry_client.PAGE_LIMIT)
             entry = make_entry("io.acme/shorter" if shorter else "io.acme/full")
             return httpx.Response(200, json=make_page(entry, next_cursor="fresh" if shorter else "stale"))
 
@@ -124,8 +124,8 @@ class TestCursors:
         assert [server.qualified_name for server in result.servers] == ["io.acme/shorter"]
         assert result.next_cursor == "fresh"
         assert [r.url.params["limit"] for r in upstream.pages] == [
-            str(mcp_registry.PAGE_LIMIT),
-            str(mcp_registry.PAGE_LIMIT - 1),
+            str(registry_client.PAGE_LIMIT),
+            str(registry_client.PAGE_LIMIT - 1),
         ]
 
     @pytest.mark.asyncio
@@ -139,14 +139,14 @@ class TestCursors:
 
         service, upstream = serving(monkeypatch, answer)
 
-        with caplog.at_level("WARNING", logger=mcp_registry.logger.name):
+        with caplog.at_level("WARNING", logger=registry_client.logger.name):
             result = await service.search()
 
-        attempts = mcp_registry.BOUNDARY_RETRIES + 1
+        attempts = registry_client.BOUNDARY_RETRIES + 1
         assert [r.url.params["limit"] for r in upstream.pages] == [
-            str(mcp_registry.PAGE_LIMIT - shrink) for shrink in range(attempts)
+            str(registry_client.PAGE_LIMIT - shrink) for shrink in range(attempts)
         ]
-        assert result.next_cursor == f"c{mcp_registry.PAGE_LIMIT - attempts + 1}"
+        assert result.next_cursor == f"c{registry_client.PAGE_LIMIT - attempts + 1}"
         assert any("rejected the cursor" in record.getMessage() for record in caplog.records)
 
     @pytest.mark.asyncio
@@ -218,10 +218,10 @@ class TestCache:
         service, upstream = serving(monkeypatch, json_answer(make_page(make_entry("io.acme/one"))))
         now = [1000.0]
         # Only this module's clock: the event loop reads the real ``time.monotonic``.
-        monkeypatch.setattr(mcp_registry, "time", SimpleNamespace(monotonic=lambda: now[0]))
+        monkeypatch.setattr(registry_client, "time", SimpleNamespace(monotonic=lambda: now[0]))
 
         await service.search(query="acme")
-        now[0] += mcp_registry.CACHE_TTL_SECONDS - 1
+        now[0] += registry_client.CACHE_TTL_SECONDS - 1
         await service.search(query="acme")
         now[0] += 2
         await service.search(query="acme")
@@ -231,7 +231,7 @@ class TestCache:
     @pytest.mark.asyncio
     async def test_the_cache_is_bounded_and_drops_the_least_recently_used_entry(self, monkeypatch: pytest.MonkeyPatch) -> None:
         service, upstream = serving(monkeypatch, json_answer(make_page(make_entry("io.acme/one"))))
-        monkeypatch.setattr(mcp_registry, "CACHE_MAX_ENTRIES", 2)
+        monkeypatch.setattr(registry_client, "CACHE_MAX_ENTRIES", 2)
 
         await service.search(query="aaa")
         await service.search(query="bbb")

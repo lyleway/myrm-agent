@@ -2,7 +2,7 @@
 
 [INPUT]
 - app.schemas.mcp_registry (POS: the install option contract)
-- app.services.integrations.mcp_registry_upstream (POS: registry wire models)
+- app.services.integrations.mcp_registry.upstream (POS: registry wire models)
 
 [OUTPUT]
 - InstallPolicy: what the deployment accepts (stdio, plain HTTP)
@@ -28,7 +28,8 @@ from typing import Literal
 from urllib.parse import SplitResult, urlsplit
 
 from app.schemas.mcp_registry import RegistryInput, RegistryInstallOption
-from app.services.integrations.mcp_registry_upstream import (
+
+from .upstream import (
     UpstreamArgument,
     UpstreamKeyValue,
     UpstreamPackage,
