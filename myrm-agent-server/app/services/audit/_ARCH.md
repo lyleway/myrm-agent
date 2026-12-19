@@ -15,5 +15,5 @@
 ## 依赖
 
 - `app/services/security/platform_audit.py` — sandbox 走 CP internal，local 走本模块；其 `rate_limited` 分支的事件由 `lockout_events.py` 产生
-- `lockout_events.py` 的调用方：公开分享路由（聊天 / 工件）的密码门、`app/services/webui/auth_service.py` 的登录失败
+- `lockout_events.py` 的调用方：公开分享路由（聊天 / 工件）的密码门、`app/services/webui/auth_service.py` 的管理员密码校验失败（登录、改密码、关闭保护共用一份预算）
 - `share_events.py` 的调用方：`services/artifacts/share/share_create.py` 与 `api/chats/chat/share/manage.py`（创建），公开分享路由（聊天 / 工件）的放行与拒绝
