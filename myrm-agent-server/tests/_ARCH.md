@@ -978,7 +978,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `core/artifacts/test_processor_short_file_id.py` | 模块 | LocalArtifactProcessor 透传 `short_file_id` → artifacts SSE JSON |
 | `core/artifacts/test_processor_oversized_shareable.py` | 模块 | Local 超大可分享 reference-only persist + processor→deliverable 集成（sandboxes 路径、一次 resolve） |
 | `core/artifacts/test_processor_upsert_emit.py` | 模块 | upsert 失败不 emit / 部分 upsert 失败只 emit 成功项 |
-| `core/artifacts/test_artifact_identity.py` | 模块 | 一个文件一条工件：同一文件两次处理同一个 id、再次登记追加版本、并发登记并入已有行；处理文件时登记相对工作区的路径，登记带路径时写入、不带路径时保持原值、带了新路径时替换 |
+| `core/artifacts/test_artifact_identity.py` | 模块 | 一个文件一条工件：同一文件两次处理同一个 id、再次登记追加版本（字节没变则不追加）、并发登记并入已有行；处理文件时登记相对工作区的路径，登记带路径时写入、不带路径时保持原值、带了新路径时替换 |
 | `core/artifacts/test_source_path.py` | 模块 | `Artifact.source_path` 的编码：工作区内存相对 POSIX 路径，工作区外（含前缀相同的兄弟目录）存绝对路径；同一文件的各种写法（相对、`./`、`..`、绝对、符号链接的工作区根）得到同一个值；还原出原路径，绝对值不受工作区根影响 |
 | `core/storage/test_file_reference.py` | 模块 | 本地文件引用的身份：同一文件（各种写法、符号链接）同一个 id，祖先目录名带 workspace 的不同文件不并、各会话各一个 id、记录刷新保留 id 与创建时间、损坏的记录被替换、并发登记同一个新文件只生成一个 id |
 | `e2e/test_deliverable_link_chrome_e2e.py` | 模块 | Deliverable inline link Chrome READ E2E（seed → 自然路由 hydrate → `[data-testid=deliverable-reference-link]` → Portal 预览；**禁止 attachToChat**，store/DOM 不同步） |
