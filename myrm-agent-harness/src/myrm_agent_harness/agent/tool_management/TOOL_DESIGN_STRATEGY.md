@@ -199,7 +199,7 @@ class ToolLayer(IntEnum):
 | 结局 | 条件 | LLM 如何调用 |
 |------|------|-------------|
 | **Direct FC** | 服务留在共享池内：所有 MCP 服务器与 OpenAPI 服务（OpenAPI 按选中 endpoint 生成的 schema 计）合计 ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET`（**15,000 tok**）；超出时最大的整服先被降级，直到剩下的装得下 | Turn1 完整 JSON Schema，`tool_call` |
-| **PTC** | 被降级的服务：最大者优先，同样大时 MCP 先于 OpenAPI、先配置者先降级 | 每个服务一个 skill（MCP：`mcp_{server}_skill`；OpenAPI：`mcp_{service}_skill`，函数名 `mcp__{service}__{operation}`）：`skill_select`（L2 携带工具签名）→ `bash_code_execute` Python；`file_read(/mcp/...)` 仅在签名被缩写或需要返回结构时按需读取；OpenAPI 函数返回解析后的响应，失败抛异常 |
+| **PTC** | 被降级的服务：最大者优先，同样大时 MCP 先于 OpenAPI、先配置者先降级 | 每个服务一个 skill（MCP：`mcp_{server}_skill`；OpenAPI：`mcp_{service}_skill`，函数名 `mcp__{service}__{operation}`）：`skill_select`（L2 携带工具签名）→ `bash_code_execute` Python；`file_read(/mcp/...)` 仅在签名被缩写、需要返回结构或仅列名档截掉了尾部函数名时按需读取（后者读 `/mcp/{skill}:K-`，目录列表按条目号翻页）；OpenAPI 函数返回解析后的响应，失败抛异常 |
 | **小窗口围栏** | 已知上下文窗口 ≤ `SMALL_CONTEXT_WINDOW_TOKENS`（**32,768 tok**）且脚本可运行 | 池为 0，所有服务走 PTC。窗口取 `AgentRuntimeSpec.max_context_tokens`，未设置时取主模型的窗口（包装器取其背后各模型中较小者）；窗口未知按标准池；脚本不可运行时保持标准池，因为被降级的服务将无法调用 |
 | **脚本守卫** | 存在 skill（MCP 或 OpenAPI 的 PTC）而 Agent 没有可运行脚本的工具（shell 工具关闭或 `no_builtin_tools`） | `ConfigIncompleteError`（`external_tools_require_shell`）；skill 只能从脚本调用，开启代码执行或移除这些服务。被委派的子 Agent 若能力句柄不含 EXECUTE：跳过这些 skill 并记 warning，直挂工具照常 |
 | **OpenAPI 拒绝** | enabled 但 0 tools 加载失败 | `ConfigIncompleteError`（`openapi_load_failed`）；检查 spec/认证/endpoint |
