@@ -1,4 +1,4 @@
-"""Credential-name rules: the names whose plaintext values the static MCP scan blocks."""
+"""The static MCP scan's hardcoded-secret finding: the names it fires for, and what it tells the user to do."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.mcp.security import (
     MCPConfigSnapshot,
+    MCPScanFinding,
     is_credential_env_name,
     is_credential_header_name,
     scan_mcp_config,
@@ -42,15 +43,8 @@ HEADER_NAMES = [
 ]
 
 
-def _scan_blocks_plaintext(config: MCPConfigSnapshot) -> bool:
-    return any(finding.threat_type == "hardcoded_secret" for finding in scan_mcp_config(config).findings)
-
-
-@pytest.mark.parametrize(("name", "holds_credential"), ENV_NAMES)
-def test_the_scan_blocks_a_plaintext_env_value_exactly_when_the_name_holds_a_credential(
-    name: str, holds_credential: bool
-) -> None:
-    config = MCPConfigSnapshot(
+def _env_config(name: str) -> MCPConfigSnapshot:
+    return MCPConfigSnapshot(
         name="acme",
         type="stdio",
         command="npx",
@@ -58,17 +52,40 @@ def test_the_scan_blocks_a_plaintext_env_value_exactly_when_the_name_holds_a_cre
         extra_params={"env": {name: PLAINTEXT}},
     )
 
+
+def _header_config(name: str) -> MCPConfigSnapshot:
+    return MCPConfigSnapshot(
+        name="acme", type="streamable_http", url="https://mcp.acme.dev/mcp", headers={name: PLAINTEXT}
+    )
+
+
+def _hardcoded_secret_findings(config: MCPConfigSnapshot) -> list[MCPScanFinding]:
+    return [finding for finding in scan_mcp_config(config).findings if finding.threat_type == "hardcoded_secret"]
+
+
+@pytest.mark.parametrize(("name", "holds_credential"), ENV_NAMES)
+def test_the_scan_blocks_a_plaintext_env_value_exactly_when_the_name_holds_a_credential(
+    name: str, holds_credential: bool
+) -> None:
     assert is_credential_env_name(name) is holds_credential
-    assert _scan_blocks_plaintext(config) is holds_credential
+    assert bool(_hardcoded_secret_findings(_env_config(name))) is holds_credential
 
 
 @pytest.mark.parametrize(("name", "holds_credential"), HEADER_NAMES)
 def test_the_scan_blocks_a_plaintext_header_value_exactly_when_the_name_holds_a_credential(
     name: str, holds_credential: bool
 ) -> None:
-    config = MCPConfigSnapshot(
-        name="acme", type="streamable_http", url="https://mcp.acme.dev/mcp", headers={name: PLAINTEXT}
-    )
-
     assert is_credential_header_name(name) is holds_credential
-    assert _scan_blocks_plaintext(config) is holds_credential
+    assert bool(_hardcoded_secret_findings(_header_config(name))) is holds_credential
+
+
+@pytest.mark.parametrize("config", [_env_config("API_KEY"), _header_config("Authorization")], ids=["env", "header"])
+def test_the_finding_tells_the_user_to_use_a_secret_reference_written_as_the_vault_syntax(
+    config: MCPConfigSnapshot,
+) -> None:
+    [finding] = _hardcoded_secret_findings(config)
+
+    assert "{{secret:KEY}}" in finding.description
+    # "{{secret:KEY}}" is a substring of an over-escaped "{{{{secret:KEY}}}}", so the escaping is checked on its own.
+    assert "{{{{" not in finding.description
+    assert "}}}}" not in finding.description

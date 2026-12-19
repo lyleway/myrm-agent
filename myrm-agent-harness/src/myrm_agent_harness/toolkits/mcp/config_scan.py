@@ -347,7 +347,7 @@ def scan_mcp_config(config: MCPConfigSnapshot) -> MCPConfigScanResult:
                     severity=MCPScanSeverity.CRITICAL,
                     description=(
                         f"Environment variable '{env_key}' contains a plaintext value; "
-                        "use {{{{secret:KEY}}}} in headers or required_secrets"
+                        "use {{secret:KEY}} in headers or required_secrets"
                     ),
                     field=f"extra_params.env.{env_key}",
                     recommendation="Store credentials in the vault and inject via {{secret:KEY}}",
