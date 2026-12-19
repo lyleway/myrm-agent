@@ -3,8 +3,8 @@
  * (none: pure functions of a hostname or an API URL)
  *
  * [OUTPUT]
- * isTrustedSplitStackHostname: loopback, `.local`, RFC1918 and Tailscale CGNAT hosts are trusted; link-local (cloud
- * metadata) addresses, public IPs and external domains are not
+ * isTrustedSplitStackHostname: loopback, `.local`, RFC1918 and Tailscale CGNAT hosts are trusted; link-local and Alibaba
+ * Cloud metadata addresses, public IPs and external domains are not
  * isLocalOrTrustedSplitStackApiUrl: the same decision for an API URL, with or without a scheme
  *
  * [POS]
@@ -54,6 +54,10 @@ export function isTrustedSplitStackHostname(hostname: string): boolean {
     if ([p0, p1, p2, p3].every((p) => Number.isInteger(p) && p >= 0 && p <= 255)) {
       // Explicitly reject link-local (169.254.0.0/16, cloud metadata)
       if (p0 === 169 && p1 === 254) {
+        return false;
+      }
+      // Alibaba Cloud metadata endpoint: it sits inside the Tailscale CGNAT range below but is not the user's machine
+      if (p0 === 100 && p1 === 100 && p2 === 100 && p3 === 200) {
         return false;
       }
       // Loopback
