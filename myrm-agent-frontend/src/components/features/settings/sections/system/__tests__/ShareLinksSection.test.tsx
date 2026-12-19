@@ -134,6 +134,47 @@ describe('ShareLinksSection', () => {
     expect(screen.getByText('copied')).toBeInTheDocument();
   });
 
+  it('copies through the execCommand fallback on a plain-http page without navigator.clipboard', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    vi.stubGlobal('location', { origin: 'http://localhost:3000' });
+    vi.stubGlobal('fetch', mockFetchRoutes([{ method: 'GET', url: '/files/artifacts/shares', body: [shareRecord] }]));
+
+    try {
+      render(<ShareLinksSection />);
+      await waitFor(() => expect(screen.getByTestId('shares-table')).toBeInTheDocument());
+
+      await userEvent.click(screen.getByRole('button', { name: /copyLabel/ }));
+
+      await waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'));
+      expect(screen.getByText('copied')).toBeInTheDocument();
+      expect(mockToast).not.toHaveBeenCalledWith('error', 'copyError');
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
+
+  it('reports a copy error when neither the Clipboard API nor execCommand can copy', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    const execCommand = vi.fn().mockReturnValue(false);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    vi.stubGlobal('location', { origin: 'http://localhost:3000' });
+    vi.stubGlobal('fetch', mockFetchRoutes([{ method: 'GET', url: '/files/artifacts/shares', body: [shareRecord] }]));
+
+    try {
+      render(<ShareLinksSection />);
+      await waitFor(() => expect(screen.getByTestId('shares-table')).toBeInTheDocument());
+
+      await userEvent.click(screen.getByRole('button', { name: /copyLabel/ }));
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith('error', 'copyError'));
+      expect(screen.queryByText('copied')).not.toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
+
   it('opens the share link in a new tab for unprotected records', async () => {
     const openSpy = vi.fn();
     vi.stubGlobal('location', { origin: 'http://localhost:3000' });

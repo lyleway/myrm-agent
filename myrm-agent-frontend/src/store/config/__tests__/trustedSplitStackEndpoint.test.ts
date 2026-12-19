@@ -15,6 +15,9 @@ describe('isTrustedSplitStackHostname and URL helpers', () => {
 
   it('rejects cloud link-local metadata, public IPs, and external domains', () => {
     expect(isTrustedSplitStackHostname('169.254.169.254')).toBe(false);
+    // Inside the Tailscale CGNAT range, yet the Alibaba Cloud metadata endpoint; its neighbours stay trusted.
+    expect(isTrustedSplitStackHostname('100.100.100.200')).toBe(false);
+    expect(isTrustedSplitStackHostname('100.100.100.199')).toBe(true);
     expect(isTrustedSplitStackHostname('8.8.8.8')).toBe(false);
     expect(isTrustedSplitStackHostname('api.openai.com')).toBe(false);
     expect(isTrustedSplitStackHostname('172.15.0.1')).toBe(false);

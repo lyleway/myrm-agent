@@ -20,6 +20,8 @@ from myrm_agent_harness.toolkits.tasks import SQLiteTaskStore, TaskStatus
 from tests.toolkits.llms.video.scripted_provider import ScriptedProvider
 
 _CONFIG = {"provider": "gemini", "model": "gemini-omni-1.2-flash"}
+# A provider without a minimum run deadline, for the tests where the config's own deadline must show.
+_PLAIN = {"provider": "xai", "model": "grok-imagine"}
 
 
 @pytest.mark.asyncio
@@ -133,7 +135,7 @@ async def test_the_worker_deadline_spans_the_whole_failover_chain(tmp_path: Path
         VideoGenerationConfig(provider="qwen", model="wan", timeout_seconds=200),
         VideoGenerationConfig(provider="fal", model="kling", timeout_seconds=400),
     ]
-    config = VideoGenerationConfig(**_CONFIG, timeout_seconds=300, fallback_configs=fallbacks)
+    config = VideoGenerationConfig(**_PLAIN, timeout_seconds=300, fallback_configs=fallbacks)
 
     task = await store.get_task(await AsyncVideoGenerationTools(config, store).generate_video("a"))
 
@@ -145,9 +147,69 @@ async def test_the_worker_deadline_spans_the_whole_failover_chain(tmp_path: Path
 async def test_a_single_provider_still_gets_its_own_deadline_plus_the_worker_overhead(tmp_path: Path) -> None:
     store = SQLiteTaskStore(db_path=str(tmp_path / "video-tasks-single-deadline.db"))
     await store.initialize()
-    engine = AsyncVideoGenerationTools(VideoGenerationConfig(**_CONFIG, timeout_seconds=180), store)
+    engine = AsyncVideoGenerationTools(VideoGenerationConfig(**_PLAIN, timeout_seconds=180), store)
 
     task = await store.get_task(await engine.generate_video("a"))
 
     assert task is not None
     assert task.timeout == 180 + 120
+
+
+@pytest.mark.asyncio
+async def test_a_provider_minimum_lifts_the_worker_deadline_with_the_run_deadline(tmp_path: Path) -> None:
+    """Omni answers only when the video is done: its run deadline is never below 900 s, so the backstop must not be."""
+    store = SQLiteTaskStore(db_path=str(tmp_path / "video-tasks-minimum.db"))
+    await store.initialize()
+    fallbacks = [VideoGenerationConfig(provider="qwen", model="wan", timeout_seconds=200)]
+    config = VideoGenerationConfig(**_CONFIG, timeout_seconds=300, fallback_configs=fallbacks)
+
+    task = await store.get_task(await AsyncVideoGenerationTools(config, store).generate_video("a"))
+
+    assert task is not None
+    assert task.timeout == 900 + 200 + 120
+
+
+@pytest.mark.asyncio
+async def test_a_longer_configured_deadline_still_wins_over_the_provider_minimum(tmp_path: Path) -> None:
+    store = SQLiteTaskStore(db_path=str(tmp_path / "video-tasks-longer.db"))
+    await store.initialize()
+    engine = AsyncVideoGenerationTools(VideoGenerationConfig(**_CONFIG, timeout_seconds=1500), store)
+
+    task = await store.get_task(await engine.generate_video("a"))
+
+    assert task is not None
+    assert task.timeout == 1500 + 120
+
+
+@pytest.mark.asyncio
+async def test_the_worker_deadline_follows_the_provider_an_explicit_override_picks(tmp_path: Path) -> None:
+    """The override replaces the primary in the chain the generator runs, so it sets the first run's deadline."""
+    store = SQLiteTaskStore(db_path=str(tmp_path / "video-tasks-override.db"))
+    await store.initialize()
+    fallbacks = [VideoGenerationConfig(provider="qwen", model="wan", timeout_seconds=200)]
+    to_omni = AsyncVideoGenerationTools(
+        VideoGenerationConfig(**_PLAIN, timeout_seconds=300, fallback_configs=fallbacks), store
+    )
+    from_omni = AsyncVideoGenerationTools(
+        VideoGenerationConfig(**_CONFIG, timeout_seconds=300, fallback_configs=fallbacks), store
+    )
+
+    lifted = await store.get_task(await to_omni.generate_video("a", provider="gemini", model="gemini-omni-1.2-flash"))
+    relaxed = await store.get_task(await from_omni.generate_video("a", provider="fal", model="kling"))
+
+    assert lifted is not None
+    assert lifted.timeout == 900 + 200 + 120
+    assert relaxed is not None
+    assert relaxed.timeout == 300 + 200 + 120
+
+
+@pytest.mark.asyncio
+async def test_a_provider_nobody_registered_gets_the_configs_own_deadline(tmp_path: Path) -> None:
+    store = SQLiteTaskStore(db_path=str(tmp_path / "video-tasks-unknown.db"))
+    await store.initialize()
+    config = VideoGenerationConfig(provider="not-registered", model="m", timeout_seconds=250)
+
+    task = await store.get_task(await AsyncVideoGenerationTools(config, store).generate_video("a"))
+
+    assert task is not None
+    assert task.timeout == 250 + 120

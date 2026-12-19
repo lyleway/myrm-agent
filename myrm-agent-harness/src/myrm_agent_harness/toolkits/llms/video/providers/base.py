@@ -21,7 +21,7 @@ import logging
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, final
+from typing import TYPE_CHECKING, ClassVar, final
 
 from ..job_runner import run_video_job
 from ..models import JobTrace, ProviderCapabilities, VideoAsset, VideoRequest
@@ -68,6 +68,11 @@ class VideoGenerationProvider(ABC):
     Providers are stateless singletons registered in the ProviderRegistry.
     Per-request state (API keys, timeouts) flows through VideoGenerationConfig.
     """
+
+    # A provider whose one call answers only once the whole video exists cannot be given less time than that call
+    # takes: a shorter deadline throws away a video that is already being generated. 0 leaves the run deadline to the
+    # config's ``timeout_seconds``.
+    MIN_RUN_DEADLINE_SECONDS: ClassVar[int] = 0
 
     @property
     @abstractmethod
@@ -170,6 +175,10 @@ class VideoGenerationProvider(ABC):
         if not api_key:
             raise ValueError(missing)
         return api_key
+
+    def run_deadline_seconds(self, config: VideoGenerationConfig) -> float:
+        """Deadline of one run (submission, waiting and download): the config's ``timeout_seconds``, never below the minimum."""
+        return float(max(config.timeout_seconds, self.MIN_RUN_DEADLINE_SECONDS))
 
     @staticmethod
     def read_timeout(config: VideoGenerationConfig) -> float:

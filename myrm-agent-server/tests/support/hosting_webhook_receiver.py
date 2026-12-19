@@ -6,6 +6,7 @@
 [OUTPUT]
 - Upload: the form fields and the text of every file of one publication
 - WebhookReceiver: a loopback HTTP server on a free port; ``url`` is where to point a target, ``uploads`` lists what arrived
+- unpinned_webhook_target: stands in for ``pin_webhook_target`` where the platform is this loopback receiver, which the SSRF guard refuses
 
 [POS]
 Server pytest-only. The real-model hosting tests (tests/api/agent/test_artifact_publish_by_path_e2e.py) use it in place of the platform the
@@ -26,7 +27,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import TracebackType
 from typing import cast
 
+from app.services.hosting.ssrf_guard import PinnedWebhookTarget
+
 PAGE_HOST = "https://sites.example.test"
+
+
+async def unpinned_webhook_target(url: str, *, allow_http: bool = False) -> PinnedWebhookTarget:
+    """Aim the request at ``url`` as written: no vetting, no pinning."""
+    return PinnedWebhookTarget(request_url=url.strip(), headers={}, extensions={})
 
 
 @dataclass(frozen=True)

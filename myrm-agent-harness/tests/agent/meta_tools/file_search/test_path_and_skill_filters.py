@@ -47,6 +47,8 @@ def test_mcp_namespace_error_names_the_tool_that_reads_it(path: str) -> None:
     assert message is not None
     assert "file_read_tool" in message
     assert "/mcp/<skill_name>/<function_name>.md" in message
+    assert "skill_select_tool" not in message  # the skill directory read through file_read_tool lists the names
+    assert "file_read_tool on `/mcp/<skill_name>` lists every function name of a skill, one page at a time" in message
 
 
 @pytest.mark.parametrize("path", ["mcp", "/mcpfoo", "/workspace/mcp/a.md", ".", "src/mcp", ""])

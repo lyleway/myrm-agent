@@ -74,8 +74,8 @@ the assembled body can never exceed this.
 L2_NAMES_MAX_TOKENS = 3_000
 """Ceiling for a name-only SKILL.md body (the ``names`` tier), and the space instructions are measured against.
 
-Names are an index, not documentation: past this size the tail is dropped and the model lists
-`/mcp/<skill>/` for the rest, so a larger server does not buy a larger prompt.
+Names are an index, not documentation: past this size the tail is dropped and the truncation line points at
+the page of `/mcp/<skill>` that lists the rest, so a larger server does not buy a larger prompt.
 """
 
 INDEX_NOTE_TOKENS = 96
@@ -207,7 +207,7 @@ def build_tool_section(
         text = render_tool_tier(tools, tool_schemas, name_map, skill_name, tier)
         if get_token_count(text) <= budget.signatures:
             return text, tier
-    return build_tool_index(tools, name_map, budget.names), "names"
+    return build_tool_index(tools, name_map, skill_name, budget.names), "names"
 
 
 def _tool_line(func_name: str, schema: JsonDict, skill_name: str, tier: SignatureTier) -> str:
@@ -273,7 +273,7 @@ def tier_note(tier: Tier, tool_count: int, skill_name: str) -> str:
     return ""
 
 
-def build_tool_index(tools: list[str], name_map: dict[str, str], budget: int) -> str:
+def build_tool_index(tools: list[str], name_map: dict[str, str], skill_name: str, budget: int) -> str:
     """Name-only index, the last rung of the budget ladder.
 
     Descriptions are dropped on purpose: name-only costs 960 tokens for 100 tools
@@ -281,13 +281,19 @@ def build_tool_index(tools: list[str], name_map: dict[str, str], budget: int) ->
     ceiling. The model reads the doc for the one or two tools it needs.
 
     When the hard ceiling cannot fit every name, the tail is dropped with an
-    explicit count so the omission is visible instead of silent.
+    explicit count and the page of the skill directory that lists it, so the
+    omission is visible and the omitted names are one read away. The directory
+    lists the tools in this order, which makes the entry after the last listed
+    name the first omitted one.
     """
     lines = [f"- {name_map[tool_name]}" for tool_name in tools]
 
     def _render(count: int) -> str:
         omitted = len(lines) - count
-        suffix = f"\n[{omitted} more tools not shown; ask the user for the exact tool name]" if omitted else ""
+        if not omitted:
+            return "\n".join(lines)
+        pointer = f"`/mcp/{skill_name}:{count + 1}-`" if skill_name else "the skill directory"
+        suffix = f"\n[{omitted} more tools not shown; list them by reading {pointer} with `file_read_tool`]"
         return "\n".join(lines[:count]) + suffix
 
     low, high, best = 0, len(lines), ""

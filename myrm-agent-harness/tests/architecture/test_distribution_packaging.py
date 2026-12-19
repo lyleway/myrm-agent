@@ -237,13 +237,10 @@ def test_verify_distribution_in_source_mode() -> None:
     script_names = {ep.name for ep in entry_points(group="console_scripts")}
     assert "verify-harness-distribution" in script_names
 
-    venv_python = _REPO_ROOT / ".venv" / "bin" / "python"
-    if not venv_python.is_file():
-        venv_python = _REPO_ROOT / ".venv" / "Scripts" / "python.exe"
-    assert venv_python.is_file(), f"Harness venv python missing: {venv_python}"
-
+    # The interpreter that just reported the entry point is the one with the harness installed; a sibling worktree has
+    # no ``.venv`` of its own, so a repo-local path would fail there although the install is fine.
     subprocess.run(
-        [str(venv_python), "-m", "myrm_agent_harness.runtime.install_guard.verify"],
+        [sys.executable, "-m", "myrm_agent_harness.runtime.install_guard.verify"],
         check=True,
         cwd=_REPO_ROOT,
     )

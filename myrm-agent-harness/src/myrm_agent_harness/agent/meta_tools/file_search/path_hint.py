@@ -142,5 +142,6 @@ def mcp_namespace_error(target_path: str) -> str | None:
     return (
         f"'{target_path}' is the virtual MCP skill-doc namespace, not a directory, so glob_tool and grep_tool cannot "
         "search it. Read a function's documentation with file_read_tool on "
-        "`/mcp/<skill_name>/<function_name>.md`; skill_select_tool lists every function name of a skill."
+        "`/mcp/<skill_name>/<function_name>.md`; file_read_tool on `/mcp/<skill_name>` lists every function name of "
+        "a skill, one page at a time."
     )

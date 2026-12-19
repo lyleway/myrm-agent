@@ -1,4 +1,4 @@
-"""How a real-model test turn gets past the approvals a model asks for: each one is answered once, and only the approvals still pending are answered."""
+"""How a real-model test turn goes out (entry and attached files) and gets past the approvals a model asks for: each one is answered once, and only the approvals still pending are answered."""
 
 from __future__ import annotations
 
@@ -73,6 +73,32 @@ class TestATurnWithoutApprovals:
         _, _, tool_calls = _run()
 
         assert tool_calls == 1
+
+
+class TestTheEntryOfATurn:
+    def test_is_the_agent_entry_without_files_unless_told_otherwise(self, serve: Callable[[list[Events]], _Server]) -> None:
+        server = serve([_said("hello")])
+
+        _run()
+
+        assert server.requests[0]["actionMode"] == "agent"
+        assert "uploadedFileIds" not in server.requests[0]
+
+    def test_can_be_the_fast_entry_with_files_and_its_resume_keeps_both(self, serve: Callable[[list[Events]], _Server]) -> None:
+        server = serve([_APPROVAL, _said("ok")])
+
+        perform_agent_stream(
+            cast(TestClient, None),
+            "question",
+            "chat-1",
+            model_selection={"model": "m"},
+            action_mode="fast",
+            uploaded_file_ids=["file-1", "file-2"],
+        )
+
+        assert [(request["actionMode"], request["uploadedFileIds"]) for request in server.requests] == [
+            ("fast", ["file-1", "file-2"])
+        ] * 2
 
 
 class TestAnApprovalTheModelAsksFor:

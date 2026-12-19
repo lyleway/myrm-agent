@@ -10,10 +10,24 @@ from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from myrm_agent_harness.agent.meta_tools.file_ops.observers.snapshot_observer import SnapshotStore
+from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import WorkspacePathResolver
 
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app("files", preset="chats")
+
+
+def _pin_harness_workspace_root(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Make the harness resolver answer ``root`` with ``WORKSPACE_ROOT`` unset; the test's end restores both.
+
+    The resolver trusts a memoized root only while its cache key matches the current inputs, so the key is pinned
+    with the root: pinning the root alone passes or fails depending on what earlier tests in the process resolved.
+    """
+    monkeypatch.delenv("WORKSPACE_ROOT", raising=False)
+    root = root.resolve()
+    monkeypatch.setattr(WorkspacePathResolver, "_cached_workspace_root", root)
+    monkeypatch.setattr(WorkspacePathResolver, "_cache_key", WorkspacePathResolver._current_cache_key())
+    return root
 
 
 @pytest.fixture
@@ -201,14 +215,11 @@ class TestRevertSeedIntegration:
             FileSnapshot,
             SnapshotOp,
         )
-        from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import WorkspacePathResolver
 
         from app.database.dto import ChatCreate
         from app.services.chat.chat_service import ChatService
 
-        monkeypatch.delenv("WORKSPACE_ROOT", raising=False)
-        persist_root = tmp_path.resolve()
-        WorkspacePathResolver._cached_workspace_root = persist_root
+        persist_root = _pin_harness_workspace_root(tmp_path, monkeypatch)
 
         sandbox_dir = tmp_path / "chat_sandbox"
         sandbox_dir.mkdir()
@@ -268,11 +279,8 @@ class TestRevertSeedIntegration:
             SnapshotOp,
             SnapshotSkipReason,
         )
-        from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import WorkspacePathResolver
 
-        monkeypatch.delenv("WORKSPACE_ROOT", raising=False)
-        persist_root = tmp_path.resolve()
-        WorkspacePathResolver._cached_workspace_root = persist_root
+        persist_root = _pin_harness_workspace_root(tmp_path, monkeypatch)
 
         chat_id = f"e2erevert{uuid.uuid4().hex[:8]}"
         message_id = str(uuid.uuid4())
@@ -346,13 +354,10 @@ class TestRevertSeedIntegration:
             FileSnapshot,
             SnapshotOp,
         )
-        from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import WorkspacePathResolver
 
         from app.core.channel_bridge.turn_handler import _revert_messages
 
-        monkeypatch.delenv("WORKSPACE_ROOT", raising=False)
-        persist_root = tmp_path.resolve()
-        WorkspacePathResolver._cached_workspace_root = persist_root
+        persist_root = _pin_harness_workspace_root(tmp_path, monkeypatch)
 
         chat_id = f"e2erevert{uuid.uuid4().hex[:8]}"
         message_id = str(uuid.uuid4())
@@ -439,13 +444,10 @@ class TestRestoreInboxIntegration:
             FileSnapshot,
             SnapshotOp,
         )
-        from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import WorkspacePathResolver
 
         from app.core.channel_bridge.turn_handler import _revert_messages
 
-        monkeypatch.delenv("WORKSPACE_ROOT", raising=False)
-        persist_root = tmp_path.resolve()
-        WorkspacePathResolver._cached_workspace_root = persist_root
+        persist_root = _pin_harness_workspace_root(tmp_path, monkeypatch)
 
         chat_id = f"e2erevert{uuid.uuid4().hex[:8]}"
         message_id = str(uuid.uuid4())
@@ -505,13 +507,10 @@ class TestRestoreInboxIntegration:
             FileSnapshot,
             SnapshotOp,
         )
-        from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import WorkspacePathResolver
 
         from app.core.channel_bridge.turn_handler import _revert_messages
 
-        monkeypatch.delenv("WORKSPACE_ROOT", raising=False)
-        persist_root = tmp_path.resolve()
-        WorkspacePathResolver._cached_workspace_root = persist_root
+        persist_root = _pin_harness_workspace_root(tmp_path, monkeypatch)
 
         chat_id = f"e2erevert{uuid.uuid4().hex[:8]}"
         message_a = str(uuid.uuid4())

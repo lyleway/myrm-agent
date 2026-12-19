@@ -108,6 +108,7 @@ class TestDownload:
 
         await GoogleOmniProvider().generate("a fox", cfg())
 
+        assert download.await_args is not None
         assert download.await_args.args[0] == docs.SAMPLE_VIDEO_URI
         assert all(call.request.url.host == "generativelanguage.googleapis.com" for call in router.calls)
 
