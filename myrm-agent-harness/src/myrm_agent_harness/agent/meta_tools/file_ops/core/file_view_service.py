@@ -18,8 +18,9 @@
 - core.read_semaphore::get_read_semaphore (POS: read concurrency control)
 
 [OUTPUT]
-- FileViewService: reads one or several paths (files with an optional line range, directories) under a concurrency
-  limit, records full reads and range reads with the integrity guard, and notifies the observers.
+- FileViewService: reads one or several paths (files with an optional line range, directories with an optional entry
+  range, paged to ``max_read_chars``) under a concurrency limit, records full reads and range reads with the
+  integrity guard, and notifies the observers.
 
 [POS]
 Read side of the file tools, split from FileOperationService so the write side (create, str_replace) stays focused.
@@ -138,7 +139,13 @@ class FileViewService:
         # 检查是否是目录
         if await strategy.is_directory(resolved_path):
             entries = await strategy.list_directory(resolved_path)
-            listing = DirectoryListing(path=resolved_path, display_path=display_path, entries=entries)
+            listing = DirectoryListing(
+                path=resolved_path,
+                display_path=display_path,
+                entries=entries,
+                view_range=view_range,
+                max_chars=self.io_config.max_read_chars,
+            )
             return ResultFormatter.format_directory_listing(listing)
 
         pre_read_archive_decision = await evaluate_archive_full_read_before_content(

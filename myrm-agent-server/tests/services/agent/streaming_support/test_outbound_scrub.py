@@ -1,7 +1,8 @@
 """The outbound scrub masks host paths in free text, and leaves exact what an approval card hands back or indexes into.
 
 Those are the folders the card offers to grant and the arguments of the call it asks about; the credentials in the
-arguments stay masked.
+arguments stay masked. An image carried as base64 is no text: it leaves whole, where a credential pattern would cut a
+span out of it.
 """
 
 from __future__ import annotations
@@ -166,6 +167,54 @@ def test_a_credential_in_free_text_is_still_masked() -> None:
     assert secret not in str(scrubbed["data"])
 
 
+# The opening of an image of each kind the browser and the desktop send, as base64.
+_IMAGE_OPENINGS = {
+    "jpeg": "/9j/4AAQSkZJRgABAQ",
+    "png": "iVBORw0KGgoAAAANSUhEUgAA",
+    "gif": "R0lGODlhAQABAIAAAAAAAP",
+    "webp": "UklGRiQAAABXRUJQVlA4",
+}
+# ``eyJ`` and a long run of base64 read as a JWT to the credential patterns, which cut it down to its first and last characters.
+_JWT_LOOKALIKE = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9" + "A" * 2000
+
+
+def _picture(kind: str) -> str:
+    """An image as base64 whose characters hold what a credential pattern takes for a JWT."""
+    picture = _IMAGE_OPENINGS[kind] + _JWT_LOOKALIKE + "/9k="
+    assert scrub_sensitive_info(picture) != picture, "the picture must be one the credential patterns would cut"
+    return picture
+
+
+@pytest.mark.parametrize("kind", _IMAGE_OPENINGS)
+def test_an_image_carried_as_base64_is_passed_as_it_is(kind: str) -> None:
+    event = {"type": "browser_view_update", "data": {"screenshot_base64": _picture(kind), "mime_type": "image/jpeg"}}
+    assert scrub_outbound_event(event) == event
+
+
+def test_a_data_url_of_an_image_is_passed_as_it_is() -> None:
+    event = {"type": "tool_end", "data": {"image": f"data:image/png;base64,{_picture('png')}"}}
+    assert scrub_outbound_event(event) == event
+
+
+def test_the_text_beside_an_image_is_still_masked() -> None:
+    secret = "sk-proj-abcdefghijklmnopqrstuvwx1234567890"
+    picture = _picture("jpeg")
+    scrubbed = scrub_outbound_event(
+        {"type": "browser_view_update", "data": {"screenshot_base64": picture, "page_title": f"api_key={secret}"}}
+    )
+    assert isinstance(scrubbed, dict)
+    data = scrubbed["data"]
+    assert isinstance(data, dict)
+    assert data["screenshot_base64"] == picture
+    assert secret not in str(data["page_title"])
+
+
+def test_base64_that_is_not_an_image_is_still_masked() -> None:
+    scrubbed = scrub_outbound_event({"type": "message", "data": _JWT_LOOKALIKE})
+    assert isinstance(scrubbed, dict)
+    assert scrubbed["data"] != _JWT_LOOKALIKE
+
+
 def test_the_event_it_was_given_is_not_changed() -> None:
     event = _approval_event("/Users/someone/projects/shared")
     before = copy.deepcopy(event)
@@ -194,3 +243,16 @@ async def test_the_gateway_sends_the_folder_and_the_arguments_exact_and_the_desc
     assert request["grantDirectories"] == [{"path": _HOME_FOLDER, "writable": False, "displayPath": _HOME_FOLDER}]
     assert request["args"] == {"path": f"{_HOME_FOLDER}/secret.txt"}
     assert request["description"] == f"Read {_MASKED_HOME_FOLDER}/secret.txt"
+
+
+@pytest.mark.asyncio
+async def test_the_gateway_sends_the_inspector_picture_whole() -> None:
+    gateway = AgentGateway(
+        GatewayConfig(max_global=10, max_per_user=3, queue_timeout=2.0, execution_timeout=5.0, execution_hard_ceiling=60.0)
+    )
+    event = {"type": "browser_view_update", "data": {"screenshot_base64": _picture("jpeg"), "mime_type": "image/jpeg"}}
+
+    async def stream():
+        yield event
+
+    assert [sent async for sent in gateway.execute_stream(stream(), agent_type="test")] == [event]

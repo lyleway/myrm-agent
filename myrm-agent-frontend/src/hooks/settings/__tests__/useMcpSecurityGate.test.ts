@@ -38,6 +38,17 @@ describe('mcpConfigHasSecretRefs', () => {
       }),
     ).toBe(true);
   });
+
+  it('detects secrets declared for a local server', () => {
+    expect(mcpConfigHasSecretRefs({ ...filesystemConfig, required_secrets: ['ACME_API_KEY'] })).toBe(true);
+  });
+
+  it('is false for a config that reads no secrets', () => {
+    expect(
+      mcpConfigHasSecretRefs({ ...filesystemConfig, required_secrets: [], headers: { Accept: 'text/plain' } }),
+    ).toBe(false);
+    expect(mcpConfigHasSecretRefs(filesystemConfig)).toBe(false);
+  });
 });
 
 describe('gateMcpEnable', () => {
@@ -92,6 +103,21 @@ describe('gateMcpEnable', () => {
     };
 
     const result = await gateMcpEnable(config);
+    expect(result.allowed).toBe(true);
+    expect(mockValidateMCPConfig).not.toHaveBeenCalled();
+  });
+
+  it('skips verify when a local server declares required secrets', async () => {
+    mockScanMCPConfig.mockResolvedValue({
+      serverName: filesystemConfig.name,
+      allowSave: true,
+      requiresAcknowledgement: false,
+      maxSeverity: null,
+      findings: [],
+    });
+
+    const result = await gateMcpEnable({ ...filesystemConfig, required_secrets: ['ACME_API_KEY'] });
+
     expect(result.allowed).toBe(true);
     expect(mockValidateMCPConfig).not.toHaveBeenCalled();
   });

@@ -178,12 +178,17 @@ def _get_active_page() -> object | None:
         return None
 
 
+async def _send_error(ws: WebSocket, message: str) -> None:
+    await ws.send_text(json.dumps({"type": "error", "message": message}))
+
+
 @router.websocket("/ws/recording")
 async def recording_websocket(ws: WebSocket) -> None:
     """WebSocket endpoint for real-time recording control.
 
     Client messages:
-        {"type": "start", "url": "..."} — start recording (binds to Agent's active Page)
+        {"type": "start", "url": "..."} — start recording (binds to Agent's active Page); answered by an error
+            while a recording runs, or when the page does not answer within the start budget (the connection stays open)
         {"type": "stop"} — stop recording
         {"type": "pause"} — pause recording
         {"type": "resume"} — resume recording
@@ -207,6 +212,7 @@ async def recording_websocket(ws: WebSocket) -> None:
         ActionCaptureEngine,
         ActionStep,
         ActionType,
+        CaptureAttachTimeoutError,
         CaptureSession,
     )
 
@@ -220,7 +226,7 @@ async def recording_websocket(ws: WebSocket) -> None:
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError:
-                await ws.send_text(json.dumps({"type": "error", "message": "Invalid JSON"}))
+                await _send_error(ws, "Invalid JSON")
                 continue
 
             msg_type = msg.get("type", "")
@@ -233,10 +239,19 @@ async def recording_websocket(ws: WebSocket) -> None:
                 mode = "auto" if page is not None else "manual"
 
                 if page is not None:
+                    if capture_engine is not None:
+                        await _send_error(ws, "A recording is already in progress; stop it first")
+                        continue
                     capture_engine = ActionCaptureEngine(page, capture_screenshots=True)
                     forwarder = _WsStepForwarder(ws)
                     capture_engine.add_callback(forwarder)
-                    current_session = await capture_engine.start(start_url=msg.get("url", ""))
+                    try:
+                        current_session = await capture_engine.start(start_url=msg.get("url", ""))
+                    except CaptureAttachTimeoutError as error:
+                        # Nothing was started on the page: the connection goes on as it was before the start.
+                        capture_engine = forwarder = None
+                        await _send_error(ws, str(error))
+                        continue
                 else:
                     session_id = uuid.uuid4().hex[:12]
                     current_session = CaptureSession(
@@ -291,27 +306,13 @@ async def recording_websocket(ws: WebSocket) -> None:
 
             elif msg_type == "step":
                 if not current_session or current_session.status != "recording":
-                    await ws.send_text(
-                        json.dumps(
-                            {
-                                "type": "error",
-                                "message": "No active recording session",
-                            }
-                        )
-                    )
+                    await _send_error(ws, "No active recording session")
                     continue
 
                 try:
                     action_type = ActionType(msg.get("action", "click"))
                 except ValueError:
-                    await ws.send_text(
-                        json.dumps(
-                            {
-                                "type": "error",
-                                "message": f"Unknown action type: {msg.get('action')}",
-                            }
-                        )
-                    )
+                    await _send_error(ws, f"Unknown action type: {msg.get('action')}")
                     continue
 
                 step = ActionStep(

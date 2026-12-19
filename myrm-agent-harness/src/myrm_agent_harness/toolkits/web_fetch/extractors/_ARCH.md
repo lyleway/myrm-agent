@@ -8,7 +8,7 @@ for a single source and may leverage optional deps (`youtube-transcript-api`) or
 SessionVault cookie store (Bilibili AI subtitles) without requiring a browser.
 
 [INPUT]
-- (none — pure parsing + fast-path helpers; `weixin_extractor` uses `..html_to_markdown`)
+- (none — pure parsing + fast-path helpers; `weixin_extractor` uses `..processing.html_to_markdown`)
 
 [OUTPUT]
 - extract_weixin_article / get_weixin_request_headers / is_weixin_article_url / WEIXIN_BODY_TRUNCATED_MARKER
@@ -28,7 +28,7 @@ SessionVault cookie store (Bilibili AI subtitles) without requiring a browser.
 
 ## Key Dependencies
 
-- `..html_to_markdown` (WeChat article HTML → Markdown)
+- `..processing.html_to_markdown` (WeChat article HTML → Markdown)
 - `[web]` optional: `youtube-transcript-api`
 - SessionVault cookie (Bilibili AI subtitles)
 

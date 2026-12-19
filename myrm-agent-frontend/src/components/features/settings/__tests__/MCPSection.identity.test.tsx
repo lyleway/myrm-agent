@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import type { McpRegistryInstallRequest } from '@/lib/utils/mcp-config';
+import type { MCPRegistryServer } from '@/services/mcpRegistry';
 import type { MCPServiceConfig } from '@/store/config/types';
 
 const mocks = vi.hoisted(() => ({
@@ -14,8 +16,8 @@ const mocks = vi.hoisted(() => ({
     initConfig: vi.fn(),
   },
   toast: vi.fn(),
-  /** The server the install wizard stub hands to `onInstall`. */
-  offered: null as MCPServiceConfig | null,
+  /** The registry server the browser stub offers; the wizard stub installs its first option. */
+  offered: null as MCPRegistryServer | null,
 }));
 
 const stableT = (key: string, values?: Record<string, string>) => (values ? `${key}:${JSON.stringify(values)}` : key);
@@ -28,14 +30,21 @@ vi.mock('@/hooks/settings/useMcpSecurityGate', () => ({
   buildLastScanSummary: vi.fn(),
 }));
 vi.mock('../MCPConfigForm', () => ({ default: () => null }));
+vi.mock('../mcp/MCPScanAckDialog', () => ({ MCPScanAckDialog: () => null }));
 vi.mock('../mcp/MCPRegistryBrowser', () => ({
-  MCPRegistryBrowser: ({ onSelectInstall }: { onSelectInstall: (qualifiedName: string) => void }) => (
-    <button onClick={() => onSelectInstall('acme/weather')}>pick</button>
+  MCPRegistryBrowser: ({ onSelectInstall }: { onSelectInstall: (server: MCPRegistryServer) => void }) => (
+    <button onClick={() => onSelectInstall(mocks.offered as MCPRegistryServer)}>pick</button>
   ),
 }));
 vi.mock('../mcp/MCPInstallWizard', () => ({
-  MCPInstallWizard: ({ onInstall }: { onInstall: (config: MCPServiceConfig) => void }) => (
-    <button onClick={() => onInstall(mocks.offered as MCPServiceConfig)}>install</button>
+  MCPInstallWizard: ({
+    server,
+    onInstall,
+  }: {
+    server: MCPRegistryServer;
+    onInstall: (request: McpRegistryInstallRequest) => Promise<void>;
+  }) => (
+    <button onClick={() => void onInstall({ server, option: server.installOptions[0], values: {} })}>install</button>
   ),
 }));
 vi.mock('../sections/SettingsSection', () => ({
@@ -52,10 +61,30 @@ const service = (name: string): MCPServiceConfig => ({
   enabled: true,
 });
 
+const registryServer = (displayName: string, qualifiedName: string): MCPRegistryServer => ({
+  qualifiedName,
+  displayName,
+  description: 'A service',
+  version: '1.0.0',
+  iconUrl: null,
+  homepage: null,
+  installOptions: [
+    {
+      transport: 'streamable_http',
+      url: 'https://mcp.example.com/mcp',
+      command: null,
+      args: [],
+      env: {},
+      headers: {},
+      inputs: [],
+    },
+  ],
+});
+
 /** Installs `offered` from the registry tab while `installed` are configured; resolves to the config the store got. */
-const installFromRegistry = async (installed: string[], offered: string): Promise<MCPServiceConfig> => {
+const installFromRegistry = async (installed: string[], offered: MCPRegistryServer): Promise<MCPServiceConfig> => {
   mocks.store.mcpConfigs = installed.map(service);
-  mocks.offered = service(offered);
+  mocks.offered = offered;
   render(<MCPSection />);
   fireEvent.click(screen.getByText('mcpTabRegistry'));
   fireEvent.click(screen.getByText('pick'));
@@ -71,16 +100,47 @@ describe('MCPSection 注册表安装的命名', () => {
   });
 
   it.each([
-    { installed: ['my_api'], offered: 'my-api', expected: 'my-api-2', why: '只差符号的名字占着同一个身份，要编号' },
-    { installed: ['my_api', 'my-api-2'], offered: 'my-api', expected: 'my-api-3', why: '编号也按身份判断是否被占' },
-    { installed: ['github'], offered: 'docs', expected: 'docs', why: '没有冲突的名字原样保留' },
-    { installed: ['天气'], offered: '我的服务', expected: '我的服务', why: '不同的中文名字是不同的身份' },
-  ])('$why：已有 $installed，安装 $offered 得到 $expected', async ({ installed, offered, expected }) => {
-    const added = await installFromRegistry(installed, offered);
+    {
+      installed: ['my_api'],
+      offered: 'my-api',
+      qualifiedName: 'io.acme/api',
+      expected: 'my-api-2',
+      why: '只差符号的名字占着同一个身份，要编号',
+    },
+    {
+      installed: ['my_api', 'my-api-2'],
+      offered: 'my-api',
+      qualifiedName: 'io.acme/api',
+      expected: 'my-api-3',
+      why: '编号也按身份判断是否被占',
+    },
+    {
+      installed: ['github'],
+      offered: 'docs',
+      qualifiedName: 'io.acme/docs',
+      expected: 'docs',
+      why: '没有冲突的名字原样保留',
+    },
+    {
+      installed: ['mcp-server'],
+      offered: '天气',
+      qualifiedName: '天气/天气',
+      expected: 'mcp-server-2',
+      why: '显示名与标识里都没有可用字符时用通用名，同样要避开已有的服务器',
+    },
+  ])('$why：已有 $installed，安装 $offered 得到 $expected', async ({ installed, offered, qualifiedName, expected }) => {
+    const added = await installFromRegistry(installed, registryServer(offered, qualifiedName));
 
     expect(added.name).toBe(expected);
     expect(mocks.toast).toHaveBeenCalledWith(
       expect.objectContaining({ description: `mcpRegistryInstallSuccessDesc:${JSON.stringify({ name: expected })}` }),
     );
+  });
+
+  it('装好后回到「已安装」页，注册中心页不再停留在安装向导', async () => {
+    await installFromRegistry([], registryServer('docs', 'io.acme/docs'));
+
+    expect(screen.queryByText('install')).toBeNull();
+    expect(screen.queryByText('pick')).toBeNull();
   });
 });

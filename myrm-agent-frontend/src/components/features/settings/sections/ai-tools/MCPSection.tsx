@@ -7,22 +7,20 @@ import useConfigStore from '@/store/useConfigStore';
 import MCPConfigForm from '../../MCPConfigForm';
 import { MCPRegistryBrowser } from '../../mcp/MCPRegistryBrowser';
 import { MCPInstallWizard } from '../../mcp/MCPInstallWizard';
+import { MCPScanAckDialog } from '../../mcp/MCPScanAckDialog';
 import SettingsSection from '../SettingsSection';
-import { useToast } from '@/hooks/shared/useToast';
-import { gateMcpConfigBatch } from '@/hooks/settings/useMcpSecurityGate';
-import { uniqueMcpName } from '@/lib/utils/mcp-config';
-import type { MCPServiceConfig } from '@/store/config/types';
+import { useMcpRegistryInstall } from '@/hooks/settings/useMcpRegistryInstall';
+import type { MCPRegistryServer } from '@/services/mcpRegistry';
 
 type MCPTab = 'installed' | 'registry';
 
 const MCPSection = memo(() => {
   const t = useTranslations('settings');
   const { mcpConfigs, orgMcpConfigs, setMCPConfigs, addMCPConfig, initConfig } = useConfigStore();
-  const { toast } = useToast();
 
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<MCPTab>('installed');
-  const [installTarget, setInstallTarget] = useState<string | null>(null);
+  const [installTarget, setInstallTarget] = useState<MCPRegistryServer | null>(null);
 
   useEffect(() => {
     initConfig();
@@ -41,38 +39,18 @@ const MCPSection = memo(() => {
     return names;
   }, [mcpConfigs]);
 
-  const handleSelectInstall = useCallback((qualifiedName: string) => {
-    setInstallTarget(qualifiedName);
+  const existingNames = useMemo(() => mcpConfigs.map((c) => c.name), [mcpConfigs]);
+
+  const handleInstalled = useCallback(() => {
+    setInstallTarget(null);
+    setActiveTab('installed');
   }, []);
 
-  const handleInstallConfig = useCallback(
-    async (config: MCPServiceConfig) => {
-      const batchGate = await gateMcpConfigBatch([config]);
-      if (batchGate.blocked) {
-        toast({
-          title: t('mcpScanBlocked'),
-          description: t('mcpRegistryInstallBlocked'),
-          variant: 'destructive',
-        });
-        return;
-      }
-      let finalConfig = { ...config };
-      if (batchGate.scanResults[0]) {
-        const { buildLastScanSummary } = await import('@/hooks/settings/useMcpSecurityGate');
-        finalConfig = { ...finalConfig, lastScanSummary: buildLastScanSummary(batchGate.scanResults[0]) };
-      }
-      const existingNames = mcpConfigs.map((c) => c.name);
-      finalConfig = { ...finalConfig, name: uniqueMcpName(finalConfig.name, existingNames) };
-      addMCPConfig(finalConfig);
-      toast({
-        title: t('mcpRegistryInstallSuccess'),
-        description: t('mcpRegistryInstallSuccessDesc', { name: finalConfig.name }),
-      });
-      setInstallTarget(null);
-      setActiveTab('installed');
-    },
-    [addMCPConfig, mcpConfigs, toast, t],
-  );
+  const { install, pendingAck, confirmAck, cancelAck } = useMcpRegistryInstall({
+    existingNames,
+    addConfig: addMCPConfig,
+    onInstalled: handleInstalled,
+  });
 
   const handleCancelInstall = useCallback(() => {
     setInstallTarget(null);
@@ -155,17 +133,21 @@ const MCPSection = memo(() => {
         )}
 
         {activeTab === 'registry' && !installTarget && (
-          <MCPRegistryBrowser installedNames={installedNames} onSelectInstall={handleSelectInstall} />
+          <MCPRegistryBrowser installedNames={installedNames} onSelectInstall={setInstallTarget} />
         )}
 
         {activeTab === 'registry' && installTarget && (
-          <MCPInstallWizard
-            qualifiedName={installTarget}
-            onInstall={handleInstallConfig}
-            onCancel={handleCancelInstall}
-          />
+          <MCPInstallWizard server={installTarget} onInstall={install} onCancel={handleCancelInstall} />
         )}
       </SettingsSection>
+
+      <MCPScanAckDialog
+        open={!!pendingAck}
+        serverName={pendingAck?.config.name ?? ''}
+        findings={pendingAck?.scanResult?.findings ?? []}
+        onConfirm={confirmAck}
+        onCancel={cancelAck}
+      />
     </div>
   );
 });

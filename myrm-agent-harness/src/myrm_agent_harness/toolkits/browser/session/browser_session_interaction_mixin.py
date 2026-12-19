@@ -3,7 +3,7 @@
 [INPUT]
 - session_host::SessionHost (POS: typed contract of the host attributes; provides the components, the takeover wait and the inspector view)
 - tools.semantic_dom_hitl::enforce_semantic_interaction_guard (POS: single HITL approval path for high-risk ARIA refs)
-- utils.selectors::PASSWORD_FIELD_SELECTOR (POS: password fields masked in the baseline screenshot)
+- utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots; masks password fields)
 
 [OUTPUT]
 - BrowserSessionInteractionMixin: interact (ref-based) and interact_at (coordinate-based), each with optional visual verification
@@ -17,6 +17,8 @@ vision verification and republishes the inspector view. Listed after the page mi
 from __future__ import annotations
 
 import logging
+
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
 
 from .session_host import SessionHost
 
@@ -51,10 +53,7 @@ class BrowserSessionInteractionMixin(SessionHost):
         baseline_screenshot = None
         if verify_goal:
             try:
-                from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
-
-                password_locator = page.locator(PASSWORD_FIELD_SELECTOR)
-                baseline_screenshot = await page.screenshot(type="png", full_page=False, mask=[password_locator])
+                baseline_screenshot = await capture_page_screenshot(page, budget_s=ATTACHED_BUDGET_S)
             except Exception as e:
                 logger.warning("Failed to take baseline screenshot for verification: %s", e)
 
@@ -103,10 +102,7 @@ class BrowserSessionInteractionMixin(SessionHost):
         baseline_screenshot = None
         if verify_goal:
             try:
-                from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
-
-                password_locator = page.locator(PASSWORD_FIELD_SELECTOR)
-                baseline_screenshot = await page.screenshot(type="png", full_page=False, mask=[password_locator])
+                baseline_screenshot = await capture_page_screenshot(page, budget_s=ATTACHED_BUDGET_S)
             except Exception as e:
                 logger.warning("Failed to take baseline screenshot for coord verification: %s", e)
 

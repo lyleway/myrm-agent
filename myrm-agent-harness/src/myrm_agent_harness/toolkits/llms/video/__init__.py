@@ -2,7 +2,7 @@
 
 Provides a unified interface for generating videos from text prompts or
 reference images and videos (T2V, I2V and V2V modes) across multiple providers
-(Google Veo, Qwen, MiniMax, xAI, fal, Volcengine). Generation runs as asynchronous tasks
+(Google Gemini Omni, Qwen, MiniMax, xAI, fal, Volcengine). Generation runs as asynchronous tasks
 with ordered failover and fail-closed persistence.
 
 Quick start:
@@ -12,7 +12,7 @@ Quick start:
         get_registry,
     )
 
-    config = VideoGenerationConfig(provider="gemini", model="veo-3.1-fast-generate-preview")
+    config = VideoGenerationConfig(provider="gemini", model="gemini-omni-1.2-flash")
     result = await VideoGenerator(config, get_registry()).generate("A sunset over the ocean")
 """
 

@@ -340,8 +340,6 @@ class BrowserConfig:
 
     Fields: mode, launch_mode, cdp_endpoint, max_concurrent_pages, resource_block,
     default_emulation, navigation_wait, robustness (optional; filled from mode when None),
-    auto_dismiss_popups (default True; the consent-banner setting of a Navigator built from this config;
-    BrowserSession ignores it and dismisses banners through its own auto_dismiss_consent),
     ignore_https_errors (default False; see below).
 
     ``default_emulation`` provides fallback EmulationConfig (e.g. clipboard permissions)
@@ -375,7 +373,6 @@ class BrowserConfig:
     navigation_wait: NavigationWaitConfig | None = None
     robustness: RobustnessPolicy | None = None
     humanize: HumanizeConfig | None = None
-    auto_dismiss_popups: bool = True
     ignore_https_errors: bool = False
 
     def __post_init__(self) -> None:

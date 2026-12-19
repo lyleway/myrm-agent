@@ -24,7 +24,7 @@ class _ScriptedPage:
         assistants: int = 1,
         send_ok: bool = True,
         completes: bool = True,
-        loading_drops: tuple[dict[str, int], ...] | None = (),
+        loading_drops: tuple[dict[str, int | str | None], ...] | None = (),
     ) -> None:
         self._modes = {"before": mode_before, "after": mode_after}
         self._wire = list(wire)
@@ -111,15 +111,26 @@ async def test_a_request_that_did_not_go_out_in_fast_mode_fails(wire: tuple[str,
 @pytest.mark.parametrize(
     "loading_drops",
     [
-        pytest.param(({"assistants": 1, "atMs": 4200},), id="loading-went-off-mid-turn"),
+        pytest.param(({"assistants": 1, "atMs": 4200, "lastStep": "web_search_tool"},), id="loading-went-off-mid-turn"),
+        pytest.param(({"assistants": 1, "atMs": 4200, "lastStep": None},), id="loading-went-off-before-any-step"),
         pytest.param(None, id="page-without-the-chat-store"),
     ],
 )
-async def test_a_turn_the_page_showed_as_idle_cannot_pass(loading_drops: tuple[dict[str, int], ...] | None) -> None:
+async def test_a_turn_the_page_showed_as_idle_cannot_pass(loading_drops: tuple[dict[str, int | str | None], ...] | None) -> None:
     page = _ScriptedPage(loading_drops=loading_drops)
 
     with pytest.raises(AssertionError, match="idle chat while the turn was still running"):
         await run_fast_search_turn(page, _PROMPT, turn=1, timeout_sec=5.0)
+
+
+async def test_a_turn_the_loop_guard_paused_fails_with_that_reason() -> None:
+    drop: dict[str, int | str | None] = {"assistants": 1, "atMs": 27462, "lastStep": "tool_stuck_paused"}
+    page = _ScriptedPage(loading_drops=(drop,))
+
+    with pytest.raises(AssertionError, match="loop guard paused the run after repeated tool failures") as raised:
+        await run_fast_search_turn(page, _PROMPT, turn=1, timeout_sec=5.0)
+
+    assert "tool_stuck_paused" in str(raised.value)
 
 
 async def test_a_send_that_was_not_issued_fails() -> None:
