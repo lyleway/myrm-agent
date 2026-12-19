@@ -9,8 +9,10 @@ the base default.
 The API key travels in the ``x-goog-api-key`` header and only to the configured Google host: the answer's video address
 is read for the file's name and never fetched, so a response cannot name another host to send the key to.
 
-One call can take minutes: Google's own samples allow 600 s per request and recommend 900 s and more for 15 s 4K clips,
-so the config's ``timeout_seconds``, which bounds the whole run, has to be sized for the clip asked for.
+One call can take minutes: Google's own samples allow 600 s per request and recommend 900 s and more for 15 s 4K clips.
+A deadline that ends the call earlier throws away a video that is already being generated, so the run deadline never
+drops below 900 s (``MIN_RUN_DEADLINE_SECONDS``); a config can only raise it. Omni's own latency has not been measured,
+so the floor is Google's guidance.
 
 [INPUT]
 - toolkits.llms._media_shared.types::ModeCapabilities, ProviderModeCapabilities (POS: Defines the contract between provider capability declarations and the normalization engine.)
@@ -27,7 +29,7 @@ Google Gemini Omni video generation provider.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 from urllib.parse import urlsplit
 
 import httpx
@@ -184,6 +186,9 @@ def _generated_file(video: dict[str, object], interaction_id: str) -> str:
 class GoogleOmniProvider(VideoGenerationProvider):
     """Google Gemini Omni video generation provider using the Interactions REST API."""
 
+    # Google recommends 900 s and more for its heaviest clips (15 s at 4K); the one call answers only when done.
+    MIN_RUN_DEADLINE_SECONDS: ClassVar[int] = 900
+
     @property
     def provider_id(self) -> str:
         return "gemini"
@@ -220,7 +225,7 @@ class GoogleOmniProvider(VideoGenerationProvider):
     def open_client(self, config: VideoGenerationConfig) -> httpx.AsyncClient:
         api_key = self.require_api_key(config, "Google API key missing")
         return create_httpx_client(
-            timeout=httpx.Timeout(config.timeout_seconds, connect=30.0),
+            timeout=httpx.Timeout(self.run_deadline_seconds(config), connect=30.0),
             headers={_API_KEY_HEADER: api_key},
         )
 

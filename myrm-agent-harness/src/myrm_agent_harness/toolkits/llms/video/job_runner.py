@@ -62,7 +62,7 @@ async def run_video_job(
     request: VideoRequest,
     trace: JobTrace,
 ) -> ProviderOutput:
-    """Submit ``request``, wait for the job and download its video within the config's deadline.
+    """Submit ``request``, wait for the job and download its video within the provider's run deadline.
 
     The deadline raises ``TimeoutError`` and leaves the job running upstream (its id is in ``trace``); a cancellation
     (user abort, worker shutdown) asks the provider to cancel a job that has not finished, then propagates.
@@ -71,7 +71,7 @@ async def run_video_job(
     client = provider.open_client(config)
     try:
         try:
-            async with asyncio.timeout(config.timeout_seconds):
+            async with asyncio.timeout(provider.run_deadline_seconds(config)):
                 job = await _submit(provider, client, request, trace)
                 completed = await _await_completion(provider, client, job, config, trace)
                 if config.progress_callback:
