@@ -245,24 +245,33 @@ def _awaits_approval(events: Sequence[Mapping[str, object]]) -> bool:
 
 
 def turn_request(
-    query: str, chat_id: str, model_selection: dict[str, object] | None = None, agent_id: str | None = None
+    query: str,
+    chat_id: str,
+    model_selection: dict[str, object] | None = None,
+    agent_id: str | None = None,
+    *,
+    action_mode: str = "agent",
+    uploaded_file_ids: Sequence[str] = (),
 ) -> dict[str, object]:
     """The request the UI sends for a question: a message id of its own and no resume.
 
     Without *agent_id* the turn runs on the built-in default agent, which has no skills; a skill reaches the agent only through
-    the skills of the agent profile the request names.
+    the skills of the agent profile the request names. *action_mode* is the entry the question comes from (``agent`` or ``fast``)
+    and *uploaded_file_ids* the files attached to it.
     """
     request: dict[str, object] = {
         "messageId": f"gast-msg-{uuid.uuid4().hex[:12]}",
         "chatId": chat_id,
         "query": query,
         "modelSelection": model_selection or get_model_selection(),
-        "actionMode": "agent",
+        "actionMode": action_mode,
         "memoryRequireConfirmation": False,
         "enableMemoryAutoExtraction": False,
     }
     if agent_id is not None:
         request["agentId"] = agent_id
+    if uploaded_file_ids:
+        request["uploadedFileIds"] = list(uploaded_file_ids)
     return request
 
 
@@ -277,6 +286,9 @@ def perform_agent_stream(
     chat_id: str,
     model_selection: dict[str, object] | None = None,
     agent_id: str | None = None,
+    *,
+    action_mode: str = "agent",
+    uploaded_file_ids: Sequence[str] = (),
 ) -> tuple[str, list[dict[str, object]], int]:
     """Run a turn to its end: a model that goes for a gated tool stops the turn at an approval, and each approval is approved once.
 
@@ -284,7 +296,9 @@ def perform_agent_stream(
     A resume goes out under the id of the turn it continues, as the UI sends it, and its stream carries the continuation. The server
     refuses a second resume of one approval with 409 once the turn behind the first has ended.
     """
-    request_data = turn_request(query, chat_id, model_selection, agent_id)
+    request_data = turn_request(
+        query, chat_id, model_selection, agent_id, action_mode=action_mode, uploaded_file_ids=uploaded_file_ids
+    )
 
     latest = stream_turn(client, request_data)
     collected = list(latest)
