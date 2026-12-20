@@ -89,12 +89,18 @@ def _listed(info: BackgroundProcessInfo) -> dict[str, object]:
 
 
 def _recorded_job(session_id: str, pid: int) -> BackgroundJobRecord | None:
-    """The newest ledger row of this session for ``pid``; ``None`` with no ledger, no such row or an unreadable ledger."""
+    """The newest ledger row of this session for ``pid``.
+
+    ``None`` with no ledger, no such row (a number SQLite cannot hold is no row's pid) or an unreadable ledger.
+    """
     store = get_background_job_store()
     if store is None:
         return None
     try:
         return store.get_by_session_pid(session_id, pid)
+    except OverflowError:
+        # The argument is wrong, not the ledger: nothing to report.
+        return None
     except Exception as exc:
         logger.warning("Background job ledger lookup failed pid=%s: %s", pid, exc)
         return None
@@ -104,7 +110,7 @@ def _describe_miss(record: BackgroundJobRecord | None, pid: int) -> tuple[_MissO
     """The outcome and the words for a pid the registry does not hold: the one place these words are decided.
 
     A row the ledger cannot vouch for (recorded as orphaned, or still as running although this server no longer
-    tracks it) is reported as unknown, never as stopped or finished.
+    tracks it) is answered with an unknown result and counted as ``orphaned``, never as stopped or finished.
     """
     if record is None:
         return "unknown", f"No background process with pid={pid} in this session."

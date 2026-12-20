@@ -39,6 +39,7 @@ _KILL = "myrm_agent_harness.agent.meta_tools.bash._background.termination.kill_s
 _PID_ACTIONS = ("output", "wait", "kill", "write_stdin", "submit_stdin", "close_stdin")
 _OUTCOMES = ["finished_with_log", "finished_without_log", "killed", "orphaned", "unknown"]
 _STOPPED_OR_DONE = re.compile(r"terminat|stopp|kill|cancel|finish")
+_BEYOND_SQLITE = 2**63
 
 _Ended = Literal["exited", "killed", "orphaned"]
 
@@ -214,13 +215,18 @@ async def test_a_job_the_ledger_cannot_vouch_for_is_answered_as_unknown_never_as
 
 @pytest.mark.asyncio
 async def test_a_pid_only_another_session_has_run_is_answered_like_a_pid_nobody_has_run(
-    ledger: BackgroundJobStore, counted: _Counted
+    ledger: BackgroundJobStore, counted: _Counted, caplog: pytest.LogCaptureFixture
 ) -> None:
     _row(ledger, 73007, session_id="someone-else", status="exited")
 
-    assert await _words("output", 73007) == _plain(73007)
-    assert await _words("output", 73008) == _plain(73008)
-    assert counted.outcomes == ["unknown", "unknown"]
+    with caplog.at_level(logging.WARNING, logger=process_handlers.__name__):
+        assert await _words("output", 73007) == _plain(73007)
+        assert await _words("output", 73008) == _plain(73008)
+        # No pid is this large and SQLite cannot hold it: the number is wrong, the ledger is fine.
+        assert await _words("output", _BEYOND_SQLITE) == _plain(_BEYOND_SQLITE)
+
+    assert counted.outcomes == ["unknown", "unknown", "unknown"]
+    assert [r for r in caplog.records if r.name == process_handlers.__name__] == []
 
 
 @pytest.mark.asyncio
@@ -266,7 +272,10 @@ async def test_every_action_gets_its_words_from_the_same_place(
 ) -> None:
     _row(ledger, 73012, status="exited", exit_code=4, log="output_abc.txt")
 
-    result = await _ask(action, 73012)
+    # The reply carries an exit code and a log name, not the output, so it must not tell the wakeup handler the
+    # model now holds the result.
+    with patch.object(process_handlers, "report_result_read") as reported:
+        result = await _ask(action, 73012)
 
     assert result["content"] == (
         "pid=73012 finished (exit code 4) and is no longer listed. "
@@ -274,6 +283,7 @@ async def test_every_action_gets_its_words_from_the_same_place(
     )
     assert result["metadata"] == {"pid": 73012, "found": False, "action": action}
     assert counted.outcomes == ["finished_with_log"]
+    reported.assert_not_called()
 
 
 @pytest.mark.asyncio
