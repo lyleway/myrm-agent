@@ -106,6 +106,7 @@ class TestFailurePredicate:
             (AllQueriesFailedError("all failed", [("q", "timeout")]), False),
             (TIMEOUT, False),
             (ValueError("boom"), False),
+            (_denied(403), False),
         ],
         ids=[
             "missing_key",
@@ -119,6 +120,7 @@ class TestFailurePredicate:
             "every_query_timed_out",
             "plain_timeout",
             "unrelated_error",
+            "foreign_error_carrying_a_403",
         ],
     )
     def test_only_a_failure_the_owner_of_the_configuration_can_fix_is_one(
