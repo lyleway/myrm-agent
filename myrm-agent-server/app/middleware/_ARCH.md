@@ -26,7 +26,7 @@ FastAPI 全局 HTTP 中间件。提供文本清洗、认证和缓存控制。
 | `webhook_security.py` | ✅ 核心 | Webhook 安全加固中间件（原始字节防线）：在反序列化 JSON 之前强制校验请求体大小（默认 1MB），防止超大 Payload 导致单机沙箱 OOM 崩溃。 |
 | `ingress.py` | ✅ 核心 | Public Ingress 强制代理纠偏中间件：监听 `/api/` 路由，将 Scheme/Host 覆写为 `get_public_ingress_base_url()`；loopback 与 RFC1918 私有 LAN Host 跳过覆写，避免本地/内网 WebUI 被 stale 公网 URL 劫持。 |
 | `host_allowlist.py` | ✅ 核心 | WebUI 远程暴露时 Host 头 allowlist（DNS rebinding 防护）；公网 Ingress、在线隧道与自托管中继的主机在名单里 | ✅ |
-| `session_idle.py` | ✅ 核心 | 远程暴露路径滑动刷新 WebUI session cookie（30min idle） | ✅ |
+| `session_idle.py` | ✅ 核心 | 远程暴露路径滑动刷新 WebUI session cookie（30min idle）。只续仍然有效的会话：续期前用请求开头同一个解析函数（`resolve_webui_session_username`）按当前密钥重新校验请求带来的 cookie，撤销（会话密钥轮换）时恰好在途的请求不会把已撤销的会话重新签成有效；空闲窗口只在放行时判一次，不在响应时重判 | ✅ |
 | `e2ee.py` | ✅ 核心 | 纯 ASGI；对携带 `X-E2EE-Session` 的每个请求打开配对令牌帧与 JSON 体信封（只收已封的体，明文体拒绝），解密后的正文经 `receive` 交给下游，内容类型改为 `application/json`、长度与明文一致，并在 `send` 上以 `SealedResponse` 封住响应（JSON 整体、事件流逐事件，路由无须知道 E2EE）；会话与配对令牌放入 `scope["state"]`（路由里读作 `request.state`）；未知会话在到达任何处理器前 409 `e2ee_session_unknown`；解密失败 400；活跃请求 sliding refresh session TTL | ✅ |
 | `auth.py` | ✅ 核心 | HTTP 单租户认证；local loopback 跳过 ingress DB；注入 admission_path/trust_zone/`auth_source`/`pair_bound_chat_id`；pair token 只取 E2EE 会话里密封的那一个（`resolve_request_pair_token`），头与 query 里的不算 | ✅ |
 | `ws_auth.py` | ✅ 核心 | WebSocket ASGI 握手鉴权：远程暴露时握手地址只认语音票据（`ticket` 参数，purpose `mobile_ws`），注入 `scope.state.user_id`、`auth_source`（Origin 守卫据此识别凭票据放行的握手）与 pair 绑定 | ✅ |

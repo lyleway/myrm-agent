@@ -65,7 +65,7 @@
 - `app/middleware/auth.py` — 解析 admission_path / trust_zone，pair token bypass
 - `app/middleware/e2ee.py` — mobile remote E2EE：打开请求（配对令牌帧与 JSON 体信封）、封住响应（JSON 整体、事件流逐事件）；活跃 E2EE 请求 sliding refresh session TTL
 - `app/middleware/host_allowlist.py` — DNS rebinding 防护（中继主机在放行名单里）
-- `app/middleware/session_idle.py` — 远程 30min sliding WebUI session
+- `app/middleware/session_idle.py` — 远程 30min sliding WebUI session，只续仍然有效的会话（撤销时在途的请求不会把它重新签活）
 - `app/core/security/auth/identity.py` — identity SSOT（含 pair_token auth_source）
 
 ---

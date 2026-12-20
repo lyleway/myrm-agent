@@ -1,7 +1,7 @@
 """Refresh WebUI session cookies on activity for remote-exposed admission paths.
 
 [POS]
-Sliding idle timeout for remote-exposed WebUI sessions.
+Sliding idle timeout for remote-exposed WebUI sessions; only a session that is still valid slides.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from app.remote_access.trust_zone import TrustZone
+from app.services.webui.access_policy import resolve_webui_session_username
 from app.services.webui.session import (
     REMOTE_IDLE_TTL_SECONDS,
     SESSION_COOKIE_NAME,
@@ -33,6 +34,13 @@ class SessionIdleMiddleware(BaseHTTPMiddleware):
         session_username = getattr(request.state, "session_username", None)
         trust_zone = getattr(request.state, "trust_zone", None)
         if not session_username or trust_zone != TrustZone.REMOTE_EXPOSED.value:
+            return response
+
+        # A revocation (the signing key rotating) that lands while the request runs must not be undone by signing a fresh
+        # cookie from the username admitted at the start, so the cookie the request came with is checked again against the
+        # current key. The idle window is not applied again: it was enforced at admission, and a request let in then that
+        # ran long still counts as activity.
+        if resolve_webui_session_username(request.headers) is None:
             return response
 
         refreshed = create_session_value(session_username)
