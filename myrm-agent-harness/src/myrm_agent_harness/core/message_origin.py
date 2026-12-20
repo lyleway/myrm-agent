@@ -13,7 +13,8 @@ directories) and marks them the same way, so a model that only advises is never 
 [OUTPUT]
 - is_user_authored_human_message: True for a HumanMessage the user wrote, False for runtime-injected ones and other
   message types
-- runtime_human_message: a HumanMessage the runtime writes on the user's behalf, marked so the predicate skips it
+- runtime_human_message: a HumanMessage the runtime writes on the user's behalf, marked so the predicate skips it, and
+  carrying no id (an id marks a message the graph stored, which a notice rebuilt for every request is not)
 - runtime_system_message: a SystemMessage block the runtime writes for the acting model, marked as the runtime's
 - is_runtime_system_block: True for a SystemMessage built by ``runtime_system_message``
 - last_user_authored_index: index of the user's latest message, the start of the current turn (-1 when there is none)
@@ -51,8 +52,14 @@ def is_user_authored_human_message(msg: BaseMessage) -> bool:
 
 
 def runtime_human_message(content: str) -> HumanMessage:
-    """A HumanMessage the runtime appends on the user's behalf; ``is_user_authored_human_message`` skips it."""
-    return HumanMessage(content=content, additional_kwargs={_SYNTHETIC_KEY: True})
+    """A HumanMessage the runtime appends on the user's behalf; ``is_user_authored_human_message`` skips it.
+
+    It carries no id: an id marks a message the graph stored, and a request-local notice is rebuilt for every request,
+    so an id of its own would make it look stored and move whatever is anchored behind it. ``None`` is passed
+    explicitly because the langchain-core releases this package allows differ on whether a message built without
+    an id is given a generated one.
+    """
+    return HumanMessage(content=content, additional_kwargs={_SYNTHETIC_KEY: True}, id=None)
 
 
 def runtime_system_message(content: str) -> SystemMessage:
