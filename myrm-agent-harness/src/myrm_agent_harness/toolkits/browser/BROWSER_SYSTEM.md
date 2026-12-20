@@ -636,7 +636,7 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 
 #### browser_interact_tool — steps[] 批量模式
 
-可选 `steps[]` 在同一页面、同一 snapshot ref 集上顺序执行多步交互，减少 LLM 往返。单步模式仍用 `action` + `ref`；批量模式省略顶层 `action`/`ref`，每步独立指定。语义 DOM HITL 对每一步都会判定，但只有第 1 步可以向人询问：恢复审批会让整个工具调用从第 1 步重跑，第 2 步起才询问的话，前面的步骤（如「保存」「加入购物车」）会被执行两次。第 2 步起遇到高风险步骤时，这一步不执行，在它的位置写 `Step N (action ref): [APPROVAL_NEEDED] …`（要求单独调用 `browser_interact_tool` 且不带 `steps`），其后还有未执行步骤时再补一行 `[BATCH_HALTED: Remaining N steps were not run.]`，批量到此结束。
+可选 `steps[]` 在同一页面、同一 snapshot ref 集上顺序执行多步交互，减少 LLM 往返。单步模式仍用 `action` + `ref`；批量模式省略顶层 `action`/`ref`，每步独立指定：顶层的 `action`、`ref`、`text`、`verify_goal` 与坐标参数只要有一个跟 `steps` 一起给，整次调用返回 `Error: steps cannot be combined with …`，不执行任何一步，因为批量只跑 `steps`，那个顶层参数会被无声丢掉。语义 DOM HITL 对每一步都会判定，但只有第 1 步可以向人询问：恢复审批会让整个工具调用从第 1 步重跑，第 2 步起才询问的话，前面的步骤（如「保存」「加入购物车」）会被执行两次。第 2 步起遇到高风险步骤时，这一步不执行，在它的位置写 `Step N (action ref): [APPROVAL_NEEDED] …`（要求单独调用 `browser_interact_tool` 且不带 `steps`），其后还有未执行步骤时再补一行 `[BATCH_HALTED: Remaining N steps were not run.]`，批量到此结束。
 
 #### browser_interact_tool — 坐标模式 (Visual Mode)
 
