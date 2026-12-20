@@ -170,6 +170,26 @@ async def test_a_close_that_fails_does_not_stop_the_others_or_the_revocation(
     assert _records_of_registry(caplog) == []
 
 
+async def test_a_connection_is_closed_once_its_close_went_out_or_its_peer_is_gone(
+    registry: ConnectionRegistry, peer: _Peer
+) -> None:
+    sent, gone, stalled = (
+        peer.connection("sent", BROWSER),
+        peer.connection("gone", BROWSER, failing=True),
+        peer.connection("stalled", BROWSER, blocked=True),
+    )
+    for connection in (sent, gone, stalled):
+        registry.register(connection)
+
+    await registry.revoke([BROWSER])
+
+    assert sent.closed.is_set() and gone.closed.is_set()
+    assert not stalled.closed.is_set()
+    peer.release.set()
+    await asyncio.sleep(0.01)
+    assert stalled.closed.is_set()
+
+
 async def test_a_failing_close_is_swallowed_and_only_noted_at_debug_level(peer: _Peer, caplog: pytest.LogCaptureFixture) -> None:
     connection = peer.connection("gone", BROWSER, failing=True)
 

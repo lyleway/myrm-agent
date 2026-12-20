@@ -19,7 +19,9 @@ It wraps ``send`` only. A revoked connection is marked closed first, then its re
 for an event stream an empty final chunk); from then on the application's ``send`` raises ``OSError``, which is what the
 server raises when a peer disconnects, so Starlette turns it into ``WebSocketDisconnect`` or ``ClientDisconnect`` and
 even a handler that only sends ends. ``receive`` is left alone (the server wakes a handler blocked in it once the close
-is out) and no handler task is cancelled. Anything that is not a registered connection passes through untouched.
+is out) and no handler task is cancelled. The call of a revoked connection returns only after its close went out (or its
+peer is gone): a server drops the transport when the application returns, which would lose a close that a peer that
+stopped reading still holds back. Anything that is not a registered connection passes through untouched.
 """
 
 from __future__ import annotations
@@ -101,6 +103,11 @@ class _RequestWatch:
         if self._connection is not None:
             self._registry.unregister(self._connection)
 
+    async def close_sent(self) -> None:
+        """Return once the close of a revoked connection has gone out or its peer is gone; at once for any other connection."""
+        if self._connection is not None and self._connection.revoked:
+            await self._connection.closed.wait()
+
     async def send(self, message: Message) -> None:
         connection = self._connection
         if connection is not None:
@@ -161,3 +168,6 @@ class RevocationGuardMiddleware:
             logger.debug("Handler of a revoked connection ended with %s", type(exc).__name__)
         finally:
             watch.release()
+        # A server drops the transport as soon as the application returns, so a close still held back by a peer that
+        # stopped reading would be lost, and the peer would see an abnormal closure instead of the close code.
+        await watch.close_sent()

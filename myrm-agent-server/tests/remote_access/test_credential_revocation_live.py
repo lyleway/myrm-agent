@@ -3,7 +3,7 @@
 ``tests/middleware/test_revocation_guard.py`` sets up every ordering by hand at the ASGI level. Here nothing is stood in for: a
 browser signs in and opens the workspace event stream, the agent attach stream, a terminal and a voice socket; a paired phone opens
 the speech socket with a ticket; then the password changes (or password protection is turned on) through the real route, and what the
-clients see is what a user would.
+clients see is what a user would. Clients that stop reading are real too: the server writes until the kernel refuses more.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
@@ -19,7 +20,8 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 import websockets
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi.responses import StreamingResponse
 from myrm_agent_harness.core.features import _reset_for_testing
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed, InvalidStatus
@@ -51,6 +53,8 @@ _CHAT = "chat-live"
 _REVOKED = 4401
 _LAN_PEER = ("192.168.1.20", 50000)
 _WAIT = 5.0
+_BLOCK = os.urandom(65536)  # incompressible, so a few of these fill a socket buffer even where WebSockets deflate
+_FLOODS = ("stream", "browser-socket", "phone-socket")
 
 
 @dataclass(eq=False)
@@ -75,11 +79,14 @@ class _EventStream:
 class _Stack:
     """The server on a real loopback port, and the clients a browser and a phone are."""
 
-    def __init__(self, app: FastAPI, port: int, manager: TerminalManager, records: list[logging.LogRecord]) -> None:
+    def __init__(
+        self, app: FastAPI, port: int, manager: TerminalManager, records: list[logging.LogRecord], written: dict[str, int]
+    ) -> None:
         self.app = app
         self.port = port
         self.manager = manager
         self.records = records
+        self.written = written
         self.on_this_machine = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=_WAIT)
         self.through_a_tunnel = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", headers=TUNNEL_HOST, timeout=_WAIT)
 
@@ -160,6 +167,50 @@ async def _read_until(connection: ClientConnection, marker: bytes) -> None:
                 seen += frame
 
 
+async def _flood_socket(websocket: WebSocket, written: dict[str, int], name: str) -> None:
+    await websocket.accept()
+    while True:
+        written[name] += 1
+        await websocket.send_bytes(_BLOCK)
+
+
+def _flood_router(written: dict[str, int]) -> APIRouter:
+    """Routes that write until their peer stops reading; ``written`` counts the chunks each has handed to the server so far."""
+    router = APIRouter()
+
+    @router.get("/api/v1/flood/stream")
+    async def stream() -> StreamingResponse:
+        async def chunks() -> AsyncIterator[bytes]:
+            while True:
+                written["stream"] += 1
+                yield _BLOCK
+
+        return StreamingResponse(chunks(), media_type="text/event-stream")
+
+    @router.websocket("/api/v1/flood/socket")
+    async def browser_socket(websocket: WebSocket) -> None:
+        await _flood_socket(websocket, written, "browser-socket")
+
+    @router.websocket("/api/v1/ws/stt/flood")  # under the prefix a paired phone's ticket is good for
+    async def phone_socket(websocket: WebSocket) -> None:
+        await _flood_socket(websocket, written, "phone-socket")
+
+    return router
+
+
+async def _until_blocked(written: dict[str, int], quiet: float = 0.3) -> None:
+    """Return once every flood has written and none has for ``quiet`` seconds: the server is stuck writing to all of them."""
+    async with asyncio.timeout(2 * _WAIT):
+        seen, since = dict(written), time.monotonic()
+        while True:
+            await asyncio.sleep(0.05)
+            now = dict(written)
+            if now != seen:
+                seen, since = now, time.monotonic()
+            elif all(now.values()) and time.monotonic() - since >= quiet:
+                return
+
+
 @pytest.fixture
 def running_turn() -> Iterator[StreamContentCollector]:
     """A chat with a turn in progress, as the attach route sees one."""
@@ -187,6 +238,8 @@ async def stack(protected_webui: None, monkeypatch: pytest.MonkeyPatch) -> Async
     app.include_router(terminal_router, prefix=TERMINAL_PREFIX)
     app.include_router(stt_ws_router, prefix="/api/v1/ws/stt")
     app.include_router(voice_ws_router, prefix="/api/v1/ws/voice")
+    written = dict.fromkeys(_FLOODS, 0)
+    app.include_router(_flood_router(written))
     register_middlewares(app)
 
     records: list[logging.LogRecord] = []
@@ -201,7 +254,7 @@ async def stack(protected_webui: None, monkeypatch: pytest.MonkeyPatch) -> Async
         loggers = [logging.getLogger(), logging.getLogger("uvicorn.error")]
         for logger in loggers:
             logger.addHandler(collector)
-        live = _Stack(app, port, manager, records)
+        live = _Stack(app, port, manager, records, written)
         try:
             assert connection_registry.live_count() == 0
             yield live
@@ -342,3 +395,44 @@ async def test_a_burst_of_streams_is_cut_together_within_the_bound(stack: _Stack
             assert stream.error is None
         assert time.monotonic() - started < 2.0
         assert connection_registry.live_count() == 0
+
+
+async def test_clients_that_stop_reading_hold_the_password_change_for_the_bound_only_and_every_connection_still_ends(
+    stack: _Stack,
+) -> None:
+    """What the bound exists for: peers whose sockets are full cannot be told anything, yet the change must return."""
+    cookie = await stack.sign_in()
+    ticket = create_pairing_token(chat_id=_CHAT, purpose=MOBILE_WS_PURPOSE)
+    async with (
+        stack.through_a_tunnel.stream("GET", "/api/v1/flood/stream", headers=_cookie(cookie)) as events,
+        stack.socket("/api/v1/flood/socket", cookie=cookie) as browser,
+        stack.socket("/api/v1/ws/stt/flood", tunnel=True, query=f"?ticket={ticket}") as phone,
+    ):
+        assert events.status_code == 200
+        await _until(lambda: connection_registry.live_count() == 3)
+        await _until_blocked(stack.written)  # none of the three reads: the server is stuck writing to all of them
+        logged_before = len(stack.records)
+
+        started = time.monotonic()
+        changing = asyncio.create_task(stack.change_password(cookie))
+        await _until(lambda: connection_registry.live_count() == 0)
+        # The old session is dead as soon as the closes are pending, not once they finish.
+        assert (await stack.through_a_tunnel.get("/api/v1/workspace/stream", headers=_cookie(cookie))).status_code == 401
+        assert not changing.done()
+        await changing
+        held = time.monotonic() - started
+        assert 0.9 <= held < 3.0, f"the change returned after {held:.2f} s; the bound is 1 s"
+
+        # Reading resumes: what was queued ahead of the close arrives first, then each peer is told.
+        await asyncio.wait_for(events.aread(), _WAIT)
+        assert await _closed_with(browser, within=_WAIT) == _REVOKED
+        assert await _closed_with(phone, within=_WAIT) == _REVOKED
+
+    written = dict(stack.written)
+    await asyncio.sleep(0.3)
+    assert stack.written == written, "the routes keep writing after their connection was cut"
+    assert connection_registry.live_count() == 0
+    assert [record.getMessage() for record in stack.records[logged_before:]] == [
+        "3 revoked connection(s) were still closing after 1 s; each finishes once its peer reads or disconnects"
+    ]
+    assert stack.records[-1].exc_info is None

@@ -51,6 +51,7 @@ class _Wire:
     def __init__(self, delay: Callable[[], float] | None = None) -> None:
         self.sent: list[Message] = []
         self._gate: asyncio.Event | None = None
+        self._peer_gone = False
         self._delay = delay
 
     def stall(self) -> None:
@@ -59,6 +60,11 @@ class _Wire:
     def resume(self) -> None:
         assert self._gate is not None
         self._gate.set()
+
+    def disconnect(self) -> None:
+        """The peer goes away while writes are held back: each of them fails the way a server's ``send`` does."""
+        self._peer_gone = True
+        self.resume()
 
     @property
     def types(self) -> list[str]:
@@ -69,6 +75,8 @@ class _Wire:
             await asyncio.sleep(self._delay())
         if self._gate is not None:
             await self._gate.wait()
+        if self._peer_gone:
+            raise OSError("peer is gone")
         self.sent.append(message)
 
 
@@ -386,6 +394,49 @@ async def test_a_write_that_races_the_close_gets_the_error_instead_of_landing_be
     assert await revoking == 1
     assert wire.sent[-1] == CLOSE_OF[kind]
     await guarded
+
+
+async def _end_handler_while_close_is_held_back(
+    registry: ConnectionRegistry, kind: Kind
+) -> tuple[asyncio.Task[None], asyncio.Task[int], _Wire]:
+    """A revoked connection whose peer stopped reading: the handler has ended on the error, the close is still held back."""
+    handler, wire = _Handler(kind), _Wire()
+    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], kind)
+    await _within(handler.opened)
+    wire.stall()
+    revoking = asyncio.create_task(registry.revoke([BROWSER]))
+    handler.write_now.set()
+    await _within(handler.write_done)
+    await asyncio.sleep(0.02)
+    return guarded, revoking, wire
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_the_call_of_a_revoked_connection_returns_only_after_its_close_went_out(
+    registry: ConnectionRegistry, kind: Kind
+) -> None:
+    """A server drops the transport once the application returns, so a close that a stalled peer still holds back would be lost."""
+    guarded, revoking, wire = await _end_handler_while_close_is_held_back(registry, kind)
+
+    assert not guarded.done()
+    wire.resume()
+    await guarded
+
+    assert wire.sent[-1] == CLOSE_OF[kind]
+    assert await revoking == 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_the_call_of_a_revoked_connection_also_returns_when_its_peer_is_gone_before_the_close_went_out(
+    registry: ConnectionRegistry, kind: Kind
+) -> None:
+    guarded, revoking, wire = await _end_handler_while_close_is_held_back(registry, kind)
+
+    wire.disconnect()
+    await asyncio.wait_for(guarded, 2.0)
+
+    assert CLOSE_OF[kind] not in wire.sent
+    assert await revoking == 1
 
 
 @pytest.mark.parametrize("kind", KINDS)

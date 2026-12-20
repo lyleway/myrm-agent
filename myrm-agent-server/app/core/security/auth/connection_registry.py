@@ -4,7 +4,7 @@
 
 [OUTPUT]
 - CredentialClass: the three kinds of credential an authenticated realtime connection is admitted on
-- TrackedConnection: one registered connection and the callable that closes it
+- TrackedConnection: one registered connection, the callable that closes it, and the event set once that close went out or failed
 - ConnectionRegistry: live connections per credential class plus a generation counter per class
 - connection_registry: process singleton
 
@@ -25,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 logger = logging.getLogger(__name__)
@@ -51,11 +51,12 @@ Generations = tuple[int, ...]
 
 @dataclass(eq=False, slots=True)
 class TrackedConnection:
-    """A connection the registry may have to close; ``revoked`` is set before its close is sent."""
+    """A connection the registry may have to close; ``revoked`` is set before its close is sent, ``closed`` once it went out."""
 
     credential_class: CredentialClass
     close: Callable[[], Awaitable[None]]
     revoked: bool = False
+    closed: asyncio.Event = field(default_factory=asyncio.Event, init=False, repr=False)
 
     async def close_quietly(self) -> None:
         """Send the close; a peer that is already gone is not an error, the connection is marked revoked either way."""
@@ -63,6 +64,8 @@ class TrackedConnection:
             await self.close()
         except Exception:
             logger.debug("Closing a revoked connection failed", exc_info=True)
+        finally:
+            self.closed.set()
 
 
 class ConnectionRegistry:
