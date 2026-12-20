@@ -5,6 +5,7 @@
 - navigation::Navigator (POS: throttled page navigation)
 - session.snapshot_manager::SnapshotManager, SnapshotResult (POS: snapshot generation)
 - session.interactor::Interactor, session.extractor::Extractor (POS: element interaction, content extraction)
+- session.structured_extractor::StructuredExtractor, session.browser_session_extraction_mixin::ContentVault, langchain_core.language_models::BaseChatModel (POS: the structured extraction, the vault for oversized extracted text and the vision model the extraction mixin works with)
 - session.console_logger / network (NetworkLogger, NetworkIntelligence) / dialog_manager / device_emulator / vision_verifier (POS: per-page components owned by the aggregate root)
 - pool::GlobalBrowserPool, pool.extension_bridge::ExtensionBridge (POS: browser pool, user-browser extension bridge)
 - observability::BrowserObservability, recording_manager::RecordingManager, session.download::DownloadManager, session.session_persistence::SessionPersistence (POS: optional per-session services owned by the aggregate root)
@@ -13,8 +14,8 @@
 - utils.runtime.user_control::UserControl, DEFAULT_WAIT_TIMEOUT_S (POS: control hold and wait budget the mixins' takeover wait is typed against)
 
 [OUTPUT]
-- SessionHost: base of the interaction, download, navigation, tab, page, CAPTCHA, network, lifecycle and takeover
-  mixins; declares the attributes and methods the BrowserSession aggregate root and its mixins provide to one
+- SessionHost: base of the interaction, download, navigation, tab, page, CAPTCHA, network, lifecycle, takeover and
+  extraction mixins; declares the attributes and methods the BrowserSession aggregate root and its mixins provide to one
   another. Type-checking only: at runtime it is `object`, so the MRO of BrowserSession is unchanged.
 
 [POS]
@@ -28,6 +29,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from langchain_core.language_models import BaseChatModel
     from patchright.async_api import Page
 
     from myrm_agent_harness.utils.runtime.user_control import DEFAULT_WAIT_TIMEOUT_S, UserControl
@@ -41,6 +43,7 @@ if TYPE_CHECKING:
     from ..pool.extension_bridge import ExtensionBridge
     from ..recording_manager import RecordingManager
     from ..snapshot import RefInfo
+    from .browser_session_extraction_mixin import ContentVault
     from .console_logger import ConsoleLogger
     from .device_emulator import DeviceEmulator
     from .dialog_manager import DialogManager
@@ -50,6 +53,7 @@ if TYPE_CHECKING:
     from .network import NetworkIntelligence, NetworkLogger
     from .session_persistence import SessionPersistence
     from .snapshot_manager import SnapshotManager, SnapshotResult
+    from .structured_extractor import StructuredExtractor
     from .tab_controller import TabController
     from .vision_verifier import VisionVerifier
 
@@ -82,6 +86,9 @@ if TYPE_CHECKING:
         _snapshot_manager: SnapshotManager | None
         _interactor: Interactor | None
         _extractor: Extractor | None
+        _structured_extractor: StructuredExtractor
+        _content_vault: ContentVault | None
+        _vision_llm: BaseChatModel | None
         _hitl_caller_tool: str | None
 
         async def _initialize_components(self) -> None: ...
@@ -93,6 +100,7 @@ if TYPE_CHECKING:
         def _require_navigator(self) -> Navigator: ...
         def _require_snapshot_manager(self) -> SnapshotManager: ...
         def _require_interactor(self) -> Interactor: ...
+        def _require_extractor(self) -> Extractor: ...
         def get_active_page(self) -> Page: ...
         def get_active_tab_id(self) -> str: ...
         def get_ref_info(self, ref_id: str) -> RefInfo | None: ...
