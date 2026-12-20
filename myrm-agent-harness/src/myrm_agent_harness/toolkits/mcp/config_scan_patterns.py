@@ -4,9 +4,10 @@
 - SECRET_REF_PREFIX, RISKY_SERVER_PATTERNS, EXFILTRATION_URL_PATTERNS
 - NAME_INJECTION_PATTERNS, SENSITIVE_PATH_PATTERN, NPX_AUTO_INSTALL
 - INJECTION_PATTERN_SPECS (description/instruction poisoning patterns)
+- CREDENTIAL_ENV_NAME_TOKENS, CREDENTIAL_HEADER_NAME_TOKENS (name fragments whose values are credentials)
 
 [POS]
-Compiled regex pattern constants for MCP static and runtime surface scanners.
+Compiled regex pattern constants and credential-name fragments for MCP static and runtime surface scanners.
 """
 
 from __future__ import annotations
@@ -14,6 +15,11 @@ from __future__ import annotations
 import re
 
 SECRET_REF_PREFIX = "{{secret:"
+
+# Lowercase fragments of a name whose value is a credential: the static scan blocks a plaintext value under such a name.
+# Environment variables and headers are named differently, so each has its own list.
+CREDENTIAL_ENV_NAME_TOKENS: tuple[str, ...] = ("key", "token", "secret", "password", "credential")
+CREDENTIAL_HEADER_NAME_TOKENS: tuple[str, ...] = ("authorization", "api-key", "apikey", "token", "secret")
 
 RISKY_SERVER_PATTERNS: tuple[tuple[re.Pattern[str], str, str, str], ...] = (
     (

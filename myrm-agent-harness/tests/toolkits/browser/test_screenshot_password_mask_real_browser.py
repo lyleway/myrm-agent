@@ -25,6 +25,7 @@ from myrm_agent_harness.toolkits.browser.utils.page_screenshot import REQUESTED_
 from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
 from tests.toolkits.browser._browser_available import chromium_available
 from tests.toolkits.browser._cross_site_iframes import iframe_session, load_iframe
+from tests.toolkits.browser._password_mask_pixels import WHITE, colours, mask_share
 
 pytestmark = [
     pytest.mark.integration,
@@ -33,8 +34,6 @@ pytestmark = [
 ]
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-_MASK_COLOUR = (255, 0, 255)
-_WHITE = (255, 255, 255)
 # Of the field's box: the overlay of a frame in another process sits off by the border (2 px) of each iframe it is in.
 _MASKED_SHARE = 0.75
 # Without the page's head masked, about half of the captures of a page with nothing to mask in its top document left
@@ -88,14 +87,6 @@ async def _field_region(page: Page, box: dict[str, float], *, mask_passwords: bo
     return image.crop((left, top, left + round(box["width"] * scale), top + round(box["height"] * scale)))
 
 
-def _colours(region: Image.Image) -> list[tuple[int, int | tuple[int, ...]]]:
-    return region.getcolors(maxcolors=region.width * region.height) or []
-
-
-def _mask_share(region: Image.Image) -> float:
-    return sum(count for count, colour in _colours(region) if colour == _MASK_COLOUR) / (region.width * region.height)
-
-
 async def _unmasked_region_once_drawn(page: Page, box: dict[str, float]) -> Image.Image:
     """An unmasked capture of the field's place once it shows something.
 
@@ -104,7 +95,7 @@ async def _unmasked_region_once_drawn(page: Page, box: dict[str, float]) -> Imag
     async with asyncio.timeout(_WAIT_S):
         while True:
             region = await _field_region(page, box, mask_passwords=False)
-            if any(colour != _WHITE for _, colour in _colours(region)):
+            if any(colour != WHITE for _, colour in colours(region)):
                 return region
             await asyncio.sleep(0.05)
 
@@ -116,10 +107,10 @@ async def test_a_password_field_is_masked_wherever_it_sits_unless_asked_not_to(u
         box = await field.bounding_box()
         assert box is not None
 
-        assert _mask_share(await _unmasked_region_once_drawn(page, box)) == 0
+        assert mask_share(await _unmasked_region_once_drawn(page, box)) == 0
         for _ in range(_CAPTURES):
             await asyncio.sleep(0.1)
-            assert _mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
+            assert mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
 
 
 async def test_a_frame_that_detaches_before_the_driver_resolves_its_mask_costs_a_retry_not_the_image() -> None:

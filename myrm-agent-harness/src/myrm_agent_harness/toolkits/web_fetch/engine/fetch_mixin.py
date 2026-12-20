@@ -7,9 +7,11 @@ web_fetch.extractors.x_extractor::extract_x_post, is_x_url (POS: X post fast-pat
 web_fetch.extractors.youtube_extractor::extract_youtube_transcript, is_youtube_url (POS: YouTube transcript fast-path)
 web_fetch.fetchers.protocols::FetcherType, FetchResult (POS: Fetcher protocol types)
 web_fetch.processing.antibot_detector::check_challenge_headers, classify_block (POS: Anti-bot, JS-shell, and error-page classification)
+web_fetch.processing.login_wall::login_wall_segment (POS: The sign-in word a redirect landed on)
 web_fetch.processing.pipeline::run_on_conversion_thread (POS: Dedicated conversion thread runner)
 web_fetch.router::domain_key (POS: Domain normalization key)
 web_fetch.engine.types::DEGRADABLE_4XX (POS: Shared engine types and constants)
+utils.url_utils::sanitize_url_for_error (POS: A URL shown without its credentials, query and fragment)
 
 [OUTPUT]
 FetchEngineFetchMixin: Network fetch, platform fast-path, L1 HTTP with optional L4 escalation, and failure-history feedback mixin
@@ -27,6 +29,7 @@ from typing import TYPE_CHECKING
 from langchain_core.documents import Document
 
 from myrm_agent_harness.utils.content_sniff import PayloadKind
+from myrm_agent_harness.utils.url_utils import sanitize_url_for_error
 
 from ..extractors.bilibili_extractor import extract_bilibili_subtitle, is_bilibili_url
 from ..extractors.weixin_extractor import extract_weixin_article, is_weixin_article_url
@@ -34,6 +37,7 @@ from ..extractors.x_extractor import extract_x_post, is_x_url
 from ..extractors.youtube_extractor import extract_youtube_transcript, is_youtube_url
 from ..fetchers.protocols import FetcherType, FetchResult
 from ..processing.antibot_detector import check_challenge_headers, classify_block
+from ..processing.login_wall import login_wall_segment
 from ..router import domain_key
 from .types import DEGRADABLE_4XX
 
@@ -44,6 +48,11 @@ if TYPE_CHECKING:
     from .types import FailureKind
 
 logger = logging.getLogger(__name__)
+
+# What a 4xx that is not degradable is remembered as; any other status is an error page.
+_HTTP_FAILURE_KINDS: dict[int, FailureKind] = {401: "needs_login", 404: "not_found", 410: "not_found"}
+# Long enough to show the whole path of a sign-in landing, so a logged hit can be judged afterwards.
+_LOGGED_URL_CHARS = 200
 
 
 class FetchEngineFetchMixin:
@@ -85,9 +94,18 @@ class FetchEngineFetchMixin:
             return None, False, fetch_result
 
         if 400 <= fetch_result.status_code < 500 and fetch_result.status_code not in DEGRADABLE_4XX:
-            failure_kind: FailureKind = "not_found" if fetch_result.status_code in (404, 410) else "error_page"
+            failure_kind = _HTTP_FAILURE_KINDS.get(fetch_result.status_code, "error_page")
             self._record_failure_reason(url, failure_kind, f"HTTP {fetch_result.status_code}")
             logger.warning(f"HTTP {fetch_result.status_code} not degradable, abort: {url}")
+            return None, False, None
+
+        # A redirect to a sign-in page ends the crawl: what is read there is the form, not the page that was asked for,
+        # escalating to a remote fetcher lands on the same wall, and the site is not failing, so no domain failure.
+        sign_in_word = login_wall_segment(url, fetch_result.url)
+        if sign_in_word is not None:
+            self._record_failure_reason(url, "needs_login", f"Redirected to a sign-in page (/{sign_in_word})")
+            landing = sanitize_url_for_error(fetch_result.url, max_length=_LOGGED_URL_CHARS)
+            logger.info("Sign-in wall [%s]: %s", sign_in_word, landing)
             return None, False, None
 
         # Files (PDF, Office, images) reach here as raw bytes with empty html, so they are routed to a file parser

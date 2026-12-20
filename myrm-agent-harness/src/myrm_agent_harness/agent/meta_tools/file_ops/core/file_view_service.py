@@ -8,7 +8,7 @@
 - result_formatter::ResultFormatter, FileContent, DirectoryListing (POS: result formatter)
 - file_integrity_guard::get_file_integrity_guard (POS: records what the model has read, for the read-before-edit gate)
 - context_management.infra.session_lock::get_current_chat_id (POS: current chat context)
-- utils.file_utils::parse_path_with_range (POS: a path argument's file and validated line range)
+- utils.file_utils::parse_path_with_range (POS: the path and the validated range of a path argument: lines of a file, entries of a directory)
 - core.security.tool_registry::strip_read_range (POS: the file path of a path argument, without its ``:START-END`` range, for display)
 - utils.token_estimation::estimate_content_tokens (POS: token estimate of the lines an archived-context read asks for)
 - utils.line_endings::view_lines (POS: the lines a view counts, so a range read is charged for the lines its range selects)
@@ -18,8 +18,9 @@
 - core.read_semaphore::get_read_semaphore (POS: read concurrency control)
 
 [OUTPUT]
-- FileViewService: reads one or several paths (files with an optional line range, directories) under a concurrency
-  limit, records full reads and range reads with the integrity guard, and notifies the observers.
+- FileViewService: reads one or several paths (files with an optional line range, directories with an optional entry
+  range, paged to ``max_read_chars``) under a concurrency limit, records full reads and range reads with the
+  integrity guard, and notifies the observers.
 
 [POS]
 Read side of the file tools, split from FileOperationService so the write side (create, str_replace) stays focused.
@@ -60,7 +61,7 @@ logger = logging.getLogger(__name__)
 
 
 class FileViewService:
-    """VIEW operation: files (optionally a line range) and directory listings."""
+    """VIEW operation: files (optionally a line range) and directory listings (optionally an entry range)."""
 
     def __init__(
         self,
@@ -115,15 +116,15 @@ class FileViewService:
         """查看单个路径
 
         Args:
-            path_str: 路径字符串(可能包含行号范围)
+            path_str: 路径字符串(可能带范围：文件的行号范围，或目录的条目号范围)
 
         Returns:
             格式化后的内容
         """
-        # 解析路径和行号范围
+        # 解析路径和范围
         resolved_path, view_range = parse_path_with_range(path_str)
 
-        # 提取显示路径(不含行号范围)
+        # 提取显示路径(不含范围)
         display_path = strip_read_range(path_str)
 
         # 创建策略
@@ -138,7 +139,13 @@ class FileViewService:
         # 检查是否是目录
         if await strategy.is_directory(resolved_path):
             entries = await strategy.list_directory(resolved_path)
-            listing = DirectoryListing(path=resolved_path, display_path=display_path, entries=entries)
+            listing = DirectoryListing(
+                path=resolved_path,
+                display_path=display_path,
+                entries=entries,
+                view_range=view_range,
+                max_chars=self.io_config.max_read_chars,
+            )
             return ResultFormatter.format_directory_listing(listing)
 
         pre_read_archive_decision = await evaluate_archive_full_read_before_content(

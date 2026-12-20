@@ -45,22 +45,22 @@ class StrReplaceEdit:
 
 @dataclass
 class ViewRange:
-    """视图行号范围"""
+    """视图范围：文件的行号范围，或目录的条目号范围（1-indexed，含两端）"""
 
-    start: int  # 起始行号（1-indexed）
-    end: int  # 结束行号（-1 表示到文件末尾）
+    start: int  # 起始序号（1-indexed）
+    end: int  # 结束序号（-1 表示到末尾）
 
-    def to_slice(self, total_lines: int) -> tuple[int, int]:
+    def to_slice(self, total: int) -> tuple[int, int]:
         """转换为切片索引（0-indexed）
 
         Args:
-            total_lines: 文件总行数
+            total: 总数（文件为总行数，目录为总条目数）
 
         Returns:
             (start_idx, end_idx) 元组
         """
         start_idx = max(0, self.start - 1)
-        end_idx = total_lines if self.end == -1 else min(total_lines, self.end)
+        end_idx = total if self.end == -1 else min(total, self.end)
         return start_idx, end_idx
 
 

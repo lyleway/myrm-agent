@@ -10,7 +10,8 @@
 
 [OUTPUT]
 - WebFetchChat: a new chat of an agent that holds web_fetch_tool (and, when given, a network blocklist of hosts it must
-  never read, or a capability set that leaves web_fetch_tool out); ``send`` puts one message through the real composer
+  never read, a capability set that leaves web_fetch_tool out, or a prebuilt skill that every message invokes from the
+  composer's slash palette); ``send`` puts one message through the real composer
   and returns the turn once its server run is stored and the page has settled (``hook_stream`` records the agent-stream
   request bodies the page sends, for ``inspect`` to read); ``backend_log`` is what the private backend logged since the
   chat opened. The agent runs on the model the process environment names (see tests.support.scripted_web_fetch_model for
@@ -35,7 +36,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,7 @@ from tests.support.chrome_mcp_e2e import (
     composer,
     get_e2e_api_url,
     get_e2e_ui_url,
+    http_json,
     wait_for_state,
 )
 from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_turn
@@ -234,10 +236,39 @@ def _bound_and_hooked(agent_id: str) -> Callable[[ChromeMcpClient, McpPage], Non
     return hook
 
 
+def _payload(reply: object) -> dict[str, object]:
+    """The body of an API reply, whether or not the server wraps it in ``data``."""
+    assert isinstance(reply, dict), reply
+    data = reply.get("data")
+    return data if isinstance(data, dict) else reply
+
+
+def _bind_prebuilt_skill(api_url: str, agent_id: str, skill_id: str) -> None:
+    """Switch the prebuilt skill on as a user does, then make it one of the agent's own.
+
+    Enabling a skill that declares permissions switches nothing on and names them; approving them is the user's step in
+    the permission dialog, and only the enable after it takes (a runtime that kept an earlier approval enables at once).
+    The guard around a loaded skill refuses a tool whose permission was not approved. The slash palette lists an agent's
+    own skills.
+    """
+    skill_url = f"{api_url}/api/v1/skills/{skill_id}"
+    enabled = _payload(http_json("POST", f"{skill_url}/enable"))
+    if enabled.get("pending_approval") is True:
+        declared = enabled.get("required_permissions")
+        assert isinstance(declared, list) and declared, enabled
+        granted = http_json("POST", f"{skill_url}/permissions/grant", body={"permissions": declared})
+        assert isinstance(granted, dict) and granted.get("success") is True, granted
+        enabled = _payload(http_json("POST", f"{skill_url}/enable"))
+    assert enabled.get("enabled") is True, enabled
+    bound = http_json("PUT", f"{api_url}/api/v1/user-agents/{agent_id}", body={"skill_ids": [skill_id]})
+    assert isinstance(bound, dict) and bound.get("success") is not False, bound
+
+
 class WebFetchChat:
     """A new chat of an agent that holds web_fetch_tool and runs its calls without asking; each ``send`` is one more turn.
 
     ``capabilities``, when given, is the only set the agent holds: one without ``net_fetch`` has no web_fetch_tool.
+    ``skill`` names a prebuilt skill the agent owns; every ``send`` picks its chip from the slash palette first.
     """
 
     def __init__(
@@ -248,13 +279,16 @@ class WebFetchChat:
         *,
         network_blocklist: tuple[str, ...] = (),
         capabilities: tuple[str, ...] = (),
+        skill: str = "",
     ) -> None:
         self._api_url = get_e2e_api_url()
         self._ui_url = get_e2e_ui_url()
         self._agent_id = setup_auto_approving_agent(
             ledger, _SYSTEM_PROMPT, (), network_blocklist=network_blocklist, capabilities=capabilities
         )
-        self._probe = new_agent_chat(tmp_path, ledger, prefix, self._agent_id)
+        if skill:
+            _bind_prebuilt_skill(self._api_url, self._agent_id, skill)
+        self._probe = replace(new_agent_chat(tmp_path, ledger, prefix, self._agent_id), skill_name=skill)
         self._turns_sent = 0
 
     @property
@@ -309,7 +343,7 @@ class WebFetchChat:
             self._ui_url,
             self._probe,
             prompt,
-            invoke_skill=False,
+            invoke_skill=bool(self._probe.skill_name),
             before_send=_bound_and_hooked(self._agent_id) if hook_stream else agent_bound(self._agent_id),
             while_open=read_settled_turn,
         )

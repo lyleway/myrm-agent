@@ -9,7 +9,7 @@
 - persist_artifact_event: function — Persist harness registry batch (legacy)
 
 [POS]
-Persists chat artifacts for deploy/hydrate; Artifact.id matches SSE file_id; registering a file again adds a version.
+Persists chat artifacts for deploy/hydrate; Artifact.id matches SSE file_id; registering a file again adds a version unless its bytes equal the newest one.
 """
 
 from __future__ import annotations
@@ -107,6 +107,8 @@ async def upsert_processor_artifact(
 ) -> str:
     """Upsert deploy DB row keyed by storage file_id; returns latest version id.
 
+    Registering a file whose bytes differ from the newest version adds a version; identical bytes return that version.
+
     *source_path* (see ``to_source_path``) records the workspace file the row tracks; leave it unset when the
     bytes do not come from one, and an update that does not pass it keeps the stored value.
     """
@@ -154,6 +156,21 @@ async def upsert_processor_artifact(
         artifact.description = description
     if source_path is not None:
         artifact.source_path = source_path
+
+    latest = (
+        await db.execute(
+            select(ArtifactVersion.id, ArtifactVersion.sha256_hash)
+            .where(ArtifactVersion.artifact_id == artifact.id)
+            .order_by(ArtifactVersion.created_at.desc())
+            .limit(1)
+        )
+    ).first()
+    if latest is not None and sha256_hash and latest.sha256_hash == sha256_hash:
+        # The newest version already is these bytes (the publish tool and the run-end processor register the same file),
+        # so a second version would only repeat it in the version list; the name and path updates above still land.
+        vault.purge_object(vault_uri)
+        await db.commit()
+        return latest.id
 
     version = ArtifactVersion(
         id=str(uuid.uuid4()),

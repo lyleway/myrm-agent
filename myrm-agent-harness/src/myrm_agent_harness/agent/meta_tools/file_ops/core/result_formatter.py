@@ -17,6 +17,7 @@ Provides FileContent, DirectoryListing, ResultFormatter.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..constants import LINE_NUMBER_WIDTH, SEPARATOR_WIDTH
@@ -60,6 +61,30 @@ class DirectoryListing:
     path: str  # 目录路径
     display_path: str  # 显示路径
     entries: list[DirectoryEntry]  # 目录条目列表
+    view_range: ViewRange | None = None  # 条目号范围（1-indexed，写法与文件的行号范围相同）
+    max_chars: int | None = None  # 一页输出（含安全包裹）的字符上限；None 表示不分页
+
+
+def _rows_within(rows: list[str], budget: int) -> int:
+    """这些行本身（含换行）至多放得下前几行；再多的行无论外层加什么都放不下。"""
+    used = 0
+    for count, row in enumerate(rows):
+        used += len(row) + 1
+        if used > budget:
+            return count
+    return len(rows)
+
+
+def _largest_page(render: Callable[[int], str], upper: int, budget: int) -> int:
+    """``[1, upper]`` 内页面 ``render(count)`` 不超过 ``budget`` 字符的最大条数；都超出时取 1，保证一页至少列一条。"""
+    low, high = 1, upper
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(render(middle)) <= budget:
+            low = middle
+        else:
+            high = middle - 1
+    return low
 
 
 class ResultFormatter:
@@ -150,10 +175,19 @@ class ResultFormatter:
             return wrap_with_tool_output_tag(formatted)
 
     @staticmethod
+    def _format_entry(entry: DirectoryEntry) -> str:
+        """目录列表中的一行"""
+        name, is_dir, size = entry
+        return f" {name}/" if is_dir else f" {name} ({ResultFormatter._format_size(size)})"
+
+    @staticmethod
     def format_directory_listing(listing: DirectoryListing) -> str:
         """格式化目录列表
 
         使用 <tool_output> 标签包裹，防止 prompt injection。
+
+        条目按目录给出的顺序编号，范围（``path:N-M``）选出要列的条目。所选条目一页放不下时只列放得下的前若干条，
+        并写明接着读的 ``path:N-``：大目录的每个条目都读得到，而不是只见第一页。
 
         Args:
             listing: 目录列表数据
@@ -163,18 +197,35 @@ class ResultFormatter:
         """
         from myrm_agent_harness.utils.context_format import wrap_with_tool_output_tag
 
-        result_lines: list[str] = [f" {listing.display_path}:"]
+        total = len(listing.entries)
+        start, end = listing.view_range.to_slice(total) if listing.view_range else (0, total)
+        rows = [ResultFormatter._format_entry(entry) for entry in listing.entries[start:end]]
+        if total and not rows:
+            return wrap_with_tool_output_tag(
+                f" {listing.display_path}: no entries in the requested range; the directory has {total}."
+            )
+        resume_path = listing.display_path.rstrip("/") or "/"
+        # An end the caller wrote stays in the continuation, so the continuation reads what was asked.
+        resume_end = str(end) if listing.view_range is not None and listing.view_range.end != -1 else ""
 
-        for name, is_dir, size in listing.entries:
-            if is_dir:
-                result_lines.append(f" {name}/")
+        def render(count: int) -> str:
+            stop = start + count
+            if start == 0 and stop == total:
+                header = f" {listing.display_path}:"
             else:
-                result_lines.append(f" {name} ({ResultFormatter._format_size(size)})")
+                header = f" {listing.display_path} (entries {start + 1}-{stop} of {total}):"
+            lines = [header, *rows[:count]]
+            if stop < end:
+                lines.append(f" [{end - stop} more entries; read {resume_path}:{stop + 1}-{resume_end} to continue]")
+            return wrap_with_tool_output_tag("\n".join(lines))
 
-        formatted = "\n".join(result_lines)
-
-        # 包裹 tool_output 标签（防止 prompt injection）
-        return wrap_with_tool_output_tag(formatted)
+        count = len(rows)
+        budget = listing.max_chars
+        if budget is not None and rows:
+            upper = _rows_within(rows, budget)
+            if upper < count or len(render(count)) > budget:
+                count = _largest_page(render, max(1, min(upper, count - 1)), budget)
+        return render(count)
 
     @staticmethod
     def format_multiple_results(results: list[str]) -> str:

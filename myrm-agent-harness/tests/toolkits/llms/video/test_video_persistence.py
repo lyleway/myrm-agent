@@ -44,6 +44,7 @@ async def test_the_stored_reference_is_attached_to_the_result() -> None:
 
     assert result.persisted_refs == ["media://vid1"]
     assert result.to_dict()["video_urls"] == ["media://vid1"]
+    assert callback.await_args is not None
     assert callback.await_args.args[:2] == (MP4, "video/mp4")
 
 

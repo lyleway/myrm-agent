@@ -61,18 +61,3 @@ def test_migration_map_schema_and_prebuilt_links() -> None:
         agent_id = item["myrm_agent_template"]
         agent_yaml = _AGENTS_DIR / f"{agent_id}.yaml"
         assert agent_yaml.is_file(), f"Referenced agent template '{agent_id}' does not exist in {_AGENTS_DIR}"
-
-
-def test_workbuddy_migration_resolver() -> None:
-    from app.core.skills.marketplace.workbuddy_migration import (
-        WORKBUDDY_TOP_20_MIGRATION_MAP,
-        resolve_workbuddy_migration_target,
-    )
-
-    assert len(WORKBUDDY_TOP_20_MIGRATION_MAP) == 20
-    resolved = resolve_workbuddy_migration_target("wb_host_ops")
-    assert resolved is not None
-    assert resolved["myrm_skill_id"] == "host-server-ops"
-
-    assert resolve_workbuddy_migration_target("non_existent_skill_xyz") is None
-

@@ -141,10 +141,10 @@ def test_optional_only_packages_live_in_expected_extras_or_dev() -> None:
 
 @pytest.mark.architecture
 def test_core_dependency_count_is_stable() -> None:
-    """Lock core footprint: 26 runtime packages in [project].dependencies."""
+    """Lock core footprint: 27 runtime packages in [project].dependencies."""
     data = _load_pyproject()
     core = _core_dependency_names(data)
-    assert len(core) == 26
+    assert len(core) == 27
 
 
 def _imports_litellm(source: str) -> bool:

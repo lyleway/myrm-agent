@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { Check, Copy, Info, Link2, Loader2, Lock, Unlink } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
@@ -15,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/primitives/dialog';
 import { isLocalMode } from '@/lib/deploy-mode';
+import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 
 interface ShareConversationDialogProps {
   open: boolean;
@@ -49,10 +51,14 @@ export function ShareConversationDialog({
     if (!shareUrl) {
       return;
     }
-    await navigator.clipboard.writeText(shareUrl);
+    // Plain-http pages (LAN addresses) have no `navigator.clipboard`; the shared helper falls back to execCommand.
+    if (!(await writeToClipboard(shareUrl, true))) {
+      toast.error(t('common.clipboard.copyFailed'));
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  }, [shareUrl]);
+  }, [shareUrl, t]);
 
   const handleCreate = useCallback(() => {
     const pwd = password.trim() || undefined;

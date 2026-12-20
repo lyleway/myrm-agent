@@ -185,12 +185,21 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
         return;
       }
 
+      // 响应只对发起它的那次加载有效：Provider / 凭证变化或对话框关闭后才到达的旧响应一律丢弃，
+      // 否则旧 Provider 的模型会出现在新对话框里，并被导入到新 Provider 名下
+      let cancelled = false;
+
       setLoading(true);
       setError(null);
+      // 每次加载从空白开始：加载失败时，上一次的模型与「models.dev 兜底」提示不能留在界面上
+      setModels([]);
       setSelectedModelIds(new Set());
 
       getModelsForProvider(providerId, { providerType, apiUrl, apiKey })
         .then(({ models: providerModels, apiError, source }) => {
+          if (cancelled) {
+            return;
+          }
           setModels(providerModels);
           setModelsSource(source);
           if (providerModels.length === 0) {
@@ -198,11 +207,20 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
           }
         })
         .catch((err) => {
+          if (cancelled) {
+            return;
+          }
           setError(err.message || t('loadFailed'));
         })
         .finally(() => {
-          setLoading(false);
+          if (!cancelled) {
+            setLoading(false);
+          }
         });
+
+      return () => {
+        cancelled = true;
+      };
     }, [open, providerId, providerType, apiUrl, apiKey, t]);
 
     // 过滤后的模型列表

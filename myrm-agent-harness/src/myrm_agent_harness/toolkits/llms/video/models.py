@@ -237,6 +237,19 @@ class VideoGenerationConfig(BaseModel):
         description="Async callback for reporting generation progress",
     )
 
+    def run_chain(self, provider_id: str | None = None, model: str | None = None) -> list[VideoGenerationConfig]:
+        """The configs one request tries in order: an explicit provider or model replaces the primary, then the fallbacks.
+
+        The generator runs this chain and the enqueue adapter sizes the worker's deadline from it, so both read the
+        same list.
+        """
+        if not (provider_id or model):
+            return [self, *self.fallback_configs]
+        overrides = {
+            key: value for key, value in {"provider": provider_id, "model": model}.items() if value is not None
+        }
+        return [self.model_copy(update=overrides), *self.fallback_configs]
+
 
 @dataclass(frozen=True, slots=True)
 class VideoRequest:

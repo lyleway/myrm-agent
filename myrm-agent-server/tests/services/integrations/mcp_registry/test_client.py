@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from app.config.settings import settings
-from app.services.integrations import mcp_registry
-from tests.services.integrations.mcp_registry_support import (
+from app.services.integrations.mcp_registry import client as registry_client
+from tests.services.integrations.mcp_registry.support import (
     OFFICIAL_META,
     RETIRED_REMOTE,
     json_answer,
@@ -265,7 +265,7 @@ class TestFiltering:
         page = make_page({"server": {"description": "no name"}}, {"unexpected": True}, make_entry("io.acme/live"))
         service, _ = serving(monkeypatch, json_answer(page))
 
-        with caplog.at_level("WARNING", logger=mcp_registry.logger.name):
+        with caplog.at_level("WARNING", logger=registry_client.logger.name):
             servers = (await service.search()).servers
 
         assert [server.qualified_name for server in servers] == ["io.acme/live"]

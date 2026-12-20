@@ -1,11 +1,19 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+const mockToastError = vi.fn();
 const stableT = (key: string) => key;
 
 vi.mock('next-intl', () => ({
   useTranslations: () => stableT,
+}));
+
+vi.mock('sonner', () => ({
+  toast: {
+    success: vi.fn(),
+    error: (...args: unknown[]) => mockToastError(...args),
+  },
 }));
 
 vi.mock('@/lib/deploy-mode', () => ({
@@ -123,5 +131,63 @@ describe('ShareConversationDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'chat.share.revoke' }));
 
     expect(onRevoke).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ShareConversationDialog copy link', () => {
+  const shareUrl = 'https://share.example.com/api/v1/public/chat-share/abc';
+
+  function stubClipboard(clipboard: { writeText: (text: string) => Promise<void> } | undefined) {
+    vi.stubGlobal('navigator', { ...navigator, clipboard });
+  }
+
+  /** jsdom has no `document.execCommand`; a plain-http page still does, and that is the fallback under test. */
+  function stubExecCommand(result: boolean) {
+    const execCommand = vi.fn().mockReturnValue(result);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    return execCommand;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, 'execCommand');
+  });
+
+  it('copies through the Clipboard API when the page has one', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stubClipboard({ writeText });
+    renderDialog({ shareUrl });
+
+    fireEvent.click(screen.getByRole('button', { name: 'chat.share.copyLink' }));
+
+    expect(await screen.findByRole('button', { name: 'chat.share.copied' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(shareUrl);
+  });
+
+  it('falls back to execCommand on a plain-http page without navigator.clipboard', async () => {
+    stubClipboard(undefined);
+    const execCommand = stubExecCommand(true);
+    renderDialog({ shareUrl });
+
+    fireEvent.click(screen.getByRole('button', { name: 'chat.share.copyLink' }));
+
+    expect(await screen.findByRole('button', { name: 'chat.share.copied' })).toBeInTheDocument();
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    expect(mockToastError).not.toHaveBeenCalled();
+  });
+
+  it('tells the user when no copy path works instead of throwing', async () => {
+    stubClipboard(undefined);
+    stubExecCommand(false);
+    renderDialog({ shareUrl });
+
+    fireEvent.click(screen.getByRole('button', { name: 'chat.share.copyLink' }));
+
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('common.clipboard.copyFailed'));
+    expect(screen.getByRole('button', { name: 'chat.share.copyLink' })).toBeInTheDocument();
   });
 });

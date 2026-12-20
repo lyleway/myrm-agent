@@ -182,4 +182,5 @@ class TestFalCredentialScope:
         headers = built["headers"]
         assert isinstance(headers, dict)
         assert headers["Authorization"] == "Key test-fal-key"
+        assert download.await_args is not None
         assert download.await_args.kwargs["headers"] is None

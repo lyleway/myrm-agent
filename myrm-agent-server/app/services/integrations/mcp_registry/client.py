@@ -3,8 +3,8 @@
 [INPUT]
 - app.config.settings::settings (POS: ``mcp.registry_url`` and the stdio / HTTPS policy)
 - app.schemas.mcp_registry (POS: the search response contract)
-- app.services.integrations.mcp_registry_install (POS: install options of a listed server)
-- app.services.integrations.mcp_registry_upstream (POS: registry wire models)
+- app.services.integrations.mcp_registry.install (POS: install options of a listed server)
+- app.services.integrations.mcp_registry.upstream (POS: registry wire models)
 - httpx (POS: async HTTP client for the registry)
 
 [OUTPUT]
@@ -33,8 +33,9 @@ from pydantic import ValidationError
 
 from app.config.settings import settings
 from app.schemas.mcp_registry import RegistrySearchResult, RegistryServer
-from app.services.integrations.mcp_registry_install import InstallPolicy, build_install_options, is_retired_listing
-from app.services.integrations.mcp_registry_upstream import UpstreamEntry, UpstreamIcon, UpstreamPage, UpstreamServer
+
+from .install import InstallPolicy, build_install_options, is_retired_listing
+from .upstream import UpstreamEntry, UpstreamIcon, UpstreamPage, UpstreamServer
 
 logger = logging.getLogger(__name__)
 
