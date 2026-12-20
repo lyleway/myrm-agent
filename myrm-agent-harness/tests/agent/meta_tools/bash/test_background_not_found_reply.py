@@ -82,12 +82,17 @@ async def _words(action: str, pid: int) -> str:
 
 
 async def _settle_and_forget(pid: int) -> None:
-    """Wait for the reader of an ended job to finish what it does at the end (a kill may cancel it), then drop the
-    entry as the reaper does."""
+    """Wait for the reader of an ended job to finish what it does at the end, then drop the entry as the reaper does.
+
+    A kill cancels the reader, so that is expected; any other failure of the reader fails the test.
+    """
     registry = get_background_registry()
     entry = registry._entries[pid]
     assert entry.reader_task is not None
-    await asyncio.wait_for(asyncio.gather(entry.reader_task, return_exceptions=True), timeout=5)
+    done, _ = await asyncio.wait({entry.reader_task}, timeout=5)
+    assert done, f"the reader of pid={pid} did not finish"
+    if not entry.reader_task.cancelled():
+        entry.reader_task.result()
     registry._entries.pop(pid)
 
 
