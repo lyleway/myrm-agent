@@ -4,6 +4,7 @@
 - session.extractor::Extractor (POS: content extraction manager)
 - utils.chat_utils::extract_answer_text (POS: LLM response text extraction)
 - utils.page_screenshot::REQUESTED_BUDGET_S (POS: the time-bounded single exit to page screenshots; the budget of a screenshot somebody asked for)
+- session_host::SessionHost (POS: typed contract of the host attributes; provides the extractor, the tab controller, the vision model and the content vault)
 
 [OUTPUT]
 - BrowserSessionExtractionMixin: extract_text, extract_structured, extract_media, screenshot compare/export helpers
@@ -19,6 +20,8 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from myrm_agent_harness.toolkits.browser.diff import ComparisonResult
 from myrm_agent_harness.toolkits.browser.utils.page_screenshot import REQUESTED_BUDGET_S
+
+from .session_host import SessionHost
 
 if TYPE_CHECKING:
     from .extractor import Extractor
@@ -38,7 +41,7 @@ class ContentVault(Protocol):
         ...
 
 
-class BrowserSessionExtractionMixin:
+class BrowserSessionExtractionMixin(SessionHost):
     """extract_text, structured extraction, media URLs, screenshots, and PDF export."""
 
     async def extract_text(self, resume_cursor: int = 0, max_length: int = 20000, selector: str = "") -> str:
@@ -113,7 +116,7 @@ class BrowserSessionExtractionMixin:
         except json_mod.JSONDecodeError:
             return "[Error] Invalid JSON Schema"
 
-        already_collected: list[dict] | None = None
+        already_collected: list[dict[str, object]] | None = None
         if already_collected_json:
             try:
                 already_collected = json_mod.loads(already_collected_json)
@@ -173,7 +176,7 @@ class BrowserSessionExtractionMixin:
         self,
         extractor: Extractor,
         schema_json: str,
-        already_collected: list[dict] | None,
+        already_collected: list[dict[str, object]] | None,
     ) -> str:
         """Extract structured data via Vision LLM when DOM text is empty."""
         import json as json_mod

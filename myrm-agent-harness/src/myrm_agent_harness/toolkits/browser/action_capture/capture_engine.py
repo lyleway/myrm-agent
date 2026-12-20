@@ -5,6 +5,7 @@
 - patchright.async_api::Page (POS: Playwright page instance for event attachment)
 - capture_bridge::attach_sink, detach_sink, ATTACH_BUDGET_S (POS: the page-scoped binding the capture script reports through)
 - types::ActionStep, ActionType, CaptureSession (POS: structured action models)
+- utils.bounded_wait::finished_within (POS: waits for the script injection for a budget without cancelling it)
 - utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots)
 
 [OUTPUT]
@@ -16,7 +17,9 @@ Core engine that attaches JavaScript event listeners to a Playwright Page: the
 listeners are injected into the page's main world through `page.evaluate` on
 every navigation, and report back via a `page.expose_function` bridge that
 belongs to the page (`capture_bridge`), not to the engine: an engine is made per
-recording, a page accepts the binding once. Captured DOM events are structured
+recording, a page accepts the binding once. A page that does not take the script
+within `INJECT_BUDGET_S` (its main thread is stuck) does not hold `stop` or
+`pause`: the injection goes on in the background. Captured DOM events are structured
 into ActionStep objects and dispatched to registered callbacks (e.g. SSE,
 WebSocket).
 
@@ -63,6 +66,7 @@ from dataclasses import replace
 from importlib.resources import files
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from ..utils.bounded_wait import finished_within
 from ..utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
 from .capture_bridge import ATTACH_BUDGET_S, attach_sink, detach_sink
 from .types import ActionStep, ActionType, CaptureSession
@@ -76,6 +80,11 @@ logger = logging.getLogger(__name__)
 # is considered caused by that action and folded into its URL instead of producing
 # a standalone NAVIGATE step.
 _NAV_ACTION_WINDOW_S = 1.5
+
+# A healthy page takes the capture script in milliseconds. One that does not answer within this budget (its main
+# thread is stuck in a script) keeps the injection running and is left as it is, so that ``stop`` and ``pause`` are not
+# held by it; the script is installed when the page answers.
+INJECT_BUDGET_S = 5.0
 
 _CAPTURE_JS = files(__package__).joinpath("capture_script.js").read_text(encoding="utf-8")
 
@@ -182,7 +191,17 @@ class ActionCaptureEngine:
         and the state gate in one world, so stop/pause/resume always control
         exactly the listeners that produce steps. Re-injection is idempotent:
         `capture_script.js` guards on `window.__myrmActionCapture`.
+
+        The wait is bounded and never cancels the injection (``utils.bounded_wait``): a page that does not answer
+        within ``INJECT_BUDGET_S`` finishes it later, in the order the calls were made, so the last gate set wins.
         """
+        injection = asyncio.ensure_future(self._evaluate_capture(active=active))
+        if not await finished_within([injection], INJECT_BUDGET_S):
+            logger.warning(
+                "The page did not take the capture script within %g s; it goes on in the background", INJECT_BUDGET_S
+            )
+
+    async def _evaluate_capture(self, *, active: bool) -> None:
         try:
             await self._page.evaluate(_CAPTURE_JS, isolated_context=False)
             await self._page.evaluate(
