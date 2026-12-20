@@ -8,6 +8,9 @@
 - is_persistent_quota_depleted_error: Detect persistent account quota exhaustion vs transient rate limits; a 402 counts
   whether the exception carries it or a wrapping SearchAPIError holds it in its context
 - is_retryable_search_error: Return True when a failed search attempt may succeed after backoff.
+- is_gateway_fallback_failure: Whether a search that failed through the tool gateway may succeed with the user's own
+  provider key
+- failure_sentence: The concise sentence saying what failed, for the model and the logs; read from the failure's own words
 - build_search_error_context: Build structured context for a single failed search attempt; a wrapped SearchAPIError
   keeps the status its own context recorded
 - is_config_or_auth_context: Whether a context records a rejected credential (401, 403) or a configuration error (a
@@ -57,6 +60,14 @@ def _status_from_exception(exc: BaseException) -> int | None:
     if isinstance(alt, int):
         return alt
     return None
+
+
+def _failure_status(exc: BaseException) -> int | None:
+    """The HTTP status a failure carries: on the exception, or in the context of a ``SearchAPIError`` an adapter raised."""
+    status = _status_from_exception(exc)
+    if status is None and isinstance(exc, SearchAPIError):
+        status = exc.context.status_code
+    return status
 
 
 def _response_body_snippet(exc: BaseException, max_len: int = 2000) -> str | None:
@@ -122,6 +133,64 @@ def is_retryable_search_error(exc: BaseException) -> bool:
     return bool("connectionerror" in text and "apiconnectionerror" not in text)
 
 
+_GATEWAY_FALLBACK_MARKERS: tuple[str, ...] = ("502", "503", "504", "402", "insufficient", "timeout")
+
+
+def is_gateway_fallback_failure(exc: BaseException) -> bool:
+    """Whether a search that failed through the tool gateway may succeed with the user's own provider key.
+
+    A timeout, or an answer whose own text names a gateway outage, a timeout or a credit the gateway ran out of. A
+    rejected credential (401, 403) or a throttled request (429) stays as it is: the user's key would meet the same answer.
+    """
+    if isinstance(exc, TimeoutError):
+        return True
+    if _failure_status(exc) in (401, 403, 429):
+        return False
+    text = str(exc).lower()
+    return any(marker in text for marker in _GATEWAY_FALLBACK_MARKERS)
+
+
+def failure_sentence(error: BaseException) -> str:
+    """A concise sentence saying what failed, for the model and the logs, without the stack-trace noise.
+
+    The words decide before the exception class does: a provider failure reaches this point wrapped in generic connection
+    or timeout classes. The sentence is applied to the raw failure and again to the ``SearchAPIError`` that wraps it.
+    """
+    error_str = str(error)
+    error_lower = error_str.lower()
+
+    if "exceeds" in error_lower and ("usage limit" in error_lower or "plan" in error_lower):
+        return "Search service quota exceeded — upgrade your plan or use a different API key"
+    if "invalid api key" in error_lower or "invalid_api_key" in error_lower:
+        return "Search service authentication failed — invalid API key"
+    if "rate limit" in error_lower or "429" in error_str:
+        return "Search service rate limit exceeded (429 Too Many Requests)"
+    if "401" in error_str or "unauthorized" in error_lower:
+        return "Search service authentication failed (401 Unauthorized)"
+    if "403" in error_str or "forbidden" in error_lower:
+        return "Search service access denied (403 Forbidden)"
+    if "502" in error_str:
+        return "Search service unavailable (502 Bad Gateway)"
+    if "503" in error_str:
+        return "Search service temporarily unavailable (503 Service Unavailable)"
+    if "504" in error_str:
+        return "Search service timeout (504 Gateway Timeout)"
+
+    # Generic connection / timeout errors (checked after the semantic matches)
+    if "connection refused" in error_lower:
+        return "Cannot connect to search service"
+    if "connectionerror" in error_lower and "apiconnectionerror" not in error_lower:
+        return "Cannot connect to search service"
+    if "timeouterror" in error_lower or "timed out" in error_lower:
+        return "Search request timeout"
+
+    if "jsondecode" in error_lower or "expecting value" in error_lower:
+        return "Search service returned invalid response"
+
+    short_msg = error_str[:100] if len(error_str) > 100 else error_str
+    return f"{type(error).__name__}: {short_msg}"
+
+
 _PERSISTENT_QUOTA_MARKERS: frozenset[str] = frozenset(
     {
         "quota",
@@ -165,9 +234,6 @@ def build_search_error_context(
     A provider adapter may raise a ``SearchAPIError`` of its own, which keeps the HTTP status in its context rather
     than on the exception, so the wrapping context takes the status from there.
     """
-    status = _status_from_exception(exc)
-    if status is None and isinstance(exc, SearchAPIError):
-        status = exc.context.status_code
     body = _response_body_snippet(exc)
     retryable = is_retryable_search_error(exc)
     metadata: dict[str, str] = {
@@ -176,7 +242,7 @@ def build_search_error_context(
     }
     return ErrorContext(
         query=query,
-        status_code=status,
+        status_code=_failure_status(exc),
         error_code=error_code or type(exc).__name__,
         response_body=body,
         retryable=retryable,

@@ -77,9 +77,6 @@ class SearchAPIError(WebSearchError):
             )
         if ctx.query:
             parts.append(f"\nDiagnostic Info:\n  - query: {ctx.query}")
-        if ctx.response_body:
-            snippet = ctx.response_body[:200]
-            parts.append(f"  - response_snippet: {snippet}")
 
         return "\n".join(parts)
 

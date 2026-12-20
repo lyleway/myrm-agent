@@ -10,6 +10,7 @@ import pytest
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
     build_search_error_context,
+    failure_sentence,
     is_persistent_quota_depleted_error,
     is_quota_or_rate_limit_error,
     is_retryable_search_error,
@@ -244,51 +245,34 @@ class TestSearchRowParsing:
         assert result.snippet == ""
 
 
-class TestExtractKeyError:
-    """测试 _extract_key_error 语义优先错误提取"""
+class TestFailureSentence:
+    """The sentence a failure is told in: its words decide before the exception class does."""
 
-    @pytest.fixture()
-    def searcher(self) -> WebSearcher:
-        config = SearchServiceConfig(search_service="tavily", api_key="test")
-        return WebSearcher(config)
-
-    def test_quota_exceeded(self, searcher: WebSearcher) -> None:
+    def test_quota_exceeded(self) -> None:
         exc = FakeAPIConnectionError(
             'TavilyException - {"detail":{"error":"This request exceeds your plan\'s set usage limit."}}'
         )
-        msg = searcher._extract_key_error(exc)
-        assert "quota exceeded" in msg.lower()
+        assert "quota exceeded" in failure_sentence(exc).lower()
 
-    def test_invalid_api_key(self, searcher: WebSearcher) -> None:
+    def test_invalid_api_key(self) -> None:
         exc = FakeAPIConnectionError('TavilyException - {"detail":{"error":"Invalid API key"}}')
-        msg = searcher._extract_key_error(exc)
-        assert "invalid api key" in msg.lower()
+        assert "invalid api key" in failure_sentence(exc).lower()
 
-    def test_real_connection_refused(self, searcher: WebSearcher) -> None:
-        exc = ConnectionError("Connection refused")
-        msg = searcher._extract_key_error(exc)
-        assert msg == "Cannot connect to search service"
+    def test_real_connection_refused(self) -> None:
+        assert failure_sentence(ConnectionError("Connection refused")) == "Cannot connect to search service"
 
-    def test_rate_limit(self, searcher: WebSearcher) -> None:
-        exc = Exception("Rate limit exceeded")
-        msg = searcher._extract_key_error(exc)
-        assert "rate limit" in msg.lower()
+    def test_rate_limit(self) -> None:
+        assert "rate limit" in failure_sentence(Exception("Rate limit exceeded")).lower()
 
-    def test_http_401(self, searcher: WebSearcher) -> None:
-        exc = Exception("401 Unauthorized")
-        msg = searcher._extract_key_error(exc)
-        assert "authentication failed" in msg.lower()
+    def test_http_401(self) -> None:
+        assert "authentication failed" in failure_sentence(Exception("401 Unauthorized")).lower()
 
-    def test_fallback_to_default(self, searcher: WebSearcher) -> None:
-        exc = Exception("Some unknown error happened")
-        msg = searcher._extract_key_error(exc)
-        assert "Exception:" in msg
+    def test_fallback_to_default(self) -> None:
+        assert "Exception:" in failure_sentence(Exception("Some unknown error happened"))
 
-    def test_apiconnectionerror_not_matched_as_connection_error(self, searcher: WebSearcher) -> None:
+    def test_apiconnectionerror_not_matched_as_connection_error(self) -> None:
         """APIConnectionError 包装的未知错误不应返回 'Cannot connect'"""
-        exc = FakeAPIConnectionError("Something went wrong")
-        msg = searcher._extract_key_error(exc)
-        assert msg != "Cannot connect to search service"
+        assert failure_sentence(FakeAPIConnectionError("Something went wrong")) != "Cannot connect to search service"
 
 
 class TestWebSearcherCacheLogLevel:

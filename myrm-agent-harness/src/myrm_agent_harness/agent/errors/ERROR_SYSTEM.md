@@ -78,7 +78,7 @@ content = f"{tool_name} execution failed: {e}"  # fallback
 | `ToolError` | Error + Error Code + Hint + Diagnostic Info + Recovery Suggestions |
 | `BrowserError` | Error + Error Code + Context + Diagnostic Info + Recovery Suggestions |
 | `WebSearchError` | Error + Hint |
-| `SearchAPIError` | Error + Error Code + HTTP Status + retryable hint + query + response snippet |
+| `SearchAPIError` | Error + Error Code + HTTP Status + retryable hint + query |
 | `SearchConfigError` | Error + config_key + configuration hint |
 | `AllQueriesFailedError` | Error + Error Code + retryable hint (from the context that decided the search) + failed queries list |
 
