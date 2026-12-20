@@ -388,10 +388,9 @@ class WebSearcher:
 
         if failed_queries:
             details = [(q, failure_sentence(err)) for q, err in failed_queries]
-            first_error = failed_queries[0][1]
-            key_error = failure_sentence(first_error)
+            _, first_sentence = details[0]
             raise AllQueriesFailedError(
-                f"Web search failed: {key_error}",
+                f"Web search failed: {first_sentence}",
                 failed_queries=details,
                 primary_context=batch_failure_context(err for _, err in failed_queries),
             )
