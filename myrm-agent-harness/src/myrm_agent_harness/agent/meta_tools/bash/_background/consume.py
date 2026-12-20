@@ -12,7 +12,7 @@
 - BackgroundRegistryEntry: Live registry row with ring buffers, the unfinished last line of each stream, log writer, the leader's recorded identity and the processes the job left running
 - UnfinishedTail: What a stream printed after its last newline, with the time it last changed
 - OutputView: The last view of a job's output that a read built, with the line counts and the number of lines asked for that it was built from
-- consume_background_entry: Read pipes in blocks until exit (whole lines go to the log and the ring as printed and through progress parsing; the unfinished line stays visible), record what the job left running, persist terminal state, close the log and name it to the entry and the ledger, invoke finish hook
+- consume_background_entry: Read pipes in blocks until exit (whole lines go to the log and the ring as printed and through progress parsing; the unfinished line stays visible), record what the job left running, persist terminal state, record when the job ended, close the log and name it to the entry and the ledger, invoke finish hook
 
 [POS]
 I/O consumer for BackgroundProcessRegistry — keeps registry orchestration separate from pipe reading.
@@ -266,6 +266,10 @@ async def consume_background_entry(
         # would wait on it forever.
         if isinstance(sys.exc_info()[1], GeneratorExit):
             raise
+        # An exited job and one a kill cancelled both settle here; a reader cancelled while the job still runs has no
+        # end to record. Nothing before the first await below lets a reader of the entry in between.
+        if entry.info.status != "running":
+            entry.info.finished_at = time.time()
         # The log is complete, and named to the entry and the ledger, before anything is told the job is over: a job
         # below the line threshold gets its file only now. Whatever the log does, the job still settles.
         if entry.spill_writer is not None:
