@@ -645,9 +645,10 @@ class TestReplayIsolation:
         assert synthetic.content in (_INTERRUPTED_SAFE_CONTENT, _INTERRUPTED_MUTATION_CONTENT)
 
     def test_output_stable_across_replays(self):
-        """Deterministic isolation: repeated runs produce identical output."""
-        first = _build_patched_messages(self._invalid_history())
-        second = _build_patched_messages(self._invalid_history())
+        """Deterministic isolation: replaying one history produces identical output, ids included."""
+        history = self._invalid_history()
+        first = _build_patched_messages(history)
+        second = _build_patched_messages(history)
         assert first is not None and second is not None
         assert str([m.model_dump() for m in first]) == str([m.model_dump() for m in second])
 

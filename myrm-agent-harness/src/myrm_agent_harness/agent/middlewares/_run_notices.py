@@ -62,7 +62,8 @@ async def frozen_for_run(
 def last_stored_message(messages: Sequence[BaseMessage]) -> BaseMessage | None:
     """The newest message of ``messages`` that carries an id, which only a message the graph stored does.
 
-    A request-local notice has no id to be found by, so a notice cannot stand behind it and keep its place.
+    A request-local notice (built by ``runtime_human_message``, which leaves it without an id) has no id to be found
+    by, so a notice cannot stand behind it and keep its place.
     """
     return next((message for message in reversed(messages) if message.id), None)
 

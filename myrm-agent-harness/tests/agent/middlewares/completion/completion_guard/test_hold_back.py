@@ -50,7 +50,7 @@ class TestHoldBack:
         state: dict[str, object] = {
             "messages": [
                 HumanMessage(content="今天最新的 AI 新闻是什么？"),
-                AIMessage(content="根据我所知，近期 AI 领域的主要进展包括多模态模型。"),
+                AIMessage(content="根据我所知，近期 AI 领域的主要进展包括多模态模型。", id=None),
             ]
         }
         with patch(LOOP_GUARD_PATCH) as mock_guard:
