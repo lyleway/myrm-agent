@@ -1,7 +1,7 @@
 """Key vocabulary: every key name the model may send, and how each platform's input layer spells it.
 
 [INPUT]
-- keys.model::MODIFIER_ORDER (POS: the fixed order modifiers are spelled and pressed in)
+- keys.model::MODIFIER_ORDER, KeyCombo (POS: the fixed order modifiers are spelled and pressed in, and the canonical combination)
 - types::ModifierKey (POS: shared type definitions consumed by all computer_use submodules; type only)
 - code_execution.platform::OSType (POS: host OS names; type only)
 
@@ -10,13 +10,15 @@
 - OPERATOR_TOKENS: the printable operators that are characters to type and never key names
 - MODIFIER_ALIASES, MODIFIER_EXITS: modifier spellings folded to the four canonical modifiers, and their platform names
 - KEY_EXITS, resolve_key_name: the canonical main keys with their platform names, and a token resolved to one
+- exit_names: a canonical combination as the names of one platform's input layer, modifiers first
 - normalize_name, is_system_key_name: the comparison form of a name, and the keys that act on the machine itself
 
 [POS]
 Single source of the key names. Input follows the xdotool keysym spelling (Return and KP_Enter are one key, Prior and
 Page_Up are one key, case and underscores carry no meaning); every canonical key lists the name each platform's input
 layer takes (macOS `_KEYCODES`, the pyautogui key names on Windows, X11 keysyms on Linux), and a platform without the
-key has no exit for it and refuses it. Shifted symbols such as `!` are not keys: they are Shift plus a base key.
+key has no exit for it and refuses it. Shifted symbols such as `!` are not keys: they are Shift plus a base key. The
+backends take their key names, for a combination and for the modifiers of a pointer action alike, from here.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ import re
 import string
 from typing import TYPE_CHECKING, NamedTuple
 
-from myrm_agent_harness.toolkits.computer_use.keys.model import MODIFIER_ORDER
+from myrm_agent_harness.toolkits.computer_use.keys.model import MODIFIER_ORDER, KeyCombo
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.code_execution.platform import OSType
@@ -74,11 +76,13 @@ MODIFIER_EXITS: dict[OSType, dict[ModifierKey, str]] = {
     "linux": {"ctrl": "ctrl", "alt": "alt", "shift": "shift", "meta": "super"},
 }
 
-# Unshifted punctuation of the US layout; the value is the X11 keysym name, the other platforms take the character.
+# Punctuation of the US layout (the plus key is Shift and the equal key there, but xdotool, pyautogui and the macOS key
+# codes all press it as a key of its own); the value is the X11 keysym name, the other platforms take the character.
 _PUNCTUATION_KEYSYMS: dict[str, str] = {
     "`": "grave",
     "-": "minus",
     "=": "equal",
+    "+": "plus",
     "[": "bracketleft",
     "]": "bracketright",
     "\\": "backslash",
@@ -211,6 +215,18 @@ def resolve_key_name(token: str) -> str | None:
         return canonical
     # Stripping underscores must not turn a longer token into a one-character key (`_a`).
     return name if len(name) > 1 and name in KEY_EXITS else None
+
+
+def exit_names(combo: KeyCombo, platform: OSType) -> tuple[str, ...]:
+    """The names a platform's input layer takes for a combination: its modifiers in the fixed order, then the key.
+
+    Raises ValueError for a key the platform has no spelling for, which the interpreter has already refused for it.
+    """
+    exits = KEY_EXITS.get(combo.key)
+    key = exits.on(platform) if exits is not None else None
+    if key is None:
+        raise ValueError(f"Key {combo.key!r} has no spelling on {platform}")
+    return (*(MODIFIER_EXITS[platform][modifier] for modifier in combo.ordered_modifiers), key)
 
 
 def is_system_key_name(token: str) -> bool:

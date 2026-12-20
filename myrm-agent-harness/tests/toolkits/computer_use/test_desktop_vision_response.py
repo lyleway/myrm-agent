@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.types import (
     ActionResult,
     ComputerUseConfig,
@@ -109,7 +110,7 @@ class TestAFrameInFrontOfASensitiveApplication:
         ):
             reply = await session.desktop_vision_action(action="key", text="Return")
 
-        key_press.assert_awaited_once_with("Return")
+        key_press.assert_awaited_once_with(KeyCombo(frozenset(), "enter"))
         assert isinstance(reply, str)
         assert reply.startswith("Vision action 'key' completed. The screen is not shown.")
         assert _FRAME not in reply

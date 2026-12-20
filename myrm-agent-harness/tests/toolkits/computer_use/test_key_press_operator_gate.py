@@ -1,14 +1,14 @@
 """The key entry of the desktop vision tool: key text is interpreted once, refused before any display I/O, and the
-backend gets the spelling of its own platform.
+backend gets the canonical combination (each backend spells it in its own platform's key names).
 
 Covers (a fake backend; no input event reaches the machine):
-- Return, F5, ctrl+c, cmd+q and Prior arrive at the backend of each platform in that platform's names
+- Return, F5, ctrl+c, cmd+q, Prior and ctrl++ arrive at the backend of each platform as the same canonical combination
 - Return Tab, cmd-q, a lone printable operator, a blocked combination and a system action key are refused with their
   remedy before the foreground is read, a screenshot is taken or a key is sent
 - every refusal leaves one audit record (blocked or rejected, a reason without the key text, the tool call it belongs
   to), and a key that is sent leaves none
 - the platform is the one of the backend's own class (the three real classes carry the names the routing reads), and
-  ComputerSession.key_press forwards its string untouched
+  ComputerSession.key_press forwards its combination untouched
 """
 
 from __future__ import annotations
@@ -26,11 +26,13 @@ from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import Linu
 from myrm_agent_harness.toolkits.computer_use.backends.macos.backend import MacOSBackend
 from myrm_agent_harness.toolkits.computer_use.backends.windows.backend import WindowsBackend
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.session import ComputerSession
 from myrm_agent_harness.toolkits.computer_use.types import ActionResult, ComputerUseConfig, ExecutionMode
 from tests.toolkits.computer_use._foreground_permission_support import NON_SENSITIVE_FG_INFO, make_backend
 
 _VISION = "myrm_agent_harness.toolkits.computer_use.desktop_session.vision"
+_PLATFORMS: tuple[OSType, ...] = ("macos", "windows", "linux")
 
 
 def _session(monkeypatch: pytest.MonkeyPatch, platform: OSType) -> tuple[DesktopSession, MagicMock]:
@@ -44,29 +46,27 @@ def _session(monkeypatch: pytest.MonkeyPatch, platform: OSType) -> tuple[Desktop
     return session, backend
 
 
-class TestKeyActionHandsTheBackendItsOwnSpelling:
+class TestKeyActionHandsTheBackendTheCanonicalCombination:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("text", "macos", "windows", "linux"),
+        ("text", "combo"),
         [
-            ("Return", "return", "enter", "Return"),
-            ("F5", "f5", "f5", "F5"),
-            ("ctrl+c", "ctrl+c", "ctrl+c", "ctrl+c"),
-            ("cmd+q", "command+q", "win+q", "super+q"),
-            ("Prior", "pageup", "pageup", "Prior"),
+            ("Return", KeyCombo(frozenset(), "enter")),
+            ("F5", KeyCombo(frozenset(), "f5")),
+            ("ctrl+c", KeyCombo(frozenset({"ctrl"}), "c")),
+            ("cmd+q", KeyCombo(frozenset({"meta"}), "q")),
+            ("Prior", KeyCombo(frozenset(), "pageup")),
+            ("ctrl++", KeyCombo(frozenset({"ctrl"}), "+")),
         ],
     )
-    async def test_acceptance_keys(
-        self, monkeypatch: pytest.MonkeyPatch, text: str, macos: str, windows: str, linux: str
-    ) -> None:
-        spellings: tuple[tuple[OSType, str], ...] = (("macos", macos), ("windows", windows), ("linux", linux))
-        for platform, sent in spellings:
+    async def test_acceptance_keys(self, monkeypatch: pytest.MonkeyPatch, text: str, combo: KeyCombo) -> None:
+        for platform in _PLATFORMS:
             session, backend = _session(monkeypatch, platform)
 
             with patch(f"{_VISION}.inspect_backend", return_value=NON_SENSITIVE_FG_INFO):
                 reply = await session.desktop_vision_action(action="key", text=text)
 
-            backend.key.assert_awaited_once_with(sent)
+            backend.key.assert_awaited_once_with(combo)
             assert not (isinstance(reply, str) and reply.startswith(("Error", "Safety"))), reply
 
     @pytest.mark.asyncio
@@ -76,32 +76,28 @@ class TestKeyActionHandsTheBackendItsOwnSpelling:
         with patch(f"{_VISION}.inspect_backend", return_value=NON_SENSITIVE_FG_INFO):
             await session.desktop_vision_action(action="key", text="ctrl+/")
 
-        backend.key.assert_awaited_once_with("ctrl+/")
+        backend.key.assert_awaited_once_with(KeyCombo(frozenset({"ctrl"}), "/"))
 
     @pytest.mark.asyncio
     async def test_a_key_one_platform_lacks_is_refused_there_and_sent_where_it_exists(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """`playpause` has no macOS key code: the entry judges it against the backend's own platform."""
-        sent: tuple[tuple[OSType, str | None], ...] = (
-            ("macos", None),
-            ("windows", "playpause"),
-            ("linux", "XF86AudioPlay"),
-        )
-        for platform, spelling in sent:
+        delivered: tuple[tuple[OSType, bool], ...] = (("macos", False), ("windows", True), ("linux", True))
+        for platform, is_sent in delivered:
             session, backend = _session(monkeypatch, platform)
 
             with patch(f"{_VISION}.inspect_backend", return_value=NON_SENSITIVE_FG_INFO) as foreground:
                 reply = await session.desktop_vision_action(action="key", text="playpause")
 
-            if spelling is None:
+            if is_sent:
+                backend.key.assert_awaited_once_with(KeyCombo(frozenset(), "playpause"))
+            else:
                 assert isinstance(reply, str)
                 assert reply.startswith("Error: The key 'playpause' does not exist on macOS."), reply
                 assert "[REMEDY_HINT: " in reply
                 foreground.assert_not_called()
                 backend.key.assert_not_called()
-            else:
-                backend.key.assert_awaited_once_with(spelling)
 
 
 class TestRefusedBeforeAnyDisplayIO:
@@ -267,18 +263,19 @@ class TestKeyPlatform:
 
 
 class TestSessionKeyPressIsAPlainForward:
-    """The entry already interpreted the text; the session sends the string it was given."""
+    """The entry already interpreted the text; the session sends the combination it was given."""
 
     @pytest.mark.asyncio
-    async def test_key_press_hands_the_backend_the_string_as_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def test_key_press_hands_the_backend_the_combination_as_given(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        combo = KeyCombo(frozenset({"meta"}), "q")
         backend = MagicMock()
         backend.key = AsyncMock(return_value=ActionResult(success=True))
         session = ComputerSession(backend=backend, config=ComputerUseConfig())
         screenshot = AsyncMock(return_value=ActionResult(success=True, screenshot_base64="x", screenshot_size=(1, 1)))
         monkeypatch.setattr(session, "take_screenshot", screenshot)
 
-        result = await session.key_press("command+q")
+        result = await session.key_press(combo)
 
         assert result.success is True
         assert result.screenshot_base64 == "x"
-        backend.key.assert_awaited_once_with("command+q")
+        backend.key.assert_awaited_once_with(combo)

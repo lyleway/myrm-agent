@@ -52,6 +52,7 @@ from myrm_agent_harness.utils.runtime.user_control import (
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.code_execution.platform import OSType
+    from myrm_agent_harness.toolkits.computer_use.keys.model import KeyCombo
 
 logger = logging.getLogger(__name__)
 
@@ -283,11 +284,11 @@ class ComputerSession(ComputerPermissionMixin):
             result.screenshot_size = screenshot.screenshot_size
         return result
 
-    async def key_press(self, keys: str) -> ActionResult:
-        """Press a key combination spelled the way the backend takes it (`keys.render_for_backend`)."""
+    async def key_press(self, combo: KeyCombo) -> ActionResult:
+        """Press a canonical key combination; the backend spells it in its platform's own key names."""
         await self._ensure_not_user_takeover()
         await self._ensure_screen_safe()
-        result = await self._backend.key(keys)
+        result = await self._backend.key(combo)
         if result.success:
             await asyncio.sleep(self._config.screenshot_delay)
             screenshot = await self.take_screenshot()

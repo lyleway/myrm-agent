@@ -4,7 +4,7 @@
 - host::DesktopSessionHost (POS: typed session state, approval revalidation, guard screenshots)
 - perception.ax_dispatch::inspect_backend, read_foreground_identity, foreground_identity_expected, run_ax_call (POS: foreground app probe for the guards, light identity read for the frame check and for a capture whose probe named no app, whether the platform always names the app, a blocking call awaited off the event loop on macOS)
 - iphone_mirror::is_iphone_mirror_app, probe_iphone_mirror_state (POS: connect-prompt gate, awaited off the event loop on macOS)
-- keys::admit_key, render_for_backend, KeyRefusal (POS: key text interpreted and checked against the block list once at entry, and rendered in the backend's own spelling)
+- keys::admit_key, KeyCombo, KeyRefusal (POS: key text interpreted and checked against the block list once at entry, to the canonical combination the backend spells in its own key names)
 - core.security.audit::record_decision (POS: the audit trail a refused key is written to)
 - core.context_vars::current_tool_call_id_var (POS: the tool call a refusal is attributed to)
 - semantic_gate, safety (POS: coordinate landing gate, hard blocks)
@@ -34,7 +34,7 @@ from myrm_agent_harness.toolkits.computer_use.iphone_mirror import (
     is_iphone_mirror_app,
     probe_iphone_mirror_state,
 )
-from myrm_agent_harness.toolkits.computer_use.keys import KeyRefusal, admit_key, render_for_backend
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo, KeyRefusal, admit_key
 from myrm_agent_harness.toolkits.computer_use.perception.ax_dispatch import (
     foreground_identity_expected,
     inspect_backend,
@@ -158,14 +158,14 @@ class DesktopVisionMixin(DesktopSessionHost):
         async with self._action_lock:
             # Reject invalid key / type payloads before any display I/O —
             # argument safety must not require a capturable display to fail closed.
-            key_text = ""
+            combo: KeyCombo | None = None
             if action == "key":
                 if not text:
                     return "Error: text (key combo) is required for key action"
                 admitted = admit_key(text, self.key_platform)
                 if isinstance(admitted, KeyRefusal):
                     return _audit_key_refusal(admitted)
-                key_text = render_for_backend(admitted, self.key_platform)
+                combo = admitted
             elif action == "type":
                 if not text:
                     return "Error: text is required for type action"
@@ -265,8 +265,9 @@ class DesktopVisionMixin(DesktopSessionHost):
                 # Dangerous type payloads are rejected at method entry (no display I/O).
                 result = await self.type_text(text or "")
             elif action == "key":
-                # Interpreted and checked at method entry (no display I/O); the backend gets its own spelling.
-                result = await self.key_press(key_text)
+                # Interpreted and checked at method entry (no display I/O); the backend spells it in its own names.
+                assert combo is not None
+                result = await self.key_press(combo)
             elif action == "scroll":
                 if coordinate is None or len(coordinate) != 2 or not scroll_direction:
                     return "Error: coordinate and scroll_direction are required for scroll"

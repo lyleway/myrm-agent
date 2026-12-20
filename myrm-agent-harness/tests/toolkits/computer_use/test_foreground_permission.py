@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.session import ComputerSession
 from myrm_agent_harness.toolkits.computer_use.types import (
     ActionResult,
@@ -388,7 +389,7 @@ class TestComputerSessionCoordinateIo:
         with patch.object(session, "take_screenshot", new_callable=AsyncMock) as mock_ss:
             mock_ss.return_value = ActionResult(success=True, screenshot_base64="ss", screenshot_size=(800, 600))
             typed = await session.type_text("hello")
-            keyed = await session.key_press("Return")
+            keyed = await session.key_press(KeyCombo(frozenset(), "enter"))
         assert typed.success is True
         assert keyed.success is True
         assert typed.screenshot_base64 == "ss"

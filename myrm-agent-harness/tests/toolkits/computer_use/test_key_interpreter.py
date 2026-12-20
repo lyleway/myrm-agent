@@ -1,12 +1,14 @@
 """Key interpretation: key text becomes one canonical combination per platform, or a refusal that says what to send.
 
 Covers:
-- the acceptance table: Return, F5, cmd+q, ctrl+c, ctrl+/, Prior as the canonical combination and as each backend's name
+- the acceptance table: Return, F5, cmd+q, ctrl+c, ctrl+/, Prior as the canonical combination and as each platform's
+  key names
 - folding: modifier spellings, key spellings, case, order, spaces around '+', a lone capital against a capital beside
   a modifier, chords of modifiers only
 - grammar and vocabulary refusals, each with a remedy; the operator refusal (wording unchanged) and the combinations
-  it lets through; system action keys; the volume, media and browser keys kept; keys a platform does not have
-- every name a platform's backend is handed reads back as the same combination
+  it lets through, the plus key among them; system action keys; the volume, media and browser keys kept; keys a
+  platform does not have
+- every key name a platform's input layer is handed reads back as the same combination
 """
 
 from __future__ import annotations
@@ -20,12 +22,13 @@ from myrm_agent_harness.toolkits.computer_use.keys import (
     KeyCombo,
     KeyRejection,
     RejectionKind,
+    exit_names,
     interpret_key,
     operator_rejection,
-    render_for_backend,
 )
 from myrm_agent_harness.toolkits.computer_use.keys.model import MODIFIER_ORDER
 from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import KEY_EXITS, OPERATOR_TOKENS
+from myrm_agent_harness.toolkits.computer_use.types import ModifierKey
 
 _PLATFORMS: tuple[OSType, ...] = ("macos", "windows", "linux")
 
@@ -46,22 +49,28 @@ class TestAcceptanceTable:
     @pytest.mark.parametrize(
         ("text", "canonical", "macos", "windows", "linux"),
         [
-            ("Return", "enter", "return", "enter", "Return"),
-            ("F5", "f5", "f5", "f5", "F5"),
-            ("cmd+q", "meta+q", "command+q", "win+q", "super+q"),
-            ("ctrl+c", "ctrl+c", "ctrl+c", "ctrl+c", "ctrl+c"),
-            ("ctrl+/", "ctrl+/", "ctrl+/", "ctrl+/", "ctrl+slash"),
-            ("Prior", "pageup", "pageup", "pageup", "Prior"),
+            ("Return", "enter", ("return",), ("enter",), ("Return",)),
+            ("F5", "f5", ("f5",), ("f5",), ("F5",)),
+            ("cmd+q", "meta+q", ("command", "q"), ("win", "q"), ("super", "q")),
+            ("ctrl+c", "ctrl+c", ("ctrl", "c"), ("ctrl", "c"), ("ctrl", "c")),
+            ("ctrl+/", "ctrl+/", ("ctrl", "/"), ("ctrl", "/"), ("ctrl", "slash")),
+            ("ctrl+shift+t", "ctrl+shift+t", ("ctrl", "shift", "t"), ("ctrl", "shift", "t"), ("ctrl", "shift", "t")),
+            ("Prior", "pageup", ("pageup",), ("pageup",), ("Prior",)),
         ],
     )
-    def test_canonical_combination_and_backend_name(
-        self, text: str, canonical: str, macos: str, windows: str, linux: str
+    def test_canonical_combination_and_platform_names(
+        self,
+        text: str,
+        canonical: str,
+        macos: tuple[str, ...],
+        windows: tuple[str, ...],
+        linux: tuple[str, ...],
     ) -> None:
-        names: tuple[tuple[OSType, str], ...] = (("macos", macos), ("windows", windows), ("linux", linux))
-        for platform, backend_name in names:
+        names: tuple[tuple[OSType, tuple[str, ...]], ...] = (("macos", macos), ("windows", windows), ("linux", linux))
+        for platform, platform_names in names:
             combo = _combo(text, platform)
             assert combo.spelling == canonical
-            assert render_for_backend(combo, platform) == backend_name
+            assert exit_names(combo, platform) == platform_names
 
     def test_modifiers_are_spelled_in_a_fixed_order(self) -> None:
         assert _combo("shift+alt+ctrl+cmd+x").spelling == "meta+ctrl+alt+shift+x"
@@ -116,6 +125,29 @@ class TestFolding:
     def test_order_does_not_matter(self) -> None:
         assert _combo("q+shift+cmd") == _combo("shift+cmd+q")
 
+    @pytest.mark.parametrize(
+        ("text", "modifiers"),
+        [
+            ("ctrl++", {"ctrl"}),
+            ("ctrl+plus", {"ctrl"}),
+            ("Ctrl+Plus", {"ctrl"}),
+            ("cmd + +", {"meta"}),
+            ("ctrl+ +", {"ctrl"}),
+            ("shift+cmd++", {"shift", "meta"}),
+            ("plus+ctrl", {"ctrl"}),
+        ],
+    )
+    def test_the_plus_key_is_the_main_key_of_a_combination(self, text: str, modifiers: set[ModifierKey]) -> None:
+        for platform in _PLATFORMS:
+            assert _combo(text, platform) == KeyCombo(frozenset(modifiers), "+"), (text, platform)
+
+    def test_the_plus_key_has_a_name_on_every_platform(self) -> None:
+        combo = _combo("ctrl++")
+
+        assert exit_names(combo, "macos") == ("ctrl", "+")
+        assert exit_names(combo, "windows") == ("ctrl", "+")
+        assert exit_names(combo, "linux") == ("ctrl", "plus")
+
     def test_spaces_around_plus_and_at_the_ends(self) -> None:
         assert _combo("  ctrl  +  shift  +  t \n") == KeyCombo(frozenset({"ctrl", "shift"}), "t")
 
@@ -154,6 +186,7 @@ class TestRefusals:
             ("ctrl+", "single '+' signs"),
             ("+c", "single '+' signs"),
             ("ctrl++c", "single '+' signs"),
+            ("ctrl+++", "single '+' signs"),
             ("++", "single '+' signs"),
             ("ctrl+\x01", "plain ASCII key names"),
             ("ctrl+c\x00", "plain ASCII key names"),
@@ -173,8 +206,6 @@ class TestRefusals:
             ("U20AC", "Use a key name"),
             ("ctrl+!", "base key with shift"),
             ("@", "base key with shift"),
-            ("ctrl++", "ctrl+="),
-            ("ctrl+plus", "ctrl+="),
             ("Foo", "Supported keys"),
             ("insert", "Supported keys"),
             ("KP_5", "Supported keys"),
@@ -229,7 +260,7 @@ class TestOperatorRefusal:
     def test_shifted_operators_beside_a_modifier_are_not_key_names(self) -> None:
         assert _rejection("ctrl+*").kind is RejectionKind.INVALID
 
-    @pytest.mark.parametrize("name", ["slash", "minus", "equal"])
+    @pytest.mark.parametrize("name", ["slash", "minus", "equal", "plus", "Plus"])
     def test_a_lone_operator_by_its_keysym_name_is_the_same_refusal(self, name: str) -> None:
         rejection = _rejection(name)
         assert rejection.kind is RejectionKind.OPERATOR
@@ -293,15 +324,16 @@ class TestSystemActionKeys:
     def test_the_volume_media_and_browser_keys_are_kept(self, text: str, canonical: str, linux: str) -> None:
         combo = _combo(text, "linux")
         assert combo.key == canonical
-        assert render_for_backend(combo, "linux") == linux
+        assert exit_names(combo, "linux") == (linux,)
         assert _combo(text, "windows").key == canonical
 
     def test_volume_keys_exist_on_macos(self) -> None:
-        assert render_for_backend(_combo("XF86AudioRaiseVolume", "macos"), "macos") == "volumeup"
+        assert exit_names(_combo("XF86AudioRaiseVolume", "macos"), "macos") == ("volumeup",)
 
 
-class TestEveryBackendNameReadsBack:
-    """A name the backend of a platform is handed must interpret, on that platform, as the combination it came from."""
+class TestEveryKeyNameReadsBack:
+    """The key names a platform's input layer is handed, joined with '+', must interpret on that platform as the
+    combination they came from: a name the vocabulary hands out is a name the model can send."""
 
     @pytest.mark.parametrize("platform", _PLATFORMS)
     def test_round_trip_of_every_modifier_set_and_key(self, platform: OSType) -> None:
@@ -316,10 +348,15 @@ class TestEveryBackendNameReadsBack:
             for size in range(fewest, len(allowed) + 1):
                 for modifiers in combinations(allowed, size):
                     combo = KeyCombo(frozenset(modifiers), key)
-                    assert _combo(render_for_backend(combo, platform), platform) == combo, combo.spelling
+                    assert _combo("+".join(exit_names(combo, platform)), platform) == combo, combo.spelling
                     checked += 1
         assert checked > 1000
 
-    def test_a_key_without_a_spelling_on_the_platform_cannot_be_rendered(self) -> None:
+    def test_a_key_without_a_spelling_on_the_platform_has_no_names(self) -> None:
         with pytest.raises(ValueError, match="no spelling on macos"):
-            render_for_backend(KeyCombo(frozenset(), "browserback"), "macos")
+            exit_names(KeyCombo(frozenset(), "browserback"), "macos")
+
+    def test_a_key_outside_the_vocabulary_has_no_names_on_any_platform(self) -> None:
+        for platform in _PLATFORMS:
+            with pytest.raises(ValueError, match=f"no spelling on {platform}"):
+                exit_names(KeyCombo(frozenset({"ctrl"}), "a; touch x"), platform)

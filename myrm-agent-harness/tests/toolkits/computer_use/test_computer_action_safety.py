@@ -17,6 +17,7 @@ from langchain_core.tools import BaseTool
 from myrm_agent_harness.core.security.audit import get_audit_entries, reset_audit_log
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
 from myrm_agent_harness.toolkits.computer_use.desktop_session.guards import Revalidation
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 
 
 def _stub(session: DesktopSession, **calls: AsyncMock) -> None:
@@ -150,7 +151,7 @@ class TestComputerActionSafetyIntegration:
         _stub(session, key_press=key_press)
 
         result = await action_tool.ainvoke({"action": "key", "text": "ctrl+c"})
-        key_press.assert_called_once_with("ctrl+c")
+        key_press.assert_called_once_with(KeyCombo(frozenset({"ctrl"}), "c"))
         assert isinstance(result, list)
 
     @pytest.mark.asyncio

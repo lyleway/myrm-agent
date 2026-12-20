@@ -18,6 +18,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.macos import backend as macos_mod
 from myrm_agent_harness.toolkits.computer_use.backends.macos import input as macos_input
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.types import ActionResult
 
 _CURTAIN = ["Privacy Curtain"]
@@ -112,7 +113,7 @@ async def test_keyboard_actions_are_not_guarded(input_stub: MagicMock, overlay_l
     """Keyboard events follow the focused app; the overlay never takes focus."""
     backend = _backend()
 
-    assert (await backend.key("ctrl+c")).success is True
+    assert (await backend.key(KeyCombo(frozenset({"ctrl"}), "c"))).success is True
     assert (await backend.type_text("hello")).success is True
     overlay_lookup.assert_not_called()
 

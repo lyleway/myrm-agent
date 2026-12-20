@@ -3,21 +3,20 @@
 [INPUT]
 - keys.grammar::split_key_text, lone_operator, shown (POS: the '+'-separated parts of key text and the operator refusal)
 - keys.model::KeyCombo, KeyRejection, RejectionKind, MODIFIER_ORDER (POS: the canonical combination and the refusal)
-- keys.vocabulary::MODIFIER_ALIASES, MODIFIER_EXITS, KEY_EXITS, resolve_key_name, normalize_name, is_system_key_name
+- keys.vocabulary::MODIFIER_ALIASES, KEY_EXITS, resolve_key_name, normalize_name, is_system_key_name
   (POS: the key names, their platform spellings and the keys that act on the machine)
 - types::ModifierKey (POS: shared type definitions consumed by all computer_use submodules; type only)
 - code_execution.platform::OSType (POS: host OS names; type only)
 
 [OUTPUT]
 - interpret_key: key text and platform -> KeyCombo or KeyRejection
-- render_for_backend: a KeyCombo as the string the platform's backend takes
 
 [POS]
 The one place key text is understood: the vision entry interprets once (`admit_key` then checks the canonical
-combination against the block list), and hands the backend the platform's own spelling. Modifiers are folded
-(`cmd`, `win`, `super` are `meta`; `option` is `alt`; left and right are one), modifiers and the main key may come
-in any order, and a refusal always carries the remedy: a spelling the model can send, a key action per key, or the
-tool that fits.
+combination against the block list), and hands the backend the combination, which the backend spells in its
+platform's own names. Modifiers are folded (`cmd`, `win`, `super` are `meta`; `option` is `alt`; left and right are
+one), modifiers and the main key may come in any order, and a refusal always carries the remedy: a spelling the model
+can send, a key action per key, or the tool that fits.
 """
 
 from __future__ import annotations
@@ -35,7 +34,6 @@ from myrm_agent_harness.toolkits.computer_use.keys.model import (
 from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import (
     KEY_EXITS,
     MODIFIER_ALIASES,
-    MODIFIER_EXITS,
     is_system_key_name,
     normalize_name,
     resolve_key_name,
@@ -48,8 +46,9 @@ if TYPE_CHECKING:
 _PLATFORM_LABELS: dict[OSType, str] = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
 _SUPPORTED_KEYS = (
     "Supported keys: letters, digits, F1-F20, Return, Escape, Tab, space, BackSpace, Delete, Up, Down, Left, Right, "
-    "Home, End, Prior (Page_Up), Next (Page_Down), Caps_Lock, the punctuation keys ` - = [ ] \\ ; ' , . / and the "
-    "volume keys; join modifiers (ctrl, alt, shift, meta/cmd/win/super) to one key with '+', for example ctrl+shift+t."
+    "Home, End, Prior (Page_Up), Next (Page_Down), Caps_Lock, the punctuation keys ` - = [ ] \\ ; ' , . / and plus "
+    "(written plus, or + after a modifier), and the volume keys; join modifiers (ctrl, alt, shift, meta/cmd/win/super) "
+    "to one key with '+', for example ctrl+shift+t."
 )
 _SHIFTED_SYMBOLS = frozenset('!@#$%^&*()_{}|:"<>?~')
 _NUMERIC_KEYSYM = re.compile(r"\d+|0x[0-9a-f]+|u[0-9a-f]{4,6}")
@@ -81,12 +80,6 @@ def _unknown_key(token: str) -> KeyRejection:
         return KeyRejection.invalid(
             f"Numeric key codes and keysyms ({quoted}) are not accepted.",
             "Use a key name such as Return, F5 or Prior.",
-        )
-    if name in {"+", "plus"}:
-        return KeyRejection.invalid(
-            "The plus key cannot be part of a key combination.",
-            "Use '=' for the same physical key (for example ctrl+= to zoom in), "
-            "or enter the character with action=type.",
         )
     if token in _SHIFTED_SYMBOLS:
         return KeyRejection.invalid(
@@ -136,11 +129,3 @@ def interpret_key(text: str, platform: OSType) -> KeyCombo | KeyRejection:
             "Use the application's own shortcut or control instead.",
         )
     return KeyCombo(frozenset(modifiers), main)
-
-
-def render_for_backend(combo: KeyCombo, platform: OSType) -> str:
-    """The combination as the platform's backend takes it: its own modifier and key names, joined with '+'."""
-    key = KEY_EXITS[combo.key].on(platform)
-    if key is None:
-        raise ValueError(f"Key {combo.key!r} has no spelling on {platform}")
-    return "+".join((*(MODIFIER_EXITS[platform][modifier] for modifier in combo.ordered_modifiers), key))
