@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from starlette.requests import Request
 
 from app.config.deploy_mode import get_deploy_mode
 from app.config.settings import settings
@@ -87,9 +88,10 @@ async def test_protection_toggle_accepts_remote_client_with_session() -> None:
     assert not is_password_protection_enabled()
 
 
-def test_update_protection_enabled_rotates_only_when_enabling() -> None:
+async def test_update_protection_enabled_rotates_only_when_enabling() -> None:
     cookie = create_session_value("admin")
-    webui_auth_service.update_protection_enabled(enabled=False)
+    request = Request({"type": "http", "method": "PUT", "path": "/", "headers": [], "client": ("127.0.0.1", 50000)})
+    await webui_auth_service.update_protection_enabled(request, enabled=False)
     assert parse_session_value(cookie) == "admin"
-    webui_auth_service.update_protection_enabled(enabled=True)
+    await webui_auth_service.update_protection_enabled(request, enabled=True)
     assert parse_session_value(cookie) is None

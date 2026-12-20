@@ -28,9 +28,10 @@ class TestAuthEventType:
         assert AuthEventType.AUTH_SUCCESS.value == "auth_success"
         assert AuthEventType.AUTH_FAILURE.value == "auth_failure"
         assert AuthEventType.RATE_LIMIT_EXCEEDED.value == "rate_limit_exceeded"
+        assert AuthEventType.SESSION_REVOKED.value == "session_revoked"
 
     def test_enum_count(self):
-        assert len(AuthEventType) == 3
+        assert len(AuthEventType) == 4
 
 
 class TestLogAuthEvent:

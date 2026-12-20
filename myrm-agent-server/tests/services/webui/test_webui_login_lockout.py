@@ -57,10 +57,10 @@ def _fail_logins(service: WebuiAuthService, host: str, times: int) -> None:
             service.login(_request(host), username=_USERNAME, password="wrong")
 
 
-def _fail_change_password(service: WebuiAuthService, host: str, times: int) -> None:
+async def _fail_change_password(service: WebuiAuthService, host: str, times: int) -> None:
     for _ in range(times):
         with pytest.raises(ValueError, match="Invalid current password"):
-            service.change_password(_request(host), current_password="wrong", new_password=_NEW_PASSWORD)
+            await service.change_password(_request(host), current_password="wrong", new_password=_NEW_PASSWORD)
 
 
 def _fail_disable_protection(service: WebuiAuthService, host: str, times: int) -> None:
@@ -185,12 +185,12 @@ async def test_a_burst_of_concurrent_logins_gets_exactly_five_tries(monkeypatch:
     report.assert_called_once()
 
 
-def test_login_change_password_and_disable_protection_spend_one_budget() -> None:
+async def test_login_change_password_and_disable_protection_spend_one_budget() -> None:
     service = WebuiAuthService()
     set_password_protection_enabled(True)
     with patch("app.services.webui.auth_service.report_lockout", new=MagicMock()) as report:
         _fail_logins(service, "10.0.0.1", 2)
-        _fail_change_password(service, "10.0.0.1", 2)
+        await _fail_change_password(service, "10.0.0.1", 2)
         report.assert_not_called()
         _fail_disable_protection(service, "10.0.0.1", 1)
     report.assert_called_once_with("webui_login", client="10.0.0.1")
@@ -199,20 +199,20 @@ def test_login_change_password_and_disable_protection_spend_one_budget() -> None
     with pytest.raises(PermissionError, match=_LOCK_MESSAGE):
         service.login(request, username=_USERNAME, password=_PASSWORD)
     with pytest.raises(PermissionError, match=_LOCK_MESSAGE):
-        service.change_password(request, current_password=_PASSWORD, new_password=_NEW_PASSWORD)
+        await service.change_password(request, current_password=_PASSWORD, new_password=_NEW_PASSWORD)
     with pytest.raises(PermissionError, match=_LOCK_MESSAGE):
         service.disable_password_protection(request, password=_PASSWORD)
     _assert_password_unchanged_and_protection_on()
 
 
-def test_a_locked_client_costs_no_hash() -> None:
+async def test_a_locked_client_costs_no_hash() -> None:
     service = WebuiAuthService()
-    _fail_change_password(service, "10.0.0.1", 5)
+    await _fail_change_password(service, "10.0.0.1", 5)
 
     request = _request("10.0.0.1")
     with patch("app.services.webui.auth_service.verify_password") as verify:
         with pytest.raises(PermissionError, match=_LOCK_MESSAGE):
-            service.change_password(request, current_password=_PASSWORD, new_password=_NEW_PASSWORD)
+            await service.change_password(request, current_password=_PASSWORD, new_password=_NEW_PASSWORD)
         with pytest.raises(PermissionError, match=_LOCK_MESSAGE):
             service.disable_password_protection(request, password=_PASSWORD)
         with pytest.raises(PermissionError, match=_LOCK_MESSAGE):
@@ -221,22 +221,22 @@ def test_a_locked_client_costs_no_hash() -> None:
     verify.assert_not_called()
 
 
-def test_the_lock_error_carries_the_remaining_seconds() -> None:
+async def test_the_lock_error_carries_the_remaining_seconds() -> None:
     service = WebuiAuthService()
     _fail_disable_protection(service, "10.0.0.1", 5)
 
     with pytest.raises(AdminPasswordLockedError) as exc_info:
-        service.change_password(_request("10.0.0.1"), current_password="wrong", new_password=_NEW_PASSWORD)
+        await service.change_password(_request("10.0.0.1"), current_password="wrong", new_password=_NEW_PASSWORD)
 
     assert 1 <= exc_info.value.retry_after <= 60
     assert str(exc_info.value) == f"Too many failed attempts. Retry after {exc_info.value.retry_after} seconds."
 
 
-def test_a_correct_password_on_any_entry_point_clears_the_shared_count() -> None:
+async def test_a_correct_password_on_any_entry_point_clears_the_shared_count() -> None:
     service = WebuiAuthService()
     set_password_protection_enabled(True)
     _fail_logins(service, "10.0.0.1", 2)
-    _fail_change_password(service, "10.0.0.1", 2)
+    await _fail_change_password(service, "10.0.0.1", 2)
 
     service.disable_password_protection(_request("10.0.0.1"), password=_PASSWORD)
     assert not is_password_protection_enabled()

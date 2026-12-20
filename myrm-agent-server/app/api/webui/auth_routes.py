@@ -172,7 +172,7 @@ async def update_protection_config(request: Request, body: ProtectionUpdateReque
     # `/webui/auth/` is public so login can work; this route changes the access policy itself and must self-authenticate.
     if not webui_auth_service.resolve_status(request).is_authenticated:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
-    webui_auth_service.update_protection_enabled(enabled=body.require_password)
+    await webui_auth_service.update_protection_enabled(request, enabled=body.require_password)
     return ProtectionConfigResponse(
         require_password=is_password_protection_enabled(),
         admin_configured=admin_is_configured(),
@@ -182,7 +182,7 @@ async def update_protection_config(request: Request, body: ProtectionUpdateReque
 @router.post("/auth/change-password")
 async def change_password(request: Request, body: ChangePasswordRequest) -> JSONResponse:
     try:
-        username = webui_auth_service.change_password(
+        username = await webui_auth_service.change_password(
             request,
             current_password=body.current_password,
             new_password=body.new_password,
