@@ -55,6 +55,13 @@ class ErrorContext:
     kind: SearchFailureKind | None = None
 
 
+# What the model is told when the search account itself cannot serve: no retry and no other query changes the answer.
+_ACCOUNT_STATE_HINT = (
+    "Hint: Do not retry or reword the query. Tell the user the search account needs attention, "
+    "or continue without web search."
+)
+
+
 class WebSearchError(Exception):
     """Web Search base exception with format_for_llm protocol."""
 
@@ -91,7 +98,9 @@ class SearchAPIError(WebSearchError):
             parts.append(f"Error Code: {ctx.error_code}")
         if ctx.status_code:
             parts.append(f"HTTP Status: {ctx.status_code}")
-        if ctx.retryable:
+        if ctx.kind is SearchFailureKind.ACCOUNT_STATE:
+            parts.append(f"\n{_ACCOUNT_STATE_HINT}")
+        elif ctx.retryable:
             parts.append("\nHint: This error is retryable. Wait a moment and try again.")
         else:
             parts.append(
@@ -161,7 +170,9 @@ class AllQueriesFailedError(WebSearchError):
         if ctx:
             if ctx.error_code:
                 parts.append(f"Error Code: {ctx.error_code}")
-            if ctx.retryable:
+            if ctx.kind is SearchFailureKind.ACCOUNT_STATE:
+                parts.append(f"\n{_ACCOUNT_STATE_HINT}")
+            elif ctx.retryable:
                 parts.append(
                     "\nHint: This error is retryable. Wait a moment and try again with the same or simplified queries."
                 )

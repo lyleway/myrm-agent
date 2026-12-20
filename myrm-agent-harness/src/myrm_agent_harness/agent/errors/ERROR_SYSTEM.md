@@ -61,7 +61,7 @@ ProgressSteps.tsx  ← UI 渲染
 
 ## `format_for_llm()` 协议
 
-执行器通过 duck typing 调用异常的 `format_for_llm()` 方法。任何异常只要实现该方法，其结构化诊断信息就会自动传递给 LLM。默认配置下 Replan 先接住异常，模型读到的是 `str(e)`，该协议只在执行器接到异常时（未挂 Replan）调用。
+执行器通过 duck typing 调用异常的 `format_for_llm()` 方法。任何异常只要实现该方法，其结构化诊断信息就会自动传递给 LLM。默认配置下 Replan 先接住异常，模型读到的是 `str(e)`，该协议只在执行器接到异常时（未挂 Replan）调用。搜索失败里属于账户自身状态的一类（额度或余额用尽、服务未开通、Key 与套餐不匹配）无论服务商写了什么，两条路径的模型文字都是同一句固定话（`ACCOUNT_STATE_SENTENCE`，不含服务商名与状态数字，也避开循环守卫读作沙箱越界的措辞），执行器路径的 Hint 行同样按类别（不重试、不改写查询）。只有默认配置会把失败文字交给循环守卫的错误签名检测：服务商写的「access denied」「forbidden」若进了文字，同一签名第 3 次失败就以 `sandbox_boundary` 中断运行；未挂 Replan 时执行器自己回答，守卫不读这段文字。失败日志里仍写服务商给的状态与错误码，模型文字里不写。
 
 ```python
 # _tool_helpers.format_tool_error() 的核心逻辑（由 tool_executor 的 execute_with_retry 与拦截器的 handle_execution_error 调用）：

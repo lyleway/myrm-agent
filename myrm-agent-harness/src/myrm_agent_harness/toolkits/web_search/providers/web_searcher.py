@@ -271,10 +271,7 @@ class WebSearcher:
                     and self.config.api_key
                     and is_gateway_fallback_failure(exc)
                 ):
-                    logger.warning(
-                        "Gateway search failed (%s), falling back to direct provider API (BYOK)",
-                        failure_sentence(exc),
-                    )
+                    logger.warning("Gateway search failed (%s), falling back to direct provider API (BYOK)", exc)
                     bypass_gateway = True
                     continue
 
@@ -355,8 +352,8 @@ class WebSearcher:
             logger.warning(f"Search '{query}' failed: {err.message}")
             return query, [], err
         except Exception as e:
-            error_msg = failure_sentence(e)
-            logger.warning(f"Search '{query}' failed: {error_msg}")
+            # The log keeps the status and the provider's code, which the model's sentence leaves out.
+            logger.warning("Search '%s' failed: %s", query, e)
             return query, [], e
 
     async def multi_query_parallel_search(

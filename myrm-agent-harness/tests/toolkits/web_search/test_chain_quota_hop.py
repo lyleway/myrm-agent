@@ -6,6 +6,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
+    ACCOUNT_STATE_SENTENCE,
     is_persistent_quota_depleted_error,
     is_quota_or_rate_limit_error,
     is_retryable_search_error,
@@ -119,7 +120,7 @@ def test_query_text_never_reads_as_a_quota_or_rate_limit_signal(query: str) -> N
 
 def test_provider_reply_still_marks_quota_and_rate_limit() -> None:
     exhausted = SearchAPIError(
-        "Search request failed: Search service quota exceeded — upgrade your plan or use a different API key",
+        f"Search request failed: {ACCOUNT_STATE_SENTENCE}",
         context=ErrorContext(
             query="weather", status_code=432, response_body="This request exceeds your plan's set usage limit"
         ),
@@ -381,7 +382,7 @@ async def test_outage_on_a_keyword_query_does_not_blacklist_the_provider(
 @pytest.mark.asyncio
 async def test_quota_failure_still_puts_the_provider_on_cooldown(monkeypatch: pytest.MonkeyPatch) -> None:
     exhausted = SearchAPIError(
-        "Search request failed: Search service quota exceeded — upgrade your plan or use a different API key",
+        f"Search request failed: {ACCOUNT_STATE_SENTENCE}",
         ErrorContext(
             query="weather", status_code=432, response_body="This request exceeds your plan's set usage limit"
         ),

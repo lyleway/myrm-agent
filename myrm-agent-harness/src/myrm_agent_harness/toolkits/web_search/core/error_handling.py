@@ -13,7 +13,9 @@
 - is_retryable_search_error: Return True when a failed search attempt may succeed after backoff.
 - is_gateway_fallback_failure: Whether a search that failed through the tool gateway may succeed with the user's own
   provider key
-- failure_sentence: The concise sentence saying what failed, for the model and the logs; read from the failure's own words
+- ACCOUNT_STATE_SENTENCE: The one sentence the model reads for a search account that cannot serve requests
+- failure_sentence: The concise sentence saying what failed, for the model; the account's own state is worded once, the
+  rest is read from the failure's own words
 - build_search_error_context: Build structured context for a single failed search attempt, with the kind stated once;
   a SearchAPIError an adapter raised keeps its context whole
 - is_config_or_auth_context: Whether a context records a rejected credential or a configuration error
@@ -180,17 +182,28 @@ def is_gateway_fallback_failure(exc: BaseException) -> bool:
     return any(marker in text for marker in _GATEWAY_FALLBACK_MARKERS)
 
 
-def failure_sentence(error: BaseException) -> str:
-    """A concise sentence saying what failed, for the model and the logs, without the stack-trace noise.
+# The account's own state says nothing the model could act on and nothing that varies with the provider, so it is worded
+# once. The words avoid what the loop guard reads as a sandbox boundary (permission or access denied, forbidden), and the
+# first clause carries the decision so the per-query reason, which is cut at 100 characters, still holds it.
+ACCOUNT_STATE_SENTENCE = (
+    "Search service account cannot serve requests; retrying or rewording will not help. "
+    "Its owner must resolve it: quota or balance used up, service not enabled, or key and plan mismatch."
+)
 
-    The words decide before the exception class does: a provider failure reaches this point wrapped in generic connection
-    or timeout classes. The sentence is applied to the raw failure and again to the ``SearchAPIError`` that wraps it.
+
+def failure_sentence(error: BaseException) -> str:
+    """A concise sentence saying what failed, for the model, without the stack-trace noise.
+
+    The account's own state is worded by ``ACCOUNT_STATE_SENTENCE`` whatever the provider wrote. Otherwise the words
+    decide before the exception class does: a provider failure reaches this point wrapped in generic connection or
+    timeout classes. The sentence is applied to the raw failure and again to the ``SearchAPIError`` that wraps it.
     """
+    if failure_kind(error) is SearchFailureKind.ACCOUNT_STATE:
+        return ACCOUNT_STATE_SENTENCE
+
     error_str = str(error)
     error_lower = error_str.lower()
 
-    if "exceeds" in error_lower and ("usage limit" in error_lower or "plan" in error_lower):
-        return "Search service quota exceeded — upgrade your plan or use a different API key"
     if "invalid api key" in error_lower or "invalid_api_key" in error_lower:
         return "Search service authentication failed — invalid API key"
     if "rate limit" in error_lower or "429" in error_str:
