@@ -28,7 +28,7 @@ Usage:
 
 [INPUT]
 - agent.context_management.archive_checkpoint::ArchiveSummaryService, ArchiveCheckpointStore (POS: Lite-LLM archive summary checkpoints for pruned tool outputs.)
-- agent.context_management.infra.internal_call::internal_run_scope (POS: keeps the model calls of the work it encloses out of the run's messages stream)
+- agent.context_management.infra.internal_run_scope::internal_run_scope (POS: keeps the model calls of the work it encloses out of the run's messages stream)
 - agent.context_management.pipeline::ContextPipeline (POS: pipeline engine: runs the processor chain in order, one chain-of-responsibility step per processor)
 - agent.context_management.strategies.session_notes.updater::NotesLoadCallback (POS: Session Notes callback)
 - middlewares.context_pipeline.context_pipeline_helpers::* (POS: Helper layer for context pipeline middleware. Keeps request metadata parsing and tool schema stable canonicalization separate from middleware orchestration.)
@@ -74,7 +74,7 @@ from myrm_agent_harness.agent.context_management.infra.cache_metrics_collector i
 from myrm_agent_harness.agent.context_management.infra.cache_policy import (
     resolve_cache_ttl_prune_policy,
 )
-from myrm_agent_harness.agent.context_management.infra.internal_call import internal_run_scope
+from myrm_agent_harness.agent.context_management.infra.internal_run_scope import internal_run_scope
 from myrm_agent_harness.agent.context_management.infra.schemas import (
     CacheTtlPruneConfig,
     ContextCompressEvictionCallback,

@@ -1,6 +1,6 @@
 """[INPUT]
 - langgraph.constants::TAG_NOSTREAM (POS: the tag LangGraph's messages stream leaves out)
-- langchain_core.runnables::RunnableConfig / ensure_config (POS: the config of the run the caller executes in)
+- langchain_core.runnables::ensure_config (POS: the config of the run the caller executes in)
 - langchain_core.runnables.config::merge_configs / var_child_runnable_config (POS: unions the tags and callbacks of two run configs; holds the config model calls inherit)
 
 [OUTPUT]

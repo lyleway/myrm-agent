@@ -22,7 +22,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from typing_extensions import TypedDict
 
-from myrm_agent_harness.agent.context_management.infra.internal_call import internal_run_scope
+from myrm_agent_harness.agent.context_management.infra.internal_run_scope import internal_run_scope
 from myrm_agent_harness.agent.context_management.pipeline import ContextPipeline, ProcessorContext
 from myrm_agent_harness.agent.context_management.pipeline.base import BaseProcessor
 from myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_middleware import (
