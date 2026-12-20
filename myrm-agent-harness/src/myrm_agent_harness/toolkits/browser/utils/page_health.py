@@ -3,6 +3,7 @@
 [INPUT]
 - patchright.async_api::Browser, Page, CDPSession (POS: browser, page and protocol session under inspection)
 - exceptions::BrowserSessionError (POS: base of PageUnresponsiveError)
+- bounded_wait::finished_within (POS: waits for a page close for a budget without cancelling it)
 
 [OUTPUT]
 - PageUnresponsiveError: a page stopped answering protocol commands and cannot be reused
@@ -21,7 +22,9 @@ recovery (tab healing). A main frame stuck in a stalled navigation or a spinning
 page-level commands (`evaluate`, `unroute`, `close`, CDP `detach`) hanging with no timeout of their
 own, so every call here carries its own bound. `Page.stopLoading` and the browser-level
 `Browser.getVersion` are the commands the browser keeps answering in that state, which is why
-abort and the browser probe use them.
+abort and the browser probe use them. A close is not cancelled at its bound: a page with a registration the driver
+has not answered (a stuck cross-site iframe) does not answer a close either, and patchright's cancel path then waits
+for the driver's answer again, so ``asyncio.wait_for`` would hold the caller as long as no bound at all.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ import contextlib
 from typing import TYPE_CHECKING
 
 from ..exceptions import BrowserSessionError
+from .bounded_wait import finished_within
 
 if TYPE_CHECKING:
     from patchright.async_api import Browser, CDPSession, Page
@@ -102,9 +106,11 @@ async def detach_cdp_bounded(cdp: CDPSession) -> None:
 
 
 async def close_page_bounded(page: Page) -> None:
-    """Close a page, giving up quietly when it never answers, so one wedged page cannot block a caller."""
-    with contextlib.suppress(Exception):
-        await asyncio.wait_for(page.close(), timeout=_CLOSE_TIMEOUT_S)
+    """Close a page, giving up quietly when it never answers, so one wedged page cannot block a caller.
+
+    A close the driver does not answer is left running, not cancelled (see ``bounded_wait``).
+    """
+    await finished_within([asyncio.ensure_future(page.close())], _CLOSE_TIMEOUT_S)
 
 
 async def probe_alive(page: Page) -> bool:

@@ -6,6 +6,7 @@
 
 [OUTPUT]
 - iframe_session: async context manager yielding a session and its page, on the host page
+- iframe_pool_page: async context manager yielding a pool and a page it handed out, on the host page, that the pool still owns
 - load_iframe: add an iframe to the page and return once its document is committed
 - IFRAME_SITES: the fake public hostnames the pages are served under, with their addresses
 
@@ -66,6 +67,24 @@ async def iframe_session() -> AsyncIterator[tuple[BrowserSession, Page]]:
             yield session, page
     finally:
         await session.close()
+        await pool.shutdown()
+
+
+@asynccontextmanager
+async def iframe_pool_page() -> AsyncIterator[tuple[GlobalBrowserPool, Page]]:
+    """A page on the host page ``http://main.example/main`` that the pool handed out and has not got back.
+
+    Its holder is gone or busy, as when the application shuts down with sessions open: the pool owns the page and
+    closes it with itself.
+    """
+    pool = GlobalBrowserPool(max_browsers=1, launch_options=_SITE_ISOLATION)
+    try:
+        with process_dns(IFRAME_SITES):
+            page, _ = await pool.acquire_page(ContextType.AGENT)
+            await page.route(_ROUTED, _serve)
+            await page.goto("http://main.example/main")
+            yield pool, page
+    finally:
         await pool.shutdown()
 
 
