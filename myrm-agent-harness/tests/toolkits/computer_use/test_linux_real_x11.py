@@ -264,6 +264,13 @@ class TestRealXdotool:
 
         assert not unknown, f"names xdotool does not know: {unknown}"
 
+    @pytest.mark.asyncio
+    async def test_unreachable_display_is_reported_as_a_failure(self) -> None:
+        result = await LinuxBackend(display_num=_UNREACHABLE_DISPLAY).mouse_move(1, 1)
+
+        assert result.success is False
+        assert "xdotool" in (result.error or "")
+
 
 class TestRealKeyCombinations:
     """A combination is delivered whole: the focused application sees the keys go down together."""
@@ -300,10 +307,3 @@ class TestRealKeyCombinations:
             assert result.success is True, character
 
         assert await _content_after(ruler, typed) == typed
-
-    @pytest.mark.asyncio
-    async def test_unreachable_display_is_reported_as_a_failure(self) -> None:
-        result = await LinuxBackend(display_num=_UNREACHABLE_DISPLAY).mouse_move(1, 1)
-
-        assert result.success is False
-        assert "xdotool" in (result.error or "")
