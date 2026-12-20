@@ -13,6 +13,8 @@ from myrm_agent_harness.toolkits.wiki.core.claims_contract import (
 from myrm_agent_harness.toolkits.wiki.core.frontmatter_contract import (
     load_frontmatter_metadata,
 )
+from myrm_agent_harness.toolkits.wiki.core.types import WikiQueryCoverage
+from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import format_unread_pages_note
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +24,7 @@ from app.database.repositories.chat_repo import ChatRepository
 from app.services.wiki.chat_compound_service import (
     ChatCompoundServiceError,
     build_trust_context,
+    normalize_assistant_content,
     resolve_preceding_user_question,
     stage_chat_compound_from_message,
 )
@@ -165,6 +168,53 @@ async def test_stage_chat_compound_from_message_uses_db_content(
     claims = parse_claims_from_content(str(draft["proposed_content"]))
     assert claims
     assert claims[0].status == "supported"
+
+
+def test_normalize_assistant_content_drops_think_blocks_and_the_unread_pages_note() -> None:
+    note = format_unread_pages_note(WikiQueryCoverage(read=1, unread_pages=("herd-2",)))
+
+    assert normalize_assistant_content(f"<think>weighing the pages</think>Three herds.\n\n{note}\n") == "Three herds."
+
+
+@pytest.mark.asyncio
+async def test_stage_chat_compound_from_message_leaves_the_unread_pages_note_out_of_the_draft(
+    db_session: AsyncSession,
+    wiki_archiver: MemoryToWikiArchiver,
+) -> None:
+    chat_id = "compound-chat-unread-note"
+    answer = "Continuous integration automates testing on every change."
+    note = format_unread_pages_note(WikiQueryCoverage(read=3, unread_pages=("deploy-guide", "release-notes")))
+    db_session.add(Chat(id=chat_id, title="Unread Note", source="web"))
+    await db_session.flush()
+    base = datetime(2026, 8, 1, 12, 0, 0)
+    await ChatRepository.add_messages(
+        db_session,
+        [
+            _make_message(chat_id, "user", "What is continuous integration?", msg_id="user-note", created_at=base),
+            _make_message(
+                chat_id,
+                "assistant",
+                f"{answer}\n\n{note}",
+                msg_id="asst-note",
+                created_at=base + timedelta(seconds=1),
+            ),
+        ],
+    )
+    await db_session.commit()
+
+    result = await stage_chat_compound_from_message(
+        wiki_archiver,
+        concept_name="ChatCompounds/2026-08/unread-note",
+        source_chat=chat_id,
+        source_message="asst-note",
+    )
+
+    pending = wiki_archiver._pending_mgr.get_pending_edits(limit=10)
+    draft = next(item for item in pending if item["id"] == result.pending_edit_id)
+    proposed = str(draft["proposed_content"])
+    assert answer in proposed
+    assert "Retrieved pages not read" not in proposed
+    assert "deploy-guide" not in proposed
 
 
 @pytest.mark.asyncio
