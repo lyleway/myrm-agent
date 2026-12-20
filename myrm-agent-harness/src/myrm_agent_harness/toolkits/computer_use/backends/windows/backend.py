@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+from typing import cast
 
 from myrm_agent_harness.toolkits.computer_use.backends.windows.background import (
     _capture_screen_excluding_titles,
@@ -87,7 +88,9 @@ class WindowsBackend:
             with mss.mss() as sct:
                 monitor = sct.monitors[1]
                 img = sct.grab(monitor)
-                return mss.tools.to_png(img.rgb, img.size)
+                # Without an output path mss returns the PNG bytes; its types are absent off Windows, where this
+                # module is still type-checked.
+                return cast(bytes, mss.tools.to_png(img.rgb, img.size))
 
         return await asyncio.to_thread(_capture)
 
