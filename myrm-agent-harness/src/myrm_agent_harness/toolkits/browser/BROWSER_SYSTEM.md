@@ -957,7 +957,7 @@ ToolError(
 在 `browser_navigate_tool`、`browser_interact_tool` 和 `browser_execute_script_tool` 中提供 `verify_goal` 参数。当 Agent 传入该参数时，系统自动触发**三层极速视觉漏斗**：
 
 1. **Layer 1: DOM 突变拦截**：当前未启用（`vision_verifier.py` 保留层号；视觉变化由 Layer 2 的截图哈希覆盖）。
-2. **Layer 2: 像素哈希校验（dHash）**：利用现有的 `FastComparator`，如果动作前后截图的哈希相似度 > 99%，直接判定失败，在调用视觉模型之前就拦下无变化的动作。
+2. **Layer 2: 像素哈希校验（dHash）**：利用现有的 `FastComparator`，如果动作前后截图的哈希相似度 ≥ 99%，在调用视觉模型之前就结束漏斗，只回复「未能确认」并要求先取一次新快照：哈希看不见小改动（长表里删一行），不能据此判动作失败，否则主控 Agent 会把已生效的动作再做一遍。
 3. **Layer 3: 轻量级视觉打分**：只有通过前两层，才将新截图和 `verify_goal` 发给后端的轻量级视觉模型（如 GPT-4o-mini）。如果打分 < 4，将视觉模型的“失败理由”（如：“被弹窗遮挡”）作为纯文本返回给主控 Agent。
 
 **核心优势**：

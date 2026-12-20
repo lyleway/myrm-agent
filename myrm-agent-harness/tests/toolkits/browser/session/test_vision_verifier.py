@@ -41,11 +41,15 @@ async def test_vision_verifier_no_llm(mock_page: Page):
 
 
 @pytest.mark.asyncio
-async def test_vision_verifier_no_visual_change(mock_page: Page, mock_llm: AsyncMock):
-    """Test Layer 2 (dHash) blocking when screen doesn't change."""
-    verifier = VisionVerifier(llm=mock_llm)
+@pytest.mark.parametrize("with_model", [True, False])
+async def test_vision_verifier_near_identical_screen_is_inconclusive_not_failed(
+    mock_page: Page, mock_llm: AsyncMock, with_model: bool
+):
+    """The dHash misses small changes: the agent is told the action is unconfirmed and to snapshot, never that it failed.
 
-    # Mock FastComparator to simulate NO visual change
+    The model is not paid for either way: the funnel ends at this layer.
+    """
+    verifier = VisionVerifier(llm=mock_llm if with_model else None)
     verifier._comparator.compare = MagicMock(return_value=MagicMock(similarity=0.995))
 
     success, msg = await verifier.verify_action(
@@ -53,7 +57,9 @@ async def test_vision_verifier_no_visual_change(mock_page: Page, mock_llm: Async
     )
 
     assert success is False
-    assert "screen did not change visually" in msg
+    assert "inconclusive" in msg
+    assert "fresh snapshot" in msg
+    assert "failed" not in msg
     mock_llm.ainvoke.assert_not_called()
 
 
