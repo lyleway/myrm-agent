@@ -41,6 +41,8 @@ from ..utils.page_screenshot import REQUESTED_BUDGET_S, capture_page_screenshot
 from .common import mark_untrusted
 
 if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
+
     from ..session import BrowserSession
 
 logger = logging.getLogger(__name__)
@@ -48,7 +50,7 @@ logger = logging.getLogger(__name__)
 _DEFAULT_TIMEOUT_S = 300.0
 
 
-def create_takeover_tool(session: BrowserSession):
+def create_takeover_tool(session: BrowserSession) -> BaseTool:
     """Create browser_ask_human tool bound to session."""
 
     class TakeoverInput(BaseModel):
