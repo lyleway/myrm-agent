@@ -2,8 +2,20 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+from unittest.mock import AsyncMock, patch
+
 import pytest
 
+from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_failure
+from myrm_agent_harness.toolkits.web_search.core.exceptions import AllQueriesFailedError
+from myrm_agent_harness.toolkits.web_search.providers.chain import (
+    ProviderQuotaStatus,
+    ProviderQuotaTracker,
+    quota_tracker_key,
+    search_provider_chain,
+)
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig, WebSearcher
 
 PROVIDER_SLUGS = ("tavily", "exa_ai")
@@ -52,3 +64,44 @@ class FakeProviderHTTPError(Exception):
         self.http_status = http_status
         self.response = response
         self.body = body
+
+
+@dataclass(frozen=True)
+class HopVerdict:
+    """What the engine does with one failing provider.
+
+    ``attempts`` is how often the retry loop asked it, ``cooldown`` what the chain did to its credential afterwards,
+    ``terminal`` whether the failure ends in the hands of whoever owns the search configuration.
+    """
+
+    attempts: int
+    cooldown: ProviderQuotaStatus
+    terminal: bool = False
+
+
+def failing_hop_config(slug: str) -> SearchServiceConfig:
+    """A provider config whose retry loop spends its whole budget without waiting."""
+    return SearchServiceConfig(
+        search_service=slug, api_key="key", retry_backoff_base_seconds=0.0, retry_backoff_max_seconds=0.0
+    )
+
+
+async def hop_verdict(config: SearchServiceConfig, attempts: Callable[[], int]) -> HopVerdict:
+    """Search through a chain of the one hop ``config``, whose provider fails, and report what became of the hop."""
+    tracker = ProviderQuotaTracker()
+    with pytest.raises(AllQueriesFailedError) as raised:
+        await search_provider_chain([config], "weather", 3, quota_tracker=tracker)
+    cooldown, _reason = tracker.get_status(quota_tracker_key(config))
+    return HopVerdict(attempts(), cooldown, is_config_or_auth_failure(raised.value))
+
+
+async def raising_hop_verdict(error: Exception, slug: str = "tavily") -> HopVerdict:
+    """The verdict on a provider whose every attempt raises ``error``."""
+    service = AsyncMock()
+    service.search.side_effect = error
+
+    async def get_service(searcher: WebSearcher, bypass_gateway: bool = False) -> AsyncMock:
+        return service
+
+    with patch.object(WebSearcher, "_get_search_service", get_service):
+        return await hop_verdict(failing_hop_config(slug), lambda: service.search.await_count)
