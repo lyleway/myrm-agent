@@ -325,6 +325,27 @@ class TestFailureSentence:
     def test_real_connection_refused(self) -> None:
         assert failure_sentence(ConnectionError("Connection refused")) == "Cannot connect to search service"
 
+    @pytest.mark.parametrize(
+        ("failure", "sentence"),
+        [
+            pytest.param(
+                Exception("ConnectionError: all connection attempts failed"),
+                "Cannot connect to search service",
+                id="connection_error_named_in_the_text",
+            ),
+            pytest.param(Exception("the search timed out"), "Search request timeout", id="timed_out"),
+            pytest.param(
+                ValueError("Expecting value: line 1 column 1 (char 0)"),
+                "Search service returned invalid response",
+                id="body_that_is_no_json",
+            ),
+        ],
+    )
+    def test_a_failure_with_no_status_or_semantic_word_is_told_by_what_it_names(
+        self, failure: Exception, sentence: str
+    ) -> None:
+        assert failure_sentence(failure) == sentence
+
     def test_rate_limit(self) -> None:
         assert "rate limit" in failure_sentence(Exception("Rate limit exceeded")).lower()
 

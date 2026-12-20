@@ -18,6 +18,8 @@ from myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search i
 )
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig, WebSearcher
 
+from ._fakes import VOLCENGINE_HTTP_CLIENT, answering_http
+
 
 def _sample_response() -> dict[str, object]:
     return {
@@ -293,6 +295,21 @@ async def test_volcengine_search_invalid_json_raises() -> None:
         pytest.raises(SearchAPIError, match="invalid JSON"),
     ):
         await client.search("bad json", num_results=1)
+
+
+@pytest.mark.asyncio
+async def test_volcengine_search_payload_that_is_no_object_raises_with_its_context() -> None:
+    client = VolcengineDoubaoSearch(api_key="test-key")
+    http = answering_http(httpx.Response(200, json=["not", "an", "object"]))
+
+    with (
+        patch(VOLCENGINE_HTTP_CLIENT, return_value=http),
+        pytest.raises(SearchAPIError, match="unexpected payload") as raised,
+    ):
+        await client.search("array payload", num_results=1)
+
+    assert raised.value.context.query == "array payload"
+    assert raised.value.context.metadata["provider"] == "volcengine_doubao"
 
 
 @pytest.mark.asyncio

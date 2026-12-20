@@ -48,6 +48,15 @@ class TestSearchAPIError:
         assert "This error is not retryable" in told
         assert "Wait a moment" not in told
 
+    def test_the_model_is_told_to_leave_the_accounts_own_state_to_its_owner(self) -> None:
+        context = ErrorContext(status_code=402, kind=SearchFailureKind.ACCOUNT_STATE)
+
+        told = SearchAPIError("Plan exhausted", context).format_for_llm()
+
+        assert "Do not retry or reword the query" in told
+        assert "search account needs attention" in told
+        assert "This error is not retryable" not in told
+
     def test_the_diagnostics_hold_the_query_and_never_the_providers_answer(self) -> None:
         context = ErrorContext(query="solar panels", response_body="r" * 300)
 
