@@ -157,6 +157,19 @@ async def test_request_from_this_machine_is_not_given_a_cookie(client: httpx.Asy
     assert _renewed_session_cookie(response) is None
 
 
+async def test_cookie_sent_twice_slides_on_the_copy_admission_accepted(client: httpx.AsyncClient) -> None:
+    """Admission goes by the first copy of the cookie, so the renewal check must judge that same copy, not the last one."""
+    live = create_session_value("admin")
+    headers = {**TUNNEL_HOST, "Cookie": f"{SESSION_COOKIE_NAME}={live}; {SESSION_COOKIE_NAME}=stale-copy"}
+
+    response = await client.get("/api/v1/ping", headers=headers)
+
+    assert response.status_code == 200
+    renewed = _renewed_session_cookie(response)
+    assert renewed is not None
+    assert parse_session_value(renewed.value, max_idle_seconds=REMOTE_IDLE_TTL_SECONDS) == "admin"
+
+
 async def test_session_revoked_while_the_handler_runs_is_not_signed_again(client: httpx.AsyncClient) -> None:
     cookie = create_session_value("admin")
     headers = _browser(cookie, remote=True)
