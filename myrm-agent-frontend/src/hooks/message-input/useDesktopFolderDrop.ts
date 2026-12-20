@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/tauri (isTauriEnvironment, listenTauriEvent)
+ * - @/lib/utils/pathValidation::isWindowsFormPath (POS: the one place that decides whether a backslash separates folders)
  * - @/services/chat::grantSessionAccessRoot (POS: grant session directory API)
  * - @/lib/sessionAccessRefresh::refreshSessionAccessRoots (POS: FE store sync)
  * - @/store/useChatStore (chatId, sessionAccessRoots)
@@ -17,12 +18,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { isTauriEnvironment, listenTauriEvent } from '@/lib/tauri';
+import { isWindowsFormPath } from '@/lib/utils/pathValidation';
 import { grantSessionAccessRoot } from '@/services/chat';
 import { refreshSessionAccessRoots } from '@/lib/sessionAccessRefresh';
 import useChatStore from '@/store/useChatStore';
-
-/** A drive letter or a UNC prefix: the only shapes of a path in which a backslash separates folders. */
-const WINDOWS_PATH_PREFIX = /^(?:[A-Za-z]:[\\/]|\\\\)/;
 
 /**
  * Normalizes the backslashes of a Windows path to forward slashes and strips trailing slashes (except root). The text
@@ -34,7 +33,7 @@ export function normalizeDesktopPath(rawPath: string): string {
     return '';
   }
 
-  let normalized = WINDOWS_PATH_PREFIX.test(rawPath) ? rawPath.replace(/\\+/g, '/') : rawPath;
+  let normalized = isWindowsFormPath(rawPath) ? rawPath.replace(/\\+/g, '/') : rawPath;
   // Collapse multiple consecutive slashes (except initial // for UNC if any)
   normalized = normalized.replace(/(?!^)\/+/g, '/');
 
