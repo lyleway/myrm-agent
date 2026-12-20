@@ -15,7 +15,7 @@ declare global {
   }
 }
 
-/** The server refused the stream because the session is no longer valid: retrying cannot succeed until a new login. */
+/** A 401 or 403 on the stream: the session is gone or the origin is not allowed, and asking again changes neither. */
 class WorkspaceStreamAuthError extends Error {
   constructor(status: number) {
     super(`Workspace stream refused with HTTP ${status}`);

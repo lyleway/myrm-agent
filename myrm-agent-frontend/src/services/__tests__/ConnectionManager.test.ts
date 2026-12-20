@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type StreamOptions = {
+  credentials: RequestCredentials;
   onopen: (response: Response) => Promise<void>;
   onmessage: (event: { event: string; data: string }) => void;
 };
@@ -17,6 +18,7 @@ type OpenStream = (url: string, options: StreamOptions) => Promise<void>;
 const harness = vi.hoisted(() => ({
   options: null as StreamOptions | null,
   realStream: null as OpenStream | null,
+  e2eBase: null as string | null,
   opened: vi.fn<(url: string) => void>(),
   chat: { setSessionStatus: vi.fn(), initSessionStatuses: vi.fn() },
   apiRequest: vi.fn(),
@@ -37,7 +39,7 @@ vi.mock('@/lib/api', () => ({
 }));
 vi.mock('@/lib/deploy-mode', () => ({
   getApiBaseUrl: () => 'http://api.test/api/v1',
-  resolveE2eApiBase: () => null,
+  resolveE2eApiBase: () => harness.e2eBase,
 }));
 vi.mock('@/lib/utils/authHeaders', () => ({ getAuthHeaders: () => ({}) }));
 vi.mock('@/store/useChatStore', () => ({ default: { getState: () => harness.chat } }));
@@ -54,22 +56,30 @@ function openedStream(): StreamOptions {
   return harness.options;
 }
 
+const unhandledRejection = vi.fn();
+
+beforeEach(() => {
+  harness.options = null;
+  harness.realStream = null;
+  harness.e2eBase = null;
+  harness.chat.setSessionStatus.mockReset();
+  harness.chat.initSessionStatuses.mockReset();
+  harness.apiRequest.mockReset().mockResolvedValue({ activeSessions: [{ chatId: 'chat-live', agentType: 'general' }] });
+  harness.opened.mockClear();
+  unhandledRejection.mockReset();
+  process.on('unhandledRejection', unhandledRejection);
+});
+
+afterEach(() => {
+  process.off('unhandledRejection', unhandledRejection);
+  connectionManager.disconnect();
+  vi.restoreAllMocks();
+});
+
+/** Lets every rejection that nobody handled surface before the test looks for one. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
 describe('ConnectionManager', () => {
-  beforeEach(() => {
-    harness.options = null;
-    harness.chat.setSessionStatus.mockReset();
-    harness.chat.initSessionStatuses.mockReset();
-    harness.apiRequest
-      .mockReset()
-      .mockResolvedValue({ activeSessions: [{ chatId: 'chat-live', agentType: 'general' }] });
-    harness.opened.mockClear();
-  });
-
-  afterEach(() => {
-    connectionManager.disconnect();
-    vi.restoreAllMocks();
-  });
-
   it('opens the workspace stream once, however often it is asked to connect', () => {
     connectionManager.connect();
     connectionManager.connect();
@@ -148,11 +158,88 @@ describe('ConnectionManager', () => {
     expect('registerMultiplexHandler' in connectionManager).toBe(false);
     expect('__MYRM_MULTIPLEX_STATS__' in window).toBe(false);
   });
+
+  it('lets a caller wait for the stream, also through the page bridge, and answers at once when it is open', async () => {
+    const waiting = window.__MYRM_WAIT_WORKSPACE_STREAM__?.();
+    await openedStream().onopen(STREAM_RESPONSE());
+
+    expect(await waiting).toEqual({ ok: true, origin: 'http://api.test' });
+    expect(await connectionManager.waitUntilReady()).toEqual({ ok: true, origin: 'http://api.test' });
+    expect(harness.opened).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops waiting when the stream does not open in time, and says so', async () => {
+    expect(await connectionManager.waitUntilReady(10)).toEqual({
+      ok: false,
+      origin: 'http://api.test',
+      err: 'workspace-stream-ready-timeout',
+    });
+  });
+
+  it('publishes no E2E handles in a production build', async () => {
+    const handles = { wait: window.__MYRM_WAIT_WORKSPACE_STREAM__, status: window.__MYRM_WORKSPACE_STREAM_STATUS__ };
+    delete window.__MYRM_WAIT_WORKSPACE_STREAM__;
+    delete window.__MYRM_WORKSPACE_STREAM_STATUS__;
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    try {
+      await import('../ConnectionManager');
+
+      expect(window.__MYRM_WAIT_WORKSPACE_STREAM__).toBeUndefined();
+      expect(window.__MYRM_WORKSPACE_STREAM_STATUS__).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+      window.__MYRM_WAIT_WORKSPACE_STREAM__ = handles.wait;
+      window.__MYRM_WORKSPACE_STREAM_STATUS__ = handles.status;
+    }
+  });
+
+  it.each([
+    { e2eBase: null, credentials: 'include' },
+    { e2eBase: 'http://e2e.test/api/v1', credentials: 'omit' },
+  ])('asks for $credentials credentials when the E2E base is $e2eBase', ({ e2eBase, credentials }) => {
+    harness.e2eBase = e2eBase;
+    connectionManager.connect();
+
+    expect(openedStream().credentials).toBe(credentials);
+  });
+
+  it('logs a stream that dies of something unexpected instead of leaving an unhandled rejection', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    harness.realStream = () => Promise.reject(new Error('library failed'));
+
+    connectionManager.connect();
+    await settle();
+
+    expect(logged).toHaveBeenCalledWith('Workspace stream stopped unexpectedly:', new Error('library failed'));
+    expect(unhandledRejection).not.toHaveBeenCalled();
+  });
+
+  it('seeds the sidebar with nothing when the snapshot lists no sessions', async () => {
+    harness.apiRequest.mockResolvedValue({});
+    connectionManager.connect();
+
+    await openedStream().onopen(STREAM_RESPONSE());
+
+    await vi.waitFor(() => expect(harness.chat.initSessionStatuses).toHaveBeenCalledWith({}));
+  });
+
+  it('keeps the stream open when the sessions snapshot cannot be fetched', async () => {
+    harness.apiRequest.mockRejectedValue(new Error('offline'));
+    connectionManager.connect();
+
+    await openedStream().onopen(STREAM_RESPONSE());
+    await settle();
+
+    expect(harness.apiRequest).toHaveBeenCalledTimes(1);
+    expect(harness.chat.initSessionStatuses).not.toHaveBeenCalled();
+    expect(window.__MYRM_WORKSPACE_STREAM_STATUS__?.()).toEqual({ connected: true, origin: 'http://api.test' });
+    expect(unhandledRejection).not.toHaveBeenCalled();
+  });
 });
 
 describe('ConnectionManager on the real fetch-event-source', () => {
   const fakeFetch = vi.fn<typeof fetch>();
-  const unhandledRejection = vi.fn();
 
   /** A healthy event stream the test can end by hand: `serverEnd()` is the server closing it cleanly. */
   function openStream(): { response: Response; serverEnd: () => void } {
@@ -173,17 +260,12 @@ describe('ConnectionManager on the real fetch-event-source', () => {
     fakeFetch.mockReset();
     vi.stubGlobal('fetch', fakeFetch);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    unhandledRejection.mockReset();
-    process.on('unhandledRejection', unhandledRejection);
   });
 
   afterEach(() => {
-    process.off('unhandledRejection', unhandledRejection);
     connectionManager.disconnect();
-    harness.realStream = null;
     vi.unstubAllGlobals();
     vi.useRealTimers();
-    vi.restoreAllMocks();
   });
 
   it.each([401, 403])(
@@ -197,7 +279,7 @@ describe('ConnectionManager on the real fetch-event-source', () => {
       expect(fakeFetch).toHaveBeenCalledTimes(1);
       expect(window.__MYRM_WORKSPACE_STREAM_STATUS__?.()).toEqual({ connected: false, origin: null });
       expect(await ready).toMatchObject({ ok: false, err: expect.stringContaining(String(status)) });
-      await new Promise((resolve) => setImmediate(resolve));
+      await settle();
       expect(unhandledRejection).not.toHaveBeenCalled();
 
       const opened = vi.fn();
@@ -280,5 +362,20 @@ describe('ConnectionManager on the real fetch-event-source', () => {
     expect(requestedAt).toHaveLength(6);
     const gaps = requestedAt.slice(1).map((at, index) => at - (requestedAt[index] ?? 0));
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1_000);
+  });
+
+  it('retries after a second, without logging, when the browser aborts the request on its own', async () => {
+    fakeFetch
+      .mockRejectedValueOnce(new DOMException('aborted by the browser', 'AbortError'))
+      .mockImplementation(async () => openStream().response);
+
+    connectionManager.connect();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fakeFetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(fakeFetch).toHaveBeenCalledTimes(2);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(window.__MYRM_WORKSPACE_STREAM_STATUS__?.()).toEqual({ connected: true, origin: 'http://api.test' });
   });
 });
