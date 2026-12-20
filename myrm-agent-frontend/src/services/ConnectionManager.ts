@@ -15,6 +15,14 @@ declare global {
   }
 }
 
+/** The server refused the stream because the session is no longer valid: retrying cannot succeed until a new login. */
+class WorkspaceStreamAuthError extends Error {
+  constructor(status: number) {
+    super(`Workspace stream refused with HTTP ${status}`);
+    this.name = 'WorkspaceStreamAuthError';
+  }
+}
+
 class ConnectionManager {
   private static instance: ConnectionManager;
   private abortController: AbortController | null = null;
@@ -111,9 +119,16 @@ class ConnectionManager {
       signal: this.abortController.signal,
       openWhenHidden: true,
       async onopen(response) {
+        if (response.status === 401 || response.status === 403) {
+          throw new WorkspaceStreamAuthError(response.status);
+        }
         if (response.ok && response.headers.get('content-type')?.includes('text/event-stream')) {
-          ConnectionManager.getInstance().resolveReady();
-          ConnectionManager.getInstance().fetchActiveSessionsSnapshot();
+          const self = ConnectionManager.getInstance();
+          // A reconnect inside the library's retry loop never passes through connect(), so restore what onerror cleared.
+          self.isConnected = true;
+          self.connectedOrigin = origin;
+          self.resolveReady();
+          self.fetchActiveSessionsSnapshot();
           if (!isFirstConnection) {
             window.dispatchEvent(new CustomEvent('myrm_workspace_stream_reconnected'));
           }
@@ -141,13 +156,21 @@ class ConnectionManager {
         self.isConnected = false;
         self.connectedOrigin = null;
         self.rejectReady(err instanceof Error ? err : new Error(String(err)));
+        if (err instanceof WorkspaceStreamAuthError) {
+          // Throwing is the only way to end the library's retry loop; the catch below absorbs the rejection it causes.
+          throw err;
+        }
       },
       onclose() {
-        console.log('Workspace stream closed');
-        const self = ConnectionManager.getInstance();
-        self.isConnected = false;
-        self.connectedOrigin = null;
+        // The server never ends this stream by itself, so a clean end means a restart or a revocation. The library
+        // treats a clean end as completion; throwing hands it to onerror, whose 1 s retry reconnects (or meets a 401).
+        // After our own disconnect() the library discards the error instead, so this never revives a closed stream.
+        throw new Error('Workspace stream closed by the server');
       },
+    }).catch((error: unknown) => {
+      if (!(error instanceof WorkspaceStreamAuthError)) {
+        console.error('Workspace stream stopped unexpectedly:', error);
+      }
     });
   }
 
