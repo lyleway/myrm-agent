@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 
 from app.services.hosting.packager import PublishFile
 from app.services.hosting.providers.http_webhook import HttpWebhookProvider
+from app.services.hosting.ssrf_guard import PinnedWebhookTarget
 from app.services.hosting.types import HostingTarget
+
+_PINNED = PinnedWebhookTarget(request_url="https://safe.example/publish", headers={}, extensions={})
 
 
 @pytest.mark.asyncio
@@ -62,7 +65,7 @@ async def test_webhook_publish_success() -> None:
         )
 
     transport = httpx.MockTransport(handler)
-    with patch("app.services.hosting.providers.http_webhook.validate_webhook_url", return_value="https://safe.example/publish"):
+    with patch("app.services.hosting.providers.http_webhook.pin_webhook_target", new=AsyncMock(return_value=_PINNED)):
         with patch(
             "app.services.hosting.providers.http_webhook.httpx.AsyncClient",
             return_value=httpx.AsyncClient(transport=transport, follow_redirects=False),
@@ -95,7 +98,7 @@ async def test_webhook_publish_missing_url_in_response() -> None:
         return httpx.Response(200, json={"ok": True}, request=request)
 
     transport = httpx.MockTransport(handler)
-    with patch("app.services.hosting.providers.http_webhook.validate_webhook_url", return_value="https://safe.example/publish"):
+    with patch("app.services.hosting.providers.http_webhook.pin_webhook_target", new=AsyncMock(return_value=_PINNED)):
         with patch(
             "app.services.hosting.providers.http_webhook.httpx.AsyncClient",
             return_value=httpx.AsyncClient(transport=transport, follow_redirects=False),

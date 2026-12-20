@@ -102,6 +102,18 @@ class TestLocalFilesScanner:
         assert len(results) == 0
 
     @pytest.mark.asyncio
+    async def test_reports_only_files_touched_since_the_start_time(self, workspace):
+        """A file an earlier turn left untouched is not reported, so a later turn does not register it again."""
+        long_ago = time.time() - 3600
+        os.utime(workspace / "main.py", (long_ago, long_ago))
+
+        results = await LocalFilesScanner().scan(time.time() - 1.0, workspace)
+
+        result_paths = {os.path.basename(p) for p in results}
+        assert "main.py" not in result_paths
+        assert {"output.txt", "app.py"} <= result_paths
+
+    @pytest.mark.asyncio
     async def test_returns_absolute_paths(self, workspace):
         scanner = LocalFilesScanner()
         start_time = time.time() - 1.0

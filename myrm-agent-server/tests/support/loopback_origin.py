@@ -11,7 +11,8 @@
 [POS]
 Server pytest-only. The tests of fetches that must refuse an address, follow a bounded number of redirects and cap the body
 (the Open Graph preview, the RSS and Zotero connectors) run them against real sockets; ``hits`` shows that a refused address
-was never connected to.
+was never connected to. The ima connector tests read a saved page through the real web-fetch engine against it, so a sign-in
+wall there is the engine's own verdict and not a scripted one.
 """
 
 from __future__ import annotations

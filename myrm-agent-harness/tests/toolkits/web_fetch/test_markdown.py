@@ -3,6 +3,7 @@
 import pytest
 
 from myrm_agent_harness.toolkits.web_fetch.processing.content_pruning import ContentPruningFilter
+from myrm_agent_harness.toolkits.web_fetch.processing.html_to_markdown import HTML2Markdown
 from myrm_agent_harness.toolkits.web_fetch.processing.markdown_generator import MarkdownGenerator, MarkdownResult
 
 
@@ -43,10 +44,35 @@ def test_generate_markdown_with_filter_fills_fit_variant():
     assert "lorem ipsum" in result.fit_markdown
 
 
+# A list indents what it holds, a fence included; the converter alone decides where a fence stands and the generator
+# adds nothing to it. A fence pulled back to the margin leaves its code lines in the list and detaches the block.
+_FENCES = [
+    pytest.param(
+        "<ul><li>a<ul><li>b<pre><code>print(1)\nprint(2)</code></pre></li></ul></li></ul>",
+        "* a\n\n  * b\n\n    ```\n    print(1)\n    print(2)\n    ```\n",
+        id="fence-in-nested-bullets",
+    ),
+    pytest.param(
+        '<ol start="10"><li>step<pre><code>x = 1\ny = 2</code></pre></li></ol>',
+        "10. step\n\n    ```\n    x = 1\n    y = 2\n    ```\n",
+        id="fence-in-a-two-digit-numbered-item",
+    ),
+    pytest.param(
+        "<pre><code>intro\n    ```\nlast line</code></pre>",
+        "```\nintro\n    ```\nlast line\n```\n",
+        id="indented-backticks-inside-the-code-stay-code",
+    ),
+]
+
+
+@pytest.mark.parametrize(("html", "markdown"), _FENCES)
+def test_generator_keeps_the_fences_the_converter_wrote(html: str, markdown: str) -> None:
+    assert HTML2Markdown().handle(html) == markdown
+    assert MarkdownGenerator().generate_markdown(html).raw_markdown == markdown
+
+
 def test_html_deep_nesting_depth_limit_protection():
     """测试极深嵌套 DOM (如 600 层 div) 时熔断保护，防止 RecursionError 栈溢出"""
-    from myrm_agent_harness.toolkits.web_fetch.processing.html_to_markdown import HTML2Markdown
-
     depth = 600
     inner_text = "Core content deep inside 600 nested layers"
     html_content = ("<div>" * depth) + inner_text + ("</div>" * depth)
@@ -61,8 +87,6 @@ def test_html_deep_nesting_depth_limit_protection():
 
 def test_html_standard_conversion_fidelity():
     """测试正常多级格式的转换保真度"""
-    from myrm_agent_harness.toolkits.web_fetch.processing.html_to_markdown import HTML2Markdown
-
     html_content = """
     <html>
         <body>
@@ -89,7 +113,6 @@ def test_generate_markdown_fails_closed_on_raw_conversion_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """raw 转换抛异常时返回空串并记 WARNING，绝不把报错文字当成页面内容"""
-    from myrm_agent_harness.toolkits.web_fetch.processing.html_to_markdown import HTML2Markdown
 
     def _boom(_self: HTML2Markdown, _html: str) -> str:
         raise RuntimeError("x" * 200)
@@ -125,7 +148,6 @@ def test_generate_markdown_fails_closed_on_setup_error(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """外层初始化抛异常时返回空 MarkdownResult 并记 WARNING"""
-    from myrm_agent_harness.toolkits.web_fetch.processing.html_to_markdown import HTML2Markdown
 
     def _bad_init(_self: HTML2Markdown, **_kwargs: object) -> None:
         raise RuntimeError("init boom")

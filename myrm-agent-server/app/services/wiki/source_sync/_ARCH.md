@@ -20,7 +20,7 @@ Wiki 外部来源确定性同步：Feishu 文档 / Gmail 标签 / Google Drive �
 | `feishu/` | 连接器 | Feishu 域 — 门面 + 纯函数渲染；见 [`feishu/_ARCH.md`](feishu/_ARCH.md) | ✅ |
 | `gmail/` | 连接器 | Gmail 域 — 门面 + HTML 渲染；见 [`gmail/_ARCH.md`](gmail/_ARCH.md) | ✅ |
 | `gdrive.py` | 连接器 | Google OAuth + Drive API → raw/gdrive/ | ✅ |
-| `rss.py` | 连接器 | RSS/Atom（经 `guarded_fetch`，体积上限 10 MiB，超限整份失败而不是发布半份）→ raw/rss/; an entry's markup is stripped by `utils.html_tags.strip_tags` (linear in the text, whatever the feed holds) | ✅ |
+| `rss.py` | 连接器 | RSS/Atom（经 `guarded_fetch`，体积上限 10 MiB，超限整份失败而不是发布半份）→ raw/rss/; entries are read by the harness's `web_fetch.processing.feed.parse_feed` (a response it cannot read as a feed fails the feed as "the response is not a feed"; the key of an entry stays guid, else id, else link, else title), and an entry's markup is stripped by `utils.html_tags.strip_tags` (linear in the text, whatever the feed holds) | ✅ |
 | `zotero.py` | 连接器 | Zotero Web API v3 文献库 → raw/zotero/<月份>/<item key>.md（top-level items 最新修改优先 + 子项高亮/注释标注 best-effort；`_is_allowed_base_url` 只校验 scheme+netloc 形态，地址本身由 `guarded_fetch` 校验；API key 头不会被重定向守卫剥离，所以不跟随任何重定向） | ✅ |
 | `read_it_later_hygiene.py` | 迁移 | 存量 agent-type read-it-later Cron → router `__wiki_source_sync__` | ✅ |
 | `ima/` | 连接器 | 腾讯 ima 知识库与笔记只读导入 — 台账 + 时间盒 cron 切片 + 断点续跑；见 [`ima/_ARCH.md`](ima/_ARCH.md) | ✅ |
@@ -31,7 +31,7 @@ Wiki 外部来源确定性同步：Feishu 文档 / Gmail 标签 / Google Drive �
 ## 测试
 
 - `tests/services/wiki/test_source_sync_{gmail,gmail_html,gdrive,state,config,defaults,blueprint}.py`
-- `tests/services/wiki/test_source_sync_rss.py` — RSS/Atom 解析 + 真实回环端口端到端：内网地址被拒且一次都没连、同一固定文案对应被拒与不可达、运维放行的主机可发布、重定向到内网被拒、超限整份失败；未闭合标签的条目正文按线性时间读完
+- `tests/services/wiki/test_source_sync_rss.py` — RSS/Atom 解析 + 真实回环端口端到端：内网地址被拒且一次都没连、同一固定文案对应被拒与不可达、运维放行的主机可发布、重定向到内网被拒、超限整份失败；未闭合标签的条目正文按线性时间读完；五种形态（RSS 2.0 含 guid、Atom 含 id、RDF 取 link、只有标题、带命名空间的嵌套条目）的标题、链接、正文与判重键（`external_id`、`slug`）按改动前的解析器固定，条数封顶按 `limit`；Blogger 把评论源、编辑与自身地址排在页面前，条目链接取 `alternate` 页面（没有 guid 与 id 的条目判重键随链接，是唯一变动的键）；不是 Feed 的响应（JSON、截断、带实体声明）整份失败并回同一句话，没有条目的文档（站点地图）不发布也不算失败；空白地址直接略过，原始闸门没写入的条目（已发布、保留已有文件、被闸门拦下）计为跳过，某条发布失败只记这一条、其余条目照常发布
 - `tests/services/wiki/test_source_sync_guarded_fetch.py` — `fetch_configured_url`：地址守卫（字面私网/元数据地址、十进制整数主机、`MYRM_ALLOWED_INTERNAL_HOSTS`）、重定向上限、流式限长、整体截止时间（逐字节投喂）、固定失败文案
 - `tests/services/wiki/test_feishu_source_sync.py` — Feishu Docx blocks 全量渲染（标题/列表/嵌套列表缩进+独立计数/代码+围栏自适应/引用/待办/文件块/图片/行内样式+链接+URL解码/议程块/通用降级/@用户/@文档/日期提醒/公式/`$`转义）
 - `tests/services/wiki/test_feishu_images.py` — 图片下载→wiki/assets 落盘 + 失败降级

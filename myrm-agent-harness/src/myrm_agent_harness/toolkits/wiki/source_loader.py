@@ -115,14 +115,17 @@ async def fetch_url_markdown(url: str) -> str:
     """Fetch a URL through the FetchEngine (SSRF guard, subtitle extractors).
 
     A page with nothing readable raises SourceLoadError, and so does a URL the SSRF guard blocks: the engine
-    answers a blocked, timed-out or unreachable URL with no document. An unexpected engine failure propagates.
+    answers a blocked, timed-out or unreachable URL with no document. A page behind a sign-in wall says so in the
+    error, because signing in is what the user can do about it. An unexpected engine failure propagates.
     """
     from myrm_agent_harness.toolkits.web_fetch import web_fetch_tools
 
     doc = await web_fetch_tools.crawl(url)
-    if doc is None or not doc.page_content.strip():
-        raise SourceLoadError(f"No readable content could be fetched from {url}")
-    return doc.page_content
+    if doc is not None and doc.page_content.strip():
+        return doc.page_content
+    failure = web_fetch_tools.get_failure_reason(url) if doc is None else None
+    cause = ": the page requires signing in" if failure is not None and failure[0] == "needs_login" else ""
+    raise SourceLoadError(f"No readable content could be fetched from {url}{cause}")
 
 
 def _undecodable(path: Path) -> SourceLoadError:

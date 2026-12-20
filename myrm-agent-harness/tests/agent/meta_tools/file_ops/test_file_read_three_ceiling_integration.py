@@ -285,7 +285,7 @@ async def test_batch_multiple_files_real_chain(workspace: str) -> None:
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_directory_truncation_hint_with_many_files(workspace: str) -> None:
-    """A directory listing exceeding max_read_chars emits the is_dir truncation hint."""
+    """A directory listing exceeding max_read_chars stops at the budget and names the entry range that continues it."""
     big_dir = Path(workspace) / "many"
     big_dir.mkdir()
     for i in range(600):
@@ -297,8 +297,11 @@ async def test_directory_truncation_hint_with_many_files(workspace: str) -> None
         result = await _read(tool, ["many"])
     finally:
         reset_executor(token)
-    assert "... [truncated]" in result
-    assert "Use a more specific path to view fewer items" in result
+    header = re.search(r"many \(entries 1-(\d+) of 600\):", result)
+    assert header is not None
+    listed = int(header.group(1))
+    assert 0 < listed < 600
+    assert f"[{600 - listed} more entries; read many:{listed + 1}- to continue]" in result
 
 
 @pytest.mark.integration

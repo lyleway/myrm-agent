@@ -175,7 +175,7 @@ async def test_a_finished_video_task_holds_the_video_result() -> None:
     generated = VideoResult(
         videos=[],
         provider="gemini",
-        model="veo-3.1-fast-generate-preview",
+        model="gemini-omni-1.2-flash",
         latency_ms=61000.0,
         persisted_refs=["media://media_vid_1"],
     )

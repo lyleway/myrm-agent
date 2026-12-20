@@ -3,6 +3,7 @@
 [INPUT]
 - app.services.wiki.source_sync.guarded_fetch (POS: GET of a user-configured address, public addresses only, capped body)
 - app.services.wiki.source_sync.publish_helpers (POS: publish_raw wrapper)
+- myrm_agent_harness.toolkits.web_fetch.processing.feed::parse_feed (POS: feed text to entries, the one reading of an entry's fields)
 - myrm_agent_harness.utils.html_tags::strip_tags (POS: tag stripping linear in the text)
 
 [OUTPUT]
@@ -15,11 +16,10 @@ Deterministic RSS ingest path for wiki source sync; zero LLM.
 from __future__ import annotations
 
 import logging
-import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
-from defusedxml import ElementTree as DefusedElementTree
+from myrm_agent_harness.toolkits.web_fetch.processing.feed import parse_feed
 from myrm_agent_harness.toolkits.wiki import WikiStructure
 from myrm_agent_harness.utils.html_tags import strip_tags
 
@@ -114,50 +114,19 @@ class _FeedEntry:
 
 async def _fetch_feed_entries(url: str, *, limit: int) -> list[_FeedEntry]:
     response = await fetch_configured_url(url, headers={"User-Agent": "MyrmWikiSourceSync/1.0"}, max_bytes=_MAX_FEED_BYTES)
-    root = DefusedElementTree.fromstring(response.text)
-    entries: list[_FeedEntry] = []
-
-    for item in root.iter():
-        tag = item.tag.split("}")[-1].lower()
-        if tag not in {"item", "entry"}:
-            continue
-        title = _child_text(item, "title") or "(untitled)"
-        link = _entry_link(item)
-        body = _child_text(item, "description") or _child_text(item, "summary") or _child_text(item, "content")
-        body = _strip_html(body)
-        guid = _child_text(item, "guid") or _child_text(item, "id") or link or title
-        slug = sanitize_path_segment(guid)[-80:]
-        entries.append(
-            _FeedEntry(
-                title=title,
-                body=body,
-                link=link,
-                external_id=guid,
-                slug=slug,
-            )
+    feed = parse_feed(response.text, limit=limit)
+    if feed is None:
+        raise ValueError("the response is not a feed")
+    return [
+        _FeedEntry(
+            title=entry.title,
+            body=_strip_html(entry.body),
+            link=entry.link,
+            external_id=entry.guid,
+            slug=sanitize_path_segment(entry.guid)[-80:],
         )
-        if len(entries) >= limit:
-            break
-    return entries
-
-
-def _child_text(node: ET.Element, local_name: str) -> str:
-    for child in node:
-        if child.tag.split("}")[-1].lower() == local_name.lower():
-            return (child.text or "").strip()
-    return ""
-
-
-def _entry_link(node: ET.Element) -> str:
-    for child in node:
-        local = child.tag.split("}")[-1].lower()
-        if local == "link":
-            href = child.attrib.get("href")
-            if href:
-                return href.strip()
-            if child.text:
-                return child.text.strip()
-    return ""
+        for entry in feed.entries
+    ]
 
 
 def _strip_html(value: str) -> str:

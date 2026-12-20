@@ -267,6 +267,25 @@ class TestEmailCharsetAndHtmlPriority:
         assert "Invoice #123" in result.content
         assert "$49.99" in result.content
 
+    def test_html_images_are_left_out_of_the_body(self) -> None:
+        """An image in an HTML-only email is dropped from the text the agent reads (a tracking pixel is only noise)."""
+        raw = (
+            b"From: shop@company.com\r\n"
+            b"To: bot@example.com\r\n"
+            b"Subject: Receipt\r\n"
+            b"Message-ID: <rcpt@company.com>\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n"
+            b"\r\n"
+            b'<p>Thanks for your order<img src="https://shop.test/pixel.png" alt="tracker"></p>'
+        )
+        ch = make_channel()
+        result = ch._parse_email(raw, uid=1)
+
+        assert result is not None
+        assert "Thanks for your order" in result.content
+        assert "tracker" not in result.content
+        assert "pixel.png" not in result.content
+
     def test_non_multipart_plain_unchanged(self) -> None:
         """Non-multipart email with Content-Type: text/plain is unchanged."""
         raw = (
