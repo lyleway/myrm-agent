@@ -21,6 +21,7 @@ from myrm_agent_harness.toolkits.wiki.source_loader import (
     read_local_file,
 )
 from tests.support.minimal_pdf import minimal_pdf_bytes
+from tests.toolkits.browser._redirect_servers import page, redirect, serve
 
 _ENGINE = "myrm_agent_harness.toolkits.web_fetch.web_fetch_tools"
 _GET_PARSER = "myrm_agent_harness.toolkits.file_parsers.get_parser"
@@ -66,6 +67,42 @@ class TestFetchUrlMarkdown:
     async def test_missing_document_is_an_error(self) -> None:
         with patch(_ENGINE, _engine_answering(None)), pytest.raises(SourceLoadError, match=r"example\.com/blocked"):
             await fetch_url_markdown("https://example.com/blocked")
+
+    @pytest.mark.parametrize(
+        ("failure", "cause"),
+        [
+            pytest.param(
+                ("needs_login", "Redirected to a sign-in page (/login)"),
+                ": the page requires signing in",
+                id="sign-in-wall-names-its-cause",
+            ),
+            pytest.param(("blocked", "HTTP 403"), "", id="blocked-says-no-more-than-before"),
+            pytest.param(None, "", id="no-failure-remembered"),
+        ],
+    )
+    async def test_missing_document_names_a_sign_in_wall_and_nothing_else(
+        self, failure: tuple[str, str] | None, cause: str
+    ) -> None:
+        engine = _engine_answering(None)
+        engine.get_failure_reason = MagicMock(return_value=failure)
+
+        with patch(_ENGINE, engine), pytest.raises(SourceLoadError) as raised:
+            await fetch_url_markdown("https://example.com/members")
+
+        assert str(raised.value) == f"No readable content could be fetched from https://example.com/members{cause}"
+
+    async def test_redirect_to_a_sign_in_page_is_reported_as_the_cause(self) -> None:
+        """A real redirect to ``/login`` through the real engine: the form is not ingested as the page."""
+        engine = FetchEngine(allow_private_networks=True)
+        try:
+            with (
+                serve({"/members": redirect("/login"), "/login": page("Sign in to continue")}) as site,
+                patch(_ENGINE, engine),
+                pytest.raises(SourceLoadError, match=r"/members: the page requires signing in$"),
+            ):
+                await fetch_url_markdown(site.url("/members"))
+        finally:
+            await engine.shutdown()
 
     async def test_unexpected_engine_failure_propagates(self) -> None:
         engine = MagicMock()

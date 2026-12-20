@@ -7,13 +7,17 @@ handed and on the failure the engine remembers for a page it could not read.
 
 from __future__ import annotations
 
+import logging
+from unittest.mock import AsyncMock, patch
+from urllib.parse import urlsplit
+
 import pytest
 from langchain_core.documents import Document
 
 from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
-from myrm_agent_harness.toolkits.web_fetch.engine.types import FailureKind
+from myrm_agent_harness.toolkits.web_fetch.engine.types import FailedResult, FailureKind
 from myrm_agent_harness.toolkits.web_fetch.fetchers.http_fetcher import MAX_HTML_BODY_BYTES
-from tests.toolkits.browser._redirect_servers import Reply, serve
+from tests.toolkits.browser._redirect_servers import Reply, redirect, serve
 
 pytestmark = pytest.mark.filterwarnings("ignore:The 'strip_cdata' option")
 
@@ -79,12 +83,12 @@ _SCRIPT_FILLED_ARTICLE = (
 )
 
 
-async def _read(body: bytes) -> tuple[Document | None, tuple[FailureKind, str] | None]:
-    """What a crawl of a page serving ``body`` returns, and the failure the engine remembers for it."""
+async def _read(body: bytes, path: str = "/page") -> tuple[Document | None, tuple[FailureKind, str] | None]:
+    """What a crawl of the page ``path`` serving ``body`` returns, and the failure the engine remembers for it."""
     engine = FetchEngine(allow_private_networks=True)
     try:
-        with serve({"/page": Reply(body=body)}) as site:
-            url = site.url("/page")
+        with serve({path: Reply(body=body)}) as site:
+            url = site.url(path)
             return await engine.crawl(url, allow_escalation=False), engine.get_failure_reason(url)
     finally:
         await engine.shutdown()
@@ -134,3 +138,121 @@ async def test_a_page_whose_script_fills_the_size_ceiling_still_delivers_its_art
 
     assert doc is not None and failure is None
     assert doc.page_content.count(_SENTENCE) == 6
+
+
+async def test_a_redirect_to_a_sign_in_page_is_remembered_as_a_sign_in_wall(caplog: pytest.LogCaptureFixture) -> None:
+    """The sign-in form is an ordinary 200 page, so only where the fetch landed shows it is not the page asked for.
+
+    The wall ends the crawl: no escalation to a remote fetcher (it would land on the same wall), no failure counted
+    against the site, and the log names the landing without its query string.
+    """
+    engine = FetchEngine(allow_private_networks=True)
+    routes = {
+        "/members/report": redirect("/login?next=%2Fmembers%2Freport&token=s3cr3t"),
+        "/login": Reply(body=_ARTICLE_WITH_CHROME),
+    }
+    try:
+        with (
+            serve(routes) as site,
+            patch.object(engine, "_try_escalation", new=AsyncMock(return_value=(None, None))) as escalation,
+            patch.object(engine, "_report_feedback", wraps=engine._report_feedback) as report_feedback,
+            patch.object(engine._domain_metrics, "record_failure") as record_failure,
+            caplog.at_level(logging.INFO),
+        ):
+            url = site.url("/members/report")
+            doc = await engine.crawl(url)
+            failure = engine.get_failure_reason(url)
+    finally:
+        await engine.shutdown()
+
+    assert doc is None
+    assert failure == ("needs_login", "Redirected to a sign-in page (/login)")
+    assert site.paths() == ["/members/report", "/login"]
+    escalation.assert_not_awaited()
+    report_feedback.assert_not_called()
+    record_failure.assert_not_called()
+    (wall,) = [message for message in (record.getMessage() for record in caplog.records) if "Sign-in wall" in message]
+    assert f"[login]: {site.url('/login')}" in wall
+    assert "s3cr3t" not in wall and "next=" not in wall
+
+
+@pytest.mark.parametrize(
+    ("routes", "visits", "reason"),
+    [
+        pytest.param(
+            {
+                "/members/report": redirect("/login?next=%2Fmembers%2Freport"),
+                "/login": Reply(body=_ARTICLE_WITH_CHROME),
+            },
+            ["/members/report", "/login"],
+            "Redirected to a sign-in page (/login)",
+            id="redirect-to-a-sign-in-page",
+        ),
+        pytest.param(
+            {"/members/report": Reply(status=401, body=b"credentials required")},
+            ["/members/report"],
+            "HTTP 401",
+            id="http-401",
+        ),
+    ],
+)
+async def test_a_sign_in_wall_is_not_visited_again_while_the_engine_remembers_it(
+    routes: dict[str, Reply], visits: list[str], reason: str
+) -> None:
+    """A model that ignores the advice not to retry asks again: the site is not visited twice and the reason stays."""
+    engine = FetchEngine(allow_private_networks=True)
+    try:
+        with serve(routes) as site:
+            url = site.url("/members/report")
+            first = await engine.crawl(url, allow_escalation=False)
+            visited = site.paths()
+            second = await engine.crawl(url, allow_escalation=False)
+            failure = engine.get_failure_reason(url)
+            revisited = site.paths()
+    finally:
+        await engine.shutdown()
+
+    assert first is None and second is None
+    assert visited == revisited == visits
+    assert failure == ("needs_login", reason)
+
+
+async def _crawl_beside_an_article(deep: bytes) -> tuple[dict[str, Document], FailedResult]:
+    """The Documents (by path) a batch of the article page and a JSON page serving ``deep`` delivers, and its failures."""
+    engine = FetchEngine(allow_private_networks=True)
+    try:
+        routes = {
+            "/article": Reply(body=_ARTICLE_WITH_CHROME),
+            "/deep": Reply(body=deep, content_type="application/json"),
+        }
+        with serve(routes) as site:
+            pages, failed = await engine.crawl_many([site.url("/article"), site.url("/deep")], allow_escalation=False)
+    finally:
+        await engine.shutdown()
+    return {urlsplit(url).path: doc for url, doc in pages}, failed
+
+
+async def test_a_batch_keeps_its_other_pages_when_one_json_shaped_page_is_nested_past_the_parser_limit() -> None:
+    """Such a body is hostile or broken content, not a fault of the crawl: it must not cost the batch its other pages."""
+    delivered, failed = await _crawl_beside_an_article(("[" * 12_000 + "]" * 12_000).encode())
+
+    assert failed == []
+    assert delivered["/article"].page_content.count(_SENTENCE) == 12
+    assert not delivered["/deep"].page_content.startswith("```json")
+
+
+async def test_a_json_page_nested_to_the_parser_limit_is_delivered_as_its_compact_text() -> None:
+    """Indented, this 18 KB body would be 162 million characters in the process; the page is as long as the body."""
+    nested = "[" * 9_000 + "]" * 9_000
+    delivered, failed = await _crawl_beside_an_article(nested.encode())
+
+    assert failed == []
+    assert delivered["/article"].page_content.count(_SENTENCE) == 12
+    assert delivered["/deep"].page_content == f"```json\n{nested}\n```"
+
+
+async def test_a_sign_in_page_that_was_asked_for_is_read_like_any_page() -> None:
+    doc, failure = await _read(_ARTICLE_WITH_CHROME, path="/login")
+
+    assert doc is not None and failure is None
+    assert doc.page_content.count(_SENTENCE) == 12

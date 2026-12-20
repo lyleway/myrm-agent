@@ -22,6 +22,7 @@ from myrm_agent_harness.toolkits.llms.video.models import (
     VideoGenerationError,
 )
 from myrm_agent_harness.toolkits.llms.video.providers.base import ProviderOutput
+from tests.toolkits.llms.video.runner_support import never as _never
 from tests.toolkits.llms.video.scripted_provider import ScriptedProvider, status_error
 
 _STILL_RUNNING = "was accepted and may still finish and be billed"
@@ -69,6 +70,22 @@ async def test_a_provider_is_never_run_twice_for_one_request(failure: Exception)
         await generator.generate("p")
 
     assert len(primary.submit_calls) == 1
+    assert "may have accepted the request although no job id came back" in str(raised.value)
+
+
+async def test_a_deadline_that_cuts_the_submission_off_warns_against_resubmitting() -> None:
+    async def _never_answers(_request: object) -> ProviderJob:
+        await _never()
+        raise AssertionError("unreachable")
+
+    primary = ScriptedProvider(provider_id="primary", submits=[_never_answers])
+    generator = _generator({"primary": primary}, primary_deadline=0.2, max_retries=3)
+
+    with pytest.raises(VideoGenerationError) as raised:
+        await generator.generate("p")
+
+    assert len(primary.submit_calls) == 1
+    assert "no result within 0.2s" in str(raised.value)
     assert "may have accepted the request although no job id came back" in str(raised.value)
 
 

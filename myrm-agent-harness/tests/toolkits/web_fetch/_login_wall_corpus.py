@@ -1,0 +1,71 @@
+"""Request and landing addresses of public pages that are not sign-in walls.
+
+Each pair is what the real HTTP tier reported for one anonymous GET of a public page (single request, no escalation),
+recorded on 2026-12-12. The landing address has its query and fragment dropped, which the judgement ignores anyway.
+Some pairs moved on the way (scheme or host change, locale prefix, canonical slug, a redirect service), so the corpus
+exercises the comparison of the two addresses and not only the landing path. A few paths are documentation about
+signing in, which is exactly where a loose match on the word would go wrong.
+"""
+
+from __future__ import annotations
+
+PUBLIC_PAGE_LANDINGS: tuple[tuple[str, str], ...] = (
+    ("https://en.wikipedia.org/wiki/Web_scraping", "https://en.wikipedia.org/wiki/Web_scraping"),
+    ("https://en.wikipedia.org/wiki/Single_sign-on", "https://en.wikipedia.org/wiki/Single_sign-on"),
+    ("https://zh.wikipedia.org/wiki/网络爬虫", "https://zh.wikipedia.org/wiki/%E7%BD%91%E7%BB%9C%E7%88%AC%E8%99%AB"),
+    ("http://www.bbc.co.uk/news", "https://www.bbc.co.uk/news"),
+    ("https://www.theguardian.com/international", "https://www.theguardian.com/international"),
+    ("https://www.npr.org/", "https://www.npr.org/"),
+    ("https://www.aljazeera.com/", "https://www.aljazeera.com/"),
+    ("https://github.com/pallets/flask", "https://github.com/pallets/flask"),
+    ("https://github.com/pallets/flask/blob/main/README.md", "https://github.com/pallets/flask/blob/main/README.md"),
+    ("http://github.com/pallets/flask", "https://github.com/pallets/flask"),
+    ("https://docs.python.org/3/library/asyncio.html", "https://docs.python.org/3/library/asyncio.html"),
+    ("https://docs.python.org/", "https://docs.python.org/3/"),
+    ("https://developer.mozilla.org/en-US/docs/Web/HTTP", "https://developer.mozilla.org/en-US/docs/Web/HTTP"),
+    ("https://developer.mozilla.org/docs/Web/HTTP", "https://developer.mozilla.org/en-US/docs/Web/HTTP"),
+    ("https://pypi.org/project/requests", "https://pypi.org/project/requests"),
+    ("https://news.ycombinator.com/", "https://news.ycombinator.com/"),
+    ("https://news.ycombinator.com/item?id=8863", "https://news.ycombinator.com/item"),
+    ("https://lobste.rs/", "https://lobste.rs/"),
+    ("https://dev.to/", "https://dev.to/"),
+    ("https://martinfowler.com/", "https://martinfowler.com/"),
+    ("https://www.ruanyifeng.com/blog/", "https://www.ruanyifeng.com/blog/index.html"),
+    ("https://blog.rust-lang.org/", "https://blog.rust-lang.org/"),
+    ("https://blog.cloudflare.com/", "https://blog.cloudflare.com/"),
+    ("https://arxiv.org/abs/1706.03762", "https://arxiv.org/abs/1706.03762"),
+    ("https://www.nasa.gov/", "https://www.nasa.gov/"),
+    ("https://www.who.int/", "https://www.who.int/"),
+    ("https://www.cdc.gov/", "https://www.cdc.gov/index.html"),
+    ("https://www.gov.uk/", "https://www.gov.uk/"),
+    ("https://www.mit.edu/", "https://www.mit.edu/"),
+    ("https://www.python.org/", "https://www.python.org/"),
+    ("https://www.rust-lang.org/", "https://rust-lang.org/"),
+    ("https://golang.org/doc/", "https://go.dev/doc/"),
+    ("https://nodejs.org/", "https://nodejs.org/en"),
+    ("https://www.mozilla.org/", "https://www.mozilla.org/en-US/"),
+    ("http://google.com", "https://www.google.com/"),
+    ("https://www.google.com/", "https://www.google.com/"),
+    ("https://www.youtube.com/", "https://www.youtube.com/"),
+    ("https://youtu.be/dQw4w9WgXcQ", "https://www.youtube.com/watch"),
+    ("https://www.baidu.com/", "https://www.baidu.com/"),
+    ("https://www.bilibili.com/", "https://www.bilibili.com/"),
+    ("https://www.sina.com.cn/", "https://www.sina.com.cn/"),
+    ("https://www.163.com/", "https://www.163.com/"),
+    ("https://www.ifeng.com/", "https://www.ifeng.com/"),
+    ("https://www.36kr.com/", "https://www.36kr.com/"),
+    ("https://www.amazon.com/", "https://www.amazon.co.jp/"),
+    ("https://www.etsy.com/", "https://www.etsy.com/"),
+    ("https://example.org/", "https://example.org/"),
+    ("https://httpbin.org/redirect-to?url=https%3A%2F%2Fexample.com%2F", "https://example.com/"),
+    ("https://auth0.com/docs/authenticate/login", "https://auth0.com/docs/authenticate/login"),
+    ("https://docs.github.com/en/authentication", "https://docs.github.com/en/authentication"),
+    (
+        "https://www.php.net/manual/en/function.session-start.php",
+        "https://www.php.net/manual/en/function.session-start.php",
+    ),
+    ("https://wordpress.org/", "https://wordpress.org/"),
+    ("https://www.mediawiki.org/wiki/Help:Logging_in", "https://www.mediawiki.org/wiki/Help:Logging_in"),
+    ("https://www.cloudflare.com/", "https://www.cloudflare.com/"),
+    ("https://t.me/telegram", "https://t.me/telegram"),
+)

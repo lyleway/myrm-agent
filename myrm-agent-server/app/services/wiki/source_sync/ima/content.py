@@ -4,6 +4,7 @@
 - .client::ImaClient / .media::download_media (POS: ima reads)
 - app.services.wiki.source_sync.content_convert::bytes_to_wiki_markdown (POS: pdf/docx/office/text conversion)
 - myrm_agent_harness web_fetch_tools.crawl + wiki ingress asset localization (POS: web pages, WeChat articles, images)
+- myrm_agent_harness web_fetch_tools.get_failure_reason (POS: why a page came back empty, e.g. behind a sign-in)
 - myrm_agent_harness.utils.markdown_links::markdown_links (POS: linear-time Markdown image scan)
 
 [OUTPUT]
@@ -36,7 +37,7 @@ from app.services.wiki.source_sync.content_convert import bytes_to_wiki_markdown
 from app.services.wiki.source_sync.publish_helpers import build_frontmatter
 
 from .client import ImaClient
-from .errors import ImaPageUnavailableError
+from .errors import ImaNeedsLoginError, ImaPageUnavailableError
 from .ledger import LedgerRow
 from .media import download_media
 from .models import MEDIA_FILE_EXTENSIONS, MEDIA_HTML, MEDIA_LABELS, MEDIA_NOTE, MEDIA_WEB_TYPES
@@ -105,6 +106,10 @@ async def _web_content(url: str, *, type_label: str, structure: WikiStructure, r
     except TimeoutError as exc:
         raise ImaPageUnavailableError("web page fetch timed out") from exc
     if document is None or not document.page_content.strip():
+        # Only a failed fetch leaves a reason behind; a page that opened but held no text has none to read.
+        failure = web_fetch_tools.get_failure_reason(url) if document is None else None
+        if failure is not None and failure[0] == "needs_login":
+            raise ImaNeedsLoginError(f"web page requires signing in: {failure[1]}")
         raise ImaPageUnavailableError("web page could not be fetched")
     body, lossy = await _localize_images(structure, document.page_content, base_url=url, raw_relative=raw_relative)
     if WEIXIN_BODY_TRUNCATED_MARKER in body:

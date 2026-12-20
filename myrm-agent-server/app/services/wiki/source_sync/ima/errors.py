@@ -71,3 +71,13 @@ class ImaPageUnavailableError(ImaTransientError):
     """A saved web page could not be fetched from its original address (down, blocked or removed)."""
 
     kind: ClassVar[str] = "page_unavailable"
+
+
+class ImaNeedsLoginError(ImaPageUnavailableError):
+    """A saved web page answers 401 or sends the reader to a sign-in page, so it is not readable without a session.
+
+    A subclass so the importer's page branch treats it like any unreachable page (that item fails, the pass goes on);
+    only the ``kind`` differs, and it is what lets the UI say "login" instead of "could not be opened".
+    """
+
+    kind: ClassVar[str] = "needs_login"

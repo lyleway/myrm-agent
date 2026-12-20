@@ -147,6 +147,7 @@ Myrm Agent Harness 是一个**GUI-first 通用 AI 工作助手运行时框架**�
 | **异步 I/O** | aiofiles, httpx, aiosqlite | 文件、网络、SQLite 异步操作   |
 | **模型调用** | httpx（自研 `toolkits/llms/transport/`，不加载 provider SDK） | OpenAI / Anthropic / Gemini / Ollama / Bedrock 线协议，嵌入与图像生成请求 |
 | **HTML**     | beautifulsoup4, lxml              | 网页剪枝与 DOM 解析           |
+| **XML**      | defusedxml                        | RSS / Atom / RDF 条目解析（`toolkits/web_fetch/processing/feed.py`）：拒绝实体声明，防 XXE 与 billion-laughs |
 | **域名**     | idna                              | 域名按浏览器拨号时的写法折叠（UTS 46）：出站网址据此得到唯一的规范写法，各层按它判定、拨号点按它发请求，域名列表条目与主机也据此比较 |
 | **Checkpoint** | langgraph-checkpoint-sqlite, dill | 会话状态持久化与序列化      |
 | **沙箱执行** | 系统沙箱组件 `sandbox-exec`（macOS）/ `bwrap`（Linux）/ AppContainer（Windows）（非 Python 依赖；见 `toolkits/code_execution/EXECUTION_SYSTEM.md`） | 子进程权限收窄                |
@@ -154,7 +155,7 @@ Myrm Agent Harness 是一个**GUI-first 通用 AI 工作助手运行时框架**�
 | **文件解析** | pdfplumber（core）                | PDF 文本+表格提取（默认安装） |
 | **文本编码** | charset-normalizer（core）        | 非 UTF-8 文本（GBK/Big5/Shift-JIS/EUC/cp1252）的编码识别（`toolkits/file_parsers/text_decoding.py`） |
 
-可选 extras 中的检索/监控/ACP 依赖见下节（`[retrieval]`、`[observability]`、`[acp]`）。Core runtime 依赖 **26** 项（`tests/architecture/test_core_dependencies.py` 锁定）。
+可选 extras 中的检索/监控/ACP 依赖见下节（`[retrieval]`、`[observability]`、`[acp]`）。Core runtime 依赖 **27** 项（`tests/architecture/test_core_dependencies.py` 锁定）。
 
 ### 可选依赖（extras）
 

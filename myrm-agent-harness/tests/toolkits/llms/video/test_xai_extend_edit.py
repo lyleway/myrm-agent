@@ -196,6 +196,7 @@ class TestGenerateExtendEndpoint:
         assert req_body["duration"] == 8
         assert req_body["prompt"] == "continue the sunset scene"
         assert len(result.assets) == 1
+        assert result.assets[0].metadata is not None
         assert result.assets[0].metadata["mode"] == "extend"
 
     @respx.mock
@@ -227,6 +228,7 @@ class TestGenerateExtendEndpoint:
         req_body = json.loads(submit_route.calls[0].request.content)
         assert req_body["video"] == {"url": "https://cdn.xai.com/source.mp4"}
         assert "duration" not in req_body
+        assert result.assets[0].metadata is not None
         assert result.assets[0].metadata["mode"] == "edit"
 
     @respx.mock
@@ -257,6 +259,7 @@ class TestGenerateExtendEndpoint:
         req_body = json.loads(submit_route.calls[0].request.content)
         assert "video" not in req_body
         assert req_body["duration"] == 12
+        assert result.assets[0].metadata is not None
         assert result.assets[0].metadata["mode"] == "generate"
 
 
@@ -578,7 +581,9 @@ class TestMetadataOutput:
 
         asset = result.assets[0]
         assert asset.mime_type == "video/mp4"
+        assert asset.filename is not None
         assert asset.filename.startswith("video-xai-")
+        assert asset.metadata is not None
         assert asset.metadata["request_id"] == "req-meta-ext"
         assert asset.metadata["mode"] == "extend"
         assert asset.metadata["video_url"] == "https://cdn.xai.com/meta.mp4"

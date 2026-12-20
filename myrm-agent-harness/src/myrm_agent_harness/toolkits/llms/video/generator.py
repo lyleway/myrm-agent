@@ -92,9 +92,10 @@ class VideoGenerator:
 
         Priority chain: explicit args → primary config → fallback configs.
         Unsupported overrides are silently dropped and reported in the result.
-        Each config's run is bounded by its own config.timeout_seconds, covering submission, waiting and download.
+        Each config's run is bounded by its provider's run deadline (the config's timeout_seconds, never below the
+        provider's minimum), covering submission, waiting and download.
         """
-        configs = self._build_config_chain(provider_id, model)
+        configs = self._config.run_chain(provider_id, model)
         attempts: list[FailoverAttempt] = []
         self._call_count += 1
 
@@ -171,19 +172,6 @@ class VideoGenerator:
         self._error_count += 1
         raise VideoGenerationError("No video providers configured or registered")
 
-    def _build_config_chain(
-        self,
-        provider_id: str | None,
-        model: str | None,
-    ) -> list[VideoGenerationConfig]:
-        """Build ordered list of configs to try: explicit → primary → fallbacks."""
-        if provider_id or model:
-            override = self._config.model_copy(
-                update={k: v for k, v in {"provider": provider_id, "model": model}.items() if v is not None}
-            )
-            return [override, *self._config.fallback_configs]
-        return [self._config, *self._config.fallback_configs]
-
     async def _attempt(
         self,
         *,
@@ -235,7 +223,7 @@ class VideoGenerator:
             blocked = moderation_block(exc, latency_ms=elapsed_ms)
             if blocked is not None:
                 raise blocked from exc
-            detail = str(exc) or f"no result within {config.timeout_seconds}s"
+            detail = str(exc) or f"no result within {provider.run_deadline_seconds(config):g}s"
             raise VideoGenerationError(
                 safe_truncate(
                     f"Video generation failed ({type(exc).__name__}): {detail} "

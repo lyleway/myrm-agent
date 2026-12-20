@@ -42,43 +42,19 @@ class ContentFilter(Protocol):
 class MarkdownGenerator:
     """HTML → Markdown generator with an optional content filter."""
 
-    def __init__(
-        self,
-        content_filter: ContentFilter | None = None,
-        options: dict[str, object] | None = None,
-    ):
+    def __init__(self, content_filter: ContentFilter | None = None):
         self.content_filter = content_filter
-        self.options = options or {}
 
     def generate_markdown(
         self,
         input_html: str,
         base_url: str = "",
-        html2text_options: dict[str, object] | None = None,
         content_filter: ContentFilter | None = None,
     ) -> MarkdownResult:
         from .html_to_markdown import HTML2Markdown
 
         try:
             h = HTML2Markdown(baseurl=base_url)
-            default_options: dict[str, object] = {
-                "body_width": 0,
-                "ignore_emphasis": False,
-                "ignore_links": False,
-                "ignore_images": False,
-                "protect_links": False,
-                "single_line_break": False,
-                "mark_code": False,
-                "escape_snob": False,
-                "skip_internal_links": True,
-            }
-
-            if html2text_options:
-                default_options.update(html2text_options)
-            elif self.options:
-                default_options.update(self.options)
-
-            h.update_params(**default_options)
 
             if not input_html:
                 input_html = ""
@@ -88,8 +64,6 @@ class MarkdownGenerator:
             except Exception:
                 logger.warning("HTML-to-Markdown conversion failed for base_url=%s", base_url, exc_info=True)
                 raw_markdown = ""
-
-            raw_markdown = raw_markdown.replace("    ```", "```")
 
             fit_markdown: str = ""
             active_filter = content_filter or self.content_filter

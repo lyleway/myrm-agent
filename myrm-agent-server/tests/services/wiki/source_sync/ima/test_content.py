@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from myrm_agent_harness.toolkits.web_fetch import web_fetch_tools
+from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
 from myrm_agent_harness.toolkits.web_fetch.extractors import WEIXIN_BODY_TRUNCATED_MARKER
 from myrm_agent_harness.toolkits.wiki import WikiStructure
 
@@ -22,14 +24,17 @@ from app.services.wiki.source_sync.ima.content import (
     resolve_kb_item,
     resolve_note,
 )
-from app.services.wiki.source_sync.ima.errors import ImaPageUnavailableError
+from app.services.wiki.source_sync.ima.errors import ImaNeedsLoginError, ImaPageUnavailableError
 from app.services.wiki.source_sync.ima.ledger import LedgerRow
 from app.services.wiki.source_sync.ima.models import ImaMediaInfo
+from tests.support.loopback_origin import LoopbackOrigin, Route, page, redirect
 
 from .support import FakeIma, as_client
 
 WEB_URL = "https://mp.weixin.qq.com/s/abc"
 COS_URL = "https://b.cos.ap-guangzhou.myqcloud.com/f"
+SIGN_IN_PATH = "/login?next=%2Fmembers%2Freport"
+SIGN_IN_FORM = "<html><head><title>Sign in</title></head><body><form action='/session'>Sign in to continue</form></body></html>"
 
 
 def row(title: str = "Doc", media_type: int | None = 7) -> LedgerRow:
@@ -132,6 +137,11 @@ async def test_empty_note_is_unsupported() -> None:
     assert await resolve_note(as_client(FakeIma(note_text={"n1": ""})), "n1") == ImaUnsupported("no_text")
 
 
+async def test_note_without_an_id_has_nothing_to_read(tmp_path: Path) -> None:
+    fake = FakeIma(media={"m1": ImaMediaInfo(media_type=11, url="", headers={}, note_id="")})
+    assert await _resolve(fake, tmp_path, item=row(media_type=11)) == ImaUnsupported("no_download_url")
+
+
 async def test_saved_web_page_goes_through_web_fetch_and_flags_truncation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -158,8 +168,87 @@ async def test_unreachable_web_page_is_retryable_not_unsupported(tmp_path: Path,
     monkeypatch.setattr(web_fetch_tools, "crawl", crawl)
     fake = FakeIma(media={"m1": ImaMediaInfo(media_type=2, url=WEB_URL, headers={}, note_id="")})
 
-    with pytest.raises(ImaPageUnavailableError):
+    with pytest.raises(ImaPageUnavailableError) as raised:
         await _resolve(fake, tmp_path, item=row(media_type=2))
+
+    assert type(raised.value) is ImaPageUnavailableError and raised.value.kind == "page_unavailable"
+
+
+@pytest.mark.parametrize(
+    ("routes", "error_type", "kind"),
+    [
+        pytest.param(
+            # The loopback origin routes on the whole request target, so the sign-in page is registered with its query.
+            {"/members/report": redirect(SIGN_IN_PATH), SIGN_IN_PATH: page(SIGN_IN_FORM)},
+            ImaNeedsLoginError,
+            "needs_login",
+            id="redirected-to-a-sign-in-page",
+        ),
+        pytest.param({"/members/report": page("Unauthorized", status=401)}, ImaNeedsLoginError, "needs_login", id="http-401"),
+        pytest.param(
+            {"/members/report": page("Not found", status=404)}, ImaPageUnavailableError, "page_unavailable", id="http-404"
+        ),
+    ],
+)
+async def test_a_page_behind_a_sign_in_is_named_apart_from_a_page_that_cannot_be_opened(
+    tmp_path: Path,
+    loopback_web: LoopbackOrigin,
+    routes: dict[str, Route],
+    error_type: type[ImaPageUnavailableError],
+    kind: str,
+) -> None:
+    loopback_web.routes.update(routes)
+    fake = FakeIma(media={"m1": ImaMediaInfo(media_type=2, url=loopback_web.url("/members/report"), headers={}, note_id="")})
+
+    with pytest.raises(ImaPageUnavailableError) as raised:
+        await _resolve(fake, tmp_path, item=row(media_type=2))
+
+    assert type(raised.value) is error_type and raised.value.kind == kind
+    if error_type is ImaNeedsLoginError:
+        assert "requires signing in" in str(raised.value)
+
+
+async def test_a_page_that_opened_empty_is_not_blamed_on_a_sign_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sign-in remembered for the address explains a failed fetch only; this page was fetched and held no text."""
+
+    async def crawl(url: str, *, allow_escalation: bool) -> SimpleNamespace:
+        return SimpleNamespace(page_content="  \n")
+
+    def remembered_sign_in(url: str) -> tuple[str, str]:
+        return "needs_login", "Redirected to a sign-in page (/login)"
+
+    monkeypatch.setattr(web_fetch_tools, "crawl", crawl)
+    monkeypatch.setattr(web_fetch_tools, "get_failure_reason", remembered_sign_in)
+    fake = FakeIma(media={"m1": ImaMediaInfo(media_type=2, url=WEB_URL, headers={}, note_id="")})
+
+    with pytest.raises(ImaPageUnavailableError) as raised:
+        await _resolve(fake, tmp_path, item=row(media_type=2))
+
+    assert type(raised.value) is ImaPageUnavailableError
+
+
+async def test_a_fetch_that_never_ends_stays_unavailable_even_with_a_sign_in_on_record(
+    tmp_path: Path, loopback_web: LoopbackOrigin, loopback_engine: FetchEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine's memory of a sign-in explains a fetch that failed; one that never ended has no reason to read."""
+    loopback_web.routes["/members/report"] = page("Unauthorized", status=401)
+    url = loopback_web.url("/members/report")
+    engine = loopback_engine
+    assert await engine.crawl(url, allow_escalation=False) is None
+    remembered = engine.get_failure_reason(url)
+    assert remembered is not None and remembered[0] == "needs_login"
+
+    async def never_ends(_url: str, *, allow_escalation: bool) -> None:
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(engine, "crawl", never_ends)
+    monkeypatch.setattr(content_module, "WEB_FETCH_TIMEOUT_S", 0.01)
+    fake = FakeIma(media={"m1": ImaMediaInfo(media_type=2, url=url, headers={}, note_id="")})
+
+    with pytest.raises(ImaPageUnavailableError) as raised:
+        await _resolve(fake, tmp_path, item=row(media_type=2))
+
+    assert type(raised.value) is ImaPageUnavailableError and "timed out" in str(raised.value)
 
 
 async def test_web_snapshot_with_signed_headers_is_downloaded_as_html(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,6 +271,29 @@ async def test_web_snapshot_with_signed_headers_is_downloaded_as_html(tmp_path: 
 
     assert isinstance(resolved, ImaContent)
     assert "Snapshot" in resolved.body and resolved.lossy == ("images_remote",)
+
+
+def _serve_html_file(monkeypatch: pytest.MonkeyPatch, html: bytes) -> FakeIma:
+    async def download(url: str, headers: dict[str, str]) -> bytes:
+        return html
+
+    monkeypatch.setattr(content_module, "download_media", download)
+    return FakeIma(media={"m1": ImaMediaInfo(media_type=20, url=COS_URL, headers={}, note_id="")})
+
+
+async def test_a_saved_html_file_is_read_as_markdown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _serve_html_file(monkeypatch, b"<html><body><h1>Title</h1><p>Some <b>bold</b> words.</p></body></html>")
+
+    resolved = await _resolve(fake, tmp_path, item=row(media_type=20))
+
+    assert isinstance(resolved, ImaContent) and resolved.type_label == "html"
+    assert resolved.body.startswith("# Title") and "**bold**" in resolved.body
+
+
+async def test_a_saved_html_file_without_text_is_unsupported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _serve_html_file(monkeypatch, b"<html><body></body></html>")
+
+    assert await _resolve(fake, tmp_path, item=row(media_type=20)) == ImaUnsupported("no_text")
 
 
 async def test_pdf_text_is_marked_layout_flattened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

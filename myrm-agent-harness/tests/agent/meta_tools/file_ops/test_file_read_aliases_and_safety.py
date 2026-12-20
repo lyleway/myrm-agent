@@ -67,7 +67,7 @@ class TestFileReadInputAliases:
 
 
 class TestParsePathWithRangeValidation:
-    """Verify parse_path_with_range validates positive line numbers and ordered ranges."""
+    """Verify parse_path_with_range validates positive numbers and ordered ranges."""
 
     def test_valid_ranges(self) -> None:
         p, r = parse_path_with_range("app.py:1-50")
@@ -87,7 +87,7 @@ class TestParsePathWithRangeValidation:
             parse_path_with_range("app.py:0-50")
 
     def test_inverted_range_start_greater_than_end(self) -> None:
-        with pytest.raises(ValueError, match="cannot be less than start line"):
+        with pytest.raises(ValueError, match="cannot be less than start"):
             parse_path_with_range("app.py:50-10")
 
     def test_no_range_simple_path(self) -> None:

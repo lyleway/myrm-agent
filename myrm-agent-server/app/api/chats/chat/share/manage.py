@@ -15,7 +15,8 @@
 Enables GUI users to share conversations via time-limited read-only URLs, optionally password-protected. A chat has
 one live link: the active token fingerprint is persisted on create, and both creating a new link (which replaces the
 current one) and revoking move the fingerprint that stops being live into an append-only revoked-fingerprint set, so a
-link the owner replaced or revoked can never come back by sharing again. The status endpoint reports the current share
+link the owner replaced or revoked can never come back by sharing again. Revoking a live link leaves one INFO line naming
+the chat (never the token), like the artifact registry's revoke line. The status endpoint reports the current share
 state (unshared / revoked / active / password-protected) so the GUI can reopen the share dialog with the live link
 and a working revoke entry; unprotected links are rebuilt deterministically from the persisted expiry,
 password-protected shares return a status only (their token cannot be rebuilt because the password is never
@@ -26,6 +27,7 @@ links stay reachable in hosted/tunneled deployments. Cloud: public URL; Local/De
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -44,6 +46,7 @@ from app.services.chat.chat_service import ChatService
 from app.services.chat.share_token import create_chat_share_token, rebuild_chat_share_token
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 _DEFAULT_TTL_DAYS = 7
 _MAX_TTL_DAYS = 30
@@ -145,6 +148,9 @@ async def revoke_chat_share(
     stmt = update(Chat).where(Chat.id == chat_id).values(**values)
     await db.execute(stmt)
     await db.commit()
+    if active:
+        # Same record the artifact registry writes on revoke; the token itself never reaches the log.
+        logger.info("Revoked chat share link: chat=%s", chat_id)
     return Response(status_code=204)
 
 

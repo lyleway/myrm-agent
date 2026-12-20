@@ -51,6 +51,10 @@ _BLOCKED_STOP_GUIDANCE = (
     "Do NOT retry fetching URLs marked (blocked by site) via terminal tools (such as curl), alternate user-agents, proxies, or reader mirrors. "
     "Inform the user that those pages could not be read due to site access restrictions, and answer using available search snippets or suggest an alternative."
 )
+_NEEDS_LOGIN_GUIDANCE = (
+    "Pages marked (sign-in required) lead to a sign-in page, so their content cannot be read without a signed-in session. "
+    "Do NOT retry those URLs; tell the user which pages need sign-in and answer from other available sources."
+)
 _NOT_FOUND_GUIDANCE = (
     "Pages marked (HTTP 404/410 — not found) do not exist (HTTP 404/410). "
     "Do NOT retry those URLs; find a different source or synthesize the final answer from available information."
@@ -67,12 +71,14 @@ _DEFAULT_FAILED_GUIDANCE = (
 # all-failed result both take it from this table, so a kind cannot be answered in one and left silent in the other.
 _FAILURE_GUIDANCE: tuple[tuple[str, str], ...] = (
     ("blocked", _BLOCKED_STOP_GUIDANCE),
+    ("needs_login", _NEEDS_LOGIN_GUIDANCE),
     ("not_found", _NOT_FOUND_GUIDANCE),
     ("needs_javascript", _NEEDS_JS_GUIDANCE),
 )
 # Fixed trusted labels appended per URL when a failure classification is available (never raw server text).
 _FAILURE_KIND_LABELS: dict[str, str] = {
     "blocked": "blocked by site",
+    "needs_login": "sign-in required",
     "not_found": "HTTP 404/410 — not found",
     "needs_javascript": "requires JavaScript",
     "error_page": "server error",
@@ -106,8 +112,9 @@ class FullContentDelivery:
     read_ranges: tuple[ReadRange, ...]
     # Trusted guidance naming the pages whose source was cut short; empty when none was.
     source_notice: str = ""
-    # Trusted guidance for the failed URLs by the kind they were classified as (blocked: stop retrying, not found:
-    # find another source, needs JavaScript: ask before opening a browser); empty when none has guidance.
+    # Trusted guidance for the failed URLs by the kind they were classified as (blocked: stop retrying, needs login:
+    # tell the user, not found: find another source, needs JavaScript: ask before opening a browser); empty when none
+    # has guidance.
     failure_notice: str = ""
 
 

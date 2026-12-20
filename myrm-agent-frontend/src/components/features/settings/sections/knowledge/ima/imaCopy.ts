@@ -52,6 +52,7 @@ const REASON_CODES = new Set([
   'transient',
   'permanent',
   'page_unavailable',
+  'needs_login',
   'auth',
   'rate_limit',
 ]);

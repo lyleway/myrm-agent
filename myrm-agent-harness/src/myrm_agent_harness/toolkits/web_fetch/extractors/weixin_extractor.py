@@ -206,9 +206,7 @@ def _content_div_to_markdown(content_div: Tag) -> str:
     # The page hides the wrapper itself (``visibility: hidden``) until a script reveals it, so the converter must
     # see the article inside it, not the wrapper. Hidden elements inside the article are still dropped.
     fragment = content_div.decode_contents()
-    converter = HTML2Markdown(baseurl=_REFERER.rstrip("/"))
-    converter.update_params(body_width=0, ignore_images=False)
-    markdown = converter.handle(fragment).strip()
+    markdown = HTML2Markdown(baseurl=_REFERER.rstrip("/")).handle(fragment).strip()
     markdown = re.sub(r"\n{3,}", "\n\n", markdown)
     if len(markdown) > _MAX_BODY_CHARS:
         markdown = f"{markdown[:_MAX_BODY_CHARS]}\n\n{WEIXIN_BODY_TRUNCATED_MARKER}"

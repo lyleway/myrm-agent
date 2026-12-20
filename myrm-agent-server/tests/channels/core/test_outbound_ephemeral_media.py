@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,7 +12,14 @@ from myrm_agent_harness.infra.delivery.storage import load_pending_deliveries
 
 from app.channels.core.bus import MessageBus
 from app.channels.core.exceptions import ChannelSendError
-from app.channels.types import ChannelCapabilities, ChannelStatus, MediaAttachment, OutboundMessage
+from app.channels.types import (
+    ActionButton,
+    ChannelCapabilities,
+    ChannelStatus,
+    ComponentRow,
+    MediaAttachment,
+    OutboundMessage,
+)
 from tests.channels.core.outbound_testkit import ProbeChannel, make_ephemeral_doc, make_msg, running_bus
 
 
@@ -172,3 +180,31 @@ class TestDispatchLoop:
 
         assert _kept(doc)
         _cleanup(doc)
+
+
+_VIEW_URL = "https://example.com/share/abc"
+_VIEW_ROW: ComponentRow = (ActionButton(label="View", action_id="artifact:view:abc", url=_VIEW_URL),)
+
+
+class TestWithLinkButtons:
+    """A reply that carries a deliverable sends the attachment and a "View" link button together."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("native_buttons", [True, False], ids=["native-buttons", "text-fallback"])
+    async def test_the_file_is_uploaded_with_the_link_and_removed_once_acknowledged(
+        self, tmp_path: Path, native_buttons: bool
+    ) -> None:
+        doc = make_ephemeral_doc("report.pdf")
+        channel = _UploadingChannel()
+        channel.capabilities = ChannelCapabilities(media=True, file_upload=True, buttons=native_buttons)
+        async with running_bus(tmp_path, channel) as bus:
+            await bus.publish_outbound(replace(make_msg("here", media=(doc,)), components=(_VIEW_ROW,)))
+
+            assert await _eventually(lambda: _gone(doc))
+
+        (sent,) = channel.sent
+        assert channel.uploaded == [b"payload"]
+        if native_buttons:
+            assert sent.components == (_VIEW_ROW,)
+        else:
+            assert sent.components == () and _VIEW_URL in sent.content

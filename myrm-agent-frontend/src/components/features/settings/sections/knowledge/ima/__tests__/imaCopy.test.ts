@@ -172,6 +172,7 @@ describe('code to copy mapping', () => {
 
   it('never lets a raw reason, note or media code reach the screen', () => {
     expect(imaReasonKey('too_large')).toBe('reasons.too_large');
+    expect(imaReasonKey('needs_login')).toBe('reasons.needs_login');
     expect(imaReasonKey('raw_gate_internal_code')).toBe('reasons.generic');
     expect(imaReasonKey('')).toBe('reasons.generic');
     expect(imaNoteKeys(['redacted', 'unknown_note', 'images_remote'])).toEqual([
@@ -213,6 +214,7 @@ const SERVER_REASONS = [
   'transient',
   'permanent',
   'page_unavailable',
+  'needs_login',
   'auth',
   'rate_limit',
 ];
@@ -284,6 +286,17 @@ describe('settings.wiki.ima locale contract', () => {
     expect(SERVER_REASONS.map(imaReasonKey)).not.toContain('reasons.generic');
     expect(SERVER_NOTES.flatMap((note) => imaNoteKeys([note]))).toHaveLength(SERVER_NOTES.length);
     expect(SERVER_KINDS.map(imaKindKey)).not.toContain('kinds.other');
+  });
+
+  // A page behind a login is not a dead link: one line says so, and the line for a page that cannot be opened must not
+  // send the user to a login that would not help.
+  it.each(locales)('%s words a page behind a login apart from a page that cannot be opened', (locale) => {
+    const messages = imaMessages(locale);
+    const loginWord = locale === 'zh' ? /登录/ : /log\s?in/i;
+    const loginOrVerifyWord = locale === 'zh' ? /登录|验证/ : /log\s?in|sign\s?in|verif/i;
+
+    expect(leaf(messages, imaReasonKey('needs_login'))).toMatch(loginWord);
+    expect(leaf(messages, imaReasonKey('page_unavailable'))).not.toMatch(loginOrVerifyWord);
   });
 
   it('en copy contains no CJK text', () => {

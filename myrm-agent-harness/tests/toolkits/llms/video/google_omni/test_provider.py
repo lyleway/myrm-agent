@@ -43,9 +43,24 @@ class TestIdentity:
         assert capabilities.supports_audio is False
         assert capabilities.supports_resolution is True
         modes = capabilities.mode_capabilities
+        assert modes is not None
         for mode in (modes.generate, modes.image_to_video):
+            assert mode is not None
             assert tuple(mode.supported_aspect_ratios) == docs.OFFICIAL_ASPECT_RATIOS
             assert tuple(mode.supported_durations) == docs.OFFICIAL_DURATION_SECONDS
+
+    def test_the_run_deadline_never_drops_below_googles_recommendation(self) -> None:
+        """One call answers only when the video is done: a short configured deadline would throw the video away."""
+        provider = GoogleOmniProvider()
+        assert provider.run_deadline_seconds(cfg(timeout_seconds=30)) == 900.0
+        assert provider.run_deadline_seconds(cfg(timeout_seconds=300)) == 900.0
+
+    def test_a_config_can_raise_the_run_deadline(self) -> None:
+        assert GoogleOmniProvider().run_deadline_seconds(cfg(timeout_seconds=1500)) == 1500.0
+
+    async def test_the_clients_read_timeout_follows_the_run_deadline(self) -> None:
+        async with GoogleOmniProvider().open_client(cfg(timeout_seconds=300)) as client:
+            assert client.timeout.read == 900.0
 
     def test_a_missing_key_is_refused_before_any_request(self) -> None:
         with pytest.raises(ValueError, match="Google API key missing"):
@@ -164,6 +179,7 @@ class TestRequest:
         for call in router.calls:
             assert call.request.headers["x-goog-api-key"] == "test-key"
             assert "test-key" not in str(call.request.url)
+        assert download.await_args is not None
         assert "test-key" not in download.await_args.args[0]
 
     async def test_a_configured_base_url_hosts_every_request(
@@ -175,6 +191,7 @@ class TestRequest:
 
         await GoogleOmniProvider().generate("a fox", cfg(base_url="https://gateway.example.com/google/"))
 
+        assert download.await_args is not None
         assert download.await_args.args[0] == f"{root}/files/{docs.SAMPLE_FILE_ID}:download?alt=media"
 
 

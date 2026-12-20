@@ -12,6 +12,10 @@ tags:
   - blogs
   - content-curation
 allowed-tools: web_search_tool web_fetch_tool bash_code_execute_tool file_write_tool memory_save_tool
+required_permissions:
+  - code_interpreter
+  - file_write
+  - network_access
 contract:
   steps:
     - "Phase 1: Configure — define monitoring targets (keywords, sources, frequency)"
@@ -60,14 +64,19 @@ Staying current in fast-moving fields requires systematic monitoring. This skill
 
 ### RSS Feed Discovery
 
-For any site, try common RSS URL patterns:
+Fetch the site's home page with `web_fetch_tool`. When the page declares RSS or Atom feeds, its block in the
+result ends with a `Feeds:` line listing their addresses (`Feeds: <url> | <url>`). Those are the site's own
+feeds; use them.
+
+Only when the page has no `Feeds:` line, try common feed paths:
 - `site.com/feed`
 - `site.com/rss`
 - `site.com/feed.xml`
 - `site.com/atom.xml`
 - `site.com/index.xml`
 
-Use `web_fetch_tool` to check if the URL returns valid XML/JSON feed content.
+A feed address comes back as an entry list headed `Feed: <title>` (a JSON Feed comes back as JSON); any other
+response is not a feed.
 
 ## Phase 2: Scan Sources
 
@@ -80,12 +89,17 @@ Use `web_search_tool` with time-filtered queries:
 
 ### RSS / Atom feeds (known feed URLs)
 
-When the source URL is a known RSS/Atom feed, use `web_fetch_tool` to retrieve it,
-then extract from the response: title, link, publication date, and summary/description
-for each `<item>` or `<entry>`. Prefer fetching only the feed URL (not individual articles)
-in this phase to conserve tokens.
+When the source URL is a known RSS/Atom feed, use `web_fetch_tool` to retrieve it. The result is an entry
+list, not raw XML: a heading `Feed: <title> | <N> entries` (`Feed: <title> | showing first <n> of <N> entries`
+when the feed is longer than the list), then one line per entry in the feed's own order:
 
-For unknown sites, use Phase 1 feed discovery patterns first.
+`- <title> | <link> | <date>`
+
+The list has no summaries. Judge relevance from the title and date; when an entry matters, fetch its link in
+Phase 3 for the summary or the full text. Prefer fetching only the feed URL (not individual articles) in this
+phase to conserve tokens.
+
+For unknown sites, use Phase 1 feed discovery first.
 
 ### Filtering Rules
 

@@ -7,8 +7,8 @@ import pytest
 from app.core.types import MCPServerConfig
 from app.schemas.mcp_registry import RegistryInstallOption
 from app.services.integrations.mcp_posture import run_mcp_config_scan
-from app.services.integrations.mcp_registry_install import InstallPolicy, build_install_options, is_retired_listing
-from app.services.integrations.mcp_registry_upstream import UpstreamServer
+from app.services.integrations.mcp_registry.install import InstallPolicy, build_install_options, is_retired_listing
+from app.services.integrations.mcp_registry.upstream import UpstreamServer
 
 STRICT = InstallPolicy(allow_stdio=True, require_https=True)
 URL = "https://mcp.acme.dev/mcp"

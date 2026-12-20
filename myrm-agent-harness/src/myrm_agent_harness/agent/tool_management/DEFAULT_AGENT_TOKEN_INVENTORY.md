@@ -100,7 +100,7 @@ glob_tool / grep_tool 登记在 CORE 层，Turn1 与 file 工具一并 bind。�
 | # | 工具名 | Token (tiktoken) | 来源文件 | 说明 |
 |---|--------|------------------:|----------|------|
 | 21 | skill_manage_tool | 263 | `harness/agent/meta_tools/skills/manage/skill_manage_tool.py` | 创建/修改/删除技能 |
-| 22 | skill_search_tool | 277 | `harness/agent/meta_tools/discover_capability/discover_capability_tool.py` | 统一能力发现；**条件绑定**（hidden_skill_count > 0）；描述随 `skill_market_tool` 是否挂载而变：挂载 277，未挂载 289 |
+| 22 | skill_search_tool | 277 | `harness/agent/meta_tools/discover_capability/discover_capability_tool.py` | 统一能力发现；**条件绑定**（hidden_skill_count > 0；已被目录引到该工具的线程由 `retain` 保持挂载）；描述随 `skill_market_tool` 是否挂载而变：挂载 277，未挂载 289 |
 | 23 | skill_market_tool | 250 | `harness/agent/meta_tools/skills/market/skill_market_tool.py` | 从外部源搜索并安装技能（宿主在 `enable_skill_market` 开启时 Turn1 挂载）；`skill_search_tool` 的交叉提示经 dynamic_hints 按挂载情况注入：已挂载 250，未挂载 233 |
 
 ### 4.4 交互工具（harness 提供，按配置加载）
@@ -241,11 +241,11 @@ Token 明细（tiktoken o200k_base）：
 
 ---
 
-## 六、格式开销（Turn-1 默认 13 个工具：参数 schema 3,429 + wrapper 845 + 特殊 token ~500 ≈ **~4,774 tokens**，模型/API 相关）
+## 六、格式开销（Turn-1 默认 13 个工具：参数 schema 3,422 + wrapper 845 + 特殊 token ~500 ≈ **~4,767 tokens**，模型/API 相关）
 
 | 组件 | Token (估算) | 说明 |
 |------|------------:|------|
-| 工具参数 schema | 3,429（13 工具，均值 ≈264/tool） | 参数 JSON Schema 本体；`estimate_tool_descriptions_tokens` 不含此项（只数描述 + wrapper），`estimate_request_tools_tokens` 与 `measure_tool_schema_tokens.py` 的全量口径含此项 |
+| 工具参数 schema | 3,422（13 工具，均值 ≈263/tool） | 参数 JSON Schema 本体；`estimate_tool_descriptions_tokens` 不含此项（只数描述 + wrapper），`estimate_request_tools_tokens` 与 `measure_tool_schema_tokens.py` 的全量口径含此项 |
 | schema wrapper 包装 | ~65/tool | 每个工具 API 格式的**包装**开销（function name、schema 外壳等），**不含参数 schema**；参数 schema 见上一行 |
 | Qwen tokenizer 差异 | ~20-30% | Qwen3 tokenizer 对中文分词效率低于 tiktoken，中文内容 token 数会更高 |
 | 特殊 token/消息格式 | ~500 | role tags, tool_use markers, message boundaries 等 |
@@ -265,7 +265,7 @@ Token 明细（tiktoken o200k_base）：
 
 静态首轮 system 消息（核心提示词 + 时间规则 + 核心行为规则，整段计数，o200k_base）：normal 档 ZH 2,181 / EN 1,498，deep 档 ZH 2,286 / EN 1,584；server 门禁按面封顶，见下文「CI 门禁」表。
 
-工具定义（名称 + 描述 + 参数 schema，o200k_base，`estimate_tools_schema_tokens`；normal 与 deep 相同）：EN **1,895**（file_read 336 + web_fetch 198 + web_search 1,361）/ ZH **2,050**（344 + 203 + 1,503）。`web_search` 一项与 server 的 `BUILTIN_TOOL_TOKENS`（agent 编辑器显示的内置工具成本）相同；`file_read` 与 `web_fetch` 不属任何开关，计入各 agent 的基线。server 门禁 `test_first_turn_tool_surface_budget.py` 断言搜索面的工具恰为这三个，并按语言封顶，见「CI 门禁」表。
+工具定义（名称 + 描述 + 参数 schema，o200k_base，`estimate_tools_schema_tokens`；normal 与 deep 相同）：EN **1,901**（file_read 342 + web_fetch 198 + web_search 1,361）/ ZH **2,056**（350 + 203 + 1,503）。`web_search` 一项与 server 的 `BUILTIN_TOOL_TOKENS`（agent 编辑器显示的内置工具成本）相同；`file_read` 与 `web_fetch` 不属任何开关，计入各 agent 的基线。server 门禁 `test_first_turn_tool_surface_budget.py` 断言搜索面的工具恰为这三个，并按语言封顶，见「CI 门禁」表。
 
 ---
 
@@ -320,7 +320,7 @@ Token 明细（tiktoken o200k_base）：
 | 消息格式 | ~500 |
 | **tiktoken 小计** | **≥ ~17,647（下限）** |
 
-> 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind。默认 13 个工具的参数 schema 实测 3,429 token（均值约 264/工具），而 41 个 EXTENDED / EXTERNAL 工具在本表里只有描述值（§四 各行求和），没有参数 schema 的实测，所以满载值高于本表合计，本表只给下限；读满载值之前要先为这 41 个工具补上逐项实测。另：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
+> 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind。默认 13 个工具的参数 schema 实测 3,422 token（均值约 263/工具），而 41 个 EXTENDED / EXTERNAL 工具在本表里只有描述值（§四 各行求和），没有参数 schema 的实测，所以满载值高于本表合计，本表只给下限；读满载值之前要先为这 41 个工具补上逐项实测。另：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
 
 ---
 
@@ -351,7 +351,7 @@ Token 明细（tiktoken o200k_base）：
 
 **实测 Turn1 工具层合计**：描述 **3,988** + schema wrapper **845** = **4,833 tokens**（13 工具，`measure_turn1_token_inventory.py`，o200k_base，macOS arm64 宿主，bash OS hint 57）。宿主无关口径下 bash 计入静态描述 659，为 **4,776**——CI 门禁以该口径判定，见下方门禁表。
 
-> **口径边界（重要）**：`4,833` 为「描述 + wrapper 包装」口径，**不含工具参数 schema**。参数 schema 是真实发送给模型的 payload 一部分，全量口径见 `measure_tool_schema_tokens.py`（其 `Turn-1 Total Budget` = 描述 **3,988** + 参数 schema + wrapper **845**）。下方各 Turn-1 场景表的「schema wrapper 包装」行与 `test_prompt_token_budget_gate.py` 的阈值沿用「描述 + wrapper」口径，与 `estimate_tool_descriptions_tokens`（`utils/token_estimation.py`）一致；含参数 schema 的线上载荷口径另由 `test_tool_wire_budget_gate.py` 锁定（`tool_bind_kwargs` 真实绑定的 function 载荷：默认 13 工具宿主无关口径当前 **6,386**，总上限 **6,540**，另有逐工具上限；运行时预算用的估算值须不低于它的 95%）；运行时的上下文预算与压缩预检用含参数 schema 的 `estimate_request_tools_tokens`（`agent/middlewares/context_pipeline/context_pipeline_helpers.py`），并以 provider 实测 `prompt_tokens` 为准（`estimate_context_tokens` 取 `max(estimate, provider)`）。
+> **口径边界（重要）**：`4,833` 为「描述 + wrapper 包装」口径，**不含工具参数 schema**。参数 schema 是真实发送给模型的 payload 一部分，全量口径见 `measure_tool_schema_tokens.py`（其 `Turn-1 Total Budget` = 描述 **3,988** + 参数 schema + wrapper **845**）。下方各 Turn-1 场景表的「schema wrapper 包装」行与 `test_prompt_token_budget_gate.py` 的阈值沿用「描述 + wrapper」口径，与 `estimate_tool_descriptions_tokens`（`utils/token_estimation.py`）一致；含参数 schema 的线上载荷口径另由 `test_tool_wire_budget_gate.py` 锁定（`tool_bind_kwargs` 真实绑定的 function 载荷：默认 13 工具宿主无关口径当前 **6,392**，总上限 **6,540**，另有逐工具上限；运行时预算用的估算值须不低于它的 95%）；运行时的上下文预算与压缩预检用含参数 schema 的 `estimate_request_tools_tokens`（`agent/middlewares/context_pipeline/context_pipeline_helpers.py`），并以 provider 实测 `prompt_tokens` 为准（`estimate_context_tokens` 取 `max(estimate, provider)`）。
 
 **CI 门禁（横跨 harness / server 两仓）**：
 
@@ -359,10 +359,10 @@ Token 明细（tiktoken o200k_base）：
 |----|----------|--------|
 | harness | `tests/architecture/test_prompt_token_budget_gate.py` | Turn-1 默认工具集 ≤ **6,500**（宿主无关口径当前 **4,776**，余量 1,724：bash 计入静态 659、不计宿主 OS hint；live hint 另锁 ≤ 180（OS 与 toolchain 约 100，沙箱的 VNC 行 57）。口径=描述+wrapper，**不含参数 schema**）；`AGENT_CORE_RULES` ≤ 301（实测 286 + 5%）/ `SECURITY_BOUNDARY_SYSTEM_RULES` ≤ 314（实测 299 + 5%）/ `DATETIME_SYSTEM_RULES` ≤ 120；SystemMessage 哈希跨调用恒定 |
 | harness | `tests/scripts/test_measure_turn1_token_inventory.py` | 逐工具描述 token 与 §二/§三 表格一致（漂移即失败并指出工具名）；`bash_code_execute` 的宿主相关 OS hint 单独扣减，上限判定同样以静态 659 计，故 macOS 与 Linux CI 结果一致 |
-| harness | `tests/architecture/test_tool_wire_budget_gate.py`（以 `gpt-5` 规整，其他模型族相差约 0.3% 内） | Turn-1 默认工具集的**线上载荷口径**（`tool_bind_kwargs` 绑出的 function 载荷的紧凑 JSON，含参数 schema）≤ **6,540**（宿主无关口径当前 **6,386**，bash 以静态描述计）；每个工具另有上限（未登记的 ≤ 500，bash 1,000 / bash_process 555 / web_search 1,390 / memory_save 850）；默认工具须全部绑定成功（转换失败的工具会被静默跳过而藏起成本）；估算值不得低于线上载荷的 95% |
+| harness | `tests/architecture/test_tool_wire_budget_gate.py`（以 `gpt-5` 规整，其他模型族相差约 0.3% 内） | Turn-1 默认工具集的**线上载荷口径**（`tool_bind_kwargs` 绑出的 function 载荷的紧凑 JSON，含参数 schema）≤ **6,540**（宿主无关口径当前 **6,392**，bash 以静态描述计）；每个工具另有上限（未登记的 ≤ 500，bash 1,000 / bash_process 555 / web_search 1,390 / memory_save 850）；默认工具须全部绑定成功（转换失败的工具会被静默跳过而藏起成本）；估算值不得低于线上载荷的 95% |
 | server | `tests/ai_agents/test_prompt_integrity.py:151-174`（`cl100k_base`，仅英文 CORE） | CORE full ≤ **2,000** |
 | server | `tests/architecture/test_first_turn_static_prompt_budget.py`（`o200k_base`） | 静态首轮 system 消息（CORE + 时间规则 + 核心行为规则 + web_chat 渠道提示（为空），所有模型相同）按面与 zh-CN / en 封顶，上限为固定值，比当前实测高 3.4%–4.7%（通用 full：zh-CN **1,217**（实测 1,162）/ en **1,022**（实测 988）；快速搜索：zh-CN **2,268**（实测 2,181）/ en **1,557**（实测 1,498）；深度搜索：zh-CN **2,377**（实测 2,286）/ en **1,647**（实测 1,584））；`<widget_capability>` ≤ **366**（实测 348）。与上表 `messages[0]` 同一组分量，按拼接后的整段计数，与分量求和相差几个 token |
-| server | `tests/architecture/test_first_turn_tool_surface_budget.py`（`o200k_base`） | 搜索面（快速搜索 normal / deep）首轮工具恰为 `file_read_tool` + `web_fetch_tool` + `web_search_tool`，名称 + 描述 + 参数 schema 按语言封顶：en ≤ **1,990**（实测 1,895）/ zh-CN ≤ **2,153**（实测 2,050），均为实测 +5% 向上取整；`web_search` 开关另由 server 的 `tests/services/agent/test_builtin_tool_wire_cost.py` 精确锁定（1,361 / 1,503） |
+| server | `tests/architecture/test_first_turn_tool_surface_budget.py`（`o200k_base`） | 搜索面（快速搜索 normal / deep）首轮工具恰为 `file_read_tool` + `web_fetch_tool` + `web_search_tool`，名称 + 描述 + 参数 schema 按语言封顶：en ≤ **1,997**（实测 1,901）/ zh-CN ≤ **2,159**（实测 2,056），均为实测 +5% 向上取整；`web_search` 开关另由 server 的 `tests/services/agent/test_builtin_tool_wire_cost.py` 精确锁定（1,361 / 1,503） |
 
 
 ---

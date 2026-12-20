@@ -1,6 +1,6 @@
 """Generic HTTP webhook hosting provider.
 
-[POS] HostingProvider that POSTs artifact bundles to user webhooks with SSRF guard.
+[POS] HostingProvider that POSTs artifact bundles to user webhooks, each delivery pinned to the address the SSRF guard vetted.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import httpx
 
 from app.services.hosting.packager import PublishFile
 from app.services.hosting.providers._archive import build_provider_zip
-from app.services.hosting.ssrf_guard import SSRFValidationError, validate_webhook_url
+from app.services.hosting.ssrf_guard import SSRFValidationError, pin_webhook_target, validate_webhook_url
 from app.services.hosting.types import HostingTarget, PublicationResult
 
 logger = logging.getLogger(__name__)
@@ -54,7 +54,7 @@ class HttpWebhookProvider:
             )
         try:
             allow_http = target.config.get("allow_http", "").lower() == "true"
-            safe_url = validate_webhook_url(webhook_url, allow_http=allow_http)
+            pinned = await pin_webhook_target(webhook_url, allow_http=allow_http)
         except SSRFValidationError as exc:
             logger.warning("Webhook URL validation failed: %s", exc)
             return PublicationResult(
@@ -89,11 +89,12 @@ class HttpWebhookProvider:
         }
         async with httpx.AsyncClient(follow_redirects=False) as client:
             response = await client.post(
-                safe_url,
-                headers=headers,
+                pinned.request_url,
+                headers={**headers, **pinned.headers},
                 data=data,
                 files={"artifact": ("artifact.zip", zip_bytes, "application/zip")},
                 timeout=120.0,
+                extensions=pinned.extensions,
             )
         if response.status_code >= 400:
             return PublicationResult(

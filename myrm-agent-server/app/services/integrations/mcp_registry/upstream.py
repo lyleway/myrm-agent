@@ -11,7 +11,7 @@
 [POS]
 Registry JSON is third-party input. Every field has a default, unknown fields are ignored, and the caller validates
 entries one by one so a malformed entry is skipped instead of failing the page. Nothing here decides what is safe to
-install; that is ``mcp_registry_install``.
+install; that is ``mcp_registry.install``.
 """
 
 from __future__ import annotations
