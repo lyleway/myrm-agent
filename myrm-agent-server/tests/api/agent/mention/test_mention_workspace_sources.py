@@ -184,7 +184,7 @@ def test_workspace_file_part_reports_a_read_failure(monkeypatch: pytest.MonkeyPa
     path = tmp_path / "note.txt"
     path.write_text("hi", encoding="utf-8")
 
-    def _raise(file_path: str, start_line: int | None, end_line: int | None) -> str:
+    def _raise(file_path: str, start_line: int | None, end_line: int | None, max_chars: int | None) -> str:
         raise OSError("read boom")
 
     monkeypatch.setattr(mention_workspace_file, "_read_file_lines", _raise)
