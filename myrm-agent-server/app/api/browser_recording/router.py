@@ -48,6 +48,7 @@ from app.services.browser_recording.skill_generator import (
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.browser.action_capture import ActionStep
+    from patchright.async_api import Page
 
 logger = logging.getLogger(__name__)
 
@@ -67,12 +68,13 @@ async def get_session_detail(session_id: str) -> RecordingSessionResponse:
     if not export:
         raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
 
-    steps = [RecordingStepResponse(**s) for s in export.get("steps", [])]  # type: ignore[arg-type]
+    raw_steps = export.get("steps")
+    steps = [RecordingStepResponse.model_validate(s) for s in raw_steps] if isinstance(raw_steps, list) else []
     return RecordingSessionResponse(
         session_id=str(export["session_id"]),
         status=str(export["status"]),
         start_url=str(export.get("start_url", "")),
-        step_count=int(export.get("step_count", 0)),
+        step_count=len(steps),
         steps=steps,
     )
 
@@ -165,12 +167,14 @@ class _WsStepForwarder:
             pass
 
 
-def _get_active_page() -> object | None:
+def _get_active_page() -> Page | None:
     """Retrieve the Playwright Page from the active Agent's BrowserSession."""
+    from myrm_agent_harness.toolkits.browser.session import BrowserSession
+
     from app.services.agent.gateway import get_agent_gateway
 
     session = get_agent_gateway().get_first_active_browser_session()
-    if session is None:
+    if not isinstance(session, BrowserSession):
         return None
     try:
         return session.get_active_page()
