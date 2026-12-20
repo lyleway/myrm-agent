@@ -3,6 +3,8 @@
 Such a page answers a screenshot only after about 150 s, whatever the call's own timeout says. Every entry that takes a
 screenshot gives up within its budget, the next screenshot of that page then fails at once instead of queueing behind the
 unanswered one, the page itself keeps answering, and closing the session and the pool is not held by the unanswered call.
+A driver that happens to answer the call at its own timeout (a CI run did) frees the page of it, and the next screenshot
+is a call of its own that waits for its budget (``_next_screenshot_is_refused_or_has_a_budget_of_its_own``).
 Every test has a browser of its own: a stalled page keeps its call in the driver, and a resolver stub of the test only
 applies inside the test (``honest_resolver``). The pages are those of ``_cross_site_iframes``. Run with:
 `pytest -m integration tests/toolkits/browser/test_stalled_iframe_screenshot_real_browser.py`.
@@ -26,6 +28,7 @@ from myrm_agent_harness.toolkits.browser.session.view_update_payload import capt
 from myrm_agent_harness.toolkits.browser.session.vision_verifier import VisionVerifier
 from myrm_agent_harness.toolkits.browser.tools.execute_script import create_execute_script_tool
 from myrm_agent_harness.toolkits.browser.tools.takeover import create_takeover_tool
+from myrm_agent_harness.toolkits.browser.utils import page_screenshot
 from myrm_agent_harness.toolkits.browser.utils.page_screenshot import (
     ATTACHED_BUDGET_S,
     REQUESTED_BUDGET_S,
@@ -97,6 +100,24 @@ async def _photograph_after_the_stall(page: Page) -> bytes:
             if time.monotonic() > deadline:
                 raise
             await asyncio.sleep(0.1)
+
+
+async def _next_screenshot_is_refused_or_has_a_budget_of_its_own(page: Page) -> None:
+    """The next screenshot of a page whose earlier one gave up fails, and never queues behind that one.
+
+    While the driver leaves the earlier call unanswered the next screenshot is refused at once. The driver may also
+    answer the earlier call at its own timeout, right after its caller gave up: the page is then free of it, and the
+    next screenshot is a call of its own that gives up at its own budget, the stuck frame still keeping it from an image.
+    Which of the two applies is read in the same event-loop turn as the request, so the driver cannot change it between.
+    """
+    earlier_unanswered = page_screenshot._IN_FLIGHT.get(page) is not None
+    started = time.monotonic()
+
+    with pytest.raises(ScreenshotUnavailableError):
+        await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S)
+
+    waited_s = time.monotonic() - started
+    assert waited_s < (_AT_ONCE_S if earlier_unanswered else REQUESTED_BUDGET_S + _WORK_S)
 
 
 async def _host(session: BrowserSession, page: Page) -> _Host:
@@ -241,10 +262,7 @@ async def test_each_entry_gives_up_within_its_budget_and_the_next_screenshot_of_
         if entry.ends_stall:
             assert (await _photograph_after_the_stall(page)).startswith(_PNG_SIGNATURE)
         else:
-            started = time.monotonic()
-            with pytest.raises(ScreenshotUnavailableError):
-                await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S)
-            assert time.monotonic() - started < _AT_ONCE_S
+            await _next_screenshot_is_refused_or_has_a_budget_of_its_own(page)
             assert await page.evaluate("1 + 1") == 2
         closing_started = time.monotonic()
 
