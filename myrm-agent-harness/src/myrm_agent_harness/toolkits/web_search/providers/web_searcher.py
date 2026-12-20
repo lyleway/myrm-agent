@@ -7,7 +7,7 @@ result caching, single-flight coalescing, and conversion to LangChain Documents.
 core.config.gateway::ToolGatewayConfig (POS: Tool Gateway configuration, routes third-party tool requests through one gateway)
 web_search.core.common::SearchResult (POS: Unified search result dataclass)
 web_search.core.error_handling::batch_failure_context, build_search_error_context, failure_sentence, is_gateway_fallback_failure, is_retryable_search_error (POS: Search error classification)
-web_search.core.exceptions::AllQueriesFailedError, ErrorContext, SearchAPIError (POS: Search exception types)
+web_search.core.exceptions::AllQueriesFailedError, ErrorContext, SearchAPIError, SearchFailureKind (POS: Search exception types)
 web_search.coalescing.search_coalescing::await_coalesced_search, bucket_search_limit, build_search_cache_key (POS: Search cache coalescing)
 web_search.processing._explicit_params::resolve_site_operators, resolve_time_range (POS: Explicit constraint mapper; maps the query's site: operators and the time_range onto the serving provider's own parameters)
 web_search.processing.search_results_processor::search_results_to_documents (POS: Search-result to Document converter)
@@ -54,6 +54,7 @@ from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     AllQueriesFailedError,
     ErrorContext,
     SearchAPIError,
+    SearchFailureKind,
 )
 from myrm_agent_harness.toolkits.web_search.processing._explicit_params import (
     resolve_site_operators,
@@ -343,6 +344,7 @@ class WebSearcher:
                 query=query,
                 retryable=True,
                 error_code="TimeoutError",
+                kind=SearchFailureKind.TRANSIENT,
                 metadata={
                     "provider": self.config.search_service,
                     "phase": "search_and_process",

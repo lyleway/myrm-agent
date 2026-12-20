@@ -12,6 +12,7 @@ from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     ErrorContext,
     SearchAPIError,
     SearchConfigError,
+    SearchFailureKind,
     WebSearchError,
 )
 
@@ -107,20 +108,22 @@ class TestAllQueriesFailedError:
         assert str(AllQueriesFailedError("Web search failed")) == "Web search failed"
 
     def test_the_model_is_told_a_retryable_failure_can_be_tried_again(self) -> None:
-        context = ErrorContext(error_code="TimeoutError", retryable=True)
+        context = ErrorContext(error_code="504", status_code=504, retryable=True, kind=SearchFailureKind.TRANSIENT)
 
         told = AllQueriesFailedError("Web search failed", primary_context=context).format_for_llm()
 
-        assert "Error Code: TimeoutError" in told
+        assert "Error Code: 504" in told
         assert "This error is retryable" in told
         assert "not retryable" not in told
 
     def test_the_model_is_told_a_failure_no_retry_fixes_is_not_retryable(self) -> None:
-        context = ErrorContext(error_code="SearchConfigError", retryable=False)
+        context = ErrorContext(
+            error_code="401", status_code=401, retryable=False, kind=SearchFailureKind.CONFIG_OR_AUTH
+        )
 
         told = AllQueriesFailedError("Web search failed", primary_context=context).format_for_llm()
 
-        assert "Error Code: SearchConfigError" in told
+        assert "Error Code: 401" in told
         assert "This error is not retryable" in told
 
     def test_without_a_primary_failure_the_model_is_asked_for_simpler_queries(self) -> None:

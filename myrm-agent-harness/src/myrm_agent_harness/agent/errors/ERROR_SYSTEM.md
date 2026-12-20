@@ -127,12 +127,12 @@ BrowserError
 
 ```
 WebSearchError
-├── SearchAPIError（含 ErrorContext: retryable, status_code, error_code, query）
+├── SearchAPIError（含 ErrorContext: retryable, status_code, error_code, query, kind）
 ├── SearchConfigError（含 config_key；缺密钥，或服务商明说不认这把密钥）
 └── AllQueriesFailedError（含 failed_queries 列表 + primary_context）
 ```
 
-- **特点**：`SearchAPIError` 通过 `ErrorContext.retryable` 告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情，其 `primary_context` 是决定这次搜索结局的那次失败：凭证被拒（服务商回哪个状态拒钥都算，401、403 之外的由适配器认出）或配置缺失时就是它（链上每一跳都被拒才算定论），熔断器据此识别无法靠重试修好的搜索失败
+- **特点**：每次失败的类别（`SearchFailureKind`：配置或凭证、账户状态、限流、瞬时）只在 `failure_kind` 里读一次，由 `ErrorContext.kind` 记录；适配器认得的错误（例如火山引擎按 `CodeN` 码表）直接声明类别，其余按状态与结构先判、再按措辞判，无状态的额度措辞只读作限流；重试、链上冷却与熔断都只是对这个类别的一行判断。`SearchAPIError` 通过 `ErrorContext.retryable`（类别为瞬时）告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情，其 `primary_context` 是决定这次搜索结局的那次失败：凭证被拒（服务商回哪个状态拒钥都算，401、403 之外的由适配器认出）或配置缺失时就是它（链上每一跳都被拒才算定论），熔断器据此识别无法靠重试修好的搜索失败
 
 ### 4. Sandbox ExecutionHelper
 

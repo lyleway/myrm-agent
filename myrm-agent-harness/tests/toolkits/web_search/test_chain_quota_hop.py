@@ -140,9 +140,14 @@ def test_persistent_quota_depleted_distinction() -> None:
     exc_402 = FakeProviderHTTPError("Payment required", status_code=402)
     assert is_persistent_quota_depleted_error(exc_402) is True
 
-    # Quota exceeded text -> Persistent
+    # The phrase of an exceeded plan -> Persistent, with or without a status
+    exc_plan = Exception("This request exceeds your plan's set usage limit")
+    assert is_persistent_quota_depleted_error(exc_plan) is True
+
+    # A quota word with no status is read as a throttle: a per-second limit is worded the same way
     exc_quota = Exception("Monthly usage limit reached: quota_exceeded")
-    assert is_persistent_quota_depleted_error(exc_quota) is True
+    assert is_persistent_quota_depleted_error(exc_quota) is False
+    assert is_quota_or_rate_limit_error(exc_quota) is True
 
     # Pure transient rate limit -> Not persistent
     exc_transient = Exception("Too many requests: rate limit 10/s")

@@ -6,6 +6,9 @@ Reference: bytedance/agentkit-samples skills/byted-web-search/scripts/web_search
 [INPUT]
 - infra.tls_compat::create_httpx_client (POS: TLS-compatible httpx client factory)
 - web_search.core.common::SearchResult (POS: Unified search result dataclass)
+- web_search.core.error_handling::build_search_error_context (POS: Search error context builder)
+- web_search.core.exceptions::SearchAPIError, SearchConfigError, SearchFailureKind (POS: Search exception types)
+- web_search.providers.rest_search::SearchHTTPError (POS: A provider answer with a non-2xx status)
 
 [OUTPUT]
 - VolcengineDoubaoSearch: native search client for slug volcengine_doubao
@@ -13,31 +16,80 @@ Reference: bytedance/agentkit-samples skills/byted-web-search/scripts/web_search
 [POS]
 Native search provider adapter alongside rest_search.py (not a separate toolkit). The service reports most failures
 in an error envelope under HTTP 200, so an envelope that says the key is unknown is the one answer that turns the key
-away without a 401 or 403; it surfaces as a ``SearchConfigError`` like every other refused key.
+away without a 401 or 403; it surfaces as a ``SearchConfigError`` like every other refused key. The other envelope
+codes carry the provider's own verdict on the account or the load, which the adapter alone can read: a table of
+numeric codes declares the failure kind of each, and a code the table does not name is left to the shared inference.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from dataclasses import replace
 
 import httpx
 
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
-from myrm_agent_harness.toolkits.web_search.core.error_handling import (
-    build_search_error_context,
+from myrm_agent_harness.toolkits.web_search.core.error_handling import build_search_error_context
+from myrm_agent_harness.toolkits.web_search.core.exceptions import (
+    ErrorContext,
+    SearchAPIError,
+    SearchConfigError,
+    SearchFailureKind,
 )
-from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchAPIError, SearchConfigError
+from myrm_agent_harness.toolkits.web_search.providers.rest_search import SearchHTTPError
 
 logger = logging.getLogger(__name__)
 
+_PROVIDER = "volcengine_doubao"
 _API_KEY_URL = "https://open.feedcoopapi.com/search_api/web_search"
 _KEY_REJECTED_CODE = "invalid_api_key"
+# The numeric codes of the error envelope whose meaning the provider documents, by the kind each asks of the caller.
+# An account that is out of quota or points, not enabled for the service or on a plan the request does not fit stays so
+# until its owner acts; a throttled request is asked again after a short wait; a service fault is asked again at once.
+_ENVELOPE_KINDS: dict[int, SearchFailureKind] = {
+    10403: SearchFailureKind.ACCOUNT_STATE,
+    10406: SearchFailureKind.ACCOUNT_STATE,
+    10408: SearchFailureKind.ACCOUNT_STATE,
+    10409: SearchFailureKind.ACCOUNT_STATE,
+    10412: SearchFailureKind.ACCOUNT_STATE,
+    700429: SearchFailureKind.RATE_LIMITED,
+    10500: SearchFailureKind.TRANSIENT,
+    10501: SearchFailureKind.TRANSIENT,
+}
 _TRAFFIC_TAG_HEADER = "X-Traffic-Tag"
 _TRAFFIC_TAG_VALUE = "myrm_web_search"
 _MAX_WEB_COUNT = 50
+
+
+def _envelope_kind(error: dict[str, object]) -> SearchFailureKind | None:
+    """The kind the table declares for an error envelope, or None for a code it does not name.
+
+    ``CodeN`` is the number of the error; ``Code`` is that number as a string or a name, so its number is read only
+    when ``CodeN`` names nothing the table knows.
+    """
+    for candidate in (error.get("CodeN"), error.get("Code")):
+        text = str(candidate).strip()
+        if text.isdecimal() and (kind := _ENVELOPE_KINDS.get(int(text))) is not None:
+            return kind
+    return None
+
+
+def _failure_context(
+    exc: BaseException,
+    body: dict[str, object],
+    *,
+    error_code: str | None = None,
+    kind: SearchFailureKind | None = None,
+) -> ErrorContext:
+    return build_search_error_context(
+        exc,
+        query=str(body.get("Query", "")),
+        provider=_PROVIDER,
+        attempt_index=0,
+        error_code=error_code,
+        kind=kind,
+    )
 
 
 class VolcengineDoubaoSearch:
@@ -102,85 +154,43 @@ class VolcengineDoubaoSearch:
                     content=body_str.encode("utf-8"),
                 )
         except httpx.TimeoutException as exc:
-            ctx = build_search_error_context(
-                exc,
-                query=str(body.get("Query", "")),
-                provider="volcengine_doubao",
-                attempt_index=0,
-            )
-            raise SearchAPIError("Volcengine search request timed out", context=ctx) from exc
+            raise SearchAPIError("Volcengine search request timed out", context=_failure_context(exc, body)) from exc
         except httpx.HTTPError as exc:
-            ctx = build_search_error_context(
-                exc,
-                query=str(body.get("Query", "")),
-                provider="volcengine_doubao",
-                attempt_index=0,
-            )
-            raise SearchAPIError(f"Volcengine search HTTP error: {exc}", context=ctx) from exc
+            raise SearchAPIError(f"Volcengine search HTTP error: {exc}", context=_failure_context(exc, body)) from exc
 
-        if response.status_code == 429:
-            ctx = build_search_error_context(
-                Exception(f"HTTP 429 rate limit: {response.text[:500]}"),
-                query=str(body.get("Query", "")),
-                provider="volcengine_doubao",
-                attempt_index=0,
-                error_code="429",
-            )
-            ctx = replace(ctx, status_code=429)
-            raise SearchAPIError("Volcengine search rate limited (429)", context=ctx)
-
-        if response.status_code >= 400:
-            ctx = build_search_error_context(
-                Exception(response.text[:500]),
-                query=str(body.get("Query", "")),
-                provider="volcengine_doubao",
-                attempt_index=0,
-                error_code=str(response.status_code),
-            )
-            ctx = replace(ctx, status_code=response.status_code)
-            raise SearchAPIError(
-                f"Volcengine search failed with HTTP {response.status_code}",
-                context=ctx,
-            )
+        status = response.status_code
+        if status >= 400:
+            context = _failure_context(SearchHTTPError(_PROVIDER, status, response.text), body, error_code=str(status))
+            summary = "rate limited (429)" if status == 429 else f"failed with HTTP {status}"
+            raise SearchAPIError(f"Volcengine search {summary}", context=context)
 
         try:
             data = response.json()
         except json.JSONDecodeError as exc:
-            ctx = build_search_error_context(
-                exc,
-                query=str(body.get("Query", "")),
-                provider="volcengine_doubao",
-                attempt_index=0,
-            )
-            raise SearchAPIError("Volcengine search returned invalid JSON", context=ctx) from exc
+            raise SearchAPIError(
+                "Volcengine search returned invalid JSON", context=_failure_context(exc, body)
+            ) from exc
 
         if not isinstance(data, dict):
-            ctx = build_search_error_context(
-                Exception("non-object JSON"),
-                query=str(body.get("Query", "")),
-                provider="volcengine_doubao",
-                attempt_index=0,
+            raise SearchAPIError(
+                "Volcengine search returned unexpected payload",
+                context=_failure_context(Exception("non-object JSON"), body),
             )
-            raise SearchAPIError("Volcengine search returned unexpected payload", context=ctx)
 
         error_meta = data.get("ResponseMetadata")
-        if isinstance(error_meta, dict):
-            error = error_meta.get("Error")
-        else:
-            error = None
+        error = error_meta.get("Error") if isinstance(error_meta, dict) else None
         if isinstance(error, dict):
             code = str(error.get("Code", ""))
             message = str(error.get("Message", ""))
             if code == _KEY_REJECTED_CODE:
-                raise SearchConfigError.key_rejected("volcengine_doubao")
-            ctx = build_search_error_context(
+                raise SearchConfigError.key_rejected(_PROVIDER)
+            context = _failure_context(
                 Exception(f"API Error [{code}]: {message}"),
-                query=str(body.get("Query", "")),
-                provider="volcengine_doubao",
-                attempt_index=0,
+                body,
                 error_code=code or None,
+                kind=_envelope_kind(error),
             )
-            raise SearchAPIError(f"Volcengine search API error [{code}]: {message}", context=ctx)
+            raise SearchAPIError(f"Volcengine search API error [{code}]: {message}", context=context)
 
         return data
 

@@ -8,7 +8,8 @@ the chain's verdict open, while the queries of a batch share one credential, so 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import AbstractContextManager
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -23,6 +24,7 @@ from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     ErrorContext,
     SearchAPIError,
     SearchConfigError,
+    SearchFailureKind,
 )
 from myrm_agent_harness.toolkits.web_search.providers.chain import default_quota_tracker, quota_tracker_key
 from myrm_agent_harness.toolkits.web_search.providers.search_service_factory import SearchService
@@ -32,7 +34,7 @@ from ._fakes import PROVIDER_SLUGS, SEARCH_SHAPES, FakeProviderHTTPError, shaped
 
 
 @pytest.fixture(autouse=True)
-def _clean_process_state():
+def _clean_process_state() -> Iterator[None]:
     """The coalescing cache and the quota tracker are process-wide: no test inherits a sibling's cooldown."""
     reset_search_coalescing_state_for_tests()
     default_quota_tracker.reset_all()
@@ -40,7 +42,7 @@ def _clean_process_state():
     default_quota_tracker.reset_all()
 
 
-def _providers_failing_with(behaviours: Mapping[str, object]):
+def _providers_failing_with(behaviours: Mapping[str, object]) -> AbstractContextManager[object]:
     """Give every provider a client whose search raises what is filed under its slug: an error or an async callable."""
 
     async def get_service(instance: WebSearcher, bypass_gateway: bool = False) -> SearchService:
@@ -71,14 +73,15 @@ class TestContextPredicate:
         [
             (ErrorContext(status_code=401), True),
             (ErrorContext(status_code=403), True),
-            (ErrorContext(error_code=SearchConfigError.__name__), True),
+            (ErrorContext(kind=SearchFailureKind.CONFIG_OR_AUTH), True),
             (ErrorContext(status_code=500), False),
             (ErrorContext(status_code=429, retryable=True), False),
-            (ErrorContext(error_code="TimeoutError", retryable=True), False),
+            (ErrorContext(kind=SearchFailureKind.TRANSIENT, retryable=True), False),
+            (ErrorContext(kind=SearchFailureKind.ACCOUNT_STATE), False),
             (ErrorContext(), False),
             (None, False),
         ],
-        ids=["401", "403", "config_error", "500", "429", "timeout", "empty", "none"],
+        ids=["401", "403", "config_error", "500", "429", "timeout", "account_state", "empty", "none"],
     )
     def test_only_a_rejected_credential_or_a_configuration_error_is_one_no_retry_fixes(
         self, context: ErrorContext | None, expected: bool
@@ -96,7 +99,7 @@ class TestFailurePredicate:
             (SearchConfigError.key_rejected("brave"), True),
             (SearchAPIError("denied", ErrorContext(status_code=401)), True),
             (SearchAPIError("denied", ErrorContext(status_code=403)), True),
-            (SearchAPIError("wrapped", ErrorContext(error_code=SearchConfigError.__name__)), True),
+            (SearchAPIError("wrapped", ErrorContext(kind=SearchFailureKind.CONFIG_OR_AUTH)), True),
             (AllQueriesFailedError("all failed", [("q", "401")], primary_context=ErrorContext(status_code=401)), True),
             (SearchAPIError("down", ErrorContext(status_code=500)), False),
             (SearchAPIError("slow down", ErrorContext(status_code=429, retryable=True)), False),
@@ -136,7 +139,7 @@ class TestAggregateShapes:
         error = await _failure(shaped_searcher(hops, chained=chained, key=None))
 
         assert error.primary_context is not None
-        assert error.primary_context.error_code == SearchConfigError.__name__
+        assert error.primary_context.kind is SearchFailureKind.CONFIG_OR_AUTH
         assert is_config_or_auth_context(error.primary_context)
 
     @SEARCH_SHAPES
@@ -170,7 +173,9 @@ class TestChainVerdict:
     async def test_a_benched_hop_keeps_the_verdict_open(self) -> None:
         """The hop that is not tried may still answer once its cooldown ends, so the other's rejection settles nothing."""
         searcher = shaped_searcher(2, chained=True, key="key")
-        benched, tried = searcher.config.provider_chain
+        chain = searcher.config.provider_chain
+        assert chain is not None
+        benched, tried = chain
         default_quota_tracker.mark_depleted(quota_tracker_key(benched), reason="quota exhausted")
 
         with _providers_failing_with({tried.search_service: _denied(401)}):
@@ -193,7 +198,7 @@ class TestChainVerdict:
             error = await _failure(shaped_searcher(2, chained=True, key="key"))
 
         assert error.primary_context is not None
-        assert error.primary_context.error_code == "TimeoutError"
+        assert error.primary_context.kind is SearchFailureKind.TRANSIENT
         assert error.primary_context.retryable
         assert not is_config_or_auth_context(error.primary_context)
 

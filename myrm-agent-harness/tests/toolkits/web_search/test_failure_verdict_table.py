@@ -124,16 +124,18 @@ _ROWS: list[tuple[str, Callable[[], Exception], HopVerdict]] = [
         lambda: FakeAPIConnectionError(f"TavilyException - {_PLAN_LIMIT_BODY}"),
         HopVerdict(1, DEPLETED),
     ),
-    # Failures with no status, whose words alone say what happened.
+    # Failures with no status, whose words alone say what happened. A quota word is also what a provider writes for a
+    # per-second limit, so without a status it earns the short cooldown; a provider that means the account's own state
+    # says so with a status or a code its adapter declares.
     (
         "statusless_quota_exhausted",
         lambda: Exception("API Error [10406]: quota exhausted"),
-        HopVerdict(1, DEPLETED),
+        HopVerdict(1, RATE_LIMITED),
     ),
     (
         "statusless_monthly_usage_limit",
         lambda: Exception("Monthly usage limit reached: quota_exceeded"),
-        HopVerdict(1, DEPLETED),
+        HopVerdict(1, RATE_LIMITED),
     ),
 ]
 

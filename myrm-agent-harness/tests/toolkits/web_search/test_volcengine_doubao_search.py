@@ -11,7 +11,7 @@ from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     AllQueriesFailedError,
     SearchAPIError,
-    SearchConfigError,
+    SearchFailureKind,
 )
 from myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search import (
     VolcengineDoubaoSearch,
@@ -270,7 +270,7 @@ async def test_a_key_the_envelope_calls_unknown_ends_the_search_as_a_credential_
 
     context = raised.value.primary_context
     assert context is not None
-    assert context.error_code == SearchConfigError.__name__
+    assert context.kind is SearchFailureKind.CONFIG_OR_AUTH
     assert is_config_or_auth_context(context)
     assert not context.retryable
 

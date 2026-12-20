@@ -5,6 +5,8 @@
 
 [OUTPUT]
 - WebSearchError: base exception (implements format_for_llm protocol)
+- SearchFailureKind: what a failed search asks of whoever acts on it (fix the configuration, wait for the account, wait
+  a moment, or try again)
 - ErrorContext: structured error context dataclass
 - SearchAPIError: API failure with ErrorContext (retryable, status_code)
 - SearchConfigError: configuration error (a missing key or endpoint, or a key the provider turned away)
@@ -17,12 +19,31 @@ tool_interceptor_middleware can pass structured diagnostics to the LLM.
 
 import time
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Self
+
+
+class SearchFailureKind(StrEnum):
+    """What a failed search asks of whoever acts on it; the failures that fit none of these stay unclassified."""
+
+    # A missing or rejected credential, or an endpoint that is not configured: only the owner of the configuration can fix it.
+    CONFIG_OR_AUTH = "config_or_auth"
+    # The account behind the key has no quota or credit left, is not enabled for the service, or is on a plan the request
+    # does not fit: every request meets the same answer until its owner acts.
+    ACCOUNT_STATE = "account_state"
+    # The provider throttles the request: a short wait helps.
+    RATE_LIMITED = "rate_limited"
+    # The provider or the network failed for now: the same request may succeed when asked again.
+    TRANSIENT = "transient"
 
 
 @dataclass
 class ErrorContext:
-    """Structured error context for search failures."""
+    """Structured error context for search failures.
+
+    ``kind`` is what the failure asks for, stated once where it is raised (an adapter that knows its provider's codes
+    declares it, otherwise it is inferred from the failure) so that every reader of the failure agrees.
+    """
 
     query: str | None = None
     status_code: int | None = None
@@ -31,6 +52,7 @@ class ErrorContext:
     timestamp: float = field(default_factory=time.time)
     retryable: bool = False
     metadata: dict[str, str] = field(default_factory=dict)
+    kind: SearchFailureKind | None = None
 
 
 class WebSearchError(Exception):
@@ -92,8 +114,8 @@ class SearchConfigError(WebSearchError):
     def key_rejected(cls, provider: str) -> Self:
         """The provider answered that it does not accept the key.
 
-        The wording carries the phrase the retry and message classifiers read as a credential no retry fixes, so every
-        adapter that recognises such an answer raises this error instead of composing its own text.
+        The wording carries the phrase the message classifier reads as a rejected key, so every adapter that recognises
+        such an answer raises this error instead of composing its own text.
         """
         return cls(f"{provider} search reported an invalid API key", config_key="api_key")
 

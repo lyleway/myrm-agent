@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_failure
@@ -105,3 +106,24 @@ async def raising_hop_verdict(error: Exception, slug: str = "tavily") -> HopVerd
 
     with patch.object(WebSearcher, "_get_search_service", get_service):
         return await hop_verdict(failing_hop_config(slug), lambda: service.search.await_count)
+
+
+VOLCENGINE_HTTP_CLIENT = "myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search.create_httpx_client"
+
+
+def volcengine_envelope(code: str, message: str, code_n: int | None = None) -> dict[str, object]:
+    """The error envelope the Volcengine search service answers with under HTTP 200."""
+    error: dict[str, object] = {"Code": code, "Message": message}
+    if code_n is not None:
+        error["CodeN"] = code_n
+    return {"ResponseMetadata": {"Error": error}}
+
+
+def answering_http(response: httpx.Response) -> MagicMock:
+    """An HTTP client whose every ``post`` is answered with ``response``."""
+    response.request = httpx.Request("POST", "https://example.com")
+    http = MagicMock()
+    http.post = AsyncMock(return_value=response)
+    http.__aenter__ = AsyncMock(return_value=http)
+    http.__aexit__ = AsyncMock(return_value=None)
+    return http
