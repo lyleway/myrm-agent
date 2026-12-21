@@ -11,7 +11,8 @@
 POSIX PTY spawn adapter for interactive CLIs (npm create, python input()); skipped when an OS sandbox wraps the
 command or on non-POSIX hosts, where callers fall back to PIPE. A job that exits at once keeps its output (the Linux
 EIO hang-up reads as a clean end of stream; the slave descriptor is released on a thread of its own once the reader is
-attached), and a spawn that fails or is cancelled once the child runs stops the child's process group.
+attached), a spawn that fails or is cancelled once the child runs stops the child's process group, and closing the
+input after an unfinished line sends the end-of-input twice, which is what a terminal in canonical mode needs to end it.
 """
 
 from __future__ import annotations
@@ -34,19 +35,28 @@ from myrm_agent_harness.utils import os_compat
 logger = logging.getLogger(__name__)
 
 _STREAM_LIMIT_BYTES = 8 * 1024 * 1024
+_EOT = b"\x04"
 
 
 class _PtyStdinWriter:
-    """Write-only stdin shim over a PTY master fd."""
+    """Write-only stdin shim over a PTY master fd.
+
+    ``close`` ends the job's input with Ctrl-D (EOT). A terminal in canonical mode hands a reader a line that is still
+    unfinished on the first EOT and ends the input only on a second one met at the start of a line, so the writer keeps
+    track of whether what it wrote last finished its line.
+    """
 
     def __init__(self, master_fd: int) -> None:
         self._fd = master_fd
         self._closed = False
+        self._line_unfinished = False
 
     def write(self, data: bytes) -> None:
         if self._closed:
             raise BrokenPipeError("PTY stdin is closed")
         os.write(self._fd, data)
+        if data:
+            self._line_unfinished = not data.endswith((b"\n", b"\r"))
 
     async def drain(self) -> None:
         await asyncio.sleep(0)
@@ -55,8 +65,9 @@ class _PtyStdinWriter:
         if self._closed:
             return
         self._closed = True
+        # Both bytes go out in one write so that they reach the terminal back to back.
         with suppress(OSError):
-            os.write(self._fd, b"\x04")
+            os.write(self._fd, _EOT * 2 if self._line_unfinished else _EOT)
 
     async def wait_closed(self) -> None:
         return None
