@@ -36,7 +36,7 @@ def test_the_next_response_is_another_round() -> None:
 
 
 def test_a_response_without_an_id_is_known_by_its_first_call() -> None:
-    state = _state(AIMessage(content="", tool_calls=[_call("a"), _call("b")]))
+    state = _state(AIMessage(content="", id=None, tool_calls=[_call("a"), _call("b")]))
 
     assert model_round_id(state, "a") == model_round_id(state, "b") == "a"
 

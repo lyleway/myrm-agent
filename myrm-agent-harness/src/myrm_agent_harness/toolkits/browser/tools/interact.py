@@ -14,7 +14,8 @@ browser_interact tool for element interactions. Two modes: ref-based (via Browse
 with Semantic DOM HITL) and coordinate-based (via BrowserSession.interact_at for canvas/rich-editor
 pages). This tool adds download detection for click/dblclick in both modes. A batch (`steps`) runs its steps in
 order; only its first step may ask a person for approval, because resuming an approval runs the call again from the
-first step. A later step that needs approval is not run and ends the batch with a notice.
+first step. A later step that needs approval is not run and ends the batch with a notice. A batch runs its steps
+alone: a call that sets any other argument beside `steps` is refused with an error, never run with that argument dropped.
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ from .download_actions import describe_downloads_since
 from .semantic_dom_hitl import BatchApprovalRequiredError, following_earlier_steps
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from langchain_core.tools import BaseTool
 
     from ..session import BrowserSession
@@ -59,6 +62,15 @@ class InteractStep(BaseModel):
         default=None,
         description="Optional visual verification goal for this step (e.g. 'Dropdown opened', 'Form filled')",
     )
+
+
+def _set_beside_steps(arguments: Mapping[str, str | float | None]) -> list[str]:
+    """Names of the arguments a call set next to `steps`; a batch runs its steps alone, so these would be dropped unread."""
+    return [
+        name
+        for name, value in arguments.items()
+        if value is not None and not (isinstance(value, str) and not value.strip())
+    ]
 
 
 def _build_interact_input_model(*, labels_str: str) -> type[BaseModel]:
@@ -169,10 +181,26 @@ def create_interact_tool(session: BrowserSession) -> BaseTool:
 
         Features:
         - Works seamlessly across iframes (use the ref exactly as shown).
-        - Use steps=[] to batch multiple sequential actions in a single turn without extra round-trips.
+        - Use steps=[{action, ref, ...}, ...] (at least one step, and no other argument) to batch sequential actions in a single turn without extra round-trips.
         - File downloads triggered by click are automatically tracked.
         - Set verify_goal to visually verify the action's outcome.
         """
+        if steps is not None and (
+            beside := _set_beside_steps(
+                {
+                    "action": action,
+                    "ref": ref,
+                    "text": text,
+                    "verify_goal": verify_goal,
+                    "x": x,
+                    "y": y,
+                    "target_x": target_x,
+                    "target_y": target_y,
+                }
+            )
+        ):
+            return f"Error: steps cannot be combined with {', '.join(beside)}. Put every action inside steps, or omit steps."
+
         # Coordinate mode
         if x is not None and y is not None:
             if ref.strip():

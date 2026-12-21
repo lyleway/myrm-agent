@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * @/store/useAgentStore::useAgentStore (POS: Agent catalog store, resolves inline @agent tokens)
+ * @/lib/chat/linkReference (POS: what a typed link becomes, the same as a dropped one)
  *
  * [OUTPUT]
  * buildMentionPayload: The request fields a turn's mention references become.
@@ -13,12 +14,15 @@
  * Mention reference rules of the message request: what the user typed and selected becomes the request's references.
  */
 
+import { normalizeLinks, urlMentionReference } from '@/lib/chat/linkReference';
 import type { StreamRequestBody } from '@/services/chat';
 import type { MentionReference, MentionReferenceType } from '@/store/chat/types';
 import useAgentStore from '../useAgentStore';
 import type { ChatActionsState } from './chatActions';
 
 const LINE_RANGE_REFERENCE_PATTERN = /^@(.+):(\d+)(?:-(\d+))?$/;
+// `@http://host:3000` would read as a path and a line number, so a web address is told apart before the line rule.
+const LINK_TOKEN_PATTERN = /^@https?:\/\/./i;
 // Selection snippets must stay under the server's 100KB per-part inline budget:
 // 32_000 chars * 3 bytes (worst-case UTF-8) = 96KB, so selections always inline
 // instead of tripping the protocol's field cap or the too-large degradation path.
@@ -35,6 +39,9 @@ export function truncateSelectionContent(content: string): string {
 const mentionReferenceKey = (reference: MentionReference) =>
   `${reference.type}:${reference.path ?? reference.fileId ?? reference.url ?? reference.label}:${reference.startLine ?? ''}:${reference.endLine ?? ''}`;
 
+/** A typed link is cited as its canonical address; text that is not an `http(s)` address is no reference. */
+const linkReferences = (text: string): MentionReference[] => normalizeLinks([text]).map(urlMentionReference);
+
 export const extractInlineMentionReferences = (input: string): MentionReference[] => {
   const references: MentionReference[] = [];
   for (const token of input.match(/@\S+/g) ?? []) {
@@ -48,8 +55,9 @@ export const extractInlineMentionReferences = (input: string): MentionReference[
       const path = token.slice('@folder:'.length);
       references.push({ type: 'workspace_folder', label: token, path, source: 'workspace', size: null });
     } else if (token.startsWith('@url:') && token.length > '@url:'.length) {
-      const url = token.slice('@url:'.length);
-      references.push({ type: 'url', label: token, url, source: 'special', size: null });
+      references.push(...linkReferences(token.slice('@url:'.length)));
+    } else if (LINK_TOKEN_PATTERN.test(token)) {
+      references.push(...linkReferences(token.slice(1)));
     } else if (token.startsWith('@wiki:') && token.length > '@wiki:'.length) {
       const conceptName = token.slice('@wiki:'.length);
       references.push({

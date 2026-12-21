@@ -61,7 +61,8 @@ MAX_STDLIB_EXTENSION_FILES = 5
 
 def bundled_module_names(executable: Path) -> set[str]:
     """Every module archived in the executable's PYZ: PyInstaller keeps them inside the executable, not as files."""
-    from PyInstaller.archive.readers import CArchiveReader  # only the server venv has PyInstaller
+    # Only the server venv has PyInstaller.
+    from PyInstaller.archive.readers import CArchiveReader
 
     reader = CArchiveReader(str(executable))
     names: set[str] = set()

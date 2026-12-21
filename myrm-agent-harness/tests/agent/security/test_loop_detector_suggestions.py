@@ -7,6 +7,8 @@ import pytest
 from myrm_agent_harness.agent.security.guards.loop_guard import (
     CallRecord,
     ErrorPattern,
+    LoopAction,
+    LoopGuard,
     SuccessLevel,
     SuggestionPriority,
     WarningLevel,
@@ -22,6 +24,7 @@ from myrm_agent_harness.agent.security.guards.loop_guard.suggestions.core import
     is_result_successful,
     prioritize_suggestions,
 )
+from myrm_agent_harness.toolkits.web_search.core.error_handling import ACCOUNT_STATE_SENTENCE
 
 
 class TestGetSeverityLevel:
@@ -66,6 +69,51 @@ class TestAnalyzeErrorPattern:
 
     def test_normal_content(self) -> None:
         assert analyze_error_pattern("Hello world, this is fine") == ErrorPattern.UNKNOWN
+
+
+class TestAccountStateSentence:
+    """A search account that cannot serve requests is worded so the guard never takes it for sandbox probing."""
+
+    # The model rewords the query after each failure but keeps its opening: the text echoes the first 20 characters.
+    _QUERIES = (
+        "current weather in Paris today",
+        "current weather in Paris right now",
+        "current weather in Paris tonight",
+    )
+
+    @staticmethod
+    def _default_path_text(sentence: str, query: str) -> str:
+        return f"ToolExecutionError: Web search failed: {sentence} | failed: {query[:20]}... (total: 1)"
+
+    def test_the_sentence_is_not_a_permission_denial(self) -> None:
+        text = self._default_path_text(ACCOUNT_STATE_SENTENCE, self._QUERIES[0])
+
+        assert analyze_error_pattern(text) is not ErrorPattern.PERMISSION_DENIED
+
+    def test_the_access_denied_wording_it_replaced_is(self) -> None:
+        text = self._default_path_text("Search service access denied (403 Forbidden)", self._QUERIES[0])
+
+        assert analyze_error_pattern(text) is ErrorPattern.PERMISSION_DENIED
+
+    @pytest.mark.parametrize(
+        ("sentence", "sandbox_boundary"),
+        [
+            pytest.param(ACCOUNT_STATE_SENTENCE, False, id="account_state_sentence"),
+            pytest.param("Search service access denied (403 Forbidden)", True, id="access_denied_wording"),
+        ],
+    )
+    def test_the_third_identical_failure_with_reworded_queries(self, sentence: str, sandbox_boundary: bool) -> None:
+        guard = LoopGuard()
+        verdict = None
+        for number, query in enumerate(self._QUERIES, 1):
+            args: dict[str, object] = {"query": query}
+            guard.pre_check("web_search", args, round_id=f"r{number}")
+            verdict = guard.record_result("web_search", args, self._default_path_text(sentence, query), errored=True)
+
+        assert verdict is not None
+        assert (verdict.action is LoopAction.BREAK) is sandbox_boundary
+        assert (verdict.loop_kind == "sandbox_boundary") is sandbox_boundary
+        assert guard.sandbox_boundary_triggered is sandbox_boundary
 
 
 class TestIsResultSuccessful:

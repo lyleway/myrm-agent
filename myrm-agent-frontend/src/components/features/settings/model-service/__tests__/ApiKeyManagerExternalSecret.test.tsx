@@ -50,7 +50,7 @@ describe('ApiKeyManager External Secret Source Support', () => {
 
     render(
       <TooltipProvider>
-        <ApiKeyManager apiKeys={apiKeys} onChange={vi.fn()} />
+        <ApiKeyManager providerId="provider-a" apiKeys={apiKeys} onChange={vi.fn()} />
       </TooltipProvider>,
     );
 
@@ -86,7 +86,7 @@ describe('ApiKeyManager External Secret Source Support', () => {
 
     render(
       <TooltipProvider>
-        <ApiKeyManager apiKeys={apiKeys} onChange={vi.fn()} />
+        <ApiKeyManager providerId="provider-a" apiKeys={apiKeys} onChange={vi.fn()} />
       </TooltipProvider>,
     );
     expect(screen.queryByText('validateExternalKey')).toBeNull();
@@ -95,7 +95,7 @@ describe('ApiKeyManager External Secret Source Support', () => {
   it('offers a localized example for a new key or secret reference', () => {
     render(
       <TooltipProvider>
-        <ApiKeyManager apiKeys={[]} onChange={vi.fn()} />
+        <ApiKeyManager providerId="provider-a" apiKeys={[]} onChange={vi.fn()} />
       </TooltipProvider>,
     );
 

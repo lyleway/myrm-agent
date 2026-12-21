@@ -38,6 +38,7 @@ POLL_TIMEOUT = 30
 SEND_TIMEOUT = 15.0
 MAX_TEXT_LENGTH = 4096
 
+# Telegram counts callback_data in bytes (1-64), not characters: CJK text takes three bytes per character.
 _CALLBACK_DATA_MAX = 64
 
 _POLL_BACKOFF_INITIAL = 1.0
@@ -69,6 +70,12 @@ class _MediaGroupBuffer:
     event: asyncio.Event = field(default_factory=asyncio.Event)
 
 
+def _callback_data(prefix: str, payload: str) -> str:
+    """``prefix`` plus as much of ``payload`` as the callback_data limit allows, cut between characters."""
+    room = _CALLBACK_DATA_MAX - len(prefix.encode())
+    return prefix + payload.encode()[:room].decode(errors="ignore")
+
+
 def build_inline_keyboard(msg: OutboundMessage) -> dict[str, object] | None:
     """Build Telegram InlineKeyboardMarkup from QuickReplies and Components.
 
@@ -77,7 +84,7 @@ def build_inline_keyboard(msg: OutboundMessage) -> dict[str, object] | None:
     rows: list[list[dict[str, str]]] = []
 
     for qr in msg.quick_replies:
-        rows.append([{"text": qr.label, "callback_data": f"qr:{qr.text[: _CALLBACK_DATA_MAX - 3]}"}])
+        rows.append([{"text": qr.label, "callback_data": _callback_data("qr:", qr.text)}])
 
     for row in msg.components:
         kb_row: list[dict[str, str]] = []
@@ -86,10 +93,10 @@ def build_inline_keyboard(msg: OutboundMessage) -> dict[str, object] | None:
                 if comp.url:
                     kb_row.append({"text": comp.label, "url": comp.url})
                 else:
-                    kb_row.append({"text": comp.label, "callback_data": f"act:{comp.action_id[: _CALLBACK_DATA_MAX - 4]}"})
+                    kb_row.append({"text": comp.label, "callback_data": _callback_data("act:", comp.action_id)})
             elif isinstance(comp, SelectMenu):
                 for opt in comp.options[:5]:
-                    kb_row.append({"text": opt.label, "callback_data": f"sel:{opt.value[: _CALLBACK_DATA_MAX - 4]}"})
+                    kb_row.append({"text": opt.label, "callback_data": _callback_data("sel:", opt.value)})
         if kb_row:
             rows.append(kb_row)
 

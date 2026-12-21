@@ -28,6 +28,7 @@ from myrm_agent_harness.agent.context_management.tracking.artifact_tracker impor
     clear_artifact_tracker,
     create_artifact_tracker,
 )
+from myrm_agent_harness.agent.middlewares._run_notices import last_stored_message
 from myrm_agent_harness.core.context_vars import workspace_root_var
 from myrm_agent_harness.utils.text_utils import get_token_count
 from tests.support.fake_secrets import hex_secret
@@ -126,11 +127,15 @@ class TestTrigger:
         _track(chat_id, str(_file(workspace, "a.py", "print('latest')\n")))
         pipeline = ContextPipeline([_Saver(compaction, 500), PostCompactionRereadProcessor()])
 
-        result = await pipeline.process(_context(chat_id))
+        result = await pipeline.process(_context(chat_id, [HumanMessage(content="continue", id="user-1")]))
 
         tail = result.messages[-1]
         assert len(result.messages) == 2
         assert type(tail) is HumanMessage
+        # Rebuilt for every request, so it must not look like a message the graph stored: the notices anchored behind
+        # the newest stored message have to keep finding the user's.
+        stored = last_stored_message(result.messages)
+        assert stored is not None and stored.id == "user-1"
         assert "print('latest')" in str(tail.content)
         assert not any(isinstance(m, SystemMessage) for m in result.messages)
 

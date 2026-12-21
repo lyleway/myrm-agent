@@ -4,6 +4,7 @@
 - .context::MentionContext (POS: per-turn accumulation state)
 - ..reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 - .references::HANDLERS (POS: reference type → handler registry)
+- .workspace_path::resolve_workspace_path (POS: workspace-confined join + the workspace-relative name the model reads)
 - .xml (POS: XML fragment and inline budget primitives)
 
 [OUTPUT]
@@ -14,7 +15,8 @@
 [POS]
 The @-mention pipeline. It owns the dispatch order, the per-message reference limit and the token-budget
 warnings; each handler judges the byte budget of its own fragment against the shared per-file and total
-limits (`xml._can_inline`) and reports the bytes it used.
+limits (`xml._can_inline`) and reports the bytes it used. A workspace reference past the limit is named by its
+workspace-relative path, the same name its block would have carried.
 """
 
 from __future__ import annotations
@@ -27,11 +29,13 @@ from ..models import MentionReferenceRequest, MultimodalQuery
 from ..reference_warnings import ContextReferenceWarning
 from .context import MentionContext
 from .references import HANDLERS
+from .workspace_path import resolve_workspace_path
 from .xml import _xml_error, _xml_omitted
 
 logger = logging.getLogger(__name__)
 
 _MENTION_MAX_FILES = 10
+_WORKSPACE_PATH_TYPES = frozenset({"workspace_file", "workspace_folder"})
 # Shares of the model's context window above which the expanded references are reported to the user.
 _SOFT_LIMIT_PERCENT = 25
 _HARD_LIMIT_PERCENT = 50
@@ -73,7 +77,7 @@ async def _build_mention_reference_context(
     # Dropping the rest unannounced would let the model and the user take the answer for one built on every source.
     omitted = mention_references[_MENTION_MAX_FILES:]
     if omitted:
-        context.parts.append(_xml_omitted(_MENTION_MAX_FILES, [ref.label or ref.path or ref.type for ref in omitted]))
+        context.parts.append(_xml_omitted(_MENTION_MAX_FILES, [_omitted_reference_name(ref, workspace_real) for ref in omitted]))
         context.warnings.append(
             ContextReferenceWarning(
                 "reference_limit",
@@ -93,6 +97,19 @@ async def _build_mention_reference_context(
         context.warnings.append(_over_budget(total_tokens, soft_limit, _SOFT_LIMIT_PERCENT))
 
     return final_content, context.warnings, total_tokens
+
+
+def _omitted_reference_name(ref: MentionReferenceRequest, workspace_real: str) -> str:
+    """The name an unread reference gets in the notice.
+
+    Workspace files in different folders share a basename and so a label; the relative path tells them apart.
+    """
+    if ref.type in _WORKSPACE_PATH_TYPES and ref.path:
+        try:
+            return resolve_workspace_path(workspace_real, ref.path)[1]
+        except ValueError:
+            return ref.path
+    return ref.label or ref.path or ref.type
 
 
 def _over_budget(tokens: int, limit: int, percent: int) -> ContextReferenceWarning:

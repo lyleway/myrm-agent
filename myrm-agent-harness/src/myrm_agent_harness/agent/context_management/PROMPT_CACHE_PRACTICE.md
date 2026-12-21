@@ -64,7 +64,7 @@ LLM API 的序列化顺序为 `Tools → System Prompt → Messages`。前缀匹
 
 ### 2.1 工具分层排序（ToolLayer + ToolRegistry）
 
-**理论依据**：工具定义位于序列化最前端，任何变化都会使全部缓存失效。
+**理论依据**：工具定义位于序列化最前端，它们一变，其后的 System 与消息前缀都要重算；变化点之前的部分能否继续命中，取决于供应商能否按前缀分段命中。本仓在一条第三方线路上实测（单线路、单模型，脚本不入仓）：新请求必须完整延续上一次请求才命中，改工具末尾、改工具中间、改 System 最后一行都是 0 命中。所以硬约束是会话内 `tools[]` 字节恒定（§2.1.1），ToolLayer 排序只在能分段命中的供应商上缩小切换开关的损失。
 
 **实现**：
 
@@ -80,12 +80,12 @@ class ToolLayer(IntEnum):
 
 具体的工具层级注册：
 
-| 层级 | 工具 | 常驻理由 |
-|------|------|---------|
-| **CORE** | web_fetch + file×3 + bash + glob/grep | 8 登记 | 通用 Agent 基线 | 不依赖搜索 API |
-| **HIGH_PRIORITY** | web_search + memory×3 + skill_select | 5 登记 | 默认 bind web_search + memory×3 + skill_select | 组内搜索优先，记忆紧随，技能选择承接 |
-| **EXTENDED** | 36 登记（仅 harness 可选能力） | 按需 Turn1（profile 开关） | todo_write / browser / wiki 等 |
-| **EXTERNAL** | 5 登记（server vendor）+ 未登记 MCP/OpenAPI 动态工具 | Turn1 when mounted | x_search / MCP direct / OpenAPI |
+| 层级 | 登记数 | 工具 | 加载与常驻理由 |
+|------|--------|------|----------------|
+| **CORE** | 8 | web_fetch + file×3 + bash + glob/grep | 通用 Agent 基线，不依赖搜索 API |
+| **HIGH_PRIORITY** | 5 | web_search + memory×3 + skill_select | 默认 bind；组内搜索优先，记忆紧随，技能选择承接 |
+| **EXTENDED** | 36（仅 harness 可选能力） | todo_write / browser / wiki 等 | 按需 Turn1（profile 开关） |
+| **EXTERNAL** | 5（server vendor）+ 未登记 MCP/OpenAPI 动态工具 | x_search / MCP direct / OpenAPI | Turn1 when mounted |
 
 `ToolRegistry.resolve()` 执行去重 + 排序：
 
@@ -108,13 +108,17 @@ sorted_entries = sorted(
           |← CORE+HIGH_PRIORITY Tools 仍命中 →| |browser 新算| |System A 重算|
 ```
 
+图中第 2 轮对应用户在两轮之间打开了浏览器开关；框架自己不会在会话中途追加工具（§2.1.1）。
+
 **Tools 变化对 System 的影响**：Tools 位于 System **之前**，前缀为一条连续 token 链。EXTENDED 尾部增删/改 schema 时，变化点之后的 **System Prompt 无法复用旧 KV cache**（必须重算），即使 System 文本本身未改。ToolLayer 的价值是保护 **Tools 段内部**不变的前缀（CORE+HIGH_PRIORITY），而非让 System 在 Tools 变化时仍命中。
 
 仅当 **Tools 段字节级完全一致** 且 System 链未变时，Tools + System 前缀才可同时命中；仅 Messages 追加时最常见。
 
 ### 2.1.1 Skill attenuation（MCP 溢出走 PTC，无 catalog proxy）
 
-**原则（框架 11.1）**：严禁在 `awrap_model_call` 中 append 非 Turn1 工具 schema 到 `bind_tools`。
+**原则**：严禁在 `awrap_model_call` 中 append 非 Turn1 工具 schema 到 `bind_tools`。
+
+**缓存取决于投递方式，不取决于「延迟」本身**：往 `tools[]` 追加或替换定义，从变化点起使其后的 System 与消息前缀失效；不改 `tools[]` 的投递方式（固定的桥接工具、脚本化的 PTC、供应商原生的工具检索，如 Anthropic 的 `defer_loading`，其官方文档写明保住提示缓存）不动已缓存的前缀。本原则禁的是前者；后者不付缓存的代价，但要付发现的代价（额外的搜索步骤与选择准确率的风险），取舍见 `TOOL_DESIGN_STRATEGY.md` §10.2。
 
 **MCP/OpenAPI 超 Turn1 预算**：整服降级为 **PTC**，见 `direct_budget.py` + `external_tools.py` + `TOOL_DESIGN_STRATEGY.md` §2.5（不提供工具级延迟的理由与实测见 §10.2）。PTC 家族见 `toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族。
 

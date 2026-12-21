@@ -6,6 +6,7 @@
 - toolkits.web_fetch.processing.charset_detector::detect_and_decode_html (POS: Multi-tier charset detection)
 - toolkits.web_fetch.processing.html_scan::strip_script_and_style_bytes (POS: Linear-time scans of raw HTML text)
 - toolkits.browser.pool.proxy::ProxyPool (POS: Proxy rotation pool for FetchEngine)
+- toolkits.browser.session_vault::SessionVault (POS: AES-256-GCM encrypted session storage)
 - utils.content_sniff::classify_payload (POS: web page, text or binary file, decided once for every fetch)
 
 [OUTPUT]
@@ -15,6 +16,8 @@
 L1 lightweight HTTP fetcher using curl_cffi directly with Chrome TLS impersonation.
 Every body is received through ``bounded_get``, so one response never holds more than the transfer bound.
 A web page above its ceiling loses its script and style blocks before it is cut.
+When a ``SessionVault`` is injected, the cookies saved for the requested URL's domain (a leading ``www.`` dropped)
+travel with the request; a vault that cannot load them costs a warning and the fetch goes on without cookies.
 """
 
 from __future__ import annotations

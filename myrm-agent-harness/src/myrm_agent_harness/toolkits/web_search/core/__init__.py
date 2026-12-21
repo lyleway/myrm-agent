@@ -23,6 +23,7 @@ from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     ErrorContext,
     SearchAPIError,
     SearchConfigError,
+    SearchFailureKind,
     WebSearchError,
 )
 
@@ -32,6 +33,7 @@ __all__ = [
     "ErrorContext",
     "SearchAPIError",
     "SearchConfigError",
+    "SearchFailureKind",
     "SearchResult",
     "WebSearchError",
     "build_search_error_context",

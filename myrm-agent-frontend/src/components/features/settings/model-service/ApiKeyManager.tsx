@@ -2,7 +2,7 @@
 
 import { memo, useState, useRef, useEffect, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { Plus, Trash2, Eye, EyeOff, Pencil, Copy, ShieldCheck } from 'lucide-react';
+import { Trash2, Eye, EyeOff, Pencil, Copy, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { ApiKeyConfig, CredentialPoolStrategy } from '@/store/config/providerTypes';
 import { toast } from '@/hooks/shared/useToast';
@@ -10,9 +10,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { validateExternalSecretReference } from '@/services/llm-config';
 import { CredentialPoolStatsPanel } from './CredentialPoolStatsPanel';
-import { HealthBadge, type KeyHealthState, RemarkPopover } from './ApiKeyManagerParts';
+import {
+  HealthBadge,
+  isExternalSecretRef,
+  type KeyHealthState,
+  NewApiKeyForm,
+  RemarkPopover,
+} from './ApiKeyManagerParts';
 
 interface ApiKeyManagerProps {
+  /**
+   * The provider the keys belong to. One instance serves every provider the person opens in turn: what is typed into
+   * the add-key form belongs to this provider and is dropped when it changes, while what was learned about each key
+   * (its health, whether it was probed) is kept under the key's id.
+   */
+  providerId: string;
   apiKeys: ApiKeyConfig[];
   onChange: (apiKeys: ApiKeyConfig[]) => void;
   /** Lightweight probe to verify a single API key. Returns reachability result. */
@@ -29,11 +41,9 @@ const STRATEGY_OPTIONS: { value: CredentialPoolStrategy; labelKey: string; descK
 ];
 
 const ApiKeyManager = memo<ApiKeyManagerProps>(
-  ({ apiKeys, onChange, onProbeKey, credentialPoolStrategy, onStrategyChange }) => {
+  ({ providerId, apiKeys, onChange, onProbeKey, credentialPoolStrategy, onStrategyChange }) => {
     const t = useTranslations('settings.modelService');
     const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
-    const [newKey, setNewKey] = useState('');
-    const [isAdding, setIsAdding] = useState(false);
     const [editingRemarkId, setEditingRemarkId] = useState<string | null>(null);
     const [healthMap, setHealthMap] = useState<Record<string, KeyHealthState>>({});
     const autoProbedKeysRef = useRef<Set<string>>(new Set());
@@ -80,26 +90,15 @@ const ApiKeyManager = memo<ApiKeyManagerProps>(
       setShowKeys((prev) => ({ ...prev, [id]: !prev[id] }));
     };
 
-    const handleStartAdding = useCallback(() => {
-      setIsAdding(true);
-    }, []);
-
-    const handleAddKey = (e?: React.FormEvent) => {
-      e?.preventDefault();
-      if (!newKey.trim()) {
-        return;
-      }
-
+    const handleAddKey = (key: string) => {
       const newApiKey: ApiKeyConfig = {
         id: `key_${Date.now()}`,
-        key: newKey.trim(),
+        key,
         remark: t('defaultKeyRemark'),
         isActive: true,
       };
 
       onChange([...(apiKeys ?? []), newApiKey]);
-      setNewKey('');
-      setIsAdding(false);
 
       if (onProbeKey) {
         probeKeyHealth(newApiKey.id, newApiKey.key);
@@ -160,11 +159,6 @@ const ApiKeyManager = memo<ApiKeyManagerProps>(
     };
 
     const activeCount = (apiKeys ?? []).filter((k) => k.isActive).length;
-
-    const isExternalRef = (key: string) => {
-      const trimmed = key.trim();
-      return trimmed.startsWith('op://') || trimmed.startsWith('bw://') || trimmed.startsWith('bws://');
-    };
 
     const handleValidateExternal = async (ref: string) => {
       const res = await validateExternalSecretReference(ref);
@@ -301,7 +295,7 @@ const ApiKeyManager = memo<ApiKeyManagerProps>(
                     {showKeys[apiKey.id] ? apiKey.key : maskKey(apiKey.key)}
                   </code>
                   <div className="flex items-center gap-1 flex-shrink-0">
-                    {isExternalRef(apiKey.key) && (
+                    {isExternalSecretRef(apiKey.key) && (
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <button
@@ -347,62 +341,8 @@ const ApiKeyManager = memo<ApiKeyManagerProps>(
           </div>
         )}
 
-        {/* Add new key */}
-        {isAdding ? (
-          <form
-            onSubmit={handleAddKey}
-            className="p-5 rounded-xl border border-dashed border-primary/50 bg-primary/5 space-y-5"
-          >
-            <div className="space-y-4">
-              <label className="text-sm font-medium text-foreground block">{t('apiKeyPlaceholder')}</label>
-              <input
-                type="text"
-                value={newKey}
-                onChange={(e) => setNewKey(e.target.value)}
-                placeholder={t('apiKeyInputPlaceholder')}
-                className="w-full px-4 py-3 text-sm bg-background border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/30"
-                autoComplete="new-password"
-              />
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
-                <span>{isExternalRef(newKey) ? t('externalSecretDesc') : t('apiKeySecurityHint')}</span>
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <button
-                type="submit"
-                disabled={!newKey.trim()}
-                className={cn(
-                  'flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-all',
-                  newKey.trim()
-                    ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/20'
-                    : 'bg-muted text-muted-foreground cursor-not-allowed',
-                )}
-              >
-                <Plus className="w-4 h-4" />
-                {t('addKey')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAdding(false);
-                  setNewKey('');
-                }}
-                className="px-4 py-3 rounded-xl text-sm font-medium text-muted-foreground hover:bg-accent transition-colors"
-              >
-                {t('cancel')}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button
-            onClick={handleStartAdding}
-            className="w-full flex items-center justify-center gap-2 px-4 py-4 rounded-xl border border-dashed border-border hover:border-primary/50 hover:bg-primary/5 text-muted-foreground hover:text-primary transition-all"
-          >
-            <Plus className="w-[18px] h-[18px]" />
-            <span className="text-sm font-medium">{t('addKey')}</span>
-          </button>
-        )}
+        {/* Add new key: keyed by provider so a typed-in key never reaches the next provider's form */}
+        <NewApiKeyForm key={providerId} onAdd={handleAddKey} />
       </div>
     );
   },

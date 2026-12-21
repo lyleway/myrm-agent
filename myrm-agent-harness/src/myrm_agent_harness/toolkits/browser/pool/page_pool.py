@@ -192,8 +192,8 @@ class PagePool:
         async with self._lock:
             all_pages = list(self._idle) + list(self._busy)
 
-            for page in all_pages:
-                await close_page_bounded(page)
+            # Together: each page the driver does not answer costs its own wait, which must not add up page by page.
+            await asyncio.gather(*(close_page_bounded(page) for page in all_pages))
 
             self._idle.clear()
             self._busy.clear()

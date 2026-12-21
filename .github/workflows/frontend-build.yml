@@ -93,13 +93,19 @@ jobs:
       # more concerns a chat reloaded after approvals given call by call: that request is stored as several assistant
       # rows, each repeating the call the previous row left pending, and the list must show each call once, on the row
       # that ran it; a list that stopped doing so would show every approved command twice and raise no error. One more
-      # is read from the extension, outside the frontend: a clip the server refused as an empty page or as nothing but
-      # navigation comes back with a `rejected_reason`, and the extension turns it into copy that points at the
-      # selection clip; a mapping that stopped doing so would show the person a generic failure and raise no error. The
-      # two directories are passed whole and the phone remote, voice and approved-call tests as `<name>*.test.ts`
-      # globs, so a test added to a directory or split off from one of those files under the same name prefix runs
-      # without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset, retired retrieval fields, embedding provider routes, approved calls shown once after a reload, refused clips explained in the extension)
+      # is the model import dialog: the models it lists come from a request that can outlive the provider or key it
+      # was made for, and an answer that lands late would list the old provider's models in the new dialog and import
+      # them under the new provider, with no error anywhere. One more is the provider settings panel, which the page
+      # renders once and re-renders for each provider the person opens: a key typed for one provider would sit in the
+      # next provider's add-key form and be saved under it and probed against its address, and a validation or proxy
+      # test answer that lands late would be shown on the next provider's model or proxy, with no error anywhere.
+      # One more is read from the extension, outside the frontend: a clip the server refused as an empty page or as
+      # nothing but navigation comes back with a `rejected_reason`, and the extension turns it into copy that points at
+      # the selection clip; a mapping that stopped doing so would show the person a generic failure and raise no
+      # error. The two directories are passed whole and the phone remote, voice and approved-call tests as
+      # `<name>*.test.ts` globs, so a test added to a directory or split off from one of those files under the same name
+      # prefix runs without touching this list.
+      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset, retired retrieval fields, embedding provider routes, approved calls shown once after a reload, refused clips explained in the extension, late model import answers ignored, provider switch leaves no state of the previous provider)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -120,6 +126,8 @@ jobs:
             src/components/features/settings/__tests__/SearchServiceEditDialog.verification.test.tsx
             src/components/features/settings/__tests__/SearchServiceEditDialog.flows.test.tsx
             src/components/features/settings/__tests__/SearchServiceEditDialog.form.test.tsx
+            src/components/features/settings/model-service/__tests__/ModelImportDialog.test.tsx
+            src/components/features/settings/model-service/__tests__/ProviderConfig.providerSwitch.test.tsx
             src/lib/web-push
             src/hooks/pwa
             src/components/features/app-shell/__tests__/service-worker-registrar.test.tsx

@@ -136,6 +136,19 @@ class TestStalledPage:
         assert await capture(page, budget_s=2.0) == IMAGE
         assert len(page.calls) == 2
 
+    async def test_a_call_the_driver_answers_with_its_own_timeout_frees_the_page_for_a_call_of_its_own(self) -> None:
+        page = ScreenshotPage(held=True)
+        with pytest.raises(ScreenshotUnavailableError, match="No screenshot within"):
+            await capture(page, budget_s=SHORT_S)
+
+        page.release(PlaywrightTimeoutError("Page.screenshot: Timeout 50ms exceeded"))
+        await page.settled()
+
+        # Not refused for an unanswered earlier call: that call is over, so the next request is a call of its own.
+        with pytest.raises(ScreenshotUnavailableError, match="No screenshot within"):
+            await capture(page, budget_s=2.0)
+        assert len(page.calls) == 2
+
     async def test_a_cancelled_caller_leaves_the_call_running_and_the_page_marked(self) -> None:
         page = ScreenshotPage(held=True)
         caller = capture(page)
