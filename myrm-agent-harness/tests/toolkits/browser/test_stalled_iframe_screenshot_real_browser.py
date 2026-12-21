@@ -1,10 +1,10 @@
 """Real-Chromium behaviour of the page screenshot on a page whose cross-site iframe stops answering.
 
-Such a page answers a screenshot only after about 150 s, whatever the call's own timeout says. Every entry that takes a
-screenshot gives up within its budget, the next screenshot of that page then fails at once instead of queueing behind the
-unanswered one, the page itself keeps answering, and closing the session and the pool is not held by the unanswered call.
-A driver that happens to answer the call at its own timeout (a CI run did) frees the page of it, and the next screenshot
-is a call of its own that waits for its budget (``_next_screenshot_is_refused_or_has_a_budget_of_its_own``).
+Such a page usually answers a screenshot only after about 150 s, whatever the call's own timeout says. Every entry that
+takes a screenshot gives up within its budget, the next screenshot of that page then fails at once instead of queueing
+behind the unanswered one, the page itself keeps answering, and closing the session and the pool is not held by the
+unanswered call. A driver that now and then answers the call at its own timeout frees the page of it, and the next
+screenshot is a call of its own that waits for its budget (``_next_screenshot_is_refused_or_has_a_budget_of_its_own``).
 Every test has a browser of its own: a stalled page keeps its call in the driver, and a resolver stub of the test only
 applies inside the test (``honest_resolver``). The pages are those of ``_cross_site_iframes``. Run with:
 `pytest -m integration tests/toolkits/browser/test_stalled_iframe_screenshot_real_browser.py`.
@@ -248,7 +248,7 @@ _ENTRIES = {
 
 
 @pytest.mark.parametrize("entry", list(_ENTRIES.values()), ids=list(_ENTRIES))
-async def test_each_entry_gives_up_within_its_budget_and_the_next_screenshot_of_the_page_fails_at_once(
+async def test_each_entry_gives_up_within_its_budget_and_the_next_screenshot_of_the_page_does_not_queue_behind_it(
     entry: _Entry,
 ) -> None:
     async with iframe_session() as (session, page):

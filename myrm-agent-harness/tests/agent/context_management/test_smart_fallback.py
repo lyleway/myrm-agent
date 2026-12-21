@@ -168,6 +168,31 @@ class TestFallbackBudgetAllocation:
             assert len(tool_msgs[0].content) < 50000
 
     @pytest.mark.asyncio
+    async def test_rebuilt_copies_carry_no_id_and_kept_messages_keep_theirs(self) -> None:
+        """A copy built for one request must not look like the stored message it stands in for."""
+        messages = [
+            HumanMessage(content="Q1", id="h1"),
+            AIMessage(content="First answer:\nLine 1\nLine 2", id="a0"),  # an earlier turn: cut to one line
+            HumanMessage(content="Q2", id="h2"),
+            AIMessage(
+                content="Very long content " * 100,
+                tool_calls=[{"name": "tool", "args": {}, "id": "c1"}],
+                id="a1",
+            ),
+            ToolMessage(content="Very long result " * 200, tool_call_id="c1", id="t1"),
+            AIMessage(content="F", id="a2"),
+        ]
+
+        fallback_messages, _ = await apply_smart_fallback(messages, max_tokens=1500)
+
+        original_objects = {id(m) for m in messages}
+        rebuilt = [m for m in fallback_messages if id(m) not in original_objects]
+        # The one-line summary, the truncated call and the truncated result.
+        assert len(rebuilt) == 3
+        assert all(m.id is None for m in rebuilt)
+        assert [m.id for m in fallback_messages if id(m) in original_objects] == ["h1", "h2", "a2"]
+
+    @pytest.mark.asyncio
     async def test_phase3_medium_priority_one_line_summary(self) -> None:
         """Phase 3 should create one-line summaries for MEDIUM priority."""
         messages = [

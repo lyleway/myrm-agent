@@ -13,8 +13,8 @@ Priority-aware message compression: duplicate tool outputs collapse into back-re
 | `deduplication.py` | Utility | `deduplicate_tool_results` — hash-based duplicate detection. |
 | `integrity_guard.py` | Guard | `ensure_tool_pair_integrity` — guarantees every retained AI tool call has a matching ToolMessage. |
 | `pre_compact_context.py` | Helper | Preserves injected recall HumanMessage across compression/summarization paths. |
-| `smart_fallback.py` | Fallback | Last-resort budget-aware degradation when essential content alone exceeds token budget. |
-| `selective_eviction.py` | Engine | Mark-driven selective eviction and content folding respecting Tool Pair Invariant, whitelist immunity, and mathematical idempotency. |
+| `smart_fallback.py` | Fallback | Last-resort budget-aware degradation when essential content alone exceeds token budget. Its truncated and one-line-summary copies carry no id, so none is taken for the stored message it stands in for. |
+| `selective_eviction.py` | Engine | Mark-driven selective eviction and content folding respecting Tool Pair Invariant, whitelist immunity, and mathematical idempotency. The folded copy of a tool output carries no id, so it is not taken for the stored message it stands in for. |
 | `tool_stats.py` | Utility | `extract_tool_stats` — extracts structural stats from tool outputs. |
 
 ## Key Dependencies
