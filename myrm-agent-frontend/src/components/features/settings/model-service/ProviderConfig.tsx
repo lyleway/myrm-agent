@@ -250,6 +250,12 @@ const ProviderConfig = memo<ProviderConfigProps>(({ provider, onChange, onValida
 
   const providerTypeInfo = resolveCustomProviderTypeInfo(provider.providerType);
 
+  // The settings page renders this panel once and re-renders it with each provider the person opens, so its children
+  // keep their local state across a switch. `ModelCheckbox` and `EgressProxyConfig` hold drafts and answers that belong
+  // to one provider (model validation results, the model name being typed, the import search, a proxy test), so they
+  // are keyed by provider id and start empty for each one. `ApiKeyManager` is not keyed as a whole: it remembers which
+  // keys it has probed, and rebuilding it per provider would probe every active key again each time one comes into
+  // view; it keys its add-key form by the `providerId` it is given.
   return (
     <div className="space-y-8">
       {/* 提供商标题和主开关 */}
@@ -298,6 +304,7 @@ const ProviderConfig = memo<ProviderConfigProps>(({ provider, onChange, onValida
         <h4 className="text-sm font-semibold text-foreground uppercase tracking-wide">{t('apiKeys')}</h4>
         <div className="p-5 bg-background/50 rounded-xl border border-border/50">
           <ApiKeyManager
+            providerId={provider.id}
             apiKeys={provider.apiKeys}
             onChange={handleApiKeysChange}
             onProbeKey={
@@ -391,6 +398,7 @@ const ProviderConfig = memo<ProviderConfigProps>(({ provider, onChange, onValida
 
       {/* 出网独立代理配置 */}
       <EgressProxyConfig
+        key={provider.id}
         value={provider.egressProxy ?? ''}
         onChange={handleEgressProxyChange}
         targetUrl={
@@ -430,6 +438,7 @@ const ProviderConfig = memo<ProviderConfigProps>(({ provider, onChange, onValida
         </div>
         <div className="p-5 bg-background/50 rounded-xl border border-border/50">
           <ModelCheckbox
+            key={provider.id}
             providerId={provider.id}
             providerType={provider.providerType}
             apiUrl={provider.apiUrl}
