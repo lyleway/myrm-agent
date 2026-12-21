@@ -96,8 +96,25 @@ async def test_a_decision_that_lands_at_the_timeout_is_honoured(tmp_path: Path) 
     sink.emit = AsyncMock()
     create_pending = DesktopApprovalRegistry.create
 
-    def create_already_decided(**kwargs: object) -> tuple[str, object]:
-        request_id, pending = create_pending(**kwargs)
+    def create_already_decided(
+        *,
+        reason: str = "",
+        operation: str = "",
+        app_name: str = "",
+        window_title: str = "",
+        app_id: str = "",
+        fingerprint: str = "",
+        test_only: bool = False,
+    ) -> tuple[str, object]:
+        request_id, pending = create_pending(
+            reason=reason,
+            operation=operation,
+            app_name=app_name,
+            window_title=window_title,
+            app_id=app_id,
+            fingerprint=fingerprint,
+            test_only=test_only,
+        )
         pending.result = ForegroundPermissionResult(granted=True, scope=ForegroundPermissionScope.session)
         return request_id, pending
 
