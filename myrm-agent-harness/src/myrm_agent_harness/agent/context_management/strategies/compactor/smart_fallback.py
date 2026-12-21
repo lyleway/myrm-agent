@@ -114,9 +114,9 @@ async def apply_smart_fallback(
 
         for idx, msg in reversed(medium_messages):
             if isinstance(msg, AIMessage) and msg.content:
-                # One-line summary (first 100 chars)
+                # One-line summary (first 100 chars); like the truncated copies, it carries no id
                 summary = str(msg.content).split("\n")[0][:100]
-                summary_msg = AIMessage(content=f"[Summarized] {summary}...")
+                summary_msg = AIMessage(content=f"[Summarized] {summary}...", id=None)
                 kept.append((idx, summary_msg))
                 used_tokens += estimate_messages_tokens([summary_msg])
                 if used_tokens >= max_tokens:
@@ -138,21 +138,22 @@ async def apply_smart_fallback(
 
 
 def _truncate_tool_message(msg: ToolMessage, budget_tokens: int) -> ToolMessage:
-    """Truncate tool message to fit budget."""
+    """Truncate tool message to fit budget; the copy carries no id (see ``_truncate_ai_message``)."""
     content = str(msg.content)
     # Estimate ~4 chars per token
     max_chars = budget_tokens * 4
     if len(content) > max_chars:
         content = content[:max_chars] + f"... [budget-truncated, total {len(content)} chars]"
 
-    return ToolMessage(content=content, tool_call_id=msg.tool_call_id)
+    return ToolMessage(content=content, tool_call_id=msg.tool_call_id, id=None)
 
 
 def _truncate_ai_message(msg: AIMessage, budget_tokens: int) -> AIMessage:
     """Truncate AI message to fit budget.
 
     Shrinks both text content AND tool_call args to prevent oversized
-    JSON arguments from causing API 400 errors after truncation.
+    JSON arguments from causing API 400 errors after truncation. The copy carries no id: an id marks a message the
+    graph stored, and a copy rebuilt for one request is not that message.
     """
     content = str(msg.content) if msg.content else ""
     max_chars = budget_tokens * 4
@@ -161,4 +162,4 @@ def _truncate_ai_message(msg: AIMessage, budget_tokens: int) -> AIMessage:
 
     tool_calls = shrink_tool_call_args(msg.tool_calls) if msg.tool_calls else msg.tool_calls
 
-    return AIMessage(content=content, tool_calls=tool_calls)
+    return AIMessage(content=content, tool_calls=tool_calls, id=None)

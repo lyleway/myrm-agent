@@ -27,6 +27,7 @@ from app.services.chat.share_token import parse_chat_share_token
 
 _CHAT_ID = "chat-1"
 _EVENTS_LOGGER = "app.services.audit.share_events"
+_MANAGE_LOGGER = "app.api.chats.chat.share.manage"
 _TTL_SECONDS_PER_DAY = 24 * 3600
 _SHARE_COLUMNS = (
     "share_revoked_at",
@@ -175,6 +176,36 @@ def test_revoke_withdraws_the_current_link(lifecycle: tuple[TestClient, _ChatRow
     assert client.delete(f"/chats/{_CHAT_ID}/share").status_code == 204
 
     assert _visit(client, token) == 404
+
+
+def _revoke_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == _MANAGE_LOGGER]
+
+
+def test_revoking_a_live_link_leaves_one_line_naming_the_chat_and_never_the_token(
+    lifecycle: tuple[TestClient, _ChatRow], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The docs promise that every revoke is recorded; the artifact side logs it, so the conversation side must too."""
+    client, _ = lifecycle
+    token = _create(client, ttl_days=7)
+    with caplog.at_level(logging.INFO, logger=_MANAGE_LOGGER):
+        assert client.delete(f"/chats/{_CHAT_ID}/share").status_code == 204
+
+    assert _revoke_lines(caplog) == [f"Revoked chat share link: chat={_CHAT_ID}"]
+    assert token not in caplog.text
+
+
+def test_revoking_again_when_no_link_is_live_leaves_no_line(
+    lifecycle: tuple[TestClient, _ChatRow], caplog: pytest.LogCaptureFixture
+) -> None:
+    client, _ = lifecycle
+    _create(client, ttl_days=7)
+    with caplog.at_level(logging.INFO, logger=_MANAGE_LOGGER):
+        client.delete(f"/chats/{_CHAT_ID}/share")
+        caplog.clear()
+        assert client.delete(f"/chats/{_CHAT_ID}/share").status_code == 204
+
+    assert _revoke_lines(caplog) == []
 
 
 def _share_lines(caplog: pytest.LogCaptureFixture) -> list[str]:

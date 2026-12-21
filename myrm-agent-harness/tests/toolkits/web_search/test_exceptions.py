@@ -1,8 +1,8 @@
 """What each web search error tells the model and the logs: the wording, the retry verdict and the diagnostics.
 
 ``format_for_llm()`` is the text a failed search call puts in front of the model, so the wording pinned here is the
-instruction the model acts on: whether waiting can help, what to check, and how much of the provider's answer it gets
-to read. ``str()`` is what the logs and the error classifiers read.
+instruction the model acts on: whether waiting can help and what to check, with none of the provider's own answer in
+it. ``str()`` is what the logs and the error classifiers read.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     ErrorContext,
     SearchAPIError,
     SearchConfigError,
+    SearchFailureKind,
     WebSearchError,
 )
 
@@ -47,14 +48,23 @@ class TestSearchAPIError:
         assert "This error is not retryable" in told
         assert "Wait a moment" not in told
 
-    def test_the_diagnostics_hold_the_query_and_a_bounded_snippet_of_the_answer(self) -> None:
+    def test_the_model_is_told_to_leave_the_accounts_own_state_to_its_owner(self) -> None:
+        context = ErrorContext(status_code=402, kind=SearchFailureKind.ACCOUNT_STATE)
+
+        told = SearchAPIError("Plan exhausted", context).format_for_llm()
+
+        assert "Do not retry or reword the query" in told
+        assert "search account needs attention" in told
+        assert "This error is not retryable" not in told
+
+    def test_the_diagnostics_hold_the_query_and_never_the_providers_answer(self) -> None:
         context = ErrorContext(query="solar panels", response_body="r" * 300)
 
         told = SearchAPIError("Provider failed", context).format_for_llm()
 
         assert "query: solar panels" in told
-        assert ("response_snippet: " + "r" * 200) in told
-        assert "r" * 201 not in told
+        assert "response_snippet" not in told
+        assert "r" * 20 not in told
 
     def test_a_context_without_facts_leaves_the_diagnostics_out(self) -> None:
         told = SearchAPIError("Provider failed").format_for_llm()
@@ -107,20 +117,22 @@ class TestAllQueriesFailedError:
         assert str(AllQueriesFailedError("Web search failed")) == "Web search failed"
 
     def test_the_model_is_told_a_retryable_failure_can_be_tried_again(self) -> None:
-        context = ErrorContext(error_code="TimeoutError", retryable=True)
+        context = ErrorContext(error_code="504", status_code=504, retryable=True, kind=SearchFailureKind.TRANSIENT)
 
         told = AllQueriesFailedError("Web search failed", primary_context=context).format_for_llm()
 
-        assert "Error Code: TimeoutError" in told
+        assert "Error Code: 504" in told
         assert "This error is retryable" in told
         assert "not retryable" not in told
 
     def test_the_model_is_told_a_failure_no_retry_fixes_is_not_retryable(self) -> None:
-        context = ErrorContext(error_code="SearchConfigError", retryable=False)
+        context = ErrorContext(
+            error_code="401", status_code=401, retryable=False, kind=SearchFailureKind.CONFIG_OR_AUTH
+        )
 
         told = AllQueriesFailedError("Web search failed", primary_context=context).format_for_llm()
 
-        assert "Error Code: SearchConfigError" in told
+        assert "Error Code: 401" in told
         assert "This error is not retryable" in told
 
     def test_without_a_primary_failure_the_model_is_asked_for_simpler_queries(self) -> None:

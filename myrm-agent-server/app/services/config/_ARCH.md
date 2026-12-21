@@ -63,6 +63,8 @@ feishuCredentials, dingtalkCredentials, slackCredentials, ...
 
 名单是手写的：`tests/services/config/test_config_key_classification.py` 要求每个 `ConfigKey` 要么在名单里、要么在该测试的「不含密钥」清单里，新增配置键而不表态会让测试失败。用户自己的本地模型端点的密钥单独存放在 `privacyRoutingSecret` 行（`{localApiKey}`，封存，口令归档下携带），不放进 `personalSettings`：偏好行因此不含任何密钥，是普通数据，它的审计历史与不带口令的归档都不会带出密钥。
 
+静态分类测试只枚举 `ConfigKey` 字面量，看不到动态键族：`<渠道>Credentials` 与 `hostingTargetCredentials:<目标 id>` 靠 `is_credentials_row` 判为敏感。新增任何会存密钥的动态键族，必须同时纳入这个判定，并补一条像 `test_hosting_targets_row_holds_no_secret_while_both_credential_families_are_sealed_and_stay_with_their_host` 那样逐族钉住「封存、归档按宿主绑定、需重新录入」的用例，否则密钥行会以明文落库，并作为普通数据随不带口令的归档带出。
+
 ### 3. 配置迁移 (`migration.py`)
 
 **职责**：自动迁移明文配置到加密格式。

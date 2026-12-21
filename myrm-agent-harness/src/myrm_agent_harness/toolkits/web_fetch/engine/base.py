@@ -19,6 +19,7 @@ web_fetch.fetchers.protocols::FetcherType, FetchResult (POS: Fetcher protocol ty
 web_fetch.engine.types::FailureKind (POS: Fetch failure outcome classification literal)
 web_fetch.router.domain_metrics::get_global_domain_metrics_manager (POS: Per-domain failure history behind the staleness hint)
 browser.pool.proxy::ProxyPool (POS: Proxy pool for HTTP fetcher)
+browser.session_vault::SessionVault (POS: AES-256-GCM encrypted session storage)
 utils.lru_cache::LRUCache (POS: Generic TTL-based LRU cache)
 
 [OUTPUT]
@@ -29,6 +30,8 @@ Core fetch engine. Orchestrates L1 HTTP fetching and optional L4 remote escalati
 freshness-only in-memory caching, conditional revalidation, and request coalescing.
 The network blocklist is fixed for the life of an engine, so its caches never hold a page fetched under another
 list; a caller whose list can change builds a new engine for each call.
+The session vault, given at construction or later through ``set_session_vault`` (the server injects its global vault
+at startup), is handed to the L1 fetcher, which sends the cookies saved for the page's domain.
 
 """
 

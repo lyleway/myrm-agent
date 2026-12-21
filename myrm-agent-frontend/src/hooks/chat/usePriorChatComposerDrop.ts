@@ -1,17 +1,14 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
-import {
-  PRIOR_CHAT_DRAG_MIME,
-  buildPriorChatMention,
-  decodePriorChatDragPayload,
-  hasPriorChatDragType,
-} from '@/lib/chat/priorChatDrag';
+import type { DropOf } from '@/lib/chat/dragPayload';
+import { focusMessageInput } from '@/lib/chat/focusMessageInput';
+import { buildPriorChatMention, decodePriorChatDragPayload } from '@/lib/chat/priorChatDrag';
 import useChatStore from '@/store/useChatStore';
-import type { DragHandlers } from '@/hooks/ui/useDragDrop';
+import { type DragHandlers, useDragKindZone } from '@/hooks/ui/useDragKindZone';
 
 export interface UsePriorChatComposerDropOptions {
   disabled?: boolean;
@@ -27,64 +24,9 @@ export function usePriorChatComposerDrop(
 ): UsePriorChatComposerDropReturn {
   const { disabled = false } = options;
   const tSearch = useTranslations('search');
-  const [isSessionDragging, setIsSessionDragging] = useState(false);
-  const dragCounter = useRef(0);
-
-  const handleDragEnter = useCallback(
-    (event: React.DragEvent) => {
-      if (disabled || !hasPriorChatDragType(event.dataTransfer)) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      dragCounter.current += 1;
-      setIsSessionDragging(true);
-    },
-    [disabled],
-  );
-
-  const handleDragOver = useCallback(
-    (event: React.DragEvent) => {
-      if (disabled || !hasPriorChatDragType(event.dataTransfer)) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      event.dataTransfer.dropEffect = 'copy';
-    },
-    [disabled],
-  );
-
-  const handleDragLeave = useCallback(
-    (event: React.DragEvent) => {
-      if (disabled) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      dragCounter.current = Math.max(0, dragCounter.current - 1);
-      if (dragCounter.current === 0) {
-        setIsSessionDragging(false);
-      }
-    },
-    [disabled],
-  );
 
   const handleDrop = useCallback(
-    (event: React.DragEvent) => {
-      if (disabled) {
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      dragCounter.current = 0;
-      setIsSessionDragging(false);
-
-      if (!hasPriorChatDragType(event.dataTransfer)) {
-        return;
-      }
-
-      const raw = event.dataTransfer.getData(PRIOR_CHAT_DRAG_MIME);
+    ({ raw }: DropOf<'session'>) => {
       const payload = decodePriorChatDragPayload(raw);
       if (!payload) {
         return;
@@ -97,24 +39,11 @@ export function usePriorChatComposerDrop(
       }
 
       useChatStore.getState().addMentionReference(buildPriorChatMention(payload));
-
-      window.setTimeout(() => {
-        const inputElement = document.querySelector('[data-chat-input]');
-        if (inputElement instanceof HTMLTextAreaElement) {
-          inputElement.focus();
-        }
-      }, 50);
+      focusMessageInput();
     },
-    [disabled, tSearch],
+    [tSearch],
   );
 
-  return {
-    isSessionDragging,
-    dragHandlers: {
-      onDragEnter: handleDragEnter,
-      onDragOver: handleDragOver,
-      onDragLeave: handleDragLeave,
-      onDrop: handleDrop,
-    },
-  };
+  const { isDragging, dragHandlers } = useDragKindZone({ kind: 'session', disabled, onDrop: handleDrop });
+  return { isSessionDragging: isDragging, dragHandlers };
 }

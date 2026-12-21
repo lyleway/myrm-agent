@@ -12,12 +12,12 @@
 - ATTACHED_BUDGET_S / REQUESTED_BUDGET_S: the two budgets a caller chooses from
 
 [POS]
-Single exit to ``Page.screenshot`` (``tests/architecture/test_browser_screenshot_single_exit.py`` pins it). A page
-with a cross-site iframe stuck in a script loop answers a screenshot only after about 150 s, whatever the call's
-``timeout`` says, and cancelling the call waits for that same answer. The call is therefore never cancelled: the
-caller stops waiting after its budget while the call runs on. A later request on that page waits for the call within
-its own budget while the call's caller still waits, and fails at once when that caller has given up (budget spent or
-cancelled), instead of queueing behind a stalled call and stalling again.
+Single exit to ``Page.screenshot`` (``tests/architecture/test_browser_screenshot_single_exit.py`` pins it). A page with
+a cross-site iframe stuck in a script loop usually answers a screenshot only after about 150 s, whatever the call's
+``timeout`` says, and cancelling the call waits for that same answer. The call is never cancelled: the caller stops
+waiting after its budget while the call runs on. A later request on that page waits for the call within its own budget
+while the caller still waits, and fails at once when that caller has given up (budget spent or cancelled), instead of
+queueing. A call the driver ends at its own timeout leaves nothing unanswered, so the next request starts afresh.
 
 Password fields are masked in the page's document and in every frame of it: the driver resolves a mask only in the
 document its locator was made for, and the overlay of a frame in another process reaches the image only when the top
@@ -159,7 +159,7 @@ async def _take(
                 quality=quality,
                 full_page=False,
                 mask=_password_masks(page) if mask_passwords else None,
-                # Frees a slow but alive page; a stalled one ignores it, which is what the bounded wait is for.
+                # Frees a slow but alive page; a stalled one mostly ignores it, which is what the bounded wait is for.
                 timeout=max(_MIN_TIMEOUT_MS, (deadline - loop.time()) * 1000),
             )
         except PlaywrightError as error:

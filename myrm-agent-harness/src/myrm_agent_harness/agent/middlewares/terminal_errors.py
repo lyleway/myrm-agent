@@ -51,9 +51,10 @@ def classify_terminal_error(e: Exception) -> str | None:
 
     These errors are structurally distinct from retryable failures:
     - ``SearchConfigError`` — missing/invalid provider configuration: no API key, or a key the provider turned away.
-    - A search failure whose context records HTTP 401/403 or a configuration error — the provider rejects the
-      credentials, or none was set. The failure is a provider's ``SearchAPIError``, or the ``AllQueriesFailedError`` a
-      chain or a batch of queries ends with, which carries the context that decided it.
+    - A search failure whose context is of the configuration-or-authentication kind (or, with no kind declared,
+      records HTTP 401/403) — the provider rejects the credentials, or none was set. The failure is a provider's
+      ``SearchAPIError``, or the ``AllQueriesFailedError`` a chain or a batch of queries ends with, which carries the
+      context that decided it.
     - ``BrowserLaunchError`` — browser environment is broken and cannot be fixed by retrying.
 
     The returned category is scoped to the tool family (``:search`` / ``:browser``) so the circuit breaker only blocks
