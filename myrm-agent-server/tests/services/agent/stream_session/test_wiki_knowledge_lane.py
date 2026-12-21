@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from myrm_agent_harness.toolkits.wiki.core.types import QueryResult, WikiQueryCoverage
+from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
 
 from app.ai_agents.agents import GeneralAgentParams
 from app.core.types import ModelConfig
 from app.services.agent.stream_session.lanes.wiki_knowledge_lane import create_wiki_knowledge_lane_stream
 from app.services.wiki.knowledge_query_service import WikiKnowledgeQueryResult
+
+
+def _source_entries(sources_event: dict[str, object]) -> list[dict[str, object]]:
+    return cast(list[dict[str, object]], sources_event["data"])
 
 
 @pytest.mark.asyncio
@@ -51,7 +58,7 @@ async def test_wiki_knowledge_lane_emits_sources_message_and_lane_end(
     assert types == ["status", "sources", "message", "status", "message_end"]
 
     assert events[0].get("step_key") == "wiki_knowledge_lane"
-    assert events[1]["data"][0]["index"] == 1
+    assert _source_entries(events[1])[0]["index"] == 1
     assert events[2]["data"] == fake_result.answer
     assert events[3].get("step_key") == "wiki_knowledge_lane_clear"
     assert events[4].get("execution_lane") == "wiki_knowledge"
@@ -103,7 +110,7 @@ async def test_wiki_knowledge_lane_forwards_shared_context_ids_and_names(
 
     assert captured_kwargs.get("shared_context_ids") == ["kb-vault-1", "kb-vault-2"]
     assert events[1]["type"] == "sources"
-    assert events[1]["data"][0]["kb_name"] == "Shared KB"
+    assert _source_entries(events[1])[0]["kb_name"] == "Shared KB"
 
 
 @pytest.mark.asyncio
@@ -204,3 +211,60 @@ async def test_the_lane_message_is_the_answer_alone_when_there_is_nothing_to_rep
     result: WikiKnowledgeQueryResult,
 ) -> None:
     assert await _lane_message_for(monkeypatch, result) == result.answer
+
+
+def _lane_params(*, shared_context_ids: list[str] | None = None) -> GeneralAgentParams:
+    return GeneralAgentParams(
+        message_id="msg-lane-edge",
+        chat_id="chat-lane-edge",
+        agent_id="default",
+        query="How many herds?",
+        model_cfg=ModelConfig(model="test/model", api_key="k"),
+        enable_wiki=True,
+        memory_shared_context_ids=shared_context_ids or [],
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_lane_still_answers_when_the_shared_context_names_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    async def _inspect_execute(**kwargs: object) -> WikiKnowledgeQueryResult:
+        captured.update(kwargs)
+        return _herd_result(coverage=None)
+
+    def _database_down() -> object:
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr(
+        "app.services.agent.stream_session.lanes.wiki_knowledge_lane.execute_wiki_knowledge_query",
+        _inspect_execute,
+    )
+    monkeypatch.setattr("app.database.connection.get_session", _database_down)
+
+    events = [event async for event in create_wiki_knowledge_lane_stream(_lane_params(shared_context_ids=["kb-vault-1"]), None)]
+
+    assert captured["context_name_map"] == {}
+    assert captured["shared_context_ids"] == ["kb-vault-1"]
+    assert [event["type"] for event in events] == ["status", "message", "status", "message_end"]
+    assert events[-1]["completion_status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_a_turn_cancelled_during_the_query_sends_nothing_after_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    token = CancellationToken()
+
+    async def _cancelled_while_querying(**_kwargs: object) -> WikiKnowledgeQueryResult:
+        token.cancel()
+        return _herd_result(coverage=None)
+
+    monkeypatch.setattr(
+        "app.services.agent.stream_session.lanes.wiki_knowledge_lane.execute_wiki_knowledge_query",
+        _cancelled_while_querying,
+    )
+
+    events = [event async for event in create_wiki_knowledge_lane_stream(_lane_params(), token)]
+
+    assert [event["type"] for event in events] == ["status"]
