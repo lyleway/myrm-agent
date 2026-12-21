@@ -27,6 +27,7 @@ from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     ErrorContext,
     SearchAPIError,
     SearchConfigError,
+    SearchFailureKind,
 )
 from myrm_agent_harness.utils.errors import ToolError, ToolErrorCategory
 
@@ -71,9 +72,9 @@ class TestClassifyTerminalError:
     @pytest.mark.parametrize(
         "context",
         [
-            ErrorContext(query="q", status_code=401, error_code="SearchAPIError"),
-            ErrorContext(query="q", status_code=403, error_code="SearchAPIError"),
-            ErrorContext(query="q", error_code="SearchConfigError"),
+            ErrorContext(query="q", status_code=401),
+            ErrorContext(query="q", status_code=403),
+            ErrorContext(query="q", kind=SearchFailureKind.CONFIG_OR_AUTH),
         ],
         ids=["401", "403", "missing_key"],
     )
@@ -86,8 +87,8 @@ class TestClassifyTerminalError:
     @pytest.mark.parametrize(
         "context",
         [
-            ErrorContext(query="q", status_code=500, error_code="SearchAPIError"),
-            ErrorContext(query="q", error_code="TimeoutError", retryable=True),
+            ErrorContext(query="q", status_code=500),
+            ErrorContext(query="q", kind=SearchFailureKind.TRANSIENT, retryable=True),
             None,
         ],
         ids=["500", "timeout", "no_context"],
@@ -190,7 +191,7 @@ class TestRegisterConfigOrAuthError:
             ),
             (
                 AllQueriesFailedError(
-                    "Web search failed", primary_context=ErrorContext(query="q", error_code="SearchConfigError")
+                    "Web search failed", primary_context=ErrorContext(query="q", kind=SearchFailureKind.CONFIG_OR_AUTH)
                 ),
                 CONFIG_OR_AUTH_SEARCH,
             ),

@@ -5,7 +5,7 @@ Mock LangGraph interrupt only — no real browser or patchright session fixtures
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -181,6 +181,60 @@ class TestEnforceSemanticInteractionGuard:
         assert "[BLOCKED]" in result
         assert "Delete Repository" in result
         assert "alternative approach" in result
+
+    @pytest.mark.asyncio
+    async def test_a_gone_target_is_refused_before_anyone_is_asked(self, mock_session: MagicMock) -> None:
+        gone = RuntimeError("Ref not found: e5")
+        ensure_target = AsyncMock(side_effect=gone)
+        with patch("langgraph.types.interrupt") as mock_interrupt, pytest.raises(RuntimeError) as refusal:
+            await enforce_semantic_interaction_guard(
+                session=mock_session,
+                tool_name="browser_interact_tool",
+                action="click",
+                ref="e5",
+                ref_info=_ref("button", "Delete Repository"),
+                ensure_target=ensure_target,
+            )
+        assert refusal.value is gone
+        ensure_target.assert_awaited_once_with()
+        mock_interrupt.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_present_target_is_checked_and_then_asked_about(self, mock_session: MagicMock) -> None:
+        order: list[str] = []
+
+        async def ensure_target() -> None:
+            order.append("checked")
+
+        def ask(payload: dict[str, object]) -> dict[str, str]:
+            order.append("asked")
+            return {"decision": "approve"}
+
+        with patch("langgraph.types.interrupt", side_effect=ask):
+            result = await enforce_semantic_interaction_guard(
+                session=mock_session,
+                tool_name="browser_interact_tool",
+                action="click",
+                ref="e5",
+                ref_info=_ref("button", "Delete Repository"),
+                ensure_target=ensure_target,
+            )
+        assert result is None
+        assert order == ["checked", "asked"]
+
+    @pytest.mark.asyncio
+    async def test_a_benign_click_does_not_pay_for_the_target_check(self, mock_session: MagicMock) -> None:
+        ensure_target = AsyncMock()
+        result = await enforce_semantic_interaction_guard(
+            session=mock_session,
+            tool_name="browser_interact_tool",
+            action="click",
+            ref="e1",
+            ref_info=_ref("button", "Search"),
+            ensure_target=ensure_target,
+        )
+        assert result is None
+        ensure_target.assert_not_awaited()
 
 
 class TestEnforceJsEvalGuard:

@@ -118,12 +118,13 @@ class TestWebSearchErrorFormatForLlm:
         assert "not retryable" in result.lower()
         assert "403" in result
 
-    def test_search_api_error_with_response_body(self) -> None:
+    def test_search_api_error_never_shows_the_response_body(self) -> None:
         ctx = ErrorContext(query="q", response_body="<html>Error page</html>", retryable=False)
         err = SearchAPIError("Server error", context=ctx)
         result = err.format_for_llm()
-        assert "response_snippet" in result
-        assert "Error page" in result
+        assert "Server error" in result
+        assert "response_snippet" not in result
+        assert "Error page" not in result
 
     def test_search_config_error(self) -> None:
         err = SearchConfigError("Missing API key", config_key="api_key")

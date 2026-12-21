@@ -9,7 +9,7 @@ only the pool class is a double.
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from myrm_agent_harness.toolkits.browser.pool import peek_global_browser_pool
@@ -99,3 +99,17 @@ async def test_shutdown_without_a_pool_builds_none(build: PoolBuild) -> None:
 
     build.constructor.assert_not_called()
     assert peek_global_browser_pool() is None
+
+
+async def test_warmup_hands_the_global_vault_to_web_fetch_before_it_builds_the_pool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """web_fetch gets its saved logins in this function, so a pool that cannot be built must not take the hand-over along."""
+    vault = MagicMock()
+    hand_over = MagicMock()
+    monkeypatch.setattr("app.core.security.browser_vault.get_global_session_vault", lambda: vault)
+    monkeypatch.setattr("myrm_agent_harness.toolkits.web_fetch.web_fetch_tools.set_session_vault", hand_over)
+    monkeypatch.setattr("app.config.browser.ensure_browser_pool", AsyncMock(side_effect=RuntimeError("no browser")))
+
+    with pytest.raises(RuntimeError, match="no browser"):
+        await warmup_global_browser_pool()
+
+    hand_over.assert_called_once_with(vault)

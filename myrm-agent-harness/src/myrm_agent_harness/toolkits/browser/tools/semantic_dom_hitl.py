@@ -15,7 +15,7 @@
 - ScriptApprovalRequiredError: a script's step needs a person's approval, which a script cannot ask for
 - BatchApprovalRequiredError: a step that follows others in a batch needs a person's approval, which it cannot ask for
 - following_earlier_steps: marks the gate calls made inside as steps that follow others of the same tool call
-- enforce_semantic_interaction_guard: Gate click/dblclick on high-risk ARIA refs
+- enforce_semantic_interaction_guard: Gate click/dblclick on high-risk ARIA refs; the caller's `ensure_target` check runs first, so a gone element is refused before anyone is asked
 - enforce_js_eval_guard: Gate mutating browser_manage evaluate expressions
 
 [POS]
@@ -44,7 +44,7 @@ from myrm_agent_harness.toolkits.browser.tools._semantic_risk import (
 from myrm_agent_harness.utils.runtime.user_control import in_plan
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Awaitable, Callable, Iterator
 
     from patchright.async_api import Page
 
@@ -202,8 +202,13 @@ async def enforce_semantic_interaction_guard(
     ref: str,
     ref_info: RefInfo | None,
     text: str = "",
+    ensure_target: Callable[[], Awaitable[None]] | None = None,
 ) -> str | None:
-    """Gate click/dblclick and key activation mutations on high-risk ARIA refs. Returns block message or None."""
+    """Gate click/dblclick and key activation mutations on high-risk ARIA refs. Returns block message or None.
+
+    `ensure_target` runs only when a person would be asked, and raises when the element is gone: nobody is asked
+    to approve an action that cannot run.
+    """
     if ref_info is None or not isinstance(getattr(ref_info, "name", None), str):
         return None
 
@@ -211,6 +216,8 @@ async def enforce_semantic_interaction_guard(
     if verdict.level is not SemanticRiskLevel.HIGH:
         return None
 
+    if ensure_target is not None:
+        await ensure_target()
     return await _require_hitl_approval(
         session=session,
         tool_name=tool_name,

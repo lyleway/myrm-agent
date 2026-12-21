@@ -17,6 +17,7 @@ from myrm_agent_harness.agent.context_management.tracking.task_metrics_registry 
     _task_metrics_store,
     create_task_metrics,
 )
+from myrm_agent_harness.agent.middlewares._run_notices import last_stored_message
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +47,7 @@ async def test_injects_hint_when_archive_refetch_loops() -> None:
 
     processor = PostCompactionRefetchGuardProcessor()
     context = ProcessorContext(
-        messages=[HumanMessage(content="hi")],
+        messages=[HumanMessage(content="hi", id="user-1")],
         user_query="hi",
         chat_id=chat_id,
         tokens_saved=500,
@@ -57,6 +58,10 @@ async def test_injects_hint_when_archive_refetch_loops() -> None:
     updated = await processor.process(context)
     assert len(updated.messages) == 2
     assert type(updated.messages[-1]) is HumanMessage
+    # Rebuilt for every request, so it must not look like a message the graph stored: the notices anchored behind the
+    # newest stored message have to keep finding the user's.
+    stored = last_stored_message(updated.messages)
+    assert stored is not None and stored.id == "user-1"
     assert not any(isinstance(m, SystemMessage) for m in updated.messages)
     assert "Repeated archive restores were detected" in str(updated.messages[-1].content)
     assert updated.metadata["post_compaction_refetch_guard_injected"] is True
