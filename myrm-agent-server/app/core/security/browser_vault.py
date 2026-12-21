@@ -5,15 +5,16 @@
 - myrm_agent_harness.toolkits.browser::FileVaultBackend / load_or_create_key (POS: 文件后端与密钥管理)
 
 [OUTPUT]
-- get_global_session_vault: 获取全局 SessionVault 单例（用于非 agent 场景）
+- get_global_session_vault: 获取全局 SessionVault 单例（web_fetch、默认智能体的浏览器会话、设置页的会话列表与删除共用）
 - get_agent_session_vault: 获取 agent 专属 SessionVault（按 agent_id 物理隔离）
 - cleanup_all_agent_vaults: 清理所有 agent vault 中的过期 session
 - cleanup_all_vaults: 清理全局 vault 与所有 agent vault 中的过期 session（设置页按钮与定时维护的唯一入口）
 
 [POS]
-SessionVault 实例管理。全局 vault 用于 web_fetch 等非 agent 场景；
-agent vault 用于多智能体场景，按 agent_id 子目录物理隔离，
-防止不同智能体登录同一网站时 session 互相覆盖。
+SessionVault 实例管理。全局 vault 服务 web_fetch、默认智能体（`agent_id` 为空或 `default`）的浏览器会话，
+以及设置页的已保存会话列表与删除；agent vault 服务自定义智能体，按 agent_id 子目录物理隔离，
+防止不同智能体登录同一网站时 session 互相覆盖，代价是 web_fetch 与设置页的列表读不到它们。
+过期清理（`cleanup_all_vaults`）遍历全部 vault。
 """
 
 import logging
@@ -51,7 +52,7 @@ def _get_encryption_key() -> bytes:
 
 
 def get_global_session_vault() -> SessionVault:
-    """获取全局 SessionVault 单例（用于 web_fetch、warmup 等非 agent 场景）。
+    """获取全局 SessionVault 单例（web_fetch、默认智能体的浏览器会话、设置页的会话列表与删除共用）。
 
     Returns:
         SessionVault 全局实例
