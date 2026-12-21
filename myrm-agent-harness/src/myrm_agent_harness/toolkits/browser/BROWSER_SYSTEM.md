@@ -636,7 +636,7 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 
 #### browser_interact_tool — steps[] 批量模式
 
-可选 `steps[]` 在同一页面、同一 snapshot ref 集上顺序执行多步交互，减少 LLM 往返。单步模式仍用 `action` + `ref`；批量模式省略顶层 `action`/`ref`，每步独立指定。语义 DOM HITL 对每一步都会判定，但只有第 1 步可以向人询问：恢复审批会让整个工具调用从第 1 步重跑，第 2 步起才询问的话，前面的步骤（如「保存」「加入购物车」）会被执行两次。第 2 步起遇到高风险步骤时，这一步不执行，在它的位置写 `Step N (action ref): [APPROVAL_NEEDED] …`（要求单独调用 `browser_interact_tool` 且不带 `steps`），其后还有未执行步骤时再补一行 `[BATCH_HALTED: Remaining N steps were not run.]`，批量到此结束。
+可选 `steps[]` 在同一页面、同一 snapshot ref 集上顺序执行多步交互，减少 LLM 往返。单步模式仍用 `action` + `ref`；批量模式省略顶层 `action`/`ref`，每步独立指定：顶层的 `action`、`ref`、`text`、`verify_goal` 与坐标参数只要有一个跟 `steps` 一起给，整次调用返回 `Error: steps cannot be combined with …`，不执行任何一步，因为批量只跑 `steps`，那个顶层参数会被无声丢掉。语义 DOM HITL 对每一步都会判定，但只有第 1 步可以向人询问：恢复审批会让整个工具调用从第 1 步重跑，第 2 步起才询问的话，前面的步骤（如「保存」「加入购物车」）会被执行两次。第 2 步起遇到高风险步骤时，这一步不执行，在它的位置写 `Step N (action ref): [APPROVAL_NEEDED] …`（要求单独调用 `browser_interact_tool` 且不带 `steps`），其后还有未执行步骤时再补一行 `[BATCH_HALTED: Remaining N steps were not run.]`，批量到此结束。
 
 #### browser_interact_tool — 坐标模式 (Visual Mode)
 
@@ -779,7 +779,7 @@ browser_ask_human_tool(reason=...)              → browser_human_handover → A
 
 ### 语义级 DOM 高危动作拦截 (Semantic DOM Guard)
 
-在 **BrowserSession.interact**（覆盖 `browser_interact_tool` 与 `browser_execute_script` 内 `session.interact()`）的 click/dblclick 执行前，基于目标元素的 ARIA role 和标签（无障碍名称，没有名称的 `div` 按钮取它显示的文字）进行语义风险分类。匹配五大高危类别（destructive/financial/account/admin/publish）时，通过 LangGraph `interrupt()` 强制触发 HITL 审批，无论当前权限配置如何。`browser_execute_script_tool` 执行期间通过 `BrowserSession._hitl_caller_tool` 将 HITL/audit 的 `tool_name` 归因到脚本入口（`finally` 复位）。脚本无法等人审批（中断会让脚本展开，恢复后前面的步骤又会重跑），所以脚本计划内（`utils/runtime/user_control.py::in_plan`）这条通路不调用 `interrupt()`：高风险步骤记一条 DENY 审计并抛 `ScriptApprovalRequiredError`，脚本即使捕获它，后续每一步也被拒绝；输出注明此前步骤已执行，这一步须放到脚本之外由人审批（见 §14）。`browser_interact_tool` 的批量 `steps[]` 是同一类问题：只有第 1 步可以调用 `interrupt()`，第 2 步起的步骤在 `following_earlier_steps()` 内执行，高风险步骤记一条 DENY 审计并抛 `BatchApprovalRequiredError`，由批量写成 `[APPROVAL_NEEDED]` 并结束（`tools/interact.py`）。
+在 **BrowserSession.interact**（覆盖 `browser_interact_tool` 与 `browser_execute_script` 内 `session.interact()`）的 click/dblclick 执行前，基于目标元素的 ARIA role 和标签（无障碍名称，没有名称的 `div` 按钮取它显示的文字）进行语义风险分类。匹配五大高危类别（destructive/financial/account/admin/publish）时，通过 LangGraph `interrupt()` 强制触发 HITL 审批，无论当前权限配置如何；询问之前先过 `Interactor.require_ref_present`，元素已被页面删掉或被浮层盖住的引用直接返回 `Ref not found` / 被遮挡的错误，不会让人批准一个注定执行不了的动作。`browser_execute_script_tool` 执行期间通过 `BrowserSession._hitl_caller_tool` 将 HITL/audit 的 `tool_name` 归因到脚本入口（`finally` 复位）。脚本无法等人审批（中断会让脚本展开，恢复后前面的步骤又会重跑），所以脚本计划内（`utils/runtime/user_control.py::in_plan`）这条通路不调用 `interrupt()`：高风险步骤记一条 DENY 审计并抛 `ScriptApprovalRequiredError`，脚本即使捕获它，后续每一步也被拒绝；输出注明此前步骤已执行，这一步须放到脚本之外由人审批（见 §14）。`browser_interact_tool` 的批量 `steps[]` 是同一类问题：只有第 1 步可以调用 `interrupt()`，第 2 步起的步骤在 `following_earlier_steps()` 内执行，高风险步骤记一条 DENY 审计并抛 `BatchApprovalRequiredError`，由批量写成 `[APPROVAL_NEEDED]` 并结束（`tools/interact.py`）。
 
 **browser_manage evaluate**：L1 默认 `browser_evaluate` → DENY（`core/security/types/rules.py` 的 `DEFAULT_RULESET`）；经 YOLO/allowlist 放行后，L2 变异 JS（`.click()`、`submit()`、`innerHTML=` 等；网络写操作按 `method` 字面量判定——POST/PUT/PATCH/DELETE，不限于 `fetch(`、与选项顺序和键是否加引号无关——以及 `sendBeacon(`）经 `classify_js_eval_risk` 仍走 HITL；只读表达式（如 `document.title`）直接执行。识别只看表达式里的字面量：运行时才算出的方法名（`{method: m}`）、有副作用的 GET、WebSocket 发送都不在识别范围，该闸门减少误操作，不是对抗恶意页面的边界。WebUI `high_risk_dom_action` 审批卡展示 `tool_input.expression`（zh/en `jsExpression`）。
 
@@ -861,7 +861,7 @@ BrowserError (root)
 - **非 Stop 的取消同样自愈**：执行器的工具超时（`asyncio.timeout`）、IM 通道卡死任务看门狗（令牌与任务同时取消）、关停会在不翻转令牌的情况下取消工具；边界对这类 `CancelledError` 同样先 `recover_active_tab()` 再继续抛出，否则卡死页面留在会话里，下一次运行立刻在同一个页面上再卡一次。二次取消落在自愈过程中时取消仍照常传播，自愈自身的 10 s 预算耗尽也不会吞掉取消。
 - **重置提示**：恢复后的标签页是空白页，读类工具对它返回的是「空文档」这种看似成功的结果。`recover_active_tab` 因此记下一条一次性提示（`take_tab_reset_notice`，取出即清除）；`navigate` 在自己的错误里说明后取走它，其余情况由下一次工具的文本结果前置带出，只告诉模型一次；一次成功的 `navigate` 让页面重新有内容，提示随之作废。结构化结果与错误不消耗提示。
 - **有界清理**：页面关闭与 CDP `detach` 统一走 `utils/page_health.py` 的 `close_page_bounded`（2 s）/ `detach_cdp_bounded`（1 s）；SSRF 守卫路径的 `unroute` 同为 2 s 上限，避免卡死页面在清理阶段继续挂住工具。
-- **页面截图有时限、同页单飞**：所有页面截图经 `utils/page_screenshot.py::capture_page_screenshot` 这唯一出口（`tests/architecture/test_browser_screenshot_single_exit.py` 钉住）。跨站 iframe 卡在死循环的页面，对截图约 150 s 后才答复，调用自带的 `timeout` 不生效，取消调用也要等到那个答复，所以出口从不取消调用：调用方等满预算就放弃（`ScreenshotUnavailableError`；它不是 `PageUnresponsiveError`，`navigate()` 不会为一张拍不了的图关掉仍可读文本的标签页），调用本身留在驱动里。同一页面上后来的请求，在前一次调用健康时按自己的剩余预算等它，前一次已被判为卡死（发起者等满预算或被取消）时立即失败，不排到它后面。预算两档：随动作附带的图（观察窗、核验的前后图、动作录制）3 s，被请求的图（`browser_extract`、接管、视觉回退）10 s。密码输入框默认遮罩，页面文档与其中每个 frame（同源与跨站 iframe，含多层嵌套）里的都遮：驱动只在定位器所属的文档里解析遮罩，所以每个 frame 一个定位器；另一个进程里的 frame 的遮罩层，只有在同一次调用里顶层文档也被重绘时才进图，所以有 frame 的页面还会遮罩自己的 `head`（它没有盒子，什么也不画）；列出 frame 之后某个 frame 脱离、或跨站 frame 的进程关闭，会使整次截图失败，出口在同一次在途调用里按新的 frame 列表重试，直到成功；预算用尽时按没有图处理。只给操作页面的人看的图（接管、录制）不遮。
+- **页面截图有时限、同页单飞**：所有页面截图经 `utils/page_screenshot.py::capture_page_screenshot` 这唯一出口（`tests/architecture/test_browser_screenshot_single_exit.py` 钉住）。跨站 iframe 卡在死循环的页面，对截图通常约 150 s 后才答复，调用自带的 `timeout` 通常不生效，取消调用也要等到那个答复，所以出口从不取消调用：调用方等满预算就放弃（`ScreenshotUnavailableError`；它不是 `PageUnresponsiveError`，`navigate()` 不会为一张拍不了的图关掉仍可读文本的标签页），调用本身留在驱动里。同一页面上后来的请求，在前一次调用健康时按自己的剩余预算等它，前一次已被判为卡死（发起者等满预算或被取消）时立即失败，不排到它后面；驱动偶尔在调用自己的期限就返回超时，那时前一次调用已结束，后来的请求是一次独立的调用。预算两档：随动作附带的图（观察窗、核验的前后图、动作录制）3 s，被请求的图（`browser_extract`、接管、视觉回退）10 s。密码输入框默认遮罩，页面文档与其中每个 frame（同源与跨站 iframe，含多层嵌套）里的都遮：驱动只在定位器所属的文档里解析遮罩，所以每个 frame 一个定位器；另一个进程里的 frame 的遮罩层，只有在同一次调用里顶层文档也被重绘时才进图，所以有 frame 的页面还会遮罩自己的 `head`（它没有盒子，什么也不画）；列出 frame 之后某个 frame 脱离、或跨站 frame 的进程关闭，会使整次截图失败，出口在同一次在途调用里按新的 frame 列表重试，直到成功；预算用尽时按没有图处理。只给操作页面的人看的图（接管、录制）不遮。
 - **开始录制有时限、页面绑定每页一份**：动作录制靠一个页面绑定（`expose_function`）把页面里的事件送回宿主，登记它要 driver 答复；跨站 iframe 卡在死循环的页面不答复，取消同样要等答复，所以 `action_capture/capture_bridge.py` 从不取消登记：每个页面只登记一次（driver 拒绝同名的第二次登记，同一页上换一个引擎再录会撞上），`ActionCaptureEngine.start` 最多等 10 s（`ATTACH_BUDGET_S`），没答复抛 `CaptureAttachTimeoutError` 且不留会话、监听与接收方；登记留在 driver 里，下一次 `start` 等的还是它，晚到的答复照用。`stop` 把接收方还给页面并摘掉导航监听，连续的两个引擎因此不会让监听累积。服务端 `/ws/recording` 把这个错误、以及已在录制时再来的 `start` 回成 `{"type": "error"}` 并继续收消息；前端在 `session_started` 之前收到 `error` 即当作没有开始录制，面板回到 `idle`。
 
 ---
@@ -957,7 +957,7 @@ ToolError(
 在 `browser_navigate_tool`、`browser_interact_tool` 和 `browser_execute_script_tool` 中提供 `verify_goal` 参数。当 Agent 传入该参数时，系统自动触发**三层极速视觉漏斗**：
 
 1. **Layer 1: DOM 突变拦截**：当前未启用（`vision_verifier.py` 保留层号；视觉变化由 Layer 2 的截图哈希覆盖）。
-2. **Layer 2: 像素哈希校验（dHash）**：利用现有的 `FastComparator`，如果动作前后截图的哈希相似度 > 99%，直接判定失败，在调用视觉模型之前就拦下无变化的动作。
+2. **Layer 2: 像素哈希校验（dHash）**：利用现有的 `FastComparator`，如果动作前后截图的哈希相似度 ≥ 99%，在调用视觉模型之前就结束漏斗，只回复「未能确认」并要求先取一次新快照：哈希看不见小改动（长表里删一行），不能据此判动作失败，否则主控 Agent 会把已生效的动作再做一遍。
 3. **Layer 3: 轻量级视觉打分**：只有通过前两层，才将新截图和 `verify_goal` 发给后端的轻量级视觉模型（如 GPT-4o-mini）。如果打分 < 4，将视觉模型的“失败理由”（如：“被弹窗遮挡”）作为纯文本返回给主控 Agent。
 
 **核心优势**：

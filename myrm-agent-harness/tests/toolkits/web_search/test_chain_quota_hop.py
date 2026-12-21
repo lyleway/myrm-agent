@@ -6,6 +6,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
+    ACCOUNT_STATE_SENTENCE,
     is_persistent_quota_depleted_error,
     is_quota_or_rate_limit_error,
     is_retryable_search_error,
@@ -119,7 +120,7 @@ def test_query_text_never_reads_as_a_quota_or_rate_limit_signal(query: str) -> N
 
 def test_provider_reply_still_marks_quota_and_rate_limit() -> None:
     exhausted = SearchAPIError(
-        "Search request failed: Search service quota exceeded — upgrade your plan or use a different API key",
+        f"Search request failed: {ACCOUNT_STATE_SENTENCE}",
         context=ErrorContext(
             query="weather", status_code=432, response_body="This request exceeds your plan's set usage limit"
         ),
@@ -140,9 +141,14 @@ def test_persistent_quota_depleted_distinction() -> None:
     exc_402 = FakeProviderHTTPError("Payment required", status_code=402)
     assert is_persistent_quota_depleted_error(exc_402) is True
 
-    # Quota exceeded text -> Persistent
+    # The phrase of an exceeded plan -> Persistent, with or without a status
+    exc_plan = Exception("This request exceeds your plan's set usage limit")
+    assert is_persistent_quota_depleted_error(exc_plan) is True
+
+    # A quota word with no status is read as a throttle: a per-second limit is worded the same way
     exc_quota = Exception("Monthly usage limit reached: quota_exceeded")
-    assert is_persistent_quota_depleted_error(exc_quota) is True
+    assert is_persistent_quota_depleted_error(exc_quota) is False
+    assert is_quota_or_rate_limit_error(exc_quota) is True
 
     # Pure transient rate limit -> Not persistent
     exc_transient = Exception("Too many requests: rate limit 10/s")
@@ -376,7 +382,7 @@ async def test_outage_on_a_keyword_query_does_not_blacklist_the_provider(
 @pytest.mark.asyncio
 async def test_quota_failure_still_puts_the_provider_on_cooldown(monkeypatch: pytest.MonkeyPatch) -> None:
     exhausted = SearchAPIError(
-        "Search request failed: Search service quota exceeded — upgrade your plan or use a different API key",
+        f"Search request failed: {ACCOUNT_STATE_SENTENCE}",
         ErrorContext(
             query="weather", status_code=432, response_body="This request exceeds your plan's set usage limit"
         ),

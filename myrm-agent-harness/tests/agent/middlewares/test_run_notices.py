@@ -110,7 +110,7 @@ class TestLastStoredMessage:
         assert last_stored_message(messages) is messages[2]
 
     def test_a_request_without_a_stored_message_has_none(self) -> None:
-        assert last_stored_message([HumanMessage(content="no id")]) is None
+        assert last_stored_message([HumanMessage(content="no id", id=None)]) is None
         assert last_stored_message([]) is None
 
 

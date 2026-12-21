@@ -9,9 +9,10 @@
 - BrowserSessionInteractionMixin: interact (ref-based) and interact_at (coordinate-based), each with optional visual verification
 
 [POS]
-Interaction step of BrowserSession: waits out a user takeover, gates high-risk refs through the shared approval path,
-delegates to the Interactor, hands a click that may have raised a CAPTCHA to the coordinator, then runs the optional
-vision verification and republishes the inspector view. Listed after the page mixin and before the download mixin.
+Interaction step of BrowserSession: waits out a user takeover, gates high-risk refs through the shared approval path
+(a ref whose element is gone is refused before the approval is asked), delegates to the Interactor, hands a click
+that may have raised a CAPTCHA to the coordinator, then runs the optional vision verification and republishes the
+inspector view. Listed after the page mixin and before the download mixin.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ class BrowserSessionInteractionMixin(SessionHost):
             ref=ref,
             ref_info=ref_info,
             text=text,
+            ensure_target=lambda: interactor.require_ref_present(ref, action, text),
         )
         if blocked is not None:
             return blocked

@@ -49,6 +49,11 @@ def test_the_runtime_message_carries_its_text_and_the_marker() -> None:
     assert message.additional_kwargs == {"is_system_synthetic": True}
 
 
+def test_the_runtime_message_carries_no_id() -> None:
+    # An id marks a message the graph stored; a notice rebuilt for every request must not look like one.
+    assert runtime_human_message("notice").id is None
+
+
 def test_the_turn_starts_at_the_users_message_even_with_runtime_notices_behind_it() -> None:
     history = [
         HumanMessage(content="first"),

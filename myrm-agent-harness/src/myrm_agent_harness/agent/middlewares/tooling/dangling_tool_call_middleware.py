@@ -378,6 +378,9 @@ def _build_patched_messages(messages: list[BaseMessage]) -> list[BaseMessage] | 
                         tool_call_id=tc_id,
                         name=tool_name,
                         status="error",
+                        # Request-local, so it carries no id: replaying one history yields the same messages, and
+                        # nothing mistakes the patch for a message the graph stored.
+                        id=None,
                     )
                 )
                 patched_names.append(tool_name)
