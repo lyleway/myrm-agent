@@ -12,18 +12,20 @@
 Shared client, auth bypass and job polling for the wiki clip API tests
 (`tests/api/wiki/test_wiki_clip_api.py`, `tests/api/wiki/test_wiki_clip_rejection_api.py`,
 `tests/api/wiki/test_wiki_clip_form_parsing.py`);
-the auth bypass also serves the live meeting API tests (`tests/api/wiki/test_live_meeting_notes_api*.py`).
+the auth bypass also serves the live meeting API tests (`tests/api/wiki/test_live_meeting_notes_api*.py`) and the
+concept list route tests (`tests/api/wiki/test_wiki_concepts_search_route.py`).
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
+from weakref import WeakKeyDictionary
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -41,6 +43,10 @@ class _LoopbackIdentity:
     loopback: bool = True
     client_ip: str = "127.0.0.1"
     private_net: bool = False
+
+
+# Each client built by `build_wiki_client` owns one vault patch; `cleanup_wiki_client` finds the stop of it here.
+_VAULT_PATCH_STOPS: WeakKeyDictionary[TestClient, Callable[[], None]] = WeakKeyDictionary()
 
 
 @contextmanager
@@ -71,7 +77,7 @@ def build_wiki_client(
     patcher.start()
     client = TestClient(app)
     client.__enter__()
-    client._wiki_archiver_patcher = patcher  # type: ignore[attr-defined]
+    _VAULT_PATCH_STOPS[client] = patcher.stop
     return client, archiver, structure
 
 
@@ -80,18 +86,19 @@ def cleanup_wiki_client(client: TestClient) -> None:
         client.__exit__(None, None, None)
     finally:
         cast(FastAPI, client.app).dependency_overrides.clear()
-        patcher = getattr(client, "_wiki_archiver_patcher", None)
-        if patcher is not None:
-            patcher.stop()
+        stop_vault_patch = _VAULT_PATCH_STOPS.pop(client, None)
+        if stop_vault_patch is not None:
+            stop_vault_patch()
 
 
 def poll_clip_job(client: TestClient, job_id: str) -> dict[str, object]:
-    final: dict[str, object] | None = None
+    last_polled: dict[str, object] | None = None
     for _ in range(40):
         status = client.get(f"/api/v1/wiki/clip/{job_id}")
         assert status.status_code == 200
-        final = status.json()
-        if final["state"] in {"succeeded", "failed"}:
-            return final
+        polled: dict[str, object] = status.json()
+        if polled["state"] in {"succeeded", "failed"}:
+            return polled
+        last_polled = polled
         time.sleep(0.05)
-    raise AssertionError(f"clip job timed out: {final}")
+    raise AssertionError(f"clip job timed out: {last_polled}")
