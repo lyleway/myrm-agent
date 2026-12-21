@@ -111,43 +111,11 @@ def _resolve_attachments(
     return tuple(attachments), errors
 
 
-def _build_draft_outbound_snapshot(
-    channel: str,
-    recipient_id: str,
-    media: tuple[MediaAttachment, ...],
-) -> dict[str, object]:
-    from app.channels.types import OutboundMessage
-    from app.channels.types.messages import MessagePriority
-
-    from .constants import METADATA_KEY_NOTIFY_SOURCE, NOTIFY_SOURCE_AGENT
-
-    return OutboundMessage(
-        channel=channel,
-        recipient_id=recipient_id,
-        content="",
-        user_id="system",
-        priority=MessagePriority.NORMAL,
-        media=media,
-        metadata={METADATA_KEY_NOTIFY_SOURCE: NOTIFY_SOURCE_AGENT},
-    ).to_dict()
-
-
-async def _load_draft_first_channels() -> frozenset[str]:
-    try:
-        from app.core.channel_bridge.channel_policy import SqlChannelPolicyProvider
-
-        return await SqlChannelPolicyProvider().get_draft_first_channels()
-    except Exception:
-        return frozenset()
-
-
 def create_channel_notify_tool(
     sender: NotificationSender,
     config: NotifyToolConfig,
     *,
     allowed_roots: tuple[str, ...] = (),
-    agent_id: str | None = None,
-    unattended_mode: bool = False,
 ) -> BaseTool:
     """Create channel_notify_tool bound to the given sender and config."""
     if not config.destinations:
@@ -185,45 +153,10 @@ def create_channel_notify_tool(
             if resolve_errors:
                 return "Error resolving attachments: " + "; ".join(resolve_errors)
 
-        notify_target = config.destinations[destination]
-
-        # Claim the slot before ANY await (including policy load / send) so concurrent tool calls
-        # in the same turn cannot race past the session rate limit while an earlier call yields.
+        # Claim the slot before awaiting the send. Nothing awaits between the limit check above and this claim, so calls
+        # the agent loop runs concurrently cannot all pass the check while earlier sends are still in flight.
         session_state.send_count += 1
-
-        if not unattended_mode:
-            from myrm_agent_harness.core.context_vars import chat_id_var
-
-            from app.services.approvals.draft_first_tier import (
-                DraftFirstTierError,
-                should_stage_outbound,
-                stage_tool_send_as_draft,
-            )
-
-            draft_channels = await _load_draft_first_channels()
-            if should_stage_outbound("channel_notify_tool", notify_target.channel, draft_channels):
-                resolved_chat_id = (chat_id_var.get() or "").strip() or notify_target.recipient_id
-                snapshot = _build_draft_outbound_snapshot(notify_target.channel, notify_target.recipient_id, media)
-                approval_id = await stage_tool_send_as_draft(
-                    tool_name="channel_notify_tool",
-                    target=destination,
-                    content=body_truncated,
-                    chat_id=resolved_chat_id,
-                    session_id=resolved_chat_id,
-                    agent_id=agent_id,
-                    channel=notify_target.channel,
-                    recipient_id=notify_target.recipient_id,
-                    outbound_snapshot=snapshot,
-                )
-                return str(
-                    DraftFirstTierError(
-                        tool_name="channel_notify_tool",
-                        draft_code=approval_id[:8],
-                        target=destination,
-                    )
-                )
-
-        result = await sender.send(notify_target, body_truncated, media=media)
+        result = await sender.send(config.destinations[destination], body_truncated, media=media)
 
         if result.success:
             media_note = f" with {len(media)} attachment(s)" if media else ""

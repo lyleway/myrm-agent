@@ -22,7 +22,6 @@ Growth drafts（`skill_draft` / `skill_patch` / `semantic_memory`）统一存储
 | `chat_peer_card.py` | 核心 | `push_approval_card_to_chat_peer(record, chat_id)`：IM 会话的审批请求被创建时，把与通知分发器同一张的审批卡（所有者语言、按钮只给点得动的路由、只含身份 / 级别 / 原因、不含载荷）推给会话对端；网页聊天没有对端，什么也不发；尽力而为、永不抛出 | ✅ |
 | `outbound_draft.py` | 核心 | 被扣留回复（`outbound_draft`）定案后的唯一收尾：`finalize_outbound_draft()`（发送或释放 + 关闭发送方占位消息 + 发送失败告知 owner；永不抛出，因为决定已落库）、`send_outbound_draft_payload()` / `discard_outbound_draft_payload()`（由整条回复快照重建与释放临时附件）、`draft_code()` / `DRAFT_CODE_MIN_CHARS`（被扣留回复在聊天里的短码：审核请求打印审批 ID 前 8 位，`/draft` 接受 6 位及以上） | ✅ |
 | `connector_binding.py` | 核心 | 连接器账号绑定：`ConnectorAccountBinding`、`bind_approval_to_connector` / `bind_connector_payload`（随流式与 MCP elicitation 创建注入）、`should_invalidate`、`invalidate_pending_for_account` 与 `invalidate_connector_approvals`（已接 MCP/Google Workspace/通用 OAuth 断连与换号重连路径，容错非数字代数并拒绝旧待审批） | ✅ |
-| `draft_first_tier.py` | 核心 | 草稿先行层：`should_stage_outbound`（已接入 `channel_notify_tool` 交互发送前检查 `SqlChannelPolicyProvider.get_draft_first_channels`，无人值守跳过）、`stage_tool_send_as_draft`（兼容 `outbound_draft.finalize_outbound_draft` 直接发送）、`DraftFirstTierError` | ✅ |
 ## `list_pending` / `list_pending_growth` / `count_pending_for_chat` 契约
 
 - **`list_pending` 包含**：工具 HITL、`thread_id` 非空的 inline `skill_draft` 等需全局 Drawer recovery 的项。

@@ -203,10 +203,10 @@ class OutboundDispatchMixin(OutboundFailureMixin):
         outcome: str,
         error_detail: str | None = None,
     ) -> None:
-        from app.database.models.outbound_action_ledger import record_dispatch_outcome
+        from app.database.models.outbound_action_ledger import schedule_outbound_ledger_write
 
         corr = msg.correlation_context or get_correlation_context()
-        record_dispatch_outcome(
+        schedule_outbound_ledger_write(
             channel=msg.channel,
             target=msg.recipient_id,
             raw_content=msg.content or "",
