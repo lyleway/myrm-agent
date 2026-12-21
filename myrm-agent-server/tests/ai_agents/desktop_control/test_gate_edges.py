@@ -1,4 +1,4 @@
-"""DesktopControlGate edge paths: text extraction, trusted-app bookkeeping, the envelope fast path, runtime reset and a decision that lands at the timeout."""
+"""DesktopControlGate edge paths: trusted-app bookkeeping, the envelope fast path, runtime reset and a decision that lands at the timeout."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 from myrm_agent_harness.toolkits.computer_use.types import ForegroundPermissionResult, ForegroundPermissionScope
 
 from app.ai_agents.desktop_control.envelope_manager import DesktopEnvelopeManager
-from app.ai_agents.desktop_control.gate import DesktopControlGate, _extract_text_to_type
+from app.ai_agents.desktop_control.gate import DesktopControlGate
 from app.ai_agents.desktop_control.registry import DesktopApprovalRegistry
 
 _GATE = "app.ai_agents.desktop_control.gate"
@@ -32,21 +32,6 @@ def _gate(tmp_path: Path, *, envelope_manager: DesktopEnvelopeManager | None = N
     return DesktopControlGate(
         workspace_root=str(tmp_path), register_live=False, envelope_manager=envelope_manager, task_id=task_id
     )
-
-
-@pytest.mark.parametrize(
-    ("operation", "expected"),
-    [
-        pytest.param("type: hello world", "hello world", id="type-colon"),
-        pytest.param("TYPE hello", "hello", id="type-space-any-case"),
-        pytest.param("hotkey cmd+c", "cmd+c", id="hotkey"),
-        pytest.param("input: abc", "abc", id="input-verb-after-colon"),
-        pytest.param("desktop_interact(click, @d1)", "", id="no-text"),
-        pytest.param("click: button", "", id="colon-without-a-typing-verb"),
-    ],
-)
-def test_text_typed_by_an_operation_is_what_follows_its_verb(operation: str, expected: str) -> None:
-    assert _extract_text_to_type(operation) == expected
 
 
 def test_revoking_an_app_that_was_never_trusted_reports_no_change(tmp_path: Path) -> None:
@@ -94,7 +79,12 @@ async def test_an_operation_inside_the_envelope_is_granted_once_and_remembered(t
     await asyncio.sleep(0)  # the progress emit is fire-and-forget
 
     assert (result.granted, result.scope) == (True, ForegroundPermissionScope.once)
-    assert envelope_manager.evaluate_and_consume.call_args.kwargs["text_to_type"] == "hello"
+    assert envelope_manager.evaluate_and_consume.call_args.kwargs == {
+        "app_name": "Notes",
+        "app_id": "",
+        "window_title": "",
+        "task_id": "task-1",
+    }
     envelope_manager.record_last_operation.assert_called_once_with("task-1", "type: hello")
     envelope_manager.emit_progress.assert_awaited_once_with("task-1")
 

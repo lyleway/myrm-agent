@@ -26,7 +26,7 @@ Detailed design: [DESKTOP_SYSTEM.md](DESKTOP_SYSTEM.md).
 | session.py | Core | ComputerSession orchestrator (screenshots, coordinate I/O, screen and user-control guards; `key_platform` is the platform whose key names the backend takes, and `key_press` hands the backend the combination it is given because the tool entry has already interpreted it); its permission gates come from `ComputerPermissionMixin` | ✅ |
 | session_permissions.py | Core | `ComputerPermissionMixin`: foreground permission gate (`check_foreground_permission`), per-application approval (`check_app_approval`, which looks up the foreground application without freezing the event loop on macOS), the grants kept for the session and the operation-scoped foreground waiver | ✅ |
 | desktop_agent_tools.py | Core | 3 LangChain tools: snapshot / interact / vision | ✅ |
-| envelope.py | Core | Intent envelope contracts (`IntentEnvelopeSpec`), keystroke sanitizer (`KeystrokeSanitizer`), modal window trust hierarchy, and boundary checker (`check_envelope_action`) | ✅ |
+| envelope.py | Core | Intent envelope contracts (`IntentEnvelopeSpec`), modal window trust hierarchy, and app-boundary and step-budget checker (`check_envelope_action`); key combinations and typed text are judged elsewhere (`keys/`, `safety.py`) | ✅ |
 | mcp_server.py | Surface | MCP server adapter exposing desktop tools (DesktopMCPServer, register_desktop_mcp_tools) to external agents | ✅ |
 
 | Submodule | Description |
