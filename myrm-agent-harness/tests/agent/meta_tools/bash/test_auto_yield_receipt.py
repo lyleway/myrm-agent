@@ -13,11 +13,15 @@ from typing import cast
 
 import pytest
 
+from myrm_agent_harness.agent.meta_tools.bash._background.job_store import BackgroundJobStore
 from myrm_agent_harness.agent.meta_tools.bash._background.registry import get_background_registry
 from myrm_agent_harness.agent.meta_tools.bash._background.types import BackgroundProcessInfo
 from myrm_agent_harness.agent.meta_tools.bash._executor.auto_yield import build_auto_yield_return, wait_for_yield_window
+from myrm_agent_harness.agent.meta_tools.file_ops.file_read_tool import create_file_read_tool
+from myrm_agent_harness.core.context_vars import workspace_root_var
 from myrm_agent_harness.toolkits.code_execution.executors.models import AsyncProcessProtocol
 from tests.agent.meta_tools.bash.fake_background_proc import FakeOutputPipe, FakeProc, wait_until
+from tests.agent.meta_tools.bash.real_stack import SESSION_ID, RealBashStack, StubBin
 
 pytestmark = pytest.mark.usefixtures("jobs")
 
@@ -117,3 +121,29 @@ async def test_a_single_missing_line_is_not_called_lines(jobs: list[FakeProc], w
     receipt = await _receipt(await _job(jobs, 75005, 51, finished=True))
 
     assert "[Earlier 1 line not shown. Full output: " in receipt
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lines", [120, 60], ids=["above-the-log-threshold", "below-the-log-threshold"])
+async def test_a_real_build_that_ends_inside_the_yield_window_names_the_log_that_holds_its_lines(
+    real_stack: RealBashStack, stub_bin: StubBin, ledger: BackgroundJobStore, lines: int
+) -> None:
+    stub_bin.add("make", f'i=1\nwhile [ "$i" -le {lines} ]; do echo "line-$i"; i=$((i + 1)); done')
+    token = workspace_root_var.set(str(real_stack.workspace))
+    try:
+        receipt = await real_stack.run("make test")
+    finally:
+        workspace_root_var.reset(token)
+
+    assert _printed_lines(receipt) == [f"line-{i}" for i in range(lines - 49, lines + 1)]
+    named = re.search(
+        rf"\[Earlier {lines - 50} lines not shown\. Full output: (\S+) \(read it with file_read_tool\)\]", receipt
+    )
+    assert named is not None
+    log = real_stack.workspace / named.group(1)
+    assert log.read_text(encoding="utf-8").splitlines() == [f"line-{i}" for i in range(1, lines + 1)]
+    assert [row.vault_log_ref for row in ledger.list_recent(session_id=SESSION_ID)] == [log.name]
+    # The receipt says how to read the log: the file read tool opens the very path it names.
+    read = await create_file_read_tool().ainvoke({"paths": [named.group(1)]}, config=real_stack.config)
+    assert "1|line-1\n" in read
+    assert f"{lines}|line-{lines}" in read
