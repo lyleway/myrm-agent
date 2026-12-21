@@ -35,7 +35,9 @@ CONNECTION_WAIT_SEC = 10.0
 _POLL_SEC = 0.25
 
 # `__NAME__` is the window property the probe publishes itself under; `__CREDENTIALS__` is `include` for a request that carries
-# the session cookie and `omit` for one that is only a machine's own loopback request.
+# the session cookie and `omit` for one that is only a machine's own loopback request. `no-store` keeps the browser from holding
+# a probe back behind an identical request whose headers have not arrived yet (an event stream's come with its first byte):
+# without it a second identical stream stayed `pending` and a cut it should have met went unseen.
 _START_STREAM_PROBE_JS = """(() => {
   const startedAt = performance.now();
   const probe = { status: 'pending', httpStatus: null, contentType: null, bytes: 0, elapsedMs: null, error: null };
@@ -44,7 +46,7 @@ _START_STREAM_PROBE_JS = """(() => {
     probe.elapsedMs = Math.round(performance.now() - startedAt);
   };
   window.__NAME__ = probe;
-  fetch('/api/v1/workspace/stream', { credentials: '__CREDENTIALS__', headers: { Accept: 'text/event-stream' } })
+  fetch('/api/v1/workspace/stream', { credentials: '__CREDENTIALS__', cache: 'no-store', headers: { Accept: 'text/event-stream' } })
     .then(async (response) => {
       probe.status = 'open';
       probe.httpStatus = response.status;
