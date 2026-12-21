@@ -15,3 +15,11 @@ Shared data models, exception hierarchy, and error classification for web search
 ## Dependencies
 
 - `utils.text_cleaner`
+
+## Failure Reading Invariants
+
+- The verdict of every failure shape (how often the retry loop asks again, what the chain does to the credential, whether the failure ends with the owner of the search configuration) is pinned in `tests/toolkits/web_search/test_failure_verdict_table.py` and `test_volcengine_failure_verdicts.py`; `test_chain_payment_required.py` pins the answers that must never start the long depleted cooldown, such as a per-second 429 that names a monthly quota. A change in how failures are read moves a row only by editing that row with its reason beside it, and only toward a milder verdict or into the account's state, never to a harsher one.
+- A provider's private numeric codes live only in the declaration table of the adapter that knows the provider (`providers/volcengine_doubao_search.py`, the `CodeN` of its error envelope). The marker lists in `error_handling.py` hold words and HTTP status numbers, so a new adapter declares its kinds and adds no marker to the shared layer.
+- The kind of a failure is read from its words as well as its status. A non-JSON 200 page has no status; `RestSearch._send` keeps the first 200 characters of its text, which tell a 502 or timeout page (worth another attempt) from a maintenance page, and the words of a gateway's 5xx tell a quota or rate-limit failure from an outage. Reading the status alone would retry the quota failure and stop retrying the pages.
+- The sentences the model reads are fixed wording per recognised failure. The one place third-party words get through is the fallback line of `failure_sentence`, which repeats the first 100 characters of the failure's own message; no branch quotes a provider's answer on purpose, because the path that carries the text to the model masks credentials and strips structure markers but leaves natural language as the provider wrote it.
+- `is_gateway_fallback_failure` decides from the failure's own status and words, not from its kind: a kind-based test would also send 408, 425 and 500 answers to the user's own key, a wider fallback than the gateway failures it exists for.
