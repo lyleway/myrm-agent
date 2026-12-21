@@ -1,10 +1,10 @@
 """Chrome E2E: the chat's wiki quick lane names the retrieved pages its answer was not built from, and saving the answer leaves the note out.
 
-The quick lane answers a question from the wiki without a model: it reads the first pages of what the query retrieves and used to
-say nothing of the rest. Nothing between the composer and the page is stubbed: the real composer sends the turn, the real server
-picks the lane and queries a real vault of 22 pages, and the page draws the reply. The only model is a scripted local endpoint, so
-the test holds no key and reaches no model: the lane calls none, and a turn that wrongly ran the agent would offer tools to the
-endpoint and fail the test.
+The quick lane answers a question from the wiki without a model: it reads the first pages of what the query retrieves, so the pages
+it leaves unread are named after the answer. Nothing between the composer and the page is stubbed: the real composer sends the turn,
+the real server picks the lane and queries a real vault of 22 pages, and the page draws the reply. The only model is a scripted local
+endpoint, so the test holds no key and reaches no model: the lane calls none, and a turn that wrongly ran the agent would offer tools
+to the endpoint and fail the test.
 
 Contract asserted:
 
