@@ -15,16 +15,23 @@ import json
 import time
 from collections.abc import Callable, Mapping
 from contextlib import suppress
+from typing import cast
 
 import httpx
 
-from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, guarded_httpx_request
-from tests.support.webui_link_browser import PASSWORD, USERNAME
+from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, guarded_httpx_request, navigate_mcp_page
+from tests.support.webui_link_browser import PASSWORD, USERNAME, exchange_status, issue_token, page_origin, wait_for_app
 
 STREAM_ENDED = "ended"
 STREAM_FAILED = "error"
 SOCKET_OPEN = "open"
 SOCKET_CLOSED = "closed"
+SESSION_STREAM = "sessionStreamProbe"
+MACHINE_STREAM = "machineStreamProbe"
+TERMINAL = "terminalProbe"
+# What a revoked connection is told: the WebSocket close code the server picks for "credential revoked".
+REVOKED_CLOSE_CODE = 4401
+CONNECTION_WAIT_SEC = 10.0
 _POLL_SEC = 0.25
 
 # `__NAME__` is the window property the probe publishes itself under; `__CREDENTIALS__` is `include` for a request that carries
@@ -73,6 +80,22 @@ _START_TERMINAL_PROBE_JS = """(() => {
   };
   return { ready: true };
 })()"""
+
+
+# The app's own workspace stream (dev-build handles of `ConnectionManager`): connected, and how often the app had to reconnect it.
+_WATCH_WORKSPACE_STREAM_JS = """(async () => {
+  const wait = window.__MYRM_WAIT_WORKSPACE_STREAM__;
+  if (typeof wait !== 'function') return { ok: false, err: 'missing-wait-hook' };
+  const ready = await wait(30000);
+  window.__workspaceStreamReconnects = 0;
+  window.addEventListener('myrm_workspace_stream_reconnected', () => { window.__workspaceStreamReconnects += 1; });
+  return ready;
+})()"""
+
+_WORKSPACE_STREAM_STATE_JS = """(() => ({
+  connected: window.__MYRM_WORKSPACE_STREAM_STATUS__?.().connected ?? null,
+  reconnects: window.__workspaceStreamReconnects ?? null,
+}))()"""
 
 
 def start_stream_probe(browser: ChromeMcpClient, page: McpPage, name: str, *, with_session: bool) -> None:
@@ -132,10 +155,95 @@ def request_json_from_page(
     return int(str(result["status"])), result.get("answer")
 
 
+def guarded_response(client: httpx.Client, method: str, url: str, **kwargs: object) -> httpx.Response:
+    """`guarded_httpx_request` for an `httpx.Client`: what comes back is an `httpx.Response`."""
+    return cast(httpx.Response, guarded_httpx_request(client, method, url, **kwargs))
+
+
+def hold_connections(browser: ChromeMcpClient, page: McpPage, admin: httpx.Client, api_url: str) -> str:
+    """Sign the browser in with a login link, then let it hold a terminal socket and the workspace event stream as that session.
+
+    The page ends on a plain document of the UI origin, where the probes run. Returns the id of the terminal it opened.
+    """
+    origin = page_origin(browser, page)
+    assert exchange_status(browser, page, origin, issue_token(admin, api_url)) == 200, "the login link was refused"
+    wait_for_app(browser, page)
+    navigate_mcp_page(browser, page, f"{origin}/api/v1/health")
+    status, opened = request_json_from_page(browser, page, "POST", "/api/v1/terminal/sessions", {})
+    assert status == 201 and isinstance(opened, dict), f"the terminal was not opened: {status} {opened}"
+    terminal_id = str(opened["id"])
+    try:
+        start_terminal_probe(browser, page, TERMINAL, terminal_id)
+        start_stream_probe(browser, page, SESSION_STREAM, with_session=True)
+        wait_for_probe(
+            browser,
+            page,
+            TERMINAL,
+            lambda probe: probe["status"] == SOCKET_OPEN,
+            timeout_sec=15.0,
+            what="the terminal socket opening",
+        )
+    except BaseException:
+        end_terminal(admin, api_url, PASSWORD, terminal_id)
+        raise
+    return terminal_id
+
+
+def assert_connections_held(browser: ChromeMcpClient, page: McpPage, *, for_sec: float) -> None:
+    """Nothing cut the session's terminal socket or its event stream during the last `for_sec` seconds."""
+    time.sleep(for_sec)
+    stream = read_probe(browser, page, SESSION_STREAM)
+    assert stream["status"] in ("pending", "open") and stream["httpStatus"] in (None, 200), f"the event stream was cut: {stream}"
+    terminal = read_probe(browser, page, TERMINAL)
+    assert terminal["status"] == SOCKET_OPEN, f"the terminal socket was cut: {terminal}"
+
+
+def wait_for_terminal_revoked(browser: ChromeMcpClient, page: McpPage) -> dict[str, object]:
+    """The terminal socket closes with the revoked code, and cleanly."""
+    closed = wait_for_probe(
+        browser,
+        page,
+        TERMINAL,
+        lambda probe: probe["status"] == SOCKET_CLOSED,
+        timeout_sec=CONNECTION_WAIT_SEC,
+        what="the terminal socket closing",
+    )
+    assert closed["closeCode"] == REVOKED_CLOSE_CODE and closed["wasClean"] is True, f"the terminal socket: {closed}"
+    return closed
+
+
+def wait_for_stream_ended(browser: ChromeMcpClient, page: McpPage, name: str) -> dict[str, object]:
+    """The event stream ends the way a finished response does: an event stream answered 200, and no transport error."""
+    ended = wait_for_probe(
+        browser,
+        page,
+        name,
+        lambda probe: probe["status"] in (STREAM_ENDED, STREAM_FAILED),
+        timeout_sec=CONNECTION_WAIT_SEC,
+        what="the event stream ending",
+    )
+    assert ended["status"] == STREAM_ENDED, f"{name} did not end cleanly: {ended}"
+    assert ended["httpStatus"] == 200 and "text/event-stream" in str(ended["contentType"]), ended
+    return ended
+
+
+def watch_workspace_stream(browser: ChromeMcpClient, page: McpPage) -> None:
+    """Wait until the app's own workspace stream is connected, then count the reconnections the app makes from here on."""
+    ready = browser.evaluate(page, _WATCH_WORKSPACE_STREAM_JS, timeout_sec=45.0)
+    assert isinstance(ready, dict) and ready.get("ok") is True, f"the app's workspace stream did not connect: {ready}"
+
+
+def workspace_stream_state(browser: ChromeMcpClient, page: McpPage) -> tuple[object, object]:
+    """Whether the app's workspace stream is connected, and how many times it reconnected since `watch_workspace_stream`."""
+    state = browser.evaluate(page, _WORKSPACE_STREAM_STATE_JS, timeout_sec=15.0)
+    assert isinstance(state, dict), state
+    return state["connected"], state["reconnects"]
+
+
 def end_terminal(client: httpx.Client, api_url: str, password: str, terminal_id: str) -> None:
     """End a terminal a test opened. It belongs to the admin's session user, so it is ended from a fresh session of that user."""
     with suppress(httpx.HTTPError):
-        signed_in = guarded_httpx_request(
+        signed_in = guarded_response(
             client,
             "POST",
             f"{api_url}/webui/auth/login",
