@@ -13,8 +13,8 @@
 - MIN_TEXT_CONTRAST: the contrast ratio small text must reach (WCAG AA)
 
 [POS]
-Shared by tests/e2e/test_background_tasks_leftover_chrome_e2e.py (seeded job) and test_background_tasks_leftover_live_chrome_e2e.py
-(job started by the agent from the chat).
+Shared by tests/e2e/test_background_tasks_leftover_chrome_e2e.py (seeded job) and the live files of jobs the agent started from the
+chat: test_background_tasks_leftover_live_chrome_e2e.py and test_background_job_lifecycle_live_chrome_e2e.py.
 """
 
 from __future__ import annotations
