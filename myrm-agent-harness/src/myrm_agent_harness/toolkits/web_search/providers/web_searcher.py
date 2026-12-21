@@ -92,7 +92,10 @@ class SearchServiceConfig(BaseModel):
         default=2,
         ge=0,
         le=8,
-        description="Number of retries after the first failed search attempt",
+        description=(
+            "Number of retries after the first failed search attempt. The retry that follows a gateway failure "
+            "goes to the provider directly, so with 0 retries a gateway failure is final"
+        ),
     )
     retry_backoff_base_seconds: float = Field(default=0.5, ge=0.0, le=60.0)
     retry_backoff_max_seconds: float = Field(default=8.0, ge=0.0, le=120.0)
@@ -264,8 +267,12 @@ class WebSearcher:
                 else:
                     results = await search_service.search(query, num_results)
             except Exception as exc:
+                last_attempt = attempt >= max_attempts - 1
+                # The direct attempt after a gateway failure is one of the configured attempts: the last attempt has
+                # none left, so its failure is reported as it is.
                 if (
                     not bypass_gateway
+                    and not last_attempt
                     and self.config.gateway_config
                     and self.config.gateway_config.use_gateway
                     and self.config.api_key
@@ -275,7 +282,7 @@ class WebSearcher:
                     bypass_gateway = True
                     continue
 
-                if not is_retryable_search_error(exc) or attempt >= max_attempts - 1:
+                if not is_retryable_search_error(exc) or last_attempt:
                     ctx = build_search_error_context(
                         exc,
                         query=query,
@@ -295,16 +302,7 @@ class WebSearcher:
 
             return results
 
-        msg = f"Search request failed after {max_attempts} attempts"
-        raise SearchAPIError(
-            msg,
-            context=build_search_error_context(
-                RuntimeError(msg),
-                query=query,
-                provider=provider,
-                attempt_index=max(0, max_attempts - 1),
-            ),
-        )
+        raise AssertionError("unreachable: the last attempt returns or raises")
 
     async def search_and_process(
         self,

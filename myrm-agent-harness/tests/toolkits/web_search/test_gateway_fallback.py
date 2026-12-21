@@ -1,12 +1,14 @@
 """A search routed through the tool gateway falls back to the user's own provider key only for the failures that key avoids.
 
 The reading is the gateway failure's own text and status, not the sentence the model is told: the sentence is worded for
-the model and may drop the words the fallback looks for. The real retry loop runs against a fake network that answers the
-gateway host and the provider's own host differently; only the provider's HTTP round trip is faked.
+the model and may drop the words the fallback looks for. The direct request is one of the configured attempts, so the
+last attempt has none left. The real retry loop runs against a fake network that answers the gateway host and the
+provider's own host differently; only the provider's HTTP round trip is faked.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 
 import httpx
@@ -14,7 +16,7 @@ import pytest
 
 from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.web_search.core.error_handling import is_gateway_fallback_failure
-from myrm_agent_harness.toolkits.web_search.core.exceptions import ErrorContext, SearchAPIError
+from myrm_agent_harness.toolkits.web_search.core.exceptions import ErrorContext, SearchAPIError, SearchFailureKind
 from myrm_agent_harness.toolkits.web_search.providers import rest_search
 from myrm_agent_harness.toolkits.web_search.providers.rest_search import RestSearch, SearchHTTPError
 from myrm_agent_harness.toolkits.web_search.providers.search_adapters import SearchRequest
@@ -72,12 +74,13 @@ def test_a_rejected_credential_a_throttle_or_a_bad_request_stays_with_the_gatewa
     assert is_gateway_fallback_failure(error) is False
 
 
-def _searcher() -> WebSearcher:
+def _searcher(search_max_retries: int = 2) -> WebSearcher:
     return WebSearcher(
         SearchServiceConfig(
             search_service="tavily",
             api_key="own-key",
             gateway_config=_GATEWAY,
+            search_max_retries=search_max_retries,
             retry_backoff_base_seconds=0.0,
             retry_backoff_max_seconds=0.0,
         )
@@ -108,6 +111,20 @@ def _network(
 
 def _gateway_says(status: int, text: str) -> Callable[[httpx.Request], httpx.Response]:
     return lambda request: httpx.Response(status, text=text, request=request)
+
+
+def _gateway_refuses_then_says(refusals: int, status: int, text: str) -> Callable[[httpx.Request], httpx.Response]:
+    """The gateway refuses the connection ``refusals`` times, which the loop retries on the gateway, then answers."""
+    refused = 0
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        nonlocal refused
+        if refused < refusals:
+            refused += 1
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(status, text=text, request=request)
+
+    return answer
 
 
 @pytest.mark.parametrize(
@@ -181,3 +198,37 @@ async def test_a_gateway_that_refuses_the_connection_is_retried_and_never_bypass
         await _searcher().search("q", 5)
 
     assert asked == {_GATEWAY_HOST: 3}
+
+
+async def test_a_gateway_failure_after_earlier_retries_is_replaced_while_an_attempt_remains(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = _network(monkeypatch, _gateway_refuses_then_says(1, 502, "Bad Gateway"))
+
+    results = await _searcher().search("q", 5)
+
+    assert [result.link for result in results] == ["https://example.com/own"]
+    assert asked == {_GATEWAY_HOST: 2, _OWN_HOST: 1}
+
+
+@pytest.mark.parametrize(
+    ("search_max_retries", "refusals"),
+    [pytest.param(0, 0, id="no_retries_configured"), pytest.param(2, 2, id="after_two_refusals")],
+)
+async def test_a_gateway_failure_on_the_last_attempt_is_reported_as_it_is(
+    search_max_retries: int, refusals: int, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The direct request would be an attempt beyond the configured ones, so the gateway's own failure is the answer."""
+    asked = _network(monkeypatch, _gateway_refuses_then_says(refusals, 502, "Bad Gateway"))
+
+    with (
+        caplog.at_level(logging.WARNING, logger="myrm_agent_harness.toolkits.web_search.providers.web_searcher"),
+        pytest.raises(SearchAPIError) as raised,
+    ):
+        await _searcher(search_max_retries).search("q", 5)
+
+    context = raised.value.context
+    assert (context.status_code, context.kind) == (502, SearchFailureKind.TRANSIENT)
+    assert str(raised.value).startswith("Search request failed: ")
+    assert asked == {_GATEWAY_HOST: refusals + 1}
+    assert "falling back" not in caplog.text
