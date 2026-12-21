@@ -11,12 +11,14 @@ from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     AllQueriesFailedError,
     SearchAPIError,
-    SearchConfigError,
+    SearchFailureKind,
 )
 from myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search import (
     VolcengineDoubaoSearch,
 )
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig, WebSearcher
+
+from ._fakes import VOLCENGINE_HTTP_CLIENT, answering_http
 
 
 def _sample_response() -> dict[str, object]:
@@ -270,7 +272,7 @@ async def test_a_key_the_envelope_calls_unknown_ends_the_search_as_a_credential_
 
     context = raised.value.primary_context
     assert context is not None
-    assert context.error_code == SearchConfigError.__name__
+    assert context.kind is SearchFailureKind.CONFIG_OR_AUTH
     assert is_config_or_auth_context(context)
     assert not context.retryable
 
@@ -293,6 +295,21 @@ async def test_volcengine_search_invalid_json_raises() -> None:
         pytest.raises(SearchAPIError, match="invalid JSON"),
     ):
         await client.search("bad json", num_results=1)
+
+
+@pytest.mark.asyncio
+async def test_volcengine_search_payload_that_is_no_object_raises_with_its_context() -> None:
+    client = VolcengineDoubaoSearch(api_key="test-key")
+    http = answering_http(httpx.Response(200, json=["not", "an", "object"]))
+
+    with (
+        patch(VOLCENGINE_HTTP_CLIENT, return_value=http),
+        pytest.raises(SearchAPIError, match="unexpected payload") as raised,
+    ):
+        await client.search("array payload", num_results=1)
+
+    assert raised.value.context.query == "array payload"
+    assert raised.value.context.metadata["provider"] == "volcengine_doubao"
 
 
 @pytest.mark.asyncio

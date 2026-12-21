@@ -782,7 +782,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `support/budget_day_clock.py` | 辅助 | 预算日测试共用的本机时钟控制：`host_timezone`（切换进程时区并还原）、`budget_today`（让守卫与恢复窗口读到指定的本机日期）、`host_day_start_utc`（按分钟读本机时钟求出某天的起点，与被测函数不共用代码） |
 | `lifecycle/test_instance_auto_backup_schedule.py` | 模块 | 调度器注册整实例定时备份检查：任务 id `instance_auto_backup`、每小时间隔、启动后约 5 分钟首次触发、不影响同调度器的相邻任务；数据库维护任务 `db_maintenance` 每 6 小时、首次在启动后约 3 分钟（不与首屏请求抢事件循环） |
 | `lifecycle/test_checkpoint_history_schedule.py` | 模块 | 调度器注册 checkpoint 历史裁剪：任务 id `checkpoint_history_prune`、每 6 小时、启动后约 10 分钟首次触发、不影响同调度器的相邻任务；任务把裁剪交给服务 |
-| `lifecycle/test_browser_warmup.py` | 模块 | 应用的浏览器池由唯一的建池入口预热、从不在使用者脚下被替换：无池时按完整配方建池并预热；启动期间请求已建好的池原样保留（不关闭、不重建）；请求与预热同时需要池时共用同一个池；200 个请求 + 20 次预热并发只建一次、配方完整、从不关闭；关闭会关闭并遗忘池，没有池时不创建 |
+| `lifecycle/test_browser_warmup.py` | 模块 | 应用的浏览器池由唯一的建池入口预热、从不在使用者脚下被替换：无池时按完整配方建池并预热；启动期间请求已建好的池原样保留（不关闭、不重建）；请求与预热同时需要池时共用同一个池；200 个请求 + 20 次预热并发只建一次、配方完整、从不关闭；关闭会关闭并遗忘池，没有池时不创建；预热在建池之前把全局会话保险库交给 web_fetch（建池失败时它也已交出） |
 | `config/test_ensure_browser_pool.py` | 模块 | `ensure_browser_pool` 的契约：池带完整配方（容量、配置含云端点、启动参数、扩展桥、代理池、出口守卫）；运营方证书开关到达池；已存在的池原样返回且不再解析任何成分；别处建的池从不被替换；200 个并发调用只建一次；建池失败不留池、下一个调用重建 |
 | `config/test_browser_proxy_resolution.py` | 模块 | `resolve_browser_proxy_pool`：库里启用的代理优先于 `MYRM_PROXIES`；关闭或为空时回退环境变量；配置不可读时回退环境变量；都没有则无池 |
 | `lifecycle/test_browser_profile_gc_schedule.py` | 模块 | 调度器注册浏览器临时 profile 目录回收：任务 id `browser_profile_gc`、每 6 小时、启动后约 15 分钟首次触发、不影响相邻任务；任务以 `dry_run=False` 且保持库默认的 24 小时年龄闸真实回收，并在工作线程执行（目录遍历与进程表读取不占事件循环）；回收失败只记警告、不逃逸给调度器 |

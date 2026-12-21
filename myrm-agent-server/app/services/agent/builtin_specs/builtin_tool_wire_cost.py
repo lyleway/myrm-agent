@@ -30,7 +30,7 @@ BUILTIN_TOOL_TOKENS: Final[Mapping[str, Mapping[str, int]]] = {
     "web_search": {"en": 1361, "zh": 1503},
     "memory": {"en": 1822, "zh": 1922},
     "wiki": {"en": 890, "zh": 978},
-    "browser": {"en": 3880, "zh": 3880},
+    "browser": {"en": 3899, "zh": 3899},
     "computer_use": {"en": 1452, "zh": 1452},
     "image_generation": {"en": 766, "zh": 766},
     "video_generation": {"en": 796, "zh": 796},

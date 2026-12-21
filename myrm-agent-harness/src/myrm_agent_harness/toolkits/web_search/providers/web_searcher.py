@@ -6,8 +6,8 @@ result caching, single-flight coalescing, and conversion to LangChain Documents.
 [INPUT]
 core.config.gateway::ToolGatewayConfig (POS: Tool Gateway configuration, routes third-party tool requests through one gateway)
 web_search.core.common::SearchResult (POS: Unified search result dataclass)
-web_search.core.error_handling::batch_failure_context, build_search_error_context, is_retryable_search_error (POS: Search error classification)
-web_search.core.exceptions::AllQueriesFailedError, ErrorContext, SearchAPIError (POS: Search exception types)
+web_search.core.error_handling::batch_failure_context, build_search_error_context, failure_sentence, is_gateway_fallback_failure, is_retryable_search_error (POS: Search error classification)
+web_search.core.exceptions::AllQueriesFailedError, ErrorContext, SearchAPIError, SearchFailureKind (POS: Search exception types)
 web_search.coalescing.search_coalescing::await_coalesced_search, bucket_search_limit, build_search_cache_key (POS: Search cache coalescing)
 web_search.processing._explicit_params::resolve_site_operators, resolve_time_range (POS: Explicit constraint mapper; maps the query's site: operators and the time_range onto the serving provider's own parameters)
 web_search.processing.search_results_processor::search_results_to_documents (POS: Search-result to Document converter)
@@ -46,12 +46,15 @@ from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
     batch_failure_context,
     build_search_error_context,
+    failure_sentence,
+    is_gateway_fallback_failure,
     is_retryable_search_error,
 )
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     AllQueriesFailedError,
     ErrorContext,
     SearchAPIError,
+    SearchFailureKind,
 )
 from myrm_agent_harness.toolkits.web_search.processing._explicit_params import (
     resolve_site_operators,
@@ -89,7 +92,10 @@ class SearchServiceConfig(BaseModel):
         default=2,
         ge=0,
         le=8,
-        description="Number of retries after the first failed search attempt",
+        description=(
+            "Number of retries after the first failed search attempt. The retry that follows a gateway failure "
+            "goes to the provider directly, so with 0 retries a gateway failure is final"
+        ),
     )
     retry_backoff_base_seconds: float = Field(default=0.5, ge=0.0, le=60.0)
     retry_backoff_max_seconds: float = Field(default=8.0, ge=0.0, le=120.0)
@@ -261,29 +267,22 @@ class WebSearcher:
                 else:
                     results = await search_service.search(query, num_results)
             except Exception as exc:
+                last_attempt = attempt >= max_attempts - 1
+                # The direct attempt after a gateway failure is one of the configured attempts: the last attempt has
+                # none left, so its failure is reported as it is.
                 if (
                     not bypass_gateway
+                    and not last_attempt
                     and self.config.gateway_config
                     and self.config.gateway_config.use_gateway
                     and self.config.api_key
+                    and is_gateway_fallback_failure(exc)
                 ):
-                    error_msg = self._extract_key_error(exc).lower()
-                    if (
-                        "502" in error_msg
-                        or "503" in error_msg
-                        or "504" in error_msg
-                        or "402" in error_msg
-                        or "insufficient" in error_msg
-                        or "timeout" in error_msg
-                    ):
-                        logger.warning(
-                            "Gateway search failed (%s), falling back to direct provider API (BYOK)",
-                            error_msg,
-                        )
-                        bypass_gateway = True
-                        continue
+                    logger.warning("Gateway search failed (%s), falling back to direct provider API (BYOK)", exc)
+                    bypass_gateway = True
+                    continue
 
-                if not is_retryable_search_error(exc) or attempt >= max_attempts - 1:
+                if not is_retryable_search_error(exc) or last_attempt:
                     ctx = build_search_error_context(
                         exc,
                         query=query,
@@ -291,7 +290,7 @@ class WebSearcher:
                         attempt_index=attempt,
                     )
                     raise SearchAPIError(
-                        f"Search request failed: {self._extract_key_error(exc)}",
+                        f"Search request failed: {failure_sentence(exc)}",
                         context=ctx,
                     ) from exc
                 delay = min(
@@ -303,16 +302,7 @@ class WebSearcher:
 
             return results
 
-        msg = f"Search request failed after {max_attempts} attempts"
-        raise SearchAPIError(
-            msg,
-            context=build_search_error_context(
-                RuntimeError(msg),
-                query=query,
-                provider=provider,
-                attempt_index=max(0, max_attempts - 1),
-            ),
-        )
+        raise AssertionError("unreachable: the last attempt returns or raises")
 
     async def search_and_process(
         self,
@@ -349,6 +339,7 @@ class WebSearcher:
                 query=query,
                 retryable=True,
                 error_code="TimeoutError",
+                kind=SearchFailureKind.TRANSIENT,
                 metadata={
                     "provider": self.config.search_service,
                     "phase": "search_and_process",
@@ -359,55 +350,9 @@ class WebSearcher:
             logger.warning(f"Search '{query}' failed: {err.message}")
             return query, [], err
         except Exception as e:
-            error_msg = self._extract_key_error(e)
-            logger.warning(f"Search '{query}' failed: {error_msg}")
+            # The log keeps the status and the provider's code, which the model's sentence leaves out.
+            logger.warning("Search '%s' failed: %s", query, e)
             return query, [], e
-
-    def _extract_key_error(self, e: Exception) -> str:
-        """Extract key error information from exception, filtering out redundant stack trace information
-
-        Args:
-            e: Exception object
-
-        Returns:
-            Concise error message string
-        """
-        error_str = str(e)
-        error_lower = error_str.lower()
-
-        # Semantic checks first: content-based matching must precede class-name matching, because
-        # a provider failure reaches this point wrapped in generic connection or timeout classes.
-        if "exceeds" in error_lower and ("usage limit" in error_lower or "plan" in error_lower):
-            return "Search service quota exceeded — upgrade your plan or use a different API key"
-        if "invalid api key" in error_lower or "invalid_api_key" in error_lower:
-            return "Search service authentication failed — invalid API key"
-        if "rate limit" in error_lower or "429" in error_str:
-            return "Search service rate limit exceeded (429 Too Many Requests)"
-        if "401" in error_str or "unauthorized" in error_lower:
-            return "Search service authentication failed (401 Unauthorized)"
-        if "403" in error_str or "forbidden" in error_lower:
-            return "Search service access denied (403 Forbidden)"
-        if "502" in error_str:
-            return "Search service unavailable (502 Bad Gateway)"
-        if "503" in error_str:
-            return "Search service temporarily unavailable (503 Service Unavailable)"
-        if "504" in error_str:
-            return "Search service timeout (504 Gateway Timeout)"
-
-        # Generic connection / timeout errors (checked after semantic matches)
-        if "connection refused" in error_lower:
-            return "Cannot connect to search service"
-        if "connectionerror" in error_lower and "apiconnectionerror" not in error_lower:
-            return "Cannot connect to search service"
-        if "timeouterror" in error_lower or "timed out" in error_lower:
-            return "Search request timeout"
-
-        if "jsondecode" in error_lower or "expecting value" in error_lower:
-            return "Search service returned invalid response"
-
-        error_type = type(e).__name__
-        short_msg = error_str[:100] if len(error_str) > 100 else error_str
-        return f"{error_type}: {short_msg}"
 
     async def multi_query_parallel_search(
         self,
@@ -440,11 +385,10 @@ class WebSearcher:
             return results
 
         if failed_queries:
-            details = [(q, self._extract_key_error(err)) for q, err in failed_queries]
-            first_error = failed_queries[0][1]
-            key_error = self._extract_key_error(first_error)
+            details = [(q, failure_sentence(err)) for q, err in failed_queries]
+            _, first_sentence = details[0]
             raise AllQueriesFailedError(
-                f"Web search failed: {key_error}",
+                f"Web search failed: {first_sentence}",
                 failed_queries=details,
                 primary_context=batch_failure_context(err for _, err in failed_queries),
             )

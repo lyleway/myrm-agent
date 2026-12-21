@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - SearchResult, Citation, WebSearchTools, RestSearch, SearchServiceConfig: core search types and tools
-- Error types: AllQueriesFailedError, SearchAPIError, SearchConfigError, WebSearchError, ErrorContext
+- Error types: AllQueriesFailedError, SearchAPIError, SearchConfigError, WebSearchError, ErrorContext, SearchFailureKind
 - is_config_or_auth_failure: whether a search failed for a reason only the owner of its configuration can fix
 - combine_search_results_unified, search_results_to_documents: result processors
 
@@ -22,7 +22,14 @@ from typing import TYPE_CHECKING
 
 from .core.common import Citation, SearchResult
 from .core.error_handling import is_config_or_auth_failure
-from .core.exceptions import AllQueriesFailedError, ErrorContext, SearchAPIError, SearchConfigError, WebSearchError
+from .core.exceptions import (
+    AllQueriesFailedError,
+    ErrorContext,
+    SearchAPIError,
+    SearchConfigError,
+    SearchFailureKind,
+    WebSearchError,
+)
 from .processing.search_results_processor import (
     combine_search_results_unified,
     search_results_to_documents,
@@ -40,6 +47,7 @@ __all__ = [
     "RestSearch",
     "SearchAPIError",
     "SearchConfigError",
+    "SearchFailureKind",
     "SearchResult",
     "SearchServiceConfig",
     "WebSearchError",

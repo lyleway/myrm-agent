@@ -124,6 +124,71 @@ async def test_a_ref_whose_element_is_gone_fails_and_nothing_else_is_clicked() -
     assert interactor.metrics.total_failures == 1
 
 
+@pytest.mark.asyncio
+async def test_the_presence_check_passes_a_ref_whose_element_exists_and_acts_on_nothing() -> None:
+    page = AsyncMock(spec=Page)
+    locator = AsyncMock()
+    page.locator.return_value = locator
+    interactor = make_interactor(page, {"e0": RefInfo(role="button", name="B")})
+
+    await interactor.require_ref_present("e0", "click")
+
+    page.locator.assert_called_once_with("aria-ref=e0")
+    locator.wait_for.assert_awaited_once()
+    locator.click.assert_not_awaited()
+    assert interactor.metrics.total_failures == 0
+
+
+@pytest.mark.asyncio
+async def test_the_presence_check_refuses_a_ref_whose_element_is_gone() -> None:
+    page = AsyncMock(spec=Page)
+    locator = AsyncMock()
+    locator.wait_for.side_effect = Exception("Timeout 800ms exceeded")
+    page.locator.return_value = locator
+    interactor = make_interactor(page, {"e0": RefInfo(role="button", name="B")})
+
+    with pytest.raises(RefNotFoundError, match="Ref not found: e0"):
+        await interactor.require_ref_present("e0", "click")
+
+    assert interactor.metrics.total_failures == 1
+
+
+@pytest.mark.asyncio
+async def test_the_presence_check_refuses_a_ref_that_was_never_listed(interactor: Interactor) -> None:
+    with pytest.raises(RefNotFoundError, match="Ref not found: e999"):
+        await interactor.require_ref_present("e999", "click")
+
+
+@pytest.mark.asyncio
+async def test_the_presence_check_refuses_a_ref_an_open_layer_covers(mock_page: MagicMock) -> None:
+    interactor = make_interactor(mock_page)
+    interactor.refs.merge(
+        {},
+        blocked={"e2": RefInfo(role="link", name="Home")},
+        document="test-document",
+        reach=None,
+        url="https://example.test/",
+    )
+
+    with pytest.raises(RefBlockedError, match="dialog or overlay"):
+        await interactor.require_ref_present("e2", "click")
+
+    mock_page.locator.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_the_presence_check_leaves_a_closed_tab_to_the_interaction_that_follows() -> None:
+    page = AsyncMock(spec=Page)
+    locator = AsyncMock()
+    locator.wait_for.side_effect = Exception("Target page, context or browser has been closed")
+    page.locator.return_value = locator
+    interactor = make_interactor(page, {"e0": RefInfo(role="button", name="B")})
+
+    await interactor.require_ref_present("e0", "click")
+
+    assert interactor.metrics.total_failures == 0
+
+
 _RESTORE = "myrm_agent_harness.toolkits.browser.session.interactor.restore_page_refs"
 _THREE_REFS = {
     "e1": RefInfo(role="button", name="One"),

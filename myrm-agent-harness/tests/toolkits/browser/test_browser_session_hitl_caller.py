@@ -75,3 +75,20 @@ async def test_interact_returns_guard_block_without_interactor() -> None:
 
     assert result == "[BLOCKED] user said no"
     interactor.interact.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_interact_hands_the_guard_a_check_of_the_target_it_may_run_before_asking() -> None:
+    session = _make_session()
+    interactor = MagicMock(interact=AsyncMock(return_value="ok"), require_ref_present=AsyncMock())
+    session._require_interactor = MagicMock(return_value=interactor)
+
+    with patch(
+        "myrm_agent_harness.toolkits.browser.tools.semantic_dom_hitl.enforce_semantic_interaction_guard",
+        new=AsyncMock(return_value=None),
+    ) as guard_mock:
+        await BrowserSession.interact(session, "type", "e7", "hello")
+
+    interactor.require_ref_present.assert_not_awaited()
+    await guard_mock.await_args.kwargs["ensure_target"]()
+    interactor.require_ref_present.assert_awaited_once_with("e7", "type", "hello")
