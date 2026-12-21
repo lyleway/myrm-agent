@@ -27,6 +27,8 @@ def _local_admin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[No
     monkeypatch.setenv("WEBUI_MODE", "true")
     monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
     monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
+    # Remote mode turns the auth audit on, and its default file lives in the working directory.
+    monkeypatch.setattr("app.middleware.auth_audit.AUDIT_LOG_FILE", tmp_path / "logs" / "auth_audit.jsonl")
     get_deploy_mode.cache_clear()
     from app.platform_utils.deployment_capabilities import _reset_capabilities_cache_for_testing
 

@@ -43,6 +43,8 @@ def _remote_webui_with_a_password(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("WEBUI_MODE", "true")
     monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
     monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
+    # Remote mode turns the auth audit on, and its default file lives in the working directory.
+    monkeypatch.setattr("app.middleware.auth_audit.AUDIT_LOG_FILE", tmp_path / "logs" / "auth_audit.jsonl")
     get_deploy_mode.cache_clear()
     _reset_capabilities_cache_for_testing()
     admin_store.save_admin("admin", hash_password("Str0ng!Pass"))
