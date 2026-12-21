@@ -15,6 +15,7 @@ test_key_press_operator_gate.py.
 from __future__ import annotations
 
 from itertools import combinations
+from typing import get_args
 
 import pytest
 
@@ -68,6 +69,10 @@ def _entries_hit(text: str, platform: OSType = "macos") -> str | None:
 
 
 class TestTables:
+    def test_the_platforms_under_test_are_every_platform_there_is(self) -> None:
+        """A platform added to `OSType` fails here until its table and its expected chords exist."""
+        assert set(_PLATFORMS) == set(get_args(OSType)) == set(BLOCKED_COMBINATIONS) == set(_TABLES)
+
     @pytest.mark.parametrize("platform", _PLATFORMS)
     def test_each_platform_holds_exactly_its_documented_chords(self, platform: OSType) -> None:
         spellings = [entry.spelling for entry in BLOCKED_COMBINATIONS[platform]]

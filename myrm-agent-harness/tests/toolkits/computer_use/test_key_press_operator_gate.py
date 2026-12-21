@@ -103,17 +103,17 @@ class TestKeyActionHandsTheBackendTheCanonicalCombination:
 class TestRefusedBeforeAnyDisplayIO:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("text", "reply_starts_with"),
+        ("text", "reply_starts_with", "has_remedy"),
         [
-            ("Return Tab", "Error: Key part 'Return Tab' lists several keys separated by whitespace."),
-            ("cmd-q", "Error: Unknown key name 'cmd-q': keys are joined with '+', not '-'."),
-            ("*", "Safety: Rejected printable operator '*' as a key name."),
-            ("cmd+shift+q", "Safety: Blocked dangerous key combination: meta+shift+q"),
-            ("XF86PowerOff", "Safety: Blocked system action key 'XF86PowerOff'."),
+            ("Return Tab", "Error: Key part 'Return Tab' lists several keys separated by whitespace.", True),
+            ("cmd-q", "Error: Unknown key name 'cmd-q': keys are joined with '+', not '-'.", True),
+            ("*", "Safety: Rejected printable operator '*' as a key name.", True),
+            ("cmd+shift+q", "Safety: Blocked dangerous key combination: meta+shift+q", False),
+            ("XF86PowerOff", "Safety: Blocked system action key 'XF86PowerOff'.", True),
         ],
     )
-    async def test_refusal_carries_its_remedy_and_reaches_nothing(
-        self, monkeypatch: pytest.MonkeyPatch, text: str, reply_starts_with: str
+    async def test_refusal_reaches_nothing_and_only_a_blocked_combination_lacks_a_remedy(
+        self, monkeypatch: pytest.MonkeyPatch, text: str, reply_starts_with: str, has_remedy: bool
     ) -> None:
         session, backend = _session(monkeypatch, "linux")
 
@@ -122,7 +122,7 @@ class TestRefusedBeforeAnyDisplayIO:
 
         assert isinstance(reply, str)
         assert reply.startswith(reply_starts_with)
-        assert "[REMEDY_HINT: " in reply or "Blocked dangerous key combination" in reply
+        assert ("[REMEDY_HINT: " in reply) is has_remedy
         foreground.assert_not_called()
         backend.key.assert_not_called()
         backend.screenshot.assert_not_called()
