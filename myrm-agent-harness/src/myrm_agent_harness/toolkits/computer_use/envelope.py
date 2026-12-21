@@ -76,7 +76,6 @@ class EnvelopeCheckResult:
         "out_of_boundary",
         "budget_exhausted",
         "system_dialog_parent_untrusted",
-        "idle_timeout",
     ]
     detail: str = ""
 
