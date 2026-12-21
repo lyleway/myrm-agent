@@ -131,6 +131,15 @@ export function isLoopbackHost(hostname: string): boolean {
   );
 }
 
+/** Whether only this machine can open the link: its host is a loopback address. Text that is no URL is not one. */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    return isLoopbackHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Trim and strip trailing slashes from a Public Ingress base URL. */
 export function normalizePublicIngressBaseUrl(raw: string): string {
   const trimmed = raw.trim();

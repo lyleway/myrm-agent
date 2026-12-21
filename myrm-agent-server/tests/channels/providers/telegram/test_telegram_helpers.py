@@ -18,6 +18,7 @@ from app.channels.types import (
     MediaAttachment,
     MediaType,
     OutboundMessage,
+    QuickReply,
 )
 from app.channels.types.components import (
     ActionButton,
@@ -25,11 +26,28 @@ from app.channels.types.components import (
     SelectOption,
 )
 
+_TELEGRAM_CALLBACK_DATA_MAX_BYTES = 64
+
 
 def _keyboard_rows(msg: OutboundMessage) -> list[list[dict[str, str]]]:
     keyboard = build_inline_keyboard(msg)
     assert keyboard is not None
     return cast("list[list[dict[str, str]]]", keyboard["inline_keyboard"])
+
+
+def _callback_data(msg: OutboundMessage) -> list[str]:
+    return [button["callback_data"] for row in _keyboard_rows(msg) for button in row if "callback_data" in button]
+
+
+def _message_carrying(kind: str, payload: str) -> OutboundMessage:
+    """A message whose one button puts ``payload`` into its callback data: a quick reply, an action id or a menu value."""
+    base = {"channel": "telegram", "recipient_id": "123", "content": "hi", "user_id": "U"}
+    if kind == "qr":
+        return OutboundMessage(**base, quick_replies=(QuickReply(label="Reply", text=payload),))
+    if kind == "act":
+        return OutboundMessage(**base, components=((ActionButton(action_id=payload, label="Click"),),))
+    menu = SelectMenu(action_id="s1", placeholder="Choose", options=(SelectOption(label="A", value=payload),))
+    return OutboundMessage(**base, components=((menu,),))
 
 
 class TestBuildInlineKeyboard:
@@ -43,8 +61,6 @@ class TestBuildInlineKeyboard:
         assert build_inline_keyboard(msg) is None
 
     def test_quick_replies(self) -> None:
-        from app.channels.types import QuickReply
-
         msg = OutboundMessage(
             channel="telegram",
             recipient_id="123",
@@ -96,6 +112,32 @@ class TestBuildInlineKeyboard:
         )
         rows = _keyboard_rows(msg)
         assert len(rows[0]) == 2
+
+    @pytest.mark.parametrize("kind", ["qr", "act", "sel"])
+    def test_callback_data_that_fits_is_kept_whole(self, kind: str) -> None:
+        (data,) = _callback_data(_message_carrying(kind, "yes"))
+
+        assert data == f"{kind}:yes"
+
+    @pytest.mark.parametrize("kind", ["qr", "act", "sel"])
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            pytest.param("快捷回复" * 10, id="cjk"),
+            pytest.param("a" * 100, id="ascii"),
+            pytest.param("é" * 40, id="two-byte"),
+            pytest.param("😀" * 20, id="four-byte"),
+            pytest.param("混合mixed内容" * 6, id="mixed"),
+        ],
+    )
+    def test_callback_data_stays_within_the_bytes_telegram_accepts(self, kind: str, payload: str) -> None:
+        (data,) = _callback_data(_message_carrying(kind, payload))
+
+        kept = data.removeprefix(f"{kind}:")
+        assert len(data.encode()) <= _TELEGRAM_CALLBACK_DATA_MAX_BYTES
+        assert payload.startswith(kept)
+        # Cut as late as the limit allows: one more character would no longer fit.
+        assert len((data + payload[len(kept)]).encode()) > _TELEGRAM_CALLBACK_DATA_MAX_BYTES
 
 
 class TestSendMediaAttachment:
