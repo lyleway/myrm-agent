@@ -315,3 +315,31 @@ async def test_envelope_manager_emit_progress_payload() -> None:
         assert data["max_actions"] == 10
         assert data["remaining_budget"] == 7
         assert data["can_extend"] is True
+
+
+def test_envelope_manager_without_an_envelope_grants_nothing_and_extends_nothing(
+    envelope_manager: DesktopEnvelopeManager,
+) -> None:
+    assert envelope_manager.evaluate_and_consume(app_name="Notes", app_id="com.apple.Notes") == (
+        False,
+        "no_envelope",
+        "No active intent envelope registered",
+    )
+    assert envelope_manager.extend_lease(additional_steps=5) == 0
+
+
+@pytest.mark.asyncio
+async def test_envelope_manager_progress_reports_the_latest_usable_operation() -> None:
+    mgr = DesktopEnvelopeManager()
+    mgr.register_envelope(IntentEnvelopeSpec(task_id="t_last", allowed_app_names=("TextEdit",), max_actions=10))
+
+    mock_sink = AsyncMock()
+    with patch("app.ai_agents.desktop_control.envelope_manager.get_tool_progress_sink", return_value=mock_sink):
+        await mgr.emit_progress(task_id="t_last")
+        assert "last_operation" not in mock_sink.emit.call_args[0][0]["data"]
+
+        mgr.record_last_operation("t_last", "desktop_interact(click, @d3)")
+        mgr.record_last_operation("t_last", "   ")
+        mgr.record_last_operation("", "desktop_interact(click, @d9)")
+        await mgr.emit_progress(task_id="t_last")
+        assert mock_sink.emit.call_args[0][0]["data"]["last_operation"] == "desktop_interact(click, @d3)"

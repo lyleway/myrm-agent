@@ -113,3 +113,32 @@ def test_envelope_blocks_short_process_name_spoofing() -> None:
     result_vscode = check_envelope_action(envelope=envelope, window=window_vscode)
     assert result_vscode.allowed is True
     assert result_vscode.reason == "ok"
+
+
+def test_envelope_allows_an_authorized_app_id_whatever_the_window_calls_itself() -> None:
+    envelope = IntentEnvelopeSpec(task_id="task_id_match", allowed_app_ids=("com.microsoft.Excel",))
+    window = WindowHierarchyContext(app_name="Spreadsheet", app_id="COM.Microsoft.excel")
+    result = check_envelope_action(envelope=envelope, window=window)
+    assert result.allowed is True
+    assert result.reason == "ok"
+
+
+def test_envelope_matches_a_whole_word_of_the_allowed_name_but_not_a_longer_word() -> None:
+    envelope = IntentEnvelopeSpec(task_id="task_word", allowed_app_names=("excel",))
+
+    inside = check_envelope_action(envelope=envelope, window=WindowHierarchyContext(app_name="Microsoft Excel"))
+    assert inside.allowed is True
+    assert inside.reason == "ok"
+
+    longer = check_envelope_action(envelope=envelope, window=WindowHierarchyContext(app_name="Excelsior"))
+    assert longer.allowed is False
+    assert longer.reason == "out_of_boundary"
+
+
+def test_remaining_budget_counts_down_and_stops_at_zero() -> None:
+    envelope = IntentEnvelopeSpec(task_id="task_budget", max_actions=10, used_actions=4)
+    assert envelope.remaining_budget() == 6
+
+    envelope.used_actions = 12
+    assert envelope.remaining_budget() == 0
+    assert envelope.is_budget_exhausted() is True
