@@ -1,6 +1,8 @@
 """[INPUT]
 - app.ai_agents.general_agent.tool_setup.base::ToolSetupBaseMixin (POS: 各工具族 mixin 共同继承，避免重复声明宿主属性。)
 - app.ai_agents.general_agent.tool_setup.common::_build_download_config (POS: 只放无 self 依赖的判断/构造工具，供各工具族 mixin 复用。)
+- app.config.browser::ensure_browser_pool (POS: 唯一建池入口)
+- app.core.security.browser_vault::get_global_session_vault / get_agent_session_vault (POS: 全局与按 agent_id 物理隔离的浏览器会话保险库)
 - myrm_agent_harness.toolkits.memory.manager::MemoryManager (POS: Stable public import path for the memory toolkit façade.)
 
 [OUTPUT]
@@ -8,6 +10,8 @@
 
 [POS]
 ToolSetupMixin 的一个工具族；由 mixin.py 组合。
+浏览器会话的保险库按智能体选：自定义智能体（`agent_id` 非空且不是 `default`）用自己的 agent vault，
+其余用全局 vault（`web_fetch` 读的就是它），所以只有后者保存的登录 `web_fetch` 读得到。
 """
 
 from __future__ import annotations

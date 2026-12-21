@@ -52,7 +52,7 @@ security/
 |------|------|
 | `master_key.py` | MasterKeyProvider，3 级获取 Master Key：环境变量 (SaaS) → OS Keyring (Local/Tauri) → VaultLockedError (需用户解锁)。零落盘 (Zero-Disk) 架构，绝不向硬盘写明文密钥。钥匙串读写经 `KeyringGate` 限时 10 秒：超时按金库锁定处理，迟到的答复在金库仍未解锁时被采用。 |
 | `keyring_gate.py` | `KeyringGate`：在守护线程里执行 OS 钥匙串调用并限时。macOS 上读钥匙串会等 `securityd`，二进制身份变化后可能挂在授权弹窗上，同步调用会卡死事件循环与服务启动。超时的调用留在后台，期间后来的调用立即返回（不排队），答复迟到时交给回调；守护线程不阻止进程退出。 |
-| `browser_vault.py` | SessionVault 实例管理：全局单例（非 agent 场景）+ 按 agent_id 物理隔离的 agent vault；`cleanup_all_vaults` 一次清理全局 + 全部 agent vault 的过期会话（API 与 DB 维护定时任务共用） |
+| `browser_vault.py` | SessionVault 实例管理：全局单例（web_fetch、默认智能体的浏览器会话、设置页的已保存会话列表与删除）+ 按 agent_id 物理隔离的自定义智能体 vault（web_fetch 与设置页的列表读不到）；`cleanup_all_vaults` 一次清理全局 + 全部 agent vault 的过期会话（API 与 DB 维护定时任务共用） |
 | `llm_reviewer.py` | 动态 Transcript Classifier 适配器：每次审核都取用户当前的 LLM 实例，并以 temperature 0 构造（把同一条命令在不同次审核间的裁决波动压到服务商允许的最小）。它没有自己的时钟和失败策略：模型构造失败或作答失败都向上抛出，由框架层审批层按会话的 `auto_review_timeout_seconds` 限时，并把没有裁决的调用交给人工确认 |
 | `pii_actions.py` | 持久化 PII action 字符串安全解析：缺失/非法值回退默认枚举，杜绝非法配置导致 agent 初始化或记忆提取崩溃（retry 与 security extension 共用） |
 | `privacy_settings.py` | 读取持久化个人设置里的隐私设置（privacyEnabled / S2 / S3 / deep scan / 自定义关键词·正则·敏感工具）：`privacy_agent_params` 供所有服务端自建的 `GeneralAgentParams`（渠道、定时、语音×2、目标、看板、唤醒）；`resolve_privacy_params` 供 web 对话——请求写明的优先，请求没说的跟随已保存设置；`privacy_policy_from_params` 把一组完整的隐私字段构造成 `PrivacyPolicy`（`privacy_policy_from_settings` 用它构造进程级策略，设置页「试一试」预览用它构造草稿策略）。本地路由（privacy_routing）仍仅随请求 |

@@ -19,7 +19,7 @@
 |------|------|-----|
 | 复用用户 Chrome 登录态（JIRA、内网等） | Agent 配置 `browser_source=extension` → Extension Bridge **CDP relay**（loopback façade + MV3 debugger 隧道，无需 remote-debugging） | server `services/extension/cdp_relay/` |
 | 手动登录后跨会话保持 | `SessionVault` 加密保存 Cookies/Storage；`browser_manage` 保存/恢复 | harness `session/` + server `browser_vault` |
-| Agent 跨引擎共享登录态 | SessionVault 注入 FetchEngine / HttpFetcher | harness `navigation/` |
+| Agent 跨引擎共享登录态 | 服务端启动预热时把全局 `SessionVault` 交给 `web_fetch_tools`，L1 `HttpFetcher` 按请求域名带上已保存的 Cookies；只覆盖全局保险库（默认智能体的浏览器会话写入它），自定义智能体的登录存在各自的保险库，`web_fetch` 读不到 | harness `toolkits/web_fetch/fetchers/http_fetcher.py` + server `myrm-agent-server/app/lifecycle/browser.py` |
 | 找回「跟 Agent 聊过的 URL」 | `memory_search_tool`（corpus=sessions opt-in） | harness memory + server adapter |
 
 Extension Bridge 与 SessionVault 让 Agent 复用已登录会话，且无需读取 OS 浏览器数据库。
@@ -143,7 +143,7 @@ await pool.release_page(page, ContextType.AGENT)
 **SOLID 设计**：
 - **单一职责**：每个组件仅关注一个职责（Tab / 导航 / 快照 / 交互 / 提取）
 - **组合优于继承**：BrowserSession 作为聚合根，薄层委托各组件
-- **依赖注入**：可选注入 SessionVault 实现加密会话存储，用于让 `web_fetch` 的 HttpFetcher 读到浏览器里登录后保存的会话 (Cross-Engine Global Cookie Jar)。close() 时自动保存 auto_restore_domains 中有变化的域名会话（hash-diff 避免无效 I/O），并触发 SessionLifecycleHook 同步 agent 记忆。
+- **依赖注入**：可选注入 SessionVault 实现加密会话存储；注入的是全局保险库时，`web_fetch` 的 HttpFetcher 读得到浏览器里登录后保存的会话 (Cross-Engine Global Cookie Jar，范围见 §8)。close() 时自动保存 auto_restore_domains 中有变化的域名会话（hash-diff 避免无效 I/O），并触发 SessionLifecycleHook 同步 agent 记忆。
 
 **组件架构**：
 ```python
@@ -408,8 +408,8 @@ AES-256-GCM (AEAD)
 - `load()` 时自动检查过期，即时删除
 
 **跨引擎状态共享 (Cross-Engine Global Cookie Jar)**：
-- SessionVault 实例被注入到 `FetchEngine` 及其底层的 `HttpFetcher` 中。
-- 当 Agent 使用 `browser_navigate_tool` 登录并保存状态后，`web_fetch_tool` (使用 `HttpFetcher`) 可以自动从 SessionVault 中读取对应域名的 Cookies 并注入到请求中，实现无缝的跨引擎状态共享，极大提升了认证页面的抓取效率。
+- 服务端启动预热（`myrm-agent-server/app/lifecycle/browser.py`）把**全局** SessionVault 交给 `web_fetch_tools`（`FetchEngine.set_session_vault`），再由它传给 L1 `HttpFetcher`；每次抓取按请求 URL 的域名（去掉前导 `www.`）读取保险库里保存的 Cookies 并随请求发送，读取失败只记 warning、不带 Cookies 继续抓取。
+- 范围只是全局保险库：默认智能体（`agent_id` 为空或 `default`）的浏览器会话写入它，`web_fetch` 会带上其中保存的 Cookies；自定义智能体的浏览器会话写入各自 `agent_id` 子目录的保险库（`myrm-agent-server/app/core/security/browser_vault.py` 的 `get_agent_session_vault`），`web_fetch` 读不到。
 
 **可插拔后端**：
 ```python
