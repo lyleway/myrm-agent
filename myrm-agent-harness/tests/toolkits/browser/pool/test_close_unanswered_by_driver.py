@@ -172,6 +172,43 @@ async def test_the_pages_of_a_pool_are_closed_together_not_one_bound_after_the_o
     assert all(page.finished for page in pages)
 
 
+async def test_the_page_pools_of_a_browser_are_closed_together_not_one_bound_after_the_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(page_health, "_CLOSE_TIMEOUT_S", 30.0)
+    pages = [SilentCall() for _ in range(3)]
+    instance = _instance(SilentCall())
+    for index, page in enumerate(pages):
+        instance.page_pools[f"pool-{index}"] = _page_pool(page)
+    closing = asyncio.create_task(GlobalBrowserPool(max_browsers=1)._close_browser_instance(instance))
+
+    # The last pool's page close starts while the first is unanswered, long before the bound of the first is spent.
+    await asyncio.wait_for(asyncio.gather(*(page.started.wait() for page in pages)), timeout=_SOON_S)
+
+    for page in pages:
+        page.answer()
+    await asyncio.wait_for(closing, timeout=_SOON_S)
+    assert all(page.finished for page in pages)
+
+
+async def test_a_page_pool_that_fails_to_close_does_not_stop_the_others_or_the_browser(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    browser, page = SilentCall(), SilentCall()
+    browser.answer()
+    page.answer()
+    instance = _instance(browser)
+    broken = PagePool(MagicMock())
+    monkeypatch.setattr(broken, "shutdown", AsyncMock(side_effect=RuntimeError("pool lock poisoned")))
+    instance.page_pools["broken"] = broken
+    instance.page_pools["healthy"] = _page_pool(page)
+
+    await asyncio.wait_for(GlobalBrowserPool(max_browsers=1)._close_browser_instance(instance), timeout=_SOON_S)
+
+    assert page.finished, "the healthy pool is closed although the other failed"
+    assert browser.finished, "the browser is closed although a pool failed"
+
+
 async def test_closing_a_browser_is_not_held_by_a_pooled_page_the_driver_does_not_answer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
