@@ -46,13 +46,10 @@ import httpx
 import pytest
 
 from tests.support.chrome_mcp_e2e import (
-    _warm_ui_parallel_wait_sec,
     dismiss_blocking_modals,
     get_e2e_api_url,
     guarded_httpx_request,
     open_settings_subroute,
-    prepare_e2e_ui_session,
-    warm_ui_route,
 )
 from tests.support.webui_link_browser import (
     NEW_PASSWORD,
@@ -72,15 +69,8 @@ from tests.support.webui_link_browser import (
     sign_in_as_admin,
     submit_setup_form,
     wait_for_app,
+    warm_routes,
 )
-
-
-def _warm_routes(api_url: str, *routes: str) -> None:
-    """Routes compile on first request: warm them, and mark onboarding done, before the browser opens one."""
-    prepare_e2e_ui_session(api_url)
-    for route in routes:
-        warm_ui_route(route)
-    warm_ui_route("/settings/system", timeout_sec=_warm_ui_parallel_wait_sec(180.0))
 
 
 @pytest.mark.chrome_e2e(
@@ -96,7 +86,7 @@ def test_the_first_admin_retires_the_links_issued_before_it() -> None:
     with httpx.Client() as client:
         if admin_configured(client, api_url):
             pytest.skip("this runtime already has an admin: release the isolated runtime to start without one")
-        _warm_routes(api_url, "/settings", "/auth/setup", "/auth/login", "/")
+        warm_routes(api_url, "/settings", "/auth/setup", "/auth/login", "/")
 
         # Links the backend handed out before the user reached Settings, e.g. the ones its startup banner printed.
         leftover_for_setup, leftover_for_login = issue_token(client, api_url), issue_token(client, api_url)
@@ -135,7 +125,7 @@ def test_the_first_admin_retires_the_links_issued_before_it() -> None:
 @pytest.mark.timeout(600)
 def test_the_link_copied_in_settings_once_the_admin_exists_opens_the_app_once() -> None:
     api_url = get_e2e_api_url().rstrip("/")
-    _warm_routes(api_url, "/settings", "/auth/login", "/")
+    warm_routes(api_url, "/settings", "/auth/login", "/")
 
     with httpx.Client() as client:
         sign_in_as_admin(client, api_url)
@@ -163,7 +153,7 @@ def test_the_link_copied_in_settings_once_the_admin_exists_opens_the_app_once() 
 @pytest.mark.timeout(600)
 def test_a_password_change_retires_login_links_issued_before_it() -> None:
     api_url = get_e2e_api_url().rstrip("/")
-    _warm_routes(api_url, "/settings", "/auth/login", "/")
+    warm_routes(api_url, "/settings", "/auth/login", "/")
 
     password = PASSWORD
     with httpx.Client() as client:
@@ -216,7 +206,7 @@ def test_a_password_change_retires_login_links_issued_before_it() -> None:
 @pytest.mark.timeout(600)
 def test_requiring_the_password_retires_login_links_issued_before_it() -> None:
     api_url = get_e2e_api_url().rstrip("/")
-    _warm_routes(api_url, "/settings", "/auth/login", "/")
+    warm_routes(api_url, "/settings", "/auth/login", "/")
 
     with httpx.Client() as client:
         try:

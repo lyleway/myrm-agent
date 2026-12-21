@@ -23,9 +23,12 @@ import httpx
 from tests.support.chrome_mcp_e2e import (
     ChromeMcpClient,
     McpPage,
+    _warm_ui_parallel_wait_sec,
     guarded_httpx_request,
     navigate_mcp_page,
+    prepare_e2e_ui_session,
     wait_for_state,
+    warm_ui_route,
 )
 
 USERNAME = "admin"
@@ -112,6 +115,19 @@ def _settings_text_js(strings: Sequence[str]) -> str:
   const text = visibleText();
   return {{ ready: {candidates}.some((candidate) => text.includes(candidate)) }};
 }})()"""
+
+
+def wait_for_text(browser: ChromeMcpClient, page: McpPage, *strings: str) -> None:
+    """Wait until the page shows one of the strings; what the backend says is not translated, so it is looked for as it is."""
+    wait_for_state(browser, page, _settings_text_js(strings), timeout_sec=PAGE_WAIT_SEC)
+
+
+def warm_routes(api_url: str, *routes: str) -> None:
+    """Routes compile on first request: warm them, and mark onboarding done, before the browser opens one."""
+    prepare_e2e_ui_session(api_url)
+    for route in routes:
+        warm_ui_route(route)
+    warm_ui_route("/settings/system", timeout_sec=_warm_ui_parallel_wait_sec(180.0))
 
 
 def _response_status_js(path_suffix: str) -> str:
