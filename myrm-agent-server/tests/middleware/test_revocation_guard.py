@@ -1,7 +1,7 @@
 """The revocation guard at the ASGI level: which connections it registers, how it closes them, and how it behaves around races.
 
 Every message the server is asked to write is recorded, and a write can be held back like a peer that stopped reading, so the order
-of open, revoke and close is set up exactly. The same behaviour over a real socket and the real middleware chain is in
+of open, revoke and close is set up exactly (the rig is ``tests/support/revocation_guard_rig.py``). The same behaviour over a real socket and the real middleware chain is in
 ``tests/remote_access/test_credential_revocation_live.py``.
 """
 
@@ -10,168 +10,31 @@ from __future__ import annotations
 import asyncio
 import itertools
 import random
-from collections.abc import Callable, Mapping
-from typing import Literal
 
 import pytest
-from starlette.requests import ClientDisconnect
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
-from starlette.websockets import WebSocketDisconnect
+from starlette.types import Message, Receive, Scope, Send
 
 from app.core.security.auth.connection_registry import ConnectionRegistry, CredentialClass
 from app.middleware.revocation_guard import RevocationGuardMiddleware, credential_class_of
-
-BROWSER, PAIR, OPEN_NETWORK = CredentialClass.BROWSER, CredentialClass.PAIR, CredentialClass.OPEN_NETWORK
+from tests.support.revocation_guard_rig import (
+    BROWSER,
+    CLOSE_OF,
+    EVENT_STREAM,
+    IDENTITIES,
+    KINDS,
+    OPEN_NETWORK,
+    PAIR,
+    Handler,
+    Kind,
+    Wire,
+    no_receive,
+    opened_or_ended,
+    start,
+    within,
+)
 
 # Each test takes milliseconds; one that waits for a close that never goes out is reported after 30 s, not after the 300 s default.
 pytestmark = pytest.mark.timeout(30)
-
-Kind = Literal["websocket", "stream"]
-KINDS: tuple[Kind, ...] = ("websocket", "stream")
-
-# What the auth middlewares leave in ``scope["state"]`` for a request that was admitted on each class of credential.
-IDENTITIES: dict[CredentialClass, dict[str, str]] = {
-    BROWSER: {"auth_source": "webui_session", "admission_path": "public_ingress"},
-    PAIR: {"auth_source": "pair_token", "admission_path": "public_ingress"},
-    OPEN_NETWORK: {"auth_source": "loopback", "admission_path": "lan_direct"},
-}
-EVENT_STREAM = b"text/event-stream; charset=utf-8"
-
-# 4401 is the code a client sees for a revoked credential (the application range, 401 in spirit): it is part of the contract.
-CLOSE_OF: dict[Kind, Message] = {
-    "websocket": {"type": "websocket.close", "code": 4401, "reason": "Credential revoked"},
-    "stream": {"type": "http.response.body", "body": b"", "more_body": False},
-}
-
-
-async def _no_receive() -> Message:
-    raise AssertionError("the guard must leave receive to the server")
-
-
-class _Wire:
-    """The server side of one connection: records every message it is asked to write; ``stall`` holds writes back like a peer that stopped reading."""
-
-    def __init__(self, delay: Callable[[], float] | None = None) -> None:
-        self.sent: list[Message] = []
-        self._gate: asyncio.Event | None = None
-        self._peer_gone = False
-        self._delay = delay
-
-    def stall(self) -> None:
-        self._gate = asyncio.Event()
-
-    def resume(self) -> None:
-        assert self._gate is not None
-        self._gate.set()
-
-    def disconnect(self) -> None:
-        """The peer goes away while writes are held back: each of them fails the way a server's ``send`` does."""
-        self._peer_gone = True
-        self.resume()
-
-    @property
-    def types(self) -> list[str]:
-        return [message["type"] for message in self.sent]
-
-    async def send(self, message: Message) -> None:
-        if self._delay is not None:
-            await asyncio.sleep(self._delay())
-        if self._gate is not None:
-            await self._gate.wait()
-        if self._peer_gone:
-            raise OSError("peer is gone")
-        self.sent.append(message)
-
-
-class _Handler:
-    """A handler that opens its connection, waits to be told to write, and records how that write ended."""
-
-    def __init__(
-        self,
-        kind: Kind,
-        *,
-        content_type: bytes | None = EVENT_STREAM,
-        before_open: asyncio.Event | None = None,
-        raises: Exception | None = None,
-        order: itertools.count[int] | None = None,
-    ) -> None:
-        self.kind = kind
-        self._content_type = content_type
-        self._before_open = before_open
-        self._raises = raises
-        self._order = order
-        self.entered = asyncio.Event()
-        self.entered_order = -1
-        self.opened = asyncio.Event()
-        self.write_now = asyncio.Event()
-        self.write_done = asyncio.Event()
-        self.write_error: BaseException | None = None
-        self.open_error: BaseException | None = None
-        self.receive_given: Receive | None = None
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        self.receive_given = receive
-        if self._order is not None:
-            self.entered_order = next(self._order)
-        self.entered.set()
-        if self._before_open is not None:
-            await self._before_open.wait()
-        try:
-            await send(self._opening())
-        except OSError as exc:
-            self.open_error = exc
-            raise
-        self.opened.set()
-        await self.write_now.wait()
-        try:
-            if self._raises is not None:
-                raise self._raises
-            await send(self._chunk())
-        except OSError as exc:
-            self.write_error = exc
-            raise (WebSocketDisconnect(1006) if self.kind == "websocket" else ClientDisconnect()) from exc
-        finally:
-            self.write_done.set()
-
-    def _opening(self) -> Message:
-        if self.kind == "websocket":
-            return {"type": "websocket.accept"}
-        headers = [(b"cache-control", b"no-store")]
-        if self._content_type is not None:
-            headers.append((b"content-type", self._content_type))
-        return {"type": "http.response.start", "status": 200, "headers": headers}
-
-    def _chunk(self) -> Message:
-        if self.kind == "websocket":
-            return {"type": "websocket.send", "text": "tick"}
-        return {"type": "http.response.body", "body": b"data: tick\n\n", "more_body": True}
-
-
-def _start(
-    registry: ConnectionRegistry, handler: ASGIApp, wire: _Wire, identity: Mapping[str, str] | None, kind: Kind
-) -> asyncio.Task[None]:
-    scope: Scope = {
-        "type": "websocket" if kind == "websocket" else "http",
-        "path": "/probe",
-        "headers": [],
-        "state": dict(identity or {}),
-    }
-    return asyncio.create_task(RevocationGuardMiddleware(handler, registry)(scope, _no_receive, wire.send))
-
-
-async def _within(event: asyncio.Event, seconds: float = 2.0) -> None:
-    await asyncio.wait_for(event.wait(), seconds)
-
-
-async def _until(condition: Callable[[], bool], seconds: float = 2.0) -> None:
-    async with asyncio.timeout(seconds):
-        while not condition():
-            await asyncio.sleep(0.001)
-
-
-async def _opened_or_ended(handler: _Handler, task: asyncio.Task[None]) -> None:
-    """Wait until the handler's opening message went out, or the connection ended without one (refused, or revoked while opening)."""
-    await _until(lambda: handler.opened.is_set() or task.done())
 
 
 @pytest.fixture
@@ -211,9 +74,9 @@ def test_the_class_of_a_request_comes_from_the_credential_that_admitted_it(
 async def test_a_connection_is_closed_when_its_class_is_revoked_and_its_handler_ends(
     registry: ConnectionRegistry, kind: Kind, credential_class: CredentialClass
 ) -> None:
-    handler, wire = _Handler(kind), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[credential_class], kind)
-    await _within(handler.opened)
+    handler, wire = Handler(kind), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[credential_class], kind)
+    await within(handler.opened)
     assert registry.live_count() == 1
 
     assert await registry.revoke([credential_class]) == 1
@@ -230,13 +93,12 @@ async def test_a_connection_is_closed_when_its_class_is_revoked_and_its_handler_
 async def test_revoking_one_class_leaves_the_connections_of_the_other_classes_open(
     registry: ConnectionRegistry, kind: Kind
 ) -> None:
-    opened = {credential_class: (_Handler(kind), _Wire()) for credential_class in CredentialClass}
+    opened = {credential_class: (Handler(kind), Wire()) for credential_class in CredentialClass}
     tasks = [
-        _start(registry, handler, wire, IDENTITIES[credential_class], kind)
-        for credential_class, (handler, wire) in opened.items()
+        start(registry, handler, wire, IDENTITIES[credential_class], kind) for credential_class, (handler, wire) in opened.items()
     ]
     for handler, _ in opened.values():
-        await _within(handler.opened)
+        await within(handler.opened)
 
     assert await registry.revoke([BROWSER]) == 1
 
@@ -265,9 +127,9 @@ async def test_revoking_one_class_leaves_the_connections_of_the_other_classes_op
 async def test_connections_that_no_revocation_reaches_are_never_registered_or_closed(
     registry: ConnectionRegistry, kind: Kind, identity: dict[str, str]
 ) -> None:
-    handler, wire = _Handler(kind), _Wire()
-    guarded = _start(registry, handler, wire, identity, kind)
-    await _within(handler.opened)
+    handler, wire = Handler(kind), Wire()
+    guarded = start(registry, handler, wire, identity, kind)
+    await within(handler.opened)
 
     assert registry.live_count() == 0
     assert await registry.revoke(list(CredentialClass)) == 0
@@ -297,9 +159,9 @@ def _opening_and_chunk_types(kind: Kind) -> list[str]:
 async def test_only_event_streams_are_registered_among_http_responses(
     registry: ConnectionRegistry, content_type: bytes | None, registered: bool
 ) -> None:
-    handler, wire = _Handler("stream", content_type=content_type), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], "stream")
-    await _within(handler.opened)
+    handler, wire = Handler("stream", content_type=content_type), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[BROWSER], "stream")
+    await within(handler.opened)
 
     assert (registry.live_count() == 1) is registered
     assert await registry.revoke([BROWSER]) == int(registered)
@@ -315,9 +177,9 @@ async def test_a_handshake_that_was_admitted_before_a_revocation_and_accepted_af
 ) -> None:
     """The guard takes its snapshot on entry, before authentication: a revocation between entry and the opening message must catch it."""
     gate = asyncio.Event()
-    handler, wire = _Handler(kind, before_open=gate), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], kind)
-    await _within(handler.entered)
+    handler, wire = Handler(kind, before_open=gate), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[BROWSER], kind)
+    await within(handler.entered)
 
     assert await registry.revoke([BROWSER]) == 0
     gate.set()
@@ -337,15 +199,15 @@ async def test_a_handshake_that_was_admitted_before_a_revocation_and_accepted_af
 async def test_a_revocation_that_lands_while_the_opening_message_is_in_flight_closes_the_connection(
     registry: ConnectionRegistry, kind: Kind
 ) -> None:
-    handler, wire = _Handler(kind), _Wire()
+    handler, wire = Handler(kind), Wire()
     wire.stall()
-    guarded = _start(registry, handler, wire, IDENTITIES[PAIR], kind)
-    await _within(handler.entered)
+    guarded = start(registry, handler, wire, IDENTITIES[PAIR], kind)
+    await within(handler.entered)
     await asyncio.sleep(0)  # the opening message is now held back inside the guard's send
 
     assert await registry.revoke([PAIR]) == 0, "nothing is registered yet, so there is nothing for revoke to close"
     wire.resume()
-    await _within(handler.opened)
+    await within(handler.opened)
 
     assert wire.sent == [_opening_of(kind), CLOSE_OF[kind]]
     assert registry.live_count() == 0
@@ -369,10 +231,10 @@ async def test_a_connection_that_opens_after_a_revocation_is_a_new_connection_an
     registry: ConnectionRegistry, kind: Kind
 ) -> None:
     await registry.revoke([BROWSER])
-    handler, wire = _Handler(kind), _Wire()
+    handler, wire = Handler(kind), Wire()
 
-    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], kind)
-    await _within(handler.opened)
+    guarded = start(registry, handler, wire, IDENTITIES[BROWSER], kind)
+    await within(handler.opened)
     handler.write_now.set()
     await guarded
 
@@ -385,16 +247,16 @@ async def test_a_write_that_races_the_close_gets_the_error_instead_of_landing_be
     registry: ConnectionRegistry, kind: Kind
 ) -> None:
     """The connection is marked before its close is written; a peer that stopped reading holds the close back, never the error."""
-    handler, wire = _Handler(kind), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], kind)
-    await _within(handler.opened)
+    handler, wire = Handler(kind), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[BROWSER], kind)
+    await within(handler.opened)
     wire.stall()
 
     revoking = asyncio.create_task(registry.revoke([BROWSER]))
     await asyncio.sleep(0.01)
     assert registry.live_count() == 0 and not revoking.done()
     handler.write_now.set()
-    await _within(handler.write_done)
+    await within(handler.write_done)
 
     assert isinstance(handler.write_error, OSError)
     assert len(wire.sent) == 1, "only the opening message was written; neither the late write nor the close got through yet"
@@ -406,15 +268,15 @@ async def test_a_write_that_races_the_close_gets_the_error_instead_of_landing_be
 
 async def _end_handler_while_close_is_held_back(
     registry: ConnectionRegistry, kind: Kind
-) -> tuple[asyncio.Task[None], asyncio.Task[int], _Wire]:
+) -> tuple[asyncio.Task[None], asyncio.Task[int], Wire]:
     """A revoked connection whose peer stopped reading: the handler has ended on the error, the close is still held back."""
-    handler, wire = _Handler(kind), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], kind)
-    await _within(handler.opened)
+    handler, wire = Handler(kind), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[BROWSER], kind)
+    await within(handler.opened)
     wire.stall()
     revoking = asyncio.create_task(registry.revoke([BROWSER]))
     handler.write_now.set()
-    await _within(handler.write_done)
+    await within(handler.write_done)
     await asyncio.sleep(0.02)
     return guarded, revoking, wire
 
@@ -451,9 +313,9 @@ async def test_the_call_of_a_revoked_connection_also_returns_when_its_peer_is_go
 async def test_errors_of_connections_that_were_not_revoked_still_propagate_and_unregister(
     registry: ConnectionRegistry, kind: Kind
 ) -> None:
-    handler, wire = _Handler(kind, raises=RuntimeError("handler bug")), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], kind)
-    await _within(handler.opened)
+    handler, wire = Handler(kind, raises=RuntimeError("handler bug")), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[BROWSER], kind)
+    await within(handler.opened)
     assert registry.live_count() == 1
 
     handler.write_now.set()
@@ -467,12 +329,12 @@ async def test_errors_of_connections_that_were_not_revoked_still_propagate_and_u
 async def test_any_error_of_a_revoked_connection_is_swallowed_but_cancellation_is_not(
     registry: ConnectionRegistry, kind: Kind
 ) -> None:
-    failing, failing_wire = _Handler(kind, raises=ValueError("failed while closing")), _Wire()
-    cancelled, cancelled_wire = _Handler(kind), _Wire()
-    failing_task = _start(registry, failing, failing_wire, IDENTITIES[PAIR], kind)
-    cancelled_task = _start(registry, cancelled, cancelled_wire, IDENTITIES[PAIR], kind)
-    await _within(failing.opened)
-    await _within(cancelled.opened)
+    failing, failing_wire = Handler(kind, raises=ValueError("failed while closing")), Wire()
+    cancelled, cancelled_wire = Handler(kind), Wire()
+    failing_task = start(registry, failing, failing_wire, IDENTITIES[PAIR], kind)
+    cancelled_task = start(registry, cancelled, cancelled_wire, IDENTITIES[PAIR], kind)
+    await within(failing.opened)
+    await within(cancelled.opened)
     await registry.revoke([PAIR])
 
     failing.write_now.set()
@@ -485,9 +347,9 @@ async def test_any_error_of_a_revoked_connection_is_swallowed_but_cancellation_i
 
 @pytest.mark.parametrize("kind", KINDS)
 async def test_a_connection_that_ends_by_itself_leaves_the_registry(registry: ConnectionRegistry, kind: Kind) -> None:
-    handler, wire = _Handler(kind), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[OPEN_NETWORK], kind)
-    await _within(handler.opened)
+    handler, wire = Handler(kind), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[OPEN_NETWORK], kind)
+    await within(handler.opened)
     assert registry.live_count() == 1
 
     handler.write_now.set()
@@ -498,11 +360,11 @@ async def test_a_connection_that_ends_by_itself_leaves_the_registry(registry: Co
 
 
 async def test_receive_reaches_the_application_untouched(registry: ConnectionRegistry) -> None:
-    handler, wire = _Handler("websocket"), _Wire()
-    guarded = _start(registry, handler, wire, IDENTITIES[BROWSER], "websocket")
-    await _within(handler.opened)
+    handler, wire = Handler("websocket"), Wire()
+    guarded = start(registry, handler, wire, IDENTITIES[BROWSER], "websocket")
+    await within(handler.opened)
 
-    assert handler.receive_given is _no_receive
+    assert handler.receive_given is no_receive
 
     guarded.cancel()
     await asyncio.gather(guarded, return_exceptions=True)
@@ -515,16 +377,16 @@ async def test_scopes_that_are_neither_http_nor_websocket_pass_through_unchanged
         seen.update(scope=scope, receive=receive, send=send)
 
     scope: Scope = {"type": "lifespan"}
-    wire = _Wire()
-    await RevocationGuardMiddleware(app, registry)(scope, _no_receive, wire.send)
+    wire = Wire()
+    await RevocationGuardMiddleware(app, registry)(scope, no_receive, wire.send)
 
-    assert seen == {"scope": scope, "receive": _no_receive, "send": wire.send}
+    assert seen == {"scope": scope, "receive": no_receive, "send": wire.send}
     assert "state" not in scope
 
 
 async def test_a_layer_that_copies_the_scope_still_shares_the_state_the_auth_layers_write(registry: ConnectionRegistry) -> None:
     """Text sanitising and body replacement copy the scope; the guard creates ``state`` first so the copy and the original share it."""
-    handler, wire = _Handler("stream"), _Wire()
+    handler, wire = Handler("stream"), Wire()
 
     async def copying_layer_with_auth(scope: Scope, receive: Receive, send: Send) -> None:
         copied = {**scope}
@@ -532,8 +394,8 @@ async def test_a_layer_that_copies_the_scope_still_shares_the_state_the_auth_lay
         await handler(copied, receive, send)
 
     scope: Scope = {"type": "http", "path": "/probe", "headers": []}
-    guarded = asyncio.create_task(RevocationGuardMiddleware(copying_layer_with_auth, registry)(scope, _no_receive, wire.send))
-    await _within(handler.opened)
+    guarded = asyncio.create_task(RevocationGuardMiddleware(copying_layer_with_auth, registry)(scope, no_receive, wire.send))
+    await within(handler.opened)
 
     assert registry.live_count() == 1
     assert await registry.revoke([BROWSER]) == 1
@@ -549,13 +411,13 @@ async def test_no_connection_that_entered_before_a_revocation_survives_it_and_no
     that entered before it are all closed, those that entered after it are all left alone, and the class that was not revoked is untouched."""
     rng = random.Random(seed)
     order = itertools.count()
-    entries: list[tuple[CredentialClass, Kind, _Handler, _Wire, asyncio.Task[None]]] = []
+    entries: list[tuple[CredentialClass, Kind, Handler, Wire, asyncio.Task[None]]] = []
 
     async def arrive(delay: float, credential_class: CredentialClass, kind: Kind) -> None:
         await asyncio.sleep(delay)
-        handler, wire = _Handler(kind, order=order), _Wire(delay=lambda: rng.random() * 0.004)
+        handler, wire = Handler(kind, order=order), Wire(delay=lambda: rng.random() * 0.004)
         entries.append(
-            (credential_class, kind, handler, wire, _start(registry, handler, wire, IDENTITIES[credential_class], kind))
+            (credential_class, kind, handler, wire, start(registry, handler, wire, IDENTITIES[credential_class], kind))
         )
 
     arrivals = [
@@ -566,7 +428,7 @@ async def test_no_connection_that_entered_before_a_revocation_survives_it_and_no
     await registry.revoke([BROWSER])
     await asyncio.gather(*arrivals)
     for _, _, handler, _, task in entries:
-        await _opened_or_ended(handler, task)
+        await opened_or_ended(handler, task)
         handler.write_now.set()
     await asyncio.gather(*(task for *_, task in entries))
 
