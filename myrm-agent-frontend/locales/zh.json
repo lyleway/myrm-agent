@@ -529,6 +529,9 @@
     "unsupportedPreview": "暂不支持预览此文件类型，请下载查看。",
     "folderLoadFailed": "无法打开此文件夹，请重试。",
     "mentionFile": "在输入框中引用此文件",
+    "mentionFolder": "在输入框中引用此文件夹",
+    "mentionUnsavedNote": "引用的是文件已保存的内容，未保存的修改不会带上。",
+    "pathOutsideWorkspace": "无法确定此项在工作区中的位置，请刷新文件列表后重试。",
     "sessionWorkspace": "本次对话的工作区",
     "renderedView": "预览",
     "sourceView": "源码",
@@ -2678,9 +2681,11 @@
     },
     "dragDrop": {
       "title": "拖放文件到这里",
-      "description": "支持图片和 PDF 文件，最多 10 个",
+      "description": "支持图片、音视频、PDF、Office 文档和文本文件，最多 {max} 个",
       "sessionTitle": "拖放会话到这里",
-      "sessionDescription": "松开后将在输入框引用该会话"
+      "sessionDescription": "松开后将在输入框引用该会话",
+      "linkTitle": "拖放链接到这里",
+      "linkDescription": "松开后将在输入框引用该链接"
     },
     "compact": {
       "badge": "已精简",

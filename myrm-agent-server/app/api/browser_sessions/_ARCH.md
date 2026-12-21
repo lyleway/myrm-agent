@@ -3,7 +3,7 @@
 ## Overview
 
 REST endpoints for managing saved browser login sessions (encrypted by SessionVault).
-Lists session metadata, deletes individual sessions, and triggers expired session cleanup.
+Lists session metadata and deletes individual sessions (global vault only; the per-agent vaults are not listed), and triggers expired session cleanup (global vault and every agent vault).
 Never exposes raw storage_state (cookies/localStorage) — only metadata summaries.
 
 ## File Index
@@ -11,14 +11,14 @@ Never exposes raw storage_state (cookies/localStorage) — only metadata summari
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | `__init__.py` | Package | Module entry — exports `router` | — |
-| `router.py` | Core | REST endpoints for session CRUD + cleanup | ✅ |
+| `router.py` | Core | REST endpoints: saved-session list and delete (global vault only) + expired-session cleanup (every vault) | ✅ |
 
 ## Endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/browser/sessions` | List all saved sessions (metadata only) |
-| DELETE | `/browser/sessions/{domain}` | Delete a specific saved session |
+| GET | `/browser/sessions` | List the global vault's saved sessions (metadata only) |
+| DELETE | `/browser/sessions/{domain}` | Delete a specific saved session from the global vault |
 | POST | `/browser/sessions/cleanup` | Remove expired sessions from the global vault and every agent vault |
 
 ## Dependencies

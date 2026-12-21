@@ -140,7 +140,8 @@ class PostCompactionRereadProcessor(BaseProcessor):
         )
         injection = "\n".join(["<post-compaction-reread>", header, "", *parts, "</post-compaction-reread>"])
 
-        reread_msg = HumanMessage(content=injection)
+        # No id: an id marks a message the graph stored, and this one is rebuilt for every request.
+        reread_msg = HumanMessage(content=injection, id=None)
         context.messages.append(reread_msg)
 
         logger.info(

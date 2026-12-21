@@ -55,6 +55,7 @@ async def test_tool_pair_invariant_folded_not_dangling():
         content="Very long test output line 1\nline 2\n" * 100,
         tool_call_id=call_id,
         name="test_tool",
+        id="stored-tool-result",
     )
     with_message_marks(tool_msg, EvictionMark.TOOL_RAW_OUTPUT)
 
@@ -72,6 +73,8 @@ async def test_tool_pair_invariant_folded_not_dangling():
     assert isinstance(retained[1], ToolMessage)
     assert retained[1].tool_call_id == call_id
     assert "[Folded tool output" in str(retained[1].content)
+    # The folded copy is rebuilt per request, so it must not look like the stored message it stands in for.
+    assert retained[1].id is None
     assert stats.tool_pairs_folded == 1
     assert stats.tokens_saved > 0
 
@@ -165,5 +168,3 @@ async def test_selective_eviction_idempotency_cleanses_marks():
     assert second_stats.tokens_saved == 0
     assert len(second_retained) == len(first_retained)
     assert second_retained[1].content == first_retained[1].content
-
-

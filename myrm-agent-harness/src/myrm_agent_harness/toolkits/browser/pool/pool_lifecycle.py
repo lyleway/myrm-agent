@@ -16,16 +16,16 @@
 
 [POS]
 Everything that starts, ends or reconfigures the pool as a whole. The loop runs the crash watchdog's tick every 30 s
-and stops on its own when the pool is empty; closing an instance closes its page pools and contexts first and the
-browser itself only when the pool launched it (a user's browser is never closed on the user's behalf). A launched
-browser whose driver has exited cannot be closed that way, so its processes are ended instead. A close the driver does
-not answer (a page stuck in a script loop can keep it silent) is waited for 5 s and then left running, never cancelled:
-patchright's cancel path waits for the driver's answer again. Shutdown closes all browsers together, so browsers whose
-drivers stay silent cost one wait between them and not one each, and then goes on to stop the driver, which ends that
-browser and fails the call left running. Shutdown ends the egress
-guard last, after the browsers whose connections it carried, and leaves the pool closed for good: a caller that still
-holds it gets `BrowserPoolClosedError` (`_raise_if_closed`) and the loop is not started again, because a late call
-would otherwise relaunch browsers that nothing closes again.
+and stops on its own when the pool is empty; closing an instance closes its page pools together, then its contexts
+together, and the browser itself only when the pool launched it (a user's browser is never closed on the user's
+behalf). A launched browser whose driver has exited cannot be closed that way, so its processes are ended instead. A
+close the driver does not answer (a page stuck in a script loop can keep it silent) is waited for 5 s and then left
+running, never cancelled: patchright's cancel path waits for the driver's answer again. Shutdown closes all browsers
+together, so browsers whose drivers stay silent cost one wait between them and not one each, and then goes on to stop
+the driver, which ends that browser and fails the call left running. Shutdown ends the egress guard last, after the
+browsers whose connections it carried, and leaves the pool closed for good: a caller that still holds it gets
+`BrowserPoolClosedError` (`_raise_if_closed`) and the loop is not started again, because a late call would otherwise
+relaunch browsers that nothing closes again.
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ from .driver_leftovers import terminate_driver_browsers
 
 if TYPE_CHECKING:
     from .egress_guard import EgressGuard
+    from .page_pool import PagePool
     from .proxy import ProxyPool
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,12 @@ logger = logging.getLogger(__name__)
 # The driver closes a healthy browser's contexts, and then the browser, in well under a second. One that stays silent
 # (a page stuck in a script loop can keep it so) is waited for this long each time, so a close costs at most twice this.
 _CLOSE_BUDGET_S = 5.0
+
+
+async def _shutdown_page_pool(pool: PagePool) -> None:
+    """Shut a page pool down; one that fails to close must not stop the close of the others."""
+    with contextlib.suppress(Exception):
+        await pool.shutdown()
 
 
 class PoolLifecycleMixin:
@@ -133,9 +140,8 @@ class PoolLifecycleMixin:
         answer is not cancelled (see ``finished_within``), so it ends the wait here and nothing else: stopping the
         driver afterwards (``shutdown``) is what ends that browser.
         """
-        for _ctx_key, pool in browser_inst.page_pools.items():
-            with contextlib.suppress(Exception):
-                await pool.shutdown()
+        # Together, like the browsers: each page pool holding a page the driver does not answer costs its own wait.
+        await asyncio.gather(*(_shutdown_page_pool(pool) for pool in browser_inst.page_pools.values()))
 
         context_closes = [asyncio.ensure_future(context.close()) for context in browser_inst.contexts.values()]
         if not await finished_within(context_closes, _CLOSE_BUDGET_S):

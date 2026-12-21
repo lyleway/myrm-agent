@@ -30,8 +30,10 @@ Element interaction manager. Responsibilities:
 
 Ref interaction orchestration lives here (action validation, the covered-by-a-layer and gone-element answers,
 the wait after the action in the element's own document with a note on the answer when it hit its cap, the answers
-to a failed interaction); the verbs themselves, humanized scrolling (wheel-burst delivery, honest reporting,
-scroll_to_bottom progress loop), CAREFUL pre-interaction target centering, Bézier-mouse click trajectory,
+to a failed interaction); `require_ref_present` raises the two refusals without acting, so a caller can refuse
+before it asks a person to approve an action that cannot run. The verbs themselves, humanized scrolling
+(wheel-burst delivery, honest reporting, scroll_to_bottom progress loop), CAREFUL pre-interaction target centering,
+Bézier-mouse click trajectory,
 coordinate interactions (interact_at), and ref-failure diagnosis are provided by RefActionMixin,
 ScrollHumanizeMixin, ScrollTargetingMixin, ClickInteractMixin, CoordInteractMixin, and RefDiagnosticsMixin
 respectively. Single responsibility: only handles element interaction logic; does not handle navigation,
@@ -191,6 +193,35 @@ class Interactor(
                 raise
             raise self._ref_not_found(ref, action, text) from exc
 
+    def _resolve(self, ref: str, action: str, text: str) -> Locator:
+        """The locator of a ref the snapshots listed; a ref they never listed or showed covered by a layer is refused."""
+        if (blocked := self._table.blocked(ref)) is not None:
+            raise RefBlockedError(ref, blocked.role, blocked.name)
+        if ref not in self._table:
+            raise self._ref_not_found(ref, action, text)
+        return self._page.locator(f"aria-ref={ref}")
+
+    async def _attach(self, locator: Locator, ref: str, action: str, text: str) -> None:
+        """Make the ref resolvable again when a region snapshot left it out, then require its element to exist."""
+        if self._table.needs_page_snapshot(ref):
+            await self._restore_page_refs()
+        await self._require_attached(locator, ref, action, text)
+
+    async def require_ref_present(self, ref: str, action: str, text: str = "") -> None:
+        """Raise what `interact` would raise for a ref whose element is gone or covered, without acting on it.
+
+        Lets a caller refuse before it asks a person to approve an action that cannot run. A tab that closed
+        meanwhile is not judged here: the interaction that follows meets it and answers it.
+        """
+        try:
+            await self._attach(self._resolve(ref, action, text), ref, action, text)
+        except (RefNotFoundError, RefBlockedError):
+            raise
+        except Exception:
+            logger.debug(
+                "Ref presence check for %s ended in an error the interaction itself reports", ref, exc_info=True
+            )
+
     async def _restore_page_refs(self) -> None:
         """Let the browser resolve the refs of earlier snapshots again.
 
@@ -255,16 +286,9 @@ class Interactor(
         if action not in _VALID_ACTIONS:
             raise ValueError(f"Invalid action: {action}, must be one of {_VALID_ACTIONS}")
 
-        if (blocked := self._table.blocked(ref)) is not None:
-            raise RefBlockedError(ref, blocked.role, blocked.name)
-        if ref not in self._table:
-            raise self._ref_not_found(ref, action, text)
-
-        locator = self._page.locator(f"aria-ref={ref}")
+        locator = self._resolve(ref, action, text)
         try:
-            if self._table.needs_page_snapshot(ref):
-                await self._restore_page_refs()
-            await self._require_attached(locator, ref, action, text)
+            await self._attach(locator, ref, action, text)
             settle_target = self._page if action in _NO_SETTLE_ACTIONS else await self._owner_frame(locator)
 
             # CAREFUL-only: bring the target into the viewport center band with the same

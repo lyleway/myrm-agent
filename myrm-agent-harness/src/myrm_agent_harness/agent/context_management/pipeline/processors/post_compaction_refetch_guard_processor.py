@@ -70,8 +70,9 @@ class PostCompactionRefetchGuardProcessor(BaseProcessor):
             "instead of restoring the same archive again."
         )
         # A user message, not a system one: several providers fold a late system message into the request's system
-        # field, which rewrites the cached prefix.
-        context.messages = [*context.messages, HumanMessage(content=hint)]
+        # field, which rewrites the cached prefix. It carries no id: an id marks a message the graph stored, and this
+        # one is rebuilt for every request.
+        context.messages = [*context.messages, HumanMessage(content=hint, id=None)]
         context.metadata[_REFETCH_GUARD_METADATA_KEY] = True
         logger.info("[PostCompactionRefetchGuard] injected hint for %s", sample_path)
         return context

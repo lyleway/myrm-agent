@@ -128,7 +128,7 @@ async def test_an_address_beside_a_file_keeps_both_fragments_in_the_order_typed(
     # The file is read into the message; the address is only pointed at, and neither fragment disturbs the other.
     assert "Hello World" in context
     assert "Read it with web_fetch_tool" in context
-    assert context.index('path="@notes.txt"') < context.index('path="@url:example"')
+    assert context.index('path="notes.txt"') < context.index('path="@url:example"')
     assert warnings == []
 
 

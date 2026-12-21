@@ -61,7 +61,7 @@ ProgressSteps.tsx  ← UI 渲染
 
 ## `format_for_llm()` 协议
 
-执行器通过 duck typing 调用异常的 `format_for_llm()` 方法。任何异常只要实现该方法，其结构化诊断信息就会自动传递给 LLM。默认配置下 Replan 先接住异常，模型读到的是 `str(e)`，该协议只在执行器接到异常时（未挂 Replan）调用。
+执行器通过 duck typing 调用异常的 `format_for_llm()` 方法。任何异常只要实现该方法，其结构化诊断信息就会自动传递给 LLM。默认配置下 Replan 先接住异常，模型读到的是 `str(e)`，该协议只在执行器接到异常时（未挂 Replan）调用。搜索失败里属于账户自身状态的一类（额度或余额用尽、服务未开通、Key 与套餐不匹配）无论服务商写了什么，两条路径的模型文字都是同一句固定话（`ACCOUNT_STATE_SENTENCE`，不含服务商名与状态数字，也避开循环守卫读作沙箱越界的措辞），执行器路径的 Hint 行同样按类别（不重试、不改写查询）。只有默认配置会把失败文字交给循环守卫的错误签名检测：服务商写的「access denied」「forbidden」若进了文字，同一签名第 3 次失败就以 `sandbox_boundary` 中断运行；未挂 Replan 时执行器自己回答，守卫不读这段文字。失败日志里仍写服务商给的状态与错误码，模型文字里不写。
 
 ```python
 # _tool_helpers.format_tool_error() 的核心逻辑（由 tool_executor 的 execute_with_retry 与拦截器的 handle_execution_error 调用）：
@@ -78,7 +78,7 @@ content = f"{tool_name} execution failed: {e}"  # fallback
 | `ToolError` | Error + Error Code + Hint + Diagnostic Info + Recovery Suggestions |
 | `BrowserError` | Error + Error Code + Context + Diagnostic Info + Recovery Suggestions |
 | `WebSearchError` | Error + Hint |
-| `SearchAPIError` | Error + Error Code + HTTP Status + retryable hint + query + response snippet |
+| `SearchAPIError` | Error + Error Code + HTTP Status + retryable hint + query |
 | `SearchConfigError` | Error + config_key + configuration hint |
 | `AllQueriesFailedError` | Error + Error Code + retryable hint (from the context that decided the search) + failed queries list |
 
@@ -127,12 +127,12 @@ BrowserError
 
 ```
 WebSearchError
-├── SearchAPIError（含 ErrorContext: retryable, status_code, error_code, query）
+├── SearchAPIError（含 ErrorContext: retryable, status_code, error_code, query, kind）
 ├── SearchConfigError（含 config_key；缺密钥，或服务商明说不认这把密钥）
 └── AllQueriesFailedError（含 failed_queries 列表 + primary_context）
 ```
 
-- **特点**：`SearchAPIError` 通过 `ErrorContext.retryable` 告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情，其 `primary_context` 是决定这次搜索结局的那次失败：凭证被拒（服务商回哪个状态拒钥都算，401、403 之外的由适配器认出）或配置缺失时就是它（链上每一跳都被拒才算定论），熔断器据此识别无法靠重试修好的搜索失败
+- **特点**：每次失败的类别（`SearchFailureKind`：配置或凭证、账户状态、限流、瞬时）只在 `failure_kind` 里读一次，由 `ErrorContext.kind` 记录；适配器认得的错误（例如火山引擎按 `CodeN` 码表）直接声明类别，其余按状态与结构先判、再按措辞判，无状态的额度措辞只读作限流；重试、链上冷却与熔断都只是对这个类别的一行判断。`SearchAPIError` 通过 `ErrorContext.retryable`（类别为瞬时）告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情，其 `primary_context` 是决定这次搜索结局的那次失败：凭证被拒（服务商回哪个状态拒钥都算，401、403 之外的由适配器认出）或配置缺失时就是它（链上每一跳都被拒才算定论），熔断器据此识别无法靠重试修好的搜索失败
 
 ### 4. Sandbox ExecutionHelper
 

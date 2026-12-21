@@ -10,6 +10,7 @@
  * 预填内容与 addTab 对齐，确保 contentLoading 为 false（避免 Skeleton 挡住 Monaco）。
  */
 import React, { useMemo } from 'react';
+import { workspaceRelativePath } from '@/lib/utils/pathValidation';
 import useChatStore from '@/store/useChatStore';
 import useArtifactPortalStore from '@/store/useArtifactPortalStore';
 import { FileIconSVG } from './FileIconSVG';
@@ -30,17 +31,9 @@ const getFilename = (path: string) => {
   return parts[parts.length - 1];
 };
 
-// 剥离工作区前缀，获取相对路径
-const getRelativePath = (path: string, workspaceDir: string | null) => {
-  if (!workspaceDir) {
-    return path;
-  }
-  if (path.startsWith(workspaceDir)) {
-    const rel = path.slice(workspaceDir.length);
-    return rel.startsWith('/') ? rel.slice(1) : rel;
-  }
-  return path;
-};
+// 剥离工作区前缀，获取相对路径；不在工作区下的路径原样展示
+const getRelativePath = (path: string, workspaceDir: string | null) =>
+  (workspaceDir ? workspaceRelativePath(workspaceDir, path) : undefined) ?? path;
 
 /** Prefer a "richer" unified diff when the same basename appears under multiple paths (relative vs absolute). */
 function scoreUnifiedDiff(diff: string): number {

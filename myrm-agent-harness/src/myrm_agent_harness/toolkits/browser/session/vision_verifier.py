@@ -13,7 +13,8 @@
 [POS]
 Implements the 3-layer funnel for verifying browser actions:
 1. DOM Mutation Check (via page state or skipped if not available)
-2. dHash Check (skips LLM if screen didn't change visually)
+2. dHash Check (a near-identical screen ends the funnel before the LLM is paid for, as inconclusive and asking for a
+   fresh snapshot: the hash cannot see small changes, so it never calls the action failed)
 3. Vision LLM Check (scores 1-5 and provides reasoning)
 """
 
@@ -32,6 +33,13 @@ if TYPE_CHECKING:
     from patchright.async_api import Page
 
 logger = logging.getLogger(__name__)
+
+# dHash similarity from which the screen counts as unchanged; a small change on a large page stays above it.
+_UNCHANGED_SIMILARITY = 0.99
+_INCONCLUSIVE = (
+    "Verification inconclusive (Layer 2): the screen looks unchanged, but this check cannot see small changes. "
+    "Take a fresh snapshot to see whether the action worked before repeating it."
+)
 
 
 class VisionVerifier:
@@ -70,17 +78,14 @@ class VisionVerifier:
         except Exception as e:
             return False, f"Verification failed: Could not take new screenshot ({e})"
 
-        # Layer 2: dHash Check
+        # Layer 2: dHash Check. It stops a near-identical screen before the model is paid for, but it cannot call that
+        # a failure: the hash misses small changes (one deleted row of a long table), and a "failed" the agent trusts
+        # makes it repeat an action that worked.
+        b64_baseline = base64.b64encode(baseline_screenshot).decode("utf-8")
+        b64_new = base64.b64encode(new_screenshot).decode("utf-8")
         try:
-            # We need to write a quick wrapper or use FastComparator directly
-            # FastComparator.compare expects base64 strings or bytes?
-            # Let's check diff/fast_comparator.py
-            b64_baseline = base64.b64encode(baseline_screenshot).decode("utf-8")
-            b64_new = base64.b64encode(new_screenshot).decode("utf-8")
-
-            result = self._comparator.compare(b64_baseline, b64_new)
-            if result.similarity >= 0.99:
-                return False, "Verification failed (Layer 2): The screen did not change visually after the action."
+            if self._comparator.compare(b64_baseline, b64_new).similarity >= _UNCHANGED_SIMILARITY:
+                return False, _INCONCLUSIVE
         except Exception as e:
             logger.warning("dHash comparison failed, falling back to Vision LLM: %s", e)
 

@@ -3,11 +3,13 @@
 覆盖额度耗尽、无效密钥、全部失败、供应商故障不拉黑、按序尝试与跳上结果缓存
 """
 
+import re
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
+from myrm_agent_harness.toolkits.web_search.core.error_handling import ACCOUNT_STATE_SENTENCE
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     AllQueriesFailedError,
     SearchAPIError,
@@ -139,7 +141,7 @@ class TestProviderChain:
 
         with (
             patch.object(searcher, "_get_search_service", return_value=primary_service),
-            pytest.raises(SearchAPIError, match="quota exceeded"),
+            pytest.raises(SearchAPIError, match=re.escape(ACCOUNT_STATE_SENTENCE)),
         ):
             await searcher.search("test", 5)
 

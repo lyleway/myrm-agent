@@ -82,7 +82,7 @@ class TestRichContextReferences:
         result, warnings, tokens = await _build_mention_reference_context([_folder()], workspace)
 
         assert "<mentioned_file" in result
-        assert 'path="@folder:"' in result
+        assert 'path="."' in result
 
     @pytest.mark.asyncio
     async def test_folder_reference_with_files(self) -> None:
@@ -96,7 +96,7 @@ class TestRichContextReferences:
 
         result, warnings, tokens = await _build_mention_reference_context([_folder("src")], workspace)
 
-        assert 'path="@folder:src"' in result
+        assert 'path="src"' in result
         assert 'type="folder-tree"' in result
         assert "main.py" in result
         assert "utils/" in result
@@ -139,5 +139,5 @@ class TestRichContextReferences:
 
         assert 'path="@staged"' in result
         assert 'path="test.txt"' in result
-        assert 'path="@folder:"' in result
+        assert 'path="."' in result
         assert "hello" in result

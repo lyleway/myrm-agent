@@ -14,7 +14,8 @@
  * [OUTPUT]
  * - WorkspaceFileBrowser: File tree browser with expand/collapse (folders below the scanned depth load on
  *   open), icons, sizes, upload (button + drag-and-drop), new directory, inline rename, move,
- *   delete with confirmation, and right-click context menu. The header names the chat's own workspace
+ *   delete with confirmation, and right-click context menu. A file or folder is referenced from the composer by the
+ *   menu (a file row's @ control does the same for a file). The header names the chat's own workspace
  *   in the user's language rather than by its folder id.
  *
  * [POS]
@@ -31,6 +32,7 @@ import { RefreshCw, FolderOpen, AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/classnameUtils';
+import { workspaceRelativePath } from '@/lib/utils/pathValidation';
 import type { FileEntry } from '@/services/chat';
 import useChatStore from '@/store/useChatStore';
 import {
@@ -43,6 +45,7 @@ import {
 } from './WorkspaceFileOps';
 import { ContextMenu } from './WorkspaceContextMenu';
 import { WorkspaceFileTreeItem, containerVariants } from './WorkspaceFileTree';
+import { useWorkspaceMention } from './useWorkspaceMention';
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -126,43 +129,43 @@ export const WorkspaceFileBrowser: React.FC<WorkspaceFileBrowserProps> = memo(
       [loadFolder],
     );
 
+    // The entry's path inside the workspace; an entry the root cannot be cut from gets a notice instead of a guess.
+    const relativePathOf = useCallback(
+      (file: FileEntry): string | undefined => {
+        const relativePath = workspaceRelativePath(workspacePath, file.path);
+        if (relativePath === undefined) {
+          toast.error(t('pathOutsideWorkspace'));
+        }
+        return relativePath;
+      },
+      [workspacePath, t],
+    );
+
     const handleOrganize = useCallback(
       (file: FileEntry) => {
-        const relativePath = file.path.startsWith(workspacePath)
-          ? file.path.slice(workspacePath.length).replace(/^\//, '') || '.'
-          : file.name;
+        const relativePath = relativePathOf(file);
+        if (relativePath === undefined) {
+          return;
+        }
         useChatStore.getState().setInputMessage(t('organizePrompt', { path: relativePath }));
         toast.success(t('organizeFolder'));
       },
-      [workspacePath, t],
+      [relativePathOf, t],
     );
 
     const handleSetProjectRoot = useCallback(
       (file: FileEntry) => {
-        const relativePath = file.path.startsWith(workspacePath)
-          ? file.path.slice(workspacePath.length).replace(/^\//, '') || '.'
-          : file.name;
+        const relativePath = relativePathOf(file);
+        if (relativePath === undefined) {
+          return;
+        }
         useChatStore.getState().setInputMessage(t('scopedPrompt', { path: relativePath }));
         toast.success(t('projectRootSet', { path: relativePath }));
       },
-      [workspacePath, t],
+      [relativePathOf, t],
     );
 
-    const handleMention = useCallback(
-      (file: FileEntry) => {
-        const relativePath = file.path.startsWith(workspacePath)
-          ? file.path.slice(workspacePath.length).replace(/^\//, '')
-          : file.name;
-        useChatStore.getState().addMentionReference({
-          type: file.type === 'directory' ? 'workspace_folder' : 'workspace_file',
-          label: `@${file.name}`,
-          path: relativePath,
-          source: 'workspace',
-          size: file.size,
-        });
-      },
-      [workspacePath],
-    );
+    const handleMention = useWorkspaceMention(workspacePath);
 
     const handleRenameComplete = useCallback(() => {
       ops.setRenamingPath(null);
@@ -263,6 +266,7 @@ export const WorkspaceFileBrowser: React.FC<WorkspaceFileBrowserProps> = memo(
               onRename={(node) => ops.setRenamingPath(node.path)}
               onDelete={(node) => ops.setDeletingNode(node)}
               onMove={(node) => ops.setMovingNode(node)}
+              onMention={handleMention}
               onOrganize={handleOrganize}
               onSetProjectRoot={handleSetProjectRoot}
             />

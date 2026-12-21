@@ -17,7 +17,7 @@ import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 import type { useMessageInput } from '@/hooks/message-input/useMessageInput';
 import type { ContextChipItem } from '@/hooks/message-input/useComposerContextChips';
-import type { DragHandlers } from '@/hooks/ui/useDragDrop';
+import type { DragHandlers } from '@/hooks/ui/useDragKindZone';
 import useChatStore from '@/store/useChatStore';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 import { useProjectStore } from '@/store/useProjectStore';
@@ -67,6 +67,11 @@ export interface SessionDragState {
   dragHandlers: DragHandlers;
 }
 
+export interface LinkDragState {
+  isLinkDragging: boolean;
+  dragHandlers: DragHandlers;
+}
+
 const state = vi.hoisted(() => {
   const propsByStub = new Map<string, Record<string, unknown>>();
   return {
@@ -82,6 +87,7 @@ const state = vi.hoisted(() => {
     chips: { current: [] as unknown[] },
     fileDrag: { current: undefined as unknown },
     sessionDrag: { current: undefined as unknown },
+    linkDrag: { current: undefined as unknown },
     folderDrag: { current: false },
     prewarm: { current: undefined as unknown },
     turnStoppable: { current: true },
@@ -90,6 +96,7 @@ const state = vi.hoisted(() => {
     useReferenceMention: vi.fn(),
     useDragDrop: vi.fn(),
     usePriorChatComposerDrop: vi.fn(),
+    useLinkComposerDrop: vi.fn(),
     useDesktopFolderDrop: vi.fn(),
     useMobileSheetEntries: vi.fn(),
     reportUserActivity: vi.fn(),
@@ -189,6 +196,7 @@ vi.mock('@/hooks/ui/useDragDrop', () => ({ useDragDrop: state.useDragDrop }));
 vi.mock('@/hooks/chat/usePriorChatComposerDrop', () => ({
   usePriorChatComposerDrop: state.usePriorChatComposerDrop,
 }));
+vi.mock('@/hooks/chat/useLinkComposerDrop', () => ({ useLinkComposerDrop: state.useLinkComposerDrop }));
 vi.mock('@/hooks/message-input/useDesktopFolderDrop', () => ({ useDesktopFolderDrop: state.useDesktopFolderDrop }));
 vi.mock('@/hooks/chat/useTurnStoppable', () => ({ useTurnStoppable: () => state.turnStoppable.current }));
 vi.mock('@/hooks/chat/useChatTurnPrewarm', () => ({ useChatTurnPrewarm: () => state.prewarm.current }));
@@ -262,6 +270,10 @@ export function makeSessionDrag(isSessionDragging: boolean): SessionDragState {
   return { isSessionDragging, dragHandlers: makeDragHandlers() };
 }
 
+export function makeLinkDrag(isLinkDragging: boolean): LinkDragState {
+  return { isLinkDragging, dragHandlers: makeDragHandlers() };
+}
+
 export function chip(id: string, isRemovable: boolean, onRemove?: () => void): ContextChipItem {
   return { id, category: 'mention', label: id, iconType: 'mention', isRemovable, onRemove };
 }
@@ -280,6 +292,7 @@ export const history = (): HistoryState => state.history.current as HistoryState
 export const prewarm = (): PrewarmState => state.prewarm.current as PrewarmState;
 export const fileDrag = (): FileDragState => state.fileDrag.current as FileDragState;
 export const sessionDrag = (): SessionDragState => state.sessionDrag.current as SessionDragState;
+export const linkDrag = (): LinkDragState => state.linkDrag.current as LinkDragState;
 
 export function stubProps(name: string): Record<string, unknown> {
   const props = state.propsByStub.get(name);
@@ -359,6 +372,7 @@ function resetHarness(): void {
   state.chips.current = [];
   state.fileDrag.current = makeFileDrag(false);
   state.sessionDrag.current = makeSessionDrag(false);
+  state.linkDrag.current = makeLinkDrag(false);
   state.folderDrag.current = false;
   state.prewarm.current = {
     triggerPrewarm: vi.fn(),
@@ -371,6 +385,7 @@ function resetHarness(): void {
   state.useReferenceMention.mockReset().mockImplementation(() => state.mention.current);
   state.useDragDrop.mockReset().mockImplementation(() => state.fileDrag.current);
   state.usePriorChatComposerDrop.mockReset().mockImplementation(() => state.sessionDrag.current);
+  state.useLinkComposerDrop.mockReset().mockImplementation(() => state.linkDrag.current);
   state.useDesktopFolderDrop.mockReset().mockImplementation(() => ({ isDraggingOver: state.folderDrag.current }));
   state.useMobileSheetEntries.mockReset().mockReturnValue([]);
   state.reportUserActivity.mockReset().mockResolvedValue(undefined);
