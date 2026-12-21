@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileEntry } from '@/services/chat';
@@ -90,6 +91,22 @@ describe('WorkspaceFilePreview reference entry', () => {
       { type: 'workspace_file', label: '@notes.txt', path: 'docs/notes.txt', source: 'workspace', size: 5 },
     ]);
     expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it('can be reached with Tab and pressed with Enter, which is how a keyboard cites the file', async () => {
+    const user = userEvent.setup();
+    render(<WorkspaceFilePreview file={notes} workspace={WORKSPACE} onClose={vi.fn()} />);
+    await screen.findByText('hello');
+    const button = screen.getByTitle('mentionFile');
+
+    // The header's buttons come one after another in the tab order: a button left out of it would never get focus.
+    for (let presses = 0; presses < 10 && document.activeElement !== button; presses += 1) {
+      await user.tab();
+    }
+    expect(button).toHaveFocus();
+    await user.keyboard('{Enter}');
+
+    expect(references()).toHaveLength(1);
   });
 
   it('says the reference leaves out edits that are not saved yet', async () => {
