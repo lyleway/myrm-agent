@@ -8,6 +8,8 @@ Real business flow, no API shortcut for the turn:
         panel: the background tasks panel of the same page says so -> user presses the stop button
         sidebar: the answer is complete -> user deletes the chat from the sidebar
         either way the program is gone from the process table and the job no longer reports it
+    short:      the command prints three lines and ends at once
+        the job is finished at its own end with its whole log kept, and the panel row opens that log
     running:    the command is the program, and it runs on
         sidebar: the user deletes one of two chats that each run one -> only the deleted chat's program ends
         sidebar, mid-answer: the user deletes the chat they have open while the model still writes -> its program ends
@@ -25,12 +27,14 @@ import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 
 from tests.support.chrome_approval_turn import LONG_LIST_ANSWER, STOP_LIST_ANSWER, run_one_turn
 from tests.support.chrome_background_panel import (
     open_background_tasks_panel,
+    open_log_of_job_from_panel,
     stop_leftover_from_panel,
     wait_api_row,
     wait_for_leftover_hint,
@@ -66,8 +70,17 @@ _BULLETS_BEFORE_STOP = 5
 _STOP_SETTLE_SECONDS = 8.0
 _STOPPED_TURN_STORED_SECONDS = 30.0
 _LOG_LINES_READ = 5000
+# A command that prints three lines ends within moments; a finish time far from its start is the time of a later read.
+_SHORT_JOB_SECONDS = 30.0
+_PRINTED_NUMBERS = (1, 2, 3)
+_LOG_PAGE_LINES = 500
 # Level field of a backend log line, as in "<logger> - ERROR - [-] <message>".
 _PROBLEM_LEVELS = (" - ERROR - ", " - WARNING - ")
+
+
+def _print_numbered_lines_command(marker: str) -> str:
+    """Prints ``<marker>-1`` to ``<marker>-3``; the lines are built at run time, so the row's command text never spells one out."""
+    return f"python3 -c \"import sys; [print(sys.argv[1] + '-' + str(n)) for n in {_PRINTED_NUMBERS}]\" {marker}"
 
 
 def _request(command: str, *, then: str) -> str:
@@ -121,6 +134,14 @@ def _cancel_tasks(api_base: str, task_ids: list[str]) -> None:
     for task_id in task_ids:
         url = f"{api_base}/api/v1/background-tasks/{task_id}/cancel"
         http_json("POST", url, expected_statuses=frozenset({200, 201, 400}))
+
+
+def _log_text(api_base: str, chat_id: str, log_ref: str) -> str:
+    """What the panel's log drawer shows for the job: the file ``log_ref`` names, as the evicted-output API serves it."""
+    query = urlencode({"chat_id": chat_id, "filename": log_ref.rsplit("/", 1)[-1], "offset": 0, "limit": _LOG_PAGE_LINES})
+    payload = http_json("GET", f"{api_base}/api/v1/files/evicted?{query}")
+    assert isinstance(payload, dict), payload
+    return str(payload.get("content") or "")
 
 
 def _sidebar_entry(chat_id: str) -> SeededChat:
@@ -217,6 +238,58 @@ def test_a_program_the_agent_left_running_ends_with_the_chat_deleted_from_the_si
                 then=f"reply with exactly: {DONE_TOKEN}",
             ),
             delete_from_the_sidebar,
+            asks_approval=False,
+        )
+    finally:
+        _cancel_tasks(api_base, started)
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_job_the_agent_started_that_ends_at_once_keeps_its_whole_log_and_its_finish_time(
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    api_base = get_e2e_api_url()
+    marker = f"slog-{uuid.uuid4().hex[:8]}"
+    lines = [f"{marker}-{number}" for number in _PRINTED_NUMBERS]
+    started: list[str] = []
+
+    def read_the_log(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
+        task_id = _wait_for_task(api_base, probe.chat_id, status="completed")
+        started.append(task_id)
+        row = http_json("GET", f"{api_base}/api/v1/background-tasks/{task_id}")
+        assert isinstance(row, dict), row
+        assert row.get("exit_code") == 0, row
+
+        created_at, completed_at = row.get("created_at"), row.get("completed_at")
+        assert isinstance(created_at, (int, float)) and isinstance(completed_at, (int, float)), row
+        assert 0 <= completed_at - created_at < _SHORT_JOB_SECONDS, f"the finish time is not the job's own end: {row!r}"
+
+        log_ref = row.get("vault_log_ref")
+        assert isinstance(log_ref, str) and log_ref, f"the job printed {len(lines)} lines and kept no log: {row!r}"
+        log = _log_text(api_base, probe.chat_id, log_ref)
+        positions = [log.find(line) for line in lines]
+        assert -1 not in positions and positions == sorted(positions), f"the log lacks a printed line: {log[:400]!r}"
+        assert log.count(marker) == len(lines), f"the log holds more than the printed lines: {log[:400]!r}"
+
+        wait_completed_assistant_reply_containing(probe.chat_id, api_base, DONE_TOKEN, timeout_sec=_REPLY_WAIT_SECONDS)
+        open_background_tasks_panel(client, page)
+        open_log_of_job_from_panel(client, page, marker=marker, line=lines[-1])
+
+    try:
+        run_one_turn(
+            tmp_path,
+            e2e_resource_ledger,
+            "bgshort",
+            _request(_print_numbered_lines_command(marker), then=f"reply with exactly: {DONE_TOKEN}"),
+            read_the_log,
             asks_approval=False,
         )
     finally:

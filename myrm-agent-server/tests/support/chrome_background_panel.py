@@ -1,4 +1,4 @@
-"""The background tasks panel as the leftover Chrome E2E files see it: page probes and the steps a user takes on the stop control.
+"""The background tasks panel as the Chrome E2E files of finished jobs see it: page probes and the steps a user takes on the stop control and the full-log button.
 
 [INPUT]
 - tests.support.chrome_mcp_e2e (POS: page handles, script evaluation, state waits, the isolated runtime's UI and API urls)
@@ -7,6 +7,7 @@
 [OUTPUT]
 - background_tasks_panel: a page with the panel open, as a user reaches it from the navigation bar
 - wait_for_leftover_hint, stop_leftover_from_panel, wait_until_leftover_gone: the user-visible steps on a row whose job left a program running
+- open_log_of_job_from_panel: press "View full log" on the row of one job and wait until the drawer shows a line of it
 - measure_contrast, measure_narrow_panel: what the hint and the stop button look like in a theme and inside a narrow panel
 - wait_api_row, wait_marker_gone: the same row and process as the API and the process table report them
 - MIN_TEXT_CONTRAST: the contrast ratio small text must reach (WCAG AA)
@@ -18,6 +19,7 @@ Shared by tests/e2e/test_background_tasks_leftover_chrome_e2e.py (seeded job) an
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -86,6 +88,31 @@ HINT_GONE_JS = """(() => {
     ready: !root.querySelector('[data-testid="background-task-leftover-hint"]')
       && !root.querySelector('[data-testid="background-task-leftover-stop"]'),
   };
+})()"""
+
+# The row of a job is the largest ancestor of its log button that holds no other log button; jobs are told apart by the
+# command the row shows.
+CLICK_ROW_LOG_JS = """(() => {
+  window.dispatchEvent(new CustomEvent('myrm:background-tasks-changed'));
+  const popover = document.querySelector('[data-radix-popper-content-wrapper]');
+  const root = popover || document.body;
+  const selector = '[data-testid="background-task-view-vault-log"]';
+  for (const button of root.querySelectorAll(selector)) {
+    let row = button;
+    while (row.parentElement && row.parentElement.querySelectorAll(selector).length === 1) {
+      row = row.parentElement;
+    }
+    if ((row.innerText || '').includes(__MARKER__)) {
+      button.click();
+      return { ready: true, clicked: true };
+    }
+  }
+  return { ready: false, clicked: false };
+})()"""
+
+DRAWER_SHOWS_JS = """(() => {
+  const drawer = document.querySelector('[data-testid="evicted-output-drawer"]');
+  return { ready: !!drawer && (drawer.innerText || '').includes(__LINE__) };
 })()"""
 
 # Contrast of the hint text and the stop button label against what is painted behind them, per WCAG: the theme is
@@ -204,6 +231,14 @@ def stop_leftover_from_panel(client: ChromeMcpClient, page: McpPage) -> None:
 def wait_until_leftover_gone(client: ChromeMcpClient, page: McpPage) -> None:
     gone = wait_for_state(client, page, HINT_GONE_JS, timeout_sec=30.0)
     assert gone.get("ready") is True, gone
+
+
+def open_log_of_job_from_panel(client: ChromeMcpClient, page: McpPage, *, marker: str, line: str) -> None:
+    """Press "View full log" on the row whose command carries ``marker`` and wait until the drawer shows ``line``."""
+    pressed = wait_for_state(client, page, CLICK_ROW_LOG_JS.replace("__MARKER__", json.dumps(marker)), timeout_sec=60.0)
+    assert pressed.get("clicked") is True, pressed
+    drawer = wait_for_state(client, page, DRAWER_SHOWS_JS.replace("__LINE__", json.dumps(line)), timeout_sec=45.0)
+    assert drawer.get("ready") is True, drawer
 
 
 def measure_contrast(client: ChromeMcpClient, page: McpPage, theme: str) -> dict[str, dict[str, object]]:
