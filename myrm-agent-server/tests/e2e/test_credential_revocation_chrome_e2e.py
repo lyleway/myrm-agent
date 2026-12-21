@@ -13,6 +13,8 @@ Connections (the password is required, the browser signed in with a login link):
     -> the browser's stream ends cleanly (200, no transport error) within seconds, long before the hop's own 30 s cut of an
        idle stream; its terminal socket closes with 4401 and a clean close; the machine's own stream is still open
     -> the shell itself goes on: the admin's next session still lists it, not exited
+    -> the old cookie is dead, not only the connections it had: a stream the browser opens with it afterwards is admitted
+       as the machine's own request and belongs to no session, so a further password change leaves it open
 
 Turn (the same, with a real model)::
 
@@ -80,6 +82,7 @@ from tests.support.webui_link_browser import (
 # The UI server's forwarding hop cuts a stream that stays silent at 30 s; one that ends well before that was ended by the backend.
 _BACKEND_ENDS_STREAM_WITHIN_MS = 20_000
 _OBSERVATION_SEC = 3.0
+_OLD_COOKIE_STREAM = "oldCookieStreamProbe"
 
 _WRONG_PASSWORD = "Wr0ng!Pass-9"
 _BUDGET_WINDOW_SEC = 60.0
@@ -141,7 +144,22 @@ def test_a_password_change_ends_the_stream_and_the_terminal_a_signed_in_browser_
                 assert listed.status_code == 200, listed.text
                 shells = [shell for shell in listed.json() if shell["id"] == terminal_id]
                 assert shells and shells[0]["exit_code"] is None, f"the terminal did not survive its socket: {shells}"
-                print(f"REVOCATION_CONNECTIONS: terminal={closed} stream={ended} machine={machine}", flush=True)
+
+                # The old cookie is dead, not only the connections it had: a stream it opens now belongs to no session, so
+                # the next change leaves it alone.
+                start_stream_probe(browser, page, _OLD_COOKIE_STREAM, with_session=True)
+                time.sleep(_OBSERVATION_SEC)
+                password = PASSWORD
+                auth_call(admin, api_url, "POST", "change-password", current_password=NEW_PASSWORD, new_password=PASSWORD)
+                time.sleep(_OBSERVATION_SEC)
+                old_cookie = read_probe(browser, page, _OLD_COOKIE_STREAM)
+                assert old_cookie["status"] in ("pending", "open") and old_cookie["httpStatus"] in (None, 200), (
+                    f"a stream opened with the old cookie was refused, or counted as a session's: {old_cookie}"
+                )
+                print(
+                    f"REVOCATION_CONNECTIONS: terminal={closed} stream={ended} machine={machine} old_cookie_stream={old_cookie}",
+                    flush=True,
+                )
         finally:
             if terminal_id:
                 end_terminal(admin, api_url, password, terminal_id)
