@@ -2295,7 +2295,7 @@
       "passwordPlaceholder": "Set access password",
       "ttlLabel": "Expires after",
       "successProtected": "Password-protected link created. Valid for {days} days.",
-      "localFallback": "Share links are available in Cloud mode. Use Export as HTML to share locally.",
+      "localOnly": "This link points to this computer, so only you can open it. Turn on “One-click external access” in Settings, then reopen this panel to get a link others can open.",
       "error": "Failed to create share link",
       "loading": "Checking share status...",
       "revokedStatus": "This share link has been revoked. Create a new link to share again.",
@@ -6457,6 +6457,8 @@
       "successTitle": "Share link copied",
       "successDescription": "Anyone with the link can view this artifact for {days} days.",
       "successDescriptionProtected": "Password-protected link copied. Valid for {days} days.",
+      "localOnlyTitle": "Link copied, but only this computer can open it",
+      "localOnlyDescription": "Turn on “One-click external access” in Settings, then create the link again so others can open it.",
       "failed": "Failed to create share link"
     },
     "publish": {

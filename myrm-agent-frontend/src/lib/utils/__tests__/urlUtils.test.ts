@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isLoopbackHost,
+  isLoopbackUrl,
   isUrl,
   isValidExternalUrl,
   isValidPublicIngressBaseUrl,
@@ -76,6 +77,30 @@ describe('isLoopbackHost', () => {
     '',
   ])('is false for %j', (host) => {
     expect(isLoopbackHost(host)).toBe(false);
+  });
+});
+
+describe('isLoopbackUrl', () => {
+  it.each([
+    'http://127.0.0.1:25808/api/v1/public/artifact-share/abc',
+    'http://localhost:3000/share/abc',
+    'https://desktop.localhost/share/abc',
+    'http://[::1]:25808/share/abc',
+    'http://0.0.0.0:25808/share/abc',
+  ])('is true for %j, which only this machine can open', (url) => {
+    expect(isLoopbackUrl(url)).toBe(true);
+  });
+
+  it.each([
+    'https://shy-fox-12.trycloudflare.com/api/v1/public/artifact-share/abc',
+    'https://app.example.com/share/abc',
+    'http://192.168.1.8:25808/share/abc',
+    'https://localhost.example.com/share/abc',
+    '/api/v1/public/artifact-share/abc',
+    'not a url',
+    '',
+  ])('is false for %j', (url) => {
+    expect(isLoopbackUrl(url)).toBe(false);
   });
 });
 
