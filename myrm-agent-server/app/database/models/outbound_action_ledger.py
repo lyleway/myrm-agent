@@ -2,11 +2,13 @@
 
 [INPUT]
 - channels.core.outbound_dispatch::OutboundBus._deliver (POS: the unified settle step both exits write from)
+- channels.core.outbound_prepare::apply_outbound_risk_gate (POS: the pre-send gate that writes the blocked outcome)
 
 [OUTPUT]
 - OutboundActionLedgerModel: one row per outbound attempt — target, redacted summary+hash, channel,
   session link, outcome (delivered, unconfirmed, failed, blocked)
 - record_outbound_action: fire-and-forget append; delivery must never wait on the audit write
+- schedule_outbound_ledger_write: the non-blocking entry both callers use; skipped when no event loop runs
 
 [POS]
 The queue is a todo, not a history: durable outbound acks delete entries on delivery. The
@@ -78,14 +80,13 @@ def record_outbound_action(
     agent_id: str,
     outcome: str,
     error_detail: str | None = None,
-    ledger_id: str | None = None,
 ) -> str | None:
     """Append one ledger row; fire-and-forget — delivery must not wait on the audit write."""
     try:
         safe_target = _redact_ledger_text(target)[:500] if target else None
         safe_content = _redact_ledger_text(redacted_content)
         safe_error = _redact_ledger_text(error_detail)[:1000] if error_detail else None
-        row_id = ledger_id or str(uuid.uuid4())
+        row_id = str(uuid.uuid4())
         row = OutboundActionLedgerModel(
             id=row_id,
             channel=channel,
@@ -118,8 +119,7 @@ async def persist_outbound_action_async(
     agent_id: str,
     outcome: str,
     error_detail: str | None = None,
-    ledger_id: str | None = None,
-) -> str | None:
+) -> None:
     """Persist one redacted outbound action ledger row via its own short-lived DB session."""
     try:
         from app.platform_utils import get_session_factory
@@ -136,14 +136,11 @@ async def persist_outbound_action_async(
                 agent_id=agent_id,
                 outcome=outcome,
                 error_detail=error_detail,
-                ledger_id=ledger_id,
             )
             if row_id is not None:
                 await db.commit()
-            return row_id
     except Exception:
         logger.debug("Skipped outbound ledger persistence (channel=%s outcome=%s)", channel, outcome, exc_info=True)
-        return None
 
 
 def schedule_outbound_ledger_write(
@@ -156,14 +153,16 @@ def schedule_outbound_ledger_write(
     agent_id: str,
     outcome: str,
     error_detail: str | None = None,
-    ledger_id: str | None = None,
-) -> str:
-    """Schedule a non-blocking ledger write on the running loop and return the ledger ID."""
-    row_id = ledger_id or str(uuid.uuid4())
+) -> None:
+    """Schedule a non-blocking ledger write on the running loop.
+
+    Delivery must neither wait on nor fail because of the audit write, so without a running loop
+    the row is skipped rather than written inline.
+    """
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
-        return row_id
+        return
     task = loop.create_task(
         persist_outbound_action_async(
             channel=channel,
@@ -174,9 +173,7 @@ def schedule_outbound_ledger_write(
             agent_id=agent_id,
             outcome=outcome,
             error_detail=error_detail,
-            ledger_id=row_id,
         )
     )
     _LEDGER_BACKGROUND_TASKS.add(task)
     task.add_done_callback(_LEDGER_BACKGROUND_TASKS.discard)
-    return row_id

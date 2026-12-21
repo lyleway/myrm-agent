@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.database.models.outbound_action_ledger import (
+    _LEDGER_BACKGROUND_TASKS,
     OutboundActionLedgerModel,
     _hash_redacted_content,
+    persist_outbound_action_async,
     record_outbound_action,
+    schedule_outbound_ledger_write,
 )
+
+_LEDGER_MODULE = "app.database.models.outbound_action_ledger"
+_ACTION = {
+    "channel": "slack",
+    "target": "#general",
+    "raw_content": "hello",
+    "session_id": "sess-1",
+    "trace_id": "trace-1",
+    "agent_id": "agent-1",
+    "outcome": "delivered",
+}
 
 
 class TestLedgerModel:
@@ -108,12 +124,73 @@ class TestRecordOutboundAction:
         )  # must not raise
 
 
+class _FakeSession:
+    """Async-session stub: ``add`` stages a row (omitted when ``stages_rows`` is False), ``commit`` is counted."""
+
+    def __init__(self, *, stages_rows: bool = True) -> None:
+        self.commit = AsyncMock()
+        if stages_rows:
+            self.add = MagicMock()
+
+    async def __aenter__(self) -> _FakeSession:
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        return None
+
+
+class TestPersistOutboundActionAsync:
+    """The write task opens its own session, commits only a staged row and never raises."""
+
+    @staticmethod
+    def _persist(session: _FakeSession) -> None:
+        with patch("app.platform_utils.get_session_factory", return_value=lambda: session):
+            asyncio.run(persist_outbound_action_async(**_ACTION))
+
+    def test_commits_the_staged_row(self) -> None:
+        session = _FakeSession()
+        self._persist(session)
+        session.add.assert_called_once()
+        row = session.add.call_args.args[0]
+        assert isinstance(row, OutboundActionLedgerModel)
+        assert (row.channel, row.outcome, row.content_summary) == ("slack", "delivered", "hello")
+        session.commit.assert_awaited_once()
+
+    def test_does_not_commit_when_no_row_was_staged(self) -> None:
+        session = _FakeSession(stages_rows=False)
+        self._persist(session)
+        session.commit.assert_not_awaited()
+
+    def test_unavailable_database_is_swallowed(self) -> None:
+        with patch("app.platform_utils.get_session_factory", side_effect=RuntimeError("db not ready")):
+            assert asyncio.run(persist_outbound_action_async(**_ACTION)) is None
+
+
+class TestScheduleOutboundLedgerWrite:
+    """The non-blocking entry both outbound exits call: delivery never waits on or fails because of it."""
+
+    def test_without_running_loop_skips_silently(self) -> None:
+        with patch(f"{_LEDGER_MODULE}.persist_outbound_action_async") as persist:
+            assert schedule_outbound_ledger_write(**_ACTION) is None
+        persist.assert_not_called()
+
+    def test_schedules_one_write_and_releases_the_task_when_done(self) -> None:
+        async def _run() -> None:
+            persist = AsyncMock()
+            before = set(_LEDGER_BACKGROUND_TASKS)
+            with patch(f"{_LEDGER_MODULE}.persist_outbound_action_async", persist):
+                assert schedule_outbound_ledger_write(**_ACTION, error_detail="boom") is None
+            (task,) = _LEDGER_BACKGROUND_TASKS - before
+            await task
+            persist.assert_awaited_once_with(**_ACTION, error_detail="boom")
+            assert task not in _LEDGER_BACKGROUND_TASKS
+
+        asyncio.run(_run())
+
+
 class TestDispatchAndRiskGateLedgerWiring:
     @staticmethod
     def _dummy_harness():
-        import asyncio
-        from unittest.mock import MagicMock
-
         from app.channels.core.base import BaseChannel
         from app.channels.core.outbound_dispatch import OutboundDispatchMixin
         from app.channels.reliability.retry import RetryConfig
@@ -153,9 +230,6 @@ class TestDispatchAndRiskGateLedgerWiring:
         return _Harness, ChannelCapabilities, RetryConfig
 
     def test_deliver_records_delivered_and_failed_outcomes(self) -> None:
-        import asyncio
-        from unittest.mock import AsyncMock, MagicMock, patch
-
         from app.channels.core.exceptions import DeliveryUnconfirmedError
         from app.channels.reliability.retry import RetryConfig
         from app.channels.types import ChannelCapabilities, OutboundMessage
@@ -165,9 +239,8 @@ class TestDispatchAndRiskGateLedgerWiring:
         async def _run() -> list[tuple[str, str]]:
             recorded: list[tuple[str, str]] = []
 
-            def _capture(**kwargs: object) -> str:
+            def _capture(**kwargs: object) -> None:
                 recorded.append((str(kwargs["outcome"]), str(kwargs["raw_content"])))
-                return "ledger-1"
 
             msg = OutboundMessage(
                 channel="slack",
@@ -223,9 +296,6 @@ class TestDispatchAndRiskGateLedgerWiring:
         assert [o for o, _ in outcomes] == ["delivered", "unconfirmed", "failed"]
 
     def test_blocked_risk_gate_schedules_blocked_ledger_write(self) -> None:
-        import asyncio
-        from unittest.mock import MagicMock, patch
-
         from app.channels.core.outbound_prepare import apply_outbound_risk_gate
         from app.channels.types import OutboundMessage
 
@@ -251,7 +321,7 @@ class TestDispatchAndRiskGateLedgerWiring:
                 ),
                 patch(
                     "app.database.models.outbound_action_ledger.schedule_outbound_ledger_write",
-                    side_effect=lambda **kw: outcomes.append(str(kw["outcome"])) or "lid",
+                    side_effect=lambda **kw: outcomes.append(str(kw["outcome"])),
                 ),
             ):
                 apply_outbound_risk_gate(msg)
