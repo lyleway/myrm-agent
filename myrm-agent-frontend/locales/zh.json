@@ -2681,9 +2681,11 @@
     },
     "dragDrop": {
       "title": "拖放文件到这里",
-      "description": "支持图片和 PDF 文件，最多 10 个",
+      "description": "支持图片、音视频、PDF、Office 文档和文本文件，最多 {max} 个",
       "sessionTitle": "拖放会话到这里",
-      "sessionDescription": "松开后将在输入框引用该会话"
+      "sessionDescription": "松开后将在输入框引用该会话",
+      "linkTitle": "拖放链接到这里",
+      "linkDescription": "松开后将在输入框引用该链接"
     },
     "compact": {
       "badge": "已精简",

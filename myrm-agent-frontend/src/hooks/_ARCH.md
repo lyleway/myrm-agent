@@ -16,7 +16,7 @@ React 自定义 Hooks：连接 UI 与 `@/store`、`@/services`、`@/lib`。按�
 | `billing/`       | 订阅、entitlements、配额、ingress                                                                                           | [_ARCH.md](billing/_ARCH.md)       |
 | `channels/`      | 渠道多实例管理 hook（`useChannelInstances`，飞书多应用区与微信配置卡复用）                                                  | [_ARCH.md](channels/_ARCH.md)      |
 | `agent/`         | 智能体编辑/配置面板/预设/输入框智能体下拉（含 `config-panel/` 子模块）                                                      | [_ARCH.md](agent/_ARCH.md)         |
-| `chat/`          | 会话级 UX：`useChatTurnPrewarm`；Tauri composer drop `usePriorChatComposerDrop`（prior_chat cite）                          | [_ARCH.md](chat/_ARCH.md)          |
+| `chat/`          | 会话级 UX：`useChatTurnPrewarm`；输入区拖放引用 `usePriorChatComposerDrop`（prior_chat cite）、`useLinkComposerDrop`（链接 cite）                          | [_ARCH.md](chat/_ARCH.md)          |
 | `shell/`         | 全局 liveness、tab badge、nav badge、快捷键、crash guard                                                                    | [_ARCH.md](shell/_ARCH.md)         |
 | `globalEvents/`  | SSE 全局事件编排 + toast 子模块（含 `run_digest_updated` → `run-digest-updated`）                                           | [_ARCH.md](globalEvents/_ARCH.md)  |
 | `copilot/`       | Run digest hook（SSE + GET）                                                                                                | [_ARCH.md](copilot/_ARCH.md)       |

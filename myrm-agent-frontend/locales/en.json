@@ -2681,9 +2681,11 @@
     },
     "dragDrop": {
       "title": "Drop files here",
-      "description": "Supports images and PDF files, up to 10 files",
+      "description": "Supports images, audio, video, PDF, Office documents and text files, up to {max} files",
       "sessionTitle": "Drop conversation here",
-      "sessionDescription": "Release to cite this chat in your message"
+      "sessionDescription": "Release to cite this chat in your message",
+      "linkTitle": "Drop link here",
+      "linkDescription": "Release to cite this link in your message"
     },
     "compact": {
       "badge": "Compacted",

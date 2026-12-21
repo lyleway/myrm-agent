@@ -16,7 +16,9 @@ import {
   fileDrag,
   h,
   hookOf,
+  linkDrag,
   makeFileDrag,
+  makeLinkDrag,
   makeSessionDrag,
   renderComposer,
   renderInput,
@@ -121,7 +123,7 @@ describe('MessageInput panels', () => {
 });
 
 describe('MessageInput drag and drop', () => {
-  it('shows the drop overlay for file, session and desktop folder drags', () => {
+  it('words the drop overlay by what is dragged: files, a session, a link or a desktop folder', () => {
     h.fileDrag.current = makeFileDrag(true);
     const { rerender } = renderInput();
     expect(screen.getByText('dragDrop.title')).toBeInTheDocument();
@@ -134,6 +136,12 @@ describe('MessageInput drag and drop', () => {
     expect(screen.getByText('dragDrop.sessionDescription')).toBeInTheDocument();
 
     h.sessionDrag.current = makeSessionDrag(false);
+    h.linkDrag.current = makeLinkDrag(true);
+    rerender();
+    expect(screen.getByText('dragDrop.linkTitle')).toBeInTheDocument();
+    expect(screen.getByText('dragDrop.linkDescription')).toBeInTheDocument();
+
+    h.linkDrag.current = makeLinkDrag(false);
     h.folderDrag.current = true;
     rerender();
     expect(screen.getByText('dragDrop.title')).toBeInTheDocument();
@@ -141,9 +149,23 @@ describe('MessageInput drag and drop', () => {
     h.folderDrag.current = false;
     rerender();
     expect(screen.queryByText('dragDrop.title')).toBeNull();
+    expect(screen.queryByText('dragDrop.linkTitle')).toBeNull();
   });
 
-  it('feeds every drag event to both the file and the session drop handlers', () => {
+  it('names the zone a drop would act on when one drag fits two of them', () => {
+    h.fileDrag.current = makeFileDrag(true);
+    h.linkDrag.current = makeLinkDrag(true);
+    const { rerender } = renderInput();
+    expect(screen.getByText('dragDrop.linkTitle')).toBeInTheDocument();
+    expect(screen.queryByText('dragDrop.title')).toBeNull();
+
+    h.sessionDrag.current = makeSessionDrag(true);
+    rerender();
+    expect(screen.getByText('dragDrop.sessionTitle')).toBeInTheDocument();
+    expect(screen.queryByText('dragDrop.linkTitle')).toBeNull();
+  });
+
+  it('feeds every drag event to the file, the session and the link drop handlers', () => {
     const { textarea } = renderInput();
 
     fireEvent.dragEnter(textarea);
@@ -151,7 +173,7 @@ describe('MessageInput drag and drop', () => {
     fireEvent.dragLeave(textarea);
     fireEvent.drop(textarea);
 
-    for (const { dragHandlers } of [fileDrag(), sessionDrag()]) {
+    for (const { dragHandlers } of [fileDrag(), sessionDrag(), linkDrag()]) {
       expect(dragHandlers.onDragEnter).toHaveBeenCalledTimes(1);
       expect(dragHandlers.onDragOver).toHaveBeenCalledTimes(1);
       expect(dragHandlers.onDragLeave).toHaveBeenCalledTimes(1);
@@ -177,11 +199,12 @@ describe('MessageInput drag and drop', () => {
     expect(hookOf().handleDroppedFiles).toHaveBeenCalledWith(dropped);
   });
 
-  it('turns every drop target off while the agent runs or in fast mode', () => {
+  it('turns the file, session and folder drop targets off while the agent runs or in fast mode, but not the link one', () => {
     const { rerender } = renderInput({ loading: true });
     expect(h.useDragDrop.mock.calls.at(-1)?.[0]).toMatchObject({ disabled: true });
     expect(h.usePriorChatComposerDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: true });
     expect(h.useDesktopFolderDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: true });
+    expect(h.useLinkComposerDrop.mock.calls.at(-1)).toEqual([]);
 
     setHook({ actionMode: 'fast' });
     rerender();
