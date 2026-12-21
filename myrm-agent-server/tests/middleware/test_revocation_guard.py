@@ -23,6 +23,9 @@ from app.middleware.revocation_guard import RevocationGuardMiddleware, credentia
 
 BROWSER, PAIR, OPEN_NETWORK = CredentialClass.BROWSER, CredentialClass.PAIR, CredentialClass.OPEN_NETWORK
 
+# Each test takes milliseconds; one that waits for a close that never goes out is reported after 30 s, not after the 300 s default.
+pytestmark = pytest.mark.timeout(30)
+
 Kind = Literal["websocket", "stream"]
 KINDS: tuple[Kind, ...] = ("websocket", "stream")
 
@@ -164,6 +167,11 @@ async def _until(condition: Callable[[], bool], seconds: float = 2.0) -> None:
     async with asyncio.timeout(seconds):
         while not condition():
             await asyncio.sleep(0.001)
+
+
+async def _opened_or_ended(handler: _Handler, task: asyncio.Task[None]) -> None:
+    """Wait until the handler's opening message went out, or the connection ended without one (refused, or revoked while opening)."""
+    await _until(lambda: handler.opened.is_set() or task.done())
 
 
 @pytest.fixture
@@ -415,7 +423,7 @@ async def _end_handler_while_close_is_held_back(
 async def test_the_call_of_a_revoked_connection_returns_only_after_its_close_went_out(
     registry: ConnectionRegistry, kind: Kind
 ) -> None:
-    """A server drops the transport once the application returns, so a close that a stalled peer still holds back would be lost."""
+    """A server closes the transport once the application returns; a close still waiting for a stalled peer would then never be written."""
     guarded, revoking, wire = await _end_handler_while_close_is_held_back(registry, kind)
 
     assert not guarded.done()
@@ -558,7 +566,7 @@ async def test_no_connection_that_entered_before_a_revocation_survives_it_and_no
     await registry.revoke([BROWSER])
     await asyncio.gather(*arrivals)
     for _, _, handler, _, task in entries:
-        await _until(lambda handler=handler, task=task: handler.opened.is_set() or task.done())
+        await _opened_or_ended(handler, task)
         handler.write_now.set()
     await asyncio.gather(*(task for *_, task in entries))
 

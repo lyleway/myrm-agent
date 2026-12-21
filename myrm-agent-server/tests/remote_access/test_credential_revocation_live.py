@@ -15,6 +15,7 @@ import os
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass
+from typing import TypedDict
 from unittest.mock import AsyncMock
 
 import httpx
@@ -23,6 +24,7 @@ import websockets
 from fastapi import APIRouter, FastAPI, WebSocket
 from fastapi.responses import StreamingResponse
 from myrm_agent_harness.core.features import _reset_for_testing
+from starlette.types import ASGIApp, Receive, Scope, Send
 from websockets.asyncio.client import ClientConnection
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
@@ -32,7 +34,7 @@ from app.api.terminal import router as terminal_router
 from app.api.voice.ws_session import router as voice_ws_router
 from app.api.webui.auth_routes import router as webui_auth_router
 from app.api.workspace.router import router as workspace_router
-from app.core.security.auth.connection_registry import connection_registry
+from app.core.security.auth.connection_registry import CredentialClass, connection_registry
 from app.remote_access.pairing import MOBILE_WS_PURPOSE, create_pairing_token
 from app.server.middlewares import register_middlewares
 from app.services.agent.streaming_support.multiplexer import WorkspaceMultiplexer
@@ -47,6 +49,9 @@ from tests.support.sealed_phone import TUNNEL_HOST
 from tests.support.terminal_api import PREFIX as TERMINAL_PREFIX
 from tests.support.terminal_api import serve_terminals_from
 
+# Each test takes a few seconds on real sockets; one that waits for a connection that never ends is reported after 60 s.
+pytestmark = pytest.mark.timeout(60)
+
 _PASSWORD = "Str0ng!Pass"  # the admin ``protected_webui`` creates
 _NEW_PASSWORD = "An0ther!Pass"
 _CHAT = "chat-live"
@@ -55,6 +60,7 @@ _LAN_PEER = ("192.168.1.20", 50000)
 _WAIT = 5.0
 _BLOCK = os.urandom(65536)  # incompressible, so a few of these fill a socket buffer even where WebSockets deflate
 _FLOODS = ("stream", "browser-socket", "phone-socket")
+_FLOOD_CALLS = ("http /api/v1/flood/stream", "websocket /api/v1/flood/socket", "websocket /api/v1/ws/stt/flood")
 
 
 @dataclass(eq=False)
@@ -76,17 +82,57 @@ class _EventStream:
             self.ended.set()
 
 
+class _InFlight:
+    """Wraps the served app and lists the connections whose ASGI call has not returned: for the server a connection is over only then."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+        self.open: list[str] = []
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "lifespan":
+            await self._app(scope, receive, send)
+            return
+        label = f"{scope['type']} {scope['path']}"
+        self.open.append(label)
+        try:
+            await self._app(scope, receive, send)
+        finally:
+            self.open.remove(label)
+
+    async def until_only(self, calls: tuple[str, ...]) -> None:
+        """Wait until the calls still open are exactly ``calls``; a request unwinds a few loop turns after its client has the response."""
+        try:
+            await _until(lambda: sorted(self.open) == sorted(calls))
+        except TimeoutError:
+            pytest.fail(f"calls still open: {sorted(self.open)}, expected: {sorted(calls)}")
+
+
+class _Target(TypedDict, total=False):
+    """Where a client connects when the URI names another host: a tunnel's hostname that is served from this port."""
+
+    host: str
+    port: int
+
+
 class _Stack:
     """The server on a real loopback port, and the clients a browser and a phone are."""
 
     def __init__(
-        self, app: FastAPI, port: int, manager: TerminalManager, records: list[logging.LogRecord], written: dict[str, int]
+        self,
+        app: FastAPI,
+        port: int,
+        manager: TerminalManager,
+        records: list[logging.LogRecord],
+        written: dict[str, int],
+        in_flight: _InFlight,
     ) -> None:
         self.app = app
         self.port = port
         self.manager = manager
         self.records = records
         self.written = written
+        self.in_flight = in_flight
         self.on_this_machine = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=_WAIT)
         self.through_a_tunnel = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", headers=TUNNEL_HOST, timeout=_WAIT)
 
@@ -128,7 +174,7 @@ class _Stack:
     ) -> AsyncIterator[ClientConnection]:
         # Through a tunnel the address names the tunnel's host (that is what the Host header carries); the connection still goes to this port.
         uri = f"ws://abc.trycloudflare.com{path}{query}" if tunnel else f"ws://127.0.0.1:{self.port}{path}{query}"
-        target = {"host": "127.0.0.1", "port": self.port} if tunnel else {}
+        target: _Target = {"host": "127.0.0.1", "port": self.port} if tunnel else {}
         async with websockets.connect(uri, additional_headers=_cookie(cookie), open_timeout=_WAIT, **target) as connection:
             yield connection
 
@@ -238,9 +284,10 @@ async def stack(protected_webui: None, monkeypatch: pytest.MonkeyPatch) -> Async
     app.include_router(terminal_router, prefix=TERMINAL_PREFIX)
     app.include_router(stt_ws_router, prefix="/api/v1/ws/stt")
     app.include_router(voice_ws_router, prefix="/api/v1/ws/voice")
-    written = dict.fromkeys(_FLOODS, 0)
+    written: dict[str, int] = {name: 0 for name in _FLOODS}
     app.include_router(_flood_router(written))
     register_middlewares(app)
+    in_flight = _InFlight(app)
 
     records: list[logging.LogRecord] = []
 
@@ -249,14 +296,15 @@ async def stack(protected_webui: None, monkeypatch: pytest.MonkeyPatch) -> Async
             records.append(record)
 
     collector = _Collect(level=logging.WARNING)
-    async with serve_asgi(app) as port:
+    # The registry is process-wide: whatever an earlier test left in it belongs to a server that no longer exists.
+    await connection_registry.revoke(tuple(CredentialClass))
+    async with serve_asgi(in_flight) as port:
         # Attached after the server is up: building uvicorn's config resets the handlers of its own loggers.
         loggers = [logging.getLogger(), logging.getLogger("uvicorn.error")]
         for logger in loggers:
             logger.addHandler(collector)
-        live = _Stack(app, port, manager, records, written)
+        live = _Stack(app, port, manager, records, written, in_flight)
         try:
-            assert connection_registry.live_count() == 0
             yield live
         finally:
             await live.close()
@@ -397,10 +445,15 @@ async def test_a_burst_of_streams_is_cut_together_within_the_bound(stack: _Stack
         assert connection_registry.live_count() == 0
 
 
+@pytest.mark.parametrize("peers_disappear", [False, True], ids=["peers read again", "peers disappear"])
 async def test_clients_that_stop_reading_hold_the_password_change_for_the_bound_only_and_every_connection_still_ends(
-    stack: _Stack,
+    stack: _Stack, peers_disappear: bool
 ) -> None:
-    """What the bound exists for: peers whose sockets are full cannot be told anything, yet the change must return."""
+    """What the bound exists for: peers whose sockets are full cannot be told anything, yet the change must return.
+
+    The connections then end either way: the peers read again and are told, or they are gone and the closes fail. In both the
+    server's call for every connection returns, so nothing keeps waiting for a close that can no longer go out.
+    """
     cookie = await stack.sign_in()
     ticket = create_pairing_token(chat_id=_CHAT, purpose=MOBILE_WS_PURPOSE)
     async with (
@@ -422,11 +475,18 @@ async def test_clients_that_stop_reading_hold_the_password_change_for_the_bound_
         await changing
         held = time.monotonic() - started
         assert 0.9 <= held < 3.0, f"the change returned after {held:.2f} s; the bound is 1 s"
+        await stack.in_flight.until_only(_FLOOD_CALLS)  # the calls whose close is still pending have not returned
 
-        # Reading resumes: what was queued ahead of the close arrives first, then each peer is told.
-        await asyncio.wait_for(events.aread(), _WAIT)
-        assert await _closed_with(browser, within=_WAIT) == _REVOKED
-        assert await _closed_with(phone, within=_WAIT) == _REVOKED
+        if peers_disappear:
+            for peer in (browser, phone):
+                peer.transport.abort()  # the connection is reset, as when a phone loses its network or a tab is killed
+            await events.aclose()
+        else:
+            # Reading resumes: what was queued ahead of the close arrives first, then each peer is told.
+            await asyncio.wait_for(events.aread(), _WAIT)
+            assert await _closed_with(browser, within=_WAIT) == _REVOKED
+            assert await _closed_with(phone, within=_WAIT) == _REVOKED
+        await stack.in_flight.until_only(())
 
     written = dict(stack.written)
     await asyncio.sleep(0.3)

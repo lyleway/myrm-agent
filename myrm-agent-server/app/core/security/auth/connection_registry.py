@@ -51,7 +51,8 @@ Generations = tuple[int, ...]
 
 @dataclass(eq=False, slots=True)
 class TrackedConnection:
-    """A connection the registry may have to close; ``revoked`` is set before its close is sent, ``closed`` once it went out."""
+    """A connection the registry may have to close; ``revoked`` is set before its close is sent, ``closed`` once the attempt
+    ended: the close went out, or failed because the peer is gone."""
 
     credential_class: CredentialClass
     close: Callable[[], Awaitable[None]]
@@ -94,6 +95,7 @@ class ConnectionRegistry:
         self._live[connection.credential_class].discard(connection)
 
     def live_count(self) -> int:
+        """How many connections are registered; what the tests read to see that every way a connection ends removes it."""
         return sum(len(connections) for connections in self._live.values())
 
     async def revoke(self, classes: Iterable[CredentialClass]) -> int:

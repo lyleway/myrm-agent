@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import time
 from collections.abc import Iterable
 from pathlib import Path
@@ -14,12 +15,16 @@ from starlette.requests import Request
 
 from app.core.security.auth.connection_registry import ConnectionRegistry, CredentialClass, TrackedConnection
 from app.remote_access.pairing import MOBILE_HUB_LIST_PURPOSE, create_pairing_token, parse_pairing_token
-from app.services.webui import auth_service as auth_module
 from app.services.webui.admin_store import WebuiAdminRecord, load_admin, save_admin
 from app.services.webui.auth_service import AdminPasswordLockedError, WebuiAuthService
 from app.services.webui.passwords import hash_password, verify_password
 from app.services.webui.protection_store import is_password_protection_enabled, set_password_protection_enabled
 from app.services.webui.session import create_session_value, parse_session_value
+
+# The module ``WebuiAuthService`` runs from. ``from app.services.webui import auth_service`` would read the package attribute,
+# which a dotted ``--cov=app.pkg.module`` source can leave pointing at a copy that coverage dropped from ``sys.modules``;
+# patching that copy would leave the service on its own, unpatched globals.
+auth_module = importlib.import_module("app.services.webui.auth_service")
 
 pytestmark = pytest.mark.usefixtures("tokens")
 
@@ -45,19 +50,17 @@ class _Exit:
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.events: list[str] = []
-        real_save_admin = auth_module.save_admin
-        real_set_protection = auth_module.set_password_protection_enabled
 
-        def save_admin(username: str, password_hash: str) -> WebuiAdminRecord:
+        def recording_save_admin(username: str, password_hash: str) -> WebuiAdminRecord:
             self.events.append("save_admin")
-            return real_save_admin(username, password_hash)
+            return save_admin(username, password_hash)
 
-        def set_protection(enabled: bool) -> None:
+        def recording_set_protection(enabled: bool) -> None:
             self.events.append(f"protection:{'on' if enabled else 'off'}")
-            real_set_protection(enabled)
+            set_password_protection_enabled(enabled)
 
-        monkeypatch.setattr(auth_module, "save_admin", save_admin)
-        monkeypatch.setattr(auth_module, "set_password_protection_enabled", set_protection)
+        monkeypatch.setattr(auth_module, "save_admin", recording_save_admin)
+        monkeypatch.setattr(auth_module, "set_password_protection_enabled", recording_set_protection)
         monkeypatch.setattr(auth_module, "rotate_session_signing_key", lambda: self.events.append("rotate:session"))
         monkeypatch.setattr(auth_module, "rotate_pairing_key", lambda: self.events.append("rotate:pair"))
         monkeypatch.setattr(auth_module, "connection_registry", self)

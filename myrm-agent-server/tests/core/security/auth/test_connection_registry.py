@@ -3,14 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 
 import pytest
 
-from app.core.security.auth import connection_registry as registry_module
 from app.core.security.auth.connection_registry import ConnectionRegistry, CredentialClass, TrackedConnection
 
 BROWSER, PAIR, OPEN_NETWORK = CredentialClass.BROWSER, CredentialClass.PAIR, CredentialClass.OPEN_NETWORK
+
+# The module ``ConnectionRegistry`` runs from; see ``tests/services/webui/test_credential_revocation.py`` for why the package
+# attribute is not trusted under a dotted ``--cov`` source.
+registry_module = importlib.import_module("app.core.security.auth.connection_registry")
 
 
 class _Peer:
