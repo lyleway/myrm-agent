@@ -14,6 +14,7 @@ import httpx
 import pytest
 
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
+    failure_sentence,
     is_config_or_auth_context,
     is_retryable_search_error,
 )
@@ -247,6 +248,4 @@ def test_the_message_of_a_refused_key_is_the_one_the_classifiers_read_as_beyond_
     error = SearchConfigError.key_rejected("brave")
 
     assert not is_retryable_search_error(error)
-    assert WebSearcher(_config("brave"))._extract_key_error(error) == (
-        "Search service authentication failed — invalid API key"
-    )
+    assert failure_sentence(error) == "Search service authentication failed — invalid API key"

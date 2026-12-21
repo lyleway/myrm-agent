@@ -1,8 +1,9 @@
-"""Real-Chromium, real-LangGraph contract of a batch around an approval: no step runs twice, none runs unasked.
+"""Real-Chromium, real-LangGraph contract around an approval: no step runs twice, none runs unasked, none is asked in vain.
 
 LangGraph resumes an interrupted tool by running it again from its first line, so a batch that asked a person in its
 middle would repeat every step before that one: a second "Save" or "Add to cart" nobody asked for. Only the first step
 of a batch may ask; a later step that needs a person is not run and the model is told to do it in a call of its own.
+A click on an element the page already removed is answered "not found" at once: nobody is asked to approve it.
 The page logs every action into a `data-events` attribute (the DOM is the one thing the page's scripts and Patchright's
 isolated evaluation world share), and the tool runs in a one-node graph with a checkpoint, so the interrupt and the
 resume are LangGraph's own. Run with: `pytest -m integration tests/toolkits/browser/test_batch_approval_resume_integration.py`.
@@ -25,6 +26,7 @@ from langgraph.types import Command, Interrupt
 from patchright.async_api import Page
 
 from myrm_agent_harness.toolkits.browser import BrowserSession
+from myrm_agent_harness.toolkits.browser.exceptions import RefNotFoundError
 from myrm_agent_harness.toolkits.browser.tools.interact import create_interact_tool
 from tests.toolkits.browser._browser_available import chromium_available
 from tests.toolkits.browser._local_browser_session import local_session
@@ -170,3 +172,21 @@ async def test_a_batch_asks_at_most_once_and_a_second_high_risk_step_waits_for_a
         assert _asked_about(resumed) is None
         assert f"Step 2 (click {refs.remove['Gamma']}): [APPROVAL_NEEDED]" in resumed["answer"]
         assert await _events(page) == ["remove:Alpha"], "Gamma stayed because nobody approved it"
+
+
+async def test_nobody_is_asked_to_approve_a_click_on_an_element_the_page_already_removed() -> None:
+    async with local_session() as session:
+        page, refs = await _open(session)
+        click = {"action": "click", "ref": refs.remove["Beta"]}
+        app = _agent_turn(create_interact_tool(session), click)
+        config = RunnableConfig(configurable={"thread_id": uuid.uuid4().hex})
+        assert _asked_about(await app.ainvoke({"answer": ""}, config)) == "Remove"
+        assert _asked_about(await app.ainvoke(_APPROVE, config)) is None
+        assert await _events(page) == ["remove:Beta"]
+
+        again = _agent_turn(create_interact_tool(session), click)
+        with pytest.raises(RefNotFoundError, match=f"Ref not found: {refs.remove['Beta']}"):
+            await again.ainvoke({"answer": ""}, RunnableConfig(configurable={"thread_id": uuid.uuid4().hex}))
+
+        assert await _events(page) == ["remove:Beta"], "the removed row was neither asked about nor clicked again"
+        assert await page.locator("li").count() == 2

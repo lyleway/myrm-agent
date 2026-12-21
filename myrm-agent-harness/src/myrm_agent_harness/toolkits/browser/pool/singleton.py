@@ -2,6 +2,7 @@
 
 [INPUT]
 - .browser_pool::GlobalBrowserPool (POS: global browser pool)
+- ..utils.bounded_wait::finished_within (POS: waits for the pool's shutdown for a budget without cancelling it)
 - .config::BrowserPoolConfig (POS: browser pool config)
 
 [OUTPUT]
@@ -24,6 +25,7 @@ import signal
 import threading
 from typing import TYPE_CHECKING
 
+from ..utils.bounded_wait import finished_within
 from .browser_pool import GlobalBrowserPool
 
 if TYPE_CHECKING:
@@ -40,7 +42,8 @@ _global_pool: GlobalBrowserPool | None = None
 _SHUTDOWN_TIMEOUT_SEC = 30.0
 
 # Longest an exit hook waits for the pool to close. A healthy pool closes quickly; a browser whose driver does not
-# answer costs 10 s (its contexts, then the browser, are waited for 5 s each) before the driver is stopped.
+# answer costs 12 s (its pages together 2 s, then its contexts and the browser 5 s each) before the driver is stopped,
+# and the browsers are closed together.
 _EXIT_SHUTDOWN_DEADLINE_SECONDS = 20.0
 
 
@@ -170,9 +173,11 @@ async def shutdown_global_browser_pool() -> None:
     if pool is None:
         return
 
+    shutdown = asyncio.ensure_future(pool.shutdown())
     try:
-        await asyncio.wait_for(pool.shutdown(), timeout=_SHUTDOWN_TIMEOUT_SEC)
-    except TimeoutError:
-        logger.warning("Global browser pool shutdown timed out; dropping the singleton")
+        if await finished_within([shutdown], _SHUTDOWN_TIMEOUT_SEC):
+            shutdown.result()
+        else:
+            logger.warning("Global browser pool shutdown timed out; dropping the singleton")
     finally:
         _global_pool = None

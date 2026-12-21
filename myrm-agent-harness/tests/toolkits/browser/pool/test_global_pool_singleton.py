@@ -24,6 +24,7 @@ from myrm_agent_harness.toolkits.browser.pool import (
     shutdown_global_browser_pool,
     singleton,
 )
+from tests.toolkits.browser._silent_call import SilentCall
 
 
 async def _take_page(pool: GlobalBrowserPool) -> None:
@@ -91,18 +92,27 @@ async def test_shutdown_forgets_a_pool_that_does_not_close_in_time(
     pool_constructor: MagicMock, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setattr(singleton, "_SHUTDOWN_TIMEOUT_SEC", 0.05)
-
-    async def never_closes() -> None:
-        await asyncio.Event().wait()
-
+    never_closes = SilentCall()
     pool = get_global_browser_pool(max_browsers=1)
-    pool.shutdown = AsyncMock(side_effect=never_closes)
+    pool.shutdown = AsyncMock(side_effect=never_closes.call)
 
     with caplog.at_level(logging.WARNING):
         await asyncio.wait_for(shutdown_global_browser_pool(), timeout=2.0)
 
     assert peek_global_browser_pool() is None
     assert "Global browser pool shutdown timed out" in caplog.text
+    # Cancelling a driver call the driver does not answer would hold the caller as long as the driver stays silent.
+    assert not never_closes.cancelled
+
+
+async def test_shutdown_raises_what_the_pool_failed_with_and_still_forgets_it(pool_constructor: MagicMock) -> None:
+    pool = get_global_browser_pool(max_browsers=1)
+    pool.shutdown = AsyncMock(side_effect=RuntimeError("driver exited"))
+
+    with pytest.raises(RuntimeError, match="driver exited"):
+        await shutdown_global_browser_pool()
+
+    assert peek_global_browser_pool() is None
 
 
 async def test_a_holder_of_the_old_pool_cannot_relaunch_browsers_after_shutdown(
