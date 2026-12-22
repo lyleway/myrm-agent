@@ -98,5 +98,14 @@
     "requiresApiKey": true,
     "requiresApiBase": false,
     "backendReady": true
+  },
+  {
+    "slug": "keenable",
+    "name": "Keenable",
+    "nameZh": "Keenable",
+    "deploymentScope": "all_modes",
+    "requiresApiKey": true,
+    "requiresApiBase": false,
+    "backendReady": true
   }
 ]

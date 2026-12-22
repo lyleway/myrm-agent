@@ -61,6 +61,15 @@ def test_searxng_needs_api_base_but_no_key() -> None:
         build_search_service(_config("searxng"))
 
 
+def test_keenable_uses_rest_search_and_requires_a_key() -> None:
+    service = build_search_service(_config("keenable", api_key="k"))
+
+    assert isinstance(service, RestSearch)
+    assert (service.search_provider, service.api_key) == ("keenable", "k")
+    with pytest.raises(SearchConfigError, match="requires API key"):
+        build_search_service(_config("keenable"))
+
+
 def test_volcengine_uses_the_native_client() -> None:
     assert isinstance(build_search_service(_config("volcengine_doubao", api_key="k")), VolcengineDoubaoSearch)
     with pytest.raises(SearchConfigError, match="requires API key"):

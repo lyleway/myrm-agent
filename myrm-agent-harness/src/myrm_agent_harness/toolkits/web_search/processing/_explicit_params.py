@@ -6,7 +6,7 @@
 [OUTPUT]
 - ProviderParams: provider parameters an explicit constraint is mapped onto
 - TimeRangeResolution: provider parameters that carry a time constraint, plus the caveat when they cannot honor it exactly
-- resolve_time_range: time_range → parameters of one provider (SearXNG, Tavily, Volcengine Doubao) or a caveat
+- resolve_time_range: time_range → parameters of one provider (SearXNG, Tavily, Volcengine Doubao, Keenable) or a caveat
 - describe_time_range_caveats: one line naming how the given providers fall short of a time_range, or None
 - resolve_site_operators: query site: operators → the domain filters of one provider (Tavily) or the query as written
 - SiteOperators, split_site_operators: the one reading of a query's site: operators (domains included, domains excluded, remaining text)
@@ -39,6 +39,13 @@ _VOLCENGINE_TIME_RANGE: dict[TimeBucket, str] = {
     "week": "OneWeek",
     "month": "OneMonth",
     "year": "OneYear",
+}
+
+_KEENABLE_TIME_AFTER: dict[TimeBucket, str] = {
+    "day": "1d",
+    "week": "7d",
+    "month": "1mo",
+    "year": "1y",
 }
 
 _DATE_RANGE_PATTERN = re.compile(r"^(\d{4}-\d{2}-\d{2})\s*\.\.\s*(\d{4}-\d{2}-\d{2})$")
@@ -119,6 +126,14 @@ def _resolve_tavily(parsed: TimeBucket | _DateRange, today: date) -> TimeRangeRe
     return TimeRangeResolution({"time_range": parsed})
 
 
+def _resolve_keenable(parsed: TimeBucket | _DateRange, today: date) -> TimeRangeResolution:
+    if isinstance(parsed, _DateRange):
+        return TimeRangeResolution(
+            {"published_after": parsed.start.isoformat(), "published_before": parsed.end.isoformat()}
+        )
+    return TimeRangeResolution({"published_after": _KEENABLE_TIME_AFTER[parsed]})
+
+
 def _resolve_searxng(parsed: TimeBucket | _DateRange, today: date) -> TimeRangeResolution:
     """SearXNG accepts only the four buckets, so a range becomes the smallest bucket that still covers its start."""
     if not isinstance(parsed, _DateRange):
@@ -142,6 +157,7 @@ _RESOLVERS: dict[str, Callable[[TimeBucket | _DateRange, date], TimeRangeResolut
     "volcengine_doubao": _resolve_volcengine,
     "tavily": _resolve_tavily,
     "searxng": _resolve_searxng,
+    "keenable": _resolve_keenable,
 }
 
 

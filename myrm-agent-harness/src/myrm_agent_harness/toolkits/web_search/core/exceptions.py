@@ -42,7 +42,8 @@ class ErrorContext:
     """Structured error context for search failures.
 
     ``kind`` is what the failure asks for, stated once where it is raised (an adapter that knows its provider's codes
-    declares it, otherwise it is inferred from the failure) so that every reader of the failure agrees.
+    declares it, otherwise it is inferred from the failure) so that every reader of the failure agrees. ``declared_final``
+    states that an adapter declared the failure as none of the four kinds, so the status and words are not read as one.
     """
 
     query: str | None = None
@@ -53,6 +54,7 @@ class ErrorContext:
     retryable: bool = False
     metadata: dict[str, str] = field(default_factory=dict)
     kind: SearchFailureKind | None = None
+    declared_final: bool = False
 
 
 # What the model is told when the search account itself cannot serve: no retry and no other query changes the answer.

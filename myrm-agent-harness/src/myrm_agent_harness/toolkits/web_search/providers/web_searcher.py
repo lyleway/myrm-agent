@@ -133,6 +133,10 @@ def _provider_default_params(provider: str) -> dict[str, object]:
         # Highlights are the passages Exa picked for the query, which is what a search call should hand the
         # agent; reading a whole page is web_fetch's job.
         return {"contents": {"highlights": True}}
+    if provider == "keenable":
+        # Keenable's uncapped snippets run to thousands of characters and its card URLs expire after one day; bounded
+        # snippets keep the context small and ordinary pages keep citations durable. Callers and extra_params win.
+        return {"snippet_max_length": 2000, "disable_cards": True}
     return {}
 
 

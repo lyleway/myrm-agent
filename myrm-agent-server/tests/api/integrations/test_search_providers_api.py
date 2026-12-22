@@ -84,6 +84,24 @@ class TestProviderCatalog:
         assert providers
         assert all(set(entry) == _PROVIDER_KEYS for entry in providers)
 
+    @pytest.mark.parametrize("is_local", ["true", "false"])
+    def test_keenable_is_offered_with_a_required_key_in_both_deployment_modes(
+        self, client: TestClient, is_local: str
+    ) -> None:
+        providers = client.get(f"/api/v1/integrations/search/providers?isLocal={is_local}").json()["data"]["providers"]
+
+        keenable = next(entry for entry in providers if entry["slug"] == "keenable")
+        assert keenable == {
+            "slug": "keenable",
+            "name": "Keenable",
+            "nameZh": "Keenable",
+            "deploymentScope": "all_modes",
+            "requiresApiKey": True,
+            "requiresApiBase": False,
+            "backendReady": True,
+            "acceptsNewConfig": True,
+        }
+
     def test_only_google_pse_is_closed_to_new_configurations_and_it_stays_usable(self, client: TestClient) -> None:
         providers = client.get("/api/v1/integrations/search/providers?isLocal=false").json()["data"]["providers"]
 
