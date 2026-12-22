@@ -1,5 +1,13 @@
 """Refresh WebUI session cookies on activity for remote-exposed admission paths.
 
+[INPUT]
+- app.remote_access.trust_zone::TrustZone (POS: admission path / trust zone resolution; REMOTE_EXPOSED marks the requests that slide)
+- app.services.webui.access_policy::resolve_webui_session_username (POS: WebUI 访问策略; re-verifies the request's own cookie against the current signing key)
+- app.services.webui.session (POS: WebUI browser session signing; the cookie contract and the signed session payload)
+
+[OUTPUT]
+- SessionIdleMiddleware: sets a freshly signed session cookie on a remote-exposed response only when the cookie the request came with is still valid
+
 [POS]
 Sliding idle timeout for remote-exposed WebUI sessions; only a session that is still valid slides.
 """

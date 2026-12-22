@@ -1,17 +1,22 @@
 """
 [INPUT]
 - app.services.webui.admin_store (POS: admin credential persistence)
+- app.services.webui.access_policy (POS: WebUI 访问策略，供 identity 与 auth_service 共用，避免循环依赖)
+- app.services.webui.passwords (POS: scrypt password hashing and verification for the WebUI admin)
+- app.services.webui.protection_store (POS: WebUI 访问密码保护开关)
 - app.services.webui.temp_token (POS: setup token issuance, tokens bound to the credential generation)
 - app.services.webui.session (POS: signed session cookies)
 - app.remote_access.pairing (POS: mobile pair token HMAC signing)
 - app.config.deploy_mode (POS: local vs remote WebUI flags)
+- app.core.security.auth.identity (POS: shared request identity resolution for HTTP and WebSocket scopes)
 - app.core.security.auth.failed_attempt_guard (POS: one failure budget for every admin-password check)
 - app.core.security.auth.connection_registry (POS: credential classes and the live connections a revocation closes)
 - app.services.audit.lockout_events (POS: lockout log/audit report)
 - app.services.audit.revocation_events (POS: revocation log/audit report)
 
 [OUTPUT]
-- WebuiAuthService: resolve_status, setup_admin, login, exchange_temp_token, verify_admin_password, change_password, update_protection_enabled
+- WebuiAuthService: resolve_status, setup_admin, login, exchange_temp_token, verify_admin_password, change_password, disable_password_protection, update_protection_enabled, generate_setup_token, attach_session_cookie, clear_session_cookie
+- WebuiAuthStatus: what resolve_status answers
 - AdminPasswordLockedError: raised while a client is locked out of the admin-password budget
 - webui_auth_service: process singleton
 

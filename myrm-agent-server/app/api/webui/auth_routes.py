@@ -8,7 +8,8 @@
 - FastAPI routes under /webui/auth/*
 
 [POS]
-WebUI 浏览器认证 HTTP 入口（setup/login/status/logout/token-exchange/generate-setup-token）。
+WebUI 浏览器认证 HTTP 入口（setup/login/status/logout/token-exchange/protection/change-password/disable-protection/generate-setup-token）；
+登录、改密码、关闭保护共用一份失败预算，被锁时一律回 429 加 `Retry-After`。
 """
 
 from __future__ import annotations
