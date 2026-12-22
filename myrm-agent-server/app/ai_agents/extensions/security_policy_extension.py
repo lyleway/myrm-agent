@@ -138,19 +138,24 @@ async def sync_wrapper_security_from_store(agent_wrapper: "GeneralAgent") -> dic
     """Reload persisted securityConfig onto the wrapper before each stream turn.
 
     The request's own overlays (session preset, remote admission, /learn authoring) are layered back on top,
-    so a saved config takes effect mid-session without loosening them. Returns the saved config as it was
-    read, before the overlays (None: nothing is saved and the wrapper keeps the config it was built with).
+    so a saved config takes effect mid-session without loosening them. They are layered over a config that was
+    never saved too: a resume takes over the overlay of the turn it continues after the wrapper was built, and
+    the config it was built with does not carry that one. Returns the saved config as it was read, before the
+    overlays (None: nothing is saved; a wrapper without overlays keeps the config it was built with).
     """
     from app.core.channel_bridge.config_cache import invalidate_user_configs_cache
     from app.core.channel_bridge.config_loader import load_user_configs
 
     invalidate_user_configs_cache()
     configs = await load_user_configs()
-    if not configs or configs.security_config_dict is None:
+    if not configs:
         return None
-    stored = dict(configs.security_config_dict)
+    stored = dict(configs.security_config_dict) if configs.security_config_dict is not None else None
     overlay = agent_wrapper.security_overlay
-    agent_wrapper.security_config_raw = overlay.apply(stored) if overlay is not None else stored
+    if overlay is not None:
+        agent_wrapper.security_config_raw = overlay.apply(stored)
+    elif stored is not None:
+        agent_wrapper.security_config_raw = stored
     return stored
 
 

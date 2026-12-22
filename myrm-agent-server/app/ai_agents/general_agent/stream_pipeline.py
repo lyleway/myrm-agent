@@ -189,14 +189,16 @@ async def execute_stream_pipeline(
                 # _core_stream runs inside guard_turn(scope_key): this turn is the scope's only active one.
                 # A resume continues the turn that parked at an interrupt, so it takes that turn's unit whatever
                 # build its own request carries: the call waiting on the answer acts on that unit's browser tab.
+                # It also takes the turn's session preset: the entry that answers may not be the page that sent it.
+                resumes_parked_turn = isinstance(query, Command)
                 unit = await get_turn_prewarm_coordinator().coalesced_acquire(
                     scope_key,
                     fingerprint,
                     build_unit,
                     holds_turn_guard=True,
-                    reuse_parked=isinstance(query, Command),
+                    reuse_parked=resumes_parked_turn,
                 )
-                apply_built_unit(agent_wrapper, unit)
+                apply_built_unit(agent_wrapper, unit, continues_turn=resumes_parked_turn)
                 if isinstance(extra_context, dict):
                     if extra_context.get("turn_prewarm_still_warming"):
                         yield {
