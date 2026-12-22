@@ -17,7 +17,10 @@ from tests.agent.meta_tools.bash.real_stack import RealBashStack
 pytestmark = pytest.mark.usefixtures("jobs")
 
 _ENDS_WITHIN_SECONDS = 10
-# What the model sends before it closes the input, and the bytes a job that counts its input then reports.
+# The terminal echoes what the model typed onto the line the job's first output starts on, and BSD ``wc`` pads its
+# number where GNU ``wc`` does not, so the job labels the count to stay readable on both.
+_COUNT_THE_INPUT = "wc -c | sed 's/^ *//; s/^/count=/'"
+# What the model sends before it closes the input, and the bytes the job then reports.
 _TYPED_THEN_CLOSED = {
     "text-without-a-newline": ([("write_stdin", "hello")], 5),
     "text-in-two-writes": ([("write_stdin", "ab"), ("write_stdin", "cd")], 4),
@@ -49,7 +52,7 @@ async def test_closing_the_input_ends_a_job_that_counts_its_input_however_the_la
     real_stack: RealBashStack, case: str
 ) -> None:
     typed, counted = _TYPED_THEN_CLOSED[case]
-    pid = await _start(real_stack, "wc -c")
+    pid = await _start(real_stack, _COUNT_THE_INPUT)
     try:
         for action, data in typed:
             assert (await _act(real_stack, pid, action, data=data))["ok"] is True
@@ -63,7 +66,7 @@ async def test_closing_the_input_ends_a_job_that_counts_its_input_however_the_la
     stdout = content["stdout"]
     assert isinstance(stdout, list)
     output = "\n".join(str(line) for line in stdout)
-    assert re.search(rf"(?<![\w^]){counted}\s*$", output), f"{case}: expected a count of {counted}, got {output!r}"
+    assert re.search(rf"count={counted}\s*$", output), f"{case}: expected a count of {counted}, got {output!r}"
 
 
 @pytest.mark.asyncio

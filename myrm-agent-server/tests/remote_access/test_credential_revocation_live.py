@@ -276,6 +276,8 @@ async def stack(protected_webui: None, monkeypatch: pytest.MonkeyPatch) -> Async
         ChatService, "get_chat_metadata", AsyncMock(side_effect=lambda chat_id: object() if chat_id == _CHAT else None)
     )
     seed_voice_interaction_flags()
+    # Statuses published while nobody listened replay into each stream; one cut mid-replay is freed only by the GC: start clean.
+    monkeypatch.setattr(WorkspaceMultiplexer, "_instance", WorkspaceMultiplexer())
 
     app = FastAPI()
     app.include_router(webui_auth_router, prefix="/webui")
@@ -319,7 +321,7 @@ async def test_changing_the_password_cuts_every_live_stream_of_a_signed_in_brows
 ) -> None:
     cookie = await stack.sign_in()
     session_id = await stack.open_terminal(cookie)
-    subscribers_before = len(WorkspaceMultiplexer.get()._subscribers)  # noqa: SLF001 - the stream's subscription is what must be released
+    subscribers = WorkspaceMultiplexer.get()._subscribers  # noqa: SLF001 - the stream's subscription is what must be released
     turn = asyncio.create_task(asyncio.sleep(3600))  # the agent turn runs in its own task, on no transport
     try:
         async with (
@@ -328,7 +330,7 @@ async def test_changing_the_password_cuts_every_live_stream_of_a_signed_in_brows
             stack.socket(f"{TERMINAL_PREFIX}/sessions/{session_id}/stream", cookie=cookie) as terminal,
             stack.socket("/api/v1/ws/voice/session", cookie=cookie) as voice,
         ):
-            await _until(lambda: connection_registry.live_count() == 4)
+            await _until(lambda: connection_registry.live_count() == 4 and len(subscribers) == 1)
             await _read_until(terminal, b"ready")
             assert running_turn.has_subscribers
             logged_before = len(stack.records)
@@ -347,7 +349,7 @@ async def test_changing_the_password_cuts_every_live_stream_of_a_signed_in_brows
             # The handlers behind the cut streams finish: the attach route notices within its poll, the workspace stream at its next event.
             await _until(lambda: not running_turn.has_subscribers, seconds=_WAIT)
             WorkspaceMultiplexer.get().publish_session_status(_CHAT, "idle")
-            await _until(lambda: len(WorkspaceMultiplexer.get()._subscribers) == subscribers_before)  # noqa: SLF001
+            await _until(lambda: not subscribers)
             assert connection_registry.live_count() == 0
 
             # Only the transport was cut: the turn and the terminal carry on, and the new sign-in reaches both again.
