@@ -10,10 +10,9 @@
   exactly that text, when the answer of the model does not, or, on the container host, when the job did not run on a pseudo-terminal.
 
 [POS]
-A terminal hands a reader the unfinished line on the first end-of-input byte and ends the input only on a second one, so a job on a pseudo-terminal
-that was sent text without a newline and then had its input closed kept waiting for more. A container host spawns every background job on a
-pseudo-terminal; a developer Mac has its sandbox on and takes the pipe path, where closing the input is end of file at once, so the host as it is
-holds the behaviour the container host must match.
+A terminal hands a reader the unfinished line on the first end-of-input byte and ends the input only on a second one, so closing the input of a job on a
+pseudo-terminal that was sent text without a newline takes two. A container host spawns every background job on a pseudo-terminal; a developer Mac has its
+sandbox on and takes the pipe path, where closing the input is end of file at once, so the host as it is holds the behaviour the container host must match.
 """
 
 from __future__ import annotations

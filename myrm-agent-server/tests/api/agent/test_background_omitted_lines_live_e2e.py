@@ -2,7 +2,7 @@
 
 [INPUT]
 - POST /api/v1/agents/agent-stream with the LITE model (POS: the whole server path, a real provider call, real shell and file tools, SSE back)
-- A Makefile in the chat workspace whose ``test`` target prints 60 lines within a moment, the first with a code made at run time (POS: a build that ends inside the yield window with more lines than its receipt shows and fewer than the log threshold; the code is in no request and in no line the receipt shows)
+- A Makefile in the chat workspace whose ``test`` target prints 60 lines within a moment, the first with a code made at run time (POS: a build that ends inside the yield window with more lines than its receipt shows and fewer than the line count at which a running job starts its log, so its log is written when it ends; the code is in no request and in no line the receipt shows)
 - The host as it is, and a container host whose sandbox probe finds no OS sandbox (POS: ``tests/support/container_host.py``, which supplies the ``pty_spawns`` fixture)
 
 [OUTPUT]
@@ -10,8 +10,9 @@
   the code, when it ran the command more than once, or, on the container host, when the job did not run on a pseudo-terminal.
 
 [POS]
-A build that ends inside its yield window with 51 to 79 lines used to leave no log: the receipt said lines were not shown and named nowhere to read them.
-The first line of the output holds what the user asked for, so the model can answer only by reading the log the receipt now names.
+A build that ends inside its yield window with 51 to 79 lines gets its log when it ends, and its receipt names that log; a receipt that names none says lines
+were not shown and points nowhere to read them. The first line of the output holds what the user asked for, so the model can answer only by reading the log
+the receipt names.
 """
 
 from __future__ import annotations

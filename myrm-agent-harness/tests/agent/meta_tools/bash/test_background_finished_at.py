@@ -1,8 +1,8 @@
 """A job that has ended keeps the time it ran, however late it is read.
 
-The registry used to count a job's uptime up to the moment of each read, ended or not, so the same finished job read a
-few seconds later was said to have run a few seconds longer. The reader that settles a job now records when it ended,
-and every read of an ended job measures up to that moment.
+The reader that settles a job records when it ended, and every read of an ended job measures up to that moment, so the
+same finished job read a few seconds later still says it ran as long as it did. A job that still runs is measured up to
+the moment of the read.
 """
 
 from __future__ import annotations
