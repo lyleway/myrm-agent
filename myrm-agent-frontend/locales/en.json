@@ -6458,8 +6458,8 @@
       "successTitle": "Share link copied",
       "successDescription": "Anyone with the link can view this artifact for {days} days.",
       "successDescriptionProtected": "Password-protected link copied. Valid for {days} days.",
-      "temporaryDescription": "Valid for up to {days} days, but this is a temporary address: it does not open while this computer is off or asleep, and the old link stops working once “One-click external access” is turned back on, so create the link again then. A newly turned-on address takes a moment to work for everyone.",
-      "temporaryDescriptionProtected": "Password-protected link copied. Valid for up to {days} days, but this is a temporary address: it does not open while this computer is off or asleep, and the old link stops working once “One-click external access” is turned back on, so create the link again then. A newly turned-on address takes a moment to work for everyone.",
+      "temporaryDescription": "Valid for up to {days} days, but this is a temporary address: it does not open while this computer is off or asleep, and turning “One-click external access” back on invalidates the old link, so create a new one then.",
+      "temporaryDescriptionProtected": "Password-protected link copied. Valid for up to {days} days, but this is a temporary address: it does not open while this computer is off or asleep, and turning “One-click external access” back on invalidates the old link, so create a new one then.",
       "localOnlyTitle": "Link copied, but only this computer can open it",
       "localOnlyDescription": "Turn on “One-click external access” in Settings, then create the link again so others can open it.",
       "failed": "Failed to create share link"
