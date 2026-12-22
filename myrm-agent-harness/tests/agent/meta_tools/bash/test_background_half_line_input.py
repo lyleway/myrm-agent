@@ -2,23 +2,28 @@
 
 The real bash tool starts the job on a pseudo-terminal and the real process tool carries the model's ``write_stdin``,
 ``submit_stdin`` and ``close_stdin`` calls to it. The job keeps the terminal modes a fresh job has: the test sets none
-up, so what ends the input is what the terminal does by default.
+up, so what ends the input is what the terminal does by default, and what the terminal echoes of the typed text is
+what the model reads ahead of the job's own output.
 """
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import re
+import shlex
+from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.security.detection import redact_leaks
 from myrm_agent_harness.core.context_vars import workspace_root_var
 from tests.agent.meta_tools.bash.real_stack import RealBashStack
 
 pytestmark = pytest.mark.usefixtures("jobs")
 
 _ENDS_WITHIN_SECONDS = 10
-# The terminal echoes what the model typed onto the line the job's first output starts on, and BSD ``wc`` pads its
-# number where GNU ``wc`` does not, so the job labels the count to stay readable on both.
+# BSD ``wc`` pads its number where GNU ``wc`` does not, so the job labels the count to stay readable on both.
 _COUNT_THE_INPUT = "wc -c | sed 's/^ *//; s/^/count=/'"
 # What the model sends before it closes the input, and the bytes the job then reports.
 _TYPED_THEN_CLOSED = {
@@ -27,6 +32,20 @@ _TYPED_THEN_CLOSED = {
     "a-whole-line": ([("submit_stdin", "hello")], 6),
     "a-whole-line-and-text-after-it": ([("submit_stdin", "hello"), ("write_stdin", "ab")], 8),
     "nothing": ([], 0),
+}
+_HALF = "HALF_9f3c2a71b0"
+_DIGEST = "DIGEST_" + hashlib.sha256(_HALF.encode()).hexdigest()[:12]
+_ECHO_SHOWS_WITHIN_SECONDS = 5
+_POLL_EVERY_SECONDS = 0.05
+_PRINT_DIGEST = "python3 -c \"import hashlib, sys; print('DIGEST_' + hashlib.sha256({data}).hexdigest()[:12])\""
+# A job that prints the digest of what it was sent, and what lets it: the model creating the flag file once it has read
+# the echo of its typing, or the model closing the input.
+_REPORTS = {
+    "when-let-go": (
+        "until [ -e {flag} ]; do sleep 0.05; done; " + _PRINT_DIGEST.format(data=repr(_HALF.encode())),
+        False,
+    ),
+    "when-the-input-ends": (_PRINT_DIGEST.format(data="sys.stdin.buffer.read()"), True),
 }
 
 
@@ -82,3 +101,40 @@ async def test_closing_the_input_leaves_a_job_that_does_not_read_it_running(real
 
     assert content["exit_code"] is None
     assert content["status"] == "running"
+
+
+async def _read_the_echo_of(real_stack: RealBashStack, pid: int, typed: str) -> None:
+    """Read the job's output the way the model does, until the text it typed shows as the line the job has not finished."""
+    for _ in range(round(_ECHO_SHOWS_WITHIN_SECONDS / _POLL_EVERY_SECONDS)):
+        if str((await real_stack.read_job(pid)).get("partial_line", "")).startswith(typed):
+            return
+        await asyncio.sleep(_POLL_EVERY_SECONDS)
+    pytest.fail(f"the echo of {typed!r} did not show as the unfinished line within {_ECHO_SHOWS_WITHIN_SECONDS} s")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", list(_REPORTS))
+async def test_a_job_reports_on_a_line_of_its_own_after_the_model_typed_part_of_a_line(
+    real_stack: RealBashStack, tmp_path: Path, case: str
+) -> None:
+    command, closes_the_input = _REPORTS[case]
+    flag = tmp_path / "go"
+    pid = await _start(real_stack, command.format(flag=shlex.quote(str(flag))))
+    try:
+        assert (await _act(real_stack, pid, "write_stdin", data=_HALF))["ok"] is True
+        await _read_the_echo_of(real_stack, pid, _HALF)
+        if closes_the_input:
+            assert (await _act(real_stack, pid, "close_stdin"))["closed"] is True
+        else:
+            flag.touch()
+        await _act(real_stack, pid, "wait", timeout_seconds=_ENDS_WITHIN_SECONDS)
+        content = await real_stack.read_job(pid)
+    finally:
+        await real_stack.stop_job(pid)
+
+    stdout = content["stdout"]
+    assert isinstance(stdout, list)
+    lines = [str(line) for line in stdout]
+    assert len(lines) == 2 and lines[0].startswith(_HALF) and lines[1] == _DIGEST, f"{case}: {lines!r}"
+    # Joined to the echo of the typed text, the digest is one long token, which credential redaction hides.
+    assert _DIGEST in redact_leaks("\n".join(lines)), f"{case}: the digest was hidden"

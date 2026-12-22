@@ -40,11 +40,9 @@ pytestmark = [
     pytest.mark.timeout(TURN_TIMEOUT_SECONDS, method="thread"),
 ]
 
-# The empty line keeps the digest off the line a terminal echoes the typed text on: joined to it, the digest is one long token and the
-# server's credential redaction hides it.
 _DIGEST_JOB = (
     'python3 -c "import hashlib, sys; digest = hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:12]; '
-    "print(); print('DIGEST_' + digest)\""
+    "print('DIGEST_' + digest)\""
 )
 _PROMPT = (
     "Use bash_code_execute_tool exactly once, with run_in_background=true, to run this command. Copy it exactly:\n"

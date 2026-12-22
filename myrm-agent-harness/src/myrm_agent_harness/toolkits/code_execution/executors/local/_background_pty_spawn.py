@@ -11,8 +11,10 @@
 POSIX PTY spawn adapter for interactive CLIs (npm create, python input()); skipped when an OS sandbox wraps the
 command or on non-POSIX hosts, where callers fall back to PIPE. A job that exits at once keeps its output (the Linux
 EIO hang-up reads as a clean end of stream; the slave descriptor is released on a thread of its own once the reader is
-attached), a spawn that fails or is cancelled once the child runs stops the child's process group, and closing the
-input after an unfinished line sends the end-of-input twice, which is what a terminal in canonical mode needs to end it.
+attached), a spawn that fails or is cancelled once the child runs stops the child's process group, closing the
+input after an unfinished line sends the end-of-input twice, which is what a terminal in canonical mode needs to end it,
+and the line the terminal echoes of such an unfinished line ends before the job's next output, so the two never read as
+one token.
 """
 
 from __future__ import annotations
@@ -36,6 +38,11 @@ logger = logging.getLogger(__name__)
 
 _STREAM_LIMIT_BYTES = 8 * 1024 * 1024
 _EOT = b"\x04"
+# What a BSD or macOS terminal prints back for each EOT it is sent: the two characters ``^D``, then two backspaces that
+# erase them.
+_EOT_ECHO = b"^D\x08\x08"
+# Only the end of a line is compared with what was typed, so memory per line stays bounded however long the line is.
+_LINE_END_BYTES = 4096
 
 
 class _PtyStdinWriter:
@@ -43,20 +50,26 @@ class _PtyStdinWriter:
 
     ``close`` ends the job's input with Ctrl-D (EOT). A terminal in canonical mode hands a reader a line that is still
     unfinished on the first EOT and ends the input only on a second one met at the start of a line, so the writer keeps
-    track of whether what it wrote last finished its line.
+    the unfinished line it was sent: whether there is one decides how many EOTs ``close`` sends, and the terminal echoes
+    that text back, which the reader needs to know to tell the echo from the job's own output.
     """
 
     def __init__(self, master_fd: int) -> None:
         self._fd = master_fd
         self._closed = False
-        self._line_unfinished = False
+        self._unfinished = b""
+
+    def unfinished_line(self) -> bytes:
+        """The end of the last line the terminal took that no newline or return finished; empty once it is finished."""
+        return self._unfinished
 
     def write(self, data: bytes) -> None:
         if self._closed:
             raise BrokenPipeError("PTY stdin is closed")
-        os.write(self._fd, data)
-        if data:
-            self._line_unfinished = not data.endswith((b"\n", b"\r"))
+        taken = os.write(self._fd, data)
+        if taken:
+            sent = self._unfinished + data[:taken]
+            self._unfinished = sent[max(sent.rfind(b"\n"), sent.rfind(b"\r")) + 1 :][-_LINE_END_BYTES:]
 
     async def drain(self) -> None:
         await asyncio.sleep(0)
@@ -67,10 +80,76 @@ class _PtyStdinWriter:
         self._closed = True
         # Both bytes go out in one write so that they reach the terminal back to back.
         with suppress(OSError):
-            os.write(self._fd, _EOT * 2 if self._line_unfinished else _EOT)
+            os.write(self._fd, _EOT * 2 if self._unfinished else _EOT)
 
     async def wait_closed(self) -> None:
         return None
+
+
+def _nothing_typed() -> bytes:
+    return b""
+
+
+class _EchoSeparatedReader(asyncio.StreamReader):
+    """The master read side: what the terminal echoed of an unfinished line the model typed ends before the job's output.
+
+    The terminal echoes typed text at once, and when no newline finished it the job's next output continues the same
+    line. A digest the job prints after ``HALF_9f3c2a71b0`` then reads ``HALF_9f3c2a71b0DIGEST_6e93743fd2ef``, one long
+    token that credential redaction takes for a secret and hides. ``read`` ends the line when the text open at the end of
+    the output is what the model typed and printable output follows. A job that does not echo (a password prompt) or a
+    terminal that shows the text another way leaves nothing equal to what was typed, and then nothing is added.
+    """
+
+    def __init__(self, *, limit: int) -> None:
+        super().__init__(limit=limit)
+        self._typed = _nothing_typed
+        self._open_line = b""  # the end of the line the job has not finished
+        self._held = b""  # what was read behind the line end that ``read`` returned ahead of it
+
+    def follow_typing(self, unfinished_line: Callable[[], bytes]) -> None:
+        self._typed = unfinished_line
+
+    async def read(self, n: int = -1) -> bytes:
+        if self._held:
+            size = len(self._held) if n < 0 else n
+            chunk, self._held = self._held[:size], self._held[size:]
+        else:
+            chunk = await super().read(n)
+            split = self._output_start_after_the_echo(chunk)
+            if split is not None:
+                # The line end goes out ahead of the job's output, after the echo of an EOT when one leads the chunk. The
+                # rest waits for the next read, so that no chunk is longer than the caller asked for.
+                if split:
+                    self._held, chunk = b"\n" + chunk[split:], chunk[:split]
+                else:
+                    self._held, chunk = chunk, b"\n"
+        self._keep_the_open_line(chunk)
+        return chunk
+
+    def _keep_the_open_line(self, chunk: bytes) -> None:
+        """Remember the end of the line the job has not finished, looking no further back than ``_LINE_END_BYTES``."""
+        window = max(len(chunk) - _LINE_END_BYTES, 0)
+        newline = chunk.rfind(b"\n", window)
+        if newline >= 0:
+            self._open_line = chunk[newline + 1 :]
+        else:
+            self._open_line = (self._open_line + chunk[window:])[-_LINE_END_BYTES:]
+
+    def _output_start_after_the_echo(self, chunk: bytes) -> int | None:
+        """Where the job's own output begins in ``chunk`` when it follows the echo of the unfinished line, else ``None``."""
+        typed = self._typed()
+        if not chunk or not typed:
+            return None
+        start = 0
+        while chunk.startswith(_EOT_ECHO, start):
+            start += len(_EOT_ECHO)
+        # A control byte (a carriage return, an escape sequence) is no output of the job's own.
+        if start == len(chunk) or chunk[start] < 0x20 or chunk[start] == 0x7F:
+            return None
+        line = self._open_line
+        while line.endswith(_EOT_ECHO):
+            line = line[: -len(_EOT_ECHO)]
+        return start if line.endswith(typed) else None
 
 
 class _PtyProcessWrapper(AsyncProcessProtocol):
@@ -81,7 +160,7 @@ class _PtyProcessWrapper(AsyncProcessProtocol):
         proc: asyncio.subprocess.Process,
         *,
         master_fd: int,
-        stdout_reader: asyncio.StreamReader,
+        stdout_reader: _EchoSeparatedReader,
         read_transport: asyncio.BaseTransport,
         read_file: object,
     ) -> None:
@@ -91,6 +170,7 @@ class _PtyProcessWrapper(AsyncProcessProtocol):
         self._read_transport = read_transport
         self._read_file = read_file
         self._stdin_writer = _PtyStdinWriter(master_fd)
+        stdout_reader.follow_typing(self._stdin_writer.unfinished_line)
 
     @property
     def stdin(self) -> _PtyStdinWriter:
@@ -133,9 +213,9 @@ class _PtyReaderProtocol(asyncio.StreamReaderProtocol):
         super().connection_lost(exc)
 
 
-async def _connect_pty_reader(master_fd: int) -> tuple[asyncio.StreamReader, asyncio.BaseTransport, object]:
+async def _connect_pty_reader(master_fd: int) -> tuple[_EchoSeparatedReader, asyncio.BaseTransport, object]:
     loop = asyncio.get_running_loop()
-    reader = asyncio.StreamReader(limit=_STREAM_LIMIT_BYTES)
+    reader = _EchoSeparatedReader(limit=_STREAM_LIMIT_BYTES)
     protocol = _PtyReaderProtocol(reader)
     read_file = os.fdopen(master_fd, "rb", buffering=0)
     try:
