@@ -18,13 +18,18 @@ from myrm_agent_harness.toolkits.acp.drivers import (
     resolve_app_server_args,
     resolve_cli_args,
 )
-from myrm_agent_harness.toolkits.acp.drivers.registry import _index
+from myrm_agent_harness.toolkits.acp.drivers.registry import _index, _resolve
 
 
 def _spec(backend: str) -> DriverSpec:
     spec = driver_for(backend)
     assert spec is not None
     return spec
+
+
+def _whole_word_agent(backend: str) -> DriverSpec:
+    """The contract of a real agent under another name, declared as found by whole word."""
+    return replace(_spec("gemini"), backend=backend, title=backend.title(), default_name=backend, match_whole_word=True)
 
 
 class TestTheEntries:
@@ -158,6 +163,41 @@ class TestLookups:
         assert effective_transport(command, configured) == expected
 
 
+class TestAnAgentFoundByWholeWord:
+    """A two-letter name found anywhere in a command would take ``copilot`` for itself: such an agent is found as a word."""
+
+    @pytest.mark.parametrize("backend", ["claude", "codex", "gemini", "qwen", "kimi", "opencode"])
+    def test_the_known_agents_keep_the_substring_match_they_have_always_had(self, backend: str) -> None:
+        assert _spec(backend).match_whole_word is False
+
+    @pytest.mark.parametrize("token", ["pi", "PI", "/opt/bin/pi", "pi.cmd", "pi-acp", "my-pi-wrapper"])
+    def test_it_is_found_by_its_name_or_by_a_command_that_carries_the_name_as_a_word(self, token: str) -> None:
+        pi = _whole_word_agent("pi")
+
+        assert _resolve(_index([*all_drivers(), pi]), token) is pi
+
+    @pytest.mark.parametrize("token", ["copilot", "spinner", "api-gateway", "pilot", "epic", "pi2", "pi_agent"])
+    def test_it_is_not_found_by_a_command_that_only_contains_its_letters(self, token: str) -> None:
+        assert _resolve(_index([*all_drivers(), _whole_word_agent("pi")]), token) is None
+
+    @pytest.mark.parametrize(
+        ("token", "expected"),
+        [
+            ("claude-code", "claude"),
+            ("codex-cli", "codex"),
+            ("gemini.cmd", "gemini"),
+            # Both carry their name: the agent that comes first in the registry is the one found, as before.
+            ("claude-pi", "claude"),
+            ("pi-claude", "claude"),
+        ],
+    )
+    def test_the_other_agents_are_found_as_they_were(self, token: str, expected: str) -> None:
+        found = _resolve(_index([*all_drivers(), _whole_word_agent("pi")]), token)
+
+        assert found is not None
+        assert found.backend == expected
+
+
 class TestEntriesDoNotCollide:
     @pytest.mark.parametrize("spec", all_drivers(), ids=known_backends())
     def test_every_entry_is_found_by_its_backend_and_by_the_name_an_agent_added_from_it_starts_with(
@@ -197,3 +237,23 @@ class TestEntriesDoNotCollide:
         aider = replace(claude, backend="aider", title="Aider", default_name="aider-cli")
 
         assert list(_index([claude, aider])) == ["claude", "aider"]
+
+    def test_a_name_is_checked_the_way_its_agent_is_found(self) -> None:
+        aider = replace(_spec("claude"), backend="aider", title="Aider", default_name="pilot-aider")
+        pi = _whole_word_agent("pi")
+
+        assert list(_index([pi, aider])) == ["pi", "aider"]
+        with pytest.raises(ValueError, match="added as 'pilot-aider' would be taken for another agent than 'aider'"):
+            _index([replace(pi, match_whole_word=False), aider])
+
+    def test_an_agent_whose_name_carries_a_whole_word_backend_would_be_taken_for_it_and_is_refused(self) -> None:
+        aider = replace(_spec("claude"), backend="aider", title="Aider", default_name="pi-aider")
+
+        with pytest.raises(ValueError, match="added as 'pi-aider' would be taken for another agent than 'aider'"):
+            _index([_whole_word_agent("pi"), aider])
+
+    def test_a_whole_word_agent_whose_own_name_does_not_carry_it_as_a_word_is_refused(self) -> None:
+        pi = replace(_whole_word_agent("pi"), default_name="pilot")
+
+        with pytest.raises(ValueError, match="added as 'pilot' would be taken for another agent than 'pi'"):
+            _index([pi])

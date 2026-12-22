@@ -172,6 +172,10 @@ class DriverSpec:
     permission_mode_args: tuple[tuple[PermissionMode, tuple[str, ...]], ...] = ()
     # The agent connects to no MCP server (the shared memory is one) in a folder it has not been told to trust.
     mcp_needs_trusted_folder: bool = False
+    # How a name that merely carries the backend finds the agent (``driver_for``): anywhere in the name by default
+    # (``codex-cli``, ``claude-code``). A short backend such as ``pi`` would also be found in ``copilot``, so it is
+    # found only as a word: ``pi-acp`` and ``my-pi-wrapper`` are the agent, ``copilot`` and ``pi2`` are not.
+    match_whole_word: bool = False
 
     def __post_init__(self) -> None:
         problems = self._contradictions()

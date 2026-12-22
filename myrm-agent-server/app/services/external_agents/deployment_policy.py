@@ -2,8 +2,9 @@
 
 A command names a delegated agent when it is that agent's executable or carries its name (``claude``,
 ``/usr/bin/codex``, ``claude-code``): the rule errs towards blocking, because a name that merely resembles a blocked
-agent is almost always a wrapper of it. A command that does not carry the name of an agent is outside the rule: the
-server cannot tell what an arbitrary program runs.
+agent is almost always a wrapper of it. An agent whose name is short enough to sit inside other words (``pi`` in
+``copilot``) declares in its contract that only the whole word counts. A command that does not carry the name of an
+agent is outside the rule: the server cannot tell what an arbitrary program runs.
 
 [INPUT]
 - app.platform_utils.deployment_capabilities::get_deployment_capabilities (POS: 部署能力语义注册表。启动时一次性计算并缓存当前部署环境支持的语义能力位。)

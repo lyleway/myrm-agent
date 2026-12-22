@@ -9,10 +9,13 @@ blocks nothing.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 
 import pytest
+from myrm_agent_harness.toolkits.acp.drivers import all_drivers, registry
 
 from app.config.deploy_mode import get_deploy_mode
+from app.platform_utils import deployment_capabilities
 from app.platform_utils.deployment_capabilities import _reset_capabilities_cache_for_testing
 from app.services.external_agents.deployment_policy import blocked_backend
 
@@ -90,3 +93,45 @@ class TestADeploymentOnTheUsersOwnMachine:
 
         assert blocked_backend("claude") is None
         assert blocked_backend("codex") is None
+
+
+class TestABlockedAgentWithAShortName:
+    """``pi`` is two letters: a sandbox that blocks it blocks the commands that name it, not every one that contains it."""
+
+    @pytest.fixture(autouse=True)
+    def _the_sandbox_blocks_a_known_agent_found_by_whole_word(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        gemini = next(spec for spec in all_drivers() if spec.backend == "gemini")
+        pi = replace(
+            gemini, backend="pi", title="Pi", default_name="pi", description="Test agent", npm_package="pi", match_whole_word=True
+        )
+        monkeypatch.setattr(registry, "_REGISTRY", {**{spec.backend: spec for spec in all_drivers()}, "pi": pi})
+        monkeypatch.setattr(
+            deployment_capabilities,
+            "_HOSTED_BLOCKED_EXTERNAL_BACKENDS",
+            deployment_capabilities._HOSTED_BLOCKED_EXTERNAL_BACKENDS | {"pi"},
+        )
+
+    @pytest.mark.parametrize(
+        ("command", "backend"),
+        [
+            ("pi", "pi"),
+            ("/usr/local/bin/pi", "pi"),
+            ("PI.CMD", "pi"),
+            ("pi-acp", "pi"),
+            ("my-pi-wrapper", "pi"),
+            ("claude-code", "claude"),
+            ("codex-cli", "codex"),
+        ],
+    )
+    def test_blocks_the_agent_a_command_names_as_a_word(
+        self, monkeypatch: pytest.MonkeyPatch, command: str, backend: str
+    ) -> None:
+        _use_deploy_mode(monkeypatch, "sandbox")
+
+        assert blocked_backend(command) == backend
+
+    @pytest.mark.parametrize("command", ["copilot", "spinner", "api-gateway", "pilot", "pi2"])
+    def test_leaves_a_command_that_only_contains_its_letters_alone(self, monkeypatch: pytest.MonkeyPatch, command: str) -> None:
+        _use_deploy_mode(monkeypatch, "sandbox")
+
+        assert blocked_backend(command) is None
