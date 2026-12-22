@@ -160,8 +160,6 @@ class FtsSearchMixin:
         )
         results: list[tuple[str, float]] = []
         for row in cursor.fetchall():
-            if self._is_sidecar_entry(str(row["concept_name"])):
-                continue
             # The primary vault has decay 1.0; attached shared vaults get 0.9 so generic terms
             # cannot overtake the primary vault's own pages.
             decay = 0.9 if str(row["src_tbl"]).startswith("pub_") else 1.0
