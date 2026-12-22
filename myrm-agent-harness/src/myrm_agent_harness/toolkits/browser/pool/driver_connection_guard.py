@@ -1,4 +1,4 @@
-"""Keeps the client's message loop of the Playwright driver running when the driver creates an object under a gone parent.
+"""Keeps the message loop of a Playwright driver's client running when the driver creates an object under a gone parent.
 
 A call that is still unanswered when its page closes (the registration of the capture binding on a page whose
 cross-site iframe is stuck in a script loop) is answered afterwards, and the driver creates the object that answer
@@ -12,12 +12,14 @@ library, because the object its answer names is missing.
 - patchright._impl._connection::Connection (POS: the client end of a driver connection; its ``dispatch`` is wrapped)
 
 [OUTPUT]
-- keep_message_loop_alive: installs the guard on every driver connection of the process, once
+- keep_message_loop_alive: installs the guard on the connections of every patchright driver of the process, once
 
 [POS]
-Called by whoever starts a driver (``BrowserLauncher._ensure_playwright``, the extension bridge of the server) before
-it does. It patches a library defect and is not needed once ``dispatch`` itself skips a creation whose parent it no
-longer has (``tests/toolkits/browser/pool/test_driver_connection_guard.py`` fails then). The registry it reads,
+Called before a driver starts by the two places that keep one (``BrowserLauncher._ensure_playwright``, the extension
+bridge of the server). Not covered: the driver Camoufox starts, whose client is the ``playwright`` package's, and the
+doctor's launch probe, which opens one blank page and registers no binding. It patches a library defect and is not
+needed once ``dispatch`` itself skips a creation whose parent it no longer has
+(``tests/toolkits/browser/pool/test_driver_connection_guard.py`` fails then). The registry it reads,
 ``Connection._objects``, is private to patchright: a release that keeps its objects elsewhere leaves the guard without
 effect and never fails a message. patchright is imported inside the function: it is an optional extra.
 """
