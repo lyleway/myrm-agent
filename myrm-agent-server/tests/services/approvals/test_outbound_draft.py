@@ -123,9 +123,11 @@ def _record(status: str, payload: dict[str, object]) -> ApprovalRecord:
     )
 
 
-def _held_in_chat(**extra: object) -> dict[str, object]:
+def _held_in_chat(*, draft_content: str | None = None) -> dict[str, object]:
     """A held reply as the router stores it, including the message the sender sees while waiting."""
-    return draft_payload(held_reply(), channel="telegram", recipient_id="peer-1", placeholder_id="ph-1", **extra)
+    return draft_payload(
+        held_reply(), draft_content=draft_content, channel="telegram", recipient_id="peer-1", placeholder_id="ph-1"
+    )
 
 
 class TestFinalizeApprovedDraft:
@@ -166,19 +168,22 @@ class TestFinalizeUnsentDraft:
         self, status: str, platform: _Platform, owner_notice: AsyncMock
     ) -> None:
         shot = make_ephemeral_doc("shot.png")
+        assert shot.path is not None
+        shot_file = Path(shot.path)
+        assert shot_file.exists(), "the temp file must exist beforehand, or its absence below proves nothing"
         payload = draft_payload(held_reply(shot), channel="telegram", recipient_id="peer-1", placeholder_id="ph-1")
 
         await finalize_outbound_draft(_record(status, payload))
 
         platform.gateway.publish.assert_not_awaited()
-        assert not Path(shot.path).exists()
+        assert not shot_file.exists()
         platform.channel.edit_message.assert_awaited_once_with("peer-1", "ph-1", _CLOSED)
         owner_notice.assert_not_awaited()
 
 
 class TestWaitingMessage:
     @pytest.mark.parametrize("held", [{"placeholder_id": None}, {}], ids=["null", "absent"])
-    async def test_a_chat_without_a_waiting_message_is_left_alone(self, held: dict[str, object], platform: _Platform) -> None:
+    async def test_a_chat_without_a_waiting_message_is_left_alone(self, held: dict[str, str | None], platform: _Platform) -> None:
         payload = draft_payload(held_reply(), channel="telegram", recipient_id="peer-1", **held)
 
         await finalize_outbound_draft(_record("REJECTED", payload))
@@ -233,7 +238,7 @@ class TestOwnerNotice:
     @pytest.mark.parametrize("locale", ["en", "zh-CN"])
     async def test_the_owner_is_told_in_their_own_language(self, locale: str, channels: tuple[MagicMock, AsyncMock]) -> None:
         bus, store = channels
-        unsendable = {"draft_content": "hello", "channel": "telegram"}
+        unsendable: dict[str, object] = {"draft_content": "hello", "channel": "telegram"}
 
         with patch("app.core.channel_bridge.locale_provider.resolve_user_locale", AsyncMock(return_value=locale)):
             await finalize_outbound_draft(_record("APPROVED", unsendable))

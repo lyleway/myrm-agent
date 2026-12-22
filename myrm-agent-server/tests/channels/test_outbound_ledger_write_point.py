@@ -84,6 +84,7 @@ class TestRecordOutboundAction:
         )
         assert len(db.added) == 1
         row = db.added[0]
+        assert isinstance(row, OutboundActionLedgerModel)
         assert row.channel == "slack"
         assert row.outcome == "delivered"
         assert row.content_hash is not None
@@ -103,6 +104,7 @@ class TestRecordOutboundAction:
             error_detail="risk gate: credential pattern",
         )
         row = db.added[0]
+        assert isinstance(row, OutboundActionLedgerModel)
         assert row.outcome == "blocked"
         assert row.error_detail == "risk gate: credential pattern"
         assert row.content_hash is None
