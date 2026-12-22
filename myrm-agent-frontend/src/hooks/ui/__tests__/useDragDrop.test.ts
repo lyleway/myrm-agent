@@ -1,6 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useDragDrop } from '../useDragDrop';
+import { type UseDragDropReturn, useDragDrop } from '../useDragDrop';
+import {
+  type DragEventName,
+  type DragPayload,
+  filesDrag,
+  linkDrag,
+  protectedDragEvent,
+  textDrag,
+} from './protectedDragEvent';
 
 // Mock sonner toast
 vi.mock('sonner', () => ({
@@ -167,6 +175,39 @@ describe('useDragDrop', () => {
       expect(mockOnFilesSelected).toHaveBeenCalledWith([imageFile]);
     });
 
+    it('should not take a type that only starts like the category of a wildcard pattern', () => {
+      const { result } = renderHook(() =>
+        useDragDrop({
+          onFilesSelected: mockOnFilesSelected,
+          accept: ['image/*'],
+        }),
+      );
+
+      act(() => {
+        result.current.dragHandlers.onDrop(createDragEvent('drop', [new File([''], 'x', { type: 'imagery/png' })]));
+      });
+
+      expect(mockOnFilesSelected).not.toHaveBeenCalled();
+    });
+
+    it('should accept an exact type pattern and refuse another type', () => {
+      const { result } = renderHook(() =>
+        useDragDrop({
+          onFilesSelected: mockOnFilesSelected,
+          accept: ['application/pdf'],
+        }),
+      );
+      const pdf = new File([''], 'a.pdf', { type: 'application/pdf' });
+
+      act(() => {
+        result.current.dragHandlers.onDrop(createDragEvent('drop', [pdf]));
+        result.current.dragHandlers.onDrop(createDragEvent('drop', [new File([''], 'a.txt', { type: 'text/plain' })]));
+      });
+
+      expect(mockOnFilesSelected).toHaveBeenCalledTimes(1);
+      expect(mockOnFilesSelected).toHaveBeenCalledWith([pdf]);
+    });
+
     it('should reject files not matching accept pattern', async () => {
       const { toast } = await import('sonner');
       const { result } = renderHook(() =>
@@ -214,6 +255,27 @@ describe('useDragDrop', () => {
     });
   });
 
+  describe('Max Files Boundary', () => {
+    it('should accept a drop of exactly maxFiles files', () => {
+      const { result } = renderHook(() =>
+        useDragDrop({
+          onFilesSelected: mockOnFilesSelected,
+          maxFiles: 2,
+        }),
+      );
+      const files = [
+        new File([''], 'test1.png', { type: 'image/png' }),
+        new File([''], 'test2.png', { type: 'image/png' }),
+      ];
+
+      act(() => {
+        result.current.dragHandlers.onDrop(createDragEvent('drop', files));
+      });
+
+      expect(mockOnFilesSelected).toHaveBeenCalledWith(files);
+    });
+  });
+
   describe('Disabled State', () => {
     it('should not respond to drag events when disabled', () => {
       const { result } = renderHook(() =>
@@ -256,6 +318,69 @@ describe('useDragDrop', () => {
 
       expect(result.current.isDragging).toBe(false);
       expect(mockOnFilesSelected).toHaveBeenCalledWith([file]);
+    });
+  });
+
+  // The import dialogs take files only, yet a link or text dropped on them must not open a tab or leave the count off.
+  describe('Drags that are not files', () => {
+    const HANDLER = {
+      dragenter: 'onDragEnter',
+      dragover: 'onDragOver',
+      dragleave: 'onDragLeave',
+      drop: 'onDrop',
+    } as const;
+    const fire = (
+      zone: { current: UseDragDropReturn },
+      name: DragEventName,
+      payload: DragPayload,
+      target: EventTarget = document.createElement('div'),
+    ) => {
+      const event = protectedDragEvent(name, payload, { target });
+      act(() => zone.current.dragHandlers[HANDLER[name]](event));
+      return event;
+    };
+
+    it('cancels a link dropped where only files are taken, so the browser does not open it', () => {
+      const { result } = renderHook(() => useDragDrop({ onFilesSelected: mockOnFilesSelected }));
+
+      for (const name of ['dragenter', 'dragover', 'drop'] as const) {
+        const event = fire(result, name, linkDrag('https://example.com/a'));
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(event.dataTransfer.dropEffect).toBe('none');
+      }
+      expect(result.current.isDragging).toBe(false);
+      expect(mockOnFilesSelected).not.toHaveBeenCalled();
+    });
+
+    it('does not keep a link or text drag from the handlers of the elements around the zone', () => {
+      const { result } = renderHook(() => useDragDrop({ onFilesSelected: mockOnFilesSelected }));
+
+      for (const payload of [linkDrag('https://example.com/a'), textDrag('hello')]) {
+        expect(fire(result, 'dragover', payload).stopPropagation).not.toHaveBeenCalled();
+      }
+    });
+
+    it('lets text dropped into a text field fall into it', () => {
+      const { result } = renderHook(() => useDragDrop({ onFilesSelected: mockOnFilesSelected }));
+
+      const event = fire(result, 'drop', textDrag('hello'), document.createElement('input'));
+
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('does not let the leaves of a text drag count against the next drag of files', () => {
+      const { result } = renderHook(() => useDragDrop({ onFilesSelected: mockOnFilesSelected }));
+      const file = new File([''], 'test.png', { type: 'image/png' });
+
+      fire(result, 'dragenter', textDrag('hello'));
+      fire(result, 'dragleave', textDrag('hello'));
+      fire(result, 'dragleave', textDrag('hello'));
+
+      fire(result, 'dragenter', filesDrag(file));
+      expect(result.current.isDragging).toBe(true);
+      fire(result, 'dragleave', filesDrag(file));
+      expect(result.current.isDragging).toBe(false);
     });
   });
 });

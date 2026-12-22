@@ -8,8 +8,8 @@
  * - FileEntry from @/services/chat
  *
  * [OUTPUT]
- * - ContextMenu: Menu anchored at the click and kept inside the viewport: rename, move, delete and, for folders,
- *   the AI-organize and project-root actions
+ * - ContextMenu: Menu anchored at the click and kept inside the viewport: reference in the composer (when the host
+ *   provides it), rename, move, delete and, for folders, the AI-organize and project-root actions
  * - ContextMenuState: Click position and target entry
  *
  * [POS]
@@ -19,7 +19,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { FolderOpen, Move, Pencil, Trash2 } from 'lucide-react';
+import { AtSign, FolderOpen, Move, Pencil, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { FileEntry } from '@/services/chat';
@@ -37,6 +37,7 @@ interface ContextMenuProps {
   onRename: (node: FileEntry) => void;
   onDelete: (node: FileEntry) => void;
   onMove: (node: FileEntry) => void;
+  onMention?: (node: FileEntry) => void;
   onOrganize?: (node: FileEntry) => void;
   onSetProjectRoot?: (node: FileEntry) => void;
 }
@@ -47,6 +48,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   onRename,
   onDelete,
   onMove,
+  onMention,
   onOrganize,
   onSetProjectRoot,
 }) => {
@@ -80,6 +82,15 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   }, [state.x, state.y]);
 
   const items = [
+    ...(onMention
+      ? [
+          {
+            icon: AtSign,
+            label: t(state.node.type === 'directory' ? 'mentionFolder' : 'mentionFile'),
+            action: () => onMention(state.node),
+          },
+        ]
+      : []),
     ...(state.node.type === 'directory' && onSetProjectRoot
       ? [{ icon: FolderOpen, label: t('setProjectRoot'), action: () => onSetProjectRoot(state.node) }]
       : []),

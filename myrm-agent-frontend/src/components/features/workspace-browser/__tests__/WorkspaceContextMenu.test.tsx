@@ -90,4 +90,31 @@ describe('ContextMenu', () => {
     expect(screen.queryByText('organizeFolder')).toBeNull();
     expect(screen.queryByText('setProjectRoot')).toBeNull();
   });
+
+  it('references a file from its menu and closes', () => {
+    const onMention = vi.fn();
+    const { onClose } = renderMenu(100, 200, FILE, { onMention });
+
+    fireEvent.click(screen.getByText('mentionFile'));
+
+    expect(onMention).toHaveBeenCalledWith(FILE);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the reference action after the folder it was opened on', () => {
+    const onMention = vi.fn();
+    renderMenu(100, 200, FOLDER, { onMention });
+
+    fireEvent.click(screen.getByText('mentionFolder'));
+
+    expect(onMention).toHaveBeenCalledWith(FOLDER);
+    expect(screen.queryByText('mentionFile')).toBeNull();
+  });
+
+  it('offers no reference action when the host does not provide one', () => {
+    renderMenu(100, 200, FILE);
+
+    expect(screen.queryByText('mentionFile')).toBeNull();
+    expect(screen.queryByText('mentionFolder')).toBeNull();
+  });
 });
