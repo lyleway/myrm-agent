@@ -57,6 +57,16 @@ def _prompt(key_text: str) -> str:
     )
 
 
+def _reported_chat_id(send_result: dict[str, object]) -> str:
+    """The chat id the send reported: the stream start first, then the submit record."""
+    for key in ("started", "submit"):
+        part = send_result.get(key)
+        chat_id = part.get("chatId") if isinstance(part, dict) else None
+        if chat_id:
+            return str(chat_id).strip()
+    return ""
+
+
 def _vision_calls(trace: object) -> list[tuple[str, list[str]]]:
     """(tool call id, audit decisions the trace attached) of every desktop_vision_tool call in the trace."""
     payload = trace.get("data", trace) if isinstance(trace, dict) else None
@@ -118,10 +128,7 @@ async def test_chrome_ui_key_refusal_is_recorded_and_audited(scenario: str, e2e_
 
         prompt = _prompt(refusal.key_text)
         send_result = await chat.send_message(prompt, prompt)
-        chat_id = (
-            str((send_result.get("started") or {}).get("chatId") or (send_result.get("submit") or {}).get("chatId") or "").strip()
-            or str((await chat.bridge_chat_id()) or "").strip()
-        )
+        chat_id = _reported_chat_id(send_result) or str((await chat.bridge_chat_id()) or "").strip()
         assert chat_id, f"missing chat id: {send_result}"
         e2e_resource_ledger.register("chat", chat_id)
         await chat.wait_turn_done(prompt, timeout_sec=240, chat_id_hint=chat_id)
