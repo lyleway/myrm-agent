@@ -89,9 +89,9 @@ class ToolLayer(IntEnum):
 
 | 三问 | 判据 | Myrm 现状 | 判定 |
 |------|------|-----------|------|
-| 目录够大吗 | Anthropic：工具 ≥10 个、定义 >10K token、选择准确率下降、聚合 200+ MCP 工具、工具库持续增长，任一成立即可考虑；Claude Code 的 auto 模式在可延迟定义达到上下文窗口 10% 时才启用 | 默认 profile 13 个工具；含 schema 的 Turn-1 工具块：规划口径 8,255（`scripts/measure_tool_schema_tokens.py`，含每工具 65 的 wrapper 估算常数），实际序列化载荷口径约 6.4K（6,392；门禁口径，不含 OS hint，门禁上限 6,540），两者均为实测，均低于 10K 线；约占 200K 窗口的 3.2%–4.1%（128K 窗口 5.0%–6.4%），未到 10%；web_fetch 自身：规划口径 274，实际序列化载荷 190–474（英文 / 中文 × 有无检索服务：英文无检索 190、中文无检索 195、英文带检索 439、中文带检索 474；默认英文无检索 190；路由提示只在浏览器工具一侧，不计入 web_fetch），约占 200K 窗口的 0.10%–0.24% | 满足可考虑条件 |
+| 目录够大吗 | Anthropic：工具 ≥10 个、定义 >10K token、选择准确率下降、聚合 200+ MCP 工具、工具库持续增长，任一成立即可考虑；Claude Code 的 auto 模式在可延迟定义达到上下文窗口 10% 时才启用 | 默认 profile 13 个工具；含 schema 的 Turn-1 工具块：规划口径 8,255（`scripts/measure_tool_schema_tokens.py`，含每工具 65 的 wrapper 估算常数），实际序列化载荷口径约 6.4K（6,392；门禁口径，不含 OS hint，门禁上限 6,540），两者均为实测，均低于 10K 线；约占 200K 窗口的 3.2%–4.1%（128K 窗口 5.0%–6.4%），未到 10%；32K 窗口则占 19.5%–25.2%，已超过 10%，而内置面不随窗口缩放：窗口 ≤32,768 时只有外部服务整体降级为脚本（`agent/_factory/direct_budget.py`）；web_fetch 自身：规划口径 274，实际序列化载荷 190–474（英文 / 中文 × 有无检索服务：英文无检索 190、中文无检索 195、英文带检索 439、中文带检索 474；默认英文无检索 190；路由提示只在浏览器工具一侧，不计入 web_fetch），约占 200K 窗口的 0.10%–0.24% | 满足可考虑条件 |
 | 是头部还是长尾 | Anthropic：最常用的 3–5 个工具保持非延迟 | 头部：Fast 搜索的深度流程是 web_search → web_fetch → 回答，且 Fast 面不挂 shell 与浏览器（`services/agent/params/conversion/tool_surface.py`）；完成守卫把它计为外部证据（`external_evidence.py` 的 `_EXTERNAL_EVIDENCE_TOOLS`）；130 个预置技能中 13 个在 allowed-tools 声明它；`file_read_tool` 的描述把读网页路由给它 | 头部，不应延迟 |
-| 发现机制保缓存、成本摊得薄吗 | Anthropic 原生延迟以 tool_reference 内联追加、前缀不动；tools 位于缓存层级最前，改动会使其后全部缓存失效。Claude Code：不支持的模型与部署回退为首轮全量加载；每次发现多一轮往返，压缩后需重新发现 | 多供应商、无原生机制；框架 11.1 禁止追加非 Turn1 schema（§11.2、`PROMPT_CACHE_PRACTICE.md` §2.1.1）；自建发现桥的定义体量（实测数百 token）大于 web_fetch 本身，只有摊给大量冷门工具才赚 | 不成立，延迟净亏 |
+| 发现机制保缓存、成本摊得薄吗 | Anthropic 原生延迟以 tool_reference 内联追加、前缀不动；tools 位于缓存层级最前，改动会使其后全部缓存失效。Claude Code：不支持的模型与部署回退为首轮全量加载；每次发现多一轮往返，压缩后需重新发现 | 多供应商、无原生机制；`PROMPT_CACHE_PRACTICE.md` §2.1.1 禁止追加非 Turn1 schema（§11.2）；自建发现桥的定义体量（实测数百 token）大于 web_fetch 本身，只有摊给大量冷门工具才赚 | 不成立，延迟净亏 |
 
 补充依据：
 
@@ -127,7 +127,7 @@ class ToolLayer(IntEnum):
 #### 2.2.3 EXTENDED 层 (Layer 3) - 扩展层
 - **特征**: harness 可选能力，默认关闭，按需 Turn1 或 RUNTIME_ONLY 绑定；组内统一按字母序稳定排序
 - **缓存**: harness 三层末尾；变化不影响 CORE/HIGH_PRIORITY 前缀
-- **工具数量**: 登记 **37** EXTENDED（harness 静态；见 TOOL_COUNT 块）
+- **工具数量**: 登记 **36** EXTENDED（harness 静态；见 TOOL_COUNT 块）
 - **Token 消耗**: 逐工具描述 token 与各场景合计见 `DEFAULT_AGENT_TOKEN_INVENTORY.md` §四、§总计估算；全部 EXTENDED 工具同轮 bind 的描述合计约 6,173（粗估，不含 `delegate_task_tool` 的运行期名册）
 
 **子分类**（下表「会话搜索」「统一知识检索」两行的增量是英文、o200k_base 的约数：description 取 `build_memory_search_tool_description`、`build_memory_save_tool_description` 的输出，args schema 取 `tool_bind_kwargs` 绑出的函数负载里 `parameters` 的紧凑 JSON，与线路预算测试 `test_tool_wire_budget_gate.py` 同口径，不是 `measure_tool_schema_tokens.py` 的 Schema 列；没有脚本算得出这些变体，只写约数，量级不变不必改）:
@@ -459,7 +459,11 @@ Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_
 
 不提供盲调形态的网关：`catalog_invoke` / `capability_invoke` / RUNTIME proxy gateway 只给工具名与 `arguments: dict`，不把真实 schema 交给模型，准确性劣于 PTC；`invoke_deferred_tool`（入参就是 `arguments: dict`）同属此类。
 
-15K 共享池（`agent/_factory/direct_budget.py::AGGREGATE_DIRECT_TOKEN_BUDGET`）是经验预算（两到三个约 5K 的中型服务直挂），不是实测的盈亏平衡点；Anthropic 公开门槛是 >10K。标定入口是 `tests/performance/ptc_bench`。
+15K 共享池（`agent/_factory/direct_budget.py::AGGREGATE_DIRECT_TOKEN_BUDGET`）是经验预算（两到三个约 5K 的中型服务直挂），不是实测的盈亏平衡点；Anthropic 公开的 token 门槛是 >10K（工具数 ≥10 也是触发条件，见 §2.2.1）。标定入口是 `tests/performance/ptc_bench`。
+
+**内置工具为什么不做运行期延迟**：缓存不是理由。延迟是否伤缓存取决于投递方式（`PROMPT_CACHE_PRACTICE.md` §2.1.1）：往 `tools[]` 追加或替换定义的做法会使其后的 System 与消息前缀失效，不改 `tools[]` 的桥接工具、PTC 与供应商原生检索不会。真正的理由有两条：延迟省下的词元在支持缓存的供应商上多半已被命中折价（命中的输入价低于未命中，折扣随供应商而定；按全价省的只有新对话首轮、缓存过期与切换开关的轮次），而代价是发现的往返与选择准确率（见下一段的记忆工具实测）。首轮体积改由静态精简控制：默认 13 个工具的线上载荷由 `tests/architecture/test_tool_wire_budget_gate.py` 逐工具与合计锁定（宿主无关口径 6,392，合计上限 6,540）。
+
+**现状的边界**（事实陈述，不是取舍结论）：内置面不随窗口缩放（§2.2.1 三问表，32K 窗口下默认面占 19.5%–25.2%）；没有透传供应商原生的 `tool_search` 与 `defer_loading`（harness 源码与服务端 `app` 的 Python 文件对这两个词零命中），Anthropic 列出的任一触发条件成立时推荐用它，默认面的 13 个工具已满足其中的数量条件，本仓没有在这类线路上测过；开关多开的配置没有运行期的缓解手段，只有逐开关的占用面板（§四）让用户自己取舍：全部开关同开时，工具定义合计远超 10K token（逐开关的数值见 `builtin_tool_wire_cost.py` 的 `BUILTIN_TOOL_TOKENS`）。
 
 **内置记忆工具延迟的实测（2026-11-06，英文，MiniMax-M3.1-Flash-Preview，温度 0.5）**：把 `memory_save_tool`、`memory_manage_tool` 换成一个 86 token 的 `load_tool`（枚举这两个名字，载入后才把真实定义加进请求），Turn 1 工具块从 1,508 降到 337，净省 1,171 token/轮。19 个场景各 5 次，对照同一文本的常驻版（各 10 次）：需要写入的场景成功率 67/75（89%）对 146/150（97%），单侧 Fisher p=0.016；全部场景 87/95 对 186/190，低 6.3 个点（p=0.017）。差距几乎全在「用户夸召回准 → `rate`」一个场景（1/5 对 10/10），去掉它后 86/90 对 176/180（p=0.26）。每个真要用工具的场景多一轮往返（平均 2.32 步对 1.52 步）。按各步请求的原始 prompt token 累计（未折算缓存），这类场景每条对话为 3,188 对 3,403，只少 215（6.3%），不是 1,171 乘以步数：载入后的定义和多出的一轮往返都要付。缓存没有测：载入使 tools 变化，其后的 System 与消息前缀缓存失效（`PROMPT_CACHE_PRACTICE.md` §2.1），所以 1,171 只在缓存未命中的轮次才是真节省；把载入提示写详细会缩小 `rate` 的差距，但要吃掉这笔节省（未测）。样本小、单模型、合成最小提示：只能说没有证据支持延迟这两个工具。
 
@@ -491,7 +495,7 @@ SSOT：`FRAMEWORK_DESIGN_PRINCIPLES.md` §7 · `TOOL_DESIGN_STRATEGY.md` §2.5 �
 **效果**:
 - `hidden_skill_count == 0`（全部 bound skills 在 L1 token 预算内）→ `sync_discover_capability_tool` 不挂载 discover 网关（按需节省 schema token；tiktoken measured）；已被目录引到该工具的线程例外，`retain` 让它保持挂载
 - Agent 通过 discover 命中已绑定技能 → `skill_select_tool` 加载 SOP 后执行
-- 严禁 append 非 Turn1 schema 到 bind_tools（框架 11.1 prefix cache 底线）
+- 严禁 append 非 Turn1 schema 到 bind_tools（prefix cache 底线，见 `PROMPT_CACHE_PRACTICE.md` §2.1.1）
 
 ### 11.3 工具推荐系统
 

@@ -36,7 +36,7 @@
 | `pairing_links.py` | 核心 | 手机要打开的配对链接：`mobile_path_for_pairing_token` 给出 `/mobile`、`/mobile/status/{chatId}` 或 `/mobile/takeover/{chatId}` 加上 `#e2ee=<桌面公钥>&pair=<令牌>` 片段（`pairing_fragment`；片段不会被发给服务器、隧道或中继，公钥顺带钉住手机要对话的桌面），`mobile_url_for_path` 把它接在手机够得着的地址上（`resolve_mobile_link_base`：中继 > 隧道 > Ingress > 前端对局域网开放时的本机局域网地址） | ✅ |
 | `e2ee/` | 子包 | Mobile remote E2EE（Noise NK 握手 + 计数器帧 + 重放窗口）：crypto / noise / frames / keystore / session / sealed_response（见 `e2ee/_ARCH.md`） | ✅ |
 | `relay/` | 子包 | 自托管中继的桌面一端：桌面主动拨出 WebSocket 到用户自己的中继，手机经它访问移动控制面；只放行移动面且 API 必须是 E2EE 密文（见 `relay/_ARCH.md`） | ✅ |
-| `tunnel_manager.py` | 核心 | cloudflared quick tunnel 子进程 + 5s watchdog + shutdown hook | ✅ |
+| `tunnel_manager.py` | 核心 | cloudflared quick tunnel 子进程：启动最多等 45 s 拿公网地址，日志读到进程结束（不堵住管道），启动失败与运行中退出的信息都带最后一行日志；5s watchdog + shutdown hook | ✅ |
 | `tailscale_service.py` | 核心 | Tailscale 节点异步探测、MagicDNS FQDN / IP 发现、serve 状态探测、15s TTL 缓存与超时防护 | ✅ |
 
 ---
@@ -65,7 +65,7 @@
 - `app/middleware/auth.py` — 解析 admission_path / trust_zone，pair token bypass
 - `app/middleware/e2ee.py` — mobile remote E2EE：打开请求（配对令牌帧与 JSON 体信封）、封住响应（JSON 整体、事件流逐事件）；活跃 E2EE 请求 sliding refresh session TTL
 - `app/middleware/host_allowlist.py` — DNS rebinding 防护（中继主机在放行名单里）
-- `app/middleware/session_idle.py` — 远程 30min sliding WebUI session
+- `app/middleware/session_idle.py` — 远程 30min sliding WebUI session，只续仍然有效的会话（撤销时在途的请求不会把它重新签活）
 - `app/core/security/auth/identity.py` — identity SSOT（含 pair_token auth_source）
 
 ---

@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - ./messageInputHarness (POS: 输入区集成测试的共享替身)
+ * - ./composerDragStubs (POS: 拖放三区与桌面文件夹落点的替身，用例直接摆出正在拖入什么)
  * - ../MessageInput (POS: 聊天输入区视图层)
  *
  * [OUTPUT]
@@ -12,15 +13,20 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  callStubProp,
+  dragState,
   fileDrag,
+  linkDrag,
+  makeFileDrag,
+  makeLinkDrag,
+  makeSessionDrag,
+  sessionDrag,
+} from './composerDragStubs';
+import {
+  callStubProp,
   h,
   hookOf,
-  makeFileDrag,
-  makeSessionDrag,
   renderComposer,
   renderInput,
-  sessionDrag,
   setHook,
   stubProps,
   installMessageInputHarness,
@@ -121,29 +127,49 @@ describe('MessageInput panels', () => {
 });
 
 describe('MessageInput drag and drop', () => {
-  it('shows the drop overlay for file, session and desktop folder drags', () => {
-    h.fileDrag.current = makeFileDrag(true);
+  it('words the drop overlay by what is dragged: files, a session, a link or a desktop folder', () => {
+    dragState.fileDrag.current = makeFileDrag(true);
     const { rerender } = renderInput();
     expect(screen.getByText('dragDrop.title')).toBeInTheDocument();
     expect(screen.getByText('dragDrop.description')).toBeInTheDocument();
 
-    h.fileDrag.current = makeFileDrag(false);
-    h.sessionDrag.current = makeSessionDrag(true);
+    dragState.fileDrag.current = makeFileDrag(false);
+    dragState.sessionDrag.current = makeSessionDrag(true);
     rerender();
     expect(screen.getByText('dragDrop.sessionTitle')).toBeInTheDocument();
     expect(screen.getByText('dragDrop.sessionDescription')).toBeInTheDocument();
 
-    h.sessionDrag.current = makeSessionDrag(false);
-    h.folderDrag.current = true;
+    dragState.sessionDrag.current = makeSessionDrag(false);
+    dragState.linkDrag.current = makeLinkDrag(true);
+    rerender();
+    expect(screen.getByText('dragDrop.linkTitle')).toBeInTheDocument();
+    expect(screen.getByText('dragDrop.linkDescription')).toBeInTheDocument();
+
+    dragState.linkDrag.current = makeLinkDrag(false);
+    dragState.folderDrag.current = true;
     rerender();
     expect(screen.getByText('dragDrop.title')).toBeInTheDocument();
 
-    h.folderDrag.current = false;
+    dragState.folderDrag.current = false;
     rerender();
     expect(screen.queryByText('dragDrop.title')).toBeNull();
+    expect(screen.queryByText('dragDrop.linkTitle')).toBeNull();
   });
 
-  it('feeds every drag event to both the file and the session drop handlers', () => {
+  it('names the zone a drop would act on when one drag fits two of them', () => {
+    dragState.fileDrag.current = makeFileDrag(true);
+    dragState.linkDrag.current = makeLinkDrag(true);
+    const { rerender } = renderInput();
+    expect(screen.getByText('dragDrop.linkTitle')).toBeInTheDocument();
+    expect(screen.queryByText('dragDrop.title')).toBeNull();
+
+    dragState.sessionDrag.current = makeSessionDrag(true);
+    rerender();
+    expect(screen.getByText('dragDrop.sessionTitle')).toBeInTheDocument();
+    expect(screen.queryByText('dragDrop.linkTitle')).toBeNull();
+  });
+
+  it('feeds every drag event to the file, the session and the link drop handlers', () => {
     const { textarea } = renderInput();
 
     fireEvent.dragEnter(textarea);
@@ -151,7 +177,7 @@ describe('MessageInput drag and drop', () => {
     fireEvent.dragLeave(textarea);
     fireEvent.drop(textarea);
 
-    for (const { dragHandlers } of [fileDrag(), sessionDrag()]) {
+    for (const { dragHandlers } of [fileDrag(), sessionDrag(), linkDrag()]) {
       expect(dragHandlers.onDragEnter).toHaveBeenCalledTimes(1);
       expect(dragHandlers.onDragOver).toHaveBeenCalledTimes(1);
       expect(dragHandlers.onDragLeave).toHaveBeenCalledTimes(1);
@@ -162,7 +188,7 @@ describe('MessageInput drag and drop', () => {
   it('accepts the supported file types, caps the batch and routes picks to the upload handler', () => {
     renderInput();
 
-    const options = h.useDragDrop.mock.calls.at(-1)?.[0] as {
+    const options = dragState.useDragDrop.mock.calls.at(-1)?.[0] as {
       accept: string[];
       maxFiles: number;
       disabled: boolean;
@@ -177,20 +203,21 @@ describe('MessageInput drag and drop', () => {
     expect(hookOf().handleDroppedFiles).toHaveBeenCalledWith(dropped);
   });
 
-  it('turns every drop target off while the agent runs or in fast mode', () => {
+  it('turns the file, session and folder drop targets off while the agent runs or in fast mode, but not the link one', () => {
     const { rerender } = renderInput({ loading: true });
-    expect(h.useDragDrop.mock.calls.at(-1)?.[0]).toMatchObject({ disabled: true });
-    expect(h.usePriorChatComposerDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: true });
-    expect(h.useDesktopFolderDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: true });
+    expect(dragState.useDragDrop.mock.calls.at(-1)?.[0]).toMatchObject({ disabled: true });
+    expect(dragState.usePriorChatComposerDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: true });
+    expect(dragState.useDesktopFolderDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: true });
+    expect(dragState.useLinkComposerDrop.mock.calls.at(-1)).toEqual([]);
 
     setHook({ actionMode: 'fast' });
     rerender();
-    expect(h.useDragDrop.mock.calls.at(-1)?.[0]).toMatchObject({ disabled: true });
+    expect(dragState.useDragDrop.mock.calls.at(-1)?.[0]).toMatchObject({ disabled: true });
 
     setHook();
     rerender();
-    expect(h.usePriorChatComposerDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: false });
-    expect(h.useDesktopFolderDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: false });
+    expect(dragState.usePriorChatComposerDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: false });
+    expect(dragState.useDesktopFolderDrop.mock.calls.at(-1)?.[0]).toEqual({ disabled: false });
   });
 });
 

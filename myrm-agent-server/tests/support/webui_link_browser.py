@@ -23,9 +23,12 @@ import httpx
 from tests.support.chrome_mcp_e2e import (
     ChromeMcpClient,
     McpPage,
+    _warm_ui_parallel_wait_sec,
     guarded_httpx_request,
     navigate_mcp_page,
+    prepare_e2e_ui_session,
     wait_for_state,
+    warm_ui_route,
 )
 
 USERNAME = "admin"
@@ -112,6 +115,19 @@ def _settings_text_js(strings: Sequence[str]) -> str:
   const text = visibleText();
   return {{ ready: {candidates}.some((candidate) => text.includes(candidate)) }};
 }})()"""
+
+
+def wait_for_text(browser: ChromeMcpClient, page: McpPage, *strings: str) -> None:
+    """Wait until the page shows one of the strings; what the backend says is not translated, so it is looked for as it is."""
+    wait_for_state(browser, page, _settings_text_js(strings), timeout_sec=PAGE_WAIT_SEC)
+
+
+def warm_routes(api_url: str, *routes: str) -> None:
+    """Routes compile on first request: warm them, and mark onboarding done, before the browser opens one."""
+    prepare_e2e_ui_session(api_url)
+    for route in routes:
+        warm_ui_route(route)
+    warm_ui_route("/settings/system", timeout_sec=_warm_ui_parallel_wait_sec(180.0))
 
 
 def _response_status_js(path_suffix: str) -> str:
@@ -256,14 +272,23 @@ def copy_entry_link(browser: ChromeMcpClient, page: McpPage, *, admin_exists: bo
     return copied[0], origin
 
 
-def change_password_in_settings(browser: ChromeMcpClient, page: McpPage, current: str, new: str) -> int:
-    """Fill and submit Settings' change-password form; returns the status the change request got."""
+def _press_in_password_panel(browser: ChromeMcpClient, page: McpPage, passwords: Sequence[str], button: str, route: str) -> int:
+    """Type into Settings' password panel (current, new, confirm), press one of its buttons; returns the status `route` got."""
     # The panel is the nearest `space-y-4` block around its current-password input; other Settings cards have inputs too.
     panel_js = "document.querySelector('input[autocomplete=\"current-password\"]')?.closest('.space-y-4')"
-    wait_for_state(browser, page, _fill_form_js(panel_js, [current, new, new]), timeout_sec=PAGE_WAIT_SEC)
-    change_labels = locale_values("webuiAccess", "changePassword")
-    wait_for_state(browser, page, _click_button_js(change_labels), timeout_sec=PAGE_WAIT_SEC)
-    return _response_status(browser, page, "/webui/auth/change-password")
+    wait_for_state(browser, page, _fill_form_js(panel_js, passwords), timeout_sec=PAGE_WAIT_SEC)
+    wait_for_state(browser, page, _click_button_js(locale_values("webuiAccess", button)), timeout_sec=PAGE_WAIT_SEC)
+    return _response_status(browser, page, f"/webui/auth/{route}")
+
+
+def change_password_in_settings(browser: ChromeMcpClient, page: McpPage, current: str, new: str) -> int:
+    """Fill and submit Settings' change-password form; returns the status the change request got."""
+    return _press_in_password_panel(browser, page, [current, new, new], "changePassword", "change-password")
+
+
+def disable_protection_in_settings(browser: ChromeMcpClient, page: McpPage, current: str) -> int:
+    """Type the current password into Settings' password panel and press "Disable protection"; returns the status it got."""
+    return _press_in_password_panel(browser, page, [current, "", ""], "disableProtection", "disable-protection")
 
 
 def require_password_in_settings(browser: ChromeMcpClient, page: McpPage) -> int:

@@ -42,7 +42,7 @@ import { handleComposerKeyDown } from './composer/composerKeyDown';
 import { MobileComposerEntry } from './composer/MobileComposerEntry';
 import { MobileComposerSheet } from './composer/MobileComposerSheet';
 import { useCaretPosition } from './composer/useCaretPosition';
-import { useComposerDragDrop } from './composer/useComposerDragDrop';
+import { MAX_DROPPED_FILES, useComposerDragDrop } from './composer/useComposerDragDrop';
 import { useComposerPanels } from './composer/useComposerPanels';
 import { useHideChatWorkspacePicker } from './composer/useHideChatWorkspacePicker';
 import { ComposerOptionsRegion } from './composer-options/ComposerOptionsRegion';
@@ -164,7 +164,7 @@ const MessageInput = ({ loading, focusOnMount }: MessageInputProps) => {
     handleKeyDown: handleReferenceMentionKeyDown,
   } = useReferenceMention(inputMessage, caret);
 
-  const { dragHandlers, isDragging, isSessionDragging } = useComposerDragDrop({
+  const { dragHandlers, dragKind } = useComposerDragDrop({
     disabled: loading || actionMode === 'fast',
     onFilesSelected: handleDroppedFiles,
   });
@@ -222,7 +222,7 @@ const MessageInput = ({ loading, focusOnMount }: MessageInputProps) => {
             anchorRef={inputRef}
           />
 
-          {isDragging && <ComposerDropOverlay session={isSessionDragging} />}
+          {dragKind && <ComposerDropOverlay kind={dragKind} maxFiles={MAX_DROPPED_FILES} />}
 
           <QueuedMessagesList
             queue={queue}

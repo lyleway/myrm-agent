@@ -11,6 +11,7 @@
  * - RichMediaFilePreview::getPreviewKind (POS: workspace rich-media dispatch)
  * - RenderedTextPreview (POS: the rendered view of markdown / CSV files and the Preview / Source switch)
  * - WorkspaceCodeEditor / useSupportsCodeEditor (POS: the Monaco editor and the media query that decides where it is used)
+ * - useWorkspaceMention (POS: adds the file to the composer's references)
  *
  * [OUTPUT]
  * - WorkspaceFilePreview: Full-height panel showing file content with line numbers, edit mode toggle, and
@@ -24,6 +25,7 @@
  *   the header switch changes the view and editing is always on the source.
  *   Editing happens in Monaco on a wide screen with a precise pointer and in a plain numbered textarea elsewhere;
  *   the code behind the editor is preloaded when the Edit button is hovered or focused.
+ *   The header's @ button references the file in the composer; it is the way to do so from a touch screen or the keyboard.
  *
  * [POS]
  * File content preview/editor for the workspace browser. Text is read together with its version, so a save can
@@ -33,7 +35,7 @@
  */
 
 import React, { memo, useEffect, useState, useCallback, useRef } from 'react';
-import { X, Download, RefreshCw, FileText, AlertTriangle, Pencil, Save, Eye, GitCommit } from 'lucide-react';
+import { X, Download, RefreshCw, FileText, AlertTriangle, Pencil, Save, Eye, GitCommit, AtSign } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { chooseAction } from '@/lib/app-dialog';
 import { inferLanguage } from '@/lib/diff/parseUnifiedDiff';
@@ -53,6 +55,7 @@ import { preloadCodeEditor, useSupportsCodeEditor } from './codeEditorSupport';
 import { ConflictNotice, DraftRestoredNotice, ReadonlyNotice } from './WorkspaceTextNotices';
 import { WorkspaceCodeEditor } from './WorkspaceCodeEditor';
 import { formatBytes, LineNumberedCode, LineNumberedEditor } from './WorkspaceTextViews';
+import { useWorkspaceMention } from './useWorkspaceMention';
 import { useWorkspaceTextEditor } from './useWorkspaceTextEditor';
 
 interface WorkspaceFilePreviewProps {
@@ -79,6 +82,7 @@ export const WorkspaceFilePreview: React.FC<WorkspaceFilePreviewProps> = memo(
     const needsText = listedKind === null || previewKind === 'svg';
 
     const editor = useWorkspaceTextEditor(workspace, file.path, needsText);
+    const mention = useWorkspaceMention(workspace);
     const codeEditor = useSupportsCodeEditor();
     const { snapshot, dirty, conflict, save, discard } = editor;
     const loading = editor.phase === 'loading';
@@ -220,6 +224,15 @@ export const WorkspaceFilePreview: React.FC<WorkspaceFilePreviewProps> = memo(
                 />
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => mention(file)}
+              className="p-1 rounded hover:bg-muted transition-colors"
+              title={t('mentionFile')}
+              aria-label={t('mentionFile')}
+            >
+              <AtSign className="h-4 w-4 text-muted-foreground" />
+            </button>
             <button
               onClick={handleDownload}
               className="p-1 rounded hover:bg-muted transition-colors"

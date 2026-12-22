@@ -4,14 +4,27 @@
  *
  * [OUTPUT]
  * - isAbsolutePath: 跨平台绝对路径判断
+ * - isWindowsFormPath: 路径是否按 Windows 写法书写（盘符或 UNC 前缀）
  * - normalizePath: 路径分隔符统一为正斜杠并规范化
  * - normalizeDisplayPath: Windows 盘符与正斜杠展示规范化
  * - formatPathForDisplay: 智能居中省略与前缀路径展示截断
  * - validateWorkspacePath: 工作区路径输入校验、~ 用户目录展开与非法字符防护
+ * - workspaceRelativePath: 工作区内文件的相对路径换算（服务端据此定位文件），换不出得 undefined
  *
  * [POS]
  * 全平台路径规范、工作区校验与展示截断。支持 POSIX、Windows 本地盘符与 Windows UNC 共享路径的识别、校验与安全规范化。
  */
+
+/** 盘符（`C:\` 或 `C:/`）或反斜杠 UNC（`\\server`）开头 */
+const WINDOWS_PATH_PREFIX = /^(?:[A-Za-z]:[\\/]|\\\\)/;
+
+/**
+ * 判断路径是否按 Windows 写法书写（盘符或 UNC 前缀）
+ *
+ * 形态只看路径自己的写法，不看浏览器所在系统：云托管的 server 跑在 Linux，浏览器可以是任何系统。
+ * 只有 Windows 写法里反斜杠才是分隔符；POSIX 路径里的反斜杠是文件名的一部分。
+ */
+export const isWindowsFormPath = (path: string): boolean => WINDOWS_PATH_PREFIX.test(path);
 
 /**
  * 校验是否为绝对路径
@@ -197,4 +210,43 @@ export const validateWorkspacePath = (rawPath: string): WorkspacePathValidationR
     valid: true,
     normalizedPath: displayNormalized,
   };
+};
+
+/**
+ * 路径按分隔符切成的段：Windows 写法的反斜杠视作分隔符，连续分隔符并成一个（路径开头的两个斜杠保留），忽略末尾分隔符
+ */
+const pathSegments = (path: string, windows: boolean): string[] =>
+  (windows ? path.replace(/\\/g, '/') : path)
+    .replace(/(?!^)\/{2,}/g, '/')
+    .replace(/\/+$/, '')
+    .split('/');
+
+/**
+ * 工作区内的相对路径（正斜杠）：服务端按它在工作区里定位文件
+ *
+ * 逐段比较，所以前缀必落在分隔符边界（`/ws` 不是 `/ws-2/a` 的根）。以根的写法为准：Windows 写法忽略大小写比较，
+ * 结果保留 path 自己的大小写。等于根得 `.`。不在根下、两者写法不同、含 `..` 段、任一为空都换不出，得 undefined，
+ * 由调用方提示失败，不猜一个路径。
+ *
+ * @param root 工作区根目录
+ * @param path 工作区内文件或文件夹的完整路径
+ */
+export const workspaceRelativePath = (root: string, path: string): string | undefined => {
+  const windows = isWindowsFormPath(root);
+  if (!root || !path || isWindowsFormPath(path) !== windows) {
+    return undefined;
+  }
+
+  const rootSegments = pathSegments(root, windows);
+  const segments = pathSegments(path, windows);
+  const same = (a: string, b: string): boolean => (windows ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (segments.length < rootSegments.length || !rootSegments.every((segment, i) => same(segment, segments[i]))) {
+    return undefined;
+  }
+
+  const rest = segments.slice(rootSegments.length);
+  if (rest.includes('..')) {
+    return undefined;
+  }
+  return rest.length > 0 ? rest.join('/') : '.';
 };

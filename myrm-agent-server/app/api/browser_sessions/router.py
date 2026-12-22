@@ -9,7 +9,8 @@
 
 [POS]
 REST entry layer for browser session vault management.
-Exposes list/delete/cleanup operations on encrypted browser sessions.
+Exposes list/delete on the global vault only (the per-agent vaults are not listed) and expired-session cleanup over
+the global vault and every agent vault.
 Never returns raw storage_state (cookies/localStorage) — only metadata summaries.
 """
 

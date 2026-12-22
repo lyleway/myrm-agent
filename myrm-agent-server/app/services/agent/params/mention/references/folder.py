@@ -1,6 +1,7 @@
 """[INPUT]
-- myrm_agent_harness.agent.security.path_security::safe_join_path (POS: workspace-confined path join + dangerous/sensitive checks)
+- myrm_agent_harness.agent.security.path_security (POS: dangerous/sensitive path checks)
 - ..context::MentionContext (POS: per-turn accumulation state)
+- ..workspace_path::resolve_workspace_path (POS: workspace-confined join + the workspace-relative name the model reads)
 - ..xml (POS: XML fragment and inline budget primitives)
 
 [OUTPUT]
@@ -19,6 +20,7 @@ import os
 
 from ...models import MentionReferenceRequest
 from ..context import MentionContext
+from ..workspace_path import resolve_workspace_path
 from ..xml import _MENTION_MAX_TOTAL_BYTES, _format_size, _xml_error, _xml_metadata, _xml_part
 
 logger = logging.getLogger(__name__)
@@ -82,15 +84,13 @@ async def workspace_folder_part(ref: MentionReferenceRequest, ctx: MentionContex
     from myrm_agent_harness.agent.security.path_security import (
         is_dangerous_path,
         is_sensitive_file,
-        safe_join_path,
     )
 
     rel_path = ref.path or "."
-    display_path = ref.label or f"@folder:{rel_path}"
     try:
-        abs_folder = safe_join_path(ctx.workspace_real, rel_path)
+        abs_folder, display_path = resolve_workspace_path(ctx.workspace_real, rel_path)
     except ValueError:
-        ctx.parts.append(_xml_error(display_path, "path outside workspace"))
+        ctx.parts.append(_xml_error(rel_path, "path outside workspace"))
         return
     abs_folder_str = str(abs_folder)
     if is_dangerous_path(abs_folder_str) or is_sensitive_file(abs_folder_str):

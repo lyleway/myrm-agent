@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   isAbsolutePath,
+  isWindowsFormPath,
   normalizeDisplayPath,
   formatPathForDisplay,
   validateWorkspacePath,
+  workspaceRelativePath,
 } from '../pathValidation';
 
 describe('pathValidation - Windows, POSIX & UNC support', () => {
@@ -93,5 +95,77 @@ describe('pathValidation - Windows, POSIX & UNC support', () => {
       normalizedPath: '',
       errorKey: 'workspacePathMustBeAbsolute',
     });
+  });
+});
+
+describe('isWindowsFormPath', () => {
+  it.each([
+    ['C:\\Users\\me', true],
+    ['c:/Users/me', true],
+    ['\\\\nas\\share\\repo', true],
+    ['C:', false],
+    ['/usr/local', false],
+    ['//nas/share', false],
+    ['relative\\path', false],
+    ['~/projects', false],
+    ['', false],
+  ])('judges %j by its own writing: %s', (path, expected) => {
+    expect(isWindowsFormPath(path)).toBe(expected);
+  });
+});
+
+describe('workspaceRelativePath', () => {
+  const REL = [
+    // POSIX 根：逐段比较、保留大小写、折叠重复分隔符、反斜杠只是文件名字符
+    ['/vault/chat', '/vault/chat/a.md', 'a.md'],
+    ['/vault/chat/', '/vault/chat/sub/a.md', 'sub/a.md'],
+    ['/vault/chat', '/vault/chat/sub/', 'sub'],
+    ['/vault/chat', '/vault/chat//sub///a.md', 'sub/a.md'],
+    ['/vault/chat', '/vault/chat/.hidden/a..b', '.hidden/a..b'],
+    ['/vault/chat', '/vault/chat/a\\b.md', 'a\\b.md'],
+    ['/', '/a/b.md', 'a/b.md'],
+    // 等于根得 `.`
+    ['/vault/chat', '/vault/chat', '.'],
+    ['/vault/chat', '/vault/chat/', '.'],
+    ['/', '/', '.'],
+    // Windows 写法：忽略大小写比较、分隔符混用、盘符根、UNC、重复分隔符，结果保留 path 自己的大小写
+    ['C:\\Users\\me\\ws', 'C:\\Users\\me\\ws\\sub\\a.md', 'sub/a.md'],
+    ['C:/Users/me/ws', 'C:\\Users\\me\\ws\\a.md', 'a.md'],
+    ['c:\\Users\\me\\ws', 'C:\\USERS\\me\\ws\\Sub\\A.md', 'Sub/A.md'],
+    ['C:\\Users\\me\\ws\\', 'C:\\Users\\me\\ws', '.'],
+    ['C:\\', 'C:\\a.md', 'a.md'],
+    ['C:\\ws', 'C:\\\\ws\\\\a.md', 'a.md'],
+    ['\\\\nas\\share\\ws', '\\\\nas\\share\\ws\\sub\\a.md', 'sub/a.md'],
+    // 小写化会改变长度的字符（U+0130）不能让按段切片错位
+    ['C:\\İ\\ws', 'C:\\İ\\ws\\ÅB.md', 'ÅB.md'],
+  ] as const;
+  const NONE = [
+    // 不在根下，前缀必须落在分隔符边界
+    ['/vault/chat', '/vault/chat-1/a.md'],
+    ['/vault/chat', '/vault/chatter'],
+    ['/vault/chat', '/vault'],
+    ['/vault/chat', '/other/a.md'],
+    ['/Vault', '/vault/a.md'],
+    ['C:\\Users\\me\\ws', 'C:\\Users\\me\\ws-2\\a.md'],
+    ['C:\\Users\\me\\ws', 'D:\\Users\\me\\ws\\a.md'],
+    ['C:\\ws', '\\\\nas\\share\\ws\\a.md'],
+    // 两者写法不同：只凭路径自己的写法判断，不猜
+    ['/vault/chat', 'C:\\vault\\chat\\a.md'],
+    ['C:\\ws', '/ws/a.md'],
+    // `..` 段不能换出相对路径
+    ['/vault/chat', '/vault/chat/../x.md'],
+    ['C:\\ws', 'C:\\ws\\..\\x.md'],
+    // 任一为空
+    ['', '/a'],
+    ['/a', ''],
+    ['', ''],
+  ] as const;
+
+  it.each(REL)('relates %j and %j as %j', (root, path, expected) => {
+    expect(workspaceRelativePath(root, path)).toBe(expected);
+  });
+
+  it.each(NONE)('fails closed for %j and %j', (root, path) => {
+    expect(workspaceRelativePath(root, path)).toBeUndefined();
   });
 });
