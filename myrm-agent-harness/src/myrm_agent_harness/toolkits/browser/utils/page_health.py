@@ -22,8 +22,8 @@ recovery (tab healing). A main frame stuck in a stalled navigation or a spinning
 page-level commands (`evaluate`, `unroute`, `close`, CDP `detach`) hanging with no timeout of their
 own, so every call here carries its own bound. `Page.stopLoading` and the browser-level
 `Browser.getVersion` are the commands the browser keeps answering in that state, which is why
-abort and the browser probe use them. A close is not cancelled at its bound: a page with a registration the driver
-has not answered (a stuck cross-site iframe) does not answer a close either, and patchright's cancel path then waits
+abort and the browser probe use them. A close is not cancelled at its bound: when the driver does not answer it (no call
+is answered once the client's message loop has ended, ``pool.driver_connection_guard``), patchright's cancel path waits
 for the driver's answer again, so ``asyncio.wait_for`` would hold the caller as long as no bound at all.
 """
 
