@@ -17,8 +17,9 @@ library, because the object its answer names is missing.
 [POS]
 Called by whoever starts a driver (``BrowserLauncher._ensure_playwright``, the extension bridge of the server) before
 it does. It patches a library defect and is not needed once ``dispatch`` itself skips a creation whose parent it no
-longer has (``tests/toolkits/browser/pool/test_driver_connection_guard.py`` fails then). patchright is imported inside
-the function: it is an optional extra.
+longer has (``tests/toolkits/browser/pool/test_driver_connection_guard.py`` fails then). The registry it reads,
+``Connection._objects``, is private to patchright: a release that keeps its objects elsewhere leaves the guard without
+effect and never fails a message. patchright is imported inside the function: it is an optional extra.
 """
 
 from __future__ import annotations
@@ -40,11 +41,17 @@ type Dispatch = Callable[[Connection, ParsedMessagePayload], None]
 _GUARDED = "_drops_creations_under_gone_parents"
 
 
+def _parent_is_gone(connection: Connection, guid: str) -> bool:
+    """Whether the client no longer holds ``guid``; False for a library that keeps its objects under another name."""
+    objects = getattr(connection, "_objects", None)
+    return objects is not None and guid not in objects
+
+
 def _drop_creations_under_gone_parents(dispatch: Dispatch) -> Dispatch:
     @functools.wraps(dispatch)
     def guarded(connection: Connection, message: ParsedMessagePayload) -> None:
         # The guid of a creation is its parent's: the object being created is named in ``params``.
-        if message.get("method") == "__create__" and message["guid"] not in connection._objects:
+        if message.get("method") == "__create__" and _parent_is_gone(connection, message["guid"]):
             logger.info(
                 "The driver created a %s under %s, which the client already disposed; the creation is dropped",
                 message["params"]["type"],

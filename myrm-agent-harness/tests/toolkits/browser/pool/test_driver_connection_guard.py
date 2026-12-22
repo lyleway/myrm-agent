@@ -44,7 +44,8 @@ def received(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[ParsedMessagePayl
 
 
 def test_the_library_raises_for_a_creation_under_a_gone_parent() -> None:
-    """Delete ``driver_connection_guard`` and its call sites when this fails: patchright then skips such a creation."""
+    """Fails when patchright skips such a creation itself, and ``driver_connection_guard`` with its call sites can go,
+    or when it keeps its objects elsewhere than ``_objects``, and the guard has to follow."""
     library_dispatch = inspect.unwrap(Connection.dispatch)
 
     with pytest.raises(KeyError, match=_PAGE):
@@ -76,6 +77,17 @@ def test_every_other_message_goes_on_to_the_library_even_for_an_object_the_clien
     Connection.dispatch(_client(), event)
 
     assert received == [answer, event]
+
+
+def test_a_connection_that_keeps_its_objects_under_another_name_is_left_to_the_library(
+    received: list[ParsedMessagePayload],
+) -> None:
+    """A release that renames the private registry must not make the guard fail every creation."""
+    creation = _creation_under(_PAGE)
+
+    Connection.dispatch(cast(Connection, SimpleNamespace(_closed_error=None)), creation)
+
+    assert received == [creation]
 
 
 def test_installing_twice_guards_once(received: list[ParsedMessagePayload]) -> None:
