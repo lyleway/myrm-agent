@@ -48,6 +48,72 @@ class TestSessionPersistence:
         assert call_args["storage_state"]["cookies"][0]["domain"] == "example.com"
 
     @pytest.mark.asyncio
+    async def test_save_refuses_when_nothing_matches_the_domain(self):
+        """A host-only cookie of www.example.com is not saved under the bare key; the tool must say so, not report success."""
+        mock_vault = MagicMock()
+        mock_vault.save = AsyncMock()
+
+        mock_context = MagicMock()
+        mock_context.storage_state = AsyncMock(
+            return_value={
+                "cookies": [{"domain": "www.example.com", "name": "sid", "value": "abc"}],
+                "origins": [],
+            }
+        )
+
+        result = await SessionPersistence(mock_vault).save(mock_context, "example.com")
+
+        assert result.startswith("Error:")
+        assert "'example.com'" in result
+        assert "exact hostname" in result
+        mock_vault.save.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_save_by_full_hostname_keeps_host_only_and_parent_domain_cookies(self):
+        """The hostname the user sees in the address bar matches the cookies of that host and of its parent domain."""
+        mock_vault = MagicMock()
+        mock_vault.save = AsyncMock()
+
+        mock_context = MagicMock()
+        mock_context.storage_state = AsyncMock(
+            return_value={
+                "cookies": [
+                    {"domain": "www.example.com", "name": "sid", "value": "a"},
+                    {"domain": ".example.com", "name": "pref", "value": "b"},
+                    {"domain": "other.com", "name": "x", "value": "c"},
+                ],
+                "origins": [],
+            }
+        )
+
+        result = await SessionPersistence(mock_vault).save(mock_context, "www.example.com")
+
+        assert "Saved encrypted session" in result
+        assert "2 cookies" in result
+        saved = mock_vault.save.call_args[1]["storage_state"]["cookies"]
+        assert {cookie["name"] for cookie in saved} == {"sid", "pref"}
+
+    @pytest.mark.asyncio
+    async def test_save_keeps_a_session_that_holds_only_local_storage(self):
+        """A login kept purely in localStorage is a session worth saving."""
+        mock_vault = MagicMock()
+        mock_vault.save = AsyncMock()
+
+        mock_context = MagicMock()
+        mock_context.storage_state = AsyncMock(
+            return_value={
+                "cookies": [],
+                "origins": [{"origin": "https://example.com", "localStorage": [{"name": "token", "value": "t"}]}],
+            }
+        )
+
+        result = await SessionPersistence(mock_vault).save(mock_context, "example.com")
+
+        assert "Saved encrypted session" in result
+        assert "0 cookies, 1 localStorage items" in result
+        mock_vault.save.assert_called_once()
+
+    @pytest.mark.asyncio
     async def test_restore(self):
         """测试恢复会话"""
         mock_vault = MagicMock()

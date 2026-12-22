@@ -6,7 +6,7 @@ fast-path degradation, and ``crawl_many`` failure paths.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from langchain_core.documents import Document
@@ -42,7 +42,6 @@ class TestCrawlGuardsAndFastPaths:
     async def test_crawl_bilibili_fastpath_success(self) -> None:
         engine = FetchEngine()
         engine._allow_private_networks = True
-        engine._http_fetcher._session_vault = None
 
         with patch(
             "myrm_agent_harness.toolkits.web_fetch.engine.fetch_mixin.extract_bilibili_subtitle",
@@ -97,16 +96,6 @@ class TestCrawlGuardsAndFastPaths:
             assert doc is not None
             assert doc.page_content == "weixin degraded"
             fast_path.assert_awaited_once()
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_set_session_vault(self) -> None:
-        engine = FetchEngine()
-        vault = MagicMock()
-
-        engine.set_session_vault(vault)
-
-        assert engine._http_fetcher._session_vault is vault
         await engine.shutdown()
 
     @pytest.mark.asyncio

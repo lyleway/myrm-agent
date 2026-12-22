@@ -44,9 +44,7 @@ def _response(location: str | None = None) -> MagicMock:
 
 
 async def _fetch(fetcher: HttpFetcher, url: str, *, shield: bool = True) -> FetchResult | None:
-    return await fetcher._fetch_with_redirects(
-        url, headers={}, cookie_jar=None, enable_ssrf_shield=shield, allowed_hosts=[]
-    )
+    return await fetcher._fetch_with_redirects(url, headers={}, enable_ssrf_shield=shield, allowed_hosts=[])
 
 
 def _requested(get: AsyncMock) -> list[str]:

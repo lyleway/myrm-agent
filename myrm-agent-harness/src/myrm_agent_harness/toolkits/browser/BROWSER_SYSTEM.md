@@ -19,10 +19,9 @@
 |------|------|-----|
 | 复用用户 Chrome 登录态（JIRA、内网等） | Agent 配置 `browser_source=extension` → Extension Bridge **CDP relay**（loopback façade + MV3 debugger 隧道，无需 remote-debugging） | server `services/extension/cdp_relay/` |
 | 手动登录后跨会话保持 | `SessionVault` 加密保存 Cookies/Storage；`browser_manage` 保存/恢复 | harness `session/` + server `browser_vault` |
-| Agent 跨引擎共享登录态 | 服务端启动预热时把全局 `SessionVault` 交给 `web_fetch_tools`，L1 `HttpFetcher` 按请求域名带上已保存的 Cookies；只覆盖全局保险库（默认智能体的浏览器会话写入它），自定义智能体的登录存在各自的保险库，`web_fetch` 读不到 | harness `toolkits/web_fetch/fetchers/http_fetcher.py` + server `myrm-agent-server/app/lifecycle/browser.py` |
 | 找回「跟 Agent 聊过的 URL」 | `memory_search_tool`（corpus=sessions opt-in） | harness memory + server adapter |
 
-Extension Bridge 与 SessionVault 让 Agent 复用已登录会话，且无需读取 OS 浏览器数据库。
+Extension Bridge 与 SessionVault 让 Agent 复用已登录会话，且无需读取 OS 浏览器数据库。`web_fetch` 的请求是匿名的、不读保险库：需要登录的页面走浏览器工具（先用 `restore_session` 恢复保存的登录）。
 
 `browser_source=extension` 时，池把用户的浏览器当作 `ExtensionBrowserInstance`：它的上下文不加视口、代理、请求头、UA、仿真、权限与 stealth 覆盖（扩展的 debugger 会拒绝其中一部分，其余会改动用户自己的标签页），页面不空闲留存，会话里关掉的标签页就是在用户浏览器里关掉。Agent 用的上下文只是对标签页的分组，与用户浏览器共享 cookie 与存储，不是独立账号或沙箱。`switch_tab` 只改变 Agent 自己的当前标签页：relay 对 `Page.bringToFront` 只应答不转发，用户的焦点窗口与当前标签页不被拉走，被切到后面的标签页照常可读、可点、可截图。
 
@@ -143,7 +142,7 @@ await pool.release_page(page, ContextType.AGENT)
 **SOLID 设计**：
 - **单一职责**：每个组件仅关注一个职责（Tab / 导航 / 快照 / 交互 / 提取）
 - **组合优于继承**：BrowserSession 作为聚合根，薄层委托各组件
-- **依赖注入**：可选注入 SessionVault 实现加密会话存储；注入的是全局保险库时，`web_fetch` 的 HttpFetcher 读得到浏览器里登录后保存的会话 (Cross-Engine Global Cookie Jar，范围见 §8)。close() 时自动保存 auto_restore_domains 中有变化的域名会话（hash-diff 避免无效 I/O），并触发 SessionLifecycleHook 同步 agent 记忆。
+- **依赖注入**：可选注入 SessionVault 实现加密会话存储。close() 时自动保存 auto_restore_domains 中有变化的域名会话（hash-diff 避免无效 I/O），并触发 SessionLifecycleHook 同步 agent 记忆。
 
 **组件架构**：
 ```python
@@ -153,7 +152,7 @@ BrowserSession (聚合根)
 ├── SnapshotManager       # ARIA 快照生成
 ├── Interactor            # 元素交互
 ├── Extractor             # 内容提取、截图、PDF
-├── SessionVault?         # 加密会话存储（可选，用于跨引擎状态共享）
+├── SessionVault?         # 加密会话存储（可选，保存与恢复登录）
 └── CaptchaCoordinator?   # CAPTCHA 检测与协调（可选，需注入 CaptchaSolver）
 ```
 
@@ -406,10 +405,6 @@ AES-256-GCM (AEAD)
 **TTL 自动过期**：
 - 默认 30 天 TTL（可配置）
 - `load()` 时自动检查过期，即时删除
-
-**跨引擎状态共享 (Cross-Engine Global Cookie Jar)**：
-- 服务端启动预热（`myrm-agent-server/app/lifecycle/browser.py`）把**全局** SessionVault 交给 `web_fetch_tools`（`FetchEngine.set_session_vault`），再由它传给 L1 `HttpFetcher`；每次抓取按请求 URL 的域名（去掉前导 `www.`）读取保险库里保存的 Cookies 并随请求发送，读取失败只记 warning、不带 Cookies 继续抓取。
-- 范围只是全局保险库：默认智能体（`agent_id` 为空或 `default`）的浏览器会话写入它，`web_fetch` 会带上其中保存的 Cookies；自定义智能体的浏览器会话写入各自 `agent_id` 子目录的保险库（`myrm-agent-server/app/core/security/browser_vault.py` 的 `get_agent_session_vault`），`web_fetch` 读不到。
 
 **可插拔后端**：
 ```python

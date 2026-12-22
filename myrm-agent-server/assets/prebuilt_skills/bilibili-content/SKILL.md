@@ -1,8 +1,8 @@
 ---
 name: bilibili-content
 description: >-
-  Analyze Bilibili videos by extracting subtitles (CC or AI-generated),
-  summarizing content, and identifying key insights. Optimized for Chinese
+  Analyze Bilibili videos by extracting the subtitles Bilibili serves without a
+  login, summarizing content, and identifying key insights. Optimized for Chinese
   video content research, competitive analysis, and knowledge extraction.
 version: 1.0.0
 category: media
@@ -21,8 +21,8 @@ contract:
     - "Phase 3: Analyze — summarize, extract key points, and identify insights"
     - "Phase 4: Deliver — format findings per user's needs"
   potential_traps:
-    - description: "Subtitle unavailable (no CC and no AI subtitle without login)"
-      mitigation: "Fall back to video description and title analysis. Inform user they can add Bilibili cookies via SessionVault for AI subtitle access."
+    - description: "Subtitle unavailable (Bilibili asks for a login to read most subtitles, AI-generated ones included)"
+      mitigation: "Fall back to video description and title analysis, and tell the user the summary rests on them, not on what is said in the video."
       severity: medium
     - description: "AI-generated subtitles may contain recognition errors"
       mitigation: "Cross-reference key terms; flag uncertain passages from context"
@@ -55,7 +55,7 @@ From a Bilibili URL, the system automatically extracts:
 - **BV ID** — the unique video identifier (BV + 10 characters)
 - **Title** and **Author (UP主)**
 - **Duration**
-- **Subtitle availability** (CC / AI-generated / none)
+- **Subtitle availability** (read, or not served without a login)
 
 ## Phase 2: Extract Content
 
@@ -63,9 +63,8 @@ From a Bilibili URL, the system automatically extracts:
 
 Use `web_fetch_tool` with the Bilibili video URL:
 
-1. **Primary:** The framework's built-in Bilibili extractor automatically retrieves subtitles via API fast-path
-2. **With SessionVault cookies:** AI-generated subtitles become accessible (most videos)
-3. **Fallback:** Browser-based page crawl returns title, description, and comments
+1. **Primary:** The framework's built-in Bilibili extractor retrieves the subtitles Bilibili serves without a login via API fast-path
+2. **Fallback:** Most videos' subtitles need a login and are not read; the page fetch then returns the title and description only
 
 ### When Subtitle is Unavailable
 
