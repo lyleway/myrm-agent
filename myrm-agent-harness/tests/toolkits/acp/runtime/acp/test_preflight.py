@@ -15,10 +15,11 @@ import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import NoReturn
+from unittest.mock import patch
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.drivers import driver_for
+from myrm_agent_harness.toolkits.acp.drivers import DriverSpec, driver_for
 from myrm_agent_harness.toolkits.acp.runtime.acp import preflight as preflight_module
 from myrm_agent_harness.toolkits.acp.runtime.acp import stalled_agent
 from myrm_agent_harness.toolkits.acp.runtime.acp.preflight import PreflightOutcome, PreflightResult, preflight
@@ -130,6 +131,37 @@ class TestWhatTheAgentAnswers:
 
         assert result.outcome is PreflightOutcome.NOT_LOGGED_IN
         assert result.sign_in_command == (str(wrapper), *_GEMINI_LAUNCH_ARGS, *_SIGN_IN_ARGS)
+
+
+class TestAnAgentThatGivesNoProofThatItAsks:
+    async def test_it_is_refused_in_safe_before_it_is_started(self, adapter_engine: DriverSpec) -> None:
+        config = RuntimeConfig(backend_type="acp", command="relay", permission_mode="safe")
+
+        with patch("acp.spawn_agent_process") as spawn:
+            result = await preflight(config, "relay-agent")
+
+        spawn.assert_not_called()
+        assert result.outcome is PreflightOutcome.ASK_MODE_UNAVAILABLE
+        assert "cannot be held to 'safe'" in result.message
+        assert "allow_all" in result.message
+
+    @_NEEDS_A_SHELL
+    async def test_it_is_ready_in_allow_all_through_its_adapter_and_signs_in_through_it(
+        self, tmp_path: Path, adapter_engine: DriverSpec
+    ) -> None:
+        adapter = _stand_in(tmp_path, "relay-acp")  # the only file there is: nothing is named like the agent itself
+        config = RuntimeConfig(
+            backend_type="acp",
+            command=str(tmp_path / "relay"),
+            args=["--terminal-login"],
+            permission_mode="allow_all",
+        )
+
+        result = await preflight(config, "relay-agent")
+
+        assert result == PreflightResult(
+            PreflightOutcome.READY, agent_version="1.0.0", sign_in_command=(str(adapter), *_SIGN_IN_ARGS)
+        )
 
 
 class TestTheProbeLeavesNoSession:

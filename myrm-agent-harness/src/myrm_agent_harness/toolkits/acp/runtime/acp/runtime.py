@@ -17,7 +17,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt, settle_prompt (POS: One ACP prompt of a turn and the events it causes)
 - toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure: a notification that no route of the client handles)
 - toolkits.acp.runtime.acp.sessions::AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
-- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to)
+- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_ask_proof, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
 - toolkits.acp.runtime.acp.stalled_agent::cancel_session, end_agent, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
 - toolkits.acp.runtime.stop_signal::StopSignal, WaitStoppedError, stopped_error (POS: The stop that cuts short the waits before a turn exists)
@@ -89,6 +89,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
     StartRefusedError,
     agent_argv,
     require_acp_sdk,
+    require_ask_proof,
     require_supported_version,
 )
 from myrm_agent_harness.toolkits.acp.runtime.image_blocks import ImageBlock, load_image_blocks
@@ -313,6 +314,7 @@ class AcpRuntime(BaseRuntime):
 
     async def _ensure_connection(self) -> None:
         """Spawn the external agent process and establish ACP connection."""
+        require_ask_proof(self._config, self._name)
         require_acp_sdk()
         quiet_vendor_notifications()
         await self._stop_agent()
