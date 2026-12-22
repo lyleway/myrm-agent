@@ -1,10 +1,11 @@
 """Real-Chromium behaviour of closing a page, and the pool that holds it, after a recording gave up starting on it.
 
-A cross-site iframe that never answers leaves the registration of the capture binding (``expose_function``) unanswered,
-and ``start`` gives up and leaves that call running. The driver then does not answer the close of the page either, and
-cancelling an unanswered patchright call waits for the driver's answer again, so a close cancelled at its bound holds
-the caller as long as a close without any bound. The page close and the pool shutdown go on after their bounds without
-cancelling. The pages are those of ``_cross_site_iframes``. Run with:
+A cross-site iframe that never answers leaves the registration of the capture binding (``expose_function``)
+unanswered, and ``start`` gives up and leaves that call running. When the page closes the driver answers the call, and
+the object that answer carries is created under the page the client has already disposed. Without
+``driver_connection_guard`` patchright's client ends its whole message loop for that creation: no call on any page the
+driver serves is answered afterwards, and the close of the pool runs into its bounds (the pages' 2 s, then 5 s for the
+contexts and 5 s for the browser). The pages are those of ``_cross_site_iframes``. Run with:
 `pytest -m integration tests/toolkits/browser/action_capture/test_pool_close_after_stalled_start_real_browser.py`.
 """
 
@@ -22,6 +23,7 @@ from myrm_agent_harness.toolkits.browser.action_capture import (
     CaptureAttachTimeoutError,
     capture_engine,
 )
+from myrm_agent_harness.toolkits.browser.pool import ContextType
 from myrm_agent_harness.toolkits.browser.utils import page_health
 from myrm_agent_harness.toolkits.browser.utils.page_health import close_page_bounded
 from tests.toolkits.browser._browser_available import chromium_available
@@ -34,10 +36,10 @@ pytestmark = [
 ]
 
 _BUDGET_S = 2.0
-# What the call may spend besides its bound, on a machine that is not idle.
+# What a call may spend on a machine that is not idle: below the 12 s that the close of the pool takes without the guard.
 _WORK_S = 8.0
-# Pages together (2 s), then the contexts and the browser of the browser the driver does not answer (5 s each).
-_SHUTDOWN_S = 30.0
+# The driver answers the registration within milliseconds of the close; this is the margin to be sure it has.
+_LATE_ANSWER_S = 1.0
 
 
 @pytest.fixture(autouse=True)
@@ -52,8 +54,8 @@ async def _stall_the_registration(page: Page) -> None:
         await ActionCaptureEngine(page).start()
 
 
-async def _returns_within(call: Awaitable[None], seconds: float) -> bool:
-    """Waits without cancelling: a cancelled call the driver does not answer would hold this test."""
+async def _returns_within(call: Awaitable[object], seconds: float) -> bool:
+    """Waits without cancelling: a cancelled call that is not answered would hold this test."""
     done, _ = await asyncio.wait({asyncio.ensure_future(call)}, timeout=seconds)
     return bool(done)
 
@@ -68,8 +70,19 @@ async def test_closing_a_page_whose_registration_is_unanswered_returns_within_it
         assert time.monotonic() - started < page_health._CLOSE_TIMEOUT_S + _WORK_S
 
 
-async def test_closing_the_pool_that_holds_such_a_page_returns_within_the_bounds_of_its_close() -> None:
+async def test_a_page_closed_with_an_unanswered_registration_leaves_the_other_pages_of_the_pool_answering() -> None:
+    async with iframe_pool_page() as (pool, page):
+        other, _ = await pool.acquire_page(ContextType.AGENT)
+        await _stall_the_registration(page)
+
+        await close_page_bounded(page)
+        await asyncio.sleep(_LATE_ANSWER_S)
+
+        assert await _returns_within(other.evaluate("1 + 1"), _WORK_S)
+
+
+async def test_closing_the_pool_that_holds_such_a_page_is_not_held_up() -> None:
     async with iframe_pool_page() as (pool, page):
         await _stall_the_registration(page)
 
-        assert await _returns_within(pool.shutdown(), _SHUTDOWN_S)
+        assert await _returns_within(pool.shutdown(), _WORK_S)

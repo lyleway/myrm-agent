@@ -19,13 +19,12 @@ Everything that starts, ends or reconfigures the pool as a whole. The loop runs 
 and stops on its own when the pool is empty; closing an instance closes its page pools together, then its contexts
 together, and the browser itself only when the pool launched it (a user's browser is never closed on the user's
 behalf). A launched browser whose driver has exited cannot be closed that way, so its processes are ended instead. A
-close the driver does not answer (a page stuck in a script loop can keep it silent) is waited for 5 s and then left
-running, never cancelled: patchright's cancel path waits for the driver's answer again. Shutdown closes all browsers
-together, so browsers whose drivers stay silent cost one wait between them and not one each, and then goes on to stop
-the driver, which ends that browser and fails the call left running. Shutdown ends the egress guard last, after the
-browsers whose connections it carried, and leaves the pool closed for good: a caller that still holds it gets
-`BrowserPoolClosedError` (`_raise_if_closed`) and the loop is not started again, because a late call would otherwise
-relaunch browsers that nothing closes again.
+close the driver does not answer is waited for 5 s and then left running, never cancelled: patchright's cancel path
+waits for the driver's answer again. Shutdown closes all browsers together, so browsers whose drivers stay silent cost
+one wait between them and not one each, and then goes on to stop the driver, which ends that browser and fails the
+call left running. Shutdown ends the egress guard last, after the browsers whose connections it carried, and leaves the
+pool closed for good: a caller that still holds it gets `BrowserPoolClosedError` (`_raise_if_closed`) and the loop is
+not started again, because a late call would otherwise relaunch browsers that nothing closes again.
 """
 
 from __future__ import annotations
@@ -145,7 +144,7 @@ class PoolLifecycleMixin:
 
         context_closes = [asyncio.ensure_future(context.close()) for context in browser_inst.contexts.values()]
         if not await finished_within(context_closes, _CLOSE_BUDGET_S):
-            logger.warning("Browser contexts did not close within %g s; the driver is not answering", _CLOSE_BUDGET_S)
+            logger.warning("Browser contexts did not close within %g s; the close is left running", _CLOSE_BUDGET_S)
 
         if browser_inst.is_managed:
             browser_inst.expected_close = True  # the disconnect this triggers is ours, not a crash
