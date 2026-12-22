@@ -66,7 +66,7 @@ def _drop_creations_under_gone_parents(dispatch: Dispatch) -> Dispatch:
 
 
 def keep_message_loop_alive() -> None:
-    """Install the guard on ``Connection.dispatch``, for the driver connections of this process, once."""
+    """Install the guard on patchright's ``Connection.dispatch``, for the driver connections of this process, once."""
     from patchright._impl._connection import Connection
 
     dispatch = Connection.dispatch
