@@ -102,6 +102,10 @@ Framework-level and business-free: a host that embeds the harness gets the same 
   answer on record (`acp_contract.py`); `tests/toolkits/acp/test_contract_workflow.py` requires the contract workflow
   to install and require the binary of every agent, to run every real-binary test file there is, and to run a real turn
   of each agent through the runtime built for it (a real-binary test no job runs skips everywhere and proves nothing).
+  What an agent needs of them follows from its contract: an adapter's executable and package at the pinned version, a
+  floor job when it names a floor, the default mode of the real-binary suites (`allow_all` when nothing shows it asks)
+  and the round trips of a host's answer only for an agent that can be shown asking; `adapter_engine.py` is the test
+  contract that shows each of them red when missing.
 - **The oldest version an ACP agent is spoken to is a fact of the agent; the app server's is a fact of its protocol**:
   every ACP agent is driven by the same runtime, so what a version of one is too old for belongs to that agent and is
   its `DriverSpec.minimum_version` (ACP agents only: a CLI agent has no handshake that says its version).

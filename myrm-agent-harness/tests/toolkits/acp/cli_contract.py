@@ -24,6 +24,8 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.drivers import DriverSpec, driver_for
+
 # Names a probe passes as a value no CLI lists; a probe that accepts it cannot tell a good value from a bad one.
 _GARBAGE_VALUE = "__not_a_listed_value__"
 
@@ -167,6 +169,23 @@ def cli_binary(name: str) -> str:
     if name in required_clis():
         pytest.fail(f"the {name} CLI is required by MYRM_CONTRACT_REQUIRE_CLIS but is not installed")
     pytest.skip(f"{name} CLI not installed")
+
+
+def agent_binaries(spec: DriverSpec) -> tuple[str, ...]:
+    """The executables a run of ``spec`` over ACP needs on the PATH: the agent's own, then its adapter's if it has one."""
+    return (spec.backend,) if spec.adapter is None else (spec.backend, spec.adapter.executable)
+
+
+def agent_binary(backend: str) -> str:
+    """The executable the host starts for agent ``backend``: its adapter's when the contract names one, else its own.
+
+    Each binary the agent needs is looked up, so an adapter installed without its agent skips or fails here, in the
+    way ``cli_binary`` does, and not as a start error inside the test.
+    """
+    spec = driver_for(backend)
+    assert spec is not None, f"{backend} is not a known agent"
+    found = [cli_binary(name) for name in agent_binaries(spec)]
+    return found[-1]
 
 
 def probe_env(home: Path) -> dict[str, str]:
