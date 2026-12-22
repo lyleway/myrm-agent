@@ -745,6 +745,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `core/channel_bridge/test_inbound_skill_invocation.py` | 模块 | 绑定技能的斜杠命令到达 agent 时仍是 `[use skill] ...`：回复上下文、群上下文与投递横幅一律置于标签之后 |
 | `core/utils/test_skill_invocation.py` | 单元 | `decorate_behind_skill_tag`：只装饰标签之后的文本，标签始终居首 |
 | `database/test_risk_action_column_retired.py` | 模块 | 风险表的迁移对真实 SQLite：升级中的库丢掉规则与命中记录的 `action` 列，非 `block` 的规则被停用、其余规则保持原状，命中记录里既不是位置也不是超时标记的摘要被清空；新库从不带这两列，迁移重复执行不出错 |
+| `database/test_outbound_ledger_blocked_rows_scrubbed.py` | 模块 | 外发台账的迁移对真实 SQLite：升级中的库里结局为 `blocked` 的行丢掉摘要与哈希，已送达与失败的行保持原样；迁移重复执行不出错 |
 | `database/test_agent_governance_columns_retired.py` | 模块 | 智能体表职责范围、负责人标签、验收标准三列的删除迁移对真实 SQLite：升级中的库丢掉这三列，智能体行与其余列原样保留；从不带这三列的库跳过这些删除；新库不带这三列、模型也不映射它们，迁移重复执行不出错；每条删除都排在添加该列的语句之后 |
 | `database/test_agent_trusted_desktop_apps_retired.py` | 模块 | 智能体表预信任桌面应用列的删除迁移对真实 SQLite：升级中的库（该列为 NOT NULL）丢掉这一列，智能体行与其余列原样保留，之后能插入新智能体；还没跑过添加该列语句的库跑完启动顺序（迁移清单再索引清单）后仍无此列；新库不带这一列、模型也不映射它，迁移重复执行不出错；删除语句与添加它的语句同在 `INDEX_STATEMENTS`、排在其后，不在 `MIGRATION_STATEMENTS` 里 |
 | `database/test_procedural_rules_table_retired.py` | 模块 | server 主库里旧规则表 `procedural_rules` 的删除对真实 SQLite：模型不再映射该表；删除语句只放在 `INDEX_STATEMENTS`、排在所有仍提到该表的语句之后；升级中的库丢掉表与它的索引（含残留的行），其余表与索引原样保留，`PRAGMA user_version` 不变，重复启动无变化；该表索引语句的记录丢失时先重跑再删表；表已不在也能启动；新库从不建它；记忆库自己文件里的同名规则表与规则不受影响 |

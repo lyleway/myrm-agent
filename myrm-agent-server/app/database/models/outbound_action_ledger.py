@@ -5,8 +5,8 @@
 - channels.core.outbound_prepare::apply_outbound_risk_gate (POS: the pre-send gate that writes the blocked outcome)
 
 [OUTPUT]
-- OutboundActionLedgerModel: one row per outbound attempt — target, redacted summary+hash, channel,
-  session link, outcome (delivered, unconfirmed, failed, blocked)
+- OutboundActionLedgerModel: one row per outbound attempt — target, redacted summary+hash (none for a blocked
+  attempt), channel, session link, outcome (delivered, unconfirmed, failed, blocked)
 - record_outbound_action: fire-and-forget append; delivery must never wait on the audit write
 - schedule_outbound_ledger_write: the non-blocking entry both callers use; skipped when no event loop runs
 
@@ -14,7 +14,8 @@
 The queue is a todo, not a history: durable outbound acks delete entries on delivery. The
 unified settle step's module contract says "a failure is always recorded exactly once" — this
 table writes a ledger row at both the success and failure exits, the only place all outbound paths
-share. Reply full text stays in channel_messages; this table stores target, hash, and outcome only.
+share. Reply full text stays in channel_messages; this table stores target, a redacted summary, hash, and outcome
+only, and a blocked attempt stores no text at all.
 """
 
 from __future__ import annotations
@@ -33,6 +34,11 @@ from app.database.models.base import Base
 
 logger = logging.getLogger(__name__)
 _LEDGER_BACKGROUND_TASKS: set[asyncio.Task[object]] = set()
+
+# The risk gate blocks a message because its text holds what must not leave (a number, an address, a key), and the
+# redaction only knows credentials. A summary of that text would keep it, and so would its hash (a phone number is
+# found from its hash by trying numbers), so a blocked row records the attempt and never the text.
+_CONTENTLESS_OUTCOME = "blocked"
 
 
 class OutboundActionLedgerModel(Base):
@@ -74,17 +80,20 @@ def record_outbound_action(
     *,
     channel: str,
     target: str,
-    redacted_content: str,
+    content: str,
     session_id: str,
     trace_id: str,
     agent_id: str,
     outcome: str,
     error_detail: str | None = None,
 ) -> str | None:
-    """Append one ledger row; fire-and-forget — delivery must not wait on the audit write."""
+    """Append one ledger row; fire-and-forget — delivery must not wait on the audit write.
+
+    ``content`` is the text as sent: the row keeps a redacted summary and a hash of it, none for a blocked outcome.
+    """
     try:
         safe_target = _redact_ledger_text(target)[:500] if target else None
-        safe_content = _redact_ledger_text(redacted_content)
+        safe_content = "" if outcome == _CONTENTLESS_OUTCOME else _redact_ledger_text(content)
         safe_error = _redact_ledger_text(error_detail)[:1000] if error_detail else None
         row_id = str(uuid.uuid4())
         row = OutboundActionLedgerModel(
@@ -113,7 +122,7 @@ async def persist_outbound_action_async(
     *,
     channel: str,
     target: str,
-    raw_content: str,
+    raw_content: str = "",
     session_id: str,
     trace_id: str,
     agent_id: str,
@@ -130,7 +139,7 @@ async def persist_outbound_action_async(
                 db,
                 channel=channel,
                 target=target,
-                redacted_content=raw_content,
+                content=raw_content,
                 session_id=session_id,
                 trace_id=trace_id,
                 agent_id=agent_id,
@@ -140,14 +149,16 @@ async def persist_outbound_action_async(
             if row_id is not None:
                 await db.commit()
     except Exception:
-        logger.debug("Skipped outbound ledger persistence (channel=%s outcome=%s)", channel, outcome, exc_info=True)
+        # Delivery must not wait on the audit write, but a lost row leaves an outbound action without a record,
+        # so the failure has to reach production logs (DEBUG is off there).
+        logger.warning("Failed to persist outbound ledger row (channel=%s outcome=%s)", channel, outcome, exc_info=True)
 
 
 def schedule_outbound_ledger_write(
     *,
     channel: str,
     target: str,
-    raw_content: str,
+    raw_content: str = "",
     session_id: str,
     trace_id: str,
     agent_id: str,

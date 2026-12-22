@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from app.database.models.outbound_action_ledger import (
     _LEDGER_BACKGROUND_TASKS,
@@ -76,7 +79,7 @@ class TestRecordOutboundAction:
             db,
             channel="slack",
             target="@user",
-            redacted_content="hello there",
+            content="hello there",
             session_id="sess-123",
             trace_id="trace-456",
             agent_id="agent-789",
@@ -96,7 +99,7 @@ class TestRecordOutboundAction:
             db,
             channel="web",
             target="",
-            redacted_content="",
+            content="",
             session_id="",
             trace_id="",
             agent_id="",
@@ -109,6 +112,41 @@ class TestRecordOutboundAction:
         assert row.error_detail == "risk gate: credential pattern"
         assert row.content_hash is None
 
+    def test_a_sent_message_without_text_has_no_summary_or_hash(self) -> None:
+        db = self._StubSession()
+        record_outbound_action(
+            db,
+            channel="slack",
+            target="#general",
+            content="",
+            session_id="sess-1",
+            trace_id="trace-1",
+            agent_id="agent-1",
+            outcome="delivered",
+        )
+        row = db.added[0]
+        assert isinstance(row, OutboundActionLedgerModel)
+        assert (row.content_summary, row.content_hash) == (None, None)
+
+    def test_a_blocked_row_holds_no_text_even_when_a_caller_passes_some(self) -> None:
+        """The gate blocks a text because it holds what must not leave; a summary or a hash would keep it."""
+        db = self._StubSession()
+        record_outbound_action(
+            db,
+            channel="slack",
+            target="#general",
+            content="call me on 13812345678",
+            session_id="sess-1",
+            trace_id="trace-1",
+            agent_id="agent-1",
+            outcome="blocked",
+            error_detail="CN Mobile",
+        )
+        row = db.added[0]
+        assert isinstance(row, OutboundActionLedgerModel)
+        assert (row.content_summary, row.content_hash) == (None, None)
+        assert (row.outcome, row.error_detail) == ("blocked", "CN Mobile")
+
     def test_append_never_raises_on_bad_db(self) -> None:
         class _BadSession:
             def add(self, obj: object) -> None:
@@ -118,7 +156,7 @@ class TestRecordOutboundAction:
             _BadSession(),
             channel="slack",
             target="x",
-            redacted_content="y",
+            content="y",
             session_id="z",
             trace_id="t",
             agent_id="a",
@@ -163,9 +201,16 @@ class TestPersistOutboundActionAsync:
         self._persist(session)
         session.commit.assert_not_awaited()
 
-    def test_unavailable_database_is_swallowed(self) -> None:
-        with patch("app.platform_utils.get_session_factory", side_effect=RuntimeError("db not ready")):
+    def test_unavailable_database_is_swallowed_and_the_lost_row_reaches_the_production_log(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with (
+            caplog.at_level(logging.WARNING, logger=_LEDGER_MODULE),
+            patch("app.platform_utils.get_session_factory", side_effect=RuntimeError("db not ready")),
+        ):
             assert asyncio.run(persist_outbound_action_async(**_ACTION)) is None
+        lost = [record for record in caplog.records if "Failed to persist outbound ledger row" in record.getMessage()]
+        assert [record.levelno for record in lost] == [logging.WARNING]
 
 
 class TestScheduleOutboundLedgerWrite:
@@ -301,8 +346,8 @@ class TestDispatchAndRiskGateLedgerWiring:
         from app.channels.core.outbound_prepare import apply_outbound_risk_gate
         from app.channels.types import OutboundMessage
 
-        async def _run() -> list[str]:
-            outcomes: list[str] = []
+        async def _run() -> list[dict[str, object]]:
+            scheduled: list[dict[str, object]] = []
             msg = OutboundMessage(
                 channel="slack",
                 recipient_id="#general",
@@ -323,10 +368,47 @@ class TestDispatchAndRiskGateLedgerWiring:
                 ),
                 patch(
                     "app.database.models.outbound_action_ledger.schedule_outbound_ledger_write",
-                    side_effect=lambda **kw: outcomes.append(str(kw["outcome"])),
+                    side_effect=lambda **kw: scheduled.append(kw),
                 ),
             ):
                 apply_outbound_risk_gate(msg)
-            return outcomes
+            return scheduled
 
-        assert asyncio.run(_run()) == ["blocked"]
+        scheduled = asyncio.run(_run())
+        assert [str(kw["outcome"]) for kw in scheduled] == ["blocked"]
+        assert "sk-ant" not in repr(scheduled)
+
+    def test_a_message_the_gate_blocks_leaves_no_text_in_the_ledger(self) -> None:
+        """The real gate, the real rule engine and the real writer; only the database session is a stub."""
+        from app.channels.core.outbound_prepare import apply_outbound_risk_gate
+        from app.channels.types import OutboundMessage
+        from tests.support.risk_gate import PHONE_RULE, build_service_with_rules
+
+        async def _run() -> OutboundActionLedgerModel:
+            session = _FakeSession()
+            msg = OutboundMessage(channel="slack", recipient_id="#general", content="call me on 13812345678", user_id="system")
+            with (
+                patch(
+                    "app.services.risk.detection.get_detection_service",
+                    return_value=build_service_with_rules([PHONE_RULE]),
+                ),
+                patch(
+                    "app.channels.core.outbound_prepare._record_outbound_risk_hits",
+                    new=MagicMock(return_value=asyncio.sleep(0)),
+                ),
+                patch("app.platform_utils.get_session_factory", return_value=lambda: session),
+            ):
+                blocked = apply_outbound_risk_gate(msg)
+                await asyncio.gather(*set(_LEDGER_BACKGROUND_TASKS))
+            assert blocked.content != msg.content
+            session.add.assert_called_once()
+            row = session.add.call_args.args[0]
+            assert isinstance(row, OutboundActionLedgerModel)
+            return row
+
+        row = asyncio.run(_run())
+
+        assert (row.outcome, row.target, row.error_detail) == ("blocked", "#general", "CN Mobile")
+        assert (row.content_summary, row.content_hash) == (None, None)
+        stored = (row.target, row.session_id, row.trace_id, row.agent_id, row.error_detail)
+        assert not any("13812345678" in (value or "") for value in stored)
