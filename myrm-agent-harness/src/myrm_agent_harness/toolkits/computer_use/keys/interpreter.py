@@ -74,7 +74,7 @@ def _unknown_key(token: str) -> KeyRejection:
     if len(token) > 1 and "-" in token:
         return KeyRejection.invalid(
             f"Unknown key name {quoted}: keys are joined with '+', not '-'.",
-            "Write the combination with '+', for example cmd+q.",
+            "Write the combination with '+', for example ctrl+shift+t.",
         )
     if _NUMERIC_KEYSYM.fullmatch(name):
         return KeyRejection.invalid(
