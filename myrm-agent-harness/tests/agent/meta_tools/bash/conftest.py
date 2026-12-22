@@ -10,6 +10,11 @@ from unittest.mock import patch
 
 import pytest
 
+from myrm_agent_harness.agent.meta_tools.bash._background.job_store import (
+    BackgroundJobStore,
+    configure_background_job_store,
+    reset_background_job_store_for_tests,
+)
 from myrm_agent_harness.agent.meta_tools.bash._background.registry import get_background_registry
 from myrm_agent_harness.core.context_vars import workspace_root_var
 from tests.agent.meta_tools.bash.fake_background_proc import FakeProc
@@ -50,6 +55,14 @@ def workspace(tmp_path: Path) -> Iterator[Path]:
     token = workspace_root_var.set(str(tmp_path))
     yield tmp_path
     workspace_root_var.reset(token)
+
+
+@pytest.fixture
+def ledger(tmp_path: Path) -> Iterator[BackgroundJobStore]:
+    """The ledger a registry writes its jobs through, in a temporary file; the host sets one, a test only when it asks."""
+    reset_background_job_store_for_tests()
+    yield configure_background_job_store(tmp_path / "jobs.db")
+    reset_background_job_store_for_tests()
 
 
 @pytest.fixture

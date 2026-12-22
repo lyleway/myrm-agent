@@ -173,3 +173,42 @@ def test_list_shell_background_tasks_maps_completed_and_preview() -> None:
     assert rows[0].status == "completed"
     assert rows[0].completed_at == 1_700_000_120.0
     assert rows[0].result_preview == "build succeeded"
+
+
+@pytest.mark.parametrize(
+    ("finished_at", "last_progress", "expected"),
+    [
+        pytest.param(1_700_000_090.0, None, 1_700_000_090.0, id="ended-with-no-progress-report"),
+        pytest.param(
+            1_700_000_090.0,
+            {"progress": 50, "updated_at": 1_700_000_120.0},
+            1_700_000_090.0,
+            id="progress-stamped-later-than-the-end",
+        ),
+        pytest.param(None, None, None, id="no-recorded-end-and-no-progress"),
+    ],
+)
+def test_list_shell_background_tasks_takes_completed_at_from_the_recorded_end(
+    finished_at: float | None, last_progress: dict[str, object] | None, expected: float | None
+) -> None:
+    info = BackgroundProcessInfo(
+        job_id="job-102",
+        pid=102,
+        command="make",
+        session_id="chat-done",
+        started_at=1_700_000_000.0,
+        status="exited",
+        exit_code=0,
+        last_progress=last_progress,
+        finished_at=finished_at,
+    )
+    fake_registry = MagicMock()
+    fake_registry.list_processes.return_value = [info]
+
+    with patch(
+        "myrm_agent_harness.api.hooks.get_background_registry",
+        return_value=fake_registry,
+    ):
+        rows = list_shell_background_tasks()
+
+    assert rows[0].completed_at == expected
