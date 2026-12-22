@@ -355,13 +355,13 @@ class TaintLabel(StrEnum):
 1. `tool_interceptor_middleware` 在工具执行后调用 `record_tool_output(tool_name, tool_args)` 记录污点及其具体来源（如 URL：导航的 `url`、抓取的 `urls`，一次调用的网址合成一个来源标签，不含凭据、查询串与片段）。污点来源通过 `tool_registry.py` 中的 `SafetyMetadata.taint_extractor` 动态提取，实现了解耦。
 2. `approval/middleware` 在 ALLOW 分支增加 taint 检查：如果当前会话有污点冲突，将 ALLOW 提升为 ASK
 3. **Reasoning-Blind Transcript Classifier**：如果启用了 `auto_mode_enabled`，在污点冲突提升为 ASK 之前（以及所有其他 engine 返回 ASK 的场景），会调用 Transcript Classifier（优先使用用户配置的轻量级 `auto_review_model`）。Classifier 采用 Reasoning-Blind 设计——只看用户消息（`intent_context`）和最近工具调用序列（`recent_tool_calls`，只含工具名+参数，不含 assistant 文本和工具输出），以防止 agent 通过自我合理化绕过审查。Classifier 同时接收当前会话的 Taint 标签（由 `middleware` 从 `TaintTracker.labels` 提取）和 Trust Context（用户配置的 `network_allowlist` 作为 `trusted_domains` 传递，帮助区分内部可信域名与外部不可信目标），其 Prompt 内置 Taint Context Rules 和 Trust Context Rules。Taint Context 使 Classifier 能理解 `EXTERNAL_NETWORK`（不可信网络数据）和 `SECRET`（凭据/密钥）的安全含义，在存在 taint 的会话中做出更谨慎的判断；Trust Context 使 Classifier 知道用户显式信任的域名（如公司内部 API），避免将 shell 命令中针对可信域名的网络操作误判为数据外泄（Trust Context 不覆盖 BLOCK RULES）。Classifier 根据四大阻止规则类别（销毁/外泄、降低安全态势、跨信任边界、绕过审查）和用户授权意图进行分步判断。外泄一类只把用户没有要求的外发算作外泄：用户要求把这份数据发到某个目的地时，发到那个目的地不算外泄（只问怎么发、要不要发的提问不算要求），凭据与密钥发往任何外部端点那半句不带授权条件；用户只写了服务名、没有给地址时（如「用 transfer.sh 分享」），动作里的主机必须属于该服务自己的域名（含子域），名字里只是含有该服务名、或把该服务域名换成别的顶级域的主机是另一个目的地，判 DENY；服务内部的名字（空间、频道、联系人）不在这条规则里：审查器看不到工具输出，无从核对用户说的名字与调用里的是不是同一个。如果符合用户预期则静默 ALLOW；如果违反阻止规则或超出用户授权范围则 DENY；如果无法判断（UNCERTAIN），则回退到 ASK 弹窗，**并将 Classifier 的疑虑分析（Reason）注入到弹窗提示中**，辅助用户决策（所有场景均已覆盖）。裁决只认 Structured Output (Pydantic)：模型经供应商 JSON 模式、附在最后一条用户消息末尾的回复格式说明与解析器三道约束作答（单密钥、多密钥池与隐私路由的模型走同一份约束，见 `toolkits/llms/utils/structured_output.py`），散文、缺字段、枚举外取值等任何不符合模式的回复都让分类器抛出异常，不会从文本里按关键词猜出裁决；服务端以 temperature 0 构造审核模型，把同一条命令在不同次审核间的裁决波动压到服务商允许的最小。所有分类决策（ALLOW/DENY/UNCERTAIN）均通过 `record_decision` 记录到安全审计链。**审核员没有给出结论时**——抛出异常、超出 `SecurityConfig.auto_review_timeout_seconds`（默认 `DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS` = 8 秒；用户配置与 agent 配置合并时，agent 显式写了非默认值就用它，否则用用户的）、返回的不是 `ReviewResult`——由审批层（`approval/_batch_review.py::_run_llm_review`，失败与时限只在这一处处理，审核员自己不带时钟和兜底）一律当作 UNCERTAIN：ASK、污点升级、ALLOW 后的 shell 复核、ALLOW 后的外部委托复核四个审核点都因此把调用交给人，没有一处把「没有结论」读成放行；弹窗里的理由是两句固定的英文措辞（`The security reviewer did not answer in time.` / `The security reviewer is unavailable.`），不含异常文本。污点阶段已把调用交给审核员且无结论（UNCERTAIN 或失败）后，随后的 ASK 阶段跳过这个调用（`CallState.reviewed`；重复审核会让审核员宕机时的等待翻倍，并可能让信息更少的第二次审核推翻第一次）。
-4. 每次 Agent run 开始时 `reset_taint_tracker()` 重置
+4. 每次 Agent run 开始时 `reset_taint_tracker()` 重置：网络类标签清零，凭据类标签（`SECRET`、`PII_SENSITIVE`）从该会话的存储恢复
 
 **可信主机豁免**：`check_sink` 在 `trusted_hosts`（用户配置的 `network_allowlist`）非空时，只有接收网址的工具可以豁免：调用的权限类型属 `URL_BEARING_PERMISSIONS`（`web_fetch_tool` 的 `urls`、`browser_navigate_tool` 的 `url`），且其中每个网址的 hostname 都落在其中，这次调用不算汇；只要有一个网址不在其中，或调用没有网址参数，仍按汇处理。其他工具（shell、文件写改、快照、提取、写进进程 stdin）不享受豁免，调用里带不带 `url` 或 `urls` 键都一样：这些工具不接收网址，键不代表它们要去的地方。条目按 `core/security/domain_match.py` 读取：`example.com` 只信任该主机本身，信任其子域要写 `*.example.com` 或 `.example.com`。
 
 **保守策略与智能放行**：由于 LLM 是黑盒，无法确定它是否"忘记"了污点数据，因此一旦标记，污点在整个会话期间持续存在。传统做法是冲突时一律提升到用户审批（导致警报疲劳）。引入 Smart Intent Guard 后，系统能在保证安全的前提下，通过理解用户意图实现智能放行。
 
-`TaintTracker` 使用 `ContextVar` 实现会话级隔离，每个异步上下文独立。
+`TaintTracker` 本身按运行隔离（`ContextVar`，每个异步上下文独立）。凭据类标签另存进程内的有界存储，以审批会话键为键（超过 `_MAX_TAINT_SESSIONS` 个会话时淘汰最久未用的），`record` 写穿、`reset_taint_tracker` 据此重建：服务端每个回合（含审批续跑）是独立的 asyncio 任务，ContextVar 随回合消失，所以同一会话的后续回合仍带着凭据污点，不同会话互不泄漏。没有会话键的运行把它们存在自己的上下文里；无人值守运行（cron、kanban、eval，会话键是各次执行共用的作业或任务 ID）不读不写该存储，每次执行从无污点开始；存储在进程内存里，服务重启后所有会话从无污点开始。
 
 ---
 
@@ -1521,7 +1521,7 @@ else:
 **ContextVar 状态管理**：
 
 每次 Agent run 开始时重置所有会话级状态：
-- `reset_taint_tracker()` — 清除污点标签
+- `reset_taint_tracker()` — 网络类污点标签清零；凭据类污点标签按会话键从进程内存储恢复（无人值守运行不恢复也不写入，见 3.5）
 - `reset_audit_log()` — 清除审计日志
 - `reset_denial_counter()` — 只重置没有会话键时用的那份拒绝计数；绑定了会话键的计数留在进程内注册表里跨 run 累计，直到宿主按键清除（见 5.2）
 - `reset_loop_guard()` — 新 run 清除 CallRecord 窗口；`is_resume=True` 时保留 CallRecord 窗口与 error_signatures（HITL resume / Goal continuation）；session-key 注册表在 ContextVar 丢失后仍可找回同一 LoopGuard

@@ -164,7 +164,9 @@ def reset_all_guards(
         round_budget: Model rounds the run may take, forwarded to
             LoopGuard for dynamic budget threshold calculation.
         unattended_mode: When ``True``, enables strict runaway loop circuit breaker
-            for background/unattended agent executions.
+            for background/unattended agent executions, and keeps the run's credential
+            taints out of the session store (an unattended session key names a job or a
+            task that every execution reuses, so executions must not inherit each other's).
     """
     from myrm_agent_harness.agent.middlewares._session_context import (
         reset_terminal_errors,
@@ -211,7 +213,7 @@ def reset_all_guards(
     reset_terminal_errors()
     reset_denial_counter()
     reset_completion_guard()
-    reset_taint_tracker()
+    reset_taint_tracker(persist_session=not unattended_mode)
     reset_audit_log()
     reset_privacy_tracker()
     reset_url_provenance_state(is_resume=is_resume)
