@@ -144,7 +144,7 @@ export function collectActiveFiles(progressSteps: ProgressItem[], workspaceDir: 
 
           // 记录操作类型 (优先使用后端传来的 action_type)
           let action = typedItem.action_type || 'reading';
-          // 兼容旧的或未提供 action_type 的情况
+          // 步骤没带 action_type 时，按工具名推断操作类型
           if (!typedItem.action_type) {
             if (step.tool_name === 'write_file' || step.tool_name === 'str_replace') {
               action = 'write';
