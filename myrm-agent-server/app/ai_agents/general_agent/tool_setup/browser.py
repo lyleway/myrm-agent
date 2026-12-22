@@ -11,7 +11,7 @@
 [POS]
 ToolSetupMixin 的一个工具族；由 mixin.py 组合。
 浏览器会话的保险库按智能体选：自定义智能体（`agent_id` 非空且不是 `default`）用自己的 agent vault，
-其余用全局 vault（`web_fetch` 读的就是它），所以只有后者保存的登录 `web_fetch` 读得到。
+其余用全局 vault（设置页的已保存会话列表读的就是它）。
 """
 
 from __future__ import annotations

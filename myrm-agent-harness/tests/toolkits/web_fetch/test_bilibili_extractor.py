@@ -105,17 +105,17 @@ class TestOpenersAndApi:
             handler = bo.call_args[0][0]
             assert isinstance(handler, type(handler))
 
-    def test_api_request_with_cookies(self) -> None:
+    def test_api_request_is_anonymous(self) -> None:
         opener = MagicMock()
         resp = MagicMock()
         resp.read.return_value = b'{"code": 0}'
         opener.open.return_value.__enter__.return_value = resp
 
-        data = _api_request("https://api.example.com/x", opener, cookies={"SESSDATA": "abc"})  # type: ignore[arg-type]
+        data = _api_request("https://api.example.com/x", opener)  # type: ignore[arg-type]
 
         assert data == {"code": 0}
         request: MagicMock = opener.open.call_args[0][0]
-        assert "SESSDATA=abc" in request.headers["Cookie"]
+        assert not request.has_header("Cookie")
 
 
 class TestFetchVideoMetadata:
@@ -171,7 +171,7 @@ class TestFetchSubtitle:
         calls = {"n": 0}
         api_calls = [_PLAYER_OK, {"body": _SUBTITLE_BODY}]
 
-        def fake_api(url, opener, cookies=None):
+        def fake_api(url, opener):
             data = api_calls[calls["n"]]
             calls["n"] += 1
             return data

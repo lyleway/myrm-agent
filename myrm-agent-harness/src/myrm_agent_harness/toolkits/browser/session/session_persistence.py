@@ -8,7 +8,7 @@
 
 [OUTPUT]
 - SessionPersistence: encrypted session persistence helper
-  - save(context, domain) -> str: save encrypted session (domain-filtered cookies)
+  - save(context, domain) -> str: save encrypted session (domain-filtered cookies); an ``Error:`` message and no write when nothing matches the domain
   - restore(context, domain) -> str: restore encrypted session (normalised cookies + origin-guarded localStorage)
   - list_domains() -> str: list all sessions
   - delete(domain) -> str: delete session
@@ -64,7 +64,8 @@ class SessionPersistence:
             domain: Target domain for cookie filtering.
 
         Returns:
-            Operation result description.
+            Operation result description; an ``Error:`` message, with the vault untouched, when no cookie and no
+            localStorage item belongs to ``domain`` (saving would only replace a working session with an empty one).
         """
         import time
 
@@ -85,6 +86,18 @@ class SessionPersistence:
         storage_state["cookies"] = filtered_cookies
 
         local_storage_count = sum(len(origin.get("localStorage", [])) for origin in storage_state.get("origins", []))
+
+        if not filtered_cookies and local_storage_count == 0:
+            logger.warning(
+                "SessionPersistence: nothing to save for %s (%d cookies in the browser, none match the domain)",
+                domain,
+                total_cookies,
+            )
+            return (
+                f"Error: No cookies or localStorage items matched {domain!r}; nothing was saved. Cookies are matched "
+                "by hostname: retry with the exact hostname of the page you logged in on "
+                "(for example 'www.example.com') after the login has finished."
+            )
 
         try:
             await self._vault.save(
