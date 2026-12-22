@@ -12,8 +12,10 @@
 Shared client, auth bypass and job polling for the wiki clip API tests
 (`tests/api/wiki/test_wiki_clip_api.py`, `tests/api/wiki/test_wiki_clip_rejection_api.py`,
 `tests/api/wiki/test_wiki_clip_form_parsing.py`);
-the auth bypass also serves the live meeting API tests (`tests/api/wiki/test_live_meeting_notes_api*.py`) and the
-concept list route tests (`tests/api/wiki/test_wiki_concepts_search_route.py`).
+the vault client and the auth bypass also serve the tree route tests (`tests/api/wiki/test_wiki_tree_listing_routes.py`,
+`tests/api/wiki/test_wiki_tree_edit_routes.py`), and the auth bypass also serves the live meeting API tests
+(`tests/api/wiki/test_live_meeting_notes_api*.py`) and the concept list route tests
+(`tests/api/wiki/test_wiki_concepts_search_route.py`).
 """
 
 from __future__ import annotations

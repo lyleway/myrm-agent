@@ -10,7 +10,7 @@
 - get_wiki_tree: Get the full directory tree of the wiki concepts.
 - get_wiki_raw_tree: Get the directory tree of raw source files with ingest status annotations.
 - create_wiki_folder: Create a new folder in the wiki concepts directory.
-- move_wiki_node: Move a file or folder and update relative links.
+- move_wiki_node: Move a file or folder, update relative links and reindex the moved pages under their new names.
 - delete_wiki_folder: Safely delete a folder and clear all its files from the indexer.
 - get_concept_links: Fetch bidirectional links: outlinks, and backlinks with their context snippet and section.
 - get_concept: Get content of a specific concept.
@@ -271,7 +271,8 @@ async def move_wiki_node(
         )
 
         mappings: list[ConceptPathMapping] = []
-        if old_path.is_file():
+        # The rename is done, so the old path no longer exists: the moved node tells a page from a folder.
+        if new_path.is_file():
             mappings.append(ConceptPathMapping(old_concept=safe_source, new_concept=safe_target))
         else:
             for md_file in new_path.rglob("*.md"):
