@@ -74,6 +74,7 @@ _LEFT_ALONE = {
     "the job did not echo": (b"secret", [b"Password: ", b"ok\r\n"]),
     "the terminal showed the text another way": (b"a\x03b", [b"a^Cb", b"DIGEST\r\n"]),
     "the open line is not what was typed": (b"HALF", [b"OTHER", b"DIGEST\r\n"]),
+    "the echo and the output came in one read": (b"HALF", [b"HALFDIGEST\r\n"]),
 }
 
 
