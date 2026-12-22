@@ -4,7 +4,7 @@
 - toolkits.acp.drivers.spec::DriverSpec, PermissionFlags, Transport (POS: The shape of a known agent's contract)
 
 [OUTPUT]
-- driver_for: Resolve a DriverSpec from a backend name or command (a name that merely contains a backend's counts).
+- driver_for: Resolve a DriverSpec from a backend name or command (a name that carries a backend's counts: anywhere in it, or as a word for an agent that says so).
 - command_driver: Resolve the DriverSpec of a command that is exactly a known agent's executable.
 - effective_transport: The transport an agent really runs over: a known agent's contract wins over a stored choice.
 - all_drivers, known_backends: Every registered spec, and their names.
@@ -19,6 +19,7 @@ agents that would be found by the same name fail then and not at the first start
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Iterable, Mapping
 
 from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, InlineConfig, PermissionFlags, Transport
@@ -192,22 +193,30 @@ def _normalize(token: str) -> str:
     return base.split(".", 1)[0]  # drop extensions like .cmd / .exe
 
 
+def _carries(spec: DriverSpec, key: str) -> bool:
+    """Whether the normalized name ``key`` carries the backend of ``spec``: as a word if the agent says so, else anywhere."""
+    if not spec.match_whole_word:
+        return spec.backend in key
+    return re.search(rf"(?<![a-z0-9_]){re.escape(spec.backend)}(?![a-z0-9_])", key) is not None
+
+
 def _resolve(registry: Mapping[str, DriverSpec], backend_or_command: str) -> DriverSpec | None:
-    """The spec of the executable's name, else of the first backend whose name the command merely carries."""
+    """The spec of the executable's name, else of the first agent whose backend the command merely carries."""
     if not backend_or_command:
         return None
     key = _normalize(backend_or_command)
     direct = registry.get(key)
     if direct is not None:
         return direct
-    return next((spec for name, spec in registry.items() if name in key), None)
+    return next((spec for spec in registry.values() if _carries(spec, key)), None)
 
 
 def _index(specs: Iterable[DriverSpec]) -> dict[str, DriverSpec]:
     """The specs by backend name, or ``ValueError`` when two would be found by the same name.
 
     A backend, and the name an agent starts with, must belong to one agent: the second would be unreachable, or an
-    agent added from the first would be taken for the other (a name that contains a backend's name is found by it).
+    agent added from the first would be taken for the other (a name that carries a backend's name is found by it, the
+    way that agent is matched).
     """
     registry: dict[str, DriverSpec] = {}
     for spec in specs:
@@ -234,8 +243,9 @@ def driver_for(backend_or_command: str) -> DriverSpec | None:
     """Resolve a DriverSpec from a backend name or executable command.
 
     Matches the executable basename first (``/usr/bin/codex`` → ``codex``), then
-    falls back to a substring scan so configured names like ``codex-cli`` or
-    ``claude-code`` still resolve.
+    falls back to a scan so configured names like ``codex-cli`` or ``claude-code``
+    still resolve: the first agent in registry order whose backend the name carries,
+    anywhere in it, or as a word for an agent with ``match_whole_word``.
     """
     return _resolve(_REGISTRY, backend_or_command)
 
