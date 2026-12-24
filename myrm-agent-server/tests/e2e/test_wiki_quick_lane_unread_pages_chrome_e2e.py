@@ -17,6 +17,7 @@ Contract asserted:
   announced, its sheet showing one card for each;
 * saving the answer to the wiki from the message's own button stages a draft that holds the answer, and neither the note nor the
   pages it names.
+* a question whose retrieved pages were all read gets the reply alone: no note in the stream, the store or the page.
 
 Formal run::
 
@@ -111,6 +112,14 @@ _NOTE_ON_PAGE_JS = """((title) => {
   };
 })"""
 
+# Only the newest reply is searched for the note heading: a note belongs to the message that names the unread pages.
+_REPLY_ON_PAGE_JS = """((title) => {
+  const roots = [...document.querySelectorAll('[data-test-id="assistant-message"]')];
+  const text = roots.length ? roots[roots.length - 1].innerText : '';
+  const crashed = /应用出错了|Something went wrong/.test(document.body.innerText);
+  return { ready: crashed || text.trim().length > 0, crashed, hasNote: text.includes(title) };
+})"""
+
 _CLICK_BY_LABEL_JS = """((labels) => {
   const buttons = [...document.querySelectorAll('button[aria-label]')]
     .filter((b) => labels.includes(b.getAttribute('aria-label')));
@@ -159,17 +168,27 @@ def _as_dict(value: object) -> dict[str, object]:
     return value
 
 
-def _seed_pages(api_url: str, agent_id: str, register: str) -> tuple[dict[str, str], frozenset[str]]:
+def _route_models_to(monkeypatch: pytest.MonkeyPatch, endpoint: ScriptedOpenAIEndpoint) -> None:
+    """The provider seeding reads these keys of the process environment: the default models become the scripted route."""
+    for prefix in ("BASIC", "LITE"):
+        monkeypatch.setenv(f"{prefix}_BASE_URL", endpoint.base_url)
+        monkeypatch.setenv(f"{prefix}_MODEL", f"scripted/{MODEL_ID}")
+        monkeypatch.setenv(f"{prefix}_API_KEY", "scripted-key")
+
+
+def _seed_pages(
+    api_url: str, agent_id: str, register: str, page_count: int = _PAGE_COUNT, register_count: int = _REGISTER_PAGES
+) -> tuple[dict[str, str], frozenset[str]]:
     """Publish one page per herd through the real apply route.
 
     Returns each page name with the code only that page holds, and the names of the pages kept in the asked register.
     """
     codes: dict[str, str] = {}
     in_register: set[str] = set()
-    for number in range(1, _PAGE_COUNT + 1):
+    for number in range(1, page_count + 1):
         # Already in the form the vault files a page under, so the name the note lists is the name seeded here.
         name = f"herd-{number:02d}"
-        page_register = register if number <= _REGISTER_PAGES else uuid.uuid4().hex[:6]
+        page_register = register if number <= register_count else uuid.uuid4().hex[:6]
         code = f"HC-{uuid.uuid4().hex[:8].upper()}"
         applied = _as_dict(
             http_json(
@@ -301,6 +320,27 @@ class _LaneTurn:
         )
 
 
+class _AllReadTurn:
+    """What the open page shows once the lane answered from pages it read in full: the reply alone, with no note."""
+
+    def __init__(self, api_url: str, chat_id: str, codes: dict[str, str]):
+        self.api_url, self.chat_id, self.codes = api_url, chat_id, codes
+
+    def __call__(self, client: ChromeMcpClient, page: McpPage) -> None:
+        reply = wait_for_state(client, page, _LANE_REPLY_JS, timeout_sec=_TURN_TIMEOUT_SEC)
+        print(f"E2E_WIKI_LANE_ALL_READ_REPLY: {json.dumps(reply, ensure_ascii=False)}", flush=True)
+        assert reply.get("lane") == _LANE, f"the question did not take the wiki lane: {reply}"
+        content = str(reply["content"])
+        assert all(code in content for code in self.codes.values()), f"the reply lacks a page's code: {content!r}"
+        assert _NOTE_TITLE not in content, f"a note follows the reply although every retrieved page was read: {content!r}"
+        assert reply["wikiSourceCount"] == reply["sourceCount"] != 0, f"the sources differ from the stream: {reply}"
+        drawn = wait_for_state(client, page, _call(_REPLY_ON_PAGE_JS, _NOTE_TITLE), timeout_sec=_UI_WAIT_SEC)
+        assert not drawn["crashed"], f"the page showed its error screen instead of the reply: {drawn}"
+        assert drawn["hasNote"] is False, f"the page draws a note under the reply: {drawn}"
+        _, stored_text = _stored_assistant_message(self.api_url, self.chat_id)
+        assert stored_text == content, "the server stored another text than the page shows"
+
+
 @pytest.mark.chrome_e2e(
     execution_mode="PRIVATE", access_scope="GLOBAL_WRITE", workload="STANDARD", private_reason="global_write_non_namespace"
 )
@@ -313,11 +353,7 @@ def test_a_quick_lane_answer_names_the_retrieved_pages_it_did_not_read(
     """22 pages, a counting question from the real composer: the reply ends with the note, the saved draft has none."""
     endpoint = ScriptedOpenAIEndpoint(_scripted_model)
     try:
-        # The provider seeding follows these keys of the process environment: the runtime's default models become the scripted route.
-        for prefix in ("BASIC", "LITE"):
-            monkeypatch.setenv(f"{prefix}_BASE_URL", endpoint.base_url)
-            monkeypatch.setenv(f"{prefix}_MODEL", f"scripted/{MODEL_ID}")
-            monkeypatch.setenv(f"{prefix}_API_KEY", "scripted-key")
+        _route_models_to(monkeypatch, endpoint)
         api_url = get_e2e_api_url()
         agent_id = setup_auto_approving_agent(e2e_resource_ledger, "Answer from the wiki.", ("wiki",))
         probe = new_agent_chat(tmp_path, e2e_resource_ledger, "wikilane", agent_id)
@@ -327,6 +363,35 @@ def test_a_quick_lane_answer_names_the_retrieved_pages_it_did_not_read(
         question = _QUESTION.format(register=register)
 
         turn = _LaneTurn(api_url, agent_id, probe.chat_id, codes, register_pages)
+        drive_chat_turn(get_e2e_ui_url(), probe, question, invoke_skill=False, before_send=agent_bound(agent_id), while_open=turn)
+        agent_calls = [request for request in endpoint.requests if request.tool_names]
+        assert not agent_calls, f"the lane answered, yet {len(agent_calls)} agent request(s) reached the model"
+    finally:
+        endpoint.close()
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE", access_scope="GLOBAL_WRITE", workload="STANDARD", private_reason="global_write_non_namespace"
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_b_quick_lane_answer_whose_pages_were_all_read_carries_no_note(
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two pages of the register, both read: the reply is the page text alone, and the lane calls no model."""
+    endpoint = ScriptedOpenAIEndpoint(_scripted_model)
+    try:
+        _route_models_to(monkeypatch, endpoint)
+        api_url = get_e2e_api_url()
+        agent_id = setup_auto_approving_agent(e2e_resource_ledger, "Answer from the wiki.", ("wiki",))
+        probe = new_agent_chat(tmp_path, e2e_resource_ledger, "wikilaneall", agent_id)
+
+        register = uuid.uuid4().hex[:6]
+        codes, _ = _seed_pages(api_url, agent_id, register, page_count=2, register_count=2)
+        question = _QUESTION.format(register=register)
+
+        turn = _AllReadTurn(api_url, probe.chat_id, codes)
         drive_chat_turn(get_e2e_ui_url(), probe, question, invoke_skill=False, before_send=agent_bound(agent_id), while_open=turn)
         agent_calls = [request for request in endpoint.requests if request.tool_names]
         assert not agent_calls, f"the lane answered, yet {len(agent_calls)} agent request(s) reached the model"
