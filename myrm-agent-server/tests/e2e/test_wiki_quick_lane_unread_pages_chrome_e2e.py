@@ -376,10 +376,11 @@ def test_a_quick_lane_answer_names_the_retrieved_pages_it_did_not_read(
 @pytest.mark.e2e_search_policy("empty")
 @pytest.mark.integration
 @pytest.mark.timeout(600)
+@pytest.mark.parametrize("pages", (2, 3))
 def test_b_quick_lane_answer_whose_pages_were_all_read_carries_no_note(
-    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger, monkeypatch: pytest.MonkeyPatch, pages: int
 ) -> None:
-    """Two pages of the register, both read: the reply is the page text alone, and the lane calls no model."""
+    """Every retrieved page read, at two pages and at the budget of three: the reply is the page text alone, no model called."""
     endpoint = ScriptedOpenAIEndpoint(_scripted_model)
     try:
         _route_models_to(monkeypatch, endpoint)
@@ -388,7 +389,7 @@ def test_b_quick_lane_answer_whose_pages_were_all_read_carries_no_note(
         probe = new_agent_chat(tmp_path, e2e_resource_ledger, "wikilaneall", agent_id)
 
         register = uuid.uuid4().hex[:6]
-        codes, _ = _seed_pages(api_url, agent_id, register, page_count=2, register_count=2)
+        codes, _ = _seed_pages(api_url, agent_id, register, page_count=pages, register_count=pages)
         question = _QUESTION.format(register=register)
 
         turn = _AllReadTurn(api_url, probe.chat_id, codes)
