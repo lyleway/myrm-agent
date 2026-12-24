@@ -5,7 +5,8 @@ unanswered, and ``start`` gives up and leaves that call running. When the page c
 the object that answer carries is created under the page the client has already disposed. Without
 ``driver_connection_guard`` patchright's client ends its whole message loop for that creation: no call on any page the
 driver serves is answered afterwards, and the close of the pool runs into its bounds (the pages' 2 s, then 5 s for the
-contexts and 5 s for the browser). The pages are those of ``_cross_site_iframes``. Run with:
+contexts and 5 s for the browser). A pool closes its browsers together, so one browser's bound is the bound of the pool
+however many browsers hold such a page. The pages are those of ``_cross_site_iframes``. Run with:
 `pytest -m integration tests/toolkits/browser/action_capture/test_pool_close_after_stalled_start_real_browser.py`.
 """
 
@@ -27,7 +28,7 @@ from myrm_agent_harness.toolkits.browser.pool import ContextType
 from myrm_agent_harness.toolkits.browser.utils import page_health
 from myrm_agent_harness.toolkits.browser.utils.page_health import close_page_bounded
 from tests.toolkits.browser._browser_available import chromium_available
-from tests.toolkits.browser._cross_site_iframes import iframe_pool_page, load_iframe
+from tests.toolkits.browser._cross_site_iframes import iframe_pool_page, iframe_pool_pages, load_iframe
 
 pytestmark = [
     pytest.mark.integration,
@@ -84,5 +85,13 @@ async def test_a_page_closed_with_an_unanswered_registration_leaves_the_other_pa
 async def test_closing_the_pool_that_holds_such_a_page_is_not_held_up() -> None:
     async with iframe_pool_page() as (pool, page):
         await _stall_the_registration(page)
+
+        assert await _returns_within(pool.shutdown(), _WORK_S)
+
+
+async def test_closing_a_pool_whose_browsers_each_hold_such_a_page_takes_one_browsers_close_not_their_sum() -> None:
+    async with iframe_pool_pages(browsers=3) as (pool, pages):
+        for page in pages:
+            await _stall_the_registration(page)
 
         assert await _returns_within(pool.shutdown(), _WORK_S)

@@ -16,9 +16,10 @@ library, because the object its answer names is missing.
 
 [POS]
 Called before a driver starts by the two places that keep one (``BrowserLauncher._ensure_playwright``, the extension
-bridge of the server). Not covered: the driver Camoufox starts, whose client is the ``playwright`` package's, and the
-doctor's launch probe, which opens one blank page and registers no binding. It patches a library defect and is not
-needed once ``dispatch`` itself skips a creation whose parent it no longer has
+bridge of the server). Not covered: the driver Camoufox starts, whose client is the ``playwright`` package's (the
+Firefox driver of the pinned build sent no such creation in the stuck-frame paths measured), and the doctor's launch
+probe, which opens one blank page and registers no binding. It patches a library defect and is not needed once
+``dispatch`` itself skips a creation whose parent it no longer has
 (``tests/toolkits/browser/pool/test_driver_connection_guard.py`` fails then). The registry it reads,
 ``Connection._objects``, is private to patchright: a release that keeps its objects elsewhere leaves the guard without
 effect and never fails a message. patchright is imported inside the function: it is an optional extra.
