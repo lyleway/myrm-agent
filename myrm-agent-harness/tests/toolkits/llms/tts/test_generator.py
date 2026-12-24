@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -10,13 +11,13 @@ from pydantic import SecretStr
 
 from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.llms.tts.generator import AsyncTTSEngine
-from myrm_agent_harness.toolkits.llms.tts.models import TTSConfig, TTSGenerationError
+from myrm_agent_harness.toolkits.llms.tts.models import TTSConfig, TTSGenerationError, TTSResult
 
 
 def _config(provider: str = "elevenlabs", **overrides: object) -> TTSConfig:
     fields: dict[str, object] = {"provider": provider, "model": "eleven_v2", "voice": "voice-1"}
     fields.update(overrides)
-    return TTSConfig(**fields)
+    return TTSConfig.model_validate(fields)
 
 
 @pytest.fixture
@@ -36,7 +37,9 @@ def _mock_http_response(*, content: bytes = b"audio-bytes", content_type: str = 
     return response
 
 
-def _patch_async_client(post_return: MagicMock | Exception) -> tuple[MagicMock, AsyncMock]:
+def _patch_async_client(
+    post_return: MagicMock | Exception,
+) -> tuple[AsyncMock, AbstractContextManager[MagicMock | AsyncMock]]:
     mock_client = AsyncMock()
     if isinstance(post_return, Exception):
         mock_client.post = AsyncMock(side_effect=post_return)
@@ -176,6 +179,126 @@ async def test_generate_gateway_failover_to_byok(gateway_config: ToolGatewayConf
 
     assert result.audio_bytes == b"direct-audio"
     assert mock_client.post.await_count == 2
+
+
+_SLEEP = "myrm_agent_harness.toolkits.llms.tts.generator.asyncio.sleep"
+
+
+def _gateway_answer(status: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("POST", "https://gateway.example/tool-relay/tts/elevenlabs/voice-1")
+    return httpx.HTTPStatusError(
+        "the gateway answered", request=request, response=httpx.Response(status, request=request)
+    )
+
+
+def _audio() -> TTSResult:
+    return TTSResult(audio_bytes=b"direct-audio", mime_type="audio/mpeg", provider="elevenlabs", model="eleven_v2")
+
+
+def _bypass_flags(call_provider: AsyncMock) -> list[bool]:
+    """For each provider call, whether it went over the user's own key instead of the gateway."""
+    return [call.kwargs["bypass_gateway"] for call in call_provider.await_args_list]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "failure",
+    [
+        _gateway_answer(502),
+        _gateway_answer(503),
+        _gateway_answer(504),
+        _gateway_answer(402),
+        httpx.ReadTimeout(""),
+        httpx.ConnectTimeout(""),
+    ],
+    ids=["bad-gateway", "unavailable", "gateway-timeout", "out-of-balance", "read-timeout", "connect-timeout"],
+)
+async def test_a_gateway_failure_repeats_the_request_over_the_own_key_without_spending_a_retry(
+    failure: Exception, gateway_config: ToolGatewayConfig
+) -> None:
+    engine = AsyncTTSEngine(_config(api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=0))
+    call_provider = AsyncMock(side_effect=[failure, _audio()])
+
+    with patch.object(engine, "_call_provider", call_provider):
+        result = await engine.generate("hello")
+
+    assert result.audio_bytes == b"direct-audio"
+    assert _bypass_flags(call_provider) == [False, True]
+
+
+@pytest.mark.asyncio
+async def test_a_gateway_failure_on_a_later_attempt_still_reaches_the_own_key(
+    gateway_config: ToolGatewayConfig,
+) -> None:
+    engine = AsyncTTSEngine(_config(api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=1))
+    call_provider = AsyncMock(side_effect=[RuntimeError("connection reset"), httpx.ReadTimeout(""), _audio()])
+
+    with patch.object(engine, "_call_provider", call_provider), patch(_SLEEP, new_callable=AsyncMock) as sleep:
+        result = await engine.generate("hello")
+
+    assert result.audio_bytes == b"direct-audio"
+    assert _bypass_flags(call_provider) == [False, False, True]
+    sleep.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
+async def test_an_answer_the_own_key_would_meet_again_stays_on_the_gateway(
+    status: int, gateway_config: ToolGatewayConfig
+) -> None:
+    engine = AsyncTTSEngine(_config(api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=0))
+    call_provider = AsyncMock(side_effect=_gateway_answer(status))
+
+    with patch.object(engine, "_call_provider", call_provider), pytest.raises(TTSGenerationError):
+        await engine.generate("hello")
+
+    assert _bypass_flags(call_provider) == [False]
+
+
+@pytest.mark.asyncio
+async def test_without_an_own_key_a_gateway_failure_is_reported_as_it_is(gateway_config: ToolGatewayConfig) -> None:
+    engine = AsyncTTSEngine(_config(gateway_config=gateway_config, max_retries=1))
+    call_provider = AsyncMock(side_effect=httpx.ReadTimeout(""))
+
+    with (
+        patch.object(engine, "_call_provider", call_provider),
+        patch(_SLEEP, new_callable=AsyncMock),
+        pytest.raises(TTSGenerationError, match=r"after 2 attempts.*ReadTimeout"),
+    ):
+        await engine.generate("hello")
+
+    assert _bypass_flags(call_provider) == [False, False]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["volcengine", "fish_audio"])
+async def test_a_provider_without_a_gateway_route_and_a_direct_route_is_never_bypassed(
+    provider: str, gateway_config: ToolGatewayConfig
+) -> None:
+    """Volcengine always connects directly; any other id works only through the gateway."""
+    engine = AsyncTTSEngine(
+        _config(provider, api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=0)
+    )
+    call_provider = AsyncMock(side_effect=httpx.ReadTimeout(""))
+
+    with patch.object(engine, "_call_provider", call_provider), pytest.raises(TTSGenerationError, match="ReadTimeout"):
+        await engine.generate("hello")
+
+    assert _bypass_flags(call_provider) == [False]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_bypass_is_reported_with_the_real_number_of_attempts(gateway_config: ToolGatewayConfig) -> None:
+    engine = AsyncTTSEngine(_config(api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=0))
+    call_provider = AsyncMock(side_effect=[_gateway_answer(502), _gateway_answer(500)])
+
+    with (
+        patch.object(engine, "_call_provider", call_provider),
+        pytest.raises(TTSGenerationError, match=r"after 2 attempts. Last error: HTTPStatusError: the gateway answered"),
+    ):
+        await engine.generate("hello")
+
+    assert _bypass_flags(call_provider) == [False, True]
 
 
 @pytest.mark.asyncio

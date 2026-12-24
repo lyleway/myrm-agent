@@ -3,6 +3,8 @@
 [INPUT]
 - transport.images::{agenerate_images, aedit_images, GeneratedImage} (POS: provider image requests)
 - media_inputs::MediaInputError (POS: a media reference that cannot be used however often it is retried)
+- _media_shared.upstream_failures::is_gateway_failure (POS: whether a failed call through the gateway is the
+  gateway's own failure, so the request may go over the user's own key)
 - models::{ImageGenerationConfig, ImageResult, ...} (POS: configuration and result types)
 - types::{get_profile, editable_model_names} (POS: model capability lookup)
 
@@ -30,8 +32,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 
-import httpx
-
+from myrm_agent_harness.toolkits.llms._media_shared.upstream_failures import is_gateway_failure
 from myrm_agent_harness.toolkits.llms.media_inputs import MediaInputError
 from myrm_agent_harness.toolkits.llms.transport.images import GeneratedImage, aedit_images, agenerate_images
 from myrm_agent_harness.toolkits.llms.transport.profile import UnsupportedProviderError
@@ -59,8 +60,6 @@ logger = logging.getLogger(__name__)
 
 # Bad credentials, a rejected request and an unknown model fail the same way on every attempt.
 _NON_RETRYABLE_STATUS = frozenset({400, 401, 404})
-# A gateway that is down, out of balance or too slow is worth bypassing for the user's own provider key.
-_GATEWAY_FAILURE_STATUS = frozenset({402, 502, 503, 504})
 _ERROR_MSG_MAX_LEN = 500
 
 
@@ -69,13 +68,6 @@ def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, UnsupportedProviderError):
         return False
     return getattr(exc, "status_code", None) not in _NON_RETRYABLE_STATUS
-
-
-def _is_gateway_failure(exc: Exception) -> bool:
-    if isinstance(exc, httpx.TimeoutException) or getattr(exc, "status_code", None) in _GATEWAY_FAILURE_STATUS:
-        return True
-    message = str(exc).lower()
-    return "insufficient" in message or "timeout" in message
 
 
 def _safe_truncate(msg: str, max_len: int = _ERROR_MSG_MAX_LEN) -> str:
@@ -351,7 +343,7 @@ class ImageGenerator:
                     and self._config.gateway_config
                     and self._config.gateway_config.use_gateway
                     and self._config.api_key  # Must have a local API key to fallback to
-                    and _is_gateway_failure(exc)
+                    and is_gateway_failure(exc)
                 ):
                     logger.warning(
                         "Gateway image %s failed (%s), falling back to direct provider API (BYOK)",

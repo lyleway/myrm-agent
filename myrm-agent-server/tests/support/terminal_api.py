@@ -7,6 +7,7 @@
 [OUTPUT]
 - PREFIX: where the terminal routes are mounted
 - program_launch: the launch of a program that answers each line it is given
+- serve_terminals_from: point the terminal routes at a registry the test owns, on a machine that allows terminals
 - terminal_client: a client of the routes on a machine that allows terminals
 - open_session, stream, read_until, read_exit, closed_with: what a client does and sees
 
@@ -94,9 +95,8 @@ async def program_launch(chat_id: str | None) -> Launch:
     )
 
 
-@contextmanager
-def terminal_client(manager: TerminalManager, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
-    """A client of the terminal routes, on a machine that allows terminals, served by ``manager`` and ``program_launch``."""
+def serve_terminals_from(manager: TerminalManager, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the terminal routes use ``manager`` and ``program_launch``, on a machine that allows terminals."""
     monkeypatch.setattr(_router_module, "terminal_manager", lambda: manager)
     monkeypatch.setattr(_stream_module, "terminal_manager", lambda: manager)
     monkeypatch.setattr(_router_module, "shell_launch", program_launch)
@@ -105,6 +105,12 @@ def terminal_client(manager: TerminalManager, monkeypatch: pytest.MonkeyPatch) -
         "get_deployment_capabilities",
         lambda: dataclasses.replace(get_deployment_capabilities(), allows_interactive_terminal=True),
     )
+
+
+@contextmanager
+def terminal_client(manager: TerminalManager, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """A client of the terminal routes, on a machine that allows terminals, served by ``manager`` and ``program_launch``."""
+    serve_terminals_from(manager, monkeypatch)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

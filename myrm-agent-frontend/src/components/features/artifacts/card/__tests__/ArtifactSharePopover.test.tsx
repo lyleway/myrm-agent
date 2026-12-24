@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   buildPublicArtifactShareUrl: vi.fn((path: string) => `https://app.example.com${path}`),
   writeToClipboard: vi.fn(),
   toastSuccess: vi.fn(),
+  toastWarning: vi.fn(),
   toastError: vi.fn(),
 }));
 
@@ -15,7 +16,9 @@ const stableT = vi.hoisted(
   () => (key: string, values?: Record<string, number>) => (values ? `${key}|${Object.values(values).join('|')}` : key),
 );
 vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
-vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
+vi.mock('sonner', () => ({
+  toast: { success: mocks.toastSuccess, warning: mocks.toastWarning, error: mocks.toastError },
+}));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: mocks.writeToClipboard }));
 vi.mock('@/services/artifactShares', () => ({ buildPublicArtifactShareUrl: mocks.buildPublicArtifactShareUrl }));
 vi.mock('../../artifactUtils', () => ({ createArtifactSharePreview: mocks.createArtifactSharePreview }));
@@ -86,6 +89,69 @@ describe('ArtifactSharePopover', () => {
     expect(mocks.writeToClipboard).toHaveBeenCalledWith('https://share.example.com/x');
     expect(mocks.toastSuccess).toHaveBeenCalledWith('sharePreview.successTitle', {
       description: 'sharePreview.successDescriptionProtected|30',
+    });
+  });
+
+  it('warns that nobody else can open a link on this computer instead of confirming it', async () => {
+    mocks.createArtifactSharePreview.mockResolvedValue({
+      ...PREVIEW,
+      share_url: 'http://127.0.0.1:25808/api/v1/public/artifact-share/abc',
+    });
+    open();
+
+    create();
+
+    await waitFor(() => expect(mocks.toastWarning).toHaveBeenCalled());
+    expect(mocks.writeToClipboard).toHaveBeenCalledWith('http://127.0.0.1:25808/api/v1/public/artifact-share/abc');
+    expect(mocks.toastWarning).toHaveBeenCalledWith('sharePreview.localOnlyTitle', {
+      description: 'sharePreview.localOnlyDescription',
+      duration: 10_000,
+    });
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('sharePreview.title')).not.toBeInTheDocument());
+  });
+
+  it('warns the same when the address falls back to this computer because the server gave none', async () => {
+    mocks.buildPublicArtifactShareUrl.mockReturnValueOnce('http://localhost:3000/s/abc');
+    open();
+
+    create();
+
+    await waitFor(() => expect(mocks.toastWarning).toHaveBeenCalled());
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+  });
+
+  it('confirms a quick-tunnel link together with the limits of its temporary address', async () => {
+    const tunnelUrl = 'https://shy-fox-12.trycloudflare.com/api/v1/public/artifact-share/abc';
+    mocks.createArtifactSharePreview.mockResolvedValue({ ...PREVIEW, share_url: tunnelUrl });
+    open();
+
+    create();
+
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
+    expect(mocks.writeToClipboard).toHaveBeenCalledWith(tunnelUrl);
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('sharePreview.successTitle', {
+      description: 'sharePreview.temporaryDescription|7',
+      duration: 10_000,
+    });
+    expect(mocks.toastWarning).not.toHaveBeenCalled();
+  });
+
+  it('keeps the password protection in the temporary-address confirmation', async () => {
+    mocks.createArtifactSharePreview.mockResolvedValue({
+      ...PREVIEW,
+      share_url: 'https://shy-fox-12.trycloudflare.com/api/v1/public/artifact-share/abc',
+      password_protected: true,
+    });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'sharePreview.ttlDays|30' }));
+
+    create();
+
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('sharePreview.successTitle', {
+      description: 'sharePreview.temporaryDescriptionProtected|30',
+      duration: 10_000,
     });
   });
 

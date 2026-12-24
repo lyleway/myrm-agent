@@ -1,9 +1,6 @@
-"""Tests for ``FetchEngineEscalationMixin``: L4 remote escalation and the bilibili cookie loader."""
+"""Tests for ``FetchEngineEscalationMixin``: L4 remote escalation."""
 
 from __future__ import annotations
-
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 
@@ -81,59 +78,6 @@ class TestEscalationMixin:
 
         assert doc is None
         assert result is None
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_load_bilibili_cookies_no_vault(self) -> None:
-        engine = FetchEngine()
-        engine._http_fetcher._session_vault = None
-
-        cookies = await engine._load_bilibili_cookies()
-
-        assert cookies is None
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_load_bilibili_cookies_with_entry(self) -> None:
-        engine = FetchEngine()
-        vault = AsyncMock()
-        vault.load.return_value = SimpleNamespace(
-            storage_state={
-                "cookies": [
-                    {"name": "SESSDATA", "value": "v1"},
-                    {"name": "buvid3", "value": "v2"},
-                ]
-            }
-        )
-        engine._http_fetcher._session_vault = vault
-
-        cookies = await engine._load_bilibili_cookies()
-
-        assert cookies == {"SESSDATA": "v1", "buvid3": "v2"}
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_load_bilibili_cookies_missing_storage_state(self) -> None:
-        engine = FetchEngine()
-        vault = AsyncMock()
-        vault.load.return_value = SimpleNamespace(storage_state=None)
-        engine._http_fetcher._session_vault = vault
-
-        cookies = await engine._load_bilibili_cookies()
-
-        assert cookies is None
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_load_bilibili_cookies_vault_error(self) -> None:
-        engine = FetchEngine()
-        vault = AsyncMock()
-        vault.load.side_effect = RuntimeError("vault error")
-        engine._http_fetcher._session_vault = vault
-
-        cookies = await engine._load_bilibili_cookies()
-
-        assert cookies is None
         await engine.shutdown()
 
     @pytest.mark.asyncio

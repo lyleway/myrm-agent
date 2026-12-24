@@ -7,11 +7,12 @@
 - finished_within: whether every call of a group finished within a budget; a call that did not is left running
 
 [POS]
-patchright's cancel path waits for the driver's answer again, so ``asyncio.wait_for`` on a call that a stuck page
-leaves unanswered holds its caller exactly as long as a call without any timeout. A caller that must not be held (the
-close of a browser, the injection of the capture script) waits with this instead and goes on. A call left running ends
-with the driver's answer, or with the driver itself, which the pool stops at shutdown. Its outcome is read, so a
-failure that arrives after the caller stopped waiting is not reported as never retrieved.
+patchright's cancel path waits for the driver's answer again, so ``asyncio.wait_for`` on a call the driver leaves
+unanswered (the injection into a page whose main thread is stuck; every call once the client's message loop has ended,
+``pool.driver_connection_guard``) holds its caller exactly as long as a call without any timeout. A caller that must not
+be held (the close of a browser, the injection of the capture script) waits with this instead and goes on. A call left
+running ends with the driver's answer, or with the driver itself, which the pool stops at shutdown. Its outcome is read,
+so a failure that arrives after the caller stopped waiting is not reported as never retrieved.
 """
 
 from __future__ import annotations

@@ -9,6 +9,7 @@
 - .camoufox_availability::require_camoufox_ready (POS: non-downloading Camoufox readiness gate)
 - .camoufox_launch::launch_camoufox (POS: Camoufox start with a persisted fingerprint)
 - .browser_launch_env::chromium_launch_env (POS: environment of launched Chromium processes)
+- .driver_connection_guard::keep_message_loop_alive (POS: keeps the client's message loop of a driver running when the driver creates an object under a page that is gone)
 - .driver_leftovers::new_driver_token, terminate_driver_browsers (POS: token naming the browsers one driver starts, and the end of those a dead driver left running)
 - .chromium_install::auto_install_chromium, build_install_failure_message (POS: zero-config Chromium installation)
 - ..utils.page_health::is_driver_closed_error (POS: tells a call that failed on an exited Playwright driver from other failures)
@@ -19,7 +20,7 @@
 
 [POS]
 Dedicated to browser instance launching, including:
-1. Playwright startup and management
+1. Playwright startup and management; the driver's client is guarded before the driver starts (``driver_connection_guard``)
 2. New browser launch (chromium.launch)
 3. CDP connection to existing Chrome (chromium.connect_over_cdp)
 4. Automatic CDP port detection (HTTP GET /json/version)
@@ -48,6 +49,7 @@ from .camoufox_availability import require_camoufox_ready
 from .camoufox_launch import launch_camoufox
 from .chromium_install import auto_install_chromium, build_install_failure_message
 from .config import _DEFAULT_CDP_ENDPOINT, BrowserEngine, LaunchMode
+from .driver_connection_guard import keep_message_loop_alive
 from .driver_leftovers import new_driver_token, terminate_driver_browsers
 
 if TYPE_CHECKING:
@@ -119,6 +121,7 @@ class BrowserLauncher:
         if not self._playwright:
             from patchright.async_api import async_playwright
 
+            keep_message_loop_alive()
             self._playwright = await async_playwright().start()
         return self._playwright
 

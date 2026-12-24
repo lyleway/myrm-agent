@@ -17,7 +17,7 @@ GeneralAgent 工具装配：每个工具族一个 mixin，`mixin.py` 按固定�
 | `media.py` | 工具族 | 图像、视频、TTS：用户已选择（模型 / 供应商 / 音色，`core.media.selection`）且凭据就绪才挂载，不补默认值；文件引用的允许根取 `declared_allowed_roots` | ✅ |
 | `cron.py` | 工具族 | Cron（`cron_manage_tool` 的描述语言取 `_tool_description_locale`；蓝图文本的语言只取智能体语言，不带渠道默认，两者口径不同，不混用） | ✅ |
 | `memory.py` | 工具族 | 记忆（工具描述语言取 `_tool_description_locale`） | ✅ |
-| `browser.py` | 工具族 | 浏览器、验证码；会话带下载支持（配置来自 `common.py`）；浏览器池经 `ensure_browser_pool` 取，会话保险库按智能体选（自定义智能体用各自 `agent_id` 的保险库，其余用全局保险库，`web_fetch` 只读后者） | ✅ |
+| `browser.py` | 工具族 | 浏览器、验证码；会话带下载支持（配置来自 `common.py`）；浏览器池经 `ensure_browser_pool` 取，会话保险库按智能体选（自定义智能体用各自 `agent_id` 的保险库，其余用全局保险库，设置页的已保存会话列表只读后者） | ✅ |
 | `artifact.py` | 工具族 | Artifact 发布 | ✅ |
 | `computer.py` | 工具族 | 桌面控制 | ✅ |
 

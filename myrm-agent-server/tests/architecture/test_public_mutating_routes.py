@@ -39,8 +39,12 @@ _SELF_AUTHENTICATED: dict[Operation, str] = {
     ("POST", "/webui/auth/setup"): "one-time setup token, refused once an admin exists (WebuiAuthService.setup_admin)",
     ("POST", "/webui/auth/token-exchange"): "short-lived temp token (WebuiAuthService.exchange_temp_token)",
     ("POST", "/webui/auth/logout"): "only clears the caller's own session cookie",
-    ("POST", "/webui/auth/change-password"): "current password verified (WebuiAuthService.change_password)",
-    ("POST", "/webui/auth/disable-protection"): "admin password verified (WebuiAuthService.disable_password_protection)",
+    ("POST", "/webui/auth/change-password"): (
+        "current password verified, failed attempts share the login budget (WebuiAuthService.change_password)"
+    ),
+    ("POST", "/webui/auth/disable-protection"): (
+        "admin password verified, failed attempts share the login budget (WebuiAuthService.disable_password_protection)"
+    ),
     ("POST", "/webui/auth/generate-setup-token"): (
         "loopback before an admin exists, an authenticated session afterwards (WebuiAuthService.generate_setup_token)"
     ),

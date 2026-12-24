@@ -30,7 +30,6 @@ _DISPATCH = "myrm_agent_harness.toolkits.web_fetch.engine.fetch_mixin"
 _CAP_S = 0.2
 # A hang is cut off by this guard, so a missing timeout fails a test instead of hanging the run.
 _GUARD_S = 5.0
-_COOKIES = {"SESSDATA": "s"}
 _LANGUAGES = ["zh-Hans"]
 _PROXY_POOL = create_autospec(ProxyPool, instance=True)
 _PLAIN_URL = "https://example.com/article"
@@ -54,9 +53,7 @@ PLATFORMS = (
         "extract_youtube_transcript",
         {"preferred_languages": _LANGUAGES},
     ),
-    Platform(
-        "bilibili", "https://www.bilibili.com/video/BV1xx411c7mD", "extract_bilibili_subtitle", {"cookies": _COOKIES}
-    ),
+    Platform("bilibili", "https://www.bilibili.com/video/BV1xx411c7mD", "extract_bilibili_subtitle"),
     Platform("wechat", "https://mp.weixin.qq.com/s/abc123", "extract_weixin_article"),
     Platform("x", "https://x.com/someone/status/1234567890", "extract_x_post"),
 )
@@ -80,11 +77,10 @@ async def running_engine(*, cache_ttl: int = 900) -> AsyncIterator[FetchEngine]:
         youtube_languages=_LANGUAGES,
         proxy_pool=_PROXY_POOL,
     )
-    with patch.object(fetch_engine, "_load_bilibili_cookies", new=AsyncMock(return_value=_COOKIES)):
-        try:
-            yield fetch_engine
-        finally:
-            await fetch_engine.shutdown()
+    try:
+        yield fetch_engine
+    finally:
+        await fetch_engine.shutdown()
 
 
 @contextmanager
@@ -172,20 +168,6 @@ async def test_a_fast_path_that_times_out_ends_the_crawl_without_the_ladder(
     assert result is None
     ladder.assert_not_awaited()
     assert engine._fail_cache.contains(normalize_url(platform.url))
-
-
-async def test_loading_the_bilibili_cookies_is_part_of_the_fast_path_stage(engine: FetchEngine) -> None:
-    bilibili = next(platform for platform in PLATFORMS if platform.name == "bilibili")
-    extractor = AsyncMock(return_value=page("fast"))
-    ladder = AsyncMock(return_value=(page("ladder"), None))
-
-    with faked(engine, bilibili.extractor, extractor, ladder), patch.object(engine, "_load_bilibili_cookies", new=hang):
-        async with asyncio.timeout(_GUARD_S):
-            result = await engine.crawl(bilibili.url)
-
-    assert result is None  # a hung cookie load is cut off by the stage's timeout
-    extractor.assert_not_awaited()
-    ladder.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

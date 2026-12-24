@@ -16,10 +16,6 @@ vi.mock('sonner', () => ({
   },
 }));
 
-vi.mock('@/lib/deploy-mode', () => ({
-  isLocalMode: () => false,
-}));
-
 import { ShareConversationDialog } from '../ShareConversationDialog';
 
 function renderDialog(props: Partial<React.ComponentProps<typeof ShareConversationDialog>> = {}) {
@@ -73,6 +69,34 @@ describe('ShareConversationDialog', () => {
     expect(screen.getByRole('button', { name: 'chat.share.copyLink' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'chat.share.revoke' })).toBeEnabled();
     expect(screen.queryByPlaceholderText('chat.share.passwordPlaceholder')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    'http://127.0.0.1:25808/api/v1/public/chat-share/abc',
+    'http://localhost:3000/api/v1/public/chat-share/abc',
+  ])('says only this computer can open %s', (shareUrl) => {
+    renderDialog({ shareUrl });
+
+    expect(screen.getByText('chat.share.localOnly')).toBeInTheDocument();
+    expect(screen.queryByText('chat.share.temporaryAddress')).not.toBeInTheDocument();
+  });
+
+  it('calls a quick-tunnel address temporary instead of promising the validity period', () => {
+    renderDialog({ shareUrl: 'https://shy-fox-12.trycloudflare.com/api/v1/public/chat-share/abc' });
+
+    expect(screen.getByText('chat.share.temporaryAddress')).toBeInTheDocument();
+    expect(screen.queryByText('chat.share.localOnly')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a stable address', { shareUrl: 'https://share.example.com/api/v1/public/chat-share/abc' }],
+    ['a LAN address', { shareUrl: 'http://192.168.1.8:25808/api/v1/public/chat-share/abc' }],
+    ['no link yet', {}],
+  ])('stays quiet about reachability for %s', (_label, props) => {
+    renderDialog(props);
+
+    expect(screen.queryByText('chat.share.localOnly')).not.toBeInTheDocument();
+    expect(screen.queryByText('chat.share.temporaryAddress')).not.toBeInTheDocument();
   });
 
   it('renders a password-protected status with revoke action', () => {

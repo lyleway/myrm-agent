@@ -421,6 +421,7 @@ include = [
   "*/myrm_agent_harness/toolkits/llms/routing/*",
   "*/myrm_agent_harness/toolkits/code_execution/session/*",
   "*/myrm_agent_harness/toolkits/code_execution/executors/common/wrapper_script.py",
+  "*/myrm_agent_harness/toolkits/code_execution/executors/local/_background_pty_spawn.py",
   "*/myrm_agent_harness/observability/diagnostics/*",
   "*/myrm_agent_harness/runtime/*",
   "*/myrm_agent_harness/utils/*",

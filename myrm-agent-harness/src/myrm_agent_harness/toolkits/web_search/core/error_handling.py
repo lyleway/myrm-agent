@@ -123,6 +123,8 @@ def failure_kind(exc: BaseException) -> SearchFailureKind | None:
     context = failure_context(exc)
     if context is not None and context.kind is not None:
         return context.kind
+    if context is not None and context.declared_final:
+        return None
     status = _failure_status(exc)
     if isinstance(exc, SearchConfigError) or status in _CREDENTIAL_REJECTED_STATUSES:
         return SearchFailureKind.CONFIG_OR_AUTH
@@ -277,6 +279,8 @@ def is_config_or_auth_context(context: ErrorContext | None) -> bool:
         return False
     if context.kind is not None:
         return context.kind is SearchFailureKind.CONFIG_OR_AUTH
+    if context.declared_final:
+        return False
     return context.status_code in _CREDENTIAL_REJECTED_STATUSES
 
 

@@ -7,6 +7,7 @@
 [OUTPUT]
 - iframe_session: async context manager yielding a session and its page, on the host page
 - iframe_pool_page: async context manager yielding a pool and a page it handed out, on the host page, that the pool still owns
+- iframe_pool_pages: async context manager yielding a pool and one such page on each of its browsers
 - load_iframe: add an iframe to the page and return once its document is committed
 - IFRAME_SITES: the fake public hostnames the pages are served under, with their addresses
 
@@ -43,6 +44,7 @@ _PAGES = {
     "/new": f'<button onclick="{_LOG.format(name="new")}">Press new</button>',
 }
 _SITE_ISOLATION = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage", "--site-per-process"]}
+_HOST_URL = "http://main.example/main"
 
 
 async def _serve(route: Route) -> None:
@@ -63,11 +65,16 @@ async def iframe_session() -> AsyncIterator[tuple[BrowserSession, Page]]:
             await session.new_tab()
             page = session.get_active_page()
             await page.route(_ROUTED, _serve)
-            await session.navigate("http://main.example/main")
+            await session.navigate(_HOST_URL)
             yield session, page
     finally:
         await session.close()
         await pool.shutdown()
+
+
+async def _open_host(page: Page) -> None:
+    await page.route(_ROUTED, _serve)
+    await page.goto(_HOST_URL)
 
 
 @asynccontextmanager
@@ -81,9 +88,32 @@ async def iframe_pool_page() -> AsyncIterator[tuple[GlobalBrowserPool, Page]]:
     try:
         with process_dns(IFRAME_SITES):
             page, _ = await pool.acquire_page(ContextType.AGENT)
-            await page.route(_ROUTED, _serve)
-            await page.goto("http://main.example/main")
+            await _open_host(page)
             yield pool, page
+    finally:
+        await pool.shutdown()
+
+
+@asynccontextmanager
+async def iframe_pool_pages(browsers: int) -> AsyncIterator[tuple[GlobalBrowserPool, list[Page]]]:
+    """One page on the host page per browser of a pool of ``browsers`` browsers, each handed out and owned by the pool.
+
+    Warmed up first, so that the browsers exist before the pages are handed out, and each page sits on a browser of its
+    own: closing the pool closes all of them at once.
+    """
+    pool = GlobalBrowserPool(max_browsers=browsers, launch_options=_SITE_ISOLATION)
+    try:
+        with process_dns(IFRAME_SITES):
+            await pool.warmup(browsers=browsers, pages_per_context=1)
+            pages = [
+                (await pool.acquire_page(ContextType.AGENT, context_key="agent_warmup"))[0] for _ in range(browsers)
+            ]
+            assert len({id(page.context.browser) for page in pages}) == browsers, (
+                "the pages do not sit on distinct browsers"
+            )
+            for page in pages:
+                await _open_host(page)
+            yield pool, pages
     finally:
         await pool.shutdown()
 

@@ -102,10 +102,12 @@ jobs:
       # One more is read from the extension, outside the frontend: a clip the server refused as an empty page or as
       # nothing but navigation comes back with a `rejected_reason`, and the extension turns it into copy that points at
       # the selection clip; a mapping that stopped doing so would show the person a generic failure and raise no
-      # error. The two directories are passed whole and the phone remote, voice and approved-call tests as
-      # `<name>*.test.ts` globs, so a test added to a directory or split off from one of those files under the same name
-      # prefix runs without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset, retired retrieval fields, embedding provider routes, approved calls shown once after a reload, refused clips explained in the extension, late model import answers ignored, provider switch leaves no state of the previous provider)
+      # error. One more is the workspace event stream after a revocation: once the session is gone the server
+      # answers every request with 401 or 403 and the stream must stop asking; a client that kept retrying would send
+      # one refused request a second for as long as the page stays open and raise no error. The two directories are
+      # passed whole and the phone remote, voice and approved-call tests as `<name>*.test.ts` globs, so a test added to
+      # a directory or split off from one of those files under the same name prefix runs without touching this list.
+      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset, retired retrieval fields, embedding provider routes, approved calls shown once after a reload, refused clips explained in the extension, late model import answers ignored, provider switch leaves no state of the previous provider, workspace stream stops asking once the session is gone)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -149,6 +151,7 @@ jobs:
             src/components/features/chat-window/__tests__/Chat.resumedToolSteps.test.tsx
             src/lib/extension/__tests__/clipClient.test.ts
             src/lib/extension/__tests__/clipNotifyPayload.test.ts
+            src/services/__tests__/ConnectionManager.test.ts
           )
           # Vitest reads each path as a name filter and drops one that matches nothing without a word, so a moved or
           # renamed contract would stop running while the step stays green. A glob that matches nothing stays literal

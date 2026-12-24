@@ -236,8 +236,14 @@ class TestPerTurnStoreSyncKeepsRequestOverlays:
         await _sync(wrapper, _SAVED_PERMISSIVE)
         assert wrapper.security_config_raw == _SAVED_PERMISSIVE
 
-    async def test_nothing_saved_leaves_the_build_time_config_untouched(self) -> None:
+    async def test_nothing_saved_leaves_a_wrapper_without_overlay_on_its_build_time_config(self) -> None:
         built: dict[str, object] = {"permissions": {"file_edit": "deny"}}
-        wrapper = SimpleNamespace(security_config_raw=built, security_overlay=SecurityOverlaySpec(preset="explore"))
+        wrapper = SimpleNamespace(security_config_raw=built, security_overlay=None)
         await _sync(wrapper, None)
         assert wrapper.security_config_raw is built
+
+    async def test_nothing_saved_still_gets_the_request_overlays(self) -> None:
+        """A resume takes over its turn's preset after the wrapper was built, so the built config cannot carry it."""
+        wrapper = SimpleNamespace(security_config_raw=None, security_overlay=SecurityOverlaySpec(preset="explore"))
+        await _sync(wrapper, None)
+        assert _enforced_action(wrapper.security_config_raw, "file_edit", self._EDIT) is PermissionAction.DENY
