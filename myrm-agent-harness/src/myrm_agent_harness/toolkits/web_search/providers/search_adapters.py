@@ -7,6 +7,7 @@
 - SearchRequest: one provider HTTP request (method, URL, headers, JSON body or query)
 - SearchAdapter: how one provider builds its request from the unified query, reads its answer, recognises the
   error answer that turns the key away and declares the failure kind of an error answer whose body carries it
+- DeclaredFailure: the failure kind an adapter declares; ``kind`` None marks a failure no retry fixes
 - ADAPTERS: adapters keyed by provider slug (perplexity, tavily, exa_ai, parallel_ai, google_pse, dataforseo,
   firecrawl, searxng, brave, serper, keenable)
 
@@ -18,8 +19,10 @@ caller's parameter never overrides a field the unified parameters already set, a
 know is passed through untouched, so provider-specific options reach the provider without this module knowing them.
 A provider that turns a key away with anything but a 401 or 403 (Brave answers 422, Google 400) adds a third function,
 ``is_key_rejection``, because those statuses name a bad request in general and only its own error body tells the key.
-A provider whose error body states a failure kind the status alone does not (Keenable's ``retryable`` flag and 529
-overload) adds ``declare_failure`` so its adapter owns that reading instead of the shared classifier.
+A provider whose error body states a failure kind the status alone does not (Keenable's ``retryable`` flag, 529
+overload and coded 403 target block) adds ``declare_failure`` so its adapter owns that reading instead of the shared
+classifier; Keenable's 403 carries a credential rejection only with ``credentials_forbidden`` or no code, while another
+code is a final target-side failure.
 """
 
 from __future__ import annotations

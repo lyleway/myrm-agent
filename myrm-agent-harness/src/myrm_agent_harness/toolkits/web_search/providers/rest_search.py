@@ -18,8 +18,8 @@ classifier read it the same way for every provider; timeouts and dropped connect
 ``TimeoutError`` / ``ConnectionError`` the loop already treats as retryable. An answer the adapter recognises as the
 provider turning the key away without a 401 or 403 is a ``SearchConfigError`` instead, because no status says what
 that answer is. An answer whose adapter declares its failure kind or that no retry fixes (Keenable's ``retryable``
-flag and 529 overload) becomes a ``SearchAPIError`` carrying that declaration, so that reading stays in the adapter
-that owns it. Only the credential passed in is used: no provider key is read from the environment. A redirect is an
+flag, 529 overload and coded 403 target block) becomes a ``SearchAPIError`` carrying that declaration, so that reading
+stays in the adapter that owns it. Only the credential passed in is used: no provider key is read from the environment. A redirect is an
 error, not a hop: the request carries the provider credential in headers, so an answer that points elsewhere must
 not be followed with it.
 """

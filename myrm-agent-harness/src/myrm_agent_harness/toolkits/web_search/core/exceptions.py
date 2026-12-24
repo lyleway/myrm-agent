@@ -7,8 +7,8 @@
 - WebSearchError: base exception (implements format_for_llm protocol)
 - SearchFailureKind: what a failed search asks of whoever acts on it (fix the configuration, wait for the account, wait
   a moment, or try again)
-- ErrorContext: structured error context dataclass
-- SearchAPIError: API failure with ErrorContext (retryable, status_code)
+- ErrorContext: structured error context dataclass (query, status_code, error_code, response_body, retryable, metadata, kind, declared_final)
+- SearchAPIError: API failure with ErrorContext (kind, declared_final, retryable, status_code)
 - SearchConfigError: configuration error (a missing key or endpoint, or a key the provider turned away)
 - AllQueriesFailedError: all queries failed with failure details
 
