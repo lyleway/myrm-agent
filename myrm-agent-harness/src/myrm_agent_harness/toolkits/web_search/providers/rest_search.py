@@ -7,8 +7,9 @@
 
 [OUTPUT]
 - RestSearch: async search client for perplexity, tavily, exa_ai, parallel_ai, google_pse, dataforseo, firecrawl,
-  searxng, brave and serper
+  searxng, brave, serper and keenable
 - SearchHTTPError: a non-2xx provider answer (status code and body text, for the failure classifier)
+- SearchAPIError: a non-2xx answer whose adapter declared its failure kind, with that kind in its error context
 
 [POS]
 Sends the request an adapter built and turns the answer into ``SearchResult`` rows. A provider failure surfaces as
@@ -16,8 +17,10 @@ an exception that carries ``status_code`` and the body text, so the search retry
 classifier read it the same way for every provider; timeouts and dropped connections become the standard
 ``TimeoutError`` / ``ConnectionError`` the loop already treats as retryable. An answer the adapter recognises as the
 provider turning the key away without a 401 or 403 is a ``SearchConfigError`` instead, because no status says what
-that answer is. Only the credential passed in is used: no provider key is read from the environment. A redirect is
-an error, not a hop: the request carries the provider credential in headers, so an answer that points elsewhere must
+that answer is. An answer whose adapter declares its failure kind or that no retry fixes (Keenable's ``retryable``
+flag and 529 overload) becomes a ``SearchAPIError`` carrying that declaration, so that reading stays in the adapter
+that owns it. Only the credential passed in is used: no provider key is read from the environment. A redirect is an
+error, not a hop: the request carries the provider credential in headers, so an answer that points elsewhere must
 not be followed with it.
 """
 
@@ -32,7 +35,12 @@ import httpx
 
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
-from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchConfigError
+from myrm_agent_harness.toolkits.web_search.core.exceptions import (
+    ErrorContext,
+    SearchAPIError,
+    SearchConfigError,
+    SearchFailureKind,
+)
 from myrm_agent_harness.toolkits.web_search.providers.search_adapters import ADAPTERS, SearchRequest
 
 _BODY_LIMIT = 500
@@ -104,11 +112,33 @@ class RestSearch:
             raise ValueError(f"{provider} search answered with an unexpected JSON payload")
         return payload
 
-    def _failure(self, response: httpx.Response) -> SearchHTTPError | SearchConfigError:
-        """The error a non-2xx answer is: a refused key is a configuration error, anything else an HTTP error."""
-        if ADAPTERS[self.search_provider].is_key_rejection(_json_object(response.text)):
+    def _failure(self, response: httpx.Response) -> SearchHTTPError | SearchConfigError | SearchAPIError:
+        """The error a non-2xx answer is: a refused key is a configuration error, a declared failure kind an API
+        error carrying it, anything else an HTTP error."""
+        adapter = ADAPTERS[self.search_provider]
+        answer = _json_object(response.text)
+        if adapter.is_key_rejection(answer):
             return SearchConfigError.key_rejected(self.search_provider)
-        return SearchHTTPError(self.search_provider, response.status_code, response.text)
+        declared = adapter.declare_failure(response.status_code, answer)
+        if declared is None:
+            return SearchHTTPError(self.search_provider, response.status_code, response.text)
+        body = response.text[:_BODY_LIMIT]
+        return SearchAPIError(
+            f"{self.search_provider} search failed: HTTP {response.status_code}: {body}",
+            context=ErrorContext(
+                status_code=response.status_code,
+                error_code=_error_code(answer),
+                response_body=body,
+                retryable=declared.kind is SearchFailureKind.TRANSIENT,
+                kind=declared.kind,
+                declared_final=declared.kind is None,
+            ),
+        )
+
+
+def _error_code(answer: Mapping[str, object]) -> str | None:
+    value = answer.get("code")
+    return value if isinstance(value, str) and value else None
 
 
 def _json_object(text: str) -> Mapping[str, object]:

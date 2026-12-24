@@ -81,6 +81,7 @@ export const getSearchServiceDisplayName = (serviceType: string): string => {
     brave: 'Brave Search',
     serper: 'Serper',
     volcengine_doubao: 'Volcengine Doubao',
+    keenable: 'Keenable',
   };
   return displayNames[serviceType] || serviceType;
 };

@@ -15,6 +15,7 @@ import pytest
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
     build_search_error_context,
     failure_kind,
+    is_config_or_auth_context,
     is_persistent_quota_depleted_error,
     is_quota_or_rate_limit_error,
     is_retryable_search_error,
@@ -84,6 +85,16 @@ _ROWS: list[tuple[str, Callable[[], BaseException], SearchFailureKind | None]] =
         lambda: SearchAPIError("upstream timeout", ErrorContext(status_code=503, kind=ACCOUNT)),
         ACCOUNT,
     ),
+    (
+        "declared_final_wins_over_a_transient_status",
+        lambda: SearchAPIError("target unreachable", ErrorContext(status_code=503, declared_final=True)),
+        None,
+    ),
+    (
+        "declared_final_wins_over_a_credential_status",
+        lambda: SearchAPIError("target blocked", ErrorContext(status_code=403, declared_final=True)),
+        None,
+    ),
     ("undeclared_kind_is_read", lambda: SearchAPIError("upstream timeout", ErrorContext(status_code=503)), TRANSIENT),
 ]
 
@@ -124,6 +135,36 @@ def test_the_kind_an_adapter_declares_wins_over_the_words_of_the_failure() -> No
     )
 
     assert (context.kind, context.retryable) == (ACCOUNT, False)
+
+
+def test_a_declared_final_failure_keeps_that_statement_through_the_wrap() -> None:
+    own = ErrorContext(status_code=502, error_code="target_unreachable", declared_final=True, kind=None)
+
+    wrapped = build_search_error_context(
+        SearchAPIError("keenable search failed: HTTP 502", own),
+        query="q",
+        provider="keenable",
+        attempt_index=0,
+    )
+
+    assert (wrapped.kind, wrapped.declared_final, wrapped.retryable) == (None, True, False)
+    assert failure_kind(SearchAPIError("keenable search failed: HTTP 502", wrapped)) is None
+
+
+def test_a_declared_final_403_is_not_read_as_a_rejected_credential() -> None:
+    context = ErrorContext(status_code=403, error_code="target_blocked", declared_final=True, kind=None)
+    error = SearchAPIError("keenable search failed: HTTP 403", context)
+
+    assert failure_kind(error) is None
+    assert not is_config_or_auth_context(context)
+    assert not is_retryable_search_error(error)
+
+
+def test_an_undeclared_403_context_is_still_a_rejected_credential() -> None:
+    context = ErrorContext(status_code=403, error_code="FORBIDDEN")
+
+    assert failure_kind(SearchAPIError("forbidden", context)) is CONFIG
+    assert is_config_or_auth_context(context)
 
 
 def test_a_search_api_error_an_adapter_raised_keeps_its_whole_context_through_the_wrap() -> None:

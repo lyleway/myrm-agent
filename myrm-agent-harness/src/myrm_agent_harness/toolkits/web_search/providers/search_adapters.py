@@ -5,10 +5,10 @@
 
 [OUTPUT]
 - SearchRequest: one provider HTTP request (method, URL, headers, JSON body or query)
-- SearchAdapter: how one provider builds its request from the unified query, reads its answer and recognises the
-  error answer that turns the key away
+- SearchAdapter: how one provider builds its request from the unified query, reads its answer, recognises the
+  error answer that turns the key away and declares the failure kind of an error answer whose body carries it
 - ADAPTERS: adapters keyed by provider slug (perplexity, tavily, exa_ai, parallel_ai, google_pse, dataforseo,
-  firecrawl, searxng, brave, serper)
+  firecrawl, searxng, brave, serper, keenable)
 
 [POS]
 The provider-specific half of the REST search client. Every provider is described by two functions: ``build``
@@ -18,6 +18,8 @@ caller's parameter never overrides a field the unified parameters already set, a
 know is passed through untouched, so provider-specific options reach the provider without this module knowing them.
 A provider that turns a key away with anything but a 401 or 403 (Brave answers 422, Google 400) adds a third function,
 ``is_key_rejection``, because those statuses name a bad request in general and only its own error body tells the key.
+A provider whose error body states a failure kind the status alone does not (Keenable's ``retryable`` flag and 529
+overload) adds ``declare_failure`` so its adapter owns that reading instead of the shared classifier.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Final, Literal
 
-from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchConfigError
+from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchConfigError, SearchFailureKind
 
 Row = dict[str, str | None]
 Unified = Mapping[str, object]
@@ -39,6 +41,7 @@ _DATAFORSEO_DEFAULT_LOCATION_CODE: Final = 2250
 _BRAVE_SECTIONS: Final = ("web", "discussions", "faqs", "faq", "news", "videos")
 _ISO_DATE: Final = re.compile(r"^\d{4}-\d{2}-\d{2}")
 _SEARXNG_LANGUAGES: Final = {"us": "en", "uk": "en", "de": "de", "fr": "fr", "es": "es", "jp": "ja"}
+_KEENABLE_MAX_RESULTS: Final = 50
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,12 +60,26 @@ def _no_key_rejection(_: Mapping[str, object]) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
+class DeclaredFailure:
+    """The failure kind a provider's error body declares; ``kind`` None marks a failure no retry can fix."""
+
+    kind: SearchFailureKind | None
+
+
+def _no_failure_declaration(_: int, __: Mapping[str, object]) -> DeclaredFailure | None:
+    return None
+
+
+@dataclass(frozen=True, slots=True)
 class SearchAdapter:
     build: Callable[[str, int, Unified, str | None, str | None], SearchRequest]
     parse: Callable[[Mapping[str, object], SearchRequest], list[Row]]
     # Whether a non-2xx answer (its JSON body) says the provider does not accept the key. A provider that answers 401
     # or 403 needs none: the status already says so.
     is_key_rejection: Callable[[Mapping[str, object]], bool] = _no_key_rejection
+    # Failure kind a non-2xx answer declares when the provider's body carries more than the status does; a provider
+    # whose statuses say it all needs none.
+    declare_failure: Callable[[int, Mapping[str, object]], DeclaredFailure | None] = _no_failure_declaration
 
 
 def _list(value: object) -> list[object]:
@@ -417,6 +434,51 @@ def _serper_parse(payload: Mapping[str, object], _: SearchRequest) -> list[Row]:
     ]
 
 
+# --- Keenable ------------------------------------------------------------------------------------------------
+
+
+def _keenable_build(query: str, limit: int, unified: Unified, key: str | None, base: str | None) -> SearchRequest:
+    fields: dict[str, object] = {"query": query, "max_results": max(1, min(limit, _KEENABLE_MAX_RESULTS))}
+    domains = _domains(unified)
+    if domains:
+        sites = " OR ".join(f"site:{domain}" for domain in domains)
+        fields["query"] = f"{query} {sites}"
+    return _post(
+        _url(base, "https://api.keenable.ai", "/v1/search"),
+        {"X-API-Key": _require_key(key, "keenable")},
+        _merge(fields, unified),
+    )
+
+
+def _keenable_parse(payload: Mapping[str, object], _: SearchRequest) -> list[Row]:
+    return [
+        _row(r.get("title"), r.get("url"), r.get("snippet"), r.get("published_at"))
+        for r in _dicts(payload.get("results"))
+    ]
+
+
+def _keenable_failure_declaration(status: int, answer: Mapping[str, object]) -> DeclaredFailure:
+    """Keenable's statuses, error code and ``retryable`` flag carry the failure kind its status alone does not."""
+    if status == 401:
+        return DeclaredFailure(SearchFailureKind.CONFIG_OR_AUTH)
+    if status == 402:
+        return DeclaredFailure(SearchFailureKind.ACCOUNT_STATE)
+    if status == 429:
+        return DeclaredFailure(SearchFailureKind.RATE_LIMITED)
+    if status == 403:
+        code = answer.get("code")
+        # 403 also answers target-side blocks and disallowed requests; only a rejected credential is configuration.
+        if not isinstance(code, str) or not code or code == "credentials_forbidden":
+            return DeclaredFailure(SearchFailureKind.CONFIG_OR_AUTH)
+        return DeclaredFailure(None)
+    retryable = answer.get("retryable")
+    if isinstance(retryable, bool):
+        return DeclaredFailure(SearchFailureKind.TRANSIENT if retryable else None)
+    if status in (408, 500, 502, 503, 504, 529):
+        return DeclaredFailure(SearchFailureKind.TRANSIENT)
+    return DeclaredFailure(None)
+
+
 ADAPTERS: Final[dict[str, SearchAdapter]] = {
     "perplexity": SearchAdapter(_perplexity_build, _perplexity_parse),
     "tavily": SearchAdapter(_tavily_build, _tavily_parse),
@@ -428,4 +490,5 @@ ADAPTERS: Final[dict[str, SearchAdapter]] = {
     "searxng": SearchAdapter(_searxng_build, _searxng_parse),
     "brave": SearchAdapter(_brave_build, _brave_parse, _brave_key_rejection),
     "serper": SearchAdapter(_serper_build, _serper_parse),
+    "keenable": SearchAdapter(_keenable_build, _keenable_parse, declare_failure=_keenable_failure_declaration),
 }

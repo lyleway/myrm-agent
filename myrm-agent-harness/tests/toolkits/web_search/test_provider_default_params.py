@@ -119,6 +119,32 @@ async def test_each_chain_hop_gets_the_defaults_of_its_own_provider(monkeypatch:
     assert services["tavily"].calls == [{}]
 
 
+class TestKeenableDefault:
+    @pytest.mark.asyncio
+    async def test_keenable_defaults_cap_snippets_and_disable_cards(self) -> None:
+        searcher, service = _searcher("keenable")
+
+        await searcher.search("keenable default query")
+
+        assert service.calls == [{"snippet_max_length": 2000, "disable_cards": True}]
+
+    @pytest.mark.asyncio
+    async def test_config_extra_params_replace_both_defaults(self) -> None:
+        searcher, service = _searcher("keenable", {"snippet_max_length": 500, "disable_cards": False})
+
+        await searcher.search("keenable configured query")
+
+        assert service.calls == [{"snippet_max_length": 500, "disable_cards": False}]
+
+    @pytest.mark.asyncio
+    async def test_other_parameters_keep_the_defaults_next_to_them(self) -> None:
+        searcher, service = _searcher("keenable", {"mode": "realtime"})
+
+        await searcher.search("keenable mode query")
+
+        assert service.calls == [{"mode": "realtime", "snippet_max_length": 2000, "disable_cards": True}]
+
+
 class TestExaOnTheWire:
     @staticmethod
     def _fake_exa(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:

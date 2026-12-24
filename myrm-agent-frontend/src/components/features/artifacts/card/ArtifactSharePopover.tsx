@@ -5,11 +5,13 @@
  * - ../artifactUtils::createArtifactSharePreview (POS: creates a read-only share link for an artifact)
  * - @/services/artifactShares::buildPublicArtifactShareUrl (POS: resolves a share path to a reachable URL)
  * - @/lib/utils/clipboardUtils::writeToClipboard (POS: clipboard write)
- * - @/lib/utils/urlUtils::isLoopbackUrl (POS: whether only this machine can open a link)
+ * - @/lib/utils/urlUtils::isLoopbackUrl, isQuickTunnelUrl (POS: whether only this machine can open a link; whether it
+ *   lives and dies with a quick tunnel)
  *
  * [OUTPUT]
  * - ArtifactSharePopover: card action that creates a read-only share link (optional password, expiry) and copies it;
- *   a link on this machine's own address is flagged, since nobody else can open it.
+ *   a link on this machine's own address is flagged, since nobody else can open it, and a quick-tunnel link is
+ *   confirmed together with the limits of its temporary address.
  *
  * [POS]
  * Share-link control of an artifact card; owns the form state so the card does not.
@@ -24,12 +26,13 @@ import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
-import { isLoopbackUrl } from '@/lib/utils/urlUtils';
+import { isLoopbackUrl, isQuickTunnelUrl } from '@/lib/utils/urlUtils';
 import { buildPublicArtifactShareUrl } from '@/services/artifactShares';
 import { createArtifactSharePreview } from '../artifactUtils';
 
-// Long enough to read the way out: the toast is the only place the user learns the link is useless to others.
-const LOCAL_ONLY_TOAST_MS = 10_000;
+// Long enough to read the limits: the toast is the only place the user learns the link is useless to others or will
+// stop working.
+const REACHABILITY_TOAST_MS = 10_000;
 
 interface ArtifactSharePopoverProps {
   artifactId: string;
@@ -59,7 +62,15 @@ export function ArtifactSharePopover({ artifactId, artifactType }: ArtifactShare
       if (isLoopbackUrl(url)) {
         toast.warning(t('sharePreview.localOnlyTitle'), {
           description: t('sharePreview.localOnlyDescription'),
-          duration: LOCAL_ONLY_TOAST_MS,
+          duration: REACHABILITY_TOAST_MS,
+        });
+      } else if (isQuickTunnelUrl(url)) {
+        const descKey = result.password_protected
+          ? 'sharePreview.temporaryDescriptionProtected'
+          : 'sharePreview.temporaryDescription';
+        toast.success(t('sharePreview.successTitle'), {
+          description: t(descKey, { days: shareTtlDays }),
+          duration: REACHABILITY_TOAST_MS,
         });
       } else {
         const descKey = result.password_protected
