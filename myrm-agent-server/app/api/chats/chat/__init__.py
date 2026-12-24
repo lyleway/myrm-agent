@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from ..test_fixtures import router as test_fixtures_router
+from .approvals import router as approvals_router
 from .catchup import router as catchup_router
 from .command_matrix import router as command_matrix_router
 from .compaction import router as compaction_router
@@ -51,5 +52,6 @@ router.include_router(export_pack_router)
 router.include_router(ui_interaction_router)
 router.include_router(thought_control_router)
 router.include_router(command_matrix_router)
+router.include_router(approvals_router)
 
 __all__ = ["router"]

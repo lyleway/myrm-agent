@@ -3,27 +3,21 @@
 import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from '@/lib/utils/toast';
-import { markLocalBackendUnreachable } from '@/lib/backend-health';
 import { whenDatabaseReady } from '@/lib/platform-readiness';
 import { isLocalMode } from '@/lib/deploy-mode';
-import { API_BASE_URL } from '@/lib/api';
-import useApprovalStore, { normalizeApprovalPayload, type ApprovalPayload } from '@/store/useApprovalStore';
+import { listPendingApprovals } from '@/services/approvals';
+import useApprovalStore, { type ApprovalPayload } from '@/store/useApprovalStore';
 import useChatStore from '@/store/useChatStore';
 
 const STARTUP_DELAY_MS = 200;
 const STARTUP_RECOVERY_MAX_ATTEMPTS = 3;
 const STARTUP_RECOVERY_RETRY_DELAY_MS = 500;
 const DEBOUNCE_WINDOW_MS = 2_000;
-const FETCH_LIMIT = 100;
 
 const recoveryState = {
   lastFetchAt: 0,
   inflight: null as Promise<number> | null,
 };
-
-interface ApprovalListResponse {
-  approvals?: Record<string, unknown>[];
-}
 
 export async function fetchPendingApprovals(): Promise<ApprovalPayload[]> {
   if (isLocalMode()) {
@@ -32,24 +26,7 @@ export async function fetchPendingApprovals(): Promise<ApprovalPayload[]> {
       return [];
     }
   }
-
-  const url = `${API_BASE_URL}/approvals?limit=${FETCH_LIMIT}&offset=0`;
-  const response = await fetch(url, { method: 'GET', credentials: 'include' });
-
-  // Next dev proxy returns 5xx when :8080 is down (ECONNREFUSED), not an approvals API error.
-  if (response.status >= 500) {
-    markLocalBackendUnreachable();
-    return [];
-  }
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch pending approvals: ${response.status}`);
-  }
-
-  const json = (await response.json()) as ApprovalListResponse;
-  const records = Array.isArray(json.approvals) ? json.approvals : [];
-
-  return records.map((record) => normalizeApprovalPayload(record));
+  return listPendingApprovals();
 }
 
 /**

@@ -7,13 +7,15 @@
 - Transport: How a known agent is driven: as a CLI process, over ACP, or over its own app server.
 - PermissionFlags: The flags of a command line that choose what an agent may do without asking, and how they are taken out of a config's args.
 - InlineConfig: A configuration an agent takes inline in one environment variable, of which the host owns some paths.
+- AcpAdapter: The second package an ACP agent is installed with: the bridge that speaks ACP for an agent that does not.
+- executable_stem: The bare lowercase name of a command's file, the key a command is found by.
 - DriverSpec: Per-agent contract: what it is called, how it is installed, driven, logged in to and made to ask.
 
 [POS]
 What a contract is made of, not which agents have one (``registry``) nor the command lines derived from it
 (``launch``). A spec that contradicts itself (an ACP agent with no permission flags, a CLI agent with a permission mode
-it cannot be put in, a blank title) cannot be built, so a half-added agent fails when the harness is imported rather
-than when someone first starts it.
+it cannot be put in, an ACP agent that neither names the session mode it asks in nor says it has none, a blank title)
+cannot be built, so a half-added agent fails when the harness is imported rather than when someone first starts it.
 """
 
 from __future__ import annotations
@@ -35,6 +37,12 @@ Transport = Literal["cli", "acp", "app_server"]
 # A backend is the bare lowercase name of its executable: what a command is found by once its path and extension are gone.
 _BACKEND_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 _ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
+_EXACT_VERSION = re.compile(r"\d+\.\d+\.\d+")
+
+
+def executable_stem(command: str) -> str:
+    """The bare lowercase name of ``command``'s file, without its folder or extension: how a command is found."""
+    return os.path.basename(command.strip()).lower().split(".", 1)[0]
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +111,36 @@ class InlineConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class AcpAdapter:
+    """The second package an ACP agent is installed with: the bridge that speaks ACP in the place of an agent that does not.
+
+    The host starts the bridge and the bridge starts the agent, so the bridge is the file a turn executes and the
+    version the agent reports in ``initialize``. Its release is pinned because the bridge of one maintainer is no
+    release of the agent it carries.
+    """
+
+    package: str  # the npm package of the bridge
+    version: str  # the exact release the host installs and judges the agent's ``minimum_version`` against
+    executable: str  # the bare lowercase name of the file the package puts in the managed ``bin``
+
+    @property
+    def install_spec(self) -> str:
+        """What ``npm install`` is given: the package at its pinned release."""
+        return f"{self.package}@{self.version}"
+
+    def problems(self) -> list[str]:
+        """What is wrong with this adapter, as the contract names it; empty when nothing is."""
+        problems: list[str] = []
+        if not self.package.strip():
+            problems.append("the adapter must name its npm package")
+        if not _EXACT_VERSION.fullmatch(self.version):
+            problems.append(f"the adapter version {self.version!r} must be one exact release such as 1.2.3")
+        if not _BACKEND_NAME.fullmatch(self.executable):
+            problems.append("the adapter executable must be the bare lowercase name of its file")
+        return problems
+
+
+@dataclass(frozen=True, slots=True)
 class DriverSpec:
     """Everything the host knows about one agent: its names, its install, its login, its launch and its permissions.
 
@@ -135,9 +173,16 @@ class DriverSpec:
     # The session mode an ACP agent reports once it asks the host; anything else in ``safe`` mode is not left standing.
     # An agent outside the contract has its host declare that mode as ``RuntimeConfig.ask_mode``.
     acp_ask_mode: str | None = None
-    # The oldest version of an ACP agent the host speaks to, as the agent says it in ``initialize``; an older one is
-    # refused when a turn starts it. Every ACP agent is driven by the same runtime, so what a version is too old for is a
-    # fact of the agent and is kept here; Codex's floor stays with its own protocol.
+    # The agent has no mode in which it asks the host before it acts, so nothing a session reports could show that it
+    # does: ``safe`` is refused before it is started and only ``allow_all`` runs it. Declared instead of ``acp_ask_mode``.
+    acp_no_ask_proof: bool = False
+    # An ACP agent that does not speak ACP itself is reached through a bridge package installed beside it. A command
+    # named after the agent or after the bridge finds this contract, and a turn starts the bridge.
+    adapter: AcpAdapter | None = None
+    # The oldest version of an ACP agent the host speaks to, as the agent says it in ``initialize`` (the bridge's, for
+    # an agent with an ``adapter``); an older one is refused when a turn starts it. Every ACP agent is driven by the
+    # same runtime, so what a version is too old for is a fact of the agent and is kept here; Codex's floor stays with
+    # its own protocol.
     minimum_version: tuple[int, int, int] | None = None
     # An ACP agent that takes ``additionalDirectories`` only when it creates a session: a resumed session keeps the
     # folders it was created with, so the host hands it none (a turn that names folders says so with a
@@ -211,11 +256,7 @@ class DriverSpec:
         elif self.permission_mode_args:
             problems.append("only a CLI agent has permission_mode_args: any other asks the host or is given its policy")
 
-        if self.transport == "acp":
-            if not (self.acp_ask_mode or "").strip():
-                problems.append("an ACP agent needs the session mode it reports once it asks the host (acp_ask_mode)")
-        elif self.acp_ask_mode is not None:
-            problems.append("only an ACP agent has an acp_ask_mode")
+        problems.extend(self._acp_only_problems())
         if self.transport != "acp" and self.minimum_version is not None:
             problems.append(
                 "only an ACP agent has a minimum_version: an app server's floor stays with its protocol, "
@@ -223,8 +264,11 @@ class DriverSpec:
             )
         if self.roots_at_create_only and self.transport != "acp":
             problems.append("only an ACP agent takes extra folders in its session (roots_at_create_only)")
-        if self.transport != "cli" and not self.launch_args:
-            problems.append("an ACP or app-server agent needs the launch_args that start it that way")
+        speaks_acp_itself = self.transport == "acp" and self.adapter is None
+        if (self.transport == "app_server" or speaks_acp_itself) and not self.launch_args:
+            problems.append(
+                "an ACP agent without an adapter, or an app-server agent, needs the launch_args that start it that way"
+            )
         if any(not _ENV_NAME.fullmatch(name) for name, _ in self.host_env):
             problems.append("host_env names must be environment variable names")
         if self.inline_config is not None:
@@ -236,6 +280,36 @@ class DriverSpec:
             if Path(marker_file).is_absolute() or ".." in Path(marker_file).parts or not marker_text.strip():
                 problems.append("a login marker names a file inside the home and the text that file must hold")
         return problems
+
+    def _acp_only_problems(self) -> list[str]:
+        """What only an ACP agent has (its proof that it asks, its adapter) and what is wrong with it."""
+        if self.transport != "acp":
+            only = (
+                (self.acp_ask_mode is not None, "an acp_ask_mode"),
+                (self.acp_no_ask_proof, "an acp_no_ask_proof"),
+                (self.adapter is not None, "an adapter"),
+            )
+            return [f"only an ACP agent has {what}" for declared, what in only if declared]
+        problems = self._ask_proof_problems()
+        if self.adapter is not None:
+            problems.extend(self.adapter.problems())
+            if self.adapter.executable == self.backend:
+                problems.append(
+                    "the adapter is another executable than the agent's own, or no command could tell them apart"
+                )
+        return problems
+
+    def _ask_proof_problems(self) -> list[str]:
+        """What is wrong with the proof an ACP agent gives that it asks: one session mode, or the declaration of none."""
+        if self.acp_no_ask_proof:
+            both = "an ACP agent shows that it asks by one session mode (acp_ask_mode) or declares it has none"
+            return [f"{both} (acp_no_ask_proof), not both"] if self.acp_ask_mode is not None else []
+        if (self.acp_ask_mode or "").strip():
+            return []
+        return [
+            "an ACP agent needs the session mode it reports once it asks the host (acp_ask_mode), "
+            "or the declaration that it has none (acp_no_ask_proof)"
+        ]
 
     def _mode_args_problems(self) -> list[str]:
         """What is wrong with the way a CLI agent is put in each permission mode."""

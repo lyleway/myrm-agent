@@ -1,14 +1,14 @@
 """Whether an ACP agent can take a turn, judged by a real handshake before the first turn starts it.
 
 [INPUT]
-- toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
+- toolkits.acp.drivers::command_driver, resolve_acp_args (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.runtime._base::build_safe_env (POS: Base class for RuntimeBackend implementations.)
-- toolkits.acp.runtime.acp.ask_mode::SessionReport, expected_ask_mode, hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
+- toolkits.acp.runtime.acp.ask_mode::SessionReport, ask_proof_refusal, expected_ask_mode, hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.refused_callbacks::RefusedCallbacks (POS: The client callbacks a host does not serve, each refused as ``method not found``)
 - toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE (POS: The continuity half of AcpRuntime)
-- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_supported_version, said_version (POS: What must hold before an ACP agent takes a turn)
+- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_supported_version, said_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.acp.stalled_agent::leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
 - toolkits.acp.types::RuntimeConfig (POS: ACP runtime type definitions layer.)
 - acp (POS: ACP SDK; optional extra, imported when a probe runs)
@@ -21,7 +21,8 @@
 [POS]
 The check a host runs before it offers an agent. It uses what a turn uses: the environment of the account (``build_safe_env``),
 the arguments of the contract, the version floor and the ask-mode hold, judged on the agent's own answers to
-``initialize`` and ``session/new``. The session is opened in an empty folder and removed again, and the agent is ended
+``initialize`` and ``session/new``; an agent whose contract declares no proof that it asks is refused for ``safe``
+before it is started. The session is opened in an empty folder and removed again, and the agent is ended
 before ``preflight`` returns. The probe declares the terminal login capability, and nothing else: that makes the agent
 declare its terminal sign-in, whose command line is only shown, since a probe never signs in and writes no file.
 """
@@ -37,9 +38,14 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from myrm_agent_harness.toolkits.acp.drivers import command_driver
+from myrm_agent_harness.toolkits.acp.drivers import command_driver, resolve_acp_args
 from myrm_agent_harness.toolkits.acp.runtime._base import build_safe_env
-from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import SessionReport, expected_ask_mode, hold_to_ask_mode
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import (
+    SessionReport,
+    ask_proof_refusal,
+    expected_ask_mode,
+    hold_to_ask_mode,
+)
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.refused_callbacks import RefusedCallbacks
 from myrm_agent_harness.toolkits.acp.runtime.acp.sdk_log import quiet_vendor_notifications
@@ -145,6 +151,9 @@ async def preflight(
     command = config.command
     if command is None:
         return PreflightResult(PreflightOutcome.NOT_STARTED, message="The agent has no command to start")
+    problem = ask_proof_refusal(config, name)
+    if problem is not None:
+        return PreflightResult(PreflightOutcome.ASK_MODE_UNAVAILABLE, message=problem)
     try:
         require_acp_sdk()
         env = build_safe_env(config)
@@ -224,8 +233,9 @@ def _failed(
 def _sign_in_command(config: RuntimeConfig, init: InitializeResponse) -> tuple[str, ...]:
     """The command line that starts the agent's terminal sign-in: its launch, then the arguments it declares for it.
 
-    The launch of a known agent is its contract's, since the args of a config do not start it; any other agent is
-    started by the args the config gives it. An agent that declares no terminal sign-in has no command line to show.
+    The launch of a known agent is its contract's (its adapter's executable, if it has one), since the args of a config
+    do not start it; any other agent is started by the args the config gives it. An agent that declares no terminal
+    sign-in has no command line to show.
     """
     from acp.schema import TerminalAuthMethod
 
@@ -234,7 +244,7 @@ def _sign_in_command(config: RuntimeConfig, init: InitializeResponse) -> tuple[s
         return ()
     driver = command_driver(config.command)
     launch = driver.launch_args if driver is not None else tuple(config.args)
-    return (config.command, *launch, *(method.args or ()))
+    return (resolve_acp_args(config.command, []).executable, *launch, *(method.args or ()))
 
 
 async def _judge(

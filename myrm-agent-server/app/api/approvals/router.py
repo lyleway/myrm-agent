@@ -1,6 +1,7 @@
 """[INPUT]
 - app.services.approvals.registry::ApprovalRegistry (POS: 统一的拦截审批注册与唤醒中枢)
 - .rule_offer::takes_rule_offer (POS: 批准时附带 allow_always 即采纳权限请求提议的常驻规则，远程连接被拒)
+- .schemas::ApprovalRecordResponse (POS: 一条审批在接口上的呈现)
 - myrm_agent_harness.agent.security.jit_gate::JITDualVerificationGate (POS: 执行期防掉包与现势策略双重动态断言网关)
 - myrm_agent_harness.api.security::rollback_workspace_snapshot (POS: 快照回滚底层核心)
 
@@ -32,6 +33,7 @@ from pydantic import BaseModel
 from app.api.approvals.batch import router as batch_router
 from app.api.approvals.credentials import router as credentials_router
 from app.api.approvals.rule_offer import takes_rule_offer
+from app.api.approvals.schemas import ApprovalRecordResponse
 from app.api.approvals.test_routes import router as test_routes_router
 from app.database.models.approval import ApprovalRecord
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
@@ -66,32 +68,6 @@ class ResolveApprovalRequest(BaseModel):
     comment: str | None = None
     allow_always: bool | str | AllowAlwaysValue | None = None
     ttl_seconds: int | float | None = None
-
-
-class ApprovalRecordResponse(BaseModel):
-    id: str
-    action_type: str
-    reason: str | None
-    severity: str
-    payload: dict[str, object]
-    status: str
-    created_at: str
-    chat_id: str | None
-    expires_at: str | None
-
-    @classmethod
-    def from_orm(cls, record: ApprovalRecord) -> ApprovalRecordResponse:
-        return cls(
-            id=record.id,
-            action_type=record.action_type,
-            reason=record.reason,
-            severity=record.severity,
-            payload=record.payload or {},
-            status=record.status,
-            created_at=record.created_at.isoformat() if record.created_at else "",
-            chat_id=record.chat_id,
-            expires_at=record.expires_at.isoformat() if record.expires_at else None,
-        )
 
 
 class ApprovalListResponse(BaseModel):

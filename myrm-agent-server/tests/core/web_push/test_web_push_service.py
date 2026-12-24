@@ -12,7 +12,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.core.web_push.service import BroadcastResult, WebPushService, get_web_push_service
+from app.core.web_push.service import BroadcastResult, PushDelivery, WebPushService, get_web_push_service
+
+_DELIVERY = PushDelivery(ttl=3600, urgency="normal")
 
 
 def _mock_session_ctx(mock_db: AsyncMock) -> AsyncMock:
@@ -171,7 +173,7 @@ class TestBroadcast:
             "app.database.connection.get_session",
             return_value=_mock_session_ctx(mock_db),
         ):
-            result = await svc.broadcast("Test", "Body")
+            result = await svc.broadcast("Test", "Body", delivery=_DELIVERY)
 
         assert result == BroadcastResult(subscriptions=0)
 
@@ -197,11 +199,12 @@ class TestBroadcast:
             ),
             patch.object(svc, "_send_one", mock_send),
         ):
-            result = await svc.broadcast("Title", "Body", "/chat")
+            result = await svc.broadcast("Title", "Body", "/chat", delivery=_DELIVERY)
 
         assert result == BroadcastResult(subscriptions=2)
         assert result.delivered == 2
         assert mock_send.call_count == 2
+        assert all(call.kwargs["delivery"] == _DELIVERY for call in mock_send.call_args_list)
 
     @pytest.mark.asyncio
     async def test_reports_why_each_missed_subscription_failed(self) -> None:
@@ -229,7 +232,7 @@ class TestBroadcast:
             ),
             patch.object(svc, "_send_one", side_effect=side_effect),
         ):
-            result = await svc.broadcast("Title", "Body")
+            result = await svc.broadcast("Title", "Body", delivery=_DELIVERY)
 
         assert result == BroadcastResult(subscriptions=2, failures=("HTTP 500 Internal Server Error",))
         assert result.delivered == 1

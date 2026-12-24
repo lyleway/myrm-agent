@@ -183,7 +183,7 @@ class AcpSessionSource:
         transport = spawn_agent_process(
             # The SDK's client interface is wider than a replay needs; the callbacks it never makes are not defined.
             replay,  # type: ignore[arg-type]
-            self._command,
+            launch.executable,
             *launch.args,
             env=build_safe_env(self._config),
             cwd=tempfile.gettempdir(),
