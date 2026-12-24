@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
+    is_config_or_auth_context,
     is_persistent_quota_depleted_error,
     is_quota_or_rate_limit_error,
     is_retryable_search_error,
@@ -145,6 +146,16 @@ class TestParallel:
         }
         assert rows[0].snippet == "a ... b"
 
+    async def test_country_reaches_advanced_settings_location(self, network: Arm) -> None:
+        sent = network({"results": []})
+        await _search("parallel_ai", country="US", processor="pro")
+        assert sent[0].body == {
+            "search_queries": ["q text"],
+            "objective": "q text",
+            "mode": "advanced",
+            "advanced_settings": {"max_results": 7, "location": "US"},
+        }
+
 
 class TestGooglePse:
     async def test_engine_id_travels_as_cx_and_is_not_repeated(self, network: Arm) -> None:
@@ -199,6 +210,17 @@ class TestDataForSeo:
         await _search("dataforseo", key="login:pass", language_name="German")
         task = sent[0].body[0]  # type: ignore[index]
         assert "language_code" not in task and task["language_name"] == "German"
+
+    async def test_country_and_domains_reach_the_task(self, network: Arm) -> None:
+        sent = network({"tasks": []})
+        await _search("dataforseo", key="login:pass", country="United States", search_domain_filter=["a.com"])
+        body = sent[0].body
+        assert isinstance(body, list)
+        task = body[0]
+        assert isinstance(task, dict)
+        assert task["location_name"] == "United States"
+        assert task["domain"] == ["a.com"]
+        assert "location_code" not in task
 
     async def test_key_without_login_password_is_a_config_error(self, network: Arm) -> None:
         network({})
@@ -329,15 +351,31 @@ class TestKeenable:
         sent = network({"results": []})
 
         await RestSearch("keenable", api_key="key").search("q", 100)
+        await RestSearch("keenable", api_key="key").search("q", 0)
 
-        assert sent[0].body["max_results"] == 50
+        assert [request.body["max_results"] for request in sent] == [50, 1]
 
     async def test_domain_filter_uses_site_operators_in_the_query(self, network: Arm) -> None:
         sent = network({"results": []})
 
         await _search("keenable", search_domain_filter=["a.com", "b.org"])
+        await _search("keenable", search_domain_filter=["docs.python.org"])
 
+        assert [request.body["query"] for request in sent] == [
+            "q text site:a.com OR site:b.org",
+            "q text site:docs.python.org",
+        ]
         assert sent[0].body == {"query": "q text site:a.com OR site:b.org", "max_results": 7}
+
+    async def test_parse_tolerates_absent_fields_and_non_object_rows(self, network: Arm) -> None:
+        network({"results": [{"title": "T"}, "not-an-object", {"url": "https://b.example", "snippet": "S"}]})
+
+        rows = await _search("keenable")
+
+        assert [(r.title, r.link, r.snippet, r.date) for r in rows] == [
+            ("T", "", "", None),
+            ("Untitled", "https://b.example", "S", None),
+        ]
 
     async def test_extras_never_override_mapped_fields(self, network: Arm) -> None:
         sent = network({"results": []})
@@ -372,6 +410,31 @@ class TestKeenable:
                 id="429_throttle",
             ),
             pytest.param(
+                403,
+                {"error": "Forbidden", "type": "permission_error", "code": "credentials_forbidden", "retryable": False},
+                SearchFailureKind.CONFIG_OR_AUTH,
+                id="403_refused_key",
+            ),
+            pytest.param(
+                403,
+                {"error": "Forbidden", "type": "permission_error", "code": "credentials_forbidden"},
+                SearchFailureKind.CONFIG_OR_AUTH,
+                id="403_refused_key_without_retryable_field",
+            ),
+            pytest.param(
+                403,
+                {"error": "Upstream forbidden", "type": "target_error", "code": "target_blocked", "retryable": False},
+                None,
+                id="403_target_blocked",
+            ),
+            pytest.param(
+                403,
+                {"error": "Forbidden", "type": "permission_error", "code": "private_url_not_allowed"},
+                None,
+                id="403_private_url",
+            ),
+            pytest.param(403, {"error": "Forbidden"}, SearchFailureKind.CONFIG_OR_AUTH, id="403_without_code"),
+            pytest.param(
                 422,
                 {"error": "Search failed", "code": "search_failed_upstream", "retryable": True},
                 SearchFailureKind.TRANSIENT,
@@ -393,6 +456,13 @@ class TestKeenable:
                 id="502_declared_final",
             ),
             pytest.param(503, {"error": "Service unavailable"}, SearchFailureKind.TRANSIENT, id="503_no_flag"),
+            pytest.param(
+                400,
+                {"error": "Invalid parameter", "code": "invalid_parameter", "retryable": False},
+                None,
+                id="400_invalid_parameter",
+            ),
+            pytest.param(404, {"error": "Not found"}, None, id="404_without_retryable_field"),
         ],
     )
     async def test_declared_failure_follows_status_and_retryable_flag(
@@ -408,6 +478,7 @@ class TestKeenable:
         assert caught.value.context.error_code == reply.get("code")
         assert caught.value.context.retryable is (kind is SearchFailureKind.TRANSIENT)
         assert is_retryable_search_error(caught.value) is (kind is SearchFailureKind.TRANSIENT)
+        assert is_config_or_auth_context(caught.value.context) is (kind is SearchFailureKind.CONFIG_OR_AUTH)
 
 
 class TestCredentials:
