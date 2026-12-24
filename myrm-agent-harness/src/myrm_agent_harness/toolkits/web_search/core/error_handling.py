@@ -279,6 +279,8 @@ def is_config_or_auth_context(context: ErrorContext | None) -> bool:
         return False
     if context.kind is not None:
         return context.kind is SearchFailureKind.CONFIG_OR_AUTH
+    if context.declared_final:
+        return False
     return context.status_code in _CREDENTIAL_REJECTED_STATUSES
 
 

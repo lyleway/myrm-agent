@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { E2EE_ALGORITHM } from '@/lib/e2ee/protocol';
+import type { TunnelStatus } from '@/services/remoteAccess';
 import { AccessCard } from '../AccessCard';
 import {
   INGRESS_URL,
@@ -97,6 +98,19 @@ describe('AccessCard public ingress', () => {
       expect(screen.getByText('access.ingress.passwordRequired')).toBeInTheDocument();
       expect(buttonOf('access.tunnel.start')).toBeDisabled();
     });
+
+    it('keeps a running tunnel stoppable after the password protection was switched off', async () => {
+      doubles.getTunnelStatus.mockResolvedValue(RUNNING);
+      renderCard({ config: { requirePassword: false } });
+
+      expect(await screen.findByText('access.tunnel.stop')).toBeInTheDocument();
+      expect(buttonOf('access.tunnel.stop')).toBeEnabled();
+      fireEvent.click(screen.getByText('access.tunnel.stop'));
+
+      expect(await screen.findByText('access.tunnel.start')).toBeInTheDocument();
+      expect(doubles.stopTunnel).toHaveBeenCalledTimes(1);
+      expect(buttonOf('access.tunnel.start')).toBeDisabled();
+    });
   });
 
   describe('tunnel', () => {
@@ -116,6 +130,32 @@ describe('AccessCard public ingress', () => {
       expect(await screen.findByText('access.tunnel.start')).toBeInTheDocument();
       expect(doubles.stopTunnel).toHaveBeenCalledTimes(1);
       expect(doubles.startTunnel).not.toHaveBeenCalled();
+    });
+
+    it('says it is starting while the tunnel comes up', async () => {
+      let finish: (status: TunnelStatus) => void = () => undefined;
+      doubles.startTunnel.mockReturnValue(new Promise<TunnelStatus>((resolve) => (finish = resolve)));
+      renderCard();
+      fireEvent.click(await screen.findByText('access.tunnel.start'));
+
+      expect(await screen.findByText('access.tunnel.starting')).toBeInTheDocument();
+      expect(buttonOf('access.tunnel.starting')).toBeDisabled();
+      finish(RUNNING);
+      expect(await screen.findByText('access.tunnel.stop')).toBeInTheDocument();
+    });
+
+    it('says it is stopping, not starting, while a running tunnel shuts down', async () => {
+      doubles.getTunnelStatus.mockResolvedValue(RUNNING);
+      let finish: (status: TunnelStatus) => void = () => undefined;
+      doubles.stopTunnel.mockReturnValue(new Promise<TunnelStatus>((resolve) => (finish = resolve)));
+      renderCard();
+      fireEvent.click(await screen.findByText('access.tunnel.stop'));
+
+      expect(await screen.findByText('access.tunnel.stopping')).toBeInTheDocument();
+      expect(buttonOf('access.tunnel.stopping')).toBeDisabled();
+      expect(screen.queryByText('access.tunnel.starting')).not.toBeInTheDocument();
+      finish(STOPPED);
+      expect(await screen.findByText('access.tunnel.start')).toBeInTheDocument();
     });
 
     it('surfaces the error the server reports', async () => {

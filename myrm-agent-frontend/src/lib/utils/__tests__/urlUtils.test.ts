@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isLoopbackHost,
   isLoopbackUrl,
+  isQuickTunnelUrl,
   isUrl,
   isValidExternalUrl,
   isValidPublicIngressBaseUrl,
@@ -101,6 +102,29 @@ describe('isLoopbackUrl', () => {
     '',
   ])('is false for %j', (url) => {
     expect(isLoopbackUrl(url)).toBe(false);
+  });
+});
+
+describe('isQuickTunnelUrl', () => {
+  it.each([
+    'https://shy-fox-12.trycloudflare.com/api/v1/public/artifact-share/abc',
+    'https://SHY-FOX-12.TryCloudflare.com/share/abc',
+  ])('is true for %j, an address that lives and dies with its tunnel', (url) => {
+    expect(isQuickTunnelUrl(url)).toBe(true);
+  });
+
+  it.each([
+    'https://app.example.com/share/abc',
+    'http://127.0.0.1:25808/share/abc',
+    'http://192.168.1.8:25808/share/abc',
+    'https://trycloudflare.com/share/abc',
+    'https://trycloudflare.com.example.com/share/abc',
+    'https://eviltrycloudflare.com/share/abc',
+    '/api/v1/public/artifact-share/abc',
+    'not a url',
+    '',
+  ])('is false for %j', (url) => {
+    expect(isQuickTunnelUrl(url)).toBe(false);
   });
 });
 

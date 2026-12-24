@@ -18,8 +18,9 @@
  *
  * [POS]
  * Address input with connectivity test, tunnel start/stop, Mobile Hub link with QR code, PWA install hint and E2EE
- * algorithm/fingerprint details. The tunnel and the mobile link stay disabled until password protection is on: a
- * browser trusts the server's live answer, the desktop shell the stored setting.
+ * algorithm/fingerprint details. Starting the tunnel and the mobile link stay disabled until password protection is
+ * on: a browser trusts the server's live answer, the desktop shell the stored setting. A running tunnel can always be
+ * stopped, even after the protection was switched off.
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -61,6 +62,10 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
   const [noPhoneAddress, setNoPhoneAddress] = useState(false);
   const localeIsZh = locale.startsWith('zh');
   const passwordProtectionEnabled = isTauriRuntime() ? requirePassword : (serverRequirePassword ?? requirePassword);
+  const tunnelRunning = tunnelStatus?.state === 'running';
+  const tunnelButtonLabel = tunnelRunning
+    ? t(tunnelBusy ? 'access.tunnel.stopping' : 'access.tunnel.stop')
+    : t(tunnelBusy ? 'access.tunnel.starting' : 'access.tunnel.start');
   const docsTunnelUrl = getDocsUrl('/guides/tunnel', locale);
   const mobileHubQrSrc = mobileHubUrl ? `/webui/qrcode.png?url=${encodeURIComponent(mobileHubUrl)}` : '';
   // The link is the one place that names the key the phone will encrypt to, so the fingerprint shown is the link's.
@@ -127,10 +132,9 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
   const handleTunnelToggle = async () => {
     setTunnelBusy(true);
     try {
-      const next =
-        tunnelStatus?.state === 'running'
-          ? await remoteAccessService.stopTunnel()
-          : await remoteAccessService.startTunnel(webuiPort);
+      const next = tunnelRunning
+        ? await remoteAccessService.stopTunnel()
+        : await remoteAccessService.startTunnel(webuiPort);
       setTunnelStatus(next);
       if (next.publicUrl) {
         setPublicIngressBaseUrl(next.publicUrl);
@@ -172,7 +176,7 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
   };
 
   useEffect(() => {
-    if (!passwordProtectionEnabled || tunnelStatus?.state !== 'running' || mobileHubUrl) {
+    if (!passwordProtectionEnabled || !tunnelRunning || mobileHubUrl) {
       return;
     }
     let cancelled = false;
@@ -186,7 +190,7 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
     return () => {
       cancelled = true;
     };
-  }, [passwordProtectionEnabled, tunnelStatus?.state, mobileHubUrl, issueHubUrl]);
+  }, [passwordProtectionEnabled, tunnelRunning, mobileHubUrl, issueHubUrl]);
 
   return (
     <div id="public-ingress" className="p-6 rounded-2xl bg-card border border-border space-y-4">
@@ -225,14 +229,10 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
           <button
             type="button"
             onClick={() => void handleTunnelToggle()}
-            disabled={tunnelBusy || !passwordProtectionEnabled}
+            disabled={tunnelBusy || (!tunnelRunning && !passwordProtectionEnabled)}
             className="px-4 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-600 disabled:opacity-50 text-white text-sm font-bold"
           >
-            {tunnelBusy
-              ? t('access.tunnel.starting')
-              : tunnelStatus?.state === 'running'
-                ? t('access.tunnel.stop')
-                : t('access.tunnel.start')}
+            {tunnelButtonLabel}
           </button>
           <button
             type="button"

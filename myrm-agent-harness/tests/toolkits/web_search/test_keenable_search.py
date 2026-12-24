@@ -121,6 +121,42 @@ async def test_a_declared_final_answer_is_not_retried(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.asyncio
+async def test_a_target_blocked_403_is_final_and_not_a_refused_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_failure
+
+    sent: list[dict[str, object]] = []
+    _network(
+        monkeypatch,
+        [
+            (
+                403,
+                {"error": "Upstream forbidden", "type": "target_error", "code": "target_blocked", "retryable": False},
+            )
+        ],
+        sent,
+    )
+    searcher = WebSearcher(
+        SearchServiceConfig(
+            search_service="keenable",
+            api_key="kk",
+            search_max_retries=2,
+            retry_backoff_base_seconds=0.0,
+            retry_backoff_max_seconds=0.0,
+        )
+    )
+
+    with pytest.raises(SearchAPIError) as raised:
+        await searcher.search("q", 3)
+
+    assert len(sent) == 1
+    assert raised.value.context.status_code == 403
+    assert raised.value.context.kind is None
+    assert raised.value.context.declared_final is True
+    assert raised.value.context.error_code == "target_blocked"
+    assert not is_config_or_auth_failure(raised.value)
+
+
+@pytest.mark.asyncio
 async def test_week_time_range_reaches_keenable_as_published_after(monkeypatch: pytest.MonkeyPatch) -> None:
     sent: list[dict[str, object]] = []
     _network(monkeypatch, [(200, {"results": []})], sent)

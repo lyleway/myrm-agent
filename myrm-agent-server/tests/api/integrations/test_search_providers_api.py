@@ -85,9 +85,7 @@ class TestProviderCatalog:
         assert all(set(entry) == _PROVIDER_KEYS for entry in providers)
 
     @pytest.mark.parametrize("is_local", ["true", "false"])
-    def test_keenable_is_offered_with_a_required_key_in_both_deployment_modes(
-        self, client: TestClient, is_local: str
-    ) -> None:
+    def test_keenable_is_offered_with_a_required_key_in_both_deployment_modes(self, client: TestClient, is_local: str) -> None:
         providers = client.get(f"/api/v1/integrations/search/providers?isLocal={is_local}").json()["data"]["providers"]
 
         keenable = next(entry for entry in providers if entry["slug"] == "keenable")

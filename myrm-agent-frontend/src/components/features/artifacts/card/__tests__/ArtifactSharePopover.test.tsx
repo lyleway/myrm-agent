@@ -121,6 +121,40 @@ describe('ArtifactSharePopover', () => {
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 
+  it('confirms a quick-tunnel link together with the limits of its temporary address', async () => {
+    const tunnelUrl = 'https://shy-fox-12.trycloudflare.com/api/v1/public/artifact-share/abc';
+    mocks.createArtifactSharePreview.mockResolvedValue({ ...PREVIEW, share_url: tunnelUrl });
+    open();
+
+    create();
+
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
+    expect(mocks.writeToClipboard).toHaveBeenCalledWith(tunnelUrl);
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('sharePreview.successTitle', {
+      description: 'sharePreview.temporaryDescription|7',
+      duration: 10_000,
+    });
+    expect(mocks.toastWarning).not.toHaveBeenCalled();
+  });
+
+  it('keeps the password protection in the temporary-address confirmation', async () => {
+    mocks.createArtifactSharePreview.mockResolvedValue({
+      ...PREVIEW,
+      share_url: 'https://shy-fox-12.trycloudflare.com/api/v1/public/artifact-share/abc',
+      password_protected: true,
+    });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'sharePreview.ttlDays|30' }));
+
+    create();
+
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('sharePreview.successTitle', {
+      description: 'sharePreview.temporaryDescriptionProtected|30',
+      duration: 10_000,
+    });
+  });
+
   it('starts the next link from the defaults again', async () => {
     open();
     fireEvent.change(screen.getByPlaceholderText('sharePreview.passwordPlaceholder'), { target: { value: 'secret' } });

@@ -458,13 +458,19 @@ def _keenable_parse(payload: Mapping[str, object], _: SearchRequest) -> list[Row
 
 
 def _keenable_failure_declaration(status: int, answer: Mapping[str, object]) -> DeclaredFailure:
-    """Keenable's statuses and ``retryable`` flag carry the failure kind its HTTP status alone does not."""
-    if status in (401, 403):
+    """Keenable's statuses, error code and ``retryable`` flag carry the failure kind its status alone does not."""
+    if status == 401:
         return DeclaredFailure(SearchFailureKind.CONFIG_OR_AUTH)
     if status == 402:
         return DeclaredFailure(SearchFailureKind.ACCOUNT_STATE)
     if status == 429:
         return DeclaredFailure(SearchFailureKind.RATE_LIMITED)
+    if status == 403:
+        code = answer.get("code")
+        # 403 also answers target-side blocks and disallowed requests; only a rejected credential is configuration.
+        if not isinstance(code, str) or not code or code == "credentials_forbidden":
+            return DeclaredFailure(SearchFailureKind.CONFIG_OR_AUTH)
+        return DeclaredFailure(None)
     retryable = answer.get("retryable")
     if isinstance(retryable, bool):
         return DeclaredFailure(SearchFailureKind.TRANSIENT if retryable else None)
