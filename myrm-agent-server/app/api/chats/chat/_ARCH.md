@@ -20,7 +20,7 @@
 | `rewind.py` | 模块 | Rewind conversation to before a user message; optional `scope` (conversation/files/both) reverts file snapshots and returns reverted-file details. Answers 409 while a turn holds the chat, an IM turn is running in it, or the gateway is draining. | ✅ |
 | `messages.py` | 模块 | Message search (FTS5), paginated loading, focus-flush, turn outline (`GET /{chat_id}/outline`), export (metadata + messages without the system's wake notices + agentInfo + toolCallDetails + usageSummary + toolSummary + full-structure secret redaction). `GET /{chat_id}/messages` 与导出里每条消息的 `createdAt` 带 UTC 偏移，守门测试 `tests/api/chats/test_messages_created_at_offset.py`；游标分页、reasoning 并入 `metadata.reasoning_content`、清空，以及搜索/读取/清空/导出失败的 500 应答见 `tests/api/chats/test_chat_messages_api.py`，大纲路由见 `tests/api/chats/test_chat_turn_outline_api.py`。 | — |
 | `export_helpers.py` | 模块 | Chat export 数据载荷聚合（工具统计/工具详情/智能体元数据）与凭据脱敏：整个载荷（含字典键）按字段名遮蔽，超深容器换成标记而不是原样导出；工具参数在拼成一行摘要之前先按字段名遮蔽；工具详情的 `turnIndex` 是调用所属回复在被导出的 assistant 消息里的序号（重新生成后被丢弃的回复不导出、不占号），回复时间经 `as_utc` 取 epoch；守门测试 `tests/api/chats/test_export_chat_turn_attribution.py`；工具参数摘要截断、回复序号兜底、智能体身份块见 `tests/api/chats/test_export_helpers.py`。 | ✅ |
-| `title.py` | 模块 | if not chat_id.strip(): | ✅ |
+| `title.py` | 模块 | 会话标题：`PUT /{chat_id}/title`（手动改名）与 `POST /generate-title`（按内容生成标题） | ✅ |
 | `trash.py` | 模块 | Chat trash (recycle bin) API endpoints. | ✅ |
 | `share/` | 子包 | 会话分享（时间受限只读公开链接，支持可选密码）：`manage.py` 创建/撤销/状态、`public.py` 公开页与密码门；详见 [share/_ARCH.md](share/_ARCH.md) | ✅ |
 | `turn.py` | 模块 | Turn lifecycle: regenerate（`instruction` 引导文本先过风控闸门，被拦返回 400 `risk_held`，上一轮回答保持活动；它随后作为 `regenerate_instruction` 进入聊天流，那里再单独过一次闸）, sibling switch/list, truncate-after (edit-resend). 无 HTTP retry/undo：WebUI 的回退走 `rewind.py`（按消息 id 定位 + 确认），IM `/retry`·`/undo` 与压缩耗尽回滚直接调用 `ChatService.retry_last_turn`/`undo_last_turn`。 | ✅ |
@@ -30,4 +30,5 @@
 | `memory_extract.py` | 模块 | `POST /{chat_id}/memory/retry-extract` — 对最近一轮 user/assistant 重新调度 memory extract；incognito / 无效 turn → 400；chat 不存在 → 404；返回 `scheduled` / `already_in_flight` | ✅ |
 | `thought_control.py` | 路由 | 思考链提前收敛与主动停止干预控制端点（`POST /{chat_id}/stop-thinking`），遏制长思考死循环与无限推理，强制提前作答 | ✅ |
 | `command_matrix.py` | 路由 | 系统指令矩阵目录（`GET /commands/matrix`）与基于会话状态机的情境感知智能推荐芯片端点（`POST /{chat_id}/commands/suggest`） | ✅ |
+| `approvals.py` | 路由 | 配对手机在本会话的审批：`GET /{chat_id}/approvals`（本会话待办的外部 Agent 权限请求，加上只报数量的其余待办 `desktop_only`）与 `POST /{chat_id}/approvals/{approval_id}/resolve`（只收 `decision`，理由、编辑、常驻规则一律 422；非本会话、非可决议类型或已定案答 404）；会话绑定由移动闸门 `app/remote_access/mobile_gate.py` 负责 | ✅ |
 

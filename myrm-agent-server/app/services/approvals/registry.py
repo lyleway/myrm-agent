@@ -14,6 +14,7 @@
 - ApprovalRegistry: 统一的拦截审批注册与唤醒中枢
 - list_pending_growth: PENDING 背景成长草稿查询（去重/上限 SSOT）
 - find_pending_outbound_drafts: 按 ID 前缀查找待审核的被扣留回复（/draft 命令入口，仅 outbound_draft）
+- list_pending_for_chat: 一个会话里指定类型的待办审批，与 count_pending_for_chat 共用同一条「待办」判定（配对手机按会话取自己可决议的那几类）
 
 [POS]
 统一审批流调度器。负责将各种拦截节点落库并推送 SSE 事件，接收 resolve 指令。
@@ -30,6 +31,7 @@ edited_payload 写不进 rule_offer / rule_granted（仲裁器读回 rule_grante
 
 import asyncio
 import logging
+from collections.abc import Collection
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -332,19 +334,36 @@ class ApprovalRegistry:
     )
 
     @classmethod
-    async def count_pending_for_chat(cls, chat_id: str) -> int:
+    def _pending_of_chat(cls, chat_id: str) -> tuple[ColumnElement[bool], ...]:
+        """What makes an approval one of ``chat_id``'s pending ones: the count and the per-chat list share it."""
+        return (ApprovalRecord.status == "PENDING", ApprovalRecord.chat_id == chat_id, ~cls._BACKGROUND_GROWTH)
+
+    @classmethod
+    async def count_pending_for_chat(cls, chat_id: str, *, excluding: Collection[str] = ()) -> int:
+        """How many approvals of ``chat_id`` wait for a person, those of the ``excluding`` types left out."""
         if not chat_id.strip():
             return 0
         async with get_session() as db:
-            stmt = (
-                select(func.count())
-                .select_from(ApprovalRecord)
-                .where(ApprovalRecord.status == "PENDING")
-                .where(ApprovalRecord.chat_id == chat_id)
-                .where(~cls._BACKGROUND_GROWTH)
-            )
+            stmt = select(func.count()).select_from(ApprovalRecord).where(*cls._pending_of_chat(chat_id))
+            if excluding:
+                stmt = stmt.where(ApprovalRecord.action_type.not_in(sorted(excluding)))
             result = await db.execute(stmt)
             return int(result.scalar_one())
+
+    @classmethod
+    async def list_pending_for_chat(cls, chat_id: str, action_types: Collection[str], limit: int = 50) -> list[ApprovalRecord]:
+        """The pending approvals of ``chat_id`` whose type is in ``action_types``, oldest first (the one to expire first leads)."""
+        if not chat_id.strip() or not action_types:
+            return []
+        async with get_session() as db:
+            stmt = (
+                select(ApprovalRecord)
+                .where(*cls._pending_of_chat(chat_id), ApprovalRecord.action_type.in_(sorted(action_types)))
+                .order_by(ApprovalRecord.created_at.asc(), ApprovalRecord.id.asc())
+                .limit(limit)
+            )
+            result = await db.execute(stmt)
+            return list(result.scalars().all())
 
     @classmethod
     async def _sync_copilot_pending(cls, chat_id: str | None) -> None:

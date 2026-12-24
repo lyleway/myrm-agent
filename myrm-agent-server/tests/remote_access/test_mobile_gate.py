@@ -135,6 +135,24 @@ def test_scoped_control_token_authorizes_matching_paths() -> None:
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chats/chat-b/cancel")
 
 
+def test_scoped_control_token_authorizes_only_its_chats_approvals() -> None:
+    token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
+    assert pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals")
+    assert pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals/appr-1/resolve")
+    assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-b/approvals")
+    assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-b/approvals/appr-1/resolve")
+    assert not pair_token_authorizes_path(token, "/api/v1/approvals")
+    assert not pair_token_authorizes_path(token, "/api/v1/approvals/appr-1/resolve")
+
+
+def test_a_hub_or_takeover_token_reaches_no_chat_approval() -> None:
+    hub = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
+    takeover = create_pairing_token(chat_id="chat-a", purpose=BROWSER_TAKEOVER_PURPOSE)
+    for token in (hub, takeover):
+        assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals")
+        assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals/appr-1/resolve")
+
+
 def test_scoped_control_token_rejects_message_cancel_path() -> None:
     token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
     assert not pair_token_authorizes_path(token, "/api/v1/agents/agent/msg-1/cancel")

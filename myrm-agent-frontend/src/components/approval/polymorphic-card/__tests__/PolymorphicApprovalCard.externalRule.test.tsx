@@ -24,9 +24,16 @@ const OFFER = { kind: 'execute', label: 'make test', ttlSeconds: 28_800 } as con
 const permission = (payload: ApprovalPayloadData = {}) =>
   makeApproval('external_agent_permission', { agent: 'claude', kind: 'execute', command: 'make test', ...payload });
 
-const renderCard = (approval: ApprovalPayload, isSubmitting = false) => {
+const renderCard = (approval: ApprovalPayload, isSubmitting = false, decisionOnly = false) => {
   const onResolve = vi.fn().mockResolvedValue(undefined);
-  render(<PolymorphicApprovalCard approval={approval} onResolve={onResolve} isSubmitting={isSubmitting} />);
+  render(
+    <PolymorphicApprovalCard
+      approval={approval}
+      onResolve={onResolve}
+      isSubmitting={isSubmitting}
+      decisionOnly={decisionOnly}
+    />,
+  );
   return { onResolve };
 };
 
@@ -104,5 +111,35 @@ describe('an external agent permission request', () => {
     renderCard(permission({ ruleOffer: OFFER }), true);
 
     expect(dialog().getAttribute('data-loading')).toBe('true');
+  });
+});
+
+describe('an external agent permission request decided on a paired phone', () => {
+  it('shows no note field and offers no standing allow, though the request carries an offer', () => {
+    renderCard(permission({ ruleOffer: OFFER }), false, true);
+
+    expect(screen.queryByPlaceholderText('toolApproval.addCommentPlaceholder')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ALLOW_ALWAYS })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ExternalAgentRuleDialog')).not.toBeInTheDocument();
+  });
+
+  it('still approves once with no note and no standing allow', async () => {
+    const { onResolve } = renderCard(permission({ ruleOffer: OFFER }), false, true);
+
+    await click('toolApproval.approve');
+
+    expect(onResolve).toHaveBeenCalledExactlyOnceWith('approve', '', undefined, {
+      guidance: undefined,
+      action_digest: undefined,
+      actionDigest: undefined,
+    });
+  });
+
+  it('still rejects once', async () => {
+    const { onResolve } = renderCard(permission({ ruleOffer: OFFER }), false, true);
+
+    await click('toolApproval.reject');
+
+    expect(onResolve).toHaveBeenCalledExactlyOnceWith('reject', '', undefined, { feedback: undefined });
   });
 });

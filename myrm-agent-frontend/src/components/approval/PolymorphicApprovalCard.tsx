@@ -22,10 +22,17 @@ interface PolymorphicApprovalCardProps {
   approval: ApprovalPayload;
   onResolve: ApprovalResolveHandler;
   isSubmitting: boolean;
+  /** A paired phone gives the decision alone: no note and no standing rule, which its route refuses. */
+  decisionOnly?: boolean;
 }
 
 /** One pending approval: the review that fits its action type, a comment, and the decision (approve, reject, or an external agent's standing rule). */
-export function PolymorphicApprovalCard({ approval, onResolve, isSubmitting }: PolymorphicApprovalCardProps) {
+export function PolymorphicApprovalCard({
+  approval,
+  onResolve,
+  isSubmitting,
+  decisionOnly = false,
+}: PolymorphicApprovalCardProps) {
   const t = useTranslations('toolApproval');
 
   const [comment, setComment] = useState('');
@@ -73,18 +80,20 @@ export function PolymorphicApprovalCard({ approval, onResolve, isSubmitting }: P
 
       {flags.hasAnySmartDenied && <SmartDeniedBanner />}
 
-      <div className="space-y-2">
-        <label htmlFor={`comment-${approval.approval_id}`} className="text-sm font-medium">
-          {t('commentsOptional')}
-        </label>
-        <Textarea
-          id={`comment-${approval.approval_id}`}
-          placeholder={t('addCommentPlaceholder')}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          rows={3}
-        />
-      </div>
+      {!decisionOnly && (
+        <div className="space-y-2">
+          <label htmlFor={`comment-${approval.approval_id}`} className="text-sm font-medium">
+            {t('commentsOptional')}
+          </label>
+          <Textarea
+            id={`comment-${approval.approval_id}`}
+            placeholder={t('addCommentPlaceholder')}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            rows={3}
+          />
+        </div>
+      )}
 
       <ApprovalActions
         approval={approval}
@@ -93,12 +102,12 @@ export function PolymorphicApprovalCard({ approval, onResolve, isSubmitting }: P
         flags={flags}
         destructiveConfirmed={destructiveConfirmed}
         isSubmitting={isSubmitting}
-        canAllowAlways={ruleOffer !== undefined}
+        canAllowAlways={!decisionOnly && ruleOffer !== undefined}
         onResolve={onResolve}
         onAllowAlways={() => setShowRuleDialog(true)}
       />
 
-      {ruleOffer && (
+      {ruleOffer && !decisionOnly && (
         <ExternalAgentRuleDialog
           open={showRuleDialog}
           onOpenChange={setShowRuleDialog}
