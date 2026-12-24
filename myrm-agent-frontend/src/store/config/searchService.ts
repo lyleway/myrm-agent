@@ -6,7 +6,9 @@
  * ./webSearchConfigGap::runWebSearchConfigGapAction (POS: SSOT for web search config-gap CTA)
  *
  * [OUTPUT]
- * normalizeSearchServiceConfigs, add/update/remove/enable helpers, getActiveSearchServiceConfig: the priority chain
+ * normalizeSearchServiceConfigs, migrateSearchConfigItem, add/update/remove/enable helpers, generateSearchServiceConfigId,
+ * suggestNextPriority, getActiveSearchServiceConfig: priority-chain helpers
+ * getSearchServiceDisplayName: manifest-unavailable display fallback table (including Keenable)
  * guardSearchServiceConfigured, showSearchNotConfiguredToast: setup notice for a turn that needs a search service
  *
  * [POS]

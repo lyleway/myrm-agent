@@ -1051,7 +1051,8 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `services/channels/test_credential_hot_register.py` | 模块 | 凭据保存后的热加载：每个声明凭据的渠道，其配置键都在 `CREDENTIAL_KEY_TO_CHANNEL` 里（voice 声明的 `twilioCredentials` 不在表内，以严格 xfail 记录）；GitHub 与 OneBot 的保存经真实 `from_credentials` 构建渠道并交给网关 `swap_channel` |
 | `api/config/test_sync_channel_credentials_reload.py` | 模块 | 渠道凭据保存后落到运行中的网关，单独保存与批量同步一致：`PUT /config/{key}` 与 `POST /config/sync` 都重载对应渠道；批量里只重载写入成功的凭据键（非凭据键、版本冲突的凭据都不动）；某个渠道换装失败既不使整批失败，也不挡住其余渠道 |
 | `api/config/test_providers_save_applies.py` | 模块 | 保存的 providers 经路由在运行中的系统里生效，单独保存、回滚与批量同步（UI 实际使用的 `POST /config/sync`）一致：有 xAI 供应商就启用 x-live-search 技能（路由层效果），并清掉按旧供应商建成的平台去重 LLM 与记忆管理器（配置服务层的效果，路由只验证恰好生效一次：批量同步后 `get_platform_dedup_llm` 按新配置重新解析）；批量里没有 providers、或 providers 因版本冲突没写入时什么都不动；生效失败不使单独保存与整批同步失败 |
-| `api/config/test_search_services_validation.py` | 模块 | searchServices Omni 422：unknown slug、duplicate enabled priority、non-selectable enabled slug |
+| `api/config/test_search_services_validation.py` | 模块 | searchServices Omni：unknown slug、duplicate enabled priority、non-selectable enabled slug 返回 422；合法优先级链与可选服务商（Keenable、Volcengine Doubao）保存返回 200 |
+| `api/integrations/test_search_providers_api.py` | 模块 | 搜索服务商清单与验证端点：`GET /providers` 在 local/cloud 模式返回同一组 camelCase 字段，Keenable 作为需密钥、可新建的 `all_modes` 条目提供，仅 `google_pse` 停收新配置且 `backendReady` 仍为 true；`POST /verify` 对被拒密钥回 502/52004、空结果回 502/52001、可用或停收但已有配置的服务商回 200，缺必填项在探测前回 400；验证成功后清掉 readiness 判定缓存 |
 | `api/config/test_browser_hot_reload.py` | 模块 | 保存云浏览器或代理设置只重配运行中的池、绝不建池：没有池时什么也不建不重载；运行中的池取到保存的云端点与代理（关闭则清空）；设置可读之前建成的池就地补全（同一个池、从不关闭）；保存发生在建池期间时，重载等建池结束并落到建成的池上；不合法的值不动运行中的池 |
 | `api/config/test_omni_config.py` | 模块 | Omni-Config schema/sync/history/rollback；batch sync duplicate search priority 422 |
 | `api/config/test_retrieval_save_reaches_faq.py` | 模块 | 保存的 embedding 模型到达 FAQ 拦截器：真实路由（`PUT /config/{key}` 与 UI 实际使用的 `POST /config/sync`）+ 真实配置库 + 真实检索配置加载器，只替换 embedding 后端与向量库；保存后的下一次 FAQ 取用用的是最后保存的模型 |
