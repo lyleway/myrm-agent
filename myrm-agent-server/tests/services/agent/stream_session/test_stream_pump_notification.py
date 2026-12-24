@@ -6,6 +6,7 @@ Validates that:
 3. Online tasks (user connected) do NOT produce notifications
 4. Cancelled tasks do NOT produce notifications
 5. SSE error chunks are detected and produce error notifications
+6. The outcome of a detached long turn is published once as a SYSTEM_NOTIFICATION
 """
 
 from __future__ import annotations
@@ -16,9 +17,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.services.agent.stream_session.stream_pump import pump_to_buffer
+from app.services.event.app_event_bus import AppEventType
 
 _PUMP_STREAM_PATH = "app.services.agent.stream_session.stream_pump.generate_cancellable_stream"
 _NOTIF_PATH = "app.services.infra.system_notification.SystemNotificationService.create_notification"
+_BUS_PATH = "app.services.agent.stream_session.away_notice.get_event_bus"
 
 
 def _make_session(
@@ -320,3 +323,84 @@ async def test_whitespace_only_chunks_ignored():
 
     mock_notif.assert_called_once()
     assert mock_notif.call_args[1]["type"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_a_detached_turn_publishes_its_outcome_on_the_event_bus():
+    """The outcome reaches the devices as one SYSTEM_NOTIFICATION, not only the notification center."""
+    session = _make_session(chat_id="chat-abc")
+    buf = _make_buffer()
+
+    async def _gen():
+        yield 'data: {"type": "message", "data": "done"}\n\n'
+
+    bus = MagicMock()
+    with patch(_BUS_PATH, return_value=bus):
+        await _run_pump(session, buf, _gen())
+
+    bus.publish.assert_called_once()
+    event = bus.publish.call_args.args[0]
+    assert event.event_type == AppEventType.SYSTEM_NOTIFICATION
+    assert event.data["meta_data"] == {
+        "chat_id": "chat-abc",
+        "message_id": "test-msg-456",
+        "action_url": "/chat-abc",
+        "level": "success",
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_failed_detached_turn_publishes_an_error_outcome():
+    """A turn that ends in an SSE error is published as an error, so the devices show it as a failure."""
+    session = _make_session()
+    buf = _make_buffer()
+
+    async def _gen():
+        yield 'data: {"type": "error", "data": "LLM overloaded"}\n\n'
+
+    bus = MagicMock()
+    with patch(_BUS_PATH, return_value=bus):
+        await _run_pump(session, buf, _gen())
+
+    bus.publish.assert_called_once()
+    assert bus.publish.call_args.args[0].data["meta_data"]["level"] == "error"
+
+
+@pytest.mark.parametrize(
+    "session_kwargs",
+    [{"is_long_running": False}, {"is_cancelled": True}, {"is_disconnected": False}],
+    ids=["short-turn", "cancelled", "client-present"],
+)
+@pytest.mark.asyncio
+async def test_no_outcome_is_announced_unless_a_turn_outlived_its_client(session_kwargs: dict[str, object]):
+    """Only a turn that ran long and lost its client is announced; the other cases stay silent on every channel."""
+    session = _make_session(**session_kwargs)
+    buf = _make_buffer()
+
+    async def _gen():
+        yield 'data: {"type": "message", "data": "hello"}\n\n'
+
+    bus = MagicMock()
+    with patch(_BUS_PATH, return_value=bus):
+        mock_notif = await _run_pump(session, buf, _gen())
+
+    mock_notif.assert_not_called()
+    bus.publish.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_chat_less_detached_turn_is_recorded_but_not_published():
+    """Without a chat there is no conversation to open from a notification: the record stays, nothing is pushed."""
+    session = _make_session(chat_id=None)
+    buf = _make_buffer()
+
+    async def _gen():
+        yield 'data: {"type": "message", "data": "hello"}\n\n'
+
+    bus = MagicMock()
+    with patch(_BUS_PATH, return_value=bus):
+        mock_notif = await _run_pump(session, buf, _gen())
+
+    mock_notif.assert_called_once()
+    assert mock_notif.call_args.kwargs["meta_data"]["chat_id"] is None
+    bus.publish.assert_not_called()

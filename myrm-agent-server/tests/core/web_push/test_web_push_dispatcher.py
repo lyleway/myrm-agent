@@ -12,7 +12,7 @@ from app.core.web_push.dispatcher import (
     WebPushDispatcher,
     _background_task_title,
 )
-from app.core.web_push.service import BroadcastResult
+from app.core.web_push.service import APPROVAL_DELIVERY, ROUTINE_DELIVERY, BroadcastResult
 from app.services.event.app_event_bus import AppEvent, AppEventType, ServerEventBus
 
 _REACHED_ONE_DEVICE = BroadcastResult(subscriptions=1)
@@ -137,6 +137,71 @@ class TestWebPushDispatcher:
         mock_service.broadcast.assert_called_once()
         kwargs = mock_service.broadcast.call_args.kwargs
         assert kwargs["url"] == "/chat-deep-link?approval=ap-1"
+        assert kwargs["delivery"] == APPROVAL_DELIVERY
+
+    @pytest.mark.asyncio
+    async def test_dispatches_an_away_outcome_to_its_chat_as_a_routine_push(self) -> None:
+        bus = ServerEventBus()
+        dispatcher = WebPushDispatcher(bus)
+
+        mock_service = AsyncMock()
+        mock_service.broadcast = AsyncMock(return_value=_REACHED_ONE_DEVICE)
+
+        with patch(
+            "app.core.web_push.service.get_web_push_service",
+            return_value=mock_service,
+        ):
+            await dispatcher.start()
+
+            bus.publish(
+                AppEvent(
+                    event_type=AppEventType.SYSTEM_NOTIFICATION,
+                    data={
+                        "title": "Task Completed",
+                        "message": "Your background task has successfully completed.",
+                        "meta_data": {"chat_id": "chat-1", "level": "success"},
+                    },
+                )
+            )
+
+            await asyncio.sleep(0.1)
+            await dispatcher.stop()
+
+        mock_service.broadcast.assert_called_once_with(
+            title="Task Completed",
+            body="Your background task has successfully completed.",
+            url="/chat-1",
+            delivery=ROUTINE_DELIVERY,
+        )
+
+    @pytest.mark.asyncio
+    async def test_lifecycle_session_events_are_not_pushed(self) -> None:
+        bus = ServerEventBus()
+        dispatcher = WebPushDispatcher(bus)
+
+        mock_service = AsyncMock()
+        mock_service.broadcast = AsyncMock(return_value=_REACHED_ONE_DEVICE)
+
+        with patch(
+            "app.core.web_push.service.get_web_push_service",
+            return_value=mock_service,
+        ):
+            await dispatcher.start()
+
+            bus.publish(
+                AppEvent(
+                    event_type=AppEventType.SESSION_COMPLETED,
+                    data={"chat_id": "chat-1", "phase": "completed", "was_cancelled": False},
+                )
+            )
+            bus.publish(AppEvent(event_type=AppEventType.SYSTEM_NOTIFICATION, data={"title": "sentinel", "message": "m"}))
+
+            await asyncio.sleep(0.1)
+            await dispatcher.stop()
+
+        # Events are handled in publish order, so the sentinel's push proves the session event was handled and skipped.
+        mock_service.broadcast.assert_called_once()
+        assert mock_service.broadcast.call_args.kwargs["title"] == "sentinel"
 
     @pytest.mark.asyncio
     async def test_skips_unregistered_event(self) -> None:
