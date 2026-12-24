@@ -18,6 +18,11 @@ test_search_dialog_offers_the_real_provider_list_and_unlocks_its_actions
   D2 - A provider that only the server's list carries (the built-in fallback list has no Volcengine Doubao) is in the
        menu and can be picked, so the list came from the real API.
   D3 - That provider needs a key: Validate and Save stay locked until one is typed, then both unlock.
+
+test_search_dialog_saves_keenable_and_shows_its_name
+  K1 - The Add dialog offers Keenable from the server provider list, requiring an API key.
+  K2 - Typing the real Keenable key unlocks Save; Save runs the real verify route and stores the Keenable config.
+  K3 - The reloaded settings page names the stored config Keenable, using the live fallback display table.
 """
 
 from __future__ import annotations
@@ -49,6 +54,7 @@ from tests.support.chrome_mcp_e2e import (  # noqa: E402
     warm_ui_route,
 )
 from tests.support.search_provider_standins import KEY, RefusingSearchProvider  # noqa: E402
+from tests.support.test_secrets import resolve_test_env  # noqa: E402
 
 _SEARCH_PATH = "/settings/search"
 _CONFIG_NAME = "E2E Refused Brave"
@@ -179,6 +185,46 @@ _ACTIONS_UNLOCKED_JS = _KEY_FORM_JS.replace("__TYPE__", "").replace(
     "__READY__", "key.value !== '' && !validate.disabled && !save.disabled"
 )
 
+# Picks Keenable from the same server-backed provider menu and returns every option offered.
+_PICK_KEENABLE_JS = """(() => {
+  const bodyLength = (document.body?.innerText || '').length;
+  const options = Array.from(document.querySelectorAll('div.absolute.z-50 button'));
+  const names = options.map((btn) => (btn.textContent || '').trim());
+  const target = options.filter((btn) => /^Keenable$/.test((btn.textContent || '').trim()));
+  if (target.length !== 1 || target[0].disabled) {
+    return { ready: false, reason: 'no-pickable-keenable-option', options: names, bodyLength };
+  }
+  target[0].click();
+  return { ready: true, options: names, bodyLength };
+})()"""
+
+_TYPE_KEY_JS_WITH_SECRET = _KEY_FORM_JS.replace(
+    "__TYPE__",
+    """Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(key, __KEY__);
+  key.dispatchEvent(new Event('input', { bubbles: true }));""",
+).replace("__READY__", "true")
+
+_CLICK_SAVE_JS = """(() => {
+  const bodyLength = (document.body?.innerText || '').length;
+  __DIALOG__
+  const save = find(/^(Save|保存)$/);
+  if (!save || save.disabled) return { ready: false, reason: 'save-locked', bodyLength };
+  save.click();
+  return { ready: true, bodyLength };
+})()""".replace("__DIALOG__", _DIALOG_JS)
+
+_KEENABLE_CARD_JS = """(() => {
+  const bodyLength = (document.body?.innerText || '').length;
+  const heading = Array.from(document.querySelectorAll('h3')).find(
+    (el) => (el.textContent || '').trim() === 'Keenable',
+  );
+  const card = heading ? heading.closest('[class*="rounded-xl"][class*="border"]') : null;
+  __DIALOG__
+  return { ready: __READY__, hasCard: !!card, hasDialog: !!dialog, bodyLength };
+})()""".replace("__DIALOG__", _DIALOG_JS)
+_KEENABLE_SAVED_JS = _KEENABLE_CARD_JS.replace("__READY__", "!!card && !dialog")
+_KEENABLE_RELOADED_JS = _KEENABLE_CARD_JS.replace("__READY__", "!!card && !dialog")
+
 
 def _stored_config(api_url: str, config_id: str) -> dict[str, object] | None:
     configs = fetch_config_value("searchServices", api_url=api_url).get("searchServiceConfigs")
@@ -206,6 +252,25 @@ def _assert_card_is_quiet(state: dict[str, object], *, enabled: bool, when: str)
     assert state.get("enabled") is enabled, f"the card must read {'Enabled' if enabled else 'Enable'} {when}: {detail}"
     assert state.get("strayZeros") == [], f"the card must draw no bare 0 {when}: {detail}"
     assert state.get("toasts") == [], f"the page must raise no error toast {when}: {detail}"
+
+
+def _wait_stored_keenable(api_url: str, *, timeout_sec: float = 90.0) -> dict[str, object]:
+    """Wait for the Keenable config to be stored, returning only non-secret fields."""
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        configs = fetch_config_value("searchServices", api_url=api_url).get("searchServiceConfigs")
+        if isinstance(configs, list):
+            for item in configs:
+                if isinstance(item, dict) and item.get("search_service") == "keenable":
+                    return {
+                        "id": item.get("id"),
+                        "name": item.get("name"),
+                        "enabled": item.get("enabled"),
+                        "priority": item.get("priority"),
+                        "search_service": item.get("search_service"),
+                    }
+        assert time.monotonic() < deadline, "the server never stored the Keenable config"
+        time.sleep(0.5)
 
 
 @pytest.mark.chrome_e2e(
@@ -291,5 +356,58 @@ def test_search_dialog_offers_the_real_provider_list_and_unlocks_its_actions() -
             assert locked.get("validateDisabled") is True and locked.get("saveDisabled") is True, detail
             _probe(client, page, _TYPE_KEY_JS)
             _probe(client, page, _ACTIONS_UNLOCKED_JS)
+    finally:
+        put_config_value("searchServices", backup or _EMPTY_SETTING, api_url=api_url)
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="GLOBAL_WRITE",
+    workload="STANDARD",
+    private_reason="global_write_non_namespace",
+)
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_search_dialog_saves_keenable_and_shows_its_name() -> None:
+    """Keenable is in the server provider list, saves through the live verify route, and renders by its display name."""
+    api_url = get_e2e_api_url()
+    prepare_e2e_ui_session(api_url)
+    backup = fetch_config_value("searchServices", api_url=api_url)
+    api_key = resolve_test_env("KEENABLE_API_KEY")
+    assert api_key, "KEENABLE_API_KEY must be set in .env.test"
+
+    try:
+        put_config_value("searchServices", _EMPTY_SETTING, api_url=api_url)
+        warm_ui_route(_SEARCH_PATH)
+        with open_settings_subroute(_SEARCH_PATH, timeout_ms=120_000) as (client, page):
+            client.evaluate(page, _DISMISS_MIGRATION_JS, timeout_sec=15.0)
+            dismiss_blocking_modals(client, page)
+
+            _probe(client, page, _CLICK_ADD_JS)
+            _probe(client, page, _DIALOG_LOADED_JS)
+
+            _probe(client, page, _OPEN_MENU_JS)
+            picked = _probe(client, page, _PICK_KEENABLE_JS)
+            options = picked.get("options")
+            assert isinstance(options, list) and any("Keenable" in str(option) for option in options), picked
+
+            locked = _probe(client, page, _KEY_FORM_SHOWN_JS)
+            detail = json.dumps(locked, ensure_ascii=False)
+            assert locked.get("keyTyped") is False, detail
+            assert locked.get("validateDisabled") is True and locked.get("saveDisabled") is True, detail
+
+            _probe(client, page, _TYPE_KEY_JS_WITH_SECRET.replace("__KEY__", json.dumps(api_key)))
+            _probe(client, page, _ACTIONS_UNLOCKED_JS)
+            _probe(client, page, _CLICK_SAVE_JS)
+            saved = _probe(client, page, _KEENABLE_SAVED_JS, timeout_sec=120.0)
+            assert saved.get("ready") is True, json.dumps(saved, ensure_ascii=False)
+
+            stored = _wait_stored_keenable(api_url)
+            assert stored.get("search_service") == "keenable", stored
+
+            reload_mcp_page(client, page, target_url=f"{get_e2e_ui_url().rstrip('/')}{_SEARCH_PATH}", timeout_ms=90_000)
+            dismiss_blocking_modals(client, page)
+            reloaded = _probe(client, page, _KEENABLE_RELOADED_JS)
+            assert reloaded.get("ready") is True, json.dumps(reloaded, ensure_ascii=False)
     finally:
         put_config_value("searchServices", backup or _EMPTY_SETTING, api_url=api_url)
