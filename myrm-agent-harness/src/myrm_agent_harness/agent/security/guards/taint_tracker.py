@@ -78,8 +78,8 @@ _BASH_EGRESS_RE = re.compile(
 )
 
 # A credential-class label outlives the run that recorded it: the model may still remember what it read, so the
-# label stays for the session. EXTERNAL_NETWORK and UNTRUSTED_INGRESS stay per run: they are near-constant after one
-# web use and would flood coding sessions with approvals.
+# label stays for the session. EXTERNAL_NETWORK and UNTRUSTED_INGRESS stay per run: keeping them for the session
+# would add approvals to coding sessions after one web use, and that rate has not been measured.
 _PERSISTED_LABELS = frozenset({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE})
 
 
@@ -301,8 +301,9 @@ def reset_taint_tracker(*, persist_session: bool = True) -> None:
 
     Credential-class labels (SECRET, PII_SENSITIVE) carry over from the run's session and are written back to it as
     the run records them; network-class labels start empty. ``persist_session=False`` is for an unattended run
-    (cron, kanban, eval): its session key names a job or a task that every execution reuses, so an execution starts
-    clean and leaves nothing behind.
+    (cron, kanban, goal, eval). Its session key names a job, a task, a chat or an eval session that every execution
+    reuses, so an execution starts clean and leaves nothing behind: taint does not pass from one unattended execution
+    to the next, nor from it to an attended turn with the same key.
     """
     if persist_session:
         _taint_tracker_var.set(_session_tracker(approval_session_var.get()))

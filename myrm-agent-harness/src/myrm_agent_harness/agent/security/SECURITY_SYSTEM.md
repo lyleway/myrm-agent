@@ -324,7 +324,7 @@ class TaintLabel(StrEnum):
     EXTERNAL_NETWORK = "external_network"    # 来自网络的不可信数据
     SECRET = "secret"                        # 凭据、密钥
     PII_SENSITIVE = "pii_sensitive"          # 个人敏感信息：隐私分类命中 S2/S3 时记录，目前没有汇读取它
-    UNTRUSTED_INGRESS = "untrusted_ingress"  # 来自不可信入站消息：宿主经 record_ingress_taint 写入
+    UNTRUSTED_INGRESS = "untrusted_ingress"  # 不可信入站消息：生产代码无写入点，见下文围栏
 ```
 
 回合开始前写入的标签会被 `reset_all_guards` 清掉，所以不可信入站回合另由围栏标记（见 `untrusted_ingress_fence.py`）。
@@ -361,7 +361,7 @@ class TaintLabel(StrEnum):
 
 **保守策略与智能放行**：由于 LLM 是黑盒，无法确定它是否"忘记"了污点数据，因此一旦标记，污点在整个会话期间持续存在。传统做法是冲突时一律提升到用户审批（导致警报疲劳）。引入 Smart Intent Guard 后，系统能在保证安全的前提下，通过理解用户意图实现智能放行。
 
-`TaintTracker` 本身按运行隔离（`ContextVar`，每个异步上下文独立）。凭据类标签另存进程内的有界存储，以审批会话键为键（超过 `_MAX_TAINT_SESSIONS` 个会话时淘汰最久未用的），`record` 写穿、`reset_taint_tracker` 据此重建：服务端每个回合（含审批续跑）是独立的 asyncio 任务，ContextVar 随回合消失，所以同一会话的后续回合仍带着凭据污点，不同会话互不泄漏。没有会话键的运行把它们存在自己的上下文里；无人值守运行（cron、kanban、eval，会话键是各次执行共用的作业或任务 ID）不读不写该存储，每次执行从无污点开始；存储在进程内存里，服务重启后所有会话从无污点开始。
+`TaintTracker` 本身按运行隔离（`ContextVar`，每个异步上下文独立）。凭据类标签另存进程内的有界存储，以审批会话键为键（超过 `_MAX_TAINT_SESSIONS` 个会话时淘汰最久未用的），`record` 写穿、`reset_taint_tracker` 据此重建：服务端每个回合（含审批续跑）是独立的 asyncio 任务，ContextVar 随回合消失，所以有人在场的同一会话的后续回合仍带着凭据污点，不同会话互不泄漏。没有会话键的运行把它们存在自己的上下文里；无人值守运行（cron、kanban、目标、评测，会话键是作业、任务、聊天或评测会话，每次执行复用）不读不写该存储，每次执行从无污点开始，因此无人值守执行之间，以及无人值守执行与同一聊天的有人在场回合之间，不继承凭据污点；存储在进程内存里，服务重启后所有会话从无污点开始。
 
 ---
 
