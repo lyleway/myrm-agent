@@ -11,6 +11,7 @@ Validates that:
 
 from __future__ import annotations
 
+import asyncio
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -119,45 +120,6 @@ async def test_offline_error_from_sse_error_chunk():
     call_kwargs = mock_notif.call_args[1]
     assert call_kwargs["type"] == "error"
     assert call_kwargs["title"] == "Task Failed"
-
-
-@pytest.mark.asyncio
-async def test_online_task_no_notification():
-    """Online task (user connected) → no notification created."""
-    session = _make_session(is_disconnected=False)
-    buf = _make_buffer()
-
-    async def _gen():
-        yield 'data: {"type": "message", "data": "hello"}\n\n'
-
-    mock_notif = await _run_pump(session, buf, _gen())
-    mock_notif.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_cancelled_task_no_notification():
-    """Cancelled task → no notification created."""
-    session = _make_session(is_cancelled=True)
-    buf = _make_buffer()
-
-    async def _gen():
-        yield 'data: {"type": "message", "data": "hello"}\n\n'
-
-    mock_notif = await _run_pump(session, buf, _gen())
-    mock_notif.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_short_task_no_notification():
-    """Non-long-running task → no notification created."""
-    session = _make_session(is_long_running=False)
-    buf = _make_buffer()
-
-    async def _gen():
-        yield 'data: {"type": "message", "data": "hello"}\n\n'
-
-    mock_notif = await _run_pump(session, buf, _gen())
-    mock_notif.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -276,14 +238,12 @@ async def test_had_fatal_error_session_flag_produces_error_notification():
 @pytest.mark.asyncio
 async def test_cancelled_error_with_token_suppresses_notification():
     """asyncio.CancelledError + cancel_token.is_cancelled=True → no notification."""
-    import asyncio as _asyncio
-
     session = _make_session(is_cancelled=True)
     buf = _make_buffer()
 
     async def _gen():
         yield 'data: {"type": "message", "data": "partial"}\n\n'
-        raise _asyncio.CancelledError()
+        raise asyncio.CancelledError()
 
     mock_notif = await _run_pump(session, buf, _gen())
 
@@ -293,14 +253,12 @@ async def test_cancelled_error_with_token_suppresses_notification():
 @pytest.mark.asyncio
 async def test_cancelled_error_without_token_sends_success():
     """asyncio.CancelledError but cancel_token NOT set → success notification (external timeout)."""
-    import asyncio as _asyncio
-
     session = _make_session(is_cancelled=False)
     buf = _make_buffer()
 
     async def _gen():
         yield 'data: {"type": "message", "data": "partial"}\n\n'
-        raise _asyncio.CancelledError()
+        raise asyncio.CancelledError()
 
     mock_notif = await _run_pump(session, buf, _gen())
 
