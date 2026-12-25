@@ -43,7 +43,7 @@ def _chat(chat_id: str) -> ChatDTO:
     )
 
 
-async def _lookup_chat(chat_id: str) -> ChatDTO:
+async def _lookup_chat(chat_id: str, *, include_trashed: bool = False) -> ChatDTO:
     # A real suspension point ahead of the password gate, so concurrent requests interleave there like they do against
     # the database-backed chat lookup.
     await asyncio.sleep(0)

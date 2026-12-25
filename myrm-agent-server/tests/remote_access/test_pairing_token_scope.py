@@ -51,7 +51,9 @@ class _Post(Protocol):
 def _chats(monkeypatch: pytest.MonkeyPatch) -> None:
     """One chat exists; the chat lookup is the only part of the server that needs a database."""
     monkeypatch.setattr(
-        ChatService, "get_chat_metadata", AsyncMock(side_effect=lambda chat_id: object() if chat_id == _EXISTING else None)
+        ChatService,
+        "get_chat_metadata",
+        AsyncMock(side_effect=lambda chat_id, **_kwargs: object() if chat_id == _EXISTING else None),
     )
 
 

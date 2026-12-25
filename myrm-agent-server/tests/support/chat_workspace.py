@@ -28,7 +28,8 @@ def chats_bound_to_workspaces(bindings: dict[str, Path] | None = None, *, defaul
         for chat_id, workspace in (bindings or {}).items()
     }
 
-    async def get_chat_metadata(chat_id: str) -> ChatDTO | None:
+    # The fixture binds no chat to the trash, so the flag changes nothing here.
+    async def get_chat_metadata(chat_id: str, *, include_trashed: bool = False) -> ChatDTO | None:
         if chat_id in chats or default is None:
             return chats.get(chat_id)
         return ChatDTO(id=chat_id, workspace_dir=str(default), created_at=now, updated_at=now)

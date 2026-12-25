@@ -179,7 +179,7 @@ async def test_the_endpoints_take_turns_on_one_slot(monkeypatch: pytest.MonkeyPa
         probe.scan("suggest")
         return []
 
-    async def get_chat_metadata(chat_id: str) -> SimpleNamespace:
+    async def get_chat_metadata(chat_id: str, *, include_trashed: bool = False) -> SimpleNamespace:
         return SimpleNamespace(id=chat_id, workspace_dir=workspace, project_id=None, agent_id=None)
 
     monkeypatch.setattr(listing, "_list_directories", list_directories)
