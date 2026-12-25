@@ -8,13 +8,14 @@
 - app.core.channel_bridge.config_loader::load_user_configs (POS: decrypted user config loader)
 
 [OUTPUT]
-- ToolSurface: builtin tool flags, prompt mode, search depth, memory recall mode and web search mount for this entry surface
+- ToolSurface: builtin tool flags, prompt mode, memory recall mode and web search mount for this entry surface
 - resolve_tool_surface(): pick the fast-search surface or the general web-chat surface
 
 [POS]
 Entry-surface stage of Agent request conversion. Fast mode is the only surface without bash and file-write tools
 (it keeps a read-only file_read_tool over spill files and uploads): it forces an empty builtin-tool profile, wipes
-skills / MCP / subagents / media generation and mounts no memory tools. It also decides whether web search is
+skills / MCP / subagents / media generation and mounts no memory tools. It caps the run at ``_FAST_ROUND_CAP`` rounds
+and ignores the round cap and engine parameters a saved profile carries. It also decides whether web search is
 mounted, from the search configuration and the profile alone.
 """
 
@@ -35,6 +36,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# The loop guards nudge at 70% and 90% of the round budget (rounds 42 and 54 here). The product default of 100
+# would delay the first nudge to round 70, so a fast turn caps itself below it.
+_FAST_ROUND_CAP = 60
+
 
 @dataclass(slots=True)
 class ToolSurface:
@@ -44,7 +49,6 @@ class ToolSurface:
     tool_flags: BuiltinToolFlags
     prompt_mode: str
     enable_web_search: bool
-    search_depth: str = "normal"
     memory_recall_mode: RecallMode = RecallMode.HYBRID
 
 
@@ -66,7 +70,6 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
     from app.services.agent.tool_mount import ExecutionSurface, resolve_agent_mount
 
     if request.action_mode == "fast":
-        search_depth = request.search_depth if request.search_depth in ("normal", "deep") else "normal"
         # SHPOIB E2E seeds searchServices on the private API immediately before kickoff;
         # bypass stale config-cache reads so web_search_tool mounts on the same turn.
         if sources.search_cfg is None:
@@ -81,8 +84,6 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
             refreshed_configs = await reload_user_configs()
             if refreshed_configs is not None and refreshed_configs.search_cfg is not None:
                 sources.search_cfg = refreshed_configs.search_cfg
-        # Deep vs normal differs by search_depth (prompt suffix, limits),
-        # not browser — deep workflow is web_search → web_fetch → answer.
         tool_flags = resolve_agent_mount(ExecutionSurface.WEB_FAST, resolve_builtin_tool_flags([]))
         prompt_mode = "search"
         enable_web_search = sources.search_cfg is not None
@@ -97,15 +98,14 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
         profile.mcp_configs = None
         profile.agent_subagent_ids = None
         profile.openapi_services = None
-        profile.agent_max_iterations = 50 if search_depth == "deep" else 30
-        profile.engine_params = {"max_tool_calls": 20 if search_depth == "deep" else 8}
+        profile.agent_max_iterations = _FAST_ROUND_CAP
+        profile.engine_params = None
         profile.agent_memory_policy = None
         return ToolSurface(
             is_fast=True,
             tool_flags=tool_flags,
             prompt_mode=prompt_mode,
             enable_web_search=enable_web_search,
-            search_depth=search_depth,
             memory_recall_mode=RecallMode.CONTEXT,
         )
 

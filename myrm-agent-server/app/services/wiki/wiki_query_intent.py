@@ -5,10 +5,10 @@
 - app.services.agent.stream_session.stream_session_types::AgentStreamSession
 
 [OUTPUT]
-- should_use_wiki_knowledge_lane(): strict eligibility for zero-LLM wiki lane
+- should_use_wiki_knowledge_lane(): eligibility for the zero-LLM wiki lane: a plain-text question in an agent chat whose vault has content
 
 [POS]
-Business-layer intent classifier — no LLM gate; prefer false negatives over misroutes.
+Business-layer intent classifier — no LLM gate. The question test is broad: a question mark, an interrogative or a counting word admits it; commands, attachments and mentions do not.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ def matches_wiki_query_intent(question: str) -> bool:
 
 
 def should_use_wiki_knowledge_lane(session: AgentStreamSession) -> bool:
-    """Strict eligibility for Chat Wiki Knowledge Lane (zero-LLM retrieval)."""
+    """Eligibility for Chat Wiki Knowledge Lane (zero-LLM retrieval): a plain-text question in an agent chat with a ready vault."""
     request = session.request
     params = session.params
 

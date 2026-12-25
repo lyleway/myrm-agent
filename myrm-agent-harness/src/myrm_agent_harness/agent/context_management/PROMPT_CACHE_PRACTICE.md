@@ -643,11 +643,15 @@ LIFECYCLE: Retained while session active (30d) or file accessed (14d)
 
 ### 4.6 工具保护机制
 
-`ToolProtectionConfig`（`infra/schemas/`）定义哪些工具的输出不可被**过滤**：
+`ToolProtectionConfig`（`infra/schemas/`）按阶段给三个内置集合，同一个工具在各阶段是否受保护互不牵连：
 
 ```python
-BUILTIN_PROTECTED_TOOLS = frozenset({"skill_select_tool", "todo_write", "file_read_tool"})
+BUILTIN_TTL_PROTECTED_TOOLS = frozenset({"skill_select_tool", "todo_write", "file_read_tool"})  # 缓存 TTL 裁剪不动
+BUILTIN_FILTER_PROTECTED_TOOLS = BUILTIN_TTL_PROTECTED_TOOLS | {"web_search_tool", "web_fetch_tool"}  # 通用过滤器不改写
+BUILTIN_ACTIVE_PRUNE_NEVER_TOOLS = frozenset({"skill_select_tool", "todo_write"})  # 主动裁剪不动
 ```
+
+网页工具自己已限长（搜索按来源、取页按字符），所以在过滤集合里：再做首尾预览只会把已限好长的结果截掉一截。它们不在 TTL 集合里：旧结果仍会被缓存 TTL 裁剪归档（`prune_mode` 为 `allow`）。
 
 业务保护集合 `DEFAULT_BUSINESS_PROTECTED_TOOLS`（默认 `{"memory_search_tool"}`，应用可增减）里的工具，其结果同样不被过滤，也不被主动裁剪、不被缓存 TTL 裁剪。保护按工具名精确匹配，所以集合里的每个名字都必须是已登记的工具名（`tests/agent/context_management/test_tool_protection.py` 逐个核对）。
 
@@ -776,9 +780,9 @@ Pipeline 按 `max_context_tokens` 缓存实例，避免重复创建。
 - 只压缩完整的 `tool_call_id` 工具调用组，避免因压坏工具对而触发后续失败重试
 - 不完整工具调用直接跳过，宁可少压一点，也不破坏 Prompt Cache 与消息结构稳定性
 - `compression_intent` 只传递小体积结构化信号（如 `focus_files`、`focus_modules`、`failed_tool_call_ids`、`user_goal_hint`），避免把长文本业务语义注入稳定前缀而破坏缓存
-- `failed_tool_call_ids` 已接入 Filter（结构 trim 保留失败输出）、Compress 优先级规划：失败工具调用即使输出内容看起来“像成功”，也会被提升为高优先级，减少错误恢复链路被过早 Filter 摘要或 Compress 压缩的概率
-- `focus_files` / `focus_modules` 已接入 Filter 与 Compress 的 group 级优先级/retain 规划：Filter 与 Compress 共用同一套 tool_call args + 结果窗口扫描匹配逻辑，避免路径仅出现在 tool args 时被 Filter LLM 摘要
-- `user_goal_hint` 已接入 Filter 与 Compress 的 group 级匹配：当缺少明确文件/模块路径时，仍可根据稳定目标关键词保护相关工具调用组，Filter 侧同样走结构 trim 而非 LLM 摘要
+- `failed_tool_call_ids` 已接入 Filter（结构 trim 保留失败输出）、Compress 优先级规划：失败工具调用即使输出内容看起来“像成功”，也会被提升为高优先级，减少错误恢复链路被过早 Filter 预览或 Compress 压缩的概率
+- `focus_files` / `focus_modules` 已接入 Filter 与 Compress 的 group 级优先级/retain 规划：Filter 与 Compress 共用同一套 tool_call args + 结果窗口扫描匹配逻辑，避免路径仅出现在 tool args 时被 Filter 首尾预览替换
+- `user_goal_hint` 已接入 Filter 与 Compress 的 group 级匹配：当缺少明确文件/模块路径时，仍可根据稳定目标关键词保护相关工具调用组，Filter 侧同样走结构 trim 而非通用预览
 
 ### 5.5 Resume-Aware Cache Preservation（HITL专用）
 

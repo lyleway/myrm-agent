@@ -13,6 +13,7 @@ from app.core.utils.response_utils import success_response
 from app.database.connection import get_db
 from app.schemas.responses import StandardSuccessResponse
 from app.services.chat.chat_service import ChatService
+from app.services.chat.chat_todo_sync import seed_todos_in_workspace
 from app.services.chat.conversation_fork_manager import ConversationForkManager
 from app.services.workspace.session_worktree.fork import isolate_forked_chat
 from app.services.workspace.session_worktree.gate import setup_command_unavailable
@@ -72,6 +73,7 @@ async def fork_conversation(
 
     A branch of a conversation that works in worktrees always gets worktrees of its own, cut from what the parent has
     committed in each; when it cannot get all of them the branch is discarded and the request is refused (409).
+    The branch gets its own list file, written from the plan it holds at the fork point.
 
     """
     try:
@@ -123,6 +125,10 @@ async def fork_conversation(
             except SessionWorktreeError as exc:
                 await _discard_fork(result.new_chat_id)
                 raise session_error(exc) from exc
+
+        # After the copies are cut: the list file lives under the workspace the fork ends up in.
+        if result.new_chat_id:
+            await seed_todos_in_workspace(result.new_chat_id)
 
         return success_response(
             data={

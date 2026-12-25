@@ -28,6 +28,7 @@ Usage:
 
 [INPUT]
 - agent.context_management.archive_checkpoint::ArchiveSummaryService, ArchiveCheckpointStore (POS: Lite-LLM archive summary checkpoints for pruned tool outputs.)
+- agent.context_management.infra.internal_run_scope::internal_run_scope (POS: keeps the model calls of the work it encloses out of the run's messages stream)
 - agent.context_management.pipeline::ContextPipeline (POS: pipeline engine: runs the processor chain in order, one chain-of-responsibility step per processor)
 - agent.context_management.strategies.session_notes.updater::NotesLoadCallback (POS: Session Notes callback)
 - middlewares.context_pipeline.context_pipeline_helpers::* (POS: Helper layer for context pipeline middleware. Keeps request metadata parsing and tool schema stable canonicalization separate from middleware orchestration.)
@@ -73,6 +74,7 @@ from myrm_agent_harness.agent.context_management.infra.cache_metrics_collector i
 from myrm_agent_harness.agent.context_management.infra.cache_policy import (
     resolve_cache_ttl_prune_policy,
 )
+from myrm_agent_harness.agent.context_management.infra.internal_run_scope import internal_run_scope
 from myrm_agent_harness.agent.context_management.infra.schemas import (
     CacheTtlPruneConfig,
     ContextCompressEvictionCallback,
@@ -159,7 +161,7 @@ def create_context_pipeline_middleware(
     Args:
         llm: The model that answers the request. Its identity (model name, endpoint, wire protocol) drives
              cache markers and thinking-block handling; it is also the default for ``summarizer_llm``.
-        summarizer_llm: Auxiliary model for filter and summary calls (optional, defaults to ``llm``)
+        summarizer_llm: Auxiliary model for summary calls (optional, defaults to ``llm``)
         pipeline: Custom pipeline (optional)
         tool_result_evict_threshold: Tool result eviction threshold (default 5000 tokens)
         compress_min_save: Minimum compression savings threshold (default 3000 tokens)
@@ -255,7 +257,10 @@ def create_context_pipeline_middleware(
     class ContextPipelineMiddleware(AgentMiddleware):
         """Pipeline middleware (Session Notes + summary persistence bridge)."""
 
-        name = "context_pipeline_middleware"
+        @property
+        def name(self) -> str:
+            return "context_pipeline_middleware"
+
         session_notes_manager = _notes_manager
 
         def get_tools(self) -> list[object]:
@@ -364,7 +369,11 @@ def create_context_pipeline_middleware(
                 },
             )
 
-            result = await current_pipeline.process(context)
+            # The pipeline runs inside the model node, so a model call it makes (a summary, an archive checkpoint, or
+            # one a host callback starts, such as a memory extraction from evicted tool results) would stream to the
+            # user as part of the answer. Only the call below answers the request.
+            with internal_run_scope():
+                result = await current_pipeline.process(context)
             guarded_messages = ensure_tool_pair_integrity(result.messages)
             if guarded_messages is not result.messages:
                 result.messages = guarded_messages

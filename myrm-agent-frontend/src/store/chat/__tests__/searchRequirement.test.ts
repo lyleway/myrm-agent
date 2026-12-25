@@ -21,7 +21,7 @@ const CASES: ReadonlyArray<readonly [label: string, mode: ActionMode, config: Ag
   ['the Quick Search agent in agent mode', 'agent', agent(FAST_SEARCH_AGENT_ID), true],
   ['the Quick Search agent with stray whitespace', 'agent', agent(` ${FAST_SEARCH_AGENT_ID} `), true],
   ['the general agent', 'agent', agent('builtin-general'), false],
-  ['a hidden search agent, which resolves to the general agent', 'agent', agent('builtin-deep-search'), false],
+  ['a hidden search agent, which resolves to the general agent', 'agent', agent('builtin-researcher'), false],
   ['an agent config without an agent id', 'agent', agent(), false],
   ['no agent config', 'agent', null, false],
 ];

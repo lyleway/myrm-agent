@@ -16,8 +16,8 @@ def _large_error_body() -> str:
 
 
 @pytest.mark.asyncio
-async def test_pipeline_retains_failed_tool_without_llm_filter() -> None:
-    """Full default pipeline: Filter must retain failed tool output (no LLM summary)."""
+async def test_pipeline_retains_failed_tool_without_the_generic_preview() -> None:
+    """Full default pipeline: Filter must retain failed tool output (structure trim, not the head/tail preview)."""
     error_body = _large_error_body()
     messages = [
         HumanMessage(content="run tests"),
@@ -48,11 +48,11 @@ async def test_pipeline_retains_failed_tool_without_llm_filter() -> None:
         patch(
             "myrm_agent_harness.agent.context_management.pipeline.processors.filter_processor.create_filtered_result",
             new_callable=AsyncMock,
-        ) as mock_llm_filter,
+        ) as mock_filtered_result,
     ):
         result = await pipeline.process(context)
 
-    mock_llm_filter.assert_not_called()
+    mock_filtered_result.assert_not_called()
     tool_msg = result.messages[2]
     assert isinstance(tool_msg, ToolMessage)
     content = str(tool_msg.content)

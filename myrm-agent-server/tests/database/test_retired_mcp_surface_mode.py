@@ -66,6 +66,8 @@ _SNAPSHOT_CHANGED: dict[str, object] = {
 _HOLDER_ID = "snapshot-holder"
 # Captured once: the upgrade test swaps the list for a prefix of it.
 _FULL_INDEX_LIST = list(INDEX_STATEMENTS)
+# Statements appended later sit after the two, so nothing here may count from the end of the list.
+_STATEMENTS_AT = _FULL_INDEX_LIST.index(STRIP_RETIRED_MCP_SURFACE_MODE_SQL)
 
 
 def _agent(agent_id: str) -> Agent:
@@ -135,8 +137,11 @@ def _loaded(stored: str | None) -> object:
     return json.loads(stored)
 
 
-def test_both_statements_close_the_index_list_and_stay_out_of_the_migration_list() -> None:
-    assert INDEX_STATEMENTS[-2:] == [STRIP_RETIRED_MCP_SURFACE_MODE_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL]
+def test_both_statements_sit_side_by_side_in_the_index_list_and_stay_out_of_the_migration_list() -> None:
+    assert INDEX_STATEMENTS[_STATEMENTS_AT : _STATEMENTS_AT + 2] == [
+        STRIP_RETIRED_MCP_SURFACE_MODE_SQL,
+        STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL,
+    ]
     assert INDEX_STATEMENTS.count(STRIP_RETIRED_MCP_SURFACE_MODE_SQL) == 1
     assert INDEX_STATEMENTS.count(STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL) == 1
     assert STRIP_RETIRED_MCP_SURFACE_MODE_SQL not in MIGRATION_STATEMENTS
@@ -203,7 +208,7 @@ async def test_the_index_ledger_applies_both_statements_when_a_database_upgrades
 
     # The first start of a database that already holds the schema records the whole list as applied; the upgrade is the
     # next start, which meets the two statements that the first list did not have.
-    monkeypatch.setattr(migrations, "INDEX_STATEMENTS", _FULL_INDEX_LIST[:-2])
+    monkeypatch.setattr(migrations, "INDEX_STATEMENTS", _FULL_INDEX_LIST[:_STATEMENTS_AT])
     await migrations.create_indexes(engine)
     await _seed(factory)
     monkeypatch.setattr(migrations, "INDEX_STATEMENTS", _FULL_INDEX_LIST)

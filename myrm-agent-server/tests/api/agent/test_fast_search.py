@@ -1,22 +1,28 @@
-"""快速搜索提示词与 search_depth 验证测试
+"""快速搜索提示词、预置智能体规格与旧客户端请求验证测试
 
-测试 search prompt 生成（normal/deep 双模式）及 search_depth 边缘场景。
+测试 search prompt 生成、预置规格，以及仍带 search_depth 的旧客户端请求（快速模式只有一档）。
 统一后 fast search 通过 GeneralAgent prompt_mode="search" 实现，
 E2E 测试走 /agents/agent-stream 端点。
 """
 
 import json
 import uuid
+from collections.abc import Iterator
+from pathlib import Path
 from typing import Optional
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.ai_agents.prompts.fast_search_agent_prompt import get_fast_search_agent_prompt
+from tests.api.agent.scripted_model import scripted_model_environment
 from tests.api.agent.utils import (
     check_e2e_errors,
     get_lite_model_selection,
     get_model_selection,
 )
+from tests.support.scripted_openai_endpoint import Reply, ScriptedOpenAIEndpoint
 from tests.support.test_secrets import apply_test_secrets_to_environ, resolve_test_env
 
 apply_test_secrets_to_environ()
@@ -25,72 +31,25 @@ apply_test_secrets_to_environ()
 class TestFastSearchPrompt:
     """get_fast_search_agent_prompt 单元测试"""
 
-    def test_normal_mode_no_deep_suffix(self) -> None:
+    def test_prompt_names_web_fetch_and_has_no_retired_blocks(self) -> None:
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
         )
 
-        prompt = get_fast_search_agent_prompt(search_depth="normal")
+        prompt = get_fast_search_agent_prompt()
         assert "<deep_search_mode>" not in prompt
         assert "web_fetch_tool" in prompt
         assert "request_answer_user_tool" not in prompt
-
-    def test_deep_mode_has_suffix(self) -> None:
-        from app.ai_agents.prompts.fast_search_agent_prompt import (
-            get_fast_search_agent_prompt,
-        )
-
-        prompt = get_fast_search_agent_prompt(search_depth="deep")
-        assert "<deep_search_mode>" in prompt
-        assert "web_fetch_tool" in prompt
-        assert "request_answer_user_tool" not in prompt
-
-    def test_deep_mode_zh_has_suffix_without_answer_tool(self) -> None:
-        from app.ai_agents.prompts.fast_search_agent_prompt import (
-            get_fast_search_agent_prompt,
-        )
-
-        prompt = get_fast_search_agent_prompt(search_depth="deep", locale="zh-CN")
-        assert "<deep_search_mode>" in prompt
-        assert "web_fetch_tool" in prompt
-        assert "request_answer_user_tool" not in prompt
-
-    def test_default_is_normal(self) -> None:
-        from app.ai_agents.prompts.fast_search_agent_prompt import (
-            get_fast_search_agent_prompt,
-        )
-
-        default_prompt = get_fast_search_agent_prompt()
-        normal_prompt = get_fast_search_agent_prompt(search_depth="normal")
-        assert default_prompt == normal_prompt
-
-    def test_deep_prompt_is_superset_of_normal(self) -> None:
-        """deep prompt = normal prompt + suffix"""
-        from app.ai_agents.prompts.fast_search_agent_prompt import (
-            get_fast_search_agent_prompt,
-        )
-
-        normal = get_fast_search_agent_prompt(search_depth="normal")
-        deep = get_fast_search_agent_prompt(search_depth="deep")
-        assert deep.startswith(normal)
-        assert len(deep) > len(normal)
 
     def test_search_prompt_mode_uses_same_base(self) -> None:
         """general_agent_prompt search mode should use same base as fast_search_agent_prompt"""
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
         )
-        from app.ai_agents.prompts.general_agent_prompt import (
-            SEARCH_DEEP_SUFFIX,
-            get_core_system_prompt,
-        )
+        from app.ai_agents.prompts.general_agent_prompt import get_core_system_prompt
 
-        search_prompt = get_core_system_prompt(mode="search")
-        normal_prompt = get_fast_search_agent_prompt(search_depth="normal")
-        assert search_prompt == normal_prompt
-
-        deep_prompt = get_fast_search_agent_prompt(search_depth="deep")
-        assert search_prompt + SEARCH_DEEP_SUFFIX == deep_prompt
+        for locale in ("en", "zh-CN"):
+            assert get_core_system_prompt(mode="search", locale=locale) == get_fast_search_agent_prompt(locale=locale)
 
     def test_bilingual_search_prompt(self) -> None:
         from app.ai_agents.prompts.fast_search_agent_prompt import (
@@ -104,34 +63,10 @@ class TestFastSearchPrompt:
         assert "你是一个求真务实的AI搜索助手" in prompt_zh
 
 
-class TestSearchDepthValidation:
-    """search_depth 参数校验（无需 LLM）"""
-
-    def test_invalid_depth_defaults_to_normal(self) -> None:
-        raw = "invalid"
-        result: str = raw if raw in ("normal", "deep") else "normal"
-        assert result == "normal"
-
-    def test_empty_depth_defaults_to_normal(self) -> None:
-        raw = ""
-        result: str = raw if raw in ("normal", "deep") else "normal"
-        assert result == "normal"
-
-    def test_valid_normal(self) -> None:
-        raw = "normal"
-        result: str = raw if raw in ("normal", "deep") else "normal"
-        assert result == "normal"
-
-    def test_valid_deep(self) -> None:
-        raw = "deep"
-        result: str = raw if raw in ("normal", "deep") else "normal"
-        assert result == "deep"
-
-
 class TestFastSearchBuiltinAgentSpecs:
-    """快速 / 深度搜索预置智能体的规格验证（无需 LLM/DB）
+    """快速搜索预置智能体的规格验证（无需 LLM/DB）
 
-    验证 `builtin-fast-search` / `builtin-deep-search` 的规格（引擎参数、提示词模式、system_prompt 留空）。
+    验证 `builtin-fast-search` 的规格（提示词模式、system_prompt 留空、不带自己的轮次预算）；深度搜索预置体已退役，不再有规格。
     """
 
     def test_builtin_initializer_search_agents_exist(self) -> None:
@@ -139,25 +74,17 @@ class TestFastSearchBuiltinAgentSpecs:
 
         agent_ids = {spec.id for spec in _BUILTIN_AGENTS}
         assert "builtin-fast-search" in agent_ids
-        assert "builtin-deep-search" in agent_ids
+        assert "builtin-deep-search" not in agent_ids
 
     def test_builtin_fast_search_config(self) -> None:
         from app.services.agent.builtin_specs.builtin_initializer import _BUILTIN_AGENTS
 
         spec = next(s for s in _BUILTIN_AGENTS if s.id == "builtin-fast-search")
         assert spec.prompt_mode == "search"
-        assert spec.engine_params is not None
-        assert spec.engine_params["max_tool_calls"] == 8
+        # 一次快速搜索不带自己的轮数与调用数上限，沿用全产品默认的轮次预算与循环检测
+        assert spec.engine_params is None
+        assert spec.max_iterations is None
         # 搜索提示词由 prompt_mode="search" 单一提供，system_prompt 必须留空
-        assert spec.system_prompt == ""
-
-    def test_builtin_deep_search_config(self) -> None:
-        from app.services.agent.builtin_specs.builtin_initializer import _BUILTIN_AGENTS
-
-        spec = next(s for s in _BUILTIN_AGENTS if s.id == "builtin-deep-search")
-        assert spec.prompt_mode == "search"
-        assert spec.engine_params is not None
-        assert spec.engine_params["max_tool_calls"] == 20
         assert spec.system_prompt == ""
 
 
@@ -167,7 +94,7 @@ def perform_fast_search(
     chat_history: Optional[list[dict[str, str]]] = None,
     user_instructions: Optional[str] = None,
     use_lite_model: bool = False,
-    search_depth: str = "normal",
+    extra_fields: Optional[dict[str, object]] = None,
 ) -> tuple[str, list[dict[str, object]], int, bool]:
     """通过统一的 agent-stream 端点执行快速搜索"""
 
@@ -178,9 +105,9 @@ def perform_fast_search(
         "messageId": f"test-msg-{uuid.uuid4().hex[:12]}",
         "chatId": f"test-chat-{uuid.uuid4().hex[:12]}",
         "actionMode": "fast",
-        "searchDepth": search_depth,
         "modelSelection": model_selection,
         "timezone": "UTC",
+        **(extra_fields or {}),
     }
 
     if chat_history:
@@ -233,6 +160,36 @@ def perform_fast_search(
     return full_answer, collected_data, tool_call_count, has_sources
 
 
+_OLD_CLIENT_ANSWER = "Paris is the capital of France."
+
+
+@pytest.fixture
+def scripted_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mock_load_user_configs: AsyncMock
+) -> Iterator[ScriptedOpenAIEndpoint]:
+    endpoint = ScriptedOpenAIEndpoint(lambda _request: Reply(text=_OLD_CLIENT_ANSWER))
+    with scripted_model_environment(endpoint, monkeypatch, tmp_path, mock_load_user_configs):
+        yield endpoint
+    endpoint.close()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("legacy_fields", [{"searchDepth": "deep"}, {"search_depth": "deep"}], ids=["camel", "snake"])
+def test_an_older_client_that_still_sends_a_search_depth_gets_the_one_fast_run(
+    client: TestClient, scripted_model: ScriptedOpenAIEndpoint, legacy_fields: dict[str, object]
+) -> None:
+    """The field is gone from the request model: the request is accepted, answered and runs on the normal search prompt."""
+    answer, events, _, _ = perform_fast_search(client, "What is the capital of France?", extra_fields=legacy_fields)
+
+    assert answer == _OLD_CLIENT_ANSWER
+    assert [event for event in events if event.get("type") == "error"] == []
+    assert scripted_model.requests, "the model was never asked"
+    for request in scripted_model.requests:
+        system_text = " ".join(str(m.get("content")) for m in request.messages if m.get("role") == "system")
+        assert get_fast_search_agent_prompt() in system_text
+        assert "<deep_search_mode>" not in system_text
+
+
 @pytest.mark.e2e
 @pytest.mark.skipif(
     not resolve_test_env("BASIC_API_KEY"),
@@ -259,24 +216,6 @@ class TestFastSearchAgent:
             "Should have message_end event, message chunks, or tool calls"
         )
 
-    def test_fast_search_deep_mode(self, client: TestClient) -> None:
-        query = "Python 3.13 有哪些新特性"
-        full_answer, collected_data, tool_call_count, has_sources = perform_fast_search(
-            client, query, user_instructions="请用中文回答", search_depth="deep"
-        )
-
-        assert len(collected_data) > 0, "Should have events"
-
-        # 先过滤环境问题（搜索配额 / 限流等），再做严格内容断言
-        check_e2e_errors(collected_data)
-
-        has_message_end = any(d.get("type") == "message_end" for d in collected_data)
-        has_message_chunks = any(d.get("type") == "message" for d in collected_data)
-
-        assert has_message_end or has_message_chunks or tool_call_count > 0, (
-            "Should have message_end event, message chunks, or tool calls"
-        )
-
     def test_fast_search_agent_flow_learning_loop(self, client: TestClient) -> None:
         """
         测试 fast 模式，用于检查我们的 skill learning loop 提取机制。
@@ -285,7 +224,7 @@ class TestFastSearchAgent:
         """
         query = "1+1等于几"
         full_answer, collected_data, tool_call_count, has_sources = perform_fast_search(
-            client, query, user_instructions="请简要回答", search_depth="normal"
+            client, query, user_instructions="请简要回答"
         )
 
         assert len(collected_data) > 0, "Should have events"

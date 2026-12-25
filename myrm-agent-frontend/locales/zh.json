@@ -3464,9 +3464,6 @@
     "consensusFeature1": "并行查询多个不同模型，获取多元化视角",
     "consensusFeature2": "聚合器综合各模型优势，生成精炼的最终回答",
     "hint": "根据任务复杂度选择合适的模式",
-    "deepSearchLabel": "深度",
-    "deepSearchTitle": "深度搜索",
-    "deepSearchDescription": "深度阅读网页全文，获取更准确详尽的回答。耗时稍长，但结果质量更高。",
     "workflowModeLabel": "编排模式 (PTC)",
     "workflowModeTitle": "Dynamic Workflow 动态并发编排",
     "workflowModeDescription": "编排模式（PTC）利用 Python 脚本并发拉起子 Agent，突破单次上下文窗口，专为长篇调研与全代码库重构设计。注意：短任务使用 Direct-FC 更经济，PTC 每次执行会额外产生 ~9% 代码生成与预检 Token 消耗。"

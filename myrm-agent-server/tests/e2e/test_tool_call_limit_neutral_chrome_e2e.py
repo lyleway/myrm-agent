@@ -1,28 +1,25 @@
-"""Chrome LIVE E2E: a fast-search turn that spends its tool-call budget shows the refused call as a spent budget.
+"""Chrome LIVE E2E: an agent turn that spends its tool-call cap shows the refused call as a spent budget.
 
-A real fast-search turn in the WebUI asks for more searches than the mode's tool-call budget allows, so the call over the
-budget is refused by LangChain's tool-call cap. The real model and the real stream run the turn; the search service is a
-loopback provider that answers every query, so the budget is spent by the model's calls and neither a provider's quota nor
-its outage decides whether the turn reaches the cap.
+The cap is the one a user's agent carries (``engine_params.max_tool_calls``): the agent turn asks for more searches than
+the cap allows, so the call over the cap is refused by LangChain's tool-call cap. The real model and the real stream run
+the turn; the search service is a loopback provider that answers every query, so the cap is spent by the model's calls and
+neither a provider's quota nor its outage decides whether the turn reaches it.
 
 Contract asserted on the real UI and on the persisted history:
 * the refused call's step is drawn in the warning tone, named "Call Limit Reached" (not as a failure of a tool) and carries
   no fault-side label such as "Tool-side issue";
 * the persisted step keeps the ``tool_call_limit`` category and names no fault side;
-* the run's stop reason still reports the ``max_tool_calls`` limit as the pipeline's, exactly as before.
+* the run's stop reason reports the ``max_tool_calls`` limit as the pipeline's.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
 import sys
-import urllib.error
-import urllib.request
+import time
+import uuid
 from collections.abc import Iterator
-from http.client import HTTPResponse
 from pathlib import Path
-from typing import cast
 
 import pytest
 
@@ -30,31 +27,32 @@ _LIB = Path(__file__).resolve().parents[3] / "scripts" / "dev" / "lib"
 if str(_LIB) not in sys.path:
     sys.path.insert(0, str(_LIB))
 
-from cdp_chat.mcp_ui import McpChatSession  # noqa: E402
 from cdp_chat.support import (  # noqa: E402
     fetch_chat_messages,
     get_e2e_api_url,
+    snapshot_backend_log_offset,
     wait_e2e_provider_ready,
 )
-from e2e_core.wave_ledger import maybe_register_e2e_chat  # noqa: E402
 
 from tests.support.chrome_mcp_e2e import (  # noqa: E402
+    ChromeMcpClient,
+    McpPage,
     get_e2e_ui_url,
-    guarded_urlopen,
-    open_mcp_page_async,
+    http_json,
     prepare_e2e_ui_session,
-    warm_ui_route,
+    wait_for_state,
 )
+from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_turn  # noqa: E402
+from tests.support.chrome_skill_hooks_live_e2e import SkillChat  # noqa: E402
 from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
-from tests.support.fast_search_turn import run_fast_search_turn  # noqa: E402
 from tests.support.search_provider_standins import ServingSearchProvider, pin_search_through  # noqa: E402
 
 _TURN_WAIT_SEC = 420.0
 _UI_WAIT_SEC = 60.0
-_PERSIST_WAIT_SEC = 30.0
+_TOOL_CALL_CAP = 3
 
-# Twice the fast mode's budget of eight calls, one topic per call, so a model that follows the request reaches the cap.
+# Far more topics than the agent's cap, one topic per call, so a model that follows the request reaches the cap.
 _PROMPT = (
     "请依次对下面 12 个主题各调用一次 web_search 工具，每次只搜一个主题，不要合并，也不要跳过：Python 3.14、Rust 1.90、"
     "Go 1.25、Node.js 24、TypeScript 5.9、Java 25、Kotlin 2.2、Swift 6.2、PHP 8.5、Ruby 3.4、Zig 0.15、Deno 2.5。"
@@ -65,52 +63,30 @@ _PROMPT = (
 _LIMIT_LABELS = ("Call Limit Reached", "已达调用上限")
 _FAULT_SIDE_LABELS = ("Tool-side issue", "工具侧问题")
 
-_PREP_FAST_SEARCH_JS = """(async () => {
+# Points the page's search services at the backend's pinned provider, ready once the page has one enabled.
+_SYNC_SEARCH_SERVICES_JS = """(async () => {
   const bridge = window.__MYRM_E2E_CHAT__;
   if (!bridge) return { ready: false, err: 'no-bridge' };
-  await bridge.ensureProviders?.();
-  bridge.setWorkflowMode?.(false);
-  bridge.setActionMode?.('fast');
-  await bridge.ensureChatSession?.({ preserveActionMode: true });
-  bridge.setSseCaptureMessageId?.(null);
-  delete window.__MYRM_E2E_BLOCK_SEARCH_SYNC__;
-  if (typeof bridge.pinLiteModelForE2e === 'function') {
-    await bridge.pinLiteModelForE2e({ preserveActionMode: true });
-  } else if (typeof bridge.pinBasicModelForE2e === 'function') {
-    await bridge.pinBasicModelForE2e({ preserveActionMode: true });
-  }
-  bridge.setActionMode?.('fast');
   if (typeof bridge.syncSearchServicesFromE2eApi === 'function') {
     await bridge.syncSearchServicesFromE2eApi();
   }
-  const debug = bridge.debugProviderState?.() ?? null;
-  const search = bridge.debugSearchState?.() ?? null;
-  const sendReady = bridge.isSendReady?.() === true;
-  const hasInput = !!document.querySelector('[data-chat-input]');
-  const mode = bridge.getActionMode?.() ?? null;
-  return {
-    ready: hasInput && sendReady && !!debug?.selection && mode === 'fast'
-      && Number(search?.enabledCount ?? 0) > 0,
-    sendReady,
-    hasInput,
-    actionMode: mode,
-    searchEnabled: Number(search?.enabledCount ?? 0),
-    selection: debug?.selection ?? null,
-  };
+  const enabled = Number(bridge.debugSearchState?.()?.enabledCount ?? 0);
+  return { ready: enabled > 0, searchEnabled: enabled };
 })()"""
 
 # Opens the step panel of the chat (it holds one assistant message) and reports every badge named like the refused
-# call, with its classes, and whether the panel shows any fault-side label.
+# call, with its classes, and whether the panel shows any fault-side label; ready once a badge is drawn.
 _STEP_PANEL_JS = """((limitLabels, faultLabels) => {
   const toggle = document.querySelector('[data-testid="progress-steps-toggle"]');
   const panel = document.querySelector('[data-testid="progress-steps-panel"]');
-  if (!toggle || !panel) return { mounted: false };
+  if (!toggle || !panel) return { ready: false, mounted: false };
   if (toggle.getAttribute('data-expanded') !== 'true') toggle.click();
   const text = panel.textContent || '';
   const badges = Array.from(panel.querySelectorAll('*'))
     .filter((el) => el.children.length === 0 && limitLabels.includes((el.textContent || '').trim()))
     .map((el) => ({ text: (el.textContent || '').trim(), cls: String(el.className) }));
   return {
+    ready: badges.length > 0,
     mounted: true,
     expanded: toggle.getAttribute('data-expanded') === 'true',
     badges,
@@ -126,13 +102,44 @@ def search_stand_in() -> Iterator[ServingSearchProvider]:
         yield provider
 
 
-def _delete_chat(api_url: str, chat_id: str) -> None:
-    request = urllib.request.Request(f"{api_url}/api/v1/chats/{chat_id}", method="DELETE")
-    try:
-        with cast(HTTPResponse, guarded_urlopen(request, timeout_sec=30.0)):
-            pass
-    except urllib.error.HTTPError:
-        pass
+def _create_capped_agent(api_url: str, suffix: str) -> str:
+    """A custom agent whose only built-in tool is web search and whose run may make ``_TOOL_CALL_CAP`` tool calls.
+
+    Parallel tool calls are off, so the model's calls arrive one at a time and the cap is spent call by call.
+    """
+    created = http_json(
+        "POST",
+        f"{api_url}/api/v1/user-agents",
+        body={
+            "name": f"Tool Call Cap E2E {suffix}",
+            "description": "Live E2E agent whose run may make only a few tool calls",
+            "system_prompt": "You look up software versions. Search the web with one web_search call per topic and answer only from the results.",
+            "skill_ids": [],
+            "mcp_ids": [],
+            "enabled_builtin_tools": ["web_search"],
+            "engine_params": {"max_tool_calls": _TOOL_CALL_CAP, "enable_parallel_tool_calls": False},
+        },
+    )
+    assert isinstance(created, dict), created
+    data = created.get("data")
+    agent_id = data.get("id") if isinstance(data, dict) else created.get("id")
+    assert isinstance(agent_id, str) and agent_id, created
+    return agent_id
+
+
+def _create_chat(api_url: str, chat_id: str, agent_id: str) -> None:
+    created = http_json(
+        "POST",
+        f"{api_url}/api/v1/chats/",
+        body={
+            "chat_id": chat_id,
+            "title": "Tool call cap E2E",
+            "agent_id": agent_id,
+            "action_mode": "agent",
+            "messages": [],
+        },
+    )
+    assert isinstance(created, dict) and created.get("success") is True, created
 
 
 def _stored_assistant(api_url: str, chat_id: str) -> tuple[list[dict[str, object]], dict[str, object]]:
@@ -148,30 +155,15 @@ def _stored_assistant(api_url: str, chat_id: str) -> tuple[list[dict[str, object
     return [], {}
 
 
-async def _wait_stored_refusal(api_url: str, chat_id: str) -> tuple[list[dict[str, object]], dict[str, object]]:
-    """Poll the persisted message until a step carries the limit category; the row may land a moment after the turn."""
-    deadline = asyncio.get_running_loop().time() + _PERSIST_WAIT_SEC
+def _wait_stored_turn_end(api_url: str, chat_id: str) -> tuple[list[dict[str, object]], dict[str, object]]:
+    """Poll the persisted assistant message until it carries the completion status the turn's terminal event writes."""
+    deadline = time.monotonic() + _TURN_WAIT_SEC
     while True:
         steps, metadata = _stored_assistant(api_url, chat_id)
-        if any(step.get("error_category") == "tool_call_limit" for step in steps) or asyncio.get_running_loop().time() > deadline:
+        if metadata.get("completionStatus") or time.monotonic() > deadline:
             return steps, metadata
         heartbeat_once()
-        await asyncio.sleep(1.0)
-
-
-async def _wait_refusal_badge(chat: McpChatSession) -> dict[str, object]:
-    """Open the step panel and poll until the refused call's badge is drawn."""
-    deadline = asyncio.get_running_loop().time() + _UI_WAIT_SEC
-    last: dict[str, object] = {}
-    while asyncio.get_running_loop().time() < deadline:
-        heartbeat_once()
-        script = f"({_STEP_PANEL_JS})({json.dumps(list(_LIMIT_LABELS))}, {json.dumps(list(_FAULT_SIDE_LABELS))})"
-        raw = await chat.evaluate(script, await_promise=False)
-        last = raw if isinstance(raw, dict) else {"raw": raw}
-        if last.get("badges"):
-            return last
-        await asyncio.sleep(2.0)
-    return last
+        time.sleep(2.0)
 
 
 def _outline(steps: list[dict[str, object]]) -> str:
@@ -189,46 +181,43 @@ def _outline(steps: list[dict[str, object]]) -> str:
 )
 @pytest.mark.integration
 @pytest.mark.timeout(600)
-@pytest.mark.asyncio
-async def test_the_call_over_the_tool_call_budget_is_shown_as_a_spent_budget_chrome_e2e(
-    e2e_resource_ledger: E2EResourceLedger, search_stand_in: ServingSearchProvider
+def test_the_call_over_the_tool_call_budget_is_shown_as_a_spent_budget_chrome_e2e(
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger, search_stand_in: ServingSearchProvider
 ) -> None:
-    """Lane-C: fast search over its budget -> refused step -> warning tone, no fault side, limit still reported."""
-    api_base = get_e2e_api_url()
-    prepare_e2e_ui_session(api_base)
-    seed_live_e2e_providers(api_base)
-    pin_search_through(api_base, search_stand_in)
+    """Lane-C: an agent over its tool-call cap -> refused step -> warning tone, no fault side, limit still reported."""
+    api_url = get_e2e_api_url()
+    ui_url = get_e2e_ui_url()
+    prepare_e2e_ui_session(api_url)
+    seed_live_e2e_providers(api_url)
+    pin_search_through(api_url, search_stand_in)
     if not wait_e2e_provider_ready(timeout_sec=90.0):
         pytest.fail("Provider readiness gate failed - run ./myrm-dev ready --chrome")
 
-    ui_base = get_e2e_ui_url().rstrip("/")
-    warm_ui_route("/", timeout_sec=90.0)
-    session = await open_mcp_page_async(ui_base, timeout_ms=120_000, request_timeout_sec=180.0)
-    chat_id = ""
-    try:
-        active_api_base = get_e2e_api_url()
-        seed_live_e2e_providers(active_api_base)
-        pin_search_through(active_api_base, search_stand_in)
-        chat = McpChatSession(session.client, session.page)
-        await chat.bootstrap(ui_base, navigate=False, timeout_sec=180.0)
-        prep = await chat.evaluate(_PREP_FAST_SEARCH_JS, await_promise=True)
-        assert isinstance(prep, dict) and prep.get("ready") is True, prep
-        await chat.click_new_chat()
-        prep = await chat.evaluate(_PREP_FAST_SEARCH_JS, await_promise=True)
-        assert isinstance(prep, dict) and prep.get("ready") is True, prep
-        heartbeat_once()
+    suffix = uuid.uuid4().hex[:8]
+    agent_id = _create_capped_agent(api_url, suffix)
+    e2e_resource_ledger.register("agent", agent_id)
+    chat_id = f"e2etoolcap{suffix}"
+    _create_chat(api_url, chat_id, agent_id)
+    e2e_resource_ledger.register("chat", chat_id)
+    probe = SkillChat(
+        skill_name="", agent_id=agent_id, chat_id=chat_id, out=tmp_path, log_offset=snapshot_backend_log_offset(api_url)
+    )
+    wait_agent_bound = agent_bound(agent_id)
 
-        turn = await run_fast_search_turn(chat, _PROMPT, turn=1, timeout_sec=_TURN_WAIT_SEC)
-        chat_id = str(turn.get("chatId") or "")
-        assert chat_id, turn
-        maybe_register_e2e_chat(chat_id)
+    def before_send(client: ChromeMcpClient, page: McpPage) -> None:
+        wait_agent_bound(client, page)
+        # The page's own settings sync may write its copy back, so the pin is repeated right before the send.
+        pin_search_through(api_url, search_stand_in)
+        synced = wait_for_state(client, page, _SYNC_SEARCH_SERVICES_JS, timeout_sec=_UI_WAIT_SEC)
+        assert synced.get("ready") is True, synced
 
-        steps, metadata = await _wait_stored_refusal(active_api_base, chat_id)
+    def judge_refusal(client: ChromeMcpClient, page: McpPage) -> None:
+        steps, metadata = _wait_stored_turn_end(api_url, chat_id)
         print(f"E2E_LIMIT_STORED_STEPS: {_outline(steps)}", flush=True)
         print(f"E2E_LIMIT_PROVIDER_REQUESTS: {len(search_stand_in.tokens)}", flush=True)
         assert search_stand_in.tokens, f"no search reached the loopback provider, the turn searched elsewhere: {_outline(steps)}"
         refused = [step for step in steps if step.get("error_category") == "tool_call_limit"]
-        assert refused, f"no step was refused by the tool-call cap (the model stopped before the budget?): {_outline(steps)}"
+        assert refused, f"no step was refused by the tool-call cap (the model stopped before the cap?): {_outline(steps)}"
         assert all(step.get("fault_side") in (None, "unknown") for step in refused), refused
 
         stop_reason = metadata.get("stopReason")
@@ -237,7 +226,12 @@ async def test_the_call_over_the_tool_call_budget_is_shown_as_a_spent_budget_chr
         assert isinstance(detail, dict) and detail.get("limit_type") == "max_tool_calls", stop_reason
         assert detail.get("fault_side") == "harness_pipeline", stop_reason
 
-        panel = await _wait_refusal_badge(chat)
+        panel = wait_for_state(
+            client,
+            page,
+            f"({_STEP_PANEL_JS})({json.dumps(list(_LIMIT_LABELS))}, {json.dumps(list(_FAULT_SIDE_LABELS))})",
+            timeout_sec=_UI_WAIT_SEC,
+        )
         print(f"E2E_LIMIT_STEP_PANEL: {json.dumps(panel, ensure_ascii=False)}", flush=True)
         badges = panel.get("badges")
         assert isinstance(badges, list) and badges, panel
@@ -245,7 +239,5 @@ async def test_the_call_over_the_tool_call_budget_is_shown_as_a_spent_budget_chr
             assert "text-amber-600" in badge["cls"], badge
             assert "bg-destructive" not in badge["cls"], badge
         assert panel.get("faultLabelsShown") == [], panel
-    finally:
-        if chat_id:
-            _delete_chat(get_e2e_api_url(), chat_id)
-        await session.aclose()
+
+    drive_chat_turn(ui_url, probe, _PROMPT, invoke_skill=False, before_send=before_send, while_open=judge_refusal)

@@ -167,6 +167,27 @@ describe('useMobileChatApprovals drawer sync', () => {
     expect(queuedIds()).toEqual(['ap-other-chat']);
   });
 
+  it('does not reopen a request decided while its list was on the way', async () => {
+    let answerLate!: (value: ChatPendingApprovals) => void;
+    list.mockResolvedValueOnce(answer([approval('ap-1')]));
+    list.mockReturnValueOnce(
+      new Promise<ChatPendingApprovals>((resolve) => {
+        answerLate = resolve;
+      }),
+    );
+    renderHook(() => useMobileChatApprovals('chat-1'));
+    await settle();
+    await tick(POLL_INTERVAL_MS);
+    expect(list).toHaveBeenCalledTimes(2);
+
+    act(() => useApprovalStore.getState().closeApproval('ap-1'));
+    await act(async () => {
+      answerLate(answer([approval('ap-1')]));
+    });
+
+    expect(queuedIds()).toEqual([]);
+  });
+
   it('keeps a drawer the person hid shut when a card of this chat settles elsewhere', async () => {
     useApprovalStore.getState().openApproval(approval('ap-decided-on-computer'));
     useApprovalStore.getState().openApproval(approval('ap-still-waiting'));

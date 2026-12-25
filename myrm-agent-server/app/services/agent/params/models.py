@@ -293,7 +293,6 @@ class AgentRequest(BaseModel):
     retrieval_dict: dict[str, object] | None = None
     timezone: str | None = None
     action_mode: str = "fast"
-    search_depth: str = "normal"
     reasoning_display_mode: Literal["off", "collapsed", "inline"] | None = None
     locale: str | None = None
     force_external_agent: str | None = None

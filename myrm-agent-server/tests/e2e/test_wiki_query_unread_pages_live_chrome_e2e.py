@@ -11,8 +11,8 @@ Contract asserted:
   of them, and the answer a person reads on the settings route is the page text alone: the note names pages for the model and
   never reaches that text;
 * a real model asked from the composer for every budget code calls the wiki query tool, and its reply carries all five codes,
-  so it did not stop at the pages the first query read. The agent may not run commands, so the pages reach the model through
-  the wiki alone.
+  so it did not stop at the pages the first query read. The agent may run no commands and read no files, so the pages reach the
+  model through the wiki alone.
 
 Formal run::
 
@@ -62,11 +62,13 @@ _QUESTION = (
 
 
 def _create_wiki_agent(api_url: str, suffix: str) -> str:
-    """An agent with the wiki as its only builtin tool (the default profile mounts none of them) that may not run commands.
+    """An agent with the wiki as its only builtin tool (the default profile mounts none of them) that runs no commands and reads
+    no files.
 
-    The shell is mounted in every agent-mode chat, and a model that has not found the other pages through the wiki may reach for
-    it. A command waits for the user's approval, so the turn would stop at an approval card with no reply to read. Denying the
-    permission hands the model its refusal at once and the turn goes on.
+    The shell and the file tools are mounted in every agent-mode chat, and a model that has not found the other pages through the
+    wiki may reach for them. A command waits for the user's approval, so the turn would stop at an approval card with no reply to
+    read; a file read would hand over a page straight from disk. Denying the permissions hands the model its refusal at once and
+    the turn goes on.
     """
     created = http_json(
         "POST",
@@ -75,7 +77,7 @@ def _create_wiki_agent(api_url: str, suffix: str) -> str:
             "name": f"Wiki Query Coverage {suffix}",
             "description": "Wiki query coverage live E2E agent",
             "enabled_builtin_tools": ["wiki"],
-            "security_overrides": {"permissions": {"code_interpreter": "deny"}},
+            "security_overrides": {"permissions": {"code_interpreter": "deny", "file_read": "deny"}},
         },
     )
     data = created.get("data") if isinstance(created, dict) else None

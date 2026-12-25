@@ -234,32 +234,61 @@ async def _graded_indexer(root: Path, *, store: AsyncMock | None = None) -> tupl
     return indexer, ranked
 
 
-@pytest.mark.parametrize(("limit", "offset"), [(1, 0), (5, 0), (_GRADED_PAGES, 0), (5, 5)])
-async def test_search_returns_the_best_match_first(tmp_path: Path, limit: int, offset: int) -> None:
+@pytest.mark.parametrize("limit", [1, 5, _GRADED_PAGES])
+async def test_search_returns_the_best_match_first(tmp_path: Path, limit: int) -> None:
     indexer, ranked = await _graded_indexer(tmp_path / "vault")
     best_first = [name for name, _ in ranked]
 
-    results = await indexer.search("kelvin", limit=limit, offset=offset)
+    results = await indexer.search("kelvin", limit=limit)
 
-    assert [name for name, _ in results] == best_first[offset : offset + limit]
+    assert [name for name, _ in results] == best_first[:limit]
     scores = [score for _, score in results]
     assert scores == sorted(scores, reverse=True)
+
+
+async def test_the_vector_arm_is_asked_for_exactly_the_page_size(tmp_path: Path) -> None:
+    store = AsyncMock()
+    indexer, _ = await _graded_indexer(tmp_path / "vault", store=store)
+    store.search.return_value = []
+
+    await indexer.search("kelvin", limit=5)
+
+    store.search.assert_awaited_once()
+    assert store.search.await_args.kwargs["limit"] == 5
+
+
+def _vector_hits(names: list[str]) -> list[SearchResult]:
+    """The vector store's hits for these pages, best first."""
+    return [
+        SearchResult(
+            document=VectorDocument(id=name, content="", vector=[], metadata={"concept_name": name}),
+            score=1.0 - i * 0.1,
+        )
+        for i, name in enumerate(names)
+    ]
 
 
 async def test_hybrid_search_keeps_the_fusion_order_of_the_two_rankings(tmp_path: Path) -> None:
     store = AsyncMock()
     indexer, ranked = await _graded_indexer(tmp_path / "vault", store=store)
     text_order = [name for name, _ in ranked][:5]
-    vector_order = [text_order[3], text_order[4], text_order[0]]
-    store.search.return_value = [
-        SearchResult(
-            document=VectorDocument(id=name, content="", vector=[], metadata={"concept_name": name}),
-            score=1.0 - i * 0.1,
-        )
-        for i, name in enumerate(vector_order)
-    ]
+    store.search.return_value = _vector_hits([text_order[3], text_order[4], text_order[0]])
 
     results = await indexer.search("kelvin", limit=5)
 
     # Reciprocal rank fusion scores 1 / (60 + position + 1) per ranking, so only the positions decide.
     assert [name for name, _ in results] == [text_order[0], text_order[3], text_order[4], text_order[1], text_order[2]]
+
+
+async def test_hybrid_search_fuses_a_page_the_text_match_ranks_just_past_the_page_size(tmp_path: Path) -> None:
+    store = AsyncMock()
+    indexer, ranked = await _graded_indexer(tmp_path / "vault", store=store)
+    text_order = [name for name, _ in ranked]
+    just_past_the_page = text_order[5]
+    store.search.return_value = _vector_hits([just_past_the_page])
+
+    results = dict(await indexer.search("kelvin", limit=5))
+
+    # The text match hands the fusion twice the page size, so both rankings name this page and it
+    # outscores the page that only the text match puts first.
+    assert results[just_past_the_page] > results[text_order[0]]

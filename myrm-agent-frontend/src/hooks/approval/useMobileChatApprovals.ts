@@ -54,12 +54,18 @@ export function useMobileChatApprovals(chatId: string): MobileChatApprovalSync {
         return;
       }
       subscription.inFlight = true;
+      // The store replaces its queue on every change; an unchanged reference means no request came or went.
+      const queueWhenAsked = useApprovalStore.getState().queue;
       try {
         const pending = await listChatPendingApprovals(chatId);
         if (!subscription.active) {
           return;
         }
-        syncDrawer(chatId, pending.approvals);
+        // A list fetched before the queue last changed may name a request decided meanwhile, or miss one that just
+        // arrived; a stale list would reopen or withdraw the wrong card, so the next pull reconciles instead.
+        if (useApprovalStore.getState().queue === queueWhenAsked) {
+          syncDrawer(chatId, pending.approvals);
+        }
         setDesktopOnly(pending.desktopOnly);
         setSessionEnded(false);
       } catch (error) {

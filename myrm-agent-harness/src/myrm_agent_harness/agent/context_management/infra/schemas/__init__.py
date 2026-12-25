@@ -45,7 +45,7 @@ from myrm_agent_harness.agent.context_management.infra.schemas.summary import (
 from myrm_agent_harness.agent.context_management.infra.schemas.tool_protection import (
     BUILTIN_ACTIVE_PRUNE_NEVER_TOOLS,
     BUILTIN_FILTER_PROTECTED_TOOLS,
-    BUILTIN_PROTECTED_TOOLS,
+    BUILTIN_TTL_PROTECTED_TOOLS,
     DEFAULT_BUSINESS_PROTECTED_TOOLS,
     DEFAULT_SOFT_ONLY_TOOLS,
     TOOL_PROTECTION_CONFIG,
@@ -68,7 +68,7 @@ from myrm_agent_harness.agent.context_management.infra.schemas_pre_compact impor
 __all__ = [
     "BUILTIN_ACTIVE_PRUNE_NEVER_TOOLS",
     "BUILTIN_FILTER_PROTECTED_TOOLS",
-    "BUILTIN_PROTECTED_TOOLS",
+    "BUILTIN_TTL_PROTECTED_TOOLS",
     "CANCEL_COMPACTION_METADATA_KEY",
     "COMPRESS_MIN_SAVE_DEFAULT",
     "DEFAULT_BUSINESS_PROTECTED_TOOLS",
