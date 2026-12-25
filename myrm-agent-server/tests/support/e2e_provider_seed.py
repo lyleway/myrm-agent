@@ -1,6 +1,6 @@
 """@input: urllib (stdlib), tests.support.test_secrets::TestSecrets (POS: [T] secrets loader)
 @output: ResolvedE2ELlmEndpoints, resolve_e2e_llm_endpoints(), probe_openai_compatible_base(), probe_llm_api_key(), upsert_provider(), infer_provider_id(), strip_provider_prefix()
-@pos: [T] Shared LIVE Chrome E2E provider-seed SSOT — single upsert + LLM endpoint resolve with OmniRoute gateway preflight (fail-fast, no silent fallback).
+@pos: [T] Shared LIVE Chrome E2E provider-seed SSOT — single upsert + LLM endpoint resolve with OmniRoute gateway preflight (fail-fast on a misconfigured gateway; a run that names no model takes DEFAULT_E2E_MODEL).
 """
 
 from __future__ import annotations
@@ -125,20 +125,16 @@ def probe_llm_api_key(
 def resolve_e2e_llm_endpoints(
     secrets: TestSecrets | None = None,
 ) -> ResolvedE2ELlmEndpoints:
-    """Resolve LIVE E2E LLM endpoints from ``.env.test`` and the process environment; fail fast when OmniRoute :20128 is misconfigured."""
+    """Resolve LIVE E2E LLM endpoints from ``.env.test`` and the process environment; a run that names no model takes ``DEFAULT_E2E_MODEL``; fail fast when OmniRoute :20128 is misconfigured."""
     resolved = secrets or effective_test_secrets()
     basic_url = resolved.basic_base_url
     lite_url = resolved.lite_base_url or basic_url
     basic_model = resolved.basic_model
-    lite_model = resolved.lite_model or basic_model
+    lite_model = resolved.lite_model
     basic_key = resolved.basic_api_key
     lite_key = resolved.lite_api_key or basic_key
 
-    missing = [
-        name
-        for name, value in (("BASIC_API_KEY", basic_key), ("BASIC_BASE_URL", basic_url), ("BASIC_MODEL", basic_model))
-        if not value
-    ]
+    missing = [name for name, value in (("BASIC_API_KEY", basic_key), ("BASIC_BASE_URL", basic_url)) if not value]
     if missing:
         raise RuntimeError(
             f"LIVE E2E needs {', '.join(missing)} from .env.test or the process environment, and neither sets it "

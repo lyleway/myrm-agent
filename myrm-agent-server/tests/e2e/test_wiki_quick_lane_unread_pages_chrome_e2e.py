@@ -13,8 +13,8 @@ Contract asserted:
   `Read N of M retrieved pages. Not read: [[page]], ...`, where N is the number of pages the text holds and the pages named are
   M - N distinct pages of the register the question asks about that the text does not hold; the page draws the reply, not its
   error screen, with the heading and that line under it, and the server stored the same text;
-* after a reload the page draws the stored reply with the same note, and the evidence button counts as many sources as the stream
-  announced, its sheet showing one card for each;
+* after a reload the page draws the stored reply with the same note; the evidence button counts the pages the note reads, its sheet
+  groups them into that many page sections, and the sheet shows one card for each source the stream announced;
 * saving the answer to the wiki from the message's own button, before any reload, stages a draft that records the stored message,
   holds the answer, and neither the note nor the pages it names.
 * a question whose retrieved pages were all read gets the reply alone: no note in the stream, the store or the page.
@@ -35,6 +35,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.chrome_evidence_sheet import check_evidence_sheet
 from tests.support.chrome_mcp_e2e import (
     ChromeMcpClient,
     McpPage,
@@ -137,21 +138,6 @@ _STAGE_DIALOG_JS = """((labels) => {
   button.click();
   return { ready: true };
 })"""
-
-_NO_DIALOG_JS = """(() => ({ ready: !document.querySelector('[role="dialog"]') }))()"""
-
-_OPEN_EVIDENCE_JS = """(() => {
-  const button = document.querySelector('[data-testid="memory-citations-button"]');
-  if (!button) return { ok: false, err: 'evidence-button-missing' };
-  button.click();
-  return { ok: true };
-})()"""
-
-_EVIDENCE_CARDS_JS = """(() => {
-  const dialog = document.querySelector('[role="dialog"]');
-  const cards = dialog ? [...dialog.querySelectorAll('span')].filter((s) => /^\\[\\d+\\]$/.test(s.textContent.trim())) : [];
-  return { ready: cards.length > 0, cardCount: cards.length };
-})()"""
 
 
 def _call(expression: str, argument: object) -> str:
@@ -257,7 +243,7 @@ class _LaneTurn:
         print(f"E2E_WIKI_LANE_REPLY: {json.dumps(reply, ensure_ascii=False)}", flush=True)
         assert reply.get("lane") == _LANE, f"the question did not take the wiki lane: {reply}"
         content = str(reply["content"])
-        named = self._check_note_text(content, reply)
+        read, named = self._check_note_text(content, reply)
         self._check_note_on_page(client, page, named, "live")
         stored_id, stored_text = _stored_assistant_message(self.api_url, self.chat_id)
         assert stored_text == content, "the server stored another text than the page shows"
@@ -265,10 +251,10 @@ class _LaneTurn:
         self._check_staged_draft(client, page, stored_id, content, named)
         reload_mcp_page(client, page)
         self._check_note_on_page(client, page, named, "reloaded")
-        self._check_source_cards(client, page, int(str(reply["sourceCount"])))
+        check_evidence_sheet(client, page, pages=read, source_count=int(str(reply["sourceCount"])), timeout_sec=_UI_WAIT_SEC)
 
-    def _check_note_text(self, content: str, reply: dict[str, object]) -> list[str]:
-        """The reply is the page text, then the note; returns the page names the note lists."""
+    def _check_note_text(self, content: str, reply: dict[str, object]) -> tuple[int, list[str]]:
+        """The reply is the page text, then the note; returns the number of pages read and the page names the note lists."""
         answer, separator, note = content.partition(f"\n\n## {_NOTE_TITLE}\n")
         assert separator, f"the reply carries no note: {content!r}"
         line = _NOTE_LINE_RE.fullmatch(note)
@@ -286,7 +272,7 @@ class _LaneTurn:
         assert reply["wikiSourceCount"] == reply["sourceCount"] != 0, (
             f"the sources differ from what the stream announced: {reply}"
         )
-        return named
+        return read, named
 
     def _check_note_on_page(self, client: ChromeMcpClient, page: McpPage, named: list[str], stage: str) -> None:
         drawn = wait_for_state(client, page, _call(_NOTE_ON_PAGE_JS, _NOTE_TITLE), timeout_sec=_UI_WAIT_SEC)
@@ -308,16 +294,6 @@ class _LaneTurn:
         assert read_codes and all(code in draft for code in read_codes), f"the draft lacks the answer: {draft!r}"
         assert _NOTE_TITLE not in draft and "Not read:" not in draft, f"the note reached the draft: {draft!r}"
         assert not any(f"[[{name}]]" in draft for name in named), f"a page the note named reached the draft: {draft!r}"
-
-    def _check_source_cards(self, client: ChromeMcpClient, page: McpPage, source_count: int) -> None:
-        """Open the evidence sheet of the message once the save dialog has closed: one card for each source."""
-        wait_for_state(client, page, _NO_DIALOG_JS, timeout_sec=_UI_WAIT_SEC)
-        opened = client.evaluate(page, _OPEN_EVIDENCE_JS, timeout_sec=15.0)
-        assert _as_dict(opened).get("ok") is True, f"the message has no evidence button: {opened}"
-        sheet = wait_for_state(client, page, _EVIDENCE_CARDS_JS, timeout_sec=_UI_WAIT_SEC)
-        assert sheet["cardCount"] == source_count, (
-            f"the evidence sheet shows {sheet['cardCount']} cards for {source_count} sources"
-        )
 
 
 class _AllReadTurn:
