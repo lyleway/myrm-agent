@@ -14,9 +14,9 @@
 [POS]
 Entry-surface stage of Agent request conversion. Fast mode is the only surface without bash and file-write tools
 (it keeps a read-only file_read_tool over spill files and uploads): it forces an empty builtin-tool profile, wipes
-skills / MCP / subagents / media generation and mounts no memory tools. It sets no turn budget of its own: a fast run
-keeps the product-wide round budget and loop guards, and a saved profile's round cap and engine parameters do not
-apply to it. It also decides whether web search is mounted, from the search configuration and the profile alone.
+skills / MCP / subagents / media generation and mounts no memory tools. It caps the run at ``_FAST_ROUND_CAP`` rounds
+and ignores the round cap and engine parameters a saved profile carries. It also decides whether web search is
+mounted, from the search configuration and the profile alone.
 """
 
 from __future__ import annotations
@@ -35,6 +35,10 @@ if TYPE_CHECKING:
     from app.services.agent.profile.profile_resolver import BuiltinToolFlags
 
 logger = logging.getLogger(__name__)
+
+# The loop guards nudge at 70% and 90% of the round budget (rounds 42 and 54 here). The product default of 100
+# would delay the first nudge to round 70, so a fast turn caps itself below it.
+_FAST_ROUND_CAP = 60
 
 
 @dataclass(slots=True)
@@ -94,7 +98,7 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
         profile.mcp_configs = None
         profile.agent_subagent_ids = None
         profile.openapi_services = None
-        profile.agent_max_iterations = None
+        profile.agent_max_iterations = _FAST_ROUND_CAP
         profile.engine_params = None
         profile.agent_memory_policy = None
         return ToolSurface(
