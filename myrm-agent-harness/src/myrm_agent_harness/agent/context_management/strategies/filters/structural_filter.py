@@ -73,7 +73,6 @@ class StructuralFilter(BaseFilter):
             summary=summary,
             structure_overview=structure_overview,
             read_suggestions=read_suggestions,
-            llm_generated=False,  # 结构化过滤不使用 LLM
         )
 
     def _extract_json_structure(self, context: FilterContext) -> tuple[str, str]:

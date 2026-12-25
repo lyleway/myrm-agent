@@ -16,7 +16,6 @@ describe('messageRequest - mention reference lifetime contract', () => {
   const baseState = {
     chatId: 'chat-ref',
     actionMode: 'agent',
-    searchDepth: 'normal',
     agentConfig: null,
     abortController: new AbortController(),
     loading: false,

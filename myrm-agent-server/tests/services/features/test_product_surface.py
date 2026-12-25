@@ -12,7 +12,6 @@ from app.services.features.product_surface import (
 
 def test_hidden_builtin_agent_ids() -> None:
     assert "builtin-researcher" in HIDDEN_BUILTIN_AGENT_IDS
-    assert "builtin-deep-search" in HIDDEN_BUILTIN_AGENT_IDS
     assert is_hidden_builtin_agent("builtin-researcher")
     assert not is_hidden_builtin_agent("builtin-general")
 

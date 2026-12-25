@@ -17,7 +17,6 @@ const CHAT_SESSION_CONFIG_KEYS: ReadonlyArray<keyof ChatState> = [
   'selectedModels',
   'hasUserSelectedModel',
   'activeMoaPresetId',
-  'searchDepth',
   'incognitoMode',
 ];
 

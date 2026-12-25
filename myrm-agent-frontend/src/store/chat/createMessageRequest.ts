@@ -59,7 +59,6 @@ import {
 export const resolveEffectiveAgentId = (
   actionMode: ActionMode,
   agentConfig: AgentConfig | null,
-  _searchDepth?: 'normal' | 'deep',
 ): string | undefined => {
   if (actionMode === 'fast') {
     return 'builtin-fast-search';
@@ -89,7 +88,7 @@ export const createMessageRequest = async (
   quote?: string | null,
 ): Promise<Response> => {
   const { fetchRawWebpage, mcpConfigs, systemInstructions, enableMemory } = useConfigStore.getState();
-  const { chatId, abortController, actionMode, searchDepth, agentConfig, currentBuiltinTools } = state;
+  const { chatId, abortController, actionMode, agentConfig, currentBuiltinTools } = state;
   if (!chatId) {
     throw new Error('chatId is required to create a message request');
   }
@@ -107,7 +106,7 @@ export const createMessageRequest = async (
   const userId = user?.id;
 
   const userInstructions = buildClientInstructions(isAgentMode, agentConfig, systemInstructions, userId);
-  const effectiveAgentId = resolveEffectiveAgentId(actionMode, agentConfig, searchDepth);
+  const effectiveAgentId = resolveEffectiveAgentId(actionMode, agentConfig);
 
   const liteModelSelection = getLiteModelSelection();
   const fallbackModelSelection = getFallbackModelSelection(actionMode, agentConfig);
@@ -151,7 +150,6 @@ export const createMessageRequest = async (
     message_id: messageId,
     chat_id: chatId,
     action_mode: actionMode,
-    ...(actionMode === 'fast' && searchDepth && { search_depth: searchDepth }),
     ...(useWorkflowLane && { use_workflow: true }),
     ...(pendingWorkflowTemplateId && { workflow_template_id: pendingWorkflowTemplateId }),
     ...(pendingWorkflowTemplateArgs &&

@@ -10,14 +10,13 @@
 [OUTPUT]
 - ContentType: 内容类型定义（Literal 类型）
 - STRUCTURAL_CONTENT_TYPES: 结构化内容类型集合（JSON/XML/代码等）
-- SEMANTIC_CONTENT_TYPES: 语义内容类型集合（HTML/Markdown/文本）
 - FilterContext: 过滤上下文数据类
 - FilterResult: 过滤结果数据类
 - BaseFilter: 过滤器抽象基类
 - detect_content_type: 内容类型检测函数
 
 [POS]
-Filter base class definition. Defines the filter interface (BaseFilter), data structures (FilterContext, FilterResult), and content-type detection logic for distinguishing structured vs. semantic content.
+Filter base class definition. Defines the filter interface (BaseFilter), data structures (FilterContext, FilterResult), and content-type detection logic for telling structured content (extracted by code) from free text (previewed head/tail).
 
 """
 
@@ -30,11 +29,8 @@ from typing import Literal
 # 扩展内容类型：添加 CSV、YAML、LOG 类型
 ContentType = Literal["json", "html", "xml", "markdown", "code", "csv", "yaml", "log", "plain_text"]
 
-# 结构化内容类型（使用 StructuralFilter，不需要 LLM）
+# 结构化内容类型（使用 StructuralFilter 提取结构；其余类型走首尾预览）
 STRUCTURAL_CONTENT_TYPES: frozenset[ContentType] = frozenset({"json", "xml", "code", "csv", "yaml", "log"})
-
-# 语义内容类型（使用 SemanticFilter + LLM）
-SEMANTIC_CONTENT_TYPES: frozenset[ContentType] = frozenset({"html", "markdown", "plain_text"})
 
 
 @dataclass
@@ -66,10 +62,9 @@ class FilterResult:
         total_lines: 总行数
         total_chars: 总字符数
         estimated_tokens: 估计 tokens
-        summary: 核心摘要（任务相关的关键信息）
+        summary: 核心摘要（内容说明）
         structure_overview: 结构概览（数据结构、键列表等）
         read_suggestions: 读取建议列表
-        llm_generated: 摘要是否由 LLM 生成（用于错误处理时的降级展示）
     """
 
     file_path: str
@@ -80,7 +75,6 @@ class FilterResult:
     summary: str
     structure_overview: str = ""
     read_suggestions: list[str] = field(default_factory=list)
-    llm_generated: bool = False
 
 
 class BaseFilter(ABC):

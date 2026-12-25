@@ -89,6 +89,9 @@ class TestFactory:
         middleware = create_context_pipeline_middleware(llm=_mock_llm())
         assert getattr(middleware, "session_notes_manager", None) is None
 
+    def test_graph_node_name_is_fixed(self) -> None:
+        assert create_context_pipeline_middleware(llm=_mock_llm()).name == "context_pipeline_middleware"
+
     def test_get_tools_returns_file_read_tool(self) -> None:
         middleware = create_context_pipeline_middleware(llm=_mock_llm())
         with patch(
@@ -249,6 +252,7 @@ class TestAwrapModelCall:
         ) as mock_dispatch:
             await middleware.awrap_model_call(request, handler)
         assert mock_dispatch.await_count >= 1
+        assert mock_dispatch.await_args is not None
         first_payload = mock_dispatch.await_args.args[1]
         assert first_payload["step_key"] == "context_pruned"
 

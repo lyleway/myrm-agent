@@ -19,9 +19,6 @@ export type ActionMode = 'fast' | 'agent';
 
 export type BusyInputMode = 'redirect' | 'steer' | 'queue';
 
-// 快速搜索深度类型
-export type SearchDepth = 'normal' | 'deep';
-
 // 编排模式类型：standard (Direct-FC) vs orchestrated (PTC / Dynamic Workflow)
 export type OrchestrationMode = 'standard' | 'orchestrated';
 

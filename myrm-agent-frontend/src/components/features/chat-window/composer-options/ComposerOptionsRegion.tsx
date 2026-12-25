@@ -21,7 +21,6 @@ import { useTranslations } from 'next-intl';
 import { useShallow } from 'zustand/react/shallow';
 
 import AgentIndicator from '@/components/features/message-input-actions/AgentIndicator';
-import DeepSearchToggle from '@/components/features/message-input-actions/DeepSearchToggle';
 import FocusFlushButton from '@/components/features/message-input-actions/FocusFlushButton';
 import GoalModeToggle from '@/components/features/message-input-actions/GoalModeToggle';
 import IncognitoModeToggle from '@/components/features/message-input-actions/IncognitoModeToggle';
@@ -102,7 +101,6 @@ export function ComposerOptionsRegion({
             <ThinkingIntensityButton actionMode={actionMode} agentConfig={agentConfig} />
           </OptionGroup>
           <OptionGroup caption={t('toolbarGroupModes')}>
-            <DeepSearchToggle />
             <WorkflowModeToggle />
             <GoalModeToggle />
             <IncognitoModeToggle />

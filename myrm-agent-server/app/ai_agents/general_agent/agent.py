@@ -164,7 +164,6 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         goal: dict[str, object] | None = None,
         openapi_services: list[dict[str, object]] | None = None,
         prompt_mode: str = "full",
-        search_depth: str = "normal",
         tail_budget_ratio: float = 0.20,
         notify_targets: tuple[dict[str, str], ...] = (),
     ) -> None:
@@ -267,7 +266,6 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         self.memory_extraction_preset = memory_extraction_preset or "auto"
         self.engine_params = engine_params
         self.prompt_mode = prompt_mode
-        self.search_depth = search_depth
         self.tail_budget_ratio = tail_budget_ratio
         self.approval_session_key: str | None = None
         self.agent: SkillAgent | None = None

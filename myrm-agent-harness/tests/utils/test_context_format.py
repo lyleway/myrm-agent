@@ -105,10 +105,9 @@ class TestFormatDocumentsWithMetadata:
 
     def test_empty_documents(self):
         """测试空文档"""
-        sources, context, stats = format_documents_with_metadata([])
+        sources, context = format_documents_with_metadata([])
         assert sources == []
         assert context == ""
-        assert stats is None
 
     def test_single_document(self):
         """测试单文档"""
@@ -116,7 +115,7 @@ class TestFormatDocumentsWithMetadata:
             page_content="测试内容",
             metadata={"url": "https://test.com", "title": "测试"},
         )
-        sources, context, _ = format_documents_with_metadata([doc])
+        sources, context = format_documents_with_metadata([doc])
 
         assert len(sources) == 1
         assert sources[0]["url"] == "https://test.com"
@@ -133,7 +132,7 @@ class TestFormatDocumentsWithMetadata:
             )
             for i in range(1, 4)
         ]
-        sources, context, _ = format_documents_with_metadata(docs)
+        sources, context = format_documents_with_metadata(docs)
 
         assert len(sources) == 3
         for i in range(1, 4):
@@ -150,7 +149,7 @@ class TestFormatDocumentsWithMetadata:
             Document(page_content="片段2", metadata={"url": "https://same.com"}),
             Document(page_content="片段3", metadata={"url": "https://same.com"}),
         ]
-        sources, context, _ = format_documents_with_metadata(docs)
+        sources, context = format_documents_with_metadata(docs)
 
         assert len(sources) == 1
         assert context.count("【1】") == 1
@@ -162,7 +161,7 @@ class TestFormatDocumentsWithMetadata:
             Document(page_content="有URL", metadata={"url": "https://test.com"}),
             Document(page_content="无URL", metadata={"title": "Only title"}),
         ]
-        sources, _context, _ = format_documents_with_metadata(docs)
+        sources, _context = format_documents_with_metadata(docs)
 
         # 根据实际行为，空URL也会被处理
         assert len(sources) >= 1
@@ -170,7 +169,7 @@ class TestFormatDocumentsWithMetadata:
     def test_questions_prefix(self):
         """测试查询前缀"""
         doc = Document(page_content="内容", metadata={"url": "https://test.com"})
-        _sources, context, _ = format_documents_with_metadata([doc], questions=["python", "async"])
+        _sources, context = format_documents_with_metadata([doc], questions=["python", "async"])
 
         assert context.startswith("relevant results for keywords")
         assert "python, async" in context
@@ -178,14 +177,14 @@ class TestFormatDocumentsWithMetadata:
     def test_no_questions(self):
         """测试无查询"""
         doc = Document(page_content="内容", metadata={"url": "https://test.com"})
-        _sources, context, _ = format_documents_with_metadata([doc], questions=None)
+        _sources, context = format_documents_with_metadata([doc], questions=None)
 
         assert not context.startswith("relevant results")
 
     def test_include_title_false(self):
         """测试排除标题"""
         doc = Document(page_content="内容", metadata={"url": "https://test.com", "title": "标题"})
-        _sources, context, _ = format_documents_with_metadata([doc], include_title=False)
+        _sources, context = format_documents_with_metadata([doc], include_title=False)
 
         assert "Title:" not in context
 
@@ -195,7 +194,7 @@ class TestFormatDocumentsWithMetadata:
             page_content="内容",
             metadata={"url": "https://test.com", "date": "2024-03-18"},
         )
-        _sources, context, _ = format_documents_with_metadata([doc], include_date=True)
+        _sources, context = format_documents_with_metadata([doc], include_date=True)
 
         assert "Date: 2024-03-18" in context
 
@@ -205,7 +204,7 @@ class TestFormatDocumentsWithMetadata:
             page_content="---\nsection: Test\n---\n\n正文",
             metadata={"url": "https://test.com"},
         )
-        _sources, context, _ = format_documents_with_metadata([doc], extract_clean_content=True)
+        _sources, context = format_documents_with_metadata([doc], extract_clean_content=True)
 
         assert "section: Test" in context
         assert "正文" in context
@@ -214,14 +213,14 @@ class TestFormatDocumentsWithMetadata:
         """测试禁用clean content"""
         content = "---\nsection: Test\n---\n\n正文"
         doc = Document(page_content=content, metadata={"url": "https://test.com"})
-        _sources, context, _ = format_documents_with_metadata([doc], extract_clean_content=False)
+        _sources, context = format_documents_with_metadata([doc], extract_clean_content=False)
 
         assert content in context
 
     def test_snippet_field(self):
         """测试snippet字段"""
         doc = Document(page_content="内容", metadata={"url": "https://test.com", "snippet": "摘要"})
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
         assert sources[0]["snippet"] == "摘要"
 
     def test_description_fallback(self):
@@ -230,7 +229,7 @@ class TestFormatDocumentsWithMetadata:
             page_content="内容",
             metadata={"url": "https://test.com", "description": "描述"},
         )
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
         assert sources[0]["snippet"] == "描述"
 
     def test_snippet_priority(self):
@@ -243,7 +242,7 @@ class TestFormatDocumentsWithMetadata:
                 "description": "描述",
             },
         )
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
         assert sources[0]["snippet"] == "摘要"
 
     def test_summary_passthrough(self):
@@ -256,7 +255,7 @@ class TestFormatDocumentsWithMetadata:
                 "summary": "NeedSummary 长摘要内容",
             },
         )
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
         assert sources[0]["snippet"] == "短摘要"
         assert sources[0]["summary"] == "NeedSummary 长摘要内容"
 
@@ -271,7 +270,7 @@ class TestFormatDocumentsWithMetadata:
                 "authority_description": "官方",
             },
         )
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
         assert sources[0]["site_name"] == "GitHub"
         assert sources[0]["authority_description"] == "官方"
 
@@ -281,7 +280,7 @@ class TestFormatDocumentsWithMetadata:
             page_content="内容",
             metadata={"url": "https://example.com", "snippet": "摘要"},
         )
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
         assert "site_name" not in sources[0]
         assert "authority_description" not in sources[0]
 
@@ -296,7 +295,7 @@ class TestFormatDocumentsWithMetadata:
                 "authority_description": "",
             },
         )
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
         assert "site_name" not in sources[0]
         assert "authority_description" not in sources[0]
 
@@ -321,7 +320,7 @@ class TestFormatDocumentsWithMetadata:
                 },
             ),
         ]
-        sources, _context, _ = format_documents_with_metadata(docs)
+        sources, _context = format_documents_with_metadata(docs)
         assert len(sources) == 1
         assert sources[0]["site_name"] == "First"
         assert sources[0]["authority_description"] == "官方"
@@ -350,7 +349,7 @@ class TestFormatDocumentsWithMetadata:
                 },
             ),
         ]
-        sources, _context, _ = format_documents_with_metadata(docs)
+        sources, _context = format_documents_with_metadata(docs)
         assert len(sources) == 3
         assert sources[0]["site_name"] == "GitHub"
         assert "authority_description" not in sources[0]
@@ -360,7 +359,7 @@ class TestFormatDocumentsWithMetadata:
         assert sources[2]["authority_description"] == "权威"
 
     def test_site_name_survives_truncation(self):
-        """Under token budget truncation, remaining docs keep site_name."""
+        """Under the per-document token cap every doc keeps its metadata."""
         docs = [
             Document(
                 page_content="重要内容 " * 50,
@@ -380,10 +379,11 @@ class TestFormatDocumentsWithMetadata:
                 },
             ),
         ]
-        sources, _context, _stats = format_documents_with_metadata(docs, total_max_tokens=500)
-        assert len(sources) >= 1
+        sources, _context = format_documents_with_metadata(docs, max_content_tokens=20)
+        assert len(sources) == 2
         assert sources[0]["site_name"] == "Official"
         assert sources[0]["authority_description"] == "权威来源"
+        assert sources[1]["site_name"] == "Blog"
 
 
 class TestWrappers:
@@ -429,7 +429,7 @@ class TestEdgeCases:
         """测试emoji"""
         content = "Content  emoji"
         doc = Document(page_content=content, metadata={"url": "https://test.com"})
-        _sources, context, _ = format_documents_with_metadata([doc])
+        _sources, context = format_documents_with_metadata([doc])
 
         assert "" in context
 
@@ -437,7 +437,7 @@ class TestEdgeCases:
         """测试特殊字符"""
         content = "<html> & 'quotes' \"double\""
         doc = Document(page_content=content, metadata={"url": "https://test.com"})
-        _sources, context, _ = format_documents_with_metadata([doc])
+        _sources, context = format_documents_with_metadata([doc])
 
         assert "<html>" in context
         assert "&" in context
@@ -446,14 +446,14 @@ class TestEdgeCases:
         """测试超长URL"""
         long_url = "https://test.com/" + "a" * 500
         doc = Document(page_content="内容", metadata={"url": long_url})
-        _sources, context, _ = format_documents_with_metadata([doc])
+        _sources, context = format_documents_with_metadata([doc])
 
         assert long_url in context
 
     def test_zero_length_content(self):
         """测试空内容"""
         doc = Document(page_content="", metadata={"url": "https://test.com", "title": "Empty"})
-        sources, context, _ = format_documents_with_metadata([doc])
+        sources, context = format_documents_with_metadata([doc])
 
         assert len(sources) == 1
         assert "【1】" in context
@@ -461,14 +461,14 @@ class TestEdgeCases:
     def test_whitespace_only_content(self):
         """测试纯空白内容"""
         doc = Document(page_content="   \n\n  \t  ", metadata={"url": "https://test.com"})
-        _sources, context, _ = format_documents_with_metadata([doc])
+        _sources, context = format_documents_with_metadata([doc])
 
         assert "【1】" in context
 
     def test_many_documents(self):
         """测试大量文档"""
         docs = [Document(page_content=f"Content {i}", metadata={"url": f"https://test{i}.com"}) for i in range(50)]
-        sources, context, _ = format_documents_with_metadata(docs)
+        sources, context = format_documents_with_metadata(docs)
 
         assert len(sources) == 50
         assert "【1】" in context
@@ -495,7 +495,7 @@ class TestRealWorldScenarios:
             ),
         ]
 
-        sources, context, _ = format_documents_with_metadata(docs, questions=["python async"])
+        sources, context = format_documents_with_metadata(docs, questions=["python async"])
 
         assert len(sources) == 2
         assert "relevant results for keywords [python async]" in context
@@ -507,7 +507,7 @@ class TestRealWorldScenarios:
             metadata={"url": "https://article.com", "title": "Article"},
         )
 
-        sources, context, _ = format_documents_with_metadata(
+        sources, context = format_documents_with_metadata(
             [doc],
             include_title=True,
             include_date=False,
@@ -524,7 +524,7 @@ class TestRealWorldScenarios:
             Document(page_content="Chunk 2", metadata={"url": "https://doc2.com"}),
         ]
 
-        sources, context, _ = format_documents_with_metadata(docs, questions=["query"])
+        sources, context = format_documents_with_metadata(docs, questions=["query"])
 
         assert len(sources) == 2
         assert "relevant results" in context
@@ -540,7 +540,7 @@ class TestRealWorldScenarios:
             Document(page_content="", metadata={"url": "https://empty.com", "title": "Empty"}),
         ]
 
-        sources, context, _ = format_documents_with_metadata(docs)
+        sources, context = format_documents_with_metadata(docs)
 
         assert len(sources) == 3
         assert "Short" in context
@@ -560,7 +560,7 @@ class TestMetadataStructure:
                 "date": "2024-03-18",
             },
         )
-        sources, _context, _ = format_documents_with_metadata([doc], include_date=True)
+        sources, _context = format_documents_with_metadata([doc], include_date=True)
 
         assert sources[0]["url"] == "https://test.com"
         assert sources[0]["title"] == "标题"
@@ -570,7 +570,7 @@ class TestMetadataStructure:
     def test_metadata_empty_fields(self):
         """测试空元数据字段"""
         doc = Document(page_content="内容", metadata={"url": "https://test.com"})
-        sources, _context, _ = format_documents_with_metadata([doc])
+        sources, _context = format_documents_with_metadata([doc])
 
         assert sources[0]["url"] == "https://test.com"
         assert sources[0]["title"] == ""
@@ -586,7 +586,7 @@ class TestMetadataStructure:
             )
             for i in [3, 1, 2]
         ]
-        sources, _context, _ = format_documents_with_metadata(docs)
+        sources, _context = format_documents_with_metadata(docs)
 
         # 顺序应该保持为 3, 1, 2
         assert sources[0]["url"] == "https://test3.com"
@@ -619,7 +619,7 @@ class TestIntegration:
             ),
         ]
 
-        sources, context, _ = format_documents_with_metadata(
+        sources, context = format_documents_with_metadata(
             docs,
             questions=["test query"],
             include_title=True,
@@ -643,7 +643,7 @@ class TestIntegration:
             for i in range(100)
         ]
 
-        sources, context, _ = format_documents_with_metadata(docs)
+        sources, context = format_documents_with_metadata(docs)
 
         assert len(sources) == 100
         assert "【1】" in context
@@ -659,7 +659,7 @@ class TestIntegration:
             for i in range(50)
         ]
 
-        sources, context, _ = format_documents_with_metadata(docs)
+        sources, context = format_documents_with_metadata(docs)
 
         assert len(sources) == 1
         assert context.count("【1】") == 1

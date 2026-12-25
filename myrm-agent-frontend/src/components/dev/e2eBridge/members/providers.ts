@@ -171,7 +171,7 @@ export function createProviderMembers(): E2eBridgeMembers {
       return commitAuthoritativePrimary(authoritative, litePrimary);
     },
     pinBasicModelForE2e: async () => {
-      // Desktop approval E2E requires tool-capable agent mode; fast/deep can keep send disabled
+      // Desktop approval E2E requires tool-capable agent mode; fast mode can keep send disabled
       // when search configs are intentionally empty under e2e_search_policy("empty").
       prepareAutomationSend();
       await initProvidersForE2e();
