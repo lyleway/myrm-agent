@@ -195,7 +195,7 @@ async def wait_smart(
     fast_timeout_ms = min(int(max_ms * 0.3), 500)
 
     try:
-        # SPA_STABLE is now the primary fast path in SMART mode
+        # SPA stable is the first probe of the SMART fast path
         hybrid_metrics = await wait_spa_stable(page, fast_timeout_ms, start_time)
         if hybrid_metrics.reason != "capped":
             elapsed_ms = _elapsed_ms_since(start_time)

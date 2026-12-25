@@ -21,7 +21,7 @@
 
 [POS]
 Page wait strategy module. Provides 4 wait strategies:
-1. SMART adaptive: tries networkidle first (fast), falls back to hybrid (accurate) on timeout
+1. SMART adaptive: short SPA-stable and networkidle probes (fast), falls back to hybrid (accurate) on timeout
 2. HYBRID: DOM stability + network idle dual detection (first-to-complete + grace period)
 3. DOM_STABLE: MutationObserver monitors DOM changes (including Shadow DOM)
 4. NETWORKIDLE: Playwright native network idle detection
