@@ -120,7 +120,7 @@ class BrowserSessionPersistenceMixin:
         try:
             context = self._tab_controller.get_active_page().context
             for cookie in await context.cookies():
-                if SessionPersistence._is_cookie_for_domain(cookie.get("domain", ""), domain):
+                if SessionPersistence.is_cookie_for_domain(cookie.get("domain", ""), domain):
                     # Exact name, domain and path: the filter then removes only this cookie.
                     await context.clear_cookies(name=cookie["name"], domain=cookie["domain"], path=cookie["path"])
         except Exception as exc:

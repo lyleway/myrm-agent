@@ -254,9 +254,7 @@ class BrowserSessionLifecycleMixin(SessionHost):
         cookies = storage_state.get("cookies", [])
         for domain in self._auto_restore_domains:
             try:
-                has_cookies = any(
-                    SessionPersistence._is_cookie_for_domain(c.get("domain", ""), domain) for c in cookies
-                )
+                has_cookies = any(SessionPersistence.is_cookie_for_domain(c.get("domain", ""), domain) for c in cookies)
                 if not has_cookies:
                     continue
                 if domain in self._seen_vault_domains and not await persistence.exists(domain):

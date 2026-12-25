@@ -81,7 +81,7 @@ class SessionPersistence:
         filtered_cookies = [
             cookie
             for cookie in storage_state.get("cookies", [])
-            if self._is_cookie_for_domain(cookie.get("domain", ""), domain)
+            if self.is_cookie_for_domain(cookie.get("domain", ""), domain)
         ]
         storage_state["cookies"] = filtered_cookies
 
@@ -260,7 +260,7 @@ class SessionPersistence:
             return False
 
     @staticmethod
-    def _is_cookie_for_domain(cookie_domain: str, target_domain: str) -> bool:
+    def is_cookie_for_domain(cookie_domain: str, target_domain: str) -> bool:
         """Check if a cookie belongs to the target domain.
 
         Supports subdomain matching via leading dot:
