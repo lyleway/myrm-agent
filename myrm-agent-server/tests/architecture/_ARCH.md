@@ -88,6 +88,7 @@ Server 层架构约束测试：禁止新增 harness 深导入、禁止 `uv.lock`
 | `test_memory_search_declares_recall.py` | `app/**` 里每个 `manager.search(...)` 必须写明 `track_access`：检索默认把命中的记忆记为已使用（7 天内用过的记忆不被遗忘），取用类写 `True`，去重、诊断、存在性检查写 `False`；自带检测器正反例，接收者改名致扫描落空时失败 |
 | `test_unit_test_layout.py` | 禁止 `tests/unit/**/api/`（与 `tests/api/` importlib 包名冲突） |
 | `test_instance_archive_report_contract.py` | 整实例备份预览报告的计数键：服务端输出的键集 == 前端 `COUNT_KEYS`，且中英两种语言都有对应标签（前端缺标签或服务端改名都会失败） |
+| `test_fork_todo_reconcile_entry.py` | 分叉清单的写入口径：`clone_messages`、`fork_conversation` 只在分叉管理器与分叉路由里被调用，分叉路由在隔离之后对账清单；清单的写入只出现在登记的四处工作文件夹变化的站点（分叉路由、隔离、移除副本、沙箱回收）里，且每处都真的调用它；探测器带正反自检 |
 | `test_offline_persistable_keys_parity.py` | 前端离线队列可明文落盘的键（`offlinePersistableKeys.ts`）== 前端全部配置键减去服务端 `SENSITIVE_CONFIG_KEYS`：被加密的键不会写进 `localStorage`，新增非敏感键也不会静默丢失离线持久化 |
 | `test_config_value_keys_parity.py` | 前端为每个有服务端模型的配置键（`OMNI_CONFIG_MODELS`）声明的顶层键（`configValues.ts`、`configPolicyValues.ts` 里 `ConfigValueMap` 指向的接口）都声明在服务端模型上（按保存时 dump 用的别名）：保存存的是模型的 dump，没声明的键下次打开页面就回到默认值 |
 | `test_frontend_api_client_paths.py` | 前端 `src/**` 调用必须命中真实路由：apiRequest/apiClient 字面量（路径+方法，含 `/webui`）；任意形式写出的 `/api/v1/...` 字面量（raw fetch、展示给用户的 webhook URL、Next route handler 代理的后端目标 `http://${apiHost}:${apiPort}/api/v1/...`）须命中路由或路由基路径；`/api/<root>` 字面量的 root 须由 Next route handler、控制平面或渠道入口提供；已知缺失显式登记，路由出现后条目必须删除 |

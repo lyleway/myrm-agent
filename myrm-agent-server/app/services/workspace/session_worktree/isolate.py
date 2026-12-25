@@ -3,6 +3,7 @@
 [INPUT]
 - myrm_agent_harness.api.git_workspace (POS: worktrees, repository status, branch names, preparing a new worktree)
 - app.services.chat.effective_workspace::resolve_effective_chat_workspace (POS: the folder a run of the chat works in)
+- app.services.chat.chat_todo_sync::chat_list_folder, seed_todos_in_workspace (POS: the chat's list, which follows the folder it moves to)
 - app.services.agent.session_access_service::access_roots_from_json (POS: the extra folders a chat holds)
 - .paths / .settings / .store / .guard / .lock / .hold / .types (POS: where copies live, how a new one is prepared, what is stored, that a parent's copy is a repository of its own, one change at a time with no turn running)
 
@@ -14,6 +15,8 @@ Isolating is idempotent: a repository that already has a copy keeps it, and only
 A copy starts from the last commit of its repository, so the edits an uncommitted folder holds are not in it; the result
 says how many files that is. The chat row is rewritten last, after every copy exists, and a record is stored before its
 directory is made, so an interrupted run leaves records that the removal and the teardown know how to clean up.
+When the folder the chat works in moves to a copy, its list is written into that copy from the plan its branch holds, still
+inside the hold, so the agent finds the list where it now runs.
 """
 
 from __future__ import annotations
@@ -42,6 +45,7 @@ from myrm_agent_harness.api.git_workspace import (
 from app.database.dto import ChatDTO, ChatWorktreeDTO
 from app.services.agent.session_access_service import access_roots_from_json
 from app.services.chat.chat_service import ChatService
+from app.services.chat.chat_todo_sync import chat_list_folder, seed_todos_in_workspace
 from app.services.chat.effective_workspace import resolve_effective_chat_workspace
 
 from .guard import is_own_status
@@ -266,17 +270,22 @@ def _repointing(
     return edit
 
 
-async def isolate_chat(chat_id: str, *, with_command: bool, inherit: Sequence[ChatWorktreeDTO] = ()) -> IsolationResult:
+async def isolate_chat(
+    chat_id: str, *, with_command: bool, inherit: Sequence[ChatWorktreeDTO] = (), realign: bool = True
+) -> IsolationResult:
     """Give ``chat_id`` a copy of every repository it works in and point its folders at the copies.
 
     ``inherit`` is for a fork: the copies of the parent chat, from whose committed state the child gets a copy of each one
     its own folders lie in.
     ``with_command`` says whether the user's setup command may run for the new copies.
+    ``realign`` says whether the chat's list follows the folder it moves to; a fork writes its list itself, once its copies
+    are cut, so it passes False.
     """
     async with chat_lock(chat_id), hold_chat_folders(chat_id):
         chat = await _load_chat(chat_id)
         existing = await list_records(chat_id)
         workspace = await resolve_effective_chat_workspace(chat, jit_fallback=False)
+        list_folder = await chat_list_folder(chat_id)
         if inherit:
             seeds, skipped, uncommitted = await _seeds_from_parent(_used_by(chat, workspace, inherit))
         else:
@@ -300,6 +309,9 @@ async def isolate_chat(chat_id: str, *, with_command: bool, inherit: Sequence[Ch
             moves.append((seed.replaces, record))
         if moves:
             await repoint_chat(chat_id, _repointing(workspace, chat.workspace_dir, moves))
+            # Inside the hold: no turn can start until it is released, so the list written here cannot race one.
+            if realign and await chat_list_folder(chat_id) != list_folder:
+                await seed_todos_in_workspace(chat_id, caller_holds_chat=True)
         return IsolationResult(
             worktrees=(*existing, *created),
             created=tuple(record.id for record in created),
