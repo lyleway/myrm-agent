@@ -273,7 +273,7 @@ async def stack(protected_webui: None, monkeypatch: pytest.MonkeyPatch) -> Async
     manager = TerminalManager(max_running_per_user=3, detached_ttl_seconds=120.0, exited_retention_seconds=120.0)
     serve_terminals_from(manager, monkeypatch)
     monkeypatch.setattr(
-        ChatService, "get_chat_metadata", AsyncMock(side_effect=lambda chat_id: object() if chat_id == _CHAT else None)
+        ChatService, "get_chat_metadata", AsyncMock(side_effect=lambda chat_id, **_kwargs: object() if chat_id == _CHAT else None)
     )
     seed_voice_interaction_flags()
     # Statuses published while nobody listened replay into each stream; one cut mid-replay is freed only by the GC: start clean.

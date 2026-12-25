@@ -178,7 +178,7 @@ async def test_archive_restore_action_prevalidation_fails_before_persistence(
     import app.services.agent.params.workspace_resolve as workspace_resolve_module
     from app.services.chat.chat_service import ChatService
 
-    async def get_chat_metadata(chat_id: str) -> None:
+    async def get_chat_metadata(chat_id: str, *, include_trashed: bool = False) -> None:
         assert chat_id == "chat-1"
         return None
 
