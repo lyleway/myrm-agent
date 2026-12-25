@@ -105,8 +105,10 @@ _ANSWER_FIELDS: Mapping[str, tuple[str, ...]] = {
     "PermissionsRequestApprovalResponse": ("permissions", "scope"),
     "McpServerElicitationRequestResponse": ("action", "content"),
     "ToolRequestUserInputResponse": ("answers",),
-    "DynamicToolCallResponse": ("contentItems", "success"),
 }
+# The host's reply to item/tool/call (approvals.py): it registers no tools of its own with Codex, so the reply is no
+# content and a failure. The schema types that reply as a union, so the reply is read against one whole alternative.
+_TOOL_CALL_REPLY: tuple[str, ...] = ("contentItems", "success")
 _CATEGORIES = ("unauthorized", "rateLimitExceeded", "serverOverloaded", "internalServerError")
 
 
@@ -153,6 +155,21 @@ class Schema:
     def variants(self, name: str) -> dict[str, set[str]]:
         """The fields of each variant of a union, by the variant's discriminator."""
         return {_tag(v): set(_obj(v.get("properties"))) for v in map(_obj, _items(self.get(name).get("oneOf")))}
+
+    def alternatives(self, name: str) -> list[set[str]]:
+        """The fields of each alternative a type takes: the branches of an ``anyOf`` union (a ``$ref`` read in the
+        file's own definitions), or the one object the type is."""
+        node = self.get(name)
+        definitions = _obj(node.get("definitions"))
+        branches = [_obj(branch) for branch in _items(node.get("anyOf"))] or [node]
+        resolved = [definitions.get(str(b["$ref"]).rsplit("/", 1)[-1]) if "$ref" in b else b for b in branches]
+        return [set(_obj(_obj(r).get("properties"))) for r in resolved]
+
+    def exactly_one_of(self, name: str, fields: Iterable[str]) -> bool:
+        """Whether ``fields`` satisfy exactly one ``oneOf`` branch of a type, each branch naming the fields it requires."""
+        present = set(fields)
+        required = (set(_items(_obj(b).get("required"))) for b in map(_obj, _items(self.get(name).get("oneOf"))))
+        return sum(need <= present for need in required) == 1
 
     def methods(self, name: str) -> set[str]:
         return set(self.variants(name))
@@ -283,3 +300,5 @@ def test_the_answers_the_host_gives_are_values_the_server_accepts(schema: Schema
         assert _unknown(["accept", "decline", "cancel"], _strings(decisions)) == []
     gone = {name: _unknown(fields, schema.fields(name)) for name, fields in _ANSWER_FIELDS.items()}
     assert {name: fields for name, fields in gone.items() if fields} == {}
+    assert any(_unknown(_TOOL_CALL_REPLY, alt) == [] for alt in schema.alternatives("DynamicToolCallResponse"))
+    assert schema.exactly_one_of("DynamicToolCallResponse", _TOOL_CALL_REPLY)
