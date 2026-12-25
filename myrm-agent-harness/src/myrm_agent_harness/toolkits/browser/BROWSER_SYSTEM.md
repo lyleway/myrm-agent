@@ -142,7 +142,7 @@ await pool.release_page(page, ContextType.AGENT)
 **SOLID 设计**：
 - **单一职责**：每个组件仅关注一个职责（Tab / 导航 / 快照 / 交互 / 提取）
 - **组合优于继承**：BrowserSession 作为聚合根，薄层委托各组件
-- **依赖注入**：可选注入 SessionVault 实现加密会话存储。close() 时自动保存 auto_restore_domains 中有变化的域名会话（hash-diff 避免无效 I/O），并触发 SessionLifecycleHook 同步 agent 记忆。
+- **依赖注入**：可选注入 SessionVault 实现加密会话存储。close() 时把 auto_restore_domains 中仍带有 Cookie 的域名会话写回保险库；本会话里保险库曾持有、之后已删除或过期的域名不会被写回。
 
 **组件架构**：
 ```python
@@ -419,21 +419,6 @@ class SessionVaultBackend(Protocol):
 - **FileVaultBackend**：本地文件系统，使用 URL 编码文件名防止域名冲突
 - **DbVaultBackend**：数据库存储（预留接口，零代码改动即可切换）
 
-**Session–Memory Bridge（Agent 跨会话身份记忆）**：
-
-当 Agent 保存/删除浏览器登录态时，`SessionMemoryBridge` 自动维护一个 `active_browser_sessions` Profile 属性。该属性由 `memory_context_middleware` 自动注入到每轮 LLM 上下文的 `<user_memory_context> / Global User Profile` 区域，使 Agent **零额外工具调用**即可感知所有可用登录态。
-
-```
-用户："帮我发一条推文"
-Agent 上下文已包含: active_browser_sessions: twitter.com (Jun 08), github.com (Jun 05)
-Agent 直接调用: restore_session("twitter.com") → 节省 1 次 LLM 推理
-```
-
-- **Protocol 驱动**：`SessionLifecycleHookProtocol` → `on_session_saved / deleted / expired`
-- **Fire-and-forget**：异步触发，不阻塞 save/delete 操作本身
-- **容量控制**：最多追踪 10 个最近使用的 session，避免 Profile 膨胀
-- **Prompt Cache 安全**：Profile 属性仅在 session 增删时变更（极低频），不影响缓存命中率
-
 ---
 
 ### 9. URL Scheme 白名单验证
@@ -625,7 +610,7 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 | `browser_snapshot_tool` | ARIA 快照 + iframe + Token 优化 | `scope`, `compact`, `selector`, `max_tokens`, `diff`, `include_iframes`, `max_depth` |
 | `browser_interact_tool` | 15 种交互 + 可选 `steps[]` 批量 | click, dblclick, type, fill, fill_credential, press, hover, focus, select, scroll, scroll_to_bottom, upload_file, drag, check, uncheck；或 `steps[]` 一次调用多步 |
 | `browser_extract_tool` | 文本 + 截图 + 媒体URL + 结构化提取 + diff | text / screenshot / media / diff_fast / diff_accurate + extraction_schema |
-| `browser_manage_tool` | Tab + JS + 历史 + 对话框 + Session + 录制（trace / HAR）+ Network + Web Vitals + 移动设备仿真 + 下载 + 站点经验与站点工具 | 35 种 action（含 network_detail/network_replay/web_vitals/emulate、save/restore/list/delete_session、trace/har 录制、download_url/list_downloads、站点经验与站点工具；HITL 用 browser_ask_human_tool，无 wait_for_user） |
+| `browser_manage_tool` | Tab + JS + 历史 + 对话框 + Session + 录制（trace / HAR）+ Network + Web Vitals + 移动设备仿真 + 下载 + 站点工具 | 32 种 action（含 network_detail/network_replay/web_vitals/emulate、save/restore/list/delete_session、trace/har 录制、download_url/list_downloads、run_site_tool/list_site_tools；HITL 用 browser_ask_human_tool，无 wait_for_user） |
 | `browser_execute_script_tool` | **Code-as-Action 批量执行**（隔离 worker） | _(脚本在 Monty worker 进程里运行，只能调用 `session.interact` 与 `session.evaluate`，两步都过语义 HITL 闸门)_ |
 | `browser_ask_human_tool` | **人类接管请求** | _(单一职责，Agent 触发 HITL interrupt + extension 横幅 / managed VNC)_ |
 
@@ -818,7 +803,7 @@ Source: browser
 <<<END_UNTRUSTED_DATA id="random_boundary_id">>>
 ```
 
-不经 `mark_untrusted` 的出口有三处，都在 `browser_manage_tool`：`dialog_response` 的应答回显（页面对话框文字的前 80 个字符）、站点经验的保存与列表回显、站点脚本的失败文本。
+不经 `mark_untrusted` 的出口有两处，都在 `browser_manage_tool`：`dialog_response` 的应答回显（页面对话框文字的前 80 个字符）、站点脚本的失败文本。
 
 包装用于降低 indirect prompt injection 的风险，是文本层缓解，不是硬边界；各层处理与限度见 [SECURITY_WRAPPER_GUIDE.md](../SECURITY_WRAPPER_GUIDE.md) 的「安全防护层级」，各出口的范围与例外见同一文件的「出口一览」。
 
@@ -1194,8 +1179,6 @@ browser/
 │   ├── structured_extractor.py — LLM + JSON Schema 结构化提取
 │   ├── page_analyzer.py — 两阶段快照架构
 │   ├── session_persistence.py — SessionPersistence
-│   ├── session_lifecycle_hook.py — SessionLifecycleHookProtocol
-│   ├── session_memory_bridge.py — SessionMemoryBridge
 │   ├── network/ — 网络记录器：CDP 请求记录（编号、结局、页面作用域、懒加载响应体、长响应体落 vault）与驱动事件请求日志
 │   ├── web_vitals.py — 一次性 Core Web Vitals 采集与分级建议
 │   ├── device_emulator.py — 运行时 CDP 移动设备仿真（三连注入 + 会话一致性 + DeviceRegistry 协议）

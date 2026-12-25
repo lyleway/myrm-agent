@@ -1,11 +1,15 @@
 """Unit tests for SessionPersistence"""
 
+import os
 from dataclasses import dataclass
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from myrm_agent_harness.toolkits.browser.session.session_persistence import SessionPersistence
+from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
+from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVaultBackend
 
 
 @dataclass
@@ -225,40 +229,37 @@ class TestSessionPersistence:
         assert removed == 0
 
     @pytest.mark.asyncio
-    async def test_compute_hash_success(self):
-        """测试 compute_hash 成功"""
+    async def test_exists_follows_what_load_returns(self):
+        """exists reads through load, so a domain load refuses (absent or unreadable) does not count as held"""
         mock_vault = MagicMock()
-        mock_entry = MockSessionEntry(storage_state={"cookies": [{"name": "a"}]})
-        mock_vault.load = AsyncMock(return_value=mock_entry)
+        mock_vault.load = AsyncMock(side_effect=[MockSessionEntry(storage_state={}), None])
 
         persistence = SessionPersistence(mock_vault)
-        hash_val = await persistence.compute_hash("example.com")
 
-        assert hash_val is not None
-        assert isinstance(hash_val, str)
-        mock_vault.load.assert_called_once()
+        assert await persistence.exists("example.com") is True
+        assert await persistence.exists("other.test") is False
 
     @pytest.mark.asyncio
-    async def test_compute_hash_not_found(self):
-        """测试 compute_hash 未找到会话"""
+    async def test_exists_reports_an_unreadable_session_as_absent(self):
         mock_vault = MagicMock()
-        mock_vault.load = AsyncMock(return_value=None)
+        mock_vault.load = AsyncMock(side_effect=OSError("disk unreadable"))
 
         persistence = SessionPersistence(mock_vault)
-        hash_val = await persistence.compute_hash("example.com")
 
-        assert hash_val is None
+        assert await persistence.exists("example.com") is False
 
     @pytest.mark.asyncio
-    async def test_compute_hash_exception(self):
-        """测试 compute_hash 异常"""
-        mock_vault = MagicMock()
-        mock_vault.load = AsyncMock(side_effect=Exception("Load error"))
+    async def test_exists_treats_an_expired_session_as_absent_on_a_real_vault(self, tmp_path: Path) -> None:
+        """An expired file is removed as load reads it, so a session that expired is not reported as held."""
+        vault = SessionVault(FileVaultBackend(tmp_path), os.urandom(32))
+        await vault.save("expired.test", {"cookies": []}, ttl_days=-1)
+        await vault.save("fresh.test", {"cookies": []})
 
-        persistence = SessionPersistence(mock_vault)
-        hash_val = await persistence.compute_hash("example.com")
+        persistence = SessionPersistence(vault)
 
-        assert hash_val is None
+        assert await persistence.exists("expired.test") is False
+        assert await persistence.exists("fresh.test") is True
+        assert await vault.list_domains() == ["fresh.test"]
 
     @pytest.mark.asyncio
     async def test_restore_exception_handling(self):

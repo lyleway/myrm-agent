@@ -3,7 +3,6 @@
 - app.ai_agents.general_agent.tool_setup.common::_build_download_config (POS: 只放无 self 依赖的判断/构造工具，供各工具族 mixin 复用。)
 - app.config.browser::ensure_browser_pool (POS: 唯一建池入口)
 - app.core.security.browser_vault::get_global_session_vault / get_agent_session_vault (POS: 全局与按 agent_id 物理隔离的浏览器会话保险库)
-- myrm_agent_harness.toolkits.memory.manager::MemoryManager (POS: Stable public import path for the memory toolkit façade.)
 
 [OUTPUT]
 - BrowserToolsMixin: 浏览器与验证码工具。
@@ -26,7 +25,6 @@ from .common import _build_download_config
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
     from myrm_agent_harness.toolkits.browser.captcha.protocols import CaptchaSolver
-    from myrm_agent_harness.toolkits.memory.manager import MemoryManager
 
 
 logger = logging.getLogger(__name__)
@@ -40,7 +38,6 @@ class BrowserToolsMixin(ToolSetupBaseMixin):
         tools: list[object],
         effective_chat_id: str,
         vision_llm: BaseChatModel | None = None,
-        memory_manager: MemoryManager | None = None,
     ) -> None:
         """Set up browser automation tools and session."""
         try:
@@ -132,15 +129,6 @@ class BrowserToolsMixin(ToolSetupBaseMixin):
                 launch_mode_preference=getattr(self, "browser_source", None),
                 dialog_policy=getattr(self, "dialog_policy", None),
             )
-
-            if memory_manager is not None:
-                from myrm_agent_harness.toolkits.browser.session import (
-                    SessionMemoryBridge,
-                )
-
-                bridge = SessionMemoryBridge(memory_manager)
-                browser_session.set_session_lifecycle_hook(bridge)
-                logger.info("SessionMemoryBridge wired: browser sessions → memory profile")
 
             logger.warning(f"BrowserSession created: context_key={browser_context_key} (thread_id={thread_id})")
 

@@ -10,9 +10,8 @@ Single-page web fetch engine with L1 HTTP fetching, optional L4 remote escalatio
 |-----------|------|-------------|
 | [engine/](engine/_ARCH.md) | Core | FetchEngine: HTTP fetch entry, cache, batch and remote escalation |
 | [processing/](processing/_ARCH.md) | Core | Post-fetch pipeline, markdown, charset detection, full-content delivery, anti-bot |
-| [extractors/](extractors/_ARCH.md) | Core | WeChat / Bilibili / YouTube / X fast-paths |
+| [extractors/](extractors/_ARCH.md) | Core | WeChat / YouTube / X fast-paths |
 | [fetchers/](fetchers/_ARCH.md) | Core | L1 HTTP fetcher implementation and outbound target guard |
-| [router/](router/_ARCH.md) | Core | Per-domain learning metrics and site experience |
 | [escalation/](escalation/_ARCH.md) | Core | L4 remote fetch hook |
 
 ## Package Root Files (facade only)

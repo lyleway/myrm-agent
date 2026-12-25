@@ -6,7 +6,7 @@
 [OUTPUT]
 - SessionEntry: Immutable record of a saved browser session.
 - SessionSummary: Lightweight metadata without sensitive storage_state.
-- VaultMetrics: Runtime metrics for SessionVault operations.
+- VaultMetrics: Runtime encryption and decryption metrics for SessionVault operations.
 
 [POS]
 Data types for SessionVault module.
@@ -50,22 +50,12 @@ class SessionSummary:
 
 @dataclass
 class VaultMetrics:
-    """Runtime metrics for SessionVault operations."""
+    """Runtime encryption and decryption metrics for SessionVault operations."""
 
-    cache_hits: int = 0
-    cache_misses: int = 0
-    cache_evictions: int = 0
-    cache_memory_bytes: int = 0
     encryption_count: int = 0
     decryption_count: int = 0
     encryption_total_ms: float = 0.0
     decryption_total_ms: float = 0.0
-
-    @property
-    def cache_hit_rate(self) -> float:
-        """Calculate cache hit rate (0.0 - 1.0)."""
-        total = self.cache_hits + self.cache_misses
-        return self.cache_hits / total if total > 0 else 0.0
 
     @property
     def avg_encryption_ms(self) -> float:

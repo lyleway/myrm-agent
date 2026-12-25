@@ -9,7 +9,6 @@ def test_lazy_resolve_public_exports() -> None:
     for name in (
         "CancellationToken",
         "SteeringToken",
-        "RWLock",
         "parse_front_matter",
         "extract_original_content",
         "format_documents_with_metadata",

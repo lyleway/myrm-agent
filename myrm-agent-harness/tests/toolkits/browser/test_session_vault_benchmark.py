@@ -1,11 +1,9 @@
-"""Performance benchmarks for SessionVault optimizations.
-
-Validates that optimizations provide measurable performance improvements.
-"""
+"""Performance checks for SessionVault: cipher reuse and concurrent expired-session cleanup."""
 
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -32,7 +30,7 @@ async def test_aesgcm_caching_verification(backend: FileVaultBackend, vault_key:
 
     Evidence: Same cipher instance is reused across multiple operations.
     """
-    vault = SessionVault(backend, vault_key, cache_max_size=0)
+    vault = SessionVault(backend, vault_key)
     session = {"cookies": [{"name": "test", "value": "x" * 1000}]}
 
     await vault.save("domain1.com", session)
@@ -45,60 +43,16 @@ async def test_aesgcm_caching_verification(backend: FileVaultBackend, vault_key:
     assert cipher1 is cipher2
 
 
-@pytest.mark.asyncio
-async def test_memory_cache_performance(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Benchmark: Memory cache dramatically reduces load latency.
-
-    Evidence: With cache enabled, repeated loads are ~100x faster (no I/O/decryption).
-    """
-    vault_cached = SessionVault(backend, vault_key, cache_max_size=100, cache_ttl=300)
-    vault_nocache = SessionVault(backend, vault_key, cache_max_size=0)
-
-    session = {"cookies": [{"name": "test", "value": "x" * 1000}]}
-    await vault_cached.save("example.com", session)
-    await vault_nocache.save("nocache.com", session)
-
-    # Warm up cache
-    await vault_cached.load("example.com")
-
-    async def load_cached_100_times():
-        for _ in range(100):
-            await vault_cached.load("example.com")
-
-    async def load_nocache_100_times():
-        for _ in range(100):
-            await vault_nocache.load("nocache.com")
-
-    import time
-
-    start = time.perf_counter()
-    await load_cached_100_times()
-    cached_time = time.perf_counter() - start
-
-    start = time.perf_counter()
-    await load_nocache_100_times()
-    nocache_time = time.perf_counter() - start
-
-    speedup = nocache_time / cached_time
-    min_speedup = 2 if os.environ.get("COV_CORE_SOURCE") else 7
-    assert speedup > min_speedup, f"Cache speedup {speedup:.1f}x should be >{min_speedup}x"
-
-
 @pytest.mark.benchmark
 @pytest.mark.asyncio
 async def test_cleanup_concurrent_performance(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Benchmark: Concurrent cleanup is faster than sequential for many sessions.
-
-    Evidence: With 100 sessions, concurrent cleanup is ~5-10x faster.
-    """
-    vault = SessionVault(backend, vault_key, cache_max_size=0)
+    """Benchmark: 100 expired sessions are swept in under 5 seconds."""
+    vault = SessionVault(backend, vault_key)
 
     # Create 100 expired sessions
     session = {"cookies": [{"name": "test", "value": "data"}]}
     for i in range(100):
         await vault.save(f"domain{i}.com", session, ttl_days=-1)
-
-    import time
 
     start = time.perf_counter()
     removed = await vault.cleanup_expired()

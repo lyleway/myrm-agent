@@ -50,13 +50,13 @@ describe('VideoKnowledgePlayer utils', () => {
 
 describe('WikiVideoImportDialog URL validation', () => {
   it('identifies supported video platforms', () => {
-    expect(isValidVideoUrl('https://www.bilibili.com/video/BV1xx411c7Xz')).toBe(true);
-    expect(isValidVideoUrl('https://b23.tv/av170001')).toBe(true);
     expect(isValidVideoUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(true);
     expect(isValidVideoUrl('https://youtu.be/dQw4w9WgXcQ')).toBe(true);
   });
 
   it('rejects unsupported or empty URLs', () => {
+    expect(isValidVideoUrl('https://www.bilibili.com/video/BV1xx411c7Xz')).toBe(false);
+    expect(isValidVideoUrl('https://b23.tv/av170001')).toBe(false);
     expect(isValidVideoUrl('')).toBe(false);
     expect(isValidVideoUrl('   ')).toBe(false);
     expect(isValidVideoUrl('https://example.com/article')).toBe(false);

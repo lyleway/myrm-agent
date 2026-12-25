@@ -32,10 +32,6 @@ from ._types import ReasonType, WaitMetrics, WaitStrategy, _HybridTaskResult
 if TYPE_CHECKING:
     from patchright.async_api import Page
 
-    from myrm_agent_harness.toolkits.web_fetch.router.domain_metrics import (
-        DomainMetricsManager,
-    )
-
 logger = logging.getLogger(__name__)
 
 
@@ -188,51 +184,15 @@ async def wait_smart(
     quiet_ms: int,
     grace_period_ms: int,
     start_time: float,
-    domain: str | None = None,
-    domain_metrics_manager: DomainMetricsManager | None = None,
 ) -> WaitMetrics:
     """Adaptive detection (fast path first, accuracy guaranteed).
 
     Strategy:
-    1. Fast path: SPA stable + networkidle detection (DynamicTimeout)
+    1. Fast path: SPA stable, then networkidle; each probe waits at most min(max_ms × 0.3, 500ms)
     2. Success → return immediately
     3. Timeout → fall back to hybrid with remaining time
-
-    Fast path timeout tuning:
-    - networkidle measured to fail on the domain (>= 20 samples, success rate < 50%): skip fast path
-    - Enough history (>= 20 networkidle latencies): use P95 latency × 1.2 (capped at max_ms)
-    - Otherwise, including too little history to judge: max_ms × 0.3 (capped at 500ms)
     """
     fast_timeout_ms = min(int(max_ms * 0.3), 500)
-    skip_fast_path = False
-
-    if domain and domain_metrics_manager:
-        try:
-            metrics_data = domain_metrics_manager.get(domain)
-            if metrics_data and metrics_data.should_skip_smart_fast_path():
-                skip_fast_path = True
-                logger.debug(f"Wait: SMART strategy - skipping networkidle fast path for {domain} (low success rate)")
-            elif metrics_data:
-                learned_timeout = metrics_data.get_smart_fast_timeout()
-                if learned_timeout:
-                    fast_timeout_ms = min(learned_timeout, max_ms)
-                    logger.debug(f"Wait: SMART strategy - using learned fast_timeout={fast_timeout_ms}ms for {domain}")
-        except Exception as e:
-            logger.warning(f"Failed to get learned timeout for {domain}: {e}")
-
-    if skip_fast_path:
-        logger.debug(f"Wait: SMART strategy - directly using hybrid for {domain}")
-        hybrid_metrics = await wait_hybrid(page, max_ms, quiet_ms, grace_period_ms, start_time)
-        return WaitMetrics(
-            strategy=WaitStrategy.SMART,
-            reason=hybrid_metrics.reason,
-            elapsed_ms=hybrid_metrics.elapsed_ms,
-            network_idle_ms=hybrid_metrics.network_idle_ms,
-            dom_stable_ms=hybrid_metrics.dom_stable_ms,
-            dom_mutation_count=hybrid_metrics.dom_mutation_count,
-            dom_reset_count=hybrid_metrics.dom_reset_count,
-            shadow_dom_count=hybrid_metrics.shadow_dom_count,
-        )
 
     try:
         # SPA_STABLE is now the primary fast path in SMART mode

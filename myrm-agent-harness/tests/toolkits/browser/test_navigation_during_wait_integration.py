@@ -1,9 +1,8 @@
 """Real-Chromium proof that a page navigating itself during the readiness wait still lands on its final document.
 
-On a domain where networkidle has been seen to fail, SMART goes straight to the hybrid probe, which holds a
-DOM-quiet window open for half a second. A page that redirects itself inside that window destroys the probe's
-document; ``navigate()`` must not raise the driver's "Execution context was destroyed" error but wait for
-the page the script was sending the tab to. Run with:
+The navigation wait is pinned to the hybrid probe, which holds a DOM-quiet window open for half a second. A page
+that redirects itself inside that window destroys the probe's document; ``navigate()`` must not raise the driver's
+"Execution context was destroyed" error but wait for the page the script was sending the tab to. Run with:
 `pytest -m integration tests/toolkits/browser/test_navigation_during_wait_integration.py`.
 """
 
@@ -15,10 +14,10 @@ from contextlib import asynccontextmanager
 import pytest
 
 from myrm_agent_harness.toolkits.browser import BrowserSession
-from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
-from myrm_agent_harness.toolkits.web_fetch.router import get_global_domain_metrics_manager
+from myrm_agent_harness.toolkits.browser.pool import BrowserPoolConfig, ContextType, GlobalBrowserPool
+from myrm_agent_harness.toolkits.browser.pool.config import NavigationWaitConfig
 from tests.toolkits.browser._browser_available import chromium_available
-from tests.toolkits.browser._redirect_servers import Reply, Site, page, serve
+from tests.toolkits.browser._redirect_servers import Reply, page, serve
 
 pytestmark = [
     pytest.mark.integration,
@@ -26,12 +25,13 @@ pytestmark = [
     pytest.mark.skipif(not chromium_available(), reason="Chromium not available"),
 ]
 
-_NETWORKIDLE_SAMPLES_THAT_DISABLE_THE_FAST_PATH = 20
-
 
 @asynccontextmanager
 async def _local_session() -> AsyncIterator[BrowserSession]:
-    pool = GlobalBrowserPool(max_browsers=1)
+    pool = GlobalBrowserPool(
+        max_browsers=1,
+        config=BrowserPoolConfig(navigation_wait=NavigationWaitConfig(strategy="hybrid")),
+    )
     session = BrowserSession(pool, ContextType.AGENT, allow_private_networks=True)
     try:
         await session.new_tab()
@@ -48,16 +48,8 @@ def _redirecting_page(target: str, *, after_ms: int) -> Reply:
     )
 
 
-def _learn_that_networkidle_fails(site: Site) -> None:
-    domain = site.base_url.removeprefix("http://")
-    metrics = get_global_domain_metrics_manager().get_or_create(domain)
-    for _ in range(_NETWORKIDLE_SAMPLES_THAT_DISABLE_THE_FAST_PATH):
-        metrics.record_networkidle_result(success=False)
-
-
 async def test_a_page_redirecting_itself_during_the_hybrid_probe_lands_on_the_final_page() -> None:
     with serve({"/start": _redirecting_page("/final", after_ms=300), "/final": page("arrived")}) as site:
-        _learn_that_networkidle_fails(site)
         async with _local_session() as session:
             await session.navigate(site.url("/start"))
 

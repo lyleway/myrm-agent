@@ -13,7 +13,7 @@
   - list_domains() -> str: list all sessions
   - delete(domain) -> str: delete session
   - cleanup_expired() -> int: clean up expired sessions
-  - compute_hash(domain) -> str | None: compute session state hash
+  - exists(domain) -> bool: whether the vault holds a readable, unexpired session for the domain
 
 [POS]
 Encrypted session persistence. Handles save/restore/list/delete with cookie domain filtering,
@@ -247,29 +247,17 @@ class SessionPersistence:
             logger.warning("SessionPersistence: failed to cleanup expired sessions: %s", exc)
             return 0
 
-    async def compute_hash(self, domain: str) -> str | None:
-        """Compute SHA-256 hash of stored session state.
+    async def exists(self, domain: str) -> bool:
+        """Whether the vault holds a readable, unexpired session for *domain*.
 
-        Args:
-            domain: Session domain
-
-        Returns:
-            Hex-encoded hash string, or None if session not found
+        Reads through ``load``, which removes an expired file as it reads it: a file that has expired is absent, not
+        merely present on disk. A file that cannot be read is reported absent as well.
         """
-        import hashlib
-
         try:
-            entry = await self._vault.load(domain)
-            if entry is None:
-                return None
-
-            import orjson
-
-            storage_json = orjson.dumps(entry.storage_state, option=orjson.OPT_SORT_KEYS)
-            return hashlib.sha256(storage_json).hexdigest()
+            return await self._vault.load(domain) is not None
         except Exception as exc:
-            logger.error("Failed to compute session hash for %s: %s", domain, exc)
-            return None
+            logger.warning("SessionPersistence: cannot read the session for %s: %s", domain, exc)
+            return False
 
     @staticmethod
     def _is_cookie_for_domain(cookie_domain: str, target_domain: str) -> bool:

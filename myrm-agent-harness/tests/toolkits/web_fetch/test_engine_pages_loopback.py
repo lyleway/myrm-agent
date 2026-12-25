@@ -143,8 +143,8 @@ async def test_a_page_whose_script_fills_the_size_ceiling_still_delivers_its_art
 async def test_a_redirect_to_a_sign_in_page_is_remembered_as_a_sign_in_wall(caplog: pytest.LogCaptureFixture) -> None:
     """The sign-in form is an ordinary 200 page, so only where the fetch landed shows it is not the page asked for.
 
-    The wall ends the crawl: no escalation to a remote fetcher (it would land on the same wall), no failure counted
-    against the site, and the log names the landing without its query string.
+    The wall ends the crawl: no escalation to a remote fetcher (it would land on the same wall), and the log names
+    the landing without its query string.
     """
     engine = FetchEngine(allow_private_networks=True)
     routes = {
@@ -155,8 +155,6 @@ async def test_a_redirect_to_a_sign_in_page_is_remembered_as_a_sign_in_wall(capl
         with (
             serve(routes) as site,
             patch.object(engine, "_try_escalation", new=AsyncMock(return_value=(None, None))) as escalation,
-            patch.object(engine, "_report_feedback", wraps=engine._report_feedback) as report_feedback,
-            patch.object(engine._domain_metrics, "record_failure") as record_failure,
             caplog.at_level(logging.INFO),
         ):
             url = site.url("/members/report")
@@ -169,8 +167,6 @@ async def test_a_redirect_to_a_sign_in_page_is_remembered_as_a_sign_in_wall(capl
     assert failure == ("needs_login", "Redirected to a sign-in page (/login)")
     assert site.paths() == ["/members/report", "/login"]
     escalation.assert_not_awaited()
-    report_feedback.assert_not_called()
-    record_failure.assert_not_called()
     (wall,) = [message for message in (record.getMessage() for record in caplog.records) if "Sign-in wall" in message]
     assert f"[login]: {site.url('/login')}" in wall
     assert "s3cr3t" not in wall and "next=" not in wall
