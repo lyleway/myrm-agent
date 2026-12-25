@@ -133,7 +133,7 @@ class TestSearchServiceUnavailableDetail:
         ("request_fields", "params_fields", "expected"),
         [
             (
-                {"agent_id": "builtin-deep-search"},
+                {"agent_id": "builtin-fast-search"},
                 {"enable_web_search": False, "search_service_cfg": None},
                 "add a search service in Settings",
             ),
@@ -149,9 +149,10 @@ class TestSearchServiceUnavailableDetail:
         assert detail.startswith("Search service not configured.")
         assert expected in detail
 
-    @pytest.mark.parametrize("agent_id", ["builtin-fast-search", "builtin-deep-search"])
-    def test_blames_the_switched_off_web_search_not_a_configured_search_service(self, agent_id: str) -> None:
-        detail = setup.search_service_unavailable_detail(_request(agent_id=agent_id), _params(enable_web_search=False))
+    def test_blames_the_switched_off_web_search_not_a_configured_search_service(self) -> None:
+        detail = setup.search_service_unavailable_detail(
+            _request(agent_id="builtin-fast-search"), _params(enable_web_search=False)
+        )
 
         assert detail is not None
         assert "Web Search is turned off" in detail

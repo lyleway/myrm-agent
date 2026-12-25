@@ -84,7 +84,7 @@ context_management **不实现**向量检索；通过 pre_compact 回调与 memo
 
 | 信号 | Filter | Compress |
 |------|--------|----------|
-| `failed_tool_call_ids` | 结构 trim，跳过 LLM 摘要 | 高优先级 |
+| `failed_tool_call_ids` | 结构 trim，不走通用预览 | 高优先级 |
 | `focus_files` / `focus_modules` | group 级匹配（tool_call args + 输出窗口），结构 trim | group 级优先级提升 |
 | `pinned_files` | 与 focus_files 合并 retain 信号 | 跨压缩 volume pin 路径优先 retain |
 | `user_goal_hint` | group 级关键词匹配，结构 trim | group 级优先级提升 |

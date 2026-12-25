@@ -354,6 +354,11 @@ class _ChatMessageMixin(_ChatServiceBase):
             return await _ChatServiceBase._cr(uow).get_message_by_id(chat_id, message_id)
 
     @staticmethod
+    async def get_reply_rows_for_request(chat_id: str, request_message_id: str) -> list[MessageDTO]:
+        async with UnitOfWork() as uow:
+            return await _ChatServiceBase._cr(uow).get_reply_rows_for_request(chat_id, request_message_id)
+
+    @staticmethod
     async def persist_assistant_message_safe(
         chat_id: str,
         content: str,

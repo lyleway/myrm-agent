@@ -1,4 +1,4 @@
-"""The helpers an agent build is made of: the todo loader of the progress middleware, schema weaving, middleware tools."""
+"""The helpers an agent build is made of: the todo loader of the progress middleware, schema weaving, middleware tools, tool-call caps."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 import pytest
+from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain_core.tools import BaseTool, tool
 
 from myrm_agent_harness.agent._internals._agent_build import (
@@ -18,6 +19,7 @@ from myrm_agent_harness.agent._internals._agent_build import (
 from myrm_agent_harness.agent.meta_tools.progress import storage as todo_storage
 from myrm_agent_harness.agent.meta_tools.progress.schemas import TodoStore
 from myrm_agent_harness.agent.tool_management import ToolRegistry, ToolSource
+from myrm_agent_harness.agent.types import EngineParams
 
 TodoLoader = Callable[[str | None], Awaitable[TodoStore | None]]
 
@@ -197,3 +199,24 @@ class TestMiddlewareTools:
 
         assert [t.name for t in bound] == ["visible_tool"]
         assert "provider exploded" in caplog.text
+
+
+def _call_caps(middlewares: list[object]) -> list[tuple[str | None, int | None]]:
+    """The (tool name, run limit) of every tool-call cap in the chain; the cap on all tools has no tool name."""
+    return [(m.tool_name, m.run_limit) for m in middlewares if isinstance(m, ToolCallLimitMiddleware)]
+
+
+class TestToolCallCaps:
+    def test_a_run_without_engine_params_mounts_no_cap(self) -> None:
+        assert _call_caps(build_middlewares(create_registry(), [])) == []
+
+    def test_engine_params_that_set_no_cap_mount_none(self) -> None:
+        assert _call_caps(build_middlewares(create_registry(), [], EngineParams())) == []
+
+    def test_each_cap_the_engine_params_set_is_mounted(self) -> None:
+        engine_params = EngineParams(max_tool_calls=8, max_bash_calls=3)
+
+        assert _call_caps(build_middlewares(create_registry(), [], engine_params)) == [
+            (None, 8),
+            ("bash_code_execute_tool", 3),
+        ]

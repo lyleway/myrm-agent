@@ -29,13 +29,13 @@ def _labels(text: str) -> list[tuple[int, str]]:
 
 
 def test_a_result_without_an_indexer_numbers_its_sources_from_one() -> None:
-    _, text, _ = format_documents_with_metadata(_docs("https://a.com", "https://b.com"))
+    _, text = format_documents_with_metadata(_docs("https://a.com", "https://b.com"))
     assert _labels(text) == [(1, "https://a.com"), (2, "https://b.com")]
 
 
 def test_the_printed_numbers_are_the_ones_the_indexer_gives() -> None:
     numbers = {"https://a.com": 7, "https://b.com": 3}
-    _, text, _ = format_documents_with_metadata(_docs(*numbers), index_for=lambda source: numbers[str(source["url"])])
+    _, text = format_documents_with_metadata(_docs(*numbers), index_for=lambda source: numbers[str(source["url"])])
     assert _labels(text) == [(7, "https://a.com"), (3, "https://b.com")]
 
 
@@ -46,7 +46,7 @@ def test_the_indexer_is_asked_with_the_entry_that_becomes_the_source() -> None:
         asked.append(dict(source))
         return len(asked)
 
-    sources, _, _ = format_documents_with_metadata(_docs("https://a.com", "https://b.com"), index_for=index_for)
+    sources, _ = format_documents_with_metadata(_docs("https://a.com", "https://b.com"), index_for=index_for)
     assert asked == sources
 
 
@@ -57,22 +57,9 @@ def test_chunks_of_one_page_share_one_number_and_ask_once() -> None:
         asked.append(str(source["url"]))
         return 10 + len(asked)
 
-    sources, text, _ = format_documents_with_metadata(
+    sources, text = format_documents_with_metadata(
         _docs("https://a.com", "https://a.com", "https://b.com"), index_for=index_for
     )
     assert asked == ["https://a.com", "https://b.com"]
     assert len(sources) == 2
     assert _labels(text) == [(11, "https://a.com"), (12, "https://b.com")]
-
-
-def test_a_budget_that_drops_documents_keeps_the_numbers_of_the_ones_kept() -> None:
-    urls = [f"https://site{n}.example/page" for n in range(8)]
-    sources, text, _ = format_documents_with_metadata(
-        _docs(*urls),
-        total_max_tokens=150,
-        index_for=lambda source: 40 + urls.index(str(source["url"])),
-    )
-    kept = _labels(text)
-    assert 0 < len(kept) < len(urls)
-    assert kept == [(40 + n, urls[n]) for n in range(len(kept))]
-    assert [source["url"] for source in sources] == [url for _, url in kept]

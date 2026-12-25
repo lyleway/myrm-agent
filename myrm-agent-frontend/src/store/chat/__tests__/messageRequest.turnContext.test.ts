@@ -44,7 +44,6 @@ describe('messageRequest - goal payload construction', () => {
     newChatCreated: false,
     currentBuiltinTools: [],
     incognitoMode: false,
-    searchDepth: 'normal' as const,
   };
 
   it('sends all goal budget fields when isGoalMode is true', async () => {
@@ -258,7 +257,6 @@ describe('messageRequest - active moa preset', () => {
       chatId: 'chat-template',
       abortController: new AbortController(),
       actionMode: 'agent',
-      searchDepth: 'normal',
       agentConfig: null,
       currentBuiltinTools: [],
       isWorkflowMode: false,

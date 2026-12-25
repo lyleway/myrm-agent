@@ -1,4 +1,4 @@
-"""Chrome LIVE_AGENT E2E: Fast + search_depth deep/normal → web_fetch spill → file_read_tool."""
+"""Chrome LIVE_AGENT E2E: Fast search → web_fetch spill → file_read_tool."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ import sys
 import time
 import urllib.error
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlparse
 
 import pytest
@@ -65,25 +67,15 @@ _TRANSPORT_RETRY_MARKERS: tuple[str, ...] = (
 )
 
 
-def _fast_search_poll_profile(search_depth: str) -> dict[str, float | int]:
-    """Depth-aware poll/stall budgets — deep M3 turns need longer before first tool."""
-    if search_depth == "deep":
-        return {
-            "poll_budget_max_sec": 660.0,
-            "stall_first_sec": 90.0,
-            "stall_long_sec": 150.0,
-            "max_stall_retries": 6,
-            "no_web_fetch_fail_sec": 420.0,
-            "stall_recovery_poll_extension_sec": 240.0,
-        }
-    return {
-        "poll_budget_max_sec": 420.0,
-        "stall_first_sec": 30.0,
-        "stall_long_sec": 90.0,
-        "max_stall_retries": 4,
-        "no_web_fetch_fail_sec": 240.0,
-        "stall_recovery_poll_extension_sec": 120.0,
-    }
+# Poll/stall budgets for one LIVE fast-search turn: time to the first tool call, stall retries, and the extra window after a recovery.
+_FAST_SEARCH_POLL_PROFILE: dict[str, float | int] = {
+    "poll_budget_max_sec": 420.0,
+    "stall_first_sec": 30.0,
+    "stall_long_sec": 90.0,
+    "max_stall_retries": 4,
+    "no_web_fetch_fail_sec": 240.0,
+    "stall_recovery_poll_extension_sec": 120.0,
+}
 
 
 def _is_transport_retryable(exc: BaseException) -> bool:
@@ -116,16 +108,7 @@ async def _pre_open_mux_heal_if_parallel() -> None:
         await _force_mux_heal_before_retry()
 
 
-_DEEP_SEARCH_PROMPT = (
-    "Deep search E2E: Who created the Python programming language? "
-    "Use web search, then web_fetch_tool on the Wikipedia Python article "
-    "(https://en.wikipedia.org/wiki/Python_(programming_language)) for full text. "
-    "If web_fetch output is truncated with a .context/.../evicted/ footer, "
-    "call file_read_tool on that path before answering. "
-    "Reply in one short English paragraph mentioning Guido van Rossum."
-)
-
-_NORMAL_SEARCH_PROMPT = (
+_FAST_SEARCH_PROMPT = (
     "Fast search E2E: Who created the Python programming language? "
     "Use web search, then web_fetch_tool on the Wikipedia Python article "
     "(https://en.wikipedia.org/wiki/Python_(programming_language)) for full text. "
@@ -135,57 +118,51 @@ _NORMAL_SEARCH_PROMPT = (
 )
 
 
-def _prep_fast_search_js(search_depth: str) -> str:
-    depth_json = json.dumps(search_depth)
-    return f"""(async () => {{
+def _prep_fast_search_js() -> str:
+    return """(async () => {
   const bridge = window.__MYRM_E2E_CHAT__;
-  if (!bridge) return {{ ok: false, err: 'no-bridge' }};
+  if (!bridge) return { ok: false, err: 'no-bridge' };
   bridge.abortActiveStream?.();
   bridge.releaseActiveStreamForApiResume?.();
   await bridge.ensureProviders?.();
-  if (bridge.syncSearchServicesFromE2eApi) {{
+  if (bridge.syncSearchServicesFromE2eApi) {
     const searchSync = await bridge.syncSearchServicesFromE2eApi();
-    if (!searchSync?.ok) {{
-      return {{ ok: false, err: 'search-sync-failed', searchSync }};
-    }}
-  }}
-  if (bridge.pinLiteModelForE2e) {{
-    await bridge.pinLiteModelForE2e({{ preserveActionMode: true }});
-  }}
+    if (!searchSync?.ok) {
+      return { ok: false, err: 'search-sync-failed', searchSync };
+    }
+  }
+  if (bridge.pinLiteModelForE2e) {
+    await bridge.pinLiteModelForE2e({ preserveActionMode: true });
+  }
   bridge.setActionMode?.('fast');
-  bridge.setSearchDepth?.({depth_json});
-  const debug = bridge.debugProviderState?.() ?? {{}};
-  return {{
-    ok: bridge.getActionMode?.() === 'fast' && bridge.getSearchDepth?.() === {depth_json},
+  const debug = bridge.debugProviderState?.() ?? {};
+  return {
+    ok: bridge.getActionMode?.() === 'fast',
     actionMode: bridge.getActionMode?.(),
-    searchDepth: bridge.getSearchDepth?.(),
     model: debug.selection?.model ?? debug.agentModelSelection?.model ?? null,
     providerId: debug.selection?.providerId ?? null,
     apiBase: window.__MYRM_E2E_API_BASE__ ?? window.__MYRM_E2E_RUNTIME__?.apiBase ?? null,
-  }};
-}})()"""
+  };
+})()"""
 
 
-def _prep_fast_search_light_js(search_depth: str) -> str:
+def _prep_fast_search_light_js() -> str:
     """Light prep after server-side ensure — skip ensureProviders/syncSearch MUX."""
-    depth_json = json.dumps(search_depth)
-    return f"""(() => {{
+    return """(() => {
   const bridge = window.__MYRM_E2E_CHAT__;
-  if (!bridge) return {{ ok: false, err: 'no-bridge' }};
+  if (!bridge) return { ok: false, err: 'no-bridge' };
   bridge.abortActiveStream?.();
   bridge.releaseActiveStreamForApiResume?.();
   bridge.setActionMode?.('fast');
-  bridge.setSearchDepth?.({depth_json});
-  const debug = bridge.debugProviderState?.() ?? {{}};
-  return {{
-    ok: bridge.getActionMode?.() === 'fast' && bridge.getSearchDepth?.() === {depth_json},
+  const debug = bridge.debugProviderState?.() ?? {};
+  return {
+    ok: bridge.getActionMode?.() === 'fast',
     actionMode: bridge.getActionMode?.(),
-    searchDepth: bridge.getSearchDepth?.(),
     model: debug.selection?.model ?? debug.agentModelSelection?.model ?? null,
     providerId: debug.selection?.providerId ?? null,
     apiBase: window.__MYRM_E2E_API_BASE__ ?? window.__MYRM_E2E_RUNTIME__?.apiBase ?? null,
-  }};
-}})()"""
+  };
+})()"""
 
 
 def _kickoff_fast_search_js(prompt: str) -> str:
@@ -201,21 +178,18 @@ def _kickoff_fast_search_js(prompt: str) -> str:
 }})()"""
 
 
-def _kickoff_fast_search_with_prep_js(search_depth: str, prompt: str) -> str:
+def _kickoff_fast_search_with_prep_js(prompt: str) -> str:
     """Single MUX evaluate: light prep + send (skip separate PREP under parallel load)."""
-    depth_json = json.dumps(search_depth)
     return f"""(async () => {{
   const bridge = window.__MYRM_E2E_CHAT__;
   if (!bridge?.sendChatMessage) return {{ ok: false, err: 'no-sendChatMessage' }};
   bridge.abortActiveStream?.();
   bridge.releaseActiveStreamForApiResume?.();
   bridge.setActionMode?.('fast');
-  bridge.setSearchDepth?.({depth_json});
   const debug = bridge.debugProviderState?.() ?? {{}};
   const prep = {{
-    ok: bridge.getActionMode?.() === 'fast' && bridge.getSearchDepth?.() === {depth_json},
+    ok: bridge.getActionMode?.() === 'fast',
     actionMode: bridge.getActionMode?.(),
-    searchDepth: bridge.getSearchDepth?.(),
     model: debug.selection?.model ?? debug.agentModelSelection?.model ?? null,
     providerId: debug.selection?.providerId ?? null,
     apiBase: window.__MYRM_E2E_API_BASE__ ?? window.__MYRM_E2E_RUNTIME__?.apiBase ?? null,
@@ -343,7 +317,8 @@ def _ensure_private_providers_configured(api_base: str) -> None:
     fast = dmc.get("fastModeModel")
     if isinstance(fast, dict) and fast.get("primary") == lite_primary:
         return
-    base = dmc.get("baseModel") if isinstance(dmc.get("baseModel"), dict) else {}
+    raw_base = dmc.get("baseModel")
+    base = raw_base if isinstance(raw_base, dict) else {}
     fast_model = {
         "primary": lite_primary,
         "fallback": None,
@@ -381,7 +356,7 @@ def _expected_fast_e2e_model(api_base: str) -> dict[str, str]:
     }
 
 
-def _api_deep_search_progress(chat_id: str, api_base: str) -> dict[str, object]:
+def _api_fast_search_progress(chat_id: str, api_base: str) -> dict[str, object]:
     messages: list[dict[str, object]] | None = None
     last_io: OSError | None = None
     for attempt in range(3):
@@ -413,8 +388,10 @@ def _api_deep_search_progress(chat_id: str, api_base: str) -> dict[str, object]:
             "userCount": user_count,
             "source": "api",
         }
-    meta = assistant.get("metadata") if isinstance(assistant.get("metadata"), dict) else {}
-    steps = meta.get("progressSteps") if isinstance(meta.get("progressSteps"), list) else []
+    raw_meta = assistant.get("metadata")
+    meta = raw_meta if isinstance(raw_meta, dict) else {}
+    raw_steps = meta.get("progressSteps")
+    steps = raw_steps if isinstance(raw_steps, list) else []
     tool_names = [str(s.get("tool_name") or "") for s in steps if isinstance(s, dict)]
     evicted_refs = [
         str(s.get("evicted_file_ref")) for s in steps if isinstance(s, dict) and isinstance(s.get("evicted_file_ref"), str)
@@ -462,7 +439,7 @@ async def _poll_fast_search_progress(
 ) -> tuple[dict[str, object], dict[str, object]]:
     """UI-first progress; under parallel MUX load prefer API to avoid orphan reset chain."""
     touch_wall_progress(current_node="fast_search_poll_api_probe")
-    api_last = _api_deep_search_progress(chat_id, api_base)
+    api_last = _api_fast_search_progress(chat_id, api_base)
     ui_last: dict[str, object] = {"ready": False, "source": "ui"}
     from tests.support.chrome_mcp_e2e import _parallel_open_page_peer_count
 
@@ -597,15 +574,15 @@ async def _restore_fast_search_bridge_light(
 ) -> dict[str, object]:
     """Re-bind bridge after MUX orphan without shared-ui SEARCH_POLICY contract."""
     await _abort_fast_search_stream(chat)
-    ensure_binding = getattr(chat, "ensure_e2e_api_base_binding", None)
+    ensure_binding: Callable[..., Awaitable[object]] | None = getattr(chat, "ensure_e2e_api_base_binding", None)
     if callable(ensure_binding):
         await ensure_binding()
-    ensure_bridge = getattr(chat, "ensure_react_e2e_bridge", None)
+    ensure_bridge: Callable[..., Awaitable[object]] | None = getattr(chat, "ensure_react_e2e_bridge", None)
     if callable(ensure_bridge):
         try:
             await ensure_bridge(timeout_sec=90.0)
         except TimeoutError:
-            heal_shell = getattr(chat, "_heal_empty_chat_shell_for_bridge", None)
+            heal_shell: Callable[..., Awaitable[object]] | None = getattr(chat, "_heal_empty_chat_shell_for_bridge", None)
             if callable(heal_shell):
                 await heal_shell()
             await ensure_bridge(timeout_sec=60.0)
@@ -734,9 +711,12 @@ async def _kickoff_fast_search_with_retries(
             from cdp_chat.support import signoff_parallel_force_chat_timeout_sec
 
             kickoff_timeout = min(signoff_parallel_force_chat_timeout_sec(120.0), 180.0)
-            kickoff = await asyncio.wait_for(
-                _evaluate_js_sync(chat, kickoff_js, timeout_sec=kickoff_timeout),
-                timeout=kickoff_timeout + 10.0,
+            kickoff = cast(
+                "dict[str, object] | None",
+                await asyncio.wait_for(
+                    _evaluate_js_sync(chat, kickoff_js, timeout_sec=kickoff_timeout),
+                    timeout=kickoff_timeout + 10.0,
+                ),
             )
         except (TimeoutError, asyncio.TimeoutError, RuntimeError) as exc:
             exc_msg = str(exc)
@@ -853,13 +833,12 @@ async def _recover_stalled_fast_search_turn(
     prep_js: str,
     kickoff_js: str,
     prep: dict[str, object],
-    search_depth: str,
     stream_request_message_id: str = "",
 ) -> tuple[dict[str, object], dict[str, object]]:
     """Resume same message_id stream before creating a duplicate user turn."""
     message_id = await _resolve_stream_request_message_id(chat, cached=stream_request_message_id)
     if message_id:
-        touch_wall_progress(current_node=f"fast_{search_depth}_stream_retry")
+        touch_wall_progress(current_node="fast_search_stream_retry")
         retry_js = f"""(async () => {{
           const bridge = window.__MYRM_E2E_CHAT__;
           if (!bridge?.retryStreamWithSameMessageId) {{
@@ -876,7 +855,7 @@ async def _recover_stalled_fast_search_turn(
         except RuntimeError as exc:
             if "MUX" not in str(exc) and "orphan" not in str(exc).lower():
                 raise
-            touch_wall_progress(current_node=f"fast_{search_depth}_stream_retry_mux_heal")
+            touch_wall_progress(current_node="fast_search_stream_retry_mux_heal")
             prep = await _heal_fast_search_bridge_after_mux_loss(
                 chat,
                 api_base=api_base,
@@ -897,14 +876,14 @@ async def _recover_stalled_fast_search_turn(
             "no-retryStreamWithSameMessageId",
             "mux-evaluate-orphan",
         ):
-            touch_wall_progress(current_node=f"fast_{search_depth}_stream_retry_bridge_heal")
+            touch_wall_progress(current_node="fast_search_stream_retry_bridge_heal")
             prep = await _heal_fast_search_bridge_after_mux_loss(
                 chat,
                 api_base=api_base,
                 chat_id=chat_id,
                 prep_js=prep_js,
             )
-    touch_wall_progress(current_node=f"fast_{search_depth}_stall_kickoff_retry")
+    touch_wall_progress(current_node="fast_search_stall_kickoff_retry")
     return await _kickoff_fast_search_with_retries(
         chat,
         api_base=api_base,
@@ -923,14 +902,13 @@ async def _resume_orphaned_stream_after_web_fetch(
     prompt: str,
     prep_js: str,
     prep: dict[str, object],
-    search_depth: str,
     stream_request_message_id: str = "",
 ) -> tuple[dict[str, object], dict[str, object] | None]:
     """Resume same message_id after web_fetch when UI tools exist but assistant never persisted."""
     message_id = await _resolve_stream_request_message_id(chat, cached=stream_request_message_id)
     if not message_id:
         return prep, None
-    touch_wall_progress(current_node=f"fast_{search_depth}_web_fetch_stream_resume")
+    touch_wall_progress(current_node="fast_search_web_fetch_stream_resume")
     retry_js = f"""(async () => {{
       const bridge = window.__MYRM_E2E_CHAT__;
       if (!bridge?.retryStreamWithSameMessageId) {{
@@ -947,7 +925,7 @@ async def _resume_orphaned_stream_after_web_fetch(
     except (RuntimeError, TimeoutError, asyncio.TimeoutError) as exc:
         exc_msg = str(exc)
         if "MUX" in exc_msg or "orphan" in exc_msg.lower() or isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
-            touch_wall_progress(current_node=f"fast_{search_depth}_web_fetch_stream_resume_mux_heal")
+            touch_wall_progress(current_node="fast_search_web_fetch_stream_resume_mux_heal")
             prep = await _heal_fast_search_bridge_after_mux_loss(
                 chat,
                 api_base=api_base,
@@ -1138,13 +1116,12 @@ async def _assert_e2e_api_binding(chat: McpChatSession, api_base: str) -> None:
 async def _run_fast_evicted_read_live_e2e_once(
     e2e_resource_ledger: E2EResourceLedger,
     *,
-    search_depth: str,
     prompt: str,
 ) -> None:
     """Single attempt: open owned page + LIVE fast search flow."""
     api_base = get_e2e_api_url()
     expected_api_origin = urlparse(api_base).netloc
-    prep_js = _prep_fast_search_light_js(search_depth)
+    prep_js = _prep_fast_search_light_js()
     kickoff_js = _kickoff_fast_search_js(prompt)
 
     async def _run_flow(chat: McpChatSession) -> None:
@@ -1172,7 +1149,6 @@ async def _run_fast_evicted_read_live_e2e_once(
         prep = raw_prep if isinstance(raw_prep, dict) else {"ok": False, "err": raw_prep}
         assert prep.get("ok") is True, prep
         assert prep.get("actionMode") == "fast", prep
-        assert prep.get("searchDepth") == search_depth, prep
         injected_api = str(prep.get("apiBase") or "")
         assert expected_api_origin in injected_api, f"UI must stream to SHPOIB private API {api_base}, got {injected_api!r}"
         prep_model = str(prep.get("model") or "")
@@ -1192,14 +1168,9 @@ async def _run_fast_evicted_read_live_e2e_once(
             timeout=50.0,
         )
         assert isinstance(workspace_ready, dict) and workspace_ready.get("ok") is True, (
-            f"workspace multiplex stream not ready before fast {search_depth} send: {workspace_ready!r}; api={api_base}"
+            f"workspace multiplex stream not ready before the fast search send: {workspace_ready!r}; api={api_base}"
         )
         await _assert_e2e_api_binding(chat, api_base)
-
-        if search_depth == "deep":
-            from e2e_session_runtime.lifecycle import begin_body_wall_budget
-
-            begin_body_wall_budget(phase_label="fast_deep_search_kickoff_send")
 
         print(
             "E2E_FAST_SEARCH_PREP: phase=kickoff_send",
@@ -1220,14 +1191,12 @@ async def _run_fast_evicted_read_live_e2e_once(
         post_send_mode = await chat.evaluate(
             """(() => ({
               actionMode: window.__MYRM_E2E_CHAT__?.getActionMode?.() ?? null,
-              searchDepth: window.__MYRM_E2E_CHAT__?.getSearchDepth?.() ?? null,
               lastSubmit: window.__MYRM_E2E_CHAT__?.lastSubmitResult ?? null,
             }))()""",
             intent=EvaluateIntent.SYNC_PROBE,
         )
         assert isinstance(post_send_mode, dict), post_send_mode
         assert post_send_mode.get("actionMode") == "fast", f"send must preserve fast mode, got {post_send_mode!r}"
-        assert post_send_mode.get("searchDepth") == search_depth, post_send_mode
         chat_id = str(kickoff.get("chatId") or "").strip()
         assert chat_id, kickoff
         e2e_resource_ledger.register("chat", chat_id)
@@ -1235,7 +1204,7 @@ async def _run_fast_evicted_read_live_e2e_once(
         kickoff_verify_deadline = time.monotonic() + _kickoff_api_verify_budget_sec(kickoff)
         kickoff_user_count = 0
         while time.monotonic() < kickoff_verify_deadline:
-            touch_wall_progress(current_node=f"fast_{search_depth}_kickoff_api_verify")
+            touch_wall_progress(current_node="fast_search_kickoff_api_verify")
             try:
                 kickoff_user_count = chat_user_message_count(chat_id, api_url=api_base)
             except OSError:
@@ -1244,13 +1213,13 @@ async def _run_fast_evicted_read_live_e2e_once(
                 break
             await asyncio.sleep(2.0)
         assert kickoff_user_count >= 1, (
-            f"Fast {search_depth} kickoff did not persist user turn on {api_base}; "
+            f"Fast search kickoff did not persist user turn on {api_base}; "
             f"kickoff={json.dumps(kickoff, ensure_ascii=False)}; "
             f"lastSubmit={post_send_mode.get('lastSubmit')!r}; "
             f"userCount={kickoff_user_count}"
         )
 
-        poll_profile = _fast_search_poll_profile(search_depth)
+        poll_profile = _FAST_SEARCH_POLL_PROFILE
         poll_budget_sec = min(
             float(poll_profile["poll_budget_max_sec"]),
             max(180.0, remaining_wall_sec() - 60.0),
@@ -1271,8 +1240,8 @@ async def _run_fast_evicted_read_live_e2e_once(
         stream_request_message_id = await _resolve_stream_request_message_id(chat, cached=stream_request_message_id)
         while time.monotonic() < deadline:
             heartbeat_once()
-            assert_phase_budget(f"fast_{search_depth}_search_poll")
-            touch_wall_progress(current_node=f"fast_{search_depth}_search_poll")
+            assert_phase_budget("fast_search_poll")
+            touch_wall_progress(current_node="fast_search_poll")
             ui_last, api_last = await _poll_fast_search_progress(chat, chat_id, api_base)
             if ui_last.get("ready") is True or api_last.get("ready") is True:
                 last = _merge_fast_search_progress(ui_last, api_last)
@@ -1298,7 +1267,7 @@ async def _run_fast_evicted_read_live_e2e_once(
             no_tool_progress = not last.get("hasWebFetch") and not (
                 isinstance(tool_names, list) and any(str(t).strip() for t in tool_names)
             )
-            user_count = int(api_last.get("userCount") or 0)
+            user_count = int(cast("int", api_last.get("userCount") or 0))
             ui_streaming = ui_last.get("isStreaming") is True
             kickoff_ok = isinstance(kickoff, dict) and kickoff.get("ok") is True
             empty_kickoff_api = kickoff_ok and api_err == "no-messages" and user_count < 1
@@ -1313,7 +1282,7 @@ async def _run_fast_evicted_read_live_e2e_once(
                 and web_fetch_seen_at is not None
                 and time.monotonic() - web_fetch_seen_at >= 25.0
             )
-            if web_fetch_orphan:
+            if web_fetch_orphan and web_fetch_seen_at is not None:
                 import sys
 
                 print(
@@ -1324,7 +1293,7 @@ async def _run_fast_evicted_read_live_e2e_once(
                     flush=True,
                 )
                 web_fetch_resume_count += 1
-                touch_wall_progress(current_node=f"fast_{search_depth}_web_fetch_stream_resume")
+                touch_wall_progress(current_node="fast_search_web_fetch_stream_resume")
                 stream_request_message_id = await _resolve_stream_request_message_id(chat, cached=stream_request_message_id)
                 prep, resume = await _resume_orphaned_stream_after_web_fetch(
                     chat,
@@ -1333,7 +1302,6 @@ async def _run_fast_evicted_read_live_e2e_once(
                     prompt=prompt,
                     prep_js=prep_js,
                     prep=prep,
-                    search_depth=search_depth,
                     stream_request_message_id=stream_request_message_id,
                 )
                 if isinstance(resume, dict) and resume.get("ok") is True:
@@ -1363,7 +1331,7 @@ async def _run_fast_evicted_read_live_e2e_once(
                     flush=True,
                 )
                 stall_retry_count += 1
-                touch_wall_progress(current_node=f"fast_{search_depth}_stall_recovery")
+                touch_wall_progress(current_node="fast_search_stall_recovery")
                 stream_request_message_id = await _resolve_stream_request_message_id(chat, cached=stream_request_message_id)
                 try:
                     prep, kickoff = await _recover_stalled_fast_search_turn(
@@ -1374,7 +1342,6 @@ async def _run_fast_evicted_read_live_e2e_once(
                         prep_js=prep_js,
                         kickoff_js=kickoff_js,
                         prep=prep,
-                        search_depth=search_depth,
                         stream_request_message_id=stream_request_message_id,
                     )
                 except (TimeoutError, asyncio.TimeoutError) as exc:
@@ -1391,7 +1358,7 @@ async def _run_fast_evicted_read_live_e2e_once(
                 continue
             if elapsed_turn >= no_web_fetch_fail_sec and no_tool_progress and stall_retry_count >= max_stall_retries:
                 pytest.fail(
-                    f"Fast {search_depth} search stalled without web_fetch after {elapsed_turn:.0f}s; "
+                    f"Fast search stalled without web_fetch after {elapsed_turn:.0f}s; "
                     f"model={model_used}; stall_retries={stall_retry_count}; "
                     f"state={json.dumps(last, ensure_ascii=False)}; "
                     f"api={json.dumps(api_last, ensure_ascii=False)}"
@@ -1404,18 +1371,18 @@ async def _run_fast_evicted_read_live_e2e_once(
                     and elapsed_turn < float(poll_profile["poll_budget_max_sec"])
                 )
                 if wall_grace:
-                    touch_wall_progress(current_node=f"fast_{search_depth}_wall_grace_poll")
+                    touch_wall_progress(current_node="fast_search_wall_grace_poll")
                     heartbeat_once()
                     await asyncio.sleep(2.0)
                     continue
                 break
             for _ in range(2):
                 heartbeat_once()
-                touch_wall_progress(current_node=f"fast_{search_depth}_search_poll_wait")
+                touch_wall_progress(current_node="fast_search_poll_wait")
                 await asyncio.sleep(1.0)
 
         assert last.get("ready") is True, (
-            f"Fast {search_depth} search did not finish with web_fetch + file_read after spill; "
+            "Fast search did not finish with web_fetch + file_read after spill; "
             f"model={model_used}; state={json.dumps(last, ensure_ascii=False)}; "
             f"api={json.dumps(api_last, ensure_ascii=False)}"
         )
@@ -1430,7 +1397,7 @@ async def _run_fast_evicted_read_live_e2e_once(
             flush=True,
         )
 
-        api_verify = _api_deep_search_progress(chat_id, api_base)
+        api_verify = _api_fast_search_progress(chat_id, api_base)
         if api_verify.get("err") != "no-messages":
             assert api_verify.get("hasWebFetch") is True, api_verify
             assert api_verify.get("spillNeedsRead") is True, api_verify
@@ -1446,8 +1413,10 @@ async def _run_fast_evicted_read_live_e2e_once(
                 None,
             )
             assert assistant is not None
-            meta = assistant.get("metadata") if isinstance(assistant.get("metadata"), dict) else {}
-            steps = meta.get("progressSteps") if isinstance(meta.get("progressSteps"), list) else []
+            raw_meta = assistant.get("metadata")
+            meta = raw_meta if isinstance(raw_meta, dict) else {}
+            raw_steps = meta.get("progressSteps")
+            steps = raw_steps if isinstance(raw_steps, list) else []
             api_tools = {str(s.get("tool_name") or "") for s in steps if isinstance(s, dict)}
             assert "web_fetch_tool" in api_tools, api_tools
             assert any(isinstance(s, dict) and s.get("evicted_file_ref") for s in steps), api_tools
@@ -1472,10 +1441,9 @@ async def _run_fast_evicted_read_live_e2e_once(
 async def _run_fast_evicted_read_live_e2e(
     e2e_resource_ledger: E2EResourceLedger,
     *,
-    search_depth: str,
     prompt: str,
 ) -> None:
-    """Shared LIVE Chrome flow for fast + normal/deep search_depth."""
+    """LIVE Chrome flow for fast search; a transport failure retries the whole attempt."""
     api_base = get_e2e_api_url()
     if not wait_e2e_provider_ready(api_url=api_base):
         pytest.fail("Provider not ready — run ./myrm-dev ready --chrome; WebUI must have search + LLM configured")
@@ -1484,15 +1452,11 @@ async def _run_fast_evicted_read_live_e2e(
     private_search = fetch_config_value("searchServices", api_url=api_base)
     search_configs = private_search.get("searchServiceConfigs") if isinstance(private_search, dict) else None
     if not isinstance(search_configs, list) or not search_configs:
-        pytest.fail(f"SHPOIB searchServices empty after ensure — fast+{search_depth} prep requires search config")
+        pytest.fail("SHPOIB searchServices empty after ensure — fast search prep requires search config")
     last_error: BaseException | None = None
     for attempt in range(1, _MAX_TRANSPORT_ATTEMPTS + 1):
         try:
-            await _run_fast_evicted_read_live_e2e_once(
-                e2e_resource_ledger,
-                search_depth=search_depth,
-                prompt=prompt,
-            )
+            await _run_fast_evicted_read_live_e2e_once(e2e_resource_ledger, prompt=prompt)
             return
         except BaseException as exc:
             last_error = exc
@@ -1509,28 +1473,11 @@ async def _run_fast_evicted_read_live_e2e(
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.asyncio
-async def test_fast_deep_search_web_fetch_spill_uses_file_read_in_real_ui(
+async def test_fast_search_web_fetch_spill_uses_file_read_in_real_ui(
     e2e_resource_ledger: E2EResourceLedger,
 ) -> None:
-    """Real WebUI: fast + deep, live LLM, web_fetch UECD spill must trigger file_read_tool."""
+    """Real WebUI: fast search, live LLM, web_fetch UECD spill must trigger file_read_tool."""
     await _run_fast_evicted_read_live_e2e(
         e2e_resource_ledger,
-        search_depth="deep",
-        prompt=_DEEP_SEARCH_PROMPT,
-    )
-
-
-@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
-@pytest.mark.e2e_search_policy("hydrate_private")
-@pytest.mark.integration
-@pytest.mark.timeout(600)
-@pytest.mark.asyncio
-async def test_fast_normal_search_web_fetch_spill_uses_file_read_in_real_ui(
-    e2e_resource_ledger: E2EResourceLedger,
-) -> None:
-    """Real WebUI: fast + normal depth, live LLM, web_fetch UECD spill must trigger file_read_tool."""
-    await _run_fast_evicted_read_live_e2e(
-        e2e_resource_ledger,
-        search_depth="normal",
-        prompt=_NORMAL_SEARCH_PROMPT,
+        prompt=_FAST_SEARCH_PROMPT,
     )

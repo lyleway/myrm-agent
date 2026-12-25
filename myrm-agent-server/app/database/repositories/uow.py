@@ -234,6 +234,9 @@ class BoundChatRepository:
     async def get_message_by_id(self, chat_id: str, message_id: str) -> MessageDTO | None:
         return await ChatRepository.get_message_by_id(self.session, chat_id, message_id)
 
+    async def get_reply_rows_for_request(self, chat_id: str, request_message_id: str) -> list[MessageDTO]:
+        return await ChatRepository.get_reply_rows_for_request(self.session, chat_id, request_message_id)
+
     async def get_message_created_at(self, message_id: str) -> datetime | None:
         return await ChatRepository.get_message_created_at(self.session, message_id)
 

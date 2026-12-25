@@ -7,9 +7,9 @@
 - app.services.wiki.memory_to_wiki::MemoryToWikiArchiver (POS: vault + pending manager)
 
 [OUTPUT]
-- stage_chat_compound_from_message(): load assistant message from DB and stage pending edit
+- stage_chat_compound_from_message(): resolve the named reply from DB and stage pending edit
 - ChatCompoundServiceError: structured failures for REST mapping
-- load_assistant_message(): reject missing/inactive/incognito/non-assistant messages
+- load_compound_source(): resolve the named message to its persisted assistant rows; reject missing/inactive/incognito/non-assistant messages
 - normalize_assistant_content(): the message text a draft is built from, without think blocks or the unread-pages note
 
 [POS]
@@ -38,15 +38,17 @@ from app.services.wiki.memory_to_wiki import MemoryToWikiArchiver
 _NO_PRECEDING_USER = "(No preceding user message captured)"
 
 
-@dataclass(frozen=True, slots=True)
 class ChatCompoundServiceError(Exception):
-    """Structured chat compound failure for REST callers."""
+    """Structured chat compound failure for REST callers.
 
-    code: str
-    message: str
+    A plain exception: a frozen slotted dataclass rejects the ``__traceback__`` assignment contextlib makes when an
+    error passes through a context manager, and that rejection replaces the error with a TypeError.
+    """
 
-    def __str__(self) -> str:
-        return self.message
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
 def _extract_knowledge_sources(
@@ -104,8 +106,22 @@ def normalize_assistant_content(content: str) -> str:
     return strip_unread_pages_note(normalized.strip())
 
 
-async def load_assistant_message(chat_id: str, message_id: str) -> MessageDTO:
-    """Load and validate the assistant message referenced by a compound request."""
+@dataclass(frozen=True, slots=True)
+class CompoundSource:
+    """The persisted reply a compound request names: the row a draft records, its answer text and trust signals."""
+
+    message_id: str
+    answer: str
+    trust: ChatCompoundTrustContext
+
+
+async def load_compound_source(chat_id: str, message_ref: str) -> CompoundSource:
+    """Resolve the message a compound request names to the persisted assistant rows that answer it.
+
+    A reply on screen before any reload is named by its request id, which its user row also holds as the row id, so
+    reply rows are looked up by request id first. A turn stored across a pause and a resume is one row per stream, and
+    its answer is all of them in stream order. A reloaded reply is named by its own row id.
+    """
     chat = await ChatService.get_chat_metadata(chat_id)
     if chat is None:
         raise ChatCompoundServiceError("message_not_found", "Chat session not found")
@@ -115,27 +131,38 @@ async def load_assistant_message(chat_id: str, message_id: str) -> MessageDTO:
             "Incognito chats cannot be compounded into the wiki",
         )
 
-    message = await ChatService.get_message_by_id(chat_id, message_id)
-    if message is None:
-        raise ChatCompoundServiceError("message_not_found", "Chat message not found")
-    if not message.is_active:
-        raise ChatCompoundServiceError(
-            "message_not_found",
-            "Chat message is no longer active",
-        )
-    if message.role != "assistant":
-        raise ChatCompoundServiceError(
-            "invalid_role",
-            "Only assistant messages can be compounded into wiki pending edits",
-        )
+    rows = await ChatService.get_reply_rows_for_request(chat_id, message_ref)
+    if not rows:
+        message = await ChatService.get_message_by_id(chat_id, message_ref)
+        if message is None:
+            raise ChatCompoundServiceError("message_not_found", "Chat message not found")
+        if not message.is_active:
+            raise ChatCompoundServiceError(
+                "message_not_found",
+                "Chat message is no longer active",
+            )
+        if message.role != "assistant":
+            raise ChatCompoundServiceError(
+                "invalid_role",
+                "Only assistant messages can be compounded into wiki pending edits",
+            )
+        rows = [message]
 
-    assistant_content = normalize_assistant_content(message.content)
-    if not assistant_content:
+    segments = [text for text in (normalize_assistant_content(row.content) for row in rows) if text]
+    if not segments:
         raise ChatCompoundServiceError(
             "invalid_request",
             "Assistant message has no compoundable content",
         )
-    return message
+    trusts = [build_trust_context(row.extra_data) for row in rows]
+    return CompoundSource(
+        message_id=rows[0].id,
+        answer="\n\n".join(segments),
+        trust=ChatCompoundTrustContext(
+            has_knowledge_sources=any(trust.has_knowledge_sources for trust in trusts),
+            has_verified_snapshot=any(trust.has_verified_snapshot for trust in trusts),
+        ),
+    )
 
 
 async def stage_chat_compound_from_message(
@@ -145,20 +172,23 @@ async def stage_chat_compound_from_message(
     source_chat: str,
     source_message: str,
 ) -> ChatCompoundResult:
-    """Stage a chat assistant message into wiki pending edits using DB SSOT."""
-    assistant_message = await load_assistant_message(source_chat.strip(), source_message.strip())
-    assistant_content = normalize_assistant_content(assistant_message.content)
-    all_messages = await ChatService.get_all_messages(source_chat.strip())
-    user_question = resolve_preceding_user_question(all_messages, assistant_message.id)
-    trust = build_trust_context(assistant_message.extra_data)
+    """Stage a chat assistant message into wiki pending edits using DB SSOT.
+
+    The draft records the persisted row id, whichever id the request named the reply by, so one reply always dedupes
+    to one draft.
+    """
+    chat_id = source_chat.strip()
+    source = await load_compound_source(chat_id, source_message.strip())
+    all_messages = await ChatService.get_all_messages(chat_id)
+    user_question = resolve_preceding_user_question(all_messages, source.message_id)
 
     compound_request = ChatCompoundRequest(
         concept_name=concept_name.strip(),
         user_question=user_question,
-        assistant_answer=assistant_content,
-        source_chat=source_chat.strip(),
-        source_message=source_message.strip(),
-        trust=trust,
+        assistant_answer=source.answer,
+        source_chat=chat_id,
+        source_message=source.message_id,
+        trust=source.trust,
     )
     try:
         return await stage_chat_compound(

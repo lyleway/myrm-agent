@@ -5,16 +5,14 @@
 - myrm_agent_harness.utils.locale::is_chinese (POS: 语言检测工具)
 
 [OUTPUT]
-- get_fast_search_agent_prompt: 生成搜索模式系统提示词（支持 normal/deep 双模式与中英双语，默认英文）
+- get_fast_search_agent_prompt: 生成搜索模式系统提示词（中英双语，默认英文）
 
 [POS]
-GeneralAgent prompt_mode="search" 的提示词生成器。deep 模式后缀追加在 prompt 末尾，不影响前缀缓存命中率。
-被 general_agent_prompt.py 的 _SEARCH_PROMPT_BASE / SEARCH_DEEP_SUFFIX 静态引用。
+GeneralAgent prompt_mode="search" 的提示词生成器。
+被 general_agent_prompt.py 的 _SEARCH_BASE_EN / _SEARCH_BASE_ZH 静态引用。
 """
 
 from __future__ import annotations
-
-from typing import Literal
 
 from myrm_agent_harness.utils.locale import is_chinese
 
@@ -49,16 +47,6 @@ When reply conditions are met, immediately respond to the user in accordance wit
 </search_conditions>
 """
 
-_DEEP_SEARCH_SUFFIX_EN = """
-<deep_search_mode>
-You are currently in **deep search mode** with additional deep-dive capabilities:
-- **web_fetch_tool**: Read full web pages to gather detailed information not covered in search snippets.
-
-Workflow: Search → Filter 1-3 highest-value source pages to read deeply → Answer.
-Prioritize official documentation, primary reports, and authoritative sources. Avoid redundant or low-quality deep reads.
-</deep_search_mode>
-"""
-
 # =============================================================================
 # 中文版（Chinese ZH）
 # =============================================================================
@@ -83,16 +71,6 @@ _IDENTITY_AND_RULES_ZH = """<identity>
 </search_conditions>
 """
 
-_DEEP_SEARCH_SUFFIX_ZH = """
-<deep_search_mode>
-你当前处于**深度搜索模式**，拥有额外的深挖能力：
-- **web_fetch_tool**：深读网页完整内容，获取搜索摘要无法覆盖的详细信息。
-
-工作流程：搜索 → 筛选 1-3 个最高价值源网页深读 → 回答。
-优先深挖官方文档、原始报告等权威来源。避免对重复/低质量页面做无效深读。
-</deep_search_mode>
-"""
-
 # =============================================================================
 # 静态预构建 Prompt 对象（保证 KV Cache 稳定）
 # =============================================================================
@@ -113,27 +91,14 @@ def _build_search_base(is_zh: bool) -> str:
 _SEARCH_BASE_EN = _build_search_base(is_zh=False)
 _SEARCH_BASE_ZH = _build_search_base(is_zh=True)
 
-_SEARCH_PROMPTS: dict[tuple[bool, str], str] = {
-    (False, "normal"): _SEARCH_BASE_EN,
-    (False, "deep"): _SEARCH_BASE_EN + _DEEP_SEARCH_SUFFIX_EN,
-    (True, "normal"): _SEARCH_BASE_ZH,
-    (True, "deep"): _SEARCH_BASE_ZH + _DEEP_SEARCH_SUFFIX_ZH,
-}
 
-
-def get_fast_search_agent_prompt(
-    search_depth: Literal["normal", "deep"] = "normal",
-    *,
-    locale: str | None = None,
-) -> str:
+def get_fast_search_agent_prompt(*, locale: str | None = None) -> str:
     """获取搜索模式系统提示词
 
     Args:
-        search_depth: 搜索深度。deep 模式时追加深挖指引后缀（放在末尾不影响前缀缓存）。
         locale: 语言区域代码，如 "zh-CN" / "en"（默认 "en"）
 
     Returns:
         纯净的系统提示词（不包含 user_instructions）
     """
-    zh = is_chinese(locale)
-    return _SEARCH_PROMPTS.get((zh, search_depth), _SEARCH_PROMPTS[(zh, "normal")])
+    return _SEARCH_BASE_ZH if is_chinese(locale) else _SEARCH_BASE_EN
