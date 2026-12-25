@@ -149,6 +149,19 @@ async def test_a_failing_workspace_cleanup_does_not_stop_the_context_removal(spi
 
 
 @pytest.mark.asyncio
+async def test_a_failing_sandbox_listing_does_not_stop_the_workspace_cleanup(
+    spies: Spies,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(chat_disposal, "_sandbox_folders_on_disk", MagicMock(side_effect=RuntimeError("disk is unreadable")))
+
+    await chat_disposal.remove_chat_files([CHAT_ID])
+
+    spies.workspace.assert_awaited_once_with([CHAT_ID])
+    spies.context.assert_awaited_once_with(CHAT_ID)
+
+
+@pytest.mark.asyncio
 async def test_remove_chat_files_erases_what_a_chat_wrote_into_the_context_root(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
