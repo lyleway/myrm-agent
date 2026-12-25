@@ -102,14 +102,13 @@ async def test_blocked_pages_are_gated_as_drafts_are(indexer: WikiIndexer) -> No
     assert names == {"public-0", "public-1"}
 
 
-async def test_an_offset_counts_published_pages_only(indexer: WikiIndexer) -> None:
+async def test_a_limit_counts_published_pages_only(indexer: WikiIndexer) -> None:
     await _fill(indexer, drafts=10, published=6)
 
-    first_page = await indexer.search("kelvin", limit=4, offset=0)
-    last_page = await indexer.search("kelvin", limit=4, offset=4)
+    names = [name for name, _ in await indexer.search("kelvin", limit=4)]
 
-    assert len(first_page) == 4
-    assert len(last_page) == 2
+    assert len(names) == 4
+    assert all(name.startswith("public-") for name in names)
 
 
 async def test_a_page_that_returns_to_published_is_found_again(indexer: WikiIndexer) -> None:

@@ -9,15 +9,18 @@
 - build_wiki_query_sources: Deduplicated LLM-Wiki source dicts for SSE metadata (`snippet` raw excerpt, `claim_text`, `claim_confidence`, `resource_uri` / `superseded_from_uri` when `evidence_path` is set).
 - attach_wiki_scope_id: Inject logical agent scope into wiki source metadata.
 - format_evidence_cards_context: The retrieval context a model reads, with line-anchored evidence cards and the answer contract.
-- format_unread_pages_note: The note that names the retrieved pages a model-facing context was not built from.
+- UNREAD_PAGES_TITLE: Heading of the unread-pages note, the one definition the renderer and the stripper share.
+- format_unread_pages_note: The note that names the retrieved pages an answer text was not built from.
+- strip_unread_pages_note: Removes that note from the end of a text it was appended to, so a saved draft never carries it.
 
 [POS]
-Shared by wiki_query_tool and the memory_search wiki corpus: citation builder and the text those two hand to a model.
+Shared by wiki_query_tool, the memory_search wiki corpus and the chat quick lane: citation builder and the text those hand to a model or a person.
 Keeps the memory toolkit free of LangChain tool module dependencies.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -264,12 +267,18 @@ _EVIDENCE_CARD_INSTRUCTION = (
 # More unread pages than this are counted instead of named, so the note stays short whatever the page limit is.
 _UNREAD_PAGES_NAMED = 8
 
+UNREAD_PAGES_TITLE = "## Retrieved pages not read"
+
+# The line under the title, as `format_unread_pages_note` writes it; the round-trip tests keep the two in step.
+_UNREAD_PAGES_LINE_RE = re.compile(r"Read \d+ of \d+ retrieved pages\. Not read: \[\[.+\]\](?: \(\+\d+ more\))?")
+
 
 def format_unread_pages_note(coverage: WikiQueryCoverage | None) -> str:
-    """Name the retrieved pages a model-facing context lacks, so a fact missing from it reads as unread, not absent.
+    """Name the retrieved pages an answer text lacks, so a fact missing from it reads as unread, not absent.
 
-    The note only reports; whether an answer needs a caveat is left to the reader of the context. Empty when the
-    context was built from every retrieved page.
+    Two readers get this note: the model that reads a tool result and the person who reads the chat quick lane's
+    answer. It only reports; whether an answer needs a caveat is left to the reader. Empty when the text was built
+    from every retrieved page. `strip_unread_pages_note` takes it off again.
     """
     if coverage is None or not coverage.unread_pages:
         return ""
@@ -277,9 +286,20 @@ def format_unread_pages_note(coverage: WikiQueryCoverage | None) -> str:
     unnamed = len(coverage.unread_pages) - _UNREAD_PAGES_NAMED
     suffix = f" (+{unnamed} more)" if unnamed > 0 else ""
     return (
-        f"## Retrieved pages not read\nRead {coverage.read} of {coverage.retrieved} retrieved pages. "
-        f"Not read: {named}{suffix}"
+        f"{UNREAD_PAGES_TITLE}\nRead {coverage.read} of {coverage.retrieved} retrieved pages. Not read: {named}{suffix}"
     )
+
+
+def strip_unread_pages_note(text: str) -> str:
+    """Remove the note `format_unread_pages_note` left at the end of `text`, with the blank line before it.
+
+    Only a last block shaped exactly like the note goes: the same heading earlier in the text, or a page name broken
+    across lines, leaves `text` as it was.
+    """
+    head, separator, note = text.rpartition(f"\n\n{UNREAD_PAGES_TITLE}\n")
+    if separator and _UNREAD_PAGES_LINE_RE.fullmatch(note):
+        return head
+    return text
 
 
 def format_evidence_cards_context(

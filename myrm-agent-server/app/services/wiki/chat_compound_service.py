@@ -3,12 +3,14 @@
 [INPUT]
 - app.services.chat.chat_service::ChatService (POS: chat message persistence)
 - myrm_agent_harness.toolkits.wiki.pipeline.chat_compound (POS: pending draft staging)
+- myrm_agent_harness.toolkits.wiki.retrieval.source_citations::strip_unread_pages_note (POS: takes the quick lane's unread-pages note off a message)
 - app.services.wiki.memory_to_wiki::MemoryToWikiArchiver (POS: vault + pending manager)
 
 [OUTPUT]
 - stage_chat_compound_from_message(): load assistant message from DB and stage pending edit
 - ChatCompoundServiceError: structured failures for REST mapping
 - load_assistant_message(): reject missing/inactive/incognito/non-assistant messages
+- normalize_assistant_content(): the message text a draft is built from, without think blocks or the unread-pages note
 
 [POS]
 Server-side SSOT for POST /wiki/compound. Hydrates Q&A and trust signals from persisted
@@ -26,6 +28,7 @@ from myrm_agent_harness.toolkits.wiki.pipeline.chat_compound import (
     ChatCompoundTrustContext,
     stage_chat_compound,
 )
+from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import strip_unread_pages_note
 from myrm_agent_harness.utils.text_sanitizer import extract_and_strip_think_blocks
 
 from app.database.dto import MessageDTO
@@ -92,9 +95,13 @@ def resolve_preceding_user_question(
 
 
 def normalize_assistant_content(content: str) -> str:
-    """Strip think blocks using the same sanitizer as chat message APIs."""
+    """Strip think blocks using the same sanitizer as chat message APIs, then the quick lane's unread-pages note.
+
+    The note is not part of the answer a draft records: it names pages the answer was not built from, and its `[[page]]`
+    links would tie the draft to them.
+    """
     normalized, _ = extract_and_strip_think_blocks(content)
-    return normalized.strip()
+    return strip_unread_pages_note(normalized.strip())
 
 
 async def load_assistant_message(chat_id: str, message_id: str) -> MessageDTO:

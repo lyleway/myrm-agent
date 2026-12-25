@@ -7,6 +7,7 @@ replays is checked in ``test_acp_sessions_real``.
 from __future__ import annotations
 
 import json
+import stat
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -16,6 +17,7 @@ import pytest
 from myrm_agent_harness.runtime.context.transcripts.acp_sessions import AcpSessionSource
 from myrm_agent_harness.runtime.context.transcripts.sessions import SessionSourceError, SessionSourceErrorCode
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
+from tests.toolkits.acp.adapter_engine import add_to_registry
 
 AGENT = Path(__file__).parent / "_acp_history_agent.py"
 
@@ -57,6 +59,23 @@ async def test_the_sessions_the_agent_lists_are_listed_as_it_says_them(source_fo
     assert page.sessions[0].updated_at == 1_795_946_402.0  # 2026-11-29T10:00:02Z
     assert page.sessions[0].created_at == 0.0
     assert page.next_cursor is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in command is a shell script")
+async def test_an_agent_reached_through_an_adapter_is_read_through_its_adapter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_to_registry(monkeypatch)
+    scenario = tmp_path / "scenario.json"
+    scenario.write_text(json.dumps({"sessions": [_session(1)]}))
+    adapter = tmp_path / "relay-acp"  # the only file there is: nothing is named like the agent itself
+    adapter.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{AGENT}" "$@"\n', encoding="utf-8")
+    adapter.chmod(adapter.stat().st_mode | stat.S_IXUSR)
+    config = RuntimeConfig(backend_type="acp", command=str(tmp_path / "relay"), args=[str(scenario)])
+
+    page = await AcpSessionSource("agent", config).list_sessions()
+
+    assert [s.session_id for s in page.sessions] == ["session-1"]
 
 
 async def test_only_the_sessions_of_the_folder_asked_for_are_listed(source_for: SourceFactory) -> None:

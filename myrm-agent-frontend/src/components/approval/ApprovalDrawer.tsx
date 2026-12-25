@@ -9,10 +9,11 @@ import { BatchHighRiskConfirmDialog } from './BatchHighRiskConfirmDialog';
 import { Button } from '@/components/primitives/button';
 import { toast } from '@/lib/utils/toast';
 import { API_BASE_URL } from '@/lib/api';
+import { isMobileRemoteSurface } from '@/lib/mobileRemote';
 import type { ToolApprovalResolveExtra } from '@/lib/approval/approvalDecision';
 import { shouldResumeDrawerApproval } from '@/lib/approval/buildDrawerResumeValue';
-import { isRemoteRuleRefusal } from '@/lib/approval/externalAgentPermission';
 import { resumeDrawerApprovalStream } from '@/lib/approval/resumeDrawerApprovalStream';
+import { MOBILE_DECIDABLE_ACTION_TYPES, resolveApproval } from '@/services/approvals';
 import { isRiskHeldError } from '@/services/riskHeldToast';
 import { ApprovalAlreadyResolvedError } from '@/store/chat/streamErrors';
 import { classifyBatchApprovalRisk, type BatchRiskReport } from '@/lib/approval/batchRisk';
@@ -20,7 +21,10 @@ import { classifyBatchApprovalRisk, type BatchRiskReport } from '@/lib/approval/
 export function ApprovalDrawer() {
   const tNotifications = useTranslations('notifications');
   const tToolApproval = useTranslations('toolApproval');
-  const { isOpen, queue, closeApproval, closeApprovals, hideDrawer } = useApprovalStore();
+  const { isOpen, queue: storeQueue, closeApproval, closeApprovals, hideDrawer } = useApprovalStore();
+  // A paired phone shows and decides only what its own route can settle; the rest waits for the computer.
+  const onPhone = isMobileRemoteSurface();
+  const queue = onPhone ? storeQueue.filter((item) => MOBILE_DECIDABLE_ACTION_TYPES.has(item.action_type)) : storeQueue;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingRiskReport, setPendingRiskReport] = useState<BatchRiskReport | null>(null);
   const [isHighRiskDialogOpen, setIsHighRiskDialogOpen] = useState(false);
@@ -49,27 +53,21 @@ export function ApprovalDrawer() {
         );
       }
 
-      const httpDecision = action === 'reject' ? 'reject' : 'approve';
-      const response = await fetch(`${API_BASE_URL}/approvals/${approvalId}/resolve`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-          decision: httpDecision,
+      const outcome = await resolveApproval(
+        approvalId,
+        {
+          decision: action === 'reject' ? 'reject' : 'approve',
           comment,
           edited_payload,
           allow_always: extra?.allow_always,
           action_digest: extra?.action_digest || extra?.actionDigest,
-        }),
-      });
-
-      if (!response.ok) {
-        if (await isRemoteRuleRefusal(response)) {
-          // The request was not decided: it stays open, and the person can still allow it once.
-          toast.warning(tToolApproval('externalAgentPermission.rule.remote'));
-          return;
-        }
-        throw new Error(`Failed to resolve approval: ${response.status}`);
+        },
+        approval?.chat_id,
+      );
+      if (outcome === 'rule-refused') {
+        // The request was not decided: it stays open, and the person can still allow it once.
+        toast.warning(tToolApproval('externalAgentPermission.rule.remote'));
+        return;
       }
 
       closeApproval(approvalId);
@@ -198,7 +196,7 @@ export function ApprovalDrawer() {
                   : queue[0]?.reason || tNotifications('goToApproval')}
               </DrawerDescription>
             </div>
-            {queue.length > 1 && (
+            {queue.length > 1 && !onPhone && (
               <div className="flex gap-2">
                 <Button variant="outline" onClick={() => handleBatchResolve('reject')} disabled={isSubmitting}>
                   {tToolApproval('rejectAll')}
@@ -219,6 +217,7 @@ export function ApprovalDrawer() {
                   handleResolve(action, approval.approval_id, comment, edited_payload, extra)
                 }
                 isSubmitting={isSubmitting}
+                decisionOnly={onPhone}
               />
             ))}
           </div>

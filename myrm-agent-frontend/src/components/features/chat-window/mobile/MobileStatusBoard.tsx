@@ -19,6 +19,7 @@ import { Button } from '@/components/primitives/button';
 import { partitionApprovalQueue } from '@/lib/approval/visualApprovalSurface';
 import { useToolApprovalResolve } from '@/hooks/approval/useToolApprovalResolve';
 import { useVisualApprovalSnapshot } from '@/hooks/approval/useVisualApprovalSnapshot';
+import { useMobileChatApprovals } from '@/hooks/approval/useMobileChatApprovals';
 import useBrowserInspectorStore, { selectScopedBrowserViewData } from '@/store/useBrowserInspectorStore';
 import useChatStore from '@/store/useChatStore';
 import useDesktopInspectorStore, { selectScopedDesktopViewData } from '@/store/useDesktopInspectorStore';
@@ -28,6 +29,7 @@ import { useGoalSync } from '@/components/features/chat-window/goals/useGoalSync
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';
 import { useGoalStore } from '@/store/chat/goals/useGoalStore';
 import { useTurnStoppable } from '@/hooks/chat/useTurnStoppable';
+import { MobileApprovalsNotice } from './MobileApprovalsNotice';
 import { MobileStatusApprovalsSection } from './MobileStatusApprovalsSection';
 import { MobileStatusMessageBody } from './MobileStatusMessageBody';
 import { MobilePushDiscoveryBanner } from './MobilePushDiscoveryBanner';
@@ -82,6 +84,7 @@ export default function MobileStatusBoard({ chatId }: { chatId: string }) {
 
   const { status, snapshotFetchFailed, retrySnapshot } = useVisualApprovalSnapshot(inlineRequests);
   const snapshotRetrying = status === 'loading';
+  const chatApprovalSync = useMobileChatApprovals(chatId);
 
   const autoStartFired = useRef(false);
 
@@ -252,6 +255,8 @@ export default function MobileStatusBoard({ chatId }: { chatId: string }) {
           onRejectAll={rejectAll}
           isApprovalLoading={isApprovalLoading}
         />
+
+        <MobileApprovalsNotice {...chatApprovalSync} />
 
         <MobileStatusMessageBody
           chatId={chatId}

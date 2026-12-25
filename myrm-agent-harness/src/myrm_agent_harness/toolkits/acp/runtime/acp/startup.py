@@ -1,7 +1,8 @@
-"""What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to.
+"""What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to.
 
 [INPUT]
 - toolkits.acp.drivers::resolve_acp_args (POS: The command line of a known agent: one resolver per transport)
+- toolkits.acp.runtime.acp.ask_mode::ask_proof_refusal (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.windows_launch::resolve_launch, LaunchRefusedError (POS: The one step between a configured command and CreateProcess: where a bare command name is found on Windows, and what a batch file does to its arguments)
 - toolkits.acp.drivers.spec::DriverSpec (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.types::AcpError, AcpErrorCode (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
@@ -10,9 +11,10 @@
 [OUTPUT]
 - StartRefusedError: a reason not to start the agent, as the error its turn ends with
 - require_acp_sdk: refuses a host without the optional ``acp`` extra
+- require_ask_proof: refuses ``safe`` for an agent whose contract declares no proof that it asks, before the agent is started
 - launch_argv: the argv that starts the agent (the file Windows runs for a bare command), or the refusal of a batch file that cannot be given its arguments
-- agent_argv: ``launch_argv`` for the arguments of the agent's contract, without the flags that make it skip asking the host
-- require_supported_version: refuses an agent older than the floor of its contract
+- agent_argv: ``launch_argv`` for the executable and arguments of the agent's contract, without the flags that make it skip asking the host
+- require_supported_version: refuses an agent (its adapter, if it has one) older than the floor of its contract
 - said_version, version_key: the version an agent says in ``initialize``, and that text as a key that orders as SemVer
 
 [POS]
@@ -31,6 +33,7 @@ import re
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.acp.drivers import resolve_acp_args
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import ask_proof_refusal
 from myrm_agent_harness.toolkits.acp.runtime.windows_launch import LaunchRefusedError, resolve_launch
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode
 
@@ -40,6 +43,7 @@ if TYPE_CHECKING:
     from acp.schema import InitializeResponse
 
     from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec
+    from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +72,13 @@ def require_acp_sdk() -> None:
         raise StartRefusedError(AcpError(AcpErrorCode.BACKEND_NOT_FOUND, msg), "acp_sdk_missing") from exc
 
 
+def require_ask_proof(config: RuntimeConfig, name: str) -> None:
+    """Refuse to start an agent that ``safe`` cannot hold to asking: its contract says nothing would show that it does."""
+    problem = ask_proof_refusal(config, name)
+    if problem is not None:
+        raise StartRefusedError(AcpError(AcpErrorCode.UNKNOWN, problem, retryable=False), "no_ask_proof")
+
+
 def launch_argv(command: str, args: Sequence[str], env: Mapping[str, str]) -> list[str]:
     """The argv that starts the agent, or the refusal to start it: a batch file cannot be given an argument as it is."""
     try:
@@ -79,7 +90,7 @@ def launch_argv(command: str, args: Sequence[str], env: Mapping[str, str]) -> li
 
 
 def agent_argv(command: str, args: list[str], env: Mapping[str, str], name: str) -> list[str]:
-    """The argv that starts the agent: its contract's arguments (a known agent) and the configured ones, minus the flags that skip asking.
+    """The argv that starts the agent: its executable and contract's arguments (a known agent) and the configured ones, minus the flags that skip asking.
 
     The host's policy answers this agent's permission requests; a flag that makes the agent skip asking (``--yolo``)
     would walk past it, whatever mode the host selected.
@@ -87,7 +98,7 @@ def agent_argv(command: str, args: list[str], env: Mapping[str, str], name: str)
     launch = resolve_acp_args(command, args)
     if launch.dropped:
         logger.warning("acp_approval_flags_dropped name=%s flags=%s", name, launch.dropped)
-    return launch_argv(command, launch.args, env)
+    return launch_argv(launch.executable, launch.args, env)
 
 
 def require_supported_version(response: InitializeResponse, driver: DriverSpec | None, name: str) -> None:
@@ -104,7 +115,9 @@ def require_supported_version(response: InitializeResponse, driver: DriverSpec |
         return
     if version < (*driver.minimum_version, 1):
         needed = ".".join(map(str, driver.minimum_version))
-        msg = f"The installed {driver.title} ({said}) is too old: {needed} or newer is needed. Update {driver.title} and try again."
+        # The version is the adapter's, so it is the adapter that is out of date.
+        who = driver.title if driver.adapter is None else f"{driver.title} adapter {driver.adapter.package}"
+        msg = f"The installed {who} ({said}) is too old: {needed} or newer is needed. Update {who} and try again."
         raise StartRefusedError(AcpError(AcpErrorCode.PROCESS_CRASHED, msg, retryable=False), "agent_too_old")
 
 

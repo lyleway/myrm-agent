@@ -2,6 +2,7 @@
 
 [INPUT]
 - app.core.web_push::get_web_push_service
+- app.core.web_push.service::ROUTINE_DELIVERY (POS: the delivery policy of an ordinary push, the one a test push uses)
 - app.api.web_push.schemas
 
 [OUTPUT]
@@ -23,7 +24,7 @@ from app.api.web_push.schemas import (
     WebPushUnsubscribeRequest,
     WebPushVapidKeyResponse,
 )
-from app.core.web_push.service import get_web_push_service
+from app.core.web_push.service import ROUTINE_DELIVERY, get_web_push_service
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,6 @@ async def unsubscribe(req: WebPushUnsubscribeRequest) -> dict[str, str]:
 async def send_test(req: WebPushTestRequest) -> WebPushTestResponse:
     """Send a test push notification to all registered subscriptions and report why any did not arrive."""
     service = get_web_push_service()
-    result = await service.broadcast(title=req.title, body=req.body, url=req.url)
+    result = await service.broadcast(title=req.title, body=req.body, url=req.url, delivery=ROUTINE_DELIVERY)
     failures = list(result.reasons) if result.subscriptions else [_NO_DEVICE_REASON]
     return WebPushTestResponse(delivered=result.delivered, subscriptions=result.subscriptions, failures=failures)

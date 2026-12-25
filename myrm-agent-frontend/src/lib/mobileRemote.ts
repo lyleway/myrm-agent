@@ -14,7 +14,7 @@
  * - getMobilePairToken / storeMobilePairToken / refreshMobilePairToken / scheduleMobilePairRefresh: the page's pair token (link fragment, then tab storage, memory when the browser refuses storage) and its renewal before it expires
  * - ensureMobileE2EE: the page's secure session, opened on first use; `null` when the link carried no desktop key
  * - remoteFetch / remoteFetchNow: `fetch` for a page that may be a paired phone; sealed, with the pair token inside the seal, when the page has a desktop key; plain and without any token when it has none (`remoteFetchNow` serves a closing page and only uses a session that is already open)
- * - mobileApiRequest / mobileRemotePost: JSON requests to the desktop through `remoteFetch`
+ * - mobileApiRequest / mobileRemotePost: JSON requests to the desktop through `remoteFetch`; a refused request throws `MobileApiError`, which carries the status
  * - mintVoiceTicket: trades the pair token, inside the seal, for a one-minute ticket that opens the voice socket
  * - buildMobileHubUrl: the absolute link a phone opens, or `null` when no address a phone could reach exists
  * - isMobileRemotePath / isMobileRemoteSurface: whether a path, or this page, is the paired-phone remote surface (`/mobile`)
@@ -195,6 +195,17 @@ export function buildMobileHubUrl(mobilePath: string, tunnelPublicUrl: string, i
   return `${base.replace(/\/$/, '')}${normalizedPath}`;
 }
 
+/** A request the desktop answered with an error status; the status is what a caller acts on (a 401 ends the session). */
+export class MobileApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`Mobile API failed: ${status}`);
+    this.name = 'MobileApiError';
+    this.status = status;
+  }
+}
+
 async function mobileFetch(path: string, init: RequestInit = {}): Promise<Response> {
   return remoteFetch(`${getBackendUrl()}${path}`, { ...init, credentials: 'include' });
 }
@@ -202,7 +213,7 @@ async function mobileFetch(path: string, init: RequestInit = {}): Promise<Respon
 export async function mobileApiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await mobileFetch(path, init);
   if (!response.ok) {
-    throw new Error(`Mobile API failed: ${response.status}`);
+    throw new MobileApiError(response.status);
   }
   const payload = (await response.json()) as unknown;
   if (payload && typeof payload === 'object' && 'data' in payload) {

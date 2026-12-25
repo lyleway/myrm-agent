@@ -33,17 +33,19 @@ reaches none of the registered devices (see Delivery Failure Alert).
 | `GOAL_TERMINAL` | Goal {status} | Long-running goal completed |
 | `BACKGROUND_TASK_DONE` | Task {status} | Kanban task outcome (completed/failed/blocked/pending_review/rejected) — title resolved from the `status` field |
 | `CHANNEL_DISCONNECTED` | Channel Disconnected | IM channel went offline |
-| `SYSTEM_NOTIFICATION` | {title} | Generic system notification |
+| `SYSTEM_NOTIFICATION` | {title} | Generic system notification, including the outcome of a long chat turn that finished while its client was away |
 | `OAUTH_REAUTH_REQUIRED` | Authorization Expired | OAuth token expired |
 
 An event whose data carries `suppress_web_push: true` is never pushed.
 
-`SESSION_COMPLETED` and `SESSION_FAILED` have templates in `dispatcher.py` but never fire: their only publisher
-(`stream_session/turn_end.py`, the lifecycle webhook event) carries no `title`, the templates need `{title}`, and a
-missing key is skipped with a debug log. The away-completion record of a long turn is no event at all (it only lands
-in the notification center), so it is not pushed either. The two templates stay until the session-completion push has
-a design: reusing `SYSTEM_NOTIFICATION` would delete them, hooking the lifecycle events would need a `title` on the
-event, and deleting them alone would be undone by the second choice.
+Every push goes out with a `PushDelivery` (`ttl` in seconds, `Urgency`). `APPROVAL_REQUIRED` uses `APPROVAL_DELIVERY`
+(`ttl` 600, `high`), so a push that cannot reach a sleeping device within the request's 600 s window is dropped instead
+of arriving after the request has expired. Every other event uses `ROUTINE_DELIVERY` (`ttl` 3600, `normal`).
+`WebPushService._send_one` passes them to `webpush(ttl=…, headers={"Urgency": …})`.
+
+`SESSION_COMPLETED` and `SESSION_FAILED` are not pushed: they carry no `title`, and their consumers are the lifecycle
+webhooks and the IM cards. A long turn whose client left is announced by `SYSTEM_NOTIFICATION` instead
+(`stream_session/away_notice.py`), so its outcome reaches the device through this module.
 
 ## Files
 
@@ -51,8 +53,8 @@ event, and deleting them alone would be undone by the second choice.
 |------|------|-------------|
 | `__init__.py` | Package | Re-exports WebPushService |
 | `vapid_keys.py` | Crypto | ECDSA P-256 key pair generation/persistence |
-| `service.py` | Core | Subscription CRUD + push sending via pywebpush; `BroadcastResult` (what a broadcast reached, a reason per missed subscription) |
-| `dispatcher.py` | EventBus | ServerEventBus subscriber for Web Push fan-out; feeds every broadcast result to `DeliveryAlert` |
+| `service.py` | Core | Subscription CRUD + push sending via pywebpush; `PushDelivery` (the ttl and urgency a push goes out with) and its two policies `APPROVAL_DELIVERY`, `ROUTINE_DELIVERY`; `BroadcastResult` (what a broadcast reached, a reason per missed subscription) |
+| `dispatcher.py` | EventBus | ServerEventBus subscriber for Web Push fan-out; chooses each event's delivery policy from `service.py`; feeds every broadcast result to `DeliveryAlert` |
 | `delivery_alert.py` | Alert | `DeliveryAlert`: one `HEALTH_ALERT` per streak of broadcasts that reach no registered device |
 | `push_deep_links.py` | Routing | Map AppEvent → same-origin click-through path (mirrors WebUI SSE routes) |
 
@@ -91,10 +93,10 @@ alerts again. The streak state lives in memory, so a fault that outlives a resta
 endpoint does not feed the alert: its response already carries the reasons.
 
 `delivered` (the test endpoint and the Settings toast "N notification(s) delivered") is the subscriptions minus the
-failures: the push service accepted the message, not that a device showed it. pywebpush's default `ttl` is 0, so a push
-service that cannot reach the device drops the message at once. No real-device baseline has been taken; take one
-(subscribe, device offline or app killed, send a test, does it show; default and explicit TTL) before rewording the
-toast or changing the TTL.
+failures: the push service accepted the message, not that a device showed it. The push service keeps a push for a sleeping device for its `ttl` (see Supported Push
+Events). No real-device baseline has been taken: take one
+(subscribe, device offline or app killed, send a test, does it show; routine and approval TTLs) before rewording the
+toast or changing a TTL value.
 
 ## VAPID Key Storage
 

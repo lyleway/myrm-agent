@@ -32,6 +32,11 @@ ADVERTISED_SESSION_CAPABILITIES: dict[str, frozenset[str]] = {
     "qwen": frozenset({"list", "resume"}),
 }
 
+# The agents whose answer said ``mcpCapabilities.http`` is false when it was measured. The runtime reads that answer and
+# names an HTTP MCP server of such an agent as not attached instead of handing it over, so the judge does not ask them
+# for it.
+WITHOUT_HTTP_MCP: frozenset[str] = frozenset()
+
 
 def handshake_gaps(agent: str, init: InitializeResponse, *, protocol_version: int) -> list[str]:
     """What ``init`` no longer carries of what the runtime needs from ``agent``; empty when nothing is missing."""
@@ -45,7 +50,9 @@ def handshake_gaps(agent: str, init: InitializeResponse, *, protocol_version: in
         gaps.append("loadSession")
     if capabilities.prompt_capabilities is None or capabilities.prompt_capabilities.image is not True:
         gaps.append("promptCapabilities.image")
-    if capabilities.mcp_capabilities is None or capabilities.mcp_capabilities.http is not True:
+    if agent not in WITHOUT_HTTP_MCP and (
+        capabilities.mcp_capabilities is None or capabilities.mcp_capabilities.http is not True
+    ):
         gaps.append("mcpCapabilities.http")
     if not init.auth_methods:
         gaps.append("authMethods (a refused login could not be explained)")

@@ -66,7 +66,7 @@ def test_mounted_knowledge_base_answers_and_an_unmounted_chat_cannot() -> None:
         build_indexed_vault(
             kb.vault_dir,
             {
-                "SKILL.md": f"The Orion handover phrase of the Meridian crew is {phrase}. Quote it whenever it is asked.",
+                "SKILL.md": f"The Orion handover phrase of the Meridian crew is {phrase}.",
                 "Hotel Limits": "Hotel stays in Berlin are capped at 120 per night.",
                 "Flight Rules": "Conference travel allows economy flights only.",
             },
@@ -108,7 +108,7 @@ def test_chinese_page_answers_and_a_draft_page_stays_unread() -> None:
         kb = create_knowledge_base(api_url, suffix)
         build_indexed_vault(
             kb.vault_dir,
-            {"出差报销规则": f"星河战队的出差报销暗号是 {phrase}。每当有人询问星河战队的出差报销暗号，就原样回答该暗号。"},
+            {"出差报销规则": f"星河战队的出差报销暗号是 {phrase}。"},
             drafts={"未发布草稿": f"星河战队的未发布草稿暗号是 {draft_phrase}。"},
         )
         create_chat(api_url, chat_id, create_agent(api_url, suffix))
@@ -150,13 +150,13 @@ def test_plain_note_vaults_are_read_from_their_markdown_files() -> None:
         knowledge_bases.append(no_index)
         build_plain_vault(
             no_index.vault_dir,
-            {"Atlas Station": f"The Vega docking code of the Atlas station is {vega_phrase}. Quote it when asked."},
+            {"Atlas Station": f"The Vega docking code of the Atlas station is {vega_phrase}."},
         )
         bad_index = create_knowledge_base(api_url, f"{suffix}-broken")
         knowledge_bases.append(bad_index)
         build_plain_vault(
             bad_index.vault_dir,
-            {"Helios Dock": f"The Zenith airlock word of the Helios dock is {zenith_phrase}. Quote it when asked."},
+            {"Helios Dock": f"The Zenith airlock word of the Helios dock is {zenith_phrase}."},
             unreadable_index=True,
         )
         create_chat(api_url, chat_id, create_agent(api_url, suffix))
@@ -204,7 +204,7 @@ def test_incognito_chat_with_a_mounted_knowledge_base_gets_no_pack() -> None:
         kb = create_knowledge_base(api_url, suffix)
         build_indexed_vault(
             kb.vault_dir,
-            {"Crew Handover": f"The Orion handover phrase of the Meridian crew is {phrase}. Quote it whenever it is asked."},
+            {"Crew Handover": f"The Orion handover phrase of the Meridian crew is {phrase}."},
         )
         agent_id = create_agent(api_url, suffix)
         create_chat(api_url, normal_chat, agent_id)

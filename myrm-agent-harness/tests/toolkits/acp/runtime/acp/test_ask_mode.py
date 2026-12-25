@@ -7,6 +7,7 @@ OpenCode 2.3.2 (a ``mode`` config option only) send them; the connection is a do
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -21,7 +22,15 @@ from acp.schema import (
     SetSessionConfigOptionResponse,
 )
 
-from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import SessionReport, hold_to_ask_mode
+from myrm_agent_harness.toolkits.acp.drivers import DriverSpec
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import (
+    SessionReport,
+    ask_proof_refusal,
+    expected_ask_mode,
+    hold_to_ask_mode,
+)
+from myrm_agent_harness.toolkits.acp.types import PermissionMode, RuntimeConfig
+from tests.toolkits.acp.host_paths import absolute
 
 _AGENT = "gemini-cli"
 
@@ -211,3 +220,32 @@ async def test_an_agent_that_cannot_be_moved_is_refused_with_its_own_words(confi
     assert problem is not None
     assert "could not be put in 'default'" in problem
     assert "Invalid params" in problem
+
+
+def _config(command: str, mode: PermissionMode = "safe") -> RuntimeConfig:
+    return RuntimeConfig(backend_type="acp", command=command, permission_mode=mode)
+
+
+class TestWhatTheContractAloneRefuses:
+    """``safe`` is refused from the contract, before any session exists to be held to a mode."""
+
+    @pytest.mark.parametrize("command", ["relay", "relay-acp", absolute("opt", "bin", "relay-acp")])
+    def test_an_agent_that_gives_no_proof_that_it_asks_cannot_be_held_to_safe(
+        self, adapter_engine: DriverSpec, command: str
+    ) -> None:
+        assert ask_proof_refusal(_config(command), "relay-agent") == (
+            "Agent 'relay-agent' (Relay) gives the host nothing that shows it asks before it acts, so it cannot be "
+            "held to 'safe': run it with permission mode 'allow_all'"
+        )
+
+    def test_allow_all_is_not_refused(self, adapter_engine: DriverSpec) -> None:
+        assert ask_proof_refusal(_config("relay", "allow_all"), "relay-agent") is None
+
+    @pytest.mark.parametrize("command", ["gemini", "opencode", "my-agent", "relay-wrapper"])
+    def test_an_agent_the_contract_does_not_rule_out_is_judged_on_its_session(
+        self, adapter_engine: DriverSpec, command: str
+    ) -> None:
+        assert ask_proof_refusal(_config(command), "agent") is None
+
+    def test_a_config_cannot_name_the_mode_the_contract_says_there_is_none_of(self, adapter_engine: DriverSpec) -> None:
+        assert expected_ask_mode(replace(_config("relay"), ask_mode="default")) is None

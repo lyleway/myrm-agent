@@ -208,7 +208,12 @@ def _ensure_search_services(api_url: str) -> None:
     if isinstance(configs, list) and configs:
         return
     search_service = resolve_test_env("SEARCH_SERVICE", "tavily") or "tavily"
-    api_key = resolve_test_env("TAVILY_API_KEY") or resolve_test_env("SEARCH_API_KEY", "test-tavily-key")
+    if search_service == "keenable":
+        api_key = resolve_test_env("KEENABLE_API_KEY")
+        assert api_key, "KEENABLE_API_KEY must be set in .env.test when SEARCH_SERVICE=keenable"
+    else:
+        api_key = resolve_test_env("TAVILY_API_KEY") or resolve_test_env("SEARCH_API_KEY", "test-tavily-key")
+    print(f"E2E_WEB_SEARCH_PROVIDER: {search_service}", flush=True)
     item: dict[str, object] = {
         "id": f"e2e-search-{uuid.uuid4().hex[:8]}",
         "name": "E2E Search",

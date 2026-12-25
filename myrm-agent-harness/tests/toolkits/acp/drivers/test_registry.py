@@ -19,6 +19,7 @@ from myrm_agent_harness.toolkits.acp.drivers import (
     resolve_cli_args,
 )
 from myrm_agent_harness.toolkits.acp.drivers.registry import _index, _resolve
+from tests.toolkits.acp.adapter_engine import ADAPTER_ENGINE
 
 
 def _spec(backend: str) -> DriverSpec:
@@ -97,7 +98,9 @@ class TestTheEntries:
                 assert mode_args is not None
                 assert resolve_cli_args(spec.backend, [], mode) == [*mode_args, *spec.launch_args]
         elif spec.transport == "acp":
-            assert resolve_acp_args(spec.backend, []).args == list(spec.launch_args)
+            launch = resolve_acp_args(spec.backend, [])
+            assert launch.args == list(spec.launch_args)
+            assert launch.executable == (spec.adapter.executable if spec.adapter is not None else spec.backend)
         else:
             assert resolve_app_server_args(spec.backend, [], "subscription").args == list(spec.launch_args)
 
@@ -198,6 +201,36 @@ class TestAnAgentFoundByWholeWord:
         assert found.backend == expected
 
 
+class TestAnAgentReachedThroughAnAdapter:
+    """The adapter is a command of its own that stands for the agent it carries, and the agent's own name stands for it too."""
+
+    @pytest.mark.parametrize(
+        "token", ["relay", "RELAY.EXE", "relay-acp", "/opt/bin/relay-acp", "relay-acp.cmd", "my-relay-wrapper"]
+    )
+    def test_it_is_found_by_its_name_by_the_executable_of_its_adapter_or_by_a_name_that_carries_it(
+        self, adapter_engine: DriverSpec, token: str
+    ) -> None:
+        assert driver_for(token) is adapter_engine
+
+    @pytest.mark.parametrize("command", ["relay", "/opt/bin/relay-acp", "relay-acp.cmd", "RELAY-ACP.EXE"])
+    def test_a_command_is_the_agent_when_it_is_exactly_its_executable_or_its_adapters(
+        self, adapter_engine: DriverSpec, command: str
+    ) -> None:
+        assert command_driver(command) is adapter_engine
+
+    @pytest.mark.parametrize("command", ["my-relay-wrapper", "relay-acp-wrapper", "relay-agent"])
+    def test_a_wrapper_that_only_carries_its_name_is_a_command_of_its_own(
+        self, adapter_engine: DriverSpec, command: str
+    ) -> None:
+        assert command_driver(command) is None
+
+    @pytest.mark.parametrize("command", ["relay", "relay-acp"])
+    def test_it_is_driven_over_the_transport_of_its_contract_under_either_name(
+        self, adapter_engine: DriverSpec, command: str
+    ) -> None:
+        assert effective_transport(command, "cli") == "acp"
+
+
 class TestEntriesDoNotCollide:
     @pytest.mark.parametrize("spec", all_drivers(), ids=known_backends())
     def test_every_entry_is_found_by_its_backend_and_by_the_name_an_agent_added_from_it_starts_with(
@@ -231,6 +264,31 @@ class TestEntriesDoNotCollide:
 
         with pytest.raises(ValueError, match="added as 'claude-aider' would be taken for another agent than 'aider'"):
             _index([claude, aider])
+
+    def test_an_adapter_that_runs_as_the_backend_of_an_agent_is_refused(self) -> None:
+        bridge = ADAPTER_ENGINE.adapter
+        assert bridge is not None
+        taken = replace(ADAPTER_ENGINE, adapter=replace(bridge, executable="gemini"))
+
+        with pytest.raises(ValueError, match="adapter of 'relay' runs as 'gemini', which already starts 'gemini'"):
+            _index([*all_drivers(), taken])
+
+    def test_two_agents_that_share_an_adapter_executable_are_refused(self) -> None:
+        twin = replace(ADAPTER_ENGINE, backend="relay2", default_name="relay2-agent")
+
+        with pytest.raises(ValueError, match="adapter of 'relay2' runs as 'relay-acp', which already starts 'relay'"):
+            _index([ADAPTER_ENGINE, twin])
+
+    def test_an_agent_whose_name_is_the_executable_of_an_adapter_would_be_taken_for_that_agent_and_is_refused(
+        self,
+    ) -> None:
+        aider = replace(_spec("claude"), backend="aider", title="Aider", default_name="relay-acp")
+
+        with pytest.raises(ValueError, match="added as 'relay-acp' would be taken for another agent than 'aider'"):
+            _index([ADAPTER_ENGINE, aider])
+
+    def test_an_agent_with_an_adapter_is_kept_with_the_others_in_order(self) -> None:
+        assert list(_index([*all_drivers(), ADAPTER_ENGINE])) == [*known_backends(), "relay"]
 
     def test_agents_that_do_not_collide_are_all_kept_in_order(self) -> None:
         claude = _spec("claude")
