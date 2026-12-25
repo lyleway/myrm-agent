@@ -15,8 +15,8 @@ Contract asserted:
   error screen, with the heading and that line under it, and the server stored the same text;
 * after a reload the page draws the stored reply with the same note, and the evidence button counts as many sources as the stream
   announced, its sheet showing one card for each;
-* saving the answer to the wiki from the message's own button stages a draft that holds the answer, and neither the note nor the
-  pages it names.
+* saving the answer to the wiki from the message's own button, before any reload, stages a draft that records the stored message,
+  holds the answer, and neither the note nor the pages it names.
 * a question whose retrieved pages were all read gets the reply alone: no note in the stream, the store or the page.
 
 Formal run::
@@ -261,10 +261,10 @@ class _LaneTurn:
         self._check_note_on_page(client, page, named, "live")
         stored_id, stored_text = _stored_assistant_message(self.api_url, self.chat_id)
         assert stored_text == content, "the server stored another text than the page shows"
-        # The streamed reply is named by the request until a reload swaps in the stored message, and the save button needs the stored one.
+        # The save runs on the streamed reply, which the page still names by its request id; the draft must record the stored row.
+        self._check_staged_draft(client, page, stored_id, content, named)
         reload_mcp_page(client, page)
         self._check_note_on_page(client, page, named, "reloaded")
-        self._check_staged_draft(client, page, stored_id, content, named)
         self._check_source_cards(client, page, int(str(reply["sourceCount"])))
 
     def _check_note_text(self, content: str, reply: dict[str, object]) -> list[str]:

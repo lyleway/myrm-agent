@@ -1020,6 +1020,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/wiki/test_wiki_clip_rejection_api.py` | 模块 | 剪藏被保真度门禁拒收时的接口契约：壳页（`empty_body`）、导航门户（`navigation_only`）与空选区的剪藏作业以 `failed` 结束，带 `rejected_reason` 与固定英文 `error_message`（不认识 `rejected_reason` 的旧扩展仍显示 `error_message`），`written`、`conflict`、`security_blocked` 均为假；vault 文件数与编译队列不变，后台 worker、去重扫描与摄入快照都不触发；作为选区剪藏的门户页与正文页放行且 `rejected_reason` 为空；`ClipRejectReason` 的每个成员都有对应的作业信息 |
 | `api/wiki/test_wiki_governance_routes.py` | 模块 | 治理工作台端点跑在真实归档器上：overview 计数、archive/revive 经 vault 索引（`archiver._query_engine._indexer`）完成 |
 | `api/wiki/test_wiki_dedup_hold_release.py` | 模块 | 被「先扫描后编译」暂扣的文档，在用户经 REST 处理重复组（trash/dismiss）后由用户的模型编译，无需手动点「编译」；暂扣期间队列与模型都没被触碰 |
+| `services/wiki/test_chat_compound_streamed_turn.py` | 单元 | 沉淀按请求 id 解析：落库前的流式回复（请求 id 与用户行同 id）即可沉淀；暂停与恢复产生的多段按 created_at 顺序拼成草稿，草稿的来源行是第一段，被替代的段不进草稿；可信标志取任一段；请求 id 只在本会话内解析 |
 | `services/wiki/test_dedup_runner_model_binding.py` | 模块 | 排重扫描/列表/水合只读 vault，不构建无模型归档器、不抢编译 worker 槽位；处置与恢复走带模型的归档器 |
 | `services/wiki/test_dedup_scan_serialization.py` | 模块 | 同一 vault 的扫描一次一个：较旧的扫描不能覆盖较新的分组（`None` 与 `"default"` 是同一个 vault），并发扫描后每个重复组只出现一次 |
 | `services/wiki/test_knowledge_pack_boundary.py` | 模块 | 知识包只读库内的文件：解析到库外的索引文件整个不读（库走第 2 层）、指向库外的索引页名与页面文件整页不注入并记 WARNING（含库外已发布文件，不退回索引行文本）、完全没有页面文件的索引行与页面文件是目标不存在的符号链接的索引行同样整页不注入并汇总记 WARNING；扫描在发起这一轮的上下文里运行（线程里读到调用方设的 session id）；永不返回的扫描钉死专用扫描池后，默认线程池里的 `asyncio.to_thread` 仍然畅通，且存活的扫描线程恰为 4 个 |
