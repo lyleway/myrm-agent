@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from myrm_agent_harness.agent.errors.fault_side import FaultSide
 from myrm_agent_harness.agent.streaming.recovery.stream_recovery_truncation import StreamTruncationRecoveryMixin
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.core.thinking_blocks import without_thinking_blocks
@@ -33,6 +32,16 @@ if TYPE_CHECKING:
     from myrm_agent_harness.agent.streaming.stream_executor import StreamContext
 
 logger = get_agent_logger(__name__)
+
+
+def _iteration_budget_payload(round_budget: int, produced_messages: list[BaseMessage]) -> dict[str, object]:
+    """The rounds this attempt used against its budget, in the unit a user can act on rather than graph steps.
+
+    A round is a model reply that carried tool calls, the unit the round budget counts. Only replies produced
+    by this attempt count: the input may carry earlier turns whose rounds this attempt never spent.
+    """
+    rounds_used = sum(1 for message in produced_messages if isinstance(message, AIMessage) and message.tool_calls)
+    return {"rounds_used": rounds_used, "round_budget": round_budget}
 
 
 class StreamTurnEndRecoveryMixin(StreamTruncationRecoveryMixin):
@@ -52,6 +61,7 @@ class StreamTurnEndRecoveryMixin(StreamTruncationRecoveryMixin):
         self,
         exc: Exception,
         collected_messages: list[BaseMessage],
+        input_message_count: int,
     ) -> bool:
         """Detect GraphRecursionError, generate a grace-call summary, and emit events.
 
@@ -80,13 +90,8 @@ class StreamTurnEndRecoveryMixin(StreamTruncationRecoveryMixin):
         await self._compactor.put(
             {
                 "type": AgentEventType.ITERATION_LIMIT_REACHED.value,
-                "data": {
-                    "limit": recursion_limit,
-                    "nodes_completed": ctx.stats.node_execution_count,
-                    # Recursion limit is an engine pipeline guard, not a model or
-                    # tool failure — attribute to HARNESS_PIPELINE.
-                    "fault_side": FaultSide.HARNESS_PIPELINE.value,
-                },
+                # Budget exhaustion is a policy stop, not a fault, so the payload names no fault side.
+                "data": _iteration_budget_payload(ctx.round_budget, collected_messages[input_message_count:]),
                 "messageId": ctx.message_id,
             }
         )

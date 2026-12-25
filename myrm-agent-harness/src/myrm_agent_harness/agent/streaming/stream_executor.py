@@ -245,6 +245,8 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                     messages = cast(list["BaseMessage"], messages_dict.get("messages", []))
                     final_agent_input = {**messages_dict, **ctx.merged_context}
                     collected_messages = list(messages)
+                # The input's own messages come first; the rounds this attempt spends are the replies after them.
+                input_message_count = len(collected_messages)
 
                 if ctx.steering_token:
                     ctx.steering_token.reset_turn()
@@ -297,7 +299,9 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                     await self._record_cancellation()
 
                 except Exception as astream_exc:
-                    iteration_limit_hit = await self._handle_iteration_limit(astream_exc, collected_messages)
+                    iteration_limit_hit = await self._handle_iteration_limit(
+                        astream_exc, collected_messages, input_message_count
+                    )
                     if iteration_limit_hit:
                         if ctx.goal_provider is None:
                             break

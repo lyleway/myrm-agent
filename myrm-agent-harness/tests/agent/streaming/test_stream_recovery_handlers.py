@@ -253,12 +253,11 @@ class TestHandleIterationLimit:
         from langgraph.errors import GraphRecursionError
 
         executor = _make_executor(ctx)
-        ctx.run_config["recursion_limit"] = 25
-        ctx.stats.node_execution_count = 24
+        ctx.round_budget = 25
 
         exc = GraphRecursionError("limit reached")
         msgs = [HumanMessage(content="test")]
-        result = await executor._handle_iteration_limit(exc, msgs)
+        result = await executor._handle_iteration_limit(exc, msgs, input_message_count=0)
 
         assert result is True
         events = executor._compactor.events
@@ -266,15 +265,14 @@ class TestHandleIterationLimit:
             e for e in events if isinstance(e, dict) and e.get("type") == AgentEventType.ITERATION_LIMIT_REACHED.value
         ]
         assert len(limit_events) == 1
-        assert limit_events[0]["data"]["limit"] == 25
-        assert limit_events[0]["data"]["nodes_completed"] == 24
+        assert limit_events[0]["data"] == {"rounds_used": 0, "round_budget": 25}
 
     @pytest.mark.asyncio
     async def test_non_recursion_error(self, ctx):
         """Non-GraphRecursionError → returns False."""
         executor = _make_executor(ctx)
         msgs = [HumanMessage(content="test")]
-        result = await executor._handle_iteration_limit(RuntimeError("other"), msgs)
+        result = await executor._handle_iteration_limit(RuntimeError("other"), msgs, input_message_count=0)
         assert result is False
 
 
