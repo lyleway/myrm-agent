@@ -90,7 +90,7 @@ async def _fetch(
     fetcher: HttpFetcher, url: str, *, shield: bool = True, allowed_hosts: list[str] | None = None
 ) -> FetchResult | None:
     return await fetcher._fetch_with_redirects(
-        url, headers={}, cookie_jar=None, enable_ssrf_shield=shield, allowed_hosts=allowed_hosts or []
+        url, headers={}, enable_ssrf_shield=shield, allowed_hosts=allowed_hosts or []
     )
 
 

@@ -21,7 +21,7 @@ async def test_workspace_file_reference_inlines_text(tmp_path: Path) -> None:
     )
 
     assert "<mentioned_files>" in context
-    assert 'path="@notes.txt"' in context
+    assert 'path="notes.txt"' in context
     assert 'type="text"' in context
     assert "Hello World" in context
     assert warnings == []
@@ -141,7 +141,7 @@ async def test_mixed_references_with_codebase(tmp_path: Path) -> None:
     ]
     context, warnings, tokens = await _build_mention_reference_context(refs, str(tmp_path))
 
-    assert "@notes.txt" in context
+    assert 'path="notes.txt"' in context
     assert "@codebase" in context
     assert warnings == []
 

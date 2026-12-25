@@ -62,7 +62,7 @@ async def _wrapper_whose_run_ended_waiting_for_an_answer() -> tuple[GeneralAgent
         chat_id=_CHAT,
         agent_id=_AGENT,
     )
-    apply_built_unit(wrapper, unit)
+    apply_built_unit(wrapper, unit, continues_turn=False)
     session = MagicMock()
     wrapper._browser_session = session
     wrapper._turn_awaits_answer = True

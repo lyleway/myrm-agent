@@ -3,15 +3,18 @@
 [INPUT]
 - httpx (POS: Async HTTP client)
 - models::TTSConfig, TTSResult, TTSGenerationError, MediaMeta (POS: Data models)
+- _media_shared.upstream_failures::is_gateway_failure (POS: whether a failed call through the gateway is the
+  gateway's own failure)
 
 [OUTPUT]
 - AsyncTTSEngine: Core TTS generation engine
 
 [POS]
 Handles HTTP requests to TTS providers (ElevenLabs, Volcengine
-Doubao-TTS / Seed-Audio) with Try-Catch flexible fallback for gateway
-routing. Volcengine OpenSpeech endpoints are not proxied by the gateway
-and always connect directly via tts/volcengine.py.
+Doubao-TTS / Seed-Audio). A failure of the tool gateway (down, out of balance
+or too slow) repeats the same request directly over the user's own key
+without spending a retry. Volcengine OpenSpeech endpoints are not proxied by
+the gateway and always connect directly via tts/volcengine.py.
 """
 
 from __future__ import annotations
@@ -22,8 +25,10 @@ import time
 from dataclasses import replace
 
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
+from myrm_agent_harness.toolkits.llms._media_shared.upstream_failures import is_gateway_failure
 
 from .models import (
+    SUPPORTED_TTS_PROVIDERS,
     MediaMeta,
     TTSConfig,
     TTSGenerationError,
@@ -31,6 +36,9 @@ from .models import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Providers reachable through the gateway and also directly with the user's own key; Volcengine is direct-only.
+_GATEWAY_BYPASS_PROVIDERS = SUPPORTED_TTS_PROVIDERS - {"volcengine"}
 
 
 class AsyncTTSEngine:
@@ -41,49 +49,51 @@ class AsyncTTSEngine:
 
     async def generate(self, text: str, *, style: str | None = None) -> TTSResult:
         """Generate speech from text with an optional speaking style directive."""
-        max_attempts = self.config.max_retries + 1
         bypass_gateway = False
         last_error: Exception | None = None
         start_time = time.time()
+        calls = 0
+        attempt = 0
 
-        for attempt in range(max_attempts):
+        while attempt <= self.config.max_retries:
+            calls += 1
             try:
                 result = await self._call_provider(text, bypass_gateway=bypass_gateway, style=style)
             except Exception as e:
                 last_error = e
-                error_msg = str(e).lower()
 
-                if (
-                    not bypass_gateway
-                    and self.config.provider != "volcengine"
-                    and self.config.gateway_config
-                    and self.config.gateway_config.use_gateway
-                    and self.config.api_key
-                ) and (
-                    "502" in error_msg
-                    or "503" in error_msg
-                    or "504" in error_msg
-                    or "402" in error_msg
-                    or "insufficient" in error_msg
-                    or "timeout" in error_msg
-                ):
+                if not bypass_gateway and self._can_bypass_gateway() and is_gateway_failure(e):
                     logger.warning(
-                        "Gateway TTS failed (%s), falling back to direct provider API (BYOK)",
-                        error_msg,
+                        "Gateway TTS failed (%s: %s), falling back to direct provider API (BYOK)",
+                        type(e).__name__,
+                        e,
                     )
                     bypass_gateway = True
-                    continue
+                    continue  # the same attempt again over the direct connection: bypassing costs no retry
 
-                if attempt < max_attempts - 1:
+                if attempt < self.config.max_retries:
                     await asyncio.sleep(1.0 * (2**attempt))
+                attempt += 1
             else:
                 # Outside the try: a storage failure is not a provider failure, so it is never retried.
                 return await self._persist(result, text)
 
         latency_ms = (time.time() - start_time) * 1000
+        # A real httpx timeout carries no text, so the type name is what tells the caller what failed.
+        error = f"{type(last_error).__name__}: {last_error}" if str(last_error) else type(last_error).__name__
         raise TTSGenerationError(
-            f"TTS generation failed after {max_attempts} attempts. Last error: {last_error}",
+            f"TTS generation failed after {calls} attempts. Last error: {error}",
             latency_ms=latency_ms,
+        )
+
+    def _can_bypass_gateway(self) -> bool:
+        """Whether the user's own key can take over from the gateway: a direct route for the provider and a key."""
+        gateway = self.config.gateway_config
+        return bool(
+            self.config.provider in _GATEWAY_BYPASS_PROVIDERS
+            and gateway
+            and gateway.use_gateway
+            and self.config.api_key
         )
 
     async def _call_provider(

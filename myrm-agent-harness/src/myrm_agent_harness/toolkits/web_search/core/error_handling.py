@@ -5,7 +5,7 @@
 
 [OUTPUT]
 - failure_kind: The one reading of a search failure: its SearchFailureKind, as the adapter declared it or as its status
-  and words say, or None when it is none of the four
+  and words say, or None when it is none of the four; a context declared final is never re-read from its status or words
 - is_quota_or_rate_limit_error: Whether a failure is the account's quota or the provider's throttle (chain hop +
   non-retryable)
 - is_persistent_quota_depleted_error: Whether a failure is the account's own state (quota, credit, enablement) rather
@@ -18,7 +18,8 @@
   rest is read from the failure's own words
 - build_search_error_context: Build structured context for a single failed search attempt, with the kind stated once;
   a SearchAPIError an adapter raised keeps its context whole
-- is_config_or_auth_context: Whether a context records a rejected credential or a configuration error
+- is_config_or_auth_context: Whether a context records a rejected credential or a configuration error; a declared-final
+  context is never one, including a target-side 403
 - failure_context: The context a SearchAPIError or an AllQueriesFailedError carries
 - is_config_or_auth_failure: Whether a search failed for a reason only the owner of its configuration can fix (a missing
   key or endpoint, or a credential the provider turned away)
@@ -123,6 +124,8 @@ def failure_kind(exc: BaseException) -> SearchFailureKind | None:
     context = failure_context(exc)
     if context is not None and context.kind is not None:
         return context.kind
+    if context is not None and context.declared_final:
+        return None
     status = _failure_status(exc)
     if isinstance(exc, SearchConfigError) or status in _CREDENTIAL_REJECTED_STATUSES:
         return SearchFailureKind.CONFIG_OR_AUTH
@@ -277,6 +280,8 @@ def is_config_or_auth_context(context: ErrorContext | None) -> bool:
         return False
     if context.kind is not None:
         return context.kind is SearchFailureKind.CONFIG_OR_AUTH
+    if context.declared_final:
+        return False
     return context.status_code in _CREDENTIAL_REJECTED_STATUSES
 
 

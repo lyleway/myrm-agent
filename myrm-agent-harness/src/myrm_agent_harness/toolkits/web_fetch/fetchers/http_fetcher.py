@@ -15,12 +15,13 @@
 L1 lightweight HTTP fetcher using curl_cffi directly with Chrome TLS impersonation.
 Every body is received through ``bounded_get``, so one response never holds more than the transfer bound.
 A web page above its ceiling loses its script and style blocks before it is cut.
+Requests are anonymous: no saved login or cookie of the user is attached, so a page behind a login is read with the
+browser tools, which can restore a saved login.
 """
 
 from __future__ import annotations
 
 import asyncio
-import http.cookiejar
 import logging
 from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlparse
@@ -40,7 +41,6 @@ from .target_guard import FetchTargetGuard
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.browser.pool.proxy import ProxyPool
-    from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 
 logger = logging.getLogger(__name__)
 
@@ -71,14 +71,12 @@ class HttpFetcher:
         max_concurrent: int = _MAX_CONCURRENT,
         timeout: int = _DEFAULT_TIMEOUT,
         proxy_pool: ProxyPool | None = None,
-        session_vault: SessionVault | None = None,
         allow_private_networks: bool = False,
         network_blocklist: tuple[str, ...] = (),
     ):
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._timeout = timeout
         self._proxy_pool = proxy_pool
-        self._session_vault = session_vault
         self._allow_private_networks = allow_private_networks
         self._network_blocklist = network_blocklist
 
@@ -96,13 +94,10 @@ class HttpFetcher:
         if last_modified:
             headers["If-Modified-Since"] = last_modified
 
-        cookie_jar = await self._load_cookie_jar(url)
-
         async with self._semaphore:
             return await self._fetch_with_redirects(
                 url,
                 headers=headers,
-                cookie_jar=cookie_jar,
                 enable_ssrf_shield=enable_ssrf_shield,
                 allowed_hosts=allowed_hosts,
             )
@@ -114,57 +109,11 @@ class HttpFetcher:
             return hostname[4:]
         return hostname
 
-    async def _load_cookie_jar(self, url: str) -> http.cookiejar.CookieJar | None:
-        if not self._session_vault:
-            return None
-
-        try:
-            domain = self._extract_domain(url)
-            entry = await self._session_vault.load(domain)
-            if not entry or not entry.storage_state or "cookies" not in entry.storage_state:
-                return None
-
-            cookie_jar = http.cookiejar.CookieJar()
-            for cookie in entry.storage_state["cookies"]:
-                c_domain = cookie.get("domain", "")
-                c_path = cookie.get("path", "/")
-                c_secure = cookie.get("secure", False)
-                c_expires = cookie.get("expires")
-                if c_expires in (-1, 0, None):
-                    c_expires = None
-
-                cookie_jar.set_cookie(
-                    http.cookiejar.Cookie(
-                        version=0,
-                        name=cookie["name"],
-                        value=cookie["value"],
-                        port=None,
-                        port_specified=False,
-                        domain=c_domain,
-                        domain_specified=bool(c_domain),
-                        domain_initial_dot=c_domain.startswith("."),
-                        path=c_path,
-                        path_specified=bool(c_path),
-                        secure=c_secure,
-                        expires=c_expires,
-                        discard=False,
-                        comment=None,
-                        comment_url=None,
-                        rest={"HttpOnly": cookie.get("httpOnly", False)},
-                        rfc2109=False,
-                    )
-                )
-            return cookie_jar
-        except Exception as exc:
-            logger.warning("HttpFetcher failed to load session cookies for %s: %s", url, exc)
-            return None
-
     async def _fetch_with_redirects(
         self,
         url: str,
         *,
         headers: dict[str, str],
-        cookie_jar: http.cookiejar.CookieJar | None,
         enable_ssrf_shield: bool,
         allowed_hosts: list[str],
     ) -> FetchResult | None:
@@ -190,7 +139,7 @@ class HttpFetcher:
                 addresses = await guard.pin(current_url)
 
             try:
-                response = await bounded_get(current_url, self._build_request_kwargs(headers, cookie_jar), addresses)
+                response = await bounded_get(current_url, self._build_request_kwargs(headers), addresses)
 
                 if response.status in (301, 302, 303, 307, 308):
                     location = response.headers.get("Location") or response.headers.get("location")
@@ -211,11 +160,7 @@ class HttpFetcher:
         logger.warning("HttpFetcher failed: Too many redirects (%s) for %s", _MAX_REDIRECTS, url)
         return None
 
-    def _build_request_kwargs(
-        self,
-        headers: dict[str, str],
-        cookie_jar: http.cookiejar.CookieJar | None,
-    ) -> RequestParams:
+    def _build_request_kwargs(self, headers: dict[str, str]) -> RequestParams:
         kwargs: RequestParams = {
             "timeout": self._timeout,
             "allow_redirects": False,
@@ -226,9 +171,6 @@ class HttpFetcher:
 
         if self._proxy_pool:
             kwargs["proxy"] = self._proxy_pool.get_next().to_url()
-
-        if cookie_jar is not None:
-            kwargs["cookies"] = cookie_jar
 
         return kwargs
 

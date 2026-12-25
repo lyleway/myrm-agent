@@ -25,15 +25,15 @@ from dataclasses import dataclass
 
 from langchain_core.messages import BaseMessage, ToolMessage
 
-from myrm_agent_harness.agent.context_management.strategies.tool_call_groups import (
-    build_tool_call_groups,
-)
 from myrm_agent_harness.agent.context_management.eviction_marks.marks import (
     IMMUNE_MARKS,
     EvictionMark,
     get_message_marks,
     is_eviction_immune,
     remove_message_marks,
+)
+from myrm_agent_harness.agent.context_management.strategies.tool_call_groups import (
+    build_tool_call_groups,
 )
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.text_utils import get_token_count
@@ -128,11 +128,13 @@ def evict_messages_by_marks(
                 # To maintain tool pair integrity, fold content rather than dropping message
                 old_tokens = _calculate_message_tokens(msg)
                 placeholder_content = f"[Folded tool output ({', '.join(sorted(matched_marks))})]"
+                # The folded copy carries no id: an id marks a message the graph stored, and the copy is rebuilt per request.
                 folded_msg = ToolMessage(
                     content=placeholder_content,
                     tool_call_id=msg.tool_call_id,
                     name=getattr(msg, "name", None),
                     additional_kwargs=dict(msg.additional_kwargs or {}),
+                    id=None,
                 )
                 remove_message_marks(folded_msg, *matched_marks)
                 retained.append(folded_msg)

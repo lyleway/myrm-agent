@@ -81,6 +81,7 @@ Both win over `config.extra_params` and reach the result-cache key through the m
 | `searxng` | `time_range` bucket; a date range becomes the smallest bucket covering its start (older than a year: no filter) |
 | `tavily` | `time_range` bucket, or `start_date` / `end_date` for a range |
 | `volcengine_doubao` | `TimeRange` (`OneDay` / `OneWeek` / `OneMonth` / `OneYear`, or the range string) |
+| `keenable` | `published_after` (`1d` / `7d` / `1mo` / `1y`), or `published_after` / `published_before` for a range |
 | any other provider | nothing |
 
 When a provider cannot apply the value exactly (a date range on SearXNG, a provider without time parameters, an

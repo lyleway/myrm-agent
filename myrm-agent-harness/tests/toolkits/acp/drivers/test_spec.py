@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.drivers import DriverSpec, PermissionFlags, driver_for
+from myrm_agent_harness.toolkits.acp.drivers import AcpAdapter, DriverSpec, PermissionFlags, driver_for
 from myrm_agent_harness.toolkits.acp.drivers.spec import InlineConfig
 from myrm_agent_harness.toolkits.acp.types import PermissionMode
 from tests.toolkits.acp.host_paths import absolute
@@ -20,6 +20,7 @@ from tests.toolkits.acp.host_paths import absolute
 _APPROVAL_FLAGS = PermissionFlags(
     names=frozenset({"-y", "--yolo", "--approval-mode"}), value_names=frozenset({"--approval-mode"})
 )
+_BRIDGE = AcpAdapter(package="gemini-acp-bridge", version="1.2.3", executable="gemini-acp")
 
 
 def _spec(backend: str) -> DriverSpec:
@@ -126,6 +127,61 @@ class TestWhatAnAgentThatAsksTheHostIs:
     def test_an_agent_that_is_not_a_cli_process_needs_the_args_that_start_it(self, backend: str) -> None:
         with pytest.raises(ValueError, match="needs the launch_args that start it"):
             replace(_spec(backend), launch_args=())
+
+
+class TestWhatAnAgentThatGivesNoProofThatItAsksIs:
+    """An ACP agent that is reached through an adapter, and one nothing a session reports could show to ask."""
+
+    def test_an_acp_agent_may_declare_that_nothing_shows_that_it_asks(self) -> None:
+        spec = replace(_spec("gemini"), acp_ask_mode=None, acp_no_ask_proof=True)
+
+        assert spec.acp_no_ask_proof
+        assert spec.acp_ask_mode is None
+
+    @pytest.mark.parametrize("ask_mode", ["default", "", "  "])
+    def test_an_acp_agent_has_one_proof_that_it_asks_not_two(self, ask_mode: str) -> None:
+        with pytest.raises(ValueError, match="not both"):
+            replace(_spec("gemini"), acp_ask_mode=ask_mode, acp_no_ask_proof=True)
+
+    def test_an_acp_agent_with_neither_proof_is_told_both_ways_to_give_one(self) -> None:
+        with pytest.raises(
+            ValueError, match=r"\(acp_ask_mode\), or the declaration that it has none \(acp_no_ask_proof\)"
+        ):
+            replace(_spec("gemini"), acp_ask_mode=None)
+
+    @pytest.mark.parametrize("backend", ["claude", "codex"])
+    def test_only_an_acp_agent_declares_that_nothing_shows_that_it_asks(self, backend: str) -> None:
+        with pytest.raises(ValueError, match="only an ACP agent has an acp_no_ask_proof"):
+            replace(_spec(backend), acp_no_ask_proof=True)
+
+    @pytest.mark.parametrize("backend", ["claude", "codex"])
+    def test_only_an_acp_agent_has_an_adapter(self, backend: str) -> None:
+        with pytest.raises(ValueError, match="only an ACP agent has an adapter"):
+            replace(_spec(backend), adapter=_BRIDGE)
+
+    def test_an_agent_with_an_adapter_needs_no_launch_args_of_its_own(self) -> None:
+        assert replace(_spec("gemini"), launch_args=(), adapter=_BRIDGE).launch_args == ()
+
+    def test_an_adapter_is_installed_at_its_pinned_release(self) -> None:
+        assert _BRIDGE.install_spec == "gemini-acp-bridge@1.2.3"
+
+    @pytest.mark.parametrize("version", ["latest", "1.2", "^1.2.3", "1.2.3-beta.1", ""])
+    def test_an_adapter_is_one_exact_release(self, version: str) -> None:
+        with pytest.raises(ValueError, match="must be one exact release"):
+            replace(_spec("gemini"), adapter=replace(_BRIDGE, version=version))
+
+    @pytest.mark.parametrize("executable", ["Gemini-ACP", "bin/gemini-acp", "gemini-acp.cmd", ""])
+    def test_an_adapter_runs_as_the_bare_lowercase_name_of_its_file(self, executable: str) -> None:
+        with pytest.raises(ValueError, match="bare lowercase name of its file"):
+            replace(_spec("gemini"), adapter=replace(_BRIDGE, executable=executable))
+
+    def test_an_adapter_names_its_package(self) -> None:
+        with pytest.raises(ValueError, match="must name its npm package"):
+            replace(_spec("gemini"), adapter=replace(_BRIDGE, package="  "))
+
+    def test_an_adapter_is_another_executable_than_the_agent_itself(self) -> None:
+        with pytest.raises(ValueError, match="another executable than the agent's own"):
+            replace(_spec("gemini"), adapter=replace(_BRIDGE, executable="gemini"))
 
 
 class TestPermissionFlags:

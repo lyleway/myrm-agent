@@ -243,6 +243,9 @@ from myrm_agent_harness.toolkits.browser.doctor.orphans import (
     cleanup_orphan_processes as cleanup_orphan_processes,
     find_orphan_automation_processes as find_orphan_automation_processes,
 )
+from myrm_agent_harness.toolkits.browser.pool.driver_connection_guard import (
+    keep_message_loop_alive as keep_message_loop_alive,
+)
 from myrm_agent_harness.toolkits.browser.session import (
     RestrictedAccessibilityBrowserSession as RestrictedAccessibilityBrowserSession,
     create_restricted_ax_browser_tools as create_restricted_ax_browser_tools,

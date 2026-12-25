@@ -123,7 +123,7 @@ glob_tool / grep_tool 登记在 CORE 层，Turn1 与 file 工具一并 bind。�
 |---|--------|------------------:|----------|------|
 | 37 | browser_navigate_tool | 76 | `harness/toolkits/browser/tools/navigate.py` | 浏览器导航 |
 | 38 | browser_snapshot_tool | 111 | `harness/toolkits/browser/tools/snapshot.py` | 页面快照 |
-| 39 | browser_interact_tool | 157 | `harness/toolkits/browser/tools/interact.py` | 页面交互 |
+| 39 | browser_interact_tool | 174 | `harness/toolkits/browser/tools/interact.py` | 页面交互 |
 | 40 | browser_extract_tool | 111 | `harness/toolkits/browser/tools/extract.py` | 内容提取 |
 | 41 | browser_inspect_tool | 65 | `harness/toolkits/browser/tools/inspect.py` | 元素检查 |
 | 42 | browser_manage_tool | 131 | `harness/toolkits/browser/tools/manage.py` | 浏览器管理（含 web_vitals 性能洞察） |
@@ -313,11 +313,11 @@ Token 明细（tiktoken o200k_base）：
 | System Prompt 层 | **1,937** |
 | CORE 工具层 | **1,536** |
 | HIGH_PRIORITY 工具层 | **2,452** |
-| EXTENDED + EXTERNAL（36 + 5 = 41 工具） | ~6,515（**只有描述，不含参数 schema**：§四 各行描述值求和，EXTENDED 36 个 ~5,921 + EXTERNAL 5 个 ~594；`measure_turn1_token_inventory.py` 与 `measure_tool_schema_tokens.py` 只构建 Turn-1 默认的 13 个工具，这两层不由它们计量） |
+| EXTENDED + EXTERNAL（36 + 5 = 41 工具） | ~6,532（**只有描述，不含参数 schema**：§四 各行描述值求和，EXTENDED 36 个 ~5,938 + EXTERNAL 5 个 ~594；`measure_turn1_token_inventory.py` 与 `measure_tool_schema_tokens.py` 只构建 Turn-1 默认的 13 个工具，这两层不由它们计量） |
 | schema wrapper 包装 | **3,510** (54 工具 × 65) |
 | 动态注入 | ~1,200 |
 | 消息格式 | ~500 |
-| **tiktoken 小计** | **≥ ~17,647（下限）** |
+| **tiktoken 小计** | **≥ ~17,664（下限）** |
 
 > 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind。默认 13 个工具的参数 schema 实测 3,422 token（均值约 263/工具），而 41 个 EXTENDED / EXTERNAL 工具在本表里只有描述值（§四 各行求和），没有参数 schema 的实测，所以满载值高于本表合计，本表只给下限；读满载值之前要先为这 41 个工具补上逐项实测。另：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
 
@@ -332,7 +332,7 @@ Token 明细（tiktoken o200k_base）：
 [HIGH_PRIORITY: web_search + memory_* + skill_select (~2,452 tok)]
   ↑ web_search 优先；memory 组紧随；skill_select 承接；GUI 可关
 
-[EXTENDED: 可选工具 (~0~5,921+ tok)]
+[EXTENDED: 可选工具 (~0~5,938+ tok)]
   ↑ 按需变化，不影响 CORE/HIGH_PRIORITY 前缀
 
 [System Prompt: messages[0] 1,164 (ZH·full)]

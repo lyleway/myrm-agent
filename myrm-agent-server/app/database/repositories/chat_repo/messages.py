@@ -223,6 +223,25 @@ class MessagesMixin:
         return MessageDTO.model_validate(msg) if msg else None
 
     @staticmethod
+    async def get_reply_rows_for_request(db: AsyncSession, chat_id: str, request_message_id: str) -> list[MessageDTO]:
+        """The active assistant rows a turn stored, in the order the transcript shows them.
+
+        A streamed reply carries its request id in ``extra_data``. A turn stored across a pause and a resume is one row
+        per stream, so the result can hold several rows.
+        """
+        result = await db.execute(
+            select(Message)
+            .where(
+                Message.chat_id == chat_id,
+                Message.role == "assistant",
+                Message.is_active,
+                func.json_extract(Message.extra_data, "$.request_message_id") == request_message_id,
+            )
+            .order_by(Message.created_at.asc(), Message.id.asc())
+        )
+        return [MessageDTO.model_validate(msg) for msg in result.scalars().all()]
+
+    @staticmethod
     async def get_message_created_at(db: AsyncSession, message_id: str) -> datetime | None:
         result = await db.execute(select(Message.created_at).where(Message.id == message_id))
         value = result.scalar_one_or_none()

@@ -67,8 +67,6 @@ class FetchEngineFetchMixin:
 
         async def _try_escalation(self, url: str) -> tuple[Document | None, FetchResult | None]: ...
 
-        async def _load_bilibili_cookies(self) -> dict[str, str] | None: ...
-
     async def _try_fetch_and_process(
         self,
         url: str,
@@ -249,8 +247,7 @@ class FetchEngineFetchMixin:
 
         if is_bilibili_url(url):
             async with asyncio.timeout(self._crawl_timeout):
-                cookies = await self._load_bilibili_cookies()
-                doc = await extract_bilibili_subtitle(url, cookies=cookies, proxy_pool=proxy_pool)
+                doc = await extract_bilibili_subtitle(url, proxy_pool=proxy_pool)
             return (doc, None) if doc is not None else await degrade()
 
         if is_weixin_article_url(url):

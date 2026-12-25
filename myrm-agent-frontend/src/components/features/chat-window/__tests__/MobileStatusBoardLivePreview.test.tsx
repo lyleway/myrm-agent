@@ -22,6 +22,16 @@ vi.mock('@/lib/mobileRemote', () => ({
   scheduleMobilePairRefresh: () => vi.fn(),
 }));
 
+// The chat's approvals sync polls the desktop; this suite is about the board, so the sync is held still.
+vi.mock('@/hooks/approval/useMobileChatApprovals', () => ({
+  useMobileChatApprovals: () => ({
+    desktopOnly: 0,
+    sessionEnded: false,
+    waitingWhileHidden: 0,
+    reopenDrawer: () => undefined,
+  }),
+}));
+
 vi.mock('@/lib/e2ee/useE2EEStatus', () => ({
   useE2EEStatus: () => ({ isReady: false, isVerified: false }),
 }));

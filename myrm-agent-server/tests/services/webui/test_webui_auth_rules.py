@@ -132,9 +132,9 @@ def test_token_exchange_fails_when_the_admin_record_vanishes_after_the_token_che
         WebuiAuthService().exchange_temp_token(_request(), temp_token=token)
 
 
-def test_change_password_without_admin_fails() -> None:
+async def test_change_password_without_admin_fails() -> None:
     with pytest.raises(ValueError, match="not configured"):
-        WebuiAuthService().change_password(_request(), current_password=PASSWORD, new_password=NEW_PASSWORD)
+        await WebuiAuthService().change_password(_request(), current_password=PASSWORD, new_password=NEW_PASSWORD)
 
 
 @pytest.mark.parametrize(
@@ -142,11 +142,11 @@ def test_change_password_without_admin_fails() -> None:
     [("wrong", NEW_PASSWORD, "Invalid current password"), (PASSWORD, "short", "at least 8 characters")],
     ids=["wrong-current", "short-new"],
 )
-def test_change_password_validates_both_passwords(current: str, new: str, message: str) -> None:
+async def test_change_password_validates_both_passwords(current: str, new: str, message: str) -> None:
     _configure_admin()
 
     with pytest.raises(ValueError, match=message):
-        WebuiAuthService().change_password(_request(), current_password=current, new_password=new)
+        await WebuiAuthService().change_password(_request(), current_password=current, new_password=new)
     admin = load_admin()
     assert admin is not None
     assert verify_password(PASSWORD, admin.password_hash)

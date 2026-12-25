@@ -197,9 +197,7 @@ async def invalidate_connector_approvals(
 
     async with get_session() as db:
         await acquire_write_lock(db)
-        pending_rows = list(
-            (await db.execute(select(ApprovalRecord).where(ApprovalRecord.status == "PENDING"))).scalars().all()
-        )
+        pending_rows = list((await db.execute(select(ApprovalRecord).where(ApprovalRecord.status == "PENDING"))).scalars().all())
         candidates: list[tuple[str, dict[str, object]]] = []
         max_seen_gen = current.generation
         for row in pending_rows:

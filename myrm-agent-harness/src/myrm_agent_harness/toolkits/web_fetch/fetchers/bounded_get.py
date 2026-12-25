@@ -19,7 +19,6 @@ and ends the transfer, preventing memory and event-loop exhaustion on oversized 
 
 from __future__ import annotations
 
-import http.cookiejar
 import io
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -39,7 +38,6 @@ class RequestParams(TypedDict, total=False):
     allow_redirects: bool
     headers: dict[str, str]
     proxy: str
-    cookies: http.cookiejar.CookieJar | dict[str, str]
     verify: bool | str
 
 
@@ -48,7 +46,6 @@ class _SessionGetKwargs(TypedDict, total=False):
     allow_redirects: bool
     headers: dict[str, str]
     proxy: str
-    cookies: http.cookiejar.CookieJar | dict[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,7 +99,6 @@ async def bounded_get(url: str, request: RequestParams, addresses: tuple[str, ..
 
     sink = _BodySink(CURL_WRITEFUNC_ERROR)
     proxy = request.get("proxy")
-    cookies = request.get("cookies")
     timeout = request.get("timeout", 10)
     allow_redirects = request.get("allow_redirects", False)
     verify = request.get("verify", True)
@@ -121,8 +117,6 @@ async def bounded_get(url: str, request: RequestParams, addresses: tuple[str, ..
     }
     if proxy is not None:
         call_kwargs["proxy"] = proxy
-    if cookies is not None:
-        call_kwargs["cookies"] = cookies
 
     try:
         async with AsyncSession(

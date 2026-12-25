@@ -278,6 +278,8 @@ interface ApprovalState {
   openApproval: (approval: ApprovalPayload) => void;
   closeApproval: (approvalId?: string) => void;
   closeApprovals: (approvalIds: string[]) => void;
+  /** Drops requests settled elsewhere; unlike `closeApprovals`, a drawer the person hid stays hidden. */
+  withdrawApprovals: (approvalIds: string[]) => void;
   clearQueue: () => void;
   hideDrawer: () => void;
   showDrawer: () => void;
@@ -312,6 +314,15 @@ const useApprovalStore = create<ApprovalState>((set) => ({
       const removeSet = new Set(approvalIds);
       const newQueue = state.queue.filter((a) => !removeSet.has(a.approval_id));
       return { queue: newQueue, isOpen: newQueue.length > 0 };
+    }),
+  withdrawApprovals: (approvalIds) =>
+    set((state) => {
+      if (approvalIds.length === 0) {
+        return state;
+      }
+      const removeSet = new Set(approvalIds);
+      const newQueue = state.queue.filter((a) => !removeSet.has(a.approval_id));
+      return { queue: newQueue, isOpen: state.isOpen && newQueue.length > 0 };
     }),
   clearQueue: () => set({ isOpen: false, queue: [] }),
   hideDrawer: () => set({ isOpen: false }),

@@ -9,7 +9,6 @@ only the pool class is a double.
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import MagicMock
 
 import pytest
 from myrm_agent_harness.toolkits.browser.pool import peek_global_browser_pool
@@ -25,8 +24,6 @@ _WARMUPS = 20
 
 @pytest.fixture
 def build(monkeypatch: pytest.MonkeyPatch) -> PoolBuild:
-    monkeypatch.setattr("app.core.security.browser_vault.get_global_session_vault", lambda: MagicMock())
-    monkeypatch.setattr("myrm_agent_harness.toolkits.web_fetch.web_fetch_tools.set_session_vault", MagicMock())
     return install_pool_build(monkeypatch)
 
 

@@ -13,6 +13,7 @@ from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import (
     build_wiki_query_sources,
     format_evidence_cards_context,
     format_unread_pages_note,
+    strip_unread_pages_note,
 )
 
 
@@ -315,3 +316,56 @@ def test_evidence_cards_context_without_coverage_has_no_unread_pages_note() -> N
     assert _UNREAD_HEADING not in format_evidence_cards_context(
         "Retrieved text.", snippets, coverage=WikiQueryCoverage(read=1)
     )
+
+
+_UNREAD_NOTE_LINE = "Read 1 of 2 retrieved pages. Not read: [[herd-2]]"
+
+
+@pytest.mark.parametrize(
+    "unread",
+    [
+        pytest.param(("herd-3", "herd-4"), id="two-pages"),
+        pytest.param(("留存口径", "渠道成本"), id="chinese-page-names"),
+        pytest.param(tuple(f"herd-{index:02d}" for index in range(1, 12)), id="more-pages-than-the-note-names"),
+        pytest.param(("table[1]", "[2024] plan"), id="brackets-in-page-names"),
+    ],
+)
+def test_the_stripper_takes_off_the_note_the_renderer_appended(unread: tuple[str, ...]) -> None:
+    answer = "Three plans were recorded.\n\nA second paragraph."
+    note = format_unread_pages_note(WikiQueryCoverage(read=2, unread_pages=unread))
+
+    stripped = strip_unread_pages_note(f"{answer}\n\n{note}")
+
+    assert stripped == answer
+    assert strip_unread_pages_note(stripped) == answer
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("", id="empty-text"),
+        pytest.param("An answer without the note.", id="no-note"),
+        pytest.param(f"An answer.\n\n{_UNREAD_HEADING}", id="heading-without-the-line-under-it"),
+        pytest.param(
+            f"An answer.\n\n{_UNREAD_HEADING}\n{_UNREAD_NOTE_LINE}\n\nMore of the answer.", id="heading-in-the-middle"
+        ),
+        pytest.param(
+            f"An answer.\n\n{_UNREAD_HEADING}\nRead 1 of 2 retrieved pages. Not read: [[herd\n2]]",
+            id="page-name-across-lines",
+        ),
+        pytest.param(
+            f"An answer.\n\n{_UNREAD_HEADING}\nRead 1 of 2 retrieved pages. Not read: herd-2", id="pages-without-links"
+        ),
+        pytest.param(f"An answer.\n{_UNREAD_HEADING}\n{_UNREAD_NOTE_LINE}", id="no-blank-line-before-the-heading"),
+        pytest.param(f"{_UNREAD_HEADING}\n{_UNREAD_NOTE_LINE}", id="nothing-before-the-heading"),
+    ],
+)
+def test_the_stripper_leaves_text_that_does_not_end_in_the_note_untouched(text: str) -> None:
+    assert strip_unread_pages_note(text) == text
+
+
+def test_the_stripper_takes_off_only_the_last_note() -> None:
+    first = format_unread_pages_note(WikiQueryCoverage(read=1, unread_pages=("herd-2",)))
+    last = format_unread_pages_note(WikiQueryCoverage(read=2, unread_pages=("herd-3",)))
+
+    assert strip_unread_pages_note(f"An answer.\n\n{first}\n\n{last}") == f"An answer.\n\n{first}"

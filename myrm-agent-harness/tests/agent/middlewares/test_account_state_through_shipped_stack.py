@@ -113,11 +113,12 @@ async def test_an_account_that_cannot_serve_reads_as_one_and_never_as_a_sandbox_
     assert not get_loop_guard().sandbox_boundary_triggered
 
 
-async def test_the_words_the_account_state_sentence_replaced_do_end_the_run_as_a_sandbox_boundary() -> None:
-    """The control: the sentence a Volcengine 10403 used to be worded as is what the guard takes for sandbox probing."""
+async def test_a_failure_sentence_that_says_access_was_denied_does_end_the_run_as_a_sandbox_boundary() -> None:
+    """The control: the guard takes a search failure worded as a denied access for sandbox probing, so the missing verdict
+    in the tests above comes from the account-state sentence and not from a guard that never fires."""
     denied = "Search service access denied (403 Forbidden)"
-    old_failure = AllQueriesFailedError(f"Web search failed: {denied}", failed_queries=[(_QUERIES[0], denied)])
+    denied_failure = AllQueriesFailedError(f"Web search failed: {denied}", failed_queries=[(_QUERIES[0], denied)])
 
-    await _what_the_model_read(_raising_tool(old_failure), EngineParams())
+    await _what_the_model_read(_raising_tool(denied_failure), EngineParams())
 
     assert get_loop_guard().sandbox_boundary_triggered

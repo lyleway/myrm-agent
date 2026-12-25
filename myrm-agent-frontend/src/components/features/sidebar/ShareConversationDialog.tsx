@@ -15,8 +15,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/primitives/dialog';
-import { isLocalMode } from '@/lib/deploy-mode';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
+import { isLoopbackUrl, isQuickTunnelUrl } from '@/lib/utils/urlUtils';
+
+/** The limit a link carries because of the address it points to; none when anyone can open it for as long as it lives. */
+function reachabilityNoticeKey(url: string): 'chat.share.localOnly' | 'chat.share.temporaryAddress' | null {
+  if (isLoopbackUrl(url)) {
+    return 'chat.share.localOnly';
+  }
+  return isQuickTunnelUrl(url) ? 'chat.share.temporaryAddress' : null;
+}
 
 interface ShareConversationDialogProps {
   open: boolean;
@@ -45,7 +53,6 @@ export function ShareConversationDialog({
   const [copied, setCopied] = useState(false);
   const [ttlDays, setTtlDays] = useState(7);
   const [password, setPassword] = useState('');
-  const isLocal = isLocalMode();
 
   const handleCopy = useCallback(async () => {
     if (!shareUrl) {
@@ -66,6 +73,7 @@ export function ShareConversationDialog({
   }, [onCreateLink, ttlDays, password]);
 
   const expiresDate = expiresAt ? new Date(expiresAt * 1000).toLocaleDateString() : null;
+  const reachabilityKey = shareUrl ? reachabilityNoticeKey(shareUrl) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -79,12 +87,6 @@ export function ShareConversationDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {isLocal && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950">
-              <Info size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <p className="text-xs text-amber-700 dark:text-amber-300">{t('chat.share.localFallback')}</p>
-            </div>
-          )}
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-6">
               <Loader2 size={18} className="animate-spin text-muted-foreground" />
@@ -103,6 +105,12 @@ export function ShareConversationDialog({
                 <p className="text-xs text-muted-foreground">
                   {t('chat.share.expires')}: {expiresDate}
                 </p>
+              )}
+              {reachabilityKey && (
+                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950">
+                  <Info size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                  <p className="text-xs text-amber-700 dark:text-amber-300">{t(reachabilityKey)}</p>
+                </div>
               )}
             </div>
           ) : passwordProtected ? (

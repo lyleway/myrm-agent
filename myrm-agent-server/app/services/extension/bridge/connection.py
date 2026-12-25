@@ -1,6 +1,7 @@
 """[INPUT]
 - .common (POS: shared primitives)
 - myrm_agent_harness.api::is_driver_closed_error (POS: tells a connect that failed on an exited Playwright driver from other failures)
+- myrm_agent_harness.api::keep_message_loop_alive (POS: keeps the client's message loop of a driver running when a page closes with a call the driver has not answered)
 
 [OUTPUT]
 - ConnectionMixin
@@ -9,7 +10,7 @@
 Extension bridge mixin: connect/disconnect, CDP endpoint resolution, navigation and status. A connect that finds the
 Playwright driver process exited drops that driver and attaches again on a new one, so a dead driver never fails a
 connect (it would otherwise fail every one until the extension reconnects). Callers that need a driver while one is
-starting share it.
+starting share it. The client of a new driver is guarded before the driver starts (``keep_message_loop_alive``).
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import contextlib
 import time
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.api import is_driver_closed_error
+from myrm_agent_harness.api import is_driver_closed_error, keep_message_loop_alive
 from myrm_agent_harness.toolkits.browser.pool.extension_bridge import ExtensionBrowserInstance
 from starlette.websockets import WebSocketState
 
@@ -51,6 +52,7 @@ class ConnectionMixin(BridgeState):
             if self._playwright is None:
                 from patchright.async_api import async_playwright
 
+                keep_message_loop_alive()
                 self._playwright = await async_playwright().start()
             return self._playwright
 

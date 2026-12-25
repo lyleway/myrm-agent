@@ -86,6 +86,16 @@ REFUSALS: dict[str, tuple[int, dict[str, object]]] = {
         },
     ),
     "serper": (403, {"message": "Unauthorized.", "statusCode": 403}),
+    "keenable": (
+        401,
+        {
+            "error": "Authentication failed",
+            "type": "authentication_error",
+            "code": "invalid_api_key",
+            "message": "Authentication failed",
+            "retryable": False,
+        },
+    ),
 }
 
 _KEYS = {"dataforseo": "login:password"}

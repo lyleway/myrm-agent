@@ -6,8 +6,9 @@
 - FailedAttemptGuard: per-key failed-attempt counter with a lockout window and a bounded key set
 
 [POS]
-Throttle for requests that cannot rely on a verified identity: credential checks (WebUI login, share passwords) and
-E2EE handshakes, where every handshake counts as one attempt against its source.
+Throttle for requests that cannot rely on a verified identity: credential checks (the WebUI admin password, shared by
+login, change-password and disable-protection; share passwords) and E2EE handshakes, where every handshake counts as
+one attempt against its source.
 Callers check ``retry_after`` before verifying a credential, ``record_failure`` on a wrong one (it reports the moment a
 key becomes locked, so a lockout can be surfaced exactly once) and ``clear`` on success.
 State is in-process and lost on restart; the key set is bounded because callers may derive keys from unauthenticated input.

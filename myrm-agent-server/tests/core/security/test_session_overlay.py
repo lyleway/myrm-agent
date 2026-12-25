@@ -219,6 +219,35 @@ class TestSecurityOverlaySpec:
         assert len(_restrictions(second)) == 2
 
 
+class TestContinuingAParkedTurn:
+    """A resume continues the turn parked at an interrupt: the turn's own posture holds, the request's admission stays."""
+
+    def test_the_preset_and_learn_mark_are_the_parked_turns_and_the_rest_is_the_resuming_requests(self) -> None:
+        parked = SecurityOverlaySpec(preset="explore", learn_authoring=True, trust_zone="local_trusted")
+        resuming = SecurityOverlaySpec(
+            trust_zone="remote_exposed",
+            admission_path="tunnel",
+            yolo=YoloGrant(enabled_at=1_700_000_000.5, timeout_seconds=600),
+            approval_window_seconds=1800,
+        )
+
+        assert resuming.continuing(parked) == resuming.model_copy(update={"preset": "explore", "learn_authoring": True})
+
+    @pytest.mark.parametrize("resuming_preset", [None, "hitl", "accept_edits", "explore"])
+    def test_a_resume_cannot_loosen_the_preset_its_turn_was_sent_with(self, resuming_preset: str | None) -> None:
+        continued = SecurityOverlaySpec(preset=resuming_preset).continuing(SecurityOverlaySpec(preset="explore"))
+
+        assert verdict_under(continued.apply(_SAVED), *_EDIT) is DENY
+
+    def test_a_learn_turn_stays_a_learn_turn_through_its_resume(self) -> None:
+        parked = SecurityOverlaySpec(preset="explore", learn_authoring=True)
+
+        continued = SecurityOverlaySpec().continuing(parked)
+
+        assert verdict_under(continued.apply(None), *_SKILL) is ASK
+        assert verdict_under(continued.apply(None), *_EDIT) is DENY
+
+
 class TestSessionGrants:
     """A channel turn's own YOLO grant and approval window are overlays too: layered over the saved config on every reload."""
 

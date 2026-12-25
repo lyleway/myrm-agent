@@ -276,3 +276,34 @@ class TestAnAgentThatNeedsNoApproval:
             turns.create_yolo_agent(
                 cast(TestClient, _Client(body={"data": {}})), name="n", system_prompt="p", enabled_builtin_tools=()
             )
+
+
+def _call(call_id: str, name: str, arguments: str) -> dict[str, object]:
+    return {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}
+
+
+def _issued(*calls: dict[str, object]) -> dict[str, object]:
+    return {"role": "assistant", "tool_calls": list(calls)}
+
+
+class TestTheCallsAModelMade:
+    def test_are_read_by_tool_in_the_order_they_were_made(self) -> None:
+        requests = [
+            [_issued(_call("1", "tool_a", '{"x": 1}'), _call("2", "tool_b", '{"y": 2}'))],
+            [_issued(_call("3", "tool_a", '{"x": 3}'))],
+        ]
+
+        assert turns.tool_call_arguments(requests, "tool_a") == [{"x": 1}, {"x": 3}]
+        assert turns.tool_call_arguments(requests, "tool_b") == [{"y": 2}]
+        assert turns.tool_call_arguments(requests, "tool_c") == []
+
+    def test_are_listed_once_however_many_later_requests_repeat_them(self) -> None:
+        asked = _issued(_call("1", "tool_a", '{"x": 1}'))
+        requests = [[asked], [asked, {"role": "tool", "content": "done"}], [asked, {"role": "tool", "content": "done"}]]
+
+        assert turns.tool_call_arguments(requests, "tool_a") == [{"x": 1}]
+
+    def test_leave_out_a_call_whose_arguments_are_not_an_object_and_read_empty_ones_as_none(self) -> None:
+        requests = [[_issued(_call("1", "tool_a", '{"x": '), _call("2", "tool_a", "7"), _call("3", "tool_a", ""))]]
+
+        assert turns.tool_call_arguments(requests, "tool_a") == [{}]

@@ -88,18 +88,19 @@ async def resolve_effective_chat_workspace(
     )
 
 
-async def find_chat_workspace_root(chat_id: str) -> Path | None:
+async def find_chat_workspace_root(chat_id: str, *, include_trashed: bool = False) -> Path | None:
     """Workspace root the runs of ``chat_id`` work in, or None when the chat has no workspace to speak of.
 
     Read-only: unlike ``resolve_effective_chat_workspace(jit_fallback=True)`` it never creates a
     sandbox directory. A chat without a bound workspace answers with the pure JIT path its first run
     would create, so what lives there stays reachable. None means the id cannot name a workspace
-    directory at all (path separators, ``..``) and the chat has none bound.
+    directory at all (path separators, ``..``) and the chat has none bound. ``include_trashed`` lets
+    a trashed chat answer too, so the folder it would return to on restore stays known.
     """
     from app.services.agent.params.workspace_resolve import default_chat_workspace_path
     from app.services.chat.chat_service import ChatService
 
-    chat = await ChatService.get_chat_metadata(chat_id)
+    chat = await ChatService.get_chat_metadata(chat_id, include_trashed=include_trashed)
     if chat is not None and (bound := await resolve_effective_chat_workspace(chat, jit_fallback=False)):
         return Path(bound)
     try:

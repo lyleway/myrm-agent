@@ -6,13 +6,11 @@
 - app.services.approvals.outbound_draft::finalize_outbound_draft (POS: 被扣留回复定案后的发送/释放/收尾)
 - app.services.approvals.chat_peer_card::push_approval_card_to_chat_peer (POS: 把审批卡推给 IM 会话的对端)
 - app.services.approvals.external_agent_permission::ACTION_TYPE, pending_permission_answers, settled_payload (POS: 外部 Agent 权限请求的决定交还给等待它的回合，及决定后的 payload（编辑、理由、常驻规则的授予）)
-- app.services.skills.growth.constants::GROWTH_ACTION_TYPES, is_background_growth_approval (POS: growth draft 分流 SSOT)
-- app.core.notifications.approval_card::build_approval_card (POS: 审批卡文案，按发送路由决定是否带按钮)
-- app.core.channel_bridge.locale_provider::resolve_user_locale (POS: 所有者的语言偏好)
+- app.services.approvals.approval_queries::ApprovalQueries (POS: 审批的只读查询，本类继承它并提供会话来源)
+- app.services.skills.growth.constants::is_background_growth_approval (POS: growth draft 分流 SSOT)
 
 [OUTPUT]
-- ApprovalRegistry: 统一的拦截审批注册与唤醒中枢
-- list_pending_growth: PENDING 背景成长草稿查询（去重/上限 SSOT）
+- ApprovalRegistry: 统一的拦截审批注册与唤醒中枢（读查询继承自 ApprovalQueries）
 - find_pending_outbound_drafts: 按 ID 前缀查找待审核的被扣留回复（/draft 命令入口，仅 outbound_draft）
 
 [POS]
@@ -30,28 +28,35 @@ edited_payload 写不进 rule_offer / rule_granted（仲裁器读回 rule_grante
 
 import asyncio
 import logging
+from contextlib import AbstractAsyncContextManager
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_session
 from app.database.factory import acquire_write_lock
 from app.database.models.approval import ApprovalRecord
+from app.services.approvals.approval_queries import ApprovalQueries
 from app.services.approvals.chat_peer_card import push_approval_card_to_chat_peer
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
 from app.services.approvals.external_agent_permission import pending_permission_answers, settled_payload
 from app.services.approvals.outbound_draft import finalize_outbound_draft
 from app.services.event.app_event_bus import AppEvent, AppEventType, get_event_bus
-from app.services.skills.growth.constants import GROWTH_ACTION_TYPES, is_background_growth_approval
+from app.services.skills.growth.constants import is_background_growth_approval
 
 logger = logging.getLogger(__name__)
 
 _OUTBOUND_DRAFT = "outbound_draft"
 
 
-class ApprovalRegistry:
+class ApprovalRegistry(ApprovalQueries):
     """Registry for managing execution interruptions and manual approvals."""
+
+    @classmethod
+    def _open_session(cls) -> AbstractAsyncContextManager[AsyncSession]:
+        return get_session()
 
     @classmethod
     async def cleanup_expired_approvals(cls) -> int:
@@ -63,7 +68,7 @@ class ApprovalRegistry:
         Returns:
             The number of expired approvals settled.
         """
-        async with get_session() as db:
+        async with cls._open_session() as db:
             await acquire_write_lock(db)  # as in resolve_approval: a click racing the sweep decides the record only once
             stmt = select(ApprovalRecord).where(
                 and_(
@@ -132,7 +137,7 @@ class ApprovalRegistry:
         """Create a new approval record and emit an SSE event."""
         record_id = uuid4().hex
 
-        async with get_session() as db:
+        async with cls._open_session() as db:
             record = ApprovalRecord(
                 id=record_id,
                 agent_id=agent_id,
@@ -205,7 +210,7 @@ class ApprovalRegistry:
             remember: the person takes up the standing rule an external agent's permission request offers, along with
                 approving it. Only an approval of a request that made an offer records the grant (and no edit can).
         """
-        async with get_session() as db:
+        async with cls._open_session() as db:
             # Check-then-update on one record: with the write lock taken first, a resolver racing this one waits
             # here and then finds the record decided (None), instead of both deciding it or the loser failing
             # with "database is locked" once the winner commits.
@@ -261,7 +266,7 @@ class ApprovalRegistry:
 
     @classmethod
     async def _withdraw_pending(cls, condition: ColumnElement[bool], *, status: str, note: str) -> int:
-        async with get_session() as db:
+        async with cls._open_session() as db:
             await acquire_write_lock(db)  # a decision racing the withdrawal settles the record only once
             records = (
                 (await db.execute(select(ApprovalRecord).where(and_(ApprovalRecord.status == "PENDING", condition))))
@@ -299,21 +304,13 @@ class ApprovalRegistry:
             logger.error("Failed to publish approval resolution: %s", e)
 
     @classmethod
-    async def get_approval(cls, approval_id: str) -> ApprovalRecord | None:
-        """Fetch an approval record by its ID."""
-        async with get_session() as db:
-            stmt = select(ApprovalRecord).where(ApprovalRecord.id == approval_id)
-            result = await db.execute(stmt)
-            return result.scalar_one_or_none()
-
-    @classmethod
     async def find_pending_outbound_drafts(cls, id_prefix: str) -> list[ApprovalRecord]:
         """Held replies still awaiting a decision whose id starts with ``id_prefix`` (how ``/draft`` finds one).
 
         At most two are returned, which is all it takes to tell a unique match from an ambiguous one. Only held
         replies match, so a code typed in chat can never decide any other kind of approval.
         """
-        async with get_session() as db:
+        async with cls._open_session() as db:
             stmt = (
                 select(ApprovalRecord)
                 .where(ApprovalRecord.status == "PENDING")
@@ -323,28 +320,6 @@ class ApprovalRegistry:
             )
             result = await db.execute(stmt)
             return list(result.scalars().all())
-
-    # SQL form of is_background_growth_approval (keep the two in step). Background growth drafts live in the /skills/drafts
-    # inbox, so the pending count and the approvals list leave them out while list_pending_growth returns only them.
-    _BACKGROUND_GROWTH = and_(
-        ApprovalRecord.action_type.in_(GROWTH_ACTION_TYPES),
-        or_(ApprovalRecord.thread_id.is_(None), ApprovalRecord.thread_id == ""),
-    )
-
-    @classmethod
-    async def count_pending_for_chat(cls, chat_id: str) -> int:
-        if not chat_id.strip():
-            return 0
-        async with get_session() as db:
-            stmt = (
-                select(func.count())
-                .select_from(ApprovalRecord)
-                .where(ApprovalRecord.status == "PENDING")
-                .where(ApprovalRecord.chat_id == chat_id)
-                .where(~cls._BACKGROUND_GROWTH)
-            )
-            result = await db.execute(stmt)
-            return int(result.scalar_one())
 
     @classmethod
     async def _sync_copilot_pending(cls, chat_id: str | None) -> None:
@@ -359,41 +334,6 @@ class ApprovalRegistry:
             logger.warning("Failed to sync copilot pending approval count: %s", exc)
 
     @classmethod
-    async def list_pending(cls, limit: int = 50, offset: int = 0) -> list[ApprovalRecord]:
-        async with get_session() as db:
-            stmt = (
-                select(ApprovalRecord)
-                .where(ApprovalRecord.status == "PENDING")
-                .where(~cls._BACKGROUND_GROWTH)
-                .order_by(ApprovalRecord.created_at.desc())
-                .offset(offset)
-                .limit(limit)
-            )
-            result = await db.execute(stmt)
-            return list(result.scalars().all())
-
-    @classmethod
-    async def list_pending_growth(cls, limit: int = 50, offset: int = 0) -> list[ApprovalRecord]:
-        """List PENDING background-growth drafts (hidden from the global approvals inbox).
-
-        `list_pending` intentionally excludes background growth drafts (skill_draft /
-        skill_patch / semantic_memory without a thread_id) because they live in the
-        /skills/drafts inbox. `persist_skill_draft_record` uses this to enforce
-        deduplication and the pending-proposal cap on those same drafts.
-        """
-        async with get_session() as db:
-            stmt = (
-                select(ApprovalRecord)
-                .where(ApprovalRecord.status == "PENDING")
-                .where(cls._BACKGROUND_GROWTH)
-                .order_by(ApprovalRecord.created_at.desc())
-                .offset(offset)
-                .limit(limit)
-            )
-            result = await db.execute(stmt)
-            return list(result.scalars().all())
-
-    @classmethod
     async def resolve_pending_browser_takeover_for_chat(
         cls,
         chat_id: str,
@@ -404,7 +344,7 @@ class ApprovalRegistry:
         if not chat_id.strip():
             return 0
         normalized = "approve" if decision == "approve" else "deny"
-        async with get_session() as db:
+        async with cls._open_session() as db:
             stmt = select(ApprovalRecord.id).where(
                 and_(
                     ApprovalRecord.chat_id == chat_id,

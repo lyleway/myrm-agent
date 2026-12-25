@@ -9,13 +9,16 @@
 - SESSION_PRESETS / apply_session_preset: chat-session security presets (accept_edits: asks and denials plus auto
   mode; explore: the read-only permission keys)
 - YoloGrant: a session YOLO grant (the moment it was turned on, how long it lasts)
-- SecurityOverlaySpec: the overlay inputs of one request; ``apply`` layers them over a persisted securityConfig
+- SecurityOverlaySpec: the overlay inputs of one request; ``apply`` layers them over a persisted securityConfig,
+  ``continuing`` carries the preset and /learn mark of a parked turn over to the request that resumes it
 
 [POS]
 The persisted securityConfig is reloaded before every stream turn so a Settings change takes effect mid-session.
 The overlays that belong to the request (session preset, session YOLO grant and approval window, remote-exposed
 admission) are kept as data on the agent and re-applied on top of every reload, so a saved config can never loosen
 or drop them. A value written into the config dict itself would not survive the reload.
+A resume continues the turn parked at an interrupt, so that turn's preset and /learn mark replace the resuming
+request's own (an entry other than the page that sent the turn does not have them).
 A preset's permissions and remote admission are restrictions: each is appended to the config's ``restrictions`` as
 one more layer, judged on its own beside the saved permissions, so the stricter verdict stands and no overlay can
 reopen what the saved config asks about or denies. The settings an overlay turns on (auto mode, a YOLO grant, the
@@ -118,6 +121,15 @@ class SecurityOverlaySpec(BaseModel):
             trust_zone=self.trust_zone,
             admission_path=self.admission_path,
         )
+
+    def continuing(self, parked: SecurityOverlaySpec) -> SecurityOverlaySpec:
+        """These overlays for the resume of the turn *parked* at an interrupt.
+
+        The turn keeps the session preset and the /learn mark it was sent with: a resume from an entry that never saw
+        them (a reloaded page, another tab or device) carries neither. What the resuming request grants and where it
+        comes from (admission, YOLO grant, approval window) stay its own.
+        """
+        return self.model_copy(update={"preset": parked.preset, "learn_authoring": parked.learn_authoring})
 
     def _with_grants(self, config: dict[str, object] | None) -> dict[str, object] | None:
         """*config* plus this request's approval window and YOLO grant; the grant replaces any stored YOLO timer."""

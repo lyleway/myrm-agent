@@ -131,6 +131,30 @@ export function isLoopbackHost(hostname: string): boolean {
   );
 }
 
+/** Whether only this machine can open the link: its host is a loopback address. Text that is no URL is not one. */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    return isLoopbackHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+const QUICK_TUNNEL_DOMAIN = 'trycloudflare.com';
+
+/**
+ * Whether the link is served through a Cloudflare quick tunnel. That address belongs to one running tunnel: it does
+ * not answer while this computer is off or asleep, and a restarted tunnel comes up under a new address, so the
+ * link outlives neither. Text that is no URL is not one.
+ */
+export function isQuickTunnelUrl(url: string): boolean {
+  try {
+    return new URL(url).hostname.endsWith(`.${QUICK_TUNNEL_DOMAIN}`);
+  } catch {
+    return false;
+  }
+}
+
 /** Trim and strip trailing slashes from a Public Ingress base URL. */
 export function normalizePublicIngressBaseUrl(raw: string): string {
   const trimmed = raw.trim();

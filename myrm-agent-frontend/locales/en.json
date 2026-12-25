@@ -529,6 +529,9 @@
     "unsupportedPreview": "This file type can't be previewed. Download to view it.",
     "folderLoadFailed": "Couldn't open this folder. Please try again.",
     "mentionFile": "Reference this file in your message",
+    "mentionFolder": "Reference this folder in your message",
+    "mentionUnsavedNote": "The reference points to the saved file; unsaved edits are not included.",
+    "pathOutsideWorkspace": "Couldn't locate this item in the workspace. Refresh the file list and try again.",
     "sessionWorkspace": "This conversation's workspace",
     "renderedView": "Preview",
     "sourceView": "Source",
@@ -1603,6 +1606,10 @@
       "steerPlaceholder": "Redirect the agent...",
       "send": "Send",
       "commandNotAccepted": "The agent couldn't take that command. Please send it again.",
+      "approvalsDesktopOnly": "{count} more need the computer",
+      "approvalsSessionEnded": "This session has ended. Continue on the computer.",
+      "approvalsWaitingHere": "{count, plural, one {# permission request waits for your decision} other {# permission requests wait for your decision}}",
+      "approvalsReview": "Review",
       "verifications": "Acceptance Criteria",
       "livePreview": "Live Preview",
       "browser": "Browser",
@@ -2292,7 +2299,8 @@
       "passwordPlaceholder": "Set access password",
       "ttlLabel": "Expires after",
       "successProtected": "Password-protected link created. Valid for {days} days.",
-      "localFallback": "Share links are available in Cloud mode. Use Export as HTML to share locally.",
+      "localOnly": "This link points to this computer, so only you can open it. Turn on “One-click external access” in Settings, then reopen this panel to get a link others can open.",
+      "temporaryAddress": "This is a temporary address, so the link is not guaranteed to open for the whole validity period: it does not open while this computer is off or asleep, and turning “One-click external access” back on gives a new address that makes the old link stop working. Reopen this panel to get the new link. A newly turned-on address takes a moment to work for everyone.",
       "error": "Failed to create share link",
       "loading": "Checking share status...",
       "revokedStatus": "This share link has been revoked. Create a new link to share again.",
@@ -2678,9 +2686,11 @@
     },
     "dragDrop": {
       "title": "Drop files here",
-      "description": "Supports images and PDF files, up to 10 files",
+      "description": "Supports images, audio, video, PDF, Office documents and text files, up to {max} files",
       "sessionTitle": "Drop conversation here",
-      "sessionDescription": "Release to cite this chat in your message"
+      "sessionDescription": "Release to cite this chat in your message",
+      "linkTitle": "Drop link here",
+      "linkDescription": "Release to cite this link in your message"
     },
     "compact": {
       "badge": "Compacted",
@@ -6449,6 +6459,10 @@
       "successTitle": "Share link copied",
       "successDescription": "Anyone with the link can view this artifact for {days} days.",
       "successDescriptionProtected": "Password-protected link copied. Valid for {days} days.",
+      "temporaryDescription": "Valid for up to {days} days, but this is a temporary address: it does not open while this computer is off or asleep, and turning “One-click external access” back on invalidates the old link, so create a new one then.",
+      "temporaryDescriptionProtected": "Password-protected link copied. Valid for up to {days} days, but this is a temporary address: it does not open while this computer is off or asleep, and turning “One-click external access” back on invalidates the old link, so create a new one then.",
+      "localOnlyTitle": "Link copied, but only this computer can open it",
+      "localOnlyDescription": "Turn on “One-click external access” in Settings, then create the link again so others can open it.",
       "failed": "Failed to create share link"
     },
     "publish": {
@@ -20261,6 +20275,7 @@
           "start": "Start CF tunnel",
           "stop": "Stop tunnel",
           "starting": "Starting...",
+          "stopping": "Stopping...",
           "shareMobile": "Copy mobile hub link",
           "shareCopied": "Mobile link copied",
           "noPhoneAddress": "No address your phone can open yet. Put your phone on the same Wi-Fi as this computer and turn on Enable Remote Access, or start a tunnel first.",

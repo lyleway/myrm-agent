@@ -6,7 +6,8 @@ HTML fetch.
 
 Bilibili subtitles are loaded asynchronously via a separate API and are NOT
 present in the page DOM, so fetching the page cannot retrieve them.
-This extractor is the only way to obtain Bilibili video subtitles.
+Requests are anonymous: only subtitles the API hands out without a login are
+read; Bilibili keeps most subtitles (AI-generated ones included) behind a login.
 
 When the API call fails or no subtitle is available, FetchEngine falls back
 to the standard HTML fetch (which provides title/description but no subtitles).
@@ -103,16 +104,9 @@ def _build_opener(proxy_pool: ProxyPool | None = None) -> urllib.request.OpenerD
     return urllib.request.build_opener()
 
 
-def _api_request(
-    url: str, opener: urllib.request.OpenerDirector, cookies: dict[str, str] | None = None
-) -> dict[str, object]:
-    """Make an API request to Bilibili and return parsed JSON."""
-    headers = dict(_DEFAULT_HEADERS)
-    if cookies:
-        cookie_str = "; ".join(f"{k}={v}" for k, v in cookies.items())
-        headers["Cookie"] = cookie_str
-
-    req = urllib.request.Request(url, headers=headers)  # noqa: S310
+def _api_request(url: str, opener: urllib.request.OpenerDirector) -> dict[str, object]:
+    """Make an anonymous API request to Bilibili and return parsed JSON."""
+    req = urllib.request.Request(url, headers=_DEFAULT_HEADERS)  # noqa: S310
     with opener.open(req, timeout=_REQUEST_TIMEOUT) as resp:
         parsed = json.loads(resp.read().decode("utf-8"))
         return parsed if isinstance(parsed, dict) else {}
@@ -155,21 +149,16 @@ async def _fetch_subtitle(
     bvid: str,
     cid: int,
     opener: urllib.request.OpenerDirector,
-    cookies: dict[str, str] | None = None,
 ) -> list[dict[str, float | str]] | None:
     """Fetch subtitle segments from Bilibili player API.
 
-    Tries to get CC subtitles first (no login needed for some videos),
-    then AI-generated subtitles (requires login cookie).
+    Returns the first subtitle track the API lists to an anonymous caller;
+    most videos list none, because Bilibili asks for a login to read them.
     """
 
     def _do_fetch() -> list[dict[str, float | str]] | None:
         try:
-            data = _api_request(
-                _PLAYER_API.format(bvid=bvid, cid=cid),
-                opener,
-                cookies=cookies,
-            )
+            data = _api_request(_PLAYER_API.format(bvid=bvid, cid=cid), opener)
             if data.get("code") != 0:
                 logger.debug("Bilibili player API returned code %s for %s", data.get("code"), bvid)
                 return None
@@ -189,7 +178,7 @@ async def _fetch_subtitle(
             if subtitle_url.startswith("//"):
                 subtitle_url = "https:" + subtitle_url
 
-            subtitle_data = _api_request(subtitle_url, opener, cookies=cookies)
+            subtitle_data = _api_request(subtitle_url, opener)
             body = subtitle_data.get("body")
             if not isinstance(body, list) or not body:
                 return None
@@ -217,14 +206,12 @@ async def _fetch_subtitle(
 async def extract_bilibili_subtitle(
     url: str,
     *,
-    cookies: dict[str, str] | None = None,
     proxy_pool: ProxyPool | None = None,
 ) -> Document | None:
     """Extract Bilibili video subtitle and return as a Document.
 
     Args:
         url: Bilibili video URL
-        cookies: Optional bilibili.com cookies from SessionVault for AI subtitle access
         proxy_pool: Optional proxy pool
 
     Returns:
@@ -246,7 +233,7 @@ async def extract_bilibili_subtitle(
     if cid == 0:
         return None
 
-    segments = await _fetch_subtitle(bvid, cid, opener, cookies=cookies)
+    segments = await _fetch_subtitle(bvid, cid, opener)
     if not segments:
         return None
 

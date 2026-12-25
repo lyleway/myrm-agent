@@ -9,6 +9,8 @@
 
 [OUTPUT]
 - WebPushService: subscribe/unsubscribe/broadcast
+- PushDelivery: how long a push waits for a sleeping device, and at what urgency it wakes the device
+- APPROVAL_DELIVERY, ROUTINE_DELIVERY: the two delivery policies a push goes out with
 - BroadcastResult: what one broadcast reached, with a reason for every subscription it missed
 - get_web_push_service(): singleton accessor
 
@@ -26,7 +28,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from sqlalchemy import delete, select, update
 
@@ -38,6 +40,22 @@ _GONE_STATUS_CODES = frozenset({404, 410})
 
 # requests treats timeout=None as "wait forever", which would pin an executor thread on a stalled push service.
 _PUSH_REQUEST_TIMEOUT_SECONDS = 10
+
+PushUrgency = Literal["very-low", "low", "normal", "high"]
+
+
+@dataclass(frozen=True, slots=True)
+class PushDelivery:
+    """How a push waits for a sleeping device: the seconds the push service holds it, and the urgency that wakes the device."""
+
+    ttl: int
+    urgency: PushUrgency
+
+
+# A push waits for a sleeping device only as long as its ttl. An approval request is worth waking the device for only
+# until its 600 s window closes, so it goes out urgent and expires with that window; every other push may wait an hour.
+APPROVAL_DELIVERY = PushDelivery(ttl=600, urgency="high")
+ROUTINE_DELIVERY = PushDelivery(ttl=3600, urgency="normal")
 
 
 class _SubscriptionKeys(TypedDict):
@@ -171,7 +189,7 @@ class WebPushService:
             logger.info("Web Push subscription removed: %s", endpoint_hash)
         return deleted
 
-    async def broadcast(self, title: str, body: str, url: str = "/") -> BroadcastResult:
+    async def broadcast(self, title: str, body: str, url: str = "/", *, delivery: PushDelivery) -> BroadcastResult:
         """Send a push notification to all registered subscriptions and report what reached them."""
         from app.database.connection import get_session
         from app.database.models import WebPushSubscription
@@ -195,6 +213,7 @@ class WebPushService:
                 auth=sub.auth,
                 payload=payload,
                 endpoint_hash=sub.endpoint_hash,
+                delivery=delivery,
             )
             for sub in subscriptions
         ]
@@ -220,6 +239,8 @@ class WebPushService:
         auth: str,
         payload: str,
         endpoint_hash: str,
+        *,
+        delivery: PushDelivery,
     ) -> str | None:
         """Send to a single subscription. Auto-cleans gone subscriptions.
 
@@ -246,6 +267,8 @@ class WebPushService:
                 vapid_private_key=Vapid.from_pem(private_pem.encode()),
                 vapid_claims=vapid_claims,
                 timeout=_PUSH_REQUEST_TIMEOUT_SECONDS,
+                ttl=delivery.ttl,
+                headers={"Urgency": delivery.urgency},
             )
             return None
         except WebPushException as exc:
