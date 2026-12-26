@@ -73,8 +73,12 @@ class ChannelDataPlaneService:
         *,
         is_trigger: bool,
         is_authenticated: bool = True,
+        received_at: datetime | None = None,
     ) -> ChannelMessageModel | None:
         """Sanitize, tag, and persist an inbound message to the channel DWD ledger.
+
+        ``received_at`` is the time the row is stamped with, and defaults to the write time. The group context buffer
+        passes its own receipt time, so a buffered message and its row carry the same timestamp.
 
         Security gate: unauthenticated senders, guests and non-admin paired members are never marked
         learning_eligible, so the ledger's learning-candidate query never returns their messages.
@@ -106,7 +110,7 @@ class ChannelDataPlaneService:
                 is_group=bool(msg.is_group),
                 learning_eligible=eligible,
                 metadata_json=meta_str,
-                created_at=datetime.now(timezone.utc),
+                created_at=received_at or datetime.now(timezone.utc),
             )
 
             async with get_session() as session:
@@ -180,8 +184,8 @@ class ChannelDataPlaneService:
         limit: int = 20,
         *,
         since: datetime | None = None,
-    ) -> list[ContextEntry]:
-        """Fetch chronological observed messages created after ``since`` as ContextEntry instances for prompt injection.
+    ) -> list[tuple[str, ContextEntry]]:
+        """Fetch chronological observed messages created after ``since`` as ``(ledger message id, ContextEntry)`` pairs.
 
         Messages addressed to the bot are left out: they either started a turn (the session transcript carries them)
         or were turned away (quota, full queue), and a turned-away sender's text must not reach another turn's prompt.
@@ -197,7 +201,7 @@ class ChannelDataPlaneService:
                     observed_only=True,
                 )
 
-            entries: list[ContextEntry] = []
+            entries: list[tuple[str, ContextEntry]] = []
             from myrm_agent_harness.api import is_alert_or_bot_sender
 
             for row in rows:
@@ -207,11 +211,14 @@ class ChannelDataPlaneService:
                 if row.sender_name and is_alert_or_bot_sender(row.sender_name):
                     continue
                 entries.append(
-                    ContextEntry(
-                        sender_id=row.sender_id,
-                        content=row.content,
-                        timestamp=as_utc(row.created_at).timestamp(),
-                        sender_name=row.sender_name,
+                    (
+                        row.id,
+                        ContextEntry(
+                            sender_id=row.sender_id,
+                            content=row.content,
+                            timestamp=as_utc(row.created_at).timestamp(),
+                            sender_name=row.sender_name,
+                        ),
                     )
                 )
             return entries

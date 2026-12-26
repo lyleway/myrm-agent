@@ -11,7 +11,7 @@ pairing status, and WhatsApp LID fallback logic.
 - channels.routing.policy_resolver_support::BoundedCooldownMap, GroupFollowUpTracker, policy query and sender check helpers (POS: policy lookups, cooldown and follow-up tracking, the owner rule)
 - channels.routing.sender_admission::check_sender_admitted, is_untrusted_event_sender (POS: side-effect-free admission and sender-trust checks)
 - channels.types::InboundMessage, ContextEntry, METADATA_GUEST_TURN_KEY (POS: core message types and metadata constants shared by every channel)
-- myrm_agent_harness.api::redact_sensitive_text (POS: credential masking SSOT, applied to the text kept as group context)
+- myrm_agent_harness.api::is_alert_or_bot_sender, redact_sensitive_text (POS: bot-sender predicate and credential masking SSOT, both applied to the text kept as group context)
 
 [OUTPUT]
 - PolicyResolver: InboundMessage → user_id resolution (or None to skip), plus the read-only is_sender_admitted / is_untrusted_event_sender
@@ -30,10 +30,11 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
-import time
+import uuid
 from collections.abc import Callable
+from datetime import datetime, timezone
 
-from myrm_agent_harness.api import redact_sensitive_text
+from myrm_agent_harness.api import is_alert_or_bot_sender, redact_sensitive_text
 
 from app.channels.protocols.pairing import (
     ChannelPolicyProvider,
@@ -222,20 +223,30 @@ class PolicyResolver:
         """Keep a group message that starts no turn: the ledger records it, a person's text becomes context of the next turn."""
         from app.channels.routing.channel_data_plane import ChannelDataPlaneService
 
-        asyncio.create_task(ChannelDataPlaneService.record_inbound(msg, is_trigger=False))
+        # The row id and the receipt time are fixed here, so the buffered copy and its ledger row are one message.
+        received_at = datetime.now(timezone.utc)
+        message_id = msg.message_id or f"msg_{uuid.uuid4().hex[:16]}"
+        asyncio.create_task(
+            ChannelDataPlaneService.record_inbound(
+                dataclasses.replace(msg, message_id=message_id), is_trigger=False, received_at=received_at
+            )
+        )
         # Buffer human chatter only: bot/alert noise crowds out human context and can seed bot-to-bot loops.
+        # The ledger read leaves the same senders out, so the buffered copy skips them too.
         # Persistence above stays unconditional for DWD completeness. The buffered text reaches a later turn's
         # prompt exactly like the ledger rows do, so it is masked the same way before it is kept.
-        if not msg.is_bot:
-            self._context_buffer.append(
-                msg.chat_id or msg.sender_id,
-                ContextEntry(
-                    sender_id=msg.sender_id,
-                    content=redact_sensitive_text(msg.content),
-                    timestamp=time.monotonic(),
-                    sender_name=msg.sender_name,
-                ),
-            )
+        if msg.is_bot or (msg.sender_name and is_alert_or_bot_sender(msg.sender_name)):
+            return
+        self._context_buffer.append(
+            msg.chat_id or msg.sender_id,
+            ContextEntry(
+                sender_id=msg.sender_id,
+                content=redact_sensitive_text(msg.content),
+                timestamp=received_at.timestamp(),
+                sender_name=msg.sender_name,
+            ),
+            message_id,
+        )
 
     async def resolve_dm_user(self, msg: InboundMessage) -> str | None:
         """Resolve the sender's system user_id via DM policy + PairingStore.

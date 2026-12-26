@@ -7,6 +7,7 @@ GroupPolicy and mention gating, without requiring real WhatsApp connections.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import itertools
 from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
@@ -558,6 +559,28 @@ async def test_trigger_message_includes_accumulated_context() -> None:
         assert len(called_msg.context_messages) == 3
         assert called_msg.context_messages[0].content == "background msg 0"
         assert called_msg.context_messages[2].content == "background msg 2"
+    finally:
+        await router.stop()
+
+
+@pytest.mark.asyncio
+async def test_alert_feed_chatter_is_not_kept_as_context() -> None:
+    """A monitor or alert sender is recorded in the ledger but never buffered as group context."""
+    bus = MessageBus()
+    executor = FakeAgentExecutor()
+    policy = FakePolicyProvider(group_policy=GroupPolicy.OPEN)
+    router = AgentRouter(bus, FakePairingStore(), executor, policy, session_gate_config=_NO_DEBOUNCE)
+
+    await router.start()
+    try:
+        human = _make_group_msg(mentioned=False, content="human note")
+        alert = dataclasses.replace(_make_group_msg(mentioned=False, content="cpu 97%"), sender_name="Prometheus Alertmanager")
+        await bus._handle_inbound(human)
+        await bus._handle_inbound(alert)
+        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(_TEST_GROUP_JID, ())) == 1)
+
+        buffered = [entry.content for _, entry in router._resolver._context_buffer._store[_TEST_GROUP_JID]]
+        assert buffered == ["human note"]
     finally:
         await router.stop()
 

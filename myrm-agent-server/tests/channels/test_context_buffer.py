@@ -9,7 +9,7 @@ from app.channels.types import ContextEntry
 
 
 def _entry(sender: str = "user1", content: str = "hello") -> ContextEntry:
-    return ContextEntry(sender_id=sender, content=content, timestamp=time.monotonic())
+    return ContextEntry(sender_id=sender, content=content, timestamp=time.time())
 
 
 class TestAppendAndDrain:
@@ -49,7 +49,7 @@ class TestMaxEntries:
 class TestTimeExpiry:
     def test_expired_entries_filtered_on_drain(self) -> None:
         buf = GroupContextBuffer(max_age_seconds=0.05)
-        old = ContextEntry(sender_id="u", content="old", timestamp=time.monotonic() - 1.0)
+        old = ContextEntry(sender_id="u", content="old", timestamp=time.time() - 1.0)
         fresh = _entry("u", "fresh")
         buf.append("g", old)
         buf.append("g", fresh)
@@ -83,7 +83,7 @@ class TestGroupIsolation:
 class TestSenderName:
     def test_sender_name_preserved_through_buffer(self) -> None:
         buf = GroupContextBuffer()
-        e = ContextEntry(sender_id="u1", content="hi", timestamp=time.monotonic(), sender_name="Alice")
+        e = ContextEntry(sender_id="u1", content="hi", timestamp=time.time(), sender_name="Alice")
         buf.append("g", e)
         result = buf.drain("g")
         assert result == (e,)
@@ -94,7 +94,7 @@ class TestSenderName:
         assert e.sender_name is None
 
     def test_sender_name_empty_string_treated_as_absent(self) -> None:
-        e = ContextEntry(sender_id="u1", content="hi", timestamp=time.monotonic(), sender_name="")
+        e = ContextEntry(sender_id="u1", content="hi", timestamp=time.time(), sender_name="")
         assert e.sender_name == ""
 
 
