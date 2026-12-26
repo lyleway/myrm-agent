@@ -95,8 +95,9 @@ class SearchServiceConfig(BaseModel):
         ge=0,
         le=8,
         description=(
-            "Number of retries after the first failed search attempt. The retry that follows a gateway failure "
-            "goes to the provider directly, so with 0 retries a gateway failure is final"
+            "Number of retries after the first failed search attempt. A gateway call that billed nothing is "
+            "repeated over the user's own provider key, when one is configured, without spending a retry; other "
+            "retryable failures spend one"
         ),
     )
     retry_backoff_base_seconds: float = Field(default=0.5, ge=0.0, le=60.0)
