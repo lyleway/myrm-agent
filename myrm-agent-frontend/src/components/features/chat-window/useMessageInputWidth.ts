@@ -23,7 +23,7 @@ export function useMessageInputWidth(columnRef: RefObject<HTMLElement | null>): 
     }
     const rootStyle = document.documentElement.style;
     const publishWidth = () => {
-      const width = `${column.scrollWidth || FALLBACK_WIDTH_PX}px`;
+      const width = `${column.clientWidth || FALLBACK_WIDTH_PX}px`;
       if (rootStyle.getPropertyValue(WIDTH_VARIABLE) !== width) {
         rootStyle.setProperty(WIDTH_VARIABLE, width);
       }

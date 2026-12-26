@@ -12224,11 +12224,11 @@
     "estimateToast": "Estimated ~{wu} WU for this message. {remaining} WU remaining.",
     "sessionWuBurn": "This task used {wu} WU. {remaining} WU remaining.",
     "spendSurface": {
-      "turnWu": "-{wu} WU",
+      "turnWu": "Last turn {wu} WU",
       "sessionWu": "Session {wu} WU",
       "burnEta": "~{days}d left",
       "sessionCost": "Session ${cost}",
-      "turnCost": "-${cost}",
+      "turnCost": "Last turn ${cost}",
       "tooltipBalance": "Balance: {wu} WU",
       "tooltipAvgTurn": "Avg/turn: ~{wu} WU"
     },

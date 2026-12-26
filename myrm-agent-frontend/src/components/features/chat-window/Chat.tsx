@@ -231,12 +231,15 @@ const Chat = ({
     return (
       <div
         data-composer-dock
-        className={`fixed myrm-safe-bottom-floating left-0 right-0 z-40 transition-all duration-300 ${!showInput ? 'opacity-0 translate-y-10' : 'opacity-100'}`}
+        className={`fixed bottom-0 left-0 right-0 z-40 pointer-events-none bg-gradient-to-t from-background via-background/95 to-transparent pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-300 ${!showInput ? 'opacity-0 translate-y-10' : 'opacity-100'}`}
         style={{
           paddingLeft: 'var(--main-padding-left, 0)',
         }}
       >
-        <div className="mx-auto max-w-6xl w-full px-4 space-y-4" style={{ width: 'var(--message-input-width, 820px)' }}>
+        <div
+          className="pointer-events-auto mx-auto max-w-6xl w-full px-4 space-y-4"
+          style={{ width: 'min(100%, var(--message-input-width, 820px))' }}
+        >
           <VisualApprovalOsOverlaySync />
           <HumanAttentionBar messages={messages} onJumpToMessage={handleJumpToMessage} />
           <div className="flex items-end gap-2">

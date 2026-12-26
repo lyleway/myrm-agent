@@ -63,7 +63,7 @@ export function LifeStatusCapsule({ currentSessionId }: { currentSessionId: stri
   return (
     <output
       aria-live="polite"
-      className="inline-flex h-7 max-w-[14rem] shrink-0 items-center gap-1.5 rounded-full border border-primary/25 bg-card px-2.5 text-xs text-foreground"
+      className="inline-flex h-7 max-w-[14rem] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/25 bg-card px-2.5 text-xs text-foreground"
     >
       {statusData.status === 'working' && (
         <span className="relative flex h-2 w-2 shrink-0">

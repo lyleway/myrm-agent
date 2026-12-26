@@ -232,7 +232,7 @@ const ChatHistoryList = memo<ChatHistoryListProps>(({ isExpanded, isMobile = fal
   }
 
   return (
-    <div className="flex flex-col gap-1 px-2 py-3 lg:py-4">
+    <div className="flex flex-col gap-1 px-2 pt-1.5 pb-3">
       <ChatHistoryToolbar
         sources={chatHistoryAvailableSources}
         activeSource={chatHistorySourceFilter}

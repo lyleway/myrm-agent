@@ -42,6 +42,8 @@ const TabButton = ({ active, onClick, icon, label }: TabButtonProps) => (
   <button
     type="button"
     aria-pressed={active}
+    aria-label={label}
+    title={label}
     onClick={onClick}
     className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs transition-colors motion-reduce:transition-none cursor-pointer ${
       active ? 'bg-background text-foreground shadow-2xs font-medium' : 'text-muted-foreground hover:text-foreground'
@@ -62,22 +64,28 @@ interface ChatSessionHeaderProps {
 const ChatSessionHeader = ({ chatId, activeTab, onTabChange, onPendingMemoryClick }: ChatSessionHeaderProps) => {
   const recoveryT = useTranslations('recovery');
   const leftRailFadeRef = useScrollEdgeFade<HTMLDivElement>();
+  const liveRailFadeRef = useScrollEdgeFade<HTMLDivElement>();
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border/40 bg-background px-3 sm:px-4">
+    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border/40 bg-background max-lg:pl-14 pr-3 sm:pr-4 lg:px-4">
       {/* Everything in this group belongs to one chat: another chat starts it afresh, so nothing of the last one lingers. */}
       <div
         key={chatId}
         ref={leftRailFadeRef}
-        className="scroll-fade-x flex min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-hide"
+        className="scroll-fade-x flex min-w-[88px] sm:min-w-[116px] shrink items-center gap-1.5 overflow-x-auto scrollbar-hide"
       >
         <AgentIdentityChip variant="header" />
         <ParentChatLink chatId={chatId} />
         <ChatCronLink chatId={chatId} />
         <DashboardWorkspaceLink />
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div
+        ref={liveRailFadeRef}
+        className="scroll-fade-x flex min-w-0 flex-1 items-center justify-start overflow-x-auto scrollbar-hide"
+      >
         <SessionLiveRail chatId={chatId} onPendingMemoryClick={onPendingMemoryClick} />
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
         <SessionRevertButton sessionId={chatId} />
         <div className="inline-flex h-7 items-center rounded-lg border border-border/40 bg-muted/60 p-0.5">
           <TabButton
