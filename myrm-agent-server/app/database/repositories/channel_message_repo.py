@@ -25,7 +25,12 @@ class ChannelMessageRepository:
         session: AsyncSession,
         message: ChannelMessageModel,
     ) -> ChannelMessageModel:
-        """Atomically persist a single redacted and tagged channel message with idempotent collision handling."""
+        """Persist one redacted and tagged channel message; a duplicate ``message_id`` is absorbed.
+
+        The session must already hold the SQLite write lock (``factory.acquire_write_lock``) before its first statement.
+        The savepoint has to open after the lock: taking the lock commits the transaction first, and that commit
+        discards a savepoint opened before it, so the release fails. A duplicate rolls back only the savepoint.
+        """
         try:
             if hasattr(session, "begin_nested"):
                 nested = session.begin_nested()

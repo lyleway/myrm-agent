@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 from collections.abc import AsyncGenerator, Callable
+from pathlib import Path
 
 import pytest
 
@@ -25,19 +26,22 @@ from app.channels.routing.session_gate import SessionGateConfig
 from app.channels.types import InboundMessage, OutboundMessage, ProgressUpdate
 from app.channels.types.status import ReactionLevel
 from app.platform_utils import reset_database_engine
+from tests.support.policy_sqlite import policy_database
 
 _NO_DEBOUNCE = SessionGateConfig(debounce_window_ms=0)
 
 
 @pytest.fixture(autouse=True)
-async def _close_pooled_db_connections() -> AsyncGenerator[None]:
-    """Close the process-wide engine's pooled connections on the event loop of the test that used them.
+async def _isolated_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[None]:
+    """Give every test its own ledger, on the production transaction policy.
 
-    The router writes group context and ledger rows through that engine, and every test runs on its own
-    event loop. A pooled aiosqlite connection that outlives its loop leaves a close task that can never
+    The router writes group context and ledger rows through the database factory, and a row a previous test left
+    in a shared database is handed to a later test as group context. The engine is disposed on the event loop of
+    the test that used it: a pooled aiosqlite connection that outlives its loop leaves a close task that can never
     finish at loop teardown, which hangs the run.
     """
-    yield
+    async with policy_database(tmp_path / "ledger.db", monkeypatch):
+        yield
     await reset_database_engine()
 
 
