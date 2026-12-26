@@ -110,13 +110,22 @@ def test_an_engine_that_leaves_the_switch_unset_has_no_such_middleware(engine: E
 def test_the_middleware_goes_last_of_the_wrappers_that_rewrite_a_request(parallel: bool) -> None:
     names = _names(EngineParams(enable_parallel_tool_calls=parallel))
 
-    assert names[-5:] == [
+    assert names[-6:] == [
         "stringified_json_args_middleware",
+        "IterationClosingMiddleware",
         "ParallelToolCallsMiddleware",
         "ThinkingReplayGuardMiddleware",
         "RequestViewGuardMiddleware",
         "debug_logger_middleware",
     ]
+
+
+async def test_a_call_with_tool_choice_none_gets_no_parallel_setting() -> None:
+    request = _request(tools=[ping]).override(tool_choice="none")
+
+    received, _ = await _through(ParallelToolCallsMiddleware(True), request)
+
+    assert "parallel_tool_calls" not in received.model_settings
 
 
 @pytest.fixture(autouse=True)
