@@ -92,25 +92,25 @@ INJECTION_VECTORS_COMPILED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 # ``find . -exec rm -rf / \;`` end it as ``rm -rf /`` does.
 _OPERAND_END = r"(?=\s|$|[;&|<>)])"
 _ROOT_OPERAND = rf"/{_OPERAND_END}"
-_HOME_OPERAND = rf"~(?:/|{_OPERAND_END})"
+# The whole home (``~``, ``$HOME``) with its top level (``/``, ``/*``, ``/**``). A path below it is the path layer's to
+# judge against the session workspace, so ``rm -rf ~/projects/app/build`` is not refused by a rule of this table.
+_HOME_VARIABLE = r"\$\{?HOME\}?"
+_HOME_OPERAND = rf"(?:~|{_HOME_VARIABLE})(?:/+(?:\*+/*)?)?{_OPERAND_END}"
 
 _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
     (rf"\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)*{_ROOT_OPERAND}", "Deleting root directory"),
     (r"\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)*/\*", "Deleting all files in root"),
     (rf"\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)*{_HOME_OPERAND}", "Deleting home directory"),
-    (r"\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)*\$HOME\b", "Deleting home directory"),
     (r"\brm\s+-rf\s+/(?!\w)", "Recursive force delete from root"),
     # Long-form options: --force, --recursive, --no-preserve-root
     (r"\brm\s+(\S+\s+)*--no-preserve-root\b", "Bypassing rm safety with --no-preserve-root"),
     (rf"\brm\s+(\S+\s+)*(--force|--recursive)\s+(\S+\s+)*{_ROOT_OPERAND}", "Deleting root (long-form options)"),
     (r"\brm\s+(\S+\s+)*(--force|--recursive)\s+(\S+\s+)*/\*", "Deleting root files (long-form options)"),
     (rf"\brm\s+(\S+\s+)*(--force|--recursive)\s+(\S+\s+)*{_HOME_OPERAND}", "Deleting home (long-form options)"),
-    (r"\brm\s+(\S+\s+)*(--force|--recursive)\s+(\S+\s+)*\$HOME\b", "Deleting home (long-form options)"),
     # Options-after-operand: rm /path -rf, rm ~ -rf
     (r"\brm\s+/\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting root (options after path)"),
     (r"\brm\s+/\*\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting root files (options after path)"),
-    (r"\brm\s+~\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting home (options after path)"),
-    (r"\brm\s+\$HOME\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting home (options after path)"),
+    (rf"\brm\s+{_HOME_OPERAND}\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting home (options after path)"),
     (r"\bmkfs\.\w+", "Formatting filesystem"),
     (r"\bdd\s+.*\bof=/dev/", "Direct disk write"),
     (r">\s*/dev/sd[a-z]", "Overwriting disk device"),
@@ -132,9 +132,14 @@ _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
     (r"\bnmap\s+", "Network scanning"),
     (r"\bnetcat\s+.*-e\s+", "Netcat reverse shell"),
     (r"\bnc\s+.*-e\s+", "Netcat reverse shell"),
+    # A named pipe feeds a shell whose output goes out over netcat, in whatever order the three appear. Anchored at
+    # the start, the lookaheads scan the command once; the match then spans it, so the reason shows the whole command.
+    (
+        r"\A(?=.*\bmkfifo\b)(?=.*\b(?:nc|ncat|netcat)\b)(?=.*\|\s*(?:\S*/)?(?:sh|bash|zsh)\b).*",
+        "Named-pipe reverse shell",
+    ),
     (r"\bfind\s+/\s.*-delete\b", "Deleting files from root directory"),
-    (r"\bfind\s+~\s*.*-delete\b", "Deleting files from home directory"),
-    (r"\bfind\s+\$HOME\s.*-delete\b", "Deleting files from home directory"),
+    (rf"\bfind\s+{_HOME_OPERAND}.*-delete\b", "Deleting files from home directory"),
     (r"\bcat\s+/etc/(passwd|shadow)", "Reading sensitive system files"),
     (r">\s*/etc/", "Overwriting system config files"),
     (r"\bhistory\s+-c\b", "Clearing command history"),
@@ -158,6 +163,11 @@ _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
     (r"\bphp\s+-r\s+", "PHP inline execution"),
     (r"\blua\s+-e\s+", "Lua inline execution"),
     (r"\bawk\s+'BEGIN\s*\{", "AWK inline program execution"),
+    (r"\bbun\s+(-e|--eval)\s+", "Bun inline execution"),
+    (r"\bdeno\s+eval\s+", "Deno inline execution"),
+    (r"\bosascript\s+(\S+\s+)*?-e\s+", "AppleScript inline execution"),
+    # ``-e``, ``-enc`` and ``-encodedcommand`` pass the script base64-encoded, which no text rule of this table reads.
+    (r"\b(pwsh|powershell)\s+(\S+\s+)*?-(command|c|encodedcommand|enc|e)\s", "PowerShell inline execution"),
     # --- SQL destructive commands (often piped to sqlite3 or psql) ---
     (r"\bDROP\s+(TABLE|DATABASE)\b", "SQL DROP"),
     (r"\bDELETE\s+FROM\b(?!.*\bWHERE\b)", "SQL DELETE without WHERE"),
