@@ -161,16 +161,16 @@ async def test_integration_session_persistence(
     await browser_session.new_tab("https://example.com")
     await browser_session.evaluate("localStorage.setItem('test_key', 'test_value')")
 
-    save_result = await browser_session.save_session("integration-test.local")
+    save_result = await browser_session.save_session("example.com")
     assert "Saved" in save_result
 
-    restore_result = await browser_session.restore_session("integration-test.local")
+    restore_result = await browser_session.restore_session("example.com")
     assert "Restored" in restore_result
 
     val = await browser_session.evaluate("localStorage.getItem('test_key')")
     assert "test_value" in str(val)
 
-    await browser_session.delete_session("integration-test.local")
+    await browser_session.delete_session("example.com")
 
 
 @pytest.mark.integration
