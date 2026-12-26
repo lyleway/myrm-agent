@@ -171,7 +171,7 @@ const Rail = ({ items, activeViewportTurn, loading, hasGoalPanel, ...handlers }:
       data-testid="turn-timeline-rail"
       className={cn(
         'fixed top-1/2 -translate-y-1/2 z-30',
-        'hidden md:flex select-none',
+        'hidden xl:flex select-none',
         'transition-opacity duration-300',
         loading ? 'opacity-60' : 'opacity-100',
         hasGoalPanel ? 'right-3 xl:right-[340px]' : 'right-3',

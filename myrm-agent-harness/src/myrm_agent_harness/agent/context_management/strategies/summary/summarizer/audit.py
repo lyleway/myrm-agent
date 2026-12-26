@@ -67,6 +67,7 @@ async def _summarize_full_with_audit(
     progress_tracker: SummaryProgressTracker | None = None,
     chat_id: str | None = None,
     exact_anchors: ExactAnchorTable | None = None,
+    max_context_override: int | None = None,
 ) -> StructuredSummary:
     """Generate a full summary with quality audit and retry."""
     from ..summary_auditor import audit_summary, build_retry_guidance
@@ -91,7 +92,12 @@ async def _summarize_full_with_audit(
     structured_llm, parser = _get_structured_llm_or_parser(llm)
 
     prompt_tokens = estimate_messages_tokens([HumanMessage(content=cache_safe_base_prompt)])
-    guarded_messages = _guard_aux_context(messages, llm, prompt_tokens)
+    guarded_messages = _guard_aux_context(
+        messages,
+        llm,
+        prompt_tokens,
+        max_context_override=max_context_override,
+    )
 
     for attempt in range(_MAX_AUDIT_RETRIES + 1):
         prompt = cache_safe_base_prompt
@@ -157,6 +163,7 @@ async def _summarize_incremental_with_audit(
     progress_tracker: SummaryProgressTracker | None = None,
     chat_id: str | None = None,
     exact_anchors: ExactAnchorTable | None = None,
+    max_context_override: int | None = None,
 ) -> StructuredSummary:
     """Generate an incremental summary with quality audit and retry."""
     from ..summary_auditor import audit_summary, build_retry_guidance
@@ -184,7 +191,12 @@ async def _summarize_incremental_with_audit(
     structured_llm, parser = _get_structured_llm_or_parser(llm)
 
     prompt_tokens = estimate_messages_tokens([HumanMessage(content=cache_safe_base_prompt)])
-    guarded_new_messages = _guard_aux_context(new_messages, llm, prompt_tokens)
+    guarded_new_messages = _guard_aux_context(
+        new_messages,
+        llm,
+        prompt_tokens,
+        max_context_override=max_context_override,
+    )
 
     for attempt in range(_MAX_AUDIT_RETRIES + 1):
         prompt = cache_safe_base_prompt

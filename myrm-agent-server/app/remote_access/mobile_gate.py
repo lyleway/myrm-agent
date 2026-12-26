@@ -52,8 +52,19 @@ def ws_ticket_from_query(query_string: str) -> str | None:
 _MOBILE_CHAT_SCOPED_SUFFIXES = ("/attach", "/turn-state")
 
 
+WEB_PUSH_PATHS = frozenset(
+    {
+        "/api/v1/web-push/vapid-key",
+        "/api/v1/web-push/subscribe",
+        "/api/v1/web-push/unsubscribe",
+    }
+)
+
+
 def is_mobile_remote_api_path(path: str) -> bool:
     """Return True when the path is used by the mobile Hub / Status control surface."""
+    if path in WEB_PUSH_PATHS:
+        return True
     if path.startswith("/api/v1/remote-access/"):
         if path.startswith("/api/v1/remote-access/pairing-token"):
             return False
@@ -134,6 +145,7 @@ def _purpose_allows_path(purpose: str, path: str) -> bool:
             MOBILE_PAIRING_ISSUE_PATH,
             MOBILE_PAIRING_REFRESH_PATH,
             NODE_EVENTS_PATH,
+            *WEB_PUSH_PATHS,
         )
     if purpose == BROWSER_TAKEOVER_PURPOSE:
         return path in (
@@ -254,6 +266,7 @@ __all__ = [
     "NODE_EVENTS_PATH",
     "PAIR_TOKEN_AUTH_SOURCE",
     "WS_TICKET_PARAM",
+    "WEB_PUSH_PATHS",
     "PairIdentity",
     "admitted_by_pair_token",
     "resolve_pair_identity",

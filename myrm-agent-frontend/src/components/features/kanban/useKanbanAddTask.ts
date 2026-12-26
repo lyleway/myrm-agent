@@ -26,6 +26,7 @@ import { isRiskHeldError } from '@/services/riskHeldToast';
 import { parseRepoLines, repoIssueMessageKey } from '@/lib/kanban/kanbanRepos';
 import { workspacePathIssueMessageKey } from '@/lib/workspacePathIssue';
 import type { KanbanAttachment } from './useKanbanAttachmentUpload';
+import { useExternalAgentAskProof } from './useExternalAgentAutonomy';
 
 interface UseKanbanAddTaskOptions {
   boardId: string;
@@ -53,6 +54,7 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
   const [newTaskGoalMaxTurns, setNewTaskGoalMaxTurns] = useState<number | null>(null);
   const [newTaskExternalAgent, setExternalAgent] = useState('');
   const [newTaskExternalMode, setNewTaskExternalMode] = useState<ExternalPermissionMode>('safe');
+  const externalAsks = useExternalAgentAskProof(newTaskExternalAgent);
   const [newTaskRequireApproval, setNewTaskRequireApproval] = useState(false);
   const [newTaskAttachments, setNewTaskAttachments] = useState<KanbanAttachment[]>([]);
 
@@ -95,6 +97,10 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     }
     const isTriageColumn = addingColumn === 'triage';
     const onExternalAgent = Boolean(newTaskExternalAgent);
+    if (onExternalAgent && externalAsks === false && newTaskExternalMode === 'safe') {
+      toast.error(t('externalModeNoAsk'));
+      return;
+    }
     try {
       const parsedSkills = onExternalAgent
         ? []
@@ -158,6 +164,7 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     newTaskGoalMaxTurns,
     newTaskExternalAgent,
     newTaskExternalMode,
+    externalAsks,
     newTaskRequireApproval,
     newTaskAttachments,
     selectedDeps,

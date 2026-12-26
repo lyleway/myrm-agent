@@ -8412,7 +8412,8 @@
     "unknown": "未知",
     "handoffSelectAgentRequired": "请选择接收任务的智能体",
     "handoffSuccess": "任务移交成功",
-    "handoffFailed": "移交任务失败"
+    "handoffFailed": "移交任务失败",
+    "externalModeNoAsk": "这个 Agent 在动手前不会询问，因此在本任务中它会以完全自主运行，不会再等你审批。"
   },
   "channels": {
     "sectionTitle": "消息通道",
@@ -14946,7 +14947,8 @@
         },
         "facts": {
           "kimi": "Kimi Code 使用它自己的登录，在下方的终端中完成登录。应用会让它在运行时不自动更新（设置 KIMI_CODE_NO_AUTO_UPDATE=1），所以你检查过的版本就是实际运行的版本。只有令牌与服务商设置都存在，登录才算数。",
-          "opencode": "应用自行写入 OpenCode 的权限设置：每个动作前都让 OpenCode 询问。选择全部允许时，应用会对这些询问一律同意。企业统一设置另有规定时，以企业设置为准。"
+          "opencode": "应用自行写入 OpenCode 的权限设置：每个动作前都让 OpenCode 询问。选择全部允许时，应用会对这些询问一律同意。企业统一设置另有规定时，以企业设置为准。",
+          "pi": "Pi 在动手前不会询问。完全自主下，它的扩展发起的确认会被自动允许，不会转给你。它以你本人对这台电脑的权限运行。"
         },
         "presets": "快速添加",
         "descriptionLabel": "描述",
@@ -15037,7 +15039,9 @@
         "manualInstallDesc": "这台电脑暂不支持一键安装，请改用 npm 自行安装。",
         "manualInstallStepNode": "如果还没有 Node.js（自带 npm），请先安装。",
         "manualInstallStepRun": "在本机的终端里运行上面的命令。",
-        "manualInstallStepCheck": "完成后点击“重新检测”，这里会找到已安装的 {backend}。"
+        "manualInstallStepCheck": "完成后点击“重新检测”，这里会找到已安装的 {backend}。",
+        "permissionHintNoAsk": "这个 Agent 在动手前不会询问，因此「先询问」无法运行它，只能使用完全自主。应用会自动允许它的审批请求，包括扩展发起的确认，不会转给你审批。",
+        "permissionNoAskNeedsFullAutonomy": "这个 Agent 只能以完全自主运行，请先改选完全自主再保存。"
       },
       "showSystemMessages": "显示系统消息",
       "showSystemMessagesDesc": "在聊天中显示 AI 的系统提示词（System Prompts）",

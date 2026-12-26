@@ -59,12 +59,17 @@ describe('ScrollToBottomButton', () => {
   it('applies background styling when hasNewMessage=false', () => {
     render(<ScrollToBottomButton {...defaultProps} />);
     const btn = screen.getByRole('button');
-    expect(btn.className).toContain('bg-background/90');
+    expect(btn.className).toContain('bg-background/95');
   });
 
   it('renders ArrowDown icon', () => {
     const { container } = render(<ScrollToBottomButton {...defaultProps} />);
     const svg = container.querySelector('svg');
     expect(svg).toBeInTheDocument();
+  });
+
+  it('clears the xl desktop TurnTimelineRail on the right edge', () => {
+    const { container } = render(<ScrollToBottomButton {...defaultProps} />);
+    expect(container.firstElementChild).toHaveClass('xl:right-12');
   });
 });

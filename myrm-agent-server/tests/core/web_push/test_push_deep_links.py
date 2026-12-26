@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.core.web_push.push_deep_links import resolve_push_url
+from app.core.web_push.push_deep_links import resolve_mobile_push_url, resolve_push_url
 from app.services.event.app_event_bus import AppEvent, AppEventType
 
 
@@ -168,3 +168,46 @@ class TestResolvePushUrl:
             data={"approval_id": "ap-2", "action_type": "x", "severity": "low"},
         )
         assert resolve_push_url(event) == "/"
+
+
+class TestResolveMobilePushUrl:
+    def test_approval_required_goes_to_the_mobile_status_of_its_chat_with_the_approval(self) -> None:
+        event = AppEvent(
+            event_type=AppEventType.APPROVAL_REQUIRED,
+            data={"approval_id": "ap-1", "chat_id": "chat-1", "action_type": "delete_file"},
+        )
+        assert resolve_mobile_push_url(event) == "/mobile/status/chat-1?approval=ap-1"
+
+    def test_approval_required_without_an_approval_id_goes_to_the_chat_status(self) -> None:
+        event = AppEvent(event_type=AppEventType.APPROVAL_REQUIRED, data={"chat_id": "chat-1"})
+        assert resolve_mobile_push_url(event) == "/mobile/status/chat-1"
+
+    def test_goal_terminal_goes_to_the_mobile_status_of_its_session(self) -> None:
+        event = AppEvent(event_type=AppEventType.GOAL_TERMINAL, data={"session_id": "session-1"})
+        assert resolve_mobile_push_url(event) == "/mobile/status/session-1"
+
+    def test_system_notification_reads_meta_data_chat_id(self) -> None:
+        event = AppEvent(
+            event_type=AppEventType.SYSTEM_NOTIFICATION,
+            data={"title": "Done", "message": "Done", "meta_data": {"chat_id": "job-chat-7"}},
+        )
+        assert resolve_mobile_push_url(event) == "/mobile/status/job-chat-7"
+
+    def test_background_task_done_without_a_chat_or_a_goal_goes_to_the_mobile_hub(self) -> None:
+        event = AppEvent(
+            event_type=AppEventType.BACKGROUND_TASK_DONE,
+            data={"task_id": "t-1", "board_id": "b-1", "status": "pending_review", "title": "Report"},
+        )
+        assert resolve_mobile_push_url(event) == "/mobile"
+
+    def test_events_without_a_chat_go_to_the_mobile_hub(self) -> None:
+        assert (
+            resolve_mobile_push_url(AppEvent(event_type=AppEventType.HEALTH_ALERT, data={"component": "llm", "message": "down"}))
+            == "/mobile"
+        )
+        assert (
+            resolve_mobile_push_url(
+                AppEvent(event_type=AppEventType.BACKGROUND_TASK_DONE, data={"task_id": "t", "status": "completed"})
+            )
+            == "/mobile"
+        )

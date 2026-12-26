@@ -8,6 +8,8 @@
 - agent.context_management.infra.runtime_window_clamp::apply_runtime_window_clamp (POS: run-scoped route-specific downward clamp)
 - agent.context_management.infra.schemas::ContextConfig / StructuredSummary / MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY / SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY (POS: context config, metadata keys, and summary schema)
 - agent.context_management.pipeline.base::ProcessorContext (POS: pipeline processor context)
+- agent.context_management.strategies.summary.summarizer::finalize_summarized_messages (POS: full-history reconciliation, preservation rescue, bloat capping, and message rebuild)
+- agent.context_management.strategies.summary.summarizer.guard::_AUX_CONTEXT_SAFETY_RATIO / _AUX_PROMPT_OVERHEAD (POS: downstream aux guard ceiling alignment)
 - agent.context_management.strategies.summary.summary_builder::extract_recent_messages (POS: verbatim recent tail extraction)
 - agent.context_management.strategies.summary.summary_parser::extract_existing_summary / is_summary_message (POS: summary marker parsing)
 - utils.token_estimation::estimate_messages_tokens (POS: message token estimation)
@@ -26,7 +28,8 @@ and turn-safe chunked summarization logic isolated, testable, and within the 500
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import time
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -48,6 +51,11 @@ from ....infra.schemas import (
     SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY,
     ContextConfig,
     StructuredSummary,
+)
+from ....strategies.summary.summarizer import finalize_summarized_messages
+from ....strategies.summary.summarizer.guard import (
+    _AUX_CONTEXT_SAFETY_RATIO,
+    _AUX_PROMPT_OVERHEAD,
 )
 from ....strategies.summary.summary_builder import extract_recent_messages
 from ....strategies.summary.summary_parser import extract_existing_summary, is_summary_message
@@ -202,20 +210,25 @@ def _group_complete_turns(messages: list[BaseMessage]) -> list[list[BaseMessage]
 def _expand_oversized_turns(
     turns: list[list[BaseMessage]],
     chunk_token_budget: int,
-) -> list[list[BaseMessage]] | None:
-    """Keep whole turns intact when they fit; otherwise split only on tool-pair-safe boundaries."""
-    units: list[list[BaseMessage]] = []
+) -> list[tuple[list[BaseMessage], int]] | None:
+    """Keep whole turns intact when they fit; otherwise split only on tool-pair-safe boundaries.
+
+    Returns ``(messages, estimated_tokens)`` pairs so the caller packs chunks without re-counting.
+    """
+    units: list[tuple[list[BaseMessage], int]] = []
     for turn in turns:
-        if estimate_messages_tokens(turn) <= chunk_token_budget:
-            units.append(turn)
+        turn_tokens = estimate_messages_tokens(turn)
+        if turn_tokens <= chunk_token_budget:
+            units.append((turn, turn_tokens))
             continue
         atomic = _group_atomic_units(turn)
         if len(atomic) <= 1:
             return None
         for sub_unit in atomic:
-            if estimate_messages_tokens(sub_unit) > chunk_token_budget:
+            sub_tokens = estimate_messages_tokens(sub_unit)
+            if sub_tokens > chunk_token_budget:
                 return None
-            units.append(sub_unit)
+            units.append((sub_unit, sub_tokens))
     return units
 
 
@@ -224,6 +237,7 @@ def plan_turn_safe_slices(
     *,
     config: ContextConfig,
     chunk_token_budget: int,
+    output_margin_tokens: int = 0,
     max_chunks: int = MAX_SLICE_CHUNKS,
 ) -> SlicePlan | None:
     """Build a turn-safe, tool-pair-preserving chunk plan fitting ``chunk_token_budget``.
@@ -249,15 +263,23 @@ def plan_turn_safe_slices(
     if not candidates:
         return None
 
-    # Reserve extra room for incremental merge JSON when more than one chunk or existing summary is present.
+    # Reserve extra room for incremental merge JSON + prompt template when merging with an existing summary
+    # or producing multiple chunks, keeping every chunk below the downstream aux guard ceiling.
     single_shot_tokens = estimate_messages_tokens(candidates)
-    if single_shot_tokens <= chunk_token_budget:
-        return SlicePlan(chunks=(candidates,), existing_summary=existing_summary)
+    if existing_summary is None and single_shot_tokens <= chunk_token_budget:
+        return SlicePlan(chunks=(candidates,), existing_summary=None)
 
-    merge_reserve = min(_INCREMENTAL_MERGE_OVERHEAD_TOKENS, chunk_token_budget // 4)
+    base_merge_reserve = (
+        max(_INCREMENTAL_MERGE_OVERHEAD_TOKENS, output_margin_tokens + 1_000)
+        if output_margin_tokens > 0
+        else _INCREMENTAL_MERGE_OVERHEAD_TOKENS
+    )
+    merge_reserve = min(base_merge_reserve, chunk_token_budget // 3)
     effective_chunk_budget = chunk_token_budget - merge_reserve
     if effective_chunk_budget <= 0:
         return None
+    if single_shot_tokens <= effective_chunk_budget:
+        return SlicePlan(chunks=(candidates,), existing_summary=existing_summary)
 
     turns = _group_complete_turns(candidates)
     units = _expand_oversized_turns(turns, effective_chunk_budget)
@@ -268,8 +290,7 @@ def plan_turn_safe_slices(
     current_chunk: list[BaseMessage] = []
     current_tokens = 0
 
-    for unit in units:
-        unit_tokens = estimate_messages_tokens(unit)
+    for unit, unit_tokens in units:
         if unit_tokens > effective_chunk_budget:
             return None
         if current_chunk and current_tokens + unit_tokens > effective_chunk_budget:
@@ -301,6 +322,8 @@ class GuardedSummarizeFn(Protocol):
         runnable_config: object | None = None,
         *,
         existing_summary: StructuredSummary | None = None,
+        chunk_only: bool = False,
+        summarizer_max_context_tokens: int | None = None,
     ) -> Awaitable[tuple[list[BaseMessage], StructuredSummary]]: ...
 
 
@@ -314,37 +337,40 @@ async def run_sliced_summarize(
     pre_compact_message: BaseMessage | None,
     runnable_config: object | None,
     guarded_summarize_fn: GuardedSummarizeFn,
-    assemble_fn: Callable[[ProcessorContext, StructuredSummary, ContextConfig], int],
 ) -> StructuredSummary:
-    """Summarize each turn-safe chunk sequentially, then reassemble head + summary + verbatim tail."""
+    """Summarize each turn-safe chunk sequentially, then finalize once on the full conversation."""
+    start_monotonic = time.monotonic()
+    original_tokens = estimate_messages_tokens(context.messages)
+    summarizer_max_ctx = resolve_summarizer_context_window(context, config, summarize_llm)
+
     running_summary = plan.existing_summary
     for chunk in plan.chunks:
-        if running_summary is None:
-            _, running_summary = await guarded_summarize_fn(
-                messages=chunk,
-                llm=summarize_llm,
-                chat_id=context.chat_id,
-                config=config,
-                focus_topic=focus_topic,
-                pre_compact_message=pre_compact_message,
-                runnable_config=runnable_config,
-            )
-        else:
-            _, running_summary = await guarded_summarize_fn(
-                messages=chunk,
-                llm=summarize_llm,
-                chat_id=context.chat_id,
-                config=config,
-                focus_topic=focus_topic,
-                pre_compact_message=pre_compact_message,
-                runnable_config=runnable_config,
-                existing_summary=running_summary,
-            )
+        _, running_summary = await guarded_summarize_fn(
+            messages=chunk,
+            llm=summarize_llm,
+            chat_id=context.chat_id,
+            config=config,
+            focus_topic=focus_topic,
+            pre_compact_message=pre_compact_message,
+            runnable_config=runnable_config,
+            existing_summary=running_summary,
+            chunk_only=True,
+            summarizer_max_context_tokens=summarizer_max_ctx,
+        )
 
     assert running_summary is not None
-    assemble_fn(context, running_summary, config)
+    context.messages, finalized_summary = finalize_summarized_messages(
+        context.messages,
+        running_summary,
+        chat_id=context.chat_id,
+        config=config,
+        pre_compact_message=pre_compact_message,
+        original_tokens=original_tokens,
+        is_incremental=plan.existing_summary is not None,
+        start_monotonic=start_monotonic,
+    )
     context.metadata["summarize_slice_chunks"] = len(plan.chunks)
-    return running_summary
+    return finalized_summary
 
 
 def evaluate_summarize_preflight(
@@ -371,17 +397,41 @@ def evaluate_summarize_preflight(
         output_margin_tokens=output_margin,
         tool_overhead_tokens=tool_overhead,
     )
-    if verdict.is_safe:
+    aux_guard_budget = max(0, int(summarizer_max_ctx * _AUX_CONTEXT_SAFETY_RATIO) - _AUX_PROMPT_OVERHEAD)
+    unified_input_budget = min(verdict.safe_input_budget, aux_guard_budget)
+
+    if verdict.is_safe and messages_tokens <= aux_guard_budget:
         return verdict, None
 
-    if should_attempt_slice_history(verdict, messages_tokens=messages_tokens, main_max_ctx=main_max_ctx):
+    effective_verdict = (
+        CompactorSafetyVerdict(
+            is_safe=False,
+            total_estimated_tokens=verdict.total_estimated_tokens,
+            max_context_tokens=verdict.max_context_tokens,
+            utilization_ratio=verdict.utilization_ratio,
+            action_recommended="slice_history",
+            safe_input_budget=unified_input_budget,
+        )
+        if verdict.is_safe
+        else CompactorSafetyVerdict(
+            is_safe=False,
+            total_estimated_tokens=verdict.total_estimated_tokens,
+            max_context_tokens=verdict.max_context_tokens,
+            utilization_ratio=verdict.utilization_ratio,
+            action_recommended=verdict.action_recommended,
+            safe_input_budget=unified_input_budget,
+        )
+    )
+
+    if should_attempt_slice_history(effective_verdict, messages_tokens=messages_tokens, main_max_ctx=main_max_ctx):
         plan = plan_turn_safe_slices(
             context.messages,
             config=config,
-            chunk_token_budget=verdict.safe_input_budget,
+            chunk_token_budget=unified_input_budget,
+            output_margin_tokens=output_margin,
         )
-        return verdict, plan
-    return verdict, None
+        return effective_verdict, plan
+    return effective_verdict, None
 
 
 __all__ = [

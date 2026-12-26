@@ -93,6 +93,12 @@ class PrivacyRoutingModel(StructuredOutputMixin, BaseChatModel, WrapsChatModels)
         """The cloud model and, when configured, the local one: sensitive turns are served by the local model."""
         return (self.cloud_llm,) if self.local_llm is None else (self.cloud_llm, self.local_llm)
 
+    def active_wrapped_model(self) -> BaseChatModel:
+        """Return the concrete backend selected for the current turn's privacy sensitivity."""
+        target, _ = self._resolve_target()
+        actual, _ = self._get_target_and_kwargs(target, {})
+        return actual
+
     def bind_tools(
         self,
         tools: Sequence[dict[str, Any] | type | BaseTool | Any],

@@ -5,7 +5,7 @@
 - .fallback::_build_deterministic_summary (POS: 无 LLM 的确定性摘要)
 - .fallback::_extract_focus_topic (POS: 压缩意图提示)
 - .guard::_guarded_summarize (POS: 带超时与取消保护的摘要调用)
-- .slicing::evaluate_summarize_preflight / resolve_main_context_window / run_sliced_summarize (POS: 预检双窗评估与轮次安全分片摘要)
+- .slicing::evaluate_summarize_preflight / resolve_main_context_window / resolve_summarizer_context_window / run_sliced_summarize (POS: 预检双窗评估与轮次安全分片摘要)
 - agent.context_management.infra.schemas (POS: 预算、配置与结构化摘要类型)
 - agent.context_management.strategies.summary.summarizer::should_summarize (POS: 何时触发摘要)
 - agent.context_management.strategies.summary.summary_builder (POS: 摘要消息构造与近期消息提取)
@@ -66,6 +66,7 @@ from .guard import _guarded_summarize
 from .slicing import (
     evaluate_summarize_preflight,
     resolve_main_context_window,
+    resolve_summarizer_context_window,
     run_sliced_summarize,
 )
 
@@ -329,9 +330,9 @@ class SummarizeProcessor(BaseProcessor):
                     pre_compact_message=pre_compact_message,
                     runnable_config=runnable_config,
                     guarded_summarize_fn=_guarded_summarize,
-                    assemble_fn=assemble_summarized_messages,
                 )
             else:
+                summarizer_max_ctx = resolve_summarizer_context_window(context, self.config, summarize_llm)
                 context.messages, summary = await _guarded_summarize(
                     messages=context.messages,
                     llm=summarize_llm,
@@ -340,6 +341,7 @@ class SummarizeProcessor(BaseProcessor):
                     focus_topic=focus_topic,
                     pre_compact_message=pre_compact_message,
                     runnable_config=runnable_config,
+                    summarizer_max_context_tokens=summarizer_max_ctx,
                 )
         except (InactivityTimeoutError, TotalCeilingTimeoutError) as timeout_exc:
             prev = _get_failures()

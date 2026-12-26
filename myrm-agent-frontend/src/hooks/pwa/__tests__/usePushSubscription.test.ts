@@ -13,6 +13,20 @@ vi.mock('@/services/web-push', () => ({
   urlBase64ToUint8Array: vi.fn().mockReturnValue(new Uint8Array([1, 2, 3])),
 }));
 
+const mobile = vi.hoisted(() => ({
+  surface: false,
+  enableDurable: vi.fn(),
+  clearDurable: vi.fn(),
+  setSurface: vi.fn(),
+}));
+
+vi.mock('@/lib/mobileRemote', () => ({ isMobileRemoteSurface: () => mobile.surface }));
+vi.mock('@/lib/mobilePairStore', () => ({
+  enableDurableMobilePair: () => mobile.enableDurable(),
+  clearDurableMobilePair: () => mobile.clearDurable(),
+}));
+vi.mock('@/lib/web-push/surfaceFlag', () => ({ setMobilePushSurface: () => mobile.setSurface() }));
+
 function mockPushEnvironment(options: {
   serviceWorker?: boolean;
   pushManager?: boolean;
@@ -162,6 +176,46 @@ describe('usePushSubscription', () => {
     });
 
     expect(result.current.state).toBe('subscribed');
+  });
+
+  it('sets the durable flag and the mobile surface flag on subscribing from the paired phone', async () => {
+    mobile.surface = true;
+    mockPushEnvironment({ permission: 'default', subscription: null });
+    Object.defineProperty(window, 'Notification', {
+      configurable: true,
+      writable: true,
+      value: { permission: 'default', requestPermission: vi.fn().mockResolvedValue('granted') },
+    });
+    const { result } = renderHook(() => usePushSubscription());
+    await waitFor(() => expect(result.current.state).toBe('prompt'));
+
+    await act(async () => {
+      await result.current.subscribe();
+    });
+
+    expect(mobile.enableDurable).toHaveBeenCalledOnce();
+    expect(mobile.setSurface).toHaveBeenCalledOnce();
+    mobile.surface = false;
+  });
+
+  it('clears the durable flag on unsubscribing from the paired phone', async () => {
+    mobile.surface = true;
+    mockPushEnvironment({
+      permission: 'granted',
+      subscription: {
+        endpoint: 'https://push.example/s',
+        unsubscribe: vi.fn().mockResolvedValue(true),
+      } as unknown as PushSubscription,
+    });
+    const { result } = renderHook(() => usePushSubscription());
+    await waitFor(() => expect(result.current.state).toBe('subscribed'));
+
+    await act(async () => {
+      await result.current.unsubscribe();
+    });
+
+    expect(mobile.clearDurable).toHaveBeenCalledOnce();
+    mobile.surface = false;
   });
 
   it('sendTest returns delivered count from API', async () => {

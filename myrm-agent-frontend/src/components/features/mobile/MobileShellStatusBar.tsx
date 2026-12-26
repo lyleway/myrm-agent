@@ -67,7 +67,7 @@ export function MobileShellStatusBar({
       className="fixed inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top,0px)] transition-all duration-300"
     >
       {isDisconnected ? (
-        <div className="flex items-center justify-between border-b border-rose-500/30 bg-rose-950/90 px-4 py-2 text-xs text-rose-200 backdrop-blur-md">
+        <div className="flex items-center justify-between border-b border-rose-500/30 bg-rose-950 px-4 py-2 text-xs text-rose-200">
           <div className="flex items-center gap-2">
             <IconAlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
             <span className="font-medium">{!isOnline ? t('offlineNotice') : t('connectionErrorNotice')}</span>
@@ -84,7 +84,7 @@ export function MobileShellStatusBar({
           )}
         </div>
       ) : isConnecting ? (
-        <div className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-950/80 px-4 py-1.5 text-xs text-amber-200 backdrop-blur-md">
+        <div className="flex items-center justify-center gap-2 border-b border-amber-500/30 bg-amber-950 px-4 py-1.5 text-xs text-amber-200">
           <IconLoader className="h-3.5 w-3.5 animate-spin text-amber-400" />
           <span>{t('connectingNotice')}</span>
         </div>
@@ -93,14 +93,11 @@ export function MobileShellStatusBar({
           <button
             type="button"
             onClick={() => setDetailsExpanded((prev) => !prev)}
-            className="flex items-center gap-1.5 rounded-full border border-border/40 bg-background/80 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground backdrop-blur-md shadow-xs hover:text-foreground transition-all"
+            className="flex items-center gap-1.5 rounded-full border border-border/50 bg-background/95 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground shadow-xs hover:text-foreground transition-colors"
             aria-expanded={detailsExpanded}
             aria-label={t('networkDetailsToggle')}
           >
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-            </span>
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
             <span>{hostName ? `${t('connectedTo')} ${hostName}` : t('connectedReady')}</span>
             {isStandalone && (
               <span className="ml-1 rounded bg-primary/10 px-1 py-0.2 text-[9px] font-semibold text-primary">PWA</span>
@@ -110,7 +107,7 @@ export function MobileShellStatusBar({
       )}
 
       {detailsExpanded && !isDisconnected && !isConnecting && (
-        <div className="mx-auto mt-1 max-w-lg rounded-xl border border-border/60 bg-background/95 p-3 text-xs shadow-lg backdrop-blur-md">
+        <div className="mx-auto mt-1 max-w-lg rounded-xl border border-border/60 bg-background p-3 text-xs shadow-lg">
           <div className="flex items-center justify-between border-b border-border/40 pb-2">
             <div className="flex items-center gap-1.5 font-semibold text-foreground">
               <IconShieldCheck className="h-4 w-4 text-emerald-500" />

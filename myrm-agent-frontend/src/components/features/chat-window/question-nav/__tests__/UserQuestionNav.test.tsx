@@ -96,6 +96,30 @@ describe('UserQuestionNav', () => {
     expect(useUserQuestionNavStore.getState().currentIndex).toBe(0);
   });
 
+  it('hides when visible=false even with multiple questions', () => {
+    useUserQuestionNavStore.getState().syncMessages([
+      { messageId: 'm1', role: 'user', content: 'Prompt 1' },
+      { messageId: 'm2', role: 'assistant', content: 'Reply 1' },
+      { messageId: 'm3', role: 'user', content: 'Prompt 2' },
+    ]);
+
+    const { container } = render(<UserQuestionNav onJumpToMessageIndex={onJumpMock} visible={false} />);
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('renders a compact horizontal pill using semantic tokens without backdrop blur', () => {
+    useUserQuestionNavStore.getState().syncMessages([
+      { messageId: 'm1', role: 'user', content: 'Prompt 1' },
+      { messageId: 'm2', role: 'assistant', content: 'Reply 1' },
+      { messageId: 'm3', role: 'user', content: 'Prompt 2' },
+    ]);
+
+    render(<UserQuestionNav onJumpToMessageIndex={onJumpMock} />);
+    const pill = screen.getByLabelText('hudAria');
+    expect(pill).toHaveClass('flex', 'h-8', 'bg-background/95');
+    expect(pill).not.toHaveClass('flex-col', 'backdrop-blur-md');
+  });
+
   it('opens outline drawer when clicking the indicator button', () => {
     useUserQuestionNavStore.getState().syncMessages([
       { messageId: 'm1', role: 'user', content: 'Prompt 1' },

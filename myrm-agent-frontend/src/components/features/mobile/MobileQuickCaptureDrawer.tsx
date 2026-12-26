@@ -177,7 +177,7 @@ export default function MobileQuickCaptureDrawer({
       aria-modal="true"
       aria-labelledby="mobile-quick-capture-title"
       data-testid="mobile-quick-capture-drawer"
-      className={`fixed inset-0 z-50 flex flex-col justify-end p-0 bg-background/80 backdrop-blur-xs border-none m-0 max-w-none max-h-none w-full h-full ${className}`}
+      className={`fixed inset-0 z-50 flex flex-col justify-end p-0 bg-black/50 border-none m-0 max-w-none max-h-none w-full h-full ${className}`}
     >
       {/* Backdrop tap to dismiss */}
       <button

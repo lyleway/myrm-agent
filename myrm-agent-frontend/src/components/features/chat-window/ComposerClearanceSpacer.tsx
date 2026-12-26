@@ -19,6 +19,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 const COMPOSER_MARGIN_PX = 16;
+const DOCK_HEIGHT_VAR = '--composer-dock-height';
 
 interface ComposerClearanceSpacerProps {
   /** The message column that contains both this filler and the composer dock. */
@@ -36,10 +37,17 @@ export function ComposerClearanceSpacer({ columnRef, className }: ComposerCleara
     if (!spacer || !dock) {
       return;
     }
-    // The dock is `position: fixed` above a safe-area offset; both are covered by the list's end.
+    const rootStyle = document.documentElement.style;
+    // The dock is `position: fixed` above a safe-area offset; both are covered by the list's end and published
+    // so floating scroll controls stay clear of the composer regardless of draft height.
     const syncHeight = () => {
       const bottomOffset = Number.parseFloat(getComputedStyle(dock).bottom) || 0;
-      spacer.style.height = `${Math.ceil(dock.offsetHeight + bottomOffset + COMPOSER_MARGIN_PX)}px`;
+      const dockTotal = Math.ceil(dock.offsetHeight + bottomOffset);
+      spacer.style.height = `${dockTotal + COMPOSER_MARGIN_PX}px`;
+      const dockHeightValue = `${dockTotal}px`;
+      if (rootStyle.getPropertyValue(DOCK_HEIGHT_VAR) !== dockHeightValue) {
+        rootStyle.setProperty(DOCK_HEIGHT_VAR, dockHeightValue);
+      }
     };
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frameRef.current);
@@ -50,6 +58,7 @@ export function ComposerClearanceSpacer({ columnRef, className }: ComposerCleara
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frameRef.current);
+      rootStyle.removeProperty(DOCK_HEIGHT_VAR);
     };
   }, [columnRef]);
 

@@ -15,6 +15,7 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     description: 'Full-stack coding agent powered by Anthropic Claude',
     transport: 'cli',
     mcpNeedsTrustedFolder: false,
+    asksBeforeActing: true,
     availableInDeployment: true,
   },
   {
@@ -24,6 +25,7 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     description: 'OpenAI Codex CLI coding agent (requires Responses API provider)',
     transport: 'app_server',
     mcpNeedsTrustedFolder: false,
+    asksBeforeActing: true,
     availableInDeployment: true,
   },
   {
@@ -33,6 +35,7 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     description: 'Google Gemini-powered coding agent',
     transport: 'acp',
     mcpNeedsTrustedFolder: true,
+    asksBeforeActing: true,
     availableInDeployment: true,
   },
   {
@@ -42,6 +45,7 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     description: 'Alibaba Qwen-powered coding agent',
     transport: 'acp',
     mcpNeedsTrustedFolder: false,
+    asksBeforeActing: true,
     availableInDeployment: true,
   },
   {
@@ -51,6 +55,7 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     description: 'Moonshot Kimi Code coding agent',
     transport: 'acp',
     mcpNeedsTrustedFolder: false,
+    asksBeforeActing: true,
     availableInDeployment: true,
   },
   {
@@ -60,6 +65,7 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     description: 'Open-source terminal coding agent',
     transport: 'acp',
     mcpNeedsTrustedFolder: false,
+    asksBeforeActing: true,
     availableInDeployment: true,
   },
 ];

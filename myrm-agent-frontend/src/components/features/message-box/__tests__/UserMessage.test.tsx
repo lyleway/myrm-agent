@@ -75,6 +75,16 @@ describe('UserMessage action row', () => {
 
     expect(row).toHaveClass(...REVEAL_ON_HOVER.split(' '));
   });
+
+  it('stacks the heading above the action bar on narrow viewports so long questions keep full width', () => {
+    render(<UserMessage {...bubble} content="A very long mobile question that must not wrap into a narrow column" />);
+
+    const heading = screen.getByRole('heading', { level: 2 });
+    const row = screen.getByTitle('Copy').parentElement;
+
+    expect(heading.parentElement).toHaveClass('flex-col', 'sm:flex-row');
+    expect(row).toHaveClass('self-end', 'sm:self-auto');
+  });
 });
 
 describe('UserMessage document attachments', () => {

@@ -205,6 +205,35 @@ class TestBroadcast:
         assert result.delivered == 2
         assert mock_send.call_count == 2
         assert all(call.kwargs["delivery"] == _DELIVERY for call in mock_send.call_args_list)
+        import json
+
+        first_payload = json.loads(mock_send.call_args_list[0].kwargs["payload"])
+        assert first_payload["url"] == "/chat"
+        assert first_payload["mobile_url"] == "/mobile"
+
+    @pytest.mark.asyncio
+    async def test_the_payload_carries_the_mobile_url_it_was_given(self) -> None:
+        svc = WebPushService()
+        svc._private_pem = "MOCK_PEM"
+        svc._public_key = "MOCK_PUB"
+
+        sub = SimpleNamespace(endpoint="https://e1.com", p256dh="k1", auth="a1", endpoint_hash="h1")
+        mock_db = AsyncMock()
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [sub]
+        mock_db.execute = AsyncMock(return_value=mock_result)
+
+        mock_send = AsyncMock(return_value=None)
+        with (
+            patch("app.database.connection.get_session", return_value=_mock_session_ctx(mock_db)),
+            patch.object(svc, "_send_one", mock_send),
+        ):
+            await svc.broadcast("Title", "Body", "/chat-1", delivery=_DELIVERY, mobile_url="/mobile/status/chat-1?approval=ap-1")
+
+        import json
+
+        payload = json.loads(mock_send.call_args.kwargs["payload"])
+        assert payload["mobile_url"] == "/mobile/status/chat-1?approval=ap-1"
 
     @pytest.mark.asyncio
     async def test_reports_why_each_missed_subscription_failed(self) -> None:

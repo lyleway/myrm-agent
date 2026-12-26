@@ -166,11 +166,11 @@ const UserMessage = React.memo(
 
     return localizeReactNode(
       <>
-        <div className={cn('w-full group', isFirst ? 'pt-16' : 'pt-8', 'break-words')}>
+        <div className={cn('w-full group', isFirst ? 'pt-6 sm:pt-10' : 'pt-6 sm:pt-8', 'break-words')}>
           <div
             ref={contentRef}
             data-message-id={messageId}
-            className={cn('flex items-start gap-3', pasted && 'flex-wrap')}
+            className={cn('flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3', pasted && 'sm:flex-wrap')}
           >
             {isEditing ? (
               <div className="flex-1 lg:w-9/12">
@@ -231,7 +231,7 @@ const UserMessage = React.memo(
                 ) : (
                   <h2
                     className={cn(
-                      'font-medium text-2xl lg:w-9/12 flex-1',
+                      'min-w-0 font-medium text-xl sm:text-2xl leading-snug lg:w-9/12 sm:flex-1',
                       sendFailed ? 'text-destructive-text' : 'text-black dark:text-white',
                     )}
                   >
@@ -257,7 +257,7 @@ const UserMessage = React.memo(
 
                 <div
                   className={cn(
-                    'flex items-center gap-1 transition-opacity duration-200 flex-shrink-0',
+                    'flex items-center gap-1 transition-opacity duration-200 flex-shrink-0 self-end sm:self-auto',
                     REVEAL_ON_HOVER,
                   )}
                 >

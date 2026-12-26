@@ -1180,3 +1180,178 @@ def test_auxiliary_consumers_bound_input_to_narrow_lite_windows() -> None:
     huge_msgs = [HumanMessage(content="word " * 4_000) for _ in range(5)]
     trimmed = _truncate_messages_for_update(huge_msgs, 120_000, max_tokens=budget)
     assert len(trimmed) < len(huge_msgs)
+
+
+@pytest.mark.asyncio
+async def test_sliced_summarize_preserves_chunk_fidelity_protected_blocks_and_dropped_manifest() -> None:
+    """Chunked summarization must not bloat-cap intermediate chunks or drop middle-turn preservation blocks."""
+    from types import SimpleNamespace
+
+    from langchain_core.messages import BaseMessage
+
+    from myrm_agent_harness.agent.context_management.eviction_marks.marks import EvictionMark, with_message_marks
+    from myrm_agent_harness.agent.context_management.strategies.summary.summarizer import summary as summary_mod
+
+    main_llm = SimpleNamespace(max_input_tokens=1_000_000)
+    lite_llm = SimpleNamespace(max_input_tokens=128_000)
+    filler = "x " * 12_000
+    msgs: list[BaseMessage] = [
+        SystemMessage(content="You are an architect."),
+        HumanMessage(content="Start task."),
+        AIMessage(content="Ready."),
+        HumanMessage(
+            content=(
+                "Turn 2 constraint: You must NEVER drop production tables! "
+                "<preserve_context>SECRET_POLICY_999</preserve_context> " + filler
+            )
+        ),
+        AIMessage(content="Investigated commit cafebabe9876543210 in /app/payments/ledger.py " + filler),
+        with_message_marks(HumanMessage(content="IMMUNE_RULE_777: always verify idempotency key"), EvictionMark.PINNED),
+    ]
+    for i in range(3, 25):
+        if i == 15:
+            msgs.append(HumanMessage(content=f"Turn {i}: verify commit cafebabe9876543210 in app/payments/ledger.py " + filler))
+        else:
+            msgs.append(HumanMessage(content=f"Turn {i}: work {i} " + filler))
+        msgs.append(AIMessage(content=f"Turn {i}: done {i} " + filler))
+    msgs.append(HumanMessage(content="Final turn"))
+    msgs.append(AIMessage(content="Finishing"))
+
+    seen_existing: list[StructuredSummary] = []
+
+    def _rich_summary() -> StructuredSummary:
+        return StructuredSummary(
+            user_goal="G" * 260,
+            completed_actions=[f"action_{i}" for i in range(6)],
+            key_findings=[f"finding_{i}" for i in range(4)],
+            constraints_and_preferences=[f"constraint_{i}" for i in range(4)],
+        )
+
+    async def _fake_full(*args: object, **kwargs: object) -> StructuredSummary:
+        return _rich_summary()
+
+    async def _fake_inc(*args: object, **kwargs: object) -> StructuredSummary:
+        prev = args[1]
+        assert isinstance(prev, StructuredSummary)
+        seen_existing.append(prev)
+        return _rich_summary()
+
+    with (
+        patch.object(summary_mod, "_summarize_full_with_audit", side_effect=_fake_full),
+        patch.object(summary_mod, "_summarize_incremental_with_audit", side_effect=_fake_inc),
+    ):
+        proc = SummarizeProcessor(config=ContextConfig(max_context_tokens=1_000_000, tail_budget_ratio=0.20))
+        ctx = ProcessorContext(
+            messages=list(msgs),
+            user_query="",
+            chat_id="chat-sliced-fidelity",
+            llm=main_llm,  # type: ignore[arg-type]
+            summarizer_llm=lite_llm,  # type: ignore[arg-type]
+            metadata={
+                "main_llm_max_context_tokens": 1_000_000,
+                "summarizer_max_context_tokens": 128_000,
+                "enable_pre_compact_tool_prune": False,
+            },
+        )
+        result = await proc.process(ctx)
+
+    # Intermediate chunk summaries must never be crushed by per-chunk bloat capping.
+    assert len(seen_existing) >= 1
+    first_passed = seen_existing[0]
+    assert len(first_passed.user_goal) == 260
+    assert len(first_passed.completed_actions) == 6
+    assert len(first_passed.key_findings) == 4
+    assert len(first_passed.constraints_and_preferences) == 4
+
+    # Full-history finalization must retain middle-turn preserved context, immune rules, anchors, and dropped manifest.
+    joined = "\n".join(str(m.content) for m in result.messages)
+    assert "SECRET_POLICY_999" in joined
+    assert "IMMUNE_RULE_777" in joined
+    assert "cafebabe9876543210" in joined
+    assert result.structured_summary is not None
+    assert any("NEVER drop production tables" in item for item in result.structured_summary.dropped_manifest)
+
+
+def test_preflight_watermark_aligned_with_downstream_aux_guard_across_windows() -> None:
+    """Unified preflight and slice budgets must never exceed _guard_aux_context across 16K..1M windows."""
+    from types import SimpleNamespace
+
+    from langchain_core.messages import BaseMessage
+
+    from myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor.slicing import (
+        evaluate_summarize_preflight,
+    )
+    from myrm_agent_harness.agent.context_management.strategies.summary.summarizer.guard import (
+        _AUX_CONTEXT_SAFETY_RATIO,
+        _AUX_PROMPT_OVERHEAD,
+    )
+    from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
+    # 1. Single-shot 815K payload on a 1M summarizer must trigger slicing (above 0.80 aux guard ceiling).
+    llm_1m = SimpleNamespace(max_input_tokens=1_000_000)
+    cfg_1m = ContextConfig(max_context_tokens=1_000_000)
+    msgs_1m = [HumanMessage(content="turn " + "w " * 200) for _ in range(10)]
+    ctx_1m = ProcessorContext(
+        messages=msgs_1m,
+        user_query="",
+        llm=llm_1m,  # type: ignore[arg-type]
+        summarizer_llm=llm_1m,  # type: ignore[arg-type]
+        metadata={"main_llm_max_context_tokens": 1_000_000, "summarizer_max_context_tokens": 1_000_000},
+    )
+    verdict_1m, plan_1m = evaluate_summarize_preflight(ctx_1m, cfg_1m, llm_1m, messages_tokens=815_000)  # type: ignore[arg-type]
+    assert verdict_1m.is_safe is False
+    assert verdict_1m.action_recommended == "slice_history"
+    assert verdict_1m.safe_input_budget <= int(1_000_000 * _AUX_CONTEXT_SAFETY_RATIO) - _AUX_PROMPT_OVERHEAD
+    assert plan_1m is not None
+
+    # 2. Multi-chunk slice budgets across 16K..1M stay safely below downstream incremental _guard_aux_context.
+    for aux_window in (16_384, 32_768, 128_000, 500_000, 1_000_000):
+        aux_llm = SimpleNamespace(max_input_tokens=aux_window)
+        cfg = ContextConfig(max_context_tokens=max(aux_window, 128_000))
+        ctx = ProcessorContext(
+            messages=msgs_1m,
+            user_query="",
+            llm=aux_llm,  # type: ignore[arg-type]
+            summarizer_llm=aux_llm,  # type: ignore[arg-type]
+            metadata={
+                "main_llm_max_context_tokens": max(aux_window, 1_000_000),
+                "summarizer_max_context_tokens": aux_window,
+            },
+        )
+        verdict, _ = evaluate_summarize_preflight(
+            ctx,
+            cfg,
+            aux_llm,  # type: ignore[arg-type]
+            messages_tokens=int(aux_window * 0.92),
+        )
+        guard_ceiling = int(aux_window * _AUX_CONTEXT_SAFETY_RATIO) - _AUX_PROMPT_OVERHEAD
+        assert verdict.safe_input_budget <= guard_ceiling
+
+    # 3. End-to-end multi-chunk packing on narrow 16K/32K windows leaves >= 5,000 prompt-token headroom.
+    for aux_window in (16_384, 32_768):
+        aux_llm = SimpleNamespace(max_input_tokens=aux_window)
+        cfg = ContextConfig(max_context_tokens=128_000, tail_budget_ratio=0.10)
+        msgs: list[BaseMessage] = []
+        for idx in range(14):
+            msgs.append(HumanMessage(content=f"Turn {idx} " + "a " * 1_500))
+            msgs.append(AIMessage(content=f"Reply {idx} " + "b " * 1_500))
+        ctx = ProcessorContext(
+            messages=msgs,
+            user_query="",
+            llm=aux_llm,  # type: ignore[arg-type]
+            summarizer_llm=aux_llm,  # type: ignore[arg-type]
+            metadata={
+                "main_llm_max_context_tokens": 128_000,
+                "summarizer_max_context_tokens": aux_window,
+            },
+        )
+        verdict, plan = evaluate_summarize_preflight(
+            ctx,
+            cfg,
+            aux_llm,  # type: ignore[arg-type]
+            messages_tokens=estimate_messages_tokens(msgs),
+        )
+        assert plan is not None and len(plan.chunks) > 1
+        incremental_guard_ceiling = int(aux_window * _AUX_CONTEXT_SAFETY_RATIO) - 5_000
+        for chunk in plan.chunks:
+            assert estimate_messages_tokens(chunk) <= incremental_guard_ceiling

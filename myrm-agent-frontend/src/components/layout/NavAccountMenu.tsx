@@ -76,9 +76,16 @@ interface NavAccountMenuProps {
   currentPathname: string;
   /** Called before leaving through a menu entry, so the mobile sidebar can close. */
   onNavigate: () => void;
+  side?: 'right' | 'top';
+  align?: 'start' | 'end' | 'center';
 }
 
-export const NavAccountMenu = memo(function NavAccountMenu({ currentPathname, onNavigate }: NavAccountMenuProps) {
+export const NavAccountMenu = memo(function NavAccountMenu({
+  currentPathname,
+  onNavigate,
+  side = 'right',
+  align = 'start',
+}: NavAccountMenuProps) {
   const router = useRouter();
   const tPricing = useTranslations('pricing');
   const tUserMenu = useTranslations('userMenu');
@@ -124,7 +131,13 @@ export const NavAccountMenu = memo(function NavAccountMenu({ currentPathname, on
           <UserAvatar {...avatarProps} />
         </button>
       </PopoverTrigger>
-      <PopoverContent side="right" align="start" sideOffset={8} className="w-64 p-0 overflow-hidden">
+      <PopoverContent
+        side={side}
+        align={align}
+        sideOffset={8}
+        collisionPadding={8}
+        className="w-64 max-w-[calc(100vw-1rem)] p-0 overflow-hidden"
+      >
         {user ? (
           <>
             {/* 用户信息区域 */}

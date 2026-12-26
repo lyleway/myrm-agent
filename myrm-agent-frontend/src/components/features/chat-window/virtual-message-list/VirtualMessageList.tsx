@@ -281,10 +281,9 @@ const VirtualMessageList = memo<VirtualMessageListProps>(
     return (
       <div
         ref={parentRef}
-        className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent"
+        className="w-full min-h-0 flex-none overflow-y-auto scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent"
         style={{
-          // 使用容器高度，减去输入框区域
-          height: 'calc(100vh - 200px)',
+          height: 'calc(100dvh - 4rem)',
         }}
       >
         {/* 向上加载更多提示 */}

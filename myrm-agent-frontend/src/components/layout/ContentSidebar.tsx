@@ -67,7 +67,7 @@ const ContentSidebar = memo<ContentSidebarProps>(
           onClick={onToggleCollapse}
           className={cn(
             'fixed top-4 z-40 w-9 h-9 rounded-lg flex items-center justify-center',
-            'bg-background/80 backdrop-blur-sm border border-border/50',
+            'bg-background/95 shadow-xs border border-border/50',
             'hover:bg-muted transition-colors',
             !isMobile && 'wide-layout-only',
           )}

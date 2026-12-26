@@ -342,7 +342,8 @@ class PreflightGateMixin:
         if not messages:
             self._preflight_streak.streak = 0
             return
-        merged = ctx.merged_context if isinstance(ctx.merged_context, dict) else None
+        raw_merged = getattr(ctx, "merged_context", None)
+        merged = raw_merged if isinstance(raw_merged, dict) else None
         config = resolve_effective_config(merged, getattr(ctx, "llm", None))
         tool_overhead = _parse_int(merged.get("bound_tool_overhead_tokens"), min_value=0) if merged else None
         request_tokens = estimate_request_tokens(
@@ -403,7 +404,8 @@ class PreflightGateMixin:
         messages: list[Any] = messages_dict.get("messages", [])
         if not messages:
             return False
-        merged = ctx.merged_context if isinstance(ctx.merged_context, dict) else None
+        raw_merged = getattr(ctx, "merged_context", None)
+        merged = raw_merged if isinstance(raw_merged, dict) else None
         config = resolve_effective_config(merged, getattr(ctx, "llm", None))
         tool_overhead = _parse_int(merged.get("bound_tool_overhead_tokens"), min_value=0) if merged else None
         request_tokens = estimate_request_tokens(

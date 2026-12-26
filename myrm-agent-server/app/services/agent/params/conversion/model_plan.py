@@ -1,6 +1,5 @@
 """[INPUT]
 - app.services.agent.params.models::AgentRequest, ModelSelection (POS: Agent API request DTO)
-- app.core.channel_bridge.config_loader::UserConfigs (POS: decrypted user config bundle)
 - app.core.channel_bridge.model_resolver::enrich_model_capabilities, enrich_model_context_window
 - app.core.channel_bridge.config_parsers::slot / vision / video fallback chain resolvers
 
@@ -19,16 +18,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from myrm_agent_harness.api.config import ModelIdentity
 
 from app.core.types import ModelConfig
 
 from ..models import AgentRequest, ModelSelection
-
-if TYPE_CHECKING:
-    from app.core.channel_bridge.config_loader import UserConfigs
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +69,16 @@ class ModelPlan:
 
 async def resolve_model_plan(
     request: AgentRequest,
-    configs: UserConfigs | None,
     providers_dict: dict[str, object] | None,
     *,
     resolve: ModelResolver,
 ) -> ModelPlan:
-    """Resolve the primary model and every auxiliary/fallback slot from request + user config."""
+    """Resolve the primary model and every auxiliary/fallback slot from request + user config.
+
+    Context windows and capabilities are left for ``finalize_model_plan`` so each slot
+    (including non-default selections, routed models, and profile overrides) is enriched
+    strictly against its own identity and endpoint rather than inheriting the default model's window.
+    """
 
     if request.model_selection:
         model_cfg = await resolve(request.model_selection, providers_dict)
@@ -87,9 +86,6 @@ async def resolve_model_plan(
         from app.core.channel_bridge.model_resolver import resolve_model_config
 
         model_cfg = resolve_model_config(providers_dict)
-
-    if configs and hasattr(configs, "model_cfg") and configs.model_cfg and configs.model_cfg.max_context_tokens is not None:
-        model_cfg = model_cfg.model_copy(update={"max_context_tokens": configs.model_cfg.max_context_tokens})
 
     fallback_model_cfg = None
     if request.fallback_model_selection:
@@ -182,7 +178,11 @@ def finalize_model_plan(
     lite_model_cfg = plan.lite_model_cfg
     vision_fallback_model_cfg = plan.vision_fallback_model_cfg
 
-    selection_vision = request.model_selection.supports_vision if request.model_selection else None
+    selection_vision = (
+        request.model_selection.supports_vision
+        if request.model_selection is not None and _selection_matches_config(model_cfg, request.model_selection)
+        else None
+    )
     model_cfg = enrich_model_capabilities(model_cfg, providers_dict, selection_supports_vision=selection_vision)
     model_cfg = enrich_model_context_window(model_cfg, providers_dict)
     model_cfg = enrich_model_pricing(model_cfg, providers_dict)

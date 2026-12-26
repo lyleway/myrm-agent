@@ -168,3 +168,81 @@ def test_finalize_model_plan_keeps_two_providers_sharing_same_wire_model_name() 
     assert plan.fallback_model_cfgs[1].model_identity == ModelIdentity("provider_text", "shared-model")
     assert plan.fallback_model_cfgs[1].supports_vision is False
     assert plan.fallback_model_cfgs[1].max_context_tokens == 64_000
+
+
+async def test_resolve_and_finalize_model_plan_never_inherits_default_window_for_selected_model() -> None:
+    """Switching from a 1M default model to a 32K Ollama or unknown custom model must keep each model's own window."""
+    from app.services.agent.params.conversion.model_plan import resolve_model_plan
+
+    providers_dict: dict[str, object] = {
+        "providers": [
+            {
+                "id": "gemini",
+                "isEnabled": True,
+                "apiKey": "k-gem",
+                "apiUrl": "https://generativelanguage.googleapis.com",
+                "enabledModels": ["gemini-2.5-pro"],
+            },
+            {
+                "id": "ollama",
+                "isEnabled": True,
+                "apiKey": "ollama",
+                "apiUrl": "http://localhost:11434",
+                "enabledModels": ["qwen3:8b"],
+            },
+            {
+                "id": "custom_vllm",
+                "providerType": "openai_compatible",
+                "isEnabled": True,
+                "apiKey": "k-vllm",
+                "apiUrl": "http://10.0.0.5:8000/v1",
+                "enabledModels": ["internal-small-32k"],
+            },
+        ],
+        "discoveredModelInfo": {
+            "ollama::http://localhost:11434::qwen3:8b": {
+                "providerId": "ollama",
+                "apiUrl": "http://localhost:11434",
+                "model": "qwen3:8b",
+                "max_input_tokens": 32_768,
+                "is_hard_limit": True,
+                "observedAt": "2026-12-26T00:00:00Z",
+            },
+        },
+        "defaultModelConfig": {
+            "baseModel": {"primary": {"providerId": "gemini", "model": "gemini-2.5-pro"}},
+        },
+    }
+
+    async def _resolve(selection: ModelSelection, _pdict: dict[str, object] | None) -> ModelConfig:
+        base_url = "http://localhost:11434" if selection.provider_id == "ollama" else "http://10.0.0.5:8000/v1"
+        return ModelConfig(
+            model=f"{selection.provider_id}/{selection.model}",
+            api_key="k",
+            base_url=base_url,
+            model_identity=ModelIdentity.from_provider_model(selection.provider_id, selection.model),
+        )
+
+    ollama_req = AgentRequest.model_validate(
+        {
+            "message_id": "msg-plan-ollama",
+            "model_selection": ModelSelection(provider_id="ollama", model="qwen3:8b"),
+        }
+    )
+    ollama_plan = await resolve_model_plan(ollama_req, providers_dict, resolve=_resolve)
+    finalize_model_plan(ollama_req, ollama_plan, providers_dict)
+    assert ollama_plan.model_cfg.max_context_tokens == 32_768
+    assert ollama_plan.model_cfg.window_source == "declared"
+
+    unknown_req = AgentRequest.model_validate(
+        {
+            "message_id": "msg-plan-unknown",
+            "model_selection": ModelSelection(provider_id="custom_vllm", model="internal-small-32k"),
+        }
+    )
+    unknown_plan = await resolve_model_plan(unknown_req, providers_dict, resolve=_resolve)
+    finalize_model_plan(unknown_req, unknown_plan, providers_dict)
+    assert unknown_plan.model_cfg.max_context_tokens is None
+    assert unknown_plan.model_cfg.window_source == "unknown"
+    resolved_meta = unknown_plan.model_cfg.to_resolved_metadata()
+    assert resolved_meta is not None and resolved_meta.window_source == "unknown"

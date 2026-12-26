@@ -111,7 +111,7 @@ export function MobilePwaInstallGuide() {
     <>
       <aside
         aria-label={t('installGuideTitle')}
-        className="fixed bottom-20 inset-x-4 z-40 mx-auto max-w-md rounded-2xl border border-primary/25 bg-background/95 p-3.5 shadow-xl backdrop-blur-md transition-all duration-300"
+        className="fixed bottom-20 inset-x-4 z-40 mx-auto max-w-md rounded-2xl border border-primary/25 bg-background p-3.5 shadow-xl transition-all duration-300"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -157,7 +157,7 @@ export function MobilePwaInstallGuide() {
           open
           aria-modal="true"
           aria-label={stepsTitle}
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-h-none max-w-none items-end justify-center bg-black/60 p-4 backdrop-blur-xs border-none"
+          className="fixed inset-0 z-50 m-0 flex h-full w-full max-h-none max-w-none items-end justify-center bg-black/50 p-4 border-none"
         >
           <div className="w-full max-w-md rounded-2xl border border-border bg-background p-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-border/40 pb-3">

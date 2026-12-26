@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OPEN_VISUAL_DESKTOP_EVENT } from '@/lib/visualDesktopEvents';
 import useChatStore from '@/store/useChatStore';
 import useDesktopInspectorStore from '@/store/useDesktopInspectorStore';
+import { useUserQuestionNavStore } from '../question-nav/useUserQuestionNavStore';
 
 const mocks = vi.hoisted(() => ({
   sandbox: false,
@@ -45,6 +46,7 @@ describe('SessionActionsMenu', () => {
     mocks.canUseVnc = true;
     useChatStore.setState({ chatHistoryItems: [], currentBuiltinTools: [] });
     useDesktopInspectorStore.setState({ isOpen: false });
+    useUserQuestionNavStore.getState().reset();
   });
 
   it('opens the export modal from the menu and listens for Slash export events', () => {
@@ -78,5 +80,21 @@ describe('SessionActionsMenu', () => {
     fireEvent.click(screen.getByText('sessionActions.openDesktopInspector'));
     expect(useDesktopInspectorStore.getState().isOpen).toBe(true);
     window.removeEventListener(OPEN_VISUAL_DESKTOP_EVENT, listener);
+  });
+
+  it('shows the prompt outline entry only when there are at least two user questions and opens the drawer', () => {
+    const { rerender } = render(<SessionActionsMenu chatId="chat-1" />);
+    expect(screen.queryByText('outlineDrawerTitle')).toBeNull();
+
+    act(() => {
+      useUserQuestionNavStore.getState().syncMessages([
+        { messageId: 'm1', role: 'user', content: 'Q1' },
+        { messageId: 'm2', role: 'assistant', content: 'A1' },
+        { messageId: 'm3', role: 'user', content: 'Q2' },
+      ]);
+    });
+    rerender(<SessionActionsMenu chatId="chat-1" />);
+    fireEvent.click(screen.getByText('outlineDrawerTitle'));
+    expect(useUserQuestionNavStore.getState().isOutlineOpen).toBe(true);
   });
 });
