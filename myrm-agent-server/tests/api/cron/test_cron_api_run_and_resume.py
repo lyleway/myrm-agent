@@ -87,7 +87,8 @@ def _passed_once() -> Schedule:
 
 def _instant(value: object) -> datetime:
     moment = datetime.fromisoformat(str(value))
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+    assert moment.tzinfo is not None, f"REST times must name their UTC offset, got {value!r}"
+    return moment
 
 
 class TestSchedulesThatCannotRun:
