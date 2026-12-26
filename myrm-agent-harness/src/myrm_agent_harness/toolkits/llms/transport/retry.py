@@ -2,6 +2,7 @@
 
 [INPUT]
 - httpx (POS: the failed answer's status and headers, or the transport error)
+- infra.tool_gateway_billing::NOT_SENT_ERRORS (POS: the transport errors that prove the request never left)
 
 [OUTPUT]
 - DEFAULT_RETRIES: retries a model call is allowed after its first attempt
@@ -25,14 +26,14 @@ from typing import Final
 
 import httpx
 
+from myrm_agent_harness.infra.tool_gateway_billing import NOT_SENT_ERRORS
+
 DEFAULT_RETRIES: Final = 2
 
 _RETRYABLE_STATUSES: Final = frozenset({408, 409, 429})
 # Failures that come back at once and say nothing about the request. ReadTimeout and WriteTimeout are left out on purpose:
 # they are the provider's silence for the whole request limit.
 _TRANSIENT_ERRORS: Final = (httpx.ConnectTimeout, httpx.PoolTimeout, httpx.NetworkError, httpx.RemoteProtocolError)
-# The request never reached the provider, so a second try is safe even for a call that must not be repeated.
-_NEVER_SENT: Final = (httpx.ConnectError, httpx.ConnectTimeout)
 _INITIAL_DELAY: Final = 0.5
 _MAX_DELAY: Final = 8.0
 # A longer boundary is a quota window or an outage: waiting it out inside the call would hide it from key rotation,
@@ -82,5 +83,6 @@ def error_wait(error: httpx.TransportError, retries_done: int, retries: int) -> 
     """Seconds to wait before retrying after a transport error; ``None`` when it is final."""
     if not isinstance(error, _TRANSIENT_ERRORS):
         return None
-    allowed = max(retries, 1) if isinstance(error, _NEVER_SENT) else retries
+    # A request that never reached the provider can be sent again even when the call must not be repeated.
+    allowed = max(retries, 1) if isinstance(error, NOT_SENT_ERRORS) else retries
     return _backoff(retries_done + 1) if retries_done < allowed else None

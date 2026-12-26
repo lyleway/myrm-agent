@@ -42,7 +42,7 @@ def _upcoming(moment: datetime | None) -> datetime | None:
     """The scheduler's next run only when it is still ahead; an overdue or running slice has no "next check" to show."""
     if moment is None:
         return None
-    return moment if (moment if moment.tzinfo else moment.replace(tzinfo=UTC)) > datetime.now(UTC) else None
+    return moment if moment > datetime.now(UTC) else None
 
 
 def _unreadable(config: ImaSyncConfig, state: ImaSyncState) -> list[ImaUnreadable]:

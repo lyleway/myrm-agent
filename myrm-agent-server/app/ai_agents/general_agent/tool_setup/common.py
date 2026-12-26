@@ -100,7 +100,8 @@ def _is_media_credential_configured(
 
 
 def _video_generation_credential_configured(params: VideoGenerationParams) -> bool:
-    if _is_media_credential_configured(params.api_key, params.gateway_config):
+    # Video generation has no gateway route, so only an own provider key makes the tool available.
+    if _configured_media_api_key(params.api_key):
         return True
     return any(
         _configured_media_api_key(str(fb.get("api_key")) if fb.get("api_key") is not None else None)

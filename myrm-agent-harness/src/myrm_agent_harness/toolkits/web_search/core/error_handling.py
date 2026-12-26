@@ -1,7 +1,7 @@
 """Search failure classification and ErrorContext construction.
 
 [INPUT]
-- (none)
+- infra.tool_gateway_billing::is_unbilled_gateway_failure (POS: the billing proof every gateway engine shares)
 
 [OUTPUT]
 - failure_kind: The one reading of a search failure: its SearchFailureKind, as the adapter declared it or as its status
@@ -11,8 +11,8 @@
 - is_persistent_quota_depleted_error: Whether a failure is the account's own state (quota, credit, enablement) rather
   than a throttle; a 402 counts whether the exception carries it or a wrapping SearchAPIError holds it in its context
 - is_retryable_search_error: Return True when a failed search attempt may succeed after backoff.
-- is_gateway_fallback_failure: Whether a search that failed through the tool gateway may succeed with the user's own
-  provider key
+- is_gateway_fallback_failure: Whether a search that failed through the tool gateway was billed nothing, so the user's
+  own provider key may repeat it
 - ACCOUNT_STATE_SENTENCE: The one sentence the model reads for a search account that cannot serve requests
 - failure_sentence: The concise sentence saying what failed, for the model; the account's own state is worded once, the
   rest is read from the failure's own words
@@ -38,6 +38,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
+from myrm_agent_harness.infra.tool_gateway_billing import is_unbilled_gateway_failure
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     AllQueriesFailedError,
     ErrorContext,
@@ -168,21 +169,13 @@ def is_retryable_search_error(exc: BaseException) -> bool:
     return failure_kind(exc) is SearchFailureKind.TRANSIENT
 
 
-_GATEWAY_FALLBACK_MARKERS: tuple[str, ...] = ("502", "503", "504", "402", "insufficient", "timeout")
-
-
 def is_gateway_fallback_failure(exc: BaseException) -> bool:
-    """Whether a search that failed through the tool gateway may succeed with the user's own provider key.
+    """True when the tool gateway billed nothing for a failed search, so the user's own provider key may repeat it.
 
-    A timeout, or an answer whose own text names a gateway outage, a timeout or a credit the gateway ran out of. A
-    rejected credential (401, 403) or a throttled request (429) stays as it is: the user's key would meet the same answer.
+    The status is the HTTP answer's: a ``SearchHTTPError``, or the context of a ``SearchAPIError`` an adapter raised from
+    a non-2xx answer. A timeout is no proof, and neither are the words of the message.
     """
-    if isinstance(exc, TimeoutError):
-        return True
-    if _failure_status(exc) in (401, 403, 429):
-        return False
-    text = str(exc).lower()
-    return any(marker in text for marker in _GATEWAY_FALLBACK_MARKERS)
+    return is_unbilled_gateway_failure(exc, _failure_status(exc))
 
 
 # The account's own state says nothing the model could act on and nothing that varies with the provider, so it is worded
