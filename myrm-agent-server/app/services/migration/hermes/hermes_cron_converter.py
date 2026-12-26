@@ -17,10 +17,11 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.cron.types import JobType, Schedule, ScheduleKind
 
 from app.core.cron.adapters.injection_scan import scan_cron_prompt
@@ -107,9 +108,7 @@ class HermesCronMigrationJobSpec:
                 kind=ScheduleKind.INTERVAL,
                 interval_ms=self.schedule_interval_ms,
             )
-        run_at = datetime.fromisoformat(self.schedule_run_at) if self.schedule_run_at else None
-        if run_at is not None and run_at.tzinfo is None:
-            run_at = run_at.replace(tzinfo=UTC)
+        run_at = as_utc(datetime.fromisoformat(self.schedule_run_at)) if self.schedule_run_at else None
         return Schedule(kind=ScheduleKind.ONCE, run_at=run_at)
 
 
@@ -278,11 +277,9 @@ def _map_hermes_schedule(schedule_raw: object) -> Schedule | None:
         if not isinstance(run_at_raw, str) or not run_at_raw.strip():
             return None
         try:
-            run_at = datetime.fromisoformat(run_at_raw.strip())
+            run_at = as_utc(datetime.fromisoformat(run_at_raw.strip()))
         except ValueError:
             return None
-        if run_at.tzinfo is None:
-            run_at = run_at.replace(tzinfo=UTC)
         return Schedule(kind=ScheduleKind.ONCE, run_at=run_at)
     return None
 

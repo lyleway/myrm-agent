@@ -19,13 +19,13 @@ import logging
 
 from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
 from myrm_agent_harness.agent.event_log.types import EventFilter
+from myrm_agent_harness.api import as_utc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.memory.command_center.command_center_projection_utils import (
     event_phase,
 )
 from app.services.memory.ledger.operation_ledger import MemoryOperationLedgerService
-from app.services.memory.ledger.operation_ledger_guardian import as_aware
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 async def _build_session_memory_events(db: AsyncSession, session_id: str) -> list[dict[str, object]]:
     """Load session-scoped memory ledger events for replay overlay.
 
-    SQLite returns the stored UTC wall time without a zone; ``as_aware`` reads it as UTC
+    SQLite returns the stored UTC wall time without a zone; ``as_utc`` reads it as UTC
     instead of the server's local time, so the overlay lines up with the other trace events.
     """
     ledger = MemoryOperationLedgerService(db)
@@ -44,7 +44,7 @@ async def _build_session_memory_events(db: AsyncSession, session_id: str) -> lis
             "kind": row.kind,
             "phase": event_phase(row.kind),
             "status": row.status,
-            "timestamp": as_aware(row.occurred_at).timestamp(),
+            "timestamp": as_utc(row.occurred_at).timestamp(),
             "title": row.memory_type or row.kind,
             "summary": row.summary,
             "target_kind": row.target_kind,

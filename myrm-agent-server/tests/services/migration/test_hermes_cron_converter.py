@@ -159,3 +159,33 @@ def test_build_import_readiness_emits_hermes_gate_warnings(
     codes = {issue.code for issue in readiness.issues}
     assert "voice_feature_disabled" in codes
     assert "moa_overlay_setup_hint" in codes
+
+
+def test_a_once_run_at_with_an_offset_is_stored_as_the_same_instant_in_utc() -> None:
+    spec, skipped = convert_hermes_job(
+        {
+            "id": "once-offset",
+            "name": "Once",
+            "prompt": "Ping me",
+            "schedule": {"kind": "once", "run_at": "2030-01-01T09:00:00+08:00"},
+        }
+    )
+
+    assert skipped is None
+    assert spec is not None
+    assert spec.schedule_run_at == "2030-01-01T01:00:00+00:00"
+
+
+def test_a_once_run_at_beyond_the_utc_calendar_is_skipped_as_an_invalid_schedule() -> None:
+    spec, skipped = convert_hermes_job(
+        {
+            "id": "once-extreme",
+            "name": "Far",
+            "prompt": "Ping me",
+            "schedule": {"kind": "once", "run_at": "9999-12-31T23:59:59-05:00"},
+        }
+    )
+
+    assert spec is None
+    assert skipped is not None
+    assert skipped.reason == "invalid_schedule"

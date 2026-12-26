@@ -31,6 +31,8 @@ from typing import TYPE_CHECKING
 
 from langchain_core.messages import AIMessage, HumanMessage
 
+from myrm_agent_harness.utils.time_utils import as_utc
+
 from .audit import build_continuation_prompt, build_judge_criteria, build_wrapup_prompt
 from .continuation_checkpoint import (
     check_todo_checkpoint as _check_todo_checkpoint,
@@ -74,9 +76,7 @@ def _is_wait_expired(goal: Goal) -> bool:
     if not isinstance(started_raw, str) or not isinstance(max_seconds_raw, int):
         return False
     try:
-        started = datetime.fromisoformat(started_raw)
-        if started.tzinfo is None:
-            started = started.replace(tzinfo=UTC)
+        started = as_utc(datetime.fromisoformat(started_raw))
         elapsed = (datetime.now(UTC) - started).total_seconds()
         return elapsed >= max_seconds_raw
     except (TypeError, ValueError):

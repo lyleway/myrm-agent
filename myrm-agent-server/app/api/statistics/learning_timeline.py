@@ -25,6 +25,7 @@ from enum import StrEnum
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.memory import MemoryManager, MemoryType
 from pydantic import BaseModel, Field
 
@@ -117,13 +118,9 @@ def _parse_cursor(raw: str | None) -> tuple[datetime, str] | None:
     try:
         if not separator or not item_id:
             raise ValueError(raw)
-        return _as_utc(datetime.fromisoformat(timestamp)), item_id
+        return as_utc(datetime.fromisoformat(timestamp)), item_id
     except ValueError as exc:
         raise validation_error("Invalid cursor") from exc
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 def _score_of(mem: object, field: str, default: float) -> float:
@@ -207,7 +204,7 @@ async def _collect_memory_nodes(
             scope_agent = getattr(getattr(mem, "scope", None), "agent_id", None)
             if agent_id and scope_agent and scope_agent != agent_id:
                 continue
-            created_at = _as_utc(raw_created)
+            created_at = as_utc(raw_created)
             nodes.append((created_at, _memory_item(mem, mem_type, created_at)))
     return nodes
 
@@ -223,7 +220,7 @@ async def _collect_skill_nodes(days: int) -> list[tuple[datetime, LearningTimeli
 
     nodes: list[tuple[datetime, LearningTimelineItem]] = []
     for evt in events:
-        created_at = _as_utc(evt.created_at)
+        created_at = as_utc(evt.created_at)
         kind = TimelineNodeKind.SKILL_DRAFT if evt.source.value == "draft" else TimelineNodeKind.SKILL_EVOLUTION
         lifecycle = lifecycle_by_skill.get(evt.skill_name)
         nodes.append(

@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 import pytest
 from myrm_agent_harness.agent.streaming.utils import get_datetime_prompt
+from myrm_agent_harness.api import as_utc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.channel_bridge.executor_helpers.history import build_chat_history_with_metadata
@@ -24,11 +25,6 @@ class _Turn(NamedTuple):
     role: str
     content: str
     extra_data: dict[str, object] | None = None
-
-
-def _utc(value: datetime) -> datetime:
-    """SQLite hands back times without an offset; they are UTC."""
-    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 async def _seed_chat(db: AsyncSession, *turns: _Turn, summarized_turns: int = 0, summarized_at: datetime | None = None) -> str:
@@ -147,7 +143,7 @@ async def test_channel_history_opens_with_the_summary_stamped_when_it_was_made(d
         ("human", "And for production?"),
         ("assistant", "Kubernetes."),
     ]
-    assert _utc(history[0].created_at) == made_at
+    assert as_utc(history[0].created_at) == made_at
 
 
 @pytest.mark.asyncio
@@ -157,7 +153,7 @@ async def test_channel_history_stamps_a_summary_without_a_stored_time_with_now(d
     before = datetime.now(UTC)
     history = await ChatService.load_channel_history(chat_id)
 
-    assert before <= _utc(history[0].created_at) <= datetime.now(UTC)
+    assert before <= as_utc(history[0].created_at) <= datetime.now(UTC)
 
 
 @pytest.mark.asyncio

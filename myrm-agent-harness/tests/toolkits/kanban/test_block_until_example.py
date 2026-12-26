@@ -54,6 +54,10 @@ def test_the_example_is_a_time_a_day_ahead_that_the_tool_reads() -> None:
     assert before + timedelta(hours=23, minutes=59) < parsed < before + timedelta(days=1, minutes=1)
 
 
+def test_an_until_with_no_utc_form_is_unreadable() -> None:
+    assert _parse_until("9999-12-31T23:59:59-08:00") is None
+
+
 async def test_an_unreadable_until_is_answered_with_an_example_the_tool_reads(block_tool: BaseTool) -> None:
     reply = json.loads(await block_tool.ainvoke({"reason": "waiting", "until": "next tuesday"}))
 

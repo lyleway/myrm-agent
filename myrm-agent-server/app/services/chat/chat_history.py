@@ -3,7 +3,7 @@
 [INPUT]
 - _base::_ChatServiceBase (POS: repository 协议和访问器)
 - chat_helpers::filter_messages, _sanitize_snippet, ChannelHistoryEntry (POS: 消息过滤与格式化)
-- app.core.utils.time_utils::as_utc (POS: 取 epoch 前把时间固定为 UTC)
+- myrm_agent_harness.api::as_utc (POS: 取 epoch 前把时间固定为 UTC)
 
 [OUTPUT]
 - _ChatHistoryMixin: Web/Channel 历史加载、FTS5 消息搜索
@@ -16,10 +16,11 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import datetime
+
+from myrm_agent_harness.api import as_utc
 
 from app.core.types.business import ChatHistoryReq, ContentItem
-from app.core.utils.time_utils import as_utc
 from app.database.repositories.uow import UnitOfWork
 
 from ._base import _ChatServiceBase
@@ -41,8 +42,7 @@ def _serialize_search_sent_at(value: datetime | str | None) -> str | None:
     if value is None:
         return None
     moment = value if isinstance(value, datetime) else datetime.fromisoformat(value)
-    if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=UTC)
+    moment = as_utc(moment)
     return moment.isoformat()
 
 

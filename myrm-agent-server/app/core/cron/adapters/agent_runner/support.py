@@ -28,6 +28,7 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.cron.heartbeat import HEARTBEAT_JOB_NAME
 from myrm_agent_harness.toolkits.cron.types import (
     CronJob,
@@ -303,9 +304,7 @@ async def _build_daily_context(job: CronJob) -> str:
         return ""
 
     def _utc_date(dt: datetime) -> date:
-        if dt.tzinfo is None:
-            return dt.date()
-        return dt.astimezone(timezone.utc).date()
+        return as_utc(dt).date()
 
     today_runs = [r for r in runs if _utc_date(r.finished_at) == today_utc]
     yesterday_utc = today_utc - _ONE_DAY

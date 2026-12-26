@@ -27,10 +27,11 @@ import logging
 import ssl
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.infra.tls_compat import tls_strict_disabled
 
 from app.services.memory.backup.remote_sync.storage.base import RemoteBackupFile, RemoteBackupStrategy, RemoteStorageError
@@ -243,8 +244,7 @@ class _S3Client:
         if not name or name.endswith("/"):
             return None
         mod_time = obj["LastModified"]
-        if mod_time.tzinfo is None:
-            mod_time = mod_time.replace(tzinfo=UTC)
+        mod_time = as_utc(mod_time)
         return RemoteBackupFile(file_name=name, modified_time=mod_time, size_bytes=obj["Size"])
 
     async def delete_file(self, remote_name: str) -> bool:

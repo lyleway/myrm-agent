@@ -1,6 +1,6 @@
 """Tests for ConversationEpisode and EpisodesChunker in memory toolkit."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -179,34 +179,38 @@ async def test_extractor_multi_episode_last_write_precedence() -> None:
         call_count += 1
         if call_count == 1:
             # Episode 1 extraction
-            return json.dumps([
-                {
-                    "memory_type": "profile",
-                    "content": "User prefers double quotes",
-                    "confidence": 0.9,
-                    "importance": 0.8,
-                    "profile_key": "quote_style",
-                    "profile_value": "double",
-                }
-            ])
+            return json.dumps(
+                [
+                    {
+                        "memory_type": "profile",
+                        "content": "User prefers double quotes",
+                        "confidence": 0.9,
+                        "importance": 0.8,
+                        "profile_key": "quote_style",
+                        "profile_value": "double",
+                    }
+                ]
+            )
         else:
             # Episode 2 extraction (corrected preference)
-            return json.dumps([
-                {
-                    "memory_type": "profile",
-                    "content": "User prefers single quotes",
-                    "confidence": 0.95,
-                    "importance": 0.85,
-                    "profile_key": "quote_style",
-                    "profile_value": "single",
-                },
-                {
-                    "memory_type": "semantic",
-                    "content": "Project uses TypeScript",
-                    "confidence": 0.9,
-                    "importance": 0.8,
-                }
-            ])
+            return json.dumps(
+                [
+                    {
+                        "memory_type": "profile",
+                        "content": "User prefers single quotes",
+                        "confidence": 0.95,
+                        "importance": 0.85,
+                        "profile_key": "quote_style",
+                        "profile_value": "single",
+                    },
+                    {
+                        "memory_type": "semantic",
+                        "content": "Project uses TypeScript",
+                        "confidence": 0.9,
+                        "importance": 0.8,
+                    },
+                ]
+            )
 
     extractor = MemoryExtractor(config=ExtractionConfig(max_input_chars=50), llm_func=mock_llm_func)
     result = await extractor.extract(messages)
@@ -282,4 +286,11 @@ def test_parse_timestamp_edge_cases() -> None:
     assert _parse_message_timestamp({"created_at": "invalid_date_string"}) is None
     assert _parse_message_timestamp({"created_at": None}) is None
 
-
+    # an instant with no UTC form is no usable time, whatever form it arrives in
+    assert _parse_message_timestamp({"created_at": "9999-12-31T23:59:59-08:00"}) is None
+    assert (
+        _parse_message_timestamp(
+            {"created_at": datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=-8)))}
+        )
+        is None
+    )

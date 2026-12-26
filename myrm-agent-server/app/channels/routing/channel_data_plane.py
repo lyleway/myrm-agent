@@ -20,9 +20,10 @@ if TYPE_CHECKING:
         DistillationCandidate,
     )
 
+from myrm_agent_harness.api import as_utc
+
 from app.channels.routing.identity_scope import is_untrusted_sender
 from app.channels.types import ContextEntry, InboundMessage
-from app.core.utils.time_utils import as_utc
 from app.database.connection import get_session
 from app.database.models.channel_message import ChannelMessageModel
 from app.database.repositories.channel_message_repo import ChannelMessageRepository

@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from myrm_agent_harness.toolkits.memory.strategies.distillation_guards import EvidenceReference
 from myrm_agent_harness.toolkits.memory.strategies.extractor import ExtractedMemory
 from myrm_agent_harness.toolkits.memory.types import MemoryType
+from myrm_agent_harness.utils.time_utils import as_utc
 
 logger = logging.getLogger(__name__)
 
@@ -399,10 +400,9 @@ def resolve_utc_offset_minutes(tz_name: str | None, ref_dt: datetime | None = No
         from zoneinfo import ZoneInfo
 
         zi = ZoneInfo(s)
-        now_dt = ref_dt if ref_dt is not None else datetime.now(UTC)
-        if now_dt.tzinfo is None:
-            now_dt = now_dt.replace(tzinfo=UTC)
-        offset = zi.utcoffset(now_dt)
+        # utcoffset reads wall-clock fields, so the instant is converted into the zone before it is asked.
+        now_dt = as_utc(ref_dt if ref_dt is not None else datetime.now(UTC))
+        offset = now_dt.astimezone(zi).utcoffset()
         if offset is not None:
             return int(offset.total_seconds() // 60)
     except Exception as e:
