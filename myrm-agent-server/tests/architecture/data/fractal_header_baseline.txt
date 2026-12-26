@@ -105,8 +105,6 @@ app/core/cron/adapters/channel_delivery.py
 app/core/cron/adapters/memory_lock.py
 app/core/cron/adapters/setup.py
 app/core/cron/adapters/sqlalchemy_aggregation.py
-app/core/cron/adapters/sqlalchemy_mapping.py
-app/core/cron/adapters/sqlalchemy_store.py
 app/core/errors/llm_errors.py
 app/core/infra/cors_validator.py
 app/core/infra/frontend_launcher.py

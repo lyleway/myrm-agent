@@ -1,7 +1,6 @@
 """In-flight run markers of the SQLAlchemy cron store.
 
 [INPUT]
-- app.core.cron.adapters.sqlalchemy_mapping::as_utc (POS: ORM <-> Domain mapping and the UTC rule for stored timestamps)
 - app.database.connection::get_session (POS: async database session)
 - app.database.models::CronInflightModel (POS: marker of a job whose run is in flight)
 
@@ -20,7 +19,6 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from app.core.cron.adapters.sqlalchemy_mapping import as_utc
 from app.database.connection import get_session
 from app.database.models import CronInflightModel
 
@@ -50,4 +48,4 @@ class SqlAlchemyInflightMixin:
         )
         async with get_session() as session:
             rows = (await session.execute(stmt)).all()
-        return [(row.job_id, as_utc(row.started_at)) for row in rows]
+        return [(row.job_id, row.started_at) for row in rows]
