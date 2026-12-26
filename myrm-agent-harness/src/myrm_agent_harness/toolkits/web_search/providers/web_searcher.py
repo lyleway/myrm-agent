@@ -245,8 +245,9 @@ class WebSearcher:
         provider = self.config.search_service
         max_attempts = self.config.search_max_retries + 1
         bypass_gateway = False
+        attempt = 0
 
-        for attempt in range(max_attempts):
+        while attempt < max_attempts:
             try:
                 search_service = await self._get_search_service(bypass_gateway=bypass_gateway)
                 if extra_params:
@@ -254,12 +255,10 @@ class WebSearcher:
                 else:
                     results = await search_service.search(query, num_results)
             except Exception as exc:
-                last_attempt = attempt >= max_attempts - 1
-                # The direct attempt after a gateway failure is one of the configured attempts: the last attempt has
-                # none left, so its failure is reported as it is.
+                # The own-key request replaces the gateway's failed request instead of retrying it, so it costs no
+                # attempt, even on the last one.
                 if (
                     not bypass_gateway
-                    and not last_attempt
                     and self.config.gateway_config
                     and self.config.gateway_config.use_gateway
                     and self.config.api_key
@@ -269,7 +268,7 @@ class WebSearcher:
                     bypass_gateway = True
                     continue
 
-                if not is_retryable_search_error(exc) or last_attempt:
+                if not is_retryable_search_error(exc) or attempt >= max_attempts - 1:
                     ctx = build_search_error_context(
                         exc,
                         query=query,
@@ -285,6 +284,7 @@ class WebSearcher:
                     self.config.retry_backoff_max_seconds,
                 )
                 await asyncio.sleep(delay)
+                attempt += 1
                 continue
 
             return results

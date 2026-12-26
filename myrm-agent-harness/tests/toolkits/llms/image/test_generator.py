@@ -234,7 +234,10 @@ class TestGatewayFallback:
         assert kwargs["api_base"] == "https://gw.example.com/image_gen"
 
     @pytest.mark.asyncio()
-    @pytest.mark.parametrize("failure", [_http_error(502), _http_error(402), httpx.ConnectError("refused")])
+    @pytest.mark.parametrize(
+        "failure",
+        [_http_error(402), _http_error(500), _http_error(502), httpx.ConnectError("refused")],
+    )
     async def test_gateway_failure_falls_back_to_own_key(self, failure: Exception) -> None:
         gen = ImageGenerator(self._config())
 

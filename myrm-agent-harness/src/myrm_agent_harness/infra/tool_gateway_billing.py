@@ -3,14 +3,14 @@
 The gateway reserves the work units of a call, forwards it, and commits them only on a 2xx answer; any other answer,
 or a failure to reach the provider, releases them. A client-side timeout proves nothing, since the gateway may still
 commit after the client has given up. So a failed call is repeated over the user's own key only with proof that the
-gateway billed nothing: the request never left the client, or the gateway answered with one of its failure statuses.
+gateway billed nothing: the request never left the client, or the gateway answered 402 or a 5xx, which releases the
+reservation.
 
 [INPUT]
 - httpx (POS: the transport errors that prove the request never left the client)
 
 [OUTPUT]
 - NOT_SENT_ERRORS: transport errors raised before any byte of the request reached its server
-- GATEWAY_FAILURE_STATUSES: statuses the gateway answers with when it is out of balance, or it or its upstream is down
 - is_unbilled_gateway_failure(): whether a failed call through the gateway is proven unbilled
 
 [POS]
@@ -27,8 +27,10 @@ import httpx
 
 NOT_SENT_ERRORS: Final = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
 
-# Conservative set: the gateway's own failures, for which the user's key can succeed where the gateway did not.
-GATEWAY_FAILURE_STATUSES: Final = frozenset({402, 502, 503, 504})
+# The gateway commits a call only on a 2xx answer and releases it on any other, so 402 and every 5xx prove that nothing
+# was billed. The other 4xx answers are refusals of the request, not failures of the gateway, so they keep their error.
+_PAYMENT_REQUIRED: Final = 402
+_SERVER_ERRORS: Final = range(500, 600)
 
 
 def is_unbilled_gateway_failure(exc: BaseException, http_status: int | None) -> bool:
@@ -38,4 +40,4 @@ def is_unbilled_gateway_failure(exc: BaseException, http_status: int | None) -> 
     """
     if isinstance(exc, NOT_SENT_ERRORS) or isinstance(exc.__cause__, NOT_SENT_ERRORS):
         return True
-    return http_status in GATEWAY_FAILURE_STATUSES
+    return http_status is not None and (http_status == _PAYMENT_REQUIRED or http_status in _SERVER_ERRORS)

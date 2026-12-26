@@ -139,8 +139,8 @@ class _InBodyError(Exception):
         self.status_code = status_code
 
 
-@pytest.mark.parametrize("status", [402, 502, 503, 504])
-def test_a_gateway_answer_with_a_failure_status_is_billed_nothing(status: int) -> None:
+@pytest.mark.parametrize("status", [402, 500, 502, 503, 504])
+def test_a_gateway_answer_of_402_or_5xx_is_billed_nothing(status: int) -> None:
     assert is_gateway_failure(_gateway_answer(status)) is True
     assert is_gateway_failure(_provider_answer(status)) is True
 
@@ -173,8 +173,8 @@ def test_the_words_of_a_failure_prove_nothing(message: str) -> None:
     assert is_gateway_failure(RuntimeError(message)) is False
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
-def test_an_answer_the_own_key_would_meet_again_is_not_the_gateways_failure(status: int) -> None:
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 429])
+def test_a_4xx_answer_other_than_402_is_not_the_gateways_failure(status: int) -> None:
     assert is_gateway_failure(_gateway_answer(status)) is False
     assert is_gateway_failure(_provider_answer(status)) is False
 
