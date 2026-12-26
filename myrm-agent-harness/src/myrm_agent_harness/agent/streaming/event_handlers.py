@@ -28,6 +28,7 @@ from typing import cast
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
+from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import is_iteration_closing_active
 from myrm_agent_harness.agent.middlewares.tooling.tool_sources_hoisting import TOOL_SOURCES_KWARG
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.toolkits.code_execution.executors.models import (
@@ -303,7 +304,7 @@ def process_messages_chunk(
             False,
         )
 
-    if is_tool_call:
+    if is_tool_call and not is_iteration_closing_active():
         logger.debug(" 检测到工具调用，发送 tool_start 事件")
         yield (
             {

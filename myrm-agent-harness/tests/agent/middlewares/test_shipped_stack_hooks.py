@@ -46,6 +46,7 @@ BEFORE_MODEL_NODES = {
     "CanaryMiddleware",
     "SessionAccessMiddleware",
     "SecurityGuardrailMiddleware",
+    "IterationClosingMiddleware",
 }
 AFTER_MODEL_NODES = {
     "ClarificationGuardMiddleware",

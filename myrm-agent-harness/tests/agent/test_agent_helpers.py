@@ -7,7 +7,10 @@ from langgraph.types import Command
 
 from myrm_agent_harness.agent._internals import _agent_helpers
 from myrm_agent_harness.agent._internals._agent_helpers import (
+    CLOSING_FUSE_EXTRA_ROUNDS,
+    effective_round_budget,
     extract_query_text,
+    graph_recursion_limit,
     pop_checkpoint_incompatible_merged_context,
     reset_all_guards,
     schedule_post_run_idle_tasks,
@@ -170,3 +173,27 @@ def test_reset_all_guards_forwards_resume_and_budget_arguments():
 
     loop_guard.assert_called_once_with(is_resume=True, round_budget=25, unattended_mode=True)
     budget_guard.assert_called_once_with(is_resume=True)
+
+
+def test_graph_recursion_limit_adds_closing_and_rejection_headroom():
+    from types import SimpleNamespace
+
+    graph = SimpleNamespace(
+        nodes={"__start__": object(), "model": object(), "tools": object(), "g.after_model": object()}
+    )
+    budget = effective_round_budget(SimpleNamespace(recursion_limit=20))
+    assert budget == 10
+    assert CLOSING_FUSE_EXTRA_ROUNDS == 5
+    # per_round = 2 (model+tools) + 1 (after_model) = 3; safety_rounds = 10 + 5 = 15
+    assert graph_recursion_limit(budget, graph) == 15 * 3
+
+
+def test_reset_all_guards_resets_iteration_closing_state():
+    from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import get_iteration_closing_state
+
+    reset_all_guards(is_resume=False, round_budget=12, unattended_mode=False)
+    state = get_iteration_closing_state()
+    assert state is not None
+    assert state.round_budget == 12
+    assert state.rounds_used == 0
+    assert state.closing_completed is False
