@@ -3,8 +3,8 @@
 [INPUT]
 - httpx (POS: Async HTTP client)
 - models::TTSConfig, TTSResult, TTSGenerationError, MediaMeta (POS: Data models)
-- _media_shared.upstream_failures::is_gateway_failure (POS: whether a failed call through the gateway is the
-  gateway's own failure)
+- _media_shared.upstream_failures::is_gateway_failure (POS: whether a failed call through the gateway billed nothing,
+  so the request may go over the user's own key)
 
 [OUTPUT]
 - AsyncTTSEngine: Core TTS generation engine

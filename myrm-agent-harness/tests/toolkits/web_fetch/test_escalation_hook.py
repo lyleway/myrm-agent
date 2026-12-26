@@ -52,7 +52,7 @@ async def test_crawl_with_degradation_skips_escalation_when_disabled() -> None:
 
     with (
         bind_web_fetch_escalation_context(providers=[provider]),
-        patch.object(engine, "_try_and_report", new=AsyncMock(return_value=(None, True, None))),
+        patch.object(engine, "_try_fetch_and_process", new=AsyncMock(return_value=(None, True, None))),
     ):
         doc, _ = await engine._crawl_with_degradation("https://example.com", allow_escalation=False)
 
@@ -81,7 +81,7 @@ async def test_crawl_with_degradation_calls_escalation_after_l3_failure() -> Non
 
     with (
         bind_web_fetch_escalation_context(providers=[provider]),
-        patch.object(engine, "_try_and_report", new=AsyncMock(return_value=(None, True, None))),
+        patch.object(engine, "_try_fetch_and_process", new=AsyncMock(return_value=(None, True, None))),
     ):
         doc, _ = await engine._crawl_with_degradation("https://example.com", allow_escalation=True)
 

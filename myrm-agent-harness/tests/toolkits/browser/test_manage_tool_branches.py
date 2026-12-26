@@ -1,8 +1,8 @@
-"""Tests for uncovered manage.py branches: network, dialog, session, recording, download, site experience."""
+"""Tests for uncovered manage.py branches: network, dialog, session, recording, download, domain tools."""
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from langchain_core.tools import BaseTool
@@ -211,90 +211,6 @@ class TestDownloadActions:
         result = await tool.ainvoke({"action": "list_downloads"})
         assert " - a.pdf (512 bytes): /tmp/a.pdf" in result
         assert " - b.zip (2048 bytes): /tmp/b.zip" in result
-
-
-_SITE_EXP_STORE = "myrm_agent_harness.toolkits.web_fetch.router.get_global_site_experience_store"
-_DOMAIN_METRICS = "myrm_agent_harness.toolkits.web_fetch.router.get_global_domain_metrics_manager"
-
-
-class TestSiteExperienceActions:
-    @pytest.mark.asyncio
-    async def test_save_site_experience_empty(self, manage_tool: BaseTool) -> None:
-        result = await manage_tool.ainvoke({"action": "save_site_experience", "value": ""})
-        assert "Error" in result
-
-    @pytest.mark.asyncio
-    async def test_save_site_experience_invalid_json(self, manage_tool: BaseTool) -> None:
-        result = await manage_tool.ainvoke({"action": "save_site_experience", "value": "not json"})
-        assert "Error" in result
-
-    @pytest.mark.asyncio
-    async def test_save_site_experience_missing_domain(self, manage_tool: BaseTool) -> None:
-        result = await manage_tool.ainvoke({"action": "save_site_experience", "value": '{"known_traps":[]}'})
-        assert "Error" in result
-
-    @pytest.mark.asyncio
-    async def test_save_site_experience_success(self, manage_tool: BaseTool) -> None:
-        mock_store = MagicMock()
-        mock_exp = MagicMock()
-        mock_exp.format_full = MagicMock(return_value="saved experience")
-        mock_store.save_experience = MagicMock(return_value=mock_exp)
-
-        with patch(_SITE_EXP_STORE, return_value=mock_store):
-            result = await manage_tool.ainvoke(
-                {
-                    "action": "save_site_experience",
-                    "value": '{"domain":"example.com","known_traps":["login wall"]}',
-                }
-            )
-            assert "saved experience" in result
-
-    @pytest.mark.asyncio
-    async def test_list_site_experience_empty(self, manage_tool: BaseTool) -> None:
-        mock_store = MagicMock()
-        mock_store.list_domains = MagicMock(return_value=[])
-
-        with patch(_SITE_EXP_STORE, return_value=mock_store):
-            result = await manage_tool.ainvoke({"action": "list_site_experience"})
-            assert "No site experience" in result
-
-    @pytest.mark.asyncio
-    async def test_list_site_experience_with_domains(self, manage_tool: BaseTool) -> None:
-        mock_store = MagicMock()
-        mock_store.list_domains = MagicMock(return_value=["example.com"])
-        mock_exp = MagicMock()
-        mock_store.get = MagicMock(return_value=(mock_exp, False))
-        mock_manager = MagicMock()
-
-        with (
-            patch(_SITE_EXP_STORE, return_value=mock_store),
-            patch(_DOMAIN_METRICS, return_value=mock_manager),
-        ):
-            result = await manage_tool.ainvoke({"action": "list_site_experience"})
-            assert "example.com" in result
-
-    @pytest.mark.asyncio
-    async def test_delete_site_experience_success(self, manage_tool: BaseTool) -> None:
-        mock_store = MagicMock()
-        mock_store.delete = MagicMock(return_value=True)
-
-        with patch(_SITE_EXP_STORE, return_value=mock_store):
-            result = await manage_tool.ainvoke({"action": "delete_site_experience", "value": "example.com"})
-            assert "Deleted" in result
-
-    @pytest.mark.asyncio
-    async def test_delete_site_experience_not_found(self, manage_tool: BaseTool) -> None:
-        mock_store = MagicMock()
-        mock_store.delete = MagicMock(return_value=False)
-
-        with patch(_SITE_EXP_STORE, return_value=mock_store):
-            result = await manage_tool.ainvoke({"action": "delete_site_experience", "value": "nonexist.com"})
-            assert "No site experience" in result
-
-    @pytest.mark.asyncio
-    async def test_delete_site_experience_empty(self, manage_tool: BaseTool) -> None:
-        result = await manage_tool.ainvoke({"action": "delete_site_experience", "value": ""})
-        assert "Error" in result
 
 
 class TestUnknownAction:

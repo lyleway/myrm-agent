@@ -119,7 +119,7 @@ class TestUpdateEdgeCases:
                 "expires_after": "not-a-date",
             }
         )
-        assert "Invalid expires_after format" in result
+        assert "Invalid expires_after: 'not-a-date'" in result
 
     @pytest.mark.asyncio
     async def test_update_with_schedule_change(self, tool, manager: CronManager) -> None:

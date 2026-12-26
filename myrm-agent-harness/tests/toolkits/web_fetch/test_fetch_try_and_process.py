@@ -8,10 +8,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
-from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import (
-    FetcherType,
-    FetchResult,
-)
+from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetchResult
 from tests.toolkits.web_fetch._degradation_support import (
     RICH_HTML,
     http_result,
@@ -37,9 +34,7 @@ class TestTryFetchAndProcess:
         http = stub_fetchers(engine)
         http.fetch.return_value = http_result("", status=304)
 
-        doc, degradable, result = await engine._try_fetch_and_process(
-            "http://example.com/page", FetcherType.HTTP, etag="abc"
-        )
+        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", etag="abc")
 
         assert doc is None
         assert degradable is False
@@ -52,7 +47,7 @@ class TestTryFetchAndProcess:
         http = stub_fetchers(engine)
         http.fetch.return_value = http_result("", status=404)
 
-        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page")
 
         assert doc is None
         assert degradable is False
@@ -65,7 +60,7 @@ class TestTryFetchAndProcess:
         http = stub_fetchers(engine)
         http.fetch.return_value = http_result("", status=401)
 
-        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page")
 
         assert (doc, degradable, result) == (None, False, None)
         assert engine.get_failure_reason("http://example.com/page") == ("needs_login", "HTTP 401")
@@ -79,7 +74,7 @@ class TestTryFetchAndProcess:
             html=RICH_HTML, url="http://example.com/login?next=%2Fpage", status_code=200
         )
 
-        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page")
 
         assert (doc, degradable, result) == (None, False, None)
         assert engine.get_failure_reason("http://example.com/page") == (
@@ -102,7 +97,7 @@ class TestTryFetchAndProcess:
         )
 
         with caplog.at_level(logging.INFO):
-            await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+            await engine._try_fetch_and_process("http://example.com/page")
 
         assert f"Sign-in wall [login]: {landing}" in caplog.text
         assert "s3cr3t" not in caplog.text and "next=" not in caplog.text
@@ -115,7 +110,7 @@ class TestTryFetchAndProcess:
         http.fetch.return_value = FetchResult(html=RICH_HTML, url="http://example.com/login", status_code=200)
         pipeline_double(engine).aprocess.return_value = make_document("sign-in form")
 
-        doc, degradable, _ = await engine._try_fetch_and_process("http://example.com/login", FetcherType.HTTP)
+        doc, degradable, _ = await engine._try_fetch_and_process("http://example.com/login")
 
         assert doc is not None
         assert degradable is True
@@ -128,7 +123,7 @@ class TestTryFetchAndProcess:
         http = stub_fetchers(engine)
         http.fetch.return_value = http_result("<html><head></head></html>")
 
-        doc, degradable, _ = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        doc, degradable, _ = await engine._try_fetch_and_process("http://example.com/page")
 
         assert doc is None
         assert degradable is True
@@ -140,7 +135,7 @@ class TestTryFetchAndProcess:
         served = AsyncMock(return_value=http_result(_MARKUP_POOR_ESSAY))
 
         with patch.object(engine._http_fetcher, "fetch", served):
-            doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+            doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page")
 
         assert doc is not None
         assert "The best work is done by people" in doc.page_content
@@ -155,7 +150,7 @@ class TestTryFetchAndProcess:
         http.fetch.return_value = http_result(RICH_HTML)
         pipeline_double(engine).aprocess.return_value = None
 
-        doc, degradable, _ = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        doc, degradable, _ = await engine._try_fetch_and_process("http://example.com/page")
 
         assert doc is None
         assert degradable is True
@@ -171,7 +166,7 @@ class TestTryFetchAndProcess:
         http = stub_fetchers(engine)
         http.fetch.return_value = None
 
-        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page")
 
         assert doc is None
         assert degradable is True
@@ -192,9 +187,7 @@ class TestTryFetchAndProcess:
             "myrm_agent_harness.toolkits.web_fetch.processing.binary_router.route_binary_content",
             new=AsyncMock(return_value=make_document("binary")),
         ):
-            doc, degradable, result = await engine._try_fetch_and_process(
-                "http://example.com/img.png", FetcherType.HTTP
-            )
+            doc, degradable, result = await engine._try_fetch_and_process("http://example.com/img.png")
 
             assert doc is not None
             assert doc.page_content == "binary"
@@ -212,7 +205,7 @@ class TestTryFetchAndProcess:
             "myrm_agent_harness.toolkits.web_fetch.extractors.weixin_extractor.parse_weixin_article_html",
             new=lambda html, url=None: make_document("weixin"),
         ):
-            doc, degradable, _ = await engine._try_fetch_and_process(url, FetcherType.HTTP)
+            doc, degradable, _ = await engine._try_fetch_and_process(url)
 
             assert doc is not None
             assert doc.page_content == "weixin"
@@ -235,7 +228,7 @@ class TestTryFetchAndProcess:
                 new=lambda html: False,
             ),
         ):
-            doc, degradable, _ = await engine._try_fetch_and_process(url, FetcherType.HTTP)
+            doc, degradable, _ = await engine._try_fetch_and_process(url)
 
             assert doc is None
             assert degradable is True
@@ -250,7 +243,7 @@ class TestTryFetchAndProcess:
             "myrm_agent_harness.toolkits.web_fetch.engine.fetch_mixin.classify_block",
             new=lambda status, html, **kwargs: ("blocked", "challenge"),
         ):
-            doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+            doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page")
 
             assert doc is None
             assert degradable is True
@@ -265,7 +258,7 @@ class TestTryFetchAndProcess:
         converted = make_document("converted content")
         pipeline_double(engine).aprocess.return_value = converted
 
-        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page")
 
         assert doc is converted
         assert degradable is True
@@ -290,9 +283,7 @@ class TestFetchMixinRemaining:
                 new=lambda html: True,
             ),
         ):
-            doc, degradable, _result = await engine._try_fetch_and_process(
-                "https://mp.weixin.qq.com/s/abc123", FetcherType.HTTP
-            )
+            doc, degradable, _result = await engine._try_fetch_and_process("https://mp.weixin.qq.com/s/abc123")
 
             assert doc is not None
             assert doc.page_content == "generic"

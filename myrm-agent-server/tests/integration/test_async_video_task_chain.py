@@ -6,7 +6,6 @@ import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.llms.video import VideoGenerationConfig
 from myrm_agent_harness.toolkits.llms.video.async_video_engine import AsyncVideoGenerationTools
 from myrm_agent_harness.toolkits.tasks import SQLiteTaskStore, TaskStatus
@@ -100,40 +99,3 @@ async def test_async_video_enqueue_to_executor_uses_agent_config_snapshot(tmp_pa
     updated = await store.get_task(task_id)
     assert updated is not None
     assert updated.status == TaskStatus.SUCCEEDED
-
-
-@pytest.mark.asyncio
-async def test_async_video_gateway_only_enqueue_persists_sealed_auth_token(
-    tmp_path: object,
-) -> None:
-    db_path = tmp_path / "video-tasks-gateway.db"  # type: ignore[operator]
-    store = SQLiteTaskStore(db_path=str(db_path))
-    await store.initialize()
-
-    config = VideoGenerationConfig(
-        provider="volcengine",
-        model="seedance-2-0",
-        gateway_config=ToolGatewayConfig(
-            use_gateway=True,
-            gateway_url="https://gateway.example/tool-relay",
-            auth_token="vk-video-gateway",
-        ),
-    )
-    async_engine = AsyncVideoGenerationTools(
-        config,
-        store,
-        payload_postprocessor=seal_task_payload_secrets,
-    )
-
-    task_id = await async_engine.generate_video("an airplane crossing clouds", user_id="user-gw")
-
-    task = await store.get_task(task_id)
-    assert task is not None
-    gateway = task.payload.get("gateway_config")
-    assert isinstance(gateway, dict)
-    assert "auth_token" not in gateway
-    assert isinstance(gateway.get("auth_token_enc"), str)
-
-    resolved = resolve_video_generation_config(task)
-    assert resolved.gateway_config is not None
-    assert resolved.gateway_config.auth_token == "vk-video-gateway"

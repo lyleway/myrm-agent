@@ -13,7 +13,7 @@
 - READING_PLAN, REVIEWED_PLAN, FINISHED_PLAN: the todo_write payloads of a list in progress, a later review and a finished list
 - message_row: a message of a chat at a given time
 - assistant_message: an assistant message of a chat, created now
-- seed_chat: a chat with its messages in a policy database
+- seed_chat: a chat with its messages in a policy database, bound to a working folder when one is given
 - store_chat: a chat with its messages in the app's database, for API tests
 - store_messages: messages appended to a chat that already exists in the app's database
 - shown_and_read: the plan a chat shows next to the list its agent reads from the folder the chat works in
@@ -115,9 +115,9 @@ def assistant_message(
     return message_row(chat_id, message_id or f"msg-{now.timestamp()}", "assistant", now, content=content, extra_data=extra_data)
 
 
-async def seed_chat(db: PolicyDb, chat_id: str, messages: list[MessageDTO]) -> None:
+async def seed_chat(db: PolicyDb, chat_id: str, messages: list[MessageDTO], *, workspace: Path | None = None) -> None:
     async with db.factory() as session:
-        session.add(Chat(id=chat_id, title="Test", source="web"))
+        session.add(Chat(id=chat_id, title="Test", source="web", workspace_dir=str(workspace) if workspace is not None else None))
         await session.flush()
         await ChatRepository.add_messages(session, messages)
         await session.commit()

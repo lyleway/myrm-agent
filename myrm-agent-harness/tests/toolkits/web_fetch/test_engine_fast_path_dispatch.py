@@ -1,6 +1,6 @@
 """``FetchEngine.crawl`` tries a platform's fast path first and falls back to the tier ladder.
 
-For YouTube, Bilibili, WeChat and X the same contract holds: a hit skips the ladder and is cached, a miss goes down the
+For YouTube, WeChat and X the same contract holds: a hit skips the ladder and is cached, a miss goes down the
 ladder exactly once with the caller's arguments and the cached validators and what the ladder answers is what gets
 cached, each stage has its own crawl timeout, and a failing fast path never reaches the ladder. The extractors and the
 ladder are faked; the engine's dispatch, timeouts, caches and logging run for real.
@@ -53,7 +53,6 @@ PLATFORMS = (
         "extract_youtube_transcript",
         {"preferred_languages": _LANGUAGES},
     ),
-    Platform("bilibili", "https://www.bilibili.com/video/BV1xx411c7mD", "extract_bilibili_subtitle"),
     Platform("wechat", "https://mp.weixin.qq.com/s/abc123", "extract_weixin_article"),
     Platform("x", "https://x.com/someone/status/1234567890", "extract_x_post"),
 )
@@ -198,10 +197,7 @@ async def test_a_failing_fast_path_never_reaches_the_ladder(
         "https://news.example/story?ref=https://x.com/jack/status/20",
         "https://web.archive.org/web/2020/https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "https://news.example/story?u=https://youtu.be/dQw4w9WgXcQ",
-        "https://web.archive.org/web/2020/https://www.bilibili.com/video/BV1xx411c7mD",
-        "https://news.example/story?u=https://b23.tv/abc123",
         "https://news.example/story?u=youtube.com/watch?v=dQw4w9WgXcQ",
-        "https://news.example/story?u=bilibili.com/video/BV1xx411c7mD",
         "https://news.example/story?u=mp.weixin.qq.com/s/abc123",
     ],
 )

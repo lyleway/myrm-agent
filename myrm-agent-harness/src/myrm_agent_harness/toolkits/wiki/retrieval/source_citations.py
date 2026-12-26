@@ -176,6 +176,15 @@ def wiki_source_entry(
     return entry
 
 
+def _is_read_source(entry: dict[str, object]) -> bool:
+    """Whether an entry is material the query read: a snippet, a claim, or a page (an image asset is not a page)."""
+    return bool(
+        entry.get("snippet")
+        or entry.get("claim_id")
+        or (entry.get("level") == "L2" and entry.get("hit_kind") != "asset")
+    )
+
+
 def build_wiki_query_sources(
     result: QueryResult,
     *,
@@ -228,15 +237,13 @@ def build_wiki_query_sources(
         }
         ordered_keys.append(path_key)
 
-    has_snippet_sources = any(
-        sources_by_key[k].get("snippet") or sources_by_key[k].get("claim_id") for k in ordered_keys
-    )
+    # A page the query read stays a source even with no excerpt, so the sources name every page the answer was built
+    # from. The related-article fallback applies only when the query read nothing.
+    has_read_sources = any(_is_read_source(sources_by_key[k]) for k in ordered_keys)
     return [
         sources_by_key[key]
         for key in ordered_keys
-        if sources_by_key[key].get("snippet")
-        or sources_by_key[key].get("claim_id")
-        or (not has_snippet_sources and key.endswith("::L2"))
+        if _is_read_source(sources_by_key[key]) or (not has_read_sources and key.endswith("::L2"))
     ]
 
 

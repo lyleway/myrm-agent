@@ -13,7 +13,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.file_parsers import TextDecodingError, TextParser, decode_text_bytes
 from myrm_agent_harness.toolkits.file_parsers.csv_parser import CsvParser
-from myrm_agent_harness.toolkits.file_parsers.text_decoding import read_text_file
+from myrm_agent_harness.toolkits.file_parsers.text_decoding import identify_legacy_encoding, read_text_file
 
 _REPLACEMENT = "\ufffd"
 _UNIDENTIFIED = "could not be identified reliably"
@@ -179,6 +179,30 @@ class TestLegacyEncodings:
         text = "x" * 150_000 + " " + dense
 
         assert decode_text_bytes(text.encode("gb18030")) == text
+
+
+class TestIdentifyLegacyEncoding:
+    """The identifier the web page decoder asks: the encoding it names must decode the bytes to the exact text."""
+
+    @pytest.mark.parametrize(
+        ("text", "encoding"),
+        [
+            (_SIMPLIFIED_CHINESE, "gbk"),
+            (_TRADITIONAL_CHINESE, "big5"),
+            (_JAPANESE, "shift_jis"),
+            (_KOREAN, "euc_kr"),
+            (_WESTERN, "cp1252"),
+        ],
+    )
+    def test_the_identified_encoding_decodes_the_text_exactly(self, text: str, encoding: str) -> None:
+        data = text.encode(encoding)
+        identified = identify_legacy_encoding(data)
+
+        assert identified is not None
+        assert data.decode(identified) == text
+
+    def test_valid_utf8_has_no_legacy_encoding(self) -> None:
+        assert identify_legacy_encoding(_SIMPLIFIED_CHINESE.encode("utf-8")) is None
 
 
 class TestRefusal:

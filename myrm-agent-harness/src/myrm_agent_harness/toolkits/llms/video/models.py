@@ -26,7 +26,6 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic.alias_generators import to_camel
 
-from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.llms._media_shared.types import (
     NormalizationRecord,
     ProviderModeCapabilities,
@@ -217,10 +216,6 @@ class VideoGenerationConfig(BaseModel):
     fallback_configs: list[VideoGenerationConfig] = Field(
         default_factory=list,
         description="Ordered fallback provider/model configs when primary fails",
-    )
-    gateway_config: ToolGatewayConfig | None = Field(
-        default=None,
-        description="Unified gateway configuration for proxying and billing",
     )
     default_aspect_ratio: str | None = Field(default=None, description="Default aspect ratio (e.g. '16:9')")
     default_resolution: str | None = Field(default=None, description="Default resolution (e.g. '720P')")

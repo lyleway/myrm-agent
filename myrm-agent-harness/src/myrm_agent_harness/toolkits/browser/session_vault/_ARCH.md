@@ -2,13 +2,13 @@
 
 ## Overview
 
-Encrypted session vault for browser authentication persistence. Stores Playwright storageState (cookies + localStorage) encrypted with AES-256-GCM. Never stores plaintext credentials — only post-login session state. O(1) LRU memory cache with TTL and memory limits, singleflight dedup, thread-safe RWLock, and metrics.
+Encrypted session vault for browser authentication persistence. Stores Playwright storageState (cookies + localStorage) encrypted with AES-256-GCM. Never stores plaintext credentials — only post-login session state. Every load reads and decrypts the backend, so the stored file is the only copy of a session; metrics count encryptions and decryptions.
 
 ## File & Submodule Index
 
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
-| `__init__.py` | Package | Public facade: `SessionVault` (save / load / delete + encryption + memory cache, singleflight, metrics) | ✅ |
+| `__init__.py` | Package | Public facade: `SessionVault` (save / load / delete + encryption, metrics) | ✅ |
 | `maintenance.py` | Mixin | `SessionVaultMaintenanceMixin`: `list_summaries` (metadata of every saved session) and `cleanup_expired` (deletes expired sessions and sets unreadable ones — wrong key, bad payload — aside as `.corrupted`, like `load`) | ✅ |
 | `exceptions.py` | Config | Fine-grained exception hierarchy: `SessionVaultError`/`EncryptionError`/`DecryptionError`/`CorruptedSessionError`/`InvalidDomainError` | ✅ |
 | `types.py` | Config | Data types: `SessionEntry`/`SessionSummary`/`VaultMetrics` | ✅ |
@@ -16,6 +16,5 @@ Encrypted session vault for browser authentication persistence. Stores Playwrigh
 
 ## Key Dependencies
 
-- `utils/rwlock` — concurrency control
 - `cryptography` — AES-256-GCM (lazy import)
 - `orjson` — fast serialization

@@ -10,7 +10,7 @@ from tests.support.e2e_provider_seed import (
     _chat_probe_model,
     resolve_e2e_llm_endpoints,
 )
-from tests.support.test_secrets import TestSecrets
+from tests.support.test_secrets import DEFAULT_E2E_MODEL, TestSecrets, effective_test_secrets
 
 
 def test_resolve_e2e_llm_endpoints_keeps_configured_urls_when_probe_ok(
@@ -82,13 +82,39 @@ def test_resolve_e2e_llm_endpoints_follows_a_model_set_in_the_process_environmen
     assert probed == ["openai-like/live-model"]
 
 
-def test_resolve_e2e_llm_endpoints_names_the_model_settings_nothing_provides(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_resolve_e2e_llm_endpoints_names_the_connection_settings_nothing_provides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("tests.support.test_secrets.load_test_secrets", lambda: TestSecrets(raw={"SEARCH_SERVICE": "tavily"}))
-    for key in ("BASIC_API_KEY", "BASIC_BASE_URL", "BASIC_MODEL"):
+    for key in ("BASIC_API_KEY", "BASIC_BASE_URL"):
         monkeypatch.delenv(key, raising=False)
 
-    with pytest.raises(RuntimeError, match="needs BASIC_API_KEY, BASIC_BASE_URL, BASIC_MODEL from .env.test"):
+    with pytest.raises(RuntimeError, match="needs BASIC_API_KEY, BASIC_BASE_URL from .env.test"):
         resolve_e2e_llm_endpoints()
+
+
+def test_resolve_e2e_llm_endpoints_uses_the_default_model_when_nothing_names_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    probed: list[str] = []
+
+    def probe(_url: str, _key: str, model: str) -> bool:
+        probed.append(model)
+        return True
+
+    monkeypatch.setattr("tests.support.e2e_provider_seed.probe_llm_api_key", probe)
+
+    resolved = resolve_e2e_llm_endpoints(
+        TestSecrets(raw={"BASIC_API_KEY": "k-basic", "BASIC_BASE_URL": "https://gateway.example/v1"})
+    )
+
+    assert resolved.basic_model == resolved.lite_model == DEFAULT_E2E_MODEL
+    assert probed == [DEFAULT_E2E_MODEL]
+
+
+@pytest.mark.e2e
+def test_default_model_passes_the_live_chat_preflight() -> None:
+    """The default is a model the real provider answers: the file's connection settings with no model named."""
+    secrets = effective_test_secrets()
+    connection_only = TestSecrets(raw={"BASIC_API_KEY": secrets.basic_api_key, "BASIC_BASE_URL": secrets.basic_base_url})
+
+    assert resolve_e2e_llm_endpoints(connection_only).basic_model == DEFAULT_E2E_MODEL
 
 
 def test_resolve_e2e_llm_endpoints_raises_when_local_gateway_down(

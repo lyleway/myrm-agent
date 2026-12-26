@@ -21,7 +21,7 @@
 
 [POS]
 Page wait strategy module. Provides 4 wait strategies:
-1. SMART adaptive: tries networkidle first (fast), falls back to hybrid (accurate) on timeout
+1. SMART adaptive: short SPA-stable and networkidle probes (fast), falls back to hybrid (accurate) on timeout
 2. HYBRID: DOM stability + network idle dual detection (first-to-complete + grace period)
 3. DOM_STABLE: MutationObserver monitors DOM changes (including Shadow DOM)
 4. NETWORKIDLE: Playwright native network idle detection
@@ -73,10 +73,6 @@ from ._types import (
 if TYPE_CHECKING:
     from patchright.async_api import Page
 
-    from myrm_agent_harness.toolkits.web_fetch.router.domain_metrics import (
-        DomainMetricsManager,
-    )
-
 logger = logging.getLogger(__name__)
 
 # A wait re-armed after a navigation needs room for at least one meaningful probe; below this the
@@ -92,8 +88,6 @@ async def _run_strategy(
     max_ms: int,
     quiet_ms: int,
     grace_period_ms: int,
-    domain: str | None,
-    domain_metrics_manager: DomainMetricsManager | None,
 ) -> WaitMetrics:
     """Run one attempt of ``strategy`` against the current document."""
     start_time = time.perf_counter()
@@ -104,39 +98,8 @@ async def _run_strategy(
     if strategy == WaitStrategy.SPA_STABLE:
         return await wait_spa_stable(page, max_ms, start_time)
     if strategy == WaitStrategy.SMART:
-        return await wait_smart(
-            page,
-            max_ms,
-            quiet_ms,
-            grace_period_ms,
-            start_time,
-            domain,
-            domain_metrics_manager,
-        )
+        return await wait_smart(page, max_ms, quiet_ms, grace_period_ms, start_time)
     return await wait_hybrid(page, max_ms, quiet_ms, grace_period_ms, start_time)
-
-
-def _record_to_domain_metrics(metrics: WaitMetrics, domain: str, domain_metrics_manager: DomainMetricsManager) -> None:
-    """Record wait metrics into the domain metrics store."""
-
-    try:
-        domain_metrics = domain_metrics_manager.get_or_create(domain)
-
-        if metrics.strategy == WaitStrategy.NETWORKIDLE or metrics.reason == "network_only":
-            domain_metrics.record_wait_strategy("networkidle", metrics.elapsed_ms)
-            domain_metrics.record_networkidle_result(success=metrics.reason == "network_only")
-
-        elif metrics.strategy in (WaitStrategy.HYBRID, WaitStrategy.SMART):
-            domain_metrics.record_networkidle_result(success=metrics.network_idle_ms is not None)
-
-            if metrics.dom_stable_ms is not None:
-                domain_metrics.record_wait_strategy("dom_stable", metrics.dom_stable_ms)
-
-        elif metrics.strategy in (WaitStrategy.DOM_STABLE, WaitStrategy.SPA_STABLE):
-            domain_metrics.record_wait_strategy("dom_stable", metrics.elapsed_ms)
-
-    except Exception as e:
-        logger.warning(f"Failed to record wait metrics for {domain}: {e}")
 
 
 async def wait_for_page_ready(
@@ -146,8 +109,6 @@ async def wait_for_page_ready(
     max_ms: int = 5000,
     quiet_ms: int = 500,
     grace_period_ms: int = 200,
-    domain: str | None = None,
-    domain_metrics_manager: DomainMetricsManager | None = None,
 ) -> WaitMetrics:
     """Wait until the page is considered ready.
 
@@ -157,8 +118,6 @@ async def wait_for_page_ready(
         max_ms: Hard timeout for the whole wait (must be > 0)
         quiet_ms: Quiet window; no DOM changes within this window counts as stable
         grace_period_ms: Extra time granted to the second task in hybrid strategy
-        domain: Domain used for per-domain learning (SMART strategy)
-        domain_metrics_manager: Manager to read/write historical metrics
 
     A navigation that destroys the probe's document (script redirect, late ``location`` assignment)
     re-arms the wait on the new document with the remaining budget; a page that keeps navigating is
@@ -174,14 +133,6 @@ async def wait_for_page_ready(
         # Adaptive detection (balanced performance + accuracy)
         metrics = await wait_for_page_ready(page, strategy=WaitStrategy.SMART)
         logger.info(f"Page ready: {metrics.reason}, elapsed={metrics.elapsed_ms}ms")
-
-        # Domain-level optimization based on historical data
-        metrics = await wait_for_page_ready(
-            page,
-            strategy=WaitStrategy.SMART,
-            domain="example.com",
-            domain_metrics_manager=manager
-        )
 
         # Hybrid detection (accuracy first)
         metrics = await wait_for_page_ready(page, strategy=WaitStrategy.HYBRID)
@@ -215,8 +166,6 @@ async def wait_for_page_ready(
                 budget_ms,
                 min(quiet_ms, budget_ms),
                 grace_period_ms,
-                domain,
-                domain_metrics_manager,
             )
             break
         except Exception as exc:
@@ -236,9 +185,6 @@ async def wait_for_page_ready(
         metrics = replace(metrics, elapsed_ms=_elapsed_ms_since(started))
 
     _global_stats.record_call(metrics.strategy, metrics.reason, metrics.elapsed_ms)
-
-    if domain and domain_metrics_manager:
-        _record_to_domain_metrics(metrics, domain, domain_metrics_manager)
 
     return metrics
 

@@ -26,13 +26,13 @@ auto-conversion).
 | pptx.py | Core | PowerPoint document parser. Supports markdown (slide text including text inside nested groups, tables, chart title and series values, picture alt text, speaker notes) and structure mode (JSON metadata with shape IDs, types, positions, layouts for incremental edits; group shapes list their children). Native Office Math equations and SmartArt text are not read. | ✅ |
 | rtf_parser.py | Core | RTF parser with font/color group handling and Markdown output | ✅ |
 | text.py | Core | Text file parser; reads through `text_decoding.read_text_file` | ✅ |
-| text_decoding.py | Core | The one place where file bytes become text: UTF-8, UTF-16/32 with a byte-order mark, UTF-8 with a few damaged bytes, then GBK/GB18030, Big5, Shift-JIS, EUC-JP, EUC-KR and Windows-1252 identified with `charset-normalizer`. A legacy guess needs strong evidence and must decode the whole text; binary data and text that cannot be identified reliably raise `TextDecodingError` instead of becoming replacement-character garbage. Shared by `TextParser`, `CsvParser`, the Wiki source loader, the server source-sync converter and the server Wiki folder, ZIP and Obsidian imports | ✅ |
+| text_decoding.py | Core | The one place where file bytes become text: UTF-8, UTF-16/32 with a byte-order mark, UTF-8 with a few damaged bytes, then GBK/GB18030, Big5, Shift-JIS, EUC-JP, EUC-KR and Windows-1252 identified with `charset-normalizer`. A legacy guess needs strong evidence and must decode the whole text; binary data and text that cannot be identified reliably raise `TextDecodingError` instead of becoming replacement-character garbage. `identify_legacy_encoding` names the legacy encoding of non-UTF-8 bytes for the web page decoder, which decodes an undeclared page with it. Shared by `TextParser`, `CsvParser`, the Wiki source loader, the server source-sync converter, the server Wiki folder, ZIP and Obsidian imports, and the web page decoder | ✅ |
 | ipynb.py | Core | Jupyter Notebook parser. Extracts Markdown/code/raw cells, outputs plots (multimodal blocks), preserves cell tags, and applies 10K/100-line safe truncation. | ✅ |
 
 ## Dependencies
 
 - **Core**: `pdfplumber`（含 pypdfium2 传递依赖；`pdf/pdf.py`, `pdf/pdf_content_extractor.py`, `file_read_tool`）
-- **Core**: `charset-normalizer`（`text_decoding.py` 识别非 UTF-8 文本的编码；pdfminer-six、requests 亦依赖，不增加新的已安装包；版本范围 `>=3.5.0,<3.6`，识别结果随小版本变化，升级前重跑 `tests/toolkits/file_parsers/test_text_decoding.py`）
+- **Core**: `charset-normalizer`（`text_decoding.py` 识别非 UTF-8 文本的编码，文件解析与网页正文共用；pdfminer-six、requests 亦依赖，不增加新的已安装包；版本范围 `>=3.5.2,<3.6`，识别结果随小版本变化，升级前重跑 `tests/toolkits/file_parsers/test_text_decoding.py` 与 `tests/toolkits/web_fetch/test_charset_and_pipeline_bypass.py`）
 - **Optional `[file-parsers]`**: `python-docx`, `openpyxl`, `python-pptx`
 - **Optional `[pdf-ocr]`**: `rapidocr` + `onnxruntime`（`ocr.py` 扫描 PDF OCR 兜底，经 `pdf/pdf_smart.py`/`extract_pdf_content` 接入；缺失时降级返回文本层/页面图）
 - **Stdlib**: `json`（`ipynb.py`，无额外依赖）

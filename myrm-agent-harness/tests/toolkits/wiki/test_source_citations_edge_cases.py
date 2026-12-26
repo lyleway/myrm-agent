@@ -101,6 +101,43 @@ def test_a_related_page_listed_twice_is_cited_once() -> None:
     assert [(source["path"], source["filename"]) for source in sources] == [("herd.md", "herd")]
 
 
+def test_a_page_read_with_no_excerpt_is_still_a_source() -> None:
+    stub = SourceSnippet(
+        article_path="/concepts/stub.md", article_name="stub", snippet="", section="Overview", level="L2"
+    )
+    budget = SourceSnippet(
+        article_path="/concepts/budget.md", article_name="budget", snippet="Budget fact.", section="Budget", level="L2"
+    )
+
+    sources = build_wiki_query_sources(_result([stub, budget]))
+
+    assert [source["path"] for source in sources] == ["/concepts/stub.md", "/concepts/budget.md"]
+
+
+def test_an_unread_related_page_is_no_source_when_a_read_page_has_no_excerpt() -> None:
+    stub = SourceSnippet(
+        article_path="/concepts/stub.md", article_name="stub", snippet="", section="Overview", level="L2"
+    )
+
+    sources = build_wiki_query_sources(_result([stub], related=["/concepts/unread.md"]))
+
+    assert [source["path"] for source in sources] == ["/concepts/stub.md"]
+
+
+def test_an_image_without_a_caption_is_no_source() -> None:
+    chart = SourceSnippet(
+        article_path="wiki/assets/chart.png",
+        article_name="chart",
+        snippet="",
+        section="Image",
+        level="L2",
+        hit_kind="asset",
+        asset_filename="chart.png",
+    )
+
+    assert build_wiki_query_sources(_result([chart])) == []
+
+
 def test_a_claim_snippet_reports_its_status_and_line_range() -> None:
     claim = SourceSnippet(
         article_path="/concepts/budget.md",

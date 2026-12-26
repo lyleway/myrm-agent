@@ -49,7 +49,8 @@ def test_legacy_index_is_migrated_when_the_server_opens_the_agent_vault() -> Non
 
         found = http_json("GET", f"{api_url}/api/v1/wiki/concepts?agent_id={agent_id}&query={suffix}")
         assert isinstance(found, dict), found
-        assert found["concepts"] == [_SKILL_KEY], found
+        # Hybrid search fills its limit with nearest neighbours, so only the page's presence is asserted.
+        assert _SKILL_KEY in found["concepts"], found
         assert index_state(vault_dir) == (frozenset({_SKILL_KEY}), INDEX_SCHEMA_VERSION)
     finally:
         shutil.rmtree(vault_dir, ignore_errors=True)

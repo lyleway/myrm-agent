@@ -123,7 +123,7 @@ async def test_revoke_chat_session_access_root_persists(
     class _FakeChat:
         session_access_roots = roots_json
 
-    async def _fake_get_chat(_chat_id: str) -> _FakeChat:
+    async def _fake_get_chat(_chat_id: str, *, include_trashed: bool = False) -> _FakeChat:
         return _FakeChat()
 
     captured: dict[str, object] = {}
@@ -168,7 +168,7 @@ async def test_grant_chat_session_access_root_direct(monkeypatch: pytest.MonkeyP
     class _FakeChat:
         session_access_roots = []
 
-    async def _fake_get_chat(_chat_id: str) -> _FakeChat:
+    async def _fake_get_chat(_chat_id: str, *, include_trashed: bool = False) -> _FakeChat:
         return _FakeChat()
 
     captured: dict[str, object] = {}

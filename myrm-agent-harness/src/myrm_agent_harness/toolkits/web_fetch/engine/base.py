@@ -17,7 +17,6 @@ web_fetch.fetchers.http_fetcher::HttpFetcher (POS: L1 HTTP fetcher)
 web_fetch.fetchers.target_guard::assert_not_blocklisted (POS: network blocklist verdict for one URL)
 web_fetch.fetchers.protocols::FetcherType, FetchResult (POS: Fetcher protocol types)
 web_fetch.engine.types::FailureKind (POS: Fetch failure outcome classification literal)
-web_fetch.router.domain_metrics::get_global_domain_metrics_manager (POS: Per-domain failure history behind the staleness hint)
 browser.pool.proxy::ProxyPool (POS: Proxy pool for HTTP fetcher)
 utils.lru_cache::LRUCache (POS: Generic TTL-based LRU cache)
 
@@ -51,7 +50,6 @@ from myrm_agent_harness.utils.lru_cache import LRUCache
 from ..fetchers.http_fetcher import HttpFetcher
 from ..fetchers.target_guard import assert_not_blocklisted
 from ..processing.pipeline import ContentPipeline
-from ..router import get_global_domain_metrics_manager
 from .batch_mixin import FetchEngineBatchMixin, cancel_fetches
 from .cache_mixin import FetchEngineCacheMixin, await_shared_result
 from .escalation_mixin import FetchEngineEscalationMixin
@@ -125,8 +123,6 @@ class FetchEngine(
             network_blocklist=network_blocklist,
         )
         self._pipeline = ContentPipeline(use_raw_markdown=use_raw_markdown)
-
-        self._domain_metrics = get_global_domain_metrics_manager()
 
         def _doc_size(cached: CachedDocument) -> int:
             content_size = len(cached.doc.page_content.encode("utf-8"))
@@ -289,11 +285,6 @@ class FetchEngine(
         await cancel_fetches(list(self._detached_fetches))
 
         await self._http_fetcher.shutdown()
-        await self._domain_metrics.shutdown_async()
-
-        from ..router.site_experience import get_global_site_experience_store
-
-        get_global_site_experience_store().shutdown()
 
     def get_cache_metrics(self) -> dict[str, Mapping[str, object]]:
         """Get cache metrics (for monitoring and tuning)."""

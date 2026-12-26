@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -606,97 +605,6 @@ async def test_aesgcm_instance_caching(backend: FileVaultBackend, vault_key: byt
 
 
 @pytest.mark.asyncio
-async def test_memory_cache_hit(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify memory cache reduces I/O operations."""
-    vault = SessionVault(backend, vault_key, cache_ttl=60, cache_max_size=10)
-
-    session = {"cookies": [{"name": "cached", "value": "entry"}]}
-    await vault.save("example.com", session)
-
-    # First load hits disk
-    entry1 = await vault.load("example.com")
-    assert entry1 is not None
-
-    # Delete file from backend to verify cache is used
-    await backend.delete("example.com")
-
-    # Second load should hit cache (file is gone but cache has it)
-    entry2 = await vault.load("example.com")
-    assert entry2 is not None
-    assert entry2.storage_state == session
-
-
-@pytest.mark.asyncio
-async def test_memory_cache_disabled(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify cache can be disabled."""
-    vault = SessionVault(backend, vault_key, cache_max_size=0)
-
-    session = {"cookies": [{"name": "test", "value": "data"}]}
-    await vault.save("example.com", session)
-
-    # Delete file
-    await backend.delete("example.com")
-
-    # Load should return None (cache disabled, file gone)
-    entry = await vault.load("example.com")
-    assert entry is None
-
-
-@pytest.mark.asyncio
-async def test_memory_cache_lru_eviction(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify LRU eviction when cache is full."""
-    vault = SessionVault(backend, vault_key, cache_max_size=3)
-
-    # Save 4 sessions (cache size = 3)
-    for i in range(4):
-        await vault.save(f"domain{i}.com", {"cookies": [{"name": f"s{i}", "value": "v"}]})
-
-    # Cache should only have 3 entries (oldest evicted)
-    assert len(vault._cache) == 3
-
-
-@pytest.mark.asyncio
-async def test_memory_cache_ttl_expiration(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify cache entries expire after TTL."""
-    vault = SessionVault(backend, vault_key, cache_ttl=1, cache_max_size=10)
-
-    session = {"cookies": [{"name": "test", "value": "data"}]}
-    await vault.save("example.com", session)
-
-    # First load populates cache
-    entry1 = await vault.load("example.com")
-    assert entry1 is not None
-
-    # Wait for cache TTL to expire
-    import asyncio
-
-    await asyncio.sleep(1.1)
-
-    # Delete file to verify cache is NOT used
-    await backend.delete("example.com")
-
-    # Load should return None (cache expired, file gone)
-    entry2 = await vault.load("example.com")
-    assert entry2 is None
-
-
-@pytest.mark.asyncio
-async def test_cache_invalidation_on_delete(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify cache is invalidated on delete."""
-    vault = SessionVault(backend, vault_key, cache_max_size=10)
-
-    session = {"cookies": [{"name": "test", "value": "data"}]}
-    await vault.save("example.com", session)
-    await vault.load("example.com")  # Populate cache
-
-    assert "example.com" in vault._cache
-
-    await vault.delete("example.com")
-
-    assert "example.com" not in vault._cache
-
-
-@pytest.mark.asyncio
 async def test_cleanup_expired_concurrent(backend: FileVaultBackend, vault_key: bytes) -> None:
     """Verify cleanup_expired processes sessions concurrently."""
     vault = SessionVault(backend, vault_key)
@@ -726,7 +634,7 @@ async def test_cleanup_expired_concurrent(backend: FileVaultBackend, vault_key: 
 @pytest.mark.asyncio
 async def test_metrics_tracking(backend: FileVaultBackend, vault_key: bytes) -> None:
     """Verify metrics are tracked correctly."""
-    vault = SessionVault(backend, vault_key, cache_max_size=0)  # Disable cache for this test
+    vault = SessionVault(backend, vault_key)
 
     session = {"cookies": [{"name": "test", "value": "data"}]}
 
@@ -741,154 +649,7 @@ async def test_metrics_tracking(backend: FileVaultBackend, vault_key: bytes) -> 
     assert vault.metrics.decryption_count == 1
     assert vault.metrics.decryption_total_ms > 0
 
-    # Second load should also decrypt (cache disabled)
+    # Every load decrypts: the backend is the only copy of the session
     entry2 = await vault.load("example.com")
     assert entry2 is not None
     assert vault.metrics.decryption_count == 2
-
-
-@pytest.mark.asyncio
-async def test_memory_limit_enforcement(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify memory limit triggers eviction."""
-    # Set low memory limit (4KB) and use medium-sized sessions (~600 bytes each)
-    vault = SessionVault(backend, vault_key, cache_max_size=100, cache_max_memory_mb=0.004)
-
-    # Create medium-sized session (~600 bytes)
-    medium_session = {"cookies": [{"name": f"cookie{i}", "value": "x" * 50} for i in range(10)]}
-
-    # Save and load multiple sessions (should trigger memory-based eviction)
-    for i in range(10):
-        await vault.save(f"medium{i}.com", medium_session)
-        await vault.load(f"medium{i}.com")
-
-    # Memory should be near limit (allow 2% tolerance for Python object overhead)
-    max_limit = 4096
-    assert vault.metrics.cache_memory_bytes <= max_limit * 1.02, (
-        f"Memory {vault.metrics.cache_memory_bytes} exceeds limit {max_limit * 1.02:.0f}"
-    )
-    # Should have evicted some entries
-    assert vault.metrics.cache_evictions > 0
-    # Not all 10 entries should fit
-    assert len(vault._cache) < 10
-
-
-@pytest.mark.asyncio
-async def test_lru_eviction_is_o1(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify LRU eviction is O(1) using OrderedDict."""
-    vault = SessionVault(backend, vault_key, cache_max_size=5)
-
-    session = {"cookies": [{"name": "test", "value": "data"}]}
-
-    # Fill cache to capacity
-    for i in range(5):
-        await vault.save(f"domain{i}.com", session)
-        await vault.load(f"domain{i}.com")
-
-    # Add one more (should evict oldest)
-    await vault.save("domain5.com", session)
-    await vault.load("domain5.com")
-
-    # domain0.com should be evicted
-    assert "domain0.com" not in vault._cache
-    assert len(vault._cache) == 5
-    assert vault.metrics.cache_evictions == 1
-
-
-@pytest.mark.asyncio
-async def test_concurrent_cache_access(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify cache is thread-safe under concurrent access."""
-    vault = SessionVault(backend, vault_key, cache_max_size=10)
-
-    session = {"cookies": [{"name": "test", "value": "data"}]}
-
-    # Save initial session
-    await vault.save("concurrent.com", session)
-
-    # Concurrent reads and writes
-    import asyncio
-
-    async def read_task():
-        for _ in range(50):
-            await vault.load("concurrent.com")
-
-    async def write_task():
-        for i in range(50):
-            await vault.save(f"concurrent{i}.com", session)
-
-    # Run concurrently (should not raise RuntimeError)
-    await asyncio.gather(read_task(), write_task(), write_task())
-
-    # Verify no corruption
-    assert vault.metrics.cache_hits > 0
-
-
-@pytest.mark.asyncio
-async def test_singleflight_prevents_stampede(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify singleflight pattern prevents cache stampede.
-
-    When multiple concurrent requests load the same non-cached domain,
-    only one backend read should occur (others wait for result).
-    """
-    vault = SessionVault(backend, vault_key, cache_max_size=0)  # Disable cache
-
-    session = {"cookies": [{"name": "test", "value": "data"}]}
-    await vault.save("shared.com", session)
-
-    # Track backend reads
-    read_count = 0
-    original_read = backend.read
-
-    async def counting_read(domain: str):
-        nonlocal read_count
-        read_count += 1
-        await asyncio.sleep(0.01)  # Simulate slow I/O
-        return await original_read(domain)
-
-    backend.read = counting_read
-
-    # 100 concurrent loads of same domain
-    tasks = [vault.load("shared.com") for _ in range(100)]
-    results = await asyncio.gather(*tasks)
-
-    # All should succeed
-    assert all(r is not None for r in results)
-
-    # Only 1 backend read should occur (singleflight)
-    assert read_count == 1, f"Expected 1 backend read, got {read_count} (cache stampede!)"
-
-
-@pytest.mark.asyncio
-async def test_memory_estimate_accuracy(backend: FileVaultBackend, vault_key: bytes) -> None:
-    """Verify memory estimation includes Python object overhead.
-
-    Memory estimate should be conservative (slightly overestimate) to prevent OOM.
-    """
-    import tracemalloc
-
-    vault = SessionVault(backend, vault_key, cache_max_size=100, cache_max_memory_mb=10)
-
-    # Create session with known size
-    session = {"cookies": [{"name": f"cookie{i}", "value": "x" * 100} for i in range(10)]}
-
-    # Measure actual memory usage
-    tracemalloc.start()
-
-    for i in range(50):
-        await vault.save(f"domain{i}.com", session)
-        await vault.load(f"domain{i}.com")
-
-    current, _ = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
-
-    estimated = vault.metrics.cache_memory_bytes
-
-    # Estimate should be conservative (overestimate is safer than underestimate)
-    ratio = estimated / current if current > 0 else 0
-    assert 0.8 <= ratio <= 6.0, f"Memory estimate ratio {ratio:.2f}x out of reasonable range"
-
-    # Overestimate is acceptable (prevents OOM), underestimate is dangerous
-    assert ratio >= 0.8, f"Memory underestimated by {1 / ratio:.2f}x - OOM risk!"
-
-    # Should not exceed configured limit significantly
-    max_allowed = 10 * 1024 * 1024
-    assert estimated <= max_allowed * 1.2, f"Estimated {estimated} exceeds limit {max_allowed}"

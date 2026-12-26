@@ -62,7 +62,7 @@ def _routes(server_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
         await ws.close()
 
     monkeypatch.setattr(
-        ChatService, "get_chat_metadata", AsyncMock(side_effect=lambda chat_id: object() if chat_id == _CHAT else None)
+        ChatService, "get_chat_metadata", AsyncMock(side_effect=lambda chat_id, **_kwargs: object() if chat_id == _CHAT else None)
     )
 
 

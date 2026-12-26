@@ -1,5 +1,5 @@
 """@input: dotenv_values, pathlib (stdlib)
-@output: TestSecrets, load_test_secrets(), effective_test_secrets(), apply_test_secrets_to_environ(), resolve_test_env()
+@output: TestSecrets, DEFAULT_E2E_MODEL, load_test_secrets(), effective_test_secrets(), apply_test_secrets_to_environ(), resolve_test_env()
 @pos: [T] pytest-only secrets loader — structured access to `.env.test` without server runtime coupling.
 """
 
@@ -18,6 +18,8 @@ _SERVER_ROOT = Path(__file__).resolve().parent.parent.parent
 # The model endpoints of a run. The process environment may name them even when ``.env.test`` declares none (every model group
 # commented out), so the file never decides whether a run can be pointed at a model.
 _MODEL_ENDPOINT_KEYS = frozenset(f"{role}_{field}" for role in ("BASIC", "LITE") for field in ("API_KEY", "BASE_URL", "MODEL"))
+# Used only when neither ``.env.test`` nor the process environment names a model; a named model always wins over it.
+DEFAULT_E2E_MODEL = "opencode_go/hy4-flash"
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,7 @@ class TestSecrets:
 
     @property
     def basic_model(self) -> str:
-        return self.get("BASIC_MODEL")
+        return self.get("BASIC_MODEL") or DEFAULT_E2E_MODEL
 
     @property
     def lite_api_key(self) -> str:
@@ -54,17 +56,15 @@ class TestSecrets:
 
     @property
     def lite_model(self) -> str:
-        return self.get("LITE_MODEL")
+        return self.get("LITE_MODEL") or self.basic_model
 
     @property
     def has_basic_credentials(self) -> bool:
-        return bool(self.basic_model and self.basic_api_key)
+        return bool(self.basic_api_key)
 
     @property
     def has_lite_credentials(self) -> bool:
-        lite_key = self.lite_api_key or self.basic_api_key
-        lite_model = self.lite_model or self.basic_model
-        return bool(lite_model and lite_key)
+        return bool(self.lite_api_key or self.basic_api_key)
 
     @property
     def has_search_credentials(self) -> bool:

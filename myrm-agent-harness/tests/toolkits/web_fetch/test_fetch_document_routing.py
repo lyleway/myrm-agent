@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
-from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetcherType, FetchResult
+from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetchResult
 from myrm_agent_harness.toolkits.web_fetch.processing.binary_router import MAX_PARSED_CHARS
 from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import SOURCE_TRUNCATED_KEY
 from myrm_agent_harness.utils.content_sniff import PayloadKind
@@ -72,7 +72,7 @@ async def test_document_is_parsed_instead_of_degraded(
         html="", url=URL, headers={"content-type": content_type}, raw_body=make_body(MARKER)
     )
 
-    doc, degradable, _ = await engine._try_fetch_and_process(URL, FetcherType.HTTP)
+    doc, degradable, _ = await engine._try_fetch_and_process(URL)
 
     assert doc is not None
     assert MARKER in doc.page_content
@@ -90,7 +90,7 @@ async def test_document_text_over_the_parser_cap_reaches_the_caller_flagged(
     parser.parse = AsyncMock(return_value=MARKER + "x" * MAX_PARSED_CHARS)
 
     with patch("myrm_agent_harness.toolkits.file_parsers.get_parser", return_value=parser):
-        doc, degradable, _ = await engine._try_fetch_and_process(URL, FetcherType.HTTP)
+        doc, degradable, _ = await engine._try_fetch_and_process(URL)
 
     assert doc is not None
     assert degradable is False
@@ -103,7 +103,7 @@ async def test_file_no_parser_reads_ends_the_fetch(engine_with_http: tuple[Fetch
     engine, http = engine_with_http
     http.fetch.return_value = _exe_result()
 
-    doc, degradable, _ = await engine._try_fetch_and_process(URL, FetcherType.HTTP)
+    doc, degradable, _ = await engine._try_fetch_and_process(URL)
 
     assert doc is None
     assert degradable is False
@@ -115,7 +115,7 @@ async def test_file_no_parser_reads_behind_an_error_status_still_degrades(
     engine, http = engine_with_http
     http.fetch.return_value = _exe_result(status_code=403)
 
-    doc, degradable, _ = await engine._try_fetch_and_process(URL, FetcherType.HTTP)
+    doc, degradable, _ = await engine._try_fetch_and_process(URL)
 
     assert doc is None
     assert degradable is True
@@ -137,7 +137,7 @@ async def test_text_is_returned_as_it_is(
     engine, http = engine_with_http
     http.fetch.return_value = _text_result(text, content_type=content_type)
 
-    doc, _, _ = await engine._try_fetch_and_process(URL, FetcherType.HTTP)
+    doc, _, _ = await engine._try_fetch_and_process(URL)
 
     assert doc is not None
     assert doc.page_content == text.strip()
@@ -151,7 +151,7 @@ async def test_text_behind_an_error_status_still_degrades(
     engine, http = engine_with_http
     http.fetch.return_value = _text_result("Forbidden", status_code=status_code)
 
-    doc, degradable, _ = await engine._try_fetch_and_process(URL, FetcherType.HTTP)
+    doc, degradable, _ = await engine._try_fetch_and_process(URL)
 
     assert doc is None
     assert degradable is True
@@ -161,7 +161,7 @@ async def test_empty_text_degrades(engine_with_http: tuple[FetchEngine, AsyncMoc
     engine, http = engine_with_http
     http.fetch.return_value = _text_result("  \n")
 
-    doc, degradable, _ = await engine._try_fetch_and_process(URL, FetcherType.HTTP)
+    doc, degradable, _ = await engine._try_fetch_and_process(URL)
 
     assert doc is None
     assert degradable is True
@@ -208,29 +208,3 @@ async def test_crawl_returns_what_a_remote_provider_reads_from_an_unreadable_fil
 
     assert doc is remote
     assert result is remote_result
-
-
-@pytest.mark.parametrize(
-    ("fetched", "reported_success"),
-    [
-        (FetchResult(html="<html><body>missing</body></html>", url=URL, status_code=404), None),
-        (FetchResult(html="", url=URL, status_code=304), None),
-        (_exe_result(), None),
-        (_text_result("readable\n"), True),
-        (_text_result(""), False),
-    ],
-    ids=["404", "304", "unreadable-file", "text", "empty-text"],
-)
-async def test_tier_outcomes_come_only_from_real_attempts(
-    engine_with_http: tuple[FetchEngine, AsyncMock], fetched: FetchResult, reported_success: bool | None
-) -> None:
-    engine, http = engine_with_http
-    http.fetch.return_value = fetched
-
-    with patch.object(engine._domain_metrics, "record_failure") as record_failure:
-        await engine._try_and_report(URL, FetcherType.HTTP)
-
-    if reported_success is None:
-        record_failure.assert_not_called()
-    else:
-        assert record_failure.called is (not reported_success)

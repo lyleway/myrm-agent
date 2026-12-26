@@ -7,9 +7,10 @@ research panel's concept picker sends. No model is involved.
 
 Contract asserted:
 
-* a search answers the best matches, ``limit`` of them at most with ``has_more`` set when more matched, and an explicit ``offset=0``
-  changes nothing;
-* a search takes no offset: ``offset=1`` is refused with 400 and a negative offset with 422, and a refusal leaves the matches as they were;
+* a search answers its best matches, at most ``limit`` of them, with ``has_more`` set when the answer was cut at the limit. The answer is hybrid
+  (the word's matches with the nearest vectors beside them), so the pages seeded here are checked for presence, not as the whole answer;
+  an explicit ``offset=0`` changes nothing;
+* a search takes no offset: ``offset=1`` is refused with 400 and a negative offset with 422, and a refusal leaves the answer as it was;
 * a page renamed through the tree's rename dialog is found, by a word only its body holds, under its new name and no longer under the
   old one.
 
@@ -25,6 +26,7 @@ import json
 import time
 import urllib.parse
 import uuid
+from collections.abc import Callable
 
 import pytest
 
@@ -139,17 +141,17 @@ def _matches(api_url: str, word: str) -> list[str]:
     """The page names the concept search answers for the word, the request the research panel's concept picker sends."""
     concepts = _as_dict(http_json("GET", _concepts_url(api_url, word, limit=20, offset=0))).get("concepts")
     assert isinstance(concepts, list), concepts
-    return sorted(str(name) for name in concepts)
+    return [str(name) for name in concepts]
 
 
-def _wait_for_matches(api_url: str, word: str, expected: list[str]) -> None:
+def _wait_for_matches(api_url: str, word: str, settled: Callable[[list[str]], bool], what: str) -> None:
     """The index follows a write at once, yet the search is polled so a slower flush is not read as a failure."""
     deadline = time.monotonic() + _INDEX_WAIT_SEC
     found = _matches(api_url, word)
-    while found != sorted(expected) and time.monotonic() < deadline:
+    while not settled(found) and time.monotonic() < deadline:
         time.sleep(1.0)
         found = _matches(api_url, word)
-    assert found == sorted(expected), f"the search for {word} answered {found}, not {sorted(expected)}"
+    assert settled(found), f"the search for {word} answered {found}, which does not {what}"
 
 
 def _delete_pages(api_url: str, names: list[str]) -> None:
@@ -194,7 +196,7 @@ def test_a_page_renamed_in_the_wiki_tree_is_found_under_its_new_name_only() -> N
     old_name, new_name, word = f"ledger{suffix}", f"archive{suffix}", f"renameword{suffix}"
     _seed_page(api_url, old_name, word)
     try:
-        assert _matches(api_url, word) == [old_name], "the page is not found under the name it was written with"
+        _wait_for_matches(api_url, word, lambda found: old_name in found, "find the page under the name it was written with")
         warm_ui_route("/settings/wiki")
         wiki_page_url = f"{ui_url.rstrip('/')}/settings/wiki"
         with open_wiki_settings_mcp_page(wiki_page_url, timeout_ms=120_000, request_timeout_sec=180.0) as (client, page):
@@ -202,7 +204,12 @@ def test_a_page_renamed_in_the_wiki_tree_is_found_under_its_new_name_only() -> N
             dismiss_blocking_modals(client, page, recover_url=wiki_page_url)
             ensure_desktop_viewport(client, page)
             _rename_in_tree(client, page, old_name, new_name)
-        _wait_for_matches(api_url, word, [new_name])
+        _wait_for_matches(
+            api_url,
+            word,
+            lambda found: new_name in found and old_name not in found,
+            "find the page under its new name and not under the old one",
+        )
     finally:
         _delete_pages(api_url, [old_name, new_name])
 
@@ -221,14 +228,15 @@ def test_a_concept_search_returns_its_best_matches_and_takes_no_offset() -> None
     for name in names:
         _seed_page(api_url, name, word)
     try:
-        _wait_for_matches(api_url, word, names)
+        _wait_for_matches(api_url, word, lambda found: set(names) <= set(found), "hold the three pages")
 
         capped = _as_dict(http_json("GET", _concepts_url(api_url, word, limit=2)))
         assert isinstance(capped["concepts"], list) and len(capped["concepts"]) == 2, capped
         assert capped["has_more"] is True, capped
-        whole = _as_dict(http_json("GET", _concepts_url(api_url, word, limit=5, offset=0)))
-        assert isinstance(whole["concepts"], list) and sorted(whole["concepts"]) == sorted(names), whole
-        assert whole["has_more"] is False, whole
+        explicit = _as_dict(http_json("GET", _concepts_url(api_url, word, limit=5, offset=0)))
+        omitted = _as_dict(http_json("GET", _concepts_url(api_url, word, limit=5)))
+        assert explicit == omitted, f"an explicit offset=0 answered {explicit}, not {omitted}"
+        assert isinstance(explicit["concepts"], list) and set(names) <= set(explicit["concepts"]), explicit
 
         status, refusal = http_json_once("GET", _concepts_url(api_url, word, limit=2, offset=1))
         assert status == 400, f"a search with offset=1 was answered {status}: {refusal}"
@@ -236,6 +244,7 @@ def test_a_concept_search_returns_its_best_matches_and_takes_no_offset() -> None
         status, refusal = http_json_once("GET", _concepts_url(api_url, word, limit=2, offset=-1))
         assert status == 422, f"a search with a negative offset was answered {status}: {refusal}"
 
-        _wait_for_matches(api_url, word, names)
+        after_refusal = _as_dict(http_json("GET", _concepts_url(api_url, word, limit=5, offset=0)))
+        assert after_refusal == explicit, f"the refused offset changed the answer from {explicit} to {after_refusal}"
     finally:
         _delete_pages(api_url, names)

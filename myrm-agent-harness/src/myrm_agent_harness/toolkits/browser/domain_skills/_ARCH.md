@@ -3,8 +3,7 @@
 ## Overview
 
 Domain executable skills — manifest-based Python tool registry for repeated-domain
-acceleration. Complements `SiteExperienceStore` (prompt-layer knowledge: traps, flows)
-with an executable layer (Python tool scripts).
+acceleration, made of Python tool scripts.
 
 Navigate injection provides tool signatures (~20 tokens); actual scripts load on demand
 via `run_site_tool` action in `browser_manage_tool`.
@@ -12,10 +11,10 @@ via `run_site_tool` action in `browser_manage_tool`.
 ## Architecture
 
 ```
-SiteExperience (prompt layer)     DomainSkill (executable layer)
-├─ known_traps                    ├─ manifest.json
-├─ successful_flows               ├─ tools/*.py
-└─ navigate injection (~text)     └─ navigate injection (~signatures)
+DomainSkill
+├─ manifest.json
+├─ tools/*.py
+└─ navigate injection (~signatures)
 ```
 
 ## File & Submodule Index

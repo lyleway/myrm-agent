@@ -66,15 +66,9 @@ async def _next_clock_tick() -> None:
     await asyncio.sleep(0.002)
 
 
-def _utc(moment: datetime | None) -> datetime | None:
-    """The SQL store hands timestamps back as naive UTC; both forms name the same instant."""
-    return moment.replace(tzinfo=UTC) if moment is not None and moment.tzinfo is None else moment
-
-
 def _is_just_now(moment: datetime) -> bool:
-    """The SQL store stamps with the database clock, in whole seconds, so 'now' gets a few seconds of room."""
-    stamped = _utc(moment)
-    return stamped is not None and abs(datetime.now(UTC) - stamped) < timedelta(seconds=10)
+    """A stamp the store takes is within a few seconds of now: an insert takes the database clock, in whole seconds."""
+    return abs(datetime.now(UTC) - moment) < timedelta(seconds=10)
 
 
 def _job(
@@ -221,7 +215,7 @@ async def test_earliest_next_run_ignores_inactive_and_unscheduled_jobs(store: Cr
         _job("unscheduled"),
     )
 
-    assert _utc(await store.earliest_next_run()) == _at(10)
+    assert await store.earliest_next_run() == _at(10)
 
 
 async def test_advance_next_run_books_a_due_job_for_exactly_one_caller(store: CronStore) -> None:
@@ -233,9 +227,8 @@ async def test_advance_next_run_books_a_due_job_for_exactly_one_caller(store: Cr
 
     booked_job, untouched = await store.get_job("a"), await store.get_job("b")
     assert booked_job is not None and untouched is not None
-    untouched_slot = _utc(untouched.next_run_at)
-    assert _utc(booked_job.next_run_at) == booked
-    assert untouched_slot is not None and untouched_slot < datetime.now(UTC)
+    assert booked_job.next_run_at == booked
+    assert untouched.next_run_at is not None and untouched.next_run_at < datetime.now(UTC)
 
 
 async def test_advance_next_run_refuses_what_is_not_a_due_active_job(store: CronStore) -> None:
@@ -251,7 +244,7 @@ async def test_advance_next_run_refuses_what_is_not_a_due_active_job(store: Cron
     for job_id in ("later", "paused", "done", "unscheduled", "missing"):
         assert await store.advance_next_run(job_id, next_run_at=_from_now(90)) is False
 
-    assert {job.id: _utc(job.next_run_at) for job in await store.list_jobs()} == {
+    assert {job.id: job.next_run_at for job in await store.list_jobs()} == {
         "later": not_due,
         "paused": due,
         "done": due,
@@ -274,7 +267,7 @@ async def test_advance_next_run_stores_a_zoned_instant_as_utc(store: CronStore) 
     assert await store.advance_next_run("a", next_run_at=booked) is True
 
     stored = await store.get_job("a")
-    assert stored is not None and _utc(stored.next_run_at) == booked
+    assert stored is not None and stored.next_run_at == booked
 
 
 async def test_advance_next_run_stamps_updated_at_only_when_it_books(store: CronStore) -> None:
@@ -287,7 +280,7 @@ async def test_advance_next_run_stamps_updated_at_only_when_it_books(store: Cron
 
     refused, booked = await store.get_job("later"), await store.get_job("due")
     assert refused is not None and booked is not None
-    assert _utc(refused.updated_at) == stamp
+    assert refused.updated_at == stamp
     assert _is_just_now(booked.updated_at)
 
 
@@ -305,7 +298,7 @@ async def test_save_job_keeps_the_instant_of_a_zoned_timestamp_on_insert_and_on_
         await store.save_job(saved)
         stored = await store.get_job("zoned")
         assert stored is not None
-        assert {field: _utc(getattr(stored, field)) for field in instants} == instants
+        assert {field: getattr(stored, field) for field in instants} == instants
 
 
 async def test_save_job_upserts_by_id_and_delete_job_reports_whether_a_row_went(store: CronStore) -> None:
@@ -342,7 +335,7 @@ async def test_save_job_stamps_updated_at_on_insert_and_keeps_the_given_value_on
     await store.save_job(replace(created, name="renamed", updated_at=stamp))
 
     stored = await store.get_job("one")
-    assert stored is not None and _utc(stored.updated_at) == stamp
+    assert stored is not None and stored.updated_at == stamp
 
 
 async def test_runs_list_newest_first_with_filters_pagination_and_counts(store: CronStore) -> None:

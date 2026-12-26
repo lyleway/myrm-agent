@@ -1,6 +1,7 @@
 """Unit tests for tests/support/test_secrets.py."""
 
 from tests.support.test_secrets import (
+    DEFAULT_E2E_MODEL,
     TestSecrets,
     apply_test_secrets_to_environ,
     clear_test_secrets_cache,
@@ -19,6 +20,20 @@ def test_load_test_secrets_returns_mapping() -> None:
 def test_has_basic_credentials_false_when_empty() -> None:
     secrets = TestSecrets(raw={})
     assert secrets.has_basic_credentials is False
+
+
+def test_model_defaults_to_the_code_side_default_when_nothing_names_one() -> None:
+    secrets = TestSecrets(raw={"BASIC_API_KEY": "k", "BASIC_MODEL": "", "LITE_MODEL": None})
+
+    assert secrets.basic_model == secrets.lite_model == DEFAULT_E2E_MODEL
+    assert secrets.has_basic_credentials is True
+    assert secrets.has_lite_credentials is True
+
+
+def test_a_named_model_wins_and_lite_follows_basic_only_when_unnamed() -> None:
+    assert TestSecrets(raw={"BASIC_MODEL": "vendor/basic"}).basic_model == "vendor/basic"
+    assert TestSecrets(raw={"BASIC_MODEL": "vendor/basic"}).lite_model == "vendor/basic"
+    assert TestSecrets(raw={"BASIC_MODEL": "vendor/basic", "LITE_MODEL": "vendor/lite"}).lite_model == "vendor/lite"
 
 
 def test_resolve_test_env_prefers_environ_over_secrets(monkeypatch) -> None:

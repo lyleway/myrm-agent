@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -268,5 +268,135 @@ describe('MemoryCitationsButton', () => {
   it('returns null when evidence count is zero and not degraded', () => {
     const { container } = render(<MemoryCitationsButton sources={[]} references={[]} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('counts the wiki pages cited and groups each page under its name', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryCitationsButton
+        sources={[
+          {
+            index: 1,
+            type: 'knowledge',
+            kb_name: 'LLM-Wiki',
+            filename: 'budget',
+            path: '/concepts/budget.md',
+            section: 'Budget',
+            level: 'L2',
+            snippet: 'Budget excerpt',
+          },
+          {
+            index: 2,
+            type: 'knowledge',
+            kb_name: 'LLM-Wiki',
+            filename: 'herd',
+            path: '/concepts/herd.md',
+            section: 'Herd',
+            level: 'L2',
+            snippet: 'Herd excerpt',
+          },
+          {
+            index: 3,
+            type: 'knowledge',
+            kb_name: 'LLM-Wiki',
+            filename: 'budget',
+            path: '/concepts/budget.md',
+            section: 'Claim',
+            level: 'L2',
+            claim_id: 'claim.budget',
+            claim_text: 'Budget fact',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('memory-citations-button')).toHaveAttribute('data-evidence-count', '2');
+
+    await user.click(screen.getByRole('button', { name: /buttonAria/ }));
+
+    const pages = screen.getAllByTestId('evidence-page');
+    expect(pages).toHaveLength(2);
+    expect(within(pages[0]).getByText('budget')).toBeInTheDocument();
+    expect(within(pages[0]).getByText('[1]')).toBeInTheDocument();
+    expect(within(pages[0]).getByText('[3]')).toBeInTheDocument();
+    expect(within(pages[1]).getByText('herd')).toBeInTheDocument();
+    expect(within(pages[1]).getByText('[2]')).toBeInTheDocument();
+  });
+
+  it('lists supporting wiki entries beside the pages without counting them', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryCitationsButton
+        sources={[
+          {
+            index: 1,
+            type: 'knowledge',
+            kb_name: 'LLM-Wiki',
+            filename: 'budget',
+            path: '/concepts/budget.md',
+            level: 'L2',
+            snippet: 'Budget excerpt',
+          },
+          {
+            index: 2,
+            type: 'knowledge',
+            kb_name: 'LLM-Wiki',
+            filename: 'index',
+            path: 'wiki/index.md',
+            section: 'index_routing',
+            level: 'L0',
+            snippet: 'Catalog entry',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('memory-citations-button')).toHaveAttribute('data-evidence-count', '1');
+
+    await user.click(screen.getByRole('button', { name: /buttonAria/ }));
+
+    expect(screen.getAllByTestId('evidence-page')).toHaveLength(1);
+    expect(screen.getByText('[2]')).toBeInTheDocument();
+  });
+
+  it('counts each other source one by one beside the wiki pages', () => {
+    render(
+      <MemoryCitationsButton
+        sources={[
+          { index: 1, type: 'web_search', title: 'Doc Alpha', url: 'https://example.com/alpha' },
+          {
+            index: 2,
+            type: 'knowledge',
+            kb_name: 'LLM-Wiki',
+            filename: 'budget',
+            path: '/concepts/budget.md',
+            level: 'L2',
+            snippet: 'Budget excerpt',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('memory-citations-button')).toHaveAttribute('data-evidence-count', '2');
+  });
+
+  it('keeps the evidence button when only supporting wiki entries are present', () => {
+    render(
+      <MemoryCitationsButton
+        sources={[
+          {
+            index: 1,
+            type: 'knowledge',
+            kb_name: 'LLM-Wiki',
+            filename: 'herds',
+            path: '/concepts/herds/.abstract.md',
+            level: 'L0',
+            snippet: 'Directory summary',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('memory-citations-button')).toHaveAttribute('data-evidence-count', '0');
   });
 });

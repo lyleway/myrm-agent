@@ -226,30 +226,6 @@ def test_video_tool_is_mounted_when_only_a_fallback_has_a_key() -> None:
     assert [getattr(tool, "name", None) for tool in tools] == ["video_tool"]
 
 
-@_SAVED_GATEWAYS
-def test_video_engine_and_its_fallbacks_route_through_the_gateway_the_credential_gate_accepted(
-    saved: dict[str, object],
-) -> None:
-    captured: list[VideoGenerationConfig] = []
-
-    def capture(config: VideoGenerationConfig, **_: object) -> object:
-        captured.append(config)
-        return object()
-
-    with patch("app.ai_agents.media_tools.create_video_generation_tool", side_effect=capture):
-        tools = _video_tools(
-            provider="volcengine",
-            model="seedance-2-0",
-            gateway_config=saved,
-            fallback_providers=[{"provider": "gemini", "model": "gemini-omni-1.2-flash", "api_key": "fb-key"}],
-        )
-
-    assert len(tools) == 1
-    (config,) = captured
-    assert config.gateway_config == _ROUTED
-    assert [fallback.gateway_config for fallback in config.fallback_configs] == [_ROUTED]
-
-
 def test_video_fallbacks_the_registry_does_not_serve_are_dropped() -> None:
     captured: list[VideoGenerationConfig] = []
 

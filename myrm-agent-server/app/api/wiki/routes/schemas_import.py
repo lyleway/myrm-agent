@@ -119,7 +119,7 @@ class ImportVideoRequest(BaseModel):
     url: str = Field(
         ...,
         min_length=1,
-        description="Online video URL (e.g. Bilibili, YouTube)",
+        description="Online video URL (e.g. YouTube)",
     )
     folder_path: str = Field(
         default="videos",
