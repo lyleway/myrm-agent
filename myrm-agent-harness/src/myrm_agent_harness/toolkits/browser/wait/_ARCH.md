@@ -2,7 +2,7 @@
 
 ## Overview
 
-Page wait strategies — hybrid detection for optimal page ready detection. Four strategies (smart/hybrid/dom_stable/networkidle) with runtime statistics, domain-level learning, and full metrics. Also the wait an interaction ends with (`settle_after_action`), which is not a readiness strategy: it waits for the requests the action itself started.
+Page wait strategies — hybrid detection for optimal page ready detection. Four strategies (smart/hybrid/dom_stable/networkidle) with runtime statistics and full metrics. Also the wait an interaction ends with (`settle_after_action`), which is not a readiness strategy: it waits for the requests the action itself started.
 
 ## File & Submodule Index
 
