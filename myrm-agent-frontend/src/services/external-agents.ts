@@ -39,6 +39,8 @@ export interface ExternalAgentContract {
   transport: ExternalAgentType;
   /** True when the agent connects to no MCP server (shared memory is one) in a folder it has not been told to trust. */
   mcpNeedsTrustedFolder: boolean;
+  /** True when the agent asks before it acts (the contract's ask proof); false for an engine with no such proof, where only Full Autonomy runs it. */
+  asksBeforeActing: boolean;
   /** False where the deployment does not run this agent at all (a hosted deployment). */
   availableInDeployment: boolean;
 }

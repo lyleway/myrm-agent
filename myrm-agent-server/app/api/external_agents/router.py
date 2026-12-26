@@ -146,7 +146,7 @@ async def external_agent_auth_status() -> dict[str, object]:
 @router.get("/catalog")
 async def external_agent_catalog() -> dict[str, object]:
     """The agents the app can offer, as their contracts say: what each is called, how it is driven, whether this
-    deployment runs it, and the name and description an agent added from it starts with.
+    deployment runs it, and the name and description an agent added from it starts with; ``asksBeforeActing`` is derived from the contract's ask proof (``acp_no_ask_proof``).
 
     Nothing is detected or started, so the answer is immediate and does not depend on what is installed or logged in
     (that is ``/auth/status``); the settings screen holds no list of agents of its own and builds its add form from this.
@@ -162,6 +162,7 @@ async def external_agent_catalog() -> dict[str, object]:
                 "description": spec.description,
                 "transport": spec.transport,
                 "mcpNeedsTrustedFolder": spec.mcp_needs_trusted_folder,
+                "asksBeforeActing": not spec.acp_no_ask_proof,
                 "availableInDeployment": blocked_backend(spec.backend) is None,
             }
             for spec in all_drivers()

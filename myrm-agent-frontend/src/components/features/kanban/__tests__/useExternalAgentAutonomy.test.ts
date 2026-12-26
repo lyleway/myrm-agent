@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ExternalAgentConfig } from '@/services/config/configPolicyValues';
 import type { ExternalAgentContract } from '@/services/external-agents';
-import { useExternalAgentAutonomy } from '../useExternalAgentAutonomy';
+import { useExternalAgentAskProof, useExternalAgentAutonomy } from '../useExternalAgentAutonomy';
 
 const given = vi.hoisted(() => ({
   stored: undefined as unknown,
@@ -14,7 +14,11 @@ vi.mock('@/components/features/settings/sections/integration/useExternalAgentCat
   useExternalAgentCatalog: () => given.catalog,
 }));
 
-function contract(backend: string, transport: ExternalAgentContract['transport']): ExternalAgentContract {
+function contract(
+  backend: string,
+  transport: ExternalAgentContract['transport'],
+  asksBeforeActing = true,
+): ExternalAgentContract {
   return {
     backend,
     title: backend,
@@ -22,6 +26,7 @@ function contract(backend: string, transport: ExternalAgentContract['transport']
     description: '',
     transport,
     mcpNeedsTrustedFolder: false,
+    asksBeforeActing,
     availableInDeployment: true,
   };
 }
@@ -67,5 +72,14 @@ describe('useExternalAgentAutonomy', () => {
     given.catalog = [];
 
     expect(renderHook(() => useExternalAgentAutonomy('my-claude')).result.current).toBeNull();
+  });
+
+  it('tells whether the named agent asks before it acts, and nothing for an unknown agent', () => {
+    given.catalog = [contract('claude', 'cli'), contract('gemini', 'acp', false)];
+    given.stored = { agents: [agent('my-claude', 'cli', 'claude'), agent('my-pi', 'acp', 'gemini')] };
+
+    expect(renderHook(() => useExternalAgentAskProof('my-claude')).result.current).toBe(true);
+    expect(renderHook(() => useExternalAgentAskProof('my-pi')).result.current).toBe(false);
+    expect(renderHook(() => useExternalAgentAskProof('not-stored')).result.current).toBeNull();
   });
 });

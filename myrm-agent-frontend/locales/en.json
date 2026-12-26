@@ -8412,7 +8412,8 @@
     "unknown": "Unknown",
     "handoffSelectAgentRequired": "Select the agent that should receive the task",
     "handoffSuccess": "Task handed over",
-    "handoffFailed": "Failed to hand over the task"
+    "handoffFailed": "Failed to hand over the task",
+    "externalModeNoAsk": "This agent does not ask before it acts, so on this task it runs in Full Autonomy and will not wait for your approval."
   },
   "channels": {
     "sectionTitle": "Message Channels",
@@ -14946,7 +14947,8 @@
         },
         "facts": {
           "kimi": "Kimi Code signs in with its own login, run in the terminal below. The app keeps it from updating itself while it runs (KIMI_CODE_NO_AUTO_UPDATE=1), so the version you checked is the one that runs. A login counts only when both its token and its provider settings are there.",
-          "opencode": "The app writes OpenCode's permission settings itself: OpenCode is made to ask before each action. In allow-all mode the app answers those asks with allow. Where enterprise-managed settings say otherwise, they take precedence."
+          "opencode": "The app writes OpenCode's permission settings itself: OpenCode is made to ask before each action. In allow-all mode the app answers those asks with allow. Where enterprise-managed settings say otherwise, they take precedence.",
+          "pi": "Pi does not ask before it acts. Under Full Autonomy, confirmations raised by its extensions are approved automatically and are not forwarded to you. It runs with your own access to this computer."
         },
         "presets": "Quick add",
         "descriptionLabel": "Description",
@@ -15037,7 +15039,9 @@
         "manualInstallDesc": "One-click install isn't available on this computer yet. Install it yourself with npm instead.",
         "manualInstallStepNode": "Install Node.js, which includes npm, if you don't have it yet.",
         "manualInstallStepRun": "Run the command above in a terminal on this computer.",
-        "manualInstallStepCheck": "Then choose Check again: this window finds the installed {backend}."
+        "manualInstallStepCheck": "Then choose Check again: this window finds the installed {backend}.",
+        "permissionHintNoAsk": "This agent does not ask before it acts, so Ask first cannot run it and Full Autonomy is the only mode. The app answers its approval requests with allow automatically, including confirmations raised by extensions, and leaves none for you to approve.",
+        "permissionNoAskNeedsFullAutonomy": "This agent can only run in Full Autonomy. Choose Full Autonomy before saving."
       },
       "showSystemMessages": "Show System Messages",
       "showSystemMessagesDesc": "Display AI system prompts (System Prompts) in chat",

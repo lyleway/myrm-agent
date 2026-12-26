@@ -9,7 +9,10 @@ import KanbanExternalModeField from '../KanbanExternalModeField';
 const intl = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 const autonomy = vi.hoisted(() => ({ value: 'host' as AutonomyLimit }));
 vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
-vi.mock('../useExternalAgentAutonomy', () => ({ useExternalAgentAutonomy: () => autonomy.value }));
+vi.mock('../useExternalAgentAutonomy', () => ({
+  useExternalAgentAutonomy: () => autonomy.value,
+  useExternalAgentAskProof: () => true,
+}));
 
 /** What a person reads in each interface language; a missing key would show here as a raw key path instead. */
 const COPY = {

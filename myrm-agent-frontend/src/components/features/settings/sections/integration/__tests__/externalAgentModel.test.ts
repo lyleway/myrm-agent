@@ -15,6 +15,7 @@ import {
   needsAskMode,
   normalizePermissionMode,
   permissionHintKey,
+  requiresFullAutonomy,
   toDraft,
 } from '../externalAgentModel';
 import { contract, knownContracts, newContract } from './knownAgents';
@@ -44,6 +45,21 @@ describe('permission and backend rules', () => {
     ['cli', '', 'permissionHintUnrestricted'],
   ] as const)('explains what the safe mode means for a %s agent running %s', (type, command, hint) => {
     expect(permissionHintKey(type, command, KNOWN)).toBe(hint);
+  });
+
+  it('says a known engine that does not ask gets only Full Autonomy and explains why', () => {
+    const noAsk = [contract('gemini'), newContract('pi', 'acp', { asksBeforeActing: false })];
+
+    expect(permissionHintKey('acp', 'pi', noAsk)).toBe('permissionHintNoAsk');
+    expect(requiresFullAutonomy('acp', 'pi', noAsk)).toBe(true);
+    expect(autonomyLimit('acp', 'pi', noAsk)).toBe('none');
+    expect(permissionHintKey('acp', 'gemini', noAsk)).toBe('permissionHintAsk');
+    expect(requiresFullAutonomy('acp', 'gemini', noAsk)).toBe(false);
+  });
+
+  it('keeps a known engine that asks on the asking hint and host autonomy', () => {
+    expect(permissionHintKey('acp', 'gemini', KNOWN)).toBe('permissionHintAsk');
+    expect(autonomyLimit('acp', 'gemini', KNOWN)).toBe('host');
   });
 
   it('says a custom ACP command asks in the mode the user named, once one is named', () => {

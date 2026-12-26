@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { agentRow, knownContracts, type KnownBackend } from './knownAgents';
+import { agentRow, knownContracts, newContract, type KnownBackend } from './knownAgents';
 
 const stableT = Object.assign((key: string) => key, { has: (key: string) => key.trim().length > 0 });
 
@@ -228,5 +228,52 @@ describe('ExternalAgentsConfig auth mode', () => {
     await userEvent.click(screen.getByRole('button', { name: 'save' }));
 
     expect(savedAgent().authMode).toBe('api_key');
+  });
+});
+describe('ExternalAgentsConfig an engine that does not ask before it acts', () => {
+  const piAgent = agent({ name: 'pi', command: 'pi', type: 'acp', args: [] });
+
+  beforeEach(() => {
+    mocks.set.mockClear();
+    mocks.toast.error.mockClear();
+    mocks.saved = { agents: [piAgent] };
+    mocks.catalog = knownContracts();
+  });
+
+  it('shows the no-ask hint and refuses to save while it is still on Ask first', async () => {
+    mocks.catalog = [...knownContracts(), newContract('pi', 'acp', { asksBeforeActing: false })];
+    await openEditor();
+
+    expect(await screen.findByText('permissionHintNoAsk')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'save' }));
+
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.toast.error).toHaveBeenCalledWith('permissionNoAskNeedsFullAutonomy');
+  });
+
+  it('disables Ask first and lets Full Autonomy save', async () => {
+    mocks.catalog = [...knownContracts(), newContract('pi', 'acp', { asksBeforeActing: false })];
+    await openEditor();
+    expect(await screen.findByText('permissionHintNoAsk')).toBeInTheDocument();
+
+    const trigger = within(screen.getByTestId('external-agent-permission-mode')).getByRole('combobox');
+    await userEvent.click(trigger);
+    expect(screen.getByRole('option', { name: 'permissionSafe' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'permissionAllowAll' })).not.toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(screen.getByRole('option', { name: 'permissionAllowAll' }));
+    await userEvent.click(screen.getByRole('button', { name: 'save' }));
+
+    expect(savedAgent()).toMatchObject({ command: 'pi', permissionMode: 'allow_all' });
+  });
+
+  it('leaves an engine that asks on the existing hint and allows saving Ask first', async () => {
+    mocks.saved = { agents: [agent()] };
+    await openEditor();
+
+    expect(await screen.findByText('permissionHintAsk')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'save' }));
+
+    expect(savedAgent()).toMatchObject({ permissionMode: 'safe' });
+    expect(mocks.toast.error).not.toHaveBeenCalled();
   });
 });
