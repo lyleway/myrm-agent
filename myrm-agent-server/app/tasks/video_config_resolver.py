@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.llms.video import VideoGenerationConfig
 from myrm_agent_harness.toolkits.tasks import Task
 from pydantic import SecretStr
@@ -51,12 +50,6 @@ def _required_str(payload: dict[str, object], key: str) -> str:
     if value is None:
         raise ValueError(f"Video task payload is missing required field: {key}")
     return value
-
-
-def _parse_gateway_config(value: object | None) -> ToolGatewayConfig | None:
-    if not isinstance(value, dict):
-        return None
-    return ToolGatewayConfig.model_validate(value)
 
 
 def _parse_api_key(value: object | None) -> SecretStr | None:
@@ -101,7 +94,6 @@ def _build_video_config(
         max_poll_attempts=_int_or(payload.get("max_poll_attempts"), _DEFAULT_MAX_POLL_ATTEMPTS),
         max_retries=_int_or(payload.get("max_retries"), _DEFAULT_MAX_RETRIES),
         fallback_configs=fallback_configs,
-        gateway_config=_parse_gateway_config(payload.get("gateway_config")),
         default_aspect_ratio=optional_str(payload.get("default_aspect_ratio")),
         default_resolution=optional_str(payload.get("default_resolution")),
         default_duration_seconds=optional_int(payload.get("default_duration_seconds")),

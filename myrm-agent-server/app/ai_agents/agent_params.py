@@ -109,7 +109,6 @@ class VideoGenerationParams(BaseModel):
     default_aspect_ratio: str | None = None
     default_resolution: str | None = None
     default_duration_seconds: int | None = None
-    gateway_config: dict[str, object] | None = None
 
 
 class TTSParams(BaseModel):

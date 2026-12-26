@@ -2,11 +2,13 @@
 
 A paid generation request is not idempotent: sending it again after the provider already took it creates a second
 paid job. Every media engine therefore has to ask the same questions before it repeats a call, and answers them here so
-they have one definition. An engine whose call went through the tool gateway also asks whether the failure is the
-gateway's own, which the user's own provider key gets past.
+they have one definition. An engine whose call went through the tool gateway also asks whether the gateway billed the call,
+since only a call it billed nothing for may be repeated over the user's own provider key.
 
 [INPUT]
 - httpx (POS: the exception types the media engines' HTTP calls raise)
+- infra.tool_gateway_billing::is_unbilled_gateway_failure (POS: the billing proof every engine shares)
+- transport.errors::LLMHTTPError (POS: the non-2xx HTTP answer of a provider, with its status)
 
 [OUTPUT]
 - SubmitOutcome: what a failed submission says about the provider having accepted the request
@@ -14,14 +16,14 @@ gateway's own, which the user's own provider key gets past.
 - classify_submit_failure(): the SubmitOutcome of a failed submission
 - is_transient_read_failure(): whether a failed read of an accepted job (its status or its result) may succeed when
   repeated
-- is_gateway_failure(): whether a failed call through the tool gateway is the gateway's own failure (down, out of
-  balance or too slow), so the same request may go to the provider over the user's own key
+- is_gateway_failure(): whether a failed call through the tool gateway was billed nothing, so the same request may go
+  to the provider over the user's own key
 
 [POS]
 Pure classification with no state and no I/O. Engines send a submission again only after NOT_ACCEPTED, and read an
 accepted job again only after a transient read failure; every other failure ends the attempt. The one deliberate
-repeat after an uncertain failure is the gateway bypass: the user configured their own key as the fallback, and the
-gateway's failure says nothing about the request itself.
+repeat after an uncertain failure is the gateway bypass, and only for a call the gateway billed nothing for: the user
+configured their own key as the fallback, and the request itself is unchanged.
 """
 
 from __future__ import annotations
@@ -29,6 +31,9 @@ from __future__ import annotations
 from enum import StrEnum
 
 import httpx
+
+from myrm_agent_harness.infra.tool_gateway_billing import is_unbilled_gateway_failure
+from myrm_agent_harness.toolkits.llms.transport.errors import LLMHTTPError
 
 
 class SubmitOutcome(StrEnum):
@@ -54,10 +59,6 @@ _SERVER_ERROR_FLOOR = 500
 
 # Statuses a later read may not repeat: request timeout, too early, rate limited.
 _TRANSIENT_READ_STATUSES = frozenset({408, 425, 429})
-
-# Statuses with which the tool gateway reports its own failure: out of balance, or the gateway or its upstream down or
-# too slow.
-_GATEWAY_FAILURE_STATUSES = frozenset({402, 502, 503, 504})
 
 
 def classify_submit_failure(exc: BaseException) -> SubmitOutcome:
@@ -93,17 +94,15 @@ def is_transient_read_failure(exc: BaseException) -> bool:
 
 
 def is_gateway_failure(exc: BaseException) -> bool:
-    """True when a call that went through the tool gateway failed because of the gateway: down, out of balance or slow.
+    """True when the tool gateway billed nothing for a failed call, so the user's own key may repeat the request.
 
-    A timeout is recognised by its type, because a real httpx timeout carries no text. A status of 402, 502, 503 or 504
-    is read from the response of an HTTPStatusError, or from the `status_code` that provider errors carry. Any other
-    failure is the gateway's only when its words name a missing credit or a timeout; a bad request, a refused key or a
-    rate limit is not.
+    Only the HTTP answer's status counts. A status a provider writes into its body (a refusal inside a 200 response) is
+    an answer the gateway committed, and a timeout is no proof either: the gateway may still bill a call the client gave
+    up on. Words in the message are never read.
     """
-    if isinstance(exc, httpx.TimeoutException):
-        return True
-    status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else getattr(exc, "status_code", None)
-    if status in _GATEWAY_FAILURE_STATUSES:
-        return True
-    message = str(exc).lower()
-    return "insufficient" in message or "timeout" in message
+    status: int | None = None
+    if isinstance(exc, LLMHTTPError):
+        status = exc.status_code
+    elif isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+    return is_unbilled_gateway_failure(exc, status)

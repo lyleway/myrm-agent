@@ -1,4 +1,4 @@
-"""Classification of failed paid-provider calls: what may be sent again, what may be read again, what is the gateway's."""
+"""Classification of failed paid-provider calls: what may be sent again, what may be read again, what the gateway billed."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from myrm_agent_harness.toolkits.llms._media_shared.upstream_failures import (
     is_gateway_failure,
     is_transient_read_failure,
 )
+from myrm_agent_harness.toolkits.llms.transport.errors import LLMHTTPError
 
 
 def _status_error(status: int) -> httpx.HTTPStatusError:
@@ -123,8 +124,15 @@ def _gateway_answer(status: int) -> httpx.HTTPStatusError:
     )
 
 
-class _ProviderError(Exception):
-    """An error that carries its status as an attribute, the way the image transport's provider errors do."""
+def _provider_answer(status: int) -> LLMHTTPError:
+    """A non-2xx answer of a provider, raised the way the transport raises it."""
+    request = httpx.Request("POST", "https://gateway.example/tool-relay/image_gen/openai")
+    response = httpx.Response(status, request=request)
+    return LLMHTTPError("openai", status, response.text, response)
+
+
+class _InBodyError(Exception):
+    """A refusal a provider writes into a successful answer, which carries its status as an attribute."""
 
     def __init__(self, status_code: int) -> None:
         super().__init__("provider error")
@@ -132,30 +140,43 @@ class _ProviderError(Exception):
 
 
 @pytest.mark.parametrize("status", [402, 502, 503, 504])
-def test_a_gateway_that_is_down_or_out_of_balance_is_the_gateways_failure(status: int) -> None:
+def test_a_gateway_answer_with_a_failure_status_is_billed_nothing(status: int) -> None:
     assert is_gateway_failure(_gateway_answer(status)) is True
-    assert is_gateway_failure(_ProviderError(status)) is True
+    assert is_gateway_failure(_provider_answer(status)) is True
 
 
 @pytest.mark.parametrize(
     "exc",
-    [httpx.ReadTimeout(""), httpx.ConnectTimeout(""), httpx.WriteTimeout(""), httpx.PoolTimeout("")],
-    ids=["read-timeout", "connect-timeout", "write-timeout", "pool-timeout"],
+    [httpx.ConnectError("refused"), httpx.ConnectTimeout(""), httpx.PoolTimeout("no free connection")],
+    ids=["connect-error", "connect-timeout", "pool-timeout"],
 )
-def test_a_timeout_is_the_gateways_failure_although_it_carries_no_text(exc: Exception) -> None:
-    assert str(exc) == ""
+def test_a_request_that_never_left_is_billed_nothing(exc: Exception) -> None:
     assert is_gateway_failure(exc) is True
 
 
+@pytest.mark.parametrize(
+    "exc",
+    [httpx.ReadTimeout(""), httpx.WriteTimeout(""), TimeoutError("gateway timed out")],
+    ids=["read-timeout", "write-timeout", "builtin-timeout"],
+)
+def test_a_timeout_proves_nothing_because_the_gateway_may_still_bill_the_call(exc: Exception) -> None:
+    assert is_gateway_failure(exc) is False
+
+
+def test_a_status_a_provider_writes_into_its_body_is_no_gateway_answer() -> None:
+    """The gateway has committed the 2xx answer that carries the refusal, so the call was billed."""
+    assert is_gateway_failure(_InBodyError(402)) is False
+
+
 @pytest.mark.parametrize("message", ["Insufficient Work Units", "gateway timeout while calling the provider"])
-def test_a_failure_whose_words_name_a_missing_credit_or_a_timeout_is_the_gateways_failure(message: str) -> None:
-    assert is_gateway_failure(RuntimeError(message)) is True
+def test_the_words_of_a_failure_prove_nothing(message: str) -> None:
+    assert is_gateway_failure(RuntimeError(message)) is False
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
 def test_an_answer_the_own_key_would_meet_again_is_not_the_gateways_failure(status: int) -> None:
     assert is_gateway_failure(_gateway_answer(status)) is False
-    assert is_gateway_failure(_ProviderError(status)) is False
+    assert is_gateway_failure(_provider_answer(status)) is False
 
 
 def test_an_unrelated_failure_is_not_the_gateways_failure() -> None:

@@ -925,7 +925,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `ai_agents/test_custom_agent_factory_build.py` | 模块 | CustomAgentFactory 的 build 路径：记忆搜索重绑、fork 上下文、MCP 运行时配置、模型解析与回退、记忆管理器失败降级 |
 | `ai_agents/test_custom_agent_factory_window.py` | 模块 | 自定义子 Agent 交给 harness 的上下文窗口：沿用父 Agent 的模型时取父 Agent 模型配置声明的窗口（没声明则不传，由 harness 读模型），自己点名模型时取该模型配置的窗口，点名的模型解析失败回落到父 Agent 的模型与窗口 |
 | `ai_agents/test_ephemeral_agent_factory.py` | 模块 | EphemeralAgentFactory 的 build 路径：记忆搜索重绑、技能写后端、fork 上下文、模型解析与回退 |
-| `ai_agents/test_agent_factory_tool_gateway.py` | 模块 | AgentFactory 把 Profile 配置的工具网关交给能经它路由的工具：搜索，以及 Profile 配置了的图片、视频、语音工具（三者各自单独配置时只有该工具得到网关，没配置的不会被凭空创建）；没有网关的智能体什么都不经网关路由 |
+| `ai_agents/test_agent_factory_tool_gateway.py` | 模块 | AgentFactory 把 Profile 配置的工具网关交给能经它路由的工具：搜索，以及 Profile 配置了的图片、语音工具（两者各自单独配置时只有该工具得到网关，没配置的不会被凭空创建；视频没有网关通路，它的参数不带网关）；没有网关的智能体什么都不经网关路由 |
 | `ai_agents/test_subagent_assembly.py` | 模块 | 两个子 Agent 工厂共用的装配步骤：工具白名单过滤、`memory_search_tool` 重绑、技能写后端、子 Agent 继承委派者的安全配置（委派者没有运行时配置时安静返回空，配置缺失时告警并回落到默认拒绝） |
 | `ai_agents/test_subagent_credential_track.py` | 模块 | 源码扫描：`app/` 里每处构造 `SubagentManagementExtension` 都传入该轮的凭证轨道（字面量与缺省都被拒绝），委派的子 Agent 才与该轮同口径门禁技能；目录→工厂→技能后端的真实路径由 `integration/skills/test_google_workspace_oauth_integration.py` 覆盖 |
 | `ai_agents/general_agent/test_credential_track_threading.py` | 模块 | 回合凭证轨道在 `AgentFactory` → GeneralAgent → 技能后端这条路上不丢：参数选的轨道交给 GeneralAgent，没写轨道的参数按个人轨道；技能后端按该智能体的轨道构建，任何一跳丢掉轨道，所有者凭证门禁的技能就会列给没有这些凭证的回合 |
