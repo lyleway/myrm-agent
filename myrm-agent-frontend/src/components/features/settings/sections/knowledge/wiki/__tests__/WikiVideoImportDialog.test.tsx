@@ -34,11 +34,11 @@ function failure(over: Partial<ImportVideoResponse>): ImportVideoResponse {
 
 const LABELS: Record<MockLocale, { placeholder: string; start: string }> = {
   en: {
-    placeholder: 'https://www.bilibili.com/video/BV... or https://www.youtube.com/watch?v=...',
+    placeholder: 'https://www.youtube.com/watch?v=...',
     start: 'Start Ingesting',
   },
   zh: {
-    placeholder: 'https://www.bilibili.com/video/BV... 或 https://www.youtube.com/watch?v=...',
+    placeholder: 'https://www.youtube.com/watch?v=...',
     start: '开始解析入库',
   },
 };
@@ -92,8 +92,6 @@ const READABLE_LINKS = [
   'https://www.youtube.com/live/dQw4w9WgXcQ',
   'https://www.youtube.com/embed/dQw4w9WgXcQ',
   'https://youtu.be/dQw4w9WgXcQ?t=30',
-  'https://www.bilibili.com/video/BV1xx411c7mD',
-  'https://b23.tv/abc123',
 ];
 
 const UNREADABLE_LINKS = [
@@ -101,6 +99,8 @@ const UNREADABLE_LINKS = [
   'https://www.youtube.com/channel/UC1234567890',
   'https://www.youtube.com/playlist?list=PL1234567890',
   'https://www.youtube.com/watch?list=PL1234567890',
+  'https://www.bilibili.com/video/BV1xx411c7mD',
+  'https://b23.tv/abc123',
   'https://www.bilibili.com/',
   'https://example.com/watch?v=dQw4w9WgXcQ',
   'https://vimeo.com/123456789',

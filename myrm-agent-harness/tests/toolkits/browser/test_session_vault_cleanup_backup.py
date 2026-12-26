@@ -108,14 +108,13 @@ async def test_live_sessions_and_sessions_without_expiry_are_untouched(backend: 
 
 
 @pytest.mark.asyncio
-async def test_a_cached_entry_does_not_outlive_its_set_aside_file(backend: FileVaultBackend) -> None:
-    """The file becomes unreadable behind the vault's back; the sweep must drop the stale cache too."""
+async def test_set_aside_file_is_not_loadable(backend: FileVaultBackend) -> None:
+    """The file becomes unreadable behind the vault's back; once the sweep sets it aside, load finds nothing."""
     key = os.urandom(32)
     vault = SessionVault(backend, key)
-    await vault.save("cached.example.com", _STATE, ttl_days=30)
-    assert await vault.load("cached.example.com") is not None
-    backend._path("cached.example.com").write_bytes(b"x" * 64)
+    await vault.save("unreadable.example.com", _STATE, ttl_days=30)
+    backend._path("unreadable.example.com").write_bytes(b"x" * 64)
 
     assert await vault.cleanup_expired() == 1
 
-    assert await vault.load("cached.example.com") is None
+    assert await vault.load("unreadable.example.com") is None

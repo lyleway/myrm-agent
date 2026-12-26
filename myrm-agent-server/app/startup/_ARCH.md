@@ -20,6 +20,7 @@
 | listen_address.py | 核心 | 桌面 sidecar（PyInstaller 入口 `app/main.py`）的监听地址：`publish_listen_address` 按运行方式解析 `(host, port)`（WebUI 取 `webui.port`、Remote 绑 `0.0.0.0`，否则取 `settings.port`），在服务器绑定前调用 `set_runtime_listen`，让 `/api/v1/health` 报告真实端口（非默认端口运行时不再沿用模块默认值 8080）；`run.py` 自行探测可用端口，直接调用 `set_runtime_listen` | ✅ |
 | desktop_path.py | 辅助 | 桌面 sidecar PATH 补全（`hydrate_desktop_path`）：仅当 `MYRM_SHELL_PID` 存在（Tauri 壳注入）且非 Windows 时，用用户的 `-i -l` 登录 shell 探测 PATH（5s 超时杀进程组、输出走匿名文件、HOME 取账户目录、去除 ZDOTDIR、仅保留绝对路径），按「登录 shell → 继承 PATH → 现存常见工具目录」合并去重；常见工具目录（`COMMON_TOOL_DIRS`：`/usr/local/bin`、Homebrew、`~/.local/bin`、`~/.cargo/bin`，HOME 不可解析时只取系统目录）即使登录 shell 探测失败也保证这些 CLI 能被 bash 执行。仅处理 PATH，不导入其它变量。由 `server/lifespan/app.py` 最前置以后台任务启动，与阶段 1a（数据库/迁移）并行，阶段 1b（首个 spawn 子进程或按 PATH 检查 skill `requires.bins` 的阶段）之前必须完成（dev `run.py` 与 release PyInstaller `app/main.py` 两条入口共用 lifespan） | ✅ |
 | local_search_bootstrap.py | 辅助 | 本地/WebUI 模式 best-effort SearXNG 引导（`try_start_local_search_profile`，docker compose search profile，非阻塞；供 `services/config/searxng_setup.py` 消费） | ✅ |
+| retired_state.py | 辅助 | 退役功能状态文件的启动清扫（`sweep_retired_state_files`）：只在 `resolve_workspace_state_dir()` 解析出的当前状态根里删除 `domain_metrics.json`、`site_experience.json`，不读取其他根（用户主目录的默认根等），以免隔离运行触碰真实用户数据；没有任何功能读写这两个名字，已删净时为空操作；由 `server/lifespan/app.py` 以 `asyncio.to_thread` 调用 | ✅ |
 
 ---
 
@@ -35,6 +36,7 @@ uvicorn_runner.py ──→ gc_policy, health_check, app.config (env / deploy_mo
 granian_runner.py ──→ health_check, granian_log_config.json (按路径交给 granian 的 `--log-config`；其中 `RedactingFormatter` 由 granian 的 dictConfig 按点号路径 `myrm_agent_harness.agent.security.redact` 导入，与 `app/config/logging.py` 的 import 同一路径；import 门禁只扫 `.py`，JSON 里的路径要与之保持一致), granian (sandbox 组：uv sync --group sandbox)
 listen_address.py ──→ app.config.settings / deploy_mode, app.server.runtime_dev_info；被 app/main.py 的脚本入口消费
 local_search_bootstrap.py ──→ docker compose search profile (best-effort, 非阻塞)
+retired_state.py ──→ myrm_agent_harness.api (resolve_workspace_state_dir)；被 server/lifespan/app.py 消费
 desktop_path.py ──→ 用户登录 shell (子进程探测，失败降级为常见工具目录)；被 app/server/lifespan/app.py 消费
 run.py (根目录) ──→ 以上全部 (编排入口)
 ```

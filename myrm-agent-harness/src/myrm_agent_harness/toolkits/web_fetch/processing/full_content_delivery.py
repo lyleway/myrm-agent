@@ -49,7 +49,8 @@ _SOURCE_CUT_NOTICE = (
 _BLOCKED_STOP_GUIDANCE = (
     "Access was explicitly blocked by the target site (e.g. HTTP 403/429 or WAF challenge). "
     "Do NOT retry fetching URLs marked (blocked by site) via terminal tools (such as curl), alternate user-agents, proxies, or reader mirrors. "
-    "Inform the user that those pages could not be read due to site access restrictions, and answer using available search snippets or suggest an alternative."
+    "Inform the user that those pages could not be read due to site access restrictions, and answer using available search snippets or suggest an alternative. "
+    "Suggest that the user open those pages in their own browser, which may be able to read them, and share the text they need."
 )
 _NEEDS_LOGIN_GUIDANCE = (
     "Pages marked (sign-in required) lead to a sign-in page, so their content cannot be read without a signed-in session. "

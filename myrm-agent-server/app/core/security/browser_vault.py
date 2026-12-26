@@ -65,13 +65,7 @@ def get_global_session_vault() -> SessionVault:
         encryption_key = _get_encryption_key()
         backend = FileVaultBackend(vault_dir)
 
-        _global_vault = SessionVault(
-            backend,
-            encryption_key,
-            cache_ttl=300,
-            cache_max_size=100,
-            cache_max_memory_mb=50,
-        )
+        _global_vault = SessionVault(backend, encryption_key)
 
         logger.info("Global SessionVault initialized (vault_dir=%s)", vault_dir)
 
@@ -98,13 +92,7 @@ def get_agent_session_vault(agent_id: str) -> SessionVault:
     encryption_key = _get_encryption_key()
     backend = FileVaultBackend(vault_dir)
 
-    vault = SessionVault(
-        backend,
-        encryption_key,
-        cache_ttl=300,
-        cache_max_size=50,
-        cache_max_memory_mb=20,
-    )
+    vault = SessionVault(backend, encryption_key)
 
     _agent_vaults[agent_id] = vault
     logger.info(
@@ -142,7 +130,7 @@ async def cleanup_all_agent_vaults() -> int:
             vault = _agent_vaults[agent_id]
         else:
             backend = FileVaultBackend(sub_dir)
-            vault = SessionVault(backend, encryption_key, cache_max_size=0)
+            vault = SessionVault(backend, encryption_key)
 
         try:
             removed = await vault.cleanup_expired()

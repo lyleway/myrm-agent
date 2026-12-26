@@ -349,20 +349,8 @@ class TestNavigatorPrivateNetworks:
         assert status == 200
 
 
-class TestNavigatorDomainAndWaitLogging:
-    """The domain a navigation is attributed to, and how its wait outcome is reported."""
-
-    @pytest.mark.parametrize(
-        ("url", "domain"),
-        [
-            ("https://Example.COM/Path?q=1", "example.com"),
-            ("About:Blank", "about:blank"),
-            ("http://[::1", "http://[::1"),
-        ],
-        ids=["host-lowercased", "no-host-keeps-the-url", "unparseable-keeps-the-url"],
-    )
-    def test_extract_domain(self, url: str, domain: str):
-        assert Navigator._extract_domain(url) == domain
+class TestNavigatorWaitLogging:
+    """How a wait outcome is reported."""
 
     @pytest.mark.parametrize(
         ("reason", "level", "fragment"),

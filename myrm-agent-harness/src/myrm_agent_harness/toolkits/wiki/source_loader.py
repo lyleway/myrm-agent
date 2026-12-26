@@ -1,7 +1,7 @@
 """Source loading for Wiki ingestion: the readable text of a web page or a local file, or a reason it has none.
 
 [INPUT]
-- toolkits.web_fetch::web_fetch_tools (POS: Global FetchEngine singleton — SSRF-guarded HTTP fetch, YouTube/Bilibili subtitles)
+- toolkits.web_fetch::web_fetch_tools (POS: Global FetchEngine singleton — SSRF-guarded HTTP fetch, YouTube subtitles)
 - toolkits.file_parsers::get_parser, is_supported, supported_extensions (POS: Document parsers for PDF, Office, images and more)
 - toolkits.file_parsers::TextDecodingError, decode_text_bytes (POS: Text bytes to str: UTF-8, Unicode BOM or an identifiable legacy encoding such as GBK)
 - utils.content_sniff::PayloadKind, classify_payload (POS: Tells a binary file from text)

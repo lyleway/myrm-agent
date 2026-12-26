@@ -1,7 +1,6 @@
-"""FetchEngine network fetch, platform fast-path, L1 HTTP / L4 escalation, and failure-history helpers.
+"""FetchEngine network fetch, platform fast-path, and L1 HTTP / L4 escalation.
 
 [INPUT]
-web_fetch.extractors.bilibili_extractor::extract_bilibili_subtitle, is_bilibili_url (POS: Bilibili subtitle fast-path)
 web_fetch.extractors.weixin_extractor::extract_weixin_article, has_weixin_js_content, is_weixin_article_url, parse_weixin_article_html (POS: WeChat article fast-path)
 web_fetch.extractors.x_extractor::extract_x_post, is_x_url (POS: X post fast-path)
 web_fetch.extractors.youtube_extractor::extract_youtube_transcript, is_youtube_url (POS: YouTube transcript fast-path)
@@ -9,15 +8,14 @@ web_fetch.fetchers.protocols::FetcherType, FetchResult (POS: Fetcher protocol ty
 web_fetch.processing.antibot_detector::check_challenge_headers, classify_block (POS: Anti-bot, JS-shell, and error-page classification)
 web_fetch.processing.login_wall::login_wall_segment (POS: The sign-in word a redirect landed on)
 web_fetch.processing.pipeline::run_on_conversion_thread (POS: Dedicated conversion thread runner)
-web_fetch.router::domain_key (POS: Domain normalization key)
 web_fetch.engine.types::DEGRADABLE_4XX (POS: Shared engine types and constants)
 utils.url_utils::sanitize_url_for_error (POS: A URL shown without its credentials, query and fragment)
 
 [OUTPUT]
-FetchEngineFetchMixin: Network fetch, platform fast-path, L1 HTTP with optional L4 escalation, and failure-history feedback mixin
+FetchEngineFetchMixin: Network fetch, platform fast-path, L1 HTTP with optional L4 escalation mixin
 
 [POS]
-Mixin: platform fast-paths (YouTube, Bilibili, WeChat, X) ahead of L1 HTTP fetch + pipeline, optional L4 remote escalation, and failure-history feedback.
+Mixin: platform fast-paths (YouTube, WeChat, X) ahead of L1 HTTP fetch + pipeline, and optional L4 remote escalation.
 """
 
 from __future__ import annotations
@@ -31,20 +29,17 @@ from langchain_core.documents import Document
 from myrm_agent_harness.utils.content_sniff import PayloadKind
 from myrm_agent_harness.utils.url_utils import sanitize_url_for_error
 
-from ..extractors.bilibili_extractor import extract_bilibili_subtitle, is_bilibili_url
 from ..extractors.weixin_extractor import extract_weixin_article, is_weixin_article_url
 from ..extractors.x_extractor import extract_x_post, is_x_url
 from ..extractors.youtube_extractor import extract_youtube_transcript, is_youtube_url
-from ..fetchers.protocols import FetcherType, FetchResult
+from ..fetchers.protocols import FetchResult
 from ..processing.antibot_detector import check_challenge_headers, classify_block
 from ..processing.login_wall import login_wall_segment
-from ..router import domain_key
 from .types import DEGRADABLE_4XX
 
 if TYPE_CHECKING:
     from ..fetchers.http_fetcher import HttpFetcher
     from ..processing.pipeline import ContentPipeline
-    from ..router.domain_metrics import DomainMetricsManager
     from .types import FailureKind
 
 logger = logging.getLogger(__name__)
@@ -59,7 +54,6 @@ class FetchEngineFetchMixin:
     if TYPE_CHECKING:
         _http_fetcher: HttpFetcher
         _pipeline: ContentPipeline
-        _domain_metrics: DomainMetricsManager
         _crawl_timeout: float
         _youtube_languages: list[str] | None
 
@@ -70,7 +64,6 @@ class FetchEngineFetchMixin:
     async def _try_fetch_and_process(
         self,
         url: str,
-        fetcher_type: FetcherType = FetcherType.HTTP,
         *,
         etag: str | None = None,
         last_modified: str | None = None,
@@ -98,7 +91,7 @@ class FetchEngineFetchMixin:
             return None, False, None
 
         # A redirect to a sign-in page ends the crawl: what is read there is the form, not the page that was asked for,
-        # escalating to a remote fetcher lands on the same wall, and the site is not failing, so no domain failure.
+        # and escalating to a remote fetcher lands on the same wall.
         sign_in_word = login_wall_segment(url, fetch_result.url)
         if sign_in_word is not None:
             self._record_failure_reason(url, "needs_login", f"Redirected to a sign-in page (/{sign_in_word})")
@@ -153,27 +146,6 @@ class FetchEngineFetchMixin:
             logger.warning("L1 HTTP returned empty shell: %s", url)
         return document, True, fetch_result
 
-    async def _try_and_report(
-        self,
-        url: str,
-        fetcher_type: FetcherType = FetcherType.HTTP,
-        *,
-        etag: str | None = None,
-        last_modified: str | None = None,
-        max_parsed_chars: int | None = None,
-    ) -> tuple[Document | None, bool, FetchResult | None]:
-        """Attempt HTTP fetch and record failures in domain metrics."""
-        doc, degradable, fetch_result = await self._try_fetch_and_process(
-            url,
-            fetcher_type,
-            etag=etag,
-            last_modified=last_modified,
-            max_parsed_chars=max_parsed_chars,
-        )
-        if doc is not None or degradable:
-            self._report_feedback(url, fetcher_type, success=(doc is not None))
-        return doc, degradable, fetch_result
-
     async def _crawl_with_degradation(
         self,
         url: str,
@@ -184,9 +156,8 @@ class FetchEngineFetchMixin:
         max_parsed_chars: int | None = None,
     ) -> tuple[Document | None, FetchResult | None]:
         """Fetch via L1 HTTP, escalating to optional L4 remote providers when configured."""
-        doc, degradable, result = await self._try_and_report(
+        doc, degradable, result = await self._try_fetch_and_process(
             url,
-            FetcherType.HTTP,
             etag=etag,
             last_modified=last_modified,
             max_parsed_chars=max_parsed_chars,
@@ -206,11 +177,6 @@ class FetchEngineFetchMixin:
                 return esc_doc, esc_result
 
         return doc, result
-
-    def _report_feedback(self, url: str, fetcher_type: FetcherType, *, success: bool) -> None:
-        """Record fetch failures in domain metrics for the site-experience staleness hint."""
-        if not success:
-            self._domain_metrics.record_failure(domain_key(url), fetcher_type)
 
     async def _fetch_from_network(
         self,
@@ -243,11 +209,6 @@ class FetchEngineFetchMixin:
                 doc = await extract_youtube_transcript(
                     url, preferred_languages=self._youtube_languages, proxy_pool=proxy_pool
                 )
-            return (doc, None) if doc is not None else await degrade()
-
-        if is_bilibili_url(url):
-            async with asyncio.timeout(self._crawl_timeout):
-                doc = await extract_bilibili_subtitle(url, proxy_pool=proxy_pool)
             return (doc, None) if doc is not None else await degrade()
 
         if is_weixin_article_url(url):

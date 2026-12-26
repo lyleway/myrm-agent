@@ -66,8 +66,9 @@ def stage_archive(
     user_id: str = "user-a",
     target_key: bytes | None = TARGET_KEY,
     passphrase: str | None = PASSPHRASE,
+    max_version: int = 10,
 ) -> tuple[ImportReport, InstanceImporter, UploadStore, str]:
-    importer, store, _ = make_importer(target, user_id=user_id, target_key=target_key)
+    importer, store, _ = make_importer(target, user_id=user_id, target_key=target_key, max_version=max_version)
     session_id = upload_archive(store, archive)
     report = importer.stage(session_id, passphrase=passphrase, skip_secrets=False)
     return report, importer, store, session_id

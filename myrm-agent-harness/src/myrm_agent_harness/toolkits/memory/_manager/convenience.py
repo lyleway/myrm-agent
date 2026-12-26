@@ -50,9 +50,8 @@ class MemoryManagerConvenienceMixin(MemoryManagerHost):
         """Set a profile attribute from system-level automation (bypasses user approval).
 
         Unlike ``set_profile_attribute``, this always writes immediately regardless
-        of the ``approval_required`` flag.  Intended for internal bridges (e.g. the
-        browser session–memory bridge) that produce trusted, system-generated data.
-        Security scanning is still applied.
+        of the ``approval_required`` flag.  Intended for internal producers of trusted,
+        system-generated data.  Security scanning is still applied.
         """
         await self._governance.set_profile_attribute(key, value, approval_required=False)
 

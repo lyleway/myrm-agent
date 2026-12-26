@@ -92,9 +92,7 @@ class TestToolMounts:
         assert len(harness.calls["browser"]) == int(browser)
         assert len(harness.calls["computer_use"]) == int(computer_use)
 
-    async def test_the_browser_is_set_up_for_the_chat_with_the_agents_vision_model_and_memory(
-        self, harness: BuilderHarness
-    ) -> None:
+    async def test_the_browser_is_set_up_for_the_chat_with_the_agents_vision_model(self, harness: BuilderHarness) -> None:
         harness.patch(
             "app.ai_agents.general_agent.mount_resolver.resolve_agent_mount",
             lambda **_: ResolvedMountPlan(mount_browser=True, mount_computer_use=False, mount_widget_capability=False),
@@ -104,7 +102,7 @@ class TestToolMounts:
 
         ((args, kwargs),) = harness.calls["browser"]
         assert args[1:] == (CHAT_ID,)
-        assert kwargs == {"vision_llm": harness.llm, "memory_manager": None}
+        assert kwargs == {"vision_llm": harness.llm}
 
     async def test_the_publish_tool_is_bound_to_the_chat_the_artifact_processor_files_under(
         self, harness: BuilderHarness

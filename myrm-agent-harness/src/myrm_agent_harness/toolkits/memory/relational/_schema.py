@@ -7,15 +7,16 @@
 
 [OUTPUT]
 - init_relational_schema: Create or migrate the profile, procedural-rule and pending tables with their
-  indexes (the pending table's unique index over open proposals included) and the exact-fact tables;
-  returns whether FTS5 is supported.
+  indexes (the pending table's unique index over open proposals included) and the exact-fact tables, and delete
+  the profile rows of retired keys; returns whether FTS5 is supported.
 
 [POS]
 Schema bootstrap for SQLiteRelationalStore. Stateless: every function operates on the given connection.
 Migrations only move forward: a ``priority`` or ``trigger_keywords`` column found on procedural_rules is dropped, so
 a build that still reads or writes either column can no longer read, create or update rules in a database this code
-has opened. Several stores may open one database together: a column step another connection applied between this
-connection's column listing and its own statement counts as done. The one-time rename-and-copy migration of a
+has opened. Profile rows under a retired key are deleted by the first open that finds them. Several stores may open one
+database together: a column step another connection applied between this connection's column listing and its own
+statement counts as done. The one-time rename-and-copy migration of a
 database that predates the scope columns is not covered: it assumes no other store migrates that database at the
 same moment.
 """
@@ -32,6 +33,10 @@ _OPEN_PROPOSAL_INDEX = "idx_pending_open_proposal"
 # Columns older releases wrote on every rule and nothing read: rules are ordered by creation time and found by their
 # trigger and action text. A database that still has one gets it dropped when opened.
 _DEAD_RULE_COLUMNS = ("priority", "trigger_keywords")
+
+# Profile key no code writes. Rows under it are deleted when a database opens: the agent context loads every profile
+# row, so a row left under it would still reach the prompt.
+_RETIRED_PROFILE_KEY = "active_browser_sessions"
 
 # Columns a table written by an older release may lack, each with the definition its ADD COLUMN gives it.
 _PROFILE_COLUMNS = {"source_chat_id": "TEXT"}
@@ -210,6 +215,14 @@ async def _ensure_open_proposal_uniqueness(conn: aiosqlite.Connection) -> None:
     )
 
 
+async def _delete_retired_profile_rows(conn: aiosqlite.Connection) -> None:
+    """Delete the rows of the retired profile key; the read first means an open with none of them issues no write."""
+    async with conn.execute("SELECT 1 FROM profiles WHERE key = ? LIMIT 1", (_RETIRED_PROFILE_KEY,)) as cursor:
+        if await cursor.fetchone() is None:
+            return
+    await conn.execute("DELETE FROM profiles WHERE key = ?", (_RETIRED_PROFILE_KEY,))
+
+
 async def init_relational_schema(conn: aiosqlite.Connection) -> bool:
     """Create or migrate every relational table and index; return whether FTS5 is supported."""
     await conn.execute(
@@ -280,6 +293,7 @@ async def init_relational_schema(conn: aiosqlite.Connection) -> bool:
     """
     )
     await _ensure_scope_schema(conn)
+    await _delete_retired_profile_rows(conn)
     for idx_sql in (
         "CREATE INDEX IF NOT EXISTS idx_profiles_user ON profiles(user_id)",
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_user_key_scope ON profiles(user_id, key, primary_namespace)",

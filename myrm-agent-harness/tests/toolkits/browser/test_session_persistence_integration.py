@@ -7,7 +7,7 @@ Exercises the FULL login-state roundtrip against a real Chromium instance
 2. ``save_session`` → encrypted ``.enc`` artifact lands on disk (non-plaintext)
 3. Tear down the session → fresh ``BrowserSession`` restores the same vault
 4. Navigate again → both cookie and localStorage are back
-5. Session-memory bridge hook updates the real MemoryManager profile attribute
+5. A deleted or vault-dropped session is not written back when the browser session closes
 
 No mocking of the browser, vault, or persistence path — only the HTTP origin is
 synthetic (loopback) so the suite is fully offline.
@@ -17,7 +17,6 @@ Run with: pytest -m integration tests/toolkits/browser/test_session_persistence_
 
 from __future__ import annotations
 
-import asyncio
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,17 +25,11 @@ import pytest
 
 from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
-from myrm_agent_harness.toolkits.browser.session.session_memory_bridge import (
-    SessionMemoryBridge,
-)
 from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVaultBackend
 from myrm_agent_harness.toolkits.browser.session_vault.backends.file_backend import (
     load_or_create_key,
 )
-from myrm_agent_harness.toolkits.memory.config import MemoryConfig
-from myrm_agent_harness.toolkits.memory.manager import MemoryManager
-from myrm_agent_harness.toolkits.memory.relational import SQLiteRelationalStore
 
 _PAGE_HTML = b"""<!DOCTYPE html>
 <html>
@@ -226,49 +219,54 @@ async def test_list_and_delete_sessions(
 @pytest.mark.integration
 @pytest.mark.slow
 @pytest.mark.asyncio
-async def test_memory_bridge_hook_updates_real_profile(
+async def test_deleted_session_is_not_written_back_on_close(
     browser_pool: GlobalBrowserPool,
     session_vault: SessionVault,
-    tmp_path: Path,
+    vault_dir: Path,
     http_origin: str,
 ) -> None:
-    """save_session fires the lifecycle hook → MemoryManager profile reflects it."""
-    relational = SQLiteRelationalStore(str(tmp_path / "memory.db"))
+    """Deleting a saved login clears its live cookies, so closing the session does not save it again."""
+    session = BrowserSession(
+        browser_pool,
+        ContextType.AGENT,
+        session_vault=session_vault,
+        auto_restore_domains=["127.0.0.1"],
+        allow_private_networks=True,
+    )
     try:
-        manager = MemoryManager(
-            MemoryConfig(embedding_model="test-model"),
-            user_id="integration-user",
-            relational=relational,
-        )
-        bridge = SessionMemoryBridge(manager)
-
-        session = BrowserSession(
-            browser_pool,
-            ContextType.AGENT,
-            session_vault=session_vault,
-            allow_private_networks=True,
-        )
-        try:
-            session.set_session_lifecycle_hook(bridge)
-            await _plant_state(session, http_origin)
-            result = await session.save_session("127.0.0.1")
-            assert "Saved encrypted session" in result
-
-            for _ in range(50):
-                profile = await manager.get_profile_attribute("active_browser_sessions")
-                if profile and "127.0.0.1" in profile:
-                    break
-                await asyncio.sleep(0.1)
-            assert profile and "127.0.0.1" in profile
-
-            await session.delete_session("127.0.0.1")
-            for _ in range(50):
-                profile = await manager.get_profile_attribute("active_browser_sessions")
-                if not profile or "127.0.0.1" not in profile:
-                    break
-                await asyncio.sleep(0.1)
-            assert not profile or "127.0.0.1" not in profile
-        finally:
-            await session.close()
+        await _plant_state(session, http_origin)
+        await session.save_session("127.0.0.1")
+        await session.delete_session("127.0.0.1")
+        live_cookie, _ = await _read_state(session, http_origin)
+        assert "integ_cookie" not in live_cookie
     finally:
-        await relational.close()
+        await session.close()
+
+    assert list(vault_dir.glob("*.enc")) == []
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+@pytest.mark.asyncio
+async def test_session_dropped_by_the_vault_is_not_written_back_on_close(
+    browser_pool: GlobalBrowserPool,
+    session_vault: SessionVault,
+    vault_dir: Path,
+    http_origin: str,
+) -> None:
+    """A session another path deleted stays deleted when the still-open browser session closes."""
+    session = BrowserSession(
+        browser_pool,
+        ContextType.AGENT,
+        session_vault=session_vault,
+        auto_restore_domains=["127.0.0.1"],
+        allow_private_networks=True,
+    )
+    try:
+        await _plant_state(session, http_origin)
+        await session.save_session("127.0.0.1")
+        await session_vault.delete("127.0.0.1")
+    finally:
+        await session.close()
+
+    assert list(vault_dir.glob("*.enc")) == []

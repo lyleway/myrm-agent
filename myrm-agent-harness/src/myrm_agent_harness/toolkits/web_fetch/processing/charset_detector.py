@@ -1,13 +1,14 @@
 """Charset auto-detection and normalization for web content.
 
 Provides a tiered charset probe and decoding:
-1. HTTP Content-Type Header charset (unless it is the UTF-8 / Latin-1 default)
+1. HTTP Content-Type Header charset (unless it is the UTF-8 / Windows-1252 default)
 2. HTML <meta> tag charset probe (fast regex scan on raw bytes)
-3. Strict UTF-8, then strict trial decodes of the CJK charsets (GB18030 first)
-4. The declared charset (or UTF-8), decoding with replacement characters
+3. Strict UTF-8
+4. The legacy encoding an undeclared, non-UTF-8 body is identified as, by the file parsers' detector
+5. The declared charset (the header's, then the meta tag's; else UTF-8), decoding with replacement characters
 
 [INPUT]
-- (none)
+- file_parsers.text_decoding::identify_legacy_encoding (POS: legacy encoding of an undeclared, non-UTF-8 body; imported on first use)
 
 [OUTPUT]
 - detect_and_decode_html: (body: bytes, header_encoding: str | None = None, *, partial: bool = False) -> tuple[str, str]
@@ -32,6 +33,8 @@ _META_HTTP_EQUIV_RE: Final = re.compile(
     re.IGNORECASE,
 )
 _MAX_PROBE_BYTES: Final = 4096
+# A server's default charset says nothing about the page, so the page's own declaration comes before it.
+_DEFAULT_CHARSETS: Final = frozenset({"utf-8", "cp1252"})
 
 
 def _normalize_encoding_name(name: str | None) -> str | None:
@@ -50,8 +53,26 @@ def _normalize_encoding_name(name: str | None) -> str | None:
         return "euc_jp"
     if normalized in ("euc-kr", "euc_kr"):
         return "euc_kr"
-    if normalized in ("iso-8859-1", "latin-1", "latin1", "windows-1252", "cp1252"):
-        return "iso-8859-1"
+    # Browsers read every Latin-1 and ASCII label as Windows-1252: Latin-1 has no glyphs in 0x80-0x9F, where such
+    # pages keep their curly quotes and dashes.
+    if normalized in ("iso-8859-1", "latin-1", "latin1", "windows-1252", "cp1252", "us-ascii", "ascii"):
+        return "cp1252"
+    return normalized
+
+
+def _known_codec(name: str | None) -> str | None:
+    """The normalized name of a charset Python decodes text in, or None: a declaration naming none is ignored.
+
+    The probe decodes one byte: an empty input returns before the codec is looked up, and a bytes-to-bytes codec
+    such as rot13 is refused only once there is a byte to decode.
+    """
+    normalized = _normalize_encoding_name(name)
+    if normalized is None:
+        return None
+    try:
+        b"a".decode(normalized, errors="replace")
+    except LookupError:
+        return None
     return normalized
 
 
@@ -80,6 +101,19 @@ def _decode(body: bytes, encoding: str, *, partial: bool, errors: str = "strict"
     return codecs.getincrementaldecoder(encoding)(errors).decode(body)
 
 
+def _detection_head(body: bytes, *, partial: bool) -> bytes:
+    """The bytes the identification reads.
+
+    A body cut at an arbitrary byte is read up to its last ``>`` or newline. Neither is a trail byte of a legacy encoding
+    of the supported locales, so the cut lands on a character boundary, and a cut through a character would make the
+    identification fail.
+    """
+    if not partial:
+        return body
+    end = max(body.rfind(b">"), body.rfind(b"\n")) + 1
+    return body[:end] if end else body
+
+
 def detect_and_decode_html(
     body: bytes, header_encoding: str | None = None, *, partial: bool = False
 ) -> tuple[str, str]:
@@ -93,42 +127,38 @@ def detect_and_decode_html(
     if not body:
         return "", "utf-8"
 
-    normalized_header = _normalize_encoding_name(header_encoding)
+    header_codec = _known_codec(header_encoding)
 
-    # 1. If header explicitly declared a non-utf8/non-latin1 encoding, try it first
-    if normalized_header and normalized_header not in ("utf-8", "iso-8859-1"):
+    # 1. A charset the header declares (the UTF-8 and Windows-1252 defaults say nothing about the page)
+    if header_codec and header_codec not in _DEFAULT_CHARSETS:
         try:
-            return _decode(body, normalized_header, partial=partial), normalized_header
-        except (UnicodeDecodeError, LookupError):
+            return _decode(body, header_codec, partial=partial), header_codec
+        except UnicodeDecodeError:
             pass
 
-    # 2. Meta tag scan in HTML head bytes
-    meta_encoding = probe_meta_charset(body)
-    if meta_encoding:
+    # 2. A charset the page declares in its <meta> tag
+    meta_codec = _known_codec(probe_meta_charset(body))
+    if meta_codec:
         try:
-            return _decode(body, meta_encoding, partial=partial), meta_encoding
-        except (UnicodeDecodeError, LookupError):
+            return _decode(body, meta_codec, partial=partial), meta_codec
+        except UnicodeDecodeError:
             pass
 
-    # 3. Try UTF-8 strict decode
+    # 3. UTF-8, which nearly every page uses. Strict, so a legacy body is never taken for UTF-8 with replacements.
     try:
         return _decode(body, "utf-8", partial=partial), "utf-8"
     except UnicodeDecodeError:
         pass
 
-    # 4. Try CJK dominant fallback (GB18030 covers GB2312/GBK/Latin/ASCII)
-    try:
-        return _decode(body, "gb18030", partial=partial), "gb18030"
-    except (UnicodeDecodeError, LookupError):
-        pass
+    # 4. An undeclared body that is not UTF-8. Imported here: the file parsers are needed only for such a body.
+    from myrm_agent_harness.toolkits.file_parsers.text_decoding import identify_legacy_encoding
 
-    # 5. Try Japanese / Korean common encodings
-    for cjk_enc in ("shift_jis", "euc_jp", "euc_kr", "big5"):
-        try:
-            return _decode(body, cjk_enc, partial=partial), cjk_enc
-        except (UnicodeDecodeError, LookupError):
-            pass
+    identified = identify_legacy_encoding(_detection_head(body, partial=partial))
+    if identified is not None:
+        return _decode(body, identified, partial=partial, errors="replace"), identified
 
-    # 6. Fallback with header encoding or utf-8 with replace
-    fallback_enc = normalized_header or "utf-8"
-    return _decode(body, fallback_enc, partial=partial, errors="replace"), fallback_enc
+    # 5. Nothing identified: the declared charset with undecodable bytes replaced, else UTF-8. A server's default
+    #    charset yields to the page's own meta declaration.
+    declared_header = None if header_codec in _DEFAULT_CHARSETS else header_codec
+    fallback = declared_header or meta_codec or header_codec or "utf-8"
+    return _decode(body, fallback, partial=partial, errors="replace"), fallback

@@ -1,8 +1,8 @@
-"""Wiki video raw ingress (YouTube, Bilibili & local media transcripts) → publish_raw.
+"""Wiki video raw ingress (YouTube & local media transcripts) → publish_raw.
 
 [INPUT]
 - pipeline.raw_gate (POS: raw publication gate)
-- toolkits.web_fetch.extractors (POS: YouTube & Bilibili transcript extractors)
+- toolkits.web_fetch.extractors (POS: YouTube transcript extractor)
 - ingress.asset_store (POS: keyframes & media asset storage)
 - ingress.video_segment_parser (POS: transcript parsing, window merging, markdown synthesis)
 
@@ -20,10 +20,6 @@ import hashlib
 import logging
 from pathlib import Path
 
-from myrm_agent_harness.toolkits.web_fetch.extractors.bilibili_extractor import (
-    extract_bilibili_subtitle,
-    is_bilibili_url,
-)
 from myrm_agent_harness.toolkits.web_fetch.extractors.youtube_extractor import (
     extract_youtube_transcript,
 )
@@ -81,7 +77,7 @@ async def publish_video_url_ingress(
     structure: WikiStructure,
     request: VideoUrlIngressRequest,
 ) -> ClipIngressResult:
-    """Extract online video subtitles (Bilibili / YouTube) and ingest into Wiki.
+    """Extract online video subtitles (YouTube) and ingest into Wiki.
 
     Raises:
         VideoTranscriptUnavailableError: the URL is not a supported video or yields no readable subtitles.
@@ -95,19 +91,7 @@ async def publish_video_url_ingress(
     platform = "video"
     raw_segments: list[MediaTranscriptSegment] = []
 
-    if is_bilibili_url(url):
-        platform = "bilibili"
-        doc = await extract_bilibili_subtitle(url)
-        if not doc:
-            raise VideoTranscriptUnavailableError(
-                f"Could not fetch subtitles for the Bilibili video, or it has no public subtitles: {url}"
-            )
-        meta = doc.metadata
-        title = str(meta.get("title", title))
-        author = str(meta.get("author_name", ""))
-        duration_str = str(meta.get("duration", ""))
-        raw_segments = parse_transcript_text_to_segments(doc.page_content)
-    elif "youtube.com" in url.lower() or "youtu.be" in url.lower():
+    if "youtube.com" in url.lower() or "youtu.be" in url.lower():
         platform = "youtube"
         doc = await extract_youtube_transcript(
             url,
@@ -123,7 +107,7 @@ async def publish_video_url_ingress(
         duration_str = str(meta.get("duration", ""))
         raw_segments = parse_transcript_text_to_segments(doc.page_content)
     else:
-        raise VideoTranscriptUnavailableError(f"Unsupported video URL (only Bilibili and YouTube are supported): {url}")
+        raise VideoTranscriptUnavailableError(f"Unsupported video URL (only YouTube is supported): {url}")
 
     if not raw_segments:
         raise VideoTranscriptUnavailableError("The fetched subtitles are empty")
