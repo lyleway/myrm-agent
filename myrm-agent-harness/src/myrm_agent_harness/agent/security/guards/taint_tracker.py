@@ -187,14 +187,15 @@ class TaintTracker:
         if is_registered_third_party_visible(tool_name):
             blocked.update({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE})
 
-        # Dynamic sink escalation: with SECRET taint in the session, command text shaped like a network transfer is an
-        # egress, whether the bash tool runs it or a running process receives it on stdin.
+        # Dynamic sink escalation: with a credential-class label in the session, command text shaped like a network
+        # transfer is an egress, whether the bash tool runs it or a running process receives it on stdin. The transfer
+        # names a host and carries its data there, as a URL-sending tool does, so personal data blocks it too.
         if (
-            TaintLabel.SECRET in self._taints
+            not _PERSISTED_LABELS.isdisjoint(self._taints)
             and tool_input
             and _BASH_EGRESS_RE.search(command_text(permission, tool_input))
         ):
-            blocked.add(TaintLabel.SECRET)
+            blocked.update(_PERSISTED_LABELS)
 
         if not blocked:
             return None

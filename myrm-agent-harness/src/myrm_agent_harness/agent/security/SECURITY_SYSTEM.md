@@ -323,7 +323,7 @@ BLOCK → DENY（硬拒绝），ESCALATE → ASK（提升审批）。保留 `|`,
 class TaintLabel(StrEnum):
     EXTERNAL_NETWORK = "external_network"    # 来自网络的不可信数据
     SECRET = "secret"                        # 凭据、密钥
-    PII_SENSITIVE = "pii_sensitive"          # 个人敏感信息：隐私分类命中 S2/S3 时记录，登记的第三方可见工具与两个网址发送汇读取它
+    PII_SENSITIVE = "pii_sensitive"          # 个人敏感信息：隐私分类命中 S2/S3 时记录，登记的第三方可见工具、两个网址发送汇与网络传输形态的命令读取它
     UNTRUSTED_INGRESS = "untrusted_ingress"  # 不可信入站消息：生产代码无写入点，见下文围栏
 ```
 
@@ -349,7 +349,7 @@ class TaintLabel(StrEnum):
 
 汇表 `TAINT_SINK_POLICIES` 的键是工具名；权限类型（`code_interpreter`、`shell_exec` 等）不是它的键。
 
-**命令文本的动态升级**：会话带 `SECRET` 污点时，命令文本形似网络传输（`_BASH_EGRESS_RE`）的调用也是 `SECRET` 的汇。调用的权限类型须属 `COMMAND_BEARING_PERMISSIONS`：`bash_code_execute_tool`（`code_interpreter`），以及写进运行中进程 stdin 的 `bash_process_tool`（`write_stdin`、`submit_stdin`，权限类型按动作解析为 `shell_exec`）；命令文本由 `command_rules.command_text` 按权限类型取得（见 Target Resolution 一节的「命令文本的来源」）。后台启动的 shell 会把 stdin 读到的文字当命令执行，所以两条通道按同一套判定。
+**命令文本的动态升级**：会话带 `SECRET` 或 `PII_SENSITIVE` 污点时，命令文本形似网络传输（`_BASH_EGRESS_RE`）的调用也是 `SECRET`、`PII_SENSITIVE` 的汇：它命名了主机，数据随之送达，与网址发送汇同理。调用的权限类型须属 `COMMAND_BEARING_PERMISSIONS`：`bash_code_execute_tool`（`code_interpreter`），以及写进运行中进程 stdin 的 `bash_process_tool`（`write_stdin`、`submit_stdin`，权限类型按动作解析为 `shell_exec`）；命令文本由 `command_rules.command_text` 按权限类型取得（见 Target Resolution 一节的「命令文本的来源」）。后台启动的 shell 会把 stdin 读到的文字当命令执行，所以两条通道按同一套判定。
 
 **工作机制**：
 
@@ -1232,7 +1232,7 @@ ruleset = (
 )
 ```
 
-Cron 渠道采用 **fail-closed** 策略：`shell_exec`、`code_interpreter`、`mcp_invoke` 回落到 DEFAULT_RULESET 的 ASK，由 `_cron_settle` 按 `_cron_policy.resolve_cron_ask` 处理——无声明式能力围栏时 DENY，有声明式能力围栏时 pre-approval ALLOW，但落入 `_cron_policy.cron_never_class` 四类的调用即使声明了能力也 DENY，allowlist 或审核模型的放行同样解除不了（`evaluate_tool_batch` 末尾对已放行的调用再过一遍 `_cron_settle.veto_never_classes`）。四类的识别范围：付款类工具调用——工具名或参数命中资金类词表；集成写入命令——shell 与 code_interpreter 命令命中业务层注册的模式（注册表默认为空）；读过凭据文件后的外发请求——会话带 SECRET 污点后，`web_fetch`、浏览器的导航/快照/提取工具，以及 curl、wget、nc、ncat、socat、ssh、scp、rsync、ftp 后跟 http(s) 链接、或 curl、wget、nc、ncat、socat 带数据参数的 shell 命令（bash 工具的命令，以及写进运行中进程 stdin 的文字；`taint_tracker.py` 的 `TAINT_SINK_POLICIES` 与 `_BASH_EGRESS_RE`），但 `web_fetch` 与浏览器导航的每个网址（`url`、`urls`）都在域名白名单（`network_allowlist`，见 3.5 节「可信主机豁免」）内时不算外发，快照与提取工具不带网址、shell 命令与 stdin 文字不解析主机，均不享受豁免，多带一个 `url` 键也不例外；作业区之外的路径——路径分区检查不放行的文件调用（作业目录之外、敏感或受保护文件；把路径写成 `source` 的 wiki 入库按它打开的文件走同一份检查），以及 shell 命令改写受保护指令文件（bash 工具的命令，以及写进运行中进程 stdin 的文字；写形态见 3.2.1 节）。识别不到的形态（不带 http(s) 链接的 scp、rsync、ssh，nc 直连主机端口，经 code_interpreter 运行的脚本，未注册的集成写入，写形态之外的改写写法）、读过网页内容这类非凭据污点之后的 shell 命令、读取与发送写在同一条 shell 命令里的单行命令（检查时会话还没有 SECRET 污点），以及凭据经 stdin 里的命令或 `grep_tool` 读出的会话（污点源不认这两条读取通道），仍由声明放行，是设计内残余。YOLO 开关对 Cron 运行无效，拒绝累积也不会暂停它的 auto-mode。桌面控制（GUI 快照与操作）在 Cron 渠道一律 DENY。**Prompt injection 默认 `fail_closed`**（Cron 抓取的网页内容可能包含注入攻击）。
+Cron 渠道采用 **fail-closed** 策略：`shell_exec`、`code_interpreter`、`mcp_invoke` 回落到 DEFAULT_RULESET 的 ASK，由 `_cron_settle` 按 `_cron_policy.resolve_cron_ask` 处理——无声明式能力围栏时 DENY，有声明式能力围栏时 pre-approval ALLOW，但落入 `_cron_policy.cron_never_class` 四类的调用即使声明了能力也 DENY，allowlist 或审核模型的放行同样解除不了（`evaluate_tool_batch` 末尾对已放行的调用再过一遍 `_cron_settle.veto_never_classes`）。四类的识别范围：付款类工具调用——工具名或参数命中资金类词表；集成写入命令——shell 与 code_interpreter 命令命中业务层注册的模式（注册表默认为空）；读过凭据文件后的外发请求——会话带 SECRET 污点后，`web_fetch`、浏览器的导航/快照/提取工具，以及 curl、wget、nc、ncat、socat、ssh、scp、rsync、ftp 后跟 http(s) 链接、或 curl、wget、nc、ncat、socat 带数据参数的 shell 命令（bash 工具的命令，以及写进运行中进程 stdin 的文字；`taint_tracker.py` 的 `TAINT_SINK_POLICIES` 与 `_BASH_EGRESS_RE`），但 `web_fetch` 与浏览器导航的每个网址（`url`、`urls`）都在域名白名单（`network_allowlist`，见 3.5 节「可信主机豁免」）内时不算外发，快照与提取工具不带网址、shell 命令与 stdin 文字不解析主机，均不享受豁免，多带一个 `url` 键也不例外；个人信息（`PII_SENSITIVE`）的外发不在这一类，有显式能力声明的作业对它仍按预批准放行，无声明的作业因 fail-closed 拒绝（网址发送汇与网络传输形态的命令，同一口径）；作业区之外的路径——路径分区检查不放行的文件调用（作业目录之外、敏感或受保护文件；把路径写成 `source` 的 wiki 入库按它打开的文件走同一份检查），以及 shell 命令改写受保护指令文件（bash 工具的命令，以及写进运行中进程 stdin 的文字；写形态见 3.2.1 节）。识别不到的形态（不带 http(s) 链接的 scp、rsync、ssh，nc 直连主机端口，经 code_interpreter 运行的脚本，未注册的集成写入，写形态之外的改写写法）、读过网页内容这类非凭据污点之后的 shell 命令、读取与发送写在同一条 shell 命令里的单行命令（检查时会话还没有 SECRET 污点），以及凭据经 stdin 里的命令或 `grep_tool` 读出的会话（污点源不认这两条读取通道），仍由声明放行，是设计内残余。YOLO 开关对 Cron 运行无效，拒绝累积也不会暂停它的 auto-mode。桌面控制（GUI 快照与操作）在 Cron 渠道一律 DENY。**Prompt injection 默认 `fail_closed`**（Cron 抓取的网页内容可能包含注入攻击）。
 
 ### 本地模式浏览器放宽
 
