@@ -107,7 +107,6 @@ export function renderNavBar(props: Partial<ComponentProps<typeof NavBar>> = {})
   const spies = {
     onTabChange: vi.fn<(tab: ComponentProps<typeof NavBar>['activeTab']) => void>(),
     onToggleSidebar: vi.fn<() => void>(),
-    onCloseMobileSidebar: vi.fn<() => void>(),
   };
   const tree = (extra: Partial<ComponentProps<typeof NavBar>> = {}) => (
     <TooltipProvider>

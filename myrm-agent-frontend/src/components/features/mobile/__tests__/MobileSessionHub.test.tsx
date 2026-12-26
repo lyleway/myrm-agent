@@ -106,6 +106,13 @@ describe('MobileSessionHub task composition', () => {
     mockRemoteAccess.spawnMobileSession.mockResolvedValue({ token: 'tok', mobilePath: '/mobile/status/new' });
   });
 
+  it('pre-loads available agents into the roster on mount', async () => {
+    render(<MobileSessionHub />);
+
+    expect(await screen.findByText('Agent A')).toBeInTheDocument();
+    expect(mockRemoteAccess.getSpawnOptions).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the curtain shield when the workstation curtain is active', async () => {
     mockRemoteAccess.getMobileSessions.mockResolvedValue({
       activeSessions: [],

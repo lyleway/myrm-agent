@@ -259,7 +259,7 @@ describe('Chat rendering', () => {
     });
 
     it('follows the column when its width changes, with no window resize involved', () => {
-      const width = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(612);
+      const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(612);
       openChat('chat-1', makeMessages(2));
       renderChat();
       act(() => browser.notifyResize(120));

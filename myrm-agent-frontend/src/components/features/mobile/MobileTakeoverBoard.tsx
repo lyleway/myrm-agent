@@ -61,6 +61,7 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
   const tMobile = useTranslations('agent.mobileCommand');
   const [ready, setReady] = useState(false);
   const [preview, setPreview] = useState<BrowserTakeoverPreview | null>(null);
+  const [previewAgeSeconds, setPreviewAgeSeconds] = useState<number | null>(null);
   const [previewLoading, setPreviewLoading] = useState(true);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
@@ -77,13 +78,15 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
     const payload = await mobileApiRequest<BrowserTakeoverSnapshotResponse>(
       `/api/v1/remote-access/mobile/takeover/${encodeURIComponent(chatId)}/snapshot`,
     );
+    const updatedAt = Date.now();
     setPreview({
       screenshotBase64: payload.screenshot_base64,
       mimeType: payload.mime_type,
       pageUrl: payload.page_url,
       pageTitle: payload.page_title,
-      updatedAt: Date.now(),
+      updatedAt,
     });
+    setPreviewAgeSeconds(0);
     return Boolean(payload.screenshot_base64);
   }, [chatId]);
 
@@ -92,33 +95,48 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
   }, []);
 
   useEffect(() => {
-    if (!pending || !takeoverMessageId) {
-      setPreviewLoading(false);
+    if (!preview?.updatedAt) {
       return;
     }
+    const tick = () => setPreviewAgeSeconds(Math.max(0, Math.round((Date.now() - preview.updatedAt) / 1000)));
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [preview?.updatedAt]);
 
-    setPreviewLoading(true);
-    let cancelled = false;
+  useEffect(() => {
+    const abortController = new AbortController();
     let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const poll = async () => {
-      try {
-        await refreshPreview();
-      } catch {
-        // Keep current preview snapshot if the poll fails transiently.
-      } finally {
-        if (!cancelled) {
-          setPreviewLoading(false);
-          timer = setTimeout(() => {
-            void poll();
-          }, TAKEOVER_PREVIEW_POLL_MS);
-        }
+    const scheduleNext = (poll: () => Promise<void>) => {
+      if (!abortController.signal.aborted) {
+        setPreviewLoading(false);
+        timer = setTimeout(() => {
+          void poll();
+        }, TAKEOVER_PREVIEW_POLL_MS);
       }
     };
 
-    void poll();
+    const kick = setTimeout(() => {
+      if (!pending || !takeoverMessageId) {
+        setPreviewLoading(false);
+        return;
+      }
+      setPreviewLoading(true);
+      const poll = async () => {
+        try {
+          await refreshPreview();
+        } catch {
+          // Keep current preview snapshot if the poll fails transiently.
+        } finally {
+          scheduleNext(poll);
+        }
+      };
+      void poll();
+    }, 0);
+
     return () => {
-      cancelled = true;
+      abortController.abort();
+      clearTimeout(kick);
       if (timer) {
         clearTimeout(timer);
       }
@@ -137,7 +155,8 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
       ui_mode: 'extension',
       auto_detect_completion: false,
     });
-    setReady(true);
+    const timer = setTimeout(() => setReady(true), 0);
+    return () => clearTimeout(timer);
   }, [chatId, takeoverMessageId, takeoverReason, takeoverPageUrl, t]);
 
   useEffect(() => {
@@ -162,10 +181,9 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
   const effectiveReason = reason || takeoverReason || t('takeoverExtensionHint');
   const effectivePageUrl = pageUrl || takeoverPageUrl;
   const canResolve = Boolean(ready && takeoverMessageId && pending);
-  const previewAgeSeconds = preview?.updatedAt ? Math.round((Date.now() - preview.updatedAt) / 1000) : null;
 
   return (
-    <main className="min-h-dvh bg-gradient-to-b from-background via-background to-muted/30 text-foreground">
+    <main className="min-h-dvh bg-background text-foreground">
       <div className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 py-6 sm:px-6">
         <header className="flex items-start gap-3">
           <Button variant="ghost" size="icon" onClick={() => router.push(statusBoardUrl)} className="shrink-0">
@@ -177,7 +195,7 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
           </div>
         </header>
 
-        <section className="rounded-2xl border border-border/70 bg-card/80 p-4 shadow-sm backdrop-blur">
+        <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
           <p className="text-sm leading-relaxed text-foreground/90">{effectiveReason}</p>
           {effectivePageUrl ? (
             <a
@@ -192,7 +210,7 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
           ) : null}
         </section>
 
-        <section className="rounded-2xl border border-border/70 bg-card/80 p-4 shadow-sm backdrop-blur">
+        <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-xs">
           <div className="mb-3 flex items-center gap-2">
             <Activity className="h-4 w-4 text-primary" />
             <h2 className="text-sm font-medium">{tMobile('livePreview')}</h2>

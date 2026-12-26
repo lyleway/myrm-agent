@@ -59,7 +59,7 @@ describe('ScrollToBottomButton', () => {
   it('applies background styling when hasNewMessage=false', () => {
     render(<ScrollToBottomButton {...defaultProps} />);
     const btn = screen.getByRole('button');
-    expect(btn.className).toContain('bg-background/90');
+    expect(btn.className).toContain('bg-background/95');
   });
 
   it('renders ArrowDown icon', () => {

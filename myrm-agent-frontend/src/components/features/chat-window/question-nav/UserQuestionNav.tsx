@@ -67,7 +67,8 @@ export const UserQuestionNav: React.FC<UserQuestionNavProps> = ({
     <TooltipProvider delayDuration={150}>
       <aside
         aria-label={t('hudAria')}
-        className={`fixed right-4 md:right-6 bottom-56 md:bottom-60 z-40 flex flex-col items-center rounded-full border border-slate-200/80 bg-white/90 p-1 shadow-lg backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90 ${className}`}
+        className={`fixed left-4 sm:left-[calc(50%+var(--main-padding-left,0px)/2)] sm:-translate-x-1/2 z-40 flex h-8 items-center gap-0.5 rounded-full border border-border/70 bg-background/95 px-1 py-0.5 shadow-sm ${className}`}
+        style={{ bottom: 'calc(var(--composer-dock-height, 14rem) + 0.5rem)' }}
       >
         {/* Previous Question Jump Button */}
         <Tooltip>
@@ -79,21 +80,19 @@ export const UserQuestionNav: React.FC<UserQuestionNavProps> = ({
               aria-label={t('prevQuestionAria')}
               className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                 prevQuestion
-                  ? 'text-slate-700 hover:bg-slate-100 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400'
-                  : 'cursor-not-allowed text-slate-300 dark:text-slate-700'
+                  ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  : 'cursor-not-allowed text-muted-foreground/35'
               }`}
             >
               <ChevronUp className="h-4 w-4" />
             </button>
           </TooltipTrigger>
-          <TooltipContent side="left" className="max-w-64 p-2 text-xs">
+          <TooltipContent side="top" className="max-w-64 p-2 text-xs">
             <p className="font-semibold">{t('prevQuestionTitle')}</p>
             {prevQuestion ? (
-              <p className="mt-0.5 text-slate-500 dark:text-slate-400 line-clamp-2">
-                {prevQuestion.summary}
-              </p>
+              <p className="mt-0.5 text-muted-foreground line-clamp-2">{prevQuestion.summary}</p>
             ) : (
-              <p className="mt-0.5 text-slate-400 dark:text-slate-500">{t('alreadyAtFirst')}</p>
+              <p className="mt-0.5 text-muted-foreground/80">{t('alreadyAtFirst')}</p>
             )}
           </TooltipContent>
         </Tooltip>
@@ -105,17 +104,17 @@ export const UserQuestionNav: React.FC<UserQuestionNavProps> = ({
               type="button"
               onClick={() => setOutlineOpen(true)}
               aria-label={t('openOutlineAria')}
-              className="my-0.5 flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-bold text-slate-700 hover:bg-blue-50 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-blue-950/40 dark:hover:text-blue-400 transition-colors"
+              className="flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium tabular-nums text-foreground hover:bg-muted transition-colors"
             >
-              <ListOrdered className="h-3 w-3 shrink-0" />
+              <ListOrdered className="h-3 w-3 shrink-0 text-muted-foreground" />
               <span>
                 {currentIndex + 1}/{questions.length}
               </span>
             </button>
           </TooltipTrigger>
-          <TooltipContent side="left" className="p-2 text-xs">
+          <TooltipContent side="top" className="p-2 text-xs">
             <p className="font-semibold">{t('openOutlineTooltip')}</p>
-            <p className="text-[11px] text-slate-400">{t('openOutlineDesc')}</p>
+            <p className="text-[11px] text-muted-foreground">{t('openOutlineDesc')}</p>
           </TooltipContent>
         </Tooltip>
 
@@ -129,21 +128,19 @@ export const UserQuestionNav: React.FC<UserQuestionNavProps> = ({
               aria-label={t('nextQuestionAria')}
               className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
                 nextQuestion
-                  ? 'text-slate-700 hover:bg-slate-100 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-blue-400'
-                  : 'cursor-not-allowed text-slate-300 dark:text-slate-700'
+                  ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  : 'cursor-not-allowed text-muted-foreground/35'
               }`}
             >
               <ChevronDown className="h-4 w-4" />
             </button>
           </TooltipTrigger>
-          <TooltipContent side="left" className="max-w-64 p-2 text-xs">
+          <TooltipContent side="top" className="max-w-64 p-2 text-xs">
             <p className="font-semibold">{t('nextQuestionTitle')}</p>
             {nextQuestion ? (
-              <p className="mt-0.5 text-slate-500 dark:text-slate-400 line-clamp-2">
-                {nextQuestion.summary}
-              </p>
+              <p className="mt-0.5 text-muted-foreground line-clamp-2">{nextQuestion.summary}</p>
             ) : (
-              <p className="mt-0.5 text-slate-400 dark:text-slate-500">{t('alreadyAtLast')}</p>
+              <p className="mt-0.5 text-muted-foreground/80">{t('alreadyAtLast')}</p>
             )}
           </TooltipContent>
         </Tooltip>

@@ -69,7 +69,13 @@ function resolveNotificationCopy(
   };
 }
 
-export default function NotificationBell() {
+interface NotificationBellProps {
+  side?: 'right' | 'top';
+  align?: 'start' | 'end' | 'center';
+  onNavigate?: () => void;
+}
+
+export default function NotificationBell({ side = 'right', align = 'end', onNavigate }: NotificationBellProps = {}) {
   const t = useTranslations('notifications');
   const translateCatalog = useTranslations();
   const locale = useLocale();
@@ -115,6 +121,7 @@ export default function NotificationBell() {
     const actionUrl = notif.meta_data?.action_url;
     if (actionUrl) {
       setIsOpen(false);
+      onNavigate?.();
       router.push(actionUrl);
     }
   };
@@ -143,7 +150,10 @@ export default function NotificationBell() {
   };
 
   useEffect(() => {
-    fetchNotifications();
+    const timer = setTimeout(() => {
+      void fetchNotifications();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [fetchNotifications]);
 
   // Also refresh when global SSE event fires
@@ -181,7 +191,13 @@ export default function NotificationBell() {
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="right" align="end" sideOffset={8} className="w-80 p-0 overflow-hidden">
+      <PopoverContent
+        side={side}
+        align={align}
+        sideOffset={8}
+        collisionPadding={8}
+        className="w-80 max-w-[calc(100vw-1rem)] p-0 overflow-hidden"
+      >
         <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/30">
           <h3 className="font-semibold text-sm">{t('title')}</h3>
           {unreadCount > 0 && (

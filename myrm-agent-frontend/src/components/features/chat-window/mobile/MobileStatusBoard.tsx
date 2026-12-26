@@ -190,8 +190,8 @@ export default function MobileStatusBoard({ chatId }: { chatId: string }) {
   const pendingCount = chatApprovalQueue.length;
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-background/50 backdrop-blur-3xl">
-      <div className="flex items-center p-4 border-b bg-background/80 sticky top-0 z-50">
+    <div className="flex flex-col h-[100dvh] bg-background">
+      <div className="flex min-h-12 items-center px-3 py-2 border-b border-border/50 bg-background sticky top-0 z-50">
         <Button variant="ghost" size="icon" onClick={() => router.back()} className="shrink-0">
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -225,12 +225,7 @@ export default function MobileStatusBoard({ chatId }: { chatId: string }) {
               {pendingCount}
             </span>
           )}
-          {loading && (
-            <span className="relative flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-              <span className="relative inline-flex rounded-full h-3 w-3 bg-primary" />
-            </span>
-          )}
+          {loading && <span className="h-2.5 w-2.5 rounded-full bg-primary animate-pulse" />}
         </div>
       </div>
 
@@ -278,7 +273,7 @@ export default function MobileStatusBoard({ chatId }: { chatId: string }) {
         />
       </div>
 
-      <div className="border-t bg-background/80 backdrop-blur-md pb-safe">
+      <div className="border-t border-border/50 bg-background pb-safe">
         <MobileQuickCommandComposer
           chatId={chatId}
           loading={loading}

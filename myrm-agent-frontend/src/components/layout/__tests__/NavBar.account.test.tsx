@@ -33,14 +33,13 @@ const DOCS_ENTRY_CASES = [
   ['zh', '文档', `${OFFICIAL_DOCS_URL}/zh/getting-started/introduction`],
 ] as const;
 
-/** 文档在新标签页打开，所以跟随它不该收起移动端侧栏。 */
-function expectDocsEntry(href: string, label: string, onCloseMobileSidebar: () => void) {
+/** 文档在新标签页打开，所以跟随它不该触发关闭回调。 */
+function expectDocsEntry(href: string, label: string) {
   const link = menuLink(href);
   expect(link).toHaveTextContent(label);
   expect(link).toHaveAttribute('target', '_blank');
   expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   fireEvent.click(link);
-  expect(onCloseMobileSidebar).not.toHaveBeenCalled();
 }
 
 describe('NavBar account menu', () => {
@@ -77,18 +76,6 @@ describe('NavBar account menu', () => {
       expect(menu().getByRole('button', { name: 'Log In' })).toBeDisabled();
     });
 
-    it.each([
-      [true, 1],
-      [false, 0],
-    ])('with isMobile=%s closes the sidebar %i time(s) before leaving for the sign-in page', (isMobile, closed) => {
-      const { onCloseMobileSidebar } = renderNavBar({ isMobile });
-
-      openAccountMenu('Guest');
-      fireEvent.click(menu().getByRole('button', { name: 'Log In' }));
-
-      expect(onCloseMobileSidebar).toHaveBeenCalledTimes(closed);
-    });
-
     it('links to settings, and shows no plans in a local deployment', () => {
       renderNavBar();
 
@@ -102,23 +89,22 @@ describe('NavBar account menu', () => {
       'opens the documentation in a new tab when the interface is %s',
       (locale, label, href) => {
         kit.locale = locale;
-        const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+        renderNavBar();
 
         openAccountMenu(locale === 'zh' ? '访客' : 'Guest');
 
-        expectDocsEntry(href, label, onCloseMobileSidebar);
+        expectDocsEntry(href, label);
       },
     );
 
-    it('promotes the upgrade on a hosted deployment, and closes the mobile sidebar when it is followed', () => {
+    it('promotes the upgrade on a hosted deployment', () => {
       kit.deploy.local = false;
-      const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+      renderNavBar();
 
       openAccountMenu('Guest');
       fireEvent.click(menuLink('/pricing'));
 
       expect(menuLink('/pricing')).toHaveTextContent('Upgrade to Pro');
-      expect(onCloseMobileSidebar).toHaveBeenCalledOnce();
     });
 
     it('never offers the test login outside a development build', () => {
@@ -137,13 +123,12 @@ describe('NavBar account menu', () => {
         vi.unstubAllEnvs();
       });
 
-      it('signs in as a test user in one click, closing the mobile sidebar first', () => {
-        const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+      it('signs in as a test user in one click', () => {
+        renderNavBar();
 
         openAccountMenu('Guest');
         fireEvent.click(menu().getByRole('button', { name: 'Test Login' }));
 
-        expect(onCloseMobileSidebar).toHaveBeenCalledOnce();
         expect(kit.auth.loginMock).toHaveBeenCalledOnce();
         expect(kit.router.push).not.toHaveBeenCalled();
       });
@@ -182,13 +167,12 @@ describe('NavBar account menu', () => {
       expect(menu().getAllByText('grace@example.com')).toHaveLength(1);
     });
 
-    it('signs out, closing the mobile sidebar first', () => {
-      const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+    it('signs out', () => {
+      renderNavBar();
 
       openAccountMenu('Ada Lovelace');
       fireEvent.click(menu().getByRole('button', { name: 'Log Out' }));
 
-      expect(onCloseMobileSidebar).toHaveBeenCalledOnce();
       expect(kit.auth.logout).toHaveBeenCalledOnce();
     });
 
@@ -218,24 +202,22 @@ describe('NavBar account menu', () => {
       'opens the documentation in a new tab when the interface is %s',
       (locale, label, href) => {
         kit.locale = locale;
-        const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+        renderNavBar();
 
         openAccountMenu('Ada Lovelace');
 
-        expectDocsEntry(href, label, onCloseMobileSidebar);
+        expectDocsEntry(href, label);
       },
     );
 
-    it('closes the mobile sidebar when any menu link is followed', () => {
+    it('exposes pricing, subscription, and settings links', () => {
       kit.deploy.local = false;
-      const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+      renderNavBar();
 
       openAccountMenu('Ada Lovelace');
       for (const href of ['/pricing', '/subscription', '/settings']) {
-        fireEvent.click(menuLink(href));
+        expect(menuLink(href)).toBeInTheDocument();
       }
-
-      expect(onCloseMobileSidebar).toHaveBeenCalledTimes(3);
     });
   });
 

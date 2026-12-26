@@ -40,6 +40,7 @@ describe('composer clearance filler', () => {
 
     const spacer = container.firstElementChild?.firstElementChild as HTMLElement;
     expect(spacer.style.height).toBe('336px');
+    expect(document.documentElement.style.getPropertyValue('--composer-dock-height')).toBe('320px');
     expect(spacer).toHaveClass('min-h-40');
   });
 
@@ -122,6 +123,7 @@ describe('composer clearance filler', () => {
 
     expect(observer.disconnect).toHaveBeenCalledTimes(1);
     expect(spacer.style.height).toBe('336px');
+    expect(document.documentElement.style.getPropertyValue('--composer-dock-height')).toBe('');
   });
 
   it('leaves the minimum height alone when there is no composer in the column', () => {
