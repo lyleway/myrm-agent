@@ -1,11 +1,13 @@
 import { chatIdFromPushPath, resolvePushClientFocusAction, sanitizePushTargetUrl } from '../lib/web-push/pushTargetUrl';
+import { getMobilePushSurface } from '../lib/web-push/surfaceFlag';
 
 declare const self: ServiceWorkerGlobalScope;
 
 /**
  * [INPUT]
  * - lib/web-push/pushTargetUrl (POS: Web Push click-through URL sanitization and client focus routing)
- * - Push payload JSON from WebPushDispatcher (`title`, `body`, `url`)
+ * - Push payload JSON from WebPushDispatcher (`title`, `body`, `url`, `mobile_url`)
+ * - lib/web-push/surfaceFlag (POS: which surface subscribed on this device, so the mobile surface takes `mobile_url`)
  *
  * [OUTPUT]
  * - Web Push notification display + notificationclick focus / navigate / open
@@ -13,7 +15,8 @@ declare const self: ServiceWorkerGlobalScope;
  *
  * [POS]
  * Web Push service worker, registered at `/sw.js` with the default scope. It has no fetch handler and
- * keeps no caches: page loads and API calls always go to the network.
+ * keeps no caches: page loads and API calls always go to the network. A push on a phone that subscribed from the
+ * paired-phone surface opens `mobile_url`; every other device opens `url`.
  */
 
 self.addEventListener('install', (event: ExtendableEvent) => {
@@ -35,6 +38,7 @@ interface PushPayload {
   title?: string;
   body?: string;
   url?: string;
+  mobile_url?: string;
 }
 
 self.addEventListener('push', (event: PushEvent) => {
@@ -50,18 +54,22 @@ self.addEventListener('push', (event: PushEvent) => {
   }
 
   const origin = self.location.origin;
-  const safeUrl = sanitizePushTargetUrl(payload.url || '/', origin);
-  const chatId = chatIdFromPushPath(new URL(safeUrl, origin).pathname);
-  const title = payload.title || 'Myrm AI';
-  const options: NotificationOptions = {
-    body: payload.body || '',
-    icon: '/favicon-32.png',
-    badge: '/favicon-32.png',
-    data: { url: safeUrl },
-    tag: chatId ? `myrm-${chatId}` : `myrm-${Date.now()}`,
-  };
-
-  event.waitUntil(self.registration.showNotification(title, options));
+  event.waitUntil(
+    getMobilePushSurface().then((surface) => {
+      const target = surface === 'mobile' && payload.mobile_url ? payload.mobile_url : payload.url || '/';
+      const safeUrl = sanitizePushTargetUrl(target, origin);
+      const chatId = chatIdFromPushPath(new URL(safeUrl, origin).pathname);
+      const title = payload.title || 'Myrm AI';
+      const options: NotificationOptions = {
+        body: payload.body || '',
+        icon: '/favicon-32.png',
+        badge: '/favicon-32.png',
+        data: { url: safeUrl },
+        tag: chatId ? `myrm-${chatId}` : `myrm-${Date.now()}`,
+      };
+      return self.registration.showNotification(title, options);
+    }),
+  );
 });
 
 self.addEventListener('notificationclick', (event: NotificationEvent) => {

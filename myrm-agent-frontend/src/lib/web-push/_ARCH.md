@@ -10,8 +10,10 @@ HTTP subscription client: `services/web-push.ts`. React lifecycle: `hooks/pwa/us
 
 | 文件                              | 地位 | 职责                                                                                                                       | I/O/P |
 | --------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `pushTargetUrl.ts`                | 核心 | Sanitize push payload URLs; resolve focus vs navigate on open clients                                                      | ✅    |
+| `pushTargetUrl.ts`                | 核心 | Sanitize push payload URLs (settings, chat, `/mobile` and `/mobile/status/{chatId}`); resolve focus vs navigate on open clients | ✅    |
+| `surfaceFlag.ts`                  | 核心 | Which surface subscribed on this device (`surface=mobile` in IndexedDB; the worker reads it to pick `mobile_url` over `url`; Cache Storage is wiped on activation so not used) | ✅    |
 | `__tests__/pushTargetUrl.test.ts` | 测试 | Unit tests for routing helpers                                                                                             | —     |
+| `__tests__/surfaceFlag.test.ts`   | 测试 | Unit tests for the surface flag                                                                                            | —     |
 | `__tests__/serviceWorker.test.ts` | 测试 | `sw.ts` against a stubbed worker scope: install/activate takeover and cache purge, push display, click focus/navigate/open | —     |
 
 ## 模块依赖
