@@ -40,6 +40,7 @@ from myrm_agent_harness.agent.security.guards.context_budget import (
     get_context_budget_guard,
 )
 from myrm_agent_harness.agent.security.guards.loop_guard import CallRecord, LoopAction, LoopGuard
+from myrm_agent_harness.agent.security.guards.loop_guard.types import ITERATION_BUDGET_KIND
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.text_sanitizer import encodable_text
 
@@ -269,9 +270,11 @@ async def run_post_call_guards(
 
     warnings: list[str] = []
     if loop_verdict.action == LoopAction.WARN or post_verdict.action == LoopAction.WARN:
-        hint = loop_verdict.backoff_hint or post_verdict.backoff_hint
-        if hint:
-            warnings.append(f"Loop detected: {hint}")
+        hint_verdict = loop_verdict if loop_verdict.backoff_hint else post_verdict
+        if hint_verdict.backoff_hint:
+            # A budget nudge reports the schedule; labelling it a loop would make the model drop useful searches.
+            prefix = "Round budget:" if hint_verdict.loop_kind == ITERATION_BUDGET_KIND else "Loop detected:"
+            warnings.append(f"{prefix} {hint_verdict.backoff_hint}")
 
     if warnings and isinstance(result.content, str):
         warning_text = "\n\n".join(warnings)

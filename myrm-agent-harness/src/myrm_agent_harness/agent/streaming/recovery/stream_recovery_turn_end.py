@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 from langchain_core.messages import AIMessage, HumanMessage
 
-from myrm_agent_harness.agent.errors.fault_side import FaultSide
+from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import get_iteration_closing_state
 from myrm_agent_harness.agent.streaming.recovery.stream_recovery_truncation import StreamTruncationRecoveryMixin
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.core.thinking_blocks import without_thinking_blocks
@@ -35,6 +35,16 @@ if TYPE_CHECKING:
 logger = get_agent_logger(__name__)
 
 
+def _iteration_budget_payload(round_budget: int, produced_messages: list[BaseMessage]) -> dict[str, object]:
+    """The rounds this attempt used against its budget, in the unit a user can act on rather than graph steps.
+
+    A round is a model reply that carried tool calls, the unit the round budget counts. Only replies produced
+    by this attempt count: the input may carry earlier turns whose rounds this attempt never spent.
+    """
+    rounds_used = sum(1 for message in produced_messages if isinstance(message, AIMessage) and message.tool_calls)
+    return {"rounds_used": rounds_used, "round_budget": round_budget}
+
+
 class StreamTurnEndRecoveryMixin(StreamTruncationRecoveryMixin):
     """Turn-end recovery handlers, used by StreamExecutor via StreamRecoveryMixin.
 
@@ -43,15 +53,66 @@ class StreamTurnEndRecoveryMixin(StreamTruncationRecoveryMixin):
 
     _ctx: StreamContext
     _compactor: StreamCompactor
+    _iteration_limit_emitted: bool
 
     if TYPE_CHECKING:
 
         async def _emit_recovery_event(self, step_key: str, **extra: object) -> None: ...
 
+    def _is_turn_cancelled(self) -> bool:
+        ctx = self._ctx
+        stats = getattr(ctx, "stats", None)
+        if getattr(stats, "was_cancelled", False):
+            return True
+        cancel_token = getattr(ctx, "cancel_token", None)
+        return bool(cancel_token is not None and cancel_token.is_cancelled)
+
+    async def _emit_iteration_limit_event_once(self, rounds_used: int) -> bool:
+        """Emit ITERATION_LIMIT_REACHED at most once per run, and never after cancellation (G3, G4)."""
+        if self._is_turn_cancelled():
+            return False
+        if getattr(self, "_iteration_limit_emitted", False):
+            return False
+        self._iteration_limit_emitted = True
+        closing_state = get_iteration_closing_state()
+        if closing_state is not None:
+            closing_state.limit_event_emitted = True
+        ctx = self._ctx
+        await self._compactor.put(
+            {
+                "type": AgentEventType.ITERATION_LIMIT_REACHED.value,
+                # Budget exhaustion is a policy stop, not a fault, so the payload names no fault side.
+                "data": {"rounds_used": rounds_used, "round_budget": ctx.round_budget},
+                "messageId": ctx.message_id,
+            }
+        )
+        return True
+
+    async def _handle_proactive_iteration_closing(self) -> bool:
+        """Finalize a proactive closing round: emit any non-streamed fallback text and the budget event once."""
+        closing_state = get_iteration_closing_state()
+        if closing_state is None or not closing_state.closing_completed:
+            return False
+        if self._is_turn_cancelled():
+            return False
+        fallback_text = closing_state.closing_fallback_text
+        if fallback_text:
+            closing_state.closing_fallback_text = None
+            await self._compactor.put(
+                {
+                    "type": AgentEventType.MESSAGE.value,
+                    "data": fallback_text,
+                    "messageId": self._ctx.message_id,
+                }
+            )
+        await self._emit_iteration_limit_event_once(closing_state.rounds_used)
+        return True
+
     async def _handle_iteration_limit(
         self,
         exc: Exception,
         collected_messages: list[BaseMessage],
+        input_message_count: int,
     ) -> bool:
         """Detect GraphRecursionError, generate a grace-call summary, and emit events.
 
@@ -69,6 +130,9 @@ class StreamTurnEndRecoveryMixin(StreamTruncationRecoveryMixin):
             return False
 
         ctx = self._ctx
+        if self._is_turn_cancelled():
+            return True
+
         recursion_limit = ctx.run_config.get("recursion_limit", "?")
         logger.warning(
             " Iteration limit reached (%s). Completed %d nodes before limit. Detail: %s",
@@ -77,19 +141,9 @@ class StreamTurnEndRecoveryMixin(StreamTruncationRecoveryMixin):
             exc,
         )
 
-        await self._compactor.put(
-            {
-                "type": AgentEventType.ITERATION_LIMIT_REACHED.value,
-                "data": {
-                    "limit": recursion_limit,
-                    "nodes_completed": ctx.stats.node_execution_count,
-                    # Recursion limit is an engine pipeline guard, not a model or
-                    # tool failure — attribute to HARNESS_PIPELINE.
-                    "fault_side": FaultSide.HARNESS_PIPELINE.value,
-                },
-                "messageId": ctx.message_id,
-            }
-        )
+        payload = _iteration_budget_payload(ctx.round_budget, collected_messages[input_message_count:])
+        rounds_used = payload["rounds_used"]
+        await self._emit_iteration_limit_event_once(rounds_used if isinstance(rounds_used, int) else 0)
 
         await self._grace_call_summary(collected_messages)
         return True

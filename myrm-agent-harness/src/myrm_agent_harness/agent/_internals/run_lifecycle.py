@@ -278,6 +278,12 @@ def cleanup_run(
 
         set_goal_provider(None)
 
+        from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+            clear_iteration_closing_state,
+        )
+
+        clear_iteration_closing_state()
+
         from myrm_agent_harness.agent.workspace_rules.tracker import (
             reset_subdirectory_tracker,
         )

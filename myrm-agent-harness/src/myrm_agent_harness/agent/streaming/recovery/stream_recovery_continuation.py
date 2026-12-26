@@ -156,6 +156,8 @@ class StreamContinuationRecoveryMixin(StreamRedriveMixin):
         net_tokens_this_turn: int,
         cost_this_turn: float,
         time_this_turn_seconds: int,
+        *,
+        segment_round_capped: bool = False,
     ) -> bool:
         """Check if the active goal should automatically continue to the next turn."""
         ctx = self._ctx
@@ -180,6 +182,7 @@ class StreamContinuationRecoveryMixin(StreamRedriveMixin):
             net_tokens_this_turn=net_tokens_this_turn,
             cost_this_turn=cost_this_turn,
             time_this_turn_seconds=time_this_turn_seconds,
+            segment_round_capped=segment_round_capped,
         )
 
         goal = None

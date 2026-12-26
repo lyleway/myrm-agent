@@ -13,8 +13,8 @@ def test_derive_iteration_limit_stop_reason() -> None:
         {
             "type": "iteration_limit_reached",
             "data": {
-                "limit": 50,
-                "nodes_completed": 50,
+                "rounds_used": 50,
+                "round_budget": 50,
             },
         }
     )
@@ -58,13 +58,13 @@ def test_derive_iteration_limit_stop_reason_from_the_step_that_reports_it() -> N
         {
             "type": "tasks_steps",
             "step_key": "iteration_limit_reached",
-            "data": [{"text": " 50 iterations / 50 nodes "}],
+            "data": [{"text": " 50/50 "}],
         }
     )
     assert reason == {
         "code": "iteration_limit_reached",
         "category": "limit",
-        "message": "Iteration limit reached (50 iterations / 50 nodes)",
+        "message": "Iteration limit reached (50/50)",
     }
 
 

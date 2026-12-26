@@ -64,7 +64,7 @@ async def test_stream_collector_full_coverage():
     collector.feed_event(
         {
             "type": "iteration_limit_reached",
-            "data": {"limit": 50, "nodes_completed": 50},
+            "data": {"rounds_used": 50, "round_budget": 50},
         }
     )
 
