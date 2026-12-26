@@ -11,7 +11,7 @@
  * - ThinkingIntensityButton (default): composer picker for the thinking intensity of the active model.
  * - IntensityLevel, INTENSITY_OPTIONS: the selectable levels (auto, off, low, medium, high, xhigh, max).
  * - setGlobalIntensity, setGlobalCustomValue, getThinkingEffort, useGlobalIntensity: the module-level intensity state
- *   shared with the thinking-budget store, the mobile sheet and the request builder; getThinkingEffort is what a request
+ *   shared with the mobile sheet and the request builder; getThinkingEffort is what a request
  *   carries (a custom value when set, else the level, undefined on auto).
  *
  * [POS]

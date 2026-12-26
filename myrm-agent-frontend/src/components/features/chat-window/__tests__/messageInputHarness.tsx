@@ -136,7 +136,6 @@ vi.mock('../context-strip/SkillRequiredConnectorsPreflightBanner', () => ({
   SkillRequiredConnectorsPreflightBanner: state.stub('SkillRequiredConnectorsPreflightBanner'),
 }));
 vi.mock('../ScopedArtifactChip', () => ({ ScopedArtifactChip: state.stub('ScopedArtifactChip') }));
-vi.mock('../WechatArticleComposerHint', () => ({ WechatArticleComposerHint: state.stub('WechatArticleComposerHint') }));
 vi.mock('../../message-box/ContextSpilloverBadge', () => ({
   ContextSpilloverBadge: state.stub('ContextSpilloverBadge'),
 }));

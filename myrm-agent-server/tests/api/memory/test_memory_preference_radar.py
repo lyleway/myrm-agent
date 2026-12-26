@@ -1,4 +1,4 @@
-"""Integration and unit tests for memory preference radar service and API endpoints."""
+"""Unit tests for memory preference radar service and request schema."""
 
 from __future__ import annotations
 
@@ -174,35 +174,3 @@ async def test_corrupted_storage_fallback_graceful(tmp_path: object, monkeypatch
     assert state.recency == 1.0
     assert state.actionability == 1.0
     assert state.locked is False
-
-
-def test_radar_http_router_endpoints() -> None:
-    """End-to-end HTTP contract test verifying API routing and status codes via FastAPI."""
-    from fastapi import FastAPI
-    from fastapi.testclient import TestClient
-
-    from app.api.memory.router import router as memory_router
-
-    test_app = FastAPI()
-    test_app.include_router(memory_router, prefix="/api/v1/memory")
-    client = TestClient(test_app)
-
-    session_id = "http-e2e-session"
-
-    # 1. GET initial state
-    resp_get = client.get(f"/api/v1/memory/radar/{session_id}")
-    assert resp_get.status_code == 200
-    get_json = resp_get.json()
-    assert get_json["session_id"] == session_id
-    assert get_json["recency"] == 1.0
-    assert get_json["locked"] is False
-
-    # 2. POST tune
-    resp_tune = client.post(
-        f"/api/v1/memory/radar/{session_id}/tune",
-        json={"recency": 2.2, "locked": True},
-    )
-    assert resp_tune.status_code == 200
-    tune_json = resp_tune.json()
-    assert tune_json["recency"] == 2.2
-    assert tune_json["locked"] is True

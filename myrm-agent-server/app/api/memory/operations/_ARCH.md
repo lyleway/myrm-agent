@@ -8,7 +8,7 @@
 
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
-| `__init__.py` | 入口 | Memory operations submodule。聚合门面 re-export 顶层操作模块（archive_restore/backup/backup_remote/cognitive_clock_console/command_center/command_center_consolidation/command_center_diagnostics/conflicts/crud/domain_mesh/evidence_playback/external_transcripts/guardian/head_probe/import_rollback_preview/memory_graph/pending/radar/reindex/working_state）与 `shared_context/` 的 `shared_context_health`、`shared_context_history`、`shared_contexts`，供 memory router 单一入口导入 | ✅ |
+| `__init__.py` | 入口 | Memory operations submodule。聚合门面 re-export 顶层操作模块（archive_restore/backup/backup_remote/cognitive_clock_console/command_center/command_center_consolidation/command_center_diagnostics/conflicts/crud/domain_mesh/evidence_playback/external_transcripts/guardian/head_probe/import_rollback_preview/memory_graph/pending/reindex/working_state）与 `shared_context/` 的 `shared_context_health`、`shared_context_history`、`shared_contexts`，供 memory router 单一入口导入 | ✅ |
 | `archive_restore.py` | 模块 | 记忆归档恢复 API 操作层（`/archive/restore/*`）。只编排请求/响应和错误映射，恢复语义由服务层负责；只有 Memory Labs 的归档恢复弹窗调用，仅在 `MYRM_MEMORY_LABS=1` 时挂载（归档导出 `/archive/export` 在 `crud.py`，对所有用户挂载）。 | ✅ |
 | `backup.py` | 模块 | 本地备份 API：`/backup/create`、`/list`、`/restore`、`DELETE /{id}`。创建/恢复使用直接写入的 CRUD 管理器（恢复内容不得进入审批队列），列表/删除只碰持久卷；未知备份 404，快照不完整（含旧嵌入模型下仍有记忆未迁移，此类创建失败另带稳定的 `error_code=previous_model`，设置面板据此显示自己的文案）或备份损坏以 `success=false` + 可展示的原因返回 | ✅ |
 | `backup_remote.py` | 模块 | 远程备份 API（WebDAV/S3 连接检测、立即备份、列表、合并恢复、删除、定时备份状态 `GET /auto-status`）；立即备份带稳定的 `error_code`（`snapshot`/`previous_model`/`upload`/`internal`/`busy`，界面据此显示本地化文案），成功时结束定时备份的失败期；列表读不到返回错误而不是空列表；备份/恢复同样使用直接写入的 CRUD 管理器 | ✅ |
@@ -28,7 +28,6 @@
 | `conflicts.py` | 模块 | 待裁决记忆冲突 API 操作层。列出并裁决 `pending_memories.is_conflict` 记录，复用 Harness 记忆变更（`update_memory` / `add_knowledge`）保持新旧事实生命周期一致；裁决结果经 `pending_review.record_pending_event` 写入操作账本。 | ✅ |
 | `shared_context/`（子包） | 模块 | 共享上下文 API 子域：CRUD、健康检查、历史证据、遗留迁移 + 序列化辅助。5 个 `shared_context_*` 模块聚合于此，`shared_context/__init__.py` 为聚合门面统一 re-export | ✅ |
 | `reindex.py` | 模块 | 嵌入模型迁移 API：`GET /reindex/estimate` 返回旧模型遗留、待迁移的记忆总数（`total_memories`，前端只用这个数）；`POST /reindex` 202 启动（已有同一嵌入模型的进行中则加入同一轮，另一模型的进行中返回 409；经 `services/memory/reindex_run.py` 后台执行，不占用请求）；`GET /reindex/status` 返回 idle/running/succeeded/failed 与 done/total/结果（migrated/skipped/failed）。 | ✅ |
-| `radar.py` | 模块 | 动态偏好雷达 API。暴露当前会话雷达状态、手动微调与隐式反馈记录 HTTP 接口。 | ✅ |
 | `tool_guidance.py` | 模块 | 工具规约与动态经验 API。暴露工具黄金指南列表（JIT 合成）、人工置顶/取消置顶与规则清理端点；只有 Memory Labs 的工具指引面板调用，仅在 `MYRM_MEMORY_LABS=1` 时挂载。 | ✅ |
 | `working_state.py` | 模块 | Working State API — cross-session task continuity endpoint. 提供读/写/清除 `__working_state` Profile 属性的 HTTP 入口。 | ✅ |
 | `domain_mesh.py` | 模块 | 三域认知网格（User/Assistant/Task）渐进式 L0/L1/L2 记忆聚合概览、与单条下钻 API，采用确定性启发式兜底保障存量与外部条目口径一致。 | ✅ |

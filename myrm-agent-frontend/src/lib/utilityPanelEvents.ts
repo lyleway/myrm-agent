@@ -10,9 +10,6 @@
 export const UTILITY_PANEL_EVENTS = {
   workbench: 'myrm:open-workbench',
   sessionMap: 'myrm:open-session-map',
-  presentation: 'myrm:open-presentation',
-  toolPicker: 'myrm:open-tool-picker',
-  assistant: 'myrm:open-system-assistant',
 } as const;
 
 export type UtilityPanelId = keyof typeof UTILITY_PANEL_EVENTS;

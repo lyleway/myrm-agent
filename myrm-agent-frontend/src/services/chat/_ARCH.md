@@ -8,13 +8,13 @@
 
 | 文件            | 职责                                                                                                                                                                                                                                                                             |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `trajectory.ts` | 会话轮次大纲、轨迹、重放确定性指标                                                                                                                                                                                                                                               |
+| `trajectory.ts` | 会话轮次大纲（`getChatOutline` / `TurnOutlineItem`）                                                                                                                                                                                                                                                           |
 | `workspace.ts`  | 会话访问根授予 / 撤销、目录浏览、工作区文件树 / 搜索 / 监听 / 内容地址、上传 / 新建 / 重命名 / 移动 / 删除                                                                                                                                                                       |
 | `references.ts` | 输入框 `@` 引用候选（`suggestReferences`）与引用载荷类型                                                                                                                                                                                                                         |
 | `stream.ts`     | 发起回合的请求体 `StreamRequestBody`、`createAISearchStream`、取消（按消息 / 按会话）、回合预热、计划确认 / 人工闸门作答、`resumePlanConfirmStream`（请求体不带智能体，无会话 / 无模型时抛错，HTTP 409 抛 `ApprovalAlreadyResolvedError`，续流结束后 `finalizeAgentStreamTurn`） |
 | `branching.ts`  | 上下文固定文件、上下文分支（列出 / 创建 / 派生）、聚焦清空、重新生成、兄弟版本、截断与回退                                                                                                                                                                                       |
 | `types.ts`      | 会话列表契约类型：`ChatItem`、`PaginationInfo`、`ChatHistoryResponse`（纯类型，不依赖任何分片）                                                                                                                                                                                  |
-| `sharing.ts`    | 会话交接、裂变拓扑、会话分享、五契约交付状态                                                                                                                                                                                                                                     |
+| `sharing.ts`    | 会话交接、裂变拓扑、会话分享                                                                                                                                                                                                                                                                                     |
 
 ## 依赖
 
