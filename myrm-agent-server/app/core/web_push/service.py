@@ -189,8 +189,13 @@ class WebPushService:
             logger.info("Web Push subscription removed: %s", endpoint_hash)
         return deleted
 
-    async def broadcast(self, title: str, body: str, url: str = "/", *, delivery: PushDelivery) -> BroadcastResult:
-        """Send a push notification to all registered subscriptions and report what reached them."""
+    async def broadcast(
+        self, title: str, body: str, url: str = "/", *, delivery: PushDelivery, mobile_url: str = "/mobile"
+    ) -> BroadcastResult:
+        """Send a push notification to all registered subscriptions and report what reached them.
+
+        ``url`` is the desktop click target and ``mobile_url`` the paired-phone one; each surface reads its own field.
+        """
         from app.database.connection import get_session
         from app.database.models import WebPushSubscription
 
@@ -202,7 +207,7 @@ class WebPushService:
             return BroadcastResult(subscriptions=0)
 
         payload = json.dumps(
-            {"title": title, "body": body, "url": url},
+            {"title": title, "body": body, "url": url, "mobile_url": mobile_url},
             ensure_ascii=False,
         )
 

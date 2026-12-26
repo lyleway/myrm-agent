@@ -13,7 +13,7 @@
 
 'use client';
 
-import React from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { ListOrdered, X, ArrowRight, MessageSquare } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useUserQuestionNavStore } from './useUserQuestionNavStore';
@@ -36,16 +36,30 @@ export const UserQuestionOutlineDrawer: React.FC<UserQuestionOutlineDrawerProps>
     setCurrentIndex,
   } = useUserQuestionNavStore();
 
-  if (!isOutlineOpen) {
-    return null;
-  }
-
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setOutlineOpen(false);
     if (onClose) {
       onClose();
     }
-  };
+  }, [setOutlineOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOutlineOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOutlineOpen, handleClose]);
+
+  if (!isOutlineOpen) {
+    return null;
+  }
 
   const handleSelectQuestion = (index: number, messageId: string) => {
     setCurrentIndex(index);

@@ -45,7 +45,7 @@ const ScrollToBottomButton = memo<ScrollToBottomButtonProps>(
 
     return (
       <div
-        className="fixed right-4 md:right-6 z-40 flex flex-col items-end gap-1.5"
+        className="fixed right-4 md:right-6 xl:right-12 z-40 flex flex-col items-end gap-1.5"
         style={{ bottom: 'calc(var(--composer-dock-height, 14rem) + 0.5rem)' }}
       >
         {/* Exact Pending-Count Cue: 1-3 lines progressive disclosure */}

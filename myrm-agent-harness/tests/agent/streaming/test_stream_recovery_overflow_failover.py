@@ -282,6 +282,127 @@ async def test_overflow_records_run_scoped_clamp_without_mutating_shared_llm_or_
     assert resolve_effective_config(ctx.merged_context, backup_llm).max_context_tokens == 1_000_000
 
 
+@pytest.mark.asyncio
+async def test_overflow_tier1_forwards_clamped_window_and_aux_guard_trims_before_call(ctx):
+    """Tier 1 overflow summary must pass clamped window into _guard_aux_context so it trims before calling LLM."""
+    from types import SimpleNamespace
+
+    from myrm_agent_harness.agent.context_management.strategies.summary.summarizer.guard import _guard_aux_context
+    from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
+    shared_primary = SimpleNamespace(model="openai/gpt-4o", api_base="https://api.openai.com/v1", max_input_tokens=200_000)
+    ctx.llm = shared_primary  # type: ignore[assignment]
+    ctx.agent_input = {"messages": [HumanMessage(content="long conversation " * 200)]}
+    ctx.merged_context = {"locale": "en", "max_context_tokens": 200_000}
+    executor = _make_executor(ctx)
+    exc = provider_error(
+        "openai",
+        400,
+        {"error": {"message": "This model's maximum context length is 32768 tokens. However, you requested 80000 tokens."}},
+    )
+
+    captured_kwargs: dict[str, object] = {}
+
+    async def _fake_summary(**kwargs: object) -> tuple[list[object], object]:
+        captured_kwargs.update(kwargs)
+        return [HumanMessage(content="short")], SimpleNamespace()
+
+    with patch(
+        "myrm_agent_harness.agent.context_management.strategies.summary.summarizer.generate_structured_summary",
+        side_effect=_fake_summary,
+    ):
+        result = await executor._handle_overflow(exc, 0)
+
+    assert result is True
+    assert captured_kwargs.get("summarizer_max_context_tokens") == 32_768
+
+    # Verify _guard_aux_context honors max_context_override even when unmutated LLM still reports 200K.
+    msgs_80k = [HumanMessage(content="word " * 10_000) for _ in range(8)]
+    trimmed = _guard_aux_context(msgs_80k, shared_primary, prompt_tokens=2_000, max_context_override=32_768)  # type: ignore[arg-type]
+    assert len(trimmed) < len(msgs_80k)
+    assert estimate_messages_tokens(trimmed) <= int(32_768 * 0.8) - 2_000
+
+
+def test_ui_budget_window_and_privacy_routing_respect_runtime_clamps():
+    """UI budget snapshot reflects active runtime clamp, and PrivacyRouting isolates local vs cloud clamp keys."""
+    from langchain_core.language_models import BaseChatModel
+    from langchain_core.outputs import ChatGeneration, ChatResult
+
+    from myrm_agent_harness.agent._internals.context_budget import resolve_budget_window_for_runtime
+    from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+        apply_runtime_window_clamp,
+        record_runtime_clamped_window,
+        resolve_llm_route_key,
+    )
+    from myrm_agent_harness.core.config.model_identity import ModelIdentity, ResolvedModelMetadata
+    from myrm_agent_harness.core.security.guards.privacy_tracker import (
+        get_privacy_tracker,
+        reset_privacy_tracker,
+    )
+    from myrm_agent_harness.core.security.types import SensitivityLevel
+    from myrm_agent_harness.toolkits.llms.routing.privacy_routing import PrivacyRoutingModel
+
+    class _Leaf(BaseChatModel):
+        model: str
+        api_base: str
+        resolved_metadata: ResolvedModelMetadata | None = None
+
+        @property
+        def _llm_type(self) -> str:
+            return "leaf"
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="ok"))])
+
+    cloud = _Leaf(
+        model="anthropic/claude-sonnet-4",
+        api_base="https://api.anthropic.com",
+        resolved_metadata=ResolvedModelMetadata(
+            identity=ModelIdentity.from_provider_model("anthropic", "claude-sonnet-4"),
+            max_context_tokens=200_000,
+            window_source="declared",
+        ),
+    )
+    local = _Leaf(
+        model="ollama/qwen3:8b",
+        api_base="http://localhost:11434",
+        resolved_metadata=ResolvedModelMetadata(
+            identity=ModelIdentity.from_provider_model("ollama", "qwen3:8b"),
+            max_context_tokens=8_192,
+            window_source="declared",
+        ),
+    )
+    router = PrivacyRoutingModel(cloud_llm=cloud, local_llm=local)
+
+    # 1. UI budget window follows active run-scoped clamp (both known and unknown initial window).
+    merged_known: dict[str, object] = {"max_context_tokens": 200_000, "window_source": "declared"}
+    record_runtime_clamped_window(merged_known, cloud, ValueError("This model's maximum context length is 65536 tokens."))
+    assert resolve_budget_window_for_runtime(merged_known, cloud) == (65_536, "declared")
+
+    merged_unknown: dict[str, object] = {"window_source": "unknown"}
+    record_runtime_clamped_window(merged_unknown, cloud, ValueError("This model's maximum context length is 32768 tokens."))
+    assert resolve_budget_window_for_runtime(merged_unknown, cloud) == (32_768, "declared")
+
+    # 2. PrivacyRouting resolves local route key on S3 turns so local overflow never clamps cloud route.
+    reset_privacy_tracker()
+    tracker = get_privacy_tracker()
+    try:
+        tracker.escalate(SensitivityLevel.S3, "user_input")
+        assert resolve_llm_route_key(router) == resolve_llm_route_key(local)
+        merged_pr: dict[str, object] = {}
+        assert record_runtime_clamped_window(
+            merged_pr, router, ValueError("This model's maximum context length is 4096 tokens.")
+        ) == 4_096
+        assert apply_runtime_window_clamp(8_192, merged_pr, local) == 4_096
+        assert apply_runtime_window_clamp(200_000, merged_pr, cloud) == 200_000
+
+        tracker.reset_turn()
+        assert resolve_llm_route_key(router) == resolve_llm_route_key(cloud)
+        assert apply_runtime_window_clamp(200_000, merged_pr, router) == 200_000
+    finally:
+        reset_privacy_tracker()
+
+
 # ─── _handle_failover ────────────────────────────────────────────────────────
 
 

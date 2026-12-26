@@ -8,6 +8,7 @@ Returns same-origin relative paths only; the service worker validates before ope
 
 [OUTPUT]
 - resolve_push_url: Map AppEvent → relative path for push payload `url`
+- resolve_mobile_push_url: the same event → the same-origin path of the paired-phone surface (`/mobile`), for push payload `mobile_url`
 
 [POS]
 Pure routing helper for WebPushDispatcher. Reuses chat path convention from
@@ -114,3 +115,24 @@ def resolve_push_url(event: AppEvent) -> str:
         return _SETTINGS_CREDENTIALS
 
     return _DEFAULT_URL
+
+
+def resolve_mobile_push_url(event: AppEvent) -> str:
+    """Return a same-origin path on the paired-phone surface for notification click-through, or ``/mobile``."""
+    data: dict[str, object] = dict(event.data)
+    event_type = event.event_type
+    mobile_root = "/mobile"
+    if event_type in {
+        AppEventType.APPROVAL_REQUIRED,
+        AppEventType.GOAL_TERMINAL,
+        AppEventType.BACKGROUND_TASK_DONE,
+        AppEventType.SYSTEM_NOTIFICATION,
+    }:
+        chat_id = _first_chat_id(data)
+        if chat_id:
+            path = f"/mobile/status/{quote(chat_id.strip(), safe='')}"
+            approval_id = _approval_id(data)
+            if event_type == AppEventType.APPROVAL_REQUIRED and approval_id:
+                return f"{path}?approval={quote(approval_id, safe='')}"
+            return path
+    return mobile_root

@@ -74,14 +74,18 @@ describe('MobileSidebarDrawer opening and closing', () => {
     const { container } = renderDrawer();
 
     expect(panel(container)).toHaveClass('flex-col', 'translate-x-0');
+    expect(panel(container)).toHaveAttribute('aria-hidden', 'false');
+    expect(panel(container)).not.toHaveAttribute('inert');
     expect(backdrop(container)).not.toBeNull();
     expect(backdrop(container)).not.toHaveClass('backdrop-blur-sm');
   });
 
-  it('keeps the page clear and the drawer out of view when closed', () => {
+  it('keeps the page clear, hides the drawer from assistive tech, and blocks off-screen focus when closed', () => {
     const { container } = renderDrawer({ isOpen: false });
 
     expect(panel(container)).toHaveClass('-translate-x-full');
+    expect(panel(container)).toHaveAttribute('aria-hidden', 'true');
+    expect(panel(container)).toHaveAttribute('inert');
     expect(backdrop(container)).toBeNull();
   });
 

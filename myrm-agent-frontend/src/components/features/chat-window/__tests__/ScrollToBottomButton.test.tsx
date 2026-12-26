@@ -67,4 +67,9 @@ describe('ScrollToBottomButton', () => {
     const svg = container.querySelector('svg');
     expect(svg).toBeInTheDocument();
   });
+
+  it('clears the xl desktop TurnTimelineRail on the right edge', () => {
+    const { container } = render(<ScrollToBottomButton {...defaultProps} />);
+    expect(container.firstElementChild).toHaveClass('xl:right-12');
+  });
 });

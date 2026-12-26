@@ -94,7 +94,7 @@ async def convert_to_general_agent_params(
     configs = await load_user_configs()
     providers_dict = configs.providers_dict if configs else None
 
-    plan = await resolve_model_plan(request, configs, providers_dict, resolve=_resolve_model_config)
+    plan = await resolve_model_plan(request, providers_dict, resolve=_resolve_model_config)
     routing = await resolve_routing_outcome(request, plan, providers_dict, resolve=_resolve_model_config)
 
     sources = await resolve_config_sources(request, configs)

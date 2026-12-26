@@ -2,6 +2,7 @@
 
 [INPUT]
 - langchain_core.messages::BaseMessage
+- myrm_agent_harness.agent.context_management.infra.runtime_window_clamp::apply_runtime_window_clamp, get_runtime_clamped_window
 - myrm_agent_harness.core.config.model_identity::DEFAULT_MAX_CONTEXT_TOKENS, WindowSource
 - myrm_agent_harness.core.message_origin::count_user_authored_messages
 - myrm_agent_harness.agent.streaming.types::ContextBudgetSnapshot
@@ -26,6 +27,10 @@ from collections.abc import Mapping, Sequence
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
+from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+    apply_runtime_window_clamp,
+    get_runtime_clamped_window,
+)
 from myrm_agent_harness.agent.streaming.types import ContextBudgetSnapshot
 from myrm_agent_harness.agent.types import AgentRunStatistics
 from myrm_agent_harness.core.config.model_identity import (
@@ -80,24 +85,42 @@ def resolve_budget_window_for_runtime(
     merged_context: Mapping[str, object] | None,
     llm: BaseChatModel | None,
 ) -> tuple[int | None, WindowSource]:
-    """Resolve the active run's ``(max_context_tokens, window_source)`` for budget snapshots."""
+    """Resolve the active run's ``(max_context_tokens, window_source)`` for budget snapshots.
+
+    Honors any strictly smaller run-scoped runtime window clamp recorded for ``llm`` so the
+    UI context ring matches the active enforcement ceiling after a provider-reported overflow.
+    """
+    base_tokens: int | None = None
+    base_source: WindowSource = "unknown"
+
     if merged_context:
         goal_dict = merged_context.get("goal")
         if isinstance(goal_dict, Mapping):
             goal_max = goal_dict.get("max_tokens")
             if isinstance(goal_max, int) and not isinstance(goal_max, bool) and goal_max > 0:
-                return goal_max, "declared"
+                base_tokens, base_source = goal_max, "declared"
 
-        raw_source = _parse_window_source(merged_context.get("window_source"))
-        raw_ctx = merged_context.get("max_context_tokens")
-        if isinstance(raw_ctx, (int, float)) and not isinstance(raw_ctx, bool) and raw_ctx > 0:
-            return int(raw_ctx), raw_source or "declared"
-        if raw_source == "unknown":
-            return None, "unknown"
-
-    if llm is not None:
+        if base_tokens is None:
+            raw_source = _parse_window_source(merged_context.get("window_source"))
+            raw_ctx = merged_context.get("max_context_tokens")
+            if isinstance(raw_ctx, (int, float)) and not isinstance(raw_ctx, bool) and raw_ctx > 0:
+                base_tokens, base_source = int(raw_ctx), raw_source or "declared"
+            elif raw_source == "unknown":
+                base_tokens, base_source = None, "unknown"
+            elif llm is not None:
+                resolved = resolve_model_context_window(llm)
+                base_tokens, base_source = resolved.tokens, resolved.source
+    elif llm is not None:
         resolved = resolve_model_context_window(llm)
-        return resolved.tokens, resolved.source
+        base_tokens, base_source = resolved.tokens, resolved.source
+
+    if base_tokens is not None and base_source != "unknown":
+        clamped = apply_runtime_window_clamp(base_tokens, merged_context, llm)
+        return clamped, ("declared" if clamped < base_tokens else base_source)
+
+    clamped_only = get_runtime_clamped_window(merged_context, llm)
+    if clamped_only is not None:
+        return clamped_only, "declared"
 
     return None, "unknown"
 
