@@ -73,6 +73,25 @@ class TestSessionPersistence:
         mock_vault.save.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_save_refuses_local_storage_of_another_origin(self):
+        """An unrelated origin's localStorage is not this domain's login, so an empty save must not overwrite the vault."""
+        mock_vault = MagicMock()
+        mock_vault.save = AsyncMock()
+
+        mock_context = MagicMock()
+        mock_context.storage_state = AsyncMock(
+            return_value={
+                "cookies": [],
+                "origins": [{"origin": "https://other.example", "localStorage": [{"name": "k", "value": "v"}]}],
+            }
+        )
+
+        result = await SessionPersistence(mock_vault).save(mock_context, "example.com")
+
+        assert result.startswith("Error:")
+        mock_vault.save.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_save_by_full_hostname_keeps_host_only_and_parent_domain_cookies(self):
         """The hostname the user sees in the address bar matches the cookies of that host and of its parent domain."""
         mock_vault = MagicMock()
@@ -303,6 +322,7 @@ class TestSessionPersistence:
         assert SessionPersistence.is_cookie_for_domain(".example.com", "example.com") is True
         assert SessionPersistence.is_cookie_for_domain(".example.com", "api.example.com") is True
         assert SessionPersistence.is_cookie_for_domain(".example.com", "other.com") is False
+        assert SessionPersistence.is_cookie_for_domain(".example.com", "notexample.com") is False
 
     def test_is_cookie_for_domain_case_insensitive(self):
         """测试 Cookie 域名大小写不敏感"""
