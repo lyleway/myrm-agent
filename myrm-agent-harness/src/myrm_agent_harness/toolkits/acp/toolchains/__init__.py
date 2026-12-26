@@ -6,6 +6,7 @@ from .manager import (
     ToolchainError,
     managed_install_supported,
     toolchain_base_dir,
+    toolchain_bin_dir,
     toolchain_node_bin,
 )
 
@@ -15,5 +16,6 @@ __all__ = [
     "ToolchainError",
     "managed_install_supported",
     "toolchain_base_dir",
+    "toolchain_bin_dir",
     "toolchain_node_bin",
 ]

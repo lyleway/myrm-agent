@@ -17,7 +17,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt, settle_prompt (POS: One ACP prompt of a turn and the events it causes)
 - toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure: a notification that no route of the client handles)
 - toolkits.acp.runtime.acp.sessions::AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
-- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_ask_proof, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to)
+- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, missing_program_refusal, require_acp_sdk, require_ask_proof, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
 - toolkits.acp.runtime.acp.stalled_agent::cancel_session, end_agent, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
 - toolkits.acp.runtime.stop_signal::StopSignal, WaitStoppedError, stopped_error (POS: The stop that cuts short the waits before a turn exists)
@@ -69,6 +69,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import TYPE_CHECKING
@@ -88,6 +89,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_ses
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
     StartRefusedError,
     agent_argv,
+    missing_program_refusal,
     require_acp_sdk,
     require_ask_proof,
     require_supported_version,
@@ -340,7 +342,12 @@ class AcpRuntime(BaseRuntime):
             cwd=self._workspace,
         )
         self._ctx_manager = ctx
-        conn, process = await ctx.__aenter__()
+        try:
+            conn, process = await ctx.__aenter__()
+        except FileNotFoundError as exc:
+            if not os.path.isdir(self._workspace):  # a missing working directory is not a missing program
+                raise
+            raise missing_program_refusal(command, argv, self._name) from exc
         self._conn = conn
         self._process = process
         self._alive = True
