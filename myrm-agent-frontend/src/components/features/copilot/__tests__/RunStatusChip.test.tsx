@@ -75,4 +75,20 @@ describe('RunStatusChip', () => {
     expect(() => rerender(<RunStatusChip chatId="chat-1" />)).not.toThrow();
     expect(screen.getByTestId('copilot-run-status-chip')).toBeInTheDocument();
   });
+
+  it('renders an inline pill with popover steps when variant is inline', async () => {
+    digestMock.current = {
+      ...runningDigest(),
+      recent_steps: [{ step_key: 'web_search', index: 1, tool_name: 'web_search', status: 'running' }],
+    };
+    render(<RunStatusChip chatId="chat-1" variant="inline" />);
+
+    expect(screen.getByTestId('copilot-run-status-chip')).toBeInTheDocument();
+    expect(screen.getByTestId('copilot-run-headline')).toHaveTextContent('headlineRunning');
+    expect(screen.getByTestId('copilot-run-ask-button')).toBeInTheDocument();
+
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.click(screen.getByTestId('copilot-run-headline-toggle'));
+    expect(await screen.findByTestId('copilot-run-steps')).toHaveTextContent('web_search');
+  });
 });

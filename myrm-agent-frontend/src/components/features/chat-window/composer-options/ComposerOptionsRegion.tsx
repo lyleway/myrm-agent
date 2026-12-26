@@ -20,7 +20,6 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useShallow } from 'zustand/react/shallow';
 
-import AgentIndicator from '@/components/features/message-input-actions/AgentIndicator';
 import FocusFlushButton from '@/components/features/message-input-actions/FocusFlushButton';
 import GoalModeToggle from '@/components/features/message-input-actions/GoalModeToggle';
 import IncognitoModeToggle from '@/components/features/message-input-actions/IncognitoModeToggle';
@@ -108,7 +107,6 @@ export function ComposerOptionsRegion({
           <OptionGroup caption={t('toolbarGroupCapabilities')}>
             <ExpertSummonPopover />
             {chatId && messageCount > 0 && !loading && <ForkButton chatId={chatId} messageIndex={messageCount - 1} />}
-            <AgentIndicator />
             <SessionSkillsToggle />
             <KnowledgePickerPopover />
             <TurnCapabilityToggle

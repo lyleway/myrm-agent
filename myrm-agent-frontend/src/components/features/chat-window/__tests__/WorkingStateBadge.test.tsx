@@ -28,7 +28,7 @@ describe('WorkingStateBadge', () => {
     useConfigStore.setState({ enableMemory: true });
   });
 
-  it('renders the persisted working state', async () => {
+  it('renders the persisted working state in an inline popover chip', async () => {
     getWorkingState.mockResolvedValue({
       content: 'Finish the release checklist',
       updated_at: null,
@@ -36,14 +36,14 @@ describe('WorkingStateBadge', () => {
       expired: false,
     });
 
-    const { container } = renderBadge();
+    renderBadge();
 
-    expect(await screen.findByText('Working State')).toBeInTheDocument();
-    expect(screen.getAllByText('Finish the release checklist').length).toBeGreaterThan(0);
-    expect(container.querySelector('summary svg')).toHaveClass('group-open:rotate-180');
+    const trigger = await screen.findByTestId('working-state-badge');
+    expect(trigger).toHaveTextContent('Working State');
+    expect(trigger).toHaveAttribute('title', 'Finish the release checklist');
   });
 
-  it('wraps long unbroken content in the expanded body', async () => {
+  it('wraps long unbroken content in the opened popover body', async () => {
     const longUrl = `https://example.com/${'a'.repeat(180)}`;
     getWorkingState.mockResolvedValue({
       content: longUrl,
@@ -52,13 +52,13 @@ describe('WorkingStateBadge', () => {
       expired: false,
     });
 
-    const { container } = renderBadge();
+    renderBadge();
 
-    await screen.findByText('Working State');
-    const body = container.querySelector('p');
-    expect(body).not.toBeNull();
+    const trigger = await screen.findByTestId('working-state-badge');
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.click(trigger);
+    const body = await screen.findByText(longUrl);
     expect(body).toHaveClass('break-words');
-    expect(body?.textContent).toBe(longUrl);
   });
 
   it('does not render expired or empty state', async () => {

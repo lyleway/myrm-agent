@@ -331,11 +331,35 @@ export function SearchDialog({ open, onOpenChange, onPick, className, children }
 interface SearchTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   placeholder?: string;
   onOpenDialog?: () => void;
+  compact?: boolean;
 }
 
 export const SearchTrigger = forwardRef<HTMLButtonElement, SearchTriggerProps>(
-  ({ placeholder, onOpenDialog, className, ...props }, ref) => {
+  ({ placeholder, onOpenDialog, compact = false, className, ...props }, ref) => {
     const t = useTranslations();
+    const label = placeholder || t('search.placeholder');
+
+    if (compact) {
+      return (
+        <button
+          ref={ref}
+          type="button"
+          data-search-trigger
+          onClick={onOpenDialog}
+          title={label}
+          aria-label={label}
+          className={cn(
+            'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+            'bg-background border border-border/60 text-muted-foreground hover:text-foreground hover:bg-muted',
+            'transition-colors duration-200 motion-reduce:transition-none cursor-pointer',
+            className,
+          )}
+          {...props}
+        >
+          <Search size={16} className="shrink-0" />
+        </button>
+      );
+    }
 
     return (
       <button
@@ -354,9 +378,7 @@ export const SearchTrigger = forwardRef<HTMLButtonElement, SearchTriggerProps>(
         {...props}
       >
         <Search size={14} className="shrink-0 text-muted-foreground/50" />
-        <span className="flex-1 text-left truncate text-muted-foreground/50">
-          {placeholder || t('search.placeholder')}
-        </span>
+        <span className="flex-1 text-left truncate text-muted-foreground/50">{label}</span>
         <kbd className="hidden sm:inline-flex items-center gap-0.5 px-1 py-0.5 text-[10px] font-medium text-muted-foreground/50 bg-muted/80 rounded border border-border/50">
           ⌘K
         </kbd>

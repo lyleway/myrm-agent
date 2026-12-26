@@ -1,18 +1,17 @@
 'use client';
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { getWorkingState, type WorkingStateResponse } from '@/services/memory';
 import useChatStore from '@/store/useChatStore';
 import useConfigStore from '@/store/useConfigStore';
 
 /**
- * Compact, read-only surface for the persisted cross-session working state.
+ * Compact inline chip for the persisted cross-session working state.
  *
- * The state itself is injected into the memory context by the server; this badge only
- * makes the saved note visible while the user is in the chat. It carries no runtime
- * subtasks or traps.
+ * The state itself is injected into the memory context by the server; this chip keeps
+ * the saved note one click away in the session header without adding a full-width banner.
  */
 export interface WorkingStateBadgeProps {
   chatId?: string;
@@ -56,20 +55,23 @@ const WorkingStateBadge = memo(({ chatId }: WorkingStateBadgeProps = {}) => {
   }
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 py-1">
-      <details className="group rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm">
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="working-state-badge"
+          className="inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/5 px-2.5 text-xs font-medium text-foreground hover:bg-primary/10 transition-colors motion-reduce:transition-none cursor-pointer"
+          title={state.content}
+        >
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
-          <span className="font-medium">{t('title')}</span>
-          <span className="truncate text-xs text-muted-foreground">{state.content}</span>
-          <ChevronDown
-            className="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-            aria-hidden="true"
-          />
-        </summary>
-        <p className="mt-2 whitespace-pre-wrap break-words text-sm text-foreground/80">{state.content}</p>
-      </details>
-    </div>
+          <span className="whitespace-nowrap">{t('title')}</span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" side="bottom" sideOffset={6} className="w-80 p-3">
+        <div className="mb-1.5 text-xs font-medium text-foreground">{t('title')}</div>
+        <p className="whitespace-pre-wrap break-words text-sm text-foreground/80">{state.content}</p>
+      </PopoverContent>
+    </Popover>
   );
 });
 

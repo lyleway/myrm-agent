@@ -40,7 +40,6 @@
     "summonSuccess": "已切换至专家 {name}",
     "summonFailed": "召唤专家模板失败",
     "featuredTitle": "精选专家与专家团",
-    "featuredDismiss": "关闭精选专家推荐",
     "teamBadge": "专家团",
     "expertBadge": "专家",
     "searchPlaceholder": "搜索专家或团队...",
@@ -613,7 +612,9 @@
       "customAgents": "我的智能体",
       "openConfigPanel": "详细配置与微调...",
       "manageAgents": "管理智能体...",
-      "switchSuccess": "已切换智能体"
+      "switchSuccess": "已切换智能体",
+      "resetDefault": "恢复默认通用智能体",
+      "wikiSettings": "知识库设置"
     },
     "readiness": {
       "warning": "部分配置需要注意",
@@ -3096,14 +3097,6 @@
       "time_night_2": "整理个人知识库并归档过时笔记",
       "time_night_3": "撰写技术博客大纲并提炼核心论点"
     },
-    "lifeOperator": {
-      "contextHeader": "时段情境操作算子",
-      "morning": "晨间要事",
-      "afternoon": "午后冲刺",
-      "evening": "晚间复盘",
-      "night": "深夜专注",
-      "all": "全部探索"
-    },
     "skillConnectorsPreflight": {
       "title": "连接器前置依赖预检",
       "missingNotice": "检测到当前启用的技能依赖未配置的连接器",
@@ -3143,9 +3136,6 @@
       "invalidTitle": "归档恢复失败",
       "invalidDescription": "无法恢复归档上下文：{error}"
     },
-    "smartRoutingBadge": "内置智能路由已就绪 · 自动按需分流并节省算力",
-    "smartRoutingBadgeClickHint": "点击查看模型编排剧本与架构分工",
-    "smartRoutingBadgeAction": "查看编排剧本",
     "captureEvalCase": {
       "action": "沉淀为评测用例",
       "title": "沉淀为评测用例",
@@ -3362,8 +3352,7 @@
     },
     "costHud": {
       "popoverTitle": "点击查看模型四维单价矩阵与 Prompt Cache 经济学效益",
-      "savedAmount": "(省 {amount})",
-      "idleLabel": "算力透视 HUD"
+      "savedAmount": "(省 {amount})"
     },
     "scopedArtifactRemove": "移除限定目标",
     "messageListLoading": "正在加载消息",
@@ -3374,7 +3363,25 @@
       "sandboxTooltip": "项目沙箱与专属记忆隔离已激活"
     },
     "systemPromptDeveloperMode": "系统提示词（开发者模式）",
-    "mcpAppRenderFailed": "MCP 应用渲染失败"
+    "mcpAppRenderFailed": "MCP 应用渲染失败",
+    "sessionActions": {
+      "moreActions": "更多会话操作",
+      "openDesktop": "实时桌面",
+      "openDesktopInspector": "桌面检视器"
+    },
+    "telemetry": {
+      "pillLabel": "会话用量与单价",
+      "overviewTab": "总览",
+      "pricingTab": "单价",
+      "tokens": "Token 用量",
+      "cacheHit": "缓存命中",
+      "sessionSpend": "本会话消耗",
+      "budget": "预算水位",
+      "rollover": "结转额度",
+      "topup": "加量包",
+      "managePlan": "管理订阅",
+      "openAnalytics": "查看会话分析"
+    }
   },
   "mode": {
     "fast": "快速搜索",

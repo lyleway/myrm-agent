@@ -10,7 +10,7 @@
  *   Hidden when ready; amber dot for warnings, red dot for blocked.
  *
  * [POS]
- * Proactive readiness indicator next to AgentIndicator. Tooltip shows
+ * Proactive readiness indicator in the composer status cluster. Tooltip shows
  * per-dimension issues, worded from the findings' stable codes, with deep-link buttons to Settings.
  */
 

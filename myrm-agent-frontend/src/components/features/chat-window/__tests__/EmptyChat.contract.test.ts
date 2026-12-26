@@ -9,17 +9,16 @@ import { describe, expect, it } from 'vitest';
  * reason it earns first-screen space.
  */
 const FIRST_SCREEN_COMPONENTS: Record<string, string> = {
+  AgentIdentityChip: 'first-class identity and quick-switcher for the active agent',
   MessageInput: 'the composer, the primary action and the workspace row it owns',
   SamplePrompts: 'starter prompts, always shown',
-  AgentConfigPanel: 'collapsed by default; expanded only from the agent indicator',
+  AgentConfigPanel: 'collapsed by default; expanded only from the agent identity chip',
   CompanionWidget: 'feature-gated, renders beside the composer',
   NoProviderBanner: 'renders only while no model provider is configured',
-  WorkUnitBalanceBar: 'renders only in sandbox deployments with entitlements',
   IncognitoNotice: 'renders only while incognito is on',
   MigrationDiscoveryBanner: 'renders only when external assistant data is detected (local mode)',
   UpdateNudgeBanner: 'renders only when an update is pending',
   ResourcePressureBanner: 'renders only under resource pressure',
-  ModelOrchestrationPlaybookDialog: 'closed dialog, adds no first-screen height',
 };
 
 const IMPORT_PATTERN = /import\s+(?:(\w+)\s*,?\s*)?(?:\{([^}]*)\}\s*)?from\s*'([^']+)'/g;

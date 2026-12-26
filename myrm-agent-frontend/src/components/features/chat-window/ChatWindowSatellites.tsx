@@ -31,14 +31,6 @@ const DashboardWorkspaceDrawer = dynamic(
   { ssr: false },
 );
 
-const BrowserInspectorToggle = dynamic(
-  () =>
-    import('@/components/features/browser-inspector').then((module) => ({
-      default: module.BrowserInspectorToggle,
-    })),
-  { ssr: false },
-);
-
 const BrowserLiveView = dynamic(
   () =>
     import('@/components/features/browser-inspector').then((module) => ({
@@ -47,26 +39,10 @@ const BrowserLiveView = dynamic(
   { ssr: false },
 );
 
-const BrowserRecordingToggle = dynamic(
-  () =>
-    import('@/components/features/browser-recording').then((module) => ({
-      default: module.BrowserRecordingToggle,
-    })),
-  { ssr: false },
-);
-
 const BrowserRecordingPanel = dynamic(
   () =>
     import('@/components/features/browser-recording').then((module) => ({
       default: module.BrowserRecordingPanel,
-    })),
-  { ssr: false },
-);
-
-const DesktopInspectorToggle = dynamic(
-  () =>
-    import('@/components/features/desktop-inspector').then((module) => ({
-      default: module.DesktopInspectorToggle,
     })),
   { ssr: false },
 );
@@ -129,13 +105,10 @@ export default function ChatWindowSatellites({
     <>
       <DesktopControlApprovalOverlay />
       <ExtensionTakeoverBanner />
-      {/* An empty chat keeps its first screen free of floating launchers: they sit over the content there. */}
-      <VisualDesktopToggle hideLauncher={!hasMessages} />
-      <BrowserInspectorToggle />
+      {/* Launchers live in SessionLiveRail; this keeps the VNC panel, open event and takeover prompts live. */}
+      <VisualDesktopToggle hideLauncher />
       <BrowserLiveView onSendInstruction={onInspectorInstruction} />
-      <BrowserRecordingToggle />
       <BrowserRecordingPanel />
-      <DesktopInspectorToggle />
       <DesktopLiveView onSendInstruction={onDesktopInspectorInstruction} />
       <FileSnapshotPanel />
       <SubagentPromptButton />
@@ -169,10 +142,5 @@ export const GoalStatusCard = dynamic(
 
 export const GoalControlPlane = dynamic(
   () => import('./goals/GoalControlPlane').then((module) => ({ default: module.GoalControlPlane })),
-  { ssr: false },
-);
-
-export const LifeStatusCapsule = dynamic(
-  () => import('./LifeStatusCapsule').then((module) => ({ default: module.LifeStatusCapsule })),
   { ssr: false },
 );

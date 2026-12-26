@@ -40,7 +40,6 @@
     "summonSuccess": "Switched to expert {name}",
     "summonFailed": "Failed to summon expert template",
     "featuredTitle": "Featured Experts & Squads",
-    "featuredDismiss": "Dismiss featured experts",
     "teamBadge": "Team",
     "expertBadge": "Expert",
     "searchPlaceholder": "Search experts or squads...",
@@ -613,7 +612,9 @@
       "customAgents": "My Agents",
       "openConfigPanel": "Detailed Configuration...",
       "manageAgents": "Manage Agents...",
-      "switchSuccess": "Agent switched"
+      "switchSuccess": "Agent switched",
+      "resetDefault": "Default General Agent",
+      "wikiSettings": "Knowledge Wiki"
     },
     "readiness": {
       "warning": "Some configurations need attention",
@@ -3096,14 +3097,6 @@
       "time_night_2": "Organize personal knowledge base and archive stale notes",
       "time_night_3": "Draft technical blog outline and core architectural arguments"
     },
-    "lifeOperator": {
-      "contextHeader": "Time-Aware Life & Work Operators",
-      "morning": "Morning Focus",
-      "afternoon": "Afternoon Sprint",
-      "evening": "Evening Retro",
-      "night": "Night Deep Work",
-      "all": "Explore All"
-    },
     "skillConnectorsPreflight": {
       "title": "Skill Connectors Preflight",
       "missingNotice": "Active skills require unconfigured connectors",
@@ -3143,9 +3136,6 @@
       "invalidTitle": "Archive Restore Failed",
       "invalidDescription": "Could not restore archived context: {error}"
     },
-    "smartRoutingBadge": "Built-in smart routing active · Automatically optimizes compute & tokens",
-    "smartRoutingBadgeClickHint": "Click to view Model Orchestration Playbook & Architecture",
-    "smartRoutingBadgeAction": "View Playbook",
     "captureEvalCase": {
       "action": "Capture as Eval Case",
       "title": "Capture as Evaluation Case",
@@ -3362,8 +3352,7 @@
     },
     "costHud": {
       "popoverTitle": "Click to view the model's four-dimension price matrix and Prompt Cache savings",
-      "savedAmount": "(saved {amount})",
-      "idleLabel": "Compute HUD"
+      "savedAmount": "(saved {amount})"
     },
     "scopedArtifactRemove": "Remove scoped target",
     "messageListLoading": "Loading messages",
@@ -3374,7 +3363,25 @@
       "sandboxTooltip": "Project sandbox and dedicated memory isolation are active"
     },
     "systemPromptDeveloperMode": "System prompt (developer mode)",
-    "mcpAppRenderFailed": "MCP app failed to render"
+    "mcpAppRenderFailed": "MCP app failed to render",
+    "sessionActions": {
+      "moreActions": "More session actions",
+      "openDesktop": "Live desktop",
+      "openDesktopInspector": "Desktop inspector"
+    },
+    "telemetry": {
+      "pillLabel": "Session usage & pricing",
+      "overviewTab": "Overview",
+      "pricingTab": "Pricing",
+      "tokens": "Tokens",
+      "cacheHit": "Prompt cache",
+      "sessionSpend": "Session spend",
+      "budget": "Budget",
+      "rollover": "Rollover",
+      "topup": "Top-up",
+      "managePlan": "Manage plan",
+      "openAnalytics": "Open session analytics"
+    }
   },
   "mode": {
     "fast": "Fast Search",
