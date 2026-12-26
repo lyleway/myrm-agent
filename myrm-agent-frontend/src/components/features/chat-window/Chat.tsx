@@ -259,12 +259,13 @@ const Chat = ({
   const mobileJumpTrigger = useMemo(
     () => (
       <button
-        className="fixed bottom-24 right-3 z-30 md:hidden
-          w-9 h-9 rounded-full bg-secondary/80 backdrop-blur-sm
-          border border-border
+        className="fixed right-4 z-30 xl:hidden
+          w-9 h-9 rounded-full bg-background/95
+          border border-border/70 shadow-sm
           flex items-center justify-center
           text-muted-foreground hover:text-foreground
           transition-colors"
+        style={{ bottom: 'calc(var(--composer-dock-height, 14rem) + 3.25rem)' }}
         aria-label={t('ariaLabel')}
       >
         <ListTree size={16} />
@@ -320,7 +321,7 @@ const Chat = ({
             pendingCount={pendingCount}
             pendingItems={pendingItems}
           />
-          <UserQuestionNav onJumpToMessageIndex={jumpToQuestion} />
+          <UserQuestionNav onJumpToMessageIndex={jumpToQuestion} visible={isUserScrolledUp} />
           <UserQuestionOutlineDrawer onJumpToMessageIndex={jumpToQuestion} />
         </div>
         <TurnTimelineRail

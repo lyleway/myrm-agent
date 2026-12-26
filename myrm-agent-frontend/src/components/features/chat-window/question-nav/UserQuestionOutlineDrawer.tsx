@@ -60,23 +60,21 @@ export const UserQuestionOutlineDrawer: React.FC<UserQuestionOutlineDrawerProps>
     <dialog
       open
       aria-labelledby="question-outline-title"
-      className="fixed inset-0 z-50 flex h-full w-full items-center justify-end bg-black/40 backdrop-blur-xs p-0 m-0"
+      className="fixed inset-0 z-50 flex h-full w-full max-h-none max-w-none items-center justify-end bg-transparent p-0 m-0 border-none"
     >
-      <div className="flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="fixed inset-0 bg-black/45" role="presentation" onClick={handleClose} />
+      <div className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-border bg-background shadow-xl">
         {/* Header */}
-        <header className="flex h-14 items-center justify-between border-b border-slate-200 px-5 dark:border-slate-800">
+        <header className="flex h-14 items-center justify-between border-b border-border px-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <ListOrdered className="h-4 w-4" />
             </div>
             <div>
-              <h2
-                id="question-outline-title"
-                className="text-sm font-semibold text-slate-900 dark:text-slate-100"
-              >
+              <h2 id="question-outline-title" className="text-sm font-semibold text-foreground">
                 {t('outlineDrawerTitle')}
               </h2>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] text-muted-foreground">
                 {t('outlineDrawerSubtitle', { count: questions.length })}
               </span>
             </div>
@@ -85,7 +83,7 @@ export const UserQuestionOutlineDrawer: React.FC<UserQuestionOutlineDrawerProps>
             type="button"
             onClick={handleClose}
             aria-label={t('closeDrawer')}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
@@ -94,8 +92,8 @@ export const UserQuestionOutlineDrawer: React.FC<UserQuestionOutlineDrawerProps>
         {/* Outline Question List */}
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-2">
           {questions.length === 0 ? (
-            <div className="flex h-40 flex-col items-center justify-center text-xs text-slate-400">
-              <MessageSquare className="h-8 w-8 stroke-1 text-slate-300 dark:text-slate-600 mb-2" />
+            <div className="flex h-40 flex-col items-center justify-center text-xs text-muted-foreground">
+              <MessageSquare className="h-8 w-8 stroke-1 text-muted-foreground/50 mb-2" />
               <span>{t('noQuestionsYet')}</span>
             </div>
           ) : (
@@ -106,17 +104,15 @@ export const UserQuestionOutlineDrawer: React.FC<UserQuestionOutlineDrawerProps>
                   key={q.messageId}
                   type="button"
                   onClick={() => handleSelectQuestion(idx, q.messageId)}
-                  className={`group flex items-start gap-3 rounded-xl border p-3 text-left transition-all ${
+                  className={`group flex items-start gap-3 rounded-xl border p-3 text-left transition-colors ${
                     isCurrent
-                      ? 'border-blue-500 bg-blue-50/60 shadow-xs dark:border-blue-500 dark:bg-blue-950/40'
-                      : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950 dark:hover:border-slate-700'
+                      ? 'border-primary/50 bg-primary/10'
+                      : 'border-border bg-card hover:border-border/80 hover:bg-muted/50'
                   }`}
                 >
                   <div
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
-                      isCurrent
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums ${
+                      isCurrent ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
                     }`}
                   >
                     {q.questionNumber}
@@ -124,24 +120,18 @@ export const UserQuestionOutlineDrawer: React.FC<UserQuestionOutlineDrawerProps>
                   <div className="flex flex-col flex-1 min-w-0">
                     <p
                       className={`text-xs font-medium leading-relaxed line-clamp-2 ${
-                        isCurrent
-                          ? 'text-blue-950 dark:text-blue-100'
-                          : 'text-slate-800 dark:text-slate-200'
+                        isCurrent ? 'text-foreground' : 'text-foreground/90'
                       }`}
                     >
                       {q.summary}
                     </p>
-                    <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-400">
-                      <span>
-                        {t('roundLabel', { num: q.questionNumber })}
-                      </span>
+                    <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground">
+                      <span>{t('roundLabel', { num: q.questionNumber })}</span>
                     </div>
                   </div>
                   <ArrowRight
                     className={`h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                      isCurrent
-                        ? 'text-blue-600 dark:text-blue-400'
-                        : 'text-slate-300 dark:text-slate-700'
+                      isCurrent ? 'text-primary' : 'text-muted-foreground/50'
                     }`}
                   />
                 </button>

@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, type ComponentType, useCallback, useSyncExternalStore } from 'react';
+import { memo, type ComponentType, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Settings, Sidebar, Plug, Briefcase, FolderKanban } from 'lucide-react';
@@ -24,6 +24,7 @@ export type NavTab = 'chat' | 'work' | 'projects';
 
 const NAVBAR_WIDTH = '60px';
 const DEFAULT_HREFS: Record<NavTab, string> = { chat: '/', work: '/work', projects: '/projects' };
+const noop = () => undefined;
 
 interface NavBarProps {
   activeTab: NavTab;
@@ -33,8 +34,6 @@ interface NavBarProps {
   currentPathname: string;
   isSettingsPage?: boolean;
   hideSidebarToggle?: boolean;
-  isMobile?: boolean;
-  onCloseMobileSidebar?: () => void;
   lastChatUrl?: string | null;
   lastWorkUrl?: string | null;
   lastProjectsUrl?: string | null;
@@ -48,8 +47,6 @@ function NavBarInner({
   currentPathname,
   isSettingsPage = false,
   hideSidebarToggle = false,
-  isMobile = false,
-  onCloseMobileSidebar,
   lastChatUrl,
   lastWorkUrl,
   lastProjectsUrl,
@@ -59,12 +56,6 @@ function NavBarInner({
   const badges = useNavBadges();
   const { isImmersiveMac } = useTrafficLightInsets();
   const projectsBadgeCount = badges.cronFailures + badges.pendingApprovals;
-
-  const closeMobileSidebar = useCallback(() => {
-    if (isMobile && onCloseMobileSidebar) {
-      onCloseMobileSidebar();
-    }
-  }, [isMobile, onCloseMobileSidebar]);
 
   const isOnSettingsPage = currentPathname.startsWith('/settings');
   const lastUrls: Record<NavTab, string | null | undefined> = {
@@ -87,15 +78,14 @@ function NavBarInner({
         'bg-background',
         'border-r border-border/50',
         'transition-all duration-300 ease-in-out',
-        // 移动端使用相对定位，以便跟随父容器变换
         // 桌面端使用固定定位，窄屏在客户端判定出移动布局之前由 narrow-layout.css 先隐藏
-        isMobile ? 'relative h-full' : 'wide-layout-only fixed inset-y-0 left-0 z-50',
+        'wide-layout-only fixed inset-y-0 left-0 z-50',
       )}
       style={{ width: NAVBAR_WIDTH }}
     >
       {/* Header: User Avatar with Popover Menu */}
-      <div className={cn('p-2 flex flex-col items-center gap-2', isImmersiveMac && !isMobile && 'pt-9')}>
-        <NavAccountMenu currentPathname={currentPathname} onNavigate={closeMobileSidebar} />
+      <div className={cn('p-2 flex flex-col items-center gap-2', isImmersiveMac && 'pt-9')}>
+        <NavAccountMenu currentPathname={currentPathname} onNavigate={noop} />
       </div>
 
       {/* Divider */}
@@ -116,7 +106,6 @@ function NavBarInner({
                   href={href}
                   onClick={() => {
                     onTabChange(item.id);
-                    closeMobileSidebar();
                   }}
                   className={cn(
                     'relative w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-200',
@@ -144,7 +133,7 @@ function NavBarInner({
         <NavMoreMenu
           currentPathname={currentPathname}
           extensionConnected={badges.extensionConnected}
-          onNavigate={closeMobileSidebar}
+          onNavigate={noop}
         />
       </div>
 
@@ -187,7 +176,6 @@ function NavBarInner({
             <TooltipTrigger asChild>
               <Link
                 href="/settings/system"
-                onClick={closeMobileSidebar}
                 className="inline-flex items-center justify-center w-10 h-10 rounded-xl transition-transform hover:scale-105"
                 aria-label={t('nav.remoteGateway')}
               >
@@ -206,7 +194,6 @@ function NavBarInner({
           <TooltipTrigger asChild>
             <Link
               href="/settings"
-              onClick={closeMobileSidebar}
               className={cn(
                 'w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-200',
                 isSettingsPage

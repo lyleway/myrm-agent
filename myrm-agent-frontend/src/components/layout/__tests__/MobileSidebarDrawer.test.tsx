@@ -6,7 +6,7 @@ import { kit, resetSidebarKit } from './sidebarKit';
 
 vi.mock('next/navigation', async () => (await import('./sidebarKit')).navigationMock());
 vi.mock('next/dynamic', async () => (await import('./sidebarKit')).nextDynamicMock());
-vi.mock('../NavBar', async () => (await import('./sidebarKit')).navBarMock());
+vi.mock('../MobileDrawerNav', async () => (await import('./sidebarKit')).mobileDrawerNavMock());
 vi.mock('@/components/features/app-shell/BrandLogo', async () => (await import('./sidebarKit')).brandLogoMock());
 vi.mock('@/components/features/sidebar/SessionImportModal', async () =>
   (await import('./sidebarKit')).importModalMock(),
@@ -70,11 +70,12 @@ afterEach(() => {
 });
 
 describe('MobileSidebarDrawer opening and closing', () => {
-  it('slides in over a dimmed page when open', () => {
+  it('uses a single-column drawer shell without backdrop blur when open', () => {
     const { container } = renderDrawer();
 
-    expect(panel(container)).toHaveClass('translate-x-0');
+    expect(panel(container)).toHaveClass('flex-col', 'translate-x-0');
     expect(backdrop(container)).not.toBeNull();
+    expect(backdrop(container)).not.toHaveClass('backdrop-blur-sm');
   });
 
   it('keeps the page clear and the drawer out of view when closed', () => {
@@ -130,16 +131,13 @@ describe('MobileSidebarDrawer opening and closing', () => {
   });
 });
 
-describe('MobileSidebarDrawer navigation rail', () => {
-  it('shows the rail for the current tab, expanded, with the places the user was last', () => {
+describe('MobileSidebarDrawer bottom navigation', () => {
+  it('passes the current tab, remembered urls, and close handler to MobileDrawerNav', () => {
     renderDrawer({ activeTab: 'work', isSettingsPage: true, currentPathname: '/settings/models' });
 
-    expect(kit.navBar.latest).toMatchObject({
+    expect(kit.mobileNav.latest).toMatchObject({
       activeTab: 'work',
-      isSidebarCollapsed: false,
       isSettingsPage: true,
-      hideSidebarToggle: true,
-      isMobile: true,
       lastChatUrl: '/c-1',
       lastWorkUrl: '/work',
       lastProjectsUrl: '/projects',
@@ -165,12 +163,24 @@ describe('MobileSidebarDrawer navigation rail', () => {
     expect(handlers.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('closes from the rail toggle and from the rail asking to close', () => {
+  it('closes when the bottom dock requests close', () => {
     renderDrawer();
 
-    fireEvent.click(screen.getByRole('button', { name: 'rail-toggle' }));
-    fireEvent.click(screen.getByRole('button', { name: 'rail-close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'drawer-nav-close' }));
 
+    expect(handlers.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MobileSidebarDrawer non-chat header', () => {
+  it('renders a compact brand header and close button when no content sidebar is shown', () => {
+    renderDrawer({ activeTab: 'work', shouldShowContentSidebar: false, currentPathname: '/work' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'collapseMenu' }));
+    expect(handlers.onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /MyrmAgent/ }));
+    expect(kit.push).toHaveBeenCalledExactlyOnceWith('/');
     expect(handlers.onClose).toHaveBeenCalledTimes(2);
   });
 });
