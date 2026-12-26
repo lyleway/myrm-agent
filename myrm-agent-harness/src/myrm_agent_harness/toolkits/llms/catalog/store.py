@@ -42,6 +42,9 @@ ModelInfo = Mapping[str, object]
 _SNAPSHOT: Final = Path(__file__).parent / "data" / "model_catalog.json"
 _REGISTERED: dict[str, ModelInfo] = {}
 _LOCK: Final = threading.Lock()
+# OpenRouter routing modifiers that share the base model's window & modalities.
+# `:free` is deliberately excluded because OpenRouter documents it as a distinct catalog variant.
+_OPENROUTER_ROUTING_VARIANTS: Final[tuple[str, ...]] = (":nitro", ":floor", ":exacto", ":online")
 
 
 @lru_cache(maxsize=1)
@@ -89,10 +92,41 @@ def _entry(key: str) -> ModelInfo | None:
     return _snapshot_entry(key)
 
 
+def strip_openrouter_routing_variant(model: str, provider: str | None = None) -> str:
+    """Strip OpenRouter routing modifiers (``:nitro``/``:floor``/``:exacto``/``:online``) for lookup only.
+
+    Never strips ``:free``, ``-preview``, ``-latest``, dates, or ``:extended``, and never applies
+    outside OpenRouter.
+    """
+    cleaned = model.strip()
+    if not cleaned:
+        return cleaned
+    lowered = cleaned.lower()
+    is_openrouter = (provider or "").strip().lower() == "openrouter" or lowered.startswith("openrouter/")
+    if not is_openrouter:
+        return cleaned
+    for suffix in _OPENROUTER_ROUTING_VARIANTS:
+        if lowered.endswith(suffix) and len(cleaned) > len(suffix):
+            return cleaned[: -len(suffix)]
+    return cleaned
+
+
 def _resolve(model: str, provider: str | None, entry: Callable[[str], ModelInfo | None]) -> ModelInfo | None:
     segment, sep, bare = model.partition("/")
     owner = (segment if sep else (provider or "")).lower() or None
     bare = bare if sep else model
+    # When both an explicit provider hint and a leading segment are present and disagree, do not cross owners.
+    if sep and provider is not None:
+        hint = provider.strip().lower()
+        if hint and segment.lower() != hint:
+            # Still allow exact key match if registered under that exact provider (e.g. nested org/model under provider).
+            qualified_exact = entry(f"{hint}/{model}")
+            if qualified_exact is not None:
+                return qualified_exact
+            exact = entry(model)
+            if exact is not None and str(exact.get("provider", "")).lower() == hint:
+                return exact
+            return None
     if (exact := entry(model)) is not None:
         return exact
     if owner is None:
@@ -107,19 +141,29 @@ def _resolve(model: str, provider: str | None, entry: Callable[[str], ModelInfo 
 
 def model_info(model: str, provider: str | None = None) -> ModelInfo | None:
     """The catalog entry for ``model`` (``provider/id`` or a bare id); ``provider`` is the owner hint for a bare id."""
-    return _resolve(model, provider, _entry) if model else None
+    if not model:
+        return None
+    if (hit := _resolve(model, provider, _entry)) is not None:
+        return hit
+    normalized = strip_openrouter_routing_variant(model, provider)
+    if normalized != model:
+        return _resolve(normalized, provider, _entry)
+    return None
 
 
 def model_facts(model: str, provider: str | None = None) -> ModelInfo | None:
-    """``model_info``, then the model itself behind a gateway route (``gateway/provider/model`` -> ``model``).
+    """``model_info``, then (only when ``provider`` is omitted) the model behind a gateway route.
 
-    For questions whose answer belongs to the model, not to the route it is reached through. Never use it to bill a
-    call or to route one: a route the catalog does not list may bill differently from the model's own listing (a list
-    price shown to the user is fine; the cost engine labels such a price as an estimate).
+    When an explicit ``provider`` hint is given, cross-provider prefix stripping is strictly forbidden so
+    caller-scoped queries (e.g. ``model_facts("fake/gpt-4o", "bedrock_converse")``) never leak another
+    provider's entry.
     """
     if (info := model_info(model, provider)) is not None:
         return info
-    segments = model.split("/")
+    if provider is not None:
+        return None
+    normalized = strip_openrouter_routing_variant(model, None)
+    segments = normalized.split("/")
     for start in range(1, len(segments)):
         if (info := model_info("/".join(segments[start:]))) is not None:
             return info

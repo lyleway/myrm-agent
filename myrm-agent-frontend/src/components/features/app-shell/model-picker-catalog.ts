@@ -5,7 +5,8 @@
  */
 
 import type { ModelCapabilities, ModelSwitchPreflightResult } from '@/services/llm-config';
-import type { CustomModelInfo, ProviderConfig } from '@/store/config/providerTypes';
+import type { CustomModelInfo, DiscoveredModelInfo, ProviderConfig } from '@/store/config/providerTypes';
+import { resolveEffectiveModelInfo } from '@/store/config/modelInfoLayering';
 import { isLocalOrTrustedSplitStackApiUrl } from '@/store/config/trustedSplitStackEndpoint';
 
 export interface PickerModelSelection {
@@ -145,8 +146,9 @@ function resolveModelCost(
  */
 export function collectLocalCapabilities(
   enabledModels: EnabledModel[],
-  _providers: ProviderConfig[],
+  providers: ProviderConfig[],
   customModelInfo: Record<string, CustomModelInfo>,
+  discoveredModelInfo?: Record<string, DiscoveredModelInfo>,
 ) {
   const mapped: Record<string, ModelCapabilities> = {};
   const costs: Record<string, ModelCost> = {};
@@ -155,7 +157,14 @@ export function collectLocalCapabilities(
 
   for (const em of enabledModels) {
     const modelKey = makeModelKey(em.providerId, em.model);
-    const local = customModelInfo[modelKey];
+    const provider = providers.find((p) => p.id === em.providerId);
+    const local = resolveEffectiveModelInfo({
+      providerId: em.providerId,
+      model: em.model,
+      apiUrl: provider?.apiUrl,
+      customModelInfo,
+      discoveredModelInfo,
+    });
     if (local) {
       localByKey[modelKey] = local;
       mapped[modelKey] = mergeCapabilityFields(local, undefined);

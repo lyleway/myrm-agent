@@ -73,6 +73,7 @@ from myrm_agent_harness.utils.runtime.progress_sink import (
 from myrm_agent_harness.utils.runtime.steering import set_steering_token
 from myrm_agent_harness.utils.token_economics.tracker import init_token_tracker, record_turn_context
 
+from . import context_budget as _context_budget
 from ._agent_build import (
     build_middlewares,
     build_tools,
@@ -92,7 +93,6 @@ from ._agent_helpers import (
     schedule_post_run_idle_tasks,
 )
 from .agent_recovery import llm_endpoint_info
-from .context_budget import compute_context_budget_snapshot, resolve_context_budget_breakdown
 from .resume_addressing import address_resume_to_pending
 from .run_lifecycle import (
     cleanup_run,
@@ -656,20 +656,17 @@ async def run_agent_loop(
         # Collect token stats BEFORE post_run_events so message_end includes usage.
         collect_tracker_stats(stats, tracker=_run_tracker)
 
-        goal_dict = merged_context.get("goal")
-        if isinstance(goal_dict, dict) and "max_tokens" in goal_dict and goal_dict["max_tokens"]:
-            max_ctx = goal_dict["max_tokens"]
-        else:
-            max_ctx = merged_context.get("max_context_tokens") if merged_context else None
+        max_ctx, window_source = _context_budget.resolve_budget_window_for_runtime(merged_context, agent_state.llm)
 
         provider_prompt_tokens = (
             stats.token_usage.last_call.prompt_tokens if stats.token_usage and stats.token_usage.last_call else 0
         )
-        stats.context_budget = compute_context_budget_snapshot(
+        stats.context_budget = _context_budget.compute_context_budget_snapshot(
             stats,
-            int(max_ctx) if max_ctx is not None else None,
+            max_ctx,
+            window_source=window_source,
             **(
-                await resolve_context_budget_breakdown(
+                await _context_budget.resolve_context_budget_breakdown(
                     checkpointer=agent_state.checkpointer,
                     thread_id=thread_id,
                     cached_tools=agent_state._cached_tools,

@@ -1,5 +1,5 @@
 """[INPUT]
-- （无跨模块依赖）
+- core.config.model_identity::DEFAULT_MAX_CONTEXT_TOKENS (POS: fallback context window SSOT)
 
 [OUTPUT]
 - ContextConfig / DEFAULT_CONTEXT_CONFIG / get_compress_min_save_for_model
@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 
 # Minimum compression savings threshold (Prompt Cache protection).
 # See CONTEXT_ENGINEERING.md §5.2.
@@ -113,7 +115,7 @@ class ContextConfig:
         Pure ratio scaling ensures correct behavior for any context window size,
         from 8K edge models to 1M+ large-window models.
         """
-        max_tokens = self.max_context_tokens if self.max_context_tokens is not None else 120000
+        max_tokens = self.max_context_tokens if self.max_context_tokens is not None else DEFAULT_MAX_CONTEXT_TOKENS
         ratio = self._effective_ratio()
         if ratio is not None:
             gap = (0.95 - ratio) / 3.0
@@ -131,7 +133,7 @@ class ContextConfig:
 
         Fires before compress_threshold (50%) as an "early warning" layer.
         """
-        max_tokens = self.max_context_tokens if self.max_context_tokens is not None else 120000
+        max_tokens = self.max_context_tokens if self.max_context_tokens is not None else DEFAULT_MAX_CONTEXT_TOKENS
         ratio = self._effective_ratio()
         if ratio is not None:
             return int(max_tokens * ratio)
@@ -145,11 +147,11 @@ class ContextConfig:
         ensuring the compaction mechanism can run even under maximum context
         pressure without running out of output space.
         """
-        max_tokens = self.max_context_tokens if self.max_context_tokens is not None else 120000
+        max_tokens = self.max_context_tokens if self.max_context_tokens is not None else DEFAULT_MAX_CONTEXT_TOKENS
         ratio = self._effective_ratio()
         if ratio is not None:
             return int(max_tokens * 0.95)
         return int(max_tokens * 0.9)
 
 
-DEFAULT_CONTEXT_CONFIG = ContextConfig(max_context_tokens=128000)
+DEFAULT_CONTEXT_CONFIG = ContextConfig(max_context_tokens=DEFAULT_MAX_CONTEXT_TOKENS)

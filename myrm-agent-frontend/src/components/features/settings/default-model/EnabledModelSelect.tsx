@@ -42,8 +42,9 @@ const EnabledModelSelect = memo<EnabledModelSelectProps>(
     const [search, setSearch] = useState('');
     const [modelCapabilities, setModelCapabilities] = useState<Record<string, ModelCapabilities>>({});
     const customModelInfo = useProviderStore((state) => state.customModelInfo);
+    const discoveredModelInfo = useProviderStore((state) => state.discoveredModelInfo);
 
-    // 当弹窗打开时，按完整 providerId/rawModel 键合并本地配置与服务端能力补全
+    // 当弹窗打开时，按完整 providerId/rawModel 键合并本地覆盖、端点观测与服务端能力补全
     useEffect(() => {
       if (!open || enabledModels.length === 0) {
         return;
@@ -53,6 +54,7 @@ const EnabledModelSelect = memo<EnabledModelSelectProps>(
         enabledModels,
         providers,
         customModelInfo,
+        discoveredModelInfo,
       );
 
       if (toFetch.length > 0) {
@@ -71,7 +73,7 @@ const EnabledModelSelect = memo<EnabledModelSelectProps>(
       return () => {
         cancelled = true;
       };
-    }, [open, enabledModels, providers, customModelInfo]);
+    }, [open, enabledModels, providers, customModelInfo, discoveredModelInfo]);
 
     // 按提供商分组
     const modelsByProvider = useMemo(() => {

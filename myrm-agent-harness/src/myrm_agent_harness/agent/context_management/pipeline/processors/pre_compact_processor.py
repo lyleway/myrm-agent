@@ -38,6 +38,7 @@ from myrm_agent_harness.agent.context_management.pipeline.processors.session_not
 from myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor import (
     SummarizeProcessor,
 )
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
@@ -90,7 +91,7 @@ class PreCompactProcessor(BaseProcessor):
             context.metadata.get("llm_max_context_tokens")
             or getattr(self._compress_processor.config, "llm_max_context_tokens", None)
             or self._compress_processor.config.max_context_tokens
-            or 128000
+            or DEFAULT_MAX_CONTEXT_TOKENS
         )
         pressure_ratio = min(total_tokens / max_tokens, 1.0) if max_tokens > 0 else 0.0
         user_goal_hint = extract_user_goal_hint(context.metadata)

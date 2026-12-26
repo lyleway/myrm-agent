@@ -25,6 +25,8 @@ from app.api.integrations.ollama import (
     OllamaModel,
     find_chat_model,
     list_ollama_models,
+    parse_ollama_show_metadata,
+    probe_ollama_models_metadata,
 )
 from app.api.integrations.ollama import (
     router as ollama_router,
@@ -281,3 +283,72 @@ class TestChatModelEndpoint:
 
         assert response.json()["data"]["model"] is None
         assert paths == ["/api/tags"]
+
+
+class TestOllamaShowMetadata:
+    def test_distinguishes_confirmed_runtime_num_ctx_from_theoretical_context_length(self) -> None:
+        with_runtime = parse_ollama_show_metadata(
+            {
+                "parameters": "temperature 0.7\nnum_ctx 16384\n",
+                "model_info": {"qwen3.context_length": 131072},
+                "capabilities": ["completion", "tools", "vision", "thinking"],
+            }
+        )
+        assert with_runtime.runtime_context_tokens == 16384
+        assert with_runtime.theoretical_context_tokens == 131072
+        assert with_runtime.supports_function_calling is True
+        assert with_runtime.supports_vision is True
+        assert with_runtime.supports_reasoning is True
+
+        # Theoretical context_length alone is NEVER promoted to runtime_context_tokens.
+        theoretical_only = parse_ollama_show_metadata(
+            {
+                "parameters": "temperature 0.6\n",
+                "model_info": {"llama.context_length": 131072},
+                "capabilities": ["completion"],
+            }
+        )
+        assert theoretical_only.runtime_context_tokens is None
+        assert theoretical_only.theoretical_context_tokens == 131072
+        assert theoretical_only.supports_function_calling is False
+        assert theoretical_only.supports_vision is False
+
+    @pytest.mark.asyncio
+    async def test_probe_ollama_models_metadata_skips_remote_and_enforces_bound(self) -> None:
+        probed: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/tags":
+                return _tags(
+                    {"name": "cloud-model", "remote_host": "https://ollama.com:443"},
+                    {"name": "local-1"},
+                    {"name": "local-2"},
+                    {"name": "local-3"},
+                )
+            body = request.content.decode()
+            for name in ("local-1", "local-2", "local-3", "cloud-model"):
+                if f'"{name}"' in body:
+                    probed.append(name)
+                    return httpx.Response(
+                        200,
+                        json={
+                            "parameters": "num_ctx 8192",
+                            "model_info": {"llama.context_length": 65536},
+                            "capabilities": ["completion", "tools"],
+                        },
+                    )
+            return httpx.Response(404)
+
+        async with _client(handler) as client:
+            result = await probe_ollama_models_metadata(
+                client,
+                _BASE_URL,
+                ["cloud-model", "local-1", "local-2", "local-3"],
+                max_probes=2,
+            )
+
+        assert probed == ["local-1", "local-2"]
+        assert "cloud-model" not in result
+        assert "local-3" not in result
+        assert result["local-1"].runtime_context_tokens == 8192
+        assert result["local-1"].theoretical_context_tokens == 65536

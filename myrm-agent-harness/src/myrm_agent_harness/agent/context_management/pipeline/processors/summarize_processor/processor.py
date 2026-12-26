@@ -24,6 +24,7 @@ from __future__ import annotations
 import time
 from typing import cast
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.core.thinking_blocks import carries_signed_blocks
 from myrm_agent_harness.observability.metrics.circuit_breaker_metrics import (
     circuit_breaker_failures_total,
@@ -131,7 +132,7 @@ class SummarizeProcessor(BaseProcessor):
 
     def _should_bypass_for_hot_cache(self, context: ProcessorContext, current_tokens: int) -> bool:
         """Check whether summarization waits for a later request: the cache is hot, or signed reasoning is in flight."""
-        max_tokens = self.config.max_context_tokens or 128000
+        max_tokens = self.config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
         if current_tokens >= max_tokens * 0.90:
             return False  # MUST summarize synchronously to avoid OOM
 
@@ -305,7 +306,7 @@ class SummarizeProcessor(BaseProcessor):
         max_ctx = _as_int(
             context.metadata.get("llm_max_context_tokens")
             or getattr(self.config, "llm_max_context_tokens", None)
-            or max(self.config.max_context_tokens or 128_000, 128_000)
+            or max(self.config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS, DEFAULT_MAX_CONTEXT_TOKENS)
         )
         skills_tokens = _as_int(context.metadata.get("loaded_skills_tokens") or 0)
         safety_verdict = fence.evaluate_safety(

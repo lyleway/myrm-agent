@@ -2653,7 +2653,9 @@
       "weatherClear": "Clear (<25%)",
       "weatherCloudy": "Cloudy (25–75%)",
       "weatherWarning": "Warning (75–90%)",
-      "weatherCritical": "Compact Soon (≥90%)"
+      "weatherCritical": "Compact Soon (≥90%)",
+      "windowUnknown": "Context limit unknown",
+      "windowPendingAfterSwitch": "Model switched — updates next turn"
     },
     "compactedSummary": {
       "foldLabel": "Context compressed — view archive",

@@ -2,12 +2,15 @@
 
 [INPUT]
 - langchain_core.messages::BaseMessage
+- myrm_agent_harness.core.config.model_identity::DEFAULT_MAX_CONTEXT_TOKENS, WindowSource
 - myrm_agent_harness.core.message_origin::count_user_authored_messages
 - myrm_agent_harness.agent.streaming.types::ContextBudgetSnapshot
 - myrm_agent_harness.agent.types::AgentRunStatistics
+- myrm_agent_harness.toolkits.llms.utils.model_utils::resolve_model_context_window
 
 [OUTPUT]
 - compute_context_budget_snapshot: lightweight budget snapshot from provider usage
+- resolve_budget_window_for_runtime: resolve (max_context_tokens, window_source) for a run
 - resolve_context_budget_breakdown: GUI six-category breakdown from the checkpoint
 
 [POS]
@@ -17,19 +20,64 @@ run lifecycle so the token math (and its tests) do not depend on workspace setup
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
+from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
 from myrm_agent_harness.agent.streaming.types import ContextBudgetSnapshot
 from myrm_agent_harness.agent.types import AgentRunStatistics
+from myrm_agent_harness.core.config.model_identity import (
+    DEFAULT_MAX_CONTEXT_TOKENS,
+    WindowSource,
+)
 from myrm_agent_harness.core.message_origin import count_user_authored_messages
+from myrm_agent_harness.toolkits.llms.utils.model_utils import resolve_model_context_window
+
+_VALID_WINDOW_SOURCES: frozenset[str] = frozenset({"declared", "catalog_inferred", "unknown"})
+
+
+def _parse_window_source(value: object) -> WindowSource | None:
+    if value == "declared":
+        return "declared"
+    if value == "catalog_inferred":
+        return "catalog_inferred"
+    if value == "unknown":
+        return "unknown"
+    return None
+
+
+def resolve_budget_window_for_runtime(
+    merged_context: Mapping[str, object] | None,
+    llm: BaseChatModel | None,
+) -> tuple[int | None, WindowSource]:
+    """Resolve the active run's ``(max_context_tokens, window_source)`` for budget snapshots."""
+    if merged_context:
+        goal_dict = merged_context.get("goal")
+        if isinstance(goal_dict, Mapping):
+            goal_max = goal_dict.get("max_tokens")
+            if isinstance(goal_max, int) and not isinstance(goal_max, bool) and goal_max > 0:
+                return goal_max, "declared"
+
+        raw_source = _parse_window_source(merged_context.get("window_source"))
+        raw_ctx = merged_context.get("max_context_tokens")
+        if isinstance(raw_ctx, (int, float)) and not isinstance(raw_ctx, bool) and raw_ctx > 0:
+            return int(raw_ctx), raw_source or "declared"
+        if raw_source == "unknown":
+            return None, "unknown"
+
+    if llm is not None:
+        resolved = resolve_model_context_window(llm)
+        return resolved.tokens, resolved.source
+
+    return None, "unknown"
 
 
 def compute_context_budget_snapshot(
     stats: AgentRunStatistics,
     max_context_tokens: int | None,
     *,
+    window_source: WindowSource | None = None,
     messages_estimated_tokens: int | None = None,
     bound_tools_overhead_tokens: int | None = None,
     other_tokens: int | None = None,
@@ -63,21 +111,34 @@ def compute_context_budget_snapshot(
     if last_prompt <= 0:
         return None
 
-    max_ctx = max_context_tokens if max_context_tokens and max_context_tokens > 0 else 128_000
-    usage_pct = (last_prompt / max_ctx) * 100
-
-    if usage_pct >= 90:
-        health = "critical"
-    elif usage_pct >= 80:
-        health = "warning"
-    else:
+    has_known_window = (
+        max_context_tokens is not None
+        and max_context_tokens > 0
+        and window_source != "unknown"
+    )
+    if not has_known_window:
+        effective_source: WindowSource = "unknown"
+        max_ctx = DEFAULT_MAX_CONTEXT_TOKENS
+        usage_pct = 0.0
         health = "healthy"
+    else:
+        assert max_context_tokens is not None
+        effective_source = window_source if window_source is not None else "declared"
+        max_ctx = max_context_tokens
+        usage_pct = (last_prompt / max_ctx) * 100
+        if usage_pct >= 90:
+            health = "critical"
+        elif usage_pct >= 80:
+            health = "warning"
+        else:
+            health = "healthy"
 
     return ContextBudgetSnapshot(
         current_tokens=last_prompt,
         max_context_tokens=max_ctx,
         usage_percent=usage_pct,
         health_status=health,
+        window_source=effective_source,
         messages_estimated_tokens=messages_estimated_tokens,
         bound_tools_overhead_tokens=bound_tools_overhead_tokens,
         other_tokens=other_tokens,

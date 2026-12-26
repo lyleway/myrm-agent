@@ -212,6 +212,7 @@ const ModelCheckbox = memo<ModelCheckboxProps>(
             model={infoDialogModel}
             providerType={providerType}
             apiUrl={apiUrl}
+            apiKey={apiKey}
           />
         )}
       </div>

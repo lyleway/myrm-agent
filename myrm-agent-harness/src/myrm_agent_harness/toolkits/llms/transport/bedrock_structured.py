@@ -3,7 +3,7 @@
 [INPUT]
 - transport.bedrock_content (POS: Block)
 - transport.json_schema (POS: reference inlining of tool schemas)
-- catalog::model_facts (POS: whether a model has a native structured output)
+- catalog::model_info (POS: strict provider-owned capability lookup for native structured output)
 
 [OUTPUT]
 - JSON_TOOL: the name of the synthetic tool that carries a structured answer
@@ -25,7 +25,7 @@ import json
 from collections.abc import Mapping
 from typing import Final, NamedTuple
 
-from myrm_agent_harness.toolkits.llms.catalog import model_facts
+from myrm_agent_harness.toolkits.llms.catalog import model_info
 from myrm_agent_harness.toolkits.llms.transport.bedrock_content import Block
 from myrm_agent_harness.toolkits.llms.transport.json_schema import inline_refs
 
@@ -61,7 +61,7 @@ def structured(response_format: object) -> Structured | None:
 
 
 def supports_native_output(model: str) -> bool:
-    return (model_facts(model, "bedrock_converse") or {}).get("supports_native_structured_output") is True
+    return (model_info(model, "bedrock_converse") or {}).get("supports_native_structured_output") is True
 
 
 def _closed(schema: object) -> object:

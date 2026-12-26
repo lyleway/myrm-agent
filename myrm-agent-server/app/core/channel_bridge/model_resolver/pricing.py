@@ -1,5 +1,5 @@
 """[INPUT]
-- .enrich::_lookup_custom_model_info (POS: exact provider_id/raw_model customModelInfo lookup)
+- .layering::lookup_layered_model_info (POS: physically separated user/discovered/legacy model metadata lookup)
 - myrm_agent_harness.api.config::ModelIdentity, ModelPricing (POS: immutable identity & per-call pricing)
 - myrm_agent_harness.toolkits.llms.catalog::cost_per_token (POS: strict catalog pricing check)
 
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 from myrm_agent_harness.api.config import ModelIdentity, ModelPricing
 from myrm_agent_harness.toolkits.llms.catalog import cost_per_token
 
-from .enrich import _lookup_custom_model_info
+from .layering import lookup_layered_model_info
 
 if TYPE_CHECKING:
     from app.core.types import ModelConfig
@@ -47,7 +47,8 @@ def resolve_custom_model_pricing(
     - Auto-imported ``source == 'api'`` flat rates never override an existing strict catalog price
       (preserving built-in ``tiered_pricing`` and cache read/write rates).
     """
-    info = _lookup_custom_model_info(model, providers_dict, identity=identity)
+    layers = lookup_layered_model_info(model, providers_dict, identity=identity)
+    info = layers.user_override or layers.legacy_api
     if info is None:
         return None
 

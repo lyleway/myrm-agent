@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 
 from langchain_core.language_models import BaseChatModel
+from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.toolkits.llms import ManagedLLM, ScenarioType, llm_manager
 
 from app.core.types import ModelConfig
@@ -214,7 +215,7 @@ async def apply_lite_context_downgrade(
     )
 
     effective_cfg = lite_model_cfg or model_cfg
-    main_limit = get_model_context_limit(main_llm) or 128000
+    main_limit = get_model_context_limit(main_llm) or DEFAULT_MAX_CONTEXT_TOKENS
     lite_limit = get_model_context_limit(lite_llm)
     if not lite_limit or not main_limit:
         return lite_llm, effective_cfg

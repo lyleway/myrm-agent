@@ -51,11 +51,19 @@ class TestGetModelContextLimit:
         llm.model = "vendor/windowed-model"
         assert get_model_context_limit(llm) == 128000
 
-    def test_a_gateway_route_reads_the_window_of_the_model_behind_it(self) -> None:
+    def test_unmapped_gateway_returns_none_while_builtin_cloud_infers_window(self) -> None:
+        from myrm_agent_harness.toolkits.llms.utils.model_utils import resolve_model_context_window
+
         register_model("routed-model", {"provider": "vendor", "max_input_tokens": 64000})
-        llm = MagicMock(spec=[])
-        llm.model_name = "gateway/routed-model"
-        assert get_model_context_limit(llm) == 64000
+        custom_llm = MagicMock(spec=[])
+        custom_llm.model_name = "gateway/routed-model"
+        assert get_model_context_limit(custom_llm) is None
+        assert resolve_model_context_window(custom_llm).source == "unknown"
+
+        cloud_llm = MagicMock(spec=[])
+        cloud_llm.model_name = "siliconflow/routed-model"
+        assert get_model_context_limit(cloud_llm) == 64000
+        assert resolve_model_context_window(cloud_llm).source == "catalog_inferred"
 
     def test_unknown_model_returns_none(self) -> None:
         llm = MagicMock(spec=[])
