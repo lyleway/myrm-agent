@@ -36,6 +36,8 @@ def start_with_granian(
 
     print("🚀 Granian multi-process mode (SERVER_MODE=granian)")
     print("⚠️  Embedded SQLite/Qdrant may conflict with multi-process — use only with remote DB")
+    if workers > 1:
+        print("⚠️  Credential taint and share counts are kept per worker: a turn served by another worker cannot see them")
     print(f"📍 Starting server at http://{host}:{port}")
     print(f"💻 CPU cores: {os.cpu_count()}")
     print(f"👷 Workers: {workers}")
