@@ -37,18 +37,27 @@ def _guard_aux_context(
     messages: list[BaseMessage],
     llm: BaseChatModel,
     prompt_tokens: int = _AUX_PROMPT_OVERHEAD,
+    *,
+    max_context_override: int | None = None,
 ) -> list[BaseMessage]:
     """Trim messages to fit within the aux model's context window.
 
-    When the summarizer LLM has a smaller context window than the main model,
-    the full message history may exceed its capacity, causing a hard
-    ``context_length_exceeded`` error. This guard trims from the head (keeping
-    the most recent messages) so the LLM call stays within safe bounds.
+    When the summarizer LLM has a smaller context window than the main model
+    (or carries a stricter run-scoped ``max_context_override``), the full message
+    history may exceed its capacity, causing a hard ``context_length_exceeded``
+    error. This guard trims from the head (keeping the most recent messages) so
+    the LLM call stays within safe bounds.
 
     Returns the original list unchanged when no trimming is needed or when the
     model's context limit cannot be determined (graceful no-op).
     """
-    aux_limit = get_model_context_limit(llm)
+    model_limit = get_model_context_limit(llm)
+    if max_context_override is not None and max_context_override > 0:
+        aux_limit: int | None = (
+            min(model_limit, max_context_override) if model_limit is not None else max_context_override
+        )
+    else:
+        aux_limit = model_limit
     if aux_limit is None:
         return messages
 

@@ -38,6 +38,7 @@ from myrm_agent_harness.agent._internals.agent_recovery import (
 from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
     MAX_OVERFLOW_RETRIES,
     apply_runtime_window_clamp,
+    get_runtime_clamped_window,
     record_runtime_clamped_window,
 )
 from myrm_agent_harness.agent.streaming.recovery.context_pressure_gate import CONTEXT_OVERFLOW_TERMINAL_CODE
@@ -156,7 +157,6 @@ class StreamRecoveryMixin(
                     from myrm_agent_harness.agent.context_management.strategies.summary.summarizer import (
                         generate_structured_summary,
                     )
-                    from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
                     from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
                     orig_tokens = estimate_messages_tokens(messages)
@@ -166,12 +166,12 @@ class StreamRecoveryMixin(
                         "chat_id": getattr(ctx, "message_id", None),
                         "focus_topic": _overflow_focus_topic(ctx),
                     }
-                    if clamped_window is not None:
-                        merged = ctx.merged_context if isinstance(ctx.merged_context, dict) else None
-                        effective_window = apply_runtime_window_clamp(
-                            clamped_window or DEFAULT_MAX_CONTEXT_TOKENS, merged, llm, fallback_ctx=ctx
-                        )
+                    merged = ctx.merged_context if isinstance(ctx.merged_context, dict) else None
+                    active_clamp = clamped_window or get_runtime_clamped_window(merged, llm, fallback_ctx=ctx)
+                    if active_clamp is not None:
+                        effective_window = apply_runtime_window_clamp(active_clamp, merged, llm, fallback_ctx=ctx)
                         summary_kwargs["config"] = ContextConfig(max_context_tokens=effective_window)
+                        summary_kwargs["summarizer_max_context_tokens"] = effective_window
                     new_messages, _ = await generate_structured_summary(**summary_kwargs)  # type: ignore[arg-type]
                     new_tokens = estimate_messages_tokens(new_messages)
                     if new_tokens > _SUMMARY_OUTPUT_CAP_TOKENS:

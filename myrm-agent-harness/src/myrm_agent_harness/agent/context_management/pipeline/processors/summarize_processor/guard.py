@@ -4,7 +4,7 @@
 - langchain_core.messages::BaseMessage (POS: 消息类型)
 - agent.context_management.infra.schemas::ContextConfig / StructuredSummary (POS: 配置与摘要类型)
 - agent.context_management.strategies.summary.progress_timeout (POS: 进度时钟与超时异常)
-- agent.context_management.strategies.summary.summarizer::generate_structured_summary (POS: LLM 摘要生成)
+- agent.context_management.strategies.summary.summarizer::generate_structured_summary / summarize_messages_chunk (POS: LLM 摘要生成与纯分片归约)
 
 [OUTPUT]
 - _guarded_summarize: 带双重超时与前端进度事件的摘要调用
@@ -27,7 +27,10 @@ from ....strategies.summary.progress_timeout import (
     ProgressClock,
     TotalCeilingTimeoutError,
 )
-from ....strategies.summary.summarizer import generate_structured_summary
+from ....strategies.summary.summarizer import (
+    generate_structured_summary,
+    summarize_messages_chunk,
+)
 
 
 async def _guarded_summarize(
@@ -40,6 +43,8 @@ async def _guarded_summarize(
     runnable_config: object | None = None,
     *,
     existing_summary: StructuredSummary | None = None,
+    chunk_only: bool = False,
+    summarizer_max_context_tokens: int | None = None,
 ) -> tuple[list[BaseMessage], StructuredSummary]:
     """Wrap generate_structured_summary with inactivity + total ceiling timeouts.
 
@@ -93,6 +98,17 @@ async def _guarded_summarize(
                 await _emit_compaction_event("active", elapsed_s=elapsed)
 
     async def _summarize() -> tuple[list[BaseMessage], StructuredSummary]:
+        if chunk_only:
+            summary = await summarize_messages_chunk(
+                messages=messages,
+                llm=llm,  # type: ignore[arg-type]
+                chat_id=chat_id,
+                existing_summary=existing_summary,
+                focus_topic=focus_topic,
+                progress_tracker=tracker,
+                summarizer_max_context_tokens=summarizer_max_context_tokens,
+            )
+            return [], summary
         return await generate_structured_summary(
             messages=messages,
             llm=llm,  # type: ignore[arg-type]
@@ -102,6 +118,7 @@ async def _guarded_summarize(
             focus_topic=focus_topic,
             pre_compact_message=pre_compact_message,
             progress_tracker=tracker,
+            summarizer_max_context_tokens=summarizer_max_context_tokens,
         )
 
     summarize_task = asyncio.ensure_future(_summarize())

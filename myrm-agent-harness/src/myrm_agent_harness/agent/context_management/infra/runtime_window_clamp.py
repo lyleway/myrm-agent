@@ -24,6 +24,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from langchain_core.runnables import RunnableBinding
+
 from myrm_agent_harness.core.config.model_identity import (
     DEFAULT_MAX_CONTEXT_TOKENS,
     ResolvedModelMetadata,
@@ -48,11 +50,34 @@ def _positive_int(value: object) -> int | None:
 
 
 def _unwrap_primary_leaf(llm: BaseChatModel) -> BaseChatModel:
-    """Inspect the primary leaf behind WrapsChatModels without mutating anything."""
+    """Inspect the active leaf behind WrapsChatModels / RunnableBinding without mutating anything."""
     seen: set[int] = set()
     current: BaseChatModel = llm
-    while isinstance(current, WrapsChatModels) and id(current) not in seen:
+    for _ in range(8):
+        if id(current) in seen:
+            break
         seen.add(id(current))
+        if isinstance(current, RunnableBinding):
+            current = current.bound  # type: ignore[assignment]
+            continue
+        try:
+            raw_dict = vars(current)
+        except TypeError:
+            raw_dict = {}
+        if "bound" in raw_dict and raw_dict["bound"] is not None and raw_dict["bound"] is not current:
+            current = raw_dict["bound"]
+            continue
+        if not isinstance(current, WrapsChatModels):
+            break
+        active_fn = getattr(current, "active_wrapped_model", None)
+        if callable(active_fn):
+            try:
+                active = active_fn()
+            except Exception:
+                active = None
+            if active is not None and active is not current:
+                current = active
+                continue
         wrapped = current.wrapped_models()
         if not wrapped:
             break
