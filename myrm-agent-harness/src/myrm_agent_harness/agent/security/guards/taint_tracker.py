@@ -87,8 +87,9 @@ class TaintTracker:
     """Accumulates the taint labels and their sources of one Agent run.
 
     Once a label is added it stays for the run, and a credential-class label also stays for the session: it is
-    written to the session's store, so every later run of that session starts with it. This is conservative by
-    design — we cannot know whether the LLM has "forgotten" the tainted data from its context.
+    written to the session's store, so every later attended run of that session starts with it. An unattended run
+    (``persist_session=False``) neither reads nor writes that store. This is conservative by design — we cannot know
+    whether the LLM has "forgotten" the tainted data from its context.
     """
 
     __slots__ = ("_session_key", "_taints")
