@@ -323,7 +323,7 @@ BLOCK → DENY（硬拒绝），ESCALATE → ASK（提升审批）。保留 `|`,
 class TaintLabel(StrEnum):
     EXTERNAL_NETWORK = "external_network"    # 来自网络的不可信数据
     SECRET = "secret"                        # 凭据、密钥
-    PII_SENSITIVE = "pii_sensitive"          # 个人敏感信息：隐私分类命中 S2/S3 时记录，目前没有汇读取它
+    PII_SENSITIVE = "pii_sensitive"          # 个人敏感信息：隐私分类命中 S2/S3 时记录，登记的第三方可见工具与两个网址发送汇读取它
     UNTRUSTED_INGRESS = "untrusted_ingress"  # 不可信入站消息：生产代码无写入点，见下文围栏
 ```
 
@@ -344,7 +344,8 @@ class TaintLabel(StrEnum):
 | 工具 | 阻止的污点 |
 |------|-----------|
 | `bash_code_execute_tool`、`file_write_tool`、`file_edit_tool` | `EXTERNAL_NETWORK`、`UNTRUSTED_INGRESS` |
-| `web_fetch_tool`、`browser_navigate_tool`、`browser_snapshot_tool`、`browser_extract_tool` | `SECRET` |
+| `web_fetch_tool`、`browser_navigate_tool` | `SECRET`、`PII_SENSITIVE`（接收网址，网址里的数据会送到所指的主机） |
+| `browser_snapshot_tool`、`browser_extract_tool` | `SECRET`（不接收网址，只读取当前页面，不把数据送出去） |
 
 汇表 `TAINT_SINK_POLICIES` 的键是工具名；权限类型（`code_interpreter`、`shell_exec` 等）不是它的键。
 

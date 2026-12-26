@@ -61,12 +61,14 @@ class TaintLabel(StrEnum):
     UNTRUSTED_INGRESS = "untrusted_ingress"
 
 
+# A URL-sending tool hands the host it names whatever the URL carries, so personal data blocks it as a secret does.
+# The page readers take no URL and send nothing out, so personal data leaves them unblocked.
 TAINT_SINK_POLICIES: dict[str, frozenset[TaintLabel]] = {
     "bash_code_execute_tool": frozenset({TaintLabel.EXTERNAL_NETWORK, TaintLabel.UNTRUSTED_INGRESS}),
     "file_write_tool": frozenset({TaintLabel.EXTERNAL_NETWORK, TaintLabel.UNTRUSTED_INGRESS}),
     "file_edit_tool": frozenset({TaintLabel.EXTERNAL_NETWORK, TaintLabel.UNTRUSTED_INGRESS}),
-    "web_fetch_tool": frozenset({TaintLabel.SECRET}),
-    "browser_navigate_tool": frozenset({TaintLabel.SECRET}),
+    "web_fetch_tool": frozenset({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE}),
+    "browser_navigate_tool": frozenset({TaintLabel.SECRET, TaintLabel.PII_SENSITIVE}),
     "browser_snapshot_tool": frozenset({TaintLabel.SECRET}),
     "browser_extract_tool": frozenset({TaintLabel.SECRET}),
 }
