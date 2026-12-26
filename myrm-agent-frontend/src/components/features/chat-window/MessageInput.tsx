@@ -31,7 +31,6 @@ import AttachList from '../message-input-actions/AttachList';
 import ProviderLowBalanceWarningHUD from '../message-input-actions/ProviderLowBalanceWarningHUD';
 import ClarificationInput from '../message-box/ClarificationInput';
 import { ContextSpilloverBadge } from '../message-box/ContextSpilloverBadge';
-import { FeaturedExpertChips } from './agent-config-panel/FeaturedExpertChips';
 import { CompactConfirmDialog } from './composer/CompactConfirmDialog';
 import { ComposerDropOverlay } from './composer/ComposerDropOverlay';
 import { ComposerSendControls } from './composer/ComposerSendControls';
@@ -59,7 +58,6 @@ import { ScopedArtifactChip } from './ScopedArtifactChip';
 import SessionAccessRootsBar from './SessionAccessRootsBar';
 import ExternalAgentRulesBar from './ExternalAgentRulesBar';
 import { ChatInlineTeamRunVisibilityStrip } from './subagent/ChatInlineTeamRunVisibilityStrip';
-import { WechatArticleComposerHint } from './WechatArticleComposerHint';
 import WorkspaceDirPicker from './WorkspaceDirPicker';
 
 interface MessageInputProps {
@@ -249,7 +247,7 @@ const MessageInput = ({ loading, focusOnMount }: MessageInputProps) => {
           <ChatInlineTeamRunVisibilityStrip />
 
           <div
-            className="flex flex-col bg-secondary px-3 sm:px-5 pt-5 pb-2 rounded-lg w-full border border-border relative"
+            className="flex flex-col bg-card px-3.5 sm:px-4 pt-3.5 pb-2.5 rounded-2xl w-full border border-border/80 shadow-[0_2px_12px_-4px_rgba(0,0,0,0.06)] dark:shadow-[0_2px_16px_-4px_rgba(0,0,0,0.45)] transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none focus-within:border-foreground/20 focus-within:shadow-[0_6px_24px_-8px_rgba(0,0,0,0.1)] dark:focus-within:shadow-[0_8px_28px_-8px_rgba(0,0,0,0.55)] relative"
             data-chat-composer
           >
             <InputHistoryPopup
@@ -280,7 +278,6 @@ const MessageInput = ({ loading, focusOnMount }: MessageInputProps) => {
             ) : (
               <>
                 <ProviderLowBalanceWarningHUD className="mb-2" />
-                <FeaturedExpertChips />
                 <ScopedArtifactChip />
                 <SkillRequiredConnectorsPreflightBanner
                   activeSkillIds={turnCapabilitySelection?.skillIds ?? null}
@@ -293,7 +290,6 @@ const MessageInput = ({ loading, focusOnMount }: MessageInputProps) => {
                   onOpenCapabilityEditor={panels.openCapabilityEditor}
                 />
                 <ContextSpilloverBadge text={inputMessage} />
-                <WechatArticleComposerHint inputMessage={inputMessage} />
                 {showBtwDisambiguation ? (
                   <p className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                     {commandsT('builtin.btwDisambiguation')}

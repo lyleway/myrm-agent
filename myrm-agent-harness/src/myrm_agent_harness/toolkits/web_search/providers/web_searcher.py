@@ -11,6 +11,7 @@ web_search.core.exceptions::AllQueriesFailedError, ErrorContext, SearchAPIError,
 web_search.coalescing.search_coalescing::await_coalesced_search, bucket_search_limit, build_search_cache_key (POS: Search cache coalescing)
 web_search.processing._explicit_params::resolve_site_operators, resolve_time_range (POS: Explicit constraint mapper; maps the query's site: operators and the time_range onto the serving provider's own parameters)
 web_search.processing.search_results_processor::search_results_to_documents (POS: Search-result to Document converter)
+web_search.providers.provider_defaults::provider_default_params (POS: Provider-specific default request parameters)
 web_search.providers.search_service_factory::SearchService, build_search_service, credential_scope_digest (POS: Provider client factory)
 web_search.providers.chain::search_provider_chain (POS: Priority-ordered provider failover with quota tracking) [lazy]
 
@@ -63,6 +64,7 @@ from myrm_agent_harness.toolkits.web_search.processing._explicit_params import (
 from myrm_agent_harness.toolkits.web_search.processing.search_results_processor import (
     search_results_to_documents,
 )
+from myrm_agent_harness.toolkits.web_search.providers.provider_defaults import provider_default_params
 from myrm_agent_harness.toolkits.web_search.providers.search_service_factory import (
     SearchService,
     build_search_service,
@@ -93,8 +95,9 @@ class SearchServiceConfig(BaseModel):
         ge=0,
         le=8,
         description=(
-            "Number of retries after the first failed search attempt. The retry that follows a gateway failure "
-            "goes to the provider directly, so with 0 retries a gateway failure is final"
+            "Number of retries after the first failed search attempt. A gateway call that billed nothing is "
+            "repeated over the user's own provider key, when one is configured, without spending a retry; other "
+            "retryable failures spend one"
         ),
     )
     retry_backoff_base_seconds: float = Field(default=0.5, ge=0.0, le=60.0)
@@ -119,25 +122,6 @@ class SearchServiceConfig(BaseModel):
 
 
 SearchServiceConfig.model_rebuild()
-
-
-def _provider_default_params(provider: str) -> dict[str, object]:
-    """Parameters a provider needs when neither the config nor the query set them; callers always win.
-
-    A fresh dict per call: the search client and the retry loop receive these values and must not share state.
-    """
-    if provider == "searxng":
-        return {"language": "auto", "categories": "general", "safesearch": "0"}
-    if provider == "exa_ai":
-        # Exa returns no page content unless asked, and the client's own default then asks for the full text of every result.
-        # Highlights are the passages Exa picked for the query, which is what a search call should hand the
-        # agent; reading a whole page is web_fetch's job.
-        return {"contents": {"highlights": True}}
-    if provider == "keenable":
-        # Keenable's uncapped snippets run to thousands of characters and its card URLs expire after one day; bounded
-        # snippets keep the context small and ordinary pages keep citations durable. Callers and extra_params win.
-        return {"snippet_max_length": 2000, "disable_cards": True}
-    return {}
 
 
 class WebSearcher:
@@ -224,7 +208,7 @@ class WebSearcher:
                     "Search time filter caveat (provider=%s): %s", self.config.search_service, resolution.caveat
                 )
 
-        for key, value in _provider_default_params(self.config.search_service).items():
+        for key, value in provider_default_params(self.config.search_service).items():
             extra_params.setdefault(key, value)
 
         extra_suffix = json.dumps(extra_params, sort_keys=True, default=str) if extra_params else ""
@@ -262,8 +246,9 @@ class WebSearcher:
         provider = self.config.search_service
         max_attempts = self.config.search_max_retries + 1
         bypass_gateway = False
+        attempt = 0
 
-        for attempt in range(max_attempts):
+        while attempt < max_attempts:
             try:
                 search_service = await self._get_search_service(bypass_gateway=bypass_gateway)
                 if extra_params:
@@ -271,12 +256,10 @@ class WebSearcher:
                 else:
                     results = await search_service.search(query, num_results)
             except Exception as exc:
-                last_attempt = attempt >= max_attempts - 1
-                # The direct attempt after a gateway failure is one of the configured attempts: the last attempt has
-                # none left, so its failure is reported as it is.
+                # The own-key request replaces the gateway's failed request instead of retrying it, so it costs no
+                # attempt, even on the last one.
                 if (
                     not bypass_gateway
-                    and not last_attempt
                     and self.config.gateway_config
                     and self.config.gateway_config.use_gateway
                     and self.config.api_key
@@ -286,7 +269,7 @@ class WebSearcher:
                     bypass_gateway = True
                     continue
 
-                if not is_retryable_search_error(exc) or last_attempt:
+                if not is_retryable_search_error(exc) or attempt >= max_attempts - 1:
                     ctx = build_search_error_context(
                         exc,
                         query=query,
@@ -302,6 +285,7 @@ class WebSearcher:
                     self.config.retry_backoff_max_seconds,
                 )
                 await asyncio.sleep(delay)
+                attempt += 1
                 continue
 
             return results

@@ -64,7 +64,6 @@ class AsyncVideoGenerationTools:
         *,
         include_fallbacks: bool,
     ) -> dict[str, object]:
-        gateway_raw = config.gateway_config.model_dump(by_alias=False) if config.gateway_config else None
         api_key: str | None = None
         if config.api_key is not None:
             api_key = config.api_key.get_secret_value()
@@ -78,7 +77,6 @@ class AsyncVideoGenerationTools:
             "poll_interval_seconds": config.poll_interval_seconds,
             "max_poll_attempts": config.max_poll_attempts,
             "max_retries": config.max_retries,
-            "gateway_config": gateway_raw,
             "default_aspect_ratio": config.default_aspect_ratio,
             "default_resolution": config.default_resolution,
             "default_duration_seconds": config.default_duration_seconds,

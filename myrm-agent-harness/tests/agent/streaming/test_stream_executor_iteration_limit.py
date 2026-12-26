@@ -25,6 +25,7 @@ def _make_ctx(
     *,
     llm: AsyncMock | None = None,
     locale: str = "en",
+    round_budget: int = 60,
 ) -> StreamContext:
     """Build a minimal StreamContext for iteration-limit tests."""
     queue: asyncio.Queue[dict[str, object] | object] = asyncio.Queue()
@@ -36,6 +37,7 @@ def _make_ctx(
         agent_input={"messages": []},
         merged_context={"locale": locale},
         run_config={"recursion_limit": recursion_limit},
+        round_budget=round_budget,
         stats=stats,
         message_id="test-msg-1",
         cancel_token=None,
@@ -64,7 +66,7 @@ async def test_handle_iteration_limit_recognizes_graph_recursion_error():
     executor = _make_executor(ctx)
 
     result = await executor._handle_iteration_limit(
-        GraphRecursionError("Recursion limit reached"), list(_SAMPLE_MESSAGES)
+        GraphRecursionError("Recursion limit reached"), list(_SAMPLE_MESSAGES), input_message_count=0
     )
     assert result is True
 
@@ -74,10 +76,12 @@ async def test_handle_iteration_limit_emits_event_and_grace_fallback():
     """ITERATION_LIMIT_REACHED + grace fallback events when no LLM is available."""
     from langgraph.errors import GraphRecursionError
 
-    ctx = _make_ctx(recursion_limit=80, node_count=35)
+    ctx = _make_ctx(recursion_limit=80, node_count=35, round_budget=40)
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("Recursion limit reached"), list(_SAMPLE_MESSAGES))
+    await executor._handle_iteration_limit(
+        GraphRecursionError("Recursion limit reached"), list(_SAMPLE_MESSAGES), input_message_count=0
+    )
     await executor._compactor.flush()
 
     events: list[dict[str, object]] = []
@@ -86,10 +90,8 @@ async def test_handle_iteration_limit_emits_event_and_grace_fallback():
 
     limit_events = [e for e in events if e["type"] == AgentEventType.ITERATION_LIMIT_REACHED.value]
     assert len(limit_events) == 1
-    assert limit_events[0]["data"]["limit"] == 80
-    assert limit_events[0]["data"]["nodes_completed"] == 35
-    # Recursion limit is an engine pipeline guard, not a tool/model failure.
-    assert limit_events[0]["data"]["fault_side"] == "harness_pipeline"
+    # Budget exhaustion is a policy stop, so the payload names rounds and no fault side.
+    assert limit_events[0]["data"] == {"rounds_used": 0, "round_budget": 40}
 
     msg_events = [e for e in events if e["type"] == AgentEventType.MESSAGE.value]
     assert len(msg_events) == 1
@@ -107,7 +109,7 @@ async def test_grace_call_uses_llm_summary():
     ctx = _make_ctx(recursion_limit=50, node_count=49, llm=mock_llm)
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES))
+    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES), input_message_count=0)
     await executor._compactor.flush()
 
     events: list[dict[str, object]] = []
@@ -132,7 +134,7 @@ async def test_grace_call_falls_back_on_llm_error():
     ctx = _make_ctx(recursion_limit=50, node_count=49, llm=mock_llm)
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES))
+    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES), input_message_count=0)
     await executor._compactor.flush()
 
     events: list[dict[str, object]] = []
@@ -150,10 +152,14 @@ async def test_handle_iteration_limit_ignores_other_exceptions():
     ctx = _make_ctx()
     executor = _make_executor(ctx)
 
-    result = await executor._handle_iteration_limit(ValueError("some other error"), list(_SAMPLE_MESSAGES))
+    result = await executor._handle_iteration_limit(
+        ValueError("some other error"), list(_SAMPLE_MESSAGES), input_message_count=0
+    )
     assert result is False
 
-    result = await executor._handle_iteration_limit(RuntimeError("runtime error"), list(_SAMPLE_MESSAGES))
+    result = await executor._handle_iteration_limit(
+        RuntimeError("runtime error"), list(_SAMPLE_MESSAGES), input_message_count=0
+    )
     assert result is False
 
     assert ctx.output_queue.empty()
@@ -167,7 +173,7 @@ async def test_grace_fallback_zh_locale():
     ctx = _make_ctx(recursion_limit=50, node_count=49, locale="zh-CN")
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES))
+    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES), input_message_count=0)
     await executor._compactor.flush()
 
     events: list[dict[str, object]] = []
@@ -213,7 +219,9 @@ async def test_grace_call_repairs_dangling_tool_calls_before_llm_invoke():
     ctx = _make_ctx(recursion_limit=50, node_count=49, llm=mock_llm)
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(messages_with_dangling))
+    await executor._handle_iteration_limit(
+        GraphRecursionError("limit"), list(messages_with_dangling), input_message_count=0
+    )
 
     mock_llm.ainvoke.assert_awaited_once()
     sent_messages = mock_llm.ainvoke.await_args.args[0]
@@ -249,7 +257,7 @@ async def test_grace_call_drops_leading_orphan_tool_in_tail_slice():
     ctx = _make_ctx(recursion_limit=50, node_count=49, llm=mock_llm)
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("limit"), messages)
+    await executor._handle_iteration_limit(GraphRecursionError("limit"), messages, input_message_count=0)
 
     sent_messages = mock_llm.ainvoke.await_args.args[0]
     assert all(getattr(m, "type", None) != "tool" for m in sent_messages[:-1])
@@ -268,7 +276,7 @@ async def test_grace_prompt_preserves_prior_external_results():
     ctx = _make_ctx(recursion_limit=50, node_count=49, llm=mock_llm)
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES))
+    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES), input_message_count=0)
 
     sent_messages = mock_llm.ainvoke.await_args.args[0]
     grace_prompt = sent_messages[-1]
@@ -290,7 +298,7 @@ async def test_grace_prompt_locale_driven_language_instruction():
     ctx = _make_ctx(recursion_limit=50, node_count=49, llm=mock_llm)
     executor = _make_executor(ctx)
 
-    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES))
+    await executor._handle_iteration_limit(GraphRecursionError("limit"), list(_SAMPLE_MESSAGES), input_message_count=0)
 
     sent_messages = mock_llm.ainvoke.await_args.args[0]
     content = sent_messages[-1].content

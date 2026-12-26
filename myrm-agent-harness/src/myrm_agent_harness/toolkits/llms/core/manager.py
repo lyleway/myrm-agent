@@ -25,11 +25,18 @@ LLM instance creation and reuse. Pooled cache identity is strategy-aware and res
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 
 from langchain_core.language_models import BaseChatModel
 
+from myrm_agent_harness.core.config.model_identity import (
+    ModelIdentity,
+    ModelPricing,
+    ResolvedModelMetadata,
+    WindowSource,
+)
 from myrm_agent_harness.core.config.wire import DEFAULT_WIRE_PROTOCOL
 from myrm_agent_harness.toolkits.llms.core.credential_pool import (
     CredentialPool,
@@ -44,6 +51,47 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
+
+
+def _extract_resolved_metadata(config: object) -> ResolvedModelMetadata | None:
+    """Extract immutable resolved metadata from an LLMConfig/ModelConfig or duck-typed config."""
+    to_meta = getattr(config, "to_resolved_metadata", None)
+    if callable(to_meta):
+        meta = to_meta()
+        if isinstance(meta, ResolvedModelMetadata) and not meta.is_empty():
+            return meta
+        return None
+
+    raw_identity = getattr(config, "model_identity", None)
+    identity = raw_identity if isinstance(raw_identity, ModelIdentity) else None
+    raw_window = getattr(config, "max_context_tokens", None)
+    max_ctx = (
+        raw_window
+        if isinstance(raw_window, int) and not isinstance(raw_window, bool) and raw_window > 0
+        else None
+    )
+    raw_pricing = getattr(config, "model_pricing", None)
+    pricing = raw_pricing if isinstance(raw_pricing, ModelPricing) else None
+    raw_source = getattr(config, "window_source", None)
+    window_source: WindowSource = (
+        raw_source
+        if raw_source in ("declared", "catalog_inferred", "unknown")
+        else ("declared" if max_ctx is not None else "unknown")
+    )
+    if identity is None and max_ctx is None and pricing is None and raw_source is None:
+        return None
+    return ResolvedModelMetadata(
+        identity=identity,
+        max_context_tokens=max_ctx,
+        window_source=window_source,
+        pricing=pricing,
+    )
+
+
+def _metadata_cache_token(resolved_metadata: ResolvedModelMetadata | None) -> str:
+    if resolved_metadata is None or resolved_metadata.is_empty():
+        return ""
+    return json.dumps(resolved_metadata.cache_key_payload(), separators=(",", ":"), ensure_ascii=True)
 
 
 class LLMManager:
@@ -74,6 +122,7 @@ class LLMManager:
         *,
         api_keys: list[str] | None = None,
         credential_pool_strategy: CredentialPoolStrategy | str | None = None,
+        resolved_metadata: ResolvedModelMetadata | None = None,
         **kwargs: Any,
     ) -> BaseChatModel:
         """Get or create an LLM instance with caching.
@@ -118,6 +167,7 @@ class LLMManager:
                 temperature=temperature,
                 streaming=streaming,
                 credential_pool_strategy=credential_pool_strategy,
+                resolved_metadata=resolved_metadata,
                 **kwargs,
             )
 
@@ -127,6 +177,7 @@ class LLMManager:
             base_url=base_url,
             temperature=temperature,
             streaming=streaming,
+            resolved_metadata=resolved_metadata,
             **kwargs,
         )
 
@@ -138,11 +189,13 @@ class LLMManager:
         base_url: str | None,
         temperature: float | None,
         streaming: bool,
+        resolved_metadata: ResolvedModelMetadata | None = None,
         **kwargs: Any,
     ) -> TransportChatModel:
         """Create or retrieve a single-key LLM instance."""
         api_key_hash = hashlib.blake2b(api_key.encode(), digest_size=8).hexdigest()
-        cache_data = f"{model}_{temperature}_{base_url or ''}_{api_key_hash}_{streaming}_{kwargs.get('wire_protocol', DEFAULT_WIRE_PROTOCOL)}"
+        meta_token = _metadata_cache_token(resolved_metadata)
+        cache_data = f"{model}_{temperature}_{base_url or ''}_{api_key_hash}_{streaming}_{kwargs.get('wire_protocol', DEFAULT_WIRE_PROTOCOL)}_{meta_token}"
         if kwargs:
             kwargs_str = "_".join(f"{k}:{v}" for k, v in sorted(kwargs.items()))
             cache_data += f"_{kwargs_str}"
@@ -153,13 +206,25 @@ class LLMManager:
         if isinstance(cached_llm, TransportChatModel):
             return cached_llm
 
-        llm = create_chat_model(
-            model=model,
-            base_url=base_url,
-            api_key=api_key,
-            temperature=temperature,
-            streaming=streaming,
-            **kwargs,
+        llm = (
+            create_chat_model(
+                model=model,
+                base_url=base_url,
+                api_key=api_key,
+                temperature=temperature,
+                streaming=streaming,
+                resolved_metadata=resolved_metadata,
+                **kwargs,
+            )
+            if resolved_metadata is not None
+            else create_chat_model(
+                model=model,
+                base_url=base_url,
+                api_key=api_key,
+                temperature=temperature,
+                streaming=streaming,
+                **kwargs,
+            )
         )
         cls._llm_cache.set(cache_key, llm)
         return llm
@@ -173,6 +238,7 @@ class LLMManager:
         temperature: float | None,
         streaming: bool,
         credential_pool_strategy: CredentialPoolStrategy | str | None = None,
+        resolved_metadata: ResolvedModelMetadata | None = None,
         **kwargs: Any,
     ) -> KeyPoolLLM:
         """Create or retrieve a multi-key pooled LLM instance."""
@@ -180,7 +246,8 @@ class LLMManager:
         resolved_strategy = CredentialPoolStrategy.resolve(credential_pool_strategy)
         key_hashes = [hashlib.blake2b(k.encode(), digest_size=8).hexdigest() for k in normalized_keys]
         pool_hash = hashlib.blake2b("|".join(key_hashes).encode(), digest_size=8).hexdigest()
-        cache_data = f"pool_{model}_{temperature}_{base_url or ''}_{resolved_strategy.value}_{pool_hash}_{streaming}_{kwargs.get('wire_protocol', 'chat_completions')}"
+        meta_token = _metadata_cache_token(resolved_metadata)
+        cache_data = f"pool_{model}_{temperature}_{base_url or ''}_{resolved_strategy.value}_{pool_hash}_{streaming}_{kwargs.get('wire_protocol', 'chat_completions')}_{meta_token}"
         if kwargs:
             kwargs_str = "_".join(f"{k}:{v}" for k, v in sorted(kwargs.items()))
             cache_data += f"_{kwargs_str}"
@@ -192,13 +259,25 @@ class LLMManager:
 
         instances: dict[str, BaseChatModel] = {}
         for key in normalized_keys:
-            instances[key] = create_chat_model(
-                model=model,
-                base_url=base_url,
-                api_key=key,
-                temperature=temperature,
-                streaming=streaming,
-                **kwargs,
+            instances[key] = (
+                create_chat_model(
+                    model=model,
+                    base_url=base_url,
+                    api_key=key,
+                    temperature=temperature,
+                    streaming=streaming,
+                    resolved_metadata=resolved_metadata,
+                    **kwargs,
+                )
+                if resolved_metadata is not None
+                else create_chat_model(
+                    model=model,
+                    base_url=base_url,
+                    api_key=key,
+                    temperature=temperature,
+                    streaming=streaming,
+                    **kwargs,
+                )
             )
 
         pool = CredentialPool(normalized_keys, strategy=resolved_strategy)
@@ -251,6 +330,7 @@ class LLMManager:
             else getattr(config, "credential_pool_strategy", None)
         )
         wire_protocol = getattr(config, "wire_protocol", "chat_completions")
+        resolved_metadata = _extract_resolved_metadata(config)
 
         return await cls.get_llm(
             model=config.model,  # type: ignore
@@ -260,6 +340,7 @@ class LLMManager:
             api_keys=effective_api_keys,
             credential_pool_strategy=effective_strategy,
             wire_protocol=wire_protocol,
+            resolved_metadata=resolved_metadata,
             **model_kwargs,
         )
 

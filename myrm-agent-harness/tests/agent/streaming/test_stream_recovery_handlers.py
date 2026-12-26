@@ -93,6 +93,28 @@ async def test_overflow_stage2_truncation(ctx):
     truncate_mock.assert_called_once()
 
 
+@pytest.mark.asyncio
+async def test_overflow_stage2_zero_progress_stops_retry(ctx):
+    """Stage 2 (retries==1) with saved==0 marks compression_exhausted and returns False."""
+    executor = _make_executor(ctx)
+    exc = RuntimeError("context length exceeded")
+
+    with (
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery.is_context_overflow",
+            return_value=True,
+        ),
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery._truncate_oldest_rounds",
+            return_value=0,
+        ),
+    ):
+        result = await executor._handle_overflow(exc, 1)
+
+    assert result is False
+    assert ctx.stats.compression_exhausted is True
+
+
 # ─── _handle_transient_retry ─────────────────────────────────────────────────
 
 
@@ -253,12 +275,11 @@ class TestHandleIterationLimit:
         from langgraph.errors import GraphRecursionError
 
         executor = _make_executor(ctx)
-        ctx.run_config["recursion_limit"] = 25
-        ctx.stats.node_execution_count = 24
+        ctx.round_budget = 25
 
         exc = GraphRecursionError("limit reached")
         msgs = [HumanMessage(content="test")]
-        result = await executor._handle_iteration_limit(exc, msgs)
+        result = await executor._handle_iteration_limit(exc, msgs, input_message_count=0)
 
         assert result is True
         events = executor._compactor.events
@@ -266,15 +287,14 @@ class TestHandleIterationLimit:
             e for e in events if isinstance(e, dict) and e.get("type") == AgentEventType.ITERATION_LIMIT_REACHED.value
         ]
         assert len(limit_events) == 1
-        assert limit_events[0]["data"]["limit"] == 25
-        assert limit_events[0]["data"]["nodes_completed"] == 24
+        assert limit_events[0]["data"] == {"rounds_used": 0, "round_budget": 25}
 
     @pytest.mark.asyncio
     async def test_non_recursion_error(self, ctx):
         """Non-GraphRecursionError → returns False."""
         executor = _make_executor(ctx)
         msgs = [HumanMessage(content="test")]
-        result = await executor._handle_iteration_limit(RuntimeError("other"), msgs)
+        result = await executor._handle_iteration_limit(RuntimeError("other"), msgs, input_message_count=0)
         assert result is False
 
 

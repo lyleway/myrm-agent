@@ -100,7 +100,7 @@ class MediaToolsMixin(ToolSetupBaseMixin):
             logger.debug("Video generation tool skipped: no usable provider and model selected")
             return
         if not _video_generation_credential_configured(params):
-            logger.debug("Video generation tool skipped: no API key or gateway configured")
+            logger.debug("Video generation tool skipped: no API key configured")
             return
 
         try:
@@ -122,7 +122,6 @@ class MediaToolsMixin(ToolSetupBaseMixin):
                         provider=fallback_provider,
                         model=fallback_model,
                         api_key=_media_api_key(fallback.get("api_key")),
-                        gateway_config=_media_gateway(params.gateway_config),
                     )
                 )
 
@@ -137,7 +136,6 @@ class MediaToolsMixin(ToolSetupBaseMixin):
                 default_aspect_ratio=params.default_aspect_ratio,
                 default_resolution=params.default_resolution,
                 default_duration_seconds=params.default_duration_seconds,
-                gateway_config=_media_gateway(params.gateway_config),
             )
             tools.append(
                 create_video_generation_tool(

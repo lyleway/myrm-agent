@@ -165,11 +165,9 @@ Thin HTTP, harness, or DB-direct routes. Find logic in the linked column before 
 | `internal/` | Control Plane internal bridge (SaaS) |
 | `client_logs/` | ingest only — no business service |
 | `dev_ports/` | harness `toolkits/code_execution/utils/port_sniffer` (listening-port discovery, process control, preview tunnels) |
-| `presentation/` · `spreadsheet/` | in-module generators (`python-pptx` slides, styled Excel export) — no service layer |
 | `self_evolution/` | in-module component locate / recover pipeline for UI self-evolution tickets |
 | `session_map/` | direct DB aggregation over chat, project and approval models |
 | `runs/` | in-module read-only timeline aggregation over `core/cron/`, `services/kanban/`, `core/channel_bridge/` and `services/agent/` shell tasks — no service layer |
-| `system_assistant/` | in-module natural-language system control routes |
 | `workbench/` | in-module workspace file tree, command and plugin routes |
 
 ### `services/` only — no matching `api/<same-name>/`
@@ -182,7 +180,6 @@ Called from other HTTP trees or lifecycle hooks:
 | `compliance/` | WeChat official-account compliance scan (`api/channels/wechat_official`) |
 | `artifacts/` · `deploy/` | `api/files/`, artifact pages |
 | `mascot/` | SSE from `services/agent/` stream (companion XP) |
-| `observability/` | Task runtime observability services |
 | `repair/` | `api/health/` repair-action endpoints |
 | `locked_use/` | Computer Use / Tauri IPC orchestration |
 | `bitable_copilot/` | Multidimensional table copilot and field extraction engine |

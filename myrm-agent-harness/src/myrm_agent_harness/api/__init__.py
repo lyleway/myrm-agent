@@ -116,7 +116,13 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "KanbanStore": ("myrm_agent_harness.api.protocols", "KanbanStore"),
     "InMemoryCronStore": ("myrm_agent_harness.toolkits.cron.stores", "InMemoryCronStore"),
     "InMemoryKanbanStore": ("myrm_agent_harness.toolkits.kanban.stores", "InMemoryKanbanStore"),
+    "DEFAULT_MAX_CONTEXT_TOKENS": ("myrm_agent_harness.api.config", "DEFAULT_MAX_CONTEXT_TOKENS"),
     "LLMConfig": ("myrm_agent_harness.api.config", "LLMConfig"),
+    "ModelIdentity": ("myrm_agent_harness.api.config", "ModelIdentity"),
+    "ModelPricing": ("myrm_agent_harness.api.config", "ModelPricing"),
+    "ResolvedContextWindow": ("myrm_agent_harness.api.config", "ResolvedContextWindow"),
+    "ResolvedModelMetadata": ("myrm_agent_harness.api.config", "ResolvedModelMetadata"),
+    "WindowSource": ("myrm_agent_harness.api.config", "WindowSource"),
     "MissingDependencyFailClosedError": (
         "myrm_agent_harness.core.security.missing_semantics",
         "MissingDependencyFailClosedError",
@@ -200,7 +206,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.toolkits.browser.pool.driver_connection_guard",
         "keep_message_loop_alive",
     ),
-    "calculate_trajectory_determinism": ("myrm_agent_harness.eval.assertions", "calculate_trajectory_determinism"),
     "classify_connector_error": (
         "myrm_agent_harness.toolkits.cron.engine.connector_health",
         "classify_connector_error",
@@ -216,7 +221,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.api.subagents",
         "drop_subagent_checkpoint_if_terminal",
     ),
-    "evaluate_five_contract_progress": ("myrm_agent_harness.eval.contracts", "evaluate_five_contract_progress"),
     "evaluate_missing_capability": (
         "myrm_agent_harness.core.security.missing_semantics",
         "evaluate_missing_capability",

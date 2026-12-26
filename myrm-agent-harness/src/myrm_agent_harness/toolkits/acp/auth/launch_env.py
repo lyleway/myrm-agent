@@ -24,7 +24,7 @@ from pathlib import Path
 from myrm_agent_harness.core.security.process_env import EnvInheritPolicy, sanitize_env
 from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.toolkits.acp.drivers import command_driver, driver_for
-from myrm_agent_harness.toolkits.acp.toolchains import toolchain_node_bin
+from myrm_agent_harness.toolkits.acp.toolchains import toolchain_bin_dir, toolchain_node_bin
 
 
 def cli_base_env(command: str | None, source: Mapping[str, str]) -> dict[str, str]:
@@ -33,7 +33,8 @@ def cli_base_env(command: str | None, source: Mapping[str, str]) -> dict[str, st
     Only the shared core variables (PATH, HOME, locale, proxy, ...) and the variables that relocate this CLI's own
     login home are inherited: a delegated CLI hands its environment on to every command the model runs, so provider
     keys and the operator's other secrets stay behind. A CLI the isolated toolchain installed also gets that
-    toolchain's Node on PATH.
+    toolchain's Node on PATH, and one reached through an adapter gets the managed ``bin`` too: the adapter starts the
+    engine by bare name and finds it there, ahead of any system install.
     """
     env = sanitize_env(dict(source), EnvInheritPolicy.CORE)
     profile = driver_for(command) if command else None
@@ -41,8 +42,10 @@ def cli_base_env(command: str | None, source: Mapping[str, str]) -> dict[str, st
         if name in source:
             env[name] = source[name]
     node_bin = toolchain_node_bin(command) if command else None
-    if node_bin is not None:
-        env["PATH"] = f"{node_bin}{os.pathsep}{env.get('PATH', '')}"
+    bin_dir = toolchain_bin_dir(command) if command and profile is not None and profile.adapter is not None else None
+    extra = [path for path in (node_bin, bin_dir) if path is not None]
+    if extra:
+        env["PATH"] = os.pathsep.join([*(str(path) for path in extra), env.get("PATH", "")])
     return env
 
 

@@ -262,6 +262,36 @@ export interface CustomModelInfo {
   extraParams?: Record<string, unknown>;
 }
 
+/**
+ * Endpoint-observed model metadata stored physically separate from user overrides (`customModelInfo`).
+ *
+ * Keyed by `(providerId, normalizedBaseUrl, model)` and strictly free of API keys;
+ * changing a provider's `apiUrl` immediately invalidates observations from the prior endpoint.
+ */
+export interface DiscoveredModelInfo {
+  providerId: string;
+  /** Normalized endpoint URL without credentials, query strings, or hash fragments. */
+  apiUrl: string;
+  model: string;
+  observedAt: string;
+  source?: 'openai_models' | 'ollama_show';
+  /** Endpoint-reported total context length (e.g. OpenRouter context_length, vLLM max_model_len). */
+  total_context_tokens?: number;
+  /** Endpoint-reported confirmed input context limit (e.g. Ollama runtime num_ctx). */
+  max_input_tokens?: number;
+  /** Endpoint-reported maximum output/completion tokens (distinct from context window). */
+  max_output_tokens?: number;
+  /** Model architectural theoretical context length (e.g. Ollama model_info.<arch>.context_length, not confirmed runtime). */
+  theoretical_context_tokens?: number;
+  /** True when the endpoint confirmed a deployment hard ceiling (e.g. vLLM max_model_len, Ollama num_ctx). */
+  is_hard_limit?: boolean;
+  supports_vision?: boolean;
+  supports_function_calling?: boolean;
+  supports_reasoning?: boolean;
+  supports_audio_input?: boolean;
+  supports_video_input?: boolean;
+}
+
 // 模型槽位：主模型 + 可选备用模型 / 有序备用链
 export interface ModelSlot {
   primary: SingleModelSelection | null;

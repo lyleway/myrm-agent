@@ -20,6 +20,7 @@ Pipeline engine. Manages processor chain execution order and flow control, execu
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from ..infra.session_lock import acquire_context_lock, get_current_chat_id
@@ -206,7 +207,7 @@ def build_default_processors(
         VisionFallbackProcessor,
     )
 
-    max_context = max_context_tokens or 128000
+    max_context = max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
 
     config_kwargs: dict[str, object] = {
         "max_context_tokens": max_context,

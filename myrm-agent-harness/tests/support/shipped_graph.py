@@ -46,6 +46,9 @@ from myrm_agent_harness.agent.middlewares._session_context import (
     set_security_config,
     set_workspace_root,
 )
+from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+    clear_iteration_closing_state,
+)
 from myrm_agent_harness.agent.security.types import PrivacyPolicy, SecurityConfig
 from myrm_agent_harness.agent.tool_management import ToolSource
 from myrm_agent_harness.agent.types import EngineParams
@@ -121,6 +124,7 @@ def shipped_session(workspace: Path) -> Iterator[None]:
     reset_terminal_errors()
     reset_audit_log()
     reset_privacy_tracker()
+    clear_iteration_closing_state()
     set_security_config(yolo_config())
     set_workspace_root(str(workspace))
     try:
@@ -131,3 +135,4 @@ def shipped_session(workspace: Path) -> Iterator[None]:
         set_pseudonym_store(None)
         set_workspace_root("")
         reset_terminal_errors()
+        clear_iteration_closing_state()

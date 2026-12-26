@@ -13,8 +13,8 @@ const read = (relativePath: string) => readFileSync(resolve(__dirname, relativeP
 const SWIPEABLE_ROWS: Array<{ file: string; row: string; tokens: string[] }> = [
   {
     file: '../SamplePrompts.tsx',
-    row: 'time-slot pills and prompt cards',
-    tokens: ['overflow-x-auto', 'sm:flex-wrap', 'snap-x', 'sm:grid', 'lg:grid-cols-4'],
+    row: 'prompt cards',
+    tokens: ['overflow-x-auto', 'snap-x', 'sm:grid', 'sm:grid-cols-2'],
   },
 ];
 
@@ -51,16 +51,8 @@ const TOUCH_TARGETS: Array<{ file: string; control: string; tokens: string[] }> 
   },
   {
     file: '../SamplePrompts.tsx',
-    control: 'time-slot pills',
-    tokens: [
-      'max-sm:-my-[8px]',
-      'max-sm:py-[8px]',
-      'max-sm:relative',
-      'max-sm:after:absolute',
-      'max-sm:after:inset-x-0',
-      'max-sm:after:-inset-y-[8px]',
-      'flex w-full flex-col gap-3',
-    ],
+    control: 'prompt cards',
+    tokens: ['min-h-[44px]', 'flex w-full flex-col'],
   },
 ];
 
@@ -90,20 +82,12 @@ describe('empty chat phone first-screen contract', () => {
     expect(sendClassName).toContain('pointer-events-auto');
   });
 
-  it('keeps the featured experts strip on one swipeable row at every width, so its placeholder is the same box', () => {
-    const source = read('../agent-config-panel/FeaturedExpertChips.tsx');
-
-    expect(source).toContain('overflow-x-auto');
-    // A wrapping row would make the strip's height depend on the chip names.
-    expect(source).not.toContain('flex-wrap');
-  });
-
   it('keeps the workspace row on one line: the path truncates instead of pushing the chevron out', () => {
     const source = read('../WorkspaceDirPicker.tsx');
 
     expect(source).toContain("'group mt-2 flex min-w-0 items-center gap-2 rounded-xl border px-3 py-1.5");
     expect(source).toContain("'w-fit max-w-full border-primary/25 bg-primary/5");
-    expect(source).toContain("'w-full border-dashed border-border bg-muted/40");
+    expect(source).toContain("'w-fit max-w-full border-transparent bg-transparent");
     expect(source).toContain('className="min-w-0 flex-1 truncate font-medium"');
     expect(source).toContain('className="h-3.5 w-3.5 shrink-0 opacity-50');
   });

@@ -40,7 +40,6 @@ src/components/features/memory/shared-context/useSharedContextPanel.ts
 src/components/features/message-box/MemoryCitationsButton.tsx
 src/components/features/message-box/TokenUsageDisplay.tsx
 src/components/features/message-box/progress-steps/renderers/EvictedOutputDrawer.tsx
-src/components/features/message-input-actions/AgentIndicator.tsx
 src/components/features/message-input-actions/GoalModeToggle.tsx
 src/components/features/settings/ConfigImportExport.tsx
 src/components/features/settings/SearchServiceEditDialog.tsx

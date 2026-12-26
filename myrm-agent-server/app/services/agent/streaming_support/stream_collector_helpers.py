@@ -15,7 +15,6 @@
 - collect_tool_stuck_pause (a loop guard pause: the step that says why, and that it is no card to answer)
 - merge_sources_list, source_dedup_key
 - merge_tasks_step (tasks_steps merged by tool_call_id, carrying the skill mutation batch id)
-- iteration_limit_message (the message of an iteration limit stop reason)
 - string_keyed_dict, string_keyed_dicts
 
 [POS]
@@ -312,18 +311,6 @@ def collect_file_mutation_failures(
                 "error_preview": preview if isinstance(preview, str) else "",
             }
         )
-
-
-def iteration_limit_message(detail: dict[str, object] | None) -> str:
-    if detail is None:
-        return "Iteration limit reached"
-    limit = detail.get("limit")
-    nodes = detail.get("nodes_completed")
-    if limit is not None and nodes is not None:
-        return f"Iteration limit reached ({limit} iterations / {nodes} nodes)"
-    if limit is not None:
-        return f"Iteration limit reached ({limit} iterations)"
-    return "Iteration limit reached"
 
 
 def merge_tasks_step(

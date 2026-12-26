@@ -17,6 +17,7 @@ from __future__ import annotations
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context_limit
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import (
@@ -105,7 +106,7 @@ def should_summarize(
         bound_tool_overhead_tokens=bound_tool_overhead_tokens,
         last_provider_prompt_tokens=last_provider_prompt_tokens,
     )
-    max_window = cfg.max_context_tokens or 120000
+    max_window = cfg.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
     threshold = cfg.proactive_reset_threshold
 
     if total_tokens >= threshold:

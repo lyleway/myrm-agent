@@ -188,3 +188,57 @@ async def test_an_unpriced_model_reports_no_savings_and_an_unknown_cost(_request
     economics = _economics()
     assert (economics["total_cache_savings_usd"], economics["cost_status"]) == (0.0, "unknown")
     assert [record.cache_savings_usd for record in _request_scope.records] == [0.0]
+
+
+def test_usage_recording_prefers_bound_model_identity_over_rewritten_wire_name(_request_scope: _Ledger) -> None:
+    """Wire name ``openai/...`` must still bill under the bound ``opencode_go/...`` catalog entry."""
+    from myrm_agent_harness.core.config.model_identity import ModelIdentity, ResolvedModelMetadata
+
+    register_model(
+        "opencode_go/vendor-only-model",
+        {
+            "provider": "opencode_go",
+            "input_cost_per_token": 1e-06,
+            "output_cost_per_token": 4e-06,
+        },
+    )
+    owner = TransportChatModel(
+        model="openai/vendor-only-model",
+        resolved_metadata=ResolvedModelMetadata(
+            identity=ModelIdentity.from_provider_model("opencode_go", "vendor-only-model")
+        ),
+    )
+
+    record_usage(owner, _usage(10_000, completion=1_000), model_name="vendor-only-model")
+
+    (record,) = _request_scope.records
+    assert record.cost_usd == pytest.approx(0.014)
+    assert _economics()["cost_status"] == "actual"
+
+
+def test_usage_recording_isolates_call_scoped_pricing_across_instances(_request_scope: _Ledger) -> None:
+    """Two instances sharing one wire model name bill with their own call-scoped pricing (including $0)."""
+    from myrm_agent_harness.core.config.model_identity import ModelIdentity, ModelPricing, ResolvedModelMetadata
+
+    owner_paid = TransportChatModel(
+        model="openai/shared-self-hosted",
+        resolved_metadata=ResolvedModelMetadata(
+            identity=ModelIdentity.from_provider_model("tenant_a", "shared-self-hosted"),
+            pricing=ModelPricing.from_per_million(2.0, 6.0),
+        ),
+    )
+    owner_free = TransportChatModel(
+        model="openai/shared-self-hosted",
+        resolved_metadata=ResolvedModelMetadata(
+            identity=ModelIdentity.from_provider_model("tenant_b", "shared-self-hosted"),
+            pricing=ModelPricing.from_per_million(0.0, 0.0),
+        ),
+    )
+
+    record_usage(owner_paid, _usage(1_000, completion=500), model_name="shared-self-hosted")
+    record_usage(owner_free, _usage(1_000, completion=500), model_name="shared-self-hosted")
+
+    assert len(_request_scope.records) == 2
+    assert _request_scope.records[0].cost_usd == pytest.approx(0.005)
+    assert _request_scope.records[1].cost_usd == pytest.approx(0.0)
+    assert _economics()["cost_status"] == "actual"

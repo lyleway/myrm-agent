@@ -68,7 +68,7 @@ POOLED 回合在 `stream_pipeline` 里持有该 scope 的 `guard_turn`，回合�
 ### AgentRuntimeSpec 输出面
 | 输出 | 输入字段（均在指纹中） |
 |------|------------------------|
-| LLM 实例（主/兜底/推理/轻量/视觉/视频） | model/base_url/max_context_tokens/supports_vision/supports_video/custom_model_def + temperature + model_kwargs（凭据/传输头剔除后，见排除项）+ credential_pool_strategy（固化进 CredentialPool） |
+| LLM 实例（主/兜底/推理/轻量/视觉/视频） | model/base_url/max_context_tokens/supports_vision/supports_video/model_identity/model_pricing/window_source + temperature + model_kwargs（凭据/传输头剔除后，见排除项）+ credential_pool_strategy（固化进 CredentialPool） |
 | system_prompt | prompt_mode / engine_params / unattended_mode |
 | tool_groups | 全部 `enable_*` flag + file_access_mode + image/video/tts params 存在性 |
 | skill_ids / skill_configs | skill_ids / skill_configs / skill_config_version / credential_track（技能后端按该轨道的凭证池判定凭证门禁技能是否列出，同 chat 的 POOLED 单元不得跨轨道复用） |

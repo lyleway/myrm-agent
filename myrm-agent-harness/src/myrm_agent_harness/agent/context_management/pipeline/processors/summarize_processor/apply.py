@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
 from ....infra.schemas import ContextConfig, StructuredSummary
@@ -36,7 +37,7 @@ def assemble_summarized_messages(
     Returns the token count of the rewritten list so the caller can report savings.
     """
     protected_head = extract_protected_head(context.messages)
-    tail_budget = int((config.max_context_tokens or 128000) * getattr(config, "tail_budget_ratio", 0.20))
+    tail_budget = int((config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS) * getattr(config, "tail_budget_ratio", 0.20))
     recent_messages = extract_recent_messages(context.messages, tail_budget)
     protected_ids = {id(m) for m in protected_head}
     recent_messages = [m for m in recent_messages if id(m) not in protected_ids]

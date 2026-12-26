@@ -13,7 +13,12 @@
  * record, change and sync contract on `ConfigValueMap`.
  */
 
-import type { ProviderConfig, DefaultModelConfig, CustomModelInfo } from '@/store/config/providerTypes';
+import type {
+  ProviderConfig,
+  DefaultModelConfig,
+  CustomModelInfo,
+  DiscoveredModelInfo,
+} from '@/store/config/providerTypes';
 import type { MCPServiceConfig, SearchServiceConfigItem } from '@/store/config/types';
 import type {
   ChannelsConfig,
@@ -48,6 +53,7 @@ export interface ProvidersConfigValue {
   providers: ProviderConfig[];
   defaultModelConfig: DefaultModelConfig;
   customModelInfo: Record<string, CustomModelInfo>;
+  discoveredModelInfo?: Record<string, DiscoveredModelInfo>;
 }
 
 /**

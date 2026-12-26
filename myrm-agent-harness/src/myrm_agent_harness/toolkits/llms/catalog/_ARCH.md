@@ -15,8 +15,9 @@ id resolves to: limits and flags carry over, stated prices replace the whole pri
 
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
-| `__init__.py` | Package | Exports `model_info`, `model_facts`, `register_model`, `known_models`, `is_deprecated`, `cost_per_token`, `supports_web_search` | — |
-| `store.py` | Core | Snapshot loading, runtime registrations, lookup: case-insensitive, an exact spelling wins, otherwise provider-strict (`provider/model` never resolves to another provider's entry); `model_facts` widens it for window/flag questions by dropping gateway segments; `register_model` overlays; `is_deprecated` reads `deprecation_date` | ✅ |
+| `__init__.py` | Package | Exports `model_info`, `model_facts`, `strip_openrouter_routing_variant`, `BUILTIN_CLOUD_PROVIDERS`, `InferredCatalogFacts`, `is_builtin_cloud_provider`, `infer_builtin_cloud_facts`, `resolve_catalog_window`, `register_model`, `known_models`, `is_deprecated`, `cost_per_token`, `supports_web_search` | — |
+| `store.py` | Core | Snapshot loading, runtime registrations, lookup: case-insensitive, an exact spelling wins, otherwise provider-strict (`provider/model` never resolves to another provider's entry); OpenRouter routing modifiers (`:nitro`/`:floor`/`:exacto`/`:online`) stripped on lookup only; `model_facts` never strips across providers when an explicit `provider` hint is given; `register_model` overlays; `is_deprecated` reads `deprecation_date` | ✅ |
+| `inference.py` | Core | Isolated `catalog_inferred` fallback restricted strictly to recognized built-in cloud providers (`BUILTIN_CLOUD_PROVIDERS`; excludes local `ollama`/`lm_studio` and unmapped custom endpoints): computes active non-`ft:` `lower_median` window and unanimous safe boolean capabilities (never prices, prompt caching, web search, or transport flags); exposes three-state `resolve_catalog_window` (`declared` / `catalog_inferred` / `unknown`) | ✅ |
 | `pricing.py` | Core | `cost_per_token`: cache-aware cost (own rates for cache reads and writes); the whole request is billed at the tier its prompt size falls in, whether the entry states it as `tiered_pricing` rows or as flat `*_above_200k_tokens` rates; `None` for an unpriced model | ✅ |
 | `data/model_catalog.json` | Data | The bundled snapshot; every entry names its owning provider under `provider`; windows and vector sizes are integers | — |
 
@@ -35,3 +36,4 @@ id resolves to: limits and flags carry over, stated prices replace the whole pri
   it. The snapshot test fails when a sync leaves such a model unpriced.
 - A registration that states a price (flat or `tiered_pricing`) replaces the whole price group of the entry it overlays.
 - A window or a vector size is an `int` in the snapshot, because every reader treats a float as no value.
+- **Strict isolation of `catalog_inferred` & suffix boundaries**: billing (`cost_engine`, `pricing.py`) and transport flags (`transport/capabilities.py`, Bedrock profiles) must read only strict catalog entries or call-scoped explicit pricing — never cross-provider `catalog_inferred` guesses. Never strip generic `-preview`, `-latest`, date stamps, `:extended`, or OpenRouter `:free` suffixes to borrow a base model's window, and never infer windows across providers for local or unmapped custom endpoints.

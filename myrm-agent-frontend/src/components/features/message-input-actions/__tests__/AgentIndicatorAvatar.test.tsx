@@ -13,9 +13,19 @@
  */
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { kit, resetIndicatorKit } from './agentIndicatorKit';
 import { AgentIndicatorAvatar } from '../AgentIndicatorAvatar';
 import type { AgentConfig } from '@/store/chat/types/sessionConfig';
+
+const kit = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
+const resetIndicatorKit = () => {
+  kit.locale = 'en';
+};
+
+vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => kit.locale));
+vi.mock('@/components/agent/lucide-icon-resolver', () => ({
+  findLucideIcon: (name?: string) =>
+    name === 'Code' ? ({ className }: { className?: string }) => <span data-testid="icon-Code" className={className} /> : null,
+}));
 
 vi.mock('@/components/agent/agent-icons', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/agent/agent-icons')>()),

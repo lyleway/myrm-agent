@@ -3,8 +3,8 @@
 [INPUT]
 - transport.images::{agenerate_images, aedit_images, GeneratedImage} (POS: provider image requests)
 - media_inputs::MediaInputError (POS: a media reference that cannot be used however often it is retried)
-- _media_shared.upstream_failures::is_gateway_failure (POS: whether a failed call through the gateway is the
-  gateway's own failure, so the request may go over the user's own key)
+- _media_shared.upstream_failures::is_gateway_failure (POS: whether a failed call through the gateway billed nothing,
+  so the request may go over the user's own key)
 - models::{ImageGenerationConfig, ImageResult, ...} (POS: configuration and result types)
 - types::{get_profile, editable_model_names} (POS: model capability lookup)
 

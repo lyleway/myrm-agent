@@ -204,14 +204,23 @@ def _bypass_flags(call_provider: AsyncMock) -> list[bool]:
 @pytest.mark.parametrize(
     "failure",
     [
+        _gateway_answer(500),
         _gateway_answer(502),
         _gateway_answer(503),
         _gateway_answer(504),
         _gateway_answer(402),
-        httpx.ReadTimeout(""),
+        httpx.ConnectError("refused"),
         httpx.ConnectTimeout(""),
     ],
-    ids=["bad-gateway", "unavailable", "gateway-timeout", "out-of-balance", "read-timeout", "connect-timeout"],
+    ids=[
+        "internal-error",
+        "bad-gateway",
+        "unavailable",
+        "gateway-timeout",
+        "out-of-balance",
+        "connect-error",
+        "connect-timeout",
+    ],
 )
 async def test_a_gateway_failure_repeats_the_request_over_the_own_key_without_spending_a_retry(
     failure: Exception, gateway_config: ToolGatewayConfig
@@ -227,11 +236,26 @@ async def test_a_gateway_failure_repeats_the_request_over_the_own_key_without_sp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout(""), TimeoutError()], ids=["read-timeout", "builtin-timeout"])
+async def test_a_gateway_timeout_is_never_repeated_over_the_own_key(
+    failure: Exception, gateway_config: ToolGatewayConfig
+) -> None:
+    """The gateway may still bill a call the client gave up on, so the own key must not repeat it."""
+    engine = AsyncTTSEngine(_config(api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=0))
+    call_provider = AsyncMock(side_effect=[failure, _audio()])
+
+    with patch.object(engine, "_call_provider", call_provider), pytest.raises(TTSGenerationError):
+        await engine.generate("hello")
+
+    assert _bypass_flags(call_provider) == [False]
+
+
+@pytest.mark.asyncio
 async def test_a_gateway_failure_on_a_later_attempt_still_reaches_the_own_key(
     gateway_config: ToolGatewayConfig,
 ) -> None:
     engine = AsyncTTSEngine(_config(api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=1))
-    call_provider = AsyncMock(side_effect=[RuntimeError("connection reset"), httpx.ReadTimeout(""), _audio()])
+    call_provider = AsyncMock(side_effect=[RuntimeError("connection reset"), httpx.ConnectTimeout(""), _audio()])
 
     with patch.object(engine, "_call_provider", call_provider), patch(_SLEEP, new_callable=AsyncMock) as sleep:
         result = await engine.generate("hello")
@@ -242,10 +266,8 @@ async def test_a_gateway_failure_on_a_later_attempt_still_reaches_the_own_key(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500])
-async def test_an_answer_the_own_key_would_meet_again_stays_on_the_gateway(
-    status: int, gateway_config: ToolGatewayConfig
-) -> None:
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 429])
+async def test_a_4xx_answer_other_than_402_stays_on_the_gateway(status: int, gateway_config: ToolGatewayConfig) -> None:
     engine = AsyncTTSEngine(_config(api_key=SecretStr("sk-own"), gateway_config=gateway_config, max_retries=0))
     call_provider = AsyncMock(side_effect=_gateway_answer(status))
 

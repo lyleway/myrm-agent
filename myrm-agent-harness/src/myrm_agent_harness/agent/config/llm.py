@@ -2,17 +2,17 @@
 
 提供统一的 LLM 配置接口，支持多种 LLM 提供商（OpenAI, Anthropic, Azure 等）。
 
-CustomModelDef 和 LLMConfig 定义在 ``core.config.llm``（Single Source of Truth），
-本模块 re-export 以保持 ``agent.config`` 公共 API 不变。
+LLMConfig 与模型身份值对象定义在 ``core.config``（Single Source of Truth），
+本模块 re-export 以保持 ``agent.config`` 公共 API 一致。
 TracingConfig, AgentConfig 为 agent 层特有配置。
 
 [INPUT]
-core.config.llm::CustomModelDef (POS: Custom model definition for self-hosted endpoints.)
 core.config.llm::LLMConfig (POS: LLM configuration — framework-agnostic model config.)
+core.config.model_identity::ModelIdentity, ModelPricing, ResolvedModelMetadata, WindowSource (POS: Immutable model identity & call-scoped pricing.)
 
 [OUTPUT]
-- CustomModelDef: re-export from core.config.llm
 - LLMConfig: re-export from core.config.llm
+- ModelIdentity, ModelPricing, ResolvedModelMetadata, WindowSource: re-export from core.config.model_identity
 - AgentConfig: Agent 运行时配置（Pydantic BaseModel，带字段验证和冲突检测）
 - TracingConfig: 可视化追踪配置（dataclass）
 
@@ -26,7 +26,13 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from myrm_agent_harness.core.config.llm import CustomModelDef, LLMConfig
+from myrm_agent_harness.core.config.llm import LLMConfig
+from myrm_agent_harness.core.config.model_identity import (
+    ModelIdentity,
+    ModelPricing,
+    ResolvedModelMetadata,
+    WindowSource,
+)
 
 
 @dataclass
@@ -184,7 +190,10 @@ class AgentConfig(BaseModel):
 
 __all__ = [
     "AgentConfig",
-    "CustomModelDef",
     "LLMConfig",
+    "ModelIdentity",
+    "ModelPricing",
+    "ResolvedModelMetadata",
     "TracingConfig",
+    "WindowSource",
 ]

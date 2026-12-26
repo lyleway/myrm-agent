@@ -80,8 +80,8 @@ def build_middlewares(
     The ordering matters: model-call-cancel -> dedup -> dangling -> conflict-gate ->
     interceptor -> guidance-delivery -> path-pin-guard -> approval -> approval-evaluation -> clarification-guard ->
     completion -> progress -> goal-focus -> replan -> call-limits -> budget -> security -> user ->
-    completion-directive -> skill-attenuation -> json-args -> parallel-tool-calls (only when the engine sets it) ->
-    view-guard -> debug.
+    completion-directive -> skill-attenuation -> json-args -> iteration-closing ->
+    parallel-tool-calls (only when the engine sets it) -> view-guard -> debug.
     The first middleware wraps every later model-call wrapper, so model-call-cancel sits first to cut a model request
     that is still in flight, retries and backoff waits of the wrappers inside it included, the moment the run is stopped.
     LangChain runs the ``after_model`` hooks from the last middleware to the first, so a model
@@ -115,6 +115,9 @@ def build_middlewares(
     )
     from myrm_agent_harness.agent.middlewares.goal_focus_middleware import (
         goal_focus_middleware,
+    )
+    from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+        IterationClosingMiddleware,
     )
     from myrm_agent_harness.agent.middlewares.progress_middleware import (
         progress_middleware,
@@ -189,6 +192,7 @@ def build_middlewares(
     middlewares.append(CompletionDirectiveMiddleware())
     middlewares.append(SkillAttenuationMiddleware(registry))
     middlewares.append(stringified_json_args_middleware)
+    middlewares.append(IterationClosingMiddleware())
     if params.enable_parallel_tool_calls is not None:
         middlewares.append(ParallelToolCallsMiddleware(params.enable_parallel_tool_calls))
     middlewares.append(ThinkingReplayGuardMiddleware())

@@ -93,6 +93,11 @@ _BARE_LOOP_STEPS = 2
 _UNCONFIGURED_ROUNDS = 150
 _ROUND_HOOK_NODES = (".before_model", ".after_model")
 _RUN_HOOK_NODES = (".before_agent", ".after_agent")
+# Safety-fuse headroom above the user round budget B:
+# 1 closing round + (CompletionGuard default max_rejections=3 + 1 final pass) = 5 rounds.
+# Defined right beside ``effective_round_budget`` (G5) so budget and fuse headroom share one source of truth.
+_COMPLETION_GUARD_MAX_REJECTIONS = 3
+CLOSING_FUSE_EXTRA_ROUNDS = 1 + (_COMPLETION_GUARD_MAX_REJECTIONS + 1)
 
 
 def effective_round_budget(config: object) -> int:
@@ -113,17 +118,18 @@ def effective_round_budget(config: object) -> int:
 
 
 def graph_recursion_limit(round_budget: int, graph: object) -> int:
-    """The step limit that lets ``graph`` run ``round_budget`` model rounds.
+    """The safety-fuse step limit for ``graph`` under a ``round_budget`` run.
 
     A round costs the graph's model and tools nodes plus every ``before_model`` / ``after_model`` hook
     node LangChain made for its middlewares; the ``before_agent`` / ``after_agent`` hook nodes run once
-    per run. Those are counted from the compiled graph, so the budget holds whatever chain the agent
-    was built with.
+    per run. ``IterationClosingMiddleware`` handles budget exhaustion proactively at ``round_budget``;
+    the graph step limit adds ``CLOSING_FUSE_EXTRA_ROUNDS`` (1 closing round + CompletionGuard rejection
+    margin) so the proactive closing path finishes without tripping ``GraphRecursionError``.
     """
     names = [name for name in getattr(graph, "nodes", ()) if isinstance(name, str)]
     per_round = _BARE_LOOP_STEPS + sum(name.endswith(_ROUND_HOOK_NODES) for name in names)
     per_run = sum(name.endswith(_RUN_HOOK_NODES) for name in names)
-    return round_budget * per_round + per_run
+    return (round_budget + CLOSING_FUSE_EXTRA_ROUNDS) * per_round + per_run
 
 
 def bind_run_mcp(skills: McpSkillSet, safety: McpToolSafety) -> None:
@@ -173,6 +179,9 @@ def reset_all_guards(
     from myrm_agent_harness.agent.middlewares.completion import (
         reset_completion_guard,
     )
+    from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+        reset_iteration_closing_state,
+    )
     from myrm_agent_harness.agent.middlewares.plan_confirm_middleware import (
         reset_plan_confirm_state,
     )
@@ -204,6 +213,7 @@ def reset_all_guards(
         round_budget=round_budget,
         unattended_mode=unattended_mode,
     )
+    reset_iteration_closing_state(round_budget=round_budget)
     reset_tool_turn_budget_guard()
     reset_context_budget_guard(is_resume=is_resume)
     reset_replan_attempts()
@@ -239,12 +249,14 @@ def isolated_run_guards(scope_key: str) -> Iterator[None]:
     """
     from myrm_agent_harness.agent.middlewares._session_context import isolated_terminal_errors
     from myrm_agent_harness.agent.middlewares.completion.completion_guard.state import isolated_run_state
+    from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import isolated_iteration_closing_state
     from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware import child_loop_guard
     from myrm_agent_harness.agent.security.guards.context_budget import isolated_context_budget_guard
     from myrm_agent_harness.agent.security.guards.tool_turn_budget_guard import isolated_tool_turn_budget_guard
 
     with ExitStack() as scope:
         scope.enter_context(child_loop_guard(scope_key))
+        scope.enter_context(isolated_iteration_closing_state())
         scope.enter_context(isolated_tool_turn_budget_guard())
         scope.enter_context(isolated_context_budget_guard())
         scope.enter_context(isolated_terminal_errors())

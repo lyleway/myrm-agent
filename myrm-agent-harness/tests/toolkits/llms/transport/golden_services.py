@@ -32,8 +32,9 @@ from pydantic import SecretStr
 from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.llms.image.generator import ImageGenerationConfig, ImageGenerator
 from myrm_agent_harness.toolkits.retriever.embedding.cloud_embedding import CloudEmbedding
+from myrm_agent_harness.toolkits.web_search.providers.provider_defaults import provider_default_params
 from myrm_agent_harness.toolkits.web_search.providers.search_service_factory import build_search_service
-from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig, _provider_default_params
+from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
 
 from .golden_recorder import Case, install_request_recorder
 from .golden_service_answers import PNG_B64, Answerer
@@ -157,7 +158,7 @@ async def _search(provider: str, with_base: bool, scenario: str, answer: Answere
     elif scenario == "provider_params":
         params = dict(_PROVIDER_PARAMS.get(provider, {}))
     elif scenario == "product_defaults":
-        params = _provider_default_params(provider)
+        params = provider_default_params(provider)
     elif scenario == "bad_key":
         answer.status = 401
     if provider == "google_pse":

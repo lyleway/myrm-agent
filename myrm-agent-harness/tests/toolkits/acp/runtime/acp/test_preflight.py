@@ -163,6 +163,19 @@ class TestAnAgentThatGivesNoProofThatItAsks:
             PreflightOutcome.READY, agent_version="1.0.0", sign_in_command=(str(adapter), *_SIGN_IN_ARGS)
         )
 
+    async def test_a_missing_adapter_names_its_package_in_both_modes_and_never_starts_anything(
+        self, tmp_path: Path, adapter_engine: DriverSpec
+    ) -> None:
+        # Only the engine is installed; the adapter file beside it is not.
+        _stand_in(tmp_path, "relay")
+        config = RuntimeConfig(backend_type="acp", command=str(tmp_path / "relay"), permission_mode="allow_all")
+
+        result = await preflight(config, "relay-agent")
+
+        assert result.outcome is PreflightOutcome.NOT_STARTED
+        assert "relay-acp-bridge@1.2.3" in result.message
+        assert "npm install -g relay-agent-cli relay-acp-bridge@1.2.3" in result.message
+
 
 class TestTheProbeLeavesNoSession:
     async def test_the_session_is_deleted_when_the_agent_can_delete_it(self, tmp_path: Path) -> None:

@@ -1,7 +1,8 @@
 """The tool gateway an agent profile configures reaches every tool that can route its traffic through it.
 
-``AgentFactory.create_general_agent`` hands the gateway to web search and to the image, video and speech tools the
-profile configured, and leaves the tools it did not configure, and every agent without a gateway, as they were.
+``AgentFactory.create_general_agent`` hands the gateway to web search and to the image and speech tools the profile
+configured, and leaves the tools it did not configure, and every agent without a gateway, as they were. Video generation
+has no gateway route, so its params carry none.
 """
 
 from __future__ import annotations
@@ -34,12 +35,11 @@ def _params(**overrides: object) -> GeneralAgentParams:
     return GeneralAgentParams(**fields)
 
 
-def test_the_gateway_reaches_search_and_every_media_tool_the_profile_configured() -> None:
+def test_the_gateway_reaches_search_and_the_image_and_speech_tools_the_profile_configured() -> None:
     params = _params(
         tool_gateway_config=_GATEWAY,
         search_service_cfg=SearchServiceConfig(search_service="searxng", api_base="http://127.0.0.1:8080"),
         image_generation=ImageGenerationParams(),
-        video_generation=VideoGenerationParams(),
         tts=TTSParams(),
     )
 
@@ -49,13 +49,11 @@ def test_the_gateway_reaches_search_and_every_media_tool_the_profile_configured(
     assert params.search_service_cfg.gateway_config == ToolGatewayConfig.model_validate(_GATEWAY)
     assert params.image_generation is not None
     assert params.image_generation.gateway_config == _GATEWAY
-    assert params.video_generation is not None
-    assert params.video_generation.gateway_config == _GATEWAY
     assert params.tts is not None
     assert params.tts.gateway_config == _GATEWAY
 
 
-_MEDIA_TOOLS = {"image_generation": ImageGenerationParams, "video_generation": VideoGenerationParams, "tts": TTSParams}
+_MEDIA_TOOLS = {"image_generation": ImageGenerationParams, "tts": TTSParams}
 
 
 @pytest.mark.parametrize("configured", list(_MEDIA_TOOLS))
@@ -88,7 +86,5 @@ def test_an_agent_without_a_gateway_routes_nothing_through_one() -> None:
     assert params.search_service_cfg.gateway_config is None
     assert params.image_generation is not None
     assert params.image_generation.gateway_config is None
-    assert params.video_generation is not None
-    assert params.video_generation.gateway_config is None
     assert params.tts is not None
     assert params.tts.gateway_config is None

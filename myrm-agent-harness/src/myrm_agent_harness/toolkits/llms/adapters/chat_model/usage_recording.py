@@ -54,6 +54,7 @@ def record_usage(
         ttft_ms: Time to first token (streaming only).
         finish_reason: Model's finish reason (stop, tool_calls, max_tokens, etc.).
     """
+    from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
     from myrm_agent_harness.toolkits.llms.adapters.streaming import normalize_usage
     from myrm_agent_harness.utils.token_economics.cost_engine import (
         compute_cost_by_tokens,
@@ -66,7 +67,13 @@ def record_usage(
 
     usage_dict = normalize_usage(usage)
     resolved_model = model_name or None
-    request_model = getattr(owner, "model_name", None) or getattr(owner, "model", None)
+    meta = getattr(owner, "resolved_metadata", None)
+    if isinstance(meta, ResolvedModelMetadata) and meta.identity is not None:
+        request_model: str | None = meta.identity.qualified_id
+        custom_provider: str | None = meta.identity.provider_id or None
+    else:
+        request_model = getattr(owner, "model_name", None) or getattr(owner, "model", None)
+        custom_provider = getattr(owner, "custom_llm_provider", None)
 
     prompt_tokens, completion_tokens, cached_tokens, cache_write_tokens = extract_cost_tokens(usage_dict)
 
@@ -76,7 +83,9 @@ def record_usage(
         completion_tokens,
         cache_read_tokens=cached_tokens,
         cache_write_tokens=cache_write_tokens,
+        custom_llm_provider=custom_provider,
         request_model=request_model,
+        pricing_override=meta.pricing if isinstance(meta, ResolvedModelMetadata) else None,
     )
 
     record_token_usage(

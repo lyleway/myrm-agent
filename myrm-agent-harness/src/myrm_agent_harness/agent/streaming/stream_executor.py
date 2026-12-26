@@ -35,6 +35,10 @@ from langchain.agents.middleware.types import AgentState
 from langchain_core.runnables.config import RunnableConfig
 from langgraph.types import Command
 
+from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+    get_iteration_closing_state,
+    reset_iteration_closing_state,
+)
 from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware import (
     reset_loop_guard,
 )
@@ -165,6 +169,7 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
         self._latest_reply: AIMessage | None = None
         self._redirect_partial: AIMessage | None = None
         self._tool_truncation_retries = 0
+        self._iteration_limit_emitted = False
         self._compactor = StreamCompactor(ctx.output_queue)
         self._reasoning_scrubber = ReasoningScrubber()
         self._pseudonym_restorer = None
@@ -245,12 +250,15 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                     messages = cast(list["BaseMessage"], messages_dict.get("messages", []))
                     final_agent_input = {**messages_dict, **ctx.merged_context}
                     collected_messages = list(messages)
+                # The input's own messages come first; the rounds this attempt spends are the replies after them.
+                input_message_count = len(collected_messages)
 
                 if ctx.steering_token:
                     ctx.steering_token.reset_turn()
                 self._partial_text_buffer = ""
                 self._latest_reply = None
                 self._redirect_partial = None
+                iteration_limit_hit = False
 
                 await self._run_preflight_pressure_gate()
 
@@ -297,7 +305,9 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                     await self._record_cancellation()
 
                 except Exception as astream_exc:
-                    iteration_limit_hit = await self._handle_iteration_limit(astream_exc, collected_messages)
+                    iteration_limit_hit = await self._handle_iteration_limit(
+                        astream_exc, collected_messages, input_message_count
+                    )
                     if iteration_limit_hit:
                         if ctx.goal_provider is None:
                             break
@@ -329,7 +339,7 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                             allowed_tools_rejected_attempted = True
                             continue
 
-                        if await self._handle_long_context_tier(astream_exc):
+                        if await self._handle_long_context_tier(astream_exc, overflow_retries):
                             overflow_retries += 1
                             continue
 
@@ -364,6 +374,8 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                     continue
 
                 if await self._handle_steering(collected_messages):
+                    reset_loop_guard(is_resume=True, round_budget=ctx.round_budget)
+                    reset_iteration_closing_state(ctx.round_budget, preserve_event_emitted=True)
                     continue
 
                 if await self._handle_length_truncation(collected_messages, length_continue_retries):
@@ -376,6 +388,9 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                 if await self._handle_empty_response(collected_messages, empty_response_retries):
                     empty_response_retries += 1
                     continue
+
+                if not iteration_limit_hit:
+                    await self._handle_proactive_iteration_closing()
 
                 from myrm_agent_harness.utils.token_economics.tracker import (
                     get_token_tracker,
@@ -404,14 +419,21 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                     ctx.merged_context.get("chat_id", "none"),
                 )
 
+                closing_state = get_iteration_closing_state()
+                segment_round_capped = bool(
+                    iteration_limit_hit or (closing_state is not None and closing_state.segment_round_capped)
+                )
+
                 if await self._handle_goal_continuation(
                     collected_messages,
                     tools_called_this_turn=tools_called_this_turn,
                     net_tokens_this_turn=net_tokens_this_turn,
                     cost_this_turn=cost_this_turn,
                     time_this_turn_seconds=time_this_turn_seconds,
+                    segment_round_capped=segment_round_capped,
                 ):
                     reset_loop_guard(is_resume=True, round_budget=ctx.round_budget)
+                    reset_iteration_closing_state(ctx.round_budget, preserve_event_emitted=True)
                     continue
 
                 if await self._close_steering(collected_messages):

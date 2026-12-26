@@ -2,12 +2,13 @@
 
 [INPUT]
 - .protocols::GoalProvider (POS: Goal provider protocol)
-- .audit::build_continuation_prompt, build_judge_criteria, build_wrapup_prompt (POS: Prompt/criteria builders)
+- .audit::build_continuation_prompt, build_wrapup_prompt (POS: Prompt builders)
 - .continuation_checkpoint::check_todo_checkpoint (POS: Per-todo checkpoint detection)
 - .continuation_drift::check_goal_drift (POS: Goal drift detection for continuation guard chain)
+- .continuation_verification::extract_last_ai_response, judge_completion, run_acceptance_verification_with_guidance (POS: Programmatic acceptance verification and semantic completion judging)
 - .invariant_snapshot::ProtectedFileViolation, verify_protected_integrity (POS: Post-hoc tamper detection)
 - .types::ContinuationDecision, GoalStatus (POS: Guard chain result)
-- langchain_core.messages::HumanMessage, AIMessage (POS: Message types)
+- langchain_core.messages::HumanMessage (POS: Message types)
 - utils.runtime.cancellation::CancellationToken (POS: Cancellation state)
 - utils.runtime.steering::SteeringToken (POS: Steering state)
 - middlewares.tooling.tool_interceptor_middleware::get_loop_guard (POS: LoopGuard accessor)
@@ -29,9 +30,9 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import HumanMessage
 
-from .audit import build_continuation_prompt, build_judge_criteria, build_wrapup_prompt
+from .audit import build_continuation_prompt, build_wrapup_prompt
 from .continuation_checkpoint import (
     check_todo_checkpoint as _check_todo_checkpoint,
 )
@@ -39,6 +40,15 @@ from .continuation_drift import _DRIFT_CHECK_INTERVAL
 from .continuation_drift import check_goal_drift as _check_goal_drift
 from .continuation_git_drift import (
     check_git_drift_and_rebase as _check_git_drift_and_rebase,
+)
+from .continuation_verification import (
+    extract_last_ai_response as _extract_last_ai_response,
+)
+from .continuation_verification import (
+    judge_completion as _judge_completion,
+)
+from .continuation_verification import (
+    run_acceptance_verification_with_guidance as _run_acceptance_verification_with_guidance,
 )
 from .finalizer import finalize_goal_complete, resolve_deferred_tool_completion
 from .goal_prompt_prefixes import GOAL_WRAPUP_PREFIX
@@ -57,13 +67,9 @@ logger = logging.getLogger(__name__)
 
 _JUDGE_SKIP_INITIAL_TURNS = 2
 
-_JUDGE_RESPONSE_MAX_CHARS = 4000
-
 _MAX_CONSECUTIVE_JUDGE_PARSE_FAILURES = 3
 
 _WRAPUP_SENTINEL = GOAL_WRAPUP_PREFIX
-
-_DEFAULT_MAX_VERIFICATION_RETRIES = 3
 
 _WAIT_TIMEOUT_PAUSE_REASON = "Wait timeout exceeded — goal paused"
 
@@ -83,104 +89,6 @@ def _is_wait_expired(goal: Goal) -> bool:
         return False
 
 
-async def _run_acceptance_verification(
-    goal_provider: GoalProvider,
-    goal: Goal,
-) -> bool:
-    """Run VerificationGatekeeper if acceptance_criteria are configured.
-
-    Returns True if no criteria or all passed, False if any failed.
-    Persists per-criterion results via record_acceptance_results.
-    When verification fails, increments verification_retries on the goal.
-    When retries exceed the threshold, pauses the goal to prevent infinite loops.
-    """
-    passed, _ = await _run_acceptance_verification_with_guidance(goal_provider, goal)
-    return passed
-
-
-async def _run_acceptance_verification_with_guidance(
-    goal_provider: GoalProvider,
-    goal: Goal,
-) -> tuple[bool, str | None]:
-    """Run VerificationGatekeeper and return (passed, infra_guidance)."""
-    if not goal.acceptance_criteria:
-        return True, None
-
-    max_retries = (
-        goal.budget.max_verification_retries
-        if goal.budget and goal.budget.max_verification_retries is not None
-        else _DEFAULT_MAX_VERIFICATION_RETRIES
-    )
-
-    from .verification.gatekeeper import VerificationGatekeeper
-
-    try:
-        gatekeeper = VerificationGatekeeper(goal.acceptance_criteria)
-        result = await gatekeeper.verify_all(goal_provider)
-    except Exception:
-        logger.exception("Goal %s: acceptance criteria verification crashed", goal.goal_id)
-        updated = await goal_provider.increment_verification_retries(goal.goal_id)
-        if updated.verification_retries >= max_retries:
-            logger.warning(
-                "Goal %s: verification crashed %d times (max=%d) — pausing to prevent infinite loop",
-                goal.goal_id,
-                updated.verification_retries,
-                max_retries,
-            )
-            await goal_provider.update_status(goal.goal_id, GoalStatus.PAUSED)
-        return False, None
-
-    await goal_provider.record_acceptance_results(goal.goal_id, result.to_dicts())
-
-    if result.passed:
-        logger.info("Goal %s: acceptance criteria verification passed", goal.goal_id)
-        return True, None
-
-    updated_goal = await goal_provider.increment_verification_retries(goal.goal_id)
-    new_retries = updated_goal.verification_retries
-
-    if new_retries >= max_retries:
-        logger.warning(
-            "Goal %s: verification failed %d times (max=%d) — pausing to prevent infinite loop",
-            goal.goal_id,
-            new_retries,
-            max_retries,
-        )
-        await goal_provider.update_status(goal.goal_id, GoalStatus.PAUSED)
-        return False, result.infra_guidance
-
-    logger.info(
-        "Goal %s: verification failed (retry %d/%d, %d/%d passed)",
-        goal.goal_id,
-        new_retries,
-        max_retries,
-        len(result.per_criterion) - result.failed_count,
-        len(result.per_criterion),
-    )
-    return False, result.infra_guidance
-
-
-def _extract_last_ai_response(messages: list[BaseMessage]) -> str:
-    """Extract the last AI response text from collected messages."""
-    for msg in reversed(messages):
-        if isinstance(msg, AIMessage):
-            content = msg.content
-            if isinstance(content, str):
-                return content
-            if isinstance(content, list):
-                # Extract text blocks, skip thinking blocks
-                parts = []
-                for block in content:
-                    if isinstance(block, str):
-                        parts.append(block)
-                    elif isinstance(block, dict) and block.get("type") != "thinking":
-                        text = block.get("text", "")
-                        if text:
-                            parts.append(str(text))
-                return "\n".join(parts)
-    return ""
-
-
 def _wrapup_already_injected(messages: list[BaseMessage]) -> bool:
     """Check if the wrap-up prompt was already injected in a previous turn."""
     for msg in reversed(messages):
@@ -188,62 +96,6 @@ def _wrapup_already_injected(messages: list[BaseMessage]) -> bool:
             content = msg.content if isinstance(msg.content, str) else ""
             return content.startswith(_WRAPUP_SENTINEL)
     return False
-
-
-async def _judge_completion(
-    goal_provider: GoalProvider,
-    goal: Goal,
-    last_response: str,
-    collected_messages: list[BaseMessage] | None = None,
-) -> tuple[str | None, bool, bool]:
-    """Run the semantic completion judge.
-
-    Returns:
-        (None, False, False)  — goal is complete (DONE).
-        (str, False, True)    — goal needs WAIT (blocked / needs user input).
-        (str, False, False)   — goal is NOT complete; the string is the judge's reason.
-        (str, True, False)    — goal is NOT complete AND judge output was unparseable.
-
-    Fail-open: API/transport errors default to 'not complete' with parse_failed=False
-    (network issues should not trigger the auto-pause circuit breaker).
-    """
-    if not last_response.strip():
-        return "", False, False
-
-    criteria = build_judge_criteria(goal)
-    if goal.subgoals:
-        criteria += "\n\nCRITICAL - Newly Added Subgoals (Latest subgoals take absolute precedence):\n"
-        for i, sg in enumerate(goal.subgoals):
-            criteria += f"{i + 1}. {sg.get('text')} (Added at: {sg.get('created_at')})\n"
-
-    content = last_response[:_JUDGE_RESPONSE_MAX_CHARS]
-
-    try:
-        result = await goal_provider.evaluate_semantic(criteria, content, context_messages=collected_messages)
-        if result.passed:
-            logger.info("Judge verdict: DONE for goal %s", goal.goal_id)
-            return None, False, False
-        wait = getattr(result, "wait", False)
-        reason = result.reason or ""
-        parse_failed = result.parse_failed
-        logger.info(
-            "Judge verdict: %s for goal %s (reason: %s, parse_failed: %s)",
-            "WAIT" if wait else "CONTINUE",
-            goal.goal_id,
-            reason or "not complete",
-            parse_failed,
-        )
-        return reason, parse_failed, wait
-    except NotImplementedError:
-        logger.debug("Judge skipped: evaluate_semantic not implemented")
-        return "", False, False
-    except Exception:
-        logger.warning(
-            "Judge error for goal %s — defaulting to continue (fail-open)",
-            goal.goal_id,
-            exc_info=True,
-        )
-        return "", False, False
 
 
 def _check_protected_integrity(goal_id: str) -> list[ProtectedFileViolation]:
@@ -338,6 +190,8 @@ async def check_continuation(
     net_tokens_this_turn: int,
     cost_this_turn: float,
     time_this_turn_seconds: int,
+    *,
+    segment_round_capped: bool = False,
 ) -> ContinuationDecision:
     """Evaluate the 7-step guard chain for goal continuation.
 
@@ -416,6 +270,13 @@ async def check_continuation(
     if steering_token and steering_token.has_pending:
         logger.info("Goal %s stopped: pending steering messages", goal.goal_id)
         return _make_decision("steering", "Pending steering messages", goal)
+
+    # 4.5. Segment exhausted its round budget and already delivered its closing reply.
+    if segment_round_capped:
+        logger.warning("Goal %s stopped: segment reached round budget", goal.goal_id)
+        await goal_provider.update_status(goal.goal_id, GoalStatus.BUDGET_LIMITED)
+        refreshed = await goal_provider.get_goal(goal.goal_id)
+        return _make_decision("budget", "Round budget exhausted for segment", refreshed or goal)
 
     # 5. Budget exhausted? (account_usage already transitions to BUDGET_LIMITED)
     if goal.status == GoalStatus.BUDGET_LIMITED:

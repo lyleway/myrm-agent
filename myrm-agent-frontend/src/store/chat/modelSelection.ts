@@ -77,7 +77,7 @@ export const getModelSelection = (actionMode: ActionMode, agentConfig: AgentConf
     model: selection.model,
     baseUrl: provider.apiUrl || undefined,
     modelKwargs: mergedKwargs,
-    supportsVision: modelInfo?.supports_vision ?? false,
+    ...(typeof modelInfo?.supports_vision === 'boolean' ? { supportsVision: modelInfo.supports_vision } : {}),
     credentialPoolStrategy: activeKeyCount > 1 ? provider.credentialPoolStrategy : undefined,
   };
 };
@@ -116,7 +116,7 @@ const resolveSelectionToModelSelection = (
     model: selection.model,
     baseUrl: provider.apiUrl || undefined,
     modelKwargs: Object.keys(mergedKwargs).length > 0 ? mergedKwargs : undefined,
-    supportsVision: modelInfo?.supports_vision ?? false,
+    ...(typeof modelInfo?.supports_vision === 'boolean' ? { supportsVision: modelInfo.supports_vision } : {}),
   };
 };
 

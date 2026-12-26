@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.drivers import DriverSpec
 from myrm_agent_harness.toolkits.acp.runtime._base import build_safe_env
+from myrm_agent_harness.toolkits.acp.toolchains import manager as manager_module
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 from tests.toolkits.acp.host_marker_env import host_marker_env
 
@@ -152,3 +156,34 @@ class TestBuildSafeEnv:
 
         with pytest.raises(ValueError, match="must hold a JSON object"):
             build_safe_env(cfg, {"PATH": "/usr/bin"})
+
+    def test_a_managed_engine_with_an_adapter_gets_the_managed_bin_after_node_and_before_the_system_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, adapter_engine: DriverSpec
+    ) -> None:
+        monkeypatch.setenv(manager_module.TOOLCHAIN_DIR_ENV, str(tmp_path))
+        node_bin = tmp_path / f"node-{manager_module.NODE_VERSION}" / "bin"
+        node_bin.mkdir(parents=True)
+        (tmp_path / "bin").mkdir()
+        cfg = RuntimeConfig(backend_type="acp", command=str(tmp_path / "bin" / "relay"))
+
+        env = build_safe_env(cfg, {"PATH": "/usr/bin:/bin"})
+
+        assert env["PATH"] == f"{node_bin}{os.pathsep}{tmp_path / 'bin'}{os.pathsep}/usr/bin:/bin"
+
+    def test_a_managed_engine_without_an_adapter_keeps_its_path_and_only_gets_node(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, adapter_engine: DriverSpec
+    ) -> None:
+        monkeypatch.setenv(manager_module.TOOLCHAIN_DIR_ENV, str(tmp_path))
+        node_bin = tmp_path / f"node-{manager_module.NODE_VERSION}" / "bin"
+        node_bin.mkdir(parents=True)
+        (tmp_path / "bin").mkdir()
+
+        managed = build_safe_env(
+            RuntimeConfig(backend_type="acp", command=str(tmp_path / "bin" / "gemini")), {"PATH": "/usr/bin:/bin"}
+        )
+        unmanaged_adapter = build_safe_env(
+            RuntimeConfig(backend_type="acp", command="relay"), {"PATH": "/usr/bin:/bin"}
+        )
+
+        assert managed["PATH"] == f"{node_bin}{os.pathsep}/usr/bin:/bin"
+        assert unmanaged_adapter["PATH"] == "/usr/bin:/bin"

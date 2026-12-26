@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
+import type { DiscoveredModelInfo } from '@/store/config/providerTypes';
 import ModelImportDialog from '../ModelImportDialog';
 
 const stableT = (key: string) => key;
@@ -12,6 +13,7 @@ interface DiscoveryResult {
   models: { id: string; name: string }[];
   source: 'api' | 'models.dev';
   apiError?: string;
+  discoveredByModel?: Record<string, DiscoveredModelInfo>;
 }
 
 interface PendingDiscovery {
@@ -21,9 +23,10 @@ interface PendingDiscovery {
   reject: (error: Error) => void;
 }
 
-const { pending, setCustomModelInfo } = vi.hoisted(() => ({
+const { pending, setCustomModelInfo, mergeDiscoveredModelInfo } = vi.hoisted(() => ({
   pending: [] as PendingDiscovery[],
   setCustomModelInfo: vi.fn(),
+  mergeDiscoveredModelInfo: vi.fn(),
 }));
 
 // Every discovery stays pending until a test settles it, so each test decides the order in which responses land.
@@ -33,12 +36,16 @@ vi.mock('@/services/models-dev', () => ({
       pending.push({ providerId, apiKey: options?.apiKey, resolve, reject });
     }),
   searchModels: (models: unknown[]) => models,
-  mapToCustomModelInfo: (model: { id: string }) => ({ importedFrom: model.id }),
 }));
 
 // The real store syncs every write to the server; what the dialog writes into it is the only contract under test.
 vi.mock('@/store/useProviderStore', () => {
-  const state = { setCustomModelInfo, customModelInfo: {} };
+  const state = {
+    setCustomModelInfo,
+    mergeDiscoveredModelInfo,
+    customModelInfo: {},
+    discoveredModelInfo: {},
+  };
   return { default: (select: (current: typeof state) => unknown) => select(state) };
 });
 
@@ -63,8 +70,24 @@ function dialog(overrides: Partial<DialogProps> = {}) {
   );
 }
 
+function makeDiscovered(providerId: string, apiUrl: string, model: string): DiscoveredModelInfo {
+  return {
+    providerId,
+    apiUrl,
+    model,
+    total_context_tokens: 32768,
+    is_hard_limit: true,
+    observedAt: '2026-12-26T00:00:00.000Z',
+    source: 'openai_models',
+  };
+}
+
 function found(...ids: string[]): DiscoveryResult {
-  return { models: ids.map((id) => ({ id, name: id })), source: 'api' };
+  return {
+    models: ids.map((id) => ({ id, name: id })),
+    source: 'api',
+    discoveredByModel: Object.fromEntries(ids.map((id) => [id, makeDiscovered('A', 'http://a.test', id)])),
+  };
 }
 
 async function respond(index: number, result: DiscoveryResult) {
@@ -87,7 +110,7 @@ describe('ModelImportDialog discovery', () => {
     vi.clearAllMocks();
   });
 
-  it('imports the picked models under the provider it was opened for', async () => {
+  it('imports the picked models and writes only endpoint observations to discoveredModelInfo', async () => {
     render(dialog());
     expect(screen.getByText('loading')).toBeInTheDocument();
 
@@ -97,8 +120,22 @@ describe('ModelImportDialog discovery', () => {
     fireEvent.click(importButton());
 
     expect(onImportModels).toHaveBeenCalledWith(['a-2']);
-    expect(setCustomModelInfo).toHaveBeenCalledWith({ 'A/a-2': { importedFrom: 'a-2' } });
+    expect(mergeDiscoveredModelInfo).toHaveBeenCalledWith({
+      'a-2': expect.objectContaining({ providerId: 'A', model: 'a-2', total_context_tokens: 32768 }),
+    });
+    expect(setCustomModelInfo).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('does not write empty shells when endpoint returns no model metadata', async () => {
+    render(dialog());
+    await respond(0, { models: [{ id: 'plain-model', name: 'plain-model' }], source: 'api', discoveredByModel: {} });
+    fireEvent.click(screen.getByText('plain-model'));
+    fireEvent.click(importButton());
+
+    expect(onImportModels).toHaveBeenCalledWith(['plain-model']);
+    expect(mergeDiscoveredModelInfo).not.toHaveBeenCalled();
+    expect(setCustomModelInfo).not.toHaveBeenCalled();
   });
 
   it('lists only the provider it was last opened for when an earlier response lands late', async () => {
@@ -112,14 +149,21 @@ describe('ModelImportDialog discovery', () => {
     expect(screen.getByText('loading')).toBeInTheDocument();
     expect(screen.queryByText('a-model')).not.toBeInTheDocument();
 
-    await respond(1, found('b-model'));
+    await respond(1, {
+      models: [{ id: 'b-model', name: 'b-model' }],
+      source: 'api',
+      discoveredByModel: { 'b-model': makeDiscovered('B', 'http://b.test', 'b-model') },
+    });
     expect(screen.getByText('b-model')).toBeInTheDocument();
     expect(screen.queryByText('a-model')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByText('b-model'));
     fireEvent.click(importButton());
     expect(onImportModels).toHaveBeenCalledWith(['b-model']);
-    expect(setCustomModelInfo).toHaveBeenCalledWith({ 'B/b-model': { importedFrom: 'b-model' } });
+    expect(mergeDiscoveredModelInfo).toHaveBeenCalledWith({
+      'b-model': expect.objectContaining({ providerId: 'B', apiUrl: 'http://b.test', model: 'b-model' }),
+    });
+    expect(setCustomModelInfo).not.toHaveBeenCalled();
   });
 
   it('keeps the answer to the current credentials when the answer to the old ones lands after it', async () => {

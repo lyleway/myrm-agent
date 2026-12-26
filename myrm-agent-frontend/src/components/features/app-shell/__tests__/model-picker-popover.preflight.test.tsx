@@ -147,17 +147,16 @@ describe('ModelPickerPopover preflight warning', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockProviderState();
-    // The lite model name follows the canonical rule (server: to_routed_model prefers
-    // provider_type): an OpenAI-compatible custom provider is routed through "openai/".
+    // Capabilities and preflight requests use full canonical providerId/rawModel keys.
     mocks.fetchModelCapabilitiesBatch.mockResolvedValue({
-      'openai/model-a': caps,
+      'p1/model-a': caps,
     });
   });
 
   it('shows compress warning badge when preflight predicts compression', async () => {
     mocks.fetchModelSwitchPreflight.mockResolvedValue({
-      'openai/model-a': {
-        model: 'openai/model-a',
+      'p1/model-a': {
+        model: 'p1/model-a',
         found: true,
         new_window: 16000,
         compress_threshold: 8266,
@@ -212,25 +211,22 @@ describe('ModelPickerPopover preflight warning', () => {
 
   it('hides warning after two acknowledged selections (anti-nagging)', async () => {
     mocks.fetchModelSwitchPreflight.mockResolvedValue({
-      results: [
-        {
-          model: 'openai/model-a',
-          found: true,
-          new_window: 16000,
-          compress_threshold: 8266,
-          will_compress: true,
-        },
-      ],
+      'p1/model-a': {
+        model: 'p1/model-a',
+        found: true,
+        new_window: 16000,
+        compress_threshold: 8266,
+        will_compress: true,
+      },
     });
 
     const { onSelect } = renderPopover({ estimatedTokens: 9000 });
 
+    // Confirm warning initially renders before acknowledgements
+    expect(await screen.findByTestId('preflight-warning-p1-model-a')).toBeInTheDocument();
+
     // Open popover and confirm model selection twice to acknowledge the warning
     for (let i = 0; i < 2; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
-      });
       const modelButton = screen.getByText('model-a');
       fireEvent.click(modelButton);
       expect(onSelect).toHaveBeenCalledTimes(i + 1);
@@ -254,7 +250,7 @@ describe('ModelPickerPopover preflight warning', () => {
 
     expect(mocks.fetchModelSwitchPreflight).toHaveBeenCalledWith(
       9000,
-      expect.arrayContaining([expect.objectContaining({ model: 'openai/model-a', max_input_tokens: 16000 })]),
+      expect.arrayContaining([expect.objectContaining({ model: 'p1/model-a', max_input_tokens: 16000 })]),
       0.6,
       null,
       null,
@@ -455,7 +451,7 @@ describe('ModelPickerPopover local-owned marginal cost badge', () => {
         input_cost_per_token: null,
         output_cost_per_token: null,
       },
-      'gpt-4o': {
+      'openai/gpt-4o': {
         ...caps,
         input_cost_per_token: 0.000005,
         output_cost_per_token: 0.000015,
@@ -487,5 +483,52 @@ describe('ModelPickerPopover local-owned marginal cost badge', () => {
     fireEvent.change(searchInput, { target: { value: '本地' } });
     expect(screen.getByText('llama3')).toBeInTheDocument();
     expect(screen.queryByText('gpt-4o')).not.toBeInTheDocument();
+  });
+
+  it('isolates capabilities and preflight warnings for two providers exposing the same model name', async () => {
+    providers.mockReturnValue([
+      { id: 'p_small', name: 'Small Proxy', isEnabled: true, enabledModels: ['shared-m'], providerType: 'openai-like' },
+      { id: 'p_large', name: 'Large Cloud', isEnabled: true, enabledModels: ['shared-m'], providerType: 'openai-like' },
+    ]);
+    getEnabledModels.mockReturnValue([
+      { providerId: 'p_small', providerName: 'Small Proxy', model: 'shared-m' },
+      { providerId: 'p_large', providerName: 'Large Cloud', model: 'shared-m' },
+    ]);
+    customModelInfo.mockReturnValue({});
+
+    mocks.fetchModelCapabilitiesBatch.mockResolvedValue({
+      'p_small/shared-m': { ...caps, max_input_tokens: 16000 },
+      'p_large/shared-m': { ...caps, max_input_tokens: 200000 },
+    });
+    mocks.fetchModelSwitchPreflight.mockResolvedValue({
+      'p_small/shared-m': {
+        model: 'p_small/shared-m',
+        found: true,
+        new_window: 16000,
+        compress_threshold: 8000,
+        will_compress: true,
+      },
+      'p_large/shared-m': {
+        model: 'p_large/shared-m',
+        found: true,
+        new_window: 200000,
+        compress_threshold: 100000,
+        will_compress: false,
+      },
+    });
+
+    render(
+      <ModelPickerPopover
+        currentSelection={{ providerId: 'p_large', model: 'shared-m' }}
+        onSelect={vi.fn()}
+        estimatedTokens={9000}
+        trigger={<button type="button">open</button>}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('preflight-warning-p_small-shared-m')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('preflight-warning-p_large-shared-m')).not.toBeInTheDocument();
   });
 });

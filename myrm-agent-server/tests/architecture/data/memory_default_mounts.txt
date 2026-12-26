@@ -16,7 +16,6 @@ backup_remote.router
 reindex.router
 external_transcripts.router
 domain_mesh.router
-radar.router
 follow_ups_router
 memory_graph.router | myrm-agent-frontend/src/components/features/memory/insights/MemoryKnowledgeGraph.tsx:142
 evidence_playback.router | myrm-agent-frontend/src/components/features/memory/drawers/EvidenceDrawer.tsx:149

@@ -33,9 +33,12 @@ class TestModelInfoBatchEndpoint:
     def test_model_info_batch_mixed(self, client: TestClient) -> None:
         """Batch lookup mixes exact matches and empty capability fallbacks."""
         info = {"supports_vision": True, "max_input_tokens": 128000}
-        with patch(
-            "app.api.integrations.llms.model_info.model_facts",
-            side_effect=lambda model: info if model == "known" else None,
+        with (
+            patch(
+                "app.api.integrations.llms.model_info.model_info",
+                side_effect=lambda model, _provider=None: info if model == "known" else None,
+            ),
+            patch("app.api.integrations.llms.model_info.infer_builtin_cloud_facts", return_value=None),
         ):
             response = client.post(
                 "/api/v1/integrations/llm/model-info/batch",
@@ -45,6 +48,28 @@ class TestModelInfoBatchEndpoint:
         data = response.json()["data"]
         assert data["known"]["supports_vision"] is True
         assert data["unknown"]["supports_vision"] is False
+
+    def test_model_info_batch_preserves_full_provider_raw_model_keys(self, client: TestClient) -> None:
+        """Full providerId/rawModel keys distinguish two providers exposing the same underlying model."""
+        entries = {
+            "vercel_ai_gateway/anthropic/claude-opus-4.6": {"supports_vision": True, "max_input_tokens": 200_000},
+            "anthropic/claude-opus-4.6": {"supports_vision": True, "max_input_tokens": 1_000_000},
+        }
+        with (
+            patch(
+                "app.api.integrations.llms.model_info.model_info",
+                side_effect=lambda model, _provider=None: entries.get(model),
+            ),
+            patch("app.api.integrations.llms.model_info.infer_builtin_cloud_facts", return_value=None),
+        ):
+            response = client.post(
+                "/api/v1/integrations/llm/model-info/batch",
+                json={"models": list(entries.keys())},
+            )
+        assert response.status_code == 200
+        data = response.json()["data"]
+        assert data["vercel_ai_gateway/anthropic/claude-opus-4.6"]["max_input_tokens"] == 200_000
+        assert data["anthropic/claude-opus-4.6"]["max_input_tokens"] == 1_000_000
 
 
 class TestSpeedTestStreamingPaths:

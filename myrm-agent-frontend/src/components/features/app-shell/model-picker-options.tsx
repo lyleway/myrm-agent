@@ -6,9 +6,14 @@
  * [POS] ModelPickerPopover 的列表区块，纯展示，选择与槽位状态由父组件持有。
  */
 
-import type { RefObject } from 'react';
 import { useTranslations } from 'next-intl';
-import type { ModelCost, MoaPresetOption, PickerModelSelection, SlotMode } from './model-picker-catalog';
+import {
+  makeModelKey,
+  type ModelCost,
+  type MoaPresetOption,
+  type PickerModelSelection,
+  type SlotMode,
+} from './model-picker-catalog';
 import { ArrowsSplit } from '@phosphor-icons/react';
 import { cn } from '@/lib/utils/classnameUtils';
 import ProviderIcon from '@/components/features/settings/model-service/ProviderIcon';
@@ -203,8 +208,8 @@ interface ProviderModelGroupProps {
   capabilities: Record<string, ModelCapabilities>;
   costPerMillion: Record<string, ModelCost>;
   preflightMap: Record<string, ModelSwitchPreflightResult>;
-  /** Per-target counts of confirmed compression warnings (anti-nagging); read at render time. */
-  acknowledgedCounts: RefObject<Record<string, number>>;
+  /** Per-target counts of confirmed compression warnings (anti-nagging). */
+  acknowledgedCounts: Record<string, number>;
   restricted: boolean;
   isModelAllowed: (modelName: string) => boolean;
   onModelClick: (providerId: string, model: string) => void;
@@ -232,11 +237,11 @@ export function ProviderModelGroup({
       </div>
       {models.map((model) => {
         const isActive = activeSelection?.providerId === provider.id && activeSelection?.model === model;
-        const caps = capabilities[model];
-        const cost = costPerMillion[model];
-        const preflightKey = `${provider.id}/${model}`;
-        const preflight = preflightMap[preflightKey];
-        const acknowledged = acknowledgedCounts.current[preflightKey] ?? 0;
+        const modelKey = makeModelKey(provider.id, model);
+        const caps = capabilities[modelKey];
+        const cost = costPerMillion[modelKey];
+        const preflight = preflightMap[modelKey];
+        const acknowledged = acknowledgedCounts[modelKey] ?? 0;
         const liteModelName = getRoutedModelName(provider.id, model, provider.providerType);
         const policyBlocked = restricted && !isModelAllowed(liteModelName);
         const highlightColor =

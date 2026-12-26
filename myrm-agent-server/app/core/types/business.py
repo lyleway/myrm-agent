@@ -8,7 +8,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Literal, Self
 
-from myrm_agent_harness.agent.config.llm import CustomModelDef
+from myrm_agent_harness.api.config import (
+    ModelIdentity,
+    ModelPricing,
+    ResolvedModelMetadata,
+    WindowSource,
+)
 from myrm_agent_harness.core.config.wire import DEFAULT_WIRE_PROTOCOL, WireProtocol
 from myrm_agent_harness.toolkits.mcp.config import MCPAuthProvider
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -51,10 +56,6 @@ class ModelConfig(BaseModel):
     )
     supports_vision: bool = Field(default=False, description="Whether the model supports vision/image input")
     supports_video: bool = Field(default=False, description="Whether the model supports native video input (e.g. Gemini)")
-    custom_model_def: CustomModelDef | None = Field(
-        default=None,
-        description="Custom model definition for self-hosted endpoints (Ollama/LM Studio/vLLM)",
-    )
     wire_protocol: WireProtocol = Field(
         default=DEFAULT_WIRE_PROTOCOL,
         description="HTTP wire transport: chat_completions, responses, or anthropic_messages",
@@ -72,8 +73,39 @@ class ModelConfig(BaseModel):
         default=None,
         description="Outbound egress proxy URL for network isolation and anti-ban defense",
     )
+    model_identity: ModelIdentity | None = Field(
+        default=None,
+        description="Canonical immutable (provider_id, raw_model) identity independent of wire route prefix",
+    )
+    model_pricing: ModelPricing | None = Field(
+        default=None,
+        description="Call-scoped per-token USD pricing override",
+    )
+    window_source: WindowSource | None = Field(
+        default=None,
+        description="Provenance of max_context_tokens: declared, catalog_inferred, or unknown",
+    )
 
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, frozen=True)
+
+    def to_resolved_metadata(self) -> ResolvedModelMetadata | None:
+        """Build an immutable resolved metadata snapshot for leaf LLM binding and cache keys."""
+        if (
+            self.model_identity is None
+            and self.max_context_tokens is None
+            and self.model_pricing is None
+            and self.window_source is None
+        ):
+            return None
+        source: WindowSource = (
+            self.window_source if self.window_source is not None else ("declared" if self.max_context_tokens else "unknown")
+        )
+        return ResolvedModelMetadata(
+            identity=self.model_identity,
+            max_context_tokens=self.max_context_tokens,
+            window_source=source,
+            pricing=self.model_pricing,
+        )
 
     @field_validator("model", "api_key", mode="before")
     @classmethod

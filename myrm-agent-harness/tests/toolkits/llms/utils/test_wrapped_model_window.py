@@ -97,3 +97,36 @@ class TestNestedWrappers:
 
         with pytest.raises(TypeError, match="wrapped_models"):
             Silent()  # type: ignore[abstract]
+
+    def test_bound_identity_and_window_resolve_accurately_behind_rewritten_wire_name(self) -> None:
+        from myrm_agent_harness.core.config.model_identity import ModelIdentity, ResolvedModelMetadata
+
+        register_model(
+            "vercel_ai_gateway/anthropic/claude-opus-4.6",
+            {"provider": "vercel_ai_gateway", "max_input_tokens": 200_000},
+        )
+        register_model(
+            "anthropic/claude-opus-4.6",
+            {"provider": "anthropic", "max_input_tokens": 1_000_000},
+        )
+
+        vercel_leaf = _chat(
+            "openai/anthropic/claude-opus-4.6",
+            resolved_metadata=ResolvedModelMetadata(
+                identity=ModelIdentity.from_provider_model("vercel_ai_gateway", "anthropic/claude-opus-4.6")
+            ),
+        )
+        assert get_model_context_limit(vercel_leaf) == 200_000
+
+        explicit_leaf = _chat(
+            "openai/unlisted-custom",
+            resolved_metadata=ResolvedModelMetadata(
+                identity=ModelIdentity.from_provider_model("custom_proxy", "unlisted-custom"),
+                max_context_tokens=64_000,
+                window_source="declared",
+            ),
+        )
+        pool = CredentialPool(["k1", "k2"])
+        pooled = KeyPoolLLM(instances={"k1": explicit_leaf, "k2": explicit_leaf}, pool=pool)
+        assert get_model_context_limit(pooled) == 64_000
+        assert get_model_context_limit(PrivacyRoutingModel(cloud_llm=vercel_leaf, local_llm=pooled)) == 64_000

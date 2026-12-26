@@ -46,9 +46,49 @@ class TestUnpriced:
     def test_model_missing_from_catalog_is_unknown_not_free(self) -> None:
         assert compute_cost_by_tokens("no-such-model-xyz", 100, 50) == CostResult()
 
-    def test_zero_priced_entry_is_unknown(self) -> None:
+    def test_zero_priced_entry_bills_actual_zero(self) -> None:
         register_model("free-model", {"input_cost_per_token": 0.0, "output_cost_per_token": 0.0})
-        assert compute_cost_by_tokens("free-model", 100, 50) == CostResult()
+        result = compute_cost_by_tokens("free-model", 100, 50)
+        assert result == CostResult(usd=0.0, status=CostStatus.ACTUAL, cache_savings_usd=0.0)
+        assert result.is_known is True
+
+    def test_free_variant_without_pricing_returns_unknown_and_never_borrows_paid_price(self) -> None:
+        register_model(
+            "openrouter/paid-base",
+            {"provider": "openrouter", "input_cost_per_token": 1e-05, "output_cost_per_token": 2e-05},
+        )
+        assert compute_cost_by_tokens("openrouter/paid-base:free", 1000, 500) == CostResult()
+        assert compute_cost_by_tokens("openrouter/gpt-4o:free", 1000, 500) == CostResult()
+
+    def test_free_variant_with_explicit_zero_catalog_entry_bills_actual_zero(self) -> None:
+        register_model(
+            "openrouter/z-ai/glm-5.3:free",
+            {"provider": "openrouter", "input_cost_per_token": 0.0, "output_cost_per_token": 0.0},
+        )
+        result = compute_cost_by_tokens("openrouter/z-ai/glm-5.3:free", 1000, 500)
+        assert result == CostResult(usd=0.0, status=CostStatus.ACTUAL, cache_savings_usd=0.0)
+
+    def test_call_scoped_pricing_override_bills_paid_and_zero_without_global_catalog(self) -> None:
+        from myrm_agent_harness.core.config.model_identity import ModelPricing
+
+        paid = ModelPricing.from_per_million(2.0, 6.0, cache_read_per_million=0.5, cache_write_per_million=2.5)
+        result_paid = compute_cost_by_tokens(
+            "custom/unlisted-model",
+            1_000,
+            500,
+            cache_read_tokens=600,
+            cache_write_tokens=100,
+            pricing_override=paid,
+        )
+        # fresh 300 @ 2/M = 0.0006, read 600 @ 0.5/M = 0.0003, write 100 @ 2.5/M = 0.00025 => prompt 0.00115
+        # uncached prompt 1000 @ 2/M = 0.002 => savings 0.00085; completion 500 @ 6/M = 0.003 => total 0.00415
+        assert result_paid.status == CostStatus.ACTUAL
+        assert result_paid.usd == pytest.approx(0.00415, abs=1e-9)
+        assert result_paid.cache_savings_usd == pytest.approx(0.00085, abs=1e-9)
+
+        free = ModelPricing.from_per_million(0.0, 0.0)
+        result_free = compute_cost_by_tokens("custom/local-free", 1_000, 500, pricing_override=free)
+        assert result_free == CostResult(usd=0.0, status=CostStatus.ACTUAL, cache_savings_usd=0.0)
 
 
 class TestPriced:

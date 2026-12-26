@@ -32,9 +32,6 @@ vi.mock('@/components/features/message-input-actions/SecurityPresetSelector', ()
 vi.mock('@/components/features/message-input-actions/FocusFlushButton', () => ({
   default: () => <span data-testid="focus-flush" />,
 }));
-vi.mock('@/components/features/message-input-actions/AgentIndicator', () => ({
-  default: () => <span data-testid="agent-indicator" />,
-}));
 vi.mock('@/components/features/message-input-actions/SessionSkillsToggle', () => ({
   default: () => <span data-testid="session-skills" />,
 }));
@@ -64,9 +61,6 @@ vi.mock('../../ForkButton', () => ({
     received.fork = props;
     return <span data-testid="fork" />;
   },
-}));
-vi.mock('../../thinking-permission', () => ({
-  ThinkingBudgetEffortSlider: () => <span data-testid="thinking-slider" />,
 }));
 
 const message = (messageId: string): Message => ({
@@ -131,11 +125,10 @@ describe('composer options region', () => {
   it('files every secondary control under one of three captions', () => {
     render(<ComposerOptionsRegion {...DEFAULT_PROPS} />);
 
-    expect(controlsUnder('思考')).toEqual(['thinking-slider', 'thinking-intensity']);
+    expect(controlsUnder('思考')).toEqual(['thinking-intensity']);
     expect(controlsUnder('模式')).toEqual(['workflow', 'goal', 'incognito', 'security-preset', 'focus-flush']);
     expect(controlsUnder('能力')).toEqual([
       'expert-summon',
-      'agent-indicator',
       'session-skills',
       'knowledge',
       'turn-capability',

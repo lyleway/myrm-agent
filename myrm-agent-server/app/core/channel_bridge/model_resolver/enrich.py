@@ -1,11 +1,14 @@
 """[INPUT]
-- .common (POS: shared primitives)
+- .layering::lookup_layered_model_info (POS: physically separated user/discovered/legacy model metadata lookup)
+- myrm_agent_harness.api.config::ModelIdentity, ResolvedContextWindow (POS: canonical identity & three-state window)
+- myrm_agent_harness.toolkits.llms.catalog::infer_builtin_cloud_facts, model_info, resolve_catalog_window (POS: strict catalog & isolated built-in cloud inference)
 
 [OUTPUT]
-- _resolve_model_max_input_tokens, _lookup_custom_model_info, _resolve_supports_vision_from_catalog, enrich_model_capabilities, enrich_model_context_window
+- resolve_model_context_window, _resolve_model_max_input_tokens, _lookup_custom_model_info, _resolve_supports_vision_from_catalog, enrich_model_capabilities, enrich_model_context_window
 
 [POS]
-Model resolver: context-window and capability enrichment from custom model info / the model catalog.
+Model resolver: three-state context-window and capability enrichment from layered user overrides,
+endpoint observations bound to normalized base URL, strict catalog entries, and isolated built-in cloud inference.
 """
 
 from __future__ import annotations
@@ -13,7 +16,14 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.llms.catalog import model_facts
+from myrm_agent_harness.api.config import ModelIdentity, ResolvedContextWindow
+from myrm_agent_harness.toolkits.llms.catalog import (
+    infer_builtin_cloud_facts,
+    model_info,
+    resolve_catalog_window,
+)
+
+from .layering import lookup_layered_model_info
 
 if TYPE_CHECKING:
     from app.core.types import ModelConfig
@@ -22,61 +32,102 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _catalog_query_parts(
+    model: str,
+    identity: ModelIdentity | None,
+) -> tuple[str, str | None]:
+    catalog_key = identity.qualified_id if identity is not None else model
+    if identity is not None and identity.provider_id:
+        return catalog_key, identity.provider_id
+    if "/" in catalog_key:
+        provider_segment = catalog_key.split("/", 1)[0].strip()
+        return catalog_key, provider_segment or None
+    return catalog_key, None
+
+
+def resolve_model_context_window(
+    model: str,
+    providers_dict: dict[str, object] | None,
+    *,
+    identity: ModelIdentity | None = None,
+    base_url: str | None = None,
+) -> ResolvedContextWindow:
+    """Resolve a model's context window with explicit provenance (``declared`` / ``catalog_inferred`` / ``unknown``).
+
+    Priority:
+    1. Explicit user override (capped by confirmed endpoint hard limit) or endpoint observation -> ``declared``
+    2. Strict catalog entry -> ``declared``
+    3. Recognized built-in cloud provider isolated inference -> ``catalog_inferred``
+    4. Non-empty historical ``source=='api'`` record (weak fallback) -> ``declared``
+    5. Unknown (never guesses for local or unmapped custom endpoints) -> ``unknown``
+    """
+    layers = lookup_layered_model_info(
+        model,
+        providers_dict,
+        identity=identity,
+        base_url=base_url,
+    )
+    local_window = layers.effective_window()
+    if local_window is not None:
+        return ResolvedContextWindow(tokens=local_window, source="declared")
+
+    catalog_key, provider_hint = _catalog_query_parts(model, identity)
+    catalog_resolved = resolve_catalog_window(catalog_key, provider_id=provider_hint)
+    if catalog_resolved.tokens is not None:
+        return catalog_resolved
+
+    legacy_window = layers.legacy_api_window()
+    if legacy_window is not None:
+        return ResolvedContextWindow(tokens=legacy_window, source="declared")
+
+    return ResolvedContextWindow(tokens=None, source="unknown")
+
+
 def _resolve_model_max_input_tokens(
     model: str,
     providers_dict: dict[str, object] | None,
+    *,
+    identity: ModelIdentity | None = None,
+    base_url: str | None = None,
 ) -> int | None:
-    """Query the true max_input_tokens for a model.
-
-    Priority: user customModelInfo > the model catalog.
-    Returns None if the model is unknown (caller falls back to 128K).
-    """
-    if providers_dict and isinstance(providers_dict, dict):
-        custom_info = providers_dict.get("customModelInfo")
-        if isinstance(custom_info, dict):
-            info = custom_info.get(model)
-            if isinstance(info, dict):
-                val = info.get("max_input_tokens")
-                if isinstance(val, (int, float)) and val > 0:
-                    return int(val)
-            for key, info_val in custom_info.items():
-                if not isinstance(info_val, dict):
-                    continue
-                if key.split("/", 1)[-1] == model.split("/", 1)[-1]:
-                    val = info_val.get("max_input_tokens")
-                    if isinstance(val, (int, float)) and val > 0:
-                        return int(val)
-
-    window = (model_facts(model) or {}).get("max_input_tokens")
-    return window if isinstance(window, int) and window > 0 else None
+    """Query the resolved max_input_tokens for a model (returns None when unknown)."""
+    return resolve_model_context_window(
+        model,
+        providers_dict,
+        identity=identity,
+        base_url=base_url,
+    ).tokens
 
 
 def _lookup_custom_model_info(
     model: str,
     providers_dict: dict[str, object] | None,
+    *,
+    identity: ModelIdentity | None = None,
 ) -> dict[str, object] | None:
-    """Return customModelInfo entry for a model (supports providerId/model keys)."""
-    if not providers_dict or not isinstance(providers_dict, dict):
-        return None
-    custom_info = providers_dict.get("customModelInfo")
-    if not isinstance(custom_info, dict):
-        return None
-    direct = custom_info.get(model)
-    if isinstance(direct, dict):
-        return direct
-    bare = model.split("/", 1)[-1]
-    direct = custom_info.get(bare)
-    if isinstance(direct, dict):
-        return direct
-    for key, info_val in custom_info.items():
-        if isinstance(info_val, dict) and key.split("/", 1)[-1] == bare:
-            return info_val
+    """Return non-empty customModelInfo entry by exact ``provider_id/raw_model`` key.
+
+    Ignores legacy all-false ``source=='api'`` empty shells and never scans across unrelated providers.
+    """
+    layers = lookup_layered_model_info(model, providers_dict, identity=identity)
+    return layers.user_override or layers.legacy_api
+
+
+def _resolve_supports_vision_from_catalog(
+    model: str,
+    *,
+    provider_id: str | None = None,
+) -> bool | None:
+    effective_provider = provider_id
+    if effective_provider is None and "/" in model:
+        effective_provider = model.split("/", 1)[0].strip() or None
+    strict = model_info(model, effective_provider)
+    if strict is not None and isinstance(strict.get("supports_vision"), bool):
+        return bool(strict["supports_vision"])
+    inferred = infer_builtin_cloud_facts(model, effective_provider)
+    if inferred is not None and inferred.supports_vision is not None:
+        return inferred.supports_vision
     return None
-
-
-def _resolve_supports_vision_from_catalog(model: str) -> bool | None:
-    vision = (model_facts(model) or {}).get("supports_vision")
-    return vision if isinstance(vision, bool) else None
 
 
 def enrich_model_capabilities(
@@ -85,17 +136,28 @@ def enrich_model_capabilities(
     *,
     selection_supports_vision: bool | None = None,
 ) -> "ModelConfig":
-    """Enrich supports_vision from frontend selection, customModelInfo, or the model catalog."""
+    """Enrich supports_vision from explicit selection, layered user/discovered info, catalog, or non-empty legacy api."""
     if selection_supports_vision is not None:
         return cfg.model_copy(update={"supports_vision": selection_supports_vision})
 
-    custom = _lookup_custom_model_info(cfg.model, providers_dict)
-    if custom is not None and "supports_vision" in custom:
-        return cfg.model_copy(update={"supports_vision": bool(custom["supports_vision"])})
+    layers = lookup_layered_model_info(
+        cfg.model,
+        providers_dict,
+        identity=cfg.model_identity,
+        base_url=cfg.base_url,
+    )
+    local_vision = layers.effective_boolean("supports_vision")
+    if local_vision is not None:
+        return cfg.model_copy(update={"supports_vision": local_vision})
 
-    catalog_vision = _resolve_supports_vision_from_catalog(cfg.model)
+    catalog_key, provider_hint = _catalog_query_parts(cfg.model, cfg.model_identity)
+    catalog_vision = _resolve_supports_vision_from_catalog(catalog_key, provider_id=provider_hint)
     if catalog_vision is not None:
         return cfg.model_copy(update={"supports_vision": catalog_vision})
+
+    legacy_vision = layers.legacy_api_boolean("supports_vision")
+    if legacy_vision is not None:
+        return cfg.model_copy(update={"supports_vision": legacy_vision})
 
     return cfg
 
@@ -104,17 +166,29 @@ def enrich_model_context_window(
     cfg: "ModelConfig",
     providers_dict: dict[str, object] | None,
 ) -> "ModelConfig":
-    """Enrich a ModelConfig with the model's true max_context_tokens.
+    """Enrich a ModelConfig with resolved max_context_tokens and window_source.
 
     If max_context_tokens is already set, returns the config unchanged.
-    Otherwise queries customModelInfo / the model catalog for the model's real
-    max_input_tokens and returns a new ModelConfig with it set.
+    Otherwise resolves the window across user overrides, endpoint observations, strict catalog,
+    built-in cloud inference, and weak non-empty legacy api records.
     """
     if cfg.max_context_tokens is not None:
         return cfg
 
-    max_input = _resolve_model_max_input_tokens(cfg.model, providers_dict)
-    if max_input is not None:
-        return cfg.model_copy(update={"max_context_tokens": max_input})
+    resolved = resolve_model_context_window(
+        cfg.model,
+        providers_dict,
+        identity=cfg.model_identity,
+        base_url=cfg.base_url,
+    )
+    if resolved.tokens is not None:
+        return cfg.model_copy(
+            update={
+                "max_context_tokens": resolved.tokens,
+                "window_source": resolved.source,
+            }
+        )
 
-    return cfg
+    if cfg.window_source == "unknown":
+        return cfg
+    return cfg.model_copy(update={"window_source": "unknown"})

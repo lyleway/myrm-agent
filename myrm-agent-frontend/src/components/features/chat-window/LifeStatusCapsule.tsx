@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { motion, AnimatePresence } from 'framer-motion';
 import { IconCheckCircle, IconX } from '@/components/features/icons/PremiumIcons';
 
 type IdleStatus = 'working' | 'completed' | 'notification' | 'error' | 'idle';
@@ -62,38 +61,32 @@ export function LifeStatusCapsule({ currentSessionId }: { currentSessionId: stri
   }
 
   return (
-    <AnimatePresence>
-      <motion.output
-        initial={{ opacity: 0, y: 10, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 10, scale: 0.95 }}
-        transition={{ duration: 0.3 }}
-        aria-live="polite"
-        className="fixed bottom-24 right-8 z-50 flex max-w-[calc(100vw-4rem)] items-center gap-3 rounded-full border border-primary/20 bg-background/80 px-4 py-2 text-sm shadow-lg backdrop-blur-md dark:bg-muted/80"
-      >
-        {statusData.status === 'working' && (
-          <span className="relative flex h-3 w-3">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-primary" />
-          </span>
-        )}
-        {(statusData.status === 'completed' || statusData.status === 'notification') && (
-          <span className="text-green-500">
-            <IconCheckCircle />
-          </span>
-        )}
-        {statusData.status === 'error' && (
-          <span className="text-red-500">
-            <IconX />
-          </span>
-        )}
+    <output
+      aria-live="polite"
+      className="inline-flex h-7 max-w-[14rem] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/25 bg-card px-2.5 text-xs text-foreground"
+    >
+      {statusData.status === 'working' && (
+        <span className="relative flex h-2 w-2 shrink-0">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+        </span>
+      )}
+      {(statusData.status === 'completed' || statusData.status === 'notification') && (
+        <span className="shrink-0 text-emerald-600 dark:text-emerald-400">
+          <IconCheckCircle />
+        </span>
+      )}
+      {statusData.status === 'error' && (
+        <span className="shrink-0 text-destructive-text">
+          <IconX />
+        </span>
+      )}
 
-        <span className="min-w-0 truncate font-medium text-foreground/90">{resolveLabel(statusData)}</span>
+      <span className="min-w-0 truncate font-medium">{resolveLabel(statusData)}</span>
 
-        {typeof statusData.progress_pct === 'number' && (
-          <span className="text-xs text-muted-foreground">{statusData.progress_pct}%</span>
-        )}
-      </motion.output>
-    </AnimatePresence>
+      {typeof statusData.progress_pct === 'number' && (
+        <span className="shrink-0 tabular-nums text-muted-foreground">{statusData.progress_pct}%</span>
+      )}
+    </output>
   );
 }

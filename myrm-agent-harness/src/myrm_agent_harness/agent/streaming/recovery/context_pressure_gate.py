@@ -10,17 +10,20 @@ overflow signal is treated as a presumed overflow exactly once when occupancy
 is high, instead of looping forever or dying immediately.
 
 [INPUT]
+- core.config.model_identity::DEFAULT_MAX_CONTEXT_TOKENS / ResolvedModelMetadata (POS: fallback context window SSOT and immutable model identity)
+- agent.context_management.infra.runtime_window_clamp::apply_runtime_window_clamp (POS: run-scoped route-specific downward window clamp)
 - utils.token_estimation::estimate_context_tokens (POS: Token estimation infrastructure)
 - agent._internals.agent_recovery::emergency_compact/truncate_oldest_rounds
   (POS: Agent recovery strategies — context overflow, LLM failover, structured error context)
 - toolkits.llms.errors.classifier::classify_failover_reason (POS: LLM error classifier for failover decisions)
 - toolkits.llms.errors.error_types::FailoverReason (POS: Three-layer error classification system)
 - toolkits.llms.errors.output_limit::parse_output_limit (POS: output limit a provider printed in a rejection)
-- toolkits.llms.utils.model_utils::get_model_context_limit (POS: Stateless utilities for inspecting LLM model properties)
+- toolkits.llms.utils.model_utils::get_model_context_limit / get_model_output_ceiling (POS: Stateless utilities for inspecting LLM model properties)
 
 [OUTPUT]
 - ContextPressureConfig: resolved preflight budget for one session
-- resolve_effective_config: mapping override, else model window, else default
+- resolve_effective_config: field-by-field merge of mapping overrides, run-scoped clamp, model window, and SSOT default
+- effective_reserve_tokens: effective reserve with 15% proportional fallback for small windows
 - estimate_request_tokens: cumulative request size for gate decisions
 - preflight_budget: effective send budget from config
 - run_preflight_compact: deterministic Tier2 -> Tier3 load shedding
@@ -35,14 +38,25 @@ only decides *when* to shed load and performs the zero-LLM-cost tiers.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+    apply_runtime_window_clamp,
+)
+from myrm_agent_harness.core.config.model_identity import (
+    DEFAULT_MAX_CONTEXT_TOKENS,
+    ResolvedModelMetadata,
+)
 from myrm_agent_harness.toolkits.llms.errors.classifier import classify_failover_reason
 from myrm_agent_harness.toolkits.llms.errors.error_types import FailoverReason
 from myrm_agent_harness.toolkits.llms.errors.normalize import normalize_provider_error
 from myrm_agent_harness.toolkits.llms.errors.output_limit import parse_output_limit
-from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context_limit
+from myrm_agent_harness.toolkits.llms.utils.model_utils import (
+    get_model_context_limit,
+    get_model_output_ceiling,
+)
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import estimate_context_tokens
 
@@ -54,20 +68,60 @@ logger = get_agent_logger(__name__)
 
 CONTEXT_OVERFLOW_TERMINAL_CODE = "context_overflow_after_compaction"
 
-DEFAULT_MAX_CONTEXT_TOKENS = 200_000
 DEFAULT_PREFLIGHT_RATIO = 0.8
 DEFAULT_RESERVE_TOKENS = 20_000
+DEFAULT_PROPORTIONAL_RESERVE_RATIO = 0.15
 DEFAULT_PRESUMED_RATIO = 0.85
 DEFAULT_MAX_PREFLIGHT_STREAK = 3
+
+
+def _parse_int(value: object, *, min_value: int = 1) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= min_value else None
+    if isinstance(value, (float, str)):
+        try:
+            parsed = int(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return parsed if parsed >= min_value else None
+    return None
+
+
+def _parse_float(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _resolve_model_output_ceiling(llm: BaseChatModel | None) -> int | None:
+    """Best-effort documented output ceiling of *llm* for reserve sizing."""
+    if llm is None:
+        return None
+    resolved_meta = getattr(llm, "resolved_metadata", None)
+    if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
+        for candidate in (resolved_meta.identity.qualified_id, resolved_meta.identity.raw_model):
+            if candidate and (ceiling := get_model_output_ceiling(candidate)) is not None:
+                return ceiling
+    if (explicit := _parse_int(getattr(llm, "max_output_tokens", None))) is not None:
+        return explicit
+    for attr in ("model_name", "model"):
+        name = getattr(llm, attr, None)
+        if isinstance(name, str) and name and (ceiling := get_model_output_ceiling(name)) is not None:
+            return ceiling
+    return None
 
 
 @dataclass(frozen=True, slots=True)
 class ContextPressureConfig:
     """Resolved preflight budget for one session.
 
-    Values come from the ``context_pressure_config`` mapping in the merged
-    run context when present, otherwise from the defaults below. Server layers
-    may inject per-agent overrides through that single mapping key.
+    Merges partial ``context_pressure_config`` overrides with the active model
+    window and SSOT defaults without shadowing the model's context window.
     """
 
     max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS
@@ -75,34 +129,13 @@ class ContextPressureConfig:
     reserve_tokens: int = DEFAULT_RESERVE_TOKENS
     presumed_ratio: float = DEFAULT_PRESUMED_RATIO
     max_preflight_streak: int = DEFAULT_MAX_PREFLIGHT_STREAK
+    reserve_tokens_explicit: bool = False
+    output_ceiling_tokens: int | None = None
 
     @staticmethod
-    def resolve(raw: dict[str, Any] | None) -> ContextPressureConfig:
-        """Resolve config from the merged run context mapping."""
-        if not isinstance(raw, dict):
-            return ContextPressureConfig()
-        mapping = raw.get("context_pressure_config")
-        if not isinstance(mapping, dict):
-            return ContextPressureConfig()
-        try:
-            max_ctx = int(mapping.get("max_context_tokens", DEFAULT_MAX_CONTEXT_TOKENS))
-            ratio = float(mapping.get("preflight_ratio", DEFAULT_PREFLIGHT_RATIO))
-            reserve = int(mapping.get("reserve_tokens", DEFAULT_RESERVE_TOKENS))
-            presumed = float(mapping.get("presumed_ratio", DEFAULT_PRESUMED_RATIO))
-            streak = int(mapping.get("max_preflight_streak", DEFAULT_MAX_PREFLIGHT_STREAK))
-        except (TypeError, ValueError):
-            return ContextPressureConfig()
-        if max_ctx <= 0:
-            return ContextPressureConfig()
-        ratio = min(max(ratio, 0.1), 0.95)
-        presumed = min(max(presumed, ratio), 0.99)
-        return ContextPressureConfig(
-            max_context_tokens=max_ctx,
-            preflight_ratio=ratio,
-            reserve_tokens=max(0, reserve),
-            presumed_ratio=presumed,
-            max_preflight_streak=max(1, streak),
-        )
+    def resolve(raw: Mapping[str, object] | None) -> ContextPressureConfig:
+        """Resolve config from the merged run context mapping (standalone, without LLM)."""
+        return resolve_effective_config(raw, None)
 
 
 @dataclass(slots=True)
@@ -114,32 +147,69 @@ class PreflightStreak:
 
 
 def resolve_effective_config(
-    raw: dict[str, Any] | None,
+    raw: Mapping[str, object] | None,
     llm: BaseChatModel | None,
 ) -> ContextPressureConfig:
-    """Resolve the effective budget: explicit mapping wins, else model window.
+    """Merge explicit field overrides with model window, run-scoped clamp, and SSOT default."""
+    mapping: Mapping[str, object] = {}
+    if isinstance(raw, Mapping) and isinstance(raw.get("context_pressure_config"), Mapping):
+        mapping = raw["context_pressure_config"]  # type: ignore[assignment]
 
-    Falls back to the conservative default only when neither the run context
-    mapping nor the model itself reports a window, so wide-window models are
-    never compacted prematurely and narrow ones stay protected.
-    """
-    if isinstance(raw, dict) and isinstance(raw.get("context_pressure_config"), dict):
-        return ContextPressureConfig.resolve(raw)
+    explicit_max_ctx = _parse_int(mapping.get("max_context_tokens"))
+    model_window: int | None = None
     if llm is not None:
         try:
-            window = get_model_context_limit(llm)
+            model_window = _parse_int(get_model_context_limit(llm))
         except Exception:
-            window = None
-        if isinstance(window, int) and window > 0:
-            base = ContextPressureConfig.resolve(None)
-            return ContextPressureConfig(
-                max_context_tokens=window,
-                preflight_ratio=base.preflight_ratio,
-                reserve_tokens=base.reserve_tokens,
-                presumed_ratio=base.presumed_ratio,
-                max_preflight_streak=base.max_preflight_streak,
-            )
-    return ContextPressureConfig.resolve(raw)
+            model_window = None
+    context_window = _parse_int(raw.get("max_context_tokens")) if isinstance(raw, Mapping) else None
+
+    max_ctx = (
+        explicit_max_ctx
+        if explicit_max_ctx is not None
+        else (model_window if model_window is not None else (context_window or DEFAULT_MAX_CONTEXT_TOKENS))
+    )
+    max_ctx = apply_runtime_window_clamp(max_ctx, raw, llm)
+
+    raw_ratio = _parse_float(mapping.get("preflight_ratio"))
+    ratio = min(max(raw_ratio if raw_ratio is not None else DEFAULT_PREFLIGHT_RATIO, 0.1), 0.95)
+    parsed_reserve = _parse_int(mapping.get("reserve_tokens"), min_value=0)
+    raw_presumed = _parse_float(mapping.get("presumed_ratio"))
+    presumed = min(max(raw_presumed if raw_presumed is not None else DEFAULT_PRESUMED_RATIO, ratio), 0.99)
+    streak = _parse_int(mapping.get("max_preflight_streak")) or DEFAULT_MAX_PREFLIGHT_STREAK
+
+    return ContextPressureConfig(
+        max_context_tokens=max_ctx,
+        preflight_ratio=ratio,
+        reserve_tokens=parsed_reserve if parsed_reserve is not None else DEFAULT_RESERVE_TOKENS,
+        presumed_ratio=presumed,
+        max_preflight_streak=streak,
+        reserve_tokens_explicit=parsed_reserve is not None,
+        output_ceiling_tokens=_resolve_model_output_ceiling(llm),
+    )
+
+
+def effective_reserve_tokens(config: ContextPressureConfig) -> int:
+    """Resolve the effective completion reserve for ``preflight_budget``.
+
+    Explicit valid reserves (``< max_context_tokens``) are honored verbatim.
+    Defaulted reserves are bounded by the model's known output ceiling when
+    available, and switch to a 15% proportional reserve whenever the fixed
+    default would devour a small window (e.g., 16K/32K/64K models).
+    """
+    max_ctx = config.max_context_tokens
+    proportional = max(1, int(max_ctx * DEFAULT_PROPORTIONAL_RESERVE_RATIO))
+    reserve = max(0, config.reserve_tokens)
+    if config.reserve_tokens_explicit:
+        return proportional if reserve >= max_ctx else reserve
+
+    effective = reserve
+    if config.output_ceiling_tokens is not None and config.output_ceiling_tokens > 0:
+        effective = min(effective, config.output_ceiling_tokens)
+
+    if effective >= max_ctx - proportional or effective > proportional:
+        return proportional
+    return effective
 
 
 def last_provider_prompt_tokens() -> int | None:
@@ -170,9 +240,9 @@ def estimate_request_tokens(
 
 
 def preflight_budget(config: ContextPressureConfig) -> int:
-    """Effective send budget: the stricter of ratio gate and reserve gate."""
+    """Effective send budget: the stricter of ratio gate and effective reserve gate."""
     by_ratio = int(config.max_context_tokens * config.preflight_ratio)
-    by_reserve = config.max_context_tokens - config.reserve_tokens
+    by_reserve = config.max_context_tokens - effective_reserve_tokens(config)
     return max(1_000, min(by_ratio, by_reserve))
 
 
@@ -274,7 +344,12 @@ class PreflightGateMixin:
             return
         merged = ctx.merged_context if isinstance(ctx.merged_context, dict) else None
         config = resolve_effective_config(merged, getattr(ctx, "llm", None))
-        request_tokens = estimate_request_tokens(messages, last_provider_prompt_tokens=last_provider_prompt_tokens())
+        tool_overhead = _parse_int(merged.get("bound_tool_overhead_tokens"), min_value=0) if merged else None
+        request_tokens = estimate_request_tokens(
+            messages,
+            bound_tool_overhead_tokens=tool_overhead or 0,
+            last_provider_prompt_tokens=last_provider_prompt_tokens(),
+        )
         if request_tokens < preflight_budget(config):
             self._preflight_streak.streak = 0
             return
@@ -330,7 +405,12 @@ class PreflightGateMixin:
             return False
         merged = ctx.merged_context if isinstance(ctx.merged_context, dict) else None
         config = resolve_effective_config(merged, getattr(ctx, "llm", None))
-        request_tokens = estimate_request_tokens(messages, last_provider_prompt_tokens=last_provider_prompt_tokens())
+        tool_overhead = _parse_int(merged.get("bound_tool_overhead_tokens"), min_value=0) if merged else None
+        request_tokens = estimate_request_tokens(
+            messages,
+            bound_tool_overhead_tokens=tool_overhead or 0,
+            last_provider_prompt_tokens=last_provider_prompt_tokens(),
+        )
         if not is_presumed_overflow(exc, request_tokens, config):
             return False
         self._presumed_overflow_used = True
@@ -366,13 +446,16 @@ class PreflightGateMixin:
 
 __all__ = [
     "CONTEXT_OVERFLOW_TERMINAL_CODE",
+    "DEFAULT_MAX_CONTEXT_TOKENS",
+    "DEFAULT_PROPORTIONAL_RESERVE_RATIO",
     "ContextPressureConfig",
     "PreflightGateMixin",
     "PreflightStreak",
+    "effective_reserve_tokens",
     "estimate_request_tokens",
     "is_presumed_overflow",
-    "preflight_budget",
     "last_provider_prompt_tokens",
+    "preflight_budget",
     "presumed_budget",
     "resolve_effective_config",
     "run_preflight_compact",

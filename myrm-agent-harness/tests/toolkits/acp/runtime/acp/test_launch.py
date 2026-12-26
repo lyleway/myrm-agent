@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.drivers import DriverSpec
 from myrm_agent_harness.toolkits.acp.runtime import windows_launch
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig, RuntimeEventType
@@ -89,3 +90,33 @@ async def test_a_batch_file_that_cannot_take_its_arguments_ends_the_turn_and_not
     assert events[-1].type is RuntimeEventType.ERROR
     assert not started.exists()
     assert "acp_start_refused name=agent reason=launch_unsafe" in caplog.text
+
+
+async def test_a_missing_adapter_ends_the_turn_as_backend_not_found_naming_its_package(
+    tmp_path: Path, adapter_engine: DriverSpec, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The engine file is there, the adapter file beside it is not: the command names the agent, which starts its adapter.
+    _stand_in(tmp_path / "relay", 'exec "$(dirname "$0")/relay-acp" "$@"')
+    pool = RuntimePool(max_concurrent=1)
+    pool.register(
+        "agent",
+        RuntimeConfig(
+            backend_type="acp",
+            command=str(tmp_path / "relay"),
+            timeout_seconds=60,
+            permission_mode="allow_all",
+        ),
+    )
+    try:
+        with caplog.at_level(logging.WARNING):
+            text, events = await run_turn(pool, [], workspace=tmp_path, agent="agent", prompt="hello")
+    finally:
+        await pool.close_all()
+
+    (error,) = [error_of(event) for event in events if event.type is RuntimeEventType.ERROR]
+    assert error.code is AcpErrorCode.BACKEND_NOT_FOUND
+    assert not error.retryable
+    assert "relay-acp-bridge@1.2.3" in error.message
+    assert "npm install -g relay-agent-cli relay-acp-bridge@1.2.3" in error.message
+    assert text == ""
+    assert "acp_start_refused name=agent reason=not_installed" in caplog.text

@@ -33,6 +33,7 @@ from typing import cast
 from langchain_core.messages import BaseMessage, ToolMessage
 from langchain_core.runnables.config import RunnableConfig
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import (
     estimate_content_tokens,
@@ -99,7 +100,7 @@ class CacheTtlPruneProcessor(BaseProcessor):
         self,
         config: CacheTtlPruneConfig | None = None,
         protection_config: ToolProtectionConfig | None = None,
-        max_context_tokens: int = 128000,
+        max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
         on_prune_offload: ContextCompressOffloadCallback | None = None,
         archive_summary_service: ArchiveSummaryService | None = None,
     ):

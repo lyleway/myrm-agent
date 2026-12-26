@@ -3,7 +3,7 @@
  * Chat SSE event handler slice (agentControlEvents).
  */
 
-import { showI18nToast } from '@/services/i18nToastService';
+import { showI18nToast, translateI18nKey } from '@/services/i18nToastService';
 import type { StreamCtx, StreamTurn } from '../streamContext';
 import { done } from '../streamContext';
 import * as H from './handlerDeps';
@@ -137,9 +137,10 @@ export async function agentControlEvents(ctx: StreamCtx): Promise<StreamTurn | n
   }
 
   if (data.type === H.AgentEventType.ITERATION_LIMIT_REACHED) {
-    const limitData = data.data as { limit?: number; nodes_completed?: number; fault_side?: string } | undefined;
-    const limit = limitData?.limit ?? '?';
-    const nodes = limitData?.nodes_completed ?? '?';
+    // The wording lives in the locale files; the fallback carries only the numbers.
+    const used = data.data?.rounds_used ?? '?';
+    const budget = data.data?.round_budget ?? '?';
+    const text = translateI18nKey('progressSteps.itemIterationLimitReached', `${used}/${budget}`, { used, budget });
 
     actions.setMessages((state) => {
       const messageIndex = H.findAssistantMessageIndex(state.messages, data.messageId);
@@ -149,9 +150,8 @@ export async function agentControlEvents(ctx: StreamCtx): Promise<StreamTurn | n
         }
         state.messages[messageIndex].progressSteps.push({
           step_key: 'iteration_limit_reached',
-          items: [{ text: `${limit} iterations / ${nodes} nodes` }],
+          items: [{ text }],
           status: 'warning' as const,
-          fault_side: limitData?.fault_side,
         });
       }
     });

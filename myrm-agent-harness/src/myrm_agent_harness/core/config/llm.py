@@ -5,43 +5,24 @@
 - pydantic::Field (POS: Pydantic field metadata and constraints)
 
 [OUTPUT]
-- CustomModelDef: self-hosted endpoint model capability definition (Ollama/LM Studio/vLLM)
 - LLMConfig: framework-agnostic LLM configuration with from_env() loader
+- ModelIdentity, ModelPricing, ResolvedModelMetadata, WindowSource: re-exported from core.config.model_identity
 
 [POS]
-Framework-agnostic LLM configuration SSOT. Defines CustomModelDef and LLMConfig for agent/ and toolkits/ without runtime coupling.
+Framework-agnostic LLM configuration SSOT. Defines LLMConfig for agent/ and toolkits/ without runtime coupling.
 """
 
 import os
-from dataclasses import dataclass
 
 from pydantic import BaseModel, Field, field_validator
 
+from myrm_agent_harness.core.config.model_identity import (
+    ModelIdentity,
+    ModelPricing,
+    ResolvedModelMetadata,
+    WindowSource,
+)
 from myrm_agent_harness.core.config.wire import DEFAULT_WIRE_PROTOCOL, WireProtocol
-
-
-@dataclass(frozen=True)
-class CustomModelDef:
-    """Custom model definition for self-hosted endpoints (Ollama/LM Studio/vLLM).
-
-    Provides sensible defaults for model capabilities, enabling zero-config usage.
-
-    Example:
-        >>> custom_def = CustomModelDef(
-        ...     model_id="ollama/llama3.2",
-        ...     context_length=8192,
-        ...     max_tokens=4096
-        ... )
-    """
-
-    model_id: str
-    context_length: int = 8192
-    max_tokens: int = 4096
-    supports_tools: bool = True
-    supports_streaming: bool = True
-    supports_vision: bool = False
-    supports_video: bool = False
-    reasoning_effort: str | None = None
 
 
 class LLMConfig(BaseModel):
@@ -77,10 +58,6 @@ class LLMConfig(BaseModel):
     supports_video: bool = Field(
         default=False, description="Whether the model supports native video input (e.g. Gemini)"
     )
-    custom_model_def: CustomModelDef | None = Field(
-        default=None,
-        description="Custom model definition for self-hosted endpoints (Ollama/LM Studio/vLLM)",
-    )
     wire_protocol: WireProtocol = Field(
         default=DEFAULT_WIRE_PROTOCOL,
         description="HTTP wire transport: chat_completions, responses, or anthropic_messages",
@@ -93,10 +70,41 @@ class LLMConfig(BaseModel):
         default=None,
         description="Dedicated egress proxy URL for LLM calls (e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080)",
     )
+    model_identity: ModelIdentity | None = Field(
+        default=None,
+        description="Canonical immutable (provider_id, raw_model) identity independent of wire route prefix",
+    )
+    model_pricing: ModelPricing | None = Field(
+        default=None,
+        description="Call-scoped per-token USD pricing override (replaces process-global catalog mutation)",
+    )
+    window_source: WindowSource | None = Field(
+        default=None,
+        description="Provenance of max_context_tokens: declared, catalog_inferred, or unknown",
+    )
 
     model_config = {
         "frozen": True,
     }
+
+    def to_resolved_metadata(self) -> ResolvedModelMetadata | None:
+        """Build an immutable resolved metadata snapshot for leaf LLM binding and cache keys."""
+        if (
+            self.model_identity is None
+            and self.max_context_tokens is None
+            and self.model_pricing is None
+            and self.window_source is None
+        ):
+            return None
+        source: WindowSource = (
+            self.window_source if self.window_source is not None else ("declared" if self.max_context_tokens else "unknown")
+        )
+        return ResolvedModelMetadata(
+            identity=self.model_identity,
+            max_context_tokens=self.max_context_tokens,
+            window_source=source,
+            pricing=self.model_pricing,
+        )
 
     @field_validator("model", "api_key", mode="before")
     @classmethod

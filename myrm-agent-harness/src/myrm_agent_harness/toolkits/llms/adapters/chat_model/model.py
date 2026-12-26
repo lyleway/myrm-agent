@@ -54,6 +54,7 @@ from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from pydantic import Field, PrivateAttr, model_validator
 
+from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
 from myrm_agent_harness.core.config.wire import DEFAULT_WIRE_PROTOCOL, WireProtocol
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.async_mixin import TransportChatModelAsyncMixin
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.async_stream_mixin import TransportChatModelAsyncStreamMixin
@@ -172,6 +173,12 @@ class TransportChatModel(
     wire_protocol: WireProtocol = Field(
         default=DEFAULT_WIRE_PROTOCOL,
         description="HTTP wire transport: chat_completions, responses, or anthropic_messages",
+    )
+    resolved_metadata: ResolvedModelMetadata | None = Field(
+        default=None,
+        exclude=True,
+        repr=False,
+        description="Immutable resolved identity, context window, and pricing metadata (never sent on wire)",
     )
 
     # Private attribute for metrics (Pydantic v2 PrivateAttr)

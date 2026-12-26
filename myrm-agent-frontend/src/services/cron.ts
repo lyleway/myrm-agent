@@ -82,7 +82,7 @@ export async function listCronJobs(params?: {
 export async function countChatCronJobs(chatId: string): Promise<number> {
   const query = new URLSearchParams({ chat_id: chatId, limit: '1' });
   const { total } = await apiRequest<CronJobsListResponse>(`/cron?${query.toString()}`, { silent: true });
-  return total;
+  return typeof total === 'number' && Number.isFinite(total) ? total : 0;
 }
 
 export async function createCronJob(data: CreateCronJobRequest): Promise<CronJob> {

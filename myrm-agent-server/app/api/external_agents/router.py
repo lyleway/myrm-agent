@@ -137,7 +137,7 @@ async def external_agent_auth_status() -> dict[str, object]:
                 "subscriptionLoginAllowed": capabilities.allows_subscription_login,
                 "availableInDeployment": available,
                 "managedInstall": managed_install,
-                "installCommand": f"npm install -g {profile.npm_package}",
+                "installCommand": f"npm install -g {' '.join(profile.install_packages)}",
             }
         )
     return {"backends": backends}

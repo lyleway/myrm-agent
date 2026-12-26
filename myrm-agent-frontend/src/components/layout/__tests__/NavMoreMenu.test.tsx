@@ -96,9 +96,6 @@ describe('NavMoreMenu', () => {
       '浏览器扩展未连接',
       '工作台',
       '会话地图',
-      '演示文稿',
-      '工具选择',
-      '小莫中枢',
     ];
     const rows = rowsOf(menu);
     expect(rows).toHaveLength(order.length);
@@ -192,10 +189,8 @@ describe('NavMoreMenu', () => {
 
     const workbench = () => within(menu).getByRole('menuitemcheckbox', { name: /工作台/ });
     expect(workbench()).toHaveAttribute('aria-checked', 'false');
-    // The other panels are modal and cover the menu, so they carry no checked state.
-    for (const label of [/会话地图/, /演示文稿/, /工具选择/, /小莫中枢/]) {
-      expect(within(menu).getByRole('menuitem', { name: label })).not.toHaveAttribute('aria-checked');
-    }
+    // The other panel is modal and covers the menu, so it carries no checked state.
+    expect(within(menu).getByRole('menuitem', { name: /会话地图/ })).not.toHaveAttribute('aria-checked');
 
     await user.click(workbench());
     expect(useWorkbenchStore.getState().isOpen).toBe(true);
@@ -269,12 +264,7 @@ describe('NavMoreMenu', () => {
 
   it('dispatches the panel events for the remaining tools', async () => {
     const { user } = renderMenu();
-    const cases = [
-      [/会话地图/, 'myrm:open-session-map'],
-      [/演示文稿/, 'myrm:open-presentation'],
-      [/工具选择/, 'myrm:open-tool-picker'],
-      [/小莫中枢/, 'myrm:open-system-assistant'],
-    ] as const;
+    const cases = [[/会话地图/, 'myrm:open-session-map']] as const;
     const listeners = cases.map(([, name]) => ({ name, listener: vi.fn() }));
     listeners.forEach(({ name, listener }) => window.addEventListener(name, listener));
 

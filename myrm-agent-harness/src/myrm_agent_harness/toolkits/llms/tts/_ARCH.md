@@ -15,7 +15,7 @@ still deliver a file.
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | `models.py` | Config | `TTSConfig` (provider, model and voice are required), `TTSResult`, `MediaMeta`, `MediaCallback`, `SUPPORTED_TTS_PROVIDERS` | — |
-| `generator.py` | Core | `AsyncTTSEngine` — HTTP + gateway failover (a gateway failure repeats the request over the user's own key without spending a retry; the failure is classified by `_media_shared/upstream_failures.py`); stores the audio once through the media callback (fail-closed, never retried) | ✅ |
+| `generator.py` | Core | `AsyncTTSEngine` — HTTP + gateway failover (a gateway failure that billed nothing repeats the request over the user's own key without spending a retry; the failure is classified by `_media_shared/upstream_failures.py`); stores the audio once through the media callback (fail-closed, never retried) | ✅ |
 | `volcengine.py` | Core | Volcengine speech request build + response parse (Doubao-TTS v1 / Seed-Audio v3) | ✅ |
 | `__init__.py` | Package | Generic engine exports | — |
 
