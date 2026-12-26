@@ -28,12 +28,12 @@ from __future__ import annotations
 import json
 import logging
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.approval_reason import is_human_only
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.command_rules import COMMAND_BEARING_PERMISSIONS, command_text
 from myrm_agent_harness.agent.security.engine import extract_url_domains
 from myrm_agent_harness.agent.security.types import ReviewDecision
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 
 from ... import _batch_review
 from ..._batch_review import (
@@ -151,7 +151,9 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
+                record_decision(
+                    tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or ""
+                )
                 verdicts.approve(call)
                 record_approval(ctx.session_key)
                 return True
@@ -161,7 +163,9 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
+                record_decision(
+                    tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or ""
+                )
                 if ctx.is_interactive:
                     extra_ctx = call.context()
                     extra_ctx["smart_denied"] = True
@@ -173,7 +177,9 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     denial_reason = f"Denied by security review: {review_result.reason}"
                     verdicts.deny(call, build_auto_review_denial_message(tool_name, denial_reason, hint))
                 return True
-            record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
+            record_decision(
+                tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason, tool_call_id=call.tool_call.get("id") or ""
+            )
             call.reason = f"{call.reason}\n\nAI Security Reviewer: {review_result.reason}"
             call.context()["high_risk"] = True
 
@@ -186,7 +192,12 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
             tool_name,
             ctx.session_key,
         )
-        record_decision(tool_name, "AUTO_MODE_SUSPENDED", f"denial threshold: {breach.value}", tool_call_id=call.tool_call.get("id") or "")
+        record_decision(
+            tool_name,
+            "AUTO_MODE_SUSPENDED",
+            f"denial threshold: {breach.value}",
+            tool_call_id=call.tool_call.get("id") or "",
+        )
         extra_ctx = call.context()
         extra_ctx["high_risk"] = True
         extra_ctx["auto_mode_suspended"] = breach.value

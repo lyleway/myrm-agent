@@ -434,11 +434,7 @@ def resolve_safety_metadata(tool_name: str) -> SafetyMetadata:
 
 from .safety import check_safety_coverage  # noqa: E402
 from .third_party_visible import (  # noqa: E402
-    is_registered_third_party_visible,
     overlay_third_party_visible,
-    register_third_party_visible_tools,
-    registered_third_party_visible_tools,
-    reset_third_party_visible_registry,
 )
 
 _check_safety_coverage = check_safety_coverage

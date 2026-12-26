@@ -17,9 +17,8 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from langchain_core.messages import ToolMessage
+from langgraph.types import Command
 
 from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
     apply_validation_result,
@@ -39,8 +38,9 @@ from myrm_agent_harness.agent.security.guards.context_budget import (
     BudgetAction,
     get_context_budget_guard,
 )
-from myrm_agent_harness.agent.security.guards.loop_guard import CallRecord, LoopAction, LoopGuard
+from myrm_agent_harness.agent.security.guards.loop_guard import CallRecord, LoopAction, LoopGuard, LoopVerdict
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
+from myrm_agent_harness.utils.runtime.steering import SteeringToken
 from myrm_agent_harness.utils.text_sanitizer import encodable_text
 
 from .shared import _emit_loop_guard_event
@@ -74,15 +74,15 @@ def _with_encodable_content(result: ToolMessage) -> ToolMessage:
 
 
 async def run_post_call_guards(
-    result: ToolMessage | Any,
+    result: ToolMessage | Command[object],
     tool_name: str,
     tool_call_id: str,
     tool_args: dict[str, object],
     loop_guard: LoopGuard,
-    loop_verdict: Any,
-    steering_token: Any,
+    loop_verdict: LoopVerdict,
+    steering_token: SteeringToken | None,
     call_record: CallRecord | None = None,
-) -> ToolMessage | Any:
+) -> ToolMessage | Command[object]:
     """Execute all post-call guards on a ToolMessage. Returns (possibly modified) result.
 
     ``call_record`` is the loop-guard record the pre-call phase opened for this call; the result and the

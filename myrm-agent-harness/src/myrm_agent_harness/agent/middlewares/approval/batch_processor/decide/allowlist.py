@@ -25,6 +25,7 @@ ignores the allowlist for the agent's model.
 
 from __future__ import annotations
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.approval_flow import (
     DEFAULT_USER_ID,
     get_allowlist,
@@ -39,7 +40,6 @@ from myrm_agent_harness.agent.security.workspace_trust.context import (
 )
 from myrm_agent_harness.agent.security.workspace_trust.gate import matches_repo_command_prefix
 from myrm_agent_harness.agent.security.workspace_trust.types import WorkspaceTrustLevel
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 
 from .state import BatchContext, CallState
 
@@ -91,13 +91,19 @@ async def apply_allowlist(ctx: BatchContext, call: CallState) -> None:
         call.action = PermissionAction.ALLOW
         if declared_prefix_matches:
             call.reason = "Repo-declared command prefix auto-approve"
-            record_decision(tool_name, "REPO_PREFIX_AUTO_APPROVE", call.reason, tool_call_id=call.tool_call.get("id") or "")
+            record_decision(
+                tool_name, "REPO_PREFIX_AUTO_APPROVE", call.reason, tool_call_id=call.tool_call.get("id") or ""
+            )
         elif matching_allowlist_entry is not None and matching_allowlist_entry.session_id is not None:
             call.reason = f"Allowlist session-scoped auto-approve: {effective_tool_name}"
-            record_decision(tool_name, "ALLOWLIST_SESSION_ALLOW", call.reason, tool_call_id=call.tool_call.get("id") or "")
+            record_decision(
+                tool_name, "ALLOWLIST_SESSION_ALLOW", call.reason, tool_call_id=call.tool_call.get("id") or ""
+            )
         else:
             call.reason = f"Allowlist auto-approve: {effective_tool_name}"
-            record_decision(tool_name, "ALLOWLIST_AUTO_APPROVE", call.reason, tool_call_id=call.tool_call.get("id") or "")
+            record_decision(
+                tool_name, "ALLOWLIST_AUTO_APPROVE", call.reason, tool_call_id=call.tool_call.get("id") or ""
+            )
 
 
 def _covered_by_declared_prefix(command: str | None) -> bool:

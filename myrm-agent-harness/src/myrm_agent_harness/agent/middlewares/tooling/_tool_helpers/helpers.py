@@ -34,7 +34,7 @@ main middleware file focused on orchestration logic.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import ToolException
@@ -133,7 +133,7 @@ def make_error_msg(
     loop_kind: str | None = None,
 ) -> ToolMessage:
     """Build a ToolMessage with error status."""
-    kwargs: dict[str, Any] = {}
+    kwargs: dict[str, str] = {}
     if error_category:
         kwargs["error_category"] = error_category
     if error_hint:

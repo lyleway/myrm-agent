@@ -127,6 +127,7 @@ async def test_an_unattended_run_neither_inherits_nor_leaves_taint() -> None:
 
     await _run(job, _read_credentials, unattended=True)
     assert await _run(job, _labels, unattended=True) == frozenset()
+    assert await _run(job, _labels) == frozenset()
     assert taint_tracker._SESSION_TAINTS == {}
 
     await _run(job, _read_credentials)

@@ -863,8 +863,9 @@ async def test_middleware_yolo_from_runtime_context_when_contextvar_missing():
 
     mock_interrupt.assert_not_called()
     assert result is None
-    assert get_security_config() is not None
-    assert get_security_config().yolo_mode_enabled is True
+    config = get_security_config()
+    assert config is not None
+    assert config.yolo_mode_enabled is True
 
 
 @pytest.mark.asyncio
@@ -1481,6 +1482,7 @@ async def test_toctou_script_content_alteration_blocked(tmp_path, monkeypatch: p
     result = await middleware.aafter_model(state, MockRuntime())
     from langchain_core.messages import ToolMessage
 
+    assert result is not None
     assert "messages" in result
     tool_msgs = [m for m in result["messages"] if isinstance(m, ToolMessage)]
     assert len(tool_msgs) == 1
