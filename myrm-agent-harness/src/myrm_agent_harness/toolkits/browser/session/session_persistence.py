@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     from patchright.async_api import BrowserContext
@@ -85,7 +86,13 @@ class SessionPersistence:
         ]
         storage_state["cookies"] = filtered_cookies
 
-        local_storage_count = sum(len(origin.get("localStorage", [])) for origin in storage_state.get("origins", []))
+        # localStorage is matched by origin host with the cookie rule, so another origin's entries cannot make
+        # an empty save look like a session and overwrite the stored login.
+        local_storage_count = sum(
+            len(origin.get("localStorage", []))
+            for origin in storage_state.get("origins", [])
+            if self.is_cookie_for_domain(urlsplit(origin.get("origin", "")).hostname or "", domain)
+        )
 
         if not filtered_cookies and local_storage_count == 0:
             logger.warning(
@@ -287,5 +294,6 @@ class SessionPersistence:
             target_domain = target_domain.rsplit(":", 1)[0]
 
         if cookie_domain.startswith("."):
-            return target_domain.endswith(cookie_domain[1:]) or target_domain == cookie_domain[1:]
+            base_domain = cookie_domain[1:]
+            return target_domain == base_domain or target_domain.endswith("." + base_domain)
         return cookie_domain == target_domain
