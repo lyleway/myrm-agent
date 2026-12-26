@@ -6,6 +6,7 @@
 - toolkits.acp.runtime.acp.callback::client_capabilities (POS: ACP callback handler for the AcpRuntime backend)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE (POS: The continuity half of AcpRuntime)
+- toolkits.acp.runtime.acp.startup::missing_program_refusal (POS: What must hold before an ACP agent takes a turn)
 - toolkits.acp.runtime.acp.stalled_agent::leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
 - toolkits.acp.types::RuntimeConfig (POS: ACP runtime type definitions layer.)
 - .acp_history::canonical_turns
@@ -28,6 +29,7 @@ conversation grants nothing. It is stopped after each call.
 from __future__ import annotations
 
 import asyncio
+import os
 import tempfile
 from collections.abc import AsyncIterator, Awaitable, Mapping
 from contextlib import asynccontextmanager
@@ -41,6 +43,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.callback import client_capabili
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE
 from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import leave_transport
+from myrm_agent_harness.toolkits.acp.runtime.acp.startup import missing_program_refusal
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
 from .acp_history import canonical_turns
@@ -190,6 +193,11 @@ class AcpSessionSource:
         )
         try:
             conn, process = await transport.__aenter__()
+        except FileNotFoundError as exc:
+            if not os.path.isdir(tempfile.gettempdir()):
+                raise
+            refusal = missing_program_refusal(self._command, (launch.executable, *launch.args), self._name)
+            raise SessionSourceError(SessionSourceErrorCode.UNAVAILABLE, refusal.error.message) from exc
         except OSError as exc:
             raise SessionSourceError(
                 SessionSourceErrorCode.UNAVAILABLE, f"{self._name} could not be started: {exc}"

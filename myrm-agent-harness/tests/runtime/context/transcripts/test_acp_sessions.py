@@ -189,6 +189,19 @@ async def test_a_command_that_is_not_there_is_unavailable(tmp_path: Path) -> Non
     assert failure.value.code is SessionSourceErrorCode.UNAVAILABLE
 
 
+async def test_a_missing_adapter_is_unavailable_and_names_its_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_to_registry(monkeypatch)
+    config = RuntimeConfig(backend_type="acp", command=str(tmp_path / "relay"), args=["--list"])
+
+    with pytest.raises(SessionSourceError) as failure:
+        await AcpSessionSource("agent", config).list_sessions()
+
+    assert failure.value.code is SessionSourceErrorCode.UNAVAILABLE
+    assert "relay-acp-bridge@1.2.3" in failure.value.message
+
+
 def test_a_source_needs_the_command_that_starts_the_agent() -> None:
     with pytest.raises(ValueError, match="command"):
         AcpSessionSource("agent", RuntimeConfig(backend_type="acp"))

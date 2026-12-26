@@ -14,6 +14,7 @@
 - require_ask_proof: refuses ``safe`` for an agent whose contract declares no proof that it asks, before the agent is started
 - launch_argv: the argv that starts the agent (the file Windows runs for a bare command), or the refusal of a batch file that cannot be given its arguments
 - agent_argv: ``launch_argv`` for the executable and arguments of the agent's contract, without the flags that make it skip asking the host
+- require_executable: refuses to start when the program of ``argv`` is not installed, naming the adapter's package when it is the adapter that is missing
 - require_supported_version: refuses an agent (its adapter, if it has one) older than the floor of its contract
 - said_version, version_key: the version an agent says in ``initialize``, and that text as a key that orders as SemVer
 
@@ -32,7 +33,8 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.acp.drivers import resolve_acp_args
+from myrm_agent_harness.toolkits.acp.drivers import command_driver, resolve_acp_args
+from myrm_agent_harness.toolkits.acp.drivers.spec import executable_stem
 from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import ask_proof_refusal
 from myrm_agent_harness.toolkits.acp.runtime.windows_launch import LaunchRefusedError, resolve_launch
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode
@@ -99,6 +101,32 @@ def agent_argv(command: str, args: list[str], env: Mapping[str, str], name: str)
     if launch.dropped:
         logger.warning("acp_approval_flags_dropped name=%s flags=%s", name, launch.dropped)
     return launch_argv(launch.executable, launch.args, env)
+
+
+def missing_program_refusal(command: str, argv: Sequence[str], name: str) -> StartRefusedError:
+    """The refusal for the program ``argv`` names that the host could not start because it is not installed.
+
+    The error is ``BACKEND_NOT_FOUND`` so the host shows its install guidance; when the missing program is the adapter
+    of a known agent the text names the adapter's package and the install command that brings both packages in.
+    """
+    program = argv[0] if argv else command
+    driver = command_driver(command)
+    adapter = driver.adapter if driver is not None else None
+    if driver is not None and adapter is not None and executable_stem(program) == adapter.executable:
+        packages = " ".join(driver.install_packages)
+        msg = (
+            f"Agent '{name}' ({driver.title}) needs its adapter {adapter.package}@{adapter.version}, which is not "
+            f"installed ({program} was not found). Install it with: npm install -g {packages}"
+        )
+    elif driver is not None:
+        packages = " ".join(driver.install_packages)
+        msg = (
+            f"Agent '{name}' ({driver.title}) is not installed ({program} was not found). "
+            f"Install it with: npm install -g {packages}"
+        )
+    else:
+        msg = f"Agent '{name}' cannot be started: {program} was not found."
+    return StartRefusedError(AcpError(AcpErrorCode.BACKEND_NOT_FOUND, msg), "not_installed")
 
 
 def require_supported_version(response: InitializeResponse, driver: DriverSpec | None, name: str) -> None:
