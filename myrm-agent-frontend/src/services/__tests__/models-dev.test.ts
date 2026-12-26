@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { getProviderIdFromUrl, findProviderByApiUrl, type ModelsDevApiResponse } from '../models-dev';
+import {
+  getProviderIdFromUrl,
+  findProviderByApiUrl,
+  mapToCustomModelInfo,
+  mergeDiscoveredAndCatalogModels,
+  type ModelsDevApiResponse,
+} from '../models-dev';
 
 const apiRequest = vi.hoisted(() => vi.fn());
 
@@ -177,5 +183,56 @@ describe('fetchModelsDevData', () => {
     apiRequest.mockRejectedValue(new Error('Failed to fetch models.dev data'));
 
     await expect(fetchModelsDevData()).rejects.toThrow('Failed to fetch models.dev data');
+  });
+});
+
+describe('mergeDiscoveredAndCatalogModels & mapToCustomModelInfo', () => {
+  it('merges vLLM, LM Studio, OpenRouter :free, and Ollama endpoint metadata without conflating output limits', () => {
+    const { models, discoveredByModel } = mergeDiscoveredAndCatalogModels({
+      providerId: 'openrouter',
+      apiUrl: 'https://openrouter.ai/api/v1/',
+      apiModels: ['vllm-model', 'lmstudio-model', 'z-ai/glm-5.3:free', 'ollama-qwen', 'unreported-model'],
+      catalogModels: [{ id: 'vllm-model', name: 'vLLM Model', limit: { context: 128000, output: 4096 } }],
+      endpointMetadata: {
+        'vllm-model': { total_context_tokens: 32768, is_hard_limit: true, source: 'openai_models' },
+        'lmstudio-model': { total_context_tokens: 65536, is_hard_limit: true, source: 'openai_models' },
+        'z-ai/glm-5.3:free': {
+          total_context_tokens: 131072,
+          max_output_tokens: 8192,
+          input_modalities: ['text', 'image'],
+          supports_vision: true,
+          source: 'openai_models',
+        },
+        'ollama-qwen': {
+          total_context_tokens: 16384,
+          theoretical_context_tokens: 131072,
+          is_hard_limit: true,
+          supports_function_calling: true,
+          source: 'ollama_show',
+        },
+      },
+      observedAt: '2026-12-26T00:00:00.000Z',
+    });
+
+    const byId = Object.fromEntries(models.map((m) => [m.id, m]));
+    expect(byId['vllm-model'].limit?.context).toBe(32768);
+    expect(byId['lmstudio-model'].limit?.context).toBe(65536);
+    expect(byId['z-ai/glm-5.3:free'].limit?.context).toBe(131072);
+    expect(byId['z-ai/glm-5.3:free'].limit?.output).toBe(8192);
+    expect(byId['z-ai/glm-5.3:free'].attachment).toBe(true);
+    expect(byId['ollama-qwen'].limit?.context).toBe(16384);
+    expect(discoveredByModel['ollama-qwen'].theoretical_context_tokens).toBe(131072);
+    expect(discoveredByModel['ollama-qwen'].is_hard_limit).toBe(true);
+    expect(discoveredByModel['unreported-model']).toBeUndefined();
+  });
+
+  it('never fabricates all-false capability shells for sparse models.dev entries', () => {
+    const info = mapToCustomModelInfo({ id: 'custom-vlm', name: 'custom-vlm' });
+    expect(info.supports_vision).toBeUndefined();
+    expect(info.supports_function_calling).toBeUndefined();
+    expect(info.supports_reasoning).toBeUndefined();
+    expect(info.supports_audio_input).toBeUndefined();
+    expect(info.supports_video_input).toBeUndefined();
+    expect(info.max_input_tokens).toBeUndefined();
   });
 });

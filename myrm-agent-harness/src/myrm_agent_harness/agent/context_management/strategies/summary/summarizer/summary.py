@@ -30,6 +30,7 @@ from myrm_agent_harness.agent.context_management.strategies.summary.summarizer.a
 from myrm_agent_harness.agent.context_management.strategies.summary.summarizer.budget import (
     _cap_summary_if_needed,
 )
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import (
     estimate_messages_tokens,
@@ -83,7 +84,7 @@ async def generate_structured_summary(
 
     dump_path = ""
 
-    tail_budget = int((cfg.max_context_tokens or 128000) * getattr(cfg, "tail_budget_ratio", 0.20))
+    tail_budget = int((cfg.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS) * getattr(cfg, "tail_budget_ratio", 0.20))
     tail_result: TailExtractionResult = extract_recent_messages_with_split_context(messages, tail_budget)
     recent_messages = list(tail_result.messages)
     original_tokens = estimate_messages_tokens(messages)

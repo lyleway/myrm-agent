@@ -33,9 +33,12 @@ class TestModelInfoBatchEndpoint:
     def test_model_info_batch_mixed(self, client: TestClient) -> None:
         """Batch lookup mixes exact matches and empty capability fallbacks."""
         info = {"supports_vision": True, "max_input_tokens": 128000}
-        with patch(
-            "app.api.integrations.llms.model_info.model_facts",
-            side_effect=lambda model: info if model == "known" else None,
+        with (
+            patch(
+                "app.api.integrations.llms.model_info.model_info",
+                side_effect=lambda model, _provider=None: info if model == "known" else None,
+            ),
+            patch("app.api.integrations.llms.model_info.infer_builtin_cloud_facts", return_value=None),
         ):
             response = client.post(
                 "/api/v1/integrations/llm/model-info/batch",
@@ -52,9 +55,12 @@ class TestModelInfoBatchEndpoint:
             "vercel_ai_gateway/anthropic/claude-opus-4.6": {"supports_vision": True, "max_input_tokens": 200_000},
             "anthropic/claude-opus-4.6": {"supports_vision": True, "max_input_tokens": 1_000_000},
         }
-        with patch(
-            "app.api.integrations.llms.model_info.model_facts",
-            side_effect=lambda model: entries.get(model),
+        with (
+            patch(
+                "app.api.integrations.llms.model_info.model_info",
+                side_effect=lambda model, _provider=None: entries.get(model),
+            ),
+            patch("app.api.integrations.llms.model_info.infer_builtin_cloud_facts", return_value=None),
         ):
             response = client.post(
                 "/api/v1/integrations/llm/model-info/batch",

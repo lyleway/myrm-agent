@@ -22,6 +22,7 @@ import logging
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.toolkits.llms.errors import MyrmLLMError
 from myrm_agent_harness.toolkits.llms.errors.error_types import FailoverReason
 
@@ -45,7 +46,7 @@ async def run_preflight_guard(
         from myrm_agent_harness.utils.text_utils import get_token_count
         from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
-        limit = get_model_context_limit(main_llm) or 128000
+        limit = get_model_context_limit(main_llm) or DEFAULT_MAX_CONTEXT_TOKENS
         threshold = int((limit - (max_tokens or 4096)) * 0.98)
 
         def _estimate_all_tokens() -> int:

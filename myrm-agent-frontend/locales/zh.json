@@ -2625,7 +2625,9 @@
       "weatherClear": "清朗 (<25%)",
       "weatherCloudy": "多云 (25–75%)",
       "weatherWarning": "预警 (75–90%)",
-      "weatherCritical": "即将压缩 (≥90%)"
+      "weatherCritical": "即将压缩 (≥90%)",
+      "windowUnknown": "上下文上限未知",
+      "windowPendingAfterSwitch": "已切换模型，发送后更新"
     },
     "compactedSummary": {
       "foldLabel": "上下文已压缩 — 查看归档",

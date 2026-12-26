@@ -14,6 +14,7 @@ Resolves the user's configured model for ``compact_chat`` summarize calls.
 from __future__ import annotations
 
 from langchain_core.language_models.chat_models import BaseChatModel
+from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
 
 
 async def get_llm_for_user() -> tuple[BaseChatModel, int]:
@@ -35,4 +36,4 @@ async def get_llm_for_user() -> tuple[BaseChatModel, int]:
     llm: BaseChatModel = await llm_manager.get_llm_from_config(
         model_cfg, streaming=True, api_keys=getattr(model_cfg, "api_keys", None)
     )
-    return llm, model_cfg.max_context_tokens or 128000
+    return llm, model_cfg.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS

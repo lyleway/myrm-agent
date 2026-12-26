@@ -1,7 +1,7 @@
 """Model capabilities that decide how a request body is shaped.
 
 [INPUT]
-- catalog::model_facts (POS: capability flags and output ceiling of a model)
+- catalog::model_info (POS: strict provider-owned capability flags and output ceiling of a model)
 
 [OUTPUT]
 - ClaudeTraits / claude_traits: what the Anthropic Messages API accepts from one Claude model
@@ -26,7 +26,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final
 
-from myrm_agent_harness.toolkits.llms.catalog import model_facts
+from myrm_agent_harness.toolkits.llms.catalog import model_info
 
 # Snapshot dates (``claude-opus-4-20250514``) are not minor versions: a minor is one or two digits followed by a separator.
 _CLAUDE_VERSION: Final = re.compile(
@@ -94,7 +94,7 @@ def _ceiling(info: Mapping[str, object]) -> int | None:
 
 def claude_traits(model: str) -> ClaudeTraits:
     """Traits of ``model`` (a bare Claude id; any other id gets the legacy defaults)."""
-    info = model_facts(model, "anthropic") or {}
+    info = model_info(model, "anthropic") or {}
     named = _by_name(model)
     return ClaudeTraits(
         sampling=_flag(info, "supports_sampling_params", named.sampling),
@@ -107,7 +107,7 @@ def claude_traits(model: str) -> ClaudeTraits:
 
 def keeps_temperature_without_reasoning(model: str) -> bool:
     """Whether ``model`` takes any temperature while its reasoning effort is ``none`` (GPT-5.1 and later)."""
-    return bool((model_facts(model, "openai") or {}).get("supports_none_reasoning_effort") is True)
+    return bool((model_info(model, "openai") or {}).get("supports_none_reasoning_effort") is True)
 
 
 def _gemini_version(model: str) -> tuple[int, int] | None:

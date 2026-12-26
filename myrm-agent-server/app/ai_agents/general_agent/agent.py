@@ -373,6 +373,11 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
             context["project_id"] = self.project_id
         if self.model_cfg.max_context_tokens:
             context["max_context_tokens"] = self.model_cfg.max_context_tokens
+        context["window_source"] = (
+            self.model_cfg.window_source
+            if self.model_cfg.window_source is not None
+            else ("declared" if self.model_cfg.max_context_tokens else "unknown")
+        )
 
         if self.engine_params and self.engine_params.get("compress_start_ratio") is not None:
             context["compress_start_ratio"] = self.engine_params["compress_start_ratio"]

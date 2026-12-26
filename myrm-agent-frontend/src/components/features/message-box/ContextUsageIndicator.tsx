@@ -2,8 +2,9 @@
 
 /**
  * [INPUT]
- * - store/useChatStore::messages, chatId, compactionRefreshNonce, setActiveSessionAnalyticsId (POS: Chat state management store.)
+ * - store/useChatStore::messages, chatId, actionMode, agentConfig, selectedModels, compactionRefreshNonce, setActiveSessionAnalyticsId (POS: Chat state management store.)
  * - store/useConfigStore::showContextUsage (POS: User configuration store.)
+ * - store/useProviderStore::defaultModelConfig (POS: Default base/fast model selection for detecting mid-chat model switches.)
  * - ./useContextHealthPanel::useContextHealthPanel (POS: Panel open state and strategy health of the chat in view.)
  * - ./ContextStrategyPanel, ./ContextBreakdown, ./TurnGrowthSparkline (POS: Panel and tooltip sections.)
  * - ./contextUsageFormat (POS: Pure display helpers.)
@@ -15,17 +16,21 @@
  * [POS]
  * Context usage and memory strategy indicator for the chat window.
  * Displays the token usage ring and the strategy health status dot; hovering shows the token breakdown, clicking opens
- * the strategy panel (popover on desktop, bottom sheet on mobile). While the ring is on screen, the `/context` command
- * opens the same panel.
+ * the strategy panel (popover on desktop, bottom sheet on mobile). When the active model's context limit is unknown or
+ * the user switches models mid-chat before the next turn responds, the indicator hides percentage arcs and stale
+ * denominators rather than showing fabricated percentages. While the ring is on screen, the `/context` command opens
+ * the same panel.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/primitives/sheet';
 import useChatStore from '@/store/useChatStore';
 import useConfigStore from '@/store/useConfigStore';
+import useProviderStore from '@/store/useProviderStore';
+import type { ContextBudget } from '@/store/chat/types';
 import { useShallow } from 'zustand/react/shallow';
 import { useIsMobile } from '@/hooks/ui/useMediaQuery';
 import { onContextPanelRequest } from '@/lib/chat/contextPanelRequest';
@@ -42,6 +47,30 @@ import {
   resolveDisplayStatus,
 } from './contextUsageFormat';
 
+function formatSelectionKey(selection?: { providerId: string; model: string } | null): string | null {
+  if (!selection?.providerId || !selection.model) {
+    return null;
+  }
+  return `${selection.providerId}/${selection.model}`;
+}
+
+function isSameModelName(activeModelKey: string, messageModelName: string): boolean {
+  const activeNorm = activeModelKey.trim().toLowerCase();
+  const msgNorm = messageModelName.trim().toLowerCase();
+  if (!activeNorm || !msgNorm) {
+    return true;
+  }
+  if (msgNorm === activeNorm) {
+    return true;
+  }
+  const slashIdx = activeNorm.indexOf('/');
+  const activeRaw = slashIdx >= 0 ? activeNorm.slice(slashIdx + 1) : activeNorm;
+  if (!activeRaw) {
+    return true;
+  }
+  return msgNorm === activeRaw || msgNorm.endsWith(`/${activeRaw}`) || activeNorm.endsWith(`/${msgNorm}`);
+}
+
 export default function ContextUsageIndicator() {
   const t = useTranslations('chat.contextUsage');
   const isMobile = useIsMobile();
@@ -49,8 +78,13 @@ export default function ContextUsageIndicator() {
   const showContextUsage = useConfigStore((state) => state.showContextUsage);
   const messages = useChatStore(useShallow((state) => state.messages));
   const chatId = useChatStore(useShallow((state) => state.chatId ?? null));
+  const actionMode = useChatStore((state) => state.actionMode);
+  const agentModelSelection = useChatStore((state) => state.agentConfig?.modelSelection ?? null);
+  const selectedBaseModel = useChatStore((state) => state.selectedModels?.base ?? null);
   const compactionRefreshNonce = useChatStore((state) => state.compactionRefreshNonce);
   const setActiveSessionAnalyticsId = useChatStore((state) => state.setActiveSessionAnalyticsId);
+  const defaultBaseModel = useProviderStore((state) => state.defaultModelConfig?.baseModel?.primary ?? null);
+  const defaultFastModel = useProviderStore((state) => state.defaultModelConfig?.fastModeModel?.primary ?? null);
   const watermarkMetrics = useContextWatermarkMetrics(messages);
   const {
     panelOpen,
@@ -59,15 +93,55 @@ export default function ContextUsageIndicator() {
     loading: loadingHealth,
   } = useContextHealthPanel(chatId, compactionRefreshNonce);
 
-  const latestBudget = useMemo(() => {
+  const activeModelKey = useMemo(() => {
+    if (actionMode === 'fast') {
+      return formatSelectionKey(defaultFastModel) ?? selectedBaseModel ?? formatSelectionKey(defaultBaseModel);
+    }
+    return (
+      formatSelectionKey(agentModelSelection) ??
+      selectedBaseModel ??
+      formatSelectionKey(defaultBaseModel) ??
+      null
+    );
+  }, [actionMode, agentModelSelection, defaultBaseModel, defaultFastModel, selectedBaseModel]);
+
+  const latestBudgetMessage = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const msg = messages[i];
       if (msg.role === 'assistant' && msg.contextBudget) {
-        return msg.contextBudget;
+        return msg;
       }
     }
     return null;
   }, [messages]);
+  const latestBudget = latestBudgetMessage?.contextBudget ?? null;
+
+  // Remember which model was active when the current budget snapshot arrived so switching models
+  // mid-chat clears the stale denominator immediately until the next turn replies.
+  const [budgetModelAnchor, setBudgetModelAnchor] = useState<{
+    chatId: string | null;
+    budgetRef: ContextBudget | null;
+    modelKey: string | null;
+  }>({
+    chatId,
+    budgetRef: latestBudget,
+    modelKey: activeModelKey,
+  });
+
+  if (budgetModelAnchor.chatId !== chatId || budgetModelAnchor.budgetRef !== latestBudget) {
+    setBudgetModelAnchor({
+      chatId,
+      budgetRef: latestBudget,
+      modelKey: activeModelKey,
+    });
+  } else if (budgetModelAnchor.modelKey === null && activeModelKey !== null) {
+    setBudgetModelAnchor({
+      chatId,
+      budgetRef: latestBudget,
+      modelKey: activeModelKey,
+    });
+  }
+
   // The ring shows only once a reply has used context and the setting is on; everything below reads this one gate.
   const contextBudget =
     showContextUsage && latestBudget !== null && latestBudget.current_tokens !== 0 ? latestBudget : null;
@@ -81,25 +155,42 @@ export default function ContextUsageIndicator() {
     return onContextPanelRequest(() => setPanelOpen(true));
   }, [ringVisible, setPanelOpen]);
 
+  const isModelSwitched = Boolean(
+    contextBudget &&
+      ((budgetModelAnchor.modelKey !== null &&
+        activeModelKey !== null &&
+        budgetModelAnchor.modelKey !== activeModelKey) ||
+        (latestBudgetMessage?.modelName &&
+          activeModelKey &&
+          !isSameModelName(activeModelKey, latestBudgetMessage.modelName))),
+  );
+  const isUnknownWindow = contextBudget?.window_source === 'unknown';
+  const hasUnknownDenominator = isUnknownWindow || isModelSwitched;
+
   const { percentage, displayUsage } = useMemo(() => {
     if (!contextBudget) {
       return { percentage: 0, displayUsage: '0 / 0' };
     }
+    if (hasUnknownDenominator) {
+      return { percentage: 0, displayUsage: formatTokens(contextBudget.current_tokens) };
+    }
     const pct = Math.min(contextBudget.usage_percent, 100);
     const display = `${formatTokens(contextBudget.current_tokens)} / ${formatTokens(contextBudget.max_context_tokens)}`;
     return { percentage: pct, displayUsage: display };
-  }, [contextBudget]);
+  }, [contextBudget, hasUnknownDenominator]);
 
   const dotStatus = contextHealth
     ? resolveDisplayStatus(contextHealth)
-    : budgetStatusToHealth(contextBudget?.health_status);
+    : hasUnknownDenominator
+      ? 'inactive'
+      : budgetStatusToHealth(contextBudget?.health_status);
 
   if (!contextBudget) {
     return null;
   }
 
   const strokeColor = percentage >= 90 ? '#ef4444' : percentage >= 75 ? '#f59e0b' : 'var(--primary-dark)';
-  const textColor = getTextColorByUsage(percentage);
+  const textColor = hasUnknownDenominator ? 'text-muted-foreground' : getTextColorByUsage(percentage);
 
   const size = 16;
   const strokeWidth = 2.5;
@@ -108,10 +199,12 @@ export default function ContextUsageIndicator() {
   const strokeDashoffset = circumference - (percentage / 100) * circumference;
 
   let warningText = '';
-  if (percentage >= 90) {
-    warningText = t('criticalWarning');
-  } else if (percentage >= 75) {
-    warningText = t('warning');
+  if (!hasUnknownDenominator) {
+    if (percentage >= 90) {
+      warningText = t('criticalWarning');
+    } else if (percentage >= 75) {
+      warningText = t('warning');
+    }
   }
 
   const handleNavigateDetails = () => {
@@ -124,6 +217,7 @@ export default function ContextUsageIndicator() {
   const ringElement = (
     <output
       data-testid="context-usage-indicator"
+      data-window-state={isModelSwitched ? 'switched' : isUnknownWindow ? 'unknown' : 'known'}
       className="relative inline-flex items-center justify-center cursor-pointer select-none p-1"
       aria-label={t('title')}
     >
@@ -137,18 +231,20 @@ export default function ContextUsageIndicator() {
           strokeWidth={strokeWidth}
           className="text-muted-foreground/30"
         />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={strokeDashoffset}
-          style={{ transition: 'stroke-dashoffset 0.3s ease' }}
-        />
+        {!hasUnknownDenominator && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeDashoffset}
+            style={{ transition: 'stroke-dashoffset 0.3s ease' }}
+          />
+        )}
       </svg>
       {dotStatus !== 'inactive' && (
         <span
@@ -167,23 +263,38 @@ export default function ContextUsageIndicator() {
       usagePercent={percentage}
       contextBudget={contextBudget}
       watermarkMetrics={watermarkMetrics}
+      windowUnknown={hasUnknownDenominator}
       onNavigateDetails={handleNavigateDetails}
     />
   );
+
+  const tooltipSummaryText = isModelSwitched
+    ? `${displayUsage} • ${t('windowPendingAfterSwitch')}`
+    : isUnknownWindow
+      ? `${displayUsage} • ${t('windowUnknown')}`
+      : `${percentage.toFixed(1)}% • ${displayUsage}`;
 
   const tooltipContent = (
     <div className="flex flex-col gap-1.5 py-1">
       <div className="flex items-center justify-between gap-4">
         <span className="font-medium text-foreground">{t('title')}</span>
-        <span className={`${textColor} font-medium tabular-nums`}>
-          {percentage.toFixed(1)}% &bull; {displayUsage}
-        </span>
+        <span className={`${textColor} font-medium tabular-nums`}>{tooltipSummaryText}</span>
       </div>
       {contextBudget && hasContextBreakdown(contextBudget) ? (
-        <ContextBreakdown budget={contextBudget} className="pt-1 border-t border-border/40" />
+        <ContextBreakdown
+          budget={contextBudget}
+          hidePercentageZone={hasUnknownDenominator}
+          className="pt-1 border-t border-border/40"
+        />
       ) : null}
       {watermarkMetrics.historyTurnTokens.length > 0 ? (
-        <TurnGrowthSparkline metrics={watermarkMetrics} width={200} height={32} className="mt-1" />
+        <TurnGrowthSparkline
+          metrics={watermarkMetrics}
+          width={200}
+          height={32}
+          showBadge={!hasUnknownDenominator}
+          className="mt-1"
+        />
       ) : null}
       {warningText && (
         <div className={`mt-1 pt-1.5 border-t border-border/50 text-[11px] leading-relaxed ${textColor}`}>

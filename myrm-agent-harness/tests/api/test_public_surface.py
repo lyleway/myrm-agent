@@ -60,20 +60,24 @@ def test_api_dir_lists_every_export_and_an_unknown_name_is_an_attribute_error() 
 @pytest.mark.api
 def test_api_config_submodule_exports() -> None:
     from myrm_agent_harness.api.config import (
+        DEFAULT_MAX_CONTEXT_TOKENS,
         AgentConfig,
         ConfigIncompleteError,
         LLMConfig,
         ModelIdentity,
         ModelPricing,
+        ResolvedContextWindow,
         ResolvedModelMetadata,
         ToolGatewayConfig,
         WindowSource,
     )
 
+    assert DEFAULT_MAX_CONTEXT_TOKENS == 128_000
     assert inspect.isclass(AgentConfig)
     assert inspect.isclass(LLMConfig)
     assert inspect.isclass(ModelIdentity)
     assert inspect.isclass(ModelPricing)
+    assert inspect.isclass(ResolvedContextWindow)
     assert inspect.isclass(ResolvedModelMetadata)
     assert inspect.isclass(ToolGatewayConfig)
     assert issubclass(ConfigIncompleteError, Exception)

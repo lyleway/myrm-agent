@@ -53,6 +53,8 @@ from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResp
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AnyMessage, BaseMessage
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
+
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.context_management.archive_checkpoint.store import (
         ArchiveCheckpointStore,
@@ -206,7 +208,7 @@ def create_context_pipeline_middleware(
 
         key = (max_context_tokens, model_name)
         if key not in _pipelines:
-            actual_max_tokens = max_context_tokens or 128000
+            actual_max_tokens = max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
             cache_policy = resolve_cache_ttl_prune_policy(
                 model_name,
                 override=cache_ttl_prune_config,

@@ -1,5 +1,5 @@
 """[INPUT]
-- myrm_agent_harness.toolkits.llms.catalog::model_facts (POS: built-in model catalog)
+- myrm_agent_harness.toolkits.llms.catalog::resolve_catalog_window (POS: three-state catalog window resolver)
 
 [OUTPUT]
 - model_switch_preflight: context-window fit and compaction estimate for a model switch
@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 
 from fastapi.responses import JSONResponse
-from myrm_agent_harness.toolkits.llms.catalog import model_facts
+from myrm_agent_harness.toolkits.llms.catalog import resolve_catalog_window
 from pydantic import BaseModel, Field
 
 from app.core.utils.response_utils import success_response
@@ -75,13 +75,13 @@ def _resolve_target_max_input_tokens(
 ) -> int | None:
     """Resolve the target model context window for preflight checks.
 
-    Priority: explicit frontend capability value > model catalog.
+    Priority: explicit frontend capability value > strict catalog / built-in cloud inference.
     Returns None when the window is unknown (caller skips the warning).
     """
     if isinstance(fallback, int) and fallback > 0:
         return fallback
-    window = (model_facts(model) or {}).get("max_input_tokens")
-    return int(window) if isinstance(window, (int, float)) and window > 0 else None
+    resolved = resolve_catalog_window(model)
+    return resolved.tokens if resolved.tokens is not None and resolved.tokens > 0 else None
 
 
 @router.post("/model-switch-preflight", response_model=StandardSuccessResponse)

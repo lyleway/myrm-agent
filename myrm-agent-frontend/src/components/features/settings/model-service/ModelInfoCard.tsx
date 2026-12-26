@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useState, useEffect, useCallback } from 'react';
+import { memo, useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { Eye, Wrench, Brain, Headphones, Video, Save, HelpCircle, BarChart3 } from 'lucide-react';
 import JsonEditor from '@/components/features/settings/JsonEditor';
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/p
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import useProviderStore from '@/store/useProviderStore';
 import type { CustomModelInfo, CustomProviderType } from '@/store/config/providerTypes';
+import { sanitizeUserOverrideRecord } from '@/store/config/modelInfoLayering';
 import { getModelsForProvider, mapToCustomModelInfo, type ModelsDevModel } from '@/services/models-dev';
 import { toast } from '@/hooks/shared/useToast';
 
@@ -18,10 +19,10 @@ interface ModelInfoCardProps {
   model: string;
   providerType?: CustomProviderType;
   apiUrl?: string;
+  apiKey?: string;
   onClose?: () => void;
 }
 
-// 能力图标组件
 const CapabilityIcon = memo<{
   enabled?: boolean;
   icon: React.ReactNode;
@@ -45,10 +46,8 @@ const CapabilityIcon = memo<{
     </Tooltip>
   </TooltipProvider>
 ));
-
 CapabilityIcon.displayName = 'CapabilityIcon';
 
-// 可编辑字段组件（始终可编辑）
 const EditableField = memo<{
   label: string;
   value: string | number | undefined;
@@ -82,84 +81,110 @@ const EditableField = memo<{
     />
   </div>
 ));
-
 EditableField.displayName = 'EditableField';
 
-// 模型信息卡片主体（始终可编辑）
-const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerType, apiUrl, onClose }) => {
+const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerType, apiUrl, apiKey, onClose }) => {
   const t = useTranslations('settings.modelService.modelInfo');
-  const [editedInfo, setEditedInfo] = useState<Partial<CustomModelInfo>>({});
+  const getUserModelOverride = useProviderStore((state) => state.getUserModelOverride);
+  const getDiscoveredModelInfo = useProviderStore((state) => state.getDiscoveredModelInfo);
+  const setModelInfo = useProviderStore((state) => state.setModelInfo);
+  const mergeDiscoveredModelInfo = useProviderStore((state) => state.mergeDiscoveredModelInfo);
+
+  const savedOverride = getUserModelOverride(providerId, model);
+  const discoveredInfo = getDiscoveredModelInfo(providerId, model, apiUrl);
+
+  const [userOverrides, setUserOverrides] = useState<Partial<CustomModelInfo>>(() => savedOverride ?? {});
   const [hasChanges, setHasChanges] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [catalogPreview, setCatalogPreview] = useState<CustomModelInfo | null>(null);
   const [modelsDevModel, setModelsDevModel] = useState<ModelsDevModel | null>(null);
 
-  const { getModelInfo, setModelInfo } = useProviderStore();
-  const modelInfo = getModelInfo(providerId, model);
-
-  // 初始化：如果用户已编辑过，展示用户编辑的内容
   useEffect(() => {
-    if (modelInfo) {
-      setEditedInfo(modelInfo);
-    }
+    setUserOverrides(savedOverride ?? {});
     setHasChanges(false);
-  }, [modelInfo]);
+  }, [savedOverride]);
 
-  // 首次加载时自动从 models.dev 获取模型信息
-  const fetchModelInfoFromApi = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      const { models } = await getModelsForProvider(providerId, { providerType, apiUrl });
-      const found = models.find((m) => m.id === model || m.name === model);
-
-      if (found) {
-        setModelsDevModel(found);
-        const info = mapToCustomModelInfo(found);
-        setEditedInfo(info);
-        setHasChanges(true);
-      }
-    } catch {
-      // 静默失败，不显示错误提示
-    } finally {
-      setIsRefreshing(false);
-    }
-  }, [providerId, providerType, apiUrl, model]);
-
-  // 首次加载时尝试从 models.dev 获取（仅当没有现有信息时）
+  // 共用与 ModelImportDialog 同一套端点发现 + models.dev 合并函数：实报观测写入 discoveredModelInfo，不污染用户覆盖
   useEffect(() => {
-    if (!modelInfo) {
-      fetchModelInfoFromApi();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let cancelled = false;
+    setIsRefreshing(true);
+    getModelsForProvider(providerId, { providerType, apiUrl, apiKey, probeModels: [model] })
+      .then(({ models, discoveredByModel }) => {
+        if (cancelled) {
+          return;
+        }
+        const observed = discoveredByModel?.[model];
+        if (observed) {
+          mergeDiscoveredModelInfo({ [model]: observed });
+        }
+        const found = models.find((m) => m.id === model || m.name === model);
+        if (found) {
+          setModelsDevModel(found);
+          setCatalogPreview(mapToCustomModelInfo(found));
+        }
+      })
+      .catch(() => {
+        // 静默失败，保留本地覆盖与既有观测
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsRefreshing(false);
+        }
+      });
 
-  // 保存编辑（保留原来的 source，如果是从 API 选择的则保持 api）
-  const handleSave = useCallback(() => {
-    const info: CustomModelInfo = {
-      source: editedInfo.source || 'user',
-      lastUpdated: new Date().toISOString(),
-      max_input_tokens: editedInfo.max_input_tokens,
-      input_cost_per_million: editedInfo.input_cost_per_million,
-      output_cost_per_million: editedInfo.output_cost_per_million,
-      supports_vision: editedInfo.supports_vision,
-      supports_function_calling: editedInfo.supports_function_calling,
-      supports_reasoning: editedInfo.supports_reasoning,
-      supports_audio_input: editedInfo.supports_audio_input,
-      supports_video_input: editedInfo.supports_video_input,
-      temperature: editedInfo.temperature,
-      extraParams: editedInfo.extraParams,
+    return () => {
+      cancelled = true;
     };
-    setModelInfo(providerId, model, info);
+  }, [providerId, providerType, apiUrl, apiKey, model, mergeDiscoveredModelInfo]);
+
+  const effectiveDisplay = useMemo<Partial<CustomModelInfo>>(() => {
+    const discoveredWindow = discoveredInfo?.max_input_tokens ?? discoveredInfo?.total_context_tokens;
+    return {
+      max_input_tokens:
+        userOverrides.max_input_tokens ?? discoveredWindow ?? catalogPreview?.max_input_tokens,
+      input_cost_per_million:
+        userOverrides.input_cost_per_million ?? catalogPreview?.input_cost_per_million,
+      output_cost_per_million:
+        userOverrides.output_cost_per_million ?? catalogPreview?.output_cost_per_million,
+      supports_vision:
+        userOverrides.supports_vision ?? discoveredInfo?.supports_vision ?? catalogPreview?.supports_vision,
+      supports_function_calling:
+        userOverrides.supports_function_calling ??
+        discoveredInfo?.supports_function_calling ??
+        catalogPreview?.supports_function_calling,
+      supports_reasoning:
+        userOverrides.supports_reasoning ?? discoveredInfo?.supports_reasoning ?? catalogPreview?.supports_reasoning,
+      supports_audio_input:
+        userOverrides.supports_audio_input ??
+        discoveredInfo?.supports_audio_input ??
+        catalogPreview?.supports_audio_input,
+      supports_video_input:
+        userOverrides.supports_video_input ??
+        discoveredInfo?.supports_video_input ??
+        catalogPreview?.supports_video_input,
+      temperature: userOverrides.temperature,
+      extraParams: userOverrides.extraParams,
+    };
+  }, [userOverrides, discoveredInfo, catalogPreview]);
+
+  // 仅保存用户明确修改过的字段；若全部清空，删除覆盖记录以自动恢复下层观测/目录值
+  const handleSave = useCallback(() => {
+    const cleaned = sanitizeUserOverrideRecord({
+      ...userOverrides,
+      source: 'user',
+      lastUpdated: new Date().toISOString(),
+    });
+    setModelInfo(providerId, model, cleaned);
     setHasChanges(false);
     toast({
       title: t('saveSuccess'),
       variant: 'default',
     });
     onClose?.();
-  }, [editedInfo, providerId, model, setModelInfo, t, onClose]);
+  }, [userOverrides, providerId, model, setModelInfo, t, onClose]);
 
-  // 更新 extraParams
   const updateExtraParams = useCallback((value: Record<string, unknown> | undefined) => {
-    setEditedInfo((prev) => ({
+    setUserOverrides((prev) => ({
       ...prev,
       source: 'user',
       extraParams: value,
@@ -167,7 +192,6 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     setHasChanges(true);
   }, []);
 
-  // 更新编辑字段（手动编辑时标记为 user）
   const updateField = useCallback((field: keyof CustomModelInfo, value: string) => {
     const isNumeric = field.includes('million') || field.includes('token');
     let parsed: string | number | undefined;
@@ -179,23 +203,34 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     } else {
       parsed = value;
     }
-    setEditedInfo((prev) => ({ ...prev, source: 'user', [field]: parsed }));
+    setUserOverrides((prev) => ({ ...prev, source: 'user', [field]: parsed }));
     setHasChanges(true);
   }, []);
 
-  // 切换能力开关（手动编辑时标记为 user）
-  const toggleCapability = useCallback((field: keyof CustomModelInfo) => {
-    setEditedInfo((prev) => ({
-      ...prev,
-      source: 'user',
-      [field]: !prev[field],
-    }));
-    setHasChanges(true);
-  }, []);
+  const toggleCapability = useCallback(
+    (
+      field:
+        | 'supports_vision'
+        | 'supports_function_calling'
+        | 'supports_reasoning'
+        | 'supports_audio_input'
+        | 'supports_video_input',
+    ) => {
+      const currentValue = Boolean(effectiveDisplay[field]);
+      setUserOverrides((prev) => ({
+        ...prev,
+        source: 'user',
+        [field]: !currentValue,
+      }));
+      setHasChanges(true);
+    },
+    [effectiveDisplay],
+  );
+
+  const hasAnyKnownInfo = Boolean(savedOverride || discoveredInfo || modelsDevModel);
 
   return (
     <div className="space-y-4">
-      {/* 保存按钮 */}
       <div className="flex justify-end">
         <button
           onClick={handleSave}
@@ -212,41 +247,40 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
         </button>
       </div>
 
-      {/* 能力图标区（可点击切换） */}
       <div className="space-y-2">
         <span className="text-sm font-medium text-foreground mb-2 block">{t('capabilities')}</span>
         <div className="flex items-center gap-2 flex-wrap">
           <button onClick={() => toggleCapability('supports_vision')}>
             <CapabilityIcon
-              enabled={editedInfo.supports_vision}
+              enabled={effectiveDisplay.supports_vision}
               icon={<Eye className="w-4 h-4" />}
               label={t('vision')}
             />
           </button>
           <button onClick={() => toggleCapability('supports_function_calling')}>
             <CapabilityIcon
-              enabled={editedInfo.supports_function_calling}
+              enabled={effectiveDisplay.supports_function_calling}
               icon={<Wrench className="w-4 h-4" />}
               label={t('functionCalling')}
             />
           </button>
           <button onClick={() => toggleCapability('supports_audio_input')}>
             <CapabilityIcon
-              enabled={editedInfo.supports_audio_input}
+              enabled={effectiveDisplay.supports_audio_input}
               icon={<Headphones className="w-4 h-4" />}
               label={t('audioInput')}
             />
           </button>
           <button onClick={() => toggleCapability('supports_video_input')}>
             <CapabilityIcon
-              enabled={editedInfo.supports_video_input}
+              enabled={effectiveDisplay.supports_video_input}
               icon={<Video className="w-4 h-4" />}
               label={t('videoInput')}
             />
           </button>
           <button onClick={() => toggleCapability('supports_reasoning')}>
             <CapabilityIcon
-              enabled={editedInfo.supports_reasoning}
+              enabled={effectiveDisplay.supports_reasoning}
               icon={<Brain className="w-4 h-4" />}
               label={t('reasoning')}
             />
@@ -254,19 +288,19 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
         </div>
       </div>
 
-      {/* 详细信息区 */}
       <div className="bg-muted/30 rounded-lg p-3 space-y-1">
         <EditableField
           label={t('maxContextTokens')}
-          value={editedInfo.max_input_tokens}
+          value={userOverrides.max_input_tokens}
           type="number"
-          placeholder="128000"
+          placeholder={
+            effectiveDisplay.max_input_tokens !== undefined ? String(effectiveDisplay.max_input_tokens) : '128000'
+          }
           tooltip={t('contextTokensHint')}
           onChange={(v) => updateField('max_input_tokens', v)}
         />
       </div>
 
-      {/* 定价 */}
       <div className="bg-muted/30 rounded-lg p-3 space-y-1">
         <div className="flex items-center gap-1.5 mb-2">
           <BarChart3 className="w-3.5 h-3.5 text-muted-foreground" />
@@ -284,42 +318,47 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
         </div>
         <EditableField
           label={t('inputCostPerToken')}
-          value={editedInfo.input_cost_per_million ?? undefined}
+          value={userOverrides.input_cost_per_million}
           type="number"
-          placeholder="2.50"
+          placeholder={
+            effectiveDisplay.input_cost_per_million !== undefined
+              ? String(effectiveDisplay.input_cost_per_million)
+              : '2.50'
+          }
           onChange={(v) => updateField('input_cost_per_million', v)}
         />
         <EditableField
           label={t('outputCostPerToken')}
-          value={editedInfo.output_cost_per_million ?? undefined}
+          value={userOverrides.output_cost_per_million}
           type="number"
-          placeholder="10.00"
+          placeholder={
+            effectiveDisplay.output_cost_per_million !== undefined
+              ? String(effectiveDisplay.output_cost_per_million)
+              : '10.00'
+          }
           onChange={(v) => updateField('output_cost_per_million', v)}
         />
       </div>
 
-      {/* Temperature */}
       <div className="bg-muted/30 rounded-lg p-3">
         <TemperatureSlider
-          value={editedInfo.temperature ?? 0.7}
+          value={userOverrides.temperature ?? 0.7}
           onChange={(v) => {
-            setEditedInfo((prev) => ({ ...prev, source: 'user', temperature: v }));
+            setUserOverrides((prev) => ({ ...prev, source: 'user', temperature: v }));
             setHasChanges(true);
           }}
         />
       </div>
 
-      {/* 模型特有参数编辑器 */}
       <JsonEditor
-        value={editedInfo.extraParams || {}}
+        value={userOverrides.extraParams || {}}
         onChange={(val) => updateExtraParams(Object.keys(val).length > 0 ? val : undefined)}
         label={t('extraParams')}
         helpText={t('extraParamsHint')}
         placeholder={'{\n  "reasoning_effort": "high"\n}'}
       />
 
-      {/* 提示信息 */}
-      {!modelInfo && !modelsDevModel && !isRefreshing && (
+      {!hasAnyKnownInfo && !isRefreshing && (
         <div className="flex items-start gap-2 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg text-amber-700 dark:text-amber-400">
           <HelpCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
           <p className="text-xs">{t('noInfoHint')}</p>
@@ -328,10 +367,8 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     </div>
   );
 });
-
 ModelInfoCard.displayName = 'ModelInfoCard';
 
-// 弹出式模型信息卡片
 export const ModelInfoDialog = memo<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -339,7 +376,8 @@ export const ModelInfoDialog = memo<{
   model: string;
   providerType?: CustomProviderType;
   apiUrl?: string;
-}>(({ open, onOpenChange, providerId, model, providerType, apiUrl }) => {
+  apiKey?: string;
+}>(({ open, onOpenChange, providerId, model, providerType, apiUrl, apiKey }) => {
   const t = useTranslations('settings.modelService.modelInfo');
 
   return (
@@ -356,13 +394,13 @@ export const ModelInfoDialog = memo<{
           model={model}
           providerType={providerType}
           apiUrl={apiUrl}
+          apiKey={apiKey}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>
     </Dialog>
   );
 });
-
 ModelInfoDialog.displayName = 'ModelInfoDialog';
 
 export default ModelInfoCard;

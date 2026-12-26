@@ -37,7 +37,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final
 from urllib.parse import quote
 
-from myrm_agent_harness.toolkits.llms.catalog import model_facts
+from myrm_agent_harness.toolkits.llms.catalog import model_info
 from myrm_agent_harness.toolkits.llms.transport.anthropic_thinking import Thinking, request_thinking
 from myrm_agent_harness.toolkits.llms.transport.bedrock_content import (
     Block,
@@ -134,7 +134,7 @@ def _caller_tools(params: Mapping[str, object], model: str) -> list[Block]:
 def _forces_tool(model: str) -> bool:
     """Whether the model is known to take a forced ``toolChoice``: Claude does, the others as the catalog states."""
     return (
-        "claude" in model.lower() or (model_facts(model, "bedrock_converse") or {}).get("supports_tool_choice") is True
+        "claude" in model.lower() or (model_info(model, "bedrock_converse") or {}).get("supports_tool_choice") is True
     )
 
 
@@ -218,7 +218,7 @@ def _parallel_tool_use(
     """
     parallel = params.get("parallel_tool_calls")
     listed = any(
-        (model_facts(candidate, "bedrock_converse") or {}).get("supports_parallel_tool_use_config") is True
+        (model_info(candidate, "bedrock_converse") or {}).get("supports_parallel_tool_use_config") is True
         for candidate in (model, _base_model(model))
     )
     if not isinstance(parallel, bool) or not listed:

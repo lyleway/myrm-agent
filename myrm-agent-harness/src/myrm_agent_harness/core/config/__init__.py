@@ -15,16 +15,20 @@ Package entry point for framework-agnostic configuration types shared across age
 from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.core.config.llm import LLMConfig
 from myrm_agent_harness.core.config.model_identity import (
+    DEFAULT_MAX_CONTEXT_TOKENS,
     ModelIdentity,
     ModelPricing,
+    ResolvedContextWindow,
     ResolvedModelMetadata,
     WindowSource,
 )
 
 __all__ = [
+    "DEFAULT_MAX_CONTEXT_TOKENS",
     "LLMConfig",
     "ModelIdentity",
     "ModelPricing",
+    "ResolvedContextWindow",
     "ResolvedModelMetadata",
     "ToolGatewayConfig",
     "WindowSource",

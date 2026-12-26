@@ -1,5 +1,5 @@
 """[INPUT]
-- myrm_agent_harness.toolkits.llms.catalog::model_facts (POS: built-in model catalog)
+- myrm_agent_harness.toolkits.llms.catalog::InferredCatalogFacts, infer_builtin_cloud_facts, model_info (POS: strict catalog & isolated built-in cloud inference)
 - fastapi / pydantic (POS: route + schema primitives)
 
 [OUTPUT]
@@ -8,9 +8,10 @@
 - _build_capabilities
 
 [POS]
-Model metadata endpoint. Each name is looked up in the catalog (case-insensitive; a gateway name resolves to the
-model behind it), so the settings page shows real capabilities; a name the catalog does not know gets an empty
-capability set.
+Model metadata endpoint. Each name is looked up strictly in the catalog first, then (only for
+recognized built-in cloud providers) via isolated capability/window inference that never fabricates
+pricing, prompt caching, or web search flags. Local and unmapped custom endpoints receive an empty
+capability set rather than cross-provider guesses.
 """
 
 from __future__ import annotations
@@ -18,7 +19,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from fastapi.responses import JSONResponse
-from myrm_agent_harness.toolkits.llms.catalog import model_facts
+from myrm_agent_harness.toolkits.llms.catalog import (
+    InferredCatalogFacts,
+    infer_builtin_cloud_facts,
+    model_info,
+)
 from pydantic import BaseModel, Field
 
 from app.core.utils.response_utils import success_response
@@ -64,10 +69,20 @@ def _build_capabilities(info: Mapping[str, object]) -> ModelCapabilities:
     )
 
 
+def _build_inferred_capabilities(inferred: InferredCatalogFacts) -> ModelCapabilities:
+    """从内置云提供商隔离推断构建能力对象（绝不捏造价格、缓存、搜索或输出上限）。"""
+    return ModelCapabilities(
+        supports_vision=bool(inferred.supports_vision),
+        supports_function_calling=bool(inferred.supports_function_calling),
+        supports_reasoning=bool(inferred.supports_reasoning),
+        max_input_tokens=inferred.max_input_tokens,
+    )
+
+
 @router.post("/model-info/batch", response_model=StandardSuccessResponse)
 async def get_model_info_batch(request: ModelInfoBatchRequest) -> JSONResponse:
     """
-    批量获取模型的能力信息（目录查找，大小写不敏感；网关复合名回退到其背后的模型）
+    批量获取模型的能力信息（严格目录优先，已识别内置云提供商支持隔离推断；本地与未映射自定义端点不跨厂商猜窗）。
 
     Args:
         request: 包含模型名称列表的请求体
@@ -78,12 +93,16 @@ async def get_model_info_batch(request: ModelInfoBatchRequest) -> JSONResponse:
     result: dict[str, dict[str, object]] = {}
 
     for model in request.models:
-        info = model_facts(model)
-        if info:
-            capabilities = _build_capabilities(info)
-            result[model] = capabilities.model_dump()
+        provider_hint = model.split("/", 1)[0].strip() if "/" in model else None
+        strict = model_info(model, provider_hint)
+        if strict:
+            result[model] = _build_capabilities(strict).model_dump()
+            continue
+
+        inferred = infer_builtin_cloud_facts(model, provider_hint)
+        if inferred is not None:
+            result[model] = _build_inferred_capabilities(inferred).model_dump()
         else:
-            # 模型不在模型目录中，返回空能力
             result[model] = ModelCapabilities().model_dump()
 
     return success_response(data=result)
