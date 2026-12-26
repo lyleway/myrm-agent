@@ -119,19 +119,6 @@ class TaintTracker:
         if self._session_key is not None and label in _PERSISTED_LABELS:
             _remember_credential_taint(self._session_key, label, source)
 
-    def record_ingress_taint(
-        self,
-        label: TaintLabel = TaintLabel.UNTRUSTED_INGRESS,
-        source: str | None = None,
-    ) -> None:
-        """Record taint from an external inbound message (e.g. an untrusted channel webhook).
-
-        ``reset_all_guards`` rebuilds the tracker when an agent run starts, so a label recorded before
-        ``process_stream`` is gone before the first tool call; a host marks such a run with
-        ``set_untrusted_ingress`` instead.
-        """
-        self.record(label, source)
-
     def record_tool_output(self, tool_name: str, tool_input: dict[str, object] | None = None) -> None:
         """Record taint from a tool's output, extracting source via safety metadata."""
         from myrm_agent_harness.agent.security.tool_registry import resolve_safety_metadata
