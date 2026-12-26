@@ -11,7 +11,6 @@ myrm_agent_harness.agent.background_worker.registry
 myrm_agent_harness.agent.base_agent
 myrm_agent_harness.agent.config
 myrm_agent_harness.agent.config.exceptions
-myrm_agent_harness.agent.config.llm
 myrm_agent_harness.agent.config.parsers
 myrm_agent_harness.agent.config.readiness
 myrm_agent_harness.agent.context_guard

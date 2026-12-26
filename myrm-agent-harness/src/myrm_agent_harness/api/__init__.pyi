@@ -35,6 +35,10 @@ from myrm_agent_harness.api.config import (
     AgentConfig as AgentConfig,
     ConfigIncompleteError as ConfigIncompleteError,
     LLMConfig as LLMConfig,
+    ModelIdentity as ModelIdentity,
+    ModelPricing as ModelPricing,
+    ResolvedModelMetadata as ResolvedModelMetadata,
+    WindowSource as WindowSource,
 )
 from myrm_agent_harness.api.factory import (
     SkillAgent as SkillAgent,

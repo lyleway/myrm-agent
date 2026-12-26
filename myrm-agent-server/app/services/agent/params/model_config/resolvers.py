@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import logging
 
+from myrm_agent_harness.api.config import ModelIdentity
+
 from app.core.types import ModelConfig
 from app.core.wire.enrich import enrich_model_config
 
@@ -47,6 +49,7 @@ async def _resolve_model_config(
     from app.core.channel_bridge.model_resolver import (
         _extract_all_active_keys,
         _to_route_model_id,
+        resolve_custom_model_pricing,
     )
 
     if selection.provider_id == "default" or selection.provider_id == "auto":
@@ -106,6 +109,9 @@ async def _resolve_model_config(
         else None
     )
 
+    identity = ModelIdentity.from_provider_model(selection.provider_id, selection.model)
+    pricing = resolve_custom_model_pricing(full_model, providers_dict, identity=identity)
+
     return enrich_model_config(
         ModelConfig(
             model=full_model,
@@ -116,6 +122,8 @@ async def _resolve_model_config(
             api_keys=all_keys if len(all_keys) > 1 else None,
             credential_pool_strategy=selection.credential_pool_strategy,
             reasoning_effort=effort,
+            model_identity=identity,
+            model_pricing=pricing,
         ),
         provider_id=selection.provider_id,
     )

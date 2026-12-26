@@ -37,6 +37,7 @@ from langchain_core.runnables import Runnable, RunnableBinding
 from langchain_core.tools import BaseTool
 from pydantic import PrivateAttr
 
+from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
 from myrm_agent_harness.toolkits.llms.core.credential_pool import CredentialPool
 from myrm_agent_harness.toolkits.llms.errors.classifier import (
     ErrorKind,
@@ -275,6 +276,12 @@ class KeyPoolLLM(StructuredOutputMixin, BaseChatModel, WrapsChatModels):
     def wire_protocol(self) -> str | None:
         """Wire protocol of the pooled LLM instances (None when they declare none)."""
         return getattr(self._instances[self._primary_key], "wire_protocol", None)
+
+    @property
+    def resolved_metadata(self) -> ResolvedModelMetadata | None:
+        """Resolved model identity/window/pricing metadata bound to the pooled leaf instances."""
+        meta = getattr(self._instances[self._primary_key], "resolved_metadata", None)
+        return meta if isinstance(meta, ResolvedModelMetadata) else None
 
     @property
     def _llm_type(self) -> str:

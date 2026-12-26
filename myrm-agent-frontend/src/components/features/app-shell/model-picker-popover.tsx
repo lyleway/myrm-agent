@@ -103,7 +103,7 @@ export default function ModelPickerPopover({
   const [capabilities, setCapabilities] = useState<Record<string, ModelCapabilities>>({});
   const [costPerMillion, setCostPerMillion] = useState<Record<string, ModelCost>>({});
   // 防骚扰：对同一目标模型已确认选择过的次数（>=2 后不再提示）
-  const acknowledgedCountRef = useRef<Record<string, number>>({});
+  const [acknowledgedCounts, setAcknowledgedCounts] = useState<Record<string, number>>({});
   const hasFallbackSupport = !!onSelectFallback;
   const hasSafetyFallbackSupport = !!onSelectSafetyFallback;
   const hasMoaPresets = !!onSelectMoaPreset && (moaPresets?.length ?? 0) > 0;
@@ -148,15 +148,21 @@ export default function ModelPickerPopover({
     if (!open) {
       return;
     }
+    let cancelled = false;
     setSearch('');
     setActiveSlot('primary');
     setTimeout(() => inputRef.current?.focus(), 0);
 
-    const { mapped, costs, toFetch, nameMap } = collectLocalCapabilities(enabledModels, providers, customModelInfo);
+    const { mapped, costs, toFetch, localByKey } = collectLocalCapabilities(enabledModels, providers, customModelInfo);
 
     if (toFetch.length > 0) {
-      fetchModelCapabilitiesBatch(toFetch).then((caps) => {
-        mergeFetchedCapabilities(caps, toFetch, nameMap, mapped, costs);
+      Promise.resolve(fetchModelCapabilitiesBatch(toFetch)).then((caps) => {
+        if (cancelled) {
+          return;
+        }
+        if (caps) {
+          mergeFetchedCapabilities(caps, toFetch, mapped, costs, localByKey);
+        }
         applyLocalOwnedFallbacks(costs, enabledModels, providers);
         setCapabilities({ ...mapped });
         setCostPerMillion({ ...costs });
@@ -166,6 +172,9 @@ export default function ModelPickerPopover({
       setCapabilities(mapped);
       setCostPerMillion(costs);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [open, enabledModels, providers, customModelInfo]);
 
   const preflightMap = useModelSwitchPreflight({
@@ -192,10 +201,13 @@ export default function ModelPickerPopover({
         : safetyFallbackSelection;
 
   const handleModelClick = (providerId: string, model: string) => {
-    const preflight = preflightMap[`${providerId}/${model}`];
+    const key = `${providerId}/${model}`;
+    const preflight = preflightMap[key];
     if (preflight?.will_compress) {
-      const key = `${providerId}/${model}`;
-      acknowledgedCountRef.current[key] = (acknowledgedCountRef.current[key] ?? 0) + 1;
+      setAcknowledgedCounts((prev) => ({
+        ...prev,
+        [key]: (prev[key] ?? 0) + 1,
+      }));
     }
     if (activeSlot === 'fallback') {
       onSelectFallback?.(providerId, model);
@@ -291,7 +303,7 @@ export default function ModelPickerPopover({
                   capabilities={capabilities}
                   costPerMillion={costPerMillion}
                   preflightMap={preflightMap}
-                  acknowledgedCounts={acknowledgedCountRef}
+                  acknowledgedCounts={acknowledgedCounts}
                   restricted={restricted}
                   isModelAllowed={isModelAllowed}
                   onModelClick={handleModelClick}

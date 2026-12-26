@@ -14,6 +14,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.api import ConfigIncompleteError
+from myrm_agent_harness.api.config import ModelIdentity
 
 from app.core.wire.enrich import enrich_model_config
 
@@ -26,6 +27,7 @@ from .common import (
     _parse_route_model_id,
     _to_route_model_id,
 )
+from .pricing import resolve_custom_model_pricing
 
 logger = logging.getLogger(__name__)
 
@@ -142,6 +144,8 @@ def _fallback_model_from_providers(
                             model,
                         )
                     logger.debug("model_resolver: using default model %s", full_model)
+                    identity = ModelIdentity.from_provider_model(pid, model)
+                    pricing = resolve_custom_model_pricing(full_model, providers_dict, identity=identity)
                     return enrich_model_config(
                         ModelConfig(
                             model=full_model,
@@ -151,6 +155,8 @@ def _fallback_model_from_providers(
                             credential_pool_strategy=pool_strategy if len(all_keys) > 1 else None,
                             egress_proxy=egress_proxy,
                             model_kwargs=model_kwargs,
+                            model_identity=identity,
+                            model_pricing=pricing,
                         ),
                         provider_id=pid,
                     )
@@ -170,67 +176,130 @@ def _fallback_model_from_providers(
     )
 
 
-def _resolve_override(providers_dict: dict[str, object], model_name: str) -> "ModelConfig | None":
-    """Try to build a ModelConfig from providers for the given routed model name."""
+_COMPAT_FAMILIES: tuple[frozenset[str], ...] = (
+    frozenset({"openai", "siliconflow", "openai_compatible", "openai_like", "openai-compatible", "openai-like"}),
+    frozenset({"anthropic", "anthropic_compatible", "anthropic_like", "anthropic-compatible", "anthropic-like"}),
+    frozenset({"gemini", "gemini_compatible", "gemini_like", "gemini-compatible", "gemini-like"}),
+)
+
+
+def _compat_family_for(token: str) -> frozenset[str] | None:
+    lowered = token.strip().lower()
+    for family in _COMPAT_FAMILIES:
+        if lowered in family:
+            return family
+    return None
+
+
+def _provider_matches_model(provider: dict[str, object], pid: str, raw_model: str) -> tuple[bool, bool]:
+    """Return ``(matches, explicitly_listed)`` for a provider's enabledModels."""
+    raw_enabled = provider.get("enabledModels")
+    enabled_models = [str(m) for m in raw_enabled] if isinstance(raw_enabled, list) else []
+    if not enabled_models:
+        return True, False
+    matched = raw_model in enabled_models or (
+        pid == "vercel_ai_gateway"
+        and raw_model.removeprefix("vercel_ai_gateway/")
+        in {m.removeprefix("vercel_ai_gateway/") for m in enabled_models}
+    )
+    return matched, matched
+
+
+def _build_provider_model_config(
+    provider: dict[str, object],
+    pid: str,
+    raw_model: str,
+    all_keys: list[str],
+    providers_dict: dict[str, object] | None,
+) -> "ModelConfig":
     from app.core.types import ModelConfig
 
+    ptype = str(provider.get("providerType", "")) or None
+    oauth_base = provider.get("_oauthBaseUrl")
+    api_url = str(oauth_base) if oauth_base else str(provider.get("apiUrl") or provider.get("baseURL") or "")
+    api_url = api_url if api_url else None
+    egress_proxy_raw = provider.get("egressProxy") or provider.get("egress_proxy")
+    egress_proxy = str(egress_proxy_raw).strip() or None if egress_proxy_raw else None
+    pool_strategy = str(provider.get("credentialPoolStrategy", "")) or None
+    resolved_model = _to_route_model_id(pid, raw_model, ptype)
+    model_kwargs = _build_transport_headers(all_keys[0], pid, api_url)
+    identity = ModelIdentity.from_provider_model(pid, raw_model)
+    pricing = resolve_custom_model_pricing(resolved_model, providers_dict, identity=identity)
+    return enrich_model_config(
+        ModelConfig(
+            model=resolved_model,
+            api_key=all_keys[0],
+            base_url=api_url,
+            api_keys=all_keys if len(all_keys) > 1 else None,
+            credential_pool_strategy=pool_strategy if len(all_keys) > 1 else None,
+            egress_proxy=egress_proxy,
+            model_kwargs=model_kwargs,
+            model_identity=identity,
+            model_pricing=pricing,
+        ),
+        provider_id=pid,
+    )
+
+
+def _resolve_override(providers_dict: dict[str, object], model_name: str) -> "ModelConfig | None":
+    """Two-phase override resolution: exact ``provider_id`` first, compatible family second (refusing ambiguity)."""
     provider_id, raw_model = _parse_route_model_id(model_name)
 
-    providers: list[dict[str, object]] = providers_dict.get("providers", [])  # type: ignore[assignment]
+    providers_raw = providers_dict.get("providers")
+    providers: list[dict[str, object]] = (
+        [p for p in providers_raw if isinstance(p, dict)] if isinstance(providers_raw, list) else []
+    )
 
-    openai_compat_ids = {
-        "openai",
-        "siliconflow",
-        "openai_compatible",
-        "openai_like",
-        "openai-compatible",
-        "openai-like",
-    }
-
+    # Pass 1: exact provider_id match always wins over any compatible gateway listed earlier.
     for p in providers:
-        is_enabled = p.get("isEnabled") or p.get("enabled")
-        if not is_enabled:
+        if not (p.get("isEnabled") or p.get("enabled")):
             continue
         pid = str(p.get("id", ""))
-        ptype = str(p.get("providerType", ""))
-
-        is_exact = pid == provider_id
-        is_compat = provider_id in openai_compat_ids and (pid in openai_compat_ids or ptype == provider_id)
-        if not is_exact and not is_compat:
+        if pid != provider_id:
             continue
-
-        enabled_models: list[str] = p.get("enabledModels", [])  # type: ignore[assignment]
-        if enabled_models:
-            matched = raw_model in enabled_models or (
-                pid == "vercel_ai_gateway"
-                and raw_model.removeprefix("vercel_ai_gateway/") in {m.removeprefix("vercel_ai_gateway/") for m in enabled_models}
-            )
-            if not matched:
-                continue
-
+        matched, _ = _provider_matches_model(p, pid, raw_model)
+        if not matched:
+            continue
         all_keys = _extract_all_active_keys(p)
         if not all_keys:
             continue
-        # OAuth-injected base_url takes precedence (e.g. the xAI SuperGrok endpoint)
-        oauth_base = p.get("_oauthBaseUrl")
-        api_url = str(oauth_base) if oauth_base else str(p.get("apiUrl") or p.get("baseURL") or "")
-        api_url = api_url if api_url else None
-        egress_proxy_raw = p.get("egressProxy") or p.get("egress_proxy")
-        egress_proxy = str(egress_proxy_raw).strip() or None if egress_proxy_raw else None
-        pool_strategy = str(p.get("credentialPoolStrategy", "")) or None
-        resolved_model = _to_route_model_id(pid, raw_model, ptype or None)
-        model_kwargs = _build_transport_headers(all_keys[0], pid, api_url)
-        return enrich_model_config(
-            ModelConfig(
-                model=resolved_model,
-                api_key=all_keys[0],
-                base_url=api_url,
-                api_keys=all_keys if len(all_keys) > 1 else None,
-                credential_pool_strategy=pool_strategy if len(all_keys) > 1 else None,
-                egress_proxy=egress_proxy,
-                model_kwargs=model_kwargs,
-            ),
-            provider_id=pid,
-        )
+        return _build_provider_model_config(p, pid, raw_model, all_keys, providers_dict)
 
+    # Pass 2: compatible family match when no exact provider matched; refuse ambiguous matches.
+    family = _compat_family_for(provider_id)
+    if family is None:
+        return None
+
+    compat_candidates: list[tuple[dict[str, object], str, list[str], bool]] = []
+    for p in providers:
+        if not (p.get("isEnabled") or p.get("enabled")):
+            continue
+        pid = str(p.get("id", ""))
+        ptype = str(p.get("providerType", "")).strip().lower()
+        if pid.lower() not in family and ptype not in family:
+            continue
+        matched, is_explicit = _provider_matches_model(p, pid, raw_model)
+        if not matched:
+            continue
+        all_keys = _extract_all_active_keys(p)
+        if not all_keys:
+            continue
+        compat_candidates.append((p, pid, all_keys, is_explicit))
+
+    if not compat_candidates:
+        return None
+    if len(compat_candidates) == 1:
+        p, pid, all_keys, _ = compat_candidates[0]
+        return _build_provider_model_config(p, pid, raw_model, all_keys, providers_dict)
+
+    explicit_candidates = [item for item in compat_candidates if item[3]]
+    if len(explicit_candidates) == 1:
+        p, pid, all_keys, _ = explicit_candidates[0]
+        return _build_provider_model_config(p, pid, raw_model, all_keys, providers_dict)
+
+    logger.warning(
+        "model_resolver: ambiguous compatible providers %s for override '%s'; refusing to guess",
+        [item[1] for item in (explicit_candidates or compat_candidates)],
+        model_name,
+    )
     return None

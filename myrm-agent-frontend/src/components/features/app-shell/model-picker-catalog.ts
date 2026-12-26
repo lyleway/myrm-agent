@@ -1,11 +1,11 @@
 /**
- * [INPUT] @/store/config/providerTypes::getRoutedModelName (POS: 路由名), @/store/config/trustedSplitStackEndpoint::isLocalOrTrustedSplitStackApiUrl (POS: 本地 / 受信任私网端点判定), @/services/llm-config (POS: 模型能力与压缩预检 DTO)
- * [OUTPUT] collectLocalCapabilities / mergeFetchedCapabilities / applyLocalOwnedFallbacks: 模型能力与成本映射; groupModelsByProvider: 搜索过滤与 Provider 分组（含 $0 / free / local 查询）; buildPreflightPairs / buildPreflightSignature / mapPreflightResults: 压缩预检请求与结果映射
- * [POS] ModelPickerPopover 的纯数据逻辑与共享类型，无 React 依赖。
+ * [INPUT] @/store/config/providerTypes (POS: Provider 与自定义模型配置类型), @/store/config/trustedSplitStackEndpoint::isLocalOrTrustedSplitStackApiUrl (POS: 本地 / 受信任私网端点判定), @/services/llm-config (POS: 模型能力与压缩预检 DTO)
+ * [OUTPUT] makeModelKey / perMillionToPerToken / collectLocalCapabilities / mergeFetchedCapabilities / applyLocalOwnedFallbacks: 按完整 providerId/rawModel 键的模型能力与成本合并; groupModelsByProvider: 搜索过滤与 Provider 分组（含 $0 / free / local 查询）; buildPreflightPairs / buildPreflightSignature / mapPreflightResults: 压缩预检请求与结果映射
+ * [POS] ModelPickerPopover 与 EnabledModelSelect 共用的纯数据逻辑与共享类型，无 React 依赖。
  */
 
 import type { ModelCapabilities, ModelSwitchPreflightResult } from '@/services/llm-config';
-import { getRoutedModelName, type CustomModelInfo, type ProviderConfig } from '@/store/config/providerTypes';
+import type { CustomModelInfo, ProviderConfig } from '@/store/config/providerTypes';
 import { isLocalOrTrustedSplitStackApiUrl } from '@/store/config/trustedSplitStackEndpoint';
 
 export interface PickerModelSelection {
@@ -43,7 +43,8 @@ export interface ProviderModels {
 export interface PreflightPair {
   providerId: string;
   model: string;
-  liteName: string;
+  /** Full canonical key ``providerId/rawModel`` (avoids route-prefix collisions across providers). */
+  modelKey: string;
   maxInput: number | null;
 }
 
@@ -54,46 +55,121 @@ export interface PreflightRequestContext {
   turnCount: number | null | undefined;
 }
 
-/** Capabilities and costs known from custom model info, plus the route names that still need a server lookup. */
+/** Build the canonical ``providerId/rawModel`` key used across picker capabilities, costs, and preflight. */
+export function makeModelKey(providerId: string, model: string): string {
+  return `${providerId}/${model}`;
+}
+
+function isNonNegativeFinite(value: number | undefined | null): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+/** Convert USD per million tokens into USD per single token, preserving explicit $0. */
+export function perMillionToPerToken(value: number | undefined | null): number | null {
+  return isNonNegativeFinite(value) ? value / 1_000_000 : null;
+}
+
+function needsServerEnrichment(local: CustomModelInfo | undefined): boolean {
+  if (!local) {
+    return true;
+  }
+  return (
+    typeof local.supports_vision !== 'boolean' ||
+    typeof local.supports_function_calling !== 'boolean' ||
+    typeof local.supports_reasoning !== 'boolean' ||
+    !(typeof local.max_input_tokens === 'number' && local.max_input_tokens > 0) ||
+    !isNonNegativeFinite(local.input_cost_per_million) ||
+    !isNonNegativeFinite(local.output_cost_per_million)
+  );
+}
+
+function mergeCapabilityFields(
+  local: CustomModelInfo | undefined,
+  fetched: ModelCapabilities | undefined,
+): ModelCapabilities {
+  const localInToken = perMillionToPerToken(local?.input_cost_per_million);
+  const localOutToken = perMillionToPerToken(local?.output_cost_per_million);
+  const fetchedInToken = isNonNegativeFinite(fetched?.input_cost_per_token) ? fetched.input_cost_per_token : null;
+  const fetchedOutToken = isNonNegativeFinite(fetched?.output_cost_per_token) ? fetched.output_cost_per_token : null;
+
+  return {
+    supports_vision:
+      typeof local?.supports_vision === 'boolean' ? local.supports_vision : Boolean(fetched?.supports_vision),
+    supports_function_calling:
+      typeof local?.supports_function_calling === 'boolean'
+        ? local.supports_function_calling
+        : Boolean(fetched?.supports_function_calling),
+    supports_reasoning:
+      typeof local?.supports_reasoning === 'boolean' ? local.supports_reasoning : Boolean(fetched?.supports_reasoning),
+    supports_audio_input:
+      typeof local?.supports_audio_input === 'boolean'
+        ? local.supports_audio_input
+        : Boolean(fetched?.supports_audio_input),
+    supports_video_input:
+      typeof local?.supports_video_input === 'boolean'
+        ? local.supports_video_input
+        : Boolean(fetched?.supports_video_input),
+    supports_web_search: Boolean(fetched?.supports_web_search),
+    supports_prompt_caching: Boolean(fetched?.supports_prompt_caching),
+    input_cost_per_token: localInToken ?? fetchedInToken,
+    output_cost_per_token: localOutToken ?? fetchedOutToken,
+    max_input_tokens:
+      typeof local?.max_input_tokens === 'number' && local.max_input_tokens > 0
+        ? local.max_input_tokens
+        : (fetched?.max_input_tokens ?? null),
+    max_output_tokens: fetched?.max_output_tokens ?? null,
+  };
+}
+
+function resolveModelCost(
+  local: CustomModelInfo | undefined,
+  fetched: ModelCapabilities | undefined,
+): ModelCost | undefined {
+  const localIn = isNonNegativeFinite(local?.input_cost_per_million) ? local.input_cost_per_million : null;
+  const localOut = isNonNegativeFinite(local?.output_cost_per_million) ? local.output_cost_per_million : null;
+  const fetchedIn = isNonNegativeFinite(fetched?.input_cost_per_token) ? fetched.input_cost_per_token * 1_000_000 : null;
+  const fetchedOut = isNonNegativeFinite(fetched?.output_cost_per_token)
+    ? fetched.output_cost_per_token * 1_000_000
+    : null;
+  const input = localIn ?? fetchedIn;
+  const output = localOut ?? fetchedOut;
+  if (input === null || output === null) {
+    return undefined;
+  }
+  return { input, output };
+}
+
+/**
+ * Collect local capabilities and costs keyed by full ``providerId/rawModel``.
+ * Partial local records still queue their key into ``toFetch`` so missing fields merge from the server.
+ */
 export function collectLocalCapabilities(
   enabledModels: EnabledModel[],
-  providers: ProviderConfig[],
+  _providers: ProviderConfig[],
   customModelInfo: Record<string, CustomModelInfo>,
 ) {
   const mapped: Record<string, ModelCapabilities> = {};
   const costs: Record<string, ModelCost> = {};
   const toFetch: string[] = [];
-  const nameMap: Record<string, string> = {};
+  const localByKey: Record<string, CustomModelInfo> = {};
 
   for (const em of enabledModels) {
-    const localKey = `${em.providerId}/${em.model}`;
-    const local = customModelInfo[localKey];
+    const modelKey = makeModelKey(em.providerId, em.model);
+    const local = customModelInfo[modelKey];
     if (local) {
-      mapped[em.model] = {
-        supports_vision: local.supports_vision || false,
-        supports_function_calling: local.supports_function_calling || false,
-        supports_reasoning: local.supports_reasoning || false,
-        supports_audio_input: local.supports_audio_input || false,
-        supports_video_input: local.supports_video_input || false,
-        supports_web_search: false,
-        supports_prompt_caching: false,
-        input_cost_per_token: local.input_cost_per_million || null,
-        output_cost_per_token: local.output_cost_per_million || null,
-        max_input_tokens: local.max_input_tokens || null,
-        max_output_tokens: null,
-      };
-      if (typeof local.input_cost_per_million === 'number' && typeof local.output_cost_per_million === 'number') {
-        costs[em.model] = { input: local.input_cost_per_million, output: local.output_cost_per_million };
+      localByKey[modelKey] = local;
+      mapped[modelKey] = mergeCapabilityFields(local, undefined);
+      const localCost = resolveModelCost(local, undefined);
+      if (localCost) {
+        costs[modelKey] = localCost;
       }
-    } else {
-      const prov = providers.find((p) => p.id === em.providerId);
-      const liteName = getRoutedModelName(em.providerId, em.model, prov?.providerType);
-      toFetch.push(liteName);
-      nameMap[liteName] = em.model;
+    }
+    if (needsServerEnrichment(local)) {
+      toFetch.push(modelKey);
     }
   }
 
-  return { mapped, costs, toFetch, nameMap };
+  return { mapped, costs, toFetch, localByKey };
 }
 
 /** Self-hosted endpoints (ollama, LM Studio, trusted split-stack URLs) without explicit pricing cost nothing at the margin. */
@@ -103,38 +179,38 @@ export function applyLocalOwnedFallbacks(
   providers: ProviderConfig[],
 ): void {
   for (const em of enabledModels) {
-    if (!targetCosts[em.model]) {
+    const modelKey = makeModelKey(em.providerId, em.model);
+    if (!targetCosts[modelKey]) {
       const prov = providers.find((p) => p.id === em.providerId);
       const isLocal =
         prov?.id === 'ollama' ||
         prov?.id === 'lm_studio' ||
         isLocalOrTrustedSplitStackApiUrl(prov?.apiUrl || (prov as { customApiUrl?: string })?.customApiUrl);
       if (isLocal) {
-        targetCosts[em.model] = { input: 0, output: 0, isLocalOwned: true };
+        targetCosts[modelKey] = { input: 0, output: 0, isLocalOwned: true };
       }
     }
   }
 }
 
-/** Merges server-fetched capabilities (keyed by route name) into the per-model maps. */
+/** Merges server-fetched capabilities (keyed by ``providerId/rawModel``) per-field with any local record. */
 export function mergeFetchedCapabilities(
   caps: Record<string, ModelCapabilities>,
   toFetch: string[],
-  nameMap: Record<string, string>,
   mapped: Record<string, ModelCapabilities>,
   costs: Record<string, ModelCost>,
+  localByKey: Record<string, CustomModelInfo> = {},
 ): void {
-  for (const ln of toFetch) {
-    if (caps[ln]) {
-      const modelName = nameMap[ln];
-      mapped[modelName] = caps[ln];
-      const c = caps[ln];
-      if (typeof c.input_cost_per_token === 'number' && typeof c.output_cost_per_token === 'number') {
-        costs[modelName] = {
-          input: c.input_cost_per_token * 1_000_000,
-          output: c.output_cost_per_token * 1_000_000,
-        };
-      }
+  for (const modelKey of toFetch) {
+    const fetched = caps[modelKey];
+    if (!fetched) {
+      continue;
+    }
+    const local = localByKey[modelKey];
+    mapped[modelKey] = mergeCapabilityFields(local, fetched);
+    const resolvedCost = resolveModelCost(local, fetched);
+    if (resolvedCost) {
+      costs[modelKey] = resolvedCost;
     }
   }
 }
@@ -152,7 +228,7 @@ export function groupModelsByProvider(
   const isCostZeroQuery = q === '$0' || q === '0' || q === 'free' || q === 'local' || q === '本地' || q === '免费';
 
   for (const em of enabledModels) {
-    const cost = costPerMillion[em.model];
+    const cost = costPerMillion[makeModelKey(em.providerId, em.model)];
     const matchCostZero = isCostZeroQuery && cost?.isLocalOwned;
     const matchText =
       !q || em.model.toLowerCase().includes(q) || em.providerName.toLowerCase().includes(q) || matchCostZero;
@@ -184,14 +260,15 @@ export function buildPreflightPairs(
     if (!prov) {
       continue;
     }
-    const caps = capabilities[em.model];
+    const modelKey = makeModelKey(em.providerId, em.model);
+    const caps = capabilities[modelKey];
     if (!caps) {
       continue;
     }
     pairs.push({
       providerId: em.providerId,
       model: em.model,
-      liteName: getRoutedModelName(em.providerId, em.model, prov.providerType),
+      modelKey,
       maxInput: caps.max_input_tokens ?? null,
     });
   }
@@ -202,20 +279,20 @@ export function buildPreflightPairs(
 export function buildPreflightSignature(context: PreflightRequestContext, pairs: PreflightPair[]): string {
   const { chatId, estimatedTokens, compressStartRatio, turnCount } = context;
   return `${chatId ?? ''}:${estimatedTokens}:${compressStartRatio ?? ''}:${turnCount ?? ''}:${pairs
-    .map((p) => `${p.liteName}:${p.maxInput}`)
+    .map((p) => `${p.modelKey}:${p.maxInput}`)
     .join('|')}`;
 }
 
-/** Re-keys server results (by route name) to `providerId/model`. */
+/** Maps server preflight results keyed by ``providerId/rawModel`` onto the candidate list. */
 export function mapPreflightResults(
   pairs: PreflightPair[],
   results: Record<string, ModelSwitchPreflightResult>,
 ): Record<string, ModelSwitchPreflightResult> {
   const mapped: Record<string, ModelSwitchPreflightResult> = {};
   for (const p of pairs) {
-    const result = results[p.liteName];
+    const result = results[p.modelKey];
     if (result) {
-      mapped[`${p.providerId}/${p.model}`] = result;
+      mapped[p.modelKey] = result;
     }
   }
   return mapped;

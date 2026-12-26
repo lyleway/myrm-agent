@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from myrm_agent_harness.core.config.model_identity import ModelPricing
 from myrm_agent_harness.toolkits.llms.catalog import cost_per_token
 
 # A picodollar is far below any billable amount and far above the float noise left by subtracting two bills of the
@@ -55,6 +56,39 @@ class CostResult:
         return self.status != CostStatus.UNKNOWN
 
 
+def _is_free_variant(model: str) -> bool:
+    return model.strip().lower().endswith(":free")
+
+
+def _price_with_override(
+    pricing: ModelPricing,
+    prompt_tokens: int,
+    completion_tokens: int,
+    cache_read_tokens: int,
+    cache_write_tokens: int,
+) -> tuple[float, float]:
+    """Compute (total USD, cache savings USD) from call-scoped pricing overrides."""
+    cached = max(0, min(cache_read_tokens, prompt_tokens))
+    written = max(0, min(cache_write_tokens, prompt_tokens - cached))
+    fresh = max(0, prompt_tokens) - cached - written
+    read_rate = (
+        pricing.input_cost_per_token
+        if pricing.cache_read_input_token_cost is None
+        else pricing.cache_read_input_token_cost
+    )
+    write_rate = (
+        pricing.input_cost_per_token
+        if pricing.cache_creation_input_token_cost is None
+        else pricing.cache_creation_input_token_cost
+    )
+    prompt_cost = fresh * pricing.input_cost_per_token + cached * read_rate + written * write_rate
+    total = prompt_cost + max(0, completion_tokens) * pricing.output_cost_per_token
+    if not (cache_read_tokens or cache_write_tokens):
+        return total, 0.0
+    uncached_prompt = max(0, prompt_tokens) * pricing.input_cost_per_token
+    return total, round(uncached_prompt - prompt_cost, _SAVINGS_DECIMALS) or 0.0
+
+
 def _priced(
     model: str,
     prompt_tokens: int,
@@ -62,11 +96,11 @@ def _priced(
     cache_read_tokens: int,
     cache_write_tokens: int,
     provider: str | None,
-) -> tuple[float, float]:
-    """(total USD, cache savings USD) for the model, or zeros when the catalog has no price for it.
+) -> tuple[float, float] | None:
+    """(total USD, cache savings USD) for the model, or None when the catalog has no price table for it.
 
-    The uncached bill is read only when the call touched the cache; the completion is billed alike in both, so the
-    savings are a difference of prompt costs.
+    A valid $0.0 price table returns ``(0.0, 0.0)`` rather than ``None`` so legitimate free models
+    are distinguished from unpriced models.
     """
     costs = cost_per_token(
         model,
@@ -77,7 +111,7 @@ def _priced(
         provider=provider,
     )
     if costs is None:
-        return 0.0, 0.0
+        return None
     total = costs[0] + costs[1]
     if not (cache_read_tokens or cache_write_tokens):
         return total, 0.0
@@ -95,23 +129,34 @@ def compute_cost_by_tokens(
     cache_write_tokens: int = 0,
     custom_llm_provider: str | None = None,
     request_model: str | None = None,
+    pricing_override: ModelPricing | None = None,
 ) -> CostResult:
     """Cache-aware cost and cache savings from token counts; ``prompt_tokens`` includes the cached tokens."""
     target = (request_model or model or "").strip()
     if not target or (prompt_tokens <= 0 and completion_tokens <= 0):
         return CostResult()
 
-    usd, savings = _priced(
+    if pricing_override is not None:
+        usd, savings = _price_with_override(
+            pricing_override, prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens
+        )
+        return CostResult(usd=usd, status=CostStatus.ACTUAL, cache_savings_usd=savings)
+
+    direct = _priced(
         target, prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, custom_llm_provider
     )
-    if usd > 0:
-        return CostResult(usd=usd, status=CostStatus.ACTUAL, cache_savings_usd=savings)
+    if direct is not None:
+        return CostResult(usd=direct[0], status=CostStatus.ACTUAL, cache_savings_usd=direct[1])
+
+    # `:free` variants must never borrow paid pricing from another catalog entry.
+    if _is_free_variant(target):
+        return CostResult()
 
     _, separator, remainder = target.partition("/")
     if separator:
-        usd, savings = _priced(remainder, prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, None)
-        if usd > 0:
-            return CostResult(usd=usd, status=CostStatus.ESTIMATED, cache_savings_usd=savings)
+        fallback = _priced(remainder, prompt_tokens, completion_tokens, cache_read_tokens, cache_write_tokens, None)
+        if fallback is not None:
+            return CostResult(usd=fallback[0], status=CostStatus.ESTIMATED, cache_savings_usd=fallback[1])
     return CostResult()
 
 

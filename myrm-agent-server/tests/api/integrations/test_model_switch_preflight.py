@@ -384,3 +384,30 @@ class TestPreflightWindowResolution:
         item = response.json()["data"]["results"][0]
         assert item["found"] is False
         assert item["new_window"] is None
+
+    def test_full_provider_raw_model_keys_preserve_distinct_windows(self, client: TestClient) -> None:
+        """Two providers sharing a raw model slug keep independent preflight results under providerId/rawModel keys."""
+        catalog_map = {
+            "vercel_ai_gateway/anthropic/claude-opus-4.6": {"max_input_tokens": 200_000},
+            "anthropic/claude-opus-4.6": {"max_input_tokens": 1_000_000},
+        }
+        with patch(
+            "app.api.integrations.llms.preflight.model_facts",
+            side_effect=lambda model: catalog_map.get(model),
+        ):
+            response = client.post(
+                "/api/v1/integrations/llm/model-switch-preflight",
+                json={
+                    "estimated_tokens": 150_000,
+                    "models": [
+                        {"model": "vercel_ai_gateway/anthropic/claude-opus-4.6"},
+                        {"model": "anthropic/claude-opus-4.6"},
+                    ],
+                },
+            )
+        assert response.status_code == 200
+        by_model = {item["model"]: item for item in response.json()["data"]["results"]}
+        assert by_model["vercel_ai_gateway/anthropic/claude-opus-4.6"]["new_window"] == 200_000
+        assert by_model["vercel_ai_gateway/anthropic/claude-opus-4.6"]["will_compress"] is True
+        assert by_model["anthropic/claude-opus-4.6"]["new_window"] == 1_000_000
+        assert by_model["anthropic/claude-opus-4.6"]["will_compress"] is False

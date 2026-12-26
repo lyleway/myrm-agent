@@ -20,6 +20,7 @@ from abc import ABC, abstractmethod
 
 from langchain_core.language_models import BaseChatModel
 
+from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
 from myrm_agent_harness.toolkits.llms.catalog import model_facts
 
 
@@ -53,6 +54,12 @@ def get_model_context_limit(llm: BaseChatModel) -> int | None:
         windows = [window for window in map(get_model_context_limit, llm.wrapped_models()) if window is not None]
         return min(windows) if windows else None
 
+    resolved_meta = getattr(llm, "resolved_metadata", None)
+    if isinstance(resolved_meta, ResolvedModelMetadata):
+        bound_window = _positive_int(resolved_meta.max_context_tokens)
+        if bound_window is not None:
+            return bound_window
+
     for attr in ("n_ctx", "model_max_context_length", "max_input_tokens"):
         val = getattr(llm, attr, None)
         if isinstance(val, int) and val > 0:
@@ -66,6 +73,9 @@ def get_model_context_limit(llm: BaseChatModel) -> int | None:
             num_ctx = options.get("num_ctx")
             if isinstance(num_ctx, int) and num_ctx > 0:
                 return num_ctx
+
+    if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
+        return _positive_int((model_facts(resolved_meta.identity.qualified_id) or {}).get("max_input_tokens"))
 
     model_name = getattr(llm, "model_name", "") or getattr(llm, "model", "") or ""
     # Chat-model objects are duck-typed here: a wrapper that exposes no usable name is "unknown", not an error.
