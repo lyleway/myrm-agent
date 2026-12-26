@@ -423,14 +423,14 @@ async def auto_extract_memories(
         llm_func = create_extraction_llm_func(llm_for_extraction)
         if correction_detected:
             logger.info("Correction signals detected in conversation, enhancing extraction prompt")
+        from myrm_agent_harness.agent._internals.context_budget import resolve_extraction_max_input_chars
+        from myrm_agent_harness.agent.middlewares.security.outbound_privacy_guard import sanitize_outbound_text
+        from myrm_agent_harness.toolkits.memory.strategies.extractor import extract_memories_from_conversation
+
         config = ExtractionConfig(
             enable_task_digest=True,
             wiki_boundary_enabled=wiki_boundary_enabled,
-        )
-
-        from myrm_agent_harness.agent.middlewares.security.outbound_privacy_guard import sanitize_outbound_text
-        from myrm_agent_harness.toolkits.memory.strategies.extractor import (
-            extract_memories_from_conversation,
+            max_input_chars=resolve_extraction_max_input_chars(llm_for_extraction),
         )
 
         # The extractor checks every memory against the text it was given, so the model and that check must read the

@@ -404,3 +404,38 @@ async def test_pre_compact_callback_exception_fails_safe_without_breaking_pipeli
     assert CANCEL_COMPACTION_METADATA_KEY not in processed.metadata
 
 
+@pytest.mark.asyncio
+async def test_pre_compact_reads_main_window_not_summarizer_window() -> None:
+    """PreCompactProcessor computes pressure against main_llm_max_context_tokens, not summarizer window."""
+    compress_proc = CompressProcessor(max_context_tokens=128_000)
+    summarize_proc = SummarizeProcessor(config=ContextConfig(max_context_tokens=128_000))
+    recorded_pressure: list[float] = []
+
+    async def cancel_cb(**kwargs: object) -> PreCompactDecision:
+        recorded_pressure.append(float(kwargs["token_pressure_ratio"]))  # type: ignore[arg-type]
+        return PreCompactDecision(action=PreCompactAction.CANCEL, reason="main_window_check")
+
+    pre_compact_proc = PreCompactProcessor(
+        compress_processor=compress_proc,
+        summarize_processor=summarize_proc,
+        on_pre_compact=cancel_cb,
+    )
+
+    # ~2,000 tokens: against 1M main window it is 0.2% (CANCEL passes); against 2,000 summarizer it would veto!
+    context = ProcessorContext(
+        messages=[HumanMessage(content="word " * 1900)],
+        user_query="test",
+        chat_id="chat-dual-window",
+        metadata={
+            "pre_compact_tier": "compress",
+            "main_llm_max_context_tokens": 1_000_000,
+            "summarizer_max_context_tokens": 2_000,
+        },
+    )
+
+    processed = await pre_compact_proc.process(context)
+    assert len(recorded_pressure) == 1
+    assert recorded_pressure[0] < 0.05
+    assert processed.metadata.get(CANCEL_COMPACTION_METADATA_KEY) is True
+
+

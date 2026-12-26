@@ -93,6 +93,28 @@ async def test_overflow_stage2_truncation(ctx):
     truncate_mock.assert_called_once()
 
 
+@pytest.mark.asyncio
+async def test_overflow_stage2_zero_progress_stops_retry(ctx):
+    """Stage 2 (retries==1) with saved==0 marks compression_exhausted and returns False."""
+    executor = _make_executor(ctx)
+    exc = RuntimeError("context length exceeded")
+
+    with (
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery.is_context_overflow",
+            return_value=True,
+        ),
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery._truncate_oldest_rounds",
+            return_value=0,
+        ),
+    ):
+        result = await executor._handle_overflow(exc, 1)
+
+    assert result is False
+    assert ctx.stats.compression_exhausted is True
+
+
 # ─── _handle_transient_retry ─────────────────────────────────────────────────
 
 

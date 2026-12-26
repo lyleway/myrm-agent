@@ -2,6 +2,7 @@
 - core.config.model_identity::DEFAULT_MAX_CONTEXT_TOKENS (POS: fallback context window SSOT)
 
 [OUTPUT]
+- MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY / SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY: 显式区分主会话与摘要模型的物理窗口元数据键
 - ContextConfig / DEFAULT_CONTEXT_CONFIG / get_compress_min_save_for_model
 
 [POS]
@@ -13,6 +14,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
+
+MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY: str = "main_llm_max_context_tokens"
+SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY: str = "summarizer_max_context_tokens"
 
 # Minimum compression savings threshold (Prompt Cache protection).
 # See CONTEXT_ENGINEERING.md §5.2.
