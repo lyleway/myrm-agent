@@ -16,8 +16,7 @@ const DesktopInspectorToggle: React.FC = () => {
   const { isDesktopActive, isOpen, togglePanel, closePanel, viewData } = useDesktopInspectorStore();
   const hasScopedView = Boolean(selectScopedDesktopViewData(viewData, chatId));
 
-  const isVisible = computerUseEnabled || (isDesktopActive && hasScopedView);
-  const isPending = !isDesktopActive || (isDesktopActive && !hasScopedView);
+  const isVisible = (isDesktopActive && hasScopedView) || isOpen;
 
   useEffect(() => {
     if (!computerUseEnabled && !isDesktopActive && isOpen) {
@@ -31,7 +30,7 @@ const DesktopInspectorToggle: React.FC = () => {
     return null;
   }
 
-  const tooltipText = isPending ? t('enabledHint') : t('toggleTitle');
+  const tooltipText = !isDesktopActive ? t('enabledHint') : t('toggleTitle');
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -41,21 +40,18 @@ const DesktopInspectorToggle: React.FC = () => {
             type="button"
             onClick={togglePanel}
             className={cn(
-              'fixed bottom-24 right-36 p-3 rounded-full shadow-lg transition-colors z-50',
-              'flex items-center justify-center',
-              'max-sm:bottom-20 max-sm:right-28',
-              isPending && 'opacity-70 ring-1 ring-dashed ring-muted-foreground/40',
+              'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none cursor-pointer',
               isOpen
-                ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
-                : 'bg-secondary text-secondary-foreground hover:bg-secondary/90',
+                ? 'border-primary/40 bg-primary text-primary-foreground'
+                : 'border-border/60 bg-card text-foreground hover:bg-muted',
             )}
             title={tooltipText}
             aria-label={tooltipText}
           >
-            <LayoutGrid size={22} />
+            <LayoutGrid size={14} />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="left" className="text-xs max-w-[220px]">
+        <TooltipContent side="bottom" className="text-xs max-w-[220px]">
           {tooltipText}
         </TooltipContent>
       </Tooltip>

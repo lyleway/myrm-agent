@@ -38,10 +38,18 @@ def test_direct_hit_returns_the_capabilities(client: TestClient) -> None:
     assert _capabilities(client, "gpt-4o")["supports_vision"] is True
 
 
-def test_a_gateway_composite_name_resolves_to_the_model_behind_it(client: TestClient) -> None:
-    capabilities = _capabilities(client, "my-gateway/openai/gpt-4o")
-    assert capabilities["supports_vision"] is True
-    assert capabilities["max_input_tokens"] == known_models()["gpt-4o"]["max_input_tokens"]
+def test_unmapped_custom_gateway_and_local_providers_do_not_guess_capabilities(client: TestClient) -> None:
+    assert _capabilities(client, "my-gateway/openai/gpt-4o") == ModelCapabilities().model_dump()
+    assert _capabilities(client, "ollama/gpt-4o") == ModelCapabilities().model_dump()
+
+
+def test_builtin_cloud_gateway_infers_safe_window_and_vision_without_fabricating_prices(client: TestClient) -> None:
+    capabilities = _capabilities(client, "siliconflow/deepseek-ai/DeepSeek-V3.2")
+    assert capabilities["max_input_tokens"] == 163_840
+    assert capabilities["input_cost_per_token"] is None
+    assert capabilities["output_cost_per_token"] is None
+    assert capabilities["supports_prompt_caching"] is False
+    assert capabilities["supports_web_search"] is False
 
 
 def test_the_spelling_of_the_name_does_not_matter(client: TestClient) -> None:

@@ -23,20 +23,17 @@ const BrowserRecordingToggle: React.FC = () => {
       type="button"
       onClick={togglePanel}
       className={cn(
-        'fixed bottom-24 right-6 p-3 rounded-full shadow-lg transition-colors z-50',
-        'flex items-center justify-center gap-1.5',
-        'max-sm:bottom-20 max-sm:right-4',
-        isOpen
-          ? 'bg-destructive text-destructive-foreground ring-2 ring-destructive/30'
-          : isActive
-            ? 'bg-destructive text-destructive-foreground animate-pulse'
-            : 'bg-secondary text-secondary-foreground hover:bg-secondary/90',
+        'inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-full border px-2 text-xs transition-colors duration-200 motion-reduce:transition-none cursor-pointer',
+        isOpen || isActive
+          ? 'border-destructive/40 bg-destructive text-destructive-foreground'
+          : 'border-border/60 bg-card text-foreground hover:bg-muted',
+        isActive && !isOpen && 'animate-pulse',
       )}
       title={t('toggleLabel')}
       aria-label={t('toggleTitle')}
     >
-      <Circle size={18} fill={isActive ? 'currentColor' : 'none'} />
-      {isActive && steps.length > 0 && <span className="text-xs font-mono font-bold">{steps.length}</span>}
+      <Circle size={12} fill={isActive ? 'currentColor' : 'none'} />
+      {isActive && steps.length > 0 && <span className="font-mono font-semibold tabular-nums">{steps.length}</span>}
     </button>
   );
 };

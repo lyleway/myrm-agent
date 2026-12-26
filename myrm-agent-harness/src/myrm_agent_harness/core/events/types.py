@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+from myrm_agent_harness.core.config.model_identity import WindowSource
+
 
 @dataclass
 class AgentStreamEvent:
@@ -213,6 +215,7 @@ class ContextBudgetSnapshot:
     max_context_tokens: int
     usage_percent: float
     health_status: str  # "healthy" | "warning" | "critical"
+    window_source: WindowSource = "declared"
     messages_estimated_tokens: int | None = None
     bound_tools_overhead_tokens: int | None = None
     other_tokens: int | None = None
@@ -231,6 +234,7 @@ class ContextBudgetSnapshot:
             "max_context_tokens": self.max_context_tokens,
             "usage_percent": round(self.usage_percent, 1),
             "health_status": self.health_status,
+            "window_source": self.window_source,
         }
         if self.messages_estimated_tokens is not None:
             payload["messages_estimated_tokens"] = self.messages_estimated_tokens

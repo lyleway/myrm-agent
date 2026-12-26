@@ -34,9 +34,11 @@ export function hasContextBreakdown(budget: ContextBudget): boolean {
 interface ContextBreakdownProps {
   budget: ContextBudget;
   className?: string;
+  /** Hide the percentage-based zone badge when the context limit is unknown or stale after switching models. */
+  hidePercentageZone?: boolean;
 }
 
-export function ContextBreakdown({ budget, className }: ContextBreakdownProps) {
+export function ContextBreakdown({ budget, className, hidePercentageZone = false }: ContextBreakdownProps) {
   const t = useTranslations('chat.contextUsage');
 
   if (!hasContextBreakdown(budget)) {
@@ -131,26 +133,30 @@ export function ContextBreakdown({ budget, className }: ContextBreakdownProps) {
 
   const segmentTotal = rows.reduce((sum, row) => sum + row.value, 0) || budget.current_tokens;
 
+  const showPercentageZone = !hidePercentageZone && budget.window_source !== 'unknown';
+
   return (
     <div data-testid="context-budget-breakdown" className={className}>
       <div className="flex items-center justify-between text-[10px] font-medium text-muted-foreground mb-1.5">
         <span>{t('breakdownTitle')}</span>
-        <span
-          className={`text-[9px] px-1.5 py-0.2 rounded font-medium ${
-            budget.usage_percent < 50
-              ? 'text-emerald-600 bg-emerald-500/10'
+        {showPercentageZone && (
+          <span
+            className={`text-[9px] px-1.5 py-0.2 rounded font-medium ${
+              budget.usage_percent < 50
+                ? 'text-emerald-600 bg-emerald-500/10'
+                : budget.usage_percent < 75
+                  ? 'text-amber-600 bg-amber-500/10'
+                  : 'text-red-500 bg-red-500/10'
+            }`}
+            title={t('optimalHealthLineDesc')}
+          >
+            {budget.usage_percent < 50
+              ? t('optimalZone')
               : budget.usage_percent < 75
-                ? 'text-amber-600 bg-amber-500/10'
-                : 'text-red-500 bg-red-500/10'
-          }`}
-          title={t('optimalHealthLineDesc')}
-        >
-          {budget.usage_percent < 50
-            ? t('optimalZone')
-            : budget.usage_percent < 75
-              ? t('warningZone')
-              : t('criticalZone')}
-        </span>
+                ? t('warningZone')
+                : t('criticalZone')}
+          </span>
+        )}
       </div>
       <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted/40 mb-2">
         {rows.map((row) => (

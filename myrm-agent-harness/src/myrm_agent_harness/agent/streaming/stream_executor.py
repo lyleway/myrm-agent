@@ -339,7 +339,7 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                             allowed_tools_rejected_attempted = True
                             continue
 
-                        if await self._handle_long_context_tier(astream_exc):
+                        if await self._handle_long_context_tier(astream_exc, overflow_retries):
                             overflow_retries += 1
                             continue
 

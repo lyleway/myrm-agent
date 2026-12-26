@@ -13,6 +13,7 @@ from langchain_core.messages import HumanMessage
 from myrm_agent_harness.agent.context_management.tracking.task_metrics import (
     get_task_metrics,
 )
+from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context_limit
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
 from myrm_agent_harness.utils.token_estimation import (
     estimate_content_tokens,
@@ -171,7 +172,11 @@ class ArchiveSummaryService:
         tool_call_id: str | None,
     ) -> ArchiveCheckpointRecord:
         assert self._store is not None
-        clipped = content[: self._config.archive_summary_max_input_chars]
+        max_input_chars = _resolve_archive_max_input_chars(
+            summarizer_llm,
+            self._config.archive_summary_max_input_chars,
+        )
+        clipped = content[:max_input_chars]
         prompt = (
             "Summarize this tool output for later recall by an AI assistant. "
             "Keep key findings, errors, file paths, and numeric results. "
@@ -203,3 +208,16 @@ class ArchiveSummaryService:
         if metrics is None:
             return
         metrics.record_archive_summary_checkpoint(outcome, reason=reason)
+
+
+def _resolve_archive_max_input_chars(summarizer_llm: BaseChatModel, configured_max_chars: int) -> int:
+    """Bound archive summary input characters to the auxiliary model's context window."""
+    try:
+        model_limit = get_model_context_limit(summarizer_llm)
+    except Exception:
+        model_limit = None
+    if not isinstance(model_limit, int) or model_limit <= 0:
+        return configured_max_chars
+    safe_tokens = max(512, int(model_limit * 0.65) - 1_000) if model_limit >= 4_000 else max(256, int(model_limit * 0.45))
+    # Conservative 2 chars/token floor protects CJK/code payloads on narrow-window models.
+    return min(configured_max_chars, safe_tokens * 2)

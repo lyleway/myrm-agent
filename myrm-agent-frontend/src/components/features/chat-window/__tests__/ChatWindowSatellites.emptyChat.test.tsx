@@ -69,11 +69,11 @@ describe('ChatWindowSatellites on an empty chat', () => {
     expect(visualDesktopRender).toHaveBeenLastCalledWith(expect.objectContaining({ hideLauncher: true }));
   });
 
-  it('brings the launcher back once the chat has messages', () => {
+  it('keeps the floating launcher hidden even after messages arrive (live controls moved to header rail)', () => {
     renderSatellites();
 
     act(() => useChatStore.setState({ messages: [firstMessage] }));
 
-    expect(visualDesktopRender).toHaveBeenLastCalledWith(expect.objectContaining({ hideLauncher: false }));
+    expect(visualDesktopRender).toHaveBeenLastCalledWith(expect.objectContaining({ hideLauncher: true }));
   });
 });

@@ -32,11 +32,13 @@ from myrm_agent_harness.agent.tool_management.tool_layers import (
     is_registered_action_tool as is_registered_action_tool,
 )
 from myrm_agent_harness.api.config import (
+    DEFAULT_MAX_CONTEXT_TOKENS as DEFAULT_MAX_CONTEXT_TOKENS,
     AgentConfig as AgentConfig,
     ConfigIncompleteError as ConfigIncompleteError,
     LLMConfig as LLMConfig,
     ModelIdentity as ModelIdentity,
     ModelPricing as ModelPricing,
+    ResolvedContextWindow as ResolvedContextWindow,
     ResolvedModelMetadata as ResolvedModelMetadata,
     WindowSource as WindowSource,
 )

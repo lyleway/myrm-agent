@@ -4,7 +4,7 @@
  *
  * [OUTPUT]
  * - sanitizePushTargetUrl, chatIdFromPushPath, resolvePushClientFocusAction
- * - SETTINGS_PATH_PREFIX, RESERVED_APP_SEGMENTS
+ * - SETTINGS_PATH_PREFIX, MOBILE_PATH_PREFIX, RESERVED_APP_SEGMENTS
  *
  * [POS]
  * Pure helpers for Web Push click-through URL sanitization and client focus routing.
@@ -14,6 +14,9 @@
 /** Top-level App Router segments that must not be treated as chat deep links. */
 // SSOT: keep in sync with reserved first segments in src/app/_ARCH.md route table.
 export const SETTINGS_PATH_PREFIX = '/settings/';
+export const MOBILE_PATH_PREFIX = '/mobile';
+const MOBILE_STATUS_PREFIX = '/mobile/status/';
+const CHAT_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 export const RESERVED_APP_SEGMENTS = new Set([
   'artifacts',
@@ -58,6 +61,25 @@ export function sanitizePushTargetUrl(rawUrl: string, origin: string): string {
 
   if (pathname.startsWith(SETTINGS_PATH_PREFIX)) {
     return `${pathname}${parsed.search}`;
+  }
+
+  if (pathname === MOBILE_PATH_PREFIX) {
+    return `${MOBILE_PATH_PREFIX}${parsed.search}`;
+  }
+  if (pathname.startsWith(MOBILE_STATUS_PREFIX)) {
+    const statusSegments = pathname.slice(1).split('/');
+    const chatId = statusSegments[2];
+    if (
+      statusSegments.length === 3 &&
+      statusSegments[0] === 'mobile' &&
+      statusSegments[1] === 'status' &&
+      chatId &&
+      chatId.length >= 8 &&
+      CHAT_ID_PATTERN.test(chatId)
+    ) {
+      return `${MOBILE_STATUS_PREFIX}${chatId}${parsed.search}`;
+    }
+    return '/';
   }
 
   const segments = pathname.split('/').filter(Boolean);

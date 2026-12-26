@@ -32,9 +32,6 @@ vi.mock('@/components/features/message-input-actions/SecurityPresetSelector', ()
 vi.mock('@/components/features/message-input-actions/FocusFlushButton', () => ({
   default: () => <span data-testid="focus-flush" />,
 }));
-vi.mock('@/components/features/message-input-actions/AgentIndicator', () => ({
-  default: () => <span data-testid="agent-indicator" />,
-}));
 vi.mock('@/components/features/message-input-actions/SessionSkillsToggle', () => ({
   default: () => <span data-testid="session-skills" />,
 }));
@@ -132,7 +129,6 @@ describe('composer options region', () => {
     expect(controlsUnder('模式')).toEqual(['workflow', 'goal', 'incognito', 'security-preset', 'focus-flush']);
     expect(controlsUnder('能力')).toEqual([
       'expert-summon',
-      'agent-indicator',
       'session-skills',
       'knowledge',
       'turn-capability',

@@ -48,7 +48,7 @@ export function ChatCronLink({ chatId }: ChatCronLinkProps) {
       <TooltipTrigger asChild>
         <Link
           href={`/settings/cron?chat_id=${encodeURIComponent(chatId)}`}
-          className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground hover:border-primary/30"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border/70 bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground hover:border-primary/30"
         >
           <Timer className="h-3 w-3" />
           <span>{t('chatLinkedTasks', { count: counted.count })}</span>

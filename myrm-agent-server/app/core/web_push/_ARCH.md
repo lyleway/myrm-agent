@@ -75,7 +75,7 @@ Paths align with in-app SSE handlers (`useGlobalEvents`):
 | `CHANNEL_DISCONNECTED` | `/settings/channels` |
 | `OAUTH_REAUTH_REQUIRED` | `/settings/credentials`（所有 OAuth 账号，含 xAI） |
 
-The browser SW (`src/app/sw.ts`) imports `src/lib/web-push/pushTargetUrl.ts` (bundled into `public/sw.js` by the frontend's `bun run build:sw`). It sanitizes payload URLs before `openWindow`. When a window client is already on the target pathname but the query differs (e.g. approval deep link), the SW calls `client.navigate()` instead of focus-only.
+The browser SW (`src/app/sw.ts`) imports `src/lib/web-push/pushTargetUrl.ts` (bundled into `public/sw.js` by the frontend's `bun run build:sw`). It sanitizes payload URLs before `openWindow` (now also `/mobile` and `/mobile/status/{chatId}`) and, on a device that subscribed from the paired-phone surface (`surface=mobile` in IndexedDB), takes `mobile_url` from the payload instead of `url`; `resolve_mobile_push_url` builds it for the same events. When a window client is already on the target pathname but the query differs (e.g. approval deep link), the SW calls `client.navigate()` instead of focus-only.
 
 ## Delivery Failure Alert
 

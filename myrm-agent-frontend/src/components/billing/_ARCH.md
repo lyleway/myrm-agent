@@ -17,8 +17,6 @@ SaaS / Sandbox Work Unit 门禁与配额展示。Entitlement gate 组件拦截�
 | `UpgradeNudgeDialog.tsx`     | 核心 | 升级引导弹窗（低余额预警 + Feature Gate 推荐）                              | ✅    |
 | `CronEntitlementGate.tsx`    | 核心 | Cron 功能 entitlement 门禁（触发 NudgeDialog）                              | ✅    |
 | `IngressEntitlementGate.tsx` | 核心 | Ingress 功能 entitlement 门禁（触发 NudgeDialog）                           | ✅    |
-| `WorkUnitBalanceBar.tsx`     | 核心 | 对话页 Work Unit 总余额条                                                   | ✅    |
-| `SessionSpendSurface.tsx`    | 核心 | 对话页 per-turn/session WU 消耗 pill（Sandbox: WU / Local: $）              | ✅    |
 | `QuotaDisplay.tsx`           | 核心 | 账户设置页配额与用量卡片                                                    | ✅    |
 | `QuotaWidgets.tsx`           | 辅助 | QuotaDisplay 子组件（StatCard / PillIndicator / MembershipBadge）与工具函数 | ✅    |
 

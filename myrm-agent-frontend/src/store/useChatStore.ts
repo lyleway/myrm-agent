@@ -176,7 +176,7 @@ const useChatStore = create<ChatState>()(
       currentSessionMessageId: null,
       recoveryDialogOpen: false,
       recoveryAgentId: null,
-      isConfigPanelExpanded: false, // 默认收起；由 AgentIndicator 的“详细配置与微调”按需展开
+      isConfigPanelExpanded: false, // 默认收起；由 AgentIdentityChip 的“详细配置与微调”按需展开
       _autoSaveTimer: null,
       environmentAlerts: new Set<string>(),
 

@@ -7,6 +7,7 @@
  * [OUTPUT]
  * - useExternalAgentAutonomy: what Full Autonomy leaves standing for the external agent a task names, or null while that
  *   is not known and for an agent the choice means nothing for
+ * - useExternalAgentAskProof: whether that agent asks before it acts, or null while that is not known
  *
  * [POS]
  * The data behind the create form's permission choice. Which agents exist and how each is driven comes from the user's
@@ -19,6 +20,7 @@
 import { useMemo } from 'react';
 import {
   autonomyLimit,
+  knownBackendOfCommand,
   type AutonomyLimit,
 } from '@/components/features/settings/sections/integration/externalAgentModel';
 import { useExternalAgentCatalog } from '@/components/features/settings/sections/integration/useExternalAgentCatalog';
@@ -30,5 +32,17 @@ export function useExternalAgentAutonomy(name: string): AutonomyLimit | null {
   return useMemo(() => {
     const agent = (stored?.agents ?? []).find((candidate) => candidate.name === name);
     return agent ? autonomyLimit(agent.type, agent.command, known) : null;
+  }, [stored, known, name]);
+}
+
+/** Whether the external agent a task names asks before it acts, from its contract; null while unknown. */
+export function useExternalAgentAskProof(name: string): boolean | null {
+  const stored = useStoredConfig('externalAgents');
+  const known = useExternalAgentCatalog();
+  return useMemo(() => {
+    const agent = (stored?.agents ?? []).find((candidate) => candidate.name === name);
+    const backend = agent ? knownBackendOfCommand(agent.command, known) : null;
+    const contract = backend === null ? undefined : known.find((candidate) => candidate.backend === backend);
+    return contract ? contract.asksBeforeActing : null;
   }, [stored, known, name]);
 }

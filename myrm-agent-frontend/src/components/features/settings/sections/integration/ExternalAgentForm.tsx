@@ -23,6 +23,7 @@ import {
   needsAskMode,
   normalizePermissionMode,
   permissionHintKey,
+  requiresFullAutonomy,
   toDraft,
   type AgentPreset,
   type ExternalAgentDraft,
@@ -75,6 +76,7 @@ const ExternalAgentForm = memo(
     // What the app does for this known agent beyond its contract; an agent without such a fact shows none.
     const backend = knownBackendOfCommand(draft.command, known);
     const fact = backend !== null && t.has(`facts.${backend}`) ? t(`facts.${backend}`) : null;
+    const fullAutonomyOnly = requiresFullAutonomy(type, draft.command, known);
 
     return (
       <div className="border border-border rounded-lg p-4 space-y-4 bg-muted/20">
@@ -171,7 +173,12 @@ const ExternalAgentForm = memo(
               </SelectTrigger>
               <SelectContent>
                 {PERMISSION_MODE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value} data-testid={`permission-option-${option.value}`}>
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                    disabled={fullAutonomyOnly && option.value === 'safe'}
+                    data-testid={`permission-option-${option.value}`}
+                  >
                     {t(option.labelKey)}
                   </SelectItem>
                 ))}

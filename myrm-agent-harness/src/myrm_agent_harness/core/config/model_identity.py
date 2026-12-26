@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal
+from typing import Final, Literal
 
 WindowSource = Literal["declared", "catalog_inferred", "unknown"]
+
+DEFAULT_MAX_CONTEXT_TOKENS: Final[int] = 128_000
 
 _OPENROUTER_PROVIDER_ID = "openrouter"
 
@@ -190,9 +192,36 @@ class ResolvedModelMetadata:
         return (id_part, self.max_context_tokens, self.window_source, price_part)
 
 
+@dataclass(frozen=True, slots=True)
+class ResolvedContextWindow:
+    """Three-state resolved context window (declared / catalog_inferred / unknown).
+
+    ``tokens`` is ``None`` when ``source == 'unknown'`` so callers never mistake an
+    estimated fallback for a declared limit; ``effective_tokens`` supplies the single
+    SSOT fallback ``DEFAULT_MAX_CONTEXT_TOKENS`` (128,000) for budget arithmetic.
+    """
+
+    tokens: int | None
+    source: WindowSource
+
+    def __post_init__(self) -> None:
+        if self.tokens is not None and (
+            isinstance(self.tokens, bool) or not isinstance(self.tokens, int) or self.tokens <= 0
+        ):
+            raise ValueError(f"tokens must be a positive int or None, got {self.tokens!r}")
+        if self.tokens is None and self.source != "unknown":
+            raise ValueError(f"source must be 'unknown' when tokens is None, got {self.source!r}")
+
+    @property
+    def effective_tokens(self) -> int:
+        return self.tokens if self.tokens is not None else DEFAULT_MAX_CONTEXT_TOKENS
+
+
 __all__ = [
+    "DEFAULT_MAX_CONTEXT_TOKENS",
     "ModelIdentity",
     "ModelPricing",
+    "ResolvedContextWindow",
     "ResolvedModelMetadata",
     "WindowSource",
 ]

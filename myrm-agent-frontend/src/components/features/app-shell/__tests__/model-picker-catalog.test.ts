@@ -86,7 +86,7 @@ describe('collectLocalCapabilities', () => {
     expect(costs['openai/o3']).toEqual({ input: 2, output: 8 });
     // Partial local record (missing supports_vision & supports_function_calling) still queues for server merge.
     expect(toFetch).toEqual(['openai/gpt-4o', 'openai/o3', 'ollama/llama3']);
-    expect(localByKey['openai/o3']).toBe(customInfo['openai/o3']);
+    expect(localByKey['openai/o3']).toEqual(customInfo['openai/o3']);
   });
 
   it('keeps explicit $0 pricing and skips fetch when all local fields are explicitly populated', () => {

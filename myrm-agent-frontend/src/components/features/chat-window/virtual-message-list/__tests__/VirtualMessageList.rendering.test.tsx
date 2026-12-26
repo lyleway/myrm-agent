@@ -106,9 +106,9 @@ describe('VirtualMessageList chrome', () => {
     const { scroller } = renderList();
 
     expect(scroller().className).toContain('overflow-y-auto');
-    // jsdom reorders the operands of calc(), so pin its two terms rather than their order.
-    expect(scroller().style.height).toMatch(/^calc\(.*100vh.*\)$/);
-    expect(scroller().style.height).toContain('200px');
+    expect(scroller().className).toContain('flex-none');
+    expect(scroller().style.height).toMatch(/^calc\(.*100dvh.*\)$/);
+    expect(scroller().style.height).toContain('4rem');
   });
 
   it('shows the loading placeholder only until the answer appears', () => {

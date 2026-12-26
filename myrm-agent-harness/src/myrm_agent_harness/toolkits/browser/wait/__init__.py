@@ -10,7 +10,7 @@
 - logging::getLogger (POS: Python logging)
 
 [OUTPUT]
-- WaitStrategy: wait strategy enum (4 types: smart/hybrid/dom_stable/networkidle)
+- WaitStrategy: wait strategy enum (5 types: smart/hybrid/dom_stable/networkidle/spa_stable)
 - WaitMetrics: wait metrics (full observability)
 - WaitStrategyStats: runtime statistics class (thread-safe)
 - wait_for_page_ready: page readiness detection entry point (default SMART strategy, auto-records stats)

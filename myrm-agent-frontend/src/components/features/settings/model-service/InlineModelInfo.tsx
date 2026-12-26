@@ -1,8 +1,9 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Eye, Wrench, Brain, Headphones, Video, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import useProviderStore from '@/store/useProviderStore';
+import { resolveEffectiveModelInfo } from '@/store/config/modelInfoLayering';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { formatTokens, formatPrice } from '@/lib/utils/modelFormatUtils';
 
@@ -32,7 +33,20 @@ CapabilityIcon.displayName = 'CapabilityIcon';
  */
 export const InlineModelInfo = memo<InlineModelInfoProps>(({ providerId, modelName, isEnabled }) => {
   const t = useTranslations('settings.modelService.modelInfo');
-  const modelInfo = useProviderStore((state) => state.customModelInfo[`${providerId}/${modelName}`]);
+  const providers = useProviderStore((state) => state.providers);
+  const customModelInfo = useProviderStore((state) => state.customModelInfo);
+  const discoveredModelInfo = useProviderStore((state) => state.discoveredModelInfo);
+
+  const modelInfo = useMemo(() => {
+    const provider = providers.find((p) => p.id === providerId);
+    return resolveEffectiveModelInfo({
+      providerId,
+      model: modelName,
+      apiUrl: provider?.apiUrl,
+      customModelInfo,
+      discoveredModelInfo,
+    });
+  }, [providers, providerId, modelName, customModelInfo, discoveredModelInfo]);
 
   if (!modelInfo) {
     return null;

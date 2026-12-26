@@ -6,6 +6,7 @@
 
 [OUTPUT]
 - WrapsChatModels: the mixin of a chat model that serves requests through other chat models
+- resolve_model_context_window(): three-state (declared / catalog_inferred / unknown) model context window lookup
 - get_model_context_limit(): best-effort extraction of model context window size
 - get_model_output_ceiling(): documented per-response output ceiling of a model, or None when unmapped
 - clamp_budget_to_model_ceiling(): limit an upward output-budget adjustment to the known ceiling
@@ -20,8 +21,8 @@ from abc import ABC, abstractmethod
 
 from langchain_core.language_models import BaseChatModel
 
-from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
-from myrm_agent_harness.toolkits.llms.catalog import model_facts
+from myrm_agent_harness.core.config.model_identity import ResolvedContextWindow, ResolvedModelMetadata
+from myrm_agent_harness.toolkits.llms.catalog import model_facts, resolve_catalog_window
 
 
 def _positive_int(value: object) -> int | None:
@@ -40,6 +41,56 @@ class WrapsChatModels(ABC):
         """The models that serve this wrapper's requests; the ones it only falls back to are left out."""
 
 
+def resolve_model_context_window(llm: BaseChatModel) -> ResolvedContextWindow:
+    """Resolve a chat model's context window with explicit provenance (``declared`` / ``catalog_inferred`` / ``unknown``).
+
+    A wrapper (``WrapsChatModels``) answers with the smallest known window among its wrapped leaves,
+    preserving provenance (``catalog_inferred`` if the limiting leaf is inferred, otherwise ``declared``).
+    """
+    if isinstance(llm, WrapsChatModels):
+        resolved = [
+            item
+            for item in map(resolve_model_context_window, llm.wrapped_models())
+            if item.tokens is not None
+        ]
+        if not resolved:
+            return ResolvedContextWindow(tokens=None, source="unknown")
+        smallest = min(resolved, key=lambda item: item.tokens or 0)
+        return smallest
+
+    resolved_meta = getattr(llm, "resolved_metadata", None)
+    if isinstance(resolved_meta, ResolvedModelMetadata):
+        bound_window = _positive_int(resolved_meta.max_context_tokens)
+        if bound_window is not None:
+            source = resolved_meta.window_source if resolved_meta.window_source != "unknown" else "declared"
+            return ResolvedContextWindow(tokens=bound_window, source=source)
+
+    for attr in ("n_ctx", "model_max_context_length", "max_input_tokens"):
+        val = getattr(llm, attr, None)
+        if isinstance(val, int) and not isinstance(val, bool) and val > 0:
+            return ResolvedContextWindow(tokens=val, source="declared")
+
+    extra_body = getattr(llm, "extra_body", None)
+    if isinstance(extra_body, dict):
+        options = extra_body.get("options")
+        if isinstance(options, dict):
+            num_ctx = options.get("num_ctx")
+            if isinstance(num_ctx, int) and not isinstance(num_ctx, bool) and num_ctx > 0:
+                return ResolvedContextWindow(tokens=num_ctx, source="declared")
+
+    if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
+        return resolve_catalog_window(
+            resolved_meta.identity.qualified_id,
+            resolved_meta.identity.provider_id or None,
+        )
+
+    model_name = getattr(llm, "model_name", "") or getattr(llm, "model", "") or ""
+    if not isinstance(model_name, str) or not model_name:
+        return ResolvedContextWindow(tokens=None, source="unknown")
+
+    return resolve_catalog_window(model_name)
+
+
 def get_model_context_limit(llm: BaseChatModel) -> int | None:
     """Best-effort extraction of the model's context window size.
 
@@ -50,39 +101,7 @@ def get_model_context_limit(llm: BaseChatModel) -> int | None:
     A wrapper (``WrapsChatModels``) answers with the smallest window of the models behind it that state one: a
     request may be served by any of them, so a larger window of another must not be assumed.
     """
-    if isinstance(llm, WrapsChatModels):
-        windows = [window for window in map(get_model_context_limit, llm.wrapped_models()) if window is not None]
-        return min(windows) if windows else None
-
-    resolved_meta = getattr(llm, "resolved_metadata", None)
-    if isinstance(resolved_meta, ResolvedModelMetadata):
-        bound_window = _positive_int(resolved_meta.max_context_tokens)
-        if bound_window is not None:
-            return bound_window
-
-    for attr in ("n_ctx", "model_max_context_length", "max_input_tokens"):
-        val = getattr(llm, attr, None)
-        if isinstance(val, int) and val > 0:
-            return val
-
-    # Check extra_body options num_ctx (Ollama / Local endpoints)
-    extra_body = getattr(llm, "extra_body", None)
-    if isinstance(extra_body, dict):
-        options = extra_body.get("options")
-        if isinstance(options, dict):
-            num_ctx = options.get("num_ctx")
-            if isinstance(num_ctx, int) and num_ctx > 0:
-                return num_ctx
-
-    if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
-        return _positive_int((model_facts(resolved_meta.identity.qualified_id) or {}).get("max_input_tokens"))
-
-    model_name = getattr(llm, "model_name", "") or getattr(llm, "model", "") or ""
-    # Chat-model objects are duck-typed here: a wrapper that exposes no usable name is "unknown", not an error.
-    if not isinstance(model_name, str) or not model_name:
-        return None
-
-    return _positive_int((model_facts(model_name) or {}).get("max_input_tokens"))
+    return resolve_model_context_window(llm).tokens
 
 
 def get_model_output_ceiling(model_name: str) -> int | None:

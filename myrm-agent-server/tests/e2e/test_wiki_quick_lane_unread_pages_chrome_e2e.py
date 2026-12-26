@@ -16,7 +16,7 @@ Contract asserted:
 * after a reload the page draws the stored reply with the same note; the evidence button counts the pages the note reads, its sheet
   groups them into that many page sections, and the sheet shows one card for each source the stream announced;
 * saving the answer to the wiki from the message's own button, before any reload, stages a draft that records the stored message,
-  holds the answer, and neither the note nor the pages it names.
+  holds the answer, and neither the note nor the pages it names; saving the reloaded answer from its button leaves that same draft.
 * a question whose retrieved pages were all read gets the reply alone: no note in the stream, the store or the page.
 
 Formal run::
@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 import uuid
 from pathlib import Path
 
@@ -49,22 +48,25 @@ from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_tu
 from tests.support.chrome_skill_hooks_live_e2e import new_agent_chat, setup_auto_approving_agent
 from tests.support.e2e_runtime_guard import E2EResourceLedger
 from tests.support.scripted_openai_endpoint import MODEL_ID, ChatRequest, Reply, ScriptedOpenAIEndpoint
+from tests.support.wiki_chrome_turns import (
+    UI_WAIT_SEC,
+    as_dict,
+    call,
+    delete_wiki_concepts,
+    save_reply_to_wiki,
+    stored_assistant_message,
+)
 
 # A library far past the page window. Only the first pages are kept in the register the question names, and the register id is a term
 # no other page holds: whatever order the query ranks in, the pages it retrieves are the register's, more than the answer can hold.
 _PAGE_COUNT = 22
 _REGISTER_PAGES = 7
 _TURN_TIMEOUT_SEC = 90.0
-_UI_WAIT_SEC = 60.0
 
 _NOTE_TITLE = "Retrieved pages not read"
 _NOTE_LINE_RE = re.compile(r"Read (\d+) of (\d+) retrieved pages\. Not read: (.+)")
 _QUESTION = "How many herds are kept in herd register {register}?"
 _LANE = "wiki_knowledge"
-
-# Both locales of the page: the test does not pin one.
-_SAVE_TO_WIKI_LABELS = ("Compound to Wiki (Pending Review)", "沉淀到 Wiki（待审核）")
-_STAGE_LABELS = ("Stage for Review", "提交审核")
 
 _LANE_REPLY_JS = """(() => {
   const store = window.__myrmChatStore?.getState?.();
@@ -121,37 +123,10 @@ _REPLY_ON_PAGE_JS = """((title) => {
   return { ready: crashed || text.trim().length > 0, crashed, hasNote: text.includes(title) };
 })"""
 
-_CLICK_BY_LABEL_JS = """((labels) => {
-  const buttons = [...document.querySelectorAll('button[aria-label]')]
-    .filter((b) => labels.includes(b.getAttribute('aria-label')));
-  const button = buttons[buttons.length - 1];
-  if (!button) return { ok: false, err: 'button-missing' };
-  button.click();
-  return { ok: true };
-})"""
-
-_STAGE_DIALOG_JS = """((labels) => {
-  const dialog = document.querySelector('[role="dialog"]');
-  const button = dialog ? [...dialog.querySelectorAll('button')].find((b) => labels.includes(b.textContent.trim())) : null;
-  if (!button) return { ready: false };
-  if (button.disabled) return { ready: false, disabled: true };
-  button.click();
-  return { ready: true };
-})"""
-
-
-def _call(expression: str, argument: object) -> str:
-    return f"({expression})({json.dumps(argument, ensure_ascii=False)})"
-
 
 def _scripted_model(_request: ChatRequest) -> Reply:
     """Any helper call the chat makes (a title, say) gets a short answer; the lane makes none."""
     return Reply(text="ok")
-
-
-def _as_dict(value: object) -> dict[str, object]:
-    assert isinstance(value, dict), value
-    return value
 
 
 def _route_models_to(monkeypatch: pytest.MonkeyPatch, endpoint: ScriptedOpenAIEndpoint) -> None:
@@ -163,20 +138,29 @@ def _route_models_to(monkeypatch: pytest.MonkeyPatch, endpoint: ScriptedOpenAIEn
 
 
 def _seed_pages(
-    api_url: str, agent_id: str, register: str, page_count: int = _PAGE_COUNT, register_count: int = _REGISTER_PAGES
-) -> tuple[dict[str, str], frozenset[str]]:
-    """Publish one page per herd through the real apply route.
+    api_url: str,
+    agent_id: str,
+    register: str,
+    codes: dict[str, str],
+    page_count: int = _PAGE_COUNT,
+    register_count: int = _REGISTER_PAGES,
+) -> frozenset[str]:
+    """Publish one page per herd through the real apply route, recording each page's code in `codes` as the page is written.
 
-    Returns each page name with the code only that page holds, and the names of the pages kept in the asked register.
+    The caller removes what `codes` holds, so a failure partway through still leaves every written page to be removed. Returns the
+    names of the pages kept in the asked register.
     """
-    codes: dict[str, str] = {}
+    run = uuid.uuid4().hex[:6]
     in_register: set[str] = set()
     for number in range(1, page_count + 1):
-        # Already in the form the vault files a page under, so the name the note lists is the name seeded here.
-        name = f"herd-{number:02d}"
+        # Already in the form the vault files a page under, so the name the note lists is the name seeded here. The run token is in
+        # the name only, not in the register: the register id is the term the question asks, and every page must not match it. The
+        # vector index is one collection for the whole runtime and its removal matches by name, so the token keeps the removal to
+        # this run's pages.
+        name = f"herd-{run}-{number:02d}"
         page_register = register if number <= register_count else uuid.uuid4().hex[:6]
         code = f"HC-{uuid.uuid4().hex[:8].upper()}"
-        applied = _as_dict(
+        applied = as_dict(
             http_json(
                 "POST",
                 f"{api_url}/api/v1/wiki/apply?agent_id={agent_id}&caller=settings",
@@ -189,46 +173,16 @@ def _seed_pages(
             )
         )
         assert applied.get("success") is True, f"{name} was not written: {applied}"
-        assert applied.get("staged_for_review") is False, f"{name} waits for a review, so no query can retrieve it: {applied}"
         codes[name] = code
+        assert applied.get("staged_for_review") is False, f"{name} waits for a review, so no query can retrieve it: {applied}"
         if page_register == register:
             in_register.add(name)
-    return codes, frozenset(in_register)
+    return frozenset(in_register)
 
 
 def _read_pages(answer: str, codes: dict[str, str]) -> dict[str, str]:
     """The pages whose code the answer text holds: the ones the query read."""
     return {name: code for name, code in codes.items() if code in answer}
-
-
-def _stored_assistant_message(api_url: str, chat_id: str) -> tuple[str, str]:
-    """The id and text of the reply the server stored for the chat once it is there: what a reload of the chat shows."""
-    deadline = time.monotonic() + _UI_WAIT_SEC
-    while time.monotonic() < deadline:
-        stored = _as_dict(http_json("GET", f"{api_url}/api/v1/chats/{chat_id}/messages"))
-        messages = _as_dict(stored.get("data")).get("messages")
-        assert isinstance(messages, list), stored
-        replies = [_as_dict(m) for m in messages if isinstance(m, dict) and m.get("role") == "assistant"]
-        if replies:
-            assert len(replies) == 1, f"the chat should hold one reply: {replies}"
-            return str(replies[0]["messageId"]), str(replies[0]["content"])
-        time.sleep(1.0)
-    pytest.fail(f"the server stored no reply for chat {chat_id} within {_UI_WAIT_SEC}s")
-
-
-def _staged_draft(api_url: str, agent_id: str, message_id: str) -> str:
-    """The proposed content of the pending edit the save button staged for this message, once it is there."""
-    deadline = time.monotonic() + _UI_WAIT_SEC
-    while time.monotonic() < deadline:
-        pending = _as_dict(http_json("GET", f"{api_url}/api/v1/wiki/pending?agent_id={agent_id}"))
-        edits = pending.get("pending_edits")
-        assert isinstance(edits, list), pending
-        for edit in edits:
-            proposed = str(_as_dict(edit).get("proposed_content") or "")
-            if message_id in proposed:
-                return proposed
-        time.sleep(1.0)
-    pytest.fail(f"the save button staged no draft for message {message_id} within {_UI_WAIT_SEC}s")
 
 
 class _LaneTurn:
@@ -245,13 +199,16 @@ class _LaneTurn:
         content = str(reply["content"])
         read, named = self._check_note_text(content, reply)
         self._check_note_on_page(client, page, named, "live")
-        stored_id, stored_text = _stored_assistant_message(self.api_url, self.chat_id)
+        stored_id, stored_text = stored_assistant_message(self.api_url, self.chat_id)
         assert stored_text == content, "the server stored another text than the page shows"
         # The save runs on the streamed reply, which the page still names by its request id; the draft must record the stored row.
-        self._check_staged_draft(client, page, stored_id, content, named)
+        before = self._save_and_check(client, page, stored_id, content, named)
         reload_mcp_page(client, page)
         self._check_note_on_page(client, page, named, "reloaded")
-        check_evidence_sheet(client, page, pages=read, source_count=int(str(reply["sourceCount"])), timeout_sec=_UI_WAIT_SEC)
+        # The reloaded reply names the stored row, so its save meets the draft staged above and must leave the same one.
+        after = self._save_and_check(client, page, stored_id, content, named)
+        assert after == before, f"the save after a reload staged another draft: before {before}, after {after}"
+        check_evidence_sheet(client, page, pages=read, source_count=int(str(reply["sourceCount"])), timeout_sec=UI_WAIT_SEC)
 
     def _check_note_text(self, content: str, reply: dict[str, object]) -> tuple[int, list[str]]:
         """The reply is the page text, then the note; returns the number of pages read and the page names the note lists."""
@@ -275,25 +232,26 @@ class _LaneTurn:
         return read, named
 
     def _check_note_on_page(self, client: ChromeMcpClient, page: McpPage, named: list[str], stage: str) -> None:
-        drawn = wait_for_state(client, page, _call(_NOTE_ON_PAGE_JS, _NOTE_TITLE), timeout_sec=_UI_WAIT_SEC)
+        drawn = wait_for_state(client, page, call(_NOTE_ON_PAGE_JS, _NOTE_TITLE), timeout_sec=UI_WAIT_SEC)
         print(f"E2E_WIKI_LANE_NOTE_ON_PAGE[{stage}]: {json.dumps(drawn, ensure_ascii=False)}", flush=True)
         assert not drawn["crashed"], f"the page showed its error screen instead of the reply: {drawn}"
         assert drawn["headingTag"] == "H2", f"the note title is not drawn as a level-2 heading: {drawn}"
         line = str(drawn["line"])
         assert line.startswith("Read ") and all(f"[[{name}]]" in line for name in named), drawn
 
-    def _check_staged_draft(
-        self, client: ChromeMcpClient, page: McpPage, message_id: str, content: str, named: list[str]
-    ) -> None:
-        """Press the message's own save button and its confirm: the draft holds the answer and not the note."""
-        clicked = client.evaluate(page, _call(_CLICK_BY_LABEL_JS, list(_SAVE_TO_WIKI_LABELS)), timeout_sec=15.0)
-        assert _as_dict(clicked).get("ok") is True, f"the message has no save-to-wiki button: {clicked}"
-        wait_for_state(client, page, _call(_STAGE_DIALOG_JS, list(_STAGE_LABELS)), timeout_sec=_UI_WAIT_SEC)
-        draft = _staged_draft(self.api_url, self.agent_id, message_id)
+    def _save_and_check(
+        self, client: ChromeMcpClient, page: McpPage, stored_id: str, content: str, named: list[str]
+    ) -> list[tuple[int, str]]:
+        """Press the message's own save button and its confirm: the one draft records the stored row, holds the answer, and holds
+        neither the note nor the pages it names."""
+        drafts = save_reply_to_wiki(client, page, self.api_url, self.agent_id, stored_id)
+        assert len(drafts) == 1, f"one reply should stage one draft, the save staged {drafts}"
+        draft = drafts[0][1]
         read_codes = _read_pages(content, self.codes).values()
         assert read_codes and all(code in draft for code in read_codes), f"the draft lacks the answer: {draft!r}"
         assert _NOTE_TITLE not in draft and "Not read:" not in draft, f"the note reached the draft: {draft!r}"
         assert not any(f"[[{name}]]" in draft for name in named), f"a page the note named reached the draft: {draft!r}"
+        return drafts
 
 
 class _AllReadTurn:
@@ -310,10 +268,10 @@ class _AllReadTurn:
         assert all(code in content for code in self.codes.values()), f"the reply lacks a page's code: {content!r}"
         assert _NOTE_TITLE not in content, f"a note follows the reply although every retrieved page was read: {content!r}"
         assert reply["wikiSourceCount"] == reply["sourceCount"] != 0, f"the sources differ from the stream: {reply}"
-        drawn = wait_for_state(client, page, _call(_REPLY_ON_PAGE_JS, _NOTE_TITLE), timeout_sec=_UI_WAIT_SEC)
+        drawn = wait_for_state(client, page, call(_REPLY_ON_PAGE_JS, _NOTE_TITLE), timeout_sec=UI_WAIT_SEC)
         assert not drawn["crashed"], f"the page showed its error screen instead of the reply: {drawn}"
         assert drawn["hasNote"] is False, f"the page draws a note under the reply: {drawn}"
-        _, stored_text = _stored_assistant_message(self.api_url, self.chat_id)
+        _, stored_text = stored_assistant_message(self.api_url, self.chat_id)
         assert stored_text == content, "the server stored another text than the page shows"
 
 
@@ -324,7 +282,7 @@ class _AllReadTurn:
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 def test_a_quick_lane_answer_names_the_retrieved_pages_it_did_not_read(
-    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     """22 pages, a counting question from the real composer: the reply ends with the note, the saved draft has none."""
     endpoint = ScriptedOpenAIEndpoint(_scripted_model)
@@ -335,12 +293,14 @@ def test_a_quick_lane_answer_names_the_retrieved_pages_it_did_not_read(
         probe = new_agent_chat(tmp_path, e2e_resource_ledger, "wikilane", agent_id)
 
         register = uuid.uuid4().hex[:6]
-        codes, register_pages = _seed_pages(api_url, agent_id, register)
+        codes: dict[str, str] = {}
+        request.addfinalizer(lambda: delete_wiki_concepts(api_url, agent_id, codes))
+        register_pages = _seed_pages(api_url, agent_id, register, codes)
         question = _QUESTION.format(register=register)
 
         turn = _LaneTurn(api_url, agent_id, probe.chat_id, codes, register_pages)
         drive_chat_turn(get_e2e_ui_url(), probe, question, invoke_skill=False, before_send=agent_bound(agent_id), while_open=turn)
-        agent_calls = [request for request in endpoint.requests if request.tool_names]
+        agent_calls = [sent for sent in endpoint.requests if sent.tool_names]
         assert not agent_calls, f"the lane answered, yet {len(agent_calls)} agent request(s) reached the model"
     finally:
         endpoint.close()
@@ -354,7 +314,11 @@ def test_a_quick_lane_answer_names_the_retrieved_pages_it_did_not_read(
 @pytest.mark.timeout(600)
 @pytest.mark.parametrize("pages", (2, 3))
 def test_b_quick_lane_answer_whose_pages_were_all_read_carries_no_note(
-    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger, monkeypatch: pytest.MonkeyPatch, pages: int
+    tmp_path: Path,
+    e2e_resource_ledger: E2EResourceLedger,
+    monkeypatch: pytest.MonkeyPatch,
+    pages: int,
+    request: pytest.FixtureRequest,
 ) -> None:
     """Every retrieved page read, at two pages and at the budget of three: the reply is the page text alone, no model called."""
     endpoint = ScriptedOpenAIEndpoint(_scripted_model)
@@ -365,12 +329,14 @@ def test_b_quick_lane_answer_whose_pages_were_all_read_carries_no_note(
         probe = new_agent_chat(tmp_path, e2e_resource_ledger, "wikilaneall", agent_id)
 
         register = uuid.uuid4().hex[:6]
-        codes, _ = _seed_pages(api_url, agent_id, register, page_count=pages, register_count=pages)
+        codes: dict[str, str] = {}
+        request.addfinalizer(lambda: delete_wiki_concepts(api_url, agent_id, codes))
+        _seed_pages(api_url, agent_id, register, codes, page_count=pages, register_count=pages)
         question = _QUESTION.format(register=register)
 
         turn = _AllReadTurn(api_url, probe.chat_id, codes)
         drive_chat_turn(get_e2e_ui_url(), probe, question, invoke_skill=False, before_send=agent_bound(agent_id), while_open=turn)
-        agent_calls = [request for request in endpoint.requests if request.tool_names]
+        agent_calls = [sent for sent in endpoint.requests if sent.tool_names]
         assert not agent_calls, f"the lane answered, yet {len(agent_calls)} agent request(s) reached the model"
     finally:
         endpoint.close()

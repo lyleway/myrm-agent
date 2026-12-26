@@ -23,7 +23,7 @@ import { useTranslations } from 'next-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import type { ExternalPermissionMode } from '@/services/kanban';
 import { COMPACT_FIELD_CLASS } from './kanban-styles';
-import { useExternalAgentAutonomy } from './useExternalAgentAutonomy';
+import { useExternalAgentAskProof, useExternalAgentAutonomy } from './useExternalAgentAutonomy';
 
 interface KanbanExternalModeFieldProps {
   /** The external agent the task is given. */
@@ -35,10 +35,12 @@ interface KanbanExternalModeFieldProps {
 export default function KanbanExternalModeField({ agent, value, onChange }: KanbanExternalModeFieldProps) {
   const t = useTranslations('kanban');
   const limit = useExternalAgentAutonomy(agent);
+  const asks = useExternalAgentAskProof(agent);
   const [confirming, setConfirming] = useState(false);
   if (limit === null) {
     return null;
   }
+  const needsFullAutonomy = asks === false;
 
   return (
     <div className="space-y-0.5">
@@ -49,9 +51,16 @@ export default function KanbanExternalModeField({ agent, value, onChange }: Kanb
         data-testid="kanban-create-external-mode"
         className={COMPACT_FIELD_CLASS}
       >
-        <option value="safe">{t('externalModeSafe')}</option>
+        <option value="safe" disabled={needsFullAutonomy}>
+          {t('externalModeSafe')}
+        </option>
         <option value="allow_all">{t('externalModeAllowAll')}</option>
       </select>
+      {needsFullAutonomy && value !== 'allow_all' && (
+        <p className="text-[10px] text-warning" data-testid="kanban-create-external-mode-no-ask">
+          {t('externalModeNoAsk')}
+        </p>
+      )}
       {value === 'allow_all' && (
         <p className="text-[10px] text-warning" data-testid="kanban-create-external-mode-hint">
           {t('externalModeActiveHint')}

@@ -123,11 +123,12 @@ export default function ModelPickerPopover({
     );
   }, [hasMoaPresets, moaPresets, search, tMoa]);
 
-  const { providers, getEnabledModels, customModelInfo } = useProviderStore(
+  const { providers, getEnabledModels, customModelInfo, discoveredModelInfo } = useProviderStore(
     useShallow((s) => ({
       providers: s.providers,
       getEnabledModels: s.getEnabledModels,
       customModelInfo: s.customModelInfo,
+      discoveredModelInfo: s.discoveredModelInfo,
     })),
   );
 
@@ -153,7 +154,12 @@ export default function ModelPickerPopover({
     setActiveSlot('primary');
     setTimeout(() => inputRef.current?.focus(), 0);
 
-    const { mapped, costs, toFetch, localByKey } = collectLocalCapabilities(enabledModels, providers, customModelInfo);
+    const { mapped, costs, toFetch, localByKey } = collectLocalCapabilities(
+      enabledModels,
+      providers,
+      customModelInfo,
+      discoveredModelInfo,
+    );
 
     if (toFetch.length > 0) {
       Promise.resolve(fetchModelCapabilitiesBatch(toFetch)).then((caps) => {
@@ -175,7 +181,7 @@ export default function ModelPickerPopover({
     return () => {
       cancelled = true;
     };
-  }, [open, enabledModels, providers, customModelInfo]);
+  }, [open, enabledModels, providers, customModelInfo, discoveredModelInfo]);
 
   const preflightMap = useModelSwitchPreflight({
     open,

@@ -9,10 +9,11 @@ const WIDTH_VAR = '--message-input-width';
 const publishedWidth = () => document.documentElement.style.getPropertyValue(WIDTH_VAR);
 
 /** A column whose width can change between measurements, like a message list beside a side panel. */
-function makeColumn(initialWidth: number) {
+function makeColumn(initialWidth: number, scrollWidth = initialWidth) {
   const element = document.createElement('div');
-  const measurement = { width: initialWidth };
-  Object.defineProperty(element, 'scrollWidth', { get: () => measurement.width });
+  const measurement = { width: initialWidth, scrollWidth };
+  Object.defineProperty(element, 'clientWidth', { get: () => measurement.width });
+  Object.defineProperty(element, 'scrollWidth', { get: () => measurement.scrollWidth });
   return { ref: { current: element }, measurement };
 }
 
@@ -98,6 +99,15 @@ describe('useMessageInputWidth', () => {
     expect(current.observed).toEqual([second.ref.current]);
     current.notify();
     expect(publishedWidth()).toBe('900px');
+  });
+
+  it('clamps to clientWidth when horizontally scrollable content makes scrollWidth wider', () => {
+    const { ref } = makeColumn(358, 468);
+    renderHook(() => useMessageInputWidth(ref));
+
+    ResizeObserverStub.instances[0].notify();
+
+    expect(publishedWidth()).toBe('358px');
   });
 
   it('releases the observer when unmounted', () => {

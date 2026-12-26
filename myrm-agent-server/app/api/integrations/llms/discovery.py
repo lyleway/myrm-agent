@@ -6,9 +6,11 @@
 - myrm_agent_harness.api.hooks::vercel_headers (POS: the header set Vercel AI Gateway documents for app attribution)
 - app.config.deploy_mode::is_local_mode (POS: local/desktop deploy mode)
 - app.core.brand::CLIENT_ATTRIBUTION (POS: the application identity announced to model gateways)
+- app.api.integrations.ollama::OllamaShowMetadata, probe_ollama_models_metadata (POS: bounded Ollama /api/show metadata probe)
+- .discovery_metadata::DiscoveredModelMetadata, extract_models_metadata (POS: verified OpenAI /v1/models metadata extractor)
 
 [OUTPUT]
-- discover_models: probe an OpenAI-compatible endpoint and return its model IDs
+- discover_models: probe an OpenAI-compatible endpoint (and bounded Ollama `/api/show` when explicitly Ollama) and return model IDs plus optional verified `model_metadata`
 - ModelDiscoveryRequest / ModelDiscoveryResult
 - _normalize_api_base, _build_models_candidates, _extract_model_ids, _is_loopback_host,
   _is_trusted_split_stack_host
@@ -36,14 +38,18 @@ from myrm_agent_harness.toolkits.llms.transport import Endpoint, ProviderProfile
 from myrm_agent_harness.utils.url_utils import CLOUD_METADATA_ADDRESSES
 from pydantic import BaseModel, Field
 
+from app.api.integrations.ollama import OllamaShowMetadata, probe_ollama_models_metadata
 from app.config.deploy_mode import is_local_mode
 from app.core.brand import CLIENT_ATTRIBUTION
 from app.core.utils.response_utils import success_response
 from app.schemas.responses import StandardSuccessResponse
 
 from .common import _LOCAL_NO_AUTH_KEY_MARKER, router
+from .discovery_metadata import DiscoveredModelMetadata, extract_models_metadata
 
 _MODELS_DISCOVERY_TIMEOUT_S = 8.0
+_MAX_DISCOVERY_RESPONSE_BYTES = 4 * 1024 * 1024  # 4 MiB body guard
+_MAX_OLLAMA_METADATA_PROBES = 8
 
 
 _OPENAI_COMPATIBLE = ProviderProfile(id="openai_compatible")
@@ -158,6 +164,14 @@ _LINK_LOCAL_IPV4_NETWORK = ipaddress.ip_network("169.254.0.0/16")
 class ModelDiscoveryRequest(BaseModel):
     api_url: str = Field(..., min_length=1, description="OpenAI-compatible API base URL or endpoint URL")
     api_key: str | None = Field(default=None, description="Optional API key (required for non-local endpoints)")
+    provider_id: str | None = Field(
+        default=None,
+        description="Optional provider id (e.g. 'ollama' enables bounded /api/show metadata probes on trusted local hosts)",
+    )
+    probe_models: list[str] | None = Field(
+        default=None,
+        description="Optional bounded model subset to prioritize during Ollama /api/show probing",
+    )
 
 
 class ModelDiscoveryResult(BaseModel):
@@ -165,8 +179,60 @@ class ModelDiscoveryResult(BaseModel):
     normalized_api_url: str = Field(..., description="Normalized API base URL")
     models_url: str | None = Field(default=None, description="Resolved models endpoint URL")
     models: list[str] = Field(default_factory=list, description="Discovered model IDs")
+    model_metadata: dict[str, DiscoveredModelMetadata] = Field(
+        default_factory=dict,
+        description="Optional verified per-model token limits and modalities observed from the endpoint",
+    )
     no_auth_local: bool = Field(default=False, description="Whether no-auth local policy was used")
     error: str | None = Field(default=None, description="Error message when discovery fails")
+
+
+async def _read_bounded_response(response: httpx.Response, *, max_bytes: int = _MAX_DISCOVERY_RESPONSE_BYTES) -> bytes:
+    """Read an HTTP response body enforcing ``max_bytes`` ceiling before JSON decoding."""
+    content_length = response.headers.get("content-length")
+    if content_length and content_length.strip().isdigit() and int(content_length.strip()) > max_bytes:
+        raise ValueError(f"Discovery response exceeds {max_bytes} bytes limit")
+    chunks = bytearray()
+    async for chunk in response.aiter_bytes():
+        chunks.extend(chunk)
+        if len(chunks) > max_bytes:
+            raise ValueError(f"Discovery response exceeds {max_bytes} bytes limit")
+    return bytes(chunks)
+
+
+def _merge_ollama_metadata(
+    existing: dict[str, DiscoveredModelMetadata],
+    ollama_probed: dict[str, OllamaShowMetadata],
+) -> dict[str, DiscoveredModelMetadata]:
+    merged = dict(existing)
+    for model_name, raw_meta in ollama_probed.items():
+        prev = merged.get(model_name)
+        merged[model_name] = DiscoveredModelMetadata(
+            source="ollama_show",
+            total_context_tokens=prev.total_context_tokens if prev else None,
+            max_input_tokens=raw_meta.runtime_context_tokens
+            if raw_meta.runtime_context_tokens is not None
+            else (prev.max_input_tokens if prev else None),
+            max_output_tokens=prev.max_output_tokens if prev else None,
+            theoretical_context_tokens=raw_meta.theoretical_context_tokens
+            if raw_meta.theoretical_context_tokens is not None
+            else (prev.theoretical_context_tokens if prev else None),
+            is_hard_limit=raw_meta.runtime_context_tokens is not None
+            or (prev.is_hard_limit if prev else False),
+            input_modalities=prev.input_modalities if prev else None,
+            supports_vision=raw_meta.supports_vision
+            if raw_meta.supports_vision is not None
+            else (prev.supports_vision if prev else None),
+            supports_function_calling=raw_meta.supports_function_calling
+            if raw_meta.supports_function_calling is not None
+            else (prev.supports_function_calling if prev else None),
+            supports_reasoning=raw_meta.supports_reasoning
+            if raw_meta.supports_reasoning is not None
+            else (prev.supports_reasoning if prev else None),
+            supports_audio_input=prev.supports_audio_input if prev else None,
+            supports_video_input=prev.supports_video_input if prev else None,
+        )
+    return merged
 
 
 @router.post("/discover-models", response_model=StandardSuccessResponse)
@@ -232,7 +298,7 @@ async def discover_models(request: ModelDiscoveryRequest) -> JSONResponse:
                     timeout=_MODELS_DISCOVERY_TIMEOUT_S,
                     allowed_internal_hosts=allowed_hosts,
                 )
-                raw_bytes = await response.aread()
+                raw_bytes = await _read_bounded_response(response)
                 text_payload = raw_bytes.decode("utf-8", errors="replace")
                 if response.status_code >= 400:
                     last_error = f"Provider returned {response.status_code}: {text_payload[:200]}"
@@ -240,11 +306,34 @@ async def discover_models(request: ModelDiscoveryRequest) -> JSONResponse:
 
                 payload = json.loads(text_payload)
                 model_ids = _extract_model_ids(payload)
+                model_metadata = extract_models_metadata(payload)
+
+                if (
+                    (request.provider_id or "").strip().lower() == "ollama"
+                    and is_split_stack
+                    and is_local_mode()
+                    and model_ids
+                ):
+                    probe_targets = (
+                        [m for m in request.probe_models if m in model_ids]
+                        if request.probe_models
+                        else model_ids
+                    )
+                    ollama_probed = await probe_ollama_models_metadata(
+                        client,
+                        normalized_api_url,
+                        probe_targets or model_ids,
+                        max_probes=_MAX_OLLAMA_METADATA_PROBES,
+                    )
+                    if ollama_probed:
+                        model_metadata = _merge_ollama_metadata(model_metadata, ollama_probed)
+
                 result = ModelDiscoveryResult(
                     success=True,
                     normalized_api_url=normalized_api_url,
                     models_url=models_url,
                     models=model_ids,
+                    model_metadata=model_metadata,
                     no_auth_local=use_no_auth_local,
                 )
                 return success_response(data=result.model_dump())

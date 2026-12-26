@@ -10,7 +10,7 @@ GeneralAgent 装配包：按执行阶段拆成七个模块，`builder.py` 只保
 |------|------|------|-------|
 | `__init__.py` | 门面 | 导出 `build_general_agent` 与内部测试使用的工具/Kanban/回调构造函数 | ✅ |
 | `builder.py` | 编排 | 按阶段调用各模块并组装 `AgentRuntimeSpec`，最后调用 `create_skill_agent` | ✅ |
-| `llms.py` | 阶段 | 主/回退 LLM；轻量 LLM 依次经上下文降级、托管回退、隐私路由，包装器与返回包共用同一个受保护实例 | ✅ |
+| `llms.py` | 阶段 | 主/回退 LLM；保留独立轻量 LLM 并依次经托管回退、隐私路由与组织模型策略校验，包装器与返回包共用同一个受保护实例 | ✅ |
 | `skills.py` | 阶段 | 存储后端、技能后端与运行时技能列表，以及技能状态管理器与多实例技能的默认实例（`resolve_skill_state`；状态管理器起不来只损失实例绑定，不拖垮智能体） | ✅ |
 | `mcp_configs.py` | 阶段 | 把会话的 MCP 配置补齐为本次运行实际连接的配置：密钥与 OAuth 经 `prepare_mcp_configs_for_runtime` 补齐（失败只记警告、沿用未补齐的配置），有工作区时挂上超大结果转存回调，再挂上征询回调 | ✅ |
 | `runtime.py` | 阶段 | 沙箱执行器、记忆回调/扩展与渠道通知工具 | ✅ |

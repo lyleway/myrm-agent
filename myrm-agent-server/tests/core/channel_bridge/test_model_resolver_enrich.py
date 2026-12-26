@@ -84,9 +84,11 @@ class TestResolveModelMaxInputTokens:
         assert _resolve_model_max_input_tokens(key, None) == entry["max_input_tokens"]
         assert _resolve_model_max_input_tokens(key.lower(), None) == entry["max_input_tokens"]
 
-    def test_a_gateway_route_resolves_to_the_model_behind_it(self) -> None:
+    def test_unmapped_custom_gateway_does_not_guess_bare_model_window(self) -> None:
         register_model("routed-windowed-model", {"provider": "vendor", "max_input_tokens": 96_000})
-        assert _resolve_model_max_input_tokens("my-gateway/routed-windowed-model", None) == 96_000
+        assert _resolve_model_max_input_tokens("my-gateway/routed-windowed-model", None) is None
+        # Built-in cloud providers may use isolated catalog_inferred fallback.
+        assert _resolve_model_max_input_tokens("siliconflow/routed-windowed-model", None) == 96_000
 
     def test_unknown_model_returns_none(self) -> None:
         assert _resolve_model_max_input_tokens("unknown/model", None) is None
@@ -100,22 +102,36 @@ class TestEnrichModelContextWindow:
         assert result is cfg
 
     def test_enriches_from_the_catalog(self) -> None:
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         cfg = ModelConfig(model="gpt-4o", api_key="sk-test")
         assert cfg.max_context_tokens is None
 
-        with patch(f"{_MOD}._resolve_model_max_input_tokens", return_value=128_000):
+        with patch(
+            f"{_MOD}.resolve_model_context_window",
+            return_value=ResolvedContextWindow(tokens=128_000, source="declared"),
+        ):
             result = enrich_model_context_window(cfg, None)
 
         assert result.max_context_tokens == 128_000
+        assert result.window_source == "declared"
         assert result is not cfg
 
-    def test_no_info_returns_unchanged(self) -> None:
+    def test_no_info_marks_window_source_unknown(self) -> None:
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         cfg = ModelConfig(model="unknown/model", api_key="sk-test")
-        with patch(f"{_MOD}._resolve_model_max_input_tokens", return_value=None):
+        with patch(
+            f"{_MOD}.resolve_model_context_window",
+            return_value=ResolvedContextWindow(tokens=None, source="unknown"),
+        ):
             result = enrich_model_context_window(cfg, None)
         assert result.max_context_tokens is None
+        assert result.window_source == "unknown"
 
     def test_preserves_other_fields(self) -> None:
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         cfg = ModelConfig(
             model="gpt-4o",
             api_key="sk-test",
@@ -123,13 +139,17 @@ class TestEnrichModelContextWindow:
             api_keys=["sk-1", "sk-2"],
             reasoning_effort="high",
         )
-        with patch(f"{_MOD}._resolve_model_max_input_tokens", return_value=128_000):
+        with patch(
+            f"{_MOD}.resolve_model_context_window",
+            return_value=ResolvedContextWindow(tokens=128_000, source="declared"),
+        ):
             result = enrich_model_context_window(cfg, {"providers": []})
         assert result.model == "gpt-4o"
         assert result.api_key == "sk-test"
         assert result.base_url == "https://custom.api"
         assert result.api_keys == ["sk-1", "sk-2"]
         assert result.max_context_tokens == 128_000
+        assert result.window_source == "declared"
         assert result.reasoning_effort == "high"
 
 

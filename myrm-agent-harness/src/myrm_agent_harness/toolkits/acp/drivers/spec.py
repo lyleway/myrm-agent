@@ -323,6 +323,11 @@ class DriverSpec:
             if not args or args[0] not in flags
         ]
 
+    @property
+    def install_packages(self) -> tuple[str, ...]:
+        """The npm packages an install gives npm: the agent's own, then its adapter at its pinned release when it has one."""
+        return (self.npm_package,) if self.adapter is None else (self.npm_package, self.adapter.install_spec)
+
     def resolve_home(self, env: Mapping[str, str]) -> Path:
         """Resolve the CLI home directory, honouring the relocation variable if set."""
         override = env.get(self.home_env)

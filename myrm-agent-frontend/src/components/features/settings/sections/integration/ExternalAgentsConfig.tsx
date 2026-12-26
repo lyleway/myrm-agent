@@ -49,6 +49,8 @@ import {
   contractTransport,
   detachAccount,
   envRowProblems,
+  normalizePermissionMode,
+  requiresFullAutonomy,
   toDraft,
   type ExternalAgentDraft,
 } from './externalAgentModel';
@@ -172,6 +174,13 @@ const ExternalAgentsConfig = memo(() => {
     }
     if (envRowProblems(draft.envRows).size > 0) {
       toast.error(t('envFixBeforeSave'));
+      return;
+    }
+    if (
+      requiresFullAutonomy(draft.type, draft.command, known) &&
+      normalizePermissionMode(draft.permissionMode) === 'safe'
+    ) {
+      toast.error(t('permissionNoAskNeedsFullAutonomy'));
       return;
     }
 

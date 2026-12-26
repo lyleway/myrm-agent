@@ -130,7 +130,14 @@ def _build_enriched_model_config(
         cfg = enrich_model_pricing(cfg, providers_dict)
     if infer_video:
         cfg = cfg.model_copy(
-            update={"supports_video": _infer_supports_video(cfg.model, providers_dict, identity=cfg.model_identity)}
+            update={
+                "supports_video": _infer_supports_video(
+                    cfg.model,
+                    providers_dict,
+                    identity=cfg.model_identity,
+                    base_url=cfg.base_url,
+                )
+            }
         )
     return cfg
 
@@ -140,17 +147,26 @@ def _infer_supports_video(
     providers_dict: dict[str, object] | None,
     *,
     identity: object = None,
+    base_url: str | None = None,
 ) -> bool:
-    """Infer native video support from custom model info or model id."""
+    """Infer native video support from layered user/discovered/legacy model info."""
     from myrm_agent_harness.api.config import ModelIdentity
 
-    from app.core.channel_bridge.model_resolver import _lookup_custom_model_info
+    from app.core.channel_bridge.model_resolver import lookup_layered_model_info
 
     resolved_identity = identity if isinstance(identity, ModelIdentity) else None
-    custom = _lookup_custom_model_info(model, providers_dict, identity=resolved_identity)
-    if custom is not None:
-        if "supports_video" in custom:
-            return bool(custom["supports_video"])
-        if "supports_video_input" in custom:
-            return bool(custom["supports_video_input"])
+    layers = lookup_layered_model_info(
+        model,
+        providers_dict,
+        identity=resolved_identity,
+        base_url=base_url,
+    )
+    for field in ("supports_video", "supports_video_input"):
+        explicit = layers.effective_boolean(field)
+        if explicit is not None:
+            return explicit
+    for field in ("supports_video", "supports_video_input"):
+        legacy = layers.legacy_api_boolean(field)
+        if legacy is not None:
+            return legacy
     return False

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   BarChart3,
@@ -17,7 +17,6 @@ import {
   Lightbulb,
   ListTodo,
   MapPin,
-  Moon,
   Newspaper,
   PenLine,
   PenTool,
@@ -26,10 +25,6 @@ import {
   Radar,
   Salad,
   Search,
-  ShieldAlert,
-  Sun,
-  Sunrise,
-  Sunset,
   Target,
   Timer,
   TrendingUp,
@@ -43,7 +38,6 @@ import type { ActionMode } from '@/store/chat/types';
 import { cn } from '@/lib/utils/classnameUtils';
 
 type TimeSlot = 'morning' | 'afternoon' | 'evening' | 'night';
-type ActiveFilter = 'auto' | TimeSlot | 'all';
 
 const POOL_SIZE = 12;
 const TIME_POOL_SIZE = 4;
@@ -156,10 +150,9 @@ const SamplePrompts = React.memo(() => {
     getCurrentTimeSlot,
     getServerTimeSlot,
   );
-  const [selectedSlot, setSelectedSlot] = useState<ActiveFilter>('auto');
 
   const clockKnown = currentTimeSlot !== null;
-  const effectiveSlot: TimeSlot | 'all' = selectedSlot === 'auto' ? (currentTimeSlot ?? LAYOUT_SLOT) : selectedSlot;
+  const effectiveSlot: TimeSlot = currentTimeSlot ?? LAYOUT_SLOT;
   const mode = SUPPORTED_MODES.includes(actionMode) ? actionMode : 'agent';
 
   const prompts = useMemo(() => {
@@ -174,102 +167,38 @@ const SamplePrompts = React.memo(() => {
       return stablePick(agentPrompts, DISPLAY_COUNT, `${pickSeed}:custom`);
     }
 
-    if (effectiveSlot !== 'all') {
-      const timePool = Array.from({ length: TIME_POOL_SIZE }, (_, i) => {
-        const key = `time_${effectiveSlot}_${i}`;
-        return {
-          key,
-          text: t(`samplePrompts.${key}`),
-          Icon: PROMPT_ICONS[key],
-        };
-      });
-      return timePool;
-    }
-
-    const pool = Array.from({ length: POOL_SIZE }, (_, i) => {
-      const key = `${mode}_${i}`;
+    return Array.from({ length: TIME_POOL_SIZE }, (_, i) => {
+      const key = `time_${effectiveSlot}_${i}`;
       return {
         key,
         text: t(`samplePrompts.${key}`),
         Icon: PROMPT_ICONS[key],
       };
     });
-
-    if (mode === 'agent') {
-      pool.push({
-        key: 'agent_pptx',
-        text: t('samplePrompts.agent_pptx'),
-        Icon: PROMPT_ICONS.agent_pptx,
-      });
-    }
-
-    return stablePick(pool, DISPLAY_COUNT, pickSeed);
   }, [mode, t, agentConfig?.agentId, agentConfig?.presetId, agentConfig?.suggestionPrompts, effectiveSlot]);
 
-  const handleSelectSlot = useCallback((slot: ActiveFilter) => {
-    setSelectedSlot(slot);
-  }, []);
-
-  const slotTabs: Array<{ id: ActiveFilter; label: string; Icon: LucideIcon }> = [
-    { id: 'morning', label: t('lifeOperator.morning'), Icon: Sunrise },
-    { id: 'afternoon', label: t('lifeOperator.afternoon'), Icon: Sun },
-    { id: 'evening', label: t('lifeOperator.evening'), Icon: Sunset },
-    { id: 'night', label: t('lifeOperator.night'), Icon: Moon },
-    { id: 'all', label: t('lifeOperator.all'), Icon: Compass },
-  ];
-
   return (
-    <div className="flex w-full flex-col gap-3 animate-in fade-in duration-500">
-      {/* Context-Aware Life/Work Operator Selector Bar. Phones: the pills stay 30px high and each carries an invisible
-          `after:` box that lifts its touch target to 44px (8px per side: an absolutely positioned box is offset from
-          the padding edge, so 7px beyond the pill plus its 1px border). A horizontal scroller clips whatever lies
-          outside its own box, so the row pads 8px above and below and takes the same 8px back through a negative
-          margin: the layout footprint is unchanged and the gap to the cards below stays the 12px of `gap-3`. */}
-      {(!agentConfig?.suggestionPrompts || agentConfig.suggestionPrompts.length === 0) && (
-        <div className="flex items-center justify-start gap-1.5 overflow-x-auto scrollbar-hide max-sm:-my-[8px] max-sm:py-[8px] sm:flex-wrap sm:justify-center sm:overflow-visible">
-          {slotTabs.map(({ id, label, Icon }) => {
-            const isActive = (selectedSlot === 'auto' && id === currentTimeSlot) || selectedSlot === id;
-            return (
-              <button
-                key={id}
-                aria-pressed={isActive}
-                onClick={() => handleSelectSlot(id === currentTimeSlot && selectedSlot !== 'auto' ? 'auto' : id)}
-                className={cn(
-                  'inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all duration-200 cursor-pointer select-none max-sm:relative max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-[8px]',
-                  isActive
-                    ? 'bg-primary/15 text-primary border border-primary/30 shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60 border border-transparent',
-                )}
-              >
-                <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-primary' : 'text-muted-foreground')} />
-                <span>{label}</span>
-                {id === currentTimeSlot && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
+    <div className="flex w-full flex-col animate-in fade-in duration-500">
       {/* Prompts Cards: a swipeable row on phones (the next card peeks in, and the row bleeds through EmptyChat's
-          px-4 gutter to reach the screen edge), a grid from sm up. The server and the hydrating client cannot tell
-          which slot to recommend, so the row keeps its place but stays invisible until the clock is read: the
-          viewer never sees one set swapped for another. */}
+          px-4 gutter to reach the screen edge), an airy 2x2 grid from sm up. The server and the hydrating client
+          cannot tell which slot to recommend, so the row keeps its place but stays invisible until the clock is read. */}
       <div
         className={cn(
-          '-mx-4 flex snap-x snap-mandatory scroll-pl-4 gap-3 overflow-x-auto scrollbar-hide px-4 transition-opacity duration-300 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-4',
+          '-mx-4 flex snap-x snap-mandatory scroll-pl-4 gap-2.5 overflow-x-auto scrollbar-hide px-4 transition-opacity duration-300 motion-reduce:transition-none sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:overflow-visible sm:px-0',
           !clockKnown && 'invisible opacity-0',
         )}
       >
         {prompts.map(({ key, text, Icon }) => (
           <button
             key={key}
+            type="button"
             onClick={() => setInputMessage(text)}
-            className="group flex w-[78%] shrink-0 snap-start items-start gap-3 p-3.5 sm:w-auto sm:shrink rounded-xl border border-border/60 bg-secondary/40
-                       hover:bg-secondary hover:border-border
-                       transition-all duration-200 text-left cursor-pointer"
+            className="group flex w-[78%] min-h-[44px] shrink-0 snap-start items-start gap-2.5 px-3.5 py-2.5 sm:w-auto sm:shrink rounded-xl border border-border/50 bg-card/70
+                       hover:bg-card hover:border-border
+                       transition-colors duration-200 motion-reduce:transition-none text-left cursor-pointer"
           >
-            <Icon className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors" />
-            <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors line-clamp-2">
+            <Icon className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors motion-reduce:transition-none" />
+            <span className="text-sm text-muted-foreground group-hover:text-foreground transition-colors motion-reduce:transition-none line-clamp-2">
               {text}
             </span>
           </button>

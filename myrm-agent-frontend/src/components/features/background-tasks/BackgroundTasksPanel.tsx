@@ -32,9 +32,17 @@ interface VaultLogDrawerState {
 
 interface BackgroundTasksPanelProps {
   trigger: React.ReactNode;
+  side?: 'right' | 'top';
+  align?: 'start' | 'end' | 'center';
+  onNavigate?: () => void;
 }
 
-export default function BackgroundTasksPanel({ trigger }: BackgroundTasksPanelProps) {
+export default function BackgroundTasksPanel({
+  trigger,
+  side = 'right',
+  align = 'end',
+  onNavigate,
+}: BackgroundTasksPanelProps) {
   const t = useTranslations('backgroundTasks');
   const router = useRouter();
   useGlobalMediaTaskNotifications();
@@ -65,15 +73,20 @@ export default function BackgroundTasksPanel({ trigger }: BackgroundTasksPanelPr
       return;
     }
     idleCountRef.current = 0;
-    fetchTasks();
-    fetchActiveGoals();
-    void refetchMediaTasks();
+    const kick = setTimeout(() => {
+      void fetchTasks();
+      void fetchActiveGoals();
+      void refetchMediaTasks();
+    }, 0);
     const interval = setInterval(() => {
-      fetchTasks();
-      fetchActiveGoals();
+      void fetchTasks();
+      void fetchActiveGoals();
       void refetchMediaTasks();
     }, POLL_FAST_MS);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(kick);
+      clearInterval(interval);
+    };
   }, [isOpen, fetchTasks, fetchActiveGoals, refetchMediaTasks]);
 
   useEffect(() => {
@@ -81,9 +94,11 @@ export default function BackgroundTasksPanel({ trigger }: BackgroundTasksPanelPr
       return;
     }
 
-    fetchTasks();
-    fetchActiveGoals();
-    void refetchMediaTasks();
+    const kick = setTimeout(() => {
+      void fetchTasks();
+      void fetchActiveGoals();
+      void refetchMediaTasks();
+    }, 0);
 
     const interval = setInterval(() => {
       if (document.visibilityState !== 'visible') {
@@ -92,12 +107,15 @@ export default function BackgroundTasksPanel({ trigger }: BackgroundTasksPanelPr
       if (idleCountRef.current >= IDLE_STOP_THRESHOLD) {
         return;
       }
-      fetchTasks();
-      fetchActiveGoals();
+      void fetchTasks();
+      void fetchActiveGoals();
       void refetchMediaTasks();
     }, POLL_SLOW_MS);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(kick);
+      clearInterval(interval);
+    };
   }, [isOpen, fetchTasks, fetchActiveGoals, refetchMediaTasks]);
 
   useEffect(() => subscribeBackgroundTasksChanged(fetchTasks), [fetchTasks]);
@@ -109,6 +127,7 @@ export default function BackgroundTasksPanel({ trigger }: BackgroundTasksPanelPr
 
   const handleNavigateChat = (chatId: string) => {
     setIsOpen(false);
+    onNavigate?.();
     router.push(`/chat/${chatId}`);
   };
 
@@ -144,9 +163,11 @@ export default function BackgroundTasksPanel({ trigger }: BackgroundTasksPanelPr
           <TooltipContent side="right">{t('title')}</TooltipContent>
         </Tooltip>
         <PopoverContent
-          className="w-[340px] p-0 border-border/50 bg-popover/95 backdrop-blur-xl sm:w-[380px]"
-          align="end"
+          className="w-[340px] max-w-[calc(100vw-1rem)] p-0 border-border/50 bg-popover sm:w-[380px]"
+          side={side}
+          align={align}
           sideOffset={8}
+          collisionPadding={8}
         >
           <div className="border-b border-border/50 px-4 py-3">
             <h3 className="text-sm font-medium text-foreground">{t('title')}</h3>

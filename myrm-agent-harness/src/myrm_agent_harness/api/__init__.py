@@ -116,9 +116,11 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "KanbanStore": ("myrm_agent_harness.api.protocols", "KanbanStore"),
     "InMemoryCronStore": ("myrm_agent_harness.toolkits.cron.stores", "InMemoryCronStore"),
     "InMemoryKanbanStore": ("myrm_agent_harness.toolkits.kanban.stores", "InMemoryKanbanStore"),
+    "DEFAULT_MAX_CONTEXT_TOKENS": ("myrm_agent_harness.api.config", "DEFAULT_MAX_CONTEXT_TOKENS"),
     "LLMConfig": ("myrm_agent_harness.api.config", "LLMConfig"),
     "ModelIdentity": ("myrm_agent_harness.api.config", "ModelIdentity"),
     "ModelPricing": ("myrm_agent_harness.api.config", "ModelPricing"),
+    "ResolvedContextWindow": ("myrm_agent_harness.api.config", "ResolvedContextWindow"),
     "ResolvedModelMetadata": ("myrm_agent_harness.api.config", "ResolvedModelMetadata"),
     "WindowSource": ("myrm_agent_harness.api.config", "WindowSource"),
     "MissingDependencyFailClosedError": (

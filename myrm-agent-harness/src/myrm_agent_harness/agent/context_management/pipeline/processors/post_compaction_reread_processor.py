@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING
 
 from langchain_core.messages import BaseMessage, HumanMessage
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.core.context_vars import workspace_root_var
 from myrm_agent_harness.core.security.path.typed_path import opened_path
 from myrm_agent_harness.core.security.redact import redact_file_text
@@ -75,7 +76,7 @@ class PostCompactionRereadProcessor(BaseProcessor):
     available to query ArtifactTracker.
     """
 
-    def __init__(self, max_context_tokens: int = 128000) -> None:
+    def __init__(self, max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS) -> None:
         self._max_context_tokens = max_context_tokens
 
     @property

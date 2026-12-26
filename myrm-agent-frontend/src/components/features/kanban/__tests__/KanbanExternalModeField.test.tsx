@@ -5,13 +5,18 @@ import type { AutonomyLimit } from '@/components/features/settings/sections/inte
 import KanbanExternalModeField from '../KanbanExternalModeField';
 
 const autonomy = vi.hoisted(() => ({ value: 'host' as AutonomyLimit | null }));
-vi.mock('../useExternalAgentAutonomy', () => ({ useExternalAgentAutonomy: () => autonomy.value }));
+const asks = vi.hoisted(() => ({ value: true as boolean | null }));
+vi.mock('../useExternalAgentAutonomy', () => ({
+  useExternalAgentAutonomy: () => autonomy.value,
+  useExternalAgentAskProof: () => asks.value,
+}));
 
 const select = () => screen.getByTestId('kanban-create-external-mode') as HTMLSelectElement;
 
 describe('KanbanExternalModeField', () => {
   beforeEach(() => {
     autonomy.value = 'host';
+    asks.value = true;
   });
 
   it('offers asking first and Full Autonomy, showing the chosen one', () => {
@@ -57,6 +62,17 @@ describe('KanbanExternalModeField', () => {
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(onChange).toHaveBeenCalledExactlyOnceWith('safe');
+  });
+
+  it('disables asking first for an engine that does not ask before it acts', () => {
+    autonomy.value = 'none';
+    asks.value = false;
+    render(<KanbanExternalModeField agent="pi" value="safe" onChange={vi.fn()} />);
+
+    const options = [...select().options];
+    expect(options.find((option) => option.value === 'safe')?.disabled).toBe(true);
+    expect(options.find((option) => option.value === 'allow_all')?.disabled).toBe(false);
+    expect(screen.getByTestId('kanban-create-external-mode-no-ask')).toBeTruthy();
   });
 
   it.each(['none', 'host', 'sandbox'] as const)(

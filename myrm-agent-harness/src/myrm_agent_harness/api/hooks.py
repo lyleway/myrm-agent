@@ -2,6 +2,7 @@
 
 [INPUT]
 - myrm_agent_harness.agent.skill_agent.context (POS: per-agent runtime context registry)
+- myrm_agent_harness.agent._internals.context_budget (POS: read-only context budget and auxiliary extraction char-cap helpers)
 - myrm_agent_harness.agent._internals.memory_extraction (POS: session memory extraction helpers)
 - myrm_agent_harness.agent.middlewares._session_context (POS: middleware session ContextVar registry)
 - myrm_agent_harness.agent.meta_tools.bash._background.registry (POS: background bash job registry)
@@ -27,6 +28,9 @@ Public re-export facade. Product code imports hooks here instead of private ``ag
 
 from __future__ import annotations
 
+from myrm_agent_harness.agent._internals.context_budget import (
+    resolve_extraction_max_input_chars,
+)
 from myrm_agent_harness.agent._internals.memory_extraction import (
     auto_extract_memories,
     create_extraction_llm_func,
@@ -242,6 +246,7 @@ __all__ = [
     "persist_terminal_state",
     "persist_vault_log_ref",
     "read_evicted_line_range",
+    "resolve_extraction_max_input_chars",
     "restore_memory_pseudonymizer",
     "set_api_key_refresher",
     "set_approval_user_id",
