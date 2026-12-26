@@ -181,10 +181,11 @@ class OutboundDispatchMixin(OutboundFailureMixin):
             message_id = await self._attempt_send(msg, route, label=label)
         except Exception as exc:
             await self._settle_failure(msg, origin, exc, final_on_error=final_on_error)
+            # The class name only: a provider can quote the message back in the exception text.
             self._record_ledger_outcome(
                 origin,
                 outcome="unconfirmed" if isinstance(exc, DeliveryUnconfirmedError) else "failed",
-                error_detail=str(exc)[:500],
+                error_detail=type(exc).__name__,
             )
             raise
         await self._durable_outbound.ack(msg)
@@ -209,7 +210,6 @@ class OutboundDispatchMixin(OutboundFailureMixin):
         schedule_outbound_ledger_write(
             channel=msg.channel,
             target=msg.recipient_id,
-            raw_content=msg.content or "",
             session_id=(corr.chat_id if corr and getattr(corr, "chat_id", None) else None) or msg.recipient_id or "",
             trace_id=(corr.trace_id if corr else None) or "",
             agent_id=(getattr(corr, "agent_id", None) if corr else None) or msg.user_id or "",

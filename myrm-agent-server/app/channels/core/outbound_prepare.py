@@ -125,7 +125,7 @@ def apply_outbound_risk_gate(msg: OutboundMessage) -> OutboundMessage:
     from app.database.models.outbound_action_ledger import schedule_outbound_ledger_write
 
     corr = msg.correlation_context or get_correlation_context()
-    # No text of the blocked message goes in: the ledger records the attempt, not what the gate stopped from leaving.
+    # The ledger keeps no message text in any outcome, so a blocked attempt carries only its target, route and rule names.
     schedule_outbound_ledger_write(
         channel=msg.channel,
         target=msg.recipient_id,

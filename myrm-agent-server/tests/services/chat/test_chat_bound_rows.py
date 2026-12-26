@@ -65,10 +65,7 @@ RETAINED_ON_PURPOSE = {
     ),
     "outbound_action_ledger": Retained(
         "append-only audit of what left this system; it is evidence of what was sent, so it outlives the chat",
-        (
-            "the target, the session id and the outcome stay as audit evidence, with a content hash and a redacted "
-            "summary of at most 200 characters on the rows of a message that was sent (a blocked row holds no text)"
-        ),
+        "the target, the session id and the outcome stay as audit evidence; no row holds any message text",
     ),
 }
 
