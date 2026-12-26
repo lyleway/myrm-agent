@@ -24,7 +24,7 @@ config updates so load_user_configs returns fresh data.
 
 [OUTPUT]
 - UserConfigs: typed config bundle (model/search/retrieval/MCP/voice/security/external_agents + search_is_user_configured flag)
-- load_user_configs: async loader with TTL cache (auto-registers custom pricing, renews due subscription tokens and injects them as provider keys before model resolution)
+- load_user_configs: async loader with TTL cache (attaches call-scoped custom pricing, renews due subscription tokens and injects them as provider keys before model resolution)
 - load_voice_config_only: lightweight voice-only loader (no model/provider dependency)
 - load_user_config_entry: loads a single decrypted UserConfig entry by key
 """
@@ -131,7 +131,8 @@ async def load_user_configs() -> UserConfigs:
     )
     from app.core.channel_bridge.model_resolver import (
         _fallback_model_from_providers,
-        register_custom_model_pricing,
+        enrich_model_context_window,
+        enrich_model_pricing,
     )
 
     cached = _get_cached("sandbox")
@@ -243,11 +244,8 @@ async def load_user_configs() -> UserConfigs:
     search_cfg = extract_active_search_config(search_services_raw)
     search_configured = is_search_user_configured(search_services_raw)
 
-    register_custom_model_pricing(providers_dict)
-
-    from app.core.channel_bridge.model_resolver import enrich_model_context_window
-
     model_cfg = enrich_model_context_window(model_cfg, providers_dict)
+    model_cfg = enrich_model_pricing(model_cfg, providers_dict)
 
     result = UserConfigs(
         model_cfg=model_cfg,

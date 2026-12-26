@@ -2,7 +2,7 @@
 - router (POS: sub-router mounted by the core package)
 
 [POS]
-Chat core API: per-chat session config: workspace dir, fission topology, MOA preset, skills, delivery contracts, tags.
+Chat core API: per-chat session config: workspace dir, fission topology, MOA preset, skills, tags.
 """
 
 from __future__ import annotations
@@ -165,38 +165,6 @@ async def update_session_skills(
         raise
     except Exception as e:
         raise internal_error(operation="Update session skills", exception=e) from e
-
-
-@router.get("/{chat_id}/delivery-contracts", response_model=StandardSuccessResponse)
-async def get_chat_delivery_contracts(
-    chat_id: str,
-) -> JSONResponse:
-    """Retrieve the real-time 5-Contract delivery lifecycle snapshot for this chat session."""
-    try:
-        chat = await ChatService.get_chat_metadata(chat_id)
-        if not chat:
-            raise not_found_error("Chat session")
-
-        from myrm_agent_harness.api import evaluate_five_contract_progress
-
-        history = await ChatService.load_web_chat_history(chat_id, max_messages=50)
-        has_user_intent = bool(chat.first_message) or len(history) > 0
-        workspace_ready = bool(chat.workspace_dir or True)
-        tool_calls_count = getattr(chat, "total_calls", 0)
-        has_artifacts = bool(chat.last_message and len(chat.last_message) > 20) or len(history) >= 2
-
-        snapshot = evaluate_five_contract_progress(
-            has_user_intent=has_user_intent,
-            workspace_ready=workspace_ready,
-            tool_calls_count=tool_calls_count if tool_calls_count > 0 else (1 if len(history) > 1 else 0),
-            has_artifacts_produced=has_artifacts,
-            test_verification_passed=True if has_artifacts else None,
-        )
-        return success_response(data=snapshot.to_dict())
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise internal_error(operation="Get delivery contracts", exception=e) from e
 
 
 @router.patch("/{chat_id}/tags", response_model=StandardSuccessResponse)

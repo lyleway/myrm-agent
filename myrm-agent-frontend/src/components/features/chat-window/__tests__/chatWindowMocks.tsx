@@ -53,9 +53,6 @@ vi.mock('../MessageListSkeleton', () => ({ default: () => <div data-testid="skel
 vi.mock('../AgentInfoBanner', () => ({
   default: ({ agentId }: { agentId: string }) => <div data-testid="agent-banner">{agentId}</div>,
 }));
-vi.mock('../FiveContractDeliveryStatusPanel', () => ({
-  FiveContractDeliveryStatusPanel: () => <div data-testid="five-contract" />,
-}));
 vi.mock('@/components/features/memory/pending/MemoryConflictChatBanner', () => ({
   default: () => <div data-testid="memory-conflict-banner" />,
 }));
@@ -108,13 +105,11 @@ vi.mock('../ExtensionTakeoverBanner', () => ({ default: () => null }));
 vi.mock('../LoopStatusBar', () => ({ LoopStatusBar: () => null }));
 vi.mock('../ParentChatLink', () => ({ ParentChatLink: () => null }));
 vi.mock('../ChatCronLink', () => ({ ChatCronLink: () => null }));
-vi.mock('../ReplayAction', () => ({ default: () => null }));
 vi.mock('../SessionExportButton', () => ({ default: () => null }));
 vi.mock('../DashboardWorkspaceLink', () => ({ DashboardWorkspaceLink: () => null }));
 vi.mock('../WorkingStateBadge', () => ({ default: () => null }));
 vi.mock('@/components/features/artifacts/ArtifactPortal', () => ({ default: () => null }));
 vi.mock('../../extension-ui', () => ({ ExtensionUIModal: () => null }));
-vi.mock('../../task-hud', () => ({ TaskHudOverlay: () => null }));
 vi.mock('@/components/features/project-workspace/WorkspaceTrustBanner', () => ({ default: () => null }));
 vi.mock('@/components/features/message-actions/SessionRevertButton', () => ({ default: () => null }));
 vi.mock('@/components/features/copilot/RunStatusChip', () => ({ default: () => null }));

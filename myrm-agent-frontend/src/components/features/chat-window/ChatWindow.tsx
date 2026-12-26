@@ -23,7 +23,6 @@ import ExtensionTakeoverBanner from './ExtensionTakeoverBanner';
 import WorkspaceTrustBanner from '@/components/features/project-workspace/WorkspaceTrustBanner';
 import { useProjectStore } from '@/store/useProjectStore';
 import ChatWindowSatellites, { GoalControlPlane, GoalStatusCard, LifeStatusCapsule } from './ChatWindowSatellites';
-import { FiveContractDeliveryStatusPanel } from './FiveContractDeliveryStatusPanel';
 import { LoopStatusBar } from './LoopStatusBar';
 import WorkingStateBadge from './WorkingStateBadge';
 import RunStatusChip from '@/components/features/copilot/RunStatusChip';
@@ -42,7 +41,6 @@ import { useChatSystemNotifications } from './useChatSystemNotifications';
 import { useSessionAdvisor } from './useSessionAdvisor';
 import { useInspectorInstructions } from './useInspectorInstructions';
 import { ExtensionUIModal } from '../extension-ui';
-import { TaskHudOverlay } from '../task-hud';
 import { useExtensionUIStore } from '@/store/useExtensionUIStore';
 import ExecutionTraceTimeline from '@/components/features/settings/sections/system/ExecutionTraceTimeline';
 
@@ -184,13 +182,6 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
               <MemoryConflictChatBanner chatId={id} className="px-4 shrink-0 max-w-3xl mx-auto w-full" />
             ) : null}
 
-            {/* 五合同交付生命周期进度面板 */}
-            {id && activeTab === 'chat' && (
-              <div className="px-4 py-1.5 shrink-0 max-w-3xl mx-auto w-full">
-                <FiveContractDeliveryStatusPanel chatId={id} />
-              </div>
-            )}
-
             {/* 待审批记忆徽章 */}
             <PendingMemoryBadge
               onClick={handlePendingMemoryClick}
@@ -245,7 +236,6 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
         ) : null}
         <LifeStatusCapsule currentSessionId={id || null} />
         <ExtensionUIModal />
-        <TaskHudOverlay />
       </>
     );
   }
@@ -279,7 +269,6 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
       {isGoalsEnabled ? <GoalStatusCard /> : null}
       <LifeStatusCapsule currentSessionId={id || null} />
       <ExtensionUIModal />
-      <TaskHudOverlay />
     </>
   );
 };

@@ -70,7 +70,8 @@ from .enrich import (
     enrich_model_context_window,
 )
 from .pricing import (
-    register_custom_model_pricing,
+    enrich_model_pricing,
+    resolve_custom_model_pricing,
 )
 from .resolve import (
     _fallback_model_from_providers,
@@ -85,7 +86,8 @@ from .resolve import (
 
 __all__ = [
     "resolve_model_config",
-    "register_custom_model_pricing",
+    "resolve_custom_model_pricing",
+    "enrich_model_pricing",
     "enrich_model_context_window",
     "enrich_model_capabilities",
     "_fallback_model_from_providers",

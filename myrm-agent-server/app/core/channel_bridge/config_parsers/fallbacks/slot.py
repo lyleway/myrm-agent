@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from app.core.types import ModelConfig
 
 from app.core.channel_bridge.config_parsers.common import (
+    ModelConfigIdentityKey,
     _append_unique_model_config,
     _build_enriched_model_config,
 )
@@ -107,7 +108,7 @@ def build_video_fallback_config_chain(
 ) -> list["ModelConfig"]:
     """Build ordered video auxiliary provider chain from videoFallbackModel slot."""
     configs: list[ModelConfig] = []
-    seen: set[tuple[str, str | None]] = set()
+    seen: set[ModelConfigIdentityKey] = set()
 
     primary = primary_override or _resolve_video_fallback_primary_config(providers_dict)
     _append_unique_model_config(configs, seen, primary)
@@ -183,9 +184,9 @@ def _filter_fallback_chain_for_tool_calling(
 
     filtered: list[ModelConfig] = []
     for cfg in configs:
-        custom = _lookup_custom_model_info(cfg.model, providers_dict)
-        if custom is not None and "supports_function_calling" in custom:
-            if not bool(custom["supports_function_calling"]):
+        custom = _lookup_custom_model_info(cfg.model, providers_dict, identity=cfg.model_identity)
+        if custom is not None and isinstance(custom.get("supports_function_calling"), bool):
+            if not custom["supports_function_calling"]:
                 logger.warning(
                     "config_parsers: skipping fallback %s (supports_function_calling=false)",
                     cfg.model,

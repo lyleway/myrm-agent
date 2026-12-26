@@ -11,7 +11,11 @@ import CapabilityIcons from '@/components/features/app-shell/capability-icons';
 import OpenCodeContributorNotice from '../model-service/OpenCodeContributorNotice';
 import { shouldShowContributorNotice } from '../model-service/opencode-contributor-utils';
 import { fetchModelCapabilitiesBatch, type ModelCapabilities } from '@/services/llm-config';
-import { getRoutedModelName } from '@/store/config/providerTypes';
+import {
+  collectLocalCapabilities,
+  makeModelKey,
+  mergeFetchedCapabilities,
+} from '@/components/features/app-shell/model-picker-catalog';
 import useProviderStore from '@/store/useProviderStore';
 
 export interface EnabledModel {
@@ -39,58 +43,34 @@ const EnabledModelSelect = memo<EnabledModelSelectProps>(
     const [modelCapabilities, setModelCapabilities] = useState<Record<string, ModelCapabilities>>({});
     const customModelInfo = useProviderStore((state) => state.customModelInfo);
 
-    // 当弹窗打开时，获取模型能力信息
-    // 优先使用本地存储的 customModelInfo，然后从后端 API 获取缺失的
+    // 当弹窗打开时，按完整 providerId/rawModel 键合并本地配置与服务端能力补全
     useEffect(() => {
-      if (open && enabledModels.length > 0) {
-        const mappedCapabilities: Record<string, ModelCapabilities> = {};
-        const modelsNeedingFetch: string[] = [];
-        const modelNameMapping: Record<string, string> = {}; // routedName -> originalModel
-
-        enabledModels.forEach((em) => {
-          // 先检查本地存储的 customModelInfo（使用 providerId/model 格式）
-          const localKey = `${em.providerId}/${em.model}`;
-          const localInfo = customModelInfo[localKey];
-
-          if (localInfo) {
-            mappedCapabilities[em.model] = {
-              supports_vision: localInfo.supports_vision || false,
-              supports_function_calling: localInfo.supports_function_calling || false,
-              supports_reasoning: localInfo.supports_reasoning || false,
-              supports_audio_input: localInfo.supports_audio_input || false,
-              supports_video_input: localInfo.supports_video_input || false,
-              supports_web_search: false,
-              supports_prompt_caching: false,
-              input_cost_per_token: localInfo.input_cost_per_million || null,
-              output_cost_per_token: localInfo.output_cost_per_million || null,
-              max_input_tokens: localInfo.max_input_tokens || null,
-              max_output_tokens: null,
-            };
-          } else {
-            // 需要从后端获取
-            const provider = providers.find((p) => p.id === em.providerId);
-            const routedName = getRoutedModelName(em.providerId, em.model, provider?.providerType);
-            modelsNeedingFetch.push(routedName);
-            modelNameMapping[routedName] = em.model;
-          }
-        });
-
-        // 如果有需要从后端获取的模型
-        if (modelsNeedingFetch.length > 0) {
-          fetchModelCapabilitiesBatch(modelsNeedingFetch).then((capabilities) => {
-            // 将结果映射回原始模型名称
-            modelsNeedingFetch.forEach((routedName) => {
-              const originalModel = modelNameMapping[routedName];
-              if (capabilities[routedName]) {
-                mappedCapabilities[originalModel] = capabilities[routedName];
-              }
-            });
-            setModelCapabilities({ ...mappedCapabilities });
-          });
-        } else {
-          setModelCapabilities(mappedCapabilities);
-        }
+      if (!open || enabledModels.length === 0) {
+        return;
       }
+      let cancelled = false;
+      const { mapped, costs, toFetch, localByKey } = collectLocalCapabilities(
+        enabledModels,
+        providers,
+        customModelInfo,
+      );
+
+      if (toFetch.length > 0) {
+        Promise.resolve(fetchModelCapabilitiesBatch(toFetch)).then((capabilities) => {
+          if (cancelled) {
+            return;
+          }
+          if (capabilities) {
+            mergeFetchedCapabilities(capabilities, toFetch, mapped, costs, localByKey);
+          }
+          setModelCapabilities({ ...mapped });
+        });
+      } else {
+        setModelCapabilities(mapped);
+      }
+      return () => {
+        cancelled = true;
+      };
     }, [open, enabledModels, providers, customModelInfo]);
 
     // 按提供商分组
@@ -200,7 +180,7 @@ const EnabledModelSelect = memo<EnabledModelSelectProps>(
                     {/* 模型列表（缩进显示） */}
                     {models.map((model) => {
                       const isSelected = value?.providerId === provider.id && value?.model === model;
-                      const capabilities = modelCapabilities[model];
+                      const capabilities = modelCapabilities[makeModelKey(provider.id, model)];
                       const restricted = isModelRestricted?.(model) ?? false;
                       return (
                         <button

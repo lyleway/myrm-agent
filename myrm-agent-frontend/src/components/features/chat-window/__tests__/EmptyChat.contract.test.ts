@@ -90,7 +90,6 @@ describe('empty chat composer primary row', () => {
       'ToolsPanel',
       'SessionSkillsToggle',
       'ThinkingIntensityButton',
-      'ThinkingBudgetEffortSlider',
       'GoalModeToggle',
       'FocusFlushButton',
       'ForkButton',

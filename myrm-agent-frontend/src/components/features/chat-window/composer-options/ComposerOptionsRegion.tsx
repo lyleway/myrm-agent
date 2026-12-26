@@ -37,7 +37,6 @@ import useChatStore from '@/store/useChatStore';
 
 import { ExpertSummonPopover } from '../agent-config-panel/ExpertSummonPopover';
 import { ForkButton } from '../ForkButton';
-import { ThinkingBudgetEffortSlider } from '../thinking-permission';
 
 interface ComposerOptionsRegionProps {
   id: string;
@@ -97,7 +96,6 @@ export function ComposerOptionsRegion({
       <div className="min-h-0 overflow-hidden">
         <div className="mt-3 flex flex-col gap-2 border-t border-border/50 pb-1 pt-3">
           <OptionGroup caption={t('toolbarGroupThinking')}>
-            <ThinkingBudgetEffortSlider />
             <ThinkingIntensityButton actionMode={actionMode} agentConfig={agentConfig} />
           </OptionGroup>
           <OptionGroup caption={t('toolbarGroupModes')}>

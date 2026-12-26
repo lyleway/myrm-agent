@@ -183,14 +183,12 @@ describe('ChatWindow chat and trace tabs', () => {
     expect(screen.getByTestId('agent-banner').textContent).toBe('agent-9');
   });
 
-  it('keeps the delivery panel and memory banner on the chat tab only', () => {
+  it('keeps the memory banner on the chat tab only', () => {
     render(<ChatWindow id={OPEN_CHAT} />);
-    expect(screen.getByTestId('five-contract')).toBeTruthy();
     expect(screen.getByTestId('memory-conflict-banner')).toBeTruthy();
 
     fireEvent.click(screen.getByText('dualTabTrace'));
 
-    expect(screen.queryByTestId('five-contract')).toBeNull();
     expect(screen.queryByTestId('memory-conflict-banner')).toBeNull();
     expect(screen.queryByTestId('chat')).toBeNull();
   });

@@ -63,13 +63,21 @@ def test_api_config_submodule_exports() -> None:
         AgentConfig,
         ConfigIncompleteError,
         LLMConfig,
+        ModelIdentity,
+        ModelPricing,
+        ResolvedModelMetadata,
         ToolGatewayConfig,
+        WindowSource,
     )
 
     assert inspect.isclass(AgentConfig)
     assert inspect.isclass(LLMConfig)
+    assert inspect.isclass(ModelIdentity)
+    assert inspect.isclass(ModelPricing)
+    assert inspect.isclass(ResolvedModelMetadata)
     assert inspect.isclass(ToolGatewayConfig)
     assert issubclass(ConfigIncompleteError, Exception)
+    assert WindowSource is not None
 
 
 @pytest.mark.api

@@ -1,9 +1,31 @@
 """Core config — framework-agnostic configuration types.
 
-Provides CustomModelDef, LLMConfig used by both agent/ and toolkits/ without coupling.
+[INPUT]
+- .gateway::ToolGatewayConfig (POS: tool gateway settings)
+- .llm::LLMConfig (POS: framework-agnostic LLM configuration)
+- .model_identity::ModelIdentity, ModelPricing, ResolvedModelMetadata, WindowSource (POS: immutable identity & call-scoped pricing)
+
+[OUTPUT]
+- Re-exports LLMConfig, ModelIdentity, ModelPricing, ResolvedModelMetadata, ToolGatewayConfig, WindowSource
+
+[POS]
+Package entry point for framework-agnostic configuration types shared across agent/ and toolkits/ without coupling.
 """
 
 from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
-from myrm_agent_harness.core.config.llm import CustomModelDef, LLMConfig
+from myrm_agent_harness.core.config.llm import LLMConfig
+from myrm_agent_harness.core.config.model_identity import (
+    ModelIdentity,
+    ModelPricing,
+    ResolvedModelMetadata,
+    WindowSource,
+)
 
-__all__ = ["CustomModelDef", "LLMConfig", "ToolGatewayConfig"]
+__all__ = [
+    "LLMConfig",
+    "ModelIdentity",
+    "ModelPricing",
+    "ResolvedModelMetadata",
+    "ToolGatewayConfig",
+    "WindowSource",
+]

@@ -2,12 +2,12 @@
 
 /**
  * [INPUT]
- * - ./ParentChatLink, ChatCronLink, ReplayAction, SessionExportButton, DashboardWorkspaceLink (POS: 会话级入口)
+ * - ./ParentChatLink, ChatCronLink, SessionExportButton, DashboardWorkspaceLink (POS: 会话级入口)
  * - ../message-actions/SessionRevertButton (POS: 会话回退)
  * - next-intl recovery.dualTab* (POS: 标签文案)
  *
  * [OUTPUT]
- * - ChatSessionHeader: 会话工具条（父会话 / 定时任务 / 回退 / 回放 / 导出 / 工作区入口）与「对话 / 执行轨迹」标签切换
+ * - ChatSessionHeader: 会话工具条（父会话 / 定时任务 / 回退 / 导出 / 工作区入口）与「对话 / 执行轨迹」标签切换
  * - ChatWindowTab: 标签取值
  *
  * [POS]
@@ -21,7 +21,6 @@ import SessionRevertButton from '../message-actions/SessionRevertButton';
 import { ChatCronLink } from './ChatCronLink';
 import { DashboardWorkspaceLink } from './DashboardWorkspaceLink';
 import { ParentChatLink } from './ParentChatLink';
-import ReplayAction from './ReplayAction';
 import SessionExportButton from './SessionExportButton';
 
 export type ChatWindowTab = 'chat' | 'trace';
@@ -63,7 +62,6 @@ const ChatSessionHeader = ({ chatId, activeTab, onTabChange }: ChatSessionHeader
         <ParentChatLink chatId={chatId} />
         <ChatCronLink chatId={chatId} />
         <SessionRevertButton sessionId={chatId} />
-        <ReplayAction chatId={chatId} />
         <SessionExportButton chatId={chatId} />
         <DashboardWorkspaceLink />
       </div>

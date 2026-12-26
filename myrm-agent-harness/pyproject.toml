@@ -459,6 +459,7 @@ include = [
   "*/myrm_agent_harness/agent/meta_tools/*",
   "*/myrm_agent_harness/agent/skills/*",
   "*/myrm_agent_harness/agent/security/*",
+  "*/myrm_agent_harness/core/config/*",
   "*/myrm_agent_harness/core/security/*",
   "*/myrm_agent_harness/backends/secrets/*",
   "*/myrm_agent_harness/agent/config/provider_routing.py",
