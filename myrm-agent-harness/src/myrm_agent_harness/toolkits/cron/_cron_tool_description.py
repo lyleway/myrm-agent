@@ -63,7 +63,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_EN = """Manage scheduled tasks, recurring automatio
 - active_end: End of daily active window in HH:MM (e.g. "18:00").
 - active_tz: IANA timezone for active hours window (defaults to tz).
 - max_fires: Maximum execution count before auto-stopping (0 = unlimited; on update, 0 keeps the current limit).
-- expires_after: Auto-expiration duration ("3d" days, "2w" weeks, "3m" months) or ISO 8601 datetime ("YYYY-MM-DDTHH:MM:SS").
+- expires_after: Auto-expiration duration ("30m" minutes, "3d" days, "2w" weeks; a month is "30d") or ISO 8601 datetime ("YYYY-MM-DDTHH:MM:SS").
 - context_from: Comma-separated job IDs to inject latest output from into prompt (e.g. "job1,job2").
 - blueprint: Blueprint template ID for template-based creation (use action='blueprints' to inspect options).
 - blueprint_values: JSON object string of slot values for blueprint, e.g. '{"time": "08:00"}'.
@@ -124,7 +124,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 - active_end：每日允许运行的截止时间 HH:MM（如 "18:00"）。
 - active_tz：运行时间窗口的时区（默认同 tz）。
 - max_fires：任务最大执行次数，达到后自动停止（0 表示无限制；update 时 0 表示保持当前限制）。
-- expires_after：任务自动过期时间段（"3d" 天、"2w" 周、"3m" 月）或 ISO 8601 时间（"YYYY-MM-DDTHH:MM:SS"）。
+- expires_after：任务自动过期时间段（"30m" 分钟、"3d" 天、"2w" 周；一个月写 "30d"）或 ISO 8601 时间（"YYYY-MM-DDTHH:MM:SS"）。
 - context_from：依赖的前置任务 ID（逗号分隔），将其最新执行结果自动注入到本任务 prompt 中。
 - blueprint：蓝图模板 ID（可通过 action='blueprints' 查看可用模板）。
 - blueprint_values：填入蓝图插槽的 JSON 对象字符串，如 '{"time": "08:00"}'。

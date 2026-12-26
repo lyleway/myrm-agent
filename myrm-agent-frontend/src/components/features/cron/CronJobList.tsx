@@ -1,17 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Search, Timer, RefreshCw, Plus } from 'lucide-react';
+import { AlertTriangle, Search, Timer, RefreshCw, Plus } from 'lucide-react';
 import { Input } from '@/components/primitives/input';
 import { Button } from '@/components/primitives/button';
-import { Skeleton } from '@/components/primitives/skeleton';
 import { EmptyState as StandardEmptyState } from '@/components/primitives/empty-state';
 import { ListSkeleton } from '@/components/primitives/skeleton-templates';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import { toast } from 'sonner';
 import useCronStore from '@/store/useCronStore';
-import { getCronJob } from '@/services/cron';
+import { getCronJob, listCronJobs } from '@/services/cron';
 import type { CronJob } from '@/services/cron';
 import { computeStats, filterJobs, type StatusFilter } from './cron-utils';
 import CronStatsBar from './CronStatsBar';
@@ -27,8 +26,38 @@ interface CronJobListProps {
   onSelectJob: (job: CronJob) => void;
 }
 
+const ALL_JOBS_PAGE_SIZE = 200;
+
+/** Reads every page so reference checks never depend on which jobs the list happens to have loaded. */
+async function listAllCronJobs(): Promise<CronJob[]> {
+  const all: CronJob[] = [];
+  let hasMore = true;
+  while (hasMore) {
+    const page = await listCronJobs({ limit: ALL_JOBS_PAGE_SIZE, offset: all.length });
+    all.push(...page.items);
+    hasMore = page.has_more && page.items.length > 0;
+  }
+  return all;
+}
+
 function JobListSkeleton() {
   return <ListSkeleton count={3} />;
+}
+
+function LoadErrorState({ t, onRetry }: { t: (key: string) => string; onRetry: () => void }) {
+  return (
+    <StandardEmptyState
+      icon={AlertTriangle}
+      title={t('loadFailed')}
+      description={t('loadFailedDesc')}
+      className="py-6"
+      action={
+        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={onRetry}>
+          {t('retry')}
+        </Button>
+      }
+    />
+  );
 }
 
 function EmptyState({
@@ -59,10 +88,11 @@ export default function CronJobList({ onSelectJob }: CronJobListProps) {
   const searchParams = useSearchParams();
   const chatIdFilter = searchParams.get('chat_id')?.trim() || undefined;
   const jobIdFilter = searchParams.get('job')?.trim() || undefined;
-  const { jobs, loading, fetchJobs, deleteJob } = useCronStore();
+  const { jobs, loading, error, fetchJobs, deleteJob } = useCronStore();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<CronJob | null>(null);
+  const [deleteRequest, setDeleteRequest] = useState<{ job: CronJob; references: string[] } | null>(null);
+  const deleteTarget = deleteRequest?.job ?? null;
   const [refreshing, setRefreshing] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedBlueprint, setSelectedBlueprint] = useState<CronBlueprint | null>(null);
@@ -100,17 +130,17 @@ export default function CronJobList({ onSelectJob }: CronJobListProps) {
       onSelectJob(matched);
       return;
     }
-    let cancelled = false;
+    const pending = { cancelled: false };
     void getCronJob(jobIdFilter)
       .then((job) => {
-        if (!cancelled) {
+        if (!pending.cancelled) {
           openedJobRef.current = jobIdFilter;
           onSelectJob(job);
         }
       })
       .catch(() => {});
     return () => {
-      cancelled = true;
+      pending.cancelled = true;
     };
   }, [jobIdFilter, jobs, loading, onSelectJob]);
 
@@ -126,6 +156,27 @@ export default function CronJobList({ onSelectJob }: CronJobListProps) {
     }
   };
 
+  // The dialog opens only after every job is read, so the referencing-task warning is never based on a partial page.
+  const requestDelete = useCallback(
+    (job: CronJob) => {
+      void listAllCronJobs()
+        .then((all) => {
+          const references = all.filter((j) => j.context_from?.includes(job.id)).map((j) => j.name);
+          setDeleteRequest({ job, references });
+        })
+        .catch(() => toast.error(t('actionFail')));
+    },
+    [t],
+  );
+
+  const deleteDescription = (target: CronJob, references: string[]) =>
+    [
+      t('deleteConfirm', { name: target.name }),
+      t('deleteCascade'),
+      ...(target.chat_id ? [t('deleteChatKept')] : []),
+      ...(references.length > 0 ? [t('deleteContextFromWarning', { names: references.join(', ') })] : []),
+    ].join('\n\n');
+
   const handleDelete = async () => {
     if (!deleteTarget) {
       return;
@@ -136,7 +187,7 @@ export default function CronJobList({ onSelectJob }: CronJobListProps) {
     } catch {
       toast.error(t('actionFail'));
     }
-    setDeleteTarget(null);
+    setDeleteRequest(null);
   };
 
   if (loading) {
@@ -181,7 +232,9 @@ export default function CronJobList({ onSelectJob }: CronJobListProps) {
         </Button>
       </div>
 
-      {filtered.length === 0 ? (
+      {jobs.length === 0 && error ? (
+        <LoadErrorState t={t} onRetry={handleRefresh} />
+      ) : filtered.length === 0 ? (
         jobs.length === 0 ? (
           <EmptyState t={t} onSelectBlueprint={setSelectedBlueprint} />
         ) : (
@@ -190,31 +243,20 @@ export default function CronJobList({ onSelectJob }: CronJobListProps) {
       ) : (
         <div className="space-y-2">
           {filtered.map((job) => (
-            <CronJobCard key={job.id} job={job} onSelect={onSelectJob} onRequestDelete={setDeleteTarget} />
+            <CronJobCard key={job.id} job={job} onSelect={onSelectJob} onRequestDelete={requestDelete} />
           ))}
         </div>
       )}
 
       <ConfirmDialog
-        open={!!deleteTarget}
+        open={!!deleteRequest}
         onOpenChange={(open) => {
           if (!open) {
-            setDeleteTarget(null);
+            setDeleteRequest(null);
           }
         }}
         title={t('deleteConfirmTitle')}
-        description={(() => {
-          const base = t('deleteConfirm', { name: deleteTarget?.name ?? '' });
-          if (!deleteTarget) {
-            return base;
-          }
-          const dependents = jobs.filter((j) => j.context_from?.includes(deleteTarget.id));
-          if (dependents.length === 0) {
-            return base;
-          }
-          const names = dependents.map((j) => j.name).join(', ');
-          return `${base}\n\n${t('deleteContextFromWarning', { names })}`;
-        })()}
+        description={deleteRequest ? deleteDescription(deleteRequest.job, deleteRequest.references) : ''}
         confirmText={t('delete')}
         cancelText={t('cancel')}
         variant="destructive"

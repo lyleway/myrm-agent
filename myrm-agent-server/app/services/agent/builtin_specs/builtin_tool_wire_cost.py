@@ -36,7 +36,7 @@ BUILTIN_TOOL_TOKENS: Final[Mapping[str, Mapping[str, int]]] = {
     "video_generation": {"en": 796, "zh": 796},
     "tts": {"en": 249, "zh": 249},
     "kanban": {"en": 2361, "zh": 2361},
-    "cron": {"en": 2043, "zh": 2275},
+    "cron": {"en": 2050, "zh": 2284},
     "planning": {"en": 530, "zh": 530},
     "structured_clarify": {"en": 806, "zh": 964},
     "external_cli": {"en": 421, "zh": 421},
