@@ -291,7 +291,8 @@ def check_shell_threats(permission: str, tool_input: dict[str, object]) -> tuple
     ``shell_exec`` sees every category. A command-bearing permission that is not ``shell_exec``
     (``code_interpreter``, the bash tool) sees only the unconditional block categories, so an ordinary
     ``python -c`` or ``node -e`` keeps reaching the ruleset and the read-only classifier. Python source the bash
-    tool runs in its wrapper is judged for hidden characters only.
+    tool runs in its wrapper is judged for hidden characters only. The execution layer does not go through this
+    filter: the foreground and background paths judge every BLOCK category themselves.
     """
     if permission not in COMMAND_BEARING_PERMISSIONS:
         return None, ""

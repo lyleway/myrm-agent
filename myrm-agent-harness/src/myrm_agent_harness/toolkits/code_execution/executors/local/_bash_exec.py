@@ -52,6 +52,7 @@ from myrm_agent_harness.toolkits.code_execution.interceptor import trigger_bash_
 from myrm_agent_harness.toolkits.code_execution.platform import detect_platform
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.code_execution.security.validator import ValidationResult
     from myrm_agent_harness.toolkits.code_execution.session import LocalPersistentSession
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,8 @@ class _BashHost(Protocol):
 
     def _command_whitelist(self, context: ExecutionContext) -> list[Path]: ...
 
+    def validate_bash_command(self, context: ExecutionContext) -> ValidationResult: ...
+
     def _setup_workspace(self, workspace_path: str | None) -> None: ...
 
     async def _get_or_create_bash_session(
@@ -93,15 +96,28 @@ class _BashHost(Protocol):
 class LocalBashMixin:
     """The bash methods of ``LocalExecutor``; the host supplies the state described by ``_BashHost``."""
 
+    def validate_bash_command(self: _BashHost, context: ExecutionContext) -> ValidationResult:
+        """The path and host verdict of a bash command under the workspace and grants it runs with.
+
+        A foreground command and a background job both take this verdict, so one command gets one answer whichever
+        way it is started.
+        """
+        from myrm_agent_harness.toolkits.code_execution.security.validator import validate_command
+
+        workspace = Path(context.workspace_root) if context.workspace_root else self._current_workspace
+        return validate_command(
+            context.original_code or context.code,
+            workspace_path=self._resolve_work_dir(context.work_dir, workspace),
+            additional_paths=self._command_whitelist(context),
+            allowed_hosts=context.allowed_hosts if context.allow_network else None,
+        )
+
     @handle_execution_error("LocalExecutor")
     async def execute_bash(self: _BashHost, context: ExecutionContext) -> ExecutionResult:
         """Execute a Bash command in a persistent session, as a child of the session's shell."""
         from myrm_agent_harness.core.security.missing_semantics import (
             SemanticsCategory,
             evaluate_missing_capability,
-        )
-        from myrm_agent_harness.toolkits.code_execution.security.validator import (
-            validate_command,
         )
         from myrm_agent_harness.toolkits.code_execution.session.command_stream import SESSION_CLOSED_BEFORE_START
 
@@ -124,17 +140,7 @@ class LocalBashMixin:
         workspace = Path(context.workspace_root) if context.workspace_root else self._current_workspace
         effective_cwd = self._resolve_work_dir(context.work_dir, workspace)
 
-        # Security validation
-        effective_allowed_hosts = None
-        if context.allow_network and context.allowed_hosts is not None:
-            effective_allowed_hosts = context.allowed_hosts
-
-        validation_result = validate_command(
-            issued_command,
-            workspace_path=effective_cwd,
-            additional_paths=self._command_whitelist(context),
-            allowed_hosts=effective_allowed_hosts,
-        )
+        validation_result = self.validate_bash_command(context)
 
         enforce_capability_access(CapabilityAction.EXECUTE, str(effective_cwd))
 

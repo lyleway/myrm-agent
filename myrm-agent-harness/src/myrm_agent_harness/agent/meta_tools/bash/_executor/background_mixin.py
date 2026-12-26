@@ -3,7 +3,8 @@
 [INPUT]
 - ._background.registry::get_background_registry, BackgroundQuotaError (POS: Background job registry)
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
-- agent.security.checks::check_shell_threats (POS: hidden-character and quoting layer, applied to the text a shell is about to read)
+- core.security.redact::command_preview (POS: Log-safe command preview)
+- toolkits.code_execution.security.shell_command_analyzer::has_block_threat (POS: Text-threat verdict the foreground also applies, applied to the command before a background shell reads it)
 - toolkits.code_execution.executors.base::ExecutionContext, CodeExecutor (POS: Code executor base classes)
 - toolkits.code_execution.executors.common::CommandRewriter (POS: Shared execution utilities)
 - toolkits.code_execution.platform::detect_platform (POS: Cross-platform runtime detection and shell configuration)
@@ -12,12 +13,13 @@
 - .skill_workspace_manager::SkillWorkspaceManager (POS: Skill Workspace Manager)
 
 [OUTPUT]
-- BashExecutorBackgroundMixin.spawn_background: starts the command in the executor's root; the shell reads ``/workspace`` as that root, while the threat check, the job list and the execution record keep the command as typed
+- BashExecutorBackgroundMixin.spawn_background: refuses on the two verdicts a foreground shell command meets (the analyzer's BLOCK verdict on the typed command, then the executor's path and host verdict), then starts the command in the executor's root; the shell reads ``/workspace`` as that root, while the verdicts, the job list and the execution record keep the command as typed
 
 [POS]
-Long-running shell spawn via background process registry; bypasses skill/python fast path. A bash job reads the same
-resilience header as a foreground command, but its environment holds no per-command credentials: only the foreground
-path builds them.
+Long-running shell spawn via background process registry; bypasses skill/python fast path. Its verdicts are the foreground's:
+the analyzer's full BLOCK level, which the approval layer's category filter does not narrow, and the path and host policy.
+A bash job reads the same resilience header as a foreground command, but its environment holds no per-command
+credentials: only the foreground path builds them.
 """
 
 from __future__ import annotations
@@ -30,11 +32,11 @@ from typing import TYPE_CHECKING
 from myrm_agent_harness.agent.meta_tools.bash._executor.error import (
     BashExecutionError,
 )
-from myrm_agent_harness.agent.security.checks import check_shell_threats
 from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.toolkits.code_execution.executors.base import ExecutionContext
 from myrm_agent_harness.toolkits.code_execution.executors.common import CommandRewriter
 from myrm_agent_harness.toolkits.code_execution.platform import detect_platform
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import has_block_threat
 
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.meta_tools.bash._background.registry import (
@@ -131,16 +133,19 @@ class BashExecutorBackgroundMixin:
             )
             command = normalized
 
-        # The permission engine reads Python-looking text without the shell-quoting layer, yet a whitelisted
-        # build/test command is spawned here as a shell whatever it looks like: judge the final text as the shell
-        # command it has become.
-        action, reason = check_shell_threats("code_interpreter", {"command": command, "run_in_background": True})
-        if action is not None:
+        # A background command is always read by a shell, so it takes the text verdict the foreground gives a shell
+        # command. The approval layer's category filter exists for approval cards and lets ``python -c`` through; a
+        # shell must not. A lone ``python -c`` runs in the foreground's wrapper, which a job lacks, so it is refused.
+        threat = has_block_threat(command)
+        if threat is not None:
             raise BashExecutionError(
-                reason,
+                f"Command blocked for security reasons: {threat.detail} ({threat.evidence})",
                 phase="validation",
                 error_category="SHELL_THREAT",
-                error_hint="Remove ANSI-C or locale quoting, carriage returns and invisible characters.",
+                error_hint=(
+                    "A background job runs in a shell: rewrite the construct named in the reason, "
+                    "or put the program in a script file and start that file."
+                ),
             )
 
         workspace, invalidated_workspace_id = await self._workspace_manager.get_or_create(session_id)
@@ -176,6 +181,16 @@ class BashExecutorBackgroundMixin:
             allowed_hosts=network_config.get_effective_allowed_hosts(),
             mcp_config=None,
         )
+
+        # The path and host verdict the foreground takes for this command, under the same workspace and grants.
+        verdict = self._executor.validate_bash_command(context)
+        if not verdict.is_safe:
+            raise BashExecutionError(
+                f"Command blocked for security reasons: {verdict.reason}",
+                phase="validation",
+                error_category="PERMISSION_DENIED",
+                error_hint="The foreground refuses this command too: name only paths in the session workspace and hosts on the allowlist.",
+            )
 
         spawn_method = getattr(self._executor, "spawn_background_process", None)
         if spawn_method is None:

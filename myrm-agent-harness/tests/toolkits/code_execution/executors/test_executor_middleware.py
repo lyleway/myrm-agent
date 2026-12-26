@@ -52,6 +52,8 @@ _ANSWERING = frozenset(
     }
 )
 _STATE = frozenset({"workspace_path", "bind_workspace", "get_executor_name", "metrics", "warm_up"})
+# The synchronous verdicts: the wrapped executor's answer, returned without awaiting.
+_VERDICTS = frozenset({"validate_bash_command"})
 _ANSWER = object()
 
 
@@ -72,14 +74,24 @@ def _wrapped_executor() -> AsyncMock:
 
 
 def test_every_public_operation_of_the_executor_has_a_forwarding_case() -> None:
-    """A public member added to ``CodeExecutor`` fails here until the middleware forwards it and a case lists it."""
+    """A public member added to ``CodeExecutor`` or a mixin it inherits fails here until the middleware forwards it."""
     public = {
         name
-        for name, member in vars(CodeExecutor).items()
+        for cls in CodeExecutor.__mro__
+        for name, member in vars(cls).items()
         if not name.startswith("_") and (callable(member) or isinstance(member, property))
     }
 
-    assert public == set(_CALLS) | _STATE
+    assert public == set(_CALLS) | _STATE | _VERDICTS
+
+
+def test_the_verdict_reaches_the_wrapped_executor() -> None:
+    inner = _wrapped_executor()
+    inner.validate_bash_command.return_value = _ANSWER
+    middleware = CodeExecutorMiddleware(inner)
+
+    assert middleware.validate_bash_command(_CONTEXT) is _ANSWER
+    inner.validate_bash_command.assert_called_once_with(_CONTEXT)
 
 
 @pytest.mark.asyncio

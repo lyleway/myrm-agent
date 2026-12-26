@@ -6,6 +6,7 @@ Multiple middlewares can be composed into a policy chain.
 [INPUT]
 - toolkits.code_execution.executors.base::CodeExecutor (POS: Abstract executor the middleware wraps and delegates to)
 - toolkits.code_execution.executors.models::AsyncProcessProtocol, ExecutionContext, ExecutionMetrics, ExecutionResult (POS: Executor value objects)
+- toolkits.code_execution.security.validator::ValidationResult (POS: the path and host verdict a bash command gets before it runs)
 
 [OUTPUT]
 - CodeExecutorMiddleware: Executor that forwards every operation to an inner executor; subclasses override the operations they police.
@@ -21,6 +22,7 @@ from myrm_agent_harness.toolkits.code_execution.executors.models import (
     ExecutionMetrics,
     ExecutionResult,
 )
+from myrm_agent_harness.toolkits.code_execution.security.validator import ValidationResult
 
 __all__ = ["CodeExecutorMiddleware"]
 
@@ -52,6 +54,9 @@ class CodeExecutorMiddleware(CodeExecutor):
 
     async def execute_bash(self, context: ExecutionContext) -> ExecutionResult:
         return await self.inner.execute_bash(context)
+
+    def validate_bash_command(self, context: ExecutionContext) -> ValidationResult:
+        return self.inner.validate_bash_command(context)
 
     async def spawn_background_process(self, context: ExecutionContext) -> AsyncProcessProtocol:
         return await self.inner.spawn_background_process(context)
