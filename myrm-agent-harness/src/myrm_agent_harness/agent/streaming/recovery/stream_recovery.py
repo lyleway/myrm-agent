@@ -137,9 +137,13 @@ class StreamRecoveryMixin(
         messages_dict = ctx.agent_input
         messages = cast(list["BaseMessage"], messages_dict.get("messages", []))
 
+        raw_merged = getattr(ctx, "merged_context", None)
+        merged = raw_merged if isinstance(raw_merged, dict) else None
+        ctx_llm = getattr(ctx, "llm", None)
+
         clamped_window = record_runtime_clamped_window(
-            ctx.merged_context if isinstance(ctx.merged_context, dict) else None,
-            ctx.llm,
+            merged,
+            ctx_llm,
             exc,
             fallback_ctx=ctx,
         )
@@ -150,7 +154,7 @@ class StreamRecoveryMixin(
         step_key = "context_compaction"
 
         if retries == 0:
-            llm = ctx.llm or getattr(self, "_fallback_llm", None)
+            llm = ctx_llm or getattr(self, "_fallback_llm", None)
             if llm is not None:
                 try:
                     from myrm_agent_harness.agent.context_management.infra.schemas import ContextConfig
@@ -166,7 +170,6 @@ class StreamRecoveryMixin(
                         "chat_id": getattr(ctx, "message_id", None),
                         "focus_topic": _overflow_focus_topic(ctx),
                     }
-                    merged = ctx.merged_context if isinstance(ctx.merged_context, dict) else None
                     active_clamp = clamped_window or get_runtime_clamped_window(merged, llm, fallback_ctx=ctx)
                     if active_clamp is not None:
                         effective_window = apply_runtime_window_clamp(active_clamp, merged, llm, fallback_ctx=ctx)

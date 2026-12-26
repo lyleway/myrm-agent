@@ -61,14 +61,32 @@ class TestHandleOverflowExhaustion:
     async def test_retries_not_exhausted(
         self, mock_executor: tuple[StreamExecutor, MagicMock, AgentRunStatistics]
     ) -> None:
-        """First overflow attempt should NOT set compression_exhausted."""
+        """First overflow attempt that frees tokens should NOT set compression_exhausted."""
+        executor, _ctx, stats = mock_executor
+
+        exc = Exception("context_length_exceeded: too many tokens")
+        with patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery._emergency_compact",
+            new_callable=AsyncMock,
+            return_value=500,
+        ):
+            result = await executor._handle_overflow(exc, retries=0)
+
+        assert result is True
+        assert stats.compression_exhausted is False
+
+    @pytest.mark.asyncio
+    async def test_zero_progress_overflow_sets_flag(
+        self, mock_executor: tuple[StreamExecutor, MagicMock, AgentRunStatistics]
+    ) -> None:
+        """Overflow recovery that frees zero tokens must fail fast and set compression_exhausted."""
         executor, _ctx, stats = mock_executor
 
         exc = Exception("context_length_exceeded: too many tokens")
         result = await executor._handle_overflow(exc, retries=0)
 
-        assert result is True
-        assert stats.compression_exhausted is False
+        assert result is False
+        assert stats.compression_exhausted is True
 
     @pytest.mark.asyncio
     async def test_retries_exhausted_sets_flag(
