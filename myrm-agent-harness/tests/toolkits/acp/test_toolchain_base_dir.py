@@ -13,6 +13,7 @@ from myrm_agent_harness.toolkits.acp.toolchains import (
     TOOLCHAIN_DIR_ENV,
     IsolatedToolchainManager,
     toolchain_base_dir,
+    toolchain_bin_dir,
     toolchain_node_bin,
 )
 from myrm_agent_harness.toolkits.acp.toolchains.manager import NODE_VERSION
@@ -89,6 +90,27 @@ def test_a_cli_in_the_named_directory_is_launched_with_the_node_of_that_director
 
     assert toolchain_node_bin(str(tmp_path / "tools" / "bin" / "claude")) == node_bin
     assert toolchain_node_bin("/usr/local/bin/claude") is None
+
+
+def test_the_bin_directory_of_a_cli_in_the_named_directory_is_the_managed_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bin_dir = tmp_path / "tools" / "bin"
+    bin_dir.mkdir(parents=True)
+    monkeypatch.setenv(TOOLCHAIN_DIR_ENV, str(tmp_path / "tools"))
+
+    assert toolchain_bin_dir(str(bin_dir / "relay")) == bin_dir
+    assert toolchain_bin_dir("/usr/local/bin/relay") is None
+    assert toolchain_bin_dir("relay") is None
+
+
+def test_a_cli_in_the_named_directory_without_a_bin_folder_has_no_managed_bin_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "tools").mkdir()
+    monkeypatch.setenv(TOOLCHAIN_DIR_ENV, str(tmp_path / "tools"))
+
+    assert toolchain_bin_dir(str(tmp_path / "tools" / "bin" / "relay")) is None
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the executable bit is a POSIX notion")

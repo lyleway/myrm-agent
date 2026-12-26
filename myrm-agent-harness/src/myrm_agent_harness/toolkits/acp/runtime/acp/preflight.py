@@ -8,7 +8,7 @@
 - toolkits.acp.runtime.acp.refused_callbacks::RefusedCallbacks (POS: The client callbacks a host does not serve, each refused as ``method not found``)
 - toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE (POS: The continuity half of AcpRuntime)
-- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_supported_version, said_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to)
+- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, missing_program_refusal, require_acp_sdk, require_supported_version, said_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the agent can be held to the permission mode, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.acp.stalled_agent::leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
 - toolkits.acp.types::RuntimeConfig (POS: ACP runtime type definitions layer.)
 - acp (POS: ACP SDK; optional extra, imported when a probe runs)
@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import tempfile
 from dataclasses import dataclass
 from enum import StrEnum
@@ -54,6 +55,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import leave_tran
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
     StartRefusedError,
     agent_argv,
+    missing_program_refusal,
     require_acp_sdk,
     require_supported_version,
     said_version,
@@ -188,6 +190,12 @@ async def _probe(
     ctx = spawn_agent_process(_ProbeClient(), *argv, env=env, cwd=folder)
     try:
         conn, process = await ctx.__aenter__()
+    except FileNotFoundError:
+        # A missing working directory fails the same way; only a missing program means the agent is not installed.
+        if not os.path.isdir(folder):
+            raise
+        refusal = missing_program_refusal(config.command or "", argv, name)
+        return PreflightResult(PreflightOutcome.NOT_STARTED, message=refusal.error.message)
     except OSError as exc:
         return PreflightResult(PreflightOutcome.NOT_STARTED, message=str(exc))
     # Set once the agent has answered ``initialize``: every outcome after that names the version and sign-in it declared.

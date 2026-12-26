@@ -60,7 +60,7 @@ const WorkingStateBadge = memo(({ chatId }: WorkingStateBadgeProps = {}) => {
         <button
           type="button"
           data-testid="working-state-badge"
-          className="inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/5 px-2.5 text-xs font-medium text-foreground hover:bg-primary/10 transition-colors motion-reduce:transition-none cursor-pointer"
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/5 px-2.5 text-xs font-medium text-foreground hover:bg-primary/10 transition-colors motion-reduce:transition-none cursor-pointer"
           title={state.content}
         >
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />

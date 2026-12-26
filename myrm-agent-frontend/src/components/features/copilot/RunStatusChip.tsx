@@ -46,7 +46,7 @@ export default function RunStatusChip({ chatId, variant = 'bar' }: RunStatusChip
     return (
       <div
         data-testid="copilot-run-status-chip"
-        className="inline-flex h-7 items-center gap-1 rounded-full border border-border/60 bg-card px-2 text-xs"
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-border/60 bg-card px-2 text-xs"
       >
         <Popover open={expanded} onOpenChange={setExpanded}>
           <PopoverTrigger asChild>
@@ -56,7 +56,7 @@ export default function RunStatusChip({ chatId, variant = 'bar' }: RunStatusChip
               className="inline-flex min-w-0 items-center gap-1.5 text-left text-foreground/90 cursor-pointer"
             >
               <span className={dotClassName} />
-              <span data-testid="copilot-run-headline" className="max-w-[11rem] truncate font-medium">
+              <span data-testid="copilot-run-headline" className="max-w-[7.5rem] sm:max-w-[11rem] truncate font-medium">
                 {headline}
               </span>
               {typeof digest?.elapsed_seconds === 'number' && digest.elapsed_seconds > 0 && (

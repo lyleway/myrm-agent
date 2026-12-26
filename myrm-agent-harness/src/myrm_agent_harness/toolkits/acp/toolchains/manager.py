@@ -90,17 +90,26 @@ def toolchain_base_dir() -> Path:
     return Path.home() / ".myrm-agent" / "toolchains"
 
 
-def toolchain_node_bin(command: str) -> Path | None:
-    """The managed Node's ``bin`` directory when ``command`` is a CLI this manager installed.
-
-    Such a CLI starts with ``#!/usr/bin/env node``; on a host that has no Node of its own it runs only with this one
-    on ``PATH``. Any other command (a system install, a bare name) needs nothing added, so it gets ``None``.
-    """
+def _managed_subdir(command: str, *parts: str) -> Path | None:
+    """``command``'s subdirectory ``parts`` under the toolchain, when this manager installed it and it exists."""
     base_dir = toolchain_base_dir()
     if not os.path.isabs(command) or not Path(command).is_relative_to(base_dir):
         return None
-    node_bin = base_dir / f"node-{NODE_VERSION}" / "bin"
-    return node_bin if node_bin.is_dir() else None
+    path = base_dir.joinpath(*parts)
+    return path if path.is_dir() else None
+
+
+def toolchain_node_bin(command: str) -> Path | None:
+    """The managed Node's ``bin`` when ``command`` is a CLI this manager installed, else ``None``.
+
+    Such a CLI runs only with this Node on ``PATH``; a system install or a bare name needs nothing added.
+    """
+    return _managed_subdir(command, f"node-{NODE_VERSION}", "bin")
+
+
+def toolchain_bin_dir(command: str) -> Path | None:
+    """The managed ``bin`` when ``command`` is a CLI this manager installed, else ``None``; an adapter finds its engine there."""
+    return _managed_subdir(command, "bin")
 
 
 class ToolchainError(RuntimeError):
@@ -202,9 +211,10 @@ class IsolatedToolchainManager:
             async with aclosing(self._ensure_node()) as node_steps:
                 async for msg in node_steps:
                     yield msg
-            async with aclosing(self._npm_install(spec.npm_package)) as npm_lines:
-                async for line in npm_lines:
-                    yield line
+            for package in spec.install_packages:
+                async with aclosing(self._npm_install(package)) as npm_lines:
+                    async for line in npm_lines:
+                        yield line
             yield await self._verify_installed(backend_name)
         finally:
             lock.release()
@@ -305,6 +315,12 @@ class IsolatedToolchainManager:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             msg = f"npm finished, but {backend_name} is not at {binary}."
             raise ToolchainError(msg)
+        adapter = spec.adapter if (spec := command_driver(backend_name)) is not None else None
+        if adapter is not None:
+            adapter_binary = self.bin_dir / adapter.executable
+            if not os.access(adapter_binary, os.X_OK) or not adapter_binary.is_file():
+                msg = f"npm finished, but {adapter.package}@{adapter.version} ({adapter.executable}) is not at {adapter_binary}."
+                raise ToolchainError(msg)
         try:
             proc = await asyncio.create_subprocess_exec(
                 str(binary),

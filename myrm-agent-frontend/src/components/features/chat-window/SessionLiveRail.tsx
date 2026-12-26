@@ -40,7 +40,7 @@ export function SessionLiveRail({ chatId, onPendingMemoryClick }: SessionLiveRai
   const showVncChip = held || managedTakeoverPending;
 
   return (
-    <div className="flex min-w-0 items-center gap-1.5">
+    <div className="ml-auto flex shrink-0 items-center gap-1.5">
       <RunStatusChip chatId={chatId} variant="inline" />
       <WorkingStateBadge chatId={chatId} />
       <LifeStatusCapsule currentSessionId={chatId} />
