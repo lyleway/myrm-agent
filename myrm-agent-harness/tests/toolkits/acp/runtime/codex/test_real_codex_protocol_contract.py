@@ -166,9 +166,14 @@ class Schema:
         return [set(_obj(_obj(r).get("properties"))) for r in resolved]
 
     def exactly_one_of(self, name: str, fields: Iterable[str]) -> bool:
-        """Whether ``fields`` satisfy exactly one ``oneOf`` branch of a type, each branch naming the fields it requires."""
+        """Whether ``fields`` satisfy exactly one ``oneOf`` branch of a type, each branch naming the fields it requires.
+        A type with no ``oneOf`` states no such rule (the oldest Codex the runtime accepts replies with one plain object),
+        so it holds."""
+        branches = _items(self.get(name).get("oneOf"))
+        if not branches:
+            return True
         present = set(fields)
-        required = (set(_items(_obj(b).get("required"))) for b in map(_obj, _items(self.get(name).get("oneOf"))))
+        required = (set(_items(_obj(b).get("required"))) for b in map(_obj, branches))
         return sum(need <= present for need in required) == 1
 
     def methods(self, name: str) -> set[str]:

@@ -39,7 +39,7 @@ async def test_persist_user_message_defers_a_new_chat_until_the_first_assistant_
 ) -> None:
     appended: list[object] = []
 
-    async def fake_missing_chat(_chat_id: str) -> None:
+    async def fake_missing_chat(_chat_id: str, *, include_trashed: bool = False) -> None:
         return None
 
     async def fake_append(**kwargs: object) -> object:
@@ -71,7 +71,7 @@ async def test_persist_user_message_is_separate_from_history_load(
     persisted = SimpleNamespace(id="msg-1")
     calls: list[str] = []
 
-    async def fake_existing_chat(_chat_id: str) -> object:
+    async def fake_existing_chat(_chat_id: str, *, include_trashed: bool = False) -> object:
         return SimpleNamespace(id="chat-1")
 
     async def fake_append(**_kwargs: object) -> object:
