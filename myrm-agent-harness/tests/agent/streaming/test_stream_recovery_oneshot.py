@@ -481,6 +481,49 @@ class TestHandleLongContextTier:
             for e in events
         )
 
+    @pytest.mark.asyncio
+    async def test_zero_progress_fails_fast_without_clamping_window(self, ctx: StreamContext) -> None:
+        from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+            RUNTIME_CLAMPED_WINDOWS_KEY,
+        )
+
+        ctx.agent_input["messages"] = [HumanMessage(content="q")]
+        exc = _FakeError("Extra usage is required for long context requests (> 200000 tokens)", status_code=429)
+        executor = _make_executor(ctx)
+
+        with (
+            patch(
+                "myrm_agent_harness.agent.streaming.recovery.stream_recovery_oneshot._emergency_compact",
+                new_callable=AsyncMock,
+                return_value=0,
+            ),
+            patch(
+                "myrm_agent_harness.agent.streaming.recovery.stream_recovery_oneshot._truncate_oldest_rounds",
+                return_value=0,
+            ),
+        ):
+            result = await executor._handle_long_context_tier(exc, retries=0)
+
+        assert result is False
+        assert ctx.stats.compression_exhausted is True
+        assert RUNTIME_CLAMPED_WINDOWS_KEY not in ctx.merged_context
+        assert any(
+            isinstance(e, dict)
+            and e.get("step_key") == "long_context_tier_exhausted"
+            and e.get("restart") is False
+            for e in executor._compactor.events
+        )
+
+    @pytest.mark.asyncio
+    async def test_bounded_retry_limit_prevents_infinite_loop(self, ctx: StreamContext) -> None:
+        exc = _FakeError("Extra usage is required for long context requests", status_code=429)
+        executor = _make_executor(ctx)
+
+        result = await executor._handle_long_context_tier(exc, retries=2)
+
+        assert result is False
+        assert ctx.stats.compression_exhausted is True
+
 
 # ============================================================================
 # _shrink_oversized_images (module-level function)

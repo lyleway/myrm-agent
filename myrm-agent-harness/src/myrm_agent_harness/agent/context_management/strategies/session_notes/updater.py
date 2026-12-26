@@ -6,8 +6,10 @@
 - trigger::SessionNotesTrigger (POS: 触发策略)
 - langchain_core.language_models::BaseChatModel (POS: LLM 基类)
 - langchain_core.messages::BaseMessage, HumanMessage (POS: 消息类型)
+- toolkits.llms.utils.model_utils::get_model_context_limit (POS: 辅助模型物理上下文窗口查询)
 - utils.chat_utils::extract_answer_text (POS: 兼容 reasoning 模型 content 空回退的答案提取)
 - utils.json_parsing::parse_llm_json_object (POS: robust JSON object extraction from LLM output — fences, prose, bare control chars, trailing commas)
+- utils.token_estimation::estimate_message_tokens (POS: 单条消息 token 估算)
 
 [OUTPUT]
 - SessionNotesManager: 后台异步更新管理器
@@ -30,9 +32,11 @@ from myrm_agent_harness.observability.metrics.circuit_breaker_metrics import (
     circuit_breaker_failures_total,
     circuit_breaker_state,
 )
+from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context_limit
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
 from myrm_agent_harness.utils.json_parsing import parse_llm_json_object
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
+from myrm_agent_harness.utils.token_estimation import estimate_message_tokens
 
 from .prompts import build_full_refresh_prompt, build_incremental_prompt
 from .schemas import SessionNotes, SessionNotesConfig
@@ -245,9 +249,10 @@ class SessionNotesManager:
         from ..summary.summary_parser import format_messages_for_summary
 
         is_full_refresh = self._notes.needs_full_refresh()
+        max_update_tokens = _resolve_update_token_budget(self._llm, self._notes.estimate_total_tokens())
 
         if is_full_refresh:
-            truncated = _truncate_messages_for_update(messages, _MAX_UPDATE_CHARS)
+            truncated = _truncate_messages_for_update(messages, _MAX_UPDATE_CHARS, max_tokens=max_update_tokens)
             context_text = format_messages_for_summary(truncated)
             prompt = build_full_refresh_prompt(self._notes, context_text)
             mode = "full refresh"
@@ -256,7 +261,7 @@ class SessionNotesManager:
             if not new_messages:
                 logger.warning(" [SessionNotes] No new messages, skipping update")
                 return
-            truncated = _truncate_messages_for_update(new_messages, _MAX_UPDATE_CHARS)
+            truncated = _truncate_messages_for_update(new_messages, _MAX_UPDATE_CHARS, max_tokens=max_update_tokens)
             context_text = format_messages_for_summary(truncated)
             prompt = build_incremental_prompt(self._notes, context_text)
             mode = "incremental"
@@ -309,22 +314,48 @@ class SessionNotesManager:
 
 _MAX_UPDATE_CHARS = 120_000
 """后台更新时传给轻量级模型的最大字符数（约 30K token）。
-防止全量刷新或大量新消息导致轻量级模型 PTL 错误。"""
+在模型未声明窗口时兜底；已知模型窗口时同步受模型上下文预算约束。"""
 
 
-def _truncate_messages_for_update(messages: list[BaseMessage], max_chars: int) -> list[BaseMessage]:
-    """从末尾保留消息，总字符数不超过 max_chars。
+def _resolve_update_token_budget(llm: BaseChatModel, existing_notes_tokens: int) -> int | None:
+    """Compute safe message token budget for Session Notes based on the aux LLM window."""
+    try:
+        model_limit = get_model_context_limit(llm)
+    except Exception:
+        model_limit = None
+    if not isinstance(model_limit, int) or model_limit <= 0:
+        return None
+    prompt_and_output_reserve = max(1_000, int(model_limit * 0.25))
+    available = int(model_limit * 0.75) - prompt_and_output_reserve - max(0, existing_notes_tokens)
+    floor = 256 if model_limit < 4_000 else 512
+    return max(floor, available)
+
+
+def _truncate_messages_for_update(
+    messages: list[BaseMessage],
+    max_chars: int,
+    *,
+    max_tokens: int | None = None,
+) -> list[BaseMessage]:
+    """从末尾保留消息，总字符数不超过 max_chars 且总 token 不超过 max_tokens。
 
     优先保留最近的消息（最新信息对笔记更新最有价值）。
     """
-    total = 0
+    total_chars = 0
+    total_tokens = 0
     keep_start = len(messages)
     for i in range(len(messages) - 1, -1, -1):
-        content = messages[i].content
+        msg = messages[i]
+        content = msg.content
         char_count = len(content) if isinstance(content, str) else len(str(content))
-        if total + char_count > max_chars:
+        if total_chars + char_count > max_chars:
             break
-        total += char_count
+        if max_tokens is not None:
+            msg_tokens = estimate_message_tokens(msg)
+            if total_tokens + msg_tokens > max_tokens:
+                break
+            total_tokens += msg_tokens
+        total_chars += char_count
         keep_start = i
 
     return messages[keep_start:]

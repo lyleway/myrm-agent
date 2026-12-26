@@ -204,6 +204,84 @@ async def test_overflow_resume_mode_rejected(ctx):
     assert result is False
 
 
+@pytest.mark.asyncio
+async def test_overflow_zero_progress_fails_fast_and_emits_terminal_event(ctx):
+    """When Tier 1/2/3 free 0 tokens, _handle_overflow must stop immediately instead of blind retry."""
+    executor = _make_executor(ctx)
+    exc = RuntimeError("maximum context length is 32768 tokens")
+
+    with (
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery.is_context_overflow",
+            return_value=True,
+        ),
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery._emergency_compact",
+            new_callable=AsyncMock,
+            return_value=0,
+        ),
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery._truncate_oldest_rounds",
+            return_value=0,
+        ),
+    ):
+        result = await executor._handle_overflow(exc, 0)
+
+    assert result is False
+    assert ctx.stats.compression_exhausted is True
+    exhausted = [e for e in executor._compactor.events if isinstance(e, dict) and e.get("step_key") == "context_overflow_exhausted"]
+    assert len(exhausted) == 1
+    assert exhausted[0]["restart"] is False
+    assert exhausted[0]["terminal_code"] == "context_overflow_after_compaction"
+
+
+@pytest.mark.asyncio
+async def test_overflow_records_run_scoped_clamp_without_mutating_shared_llm_or_other_routes(ctx):
+    """Explicit total-window 400 clamps only this run's active route and never mutates the shared LLM."""
+    from types import SimpleNamespace
+
+    from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+        get_runtime_clamped_window,
+    )
+    from myrm_agent_harness.agent.streaming.recovery.context_pressure_gate import resolve_effective_config
+
+    shared_primary = SimpleNamespace(model="gw/big", api_base="https://gw-a.example/v1", max_input_tokens=1_000_000)
+    backup_llm = SimpleNamespace(model="gw/backup", api_base="https://gw-b.example/v1", max_input_tokens=1_000_000)
+    ctx.llm = shared_primary  # type: ignore[assignment]
+    ctx.merged_context = {"locale": "en", "max_context_tokens": 1_000_000}
+    executor = _make_executor(ctx)
+    exc = provider_error(
+        "openai",
+        400,
+        {"error": {"message": "This model's maximum context length is 65536 tokens. Your prompt had 90000 tokens."}},
+    )
+
+    with (
+        patch(
+            "myrm_agent_harness.agent.streaming.recovery.stream_recovery._emergency_compact",
+            new_callable=AsyncMock,
+            return_value=1200,
+        ),
+        patch(
+            "myrm_agent_harness.agent.context_management.strategies.summary.summarizer.generate_structured_summary",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("skip tier1"),
+        ),
+    ):
+        result = await executor._handle_overflow(exc, 0)
+
+    assert result is True
+    # Shared LLM instance is untouched
+    assert shared_primary.max_input_tokens == 1_000_000
+    # Active run's primary route is clamped to 65,536
+    assert get_runtime_clamped_window(ctx.merged_context, shared_primary) == 65_536
+    assert resolve_effective_config(ctx.merged_context, shared_primary).max_context_tokens == 65_536
+    # A concurrent run with fresh merged_context is unaffected
+    assert resolve_effective_config({"max_context_tokens": 1_000_000}, shared_primary).max_context_tokens == 1_000_000
+    # A fallback model on a different route is unaffected
+    assert resolve_effective_config(ctx.merged_context, backup_llm).max_context_tokens == 1_000_000
+
+
 # ─── _handle_failover ────────────────────────────────────────────────────────
 
 

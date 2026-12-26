@@ -36,3 +36,4 @@ id resolves to: limits and flags carry over, stated prices replace the whole pri
   it. The snapshot test fails when a sync leaves such a model unpriced.
 - A registration that states a price (flat or `tiered_pricing`) replaces the whole price group of the entry it overlays.
 - A window or a vector size is an `int` in the snapshot, because every reader treats a float as no value.
+- **Strict isolation of `catalog_inferred` & suffix boundaries**: billing (`cost_engine`, `pricing.py`) and transport flags (`transport/capabilities.py`, Bedrock profiles) must read only strict catalog entries or call-scoped explicit pricing — never cross-provider `catalog_inferred` guesses. Never strip generic `-preview`, `-latest`, date stamps, `:extended`, or OpenRouter `:free` suffixes to borrow a base model's window, and never infer windows across providers for local or unmapped custom endpoints.

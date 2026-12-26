@@ -801,7 +801,10 @@ class TestPreCompactionDeterministicPruneShortCircuit:
             messages=msgs,
             user_query="test",
             llm=AsyncMock(),
-            metadata={"enable_pre_compact_tool_prune": True},
+            metadata={
+                "enable_pre_compact_tool_prune": True,
+                "summarizer_max_context_tokens": 16_000,
+            },
         )
 
         result = await processor.process(context)
@@ -969,3 +972,211 @@ class TestPreCompactionDeterministicPruneShortCircuit:
 
         mock_guarded.assert_not_called()
         assert result.metadata.get("summarize_fallback_used") is True
+
+
+class TestDualWindowAndTurnSafeSlicing:
+    """Dual main/summarizer windows, removal of 128K clamp, turn-safe slice_history, and aux budgets."""
+
+    @staticmethod
+    def _multi_turn_history_for_target_tokens(
+        num_turns: int,
+        target_total_tokens: int,
+    ) -> list[HumanMessage | AIMessage | ToolMessage]:
+        """Build a multi-turn tool-paired conversation calibrated near ``target_total_tokens``."""
+        from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
+        per_turn_tokens = max(200, target_total_tokens // num_turns)
+        # Calibrate word count from one probe message so ASCII/BPE estimation hits the exact target band.
+        sample_unit = "alpha beta gamma delta " * 20
+        tokens_per_char = estimate_messages_tokens([HumanMessage(content=sample_unit)]) / len(sample_unit)
+        chars_per_half = max(60, int((per_turn_tokens / max(tokens_per_char, 0.1)) * 0.54))
+        unit = "alpha beta gamma delta "
+        half_text = (unit * (chars_per_half // len(unit) + 1))[:chars_per_half]
+
+        msgs: list[HumanMessage | AIMessage | ToolMessage] = []
+        for i in range(num_turns):
+            msgs.append(HumanMessage(content=f"turn {i}: {half_text}"))
+            msgs.append(
+                AIMessage(
+                    content=f"plan {i}",
+                    tool_calls=[{"id": f"tc_{i}", "name": "read_file", "args": {"path": f"f{i}.py"}}],
+                )
+            )
+            msgs.append(ToolMessage(content=f"out {i}: {half_text}", name="read_file", tool_call_id=f"tc_{i}"))
+            msgs.append(AIMessage(content=f"done {i}"))
+        return msgs
+
+    @pytest.mark.asyncio
+    @patch(
+        "myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor.processor._guarded_summarize"
+    )
+    async def test_declared_small_window_is_not_inflated_to_128k(self, mock_guarded: AsyncMock) -> None:
+        """A declared 32K window must not be silently inflated to 128K."""
+        cfg = ContextConfig(max_context_tokens=32_768)
+        processor = SummarizeProcessor(config=cfg)
+        # Single huge message ~40K tokens (> 32,768 physical window, < 128,000)
+        msgs = [HumanMessage(content="x " * 40_000)]
+        context = ProcessorContext(
+            messages=msgs,
+            user_query="test",
+            llm=AsyncMock(),
+            metadata={"enable_pre_compact_tool_prune": False},
+        )
+
+        result = await processor.process(context)
+
+        mock_guarded.assert_not_called()
+        assert result.metadata.get("summarize_fallback_used") is True
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("main_window", "summarizer_window", "num_turns", "load_ratio"),
+        [
+            (32_768, 32_768, 10, 0.90),  # 32K at 0.90 load
+            (65_536, 65_536, 10, 0.92),  # 64K at 0.92 load
+            (128_000, 128_000, 10, 0.94),  # 128K at 0.94 load
+            (200_000, 128_000, 12, 0.92),  # 200K main + 128K lite
+            (1_000_000, 128_000, 16, 0.90),  # 1M main + 128K lite
+        ],
+    )
+    @patch(
+        "myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor.processor._guarded_summarize"
+    )
+    async def test_high_load_and_small_summarizer_use_turn_safe_slice_history(
+        self,
+        mock_guarded: AsyncMock,
+        main_window: int,
+        summarizer_window: int,
+        num_turns: int,
+        load_ratio: float,
+    ) -> None:
+        """0.85-0.98 load and 1M main + 128K lite enter turn-safe slice_history instead of fallback."""
+        from types import SimpleNamespace
+
+        from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
+        cfg = ContextConfig(max_context_tokens=main_window)
+        processor = SummarizeProcessor(config=cfg)
+        main_llm = SimpleNamespace(max_input_tokens=main_window)
+        lite_llm = SimpleNamespace(max_input_tokens=summarizer_window)
+
+        seen_chunks: list[list[object]] = []
+        seen_existing: list[StructuredSummary | None] = []
+
+        async def _fake_guarded(**kwargs: object) -> tuple[list[object], StructuredSummary]:
+            chunk = list(kwargs["messages"])  # type: ignore[arg-type]
+            seen_chunks.append(chunk)
+            seen_existing.append(kwargs.get("existing_summary"))  # type: ignore[arg-type]
+            return ([HumanMessage(content="s")], StructuredSummary(user_goal=f"chunk-{len(seen_chunks)}"))
+
+        mock_guarded.side_effect = _fake_guarded
+
+        msgs = self._multi_turn_history_for_target_tokens(num_turns, int(main_window * load_ratio))
+        # Attach a signed thinking block on the newest assistant turn in the verbatim tail.
+        tail_ai = AIMessage(
+            content=[
+                {"type": "thinking", "thinking": "signed", "signature": "sig-keep"},
+                {"type": "text", "text": "latest reply"},
+            ]
+        )
+        msgs.append(tail_ai)
+        actual_ratio = estimate_messages_tokens(msgs) / main_window
+        assert 0.85 <= actual_ratio <= 0.98, f"expected 0.85..0.98 load, got {actual_ratio:.3f}"
+
+        context = ProcessorContext(
+            messages=msgs,
+            user_query="test",
+            llm=main_llm,  # type: ignore[arg-type]
+            summarizer_llm=lite_llm,  # type: ignore[arg-type]
+            metadata={
+                "enable_pre_compact_tool_prune": False,
+                "main_llm_max_context_tokens": main_window,
+                "summarizer_max_context_tokens": summarizer_window,
+            },
+        )
+
+        result = await processor.process(context)
+
+        assert result.metadata.get("summarize_fallback_used") is not True
+        assert result.metadata.get("summarize_slice_chunks", 0) >= 1
+        assert len(seen_chunks) >= 1
+        # Verify every chunk keeps tool_call/ToolMessage pairs intact (no orphan ToolMessage at start).
+        for chunk in seen_chunks:
+            assert not isinstance(chunk[0], ToolMessage)
+            call_ids = {
+                tc["id"]
+                for m in chunk
+                if isinstance(m, AIMessage) and m.tool_calls
+                for tc in m.tool_calls
+            }
+            tool_ids = {m.tool_call_id for m in chunk if isinstance(m, ToolMessage)}
+            assert tool_ids <= call_ids
+        # Multi-chunk runs chain existing_summary incrementally.
+        if len(seen_chunks) > 1:
+            assert seen_existing[0] is None
+            assert all(item is not None for item in seen_existing[1:])
+        # Verbatim tail with signed thinking block survives untouched.
+        assert tail_ai in result.messages
+
+    @pytest.mark.asyncio
+    @patch(
+        "myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor.processor._guarded_summarize"
+    )
+    async def test_run_scoped_clamp_tightens_summarize_window(self, mock_guarded: AsyncMock) -> None:
+        from types import SimpleNamespace
+
+        from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+            RUNTIME_CLAMPED_WINDOWS_KEY,
+            resolve_llm_route_key,
+        )
+
+        llm = SimpleNamespace(model="gw-model", api_base="https://gw.example/v1", max_input_tokens=200_000)
+        cfg = ContextConfig(max_context_tokens=200_000)
+        processor = SummarizeProcessor(config=cfg)
+        # Single indivisible ~6K message; clamped route window is 4K -> must trip fence and fallback
+        msgs = [HumanMessage(content="x " * 6_000)]
+        context = ProcessorContext(
+            messages=msgs,
+            user_query="test",
+            llm=llm,  # type: ignore[arg-type]
+            summarizer_llm=llm,  # type: ignore[arg-type]
+            merged_context={RUNTIME_CLAMPED_WINDOWS_KEY: {resolve_llm_route_key(llm): 4_000}},
+            metadata={"enable_pre_compact_tool_prune": False},
+        )
+
+        result = await processor.process(context)
+
+        mock_guarded.assert_not_called()
+        assert result.metadata.get("summarize_fallback_used") is True
+
+
+def test_auxiliary_consumers_bound_input_to_narrow_lite_windows() -> None:
+    """Session Notes, Memory Extraction, and Archive Summary respect narrow lite LLM windows."""
+    from types import SimpleNamespace
+
+    from myrm_agent_harness.agent._internals.context_budget import resolve_extraction_max_input_chars
+    from myrm_agent_harness.agent.context_management.archive_checkpoint.summary_service import (
+        _resolve_archive_max_input_chars,
+    )
+    from myrm_agent_harness.agent.context_management.strategies.session_notes.updater import (
+        _resolve_update_token_budget,
+        _truncate_messages_for_update,
+    )
+
+    lite_16k = SimpleNamespace(max_input_tokens=16_384)
+    lite_128k = SimpleNamespace(max_input_tokens=128_000)
+
+    # 1. Memory extraction budget shrinks on 16K and keeps 80K default on 128K
+    assert resolve_extraction_max_input_chars(lite_16k) < 20_000  # type: ignore[arg-type]
+    assert resolve_extraction_max_input_chars(lite_128k) == 80_000  # type: ignore[arg-type]
+
+    # 2. Archive summary budget shrinks on 16K and keeps 30K default on 128K
+    assert _resolve_archive_max_input_chars(lite_16k, 30_000) < 22_000  # type: ignore[arg-type]
+    assert _resolve_archive_max_input_chars(lite_128k, 30_000) == 30_000  # type: ignore[arg-type]
+
+    # 3. Session Notes token budget trims old messages on 16K
+    budget = _resolve_update_token_budget(lite_16k, existing_notes_tokens=1_000)  # type: ignore[arg-type]
+    assert budget is not None and 512 <= budget < 10_000
+    huge_msgs = [HumanMessage(content="word " * 4_000) for _ in range(5)]
+    trimmed = _truncate_messages_for_update(huge_msgs, 120_000, max_tokens=budget)
+    assert len(trimmed) < len(huge_msgs)

@@ -402,7 +402,6 @@ myrm_agent_harness.toolkits.llms.transport
 myrm_agent_harness.toolkits.llms.tts
 myrm_agent_harness.toolkits.llms.tts.generator
 myrm_agent_harness.toolkits.llms.tts.models
-myrm_agent_harness.toolkits.llms.utils.model_utils
 myrm_agent_harness.toolkits.llms.utils.proxy
 myrm_agent_harness.toolkits.llms.video
 myrm_agent_harness.toolkits.llms.video.async_video_engine

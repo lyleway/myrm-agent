@@ -21,6 +21,7 @@ from __future__ import annotations
 from myrm_agent_harness.agent.context_management.infra.retention_helpers import extract_user_goal_hint
 from myrm_agent_harness.agent.context_management.infra.schemas import (
     CANCEL_COMPACTION_METADATA_KEY,
+    MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY,
     PRE_COMPACT_DECISION_METADATA_KEY,
     PRE_COMPACT_INJECTION_METADATA_KEY,
     PRE_COMPACT_MESSAGE_METADATA_KEY,
@@ -87,12 +88,14 @@ class PreCompactProcessor(BaseProcessor):
         tier_obj = context.metadata.get("pre_compact_tier")
         tier = tier_obj if isinstance(tier_obj, str) else "compress"
         total_tokens = estimate_messages_tokens(context.messages)
-        max_tokens = int(
-            context.metadata.get("llm_max_context_tokens")
+        raw_max_tokens = (
+            context.metadata.get(MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY)
+            or context.metadata.get("llm_max_context_tokens")
             or getattr(self._compress_processor.config, "llm_max_context_tokens", None)
             or self._compress_processor.config.max_context_tokens
             or DEFAULT_MAX_CONTEXT_TOKENS
         )
+        max_tokens = int(raw_max_tokens) if isinstance(raw_max_tokens, (int, float, str)) else DEFAULT_MAX_CONTEXT_TOKENS
         pressure_ratio = min(total_tokens / max_tokens, 1.0) if max_tokens > 0 else 0.0
         user_goal_hint = extract_user_goal_hint(context.metadata)
 

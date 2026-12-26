@@ -38,6 +38,8 @@ async def _guarded_summarize(
     focus_topic: str,
     pre_compact_message: BaseMessage | None,
     runnable_config: object | None = None,
+    *,
+    existing_summary: StructuredSummary | None = None,
 ) -> tuple[list[BaseMessage], StructuredSummary]:
     """Wrap generate_structured_summary with inactivity + total ceiling timeouts.
 
@@ -95,6 +97,7 @@ async def _guarded_summarize(
             messages=messages,
             llm=llm,  # type: ignore[arg-type]
             chat_id=chat_id,
+            existing_summary=existing_summary,
             config=config,
             focus_topic=focus_topic,
             pre_compact_message=pre_compact_message,
@@ -120,7 +123,7 @@ async def _guarded_summarize(
             if exc is not None:
                 raise exc
             if task is summarize_task:
-                return task.result()
+                return summarize_task.result()
 
         raise RuntimeError("Unexpected: no task completed with result")
     except (InactivityTimeoutError, TotalCeilingTimeoutError):

@@ -5,7 +5,7 @@
 - .fallback::_build_deterministic_summary (POS: 无 LLM 的确定性摘要)
 - .fallback::_extract_focus_topic (POS: 压缩意图提示)
 - .guard::_guarded_summarize (POS: 带超时与取消保护的摘要调用)
-- agent.context_management.infra.compactor_guard::CompactorPreflightFence (POS: 预压缩前置守卫)
+- .slicing::evaluate_summarize_preflight / resolve_main_context_window / run_sliced_summarize (POS: 预检双窗评估与轮次安全分片摘要)
 - agent.context_management.infra.schemas (POS: 预算、配置与结构化摘要类型)
 - agent.context_management.strategies.summary.summarizer::should_summarize (POS: 何时触发摘要)
 - agent.context_management.strategies.summary.summary_builder (POS: 摘要消息构造与近期消息提取)
@@ -24,7 +24,6 @@ from __future__ import annotations
 import time
 from typing import cast
 
-from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.core.thinking_blocks import carries_signed_blocks
 from myrm_agent_harness.observability.metrics.circuit_breaker_metrics import (
     circuit_breaker_failures_total,
@@ -33,7 +32,6 @@ from myrm_agent_harness.observability.metrics.circuit_breaker_metrics import (
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
-from ....infra.compactor_guard import CompactorPreflightFence
 from ....infra.context_budget import (
     estimate_processor_context_tokens,
     resolve_budget_kwargs_from_metadata,
@@ -65,6 +63,11 @@ from .circuit_breaker import (
 )
 from .fallback import _build_deterministic_summary, _extract_focus_topic
 from .guard import _guarded_summarize
+from .slicing import (
+    evaluate_summarize_preflight,
+    resolve_main_context_window,
+    run_sliced_summarize,
+)
 
 logger = get_agent_logger(__name__)
 
@@ -132,7 +135,7 @@ class SummarizeProcessor(BaseProcessor):
 
     def _should_bypass_for_hot_cache(self, context: ProcessorContext, current_tokens: int) -> bool:
         """Check whether summarization waits for a later request: the cache is hot, or signed reasoning is in flight."""
-        max_tokens = self.config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
+        max_tokens = resolve_main_context_window(context, self.config)
         if current_tokens >= max_tokens * 0.90:
             return False  # MUST summarize synchronously to avoid OOM
 
@@ -300,26 +303,13 @@ class SummarizeProcessor(BaseProcessor):
 
         runnable_config = context.metadata.get("runnable_config")
 
-        fence = CompactorPreflightFence(safe_watermark_ratio=0.85)
-        # Physical model capacity limit: defaults to 128k tokens (or higher if configured),
-        # distinguishing between logical conversation threshold and physical LLM window.
-        max_ctx = _as_int(
-            context.metadata.get("llm_max_context_tokens")
-            or getattr(self.config, "llm_max_context_tokens", None)
-            or max(self.config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS, DEFAULT_MAX_CONTEXT_TOKENS)
+        safety_verdict, slice_plan = evaluate_summarize_preflight(
+            context, self.config, summarize_llm, messages_tokens=original_tokens
         )
-        skills_tokens = _as_int(context.metadata.get("loaded_skills_tokens") or 0)
-        safety_verdict = fence.evaluate_safety(
-            messages_tokens=original_tokens,
-            loaded_skills_tokens=skills_tokens,
-            prompt_overhead=1000,
-            max_context_tokens=max_ctx,
-        )
-
-        if not safety_verdict.is_safe:
+        if not safety_verdict.is_safe and slice_plan is None:
             logger.warning(
-                "[Summarize] Preflight safety fence tripped: payload tokens %d exceeds safe watermark "
-                "(ratio %.2f of %d, action=%s) — bypassing LLM to avoid ContextLengthExceeded",
+                "[Summarize] Preflight safety fence tripped: payload %d exceeds safe watermark "
+                "(ratio %.2f of %d, action=%s) — using deterministic fallback",
                 safety_verdict.total_estimated_tokens,
                 safety_verdict.utilization_ratio,
                 safety_verdict.max_context_tokens,
@@ -329,15 +319,28 @@ class SummarizeProcessor(BaseProcessor):
             return self._apply_deterministic_fallback(context, original_tokens, last_msg_db_id)
 
         try:
-            context.messages, summary = await _guarded_summarize(
-                messages=context.messages,
-                llm=summarize_llm,
-                chat_id=context.chat_id,
-                config=self.config,
-                focus_topic=focus_topic,
-                pre_compact_message=pre_compact_message,
-                runnable_config=runnable_config,
-            )
+            if slice_plan is not None:
+                summary = await run_sliced_summarize(
+                    slice_plan,
+                    context=context,
+                    summarize_llm=summarize_llm,
+                    config=self.config,
+                    focus_topic=focus_topic,
+                    pre_compact_message=pre_compact_message,
+                    runnable_config=runnable_config,
+                    guarded_summarize_fn=_guarded_summarize,
+                    assemble_fn=assemble_summarized_messages,
+                )
+            else:
+                context.messages, summary = await _guarded_summarize(
+                    messages=context.messages,
+                    llm=summarize_llm,
+                    chat_id=context.chat_id,
+                    config=self.config,
+                    focus_topic=focus_topic,
+                    pre_compact_message=pre_compact_message,
+                    runnable_config=runnable_config,
+                )
         except (InactivityTimeoutError, TotalCeilingTimeoutError) as timeout_exc:
             prev = _get_failures()
             _set_failures(prev + 1, "transient")

@@ -1,4 +1,4 @@
-"""Output-token limits that a provider states when it rejects a request.
+"""Output-token and total-context-window limits that a provider states when rejecting a request.
 
 [INPUT]
 - errors.normalize::normalize_provider_error (POS: lower-cased text of an error including nested bodies)
@@ -6,11 +6,13 @@
 [OUTPUT]
 - OutputLimit: the largest ``max_tokens`` a provider says it accepts, and what kind of statement that is
 - parse_output_limit(): read an OutputLimit from a rejected-request exception
+- parse_context_window_limit(): read an explicit deployment total context window from an overflow exception
 
 [POS]
-Pure wording parser shared by the generation retry loops and the presumed-overflow gate. It only
-reads numbers the provider printed itself; every other rejection yields None, so callers keep their
-existing failure behaviour for anything this module does not recognise.
+Pure wording parser shared by the generation retry loops, the presumed-overflow gate, and run-scoped
+overflow window clamping. It only reads explicit limits the provider printed itself; output caps,
+per-request remaining room, rate-limit/TPM ceilings, tier gates, and generic 400s never masquerade as
+a deployment context window.
 """
 
 from __future__ import annotations
@@ -71,7 +73,7 @@ _EXCLUSIVE_CEILING_RE = re.compile(
 # Wordings in which the provider prints the room its context window leaves for the completion.
 _AVAILABLE_TOKENS_RE = re.compile(r"available\s*_?tokens\s*:\s*(\d+)")
 _OPENROUTER_BREAKDOWN_RE = re.compile(r"\((\d+)\s+of text input,\s*(\d+)\s+of tool input,\s*\d+\s+in the output\)")
-_MAX_CTX_LENGTH_RE = re.compile(r"maximum context length is (\d+)\s*token")
+_MAX_CTX_LENGTH_RE = re.compile(rf"maximum context length is {_NUM}\s*token")
 _CHAR_PROMPT_RE = re.compile(r"prompt contains (\d+)\s*character")
 _INPUT_TOKENS_RE = re.compile(r"prompt contains (?:at least )?(\d+)\s*input tokens")
 _OPENAI_SPLIT_RE = re.compile(rf"\(\s*{_NUM}\s+in (?:the messages|your prompt)")
@@ -83,6 +85,67 @@ _CONTEXT_SUM_RE = re.compile(rf"exceed context limit\D*{_NUM}\s*\+\s*{_NUM}\s*>\
 # `max_new_tokens`". The first number is the whole window, the second the prompt; gateways may strip the backticks.
 _TOTAL_TOKENS_RE = re.compile(
     rf"inputs`?\s+tokens\s*\+\s*`?max_new_tokens`?\s*must be\s*<=\s*{_NUM}\.\s*given:\s*{_NUM}\s*`?inputs"
+)
+
+# Rate-limit / throughput / subscription tier gates never state a deployment's total context window.
+_NON_CONTEXT_WINDOW_RE = re.compile(
+    r"\btpm\b|tokens?\s*(?:per\s+minute|/\s*min(?:ute)?)|rate.?limit|too many requests"
+    r"|requests per (?:minute|hour|day)|extra usage.+(?:required|needed).+long context"
+)
+
+# Wordings in which the provider explicitly names the deployment's total context window.
+# Each entry pairs a compiled pattern with the 1-based capture group holding the total window.
+_CONTEXT_WINDOW_PATTERNS: tuple[tuple[re.Pattern[str], int], ...] = (
+    # OpenAI / Azure / OpenRouter / vLLM / DeepSeek / LM Studio
+    (_MAX_CTX_LENGTH_RE, 1),
+    # "you passed X input tokens ... context length is only Y tokens"
+    (_PASSED_INPUT_TOKENS_RE, 2),
+    # Anthropic: "prompt is too long: 215000 tokens > 200000 maximum"
+    (re.compile(rf"prompt is too long:\s*\d[\d,]*\s*tokens?\s*>\s*{_NUM}\s*maximum\b"), 1),
+    # "exceed context limit ... X + Y > Z"
+    (_CONTEXT_SUM_RE, 3),
+    # Hugging Face TGI: "`inputs` tokens + `max_new_tokens` must be <= 4096"
+    (re.compile(rf"inputs`?\s+tokens\s*\+\s*`?max_new_tokens`?\s*must be\s*<=\s*{_NUM}\b"), 1),
+    # vLLM / SGLang: "exceeds the max_model_len of 32768", "max_model_len=65536"
+    (re.compile(rf"\bmax_model_len\b\s*(?:is|of)?\s*[:=(]?\s*{_NUM}\b"), 1),
+    (re.compile(rf"\bmaximum model length\b\s*(?:is|of)?\s*[:=(]?\s*{_NUM}\b"), 1),
+    # Gemini / Vertex: "input token count (150000) exceeds the maximum number of tokens allowed (131072)"
+    (
+        re.compile(
+            rf"input token count\s*\(\s*\d[\d,]*\s*\)\s*exceeds the maximum number of tokens allowed\s*\(\s*{_NUM}\s*\)"
+        ),
+        1,
+    ),
+    # llama.cpp: "available context size (8192 tokens)"
+    (re.compile(rf"available context size\s*\(\s*{_NUM}\s*(?:tokens?)?\s*\)"), 1),
+    # Explicit "exceeds ... context window/length/size/limit of N tokens"
+    (
+        re.compile(
+            rf"exceed(?:s|ed)?\s+(?:the\s+)?(?:model(?:'s)?\s+)?(?:maximum\s+)?(?:available\s+)?"
+            rf"context\s+(?:window|length|size|limit)\s*(?:of|is|:)?\s*{_NUM}\s*tokens?\b"
+        ),
+        1,
+    ),
+    # Explicit "context window/length/size/limit is/of N tokens"
+    (
+        re.compile(
+            rf"(?:model(?:'s)?\s+)?(?:maximum\s+)?context\s+(?:window|length|size|limit)"
+            rf"\s*(?:is|of|:)\s*{_NUM}\s*tokens?\b"
+        ),
+        1,
+    ),
+    # "longer than the model's maximum context length of N tokens"
+    (
+        re.compile(
+            rf"longer than the model(?:'s)?\s+(?:maximum\s+)?context\s+(?:length|window)"
+            rf"\s*(?:of\s*)?{_NUM}\s*tokens?\b"
+        ),
+        1,
+    ),
+    # Cohere: "too many tokens: size limit exceeded ... The limit for this model is 132000 tokens."
+    (re.compile(rf"too many tokens:.*?(?:the\s+)?limit for this model is\s*{_NUM}\s*tokens?\b", re.S), 1),
+    # OpenAI-compatible: "Maximum input length is 32768 tokens, but got 40000 tokens."
+    (re.compile(rf"maximum input length is\s*{_NUM}\s*tokens?\b"), 1),
 )
 
 # Keyword groups that mark a message as an output-budget complaint for the window formats whose
@@ -117,7 +180,7 @@ def _remainder_candidates(msg: str) -> Iterator[int]:
     """Yield the completion room each recognised wording implies, most direct statement first."""
     gated = _looks_like_output_budget_error(msg)
     ctx = _MAX_CTX_LENGTH_RE.search(msg)
-    window = int(ctx.group(1)) if ctx else 0
+    window = _as_int(ctx.group(1)) if ctx else 0
 
     if gated and (match := _AVAILABLE_TOKENS_RE.search(msg)):
         yield int(match.group(1))
@@ -152,4 +215,23 @@ def parse_output_limit(exc: Exception) -> OutputLimit | None:
     return None
 
 
-__all__ = ["OutputLimit", "parse_output_limit"]
+def parse_context_window_limit(exc: Exception) -> int | None:
+    """Extract an explicit deployment total context window from a provider rejection.
+
+    Strictly rejects HTTP 429, rate-limit/TPM/subscription-tier gates, pure output-ceiling
+    rejections, remaining-room numbers, prompt-size-only messages, and generic 400s.
+    """
+    normalized = normalize_provider_error(exc)
+    if normalized.status_code == 429:
+        return None
+    msg = normalized.message
+    if not msg or _NON_CONTEXT_WINDOW_RE.search(msg) or _model_ceiling(msg) is not None:
+        return None
+    for pattern, group_index in _CONTEXT_WINDOW_PATTERNS:
+        match = pattern.search(msg)
+        if match and (tokens := _as_int(match.group(group_index))) >= 1:
+            return tokens
+    return None
+
+
+__all__ = ["OutputLimit", "parse_context_window_limit", "parse_output_limit"]

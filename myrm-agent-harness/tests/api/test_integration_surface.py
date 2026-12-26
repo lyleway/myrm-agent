@@ -60,6 +60,7 @@ description: Demo skill for api.skills smoke test.
                 "persist_terminal_state",
                 "persist_vault_log_ref",
                 "read_evicted_line_range",
+                "resolve_extraction_max_input_chars",
                 "restore_memory_pseudonymizer",
                 "set_api_key_refresher",
                 "set_approval_user_id",

@@ -1,16 +1,16 @@
-"""The LLM assembly step hands every auxiliary caller one lite model that went through all three protections.
+"""The LLM assembly step preserves the configured lite model and wraps it with fallback, privacy, and org policy.
 
-Only the model factory (and the org policy lookup that reads the sandbox config) is replaced; the context
-downgrade, the lite fallback and the privacy routing run for real, so a bundle that drifts from the wrapper shows.
+Only the model factory (and the org policy lookup that reads the sandbox config) is replaced; the lite fallback
+and privacy routing run for real, so a bundle that drifts from the wrapper or swaps lite for main shows.
 
 [INPUT]
 - app/ai_agents/general_agent/factory/llms.py::initialize_agent_llms (POS: unit under test, executed for real)
 
 [OUTPUT]
-- Tests that the bundle's lite model and the wrapper's are one object, in each protection state.
+- Tests that the bundle's lite model and the wrapper's are one object, preserving lite across all window ratios.
 
 [POS]
-Guards the first assembly stage against a second, unprotected variable for the lite model.
+Guards the first assembly stage against unprotected lite instances or global 85% lite->main replacement.
 """
 
 from __future__ import annotations
@@ -27,7 +27,13 @@ from app.ai_agents.general_agent.agent import GeneralAgent
 from app.ai_agents.general_agent.factory.llms import initialize_agent_llms
 from app.core.types.business import ModelConfig
 
-_WINDOWS = {"main-model": 128_000, "lite-small": 8_000, "lite-big": 128_000, "lite-backup": 128_000}
+_WINDOWS = {
+    "main-model": 1_000_000,
+    "lite-small": 8_000,
+    "lite-128k": 128_000,
+    "lite-big": 128_000,
+    "lite-backup": 128_000,
+}
 
 
 class _NamedModel(FakeListChatModel):
@@ -62,13 +68,17 @@ def _cfg(model: str) -> ModelConfig:
     return ModelConfig(model=model, api_key="k")
 
 
-async def test_a_lite_model_with_a_small_window_is_replaced_by_the_main_configuration_in_both_places() -> None:
-    wrapper = _wrapper(lite_model_cfg=_cfg("lite-small"))
+async def test_a_lite_model_with_a_smaller_window_is_preserved_in_both_places() -> None:
+    """1M main + 128K/8K lite (including catalog_inferred main) must never swap lite to main."""
+    wrapper = _wrapper(
+        model_cfg=ModelConfig(model="main-model", api_key="k", max_context_tokens=1_000_000, window_source="catalog_inferred"),
+        lite_model_cfg=_cfg("lite-128k"),
+    )
 
     bundle = await initialize_agent_llms(wrapper)
 
     assert bundle.lite_llm is wrapper._lite_llm
-    assert bundle.lite_llm.model == "main-model"
+    assert bundle.lite_llm.model == "lite-128k"
     assert bundle.lite_llm is not bundle.llm
 
 
@@ -94,7 +104,7 @@ async def test_privacy_routing_wraps_the_lite_model_and_leaves_the_main_model_al
     assert not isinstance(bundle.llm, PrivacyRoutingModel)
 
 
-async def test_the_three_protections_apply_in_order_downgrade_then_fallback_then_privacy() -> None:
+async def test_lite_model_keeps_identity_under_fallback_and_privacy_wrappers() -> None:
     wrapper = _wrapper(
         lite_model_cfg=_cfg("lite-small"),
         fallback_lite_model_cfg=_cfg("lite-backup"),
@@ -107,4 +117,4 @@ async def test_the_three_protections_apply_in_order_downgrade_then_fallback_then
     assert bundle.lite_llm is wrapper._lite_llm
     cloud = bundle.lite_llm.cloud_llm
     assert isinstance(cloud, ManagedLLM)
-    assert cloud.model == "main-model"
+    assert cloud.model == "lite-small"

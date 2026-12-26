@@ -98,6 +98,7 @@ class ZeroCostMemoryExtension(AgentExtension):
             create_extraction_llm_func,
             get_privacy_policy,
             persist_extracted_memories,
+            resolve_extraction_max_input_chars,
         )
         from myrm_agent_harness.toolkits.memory.strategies.extractor import ExtractionConfig, MemoryExtractor
 
@@ -105,6 +106,7 @@ class ZeroCostMemoryExtension(AgentExtension):
         config = ExtractionConfig(
             enable_task_digest=False,
             domain_preset=self.memory_extraction_preset,
+            max_input_chars=resolve_extraction_max_input_chars(self.extractor_llm),
         )
         extractor = MemoryExtractor(config=config, llm_func=llm_func)
         memory_manager = self.memory_manager

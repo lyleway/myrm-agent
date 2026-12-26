@@ -2,7 +2,7 @@
 - myrm_agent_harness.core.security.types::PrivacyRoutingConfig (POS: Foundation layer of the security type hierarchy. All other security modules import from here; this module imports from none of them.)
 - app.ai_agents.general_agent.agent::GeneralAgent (POS: 通用 Agent 核心实现。管理 Agent 初始化与流式执行， 工具创建委托给 ToolSetupMixin，资源释放委托给 AgentLifecycleMixin。)
 - app.ai_agents.general_agent.config_builders::build_privacy_routing_config / wrap_with_privacy_routing (POS: Config builders for General Agent)
-- app.ai_agents.general_agent.llm_factory::apply_lite_managed_fallback / create_agent_llms / apply_lite_context_downgrade (POS: LLM 实例工厂。负责把业务层 `ModelConfig` 转换为可执行的 LangChain 实例。)
+- app.ai_agents.general_agent.llm_factory::apply_lite_managed_fallback / create_agent_llms (POS: LLM 实例工厂。负责把业务层 `ModelConfig` 转换为可执行的 LangChain 实例。)
 - app.services.org_model_policy.enforce::enforce_org_model_policy (POS: Server 业务层 org model policy 执行 SSOT。在 agent build 后校验 primary/fallback/MoA 引用模型是否符合 CP sync 落盘的白名单；sandbox Config 读失败 fail-closed。)
 
 [OUTPUT]
@@ -37,7 +37,7 @@ class AgentLlmBundle:
 
 async def initialize_agent_llms(agent_wrapper: "GeneralAgent") -> AgentLlmBundle:
     from ..config_builders import build_privacy_routing_config, wrap_with_privacy_routing
-    from ..llm_factory import apply_lite_context_downgrade, apply_lite_managed_fallback, create_agent_llms
+    from ..llm_factory import apply_lite_managed_fallback, create_agent_llms
 
     (
         llm,
@@ -55,14 +55,9 @@ async def initialize_agent_llms(agent_wrapper: "GeneralAgent") -> AgentLlmBundle
 
     privacy_routing_cfg = build_privacy_routing_config(agent_wrapper.privacy_routing_raw)
 
-    # One variable carries the lite model through all three wrappers, so the wrapper and the bundle hand every
-    # auxiliary caller (extraction, summary, session notes, wiki archive) the same, fully protected instance.
-    lite_llm, lite_cfg_for_fallback = await apply_lite_context_downgrade(
-        llm,
-        lite_llm,
-        agent_wrapper.model_cfg,
-        agent_wrapper.lite_model_cfg,
-    )
+    # One variable carries the lite model through fallback and privacy routing, so the wrapper and the bundle hand
+    # every auxiliary caller (extraction, summary, session notes, wiki archive) the same, fully protected instance.
+    lite_cfg_for_fallback = agent_wrapper.lite_model_cfg or agent_wrapper.model_cfg
     lite_llm = await apply_lite_managed_fallback(
         lite_llm,
         lite_cfg_for_fallback,

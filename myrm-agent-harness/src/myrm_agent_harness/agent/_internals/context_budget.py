@@ -12,6 +12,7 @@
 - compute_context_budget_snapshot: lightweight budget snapshot from provider usage
 - resolve_budget_window_for_runtime: resolve (max_context_tokens, window_source) for a run
 - resolve_context_budget_breakdown: GUI six-category breakdown from the checkpoint
+- resolve_extraction_max_input_chars: bound memory extraction batch input chars to an auxiliary model's window
 
 [POS]
 Read-only context accounting shared by the runtime and the GUI. It is separate from the
@@ -32,7 +33,35 @@ from myrm_agent_harness.core.config.model_identity import (
     WindowSource,
 )
 from myrm_agent_harness.core.message_origin import count_user_authored_messages
-from myrm_agent_harness.toolkits.llms.utils.model_utils import resolve_model_context_window
+from myrm_agent_harness.toolkits.llms.utils.model_utils import (
+    get_model_context_limit,
+    resolve_model_context_window,
+)
+
+DEFAULT_EXTRACTION_MAX_INPUT_CHARS = 80_000
+
+
+def resolve_extraction_max_input_chars(
+    llm: BaseChatModel | None,
+    *,
+    default_max_chars: int = DEFAULT_EXTRACTION_MAX_INPUT_CHARS,
+) -> int:
+    """Bound memory-extraction batch input characters to the extraction model's context window.
+
+    Preserves ``default_max_chars`` for wide-window or unknown-window models while shrinking
+    the batch threshold on narrow auxiliary models (e.g., 8K/16K/32K) so ``MemoryExtractor``
+    automatically partitions long dialogs into safe episodes without overflowing.
+    """
+    if llm is None:
+        return default_max_chars
+    try:
+        model_limit = get_model_context_limit(llm)
+    except Exception:
+        model_limit = None
+    if not isinstance(model_limit, int) or model_limit <= 0:
+        return default_max_chars
+    safe_tokens = max(512, int(model_limit * 0.60) - 2_000) if model_limit >= 8_000 else max(256, int(model_limit * 0.45))
+    return min(default_max_chars, safe_tokens * 2)
 
 _VALID_WINDOW_SOURCES: frozenset[str] = frozenset({"declared", "catalog_inferred", "unknown"})
 
