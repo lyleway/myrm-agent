@@ -59,7 +59,6 @@ import { ScopedArtifactChip } from './ScopedArtifactChip';
 import SessionAccessRootsBar from './SessionAccessRootsBar';
 import ExternalAgentRulesBar from './ExternalAgentRulesBar';
 import { ChatInlineTeamRunVisibilityStrip } from './subagent/ChatInlineTeamRunVisibilityStrip';
-import { WechatArticleComposerHint } from './WechatArticleComposerHint';
 import WorkspaceDirPicker from './WorkspaceDirPicker';
 
 interface MessageInputProps {
@@ -293,7 +292,6 @@ const MessageInput = ({ loading, focusOnMount }: MessageInputProps) => {
                   onOpenCapabilityEditor={panels.openCapabilityEditor}
                 />
                 <ContextSpilloverBadge text={inputMessage} />
-                <WechatArticleComposerHint inputMessage={inputMessage} />
                 {showBtwDisambiguation ? (
                   <p className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
                     {commandsT('builtin.btwDisambiguation')}

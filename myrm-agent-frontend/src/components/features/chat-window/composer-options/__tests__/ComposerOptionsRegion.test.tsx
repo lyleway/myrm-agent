@@ -65,9 +65,6 @@ vi.mock('../../ForkButton', () => ({
     return <span data-testid="fork" />;
   },
 }));
-vi.mock('../../thinking-permission', () => ({
-  ThinkingBudgetEffortSlider: () => <span data-testid="thinking-slider" />,
-}));
 
 const message = (messageId: string): Message => ({
   messageId,
@@ -131,7 +128,7 @@ describe('composer options region', () => {
   it('files every secondary control under one of three captions', () => {
     render(<ComposerOptionsRegion {...DEFAULT_PROPS} />);
 
-    expect(controlsUnder('思考')).toEqual(['thinking-slider', 'thinking-intensity']);
+    expect(controlsUnder('思考')).toEqual(['thinking-intensity']);
     expect(controlsUnder('模式')).toEqual(['workflow', 'goal', 'incognito', 'security-preset', 'focus-flush']);
     expect(controlsUnder('能力')).toEqual([
       'expert-summon',

@@ -18,8 +18,6 @@ myrm_agent_harness.agent.context_management
 myrm_agent_harness.agent.context_management.archive_checkpoint
 myrm_agent_harness.agent.context_management.archive_checkpoint.store
 myrm_agent_harness.agent.context_management.archive_checkpoint.summary_service
-myrm_agent_harness.agent.context_management.capability_matrix
-myrm_agent_harness.agent.context_management.capability_matrix.models
 myrm_agent_harness.agent.context_management.infra.cache_policy
 myrm_agent_harness.agent.context_management.infra.context_budget
 myrm_agent_harness.agent.context_management.infra.schemas
@@ -265,7 +263,6 @@ myrm_agent_harness.observability.diagnostics.protocols
 myrm_agent_harness.observability.metrics
 myrm_agent_harness.observability.metrics.db_pool_collector
 myrm_agent_harness.observability.storage_governance
-myrm_agent_harness.observability.timeline_visualizer
 myrm_agent_harness.observability.tracing
 myrm_agent_harness.runtime.checkpointing.factory
 myrm_agent_harness.runtime.checkpointing.pruning

@@ -9,7 +9,7 @@
  * Vitest: 空会话不挂出会盖住首屏内容的悬浮入口，会话有消息后恢复。
  *
  * [POS]
- * next/dynamic 按加载器路径替身，只探测这两个悬浮入口收到的属性与挂载情况。
+ * next/dynamic 按加载器路径替身，只探测悬浮入口收到的属性与挂载情况。
  */
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,6 @@ import type { Message } from '@/store/chat/types';
 import useChatStore from '@/store/useChatStore';
 
 const visualDesktopRender = vi.fn<(props: { hideLauncher?: boolean }) => void>();
-const preferenceRadarRender = vi.fn<() => void>();
 
 vi.mock('../subagent/SubagentDashboard', () => ({ default: () => null }));
 
@@ -31,12 +30,6 @@ vi.mock('next/dynamic', () => ({
     if (source.includes('VisualDesktopToggle')) {
       return (props: { hideLauncher?: boolean }) => {
         visualDesktopRender(props);
-        return null;
-      };
-    }
-    if (source.includes('PreferenceRadarToggle')) {
-      return () => {
-        preferenceRadarRender();
         return null;
       };
     }
@@ -70,19 +63,17 @@ describe('ChatWindowSatellites on an empty chat', () => {
     useChatStore.setState({ messages: [] });
   });
 
-  it('keeps the floating launchers off the first screen', () => {
+  it('keeps the floating launcher off the first screen', () => {
     renderSatellites();
 
     expect(visualDesktopRender).toHaveBeenLastCalledWith(expect.objectContaining({ hideLauncher: true }));
-    expect(preferenceRadarRender).not.toHaveBeenCalled();
   });
 
-  it('brings both launchers back once the chat has messages', () => {
+  it('brings the launcher back once the chat has messages', () => {
     renderSatellites();
 
     act(() => useChatStore.setState({ messages: [firstMessage] }));
 
     expect(visualDesktopRender).toHaveBeenLastCalledWith(expect.objectContaining({ hideLauncher: false }));
-    expect(preferenceRadarRender).toHaveBeenCalled();
   });
 });

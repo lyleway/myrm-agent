@@ -137,10 +137,6 @@ _EXEMPT: dict[tuple[str, str], str] = {
         "commit_worktree",
     ): "the message is the label of a commit in the user's own repository, written by the user; no agent is given it as an instruction",
     (
-        "api/tasks/timeline_router.py",
-        "interrupt_task",
-    ): "the instruction is only recorded in the task timeline and returned when it is read; nothing delivers it to an agent",
-    (
         "api/workflow_templates/router.py",
         "admit_template_run",
     ): "returns an admission decision from the trunk gates; the text is neither stored nor sent to a model",

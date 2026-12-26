@@ -21,7 +21,6 @@ Detailed design: [CONTEXT_MANAGEMENT_SYSTEM.md](CONTEXT_MANAGEMENT_SYSTEM.md)
 | Submodule | Description |
 |-----------|-------------|
 | archive_checkpoint/ | Lite-LLM archive summary checkpoints: Protocol store, EpisodicMemory persistence, bounded async `ArchiveSummaryService`. |
-| capability_matrix/ | 情境感知型渐进式能力即时推荐与交互式快捷指令全景面板核心引擎（Item 38 P0）。 See [capability_matrix/_ARCH.md](capability_matrix/_ARCH.md). |
 | infra/ | Context management infrastructure: shared types, token estimation, budget management, session locks, archive references, cache policy. |
 | pipeline/ | Ordered context processors for filtering, active per-step tool-result pruning, cache-TTL pruning, pre-compaction recall, compression, session notes, summarization, post-compaction refetch guard, normalization, and explicit cache markers. Filter and Compress consume compression_intent via retention_helpers. |
 | scratchpad_promotion/ | Quick scratchpad draft to full project seed transformation engine for dual-track workspace architectures. See [scratchpad_promotion/_ARCH.md](scratchpad_promotion/_ARCH.md). |

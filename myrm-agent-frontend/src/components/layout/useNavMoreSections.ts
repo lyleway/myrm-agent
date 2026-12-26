@@ -18,17 +18,14 @@ import type { ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
 import {
   Activity,
-  Brain,
   FlaskConical,
   FolderTree,
   PanelRightOpen,
   Plug,
-  Presentation,
   Shield,
   Telescope,
   TrendingUp,
   Wand2,
-  Wrench,
 } from 'lucide-react';
 import { InvestigationIcon } from 'hugeicons-react';
 import { PuzzlePiece, TreeStructure } from '@phosphor-icons/react';
@@ -141,30 +138,6 @@ export function useNavMoreSections(extensionConnected: boolean): NavMoreSection[
       label: t('sessionMap.hudTrigger'),
       shortcut: t('sessionMap.shortcutHint'),
       action: () => openPanel(UTILITY_PANEL_EVENTS.sessionMap),
-    },
-    {
-      kind: 'action',
-      id: 'presentation',
-      icon: Presentation,
-      label: t('presentation.menuLabel'),
-      shortcut: t('presentation.shortcutHint'),
-      action: () => openPanel(UTILITY_PANEL_EVENTS.presentation),
-    },
-    {
-      kind: 'action',
-      id: 'tool-picker',
-      icon: Wrench,
-      label: t('toolPicker.menuLabel'),
-      shortcut: t('toolPicker.shortcutHint'),
-      action: () => openPanel(UTILITY_PANEL_EVENTS.toolPicker),
-    },
-    {
-      kind: 'action',
-      id: 'assistant',
-      icon: Brain,
-      label: t('systemAssistant.assistantName'),
-      shortcut: t('systemAssistant.shortcutHint'),
-      action: () => openPanel(UTILITY_PANEL_EVENTS.assistant),
     },
   ];
 

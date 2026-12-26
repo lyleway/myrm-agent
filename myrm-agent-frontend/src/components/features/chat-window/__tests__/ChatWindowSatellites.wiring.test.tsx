@@ -7,7 +7,7 @@
  *
  * [OUTPUT]
  * Vitest: 会话 id 取 store 优先、回退 props；两个实时视图各收到自己的指令回调；切换会话关闭已打开的检查器面板；
- * 恢复对话框只在有 agent 时出现；撤销按钮只属于已保存的会话。
+ * 恢复对话框只在有 agent 时出现；子代理看板跟随传入的会话 id。
  *
  * [POS]
  * next/dynamic 按加载器源码替身为带属性探针的最小组件，真实 store 与 useClosePanelOnChatSwitch 保持不变。
@@ -73,12 +73,6 @@ vi.mock('next/dynamic', () => ({
         </div>
       );
     }
-    if (source.includes('SessionRevertButton')) {
-      return ({ sessionId }: { sessionId: string }) => <span data-testid="revert-button">{sessionId}</span>;
-    }
-    if (source.includes('PreferenceRadarToggle')) {
-      return ({ chatId }: { chatId?: string }) => <span data-testid="radar">{chatId ?? 'no chat'}</span>;
-    }
     return () => null;
   },
 }));
@@ -136,21 +130,17 @@ describe('ChatWindowSatellites wiring', () => {
     expect(onInspectorInstruction).toHaveBeenCalledOnce();
   });
 
-  describe('session-bound launchers', () => {
-    it('offers the revert button and the preference radar for a saved chat with messages', () => {
+  describe('session-bound dashboard', () => {
+    it('passes the route chat id to the subagent dashboard', () => {
       useChatStore.setState({ messages: [FIRST_MESSAGE] });
       renderSatellites('chat-1');
 
-      expect(screen.getByTestId('revert-button').textContent).toBe('chat-1');
-      expect(screen.getByTestId('radar').textContent).toBe('chat-1');
       expect(probe.subagentDashboard).toHaveBeenLastCalledWith({ chatId: 'chat-1' });
     });
 
-    it('offers neither without a chat id or messages', () => {
+    it('passes undefined when no chat id is provided', () => {
       renderSatellites();
 
-      expect(screen.queryByTestId('revert-button')).toBeNull();
-      expect(screen.queryByTestId('radar')).toBeNull();
       expect(probe.subagentDashboard).toHaveBeenLastCalledWith({ chatId: undefined });
     });
   });

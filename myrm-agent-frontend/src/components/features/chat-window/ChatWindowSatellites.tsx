@@ -31,30 +31,6 @@ const DashboardWorkspaceDrawer = dynamic(
   { ssr: false },
 );
 
-const ActiveSubagentSwimlanesBar = dynamic(
-  () =>
-    import('./in-flight-steer').then((module) => ({
-      default: module.ActiveSubagentSwimlanesBar,
-    })),
-  { ssr: false },
-);
-
-const TaskExecutionTimelineDrawer = dynamic(
-  () =>
-    import('@/components/features/task-inspector').then((module) => ({
-      default: module.TaskExecutionTimelineDrawer,
-    })),
-  { ssr: false },
-);
-
-const CommandMatrixModal = dynamic(
-  () =>
-    import('@/components/features/commands').then((module) => ({
-      default: module.CommandMatrixModal,
-    })),
-  { ssr: false },
-);
-
 const BrowserInspectorToggle = dynamic(
   () =>
     import('@/components/features/browser-inspector').then((module) => ({
@@ -87,10 +63,6 @@ const BrowserRecordingPanel = dynamic(
   { ssr: false },
 );
 
-const DigitalSelfDraftInboxSatellite = dynamic(() => import('./digital-self/DigitalSelfDraftInboxSatellite'), {
-  ssr: false,
-});
-
 const DesktopInspectorToggle = dynamic(
   () =>
     import('@/components/features/desktop-inspector').then((module) => ({
@@ -109,10 +81,6 @@ const DesktopLiveView = dynamic(
 
 const FileSnapshotPanel = dynamic(() => import('@/components/features/checkpoint/FileSnapshotPanel'), { ssr: false });
 
-const SessionRevertButton = dynamic(() => import('@/components/features/message-actions/SessionRevertButton'), {
-  ssr: false,
-});
-
 const SubagentPromptButton = dynamic(() => import('./SubagentPromptButton'), { ssr: false });
 
 const StartupRecoveryDialog = dynamic(
@@ -127,10 +95,6 @@ const PetOverlay = dynamic(() => import('../companion/sprite/PetOverlay'), { ssr
 
 const PetPalette = dynamic(() => import('../companion/PetPalette'), { ssr: false });
 
-const PreferenceRadarToggle = dynamic(
-  () => import('./PreferenceRadarToggle').then((m) => ({ default: m.PreferenceRadarToggle })),
-  { ssr: false },
-);
 
 interface ChatWindowSatellitesProps {
   chatId?: string;
@@ -174,12 +138,6 @@ export default function ChatWindowSatellites({
       <DesktopInspectorToggle />
       <DesktopLiveView onSendInstruction={onDesktopInspectorInstruction} />
       <FileSnapshotPanel />
-      {hasMessages ? <PreferenceRadarToggle chatId={chatId} /> : null}
-      {chatId ? (
-        <div className="fixed bottom-24 right-[4.5rem] z-50 max-sm:bottom-20 max-sm:right-16 bg-secondary rounded-full shadow-lg">
-          <SessionRevertButton sessionId={chatId} />
-        </div>
-      ) : null}
       <SubagentPromptButton />
       <SubagentDashboard chatId={chatId} />
       {recoveryDialogOpen && recoveryAgentId ? (
@@ -199,12 +157,7 @@ export default function ChatWindowSatellites({
           <PetPalette />
         </>
       ) : null}
-      <TaskExecutionTimelineDrawer />
-      <CommandMatrixModal />
-
-      <DigitalSelfDraftInboxSatellite />
       <DashboardWorkspaceDrawer />
-      <ActiveSubagentSwimlanesBar />
     </>
   );
 }
