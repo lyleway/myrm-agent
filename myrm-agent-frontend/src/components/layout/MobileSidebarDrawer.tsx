@@ -59,6 +59,8 @@ export function MobileSidebarDrawer({
     <>
       {isOpen && <div className="fixed inset-0 z-40 bg-black/45" onClick={onClose} role="presentation" />}
       <div
+        aria-hidden={!isOpen}
+        inert={!isOpen}
         className={cn(
           'fixed top-0 left-0 bottom-0 z-50 flex flex-col w-[min(86vw,340px)] bg-background border-r border-border shadow-xl overflow-hidden myrm-safe-top myrm-safe-bottom',
           'transform transition-transform duration-300 ease-out',

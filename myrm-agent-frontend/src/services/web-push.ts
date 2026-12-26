@@ -3,6 +3,7 @@
  *
  * [INPUT]
  * - @/lib/api::getApiUrl
+ * - @/lib/mobileRemote::isMobileRemoteSurface, mobileApiRequest, mobileRemotePost (POS: the sealed transport of a paired phone)
  *
  * [OUTPUT]
  * - fetchVapidPublicKey, registerSubscription, removeSubscription, sendTestPush, urlBase64ToUint8Array
@@ -13,6 +14,7 @@
  */
 
 import { getApiUrl } from '@/lib/api';
+import { isMobileRemoteSurface, mobileApiRequest, mobileRemotePost } from '@/lib/mobileRemote';
 
 interface WebPushVapidKeyResponse {
   public_key: string;
@@ -29,6 +31,10 @@ interface WebPushTestResponse {
 }
 
 export async function fetchVapidPublicKey(): Promise<string> {
+  if (isMobileRemoteSurface()) {
+    const data = await mobileApiRequest<WebPushVapidKeyResponse>('/api/v1/web-push/vapid-key');
+    return data.public_key;
+  }
   const res = await fetch(getApiUrl('/web-push/vapid-key'));
   if (!res.ok) {
     throw new Error(`Failed to fetch VAPID key: ${res.status}`);
@@ -39,15 +45,20 @@ export async function fetchVapidPublicKey(): Promise<string> {
 
 export async function registerSubscription(subscription: PushSubscription, userAgent: string = ''): Promise<string> {
   const json = subscription.toJSON();
+  const body = {
+    endpoint: json.endpoint,
+    p256dh: json.keys?.p256dh ?? '',
+    auth: json.keys?.auth ?? '',
+    user_agent: userAgent,
+  };
+  if (isMobileRemoteSurface()) {
+    const data = await mobileRemotePost<WebPushSubscriptionResponse>('/api/v1/web-push/subscribe', body);
+    return data.endpoint_hash;
+  }
   const res = await fetch(getApiUrl('/web-push/subscribe'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      endpoint: json.endpoint,
-      p256dh: json.keys?.p256dh ?? '',
-      auth: json.keys?.auth ?? '',
-      user_agent: userAgent,
-    }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     throw new Error(`Failed to register subscription: ${res.status}`);
@@ -57,6 +68,10 @@ export async function registerSubscription(subscription: PushSubscription, userA
 }
 
 export async function removeSubscription(endpoint: string): Promise<void> {
+  if (isMobileRemoteSurface()) {
+    await mobileRemotePost<{ status: string }>('/api/v1/web-push/unsubscribe', { endpoint });
+    return;
+  }
   const res = await fetch(getApiUrl('/web-push/unsubscribe'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

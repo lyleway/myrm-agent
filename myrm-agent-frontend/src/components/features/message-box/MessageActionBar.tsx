@@ -77,7 +77,7 @@ export default function MessageActionBar({
   const showEvidenceButton = hasEvidenceSources || hasMemoryCitations;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-y-1 w-full text-black dark:text-white py-4 sm:flex-nowrap sm:-mx-2">
+    <div className="flex flex-wrap items-center justify-between gap-y-1 w-full text-black dark:text-white py-4 sm:flex-nowrap">
       <div className="flex shrink-0 flex-row items-center space-x-1">
         {isStreaming && (
           <button

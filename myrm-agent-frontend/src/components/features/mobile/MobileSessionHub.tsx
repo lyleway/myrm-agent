@@ -31,6 +31,7 @@ import { useMobileViewportAdapter } from './useMobileViewportAdapter';
 import { MobileShellStatusBar } from './MobileShellStatusBar';
 import { MobileHostControlRoster } from './MobileHostControlRoster';
 import { MobilePwaInstallGuide } from './MobilePwaInstallGuide';
+import { MobilePushDiscoveryBanner } from '@/components/features/chat-window/mobile/MobilePushDiscoveryBanner';
 import { MobileSessionLists } from './MobileSessionLists';
 import { MobileTaskSpawnForm } from './MobileTaskSpawnForm';
 
@@ -94,12 +95,15 @@ export default function MobileSessionHub() {
     };
   }, [loadSessions]);
 
-  const applySpawnOptions = useCallback((opts: { agents: SpawnOptionAgent[]; projects: SpawnOptionProject[]; defaultAgentId?: string | null }) => {
-    setAgents(opts.agents);
-    setProjects(opts.projects);
-    setSelectedAgentId((prev) => prev || opts.defaultAgentId || opts.agents[0]?.id || '');
-    setOptionsLoaded(true);
-  }, []);
+  const applySpawnOptions = useCallback(
+    (opts: { agents: SpawnOptionAgent[]; projects: SpawnOptionProject[]; defaultAgentId?: string | null }) => {
+      setAgents(opts.agents);
+      setProjects(opts.projects);
+      setSelectedAgentId((prev) => prev || opts.defaultAgentId || opts.agents[0]?.id || '');
+      setOptionsLoaded(true);
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -224,6 +228,7 @@ export default function MobileSessionHub() {
             </output>
           ) : null}
           <E2EESecurityPanel {...e2ee} />
+          <MobilePushDiscoveryBanner />
         </header>
 
         <MobileHostControlRoster
