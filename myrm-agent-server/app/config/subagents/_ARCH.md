@@ -28,7 +28,7 @@ app/config/subagents/
 
 ## YAML Format
 
-Tool names in `tools` / `disallowed_tools` must match `@tool()` names registered in harness `tool_layers._TOOL_LAYERS` (validated at load time).
+Tool names in `tools` / `disallowed_tools` must match `@tool()` names registered in harness `tool_layers._TOOL_LAYERS` (validated at load time). An unset `tools` (absent or `null`) inherits every parent tool; `tools: []` grants none. Unknown keys fail the load.
 
 ```yaml
 name: structure-planner   # 必须与文件名一致

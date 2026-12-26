@@ -472,3 +472,34 @@ def test_load_real_core_configs():
         assert isinstance(config, SubagentConfig)
         assert config.system_prompt
         assert config.timeout_seconds and config.timeout_seconds > 0
+
+
+class TestToolsAllowlistSemantics:
+    """An unset allowlist inherits, an explicit empty list grants nothing, and an unknown key never widens access."""
+
+    @staticmethod
+    def _load(temp_config_dir: Path, body: str) -> SubagentConfig | None:
+        config_file = temp_config_dir / "agent.yaml"
+        config_file.write_text(body, encoding="utf-8")
+        return SubagentConfigLoader().load_from_yaml(config_file)
+
+    def test_absent_tools_key_is_unset(self, temp_config_dir: Path) -> None:
+        config = self._load(temp_config_dir, "name: agent\ndescription: d\nsystem_prompt: |\n  Prompt text.\n")
+
+        assert config is not None
+        assert config.tools is None
+
+    def test_null_tools_key_is_unset(self, temp_config_dir: Path) -> None:
+        config = self._load(temp_config_dir, "name: agent\ndescription: d\ntools:\nsystem_prompt: |\n  Prompt text.\n")
+
+        assert config is not None
+        assert config.tools is None
+
+    def test_misspelled_top_level_key_is_rejected(self, temp_config_dir: Path) -> None:
+        """A dropped key would leave tools unset, which inherits every parent tool."""
+        config = self._load(
+            temp_config_dir,
+            "name: agent\ndescription: d\ntool:\n  - web_search_tool\nsystem_prompt: |\n  Prompt text.\n",
+        )
+
+        assert config is None
