@@ -454,26 +454,6 @@ def test_convenience_function(temp_config_dir, valid_config_yaml):
     assert isinstance(configs["test_agent"], SubagentConfig)
 
 
-def test_load_real_core_configs():
-    """Integration test: Load actual core configs from configs/subagents/core/"""
-    core_configs_path = Path(__file__).parent.parent.parent.parent / "configs" / "subagents" / "core"
-
-    if not core_configs_path.exists():
-        pytest.skip("Core configs directory not found")
-
-    configs = load_subagent_configs_from_directory(core_configs_path)
-
-    # Should load at least search, browser, analysis
-    assert len(configs) >= 3
-    assert "search" in configs or "browser" in configs or "analysis" in configs
-
-    # Verify all loaded configs are valid SubagentConfig instances
-    for _name, config in configs.items():
-        assert isinstance(config, SubagentConfig)
-        assert config.system_prompt
-        assert config.timeout_seconds and config.timeout_seconds > 0
-
-
 class TestToolsAllowlistSemantics:
     """An unset allowlist inherits, an explicit empty list grants nothing, and an unknown key never widens access."""
 

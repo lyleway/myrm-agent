@@ -69,7 +69,7 @@
 | `agent/meta_tools/spawn_subagent/agent_manage_tool.py` | LLM `subagent_control_tool`（list/cancel/steer/wait） |
 | `agent/meta_tools/spawn_subagent/delegation_pause_gate.py` | Session 级委派暂停门闩（REST + tool 入口） |
 | `agent/dynamic_workflow/tools/` | PTC `spawn_subagent` / `notify`（`use_workflow=True`；不进 `_TOOL_LAYERS`；下游同 `_spawn_child()`） |
-| `configs/subagents/` | 外部 YAML 配置文件（core 核心配置 + custom 自定义配置） |
+| `app/config/subagents/`（server 仓） | 外部 YAML 配置文件（core 核心配置 + custom 自定义配置） |
 
 ### 6 个核心抽象
 
@@ -361,9 +361,9 @@ Level 4: parent LLM (继承父 agent 的 LLM，兜底)
 
 Subagent 配置通过 YAML 文件管理，支持声明式定义和自动加载：
 
-配置目录结构：
+配置目录结构（业务层，位于 `myrm-agent-server/app/config/subagents/`）：
 ```
-configs/subagents/
+app/config/subagents/
   ├── core/       # 框架提供的核心配置
   └── custom/     # 用户自定义配置（优先级高于 core）
 ```
@@ -373,7 +373,7 @@ configs/subagents/
 - 安全特性：文件大小限制、工具名称正则验证、system_prompt 长度限制
 - 错误处理：单文件加载失败跳过该文件；非空白名单经 `filter_tools` 后无可用工具则子 Agent 立即 `FAILED`（不空跑）；`tools` 缺省（不写或 `null`）继承父级全部可用工具，`tools: []` 不继承任何父级工具
 
-内置 preset 工具名必须与 `@tool()` 注册名一致（SSOT：`tool_layers.py`）。例如 browser preset 使用 `browser_interact_tool`，analysis preset 使用 `memory_search_tool`。
+内置 preset 工具名必须与 `@tool()` 注册名一致（SSOT：`tool_layers.py`）。例如 browser preset 使用 `browser_interact_tool`，structure-planner preset 使用 `memory_search_tool`。
 
 当 Agent 启用 browser 内置工具时，server 层在 `AgentFactory.create_general_agent` 自动 peripheral 绑定 prebuilt `browser-automation` skill（`is_core:false`，不占 Turn1 schema）。
 

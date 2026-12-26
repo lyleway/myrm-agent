@@ -246,9 +246,9 @@ class SubagentConfigLoader:
 
         Example:
             >>> loader = SubagentConfigLoader()
-            >>> configs = loader.load_from_directory("configs/subagents/core")
-            >>> print(configs.keys())
-            dict_keys(['search', 'browser', 'analysis'])
+            >>> configs = loader.load_from_directory("app/config/subagents/core")
+            >>> sorted(configs)
+            ['adversarial-reviewer', 'browser', 'explore', 'format-verifier', 'layout-designer', 'structure-planner']
         """
         dir_path = Path(dir_path)
 
@@ -298,7 +298,7 @@ def load_subagent_configs_from_directory(dir_path: str | Path, pattern: str = "*
         Example:
             >>> from myrm_agent_harness.agent.sub_agents.config_loader import load_subagent_configs_from_directory
     from myrm_agent_harness.agent.sub_agents.types import SubagentConfig
-            >>> configs = load_subagent_configs_from_directory("configs/subagents/core")
+            >>> configs = load_subagent_configs_from_directory("app/config/subagents/core")
     """
     loader = SubagentConfigLoader()
     return loader.load_from_directory(dir_path, pattern)

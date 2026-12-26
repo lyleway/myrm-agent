@@ -43,6 +43,12 @@ _CORE_PRESET_NAMES: tuple[str, ...] = (
 )
 
 
+def test_core_preset_names_cover_every_shipped_yaml() -> None:
+    """A shipped core preset missing from the list would never reach the strict-load check below."""
+    shipped = {path.stem for path in _core_presets_dir().glob("*.yaml")}
+    assert shipped == set(_CORE_PRESET_NAMES)
+
+
 @pytest.mark.parametrize("preset_name", _CORE_PRESET_NAMES)
 def test_core_preset_loads_and_has_tools_after_filter(preset_name: str) -> None:
     yaml_path = _core_presets_dir() / f"{preset_name}.yaml"
