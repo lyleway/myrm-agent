@@ -1,4 +1,4 @@
-"""An upgrading database loses the text that blocked outbound messages left in the ledger before it stopped keeping it."""
+"""The migration clears the summary and hash of blocked outbound rows in a database that already holds them."""
 
 from __future__ import annotations
 

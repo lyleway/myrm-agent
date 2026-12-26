@@ -212,7 +212,6 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # The standing permission rules of a chat (see Chat.external_agent_permission_rules); a chat made before it has none.
     # New DBs get the column from create_all; this append-only ALTER covers existing databases.
     "ALTER TABLE chats ADD COLUMN external_agent_permission_rules JSON",
-    # A blocked outbound message leaves no text in the ledger any more (see OutboundActionLedgerModel); the rows written
-    # before kept a summary and a hash of what the risk gate stopped from leaving.
+    # Blocked rows keep neither a summary nor a hash (see OutboundActionLedgerModel); this clears the ones already stored.
     "UPDATE outbound_action_ledger SET content_summary = NULL, content_hash = NULL WHERE outcome = 'blocked'",
 ]

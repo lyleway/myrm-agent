@@ -9,9 +9,7 @@ from pathlib import Path
 _SERVER_ROOT = Path(__file__).resolve().parent.parent.parent
 _BASELINE_PATH = Path(__file__).resolve().parent / "data" / "server_harness_import_baseline.txt"
 _APP_ROOT = _SERVER_ROOT / "app"
-_HARNESS_PACKAGE_ROOT = (
-    _SERVER_ROOT.parent / "myrm-agent-harness" / "src" / "myrm_agent_harness"
-)
+_HARNESS_PACKAGE_ROOT = _SERVER_ROOT.parent / "myrm-agent-harness" / "src" / "myrm_agent_harness"
 
 
 def _collect_harness_imports() -> frozenset[str]:
@@ -88,13 +86,8 @@ def test_every_server_harness_import_resolves() -> None:
         f"harness package root not found at {_HARNESS_PACKAGE_ROOT}; "
         "the import-resolve gate would otherwise scan nothing and pass"
     )
-    unresolved = sorted(
-        module
-        for module in _collect_harness_imports()
-        if not _module_exists(module, _HARNESS_PACKAGE_ROOT)
-    )
+    unresolved = sorted(module for module in _collect_harness_imports() if not _module_exists(module, _HARNESS_PACKAGE_ROOT))
     assert not unresolved, (
         "myrm-agent-server imports harness modules that do not exist. "
-        "Rename the server import in the same change as the harness move:\n"
-        + "\n".join(unresolved)
+        "Rename the server import in the same change as the harness move:\n" + "\n".join(unresolved)
     )
