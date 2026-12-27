@@ -23,8 +23,9 @@ from tests.agent.meta_tools.bash.real_stack import RealBashStack
 pytestmark = pytest.mark.usefixtures("jobs")
 
 _ENDS_WITHIN_SECONDS = 10
-# BSD ``wc`` pads its number where GNU ``wc`` does not, so the job labels the count to stay readable on both.
-_COUNT_THE_INPUT = "wc -c | sed 's/^ *//; s/^/count=/'"
+# BSD ``wc`` pads its number where GNU ``wc`` does not, so the job labels the count to stay readable on both. The ``|``
+# delimiter keeps ``count=/`` out of the path layer, which reads ``key=/...`` as an absolute path.
+_COUNT_THE_INPUT = "wc -c | sed 's/^ *//; s|^|count=|'"
 # What the model sends before it closes the input, and the bytes the job then reports.
 _TYPED_THEN_CLOSED = {
     "text-without-a-newline": ([("write_stdin", "hello")], 5),
@@ -37,19 +38,22 @@ _HALF = "HALF_9f3c2a71b0"
 _DIGEST = "DIGEST_" + hashlib.sha256(_HALF.encode()).hexdigest()[:12]
 _ECHO_SHOWS_WITHIN_SECONDS = 5
 _POLL_EVERY_SECONDS = 0.05
-_PRINT_DIGEST = "python3 -c \"import hashlib, sys; print('DIGEST_' + hashlib.sha256({data}).hexdigest()[:12])\""
+# The digest job is a script file in the workspace: ``python3 -c`` is refused in the background, a script file is not.
+_DIGEST_SCRIPT = (
+    "import hashlib, sys\n"
+    "data = sys.argv[1].encode() if len(sys.argv) > 1 else sys.stdin.buffer.read()\n"
+    "print('DIGEST_' + hashlib.sha256(data).hexdigest()[:12])\n"
+)
 # A job that prints the digest of what it was sent, and what lets it: the model creating the flag file once it has read
 # the echo of its typing, or the model closing the input.
 _REPORTS = {
-    "when-let-go": (
-        "until [ -e {flag} ]; do sleep 0.05; done; " + _PRINT_DIGEST.format(data=repr(_HALF.encode())),
-        False,
-    ),
-    "when-the-input-ends": (_PRINT_DIGEST.format(data="sys.stdin.buffer.read()"), True),
+    "when-let-go": ("until [ -e {flag} ]; do sleep 0.05; done; python3 digest.py " + _HALF, False),
+    "when-the-input-ends": ("python3 digest.py", True),
 }
 
 
 async def _start(real_stack: RealBashStack, command: str) -> int:
+    (real_stack.workspace / "digest.py").write_text(_DIGEST_SCRIPT, encoding="utf-8")
     token = workspace_root_var.set(str(real_stack.workspace))
     try:
         return await real_stack.start_background(command)
