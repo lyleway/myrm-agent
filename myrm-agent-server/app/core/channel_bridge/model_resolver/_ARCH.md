@@ -10,7 +10,7 @@
 | `common.py` | 辅助 | 平台/传输 header 构建、API key 提取（含 loopback / platform-managed 判定；没有存储密钥时 `_extract_all_active_keys` 退到 OAuth 令牌与无鉴权标记，`_extract_stored_api_key` 只取用户存下的第一个非空启用密钥、不退，供把密钥发往某个供应商地址的调用方用）、`provider/model` 名称转换、重复前缀折叠与模型名归一、provider 类型映射、常量 | — |
 | `layering.py` | 核心 | 用户显式覆盖（`customModelInfo`）与规范化端点观测（`discoveredModelInfo`，键绑定 `(providerId, normalizedBaseUrl, model)` 不含密钥）的物理分层查询；忽略历史全假 `source=='api'` 空壳、保留非空历史 `api` 作为弱回退层、受已确认部署硬上限封顶（与前端 `store/config/modelInfoLayering.ts` 同构） | ✅ |
 | `resolve.py` | 核心 | `resolve_model_config`（用户默认回退 + 两段式精确优先 override 解析，兼容匹配出现歧义时拒绝猜测）、`validate_model_override`、`_fallback_model_from_providers`、`_resolve_override`（构造 `ModelConfig` 时保留不可变 `ModelIdentity` 与调用期 `ModelPricing`） | — |
-| `pricing.py` | 核心 | `resolve_custom_model_pricing` / `enrich_model_pricing`：经 `layering.py` 做无状态调用期定价解析（支持合法 `$0/$0`，自动导入 `source='api'` 平面价不覆盖目录阶梯价，零全局 `_REGISTERED` 写入） | — |
+| `pricing.py` | 核心 | `resolve_custom_model_pricing` / `enrich_model_pricing`：经 `layering.py` 做无状态调用期定价解析（支持合法 `$0/$0`，自动导入 `source='api'` 平面价不覆盖目录阶梯价，对轻量配置桩安全透传，零全局 `_REGISTERED` 写入） | — |
 | `enrich.py` | 核心 | `resolve_model_context_window` / `enrich_model_context_window` / `enrich_model_capabilities`：按「用户覆盖（受硬上限封顶）> 端点观测 > 严格目录 > 内置云隔离推断 > 非空历史 `api` > `unknown`」产出三态 `window_source` 与真实多模态能力，绝不把 `None` 压成 `False` 或向本地/未映射自定义端点跨厂商猜窗 | — |
 
 ## 依赖方向
