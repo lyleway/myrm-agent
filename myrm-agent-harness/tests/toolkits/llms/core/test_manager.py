@@ -194,3 +194,94 @@ async def test_get_llm_from_config_passes_top_level_reasoning_effort(
     await LLMManager.get_llm_from_config(config, streaming=False)
 
     assert captured["reasoning_effort"] == "max"
+
+
+@pytest.mark.asyncio
+async def test_single_and_pooled_cache_isolate_by_identity_window_and_pricing() -> None:
+    """Two providers rewriting to the same wire model name must never share cached LLM instances."""
+    from myrm_agent_harness.core.config.llm import LLMConfig
+    from myrm_agent_harness.core.config.model_identity import ModelIdentity, ModelPricing
+    from myrm_agent_harness.toolkits.llms.core.key_pool_llm import KeyPoolLLM
+    from myrm_agent_harness.toolkits.llms.core.llm import TransportChatModel
+
+    cfg_opencode = LLMConfig(
+        model="openai/minimax-m3.1-flash",
+        api_key="sk-shared",
+        base_url="https://api.example.invalid/v1",
+        model_identity=ModelIdentity.from_provider_model("opencode_go", "minimax-m3.1-flash"),
+        max_context_tokens=1_000_000,
+    )
+    cfg_custom = LLMConfig(
+        model="openai/minimax-m3.1-flash",
+        api_key="sk-shared",
+        base_url="https://api.example.invalid/v1",
+        model_identity=ModelIdentity.from_provider_model("custom_proxy", "minimax-m3.1-flash"),
+        max_context_tokens=1_000_000,
+    )
+    cfg_custom_small = cfg_custom.model_copy(update={"max_context_tokens": 64_000})
+    cfg_custom_priced = cfg_custom.model_copy(
+        update={"model_pricing": ModelPricing.from_per_million(1.0, 2.0)}
+    )
+
+    llm_a = await LLMManager.get_llm_from_config(cfg_opencode, streaming=False)
+    llm_a_again = await LLMManager.get_llm_from_config(cfg_opencode, streaming=False)
+    llm_b = await LLMManager.get_llm_from_config(cfg_custom, streaming=False)
+    llm_c = await LLMManager.get_llm_from_config(cfg_custom_small, streaming=False)
+    llm_d = await LLMManager.get_llm_from_config(cfg_custom_priced, streaming=False)
+
+    assert isinstance(llm_a, TransportChatModel)
+    assert llm_a is llm_a_again
+    assert llm_a is not llm_b
+    assert llm_b is not llm_c
+    assert llm_b is not llm_d
+    assert llm_a.resolved_metadata is not None
+    assert llm_a.resolved_metadata.identity == ModelIdentity("opencode_go", "minimax-m3.1-flash")
+
+    # Multi-key pooled cache must also isolate by identity, window, and pricing.
+    pool_a = await LLMManager.get_llm_from_config(cfg_opencode, streaming=False, api_keys=["k1", "k2"])
+    pool_b = await LLMManager.get_llm_from_config(cfg_custom, streaming=False, api_keys=["k1", "k2"])
+    pool_c = await LLMManager.get_llm_from_config(cfg_custom_priced, streaming=False, api_keys=["k1", "k2"])
+
+    assert isinstance(pool_a, KeyPoolLLM)
+    assert isinstance(pool_b, KeyPoolLLM)
+    assert isinstance(pool_c, KeyPoolLLM)
+    assert pool_a is not pool_b
+    assert pool_b is not pool_c
+    assert pool_a.resolved_metadata is not None
+    assert pool_a.resolved_metadata.identity == ModelIdentity("opencode_go", "minimax-m3.1-flash")
+
+
+@pytest.mark.asyncio
+async def test_resolved_metadata_preserves_nested_raw_model_and_never_leaks_to_wire_params() -> None:
+    """Binding identity/pricing metadata must keep wire params byte-for-byte unchanged."""
+    from myrm_agent_harness.core.config.llm import LLMConfig
+    from myrm_agent_harness.core.config.model_identity import ModelIdentity, ModelPricing
+    from myrm_agent_harness.toolkits.llms.core.llm import TransportChatModel
+
+    base_cfg = LLMConfig(
+        model="openai/Qwen/Qwen3.8-2.4T-A95B",
+        api_key="sk-test",
+        base_url="https://api.deepinfra.com/v1/openai",
+        temperature=0.3,
+    )
+    meta_cfg = base_cfg.model_copy(
+        update={
+            "model_identity": ModelIdentity.from_provider_model("deepinfra", "Qwen/Qwen3.8-2.4T-A95B"),
+            "max_context_tokens": 262_144,
+            "model_pricing": ModelPricing.from_per_million(0.5, 1.5),
+        }
+    )
+
+    plain_llm = await LLMManager.get_llm_from_config(base_cfg, streaming=False)
+    meta_llm = await LLMManager.get_llm_from_config(meta_cfg, streaming=False)
+
+    assert isinstance(plain_llm, TransportChatModel)
+    assert isinstance(meta_llm, TransportChatModel)
+    assert meta_llm.resolved_metadata is not None
+    assert meta_llm.resolved_metadata.identity is not None
+    assert meta_llm.resolved_metadata.identity.raw_model == "Qwen/Qwen3.8-2.4T-A95B"
+    assert meta_llm.resolved_metadata.identity.qualified_id == "deepinfra/Qwen/Qwen3.8-2.4T-A95B"
+    assert meta_llm._default_params == plain_llm._default_params
+    assert meta_llm._client_params == plain_llm._client_params
+    assert "resolved_metadata" not in meta_llm.model_kwargs
+    assert "resolved_metadata" not in (meta_llm.extra_body or {})

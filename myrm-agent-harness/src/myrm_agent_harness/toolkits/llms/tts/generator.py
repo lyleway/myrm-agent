@@ -11,10 +11,12 @@
 
 [POS]
 Handles HTTP requests to TTS providers (ElevenLabs, Volcengine
-Doubao-TTS / Seed-Audio). A failure of the tool gateway (down, out of balance
-or too slow) repeats the same request directly over the user's own key
-without spending a retry. Volcengine OpenSpeech endpoints are not proxied by
-the gateway and always connect directly via tts/volcengine.py.
+Doubao-TTS / Seed-Audio). A gateway call that billed nothing (the request never
+left the client, or the gateway answered 402 or 5xx) repeats the same request
+directly over the user's own key without spending a retry; a read timeout does
+not, since the gateway may already have billed the call. Volcengine OpenSpeech
+endpoints are not proxied by the gateway and always connect directly via
+tts/volcengine.py.
 """
 
 from __future__ import annotations

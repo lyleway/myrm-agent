@@ -116,7 +116,7 @@ async def test_iteration_limit_captured():
             {"type": "message", "data": "partial answer"},
             {
                 "type": "iteration_limit_reached",
-                "data": {"limit": 150, "nodes_completed": 148},
+                "data": {"rounds_used": 148, "round_budget": 150},
             },
         ],
     )

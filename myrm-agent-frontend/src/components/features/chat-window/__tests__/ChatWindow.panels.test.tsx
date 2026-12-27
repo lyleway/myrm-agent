@@ -170,27 +170,17 @@ describe('ChatWindow layouts', () => {
 });
 
 describe('ChatWindow chat and trace tabs', () => {
-  it('shows the agent banner only while an agent is applied', () => {
-    const { unmount } = render(<ChatWindow id={OPEN_CHAT} />);
-    expect(screen.queryByTestId('agent-banner')).toBeNull();
-    unmount();
-
-    openChatInStore(OPEN_CHAT, {
-      messages: [FIRST_MESSAGE],
-      agentConfig: { agentId: 'agent-9' } as unknown as ChatState['agentConfig'],
-    });
+  it('renders the agent identity chip in the session header on a chat route', () => {
     render(<ChatWindow id={OPEN_CHAT} />);
-    expect(screen.getByTestId('agent-banner').textContent).toBe('agent-9');
+    expect(screen.getByTestId('agent-identity-chip')).toBeTruthy();
   });
 
-  it('keeps the delivery panel and memory banner on the chat tab only', () => {
+  it('keeps the memory banner on the chat tab only', () => {
     render(<ChatWindow id={OPEN_CHAT} />);
-    expect(screen.getByTestId('five-contract')).toBeTruthy();
     expect(screen.getByTestId('memory-conflict-banner')).toBeTruthy();
 
     fireEvent.click(screen.getByText('dualTabTrace'));
 
-    expect(screen.queryByTestId('five-contract')).toBeNull();
     expect(screen.queryByTestId('memory-conflict-banner')).toBeNull();
     expect(screen.queryByTestId('chat')).toBeNull();
   });

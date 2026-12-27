@@ -7,12 +7,17 @@ from datetime import date
 import pytest
 
 from myrm_agent_harness.toolkits.llms.catalog import (
+    BUILTIN_CLOUD_PROVIDERS,
     cost_per_token,
+    infer_builtin_cloud_facts,
+    is_builtin_cloud_provider,
     is_deprecated,
     known_models,
     model_facts,
     model_info,
     register_model,
+    resolve_catalog_window,
+    strip_openrouter_routing_variant,
     supports_web_search,
 )
 
@@ -232,3 +237,119 @@ class TestCost:
         self._register(input_cost_per_token=1e-6, output_cost_per_token=1e-6)
         prompt, completion = cost_per_token("vendor-a/priced", -5, -5) or (1, 1)
         assert prompt == 0 and completion == 0
+
+
+class TestProviderIsolationAndInference:
+    def test_model_facts_with_explicit_provider_never_strips_across_providers(self) -> None:
+        assert model_facts("fake/gpt-4o", "bedrock_converse") is None
+        assert model_info("fake/gpt-4o", "bedrock_converse") is None
+
+    def test_openrouter_routing_variant_stripping_rules(self) -> None:
+        for suffix in (":nitro", ":floor", ":exacto", ":online"):
+            assert (
+                strip_openrouter_routing_variant(f"openrouter/anthropic/claude-sonnet-4.5{suffix}")
+                == "openrouter/anthropic/claude-sonnet-4.5"
+            )
+            resolved = resolve_catalog_window(f"openrouter/anthropic/claude-sonnet-4.5{suffix}")
+            assert resolved.source == "declared"
+            assert resolved.tokens is not None and resolved.tokens > 0
+
+        # Non-routing suffixes and non-OpenRouter models must never be stripped.
+        assert strip_openrouter_routing_variant("openrouter/z-ai/glm-5.3:free") == "openrouter/z-ai/glm-5.3:free"
+        assert (
+            strip_openrouter_routing_variant("openrouter/minimax/MiniMax-M3.1-Flash-Preview")
+            == "openrouter/minimax/MiniMax-M3.1-Flash-Preview"
+        )
+        assert strip_openrouter_routing_variant("openai/gpt-4o:nitro") == "openai/gpt-4o:nitro"
+        assert strip_openrouter_routing_variant("openai/gpt-4o-latest") == "openai/gpt-4o-latest"
+        assert strip_openrouter_routing_variant("anthropic/claude-sonnet-4-5:extended") == (
+            "anthropic/claude-sonnet-4-5:extended"
+        )
+
+    def test_builtin_cloud_inference_covers_gap_providers_and_refuses_local_and_custom(self) -> None:
+        from myrm_agent_harness.agent.config.provider_routing import BUILTIN_PROVIDER_ROUTE_SEGMENT
+
+        expected_cloud = set(BUILTIN_PROVIDER_ROUTE_SEGMENT.keys()) - {"ollama", "lm_studio"}
+        assert expected_cloud.issubset(BUILTIN_CLOUD_PROVIDERS)
+        assert not is_builtin_cloud_provider("ollama")
+        assert not is_builtin_cloud_provider("lm_studio")
+        assert not is_builtin_cloud_provider("my_custom_proxy")
+
+        for route in (
+            "siliconflow/deepseek-ai/DeepSeek-V3.2",
+            "ai302/claude-sonnet-4-5",
+            "volcengine/deepseek-v3.2",
+            "nvidia/deepseek-ai/deepseek-r1",
+            "xiaomi_mimo/mimo-v2-flash",
+        ):
+            resolved = resolve_catalog_window(route)
+            assert resolved.source == "catalog_inferred", route
+            assert resolved.tokens is not None and resolved.tokens >= 128_000
+
+        minimax_declared = resolve_catalog_window("minimax/MiniMax-M2.5")
+        assert minimax_declared.source == "declared"
+        assert minimax_declared.tokens == 1_000_000
+
+        # Unknown previews, OpenRouter :free without catalog entry, local & unmapped custom stay unknown.
+        for unknown_route in (
+            "openrouter/z-ai/glm-5.3:free",
+            "minimax/MiniMax-M3.1-Flash-Preview",
+            "my_custom_proxy/gpt-4o",
+            "ollama/gpt-4o",
+            "lm_studio/claude-sonnet-4-5",
+        ):
+            resolved = resolve_catalog_window(unknown_route)
+            assert resolved.tokens is None, unknown_route
+            assert resolved.source == "unknown", unknown_route
+
+    def test_inferred_facts_use_lower_median_and_unanimous_booleans_without_prices(self) -> None:
+        register_model(
+            "vendor-a/uni-model",
+            {
+                "provider": "vendor-a",
+                "max_input_tokens": 32_000,
+                "supports_vision": True,
+                "supports_reasoning": True,
+                "input_cost_per_token": 1e-6,
+            },
+        )
+        register_model(
+            "vendor-b/uni-model",
+            {
+                "provider": "vendor-b",
+                "max_input_tokens": 128_000,
+                "supports_vision": True,
+                "supports_reasoning": False,
+                "input_cost_per_token": 2e-6,
+            },
+        )
+        register_model(
+            "vendor-c/uni-model",
+            {
+                "provider": "vendor-c",
+                "max_input_tokens": 200_000,
+                "supports_vision": True,
+                "supports_reasoning": True,
+            },
+        )
+        register_model(
+            "vendor-d/uni-model",
+            {
+                "provider": "vendor-d",
+                "max_input_tokens": 1_000_000,
+                "supports_vision": True,
+            },
+        )
+        inferred = infer_builtin_cloud_facts("siliconflow/uni-model", "siliconflow")
+        assert inferred is not None
+        # Sorted [32_000, 128_000, 200_000, 1_000_000] -> lower_median is index 1 = 128_000
+        assert inferred.max_input_tokens == 128_000
+        # Unanimous True -> True; conflicting True/False -> None
+        assert inferred.supports_vision is True
+        assert inferred.supports_reasoning is None
+        assert not hasattr(inferred, "input_cost_per_token")
+        assert not hasattr(inferred, "supports_prompt_caching")
+        assert not hasattr(inferred, "supports_web_search")
+        # Local & custom rejected outright
+        assert infer_builtin_cloud_facts("ollama/uni-model", "ollama") is None
+        assert infer_builtin_cloud_facts("custom-gw/uni-model", "custom-gw") is None

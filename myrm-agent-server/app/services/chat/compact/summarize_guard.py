@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
+from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
 
 from app.services.chat.compact._constants import (
     COMPACT_INACTIVITY_TIMEOUT_S,
@@ -41,7 +42,7 @@ async def guarded_compact_summarize(
     chat_id: str,
     existing_summary: StructuredSummary | None,
     focus_topic: str,
-    max_context_tokens: int = 128000,
+    max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
 ) -> tuple[list[BaseMessage], StructuredSummary]:
     """Wrap generate_structured_summary with progress-aware timeout for the API path."""
     from myrm_agent_harness.agent.context_management.infra.schemas import ContextConfig

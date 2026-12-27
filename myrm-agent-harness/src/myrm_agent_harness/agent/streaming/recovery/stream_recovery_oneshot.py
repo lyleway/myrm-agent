@@ -7,6 +7,8 @@ without entering backoff or failover loops.
 - toolkits.llms.errors.classifier (POS: 错误分类)
 - toolkits.llms.errors.error_types (POS: 三层错误类型定义)
 - agent._internals.agent_recovery (POS: 消息压缩/截断工具)
+- agent.context_management.infra.runtime_window_clamp::MAX_OVERFLOW_RETRIES (POS: 溢出与长上下文套餐共享重试上限)
+- recovery.context_pressure_gate::CONTEXT_OVERFLOW_TERMINAL_CODE (POS: 终态错误码)
 - recovery.stream_recovery_image_shrink (POS: provider 图片上限恢复：测上限、压缩、聚合淘汰)
 
 [OUTPUT]
@@ -33,6 +35,12 @@ from myrm_agent_harness.agent._internals.agent_recovery import (
 from myrm_agent_harness.agent._internals.agent_recovery import (
     truncate_oldest_rounds as _truncate_oldest_rounds,
 )
+from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+    MAX_OVERFLOW_RETRIES,
+)
+from myrm_agent_harness.agent.streaming.recovery.context_pressure_gate import (
+    CONTEXT_OVERFLOW_TERMINAL_CODE,
+)
 from myrm_agent_harness.agent.streaming.recovery.stream_recovery_image_shrink import (
     parse_image_max_dimension,
     shrink_oversized_images,
@@ -45,7 +53,7 @@ from myrm_agent_harness.toolkits.llms.errors.error_types import FailoverReason
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 if TYPE_CHECKING:
-    from langchain_core.messages import BaseMessage
+    from langchain_core.messages import AnyMessage, BaseMessage
 
     from myrm_agent_harness.agent.streaming.stream_compactor import StreamCompactor
     from myrm_agent_harness.agent.streaming.stream_executor import StreamContext
@@ -108,7 +116,7 @@ class OneshotRecoveryMixin:
                     b for b in content if not (isinstance(b, dict) and b.get("type") in _THINKING_BLOCK_TYPES)
                 ]
                 if len(new_content) != len(content):
-                    msg.content = new_content  # type: ignore[assignment]
+                    msg.content = new_content
                     stripped += 1
             kwargs: dict[str, object] = msg.additional_kwargs or {}
             if "reasoning_content" in kwargs:
@@ -192,7 +200,7 @@ class OneshotRecoveryMixin:
         if sanitized is messages:
             return False
 
-        messages_dict["messages"] = sanitized
+        messages_dict["messages"] = cast("list[AnyMessage]", sanitized)
         logger.warning(
             " Duplicate tool_use id — sanitized tool history (%d messages), retrying",
             len(sanitized),
@@ -368,18 +376,30 @@ class OneshotRecoveryMixin:
         self.streaming_final_answer = False
         return True
 
-    async def _handle_long_context_tier(self, exc: Exception) -> bool:
-        """Handle Anthropic subscription tier gate by compressing context.
+    async def _handle_long_context_tier(self, exc: Exception, retries: int = 0) -> bool:
+        """Handle Anthropic subscription tier gate with bounded + progress-required compaction.
 
         HTTP 429 "Extra usage is required for long context requests" is NOT
-        a transient rate limit — backoff retries will always fail.  Instead,
-        trigger context compression to reduce below the 200k standard tier.
+        a transient rate limit — backoff retries will always fail. Compress
+        within the shared overflow retry bound and fail fast if zero tokens
+        are freed so the loop never spins indefinitely.
         """
         reason = classify_failover_reason(exc)
         if reason != FailoverReason.LONG_CONTEXT_TIER:
             return False
 
         ctx = self._ctx
+        if retries >= MAX_OVERFLOW_RETRIES:
+            ctx.stats.compression_exhausted = True
+            logger.warning(" Long-context tier recovery exhausted after %d retries", retries)
+            await self._emit_recovery_event(
+                "long_context_tier_exhausted",
+                restart=False,
+                terminal_code=CONTEXT_OVERFLOW_TERMINAL_CODE,
+                freed_tokens=0,
+            )
+            return False
+
         if isinstance(ctx.agent_input, Command):
             return False
 
@@ -390,11 +410,22 @@ class OneshotRecoveryMixin:
         if saved == 0:
             saved = _truncate_oldest_rounds(messages)
 
+        if saved <= 0:
+            ctx.stats.compression_exhausted = True
+            logger.warning(" Long-context tier recovery made no progress (saved=0) — failing fast")
+            await self._emit_recovery_event(
+                "long_context_tier_exhausted",
+                restart=False,
+                terminal_code=CONTEXT_OVERFLOW_TERMINAL_CODE,
+                freed_tokens=0,
+            )
+            return False
+
         logger.warning(
             " Long-context tier gate — compressed context (freed %d tokens), retrying",
             saved,
         )
-        await self._emit_recovery_event("long_context_tier_recovery", restart=True)
+        await self._emit_recovery_event("long_context_tier_recovery", restart=True, freed_tokens=saved)
         self.streaming_final_answer = False
         return True
 

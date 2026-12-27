@@ -344,6 +344,23 @@ def _reset_taint_tracker() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _reset_iteration_closing_state() -> Iterator[None]:
+    """Isolate the proactive iteration-closing ContextVar between all tests.
+
+    Sync tests that invoke ``reset_all_guards()`` bind an ``IterationClosingState`` in the main
+    context; without resetting it, subsequent async tests inherit that shared mutable counter and
+    hit the round cap prematurely.
+    """
+    from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+        clear_iteration_closing_state,
+    )
+
+    clear_iteration_closing_state()
+    yield
+    clear_iteration_closing_state()
+
+
+@pytest.fixture(autouse=True)
 def _reset_active_tool_publication() -> Iterator[None]:
     """Isolate the published active tool registry and resolved tools between all tests.
 

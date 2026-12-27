@@ -5,7 +5,7 @@ tests/architecture/test_search_provider_manifest_frontend_parity.py
 
 [INPUT]
 - app.core.integrations.search_catalog.models: `SearchProviderManifestEntry`, serialised by the route with its aliases
-- myrm-agent-frontend services/llm-config.ts: the `SearchProviderManifestEntry` interface the client reads
+- myrm-agent-frontend services/mcp-integration-api.ts: the `SearchProviderManifestEntry` interface the client reads (re-exported by `services/llm-config.ts`)
 
 [OUTPUT]
 - Fails when the server sends a key the client does not declare, or the client declares one the server does not send.
@@ -22,7 +22,7 @@ import pytest
 from app.core.integrations.search_catalog.models import SearchProviderManifestEntry
 from tests.support.frontend_api_paths import FRONTEND_SRC
 
-_CLIENT = FRONTEND_SRC / "services" / "llm-config.ts"
+_CLIENT = FRONTEND_SRC / "services" / "mcp-integration-api.ts"
 
 _INTERFACE_RE = re.compile(r"export interface SearchProviderManifestEntry\s*\{(?P<body>.*?)\n\}", re.DOTALL)
 # Two-space indentation: a field of the interface itself, not of a nested object type.

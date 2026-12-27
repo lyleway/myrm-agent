@@ -141,10 +141,10 @@ def _model_sig(model_cfg: ModelConfig | None) -> dict[str, object] | None:
     """Stable build signature for a model config.
 
     Only parameters solidified into ``build_general_agent`` output are kept:
-    LLM wiring (base_url), harness spec model definition (custom_model_def,
-    max_context_tokens), capability gates (supports_vision/video), credential
-    pool dispatch strategy (frozen into ``CredentialPool`` at build time) and
-    runtime knobs frozen into the LLM instance (temperature, model_kwargs).
+    LLM wiring (base_url), resolved model metadata (model_identity, model_pricing,
+    window_source, max_context_tokens), capability gates (supports_vision/video),
+    credential pool dispatch strategy (frozen into ``CredentialPool`` at build time)
+    and runtime knobs frozen into the LLM instance (temperature, model_kwargs).
     Credential values (api_key/api_keys) are excluded — key rotation does not
     change build semantics and credentials must never enter the hash — and
     model_kwargs is hashed through ``_stable_json`` plus transport-header
@@ -159,7 +159,9 @@ def _model_sig(model_cfg: ModelConfig | None) -> dict[str, object] | None:
         "max_context_tokens": model_cfg.max_context_tokens,
         "supports_vision": model_cfg.supports_vision,
         "supports_video": model_cfg.supports_video,
-        "custom_model_def": _stable_json(model_cfg.custom_model_def),
+        "model_identity": _stable_json(model_cfg.model_identity),
+        "model_pricing": _stable_json(model_cfg.model_pricing),
+        "window_source": model_cfg.window_source,
         "model_kwargs": _stable_json(
             model_cfg.model_kwargs,
             skip_keys=_CREDENTIAL_KEYS | _TRANSPORT_HEADER_KEYS,

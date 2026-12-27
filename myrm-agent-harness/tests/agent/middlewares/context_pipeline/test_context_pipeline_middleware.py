@@ -148,6 +148,165 @@ class TestAwrapModelCall:
         handler.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_pipeline_cache_key_includes_compress_start_ratio(self) -> None:
+        """Distinct compress_start_ratio values must get distinct cached pipelines."""
+        llm = _mock_llm()
+        created: list[tuple[int, float | None]] = []
+
+        def _fake_build_processors(**kwargs: object) -> list[BaseProcessor]:
+            created.append((int(kwargs["max_context_tokens"]), kwargs.get("compress_start_ratio")))  # type: ignore[arg-type]
+            return [_NoOpProcessor()]
+
+        with (
+            patch(
+                "myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_middleware.build_default_processors",
+                side_effect=_fake_build_processors,
+            ),
+            patch(
+                "myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_middleware.resolve_cache_ttl_prune_policy",
+                return_value=SimpleNamespace(model_family="default", config=None),
+            ),
+        ):
+            middleware = create_context_pipeline_middleware(llm=llm)
+            handler = AsyncMock(return_value=ModelResponse(result=[]))
+
+            await middleware.awrap_model_call(
+                _request(llm, context={"chat_id": "c1", "max_context_tokens": 128_000, "compress_start_ratio": 0.35}),
+                handler,
+            )
+            await middleware.awrap_model_call(
+                _request(llm, context={"chat_id": "c1", "max_context_tokens": 128_000, "compress_start_ratio": 0.70}),
+                handler,
+            )
+            # Repeating an existing ratio must hit cache rather than rebuilding
+            await middleware.awrap_model_call(
+                _request(llm, context={"chat_id": "c1", "max_context_tokens": 128_000, "compress_start_ratio": 0.35}),
+                handler,
+            )
+
+        assert created == [(128_000, 0.35), (128_000, 0.70)]
+
+    @pytest.mark.asyncio
+    async def test_run_scoped_clamp_and_dual_windows_propagate_to_pipeline(self) -> None:
+        """Middleware applies run-scoped clamp to main pipeline while keeping separate summarizer window intact."""
+        from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+            RUNTIME_CLAMPED_WINDOWS_KEY,
+            resolve_llm_route_key,
+        )
+        from myrm_agent_harness.agent.context_management.infra.schemas import (
+            MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY,
+            SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY,
+        )
+
+        main_llm = SimpleNamespace(model="gw/main", api_base="https://gw.example/v1", max_input_tokens=1_000_000)
+        lite_llm = SimpleNamespace(model="gw/lite", api_base="https://gw.example/v1", max_input_tokens=128_000)
+        captured_meta: dict[str, object] = {}
+        built_windows: list[int] = []
+
+        class _CaptureProcessor(BaseProcessor):
+            name = "capture"
+
+            async def should_process(self, context: ProcessorContext) -> bool:
+                return True
+
+            async def process(self, context: ProcessorContext) -> ProcessorContext:
+                captured_meta.update(context.metadata)
+                return context
+
+        def _fake_build_processors(**kwargs: object) -> list[BaseProcessor]:
+            built_windows.append(int(kwargs["max_context_tokens"]))  # type: ignore[arg-type]
+            return [_CaptureProcessor()]
+
+        with (
+            patch(
+                "myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_middleware.build_default_processors",
+                side_effect=_fake_build_processors,
+            ),
+            patch(
+                "myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_middleware.resolve_cache_ttl_prune_policy",
+                return_value=SimpleNamespace(model_family="default", config=None),
+            ),
+        ):
+            middleware = create_context_pipeline_middleware(
+                llm=main_llm,  # type: ignore[arg-type]
+                summarizer_llm=lite_llm,  # type: ignore[arg-type]
+            )
+            handler = AsyncMock(return_value=ModelResponse(result=[]))
+            request = _request(
+                main_llm,  # type: ignore[arg-type]
+                context={
+                    "chat_id": "chat-clamp",
+                    "max_context_tokens": 1_000_000,
+                    RUNTIME_CLAMPED_WINDOWS_KEY: {resolve_llm_route_key(main_llm): 200_000},  # type: ignore[arg-type]
+                },
+            )
+            await middleware.awrap_model_call(request, handler)
+
+        assert built_windows == [200_000]
+        assert captured_meta[MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY] == 200_000
+        assert captured_meta[SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY] == 128_000
+
+    @pytest.mark.asyncio
+    async def test_failover_request_model_switches_active_llm_window_and_route_clamp(self) -> None:
+        """After failover rebuilds the graph with a fallback model, middleware must track request.model."""
+        from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+            RUNTIME_CLAMPED_WINDOWS_KEY,
+            resolve_llm_route_key,
+        )
+        from myrm_agent_harness.agent.context_management.infra.schemas import (
+            MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY,
+        )
+
+        primary_llm = SimpleNamespace(model="gemini/gemini-2.5-pro", api_base="https://gem.example/v1", max_input_tokens=1_000_000)
+        fallback_llm = SimpleNamespace(model="ollama/qwen3:8b", api_base="http://localhost:11434", max_input_tokens=32_768)
+        bound_fallback = SimpleNamespace(bound=fallback_llm)
+        captured: dict[str, object] = {}
+        built_windows: list[int] = []
+
+        class _CaptureProcessor(BaseProcessor):
+            name = "capture"
+
+            async def should_process(self, context: ProcessorContext) -> bool:
+                return True
+
+            async def process(self, context: ProcessorContext) -> ProcessorContext:
+                captured["llm"] = context.llm
+                captured["model_name"] = context.metadata.get("model_name")
+                captured["main_window"] = context.metadata.get(MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY)
+                return context
+
+        def _fake_build_processors(**kwargs: object) -> list[BaseProcessor]:
+            built_windows.append(int(kwargs["max_context_tokens"]))  # type: ignore[arg-type]
+            return [_CaptureProcessor()]
+
+        with (
+            patch(
+                "myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_middleware.build_default_processors",
+                side_effect=_fake_build_processors,
+            ),
+            patch(
+                "myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_middleware.resolve_cache_ttl_prune_policy",
+                return_value=SimpleNamespace(model_family="default", config=None),
+            ),
+        ):
+            middleware = create_context_pipeline_middleware(llm=primary_llm)  # type: ignore[arg-type]
+            handler = AsyncMock(return_value=ModelResponse(result=[]))
+            request = _request(
+                bound_fallback,  # type: ignore[arg-type]
+                context={
+                    "chat_id": "chat-failover",
+                    "max_context_tokens": 1_000_000,
+                    RUNTIME_CLAMPED_WINDOWS_KEY: {resolve_llm_route_key(primary_llm): 65_536},  # type: ignore[arg-type]
+                },
+            )
+            await middleware.awrap_model_call(request, handler)
+
+        assert captured["llm"] is fallback_llm
+        assert captured["model_name"] == "ollama/qwen3:8b"
+        assert captured["main_window"] == 32_768
+        assert built_windows == [32_768]
+
+    @pytest.mark.asyncio
     async def test_notes_load_success_and_failure(self) -> None:
         llm = _mock_llm()
         pipeline = ContextPipeline([_NoOpProcessor()])

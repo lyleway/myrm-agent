@@ -2,6 +2,7 @@
 
 [INPUT]
 - agent._internals.agent_recovery (POS: message compression/truncation utilities)
+- agent.context_management.infra.runtime_window_clamp (POS: run-scoped route-specific downward window clamp and shared overflow retry bound)
 - toolkits.llms.errors.classifier (POS: error classification)
 - toolkits.llms.reliability.jittered_backoff (POS: jittered backoff)
 - toolkits.llms.adapters.safety_termination_detector (POS: Safety termination detector)
@@ -34,6 +35,13 @@ from myrm_agent_harness.agent._internals.agent_recovery import (
 from myrm_agent_harness.agent._internals.agent_recovery import (
     truncate_oldest_rounds as _truncate_oldest_rounds,
 )
+from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+    MAX_OVERFLOW_RETRIES,
+    apply_runtime_window_clamp,
+    get_runtime_clamped_window,
+    record_runtime_clamped_window,
+)
+from myrm_agent_harness.agent.streaming.recovery.context_pressure_gate import CONTEXT_OVERFLOW_TERMINAL_CODE
 from myrm_agent_harness.toolkits.llms.errors.classifier import (
     ErrorKind,
     classify_error,
@@ -43,13 +51,8 @@ from myrm_agent_harness.toolkits.llms.errors.classifier import (
 from myrm_agent_harness.toolkits.llms.errors.provider_window import WindowKind, extract_provider_window
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
-from .stream_recovery_continuation import (
-    StreamContinuationRecoveryMixin,
-)
-from .stream_recovery_oneshot import (
-    OneshotRecoveryMixin,
-    _resolve_model_name_from_ctx,
-)
+from .stream_recovery_continuation import StreamContinuationRecoveryMixin
+from .stream_recovery_oneshot import OneshotRecoveryMixin, _resolve_model_name_from_ctx
 from .stream_recovery_turn_end import StreamTurnEndRecoveryMixin
 from .stream_recovery_window import ProviderWindowRecoveryMixin
 
@@ -64,7 +67,7 @@ if TYPE_CHECKING:
 
 logger = get_agent_logger(__name__)
 
-_MAX_OVERFLOW_RETRIES = 2
+_MAX_OVERFLOW_RETRIES = MAX_OVERFLOW_RETRIES
 _MAX_CONSECUTIVE_OVERLOADED_BEFORE_FAILOVER = 3
 _SUMMARY_OUTPUT_CAP_TOKENS = 32_768
 
@@ -111,29 +114,13 @@ class StreamRecoveryMixin(
     _consecutive_overloaded: int
 
     def _rebind_agent_after_rebuild(self, new_llm: BaseChatModel) -> None:
-        """Rebuild the agent graph for a different LLM and re-bind the active stream.
-
-        ``rebuild_agent_with_llm`` replaces ``BaseAgent._agent`` with a freshly
-        compiled graph, but ``StreamContext.agent`` still points at the previous
-        graph — without re-binding here, the next ``astream`` retry would keep
-        calling the failed primary LLM and failover would never take effect.
-        """
-        rebuild_fn = cast(
-            "Callable[[BaseChatModel], AgentGraph]",
-            self._rebuild_agent_fn,
-        )
+        """Rebuild the agent graph for a different LLM and re-bind the active stream."""
+        rebuild_fn = cast("Callable[[BaseChatModel], AgentGraph]", self._rebuild_agent_fn)
         self._ctx.agent = rebuild_fn(new_llm)
+        self._ctx.llm = new_llm
 
     async def _handle_overflow(self, exc: Exception, retries: int) -> bool:
-        """Progressive overflow recovery using full structured compaction pipeline.
-
-        Tier 1 (retries==0): attempt full structured summary compaction with entity
-          audit and physical execution state reconciliation via generate_structured_summary.
-        Tier 2 (fallback if Tier 1 yields 0 savings or errors): emergency tool-output compaction
-          via _emergency_compact.
-        Tier 3 (retries==1 or Tier 2 saved==0): drop oldest API-round groups
-          via _truncate_oldest_rounds.
-        """
+        """Progressive overflow recovery with run-scoped downward clamp and progress-required gate."""
         if not is_context_overflow(exc):
             return False
         if retries >= _MAX_OVERFLOW_RETRIES:
@@ -150,56 +137,61 @@ class StreamRecoveryMixin(
         messages_dict = ctx.agent_input
         messages = cast(list["BaseMessage"], messages_dict.get("messages", []))
 
+        raw_merged = getattr(ctx, "merged_context", None)
+        merged = raw_merged if isinstance(raw_merged, dict) else None
+        ctx_llm = getattr(ctx, "llm", None)
+
+        clamped_window = record_runtime_clamped_window(
+            merged,
+            ctx_llm,
+            exc,
+            fallback_ctx=ctx,
+        )
+        if clamped_window is not None:
+            logger.warning(" Context overflow reported total window %d — clamped active route", clamped_window)
+
         saved = 0
         step_key = "context_compaction"
 
         if retries == 0:
-            # Tier 1: Full structured summary compaction
-            llm = ctx.llm or getattr(self, "_fallback_llm", None)
+            llm = ctx_llm or getattr(self, "_fallback_llm", None)
             if llm is not None:
                 try:
+                    from myrm_agent_harness.agent.context_management.infra.schemas import ContextConfig
                     from myrm_agent_harness.agent.context_management.strategies.summary.summarizer import (
                         generate_structured_summary,
                     )
-                    from myrm_agent_harness.utils.token_estimation import (
-                        estimate_messages_tokens,
-                    )
+                    from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
                     orig_tokens = estimate_messages_tokens(messages)
-                    chat_id = getattr(ctx, "message_id", None)
-                    new_messages, _ = await generate_structured_summary(
-                        messages=messages,
-                        llm=llm,
-                        chat_id=chat_id,
-                        focus_topic=_overflow_focus_topic(ctx),
-                    )
+                    summary_kwargs: dict[str, object] = {
+                        "messages": messages,
+                        "llm": llm,
+                        "chat_id": getattr(ctx, "message_id", None),
+                        "focus_topic": _overflow_focus_topic(ctx),
+                    }
+                    active_clamp = clamped_window or get_runtime_clamped_window(merged, llm, fallback_ctx=ctx)
+                    if active_clamp is not None:
+                        effective_window = apply_runtime_window_clamp(active_clamp, merged, llm, fallback_ctx=ctx)
+                        summary_kwargs["config"] = ContextConfig(max_context_tokens=effective_window)
+                        summary_kwargs["summarizer_max_context_tokens"] = effective_window
+                    new_messages, _ = await generate_structured_summary(**summary_kwargs)  # type: ignore[arg-type]
                     new_tokens = estimate_messages_tokens(new_messages)
                     if new_tokens > _SUMMARY_OUTPUT_CAP_TOKENS:
-                        logger.warning(
-                            " Context overflow Tier 1 summary oversized (%d tokens) — falling through",
-                            new_tokens,
-                        )
+                        logger.warning(" Context overflow Tier 1 summary oversized (%d tokens) — falling through", new_tokens)
                     elif orig_tokens - new_tokens > 0:
                         saved = orig_tokens - new_tokens
                         messages.clear()
                         messages.extend(new_messages)
-                        logger.warning(
-                            " Context overflow Tier 1 structured summary succeeded: freed %d tokens",
-                            saved,
-                        )
+                        logger.warning(" Context overflow Tier 1 structured summary freed %d tokens", saved)
                 except Exception as e:
                     logger.warning(" Context overflow Tier 1 structured summary failed: %s", e)
 
-            # Tier 2: Tool emergency compaction fallback
             if saved == 0:
                 saved = await _emergency_compact(messages)
                 if saved > 0:
-                    logger.warning(
-                        " Context overflow Tier 2 emergency tool compaction succeeded: freed %d tokens",
-                        saved,
-                    )
+                    logger.warning(" Context overflow Tier 2 emergency compaction freed %d tokens", saved)
 
-            # Tier 3: Oldest rounds truncation
             if saved == 0:
                 saved = _truncate_oldest_rounds(messages)
                 step_key = "context_truncation"
@@ -207,13 +199,19 @@ class StreamRecoveryMixin(
             saved = _truncate_oldest_rounds(messages)
             step_key = "context_truncation"
 
-        logger.warning(
-            " Context overflow recovery stage %d/%d: freed %d tokens, retrying",
-            retries + 1,
-            _MAX_OVERFLOW_RETRIES,
-            saved,
-        )
-        await self._emit_recovery_event(step_key, restart=True)
+        if saved <= 0:
+            ctx.stats.compression_exhausted = True
+            logger.warning(" Context overflow recovery made no progress (saved=0) — failing fast")
+            await self._emit_recovery_event(
+                "context_overflow_exhausted",
+                restart=False,
+                terminal_code=CONTEXT_OVERFLOW_TERMINAL_CODE,
+                freed_tokens=0,
+            )
+            return False
+
+        logger.warning(" Context overflow stage %d/%d: freed %d tokens, retrying", retries + 1, _MAX_OVERFLOW_RETRIES, saved)
+        await self._emit_recovery_event(step_key, restart=True, freed_tokens=saved)
         self.streaming_final_answer = False
         return True
 

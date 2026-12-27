@@ -89,11 +89,10 @@ vi.mock('../../message-input-actions/WorkflowModeToggle', () => ({ default: stat
 vi.mock('../../message-box/ContextUsageIndicator', () => ({ default: state.stub('ContextUsageIndicator') }));
 vi.mock('../LivenessIndicator', () => ({ default: state.stub('LivenessIndicator') }));
 vi.mock('../../message-input-actions/ReadinessBadge', () => ({ default: state.stub('ReadinessBadge') }));
-vi.mock('../BudgetBadge', () => ({ default: state.stub('BudgetBadge') }));
-vi.mock('@/components/billing/WorkUnitBalanceBar', () => ({ default: state.stub('WorkUnitBalanceBar') }));
-vi.mock('@/components/billing/SessionSpendSurface', () => ({ default: state.stub('SessionSpendSurface') }));
 vi.mock('../../message-input-actions/EnvironmentShield', () => ({ default: state.stub('EnvironmentShield') }));
-vi.mock('../../message-input-actions/AgentIndicator', () => ({ default: state.stub('AgentIndicator') }));
+vi.mock('../composer/ComposerTelemetryPill', () => ({
+  ComposerTelemetryPill: state.stub('ComposerTelemetryPill'),
+}));
 vi.mock('../../message-input-actions/KnowledgePickerPopover', () => ({
   default: state.stub('KnowledgePickerPopover'),
 }));
@@ -114,7 +113,6 @@ vi.mock('../SessionAccessRootsBar', () => ({ default: state.stub('SessionAccessR
 vi.mock('../ExternalAgentRulesBar', () => ({ default: state.stub('ExternalAgentRulesBar') }));
 vi.mock('../ProjectBoundaryBadge', () => ({ default: state.stub('ProjectBoundaryBadge') }));
 vi.mock('../InputHistoryPopup', () => ({ default: state.stub('InputHistoryPopup') }));
-vi.mock('../RealTimeCostAndCacheHud', () => ({ RealTimeCostAndCacheHud: state.stub('RealTimeCostAndCacheHud') }));
 vi.mock('../composer-options/ComposerOptionsRegion', () => ({
   ComposerOptionsRegion: state.stub('ComposerOptionsRegion'),
 }));
@@ -126,9 +124,6 @@ vi.mock('../LinkDetectionDialog', () => ({ LinkDetectionDialog: state.stub('Link
 vi.mock('@/components/features/app-shell/command-palette', () => ({ CommandPalette: state.stub('CommandPalette') }));
 vi.mock('../ReferenceMentionPopover', () => ({ ReferenceMentionPopover: state.stub('ReferenceMentionPopover') }));
 vi.mock('../QuoteCard', () => ({ QuoteCard: state.stub('QuoteCard') }));
-vi.mock('../agent-config-panel/FeaturedExpertChips', () => ({
-  FeaturedExpertChips: state.stub('FeaturedExpertChips'),
-}));
 vi.mock('../context-strip/ComposerContextChipStrip', () => ({
   ComposerContextChipStrip: state.stub('ComposerContextChipStrip'),
 }));
@@ -136,7 +131,6 @@ vi.mock('../context-strip/SkillRequiredConnectorsPreflightBanner', () => ({
   SkillRequiredConnectorsPreflightBanner: state.stub('SkillRequiredConnectorsPreflightBanner'),
 }));
 vi.mock('../ScopedArtifactChip', () => ({ ScopedArtifactChip: state.stub('ScopedArtifactChip') }));
-vi.mock('../WechatArticleComposerHint', () => ({ WechatArticleComposerHint: state.stub('WechatArticleComposerHint') }));
 vi.mock('../../message-box/ContextSpilloverBadge', () => ({
   ContextSpilloverBadge: state.stub('ContextSpilloverBadge'),
 }));

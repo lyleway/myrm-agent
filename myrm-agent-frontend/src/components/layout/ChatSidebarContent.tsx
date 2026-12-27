@@ -197,16 +197,16 @@ export const ChatSidebarContent = memo<ChatSidebarContentProps>(
     return (
       <div className="flex flex-col h-full">
         {/* Header: Logo + Collapse Button */}
-        <div className="p-3 flex items-center justify-between flex-shrink-0">
+        <div className="px-3 py-2.5 flex items-center justify-between flex-shrink-0">
           <button onClick={handleHome} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-            <BrandLogo size={56} priority decorative className="w-10 h-10" />
-            <span className="text-lg font-semibold brand-gradient-text">MyrmAgent</span>
+            <BrandLogo size={36} priority decorative className="w-7 h-7" />
+            <span className="text-base font-semibold brand-gradient-text">MyrmAgent</span>
           </button>
           <div className="flex items-center gap-1">
             <CatchupInbox />
             <button
               onClick={onToggleCollapse}
-              className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-muted transition-colors text-muted-foreground"
               aria-label={t('common.collapseMenu')}
             >
               <SidebarPanelIcon />
@@ -216,32 +216,20 @@ export const ChatSidebarContent = memo<ChatSidebarContentProps>(
 
         <div className="mx-3 border-t border-border/50" />
 
-        {/* Search */}
-        <div className="p-3 flex-shrink-0">
-          <SearchDialog open={searchDialogOpen} onOpenChange={setSearchDialogOpen} onPick={onMobileItemClick}>
-            <SearchTrigger
-              placeholder={t('sidebar.searchPlaceholder')}
-              onOpenDialog={() => setSearchDialogOpen(true)}
-            />
-          </SearchDialog>
-        </div>
-
-        {/* New Chat & Import Session Buttons */}
-        <div className="px-3 pb-3 flex-shrink-0 flex items-center gap-2">
+        {/* New Chat + Compact Search (Cmd+K) + Import Session */}
+        <div className="px-3 py-2.5 flex-shrink-0 flex items-center gap-1.5">
           <button
             onClick={handleNewChat}
             className={cn(
-              'flex-1 flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer text-sm brand-interactive-hover',
-              'bg-background dark:bg-background',
-              'border border-border/60 dark:border-border/60',
-              'text-foreground dark:text-foreground',
-              'transition-all duration-200 ease-in-out',
+              'flex-1 flex h-9 items-center gap-2 px-2.5 rounded-xl cursor-pointer text-sm brand-interactive-hover',
+              'bg-background border border-border/60 text-foreground',
+              'transition-colors duration-200 motion-reduce:transition-none',
               'active:scale-[0.98]',
             )}
           >
             <svg
-              width="18"
-              height="18"
+              width="16"
+              height="16"
               viewBox="0 0 24 24"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
@@ -255,23 +243,28 @@ export const ChatSidebarContent = memo<ChatSidebarContentProps>(
                 strokeLinejoin="round"
               />
             </svg>
-            <span className="whitespace-nowrap font-medium">{t('chat.newChat')}</span>
+            <span className="whitespace-nowrap font-medium truncate">{t('chat.newChat')}</span>
           </button>
+          <SearchDialog open={searchDialogOpen} onOpenChange={setSearchDialogOpen} onPick={onMobileItemClick}>
+            <SearchTrigger
+              compact
+              placeholder={t('sidebar.searchPlaceholder')}
+              onOpenDialog={() => setSearchDialogOpen(true)}
+            />
+          </SearchDialog>
           <button
             onClick={() => setImportModalOpen(true)}
             data-testid="import-session-btn"
             className={cn(
-              'p-2.5 rounded-xl cursor-pointer text-sm brand-interactive-hover flex items-center justify-center flex-shrink-0',
-              'bg-background dark:bg-background',
-              'border border-border/60 dark:border-border/60',
-              'text-muted-foreground hover:text-foreground',
-              'transition-all duration-200 ease-in-out',
+              'h-9 w-9 rounded-xl cursor-pointer text-sm brand-interactive-hover flex items-center justify-center flex-shrink-0',
+              'bg-background border border-border/60 text-muted-foreground hover:text-foreground',
+              'transition-colors duration-200 motion-reduce:transition-none',
               'active:scale-[0.98]',
             )}
             title={t('chat.import.buttonTitle')}
             aria-label={t('chat.import.buttonTitle')}
           >
-            <UploadCloud size={18} />
+            <UploadCloud size={16} />
           </button>
         </div>
 

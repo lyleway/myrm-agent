@@ -1,6 +1,5 @@
 """[INPUT]
 - app.services.agent.params.models::AgentRequest, ModelSelection (POS: Agent API request DTO)
-- app.core.channel_bridge.config_loader::UserConfigs (POS: decrypted user config bundle)
 - app.core.channel_bridge.model_resolver::enrich_model_capabilities, enrich_model_context_window
 - app.core.channel_bridge.config_parsers::slot / vision / video fallback chain resolvers
 
@@ -19,18 +18,32 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+
+from myrm_agent_harness.api.config import ModelIdentity
 
 from app.core.types import ModelConfig
 
 from ..models import AgentRequest, ModelSelection
 
-if TYPE_CHECKING:
-    from app.core.channel_bridge.config_loader import UserConfigs
-
 logger = logging.getLogger(__name__)
 
 ModelResolver = Callable[[ModelSelection, dict[str, object] | None], Awaitable[ModelConfig]]
+
+
+def _same_model_slot(left: ModelConfig, right: ModelConfig) -> bool:
+    """Compare two fallback slots without colliding distinct providers sharing a wire route name."""
+    if left.model_identity is not None or right.model_identity is not None:
+        return left.model_identity == right.model_identity and left.base_url == right.base_url
+    return left.model == right.model and left.base_url == right.base_url
+
+
+def _selection_matches_config(cfg: ModelConfig, selection: ModelSelection | None) -> bool:
+    """True when ``cfg`` represents the explicit ``ModelSelection`` (so its supports_vision belongs to it)."""
+    if selection is None:
+        return False
+    if cfg.model_identity is not None:
+        return cfg.model_identity == ModelIdentity.from_provider_model(selection.provider_id, selection.model)
+    return cfg.model in (selection.model, f"{selection.provider_id}/{selection.model}")
 
 
 @dataclass(slots=True)
@@ -56,12 +69,16 @@ class ModelPlan:
 
 async def resolve_model_plan(
     request: AgentRequest,
-    configs: UserConfigs | None,
     providers_dict: dict[str, object] | None,
     *,
     resolve: ModelResolver,
 ) -> ModelPlan:
-    """Resolve the primary model and every auxiliary/fallback slot from request + user config."""
+    """Resolve the primary model and every auxiliary/fallback slot from request + user config.
+
+    Context windows and capabilities are left for ``finalize_model_plan`` so each slot
+    (including non-default selections, routed models, and profile overrides) is enriched
+    strictly against its own identity and endpoint rather than inheriting the default model's window.
+    """
 
     if request.model_selection:
         model_cfg = await resolve(request.model_selection, providers_dict)
@@ -69,9 +86,6 @@ async def resolve_model_plan(
         from app.core.channel_bridge.model_resolver import resolve_model_config
 
         model_cfg = resolve_model_config(providers_dict)
-
-    if configs and hasattr(configs, "model_cfg") and configs.model_cfg and configs.model_cfg.max_context_tokens is not None:
-        model_cfg = model_cfg.model_copy(update={"max_context_tokens": configs.model_cfg.max_context_tokens})
 
     fallback_model_cfg = None
     if request.fallback_model_selection:
@@ -154,6 +168,7 @@ def finalize_model_plan(
     from app.core.channel_bridge.model_resolver import (
         enrich_model_capabilities,
         enrich_model_context_window,
+        enrich_model_pricing,
     )
 
     model_cfg = plan.model_cfg
@@ -163,9 +178,14 @@ def finalize_model_plan(
     lite_model_cfg = plan.lite_model_cfg
     vision_fallback_model_cfg = plan.vision_fallback_model_cfg
 
-    selection_vision = request.model_selection.supports_vision if request.model_selection else None
+    selection_vision = (
+        request.model_selection.supports_vision
+        if request.model_selection is not None and _selection_matches_config(model_cfg, request.model_selection)
+        else None
+    )
     model_cfg = enrich_model_capabilities(model_cfg, providers_dict, selection_supports_vision=selection_vision)
     model_cfg = enrich_model_context_window(model_cfg, providers_dict)
+    model_cfg = enrich_model_pricing(model_cfg, providers_dict)
 
     default_model_cfg_raw = providers_dict.get("defaultModelConfig") if providers_dict else None
     base_slot = default_model_cfg_raw.get("baseModel") if isinstance(default_model_cfg_raw, dict) else None
@@ -189,7 +209,7 @@ def finalize_model_plan(
         if fallback_model_cfgs:
             fallback_model_cfgs = [
                 fallback_model_cfg,
-                *[c for c in fallback_model_cfgs if c.model != fallback_model_cfg.model],
+                *[c for c in fallback_model_cfgs if not _same_model_slot(c, fallback_model_cfg)],
             ]
         else:
             fallback_model_cfgs = [fallback_model_cfg]
@@ -203,35 +223,43 @@ def finalize_model_plan(
         if fallback_lite_model_cfgs:
             fallback_lite_model_cfgs = [
                 fallback_lite_model_cfg,
-                *[c for c in fallback_lite_model_cfgs if c.model != fallback_lite_model_cfg.model],
+                *[c for c in fallback_lite_model_cfgs if not _same_model_slot(c, fallback_lite_model_cfg)],
             ]
         else:
             fallback_lite_model_cfgs = [fallback_lite_model_cfg]
     elif fallback_lite_model_cfgs:
         fallback_lite_model_cfg = fallback_lite_model_cfgs[0]
 
-    if fallback_model_cfg:
-        fb_vision = request.fallback_model_selection.supports_vision if request.fallback_model_selection else None
-        fallback_model_cfg = enrich_model_capabilities(fallback_model_cfg, providers_dict, selection_supports_vision=fb_vision)
-        fallback_model_cfg = enrich_model_context_window(fallback_model_cfg, providers_dict)
     if fallback_lite_model_cfgs:
         enriched_fl_cfgs: list[ModelConfig] = []
-        for fl_cfg in fallback_lite_model_cfgs:
-            fl_vision = request.fallback_lite_model_selection.supports_vision if request.fallback_lite_model_selection else None
+        for idx, fl_cfg in enumerate(fallback_lite_model_cfgs):
+            fl_vision = (
+                request.fallback_lite_model_selection.supports_vision
+                if idx == 0
+                and request.fallback_lite_model_selection is not None
+                and _selection_matches_config(fl_cfg, request.fallback_lite_model_selection)
+                else None
+            )
             enriched = enrich_model_capabilities(fl_cfg, providers_dict, selection_supports_vision=fl_vision)
-            enriched_fl_cfgs.append(enrich_model_context_window(enriched, providers_dict))
+            enriched = enrich_model_context_window(enriched, providers_dict)
+            enriched_fl_cfgs.append(enrich_model_pricing(enriched, providers_dict))
         fallback_lite_model_cfgs = enriched_fl_cfgs
-        if fallback_lite_model_cfg is None and enriched_fl_cfgs:
-            fallback_lite_model_cfg = enriched_fl_cfgs[0]
+        fallback_lite_model_cfg = enriched_fl_cfgs[0]
     if fallback_model_cfgs:
         enriched_fb_cfgs: list[ModelConfig] = []
-        for fb_cfg in fallback_model_cfgs:
-            fb_vision = request.fallback_model_selection.supports_vision if request.fallback_model_selection else None
+        for idx, fb_cfg in enumerate(fallback_model_cfgs):
+            fb_vision = (
+                request.fallback_model_selection.supports_vision
+                if idx == 0
+                and request.fallback_model_selection is not None
+                and _selection_matches_config(fb_cfg, request.fallback_model_selection)
+                else None
+            )
             enriched = enrich_model_capabilities(fb_cfg, providers_dict, selection_supports_vision=fb_vision)
-            enriched_fb_cfgs.append(enrich_model_context_window(enriched, providers_dict))
+            enriched = enrich_model_context_window(enriched, providers_dict)
+            enriched_fb_cfgs.append(enrich_model_pricing(enriched, providers_dict))
         fallback_model_cfgs = enriched_fb_cfgs
-        if fallback_model_cfg is None and enriched_fb_cfgs:
-            fallback_model_cfg = enriched_fb_cfgs[0]
+        fallback_model_cfg = enriched_fb_cfgs[0]
     if safety_fallback_model_cfg:
         sf_vision = request.safety_fallback_model_selection.supports_vision if request.safety_fallback_model_selection else None
         safety_fallback_model_cfg = enrich_model_capabilities(
@@ -240,18 +268,12 @@ def finalize_model_plan(
             selection_supports_vision=sf_vision,
         )
         safety_fallback_model_cfg = enrich_model_context_window(safety_fallback_model_cfg, providers_dict)
+        safety_fallback_model_cfg = enrich_model_pricing(safety_fallback_model_cfg, providers_dict)
     if lite_model_cfg:
         lite_vision = request.lite_model_selection.supports_vision if request.lite_model_selection else None
         lite_model_cfg = enrich_model_capabilities(lite_model_cfg, providers_dict, selection_supports_vision=lite_vision)
         lite_model_cfg = enrich_model_context_window(lite_model_cfg, providers_dict)
-    if fallback_lite_model_cfg:
-        fl_vision = request.fallback_lite_model_selection.supports_vision if request.fallback_lite_model_selection else None
-        fallback_lite_model_cfg = enrich_model_capabilities(
-            fallback_lite_model_cfg,
-            providers_dict,
-            selection_supports_vision=fl_vision,
-        )
-        fallback_lite_model_cfg = enrich_model_context_window(fallback_lite_model_cfg, providers_dict)
+        lite_model_cfg = enrich_model_pricing(lite_model_cfg, providers_dict)
     if vision_fallback_model_cfg:
         vf_vision = request.vision_fallback_model_selection.supports_vision if request.vision_fallback_model_selection else None
         vision_fallback_model_cfg = enrich_model_capabilities(
@@ -260,6 +282,7 @@ def finalize_model_plan(
             selection_supports_vision=vf_vision,
         )
         vision_fallback_model_cfg = enrich_model_context_window(vision_fallback_model_cfg, providers_dict)
+        vision_fallback_model_cfg = enrich_model_pricing(vision_fallback_model_cfg, providers_dict)
 
     vision_fallback_model_cfg, vision_fallback_model_cfgs = resolve_vision_fallback_chain_for_agent(
         providers_dict,

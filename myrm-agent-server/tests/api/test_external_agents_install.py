@@ -173,6 +173,33 @@ def test_status_names_the_npm_command_each_agent_is_installed_with(client: TestC
     }
 
 
+def test_status_names_both_packages_and_the_pinned_release_for_an_agent_with_an_adapter(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    from myrm_agent_harness.toolkits.acp.drivers import AcpAdapter, all_drivers, registry
+
+    gemini = next(spec for spec in all_drivers() if spec.backend == "gemini")
+    relay = replace(
+        gemini,
+        backend="relay",
+        title="Relay",
+        default_name="relay-agent",
+        description="Test agent that speaks ACP through an adapter",
+        npm_package="relay-agent-cli",
+        acp_ask_mode=None,
+        acp_no_ask_proof=True,
+        adapter=AcpAdapter(package="relay-acp-bridge", version="1.2.3", executable="relay-acp"),
+        minimum_version=(1, 0, 0),
+    )
+    monkeypatch.setattr(registry, "_REGISTRY", {**{spec.backend: spec for spec in all_drivers()}, "relay": relay})
+
+    rows = _status_rows(client)
+
+    assert rows["relay"]["installCommand"] == "npm install -g relay-agent-cli relay-acp-bridge@1.2.3"
+
+
 @pytest.mark.parametrize("supported", [True, False])
 def test_status_says_whether_this_host_installs_the_agents_itself(client: TestClient, supported: bool) -> None:
     with patch("myrm_agent_harness.toolkits.acp.toolchains.managed_install_supported", return_value=supported):

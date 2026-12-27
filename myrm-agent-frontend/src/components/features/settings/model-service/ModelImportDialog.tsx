@@ -30,11 +30,10 @@ import { Button } from '@/components/primitives/button';
 import {
   getModelsForProvider,
   searchModels,
-  mapToCustomModelInfo,
   type ModelsDevModel,
   type ModelsSource,
 } from '@/services/models-dev';
-import type { CustomProviderType, CustomModelInfo } from '@/store/config/providerTypes';
+import type { CustomProviderType, DiscoveredModelInfo } from '@/store/config/providerTypes';
 import useProviderStore from '@/store/useProviderStore';
 import { formatTokens, formatPrice } from '@/lib/utils/modelFormatUtils';
 
@@ -175,10 +174,10 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [models, setModels] = useState<ModelsDevModel[]>([]);
+    const [discoveredByModel, setDiscoveredByModel] = useState<Record<string, DiscoveredModelInfo>>({});
     const [modelsSource, setModelsSource] = useState<ModelsSource>('api');
     const [selectedModelIds, setSelectedModelIds] = useState<Set<string>>(new Set());
-    const setCustomModelInfo = useProviderStore((state) => state.setCustomModelInfo);
-    const existingCustomModelInfo = useProviderStore((state) => state.customModelInfo);
+    const mergeDiscoveredModelInfo = useProviderStore((state) => state.mergeDiscoveredModelInfo);
 
     useEffect(() => {
       if (!open) {
@@ -193,14 +192,16 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
       setError(null);
       // 每次加载从空白开始：加载失败时，上一次的模型与「models.dev 兜底」提示不能留在界面上
       setModels([]);
+      setDiscoveredByModel({});
       setSelectedModelIds(new Set());
 
       getModelsForProvider(providerId, { providerType, apiUrl, apiKey })
-        .then(({ models: providerModels, apiError, source }) => {
+        .then(({ models: providerModels, discoveredByModel: discovered, apiError, source }) => {
           if (cancelled) {
             return;
           }
           setModels(providerModels);
+          setDiscoveredByModel(discovered ?? {});
           setModelsSource(source);
           if (providerModels.length === 0) {
             setError(apiError || t('providerNotFound'));
@@ -241,31 +242,26 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
       });
     }, []);
 
-    // 导入选中的模型
+    // 导入选中的模型：只将端点实报观测写入独立的 discoveredModelInfo，绝不把 models.dev 拷贝或空壳写入 customModelInfo
     const handleImport = useCallback(() => {
-      const selectedModels = models.filter((m) => selectedModelIds.has(m.id));
+      const selectedIds = Array.from(selectedModelIds);
 
       // 先添加模型到 availableModels，确保 providers 状态先更新
-      onImportModels(Array.from(selectedModelIds));
+      onImportModels(selectedIds);
 
-      // 再批量保存模型信息（单次 sync，避免多次 syncToManager 用旧 providers 覆盖）
-      const newModelInfo: Record<string, CustomModelInfo> = { ...existingCustomModelInfo };
-      selectedModels.forEach((model) => {
-        const key = `${providerId}/${model.id}`;
-        newModelInfo[key] = mapToCustomModelInfo(model);
-      });
-      setCustomModelInfo(newModelInfo);
+      const discoveredEntries: Record<string, DiscoveredModelInfo> = {};
+      for (const modelId of selectedIds) {
+        const observed = discoveredByModel[modelId];
+        if (observed) {
+          discoveredEntries[modelId] = observed;
+        }
+      }
+      if (Object.keys(discoveredEntries).length > 0 && mergeDiscoveredModelInfo) {
+        mergeDiscoveredModelInfo(discoveredEntries);
+      }
 
       onOpenChange(false);
-    }, [
-      models,
-      selectedModelIds,
-      providerId,
-      existingCustomModelInfo,
-      setCustomModelInfo,
-      onImportModels,
-      onOpenChange,
-    ]);
+    }, [selectedModelIds, discoveredByModel, mergeDiscoveredModelInfo, onImportModels, onOpenChange]);
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>

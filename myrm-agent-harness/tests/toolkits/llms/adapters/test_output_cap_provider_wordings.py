@@ -168,3 +168,156 @@ class TestCohereAndTGIRejections:
             await run_async(model, path)
 
         assert client.call_count == 1
+
+
+class TestParseContextWindowLimit:
+    """Explicit deployment total context window parsing vs strict rejection of non-window errors."""
+
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "This model's maximum context length is 32768 tokens. However, your messages resulted in 40000 tokens."}},
+                ),
+                32_768,
+                id="openai-max-context-length",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "This model's maximum context length is 128,000 tokens."}},
+                ),
+                128_000,
+                id="openai-comma-number",
+            ),
+            pytest.param(
+                provider_error(
+                    "anthropic",
+                    400,
+                    {"error": {"message": "prompt is too long: 215000 tokens > 200000 maximum"}},
+                ),
+                200_000,
+                id="anthropic-prompt-too-long",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "Input token count (150000) exceeds the maximum number of tokens allowed (131072)."}},
+                ),
+                131_072,
+                id="gemini-input-token-count",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "This model's max_model_len is 65536 and your request has 70000 tokens."}},
+                ),
+                65_536,
+                id="vllm-max-model-len",
+            ),
+            pytest.param(
+                provider_error("openai", 422, {"error": TGI_ERROR_PROMPT_OVERFLOW, "error_type": "validation"}),
+                4_096,
+                id="tgi-total-window",
+            ),
+            pytest.param(
+                provider_error(
+                    "cohere",
+                    400,
+                    {
+                        "message": (
+                            "too many tokens: size limit exceeded by 168512 tokens. "
+                            "The limit for this model is 132000 tokens."
+                        )
+                    },
+                ),
+                132_000,
+                id="cohere-model-limit",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "The request exceeds the available context size (8192 tokens)"}},
+                ),
+                8_192,
+                id="llamacpp-available-context",
+            ),
+        ],
+    )
+    def test_parses_explicit_total_context_windows(self, exc: Exception, expected: int) -> None:
+        from myrm_agent_harness.toolkits.llms.errors.output_limit import parse_context_window_limit
+
+        assert parse_context_window_limit(exc) == expected
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            pytest.param(
+                provider_error("openai", 400, {"error": {"message": f"Range of max_tokens should be [1, {CEILING}]"}}),
+                id="output-ceiling-dashscope",
+            ),
+            pytest.param(
+                provider_error("cohere", 400, {"message": COHERE_ERROR}),
+                id="output-ceiling-cohere",
+            ),
+            pytest.param(
+                provider_error(
+                    "anthropic",
+                    400,
+                    {"error": {"message": "max_tokens: 8192 > 4096, which is the maximum allowed number of output tokens for claude"}},
+                ),
+                id="output-ceiling-anthropic",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "max_tokens is too large, available_tokens: 1024"}},
+                ),
+                id="remaining-room-only",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "Your prompt contains 150000 input tokens"}},
+                ),
+                id="request-size-only",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    429,
+                    {"error": {"message": "Rate limit reached: 200000 tokens per minute (TPM)"}},
+                ),
+                id="rate-limit-429-tpm",
+            ),
+            pytest.param(
+                provider_error(
+                    "anthropic",
+                    429,
+                    {"error": {"message": "Extra usage is required for long context requests (> 200000 tokens)"}},
+                ),
+                id="long-context-tier-429",
+            ),
+            pytest.param(
+                provider_error("openai", 400, {"error": {"message": "Invalid parameter: top_k must be <= 4096"}}),
+                id="generic-400-numeric",
+            ),
+            pytest.param(
+                provider_error("openai", 413, {"error": {"message": "request body size 10485760 exceeds limit 5242880 bytes"}}),
+                id="payload-bytes-413",
+            ),
+        ],
+    )
+    def test_rejects_non_context_window_errors(self, exc: Exception) -> None:
+        from myrm_agent_harness.toolkits.llms.errors.output_limit import parse_context_window_limit
+
+        assert parse_context_window_limit(exc) is None

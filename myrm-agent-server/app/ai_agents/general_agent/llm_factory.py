@@ -4,13 +4,13 @@
 
 [OUTPUT]
 - create_agent_llms(): 创建 main / lite / fallback / safety_fallback LLM 实例（lite LLM 自动注入 reasoning_effort='low'）
-- apply_lite_context_downgrade(): Dynamic Ratio Shield — lite context 不足时降级到 main 配置；返回 (lite_llm, effective_lite_cfg)
 - apply_lite_managed_fallback(): lite 模型 ManagedLLM 包装（fast search / 摘要路径 failover）
-- _inject_low_reasoning_effort(): 为 ModelConfig 注入低推理力度参数，供 Dynamic Ratio Shield 降级复用
+- _inject_low_reasoning_effort(): 为 ModelConfig 注入低推理力度参数
 
 [POS]
 LLM 实例工厂。负责把业务层 `ModelConfig` 转换为可执行的 LangChain 实例。
-主模型 failover 由 harness `stream_recovery` 在 API 报错时触发，不在启动阶段静默替换用户选择。
+主模型 failover 由 harness `stream_recovery` 在 API 报错时触发，不在启动阶段静默替换用户选择；
+辅助任务保留用户配置的 `lite_llm`，由各消费点按自身请求体量与模型窗口做装填与分片预算。
 有 fallback 时 main 仍返回 raw_fallback_llm 供 StreamExecutor graph rebuild（ManagedLLM._astream 只调 main）。
 """
 
@@ -168,8 +168,7 @@ async def apply_lite_managed_fallback(
 ) -> BaseChatModel:
     """Wrap lite LLM with ManagedLLM when a lite fallback is configured.
 
-    Call after apply_lite_context_downgrade so Dynamic Ratio Shield runs first.
-    Lite paths use agenerate (extraction/summary), not StreamExecutor graph rebuild.
+    Lite paths use agenerate (extraction/summary/notes/archive), not StreamExecutor graph rebuild.
     """
     if fallback_lite_model_cfg is None:
         return lite_llm
@@ -196,39 +195,3 @@ async def apply_lite_managed_fallback(
             e,
         )
         return lite_llm
-
-
-async def apply_lite_context_downgrade(
-    main_llm: BaseChatModel,
-    lite_llm: BaseChatModel,
-    model_cfg: ModelConfig,
-    lite_model_cfg: ModelConfig | None = None,
-) -> tuple[BaseChatModel, ModelConfig]:
-    """Degrade lite LLM to main model when lite context window is too small (Dynamic Ratio Shield).
-
-    Returns the lite LLM instance and the ModelConfig that matches the running instance
-    (main config after downgrade, otherwise lite or main when lite is unset).
-    """
-    from myrm_agent_harness.toolkits.llms.utils.model_utils import (
-        get_model_context_limit,
-    )
-
-    effective_cfg = lite_model_cfg or model_cfg
-    main_limit = get_model_context_limit(main_llm) or 128000
-    lite_limit = get_model_context_limit(lite_llm)
-    if not lite_limit or not main_limit:
-        return lite_llm, effective_cfg
-
-    if lite_limit >= main_limit * 0.85:
-        return lite_llm, effective_cfg
-
-    logger.warning(
-        "Context capacity mismatch: main model %s (%s tokens) vs lite (%s tokens). Degrading lite LLM to main model.",
-        model_cfg.model,
-        main_limit,
-        lite_limit,
-    )
-    main_api_keys = getattr(model_cfg, "api_keys", None)
-    degraded_cfg = _inject_low_reasoning_effort(model_cfg)
-    degraded_llm = await llm_manager.get_llm_from_config(degraded_cfg, api_keys=main_api_keys)
-    return degraded_llm, degraded_cfg

@@ -17,7 +17,11 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.core.types import ModelConfig
 
-from app.core.channel_bridge.config_parsers.common import _append_unique_model_config, _build_enriched_model_config
+from app.core.channel_bridge.config_parsers.common import (
+    ModelConfigIdentityKey,
+    _append_unique_model_config,
+    _build_enriched_model_config,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +48,7 @@ def extract_slot_fallback_chain(
         raw_fallbacks.append(slot["fallback"])
 
     configs: list[ModelConfig] = []
-    seen: set[tuple[str, str | None]] = set()
+    seen: set[ModelConfigIdentityKey] = set()
 
     for fb in raw_fallbacks:
         provider_id = str(fb.get("providerId", ""))

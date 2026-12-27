@@ -8,11 +8,13 @@
 import type {
   CustomModelInfo,
   DefaultModelConfig,
+  DiscoveredModelInfo,
   ModelSlot,
   ProviderConfig,
   RoutingConfig,
   SingleModelSelection,
 } from './providerTypes';
+import { migrateDiscoveredModelInfo } from './modelInfoLayering';
 import { getInitialDefaultModelConfig, PROVIDER_TO_ROUTE_PREFIX, resolveCustomProviderTypeInfo } from './providerTypes';
 import type { ProvidersConfigValue } from '@/services/config/types';
 import type { PersonalSettingsConfigValue, VideoGenerationConfig } from '@/services/config/types';
@@ -143,6 +145,7 @@ export function migrateProvidersBundle(input: {
   providers?: readonly ProviderConfig[];
   defaultModelConfig?: DefaultModelConfig;
   customModelInfo?: Record<string, CustomModelInfo>;
+  discoveredModelInfo?: Record<string, DiscoveredModelInfo>;
 }): ProvidersConfigValue {
   const mergedDefault: DefaultModelConfig = {
     ...getInitialDefaultModelConfig(),
@@ -152,6 +155,7 @@ export function migrateProvidersBundle(input: {
     providers: migrateProviders(input.providers ?? []),
     defaultModelConfig: migrateDefaultModelConfig(mergedDefault),
     customModelInfo: migrateCustomModelInfo(input.customModelInfo ?? {}),
+    discoveredModelInfo: migrateDiscoveredModelInfo(input.discoveredModelInfo, remapLegacyProviderId),
   };
 }
 

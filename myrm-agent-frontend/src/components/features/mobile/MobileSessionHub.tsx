@@ -14,44 +14,31 @@
  */
 
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  IconActivity,
-  IconArrowRight,
-  IconCheckCircle,
-  IconClock,
-  IconUsers,
-  IconX,
-  IconShieldCheck,
-} from '@/components/features/icons/PremiumIcons';
+import { IconActivity, IconShieldCheck } from '@/components/features/icons/PremiumIcons';
 import { scheduleMobilePairRefresh, storeMobilePairToken } from '@/lib/mobileRemote';
 import { useE2EEStatus } from '@/lib/e2ee/useE2EEStatus';
 import E2EESecurityPanel from '@/components/features/e2ee/E2EESecurityPanel';
-import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { cancelActiveChatAgent } from '@/services/chat';
 import { showI18nToast } from '@/services/i18nToastService';
 import type { ActiveSession, RecentSession, CurtainStatus } from '@/services/agentFleet';
 import { remoteAccessService } from '@/services/remoteAccess';
 import type { SpawnOptionAgent, SpawnOptionProject } from '@/services/remoteAccess';
-import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import MobileQuickCaptureDrawer from './MobileQuickCaptureDrawer';
 import { MobileQuickCaptureFab } from './MobileQuickCaptureFab';
 import { useMobileViewportAdapter } from './useMobileViewportAdapter';
 import { MobileShellStatusBar } from './MobileShellStatusBar';
 import { MobileHostControlRoster } from './MobileHostControlRoster';
 import { MobilePwaInstallGuide } from './MobilePwaInstallGuide';
+import { MobilePushDiscoveryBanner } from '@/components/features/chat-window/mobile/MobilePushDiscoveryBanner';
+import { MobileSessionLists } from './MobileSessionLists';
 import { MobileTaskSpawnForm } from './MobileTaskSpawnForm';
 
 const AUTOSTART_SESSION_KEY = 'myrm_mobile_autostart_message';
 
-function agentDisplayName(agentId: string | null, agentName: string | null, fallback: string, locale: string): string {
-  return getBuiltinAgentName(agentId ?? '', agentName ?? fallback, locale);
-}
-
 export default function MobileSessionHub() {
   const t = useTranslations('mobileHub');
-  const locale = useLocale();
   const router = useRouter();
 
   const { isStandalone } = useMobileViewportAdapter();
@@ -100,29 +87,51 @@ export default function MobileSessionHub() {
   useEffect(() => scheduleMobilePairRefresh(), []);
 
   useEffect(() => {
-    void loadSessions();
+    const initialTimer = window.setTimeout(() => void loadSessions(), 0);
     const timer = window.setInterval(() => void loadSessions(), 5000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(timer);
+    };
   }, [loadSessions]);
+
+  const applySpawnOptions = useCallback(
+    (opts: { agents: SpawnOptionAgent[]; projects: SpawnOptionProject[]; defaultAgentId?: string | null }) => {
+      setAgents(opts.agents);
+      setProjects(opts.projects);
+      setSelectedAgentId((prev) => prev || opts.defaultAgentId || opts.agents[0]?.id || '');
+      setOptionsLoaded(true);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void remoteAccessService
+      .getSpawnOptions()
+      .then((opts) => {
+        if (!cancelled) {
+          applySpawnOptions(opts);
+        }
+      })
+      .catch(() => {
+        // Background pre-load failure stays silent; expanding the task form retries explicitly.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [applySpawnOptions]);
 
   const loadSpawnOptions = useCallback(async () => {
     if (optionsLoaded) {
       return;
     }
     try {
-      const opts = await remoteAccessService.getSpawnOptions();
-      setAgents(opts.agents);
-      setProjects(opts.projects);
-      if (opts.defaultAgentId) {
-        setSelectedAgentId(opts.defaultAgentId);
-      } else if (opts.agents.length > 0) {
-        setSelectedAgentId(opts.agents[0].id);
-      }
-      setOptionsLoaded(true);
+      applySpawnOptions(await remoteAccessService.getSpawnOptions());
     } catch {
       setError(t('loadOptionsFailed'));
     }
-  }, [optionsLoaded, t]);
+  }, [applySpawnOptions, optionsLoaded, t]);
 
   const handleConvertToTask = useCallback(
     (content: string) => {
@@ -188,12 +197,10 @@ export default function MobileSessionHub() {
     [loadSessions],
   );
 
-  const usedSlots = slots ? Math.max(0, slots.max - slots.available) : sessions.length;
-  const maxSlots = slots?.max ?? 0;
   const sectionsVisible = sessions.length > 0 || recentSessions.length > 0;
 
   return (
-    <main className="min-h-dvh bg-gradient-to-b from-background via-background to-muted/30 text-foreground">
+    <main className="min-h-dvh bg-background text-foreground">
       <MobileShellStatusBar
         isConnecting={loading}
         hasError={Boolean(error)}
@@ -203,13 +210,13 @@ export default function MobileSessionHub() {
       />
 
       <div className="mx-auto flex w-full max-w-lg flex-col gap-5 px-4 pt-12 pb-24 sm:px-6">
-        <header className="space-y-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card/80 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur">
+        <header className="space-y-1.5">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             <IconActivity className="h-3.5 w-3.5 text-primary" />
             {t('badge')}
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t('title')}</h1>
-          <p className="text-sm leading-relaxed text-muted-foreground">{t('subtitle')}</p>
+          </p>
+          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t('title')}</h1>
+          <p className="text-xs leading-relaxed text-muted-foreground">{t('subtitle')}</p>
           {curtain?.available && curtain.active ? (
             <output
               data-testid="curtain-shield-badge"
@@ -221,6 +228,7 @@ export default function MobileSessionHub() {
             </output>
           ) : null}
           <E2EESecurityPanel {...e2ee} />
+          <MobilePushDiscoveryBanner />
         </header>
 
         <MobileHostControlRoster
@@ -231,7 +239,7 @@ export default function MobileSessionHub() {
         />
 
         {loading && sessions.length === 0 && recentSessions.length === 0 ? (
-          <div className="rounded-2xl border border-border/70 bg-card/70 px-4 py-8 text-center text-sm text-muted-foreground backdrop-blur">
+          <div className="rounded-2xl border border-border/60 bg-card px-4 py-8 text-center text-sm text-muted-foreground shadow-xs">
             {t('loading')}
           </div>
         ) : null}
@@ -249,120 +257,16 @@ export default function MobileSessionHub() {
         ) : null}
 
         {sectionsVisible ? (
-          <>
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <IconActivity className="h-4 w-4 text-primary" />
-                  {t('sectionActive')}
-                </h2>
-                {slots ? (
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                      slotsFull ? 'bg-destructive/10 text-destructive-text' : 'bg-secondary text-muted-foreground'
-                    }`}
-                  >
-                    <IconUsers className="h-3 w-3" />
-                    {t('slotsBadge', { used: usedSlots, max: maxSlots })}
-                  </span>
-                ) : null}
-              </div>
-
-              {sessions.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-border/80 bg-card/50 px-4 py-6 text-center text-sm text-muted-foreground">
-                  {t('activeEmpty')}
-                </p>
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {sessions.map((session) => (
-                    <li key={session.chatId}>
-                      <div className="group rounded-2xl border border-border/70 bg-card/80 p-4 shadow-sm backdrop-blur transition-all hover:border-primary/40 hover:bg-accent/30">
-                        <button
-                          type="button"
-                          onClick={() => void openSession(session.chatId)}
-                          disabled={openingChatId === session.chatId}
-                          aria-label={agentDisplayName(session.agentId, session.agentName, session.agentType, locale)}
-                          className="block w-full text-left disabled:cursor-wait disabled:opacity-70"
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="min-w-0 space-y-1">
-                              <p className="truncate text-sm font-semibold text-foreground">
-                                {agentDisplayName(session.agentId, session.agentName, session.agentType, locale)}
-                              </p>
-                              <p className="truncate font-mono text-[11px] text-muted-foreground">{session.chatId}</p>
-                            </div>
-                            <div className="flex shrink-0 flex-col items-end gap-1">
-                              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                                {openingChatId === session.chatId
-                                  ? t('opening')
-                                  : t('elapsed', { seconds: session.elapsedSeconds })}
-                              </span>
-                              <IconArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                            </div>
-                          </div>
-                        </button>
-                        <div className="mt-3 flex items-center justify-end border-t border-border/50 pt-3">
-                          <button
-                            type="button"
-                            onClick={() => void stopSession(session.chatId)}
-                            disabled={stoppingChatId === session.chatId}
-                            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-medium text-destructive-text transition-colors hover:bg-destructive/10 disabled:opacity-60"
-                          >
-                            <IconX className="h-3 w-3" />
-                            {stoppingChatId === session.chatId ? t('stopping') : t('stop')}
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="space-y-3">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <IconCheckCircle className="h-4 w-4 text-primary" />
-                {t('sectionRecent')}
-              </h2>
-              {recentSessions.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-border/80 bg-card/50 px-4 py-6 text-center text-sm text-muted-foreground">
-                  {t('recentEmpty')}
-                </p>
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {recentSessions.map((chat) => (
-                    <li key={chat.chatId}>
-                      <button
-                        type="button"
-                        onClick={() => void openSession(chat.chatId)}
-                        disabled={openingChatId === chat.chatId}
-                        aria-label={chat.title || chat.chatId}
-                        className="group block w-full rounded-2xl border border-border/70 bg-card/80 p-4 text-left shadow-sm backdrop-blur transition-all hover:border-primary/40 hover:bg-accent/30 disabled:cursor-wait disabled:opacity-70"
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0 space-y-1">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {chat.title || chat.chatId}
-                            </p>
-                            <p className="truncate text-[11px] text-muted-foreground">
-                              {agentDisplayName(chat.agentId, chat.agentName, t('agentFallback'), locale)}
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 flex-col items-end gap-1">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                              <IconClock className="h-3 w-3" />
-                              {formatRelativeTime(chat.updatedAt, locale)}
-                            </span>
-                            <IconArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-                          </div>
-                        </div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          </>
+          <MobileSessionLists
+            sessions={sessions}
+            recentSessions={recentSessions}
+            slots={slots}
+            slotsFull={slotsFull}
+            openingChatId={openingChatId}
+            stoppingChatId={stoppingChatId}
+            onOpenSession={(chatId) => void openSession(chatId)}
+            onStopSession={(chatId) => void stopSession(chatId)}
+          />
         ) : null}
 
         <MobileTaskSpawnForm
@@ -371,11 +275,11 @@ export default function MobileSessionHub() {
           slotsFull={slotsFull}
           submitting={submitting}
           selectedAgentId={selectedAgentId}
-          onSelectAgent={(id) => setSelectedAgentId(id)}
+          onSelectAgent={setSelectedAgentId}
           selectedProjectId={selectedProjectId}
-          onSelectProject={(id) => setSelectedProjectId(id)}
+          onSelectProject={setSelectedProjectId}
           taskMessage={taskMessage}
-          onTaskMessageChange={(msg) => setTaskMessage(msg)}
+          onTaskMessageChange={setTaskMessage}
           onSubmit={handleSubmit}
           onOpenOptions={() => void loadSpawnOptions()}
         />

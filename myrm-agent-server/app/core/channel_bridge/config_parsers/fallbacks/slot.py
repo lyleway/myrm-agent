@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from app.core.types import ModelConfig
 
 from app.core.channel_bridge.config_parsers.common import (
+    ModelConfigIdentityKey,
     _append_unique_model_config,
     _build_enriched_model_config,
 )
@@ -107,7 +108,7 @@ def build_video_fallback_config_chain(
 ) -> list["ModelConfig"]:
     """Build ordered video auxiliary provider chain from videoFallbackModel slot."""
     configs: list[ModelConfig] = []
-    seen: set[tuple[str, str | None]] = set()
+    seen: set[ModelConfigIdentityKey] = set()
 
     primary = primary_override or _resolve_video_fallback_primary_config(providers_dict)
     _append_unique_model_config(configs, seen, primary)
@@ -179,18 +180,25 @@ def _filter_fallback_chain_for_tool_calling(
     if not configs or providers_dict is None:
         return configs
 
-    from app.core.channel_bridge.model_resolver import _lookup_custom_model_info
+    from app.core.channel_bridge.model_resolver import lookup_layered_model_info
 
     filtered: list[ModelConfig] = []
     for cfg in configs:
-        custom = _lookup_custom_model_info(cfg.model, providers_dict)
-        if custom is not None and "supports_function_calling" in custom:
-            if not bool(custom["supports_function_calling"]):
-                logger.warning(
-                    "config_parsers: skipping fallback %s (supports_function_calling=false)",
-                    cfg.model,
-                )
-                continue
+        layers = lookup_layered_model_info(
+            cfg.model,
+            providers_dict,
+            identity=cfg.model_identity,
+            base_url=cfg.base_url,
+        )
+        explicit_fc = layers.effective_boolean("supports_function_calling")
+        if explicit_fc is None:
+            explicit_fc = layers.legacy_api_boolean("supports_function_calling")
+        if explicit_fc is False:
+            logger.warning(
+                "config_parsers: skipping fallback %s (supports_function_calling=false)",
+                cfg.model,
+            )
+            continue
         filtered.append(cfg)
     return filtered
 

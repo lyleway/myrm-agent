@@ -32,9 +32,15 @@ from myrm_agent_harness.agent.tool_management.tool_layers import (
     is_registered_action_tool as is_registered_action_tool,
 )
 from myrm_agent_harness.api.config import (
+    DEFAULT_MAX_CONTEXT_TOKENS as DEFAULT_MAX_CONTEXT_TOKENS,
     AgentConfig as AgentConfig,
     ConfigIncompleteError as ConfigIncompleteError,
     LLMConfig as LLMConfig,
+    ModelIdentity as ModelIdentity,
+    ModelPricing as ModelPricing,
+    ResolvedContextWindow as ResolvedContextWindow,
+    ResolvedModelMetadata as ResolvedModelMetadata,
+    WindowSource as WindowSource,
 )
 from myrm_agent_harness.api.factory import (
     SkillAgent as SkillAgent,
@@ -166,12 +172,6 @@ from myrm_agent_harness.core.security.spend_governance import (
 )
 from myrm_agent_harness.core.skill import (
     DEFAULT_ALLOWED_TOOLS as DEFAULT_ALLOWED_TOOLS,
-)
-from myrm_agent_harness.eval.assertions import (
-    calculate_trajectory_determinism as calculate_trajectory_determinism,
-)
-from myrm_agent_harness.eval.contracts import (
-    evaluate_five_contract_progress as evaluate_five_contract_progress,
 )
 from myrm_agent_harness.infra.data_dir import (
     resolve_data_dir as resolve_data_dir,

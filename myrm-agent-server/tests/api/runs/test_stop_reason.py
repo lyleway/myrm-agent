@@ -15,8 +15,8 @@ def test_extract_stop_reason_from_metadata() -> None:
         "stopReason": {
             "code": "iteration_limit_reached",
             "category": "limit",
-            "message": "Iteration limit reached (50 iterations / 50 nodes)",
-            "detail": {"limit": 50, "nodes_completed": 50},
+            "message": "Iteration limit reached (50/50 rounds)",
+            "detail": {"rounds_used": 50, "round_budget": 50},
         }
     }
 

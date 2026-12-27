@@ -366,7 +366,10 @@ class LoopGuard(LoopDetectorMixin):
                     f"re-evaluate your priorities, and focus on completing "
                     f"the most critical remaining tasks."
                 ),
-                backoff_hint="Review original goal and prioritize critical tasks. Avoid getting stuck in details.",
+                backoff_hint=(
+                    "Review original goal and prioritize critical tasks. Avoid getting stuck in details. "
+                    "If several rounds bring no new evidence, summarize what is verified and state what could not be found."
+                ),
                 loop_kind=ITERATION_BUDGET_KIND,
             )
         return VERDICT_ALLOW

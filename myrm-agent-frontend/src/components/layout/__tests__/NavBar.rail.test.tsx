@@ -11,7 +11,7 @@
  * [POS]
  * 路由、徽标、部署模式与桌面端留白由 navBarKit 提供替身；文案是真实英文。账号菜单见 NavBar.account.test.tsx。
  */
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kit, renderNavBar, resetNavBarKit } from './navBarKit';
@@ -69,24 +69,12 @@ describe('NavBar rail', () => {
       expect(tabHrefs()).toEqual(['/', '/work', '/projects']);
     });
 
-    it.each([
-      { isMobile: true, closed: 1 },
-      { isMobile: false, closed: 0 },
-    ])('reports the chosen tab and closes the sidebar $closed time(s) when isMobile is $isMobile', (scenario) => {
-      const { onTabChange, onCloseMobileSidebar } = renderNavBar({ isMobile: scenario.isMobile });
+    it('reports the chosen tab when clicked', () => {
+      const { onTabChange } = renderNavBar();
 
       fireEvent.click(tab('Work'));
 
       expect(onTabChange).toHaveBeenCalledExactlyOnceWith('work');
-      expect(onCloseMobileSidebar).toHaveBeenCalledTimes(scenario.closed);
-    });
-
-    it('still switches tabs on a mobile rail that has no way to close the sidebar', () => {
-      const { onTabChange } = renderNavBar({ isMobile: true, onCloseMobileSidebar: undefined });
-
-      fireEvent.click(tab('Projects'));
-
-      expect(onTabChange).toHaveBeenCalledExactlyOnceWith('projects');
     });
   });
 
@@ -147,14 +135,13 @@ describe('NavBar rail', () => {
   });
 
   describe('the footer links', () => {
-    it('opens settings and closes the mobile sidebar', () => {
-      const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+    it('opens settings from the footer link', () => {
+      renderNavBar();
       const settings = screen.getByRole('link', { name: 'Settings' });
 
       fireEvent.click(settings);
 
       expect(settings).toHaveAttribute('href', '/settings');
-      expect(onCloseMobileSidebar).toHaveBeenCalledOnce();
     });
 
     it.each([
@@ -172,56 +159,39 @@ describe('NavBar rail', () => {
       expect(screen.queryByRole('link', { name: 'Connected to Remote Server' })).toBeNull();
     });
 
-    it('points at the system settings while a remote gateway is active, closing the mobile sidebar when followed', () => {
+    it('points at the system settings while a remote gateway is active', () => {
       kit.deploy.remoteGateway = true;
-      const { onCloseMobileSidebar } = renderNavBar({ isMobile: true });
+      renderNavBar();
       const indicator = screen.getByRole('link', { name: 'Connected to Remote Server' });
 
       fireEvent.click(indicator);
 
       expect(indicator).toHaveAttribute('href', '/settings/system');
-      expect(onCloseMobileSidebar).toHaveBeenCalledOnce();
     });
   });
 
   describe('layout', () => {
     it('is pinned to the screen edge on desktop', () => {
-      renderNavBar({ isMobile: false });
+      renderNavBar();
 
       expect(screen.getByRole('navigation')).toHaveClass('fixed', 'inset-y-0', 'left-0');
     });
 
-    it('is left out of narrow windows until the layout has turned mobile, but stays in the drawer', () => {
-      renderNavBar({ isMobile: false });
+    it('is left out of narrow windows until the layout has turned mobile', () => {
+      renderNavBar();
       expect(screen.getByRole('navigation')).toHaveClass('wide-layout-only');
-      cleanup();
-
-      renderNavBar({ isMobile: true });
-      expect(screen.getByRole('navigation')).not.toHaveClass('wide-layout-only');
-    });
-
-    it('flows with its parent on mobile, so it moves together with the sidebar', () => {
-      renderNavBar({ isMobile: true });
-
-      const rail = screen.getByRole('navigation');
-      expect(rail).toHaveClass('relative', 'h-full');
-      expect(rail).not.toHaveClass('fixed');
     });
 
     it.each([
-      { immersiveMac: true, isMobile: false, padded: true },
-      { immersiveMac: true, isMobile: true, padded: false },
-      { immersiveMac: false, isMobile: false, padded: false },
-    ])(
-      'leaves room for the window buttons: $padded when immersiveMac=$immersiveMac and isMobile=$isMobile',
-      ({ immersiveMac, isMobile, padded }) => {
-        kit.immersiveMac = immersiveMac;
-        renderNavBar({ isMobile });
+      { immersiveMac: true, padded: true },
+      { immersiveMac: false, padded: false },
+    ])('leaves room for the window buttons: $padded when immersiveMac=$immersiveMac', ({ immersiveMac, padded }) => {
+      kit.immersiveMac = immersiveMac;
+      renderNavBar();
 
-        const header = screen.getByRole('navigation').firstElementChild;
-        expect(header?.classList.contains('pt-9')).toBe(padded);
-      },
-    );
+      const header = screen.getByRole('navigation').firstElementChild;
+      expect(header?.classList.contains('pt-9')).toBe(padded);
+    });
 
     it('draws nothing on the server, because the rail depends on client-only state', () => {
       const html = renderToString(

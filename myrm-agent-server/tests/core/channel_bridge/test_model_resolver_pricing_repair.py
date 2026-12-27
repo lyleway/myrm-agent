@@ -1,126 +1,144 @@
-"""自定义模型单价登记与缓存单价解析单元测试.
+"""Call-scoped custom pricing resolution, multi-provider isolation, $0 billing, and tiered-pricing preservation.
 
 [INPUT]
-- myrm_agent_harness.toolkits.llms.catalog::model_info
-- app.core.channel_bridge.model_resolver::register_custom_model_pricing
+- myrm_agent_harness.api.config::ModelIdentity, ModelPricing
+- myrm_agent_harness.toolkits.llms.catalog::cost_per_token, store
+- myrm_agent_harness.utils.token_economics.cost_engine::CostStatus, compute_cost_by_tokens
+- app.core.channel_bridge.model_resolver::enrich_model_pricing, resolve_custom_model_pricing
 
 [OUTPUT]
-- 验证 register_custom_model_pricing 正确推断 provider 前缀（非固定 "custom"）
-- 验证 cache_read_input_token_cost 精确换算
-- 验证限定名与裸模型名双向注册到模型目录
-- 验证给目录内模型填自定义单价不会抹掉它的窗口与视觉能力；窗口只登记用户明确填写的值，不虚构
+- Verifies custom pricing never mutates process-global catalog._REGISTERED.
+- Verifies two providers with the same raw model receive isolated call-scoped ModelPricing (including $0/$0).
+- Verifies auto-imported ``source='api'`` flat rates never clobber built-in catalog tiered_pricing.
+- Verifies explicit ``source='user'`` rates override only that caller's ModelConfig while leaving catalog tiers intact.
 
 [POS]
-tests/core/channel_bridge/test_model_resolver_pricing_repair.py 镜像单元测试。
+Server unit test covering call-scoped custom pricing isolation and catalog tiered-pricing preservation.
 """
 
-import pytest
-from myrm_agent_harness.toolkits.llms.catalog import model_info, store
+from __future__ import annotations
 
-from app.core.channel_bridge.model_resolver import register_custom_model_pricing
+import pytest
+from myrm_agent_harness.api.config import ModelIdentity
+from myrm_agent_harness.toolkits.llms.catalog import cost_per_token, store
+from myrm_agent_harness.utils.token_economics.cost_engine import CostStatus, compute_cost_by_tokens
+
+from app.core.channel_bridge.model_resolver import enrich_model_pricing, resolve_custom_model_pricing
+from app.core.types import ModelConfig
 
 
 @pytest.fixture(autouse=True)
 def _isolated_catalog_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Registrations a test makes never outlive it."""
+    """Confirm no test mutates process-global catalog registrations."""
     monkeypatch.setattr(store, "_REGISTERED", {})
 
 
-def test_register_custom_model_pricing_with_provider_inference_and_cache() -> None:
-    """测试自定义模型单价登记前缀推断、缓存单价与双向映射."""
-    providers_dict = {
-        "providers": [
-            {
-                "id": "custom_openai_service",
-                "providerType": "openai-like",
-            }
-        ],
+def test_call_scoped_pricing_isolates_providers_and_leaves_global_catalog_clean() -> None:
+    providers_dict: dict[str, object] = {
         "customModelInfo": {
-            "custom_openai_service/mimo-v2.5-pro": {
+            "proxy_a/shared-model": {
+                "source": "user",
                 "input_cost_per_million": 1.5,
                 "output_cost_per_million": 4.5,
                 "cache_read_cost_per_million": 0.5,
-                "max_input_tokens": 64000,
+                "cache_write_cost_per_million": 2.0,
             },
-            "custom_openai_service/deepseek-custom-v3": {
-                "input_cost_per_million": 2.0,
-                "output_cost_per_million": 8.0,
-                # 无显式缓存读取单价
+            "proxy_b/shared-model": {
+                "source": "user",
+                "input_cost_per_million": 9.0,
+                "output_cost_per_million": 27.0,
+            },
+            "local_free/shared-model": {
+                "source": "user",
+                "input_cost_per_million": 0,
+                "output_cost_per_million": 0,
             },
         },
     }
 
-    registered_count = register_custom_model_pricing(providers_dict)
-    assert registered_count == 2
+    pricing_a = resolve_custom_model_pricing(
+        "openai/shared-model",
+        providers_dict,
+        identity=ModelIdentity.from_provider_model("proxy_a", "shared-model"),
+    )
+    pricing_b = resolve_custom_model_pricing(
+        "openai/shared-model",
+        providers_dict,
+        identity=ModelIdentity.from_provider_model("proxy_b", "shared-model"),
+    )
+    pricing_free = resolve_custom_model_pricing(
+        "openai/shared-model",
+        providers_dict,
+        identity=ModelIdentity.from_provider_model("local_free", "shared-model"),
+    )
+    pricing_other = resolve_custom_model_pricing(
+        "openai/shared-model",
+        providers_dict,
+        identity=ModelIdentity.from_provider_model("proxy_other", "shared-model"),
+    )
 
-    # 1. 验证 mimo-v2.5-pro 的限定名与裸名注册
-    # _to_route_model_id 会将 custom_openai_service + mimo-v2.5-pro 转换为 openai/mimo-v2.5-pro
-    qualified_key = "openai/mimo-v2.5-pro"
-    bare_key = "mimo-v2.5-pro"
+    assert pricing_a is not None
+    assert pricing_a.input_cost_per_token == pytest.approx(1.5 / 1_000_000)
+    assert pricing_a.output_cost_per_token == pytest.approx(4.5 / 1_000_000)
+    assert pricing_a.cache_read_input_token_cost == pytest.approx(0.5 / 1_000_000)
+    assert pricing_a.cache_creation_input_token_cost == pytest.approx(2.0 / 1_000_000)
 
-    entry_qual = model_info(qualified_key)
-    assert entry_qual is not None
-    assert entry_qual["input_cost_per_token"] == pytest.approx(1.5 / 1_000_000)
-    assert entry_qual["output_cost_per_token"] == pytest.approx(4.5 / 1_000_000)
-    assert entry_qual["cache_read_input_token_cost"] == pytest.approx(0.5 / 1_000_000)
-    assert entry_qual["provider"] == "openai"  # 不再是死板的 "custom"
+    assert pricing_b is not None
+    assert pricing_b.input_cost_per_token == pytest.approx(9.0 / 1_000_000)
+    assert pricing_b.cache_read_input_token_cost is None
 
-    # 裸名双向注册验证
-    entry_bare = model_info(bare_key)
-    assert entry_bare is not None
-    assert entry_bare["input_cost_per_token"] == pytest.approx(1.5 / 1_000_000)
-    assert entry_bare["provider"] == "openai"
+    assert pricing_free is not None
+    assert pricing_free.input_cost_per_token == 0.0
+    assert pricing_free.output_cost_per_token == 0.0
+    free_bill = compute_cost_by_tokens(
+        "local_free/shared-model", 10_000, 1_000, pricing_override=pricing_free
+    )
+    assert free_bill.status == CostStatus.ACTUAL
+    assert free_bill.usd == 0.0
 
-    # 2. 验证无显式缓存单价时不会产生虚假负数
-    entry_ds = model_info("openai/deepseek-custom-v3")
-    assert entry_ds is not None
-    assert "cache_read_input_token_cost" not in entry_ds
+    assert pricing_other is None
+    assert store._REGISTERED == {}
 
 
-def test_register_custom_model_pricing_empty_or_zero() -> None:
-    """测试空单价或零单价跳过注册."""
-    empty_dict = {
-        "providers": {
-            "p1": {
-                "customModels": [
-                    {
-                        "model": "free-model",
-                        "input_cost_per_million": 0,
-                        "output_cost_per_million": 0,
-                    }
-                ]
+def test_auto_imported_api_flat_price_preserves_catalog_tiered_pricing() -> None:
+    """Auto-imported ``source='api'`` flat rates must not overwrite catalog tiered_pricing."""
+    providers_dict: dict[str, object] = {
+        "customModelInfo": {
+            "dashscope/qwen3-max": {
+                "source": "api",
+                "input_cost_per_million": 1.2,
+                "output_cost_per_million": 6.0,
             }
         }
     }
-    assert register_custom_model_pricing(empty_dict) == 0
+    identity = ModelIdentity.from_provider_model("dashscope", "qwen3-max")
+    assert resolve_custom_model_pricing("dashscope/qwen3-max", providers_dict, identity=identity) is None
+
+    # Catalog tiered_pricing remains untouched and bills long prompts at the higher tier.
+    long_prompt = compute_cost_by_tokens("dashscope/qwen3-max", 130_000, 1_000)
+    assert long_prompt.status == CostStatus.ACTUAL
+    assert long_prompt.usd == pytest.approx(0.405)
 
 
-def _proxy_pricing(model: str, **info: object) -> dict[str, object]:
-    return {
-        "providers": [{"id": "myproxy", "providerType": "openai-like"}],
+def test_explicit_user_price_applies_only_to_caller_and_keeps_catalog_tiers_for_others() -> None:
+    providers_dict: dict[str, object] = {
         "customModelInfo": {
-            f"myproxy/{model}": {"input_cost_per_million": 9.0, "output_cost_per_million": 27.0, **info},
-        },
+            "dashscope/qwen3-max": {
+                "source": "user",
+                "input_cost_per_million": 5.0,
+                "output_cost_per_million": 10.0,
+            }
+        }
     }
+    cfg = ModelConfig(
+        model="dashscope/qwen3-max",
+        api_key="sk-test",
+        model_identity=ModelIdentity.from_provider_model("dashscope", "qwen3-max"),
+    )
+    enriched = enrich_model_pricing(cfg, providers_dict)
+    assert enriched.model_pricing is not None
+    assert enriched.model_pricing.input_cost_per_token == pytest.approx(5.0 / 1_000_000)
 
-
-def test_custom_price_for_a_catalog_model_keeps_its_window_and_vision() -> None:
-    """给代理里的 gpt-4o 填自定义单价：只换价格，窗口与视觉能力仍来自目录，不会被整条替换抹掉。"""
-    official_window = (model_info("gpt-4o") or {})["max_input_tokens"]
-
-    assert register_custom_model_pricing(_proxy_pricing("gpt-4o")) == 1
-
-    for key in ("openai/gpt-4o", "gpt-4o"):
-        entry = model_info(key) or {}
-        assert entry["input_cost_per_token"] == pytest.approx(9.0 / 1_000_000)
-        assert entry["max_input_tokens"] == official_window
-        assert entry["supports_vision"] is True
-
-
-def test_a_stated_window_is_registered_as_the_window_and_an_unstated_one_is_not_invented() -> None:
-    register_custom_model_pricing(_proxy_pricing("windowed-custom", max_input_tokens=64_000))
-    register_custom_model_pricing(_proxy_pricing("windowless-custom"))
-
-    assert (model_info("openai/windowed-custom") or {})["max_input_tokens"] == 64_000
-    windowless = model_info("openai/windowless-custom") or {}
-    assert "max_input_tokens" not in windowless and "max_tokens" not in windowless
+    # Global catalog was never mutated: another caller without override still gets vendor tiered pricing.
+    assert store._REGISTERED == {}
+    assert sum(cost_per_token("dashscope/qwen3-max", 130_000, 1_000) or ()) == pytest.approx(0.405)

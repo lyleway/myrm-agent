@@ -330,3 +330,55 @@ class TestResolveContextBudgetBreakdownFineGrained:
         )
         assert result["mcp_tools_tokens"] > 0
         assert result["bound_tools_overhead_tokens"] == result["mcp_tools_tokens"]
+
+
+class TestContextWindowSsotAndThreeStateSnapshot:
+    def test_context_config_none_uses_unified_128k_ssot(self) -> None:
+        from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
+
+        assert DEFAULT_MAX_CONTEXT_TOKENS == 128_000
+        cfg = ContextConfig(max_context_tokens=None)
+        assert cfg.proactive_reset_threshold == int(DEFAULT_MAX_CONTEXT_TOKENS * 0.4)
+        assert cfg.compress_threshold == int(DEFAULT_MAX_CONTEXT_TOKENS * 0.5)
+        assert cfg.summarize_trigger_threshold == int(DEFAULT_MAX_CONTEXT_TOKENS * 0.9)
+
+    def test_compute_snapshot_three_state_window_source(self) -> None:
+        from unittest.mock import MagicMock
+
+        from myrm_agent_harness.agent._internals.context_budget import (
+            compute_context_budget_snapshot,
+            resolve_budget_window_for_runtime,
+        )
+        from myrm_agent_harness.agent.types import AgentRunStatistics
+        from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
+
+        mock_last_call = MagicMock()
+        mock_last_call.prompt_tokens = 96_000
+        mock_usage = MagicMock()
+        mock_usage.last_call = mock_last_call
+        stats = AgentRunStatistics(token_usage=mock_usage)
+
+        declared = compute_context_budget_snapshot(stats, 200_000, window_source="declared")
+        assert declared is not None
+        assert declared.window_source == "declared"
+        assert declared.usage_percent == pytest.approx(48.0)
+        assert declared.to_dict()["window_source"] == "declared"
+
+        inferred = compute_context_budget_snapshot(stats, 163_840, window_source="catalog_inferred")
+        assert inferred is not None
+        assert inferred.window_source == "catalog_inferred"
+        assert inferred.to_dict()["window_source"] == "catalog_inferred"
+
+        unknown = compute_context_budget_snapshot(stats, None)
+        assert unknown is not None
+        assert unknown.window_source == "unknown"
+        assert unknown.max_context_tokens == DEFAULT_MAX_CONTEXT_TOKENS
+        assert unknown.usage_percent == 0.0
+        assert unknown.health_status == "healthy"
+        assert unknown.to_dict()["window_source"] == "unknown"
+
+        assert resolve_budget_window_for_runtime({"window_source": "unknown"}, None) == (None, "unknown")
+        assert resolve_budget_window_for_runtime(
+            {"max_context_tokens": 163_840, "window_source": "catalog_inferred"},
+            None,
+        ) == (163_840, "catalog_inferred")

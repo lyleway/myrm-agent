@@ -34,7 +34,7 @@ class ParallelToolCallsMiddleware(AgentMiddleware[AgentState[object], None, obje
         request: ModelRequest[None],
         handler: Callable[[ModelRequest[None]], Awaitable[ModelResponse[object]]],
     ) -> ModelResponse[object]:
-        if not request.tools:
+        if not request.tools or request.tool_choice == "none":
             return await handler(request)
         settings = {"parallel_tool_calls": self._parallel, **request.model_settings}
         return await handler(request.override(model_settings=settings))

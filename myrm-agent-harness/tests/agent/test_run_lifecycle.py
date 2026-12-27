@@ -485,8 +485,10 @@ class TestPostRunEvents:
         stats = self._make_stats(64_000)
         result = compute_context_budget_snapshot(stats, None)
         assert result is not None
+        assert result.window_source == "unknown"
         assert result.max_context_tokens == 128_000
-        assert result.usage_percent == 50.0
+        assert result.usage_percent == 0.0
+        assert result.health_status == "healthy"
 
     def test_small_model_16k(self) -> None:
         """GPT-3.5 with 16K context: 14K tokens should be critical."""

@@ -55,9 +55,6 @@
 | `runs/`                                       | Unified Runs Hub 聚合运行历史                                                                                             | [_ARCH.md](runs/_ARCH.md)                                                         |
 | `loadout/`                                    | Agent Loadout 摘要 + Team Assets Hub（组合现有 API/面板）                                                                 | [_ARCH.md](loadout/_ARCH.md)                                                      |
 | `embeds/`                                     | 外链 URL 富媒体嵌入（provider 匹配 + consent + iframe）                                                                   | [_ARCH.md](embeds/_ARCH.md)                                                       |
-| `presentation/`                               | 演示文稿（PPT）生成弹窗、幻灯片渲染与预览下载                                                                             | [_ARCH.md](presentation/_ARCH.md)                                                 |
-| `task-inspector/`                             | 任务执行实时透视镜与技能调用时序可视化看板（步骤树、瀑布流、毫秒级耗时、插嘴打断）                                        | [_ARCH.md](task-inspector/_ARCH.md)                                               |
-| `commands/`                                   | 情境感知型渐进式能力即时推荐、交互式快捷指令全景面板（“鼠标垫视图”）与智能微引导引擎                                      | [_ARCH.md](commands/_ARCH.md)                                                     |
 | `canvas/`                                     | Canvas 画布文件严格沙箱隔离与交互式脚本动态鉴权体系（Strict CSP、iframe sandbox、出网审批门禁）                           | [_ARCH.md](canvas/_ARCH.md)                                                       |
 | `batch-directory/`                            | 批量目录并行项目：列表页（统计、项目表、创建向导与目录选择器）与详情页（概览、范围、任务表、动作栏）及其数据 / 动作 hooks | [_ARCH.md](batch-directory/_ARCH.md)                                              |
 | `terminal/` | 真实终端的屏幕与键盘（终端模拟器按需加载、主题取自应用变量、触屏辅助键、连接状态胶囊）；工作台终端页签与智能体登录对话框共用 | [_ARCH.md](terminal/_ARCH.md) |

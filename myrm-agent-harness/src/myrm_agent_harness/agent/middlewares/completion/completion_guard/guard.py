@@ -44,6 +44,7 @@ LangGraph executes nodes in copied contexts, which prevents ContextVar state fro
 [INPUT]
 - langchain.agents.middleware::AgentMiddleware, hook_config (POS: LangChain middleware base and the declaration that a hook may route back to the model)
 - agent.middlewares.tooling.tool_interceptor_middleware::get_loop_guard (POS: LoopGuard accessor)
+- agent.middlewares.iteration_closing_middleware::get_iteration_closing_state (POS: bypasses rejection after a goal segment finishes a round-capped closing reply)
 - agent.middlewares.completion.completion_guard.checklist::assess_checklist, CriticalCause, VERIFICATION_CAUSES, find_last_successful_verification_command (POS: task-aware verification checklist and the causes that hold an answer back)
 - agent.middlewares.completion.completion_guard.directive::BlockReasons (POS: why one completion attempt was held back)
 - agent.middlewares.completion.completion_guard.hold_back::hold_back (POS: what happens to the draft and where the instruction follows)
@@ -185,6 +186,14 @@ class CompletionGuard(AgentMiddleware):
         """Hold back a completion attempt that fails a check: route the run back to the model with the instruction pending."""
         run_state = current_run_state()
         if not self._enabled or run_state.forced_finish:
+            return None
+
+        from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+            get_iteration_closing_state,
+        )
+
+        closing_state = get_iteration_closing_state()
+        if closing_state is not None and closing_state.segment_round_capped:
             return None
 
         messages = state.get("messages", [])

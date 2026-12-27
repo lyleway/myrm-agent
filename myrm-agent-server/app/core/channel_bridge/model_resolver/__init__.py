@@ -1,7 +1,7 @@
 """Model resolution and custom pricing registration.
 
 [INPUT]
-- .resolve / .pricing / .enrich / .common (POS: resolver stages)
+- .resolve / .pricing / .enrich / .layering / .common (POS: resolver stages)
 
 [OUTPUT]
 - the original public surface plus the helper names existing callers/tests import
@@ -68,9 +68,12 @@ from .enrich import (
 from .enrich import (
     enrich_model_capabilities,
     enrich_model_context_window,
+    resolve_model_context_window,
 )
+from .layering import lookup_layered_model_info
 from .pricing import (
-    register_custom_model_pricing,
+    enrich_model_pricing,
+    resolve_custom_model_pricing,
 )
 from .resolve import (
     _fallback_model_from_providers,
@@ -85,8 +88,11 @@ from .resolve import (
 
 __all__ = [
     "resolve_model_config",
-    "register_custom_model_pricing",
+    "resolve_custom_model_pricing",
+    "enrich_model_pricing",
     "enrich_model_context_window",
+    "resolve_model_context_window",
+    "lookup_layered_model_info",
     "enrich_model_capabilities",
     "_fallback_model_from_providers",
     "_extract_active_key",

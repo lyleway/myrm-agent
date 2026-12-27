@@ -123,6 +123,7 @@ class TestWebPushDispatcher:
         service.broadcast.assert_called_once()
         kwargs = service.broadcast.call_args.kwargs
         assert kwargs["url"] == "/chat-deep-link?approval=ap-1"
+        assert kwargs["mobile_url"] == "/mobile/status/chat-deep-link?approval=ap-1"
         assert kwargs["delivery"] == APPROVAL_DELIVERY
 
     @pytest.mark.asyncio
@@ -143,6 +144,7 @@ class TestWebPushDispatcher:
             body="Your background task has successfully completed.",
             url="/chat-1",
             delivery=ROUTINE_DELIVERY,
+            mobile_url="/mobile/status/chat-1",
         )
 
     @pytest.mark.asyncio
@@ -207,6 +209,7 @@ class TestWebPushDispatcher:
         title = service.broadcast.call_args.kwargs["title"]
         assert title == "Task Pending Review"
         assert service.broadcast.call_args.kwargs["url"] == "/settings/kanban?board_id=b-1&status=in_review"
+        assert service.broadcast.call_args.kwargs["mobile_url"] == "/mobile/status/chat-2"
 
     @pytest.mark.asyncio
     async def test_background_task_done_suppress_flag_skips(self) -> None:

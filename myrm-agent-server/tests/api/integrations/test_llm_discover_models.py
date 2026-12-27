@@ -345,3 +345,117 @@ def test_discover_models_connection_failure_handled_gracefully(client: TestClien
         payload = response.json()["data"]
         assert payload["success"] is False
         assert "Connection refused" in (payload.get("error") or "")
+
+
+def test_discover_models_extracts_vllm_lmstudio_and_openrouter_metadata_without_conflating_fields(
+    client: TestClient,
+) -> None:
+    """Single /v1/models response extracts verified context/output/modality metadata cleanly."""
+    payload_body = {
+        "data": [
+            {"id": "vllm-qwen3-32b", "max_model_len": 32768},
+            {"id": "lmstudio-llama3", "max_context_length": 65536},
+            {
+                "id": "z-ai/glm-5.3:free",
+                "context_length": 131072,
+                "top_provider": {"context_length": 131072, "max_completion_tokens": 8192},
+                "architecture": {"input_modalities": ["text", "image"]},
+                "supported_parameters": ["tools", "reasoning"],
+            },
+            # Output-only field must never be promoted into context window.
+            {"id": "output-only-model", "max_completion_tokens": 4096},
+        ]
+    }
+    with (
+        patch("app.api.integrations.llms.discovery.create_httpx_client", mock_httpx_client),
+        patch(
+            "app.api.integrations.llms.discovery.secure_request",
+            return_value=json_response(payload_body, url="https://openrouter.ai/api/v1/models"),
+        ),
+    ):
+        response = client.post(
+            "/api/v1/integrations/llm/discover-models",
+            json={"api_url": "https://openrouter.ai/api/v1", "api_key": "sk-or"},
+        )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["success"] is True
+    meta = data["model_metadata"]
+    assert meta["vllm-qwen3-32b"]["total_context_tokens"] == 32768
+    assert meta["vllm-qwen3-32b"]["is_hard_limit"] is True
+    assert meta["lmstudio-llama3"]["total_context_tokens"] == 65536
+    assert meta["z-ai/glm-5.3:free"]["total_context_tokens"] == 131072
+    assert meta["z-ai/glm-5.3:free"]["max_output_tokens"] == 8192
+    assert meta["z-ai/glm-5.3:free"]["supports_vision"] is True
+    assert meta["z-ai/glm-5.3:free"]["supports_function_calling"] is True
+    assert meta["z-ai/glm-5.3:free"]["supports_reasoning"] is True
+    assert meta["output-only-model"]["max_output_tokens"] == 4096
+    assert meta["output-only-model"]["total_context_tokens"] is None
+    assert meta["output-only-model"]["max_input_tokens"] is None
+
+
+def test_discover_models_rejects_oversized_body_above_4mib(client: TestClient) -> None:
+    """Responses exceeding 4 MiB are rejected cleanly by the body-size guard."""
+    huge_body = b"{" + b" " * (4 * 1024 * 1024 + 32) + b"}"
+    oversized = httpx.Response(
+        status_code=200,
+        content=huge_body,
+        headers={"content-type": "application/json"},
+        request=httpx.Request("GET", "http://127.0.0.1:8899/v1/models"),
+    )
+    with (
+        patch("app.api.integrations.llms.discovery.create_httpx_client", mock_httpx_client),
+        patch("app.api.integrations.llms.discovery.secure_request", return_value=oversized),
+        patch("app.api.integrations.llms.discovery.is_local_mode", return_value=True),
+    ):
+        response = client.post(
+            "/api/v1/integrations/llm/discover-models",
+            json={"api_url": "http://127.0.0.1:8899/v1"},
+        )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["success"] is False
+    assert "bytes limit" in (data.get("error") or "")
+
+
+def test_discover_models_enriches_ollama_show_metadata_only_for_explicit_ollama(client: TestClient) -> None:
+    """Explicit provider_id='ollama' on local host runs bounded /api/show enrichment."""
+    from app.api.integrations.ollama import OllamaShowMetadata
+
+    ollama_meta = {
+        "qwen3:8b": OllamaShowMetadata(
+            runtime_context_tokens=16384,
+            theoretical_context_tokens=131072,
+            supports_vision=False,
+            supports_function_calling=True,
+            supports_reasoning=True,
+        )
+    }
+    with (
+        patch("app.api.integrations.llms.discovery.create_httpx_client", mock_httpx_client),
+        patch(
+            "app.api.integrations.llms.discovery.secure_request",
+            return_value=json_response({"data": [{"id": "qwen3:8b"}]}),
+        ),
+        patch("app.api.integrations.llms.discovery.is_local_mode", return_value=True),
+        patch(
+            "app.api.integrations.llms.discovery.probe_ollama_models_metadata",
+            return_value=ollama_meta,
+        ) as probe_mock,
+    ):
+        response = client.post(
+            "/api/v1/integrations/llm/discover-models",
+            json={"api_url": "http://127.0.0.1:11434/v1", "provider_id": "ollama"},
+        )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["success"] is True
+    assert probe_mock.await_count == 1
+    assert data["model_metadata"]["qwen3:8b"]["max_input_tokens"] == 16384
+    assert data["model_metadata"]["qwen3:8b"]["theoretical_context_tokens"] == 131072
+    assert data["model_metadata"]["qwen3:8b"]["is_hard_limit"] is True
+    assert data["model_metadata"]["qwen3:8b"]["supports_function_calling"] is True
+    assert data["model_metadata"]["qwen3:8b"]["source"] == "ollama_show"

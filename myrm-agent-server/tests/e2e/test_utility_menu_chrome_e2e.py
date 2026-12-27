@@ -64,9 +64,6 @@ class _Panel:
 _PANELS = (
     _Panel("workbench", ("workbench", "hudTrigger"), "aside", ("workbench", "workbenchAriaLabel")),
     _Panel("session-map", ("sessionMap", "hudTrigger"), "dialog", ("sessionMap", "modalTitle")),
-    _Panel("presentation", ("presentation", "menuLabel"), "dialog", ("presentation", "modalTitle")),
-    _Panel("tool-picker", ("toolPicker", "menuLabel"), "dialog", ("toolPicker", "modalTitle")),
-    _Panel("assistant", ("systemAssistant", "assistantName"), "dialog", ("systemAssistant", "hubTitle")),
 )
 
 

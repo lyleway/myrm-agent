@@ -28,6 +28,8 @@ from myrm_agent_harness.agent.context_management.infra.schemas.callbacks import 
 from myrm_agent_harness.agent.context_management.infra.schemas.config import (
     COMPRESS_MIN_SAVE_DEFAULT,
     DEFAULT_CONTEXT_CONFIG,
+    MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY,
+    SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY,
     ContextConfig,
     get_compress_min_save_for_model,
 )
@@ -75,10 +77,12 @@ __all__ = [
     "DEFAULT_CACHE_TTL_PRUNE_CONFIG",
     "DEFAULT_CONTEXT_CONFIG",
     "DEFAULT_SOFT_ONLY_TOOLS",
+    "MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY",
     "PRE_COMPACT_DECISION_METADATA_KEY",
     "PRE_COMPACT_INJECTION_METADATA_KEY",
     "PRE_COMPACT_MESSAGE_METADATA_KEY",
     "PRE_COMPACT_REPLACEMENT_SUMMARY_METADATA_KEY",
+    "SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY",
     "TOOL_PROTECTION_CONFIG",
     "CacheTtlPruneConfig",
     "CacheUsageFeedback",

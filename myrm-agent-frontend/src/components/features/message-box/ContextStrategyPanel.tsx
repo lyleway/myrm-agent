@@ -38,6 +38,7 @@ interface ContextStrategyPanelProps {
   usagePercent: number;
   contextBudget: ContextBudget | null;
   watermarkMetrics?: ContextWatermarkMetrics;
+  windowUnknown?: boolean;
   onNavigateDetails: () => void;
 }
 
@@ -48,6 +49,7 @@ export function ContextStrategyPanel({
   usagePercent,
   contextBudget,
   watermarkMetrics,
+  windowUnknown = false,
   onNavigateDetails,
 }: ContextStrategyPanelProps) {
   const t = useTranslations('chat.contextUsage.strategy');
@@ -124,7 +126,7 @@ export function ContextStrategyPanel({
     [chatId, contextPinnedFiles, pinsSaving, setContextPinnedFiles],
   );
 
-  const canFork = !!chatId && usagePercent >= 75 && !forking;
+  const canFork = !!chatId && !windowUnknown && usagePercent >= 75 && !forking;
 
   const handleFork = useCallback(async () => {
     if (!chatId || forking) {
@@ -164,10 +166,14 @@ export function ContextStrategyPanel({
   return (
     <div data-testid="context-usage-panel" className="flex flex-col gap-2.5 p-3 min-w-[220px]">
       {contextBudget && hasContextBreakdown(contextBudget) ? (
-        <ContextBreakdown budget={contextBudget} className="pb-2 border-b border-border/40" />
+        <ContextBreakdown
+          budget={contextBudget}
+          hidePercentageZone={windowUnknown}
+          className="pb-2 border-b border-border/40"
+        />
       ) : null}
       {watermarkMetrics && watermarkMetrics.historyTurnTokens.length > 0 ? (
-        <TurnGrowthSparkline metrics={watermarkMetrics} width={220} height={36} />
+        <TurnGrowthSparkline metrics={watermarkMetrics} width={220} height={36} showBadge={!windowUnknown} />
       ) : null}
       {/* Only the health block waits for its read: the pins and the compress control below keep their own state. */}
       {loading ? (

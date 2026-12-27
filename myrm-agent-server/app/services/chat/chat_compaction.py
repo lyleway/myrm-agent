@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.api import as_utc
+from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
 
 from app.database.repositories.uow import UnitOfWork
 
@@ -157,7 +158,7 @@ class _ChatCompactionMixin(_ChatServiceBase):
 
             llm = await llm_manager.get_llm_from_config(model_cfg, api_keys=getattr(model_cfg, "api_keys", None))
 
-            context_config = ContextConfig(max_context_tokens=model_cfg.max_context_tokens or 128000)
+            context_config = ContextConfig(max_context_tokens=model_cfg.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS)
             _, summary = await generate_structured_summary(langchain_msgs, llm, chat_id, config=context_config)
 
             summary_json = summary.to_json()

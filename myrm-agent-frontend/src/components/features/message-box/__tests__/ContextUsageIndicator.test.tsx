@@ -2,7 +2,13 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ContextBudget } from '@/store/chat/types/contextMetrics';
-import { mockChatState, mockConfigState, renderIndicator, resetIndicatorKit } from './contextUsageIndicatorKit';
+import {
+  mockChatState,
+  mockConfigState,
+  renderIndicator,
+  rerenderIndicator,
+  resetIndicatorKit,
+} from './contextUsageIndicatorKit';
 
 describe('ContextUsageIndicator', () => {
   beforeEach(resetIndicatorKit);
@@ -198,6 +204,91 @@ describe('ContextUsageIndicator', () => {
       expect(screen.getByText('breakdownSkillsTools')).toBeInTheDocument();
       expect(screen.getByText('breakdownBuiltinTools')).toBeInTheDocument();
       expect(screen.getByText('optimalZone')).toBeInTheDocument();
+    });
+  });
+
+  describe('unknown window state and mid-chat model switching', () => {
+    it('omits progress arc, percentage, zone badge, and fork button when window_source is unknown', async () => {
+      const user = userEvent.setup();
+      mockChatState.messages = [
+        {
+          role: 'assistant' as const,
+          contextBudget: {
+            current_tokens: 45000,
+            max_context_tokens: 128000,
+            usage_percent: 0,
+            health_status: 'healthy' as const,
+            window_source: 'unknown' as const,
+            messages_estimated_tokens: 40000,
+            bound_tools_overhead_tokens: 5000,
+            other_tokens: 0,
+          },
+        },
+      ];
+      renderIndicator();
+
+      const status = screen.getByRole('status');
+      expect(status).toHaveAttribute('data-window-state', 'unknown');
+      // Only the neutral background track circle is rendered; no fake percentage progress arc.
+      expect(status.querySelectorAll('circle')).toHaveLength(1);
+
+      await user.click(status);
+      expect(await screen.findByTestId('context-budget-breakdown')).toBeInTheDocument();
+      expect(screen.queryByText('optimalZone')).not.toBeInTheDocument();
+      expect(screen.queryByText('warningZone')).not.toBeInTheDocument();
+      expect(screen.queryByText('criticalZone')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('sparkline-weather-badge')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'forkNewTopic' })).not.toBeInTheDocument();
+    });
+
+    it('clears the stale denominator on mid-chat model switch and restores on the next turn', () => {
+      mockChatState.agentConfig = {
+        modelSelection: { providerId: 'openai', model: 'gpt-4o' },
+      };
+      mockChatState.messages = [
+        {
+          role: 'assistant' as const,
+          modelName: 'openai/gpt-4o',
+          contextBudget: {
+            current_tokens: 96000,
+            max_context_tokens: 128000,
+            usage_percent: 75,
+            health_status: 'warning' as const,
+            window_source: 'declared' as const,
+          },
+        },
+      ];
+
+      const view = renderIndicator();
+      expect(screen.getByRole('status')).toHaveAttribute('data-window-state', 'known');
+      expect(screen.getByRole('status').querySelectorAll('circle')).toHaveLength(2);
+
+      // Switch active model without receiving a reply yet: stale denominator must be cleared.
+      mockChatState.agentConfig = {
+        modelSelection: { providerId: 'anthropic', model: 'claude-sonnet-4-5' },
+      };
+      rerenderIndicator(view);
+      expect(screen.getByRole('status')).toHaveAttribute('data-window-state', 'switched');
+      expect(screen.getByRole('status').querySelectorAll('circle')).toHaveLength(1);
+
+      // Once a new assistant reply arrives for the new model, known percentage resumes cleanly.
+      mockChatState.messages = [
+        ...mockChatState.messages,
+        {
+          role: 'assistant' as const,
+          modelName: 'anthropic/claude-sonnet-4-5',
+          contextBudget: {
+            current_tokens: 100000,
+            max_context_tokens: 200000,
+            usage_percent: 50,
+            health_status: 'healthy' as const,
+            window_source: 'declared' as const,
+          },
+        },
+      ];
+      rerenderIndicator(view);
+      expect(screen.getByRole('status')).toHaveAttribute('data-window-state', 'known');
+      expect(screen.getByRole('status').querySelectorAll('circle')).toHaveLength(2);
     });
   });
 });

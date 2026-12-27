@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import logging
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
+
 logger = logging.getLogger(__name__)
 
 ANTI_THRASHING_STREAK_LIMIT: int = 2
@@ -43,7 +45,7 @@ def should_block_automatic_compression(
     streak = _read_ineffective_streak(chat_id)
     if streak < ANTI_THRASHING_STREAK_LIMIT:
         return False
-    window = max_context_tokens or 128_000
+    window = max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
     if total_tokens < int(window * SAFETY_NET_RATIO):
         logger.info(
             "[Compress] Anti-thrashing: skipping (streak=%d, tokens=%d < 90%% hard limit)",

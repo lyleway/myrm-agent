@@ -15,10 +15,12 @@ import textwrap
 from collections.abc import Callable
 
 from myrm_agent_harness.agent._internals._agent_helpers import isolated_run_guards, reset_all_guards
+from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import get_iteration_closing_state
 
 # Clears state shared by every run of the process or the context, and the guard ``isolated_run_guards`` gives a nested run instead.
 _RESET_IN_PLACE = {
     "reset_loop_guard": "child_loop_guard",
+    "reset_iteration_closing_state": "isolated_iteration_closing_state",
     "reset_tool_turn_budget_guard": "isolated_tool_turn_budget_guard",
     "reset_context_budget_guard": "isolated_context_budget_guard",
     "reset_terminal_errors": "isolated_terminal_errors",
@@ -80,3 +82,25 @@ def test_every_binding_a_run_opens_afresh_is_handed_back_by_the_guard_scope() ->
     }
 
     assert restored == _RESTORED_BINDINGS
+
+
+def test_isolated_run_guards_preserves_parent_iteration_closing_state() -> None:
+    """An inline child run resetting its own round budget leaves its parent's closing counter untouched."""
+    reset_all_guards(round_budget=12)
+    parent = get_iteration_closing_state()
+    assert parent is not None
+    parent.rounds_used = 7
+
+    with isolated_run_guards("child-closing-isolation"):
+        assert get_iteration_closing_state() is None
+        reset_all_guards(round_budget=3)
+        child = get_iteration_closing_state()
+        assert child is not None
+        assert child is not parent
+        child.rounds_used = 3
+
+    restored_parent = get_iteration_closing_state()
+    assert restored_parent is not None
+    assert restored_parent is parent
+    assert restored_parent.round_budget == 12
+    assert restored_parent.rounds_used == 7

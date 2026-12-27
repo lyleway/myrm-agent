@@ -15,21 +15,16 @@ import { usePendingMemoryToast } from '@/hooks/shared/usePendingMemoryToast';
 import { useTranslations } from 'next-intl';
 import ToolApprovalDialog from './ToolApprovalDialog';
 import ToolApprovalExpiryWatcher from './ToolApprovalExpiryWatcher';
-import AgentInfoBanner from './AgentInfoBanner';
 import YoloModeBanner from './YoloModeBanner';
 import EStopBanner from './EStopBanner';
 import ExtensionDisconnectedBanner from './ExtensionDisconnectedBanner';
 import ExtensionTakeoverBanner from './ExtensionTakeoverBanner';
 import WorkspaceTrustBanner from '@/components/features/project-workspace/WorkspaceTrustBanner';
 import { useProjectStore } from '@/store/useProjectStore';
-import ChatWindowSatellites, { GoalControlPlane, GoalStatusCard, LifeStatusCapsule } from './ChatWindowSatellites';
-import { FiveContractDeliveryStatusPanel } from './FiveContractDeliveryStatusPanel';
+import ChatWindowSatellites, { GoalControlPlane, GoalStatusCard } from './ChatWindowSatellites';
 import { LoopStatusBar } from './LoopStatusBar';
-import WorkingStateBadge from './WorkingStateBadge';
-import RunStatusChip from '@/components/features/copilot/RunStatusChip';
 import SessionAdvisorPanel from '@/components/features/copilot/SessionAdvisorPanel';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
-import PendingMemoryBadge from '@/components/features/memory/pending/PendingMemoryBadge';
 import PendingMemoryDialog from '@/components/features/memory/pending/PendingMemoryDialog';
 import MemoryConflictChatBanner from '@/components/features/memory/pending/MemoryConflictChatBanner';
 import { useMemoryStore } from '@/store/memory';
@@ -42,7 +37,6 @@ import { useChatSystemNotifications } from './useChatSystemNotifications';
 import { useSessionAdvisor } from './useSessionAdvisor';
 import { useInspectorInstructions } from './useInspectorInstructions';
 import { ExtensionUIModal } from '../extension-ui';
-import { TaskHudOverlay } from '../task-hud';
 import { useExtensionUIStore } from '@/store/useExtensionUIStore';
 import ExecutionTraceTimeline from '@/components/features/settings/sections/system/ExecutionTraceTimeline';
 
@@ -169,11 +163,14 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
 
         <div className="flex h-full w-full">
           <div className="flex-1 min-w-0 flex flex-col">
-            {/* Agent Info Banner */}
-            {agentConfig?.agentId && <AgentInfoBanner agentId={agentConfig.agentId} />}
-            {id ? <ChatSessionHeader chatId={id} activeTab={activeTab} onTabChange={setActiveTab} /> : null}
-            <WorkingStateBadge chatId={id} />
-            {id ? <RunStatusChip chatId={id} /> : null}
+            {id ? (
+              <ChatSessionHeader
+                chatId={id}
+                activeTab={activeTab}
+                onTabChange={setActiveTab}
+                onPendingMemoryClick={handlePendingMemoryClick}
+              />
+            ) : null}
             <YoloModeBanner />
             <EStopBanner />
             <ExtensionDisconnectedBanner />
@@ -183,19 +180,6 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
             {activeTab === 'chat' ? (
               <MemoryConflictChatBanner chatId={id} className="px-4 shrink-0 max-w-3xl mx-auto w-full" />
             ) : null}
-
-            {/* 五合同交付生命周期进度面板 */}
-            {id && activeTab === 'chat' && (
-              <div className="px-4 py-1.5 shrink-0 max-w-3xl mx-auto w-full">
-                <FiveContractDeliveryStatusPanel chatId={id} />
-              </div>
-            )}
-
-            {/* 待审批记忆徽章 */}
-            <PendingMemoryBadge
-              onClick={handlePendingMemoryClick}
-              className="fixed top-3 right-14 z-40 max-sm:top-2 max-sm:right-12"
-            />
 
             {/* 聊天内容或物理执行轨迹：按 activeTab 无缝切换 */}
             <div className="relative flex-1 min-h-0">
@@ -243,9 +227,7 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
             selectionSnippet={advisor.selection}
           />
         ) : null}
-        <LifeStatusCapsule currentSessionId={id || null} />
         <ExtensionUIModal />
-        <TaskHudOverlay />
       </>
     );
   }
@@ -277,9 +259,7 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
         onDesktopInspectorInstruction={handleDesktopInspectorInstruction}
       />
       {isGoalsEnabled ? <GoalStatusCard /> : null}
-      <LifeStatusCapsule currentSessionId={id || null} />
       <ExtensionUIModal />
-      <TaskHudOverlay />
     </>
   );
 };

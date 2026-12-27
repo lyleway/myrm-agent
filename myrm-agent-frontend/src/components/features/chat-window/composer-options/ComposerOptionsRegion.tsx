@@ -20,7 +20,6 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useShallow } from 'zustand/react/shallow';
 
-import AgentIndicator from '@/components/features/message-input-actions/AgentIndicator';
 import FocusFlushButton from '@/components/features/message-input-actions/FocusFlushButton';
 import GoalModeToggle from '@/components/features/message-input-actions/GoalModeToggle';
 import IncognitoModeToggle from '@/components/features/message-input-actions/IncognitoModeToggle';
@@ -37,7 +36,6 @@ import useChatStore from '@/store/useChatStore';
 
 import { ExpertSummonPopover } from '../agent-config-panel/ExpertSummonPopover';
 import { ForkButton } from '../ForkButton';
-import { ThinkingBudgetEffortSlider } from '../thinking-permission';
 
 interface ComposerOptionsRegionProps {
   id: string;
@@ -97,7 +95,6 @@ export function ComposerOptionsRegion({
       <div className="min-h-0 overflow-hidden">
         <div className="mt-3 flex flex-col gap-2 border-t border-border/50 pb-1 pt-3">
           <OptionGroup caption={t('toolbarGroupThinking')}>
-            <ThinkingBudgetEffortSlider />
             <ThinkingIntensityButton actionMode={actionMode} agentConfig={agentConfig} />
           </OptionGroup>
           <OptionGroup caption={t('toolbarGroupModes')}>
@@ -110,7 +107,6 @@ export function ComposerOptionsRegion({
           <OptionGroup caption={t('toolbarGroupCapabilities')}>
             <ExpertSummonPopover />
             {chatId && messageCount > 0 && !loading && <ForkButton chatId={chatId} messageIndex={messageCount - 1} />}
-            <AgentIndicator />
             <SessionSkillsToggle />
             <KnowledgePickerPopover />
             <TurnCapabilityToggle

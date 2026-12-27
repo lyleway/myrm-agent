@@ -89,4 +89,21 @@ describe('UserQuestionOutlineDrawer', () => {
     expect(useUserQuestionNavStore.getState().isOutlineOpen).toBe(false);
     expect(onCloseMock).toHaveBeenCalledOnce();
   });
+
+  it('closes drawer when pressing Escape and ignores Escape once closed', () => {
+    useUserQuestionNavStore.getState().setOutlineOpen(true);
+    render(
+      <UserQuestionOutlineDrawer
+        onJumpToMessageIndex={onJumpMock}
+        onClose={onCloseMock}
+      />
+    );
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(useUserQuestionNavStore.getState().isOutlineOpen).toBe(false);
+    expect(onCloseMock).toHaveBeenCalledOnce();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCloseMock).toHaveBeenCalledOnce();
+  });
 });

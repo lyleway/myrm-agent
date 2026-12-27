@@ -4,8 +4,8 @@ import pytest
 from langchain_core.language_models import BaseChatModel
 from myrm_agent_harness.toolkits.llms.fallback import ManagedLLM
 
+from app.ai_agents.general_agent import llm_factory
 from app.ai_agents.general_agent.llm_factory import (
-    apply_lite_context_downgrade,
     apply_lite_managed_fallback,
     create_agent_llms,
 )
@@ -95,35 +95,31 @@ async def test_apply_lite_managed_fallback_passthrough_when_unconfigured() -> No
 
 
 @pytest.mark.asyncio
-async def test_apply_lite_context_downgrade_returns_main_cfg_when_degraded() -> None:
-    main_llm = MagicMock(spec=BaseChatModel)
-    lite_llm = MagicMock(spec=BaseChatModel)
-    degraded_llm = MagicMock(spec=BaseChatModel)
-    main_cfg = _cfg("openai/main-model")
-    lite_cfg = _cfg("openai/lite-model")
+async def test_global_lite_context_downgrade_is_removed() -> None:
+    """Global 85% lite->main replacement must not exist; 1M main keeps independent 128K lite."""
+    assert not hasattr(llm_factory, "apply_lite_context_downgrade")
 
-    with (
-        patch(
-            "myrm_agent_harness.toolkits.llms.utils.model_utils.get_model_context_limit",
-            side_effect=[128000, 32000],
-        ),
-        patch(
-            "app.ai_agents.general_agent.llm_factory.llm_manager.get_llm_from_config",
-            new_callable=AsyncMock,
-            return_value=degraded_llm,
-        ),
-    ):
-        result_llm, effective_cfg = await apply_lite_context_downgrade(main_llm, lite_llm, main_cfg, lite_cfg)
+    main_cfg = _cfg("opencode_go/minimax-m3.1-flash")
+    lite_cfg = _cfg("openai/gpt-4o-mini")
+    mock_main = MagicMock(spec=BaseChatModel)
+    mock_lite = MagicMock(spec=BaseChatModel)
 
-    assert result_llm is degraded_llm
-    assert effective_cfg.model == main_cfg.model
+    with patch(
+        "app.ai_agents.general_agent.llm_factory.llm_manager.get_llm_from_config",
+        new_callable=AsyncMock,
+    ) as get_llm:
+        get_llm.side_effect = [mock_main, mock_lite]
+        main_llm, lite_llm, _, _, _ = await create_agent_llms(main_cfg, lite_cfg, None, None)
+
+    assert main_llm is mock_main
+    assert lite_llm is mock_lite
 
 
 @pytest.mark.asyncio
-async def test_apply_lite_managed_fallback_uses_effective_cfg_after_downgrade() -> None:
-    main_cfg = _cfg("openai/main-model")
+async def test_apply_lite_managed_fallback_uses_lite_cfg() -> None:
+    lite_cfg = _cfg("openai/lite-model")
     fallback_cfg = _cfg("openai/lite-fallback")
-    degraded_llm = MagicMock(spec=BaseChatModel)
+    mock_lite = MagicMock(spec=BaseChatModel)
     mock_fallback = MagicMock(spec=BaseChatModel)
 
     with patch(
@@ -131,10 +127,10 @@ async def test_apply_lite_managed_fallback_uses_effective_cfg_after_downgrade() 
         new_callable=AsyncMock,
         return_value=mock_fallback,
     ):
-        wrapped = await apply_lite_managed_fallback(degraded_llm, main_cfg, fallback_cfg)
+        wrapped = await apply_lite_managed_fallback(mock_lite, lite_cfg, fallback_cfg)
 
     assert isinstance(wrapped, ManagedLLM)
-    assert wrapped._main_model_name == main_cfg.model
+    assert wrapped._main_model_name == lite_cfg.model
 
 
 @pytest.mark.asyncio

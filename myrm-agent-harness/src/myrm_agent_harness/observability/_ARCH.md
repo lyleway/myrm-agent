@@ -28,7 +28,6 @@ Observability tools for Myrm Agent framework. Provides Prometheus metrics, auth 
 | digest/ | Health evaluation digest. |
 | metrics/ | Generic metrics utilities; Prometheus counters require `[observability]` extra (NoOp fallback otherwise). |
 | diagnostics/ | Framework-level self-inspection — health probes (incl. gateway runtime vitals), benchmark hook registry, and diagnostic protocol. |
-| timeline_visualizer/ | 任务执行透视镜与技能调用时序可视化核心引擎：毫秒级耗时追踪、时序瀑布流、步骤状态树与插嘴打断。参见 [timeline_visualizer/_ARCH.md](timeline_visualizer/_ARCH.md)。 |
 | tracing/ | ContextVar-based request tracing (trace_id / session_id) with logging.Filter and JSON formatter. |
 | invariants/ | Runtime invariant assertions and registry: cross-event causality, state-machine transition and data-integrity checks, no-op in production and fail-fast in development. See [invariants/_ARCH.md](invariants/_ARCH.md). |
 | spend_control/ | Four-tier progressive spend control and soft quota intervention engine (visibility, soft gate, auto-downgrade, approval pause). See [spend_control/_ARCH.md](spend_control/_ARCH.md). |
