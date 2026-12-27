@@ -1,5 +1,7 @@
 """Unit tests for the request-scoped security overlays (session presets, session grants, remote admission, /learn authoring)."""
 
+from itertools import permutations
+
 import pytest
 from myrm_agent_harness.agent.security.channel_presets import build_channel_security_config
 from myrm_agent_harness.agent.security.config import read_only_permissions, remote_exposed_permissions
@@ -151,14 +153,23 @@ class TestSessionPresets:
         exempt = {name: preset.learn_exempt for name, preset in SESSION_PRESETS.items()}
         assert exempt == {"accept_edits": frozenset(), "explore": frozenset({"skill_manage"})}
 
+    def test_every_session_preset_has_its_own_strictness(self) -> None:
+        """A preset added without a rank would tie with the parked turn's and lose its restriction on resume."""
+        strictness = [preset.strictness for preset in SESSION_PRESETS.values()]
+        assert all(rank > 0 for rank in strictness)
+        assert len(set(strictness)) == len(strictness)
+
     @pytest.mark.parametrize("saved", [None, {"permissions": {"*": "allow"}}], ids=["nothing_saved", "allow_all_saved"])
-    def test_explore_is_never_looser_than_accept_edits_on_any_permission(self, saved: dict[str, object] | None) -> None:
-        """A resume takes the stricter of two presets by their strictness; this is the order the verdicts give."""
-        permissions = set(SESSION_PRESETS["accept_edits"].restriction) | set(SESSION_PRESETS["explore"].restriction)
-        for permission in permissions:
-            looser = _permission_verdict(SecurityOverlaySpec(preset="accept_edits").apply(saved), permission)
-            stricter = _permission_verdict(SecurityOverlaySpec(preset="explore").apply(saved), permission)
-            assert _LOOSENESS[stricter] <= _LOOSENESS[looser], permission
+    def test_a_stricter_preset_never_judges_a_permission_more_loosely(self, saved: dict[str, object] | None) -> None:
+        """A resume takes the stricter of two presets by their strictness; this is sound only if the verdicts agree."""
+        for stricter, looser in permutations(SESSION_PRESETS, 2):
+            if SESSION_PRESETS[stricter].strictness <= SESSION_PRESETS[looser].strictness:
+                continue
+            permissions = set(SESSION_PRESETS[stricter].restriction) | set(SESSION_PRESETS[looser].restriction)
+            for permission in permissions:
+                tighter = _permission_verdict(SecurityOverlaySpec(preset=stricter).apply(saved), permission)
+                loose = _permission_verdict(SecurityOverlaySpec(preset=looser).apply(saved), permission)
+                assert _LOOSENESS[tighter] <= _LOOSENESS[loose], (stricter, looser, permission)
 
 
 _SAVED: dict[str, object] = {
