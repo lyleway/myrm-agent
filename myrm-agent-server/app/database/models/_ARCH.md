@@ -17,6 +17,7 @@
 | `commitment.py` | 域模块 | CommitmentModel（隐式承诺/跟进追踪） | ✅ |
 | `agent.py` | 域模块 | Agent (含 tool_gateway_config, cron_post_run_verify, busy_input_mode 列), AgentSecret, AgentProfileSnapshot（WebUI rollback SSOT） | ✅ |
 | `agent_history.py` | 域模块 | AgentProfileHistory（乐观锁 version 审计 + Prompt 浏览，非 rollback SSOT） | ✅ |
+| `chat_parked_overlay.py` | 域模块 | ChatParkedOverlay（停在中断上的回合的安全覆盖，以聊天 id 为键；不挂外键：停靠可能早于聊天行的提交，聊天永久删除时由 `CHAT_BOUND_TABLES` 清除，进回收站则保留；由 `create_all` 建表） | ✅ |
 | `chat_worktree.py` | 域模块 | ChatWorktree（会话在一个仓库里的隔离工作副本：源仓库、副本目录、分支、起点提交、撤销隔离时还原会话工作目录所需的原值；`(chat_id, source_root)` 唯一；不挂外键：永久删除会话的清理在会话行删掉之后才运行，仍要靠它知道该清哪个目录；由 `create_all` 建表） | ✅ |
 | `artifact.py` | 域模块 | Artifact（含所跟踪的工作区文件路径 `source_path`）, ArtifactVersion, ArtifactAuditLog（企业协作 Vault） | ✅ |
 | `artifact_publication.py` | 域模块 | ArtifactPublication（按 hosting target 的逐目标发布状态 ORM） | ✅ |
