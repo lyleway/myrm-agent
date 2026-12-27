@@ -22,6 +22,7 @@ import inspect
 import logging
 from collections.abc import AsyncGenerator, AsyncIterable
 from dataclasses import dataclass
+from functools import partial
 
 from myrm_agent_harness.api.security import (
     MissingSemanticsBlockedError,
@@ -222,6 +223,7 @@ async def iter_agent_stream_chunks(
             cancel_token=session.cancel_token,
             steering_token=session.steering_token,
             extra_context=session.extra_context,
+            commit_pending_session=partial(commit_lazy_session_barrier, session),
         )
 
     meter = TurnMeter()

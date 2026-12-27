@@ -6,12 +6,12 @@
 - app.platform_utils::get_session_factory (POS: database sessions)
 
 [OUTPUT]
-- park_security_overlay: keep the overlay of a turn that parks at an interrupt
+- park_security_overlay: keep the overlay of a turn that parks at an interrupt, when its chat has a row
 - continue_parked_security_overlay: the overlay a resume runs under, continued from the parked one
 
 [POS]
-停靠回合安全覆盖的持久化。覆盖按聊天 id 存放在独立表中，不挂在可回收的执行单元里，也不依赖聊天行：新会话的行在
-第一次生成事件才提交，而澄清可能先于它。空闲回收与进程重启之后，续写仍能取回停靠时的姿态。
+停靠回合安全覆盖的持久化。覆盖按聊天 id 存放在外键表中，不挂在可回收的执行单元里，空闲回收与进程重启之后，续写仍能
+取回停靠时的姿态。覆盖的生命周期就是聊天行的生命周期：没有聊天行的运行（如看板任务，其聊天 id 是任务 id）不保留覆盖。
 """
 
 from __future__ import annotations
@@ -22,15 +22,15 @@ from app.platform_utils import get_session_factory
 
 
 async def park_security_overlay(chat_id: str, overlay: SecurityOverlaySpec | None) -> None:
-    """Keep the overlay of the turn that parks, replacing the one kept before.
+    """Keep the overlay of the turn that parks, replacing the one kept before, when the chat has a row.
 
     Only the newest parked turn can have a pending interrupt: a run that reaches the graph takes its input over the
     interrupts before it, and every parked turn writes here before its card leaves the server.
     """
     payload = (overlay or SecurityOverlaySpec()).model_dump(mode="json")
     async with get_session_factory()() as db:
-        await ChatParkedOverlayRepository.put(db, chat_id, payload)
-        await db.commit()
+        if await ChatParkedOverlayRepository.put(db, chat_id, payload):
+            await db.commit()
 
 
 async def continue_parked_security_overlay(chat_id: str, resuming: SecurityOverlaySpec | None) -> SecurityOverlaySpec | None:

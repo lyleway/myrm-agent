@@ -212,4 +212,15 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # The standing permission rules of a chat (see Chat.external_agent_permission_rules); a chat made before it has none.
     # New DBs get the column from create_all; this append-only ALTER covers existing databases.
     "ALTER TABLE chats ADD COLUMN external_agent_permission_rules JSON",
+    # The parked-turn security overlay belongs to its chat, so a hard delete of the chat removes it (see ChatParkedOverlay).
+    # SQLite cannot add a foreign key to an existing table: the table is rebuilt, dropping rows whose chat is already gone.
+    # Each statement commits with its ledger row, so an interrupted run resumes at the next statement, never re-drops.
+    """CREATE TABLE IF NOT EXISTS chat_parked_overlays_v2 (
+        chat_id VARCHAR(255) NOT NULL PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+        security_overlay JSON NOT NULL
+    )""",
+    """INSERT INTO chat_parked_overlays_v2 (chat_id, security_overlay)
+        SELECT chat_id, security_overlay FROM chat_parked_overlays WHERE chat_id IN (SELECT id FROM chats)""",
+    """DROP TABLE IF EXISTS chat_parked_overlays""",
+    """ALTER TABLE chat_parked_overlays_v2 RENAME TO chat_parked_overlays""",
 ]

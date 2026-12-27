@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -440,6 +440,7 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         force_external_agent: str | None = None,
         external_history: bool = False,
         context: dict[str, object] | None = None,
+        commit_pending_session: "Callable[[], Awaitable[None]] | None" = None,
     ) -> AsyncGenerator[dict[str, object], None]:
         from .stream_pipeline import execute_stream_pipeline
 
@@ -455,5 +456,6 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
             force_external_agent,
             external_history=external_history,
             extra_context=context,
+            commit_pending_session=commit_pending_session,
         ):
             yield chunk

@@ -45,7 +45,6 @@ CHAT_BOUND_TABLES: tuple[ChatBoundTable, ...] = (
     ChatBoundTable("approvals", "chat_id"),
     ChatBoundTable("commitments", "source_chat_id"),
     ChatBoundTable("fission_task_records", "chat_id"),
-    ChatBoundTable("chat_parked_overlays", "chat_id"),
 )
 
 

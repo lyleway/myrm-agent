@@ -11,7 +11,7 @@ ends up enforcing.
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import AbstractContextManager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -80,8 +80,15 @@ _PARKING_CHATS = (
     "chat-learn",
     "chat-newer-parks",
 )
-# A new chat whose row is committed only at its first generation event, so the park comes before the row exists.
+# A new chat whose row is committed at its first generation event: its park commits the row first.
 _DRAFT_CHAT = "chat-lazy-draft"
+
+
+async def _commit_draft_chat_row() -> None:
+    """What the lazy session barrier commits for the draft: its chat row, before the posture of its park is kept."""
+    async with get_session_factory()() as db:
+        db.add(Chat(id=_DRAFT_CHAT))
+        await db.commit()
 
 
 @pytest.fixture(autouse=True)
@@ -138,11 +145,12 @@ async def _run_turn(
     query: str | Command[object],
     *,
     parks: bool = False,
+    commit_pending_session: Callable[[], Awaitable[None]] | None = None,
 ) -> SecurityConfig:
     """Run one pooled turn of a request carrying *overlay*, ending at an approval card or not; return the policy it ran under."""
     wrapper = _wrapper(chat_id, overlay, saved)
     with patch.object(SkillAgent, "run", _run_to_the_approval_card) if parks else nullcontext():
-        await collect_pipeline_events(wrapper, chat_id=chat_id, query=query)
+        await collect_pipeline_events(wrapper, chat_id=chat_id, query=query, commit_pending_session=commit_pending_session)
     assert wrapper.agent is not None
     policy = wrapper.agent.config.security_config
     assert policy is not None
@@ -226,10 +234,10 @@ async def test_a_resume_after_a_newer_turn_that_parks_runs_under_the_newer_turns
     assert verdict_of(policy, *_SHELL) is not PermissionAction.DENY
 
 
-async def test_a_turn_that_parks_before_its_chat_row_is_committed_keeps_its_posture_for_the_resume() -> None:
-    """A new chat's row is committed at its first generation event, which a clarification can come before."""
+async def test_a_draft_that_parks_commits_its_chat_row_and_keeps_its_posture_for_the_resume() -> None:
+    """The park of a new chat commits its row first: its first interrupt can come before the stream loop commits it."""
     with _saved_in_the_store(None):
-        await _run_turn(_DRAFT_CHAT, _EXPLORE, None, "open the page", parks=True)
+        await _run_turn(_DRAFT_CHAT, _EXPLORE, None, "open the page", parks=True, commit_pending_session=_commit_draft_chat_row)
 
         policy = await _run_turn(_DRAFT_CHAT, SecurityOverlaySpec(), None, Command(resume={"approved": True}))
 
