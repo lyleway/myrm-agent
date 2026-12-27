@@ -29,7 +29,7 @@ Usage:
 [INPUT]
 - agent.context_management.archive_checkpoint::ArchiveSummaryService, ArchiveCheckpointStore (POS: Lite-LLM archive summary checkpoints for pruned tool outputs.)
 - agent.context_management.infra.internal_run_scope::internal_run_scope (POS: keeps the model calls of the work it encloses out of the run's messages stream)
-- agent.context_management.infra.runtime_window_clamp::apply_runtime_window_clamp / get_runtime_clamped_window (POS: run-scoped route-specific downward window clamp)
+- agent.context_management.infra.runtime_window_clamp::apply_runtime_window_clamp / get_runtime_clamped_window / resolve_llm_route_key (POS: run-scoped route-specific downward window clamp)
 - toolkits.llms.utils.model_utils::get_model_context_limit (POS: model physical window introspection for dual main/summarizer window propagation)
 - agent.context_management.pipeline::ContextPipeline (POS: pipeline engine: runs the processor chain in order, one chain-of-responsibility step per processor)
 - agent.context_management.strategies.session_notes.updater::NotesLoadCallback (POS: Session Notes callback)
@@ -54,6 +54,7 @@ from typing import TYPE_CHECKING, cast
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AnyMessage, BaseMessage
+from langchain_core.runnables import RunnableBinding
 
 from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 
@@ -82,6 +83,7 @@ from myrm_agent_harness.agent.context_management.infra.internal_run_scope import
 from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
     apply_runtime_window_clamp,
     get_runtime_clamped_window,
+    resolve_llm_route_key,
 )
 from myrm_agent_harness.agent.context_management.infra.schemas import (
     MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY,
@@ -132,6 +134,28 @@ from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 logger = get_agent_logger(__name__)
+
+
+def _unwrap_bound_model(model: object) -> object:
+    """Peel real RunnableBinding layers without triggering dynamic proxy attributes."""
+    current = model
+    seen: set[int] = set()
+    for _ in range(8):
+        if id(current) in seen:
+            break
+        seen.add(id(current))
+        if isinstance(current, RunnableBinding):
+            current = current.bound
+            continue
+        try:
+            raw_dict = vars(current)
+        except TypeError:
+            break
+        if "bound" in raw_dict and raw_dict["bound"] is not None:
+            current = raw_dict["bound"]
+            continue
+        break
+    return current
 
 
 def create_context_pipeline_middleware(
@@ -295,19 +319,27 @@ def create_context_pipeline_middleware(
             runtime_context = getattr(request.runtime, "context", {}) if hasattr(request, "runtime") else {}
             merged_ctx = runtime_context if isinstance(runtime_context, dict) else {}
 
+            raw_req_model = getattr(request, "model", None)
+            unwrapped_req_model = _unwrap_bound_model(raw_req_model) if raw_req_model is not None else None
+            active_llm: BaseChatModel = (
+                cast(BaseChatModel, unwrapped_req_model) if unwrapped_req_model is not None else llm
+            )
+            switched_model = resolve_llm_route_key(active_llm) != resolve_llm_route_key(llm)
+
             model_limit: int | None = None
             try:
-                model_limit = get_model_context_limit(llm)
+                model_limit = get_model_context_limit(active_llm)
             except Exception:
                 model_limit = None
-            clamped_main = get_runtime_clamped_window(merged_ctx, llm)
-            effective_max_tokens = max_context_tokens
+            base_effective_tokens = model_limit if switched_model else max_context_tokens
+            clamped_main = get_runtime_clamped_window(merged_ctx, active_llm)
+            effective_max_tokens = base_effective_tokens
             if clamped_main is not None:
-                base_main = max_context_tokens or model_limit or DEFAULT_MAX_CONTEXT_TOKENS
+                base_main = base_effective_tokens or model_limit or DEFAULT_MAX_CONTEXT_TOKENS
                 if clamped_main < base_main:
                     effective_max_tokens = clamped_main
 
-            model_name = getattr(llm, "model", None) or getattr(llm, "model_name", "")
+            model_name = getattr(active_llm, "model", None) or getattr(active_llm, "model_name", "")
             model_name_str = str(model_name)
             current_pipeline = _get_or_create_pipeline(effective_max_tokens, model_name_str, compress_start_ratio)
             turn_count = count_user_authored_messages(messages)
@@ -363,11 +395,11 @@ def create_context_pipeline_middleware(
                 except Exception as exc:
                     logger.debug("budget_pressure_fn failed (non-blocking): %s", exc)
 
-            active_summarizer = summarizer_llm or llm
+            active_summarizer = summarizer_llm or active_llm
             main_physical_window = apply_runtime_window_clamp(
                 effective_max_tokens or model_limit or DEFAULT_MAX_CONTEXT_TOKENS,
                 merged_ctx,
-                llm,
+                active_llm,
             )
             summarizer_limit: int | None = None
             try:
@@ -375,7 +407,7 @@ def create_context_pipeline_middleware(
             except Exception:
                 summarizer_limit = None
             summarizer_base_window = summarizer_limit or (
-                main_physical_window if active_summarizer is llm else DEFAULT_MAX_CONTEXT_TOKENS
+                main_physical_window if active_summarizer is active_llm else DEFAULT_MAX_CONTEXT_TOKENS
             )
             summarizer_physical_window = apply_runtime_window_clamp(
                 summarizer_base_window,
@@ -388,13 +420,13 @@ def create_context_pipeline_middleware(
                 user_query="",
                 user_id=merged_ctx.get("user_id"),
                 chat_id=chat_id,
-                llm=llm,
+                llm=active_llm,
                 summarizer_llm=active_summarizer,
                 is_resume=is_resume,
                 merged_context=merged_ctx,
                 metadata={
                     "model_name": model_name,
-                    "base_url": getattr(llm, "api_base", "") or "",
+                    "base_url": getattr(active_llm, "api_base", "") or "",
                     MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY: main_physical_window,
                     SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY: summarizer_physical_window,
                     "turn_count": turn_count,

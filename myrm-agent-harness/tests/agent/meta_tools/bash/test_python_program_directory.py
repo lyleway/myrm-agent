@@ -84,8 +84,12 @@ async def test_the_other_way_out_the_refusal_names_moves_the_program_itself(
 async def test_a_background_job_behind_a_cd_is_read_by_a_shell_and_runs_in_the_directory(
     shared_real_stack: RealBashStack, subdirectory: Path
 ) -> None:
-    """A background spawn is never read as a program: the shell enters the directory and the tool refuses nothing."""
-    job = await shared_real_stack.run_background(f'cd sub && python3 -c "{_WRITE_FILE}"')
+    """A background spawn is never read as a program: the shell enters the directory and the tool refuses nothing.
+
+    A background ``python3 -c`` is refused, since no wrapper runs it, so the job starts a script file instead.
+    """
+    (subdirectory / "job.py").write_text(_WRITE_FILE, encoding="utf-8")
+    job = await shared_real_stack.run_background("cd sub && python3 job.py")
 
     assert job.exit_code == 0
     assert (subdirectory / "o.txt").read_text(encoding="utf-8") == "x"

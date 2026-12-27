@@ -148,8 +148,6 @@ async def sync_wrapper_security_from_store(agent_wrapper: "GeneralAgent") -> dic
 
     invalidate_user_configs_cache()
     configs = await load_user_configs()
-    if not configs:
-        return None
     stored = dict(configs.security_config_dict) if configs.security_config_dict is not None else None
     overlay = agent_wrapper.security_overlay
     if overlay is not None:

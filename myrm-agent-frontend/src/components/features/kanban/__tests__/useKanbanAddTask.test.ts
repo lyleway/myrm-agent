@@ -8,6 +8,8 @@ import { useKanbanAddTask } from '../useKanbanAddTask';
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/services/kanban', () => ({ createTask: vi.fn() }));
 vi.mock('@/services/riskHeldToast', () => ({ isRiskHeldError: () => false }));
+const asksBeforeActing = vi.hoisted(() => ({ value: true as boolean | null }));
+vi.mock('../useExternalAgentAutonomy', () => ({ useExternalAgentAskProof: () => asksBeforeActing.value }));
 
 const createTaskMock = vi.mocked(createTask);
 
@@ -124,6 +126,7 @@ describe('useKanbanAddTask executor', () => {
 describe('useKanbanAddTask permission mode', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    asksBeforeActing.value = true;
     createTaskMock.mockResolvedValue({} as Awaited<ReturnType<typeof createTask>>);
   });
 
@@ -207,6 +210,31 @@ describe('useKanbanAddTask permission mode', () => {
     act(() => result.current.resetAddForm());
 
     expect(result.current.newTaskExternalMode).toBe('safe');
+  });
+
+  it('refuses to submit a task on an engine that does not ask while it is still set to ask first', async () => {
+    asksBeforeActing.value = false;
+    const { result, onCreated } = setup();
+    startExternalTask(result);
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+
+    expect(createTaskMock).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith('externalModeNoAsk');
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it('submits Full Autonomy for an engine that does not ask once it is chosen', async () => {
+    asksBeforeActing.value = false;
+    const { result } = setup();
+    startExternalTask(result);
+    act(() => result.current.setNewTaskExternalMode('allow_all'));
+
+    expect(await submit(result)).toEqual(
+      expect.objectContaining({ external_agent: 'claude', external_permission_mode: 'allow_all' }),
+    );
   });
 });
 

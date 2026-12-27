@@ -76,6 +76,17 @@ vi.mock('@/services/i18nToastService', () => ({
   showI18nToast: mockShowI18nToast,
 }));
 
+vi.mock('@/hooks/pwa/usePushSubscription', () => ({
+  usePushSubscription: () => ({
+    state: 'prompt',
+    loading: false,
+    error: null,
+    subscribe: vi.fn(),
+    unsubscribe: vi.fn(),
+    sendTest: vi.fn(),
+  }),
+}));
+
 import MobileSessionHub from '../MobileSessionHub';
 
 function getTextarea(): HTMLTextAreaElement {
@@ -104,6 +115,13 @@ describe('MobileSessionHub task composition', () => {
       defaultAgentId: 'agent-a',
     });
     mockRemoteAccess.spawnMobileSession.mockResolvedValue({ token: 'tok', mobilePath: '/mobile/status/new' });
+  });
+
+  it('pre-loads available agents into the roster on mount', async () => {
+    render(<MobileSessionHub />);
+
+    expect(await screen.findByText('Agent A')).toBeInTheDocument();
+    expect(mockRemoteAccess.getSpawnOptions).toHaveBeenCalledTimes(1);
   });
 
   it('shows the curtain shield when the workstation curtain is active', async () => {
@@ -219,7 +237,13 @@ describe('MobileSessionHub sections and concurrency gating', () => {
         { chatId: 'c1', agentId: 'a1', agentType: 'general', agentName: 'Research Agent', elapsedSeconds: 42 },
       ],
       recentSessions: [
-        { chatId: 'c2', title: 'Finished Report', agentId: 'a1', agentName: 'Research Agent', updatedAt: new Date().toISOString() },
+        {
+          chatId: 'c2',
+          title: 'Finished Report',
+          agentId: 'a1',
+          agentName: 'Research Agent',
+          updatedAt: new Date().toISOString(),
+        },
       ],
       maxConcurrent: 3,
       availableSlots: 2,
@@ -328,6 +352,13 @@ describe('MobileSessionHub quick capture FAB and drawer integration', () => {
       projects: [],
       defaultAgentId: 'agent-a',
     });
+  });
+
+  it('shows the push discovery banner on the hub when the device is not subscribed yet', async () => {
+    render(<MobileSessionHub />);
+    await act(async () => {});
+
+    expect(document.body.textContent).toContain('pushEnableBanner');
   });
 
   it('renders quick capture FAB and toggles capture drawer', async () => {

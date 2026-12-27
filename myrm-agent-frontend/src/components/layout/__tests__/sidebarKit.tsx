@@ -22,11 +22,9 @@ interface NavBarProps {
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
   onToggleSidebar: () => void;
-  onCloseMobileSidebar?: () => void;
   isSidebarCollapsed: boolean;
   isSettingsPage: boolean;
   hideSidebarToggle?: boolean;
-  isMobile?: boolean;
   lastChatUrl: string | null;
   lastWorkUrl: string | null;
   lastProjectsUrl: string | null;
@@ -83,6 +81,7 @@ const kit = vi.hoisted(() => {
     history: { latest: null as HistoryListProps | null },
     chatSidebar: { latest: null as ChatSidebarProps | null },
     navBar: { latest: null as NavBarProps | null },
+    mobileNav: { latest: null as { activeTab: NavTab; onTabChange: (tab: NavTab) => void; onClose: () => void; isSettingsPage: boolean; lastChatUrl: string | null; lastWorkUrl: string | null; lastProjectsUrl: string | null; currentPathname: string } | null },
     workspaceRequests: [] as (string | null)[],
     emptyWorkspace,
     workspace: { current: emptyWorkspace() },
@@ -97,6 +96,7 @@ export function resetSidebarKit(): void {
   kit.history.latest = null;
   kit.chatSidebar.latest = null;
   kit.navBar.latest = null;
+  kit.mobileNav.latest = null;
   kit.workspaceRequests.length = 0;
   kit.workspace.current = kit.emptyWorkspace();
   kit.trashCount.mockReset();
@@ -199,8 +199,41 @@ export const navBarMock = () => ({
         <button type="button" onClick={props.onToggleSidebar}>
           rail-toggle
         </button>
-        <button type="button" onClick={() => props.onCloseMobileSidebar?.()}>
-          rail-close
+      </nav>
+    );
+  },
+});
+
+export const mobileDrawerNavMock = () => ({
+  MobileDrawerNav: (props: {
+    activeTab: NavTab;
+    onTabChange: (tab: NavTab) => void;
+    onClose: () => void;
+    isSettingsPage: boolean;
+    lastChatUrl: string | null;
+    lastWorkUrl: string | null;
+    lastProjectsUrl: string | null;
+    currentPathname: string;
+  }) => {
+    kit.mobileNav.latest = props;
+    return (
+      <nav data-testid="mobile-drawer-nav">
+        {(['chat', 'work', 'projects'] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => {
+              props.onTabChange(tab);
+              if (tab !== 'chat') {
+                props.onClose();
+              }
+            }}
+          >
+            {`tab-${tab}`}
+          </button>
+        ))}
+        <button type="button" onClick={props.onClose}>
+          drawer-nav-close
         </button>
       </nav>
     );

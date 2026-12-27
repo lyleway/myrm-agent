@@ -26,6 +26,25 @@ describe('sanitizePushTargetUrl', () => {
     expect(sanitizePushTargetUrl('/chat/foo/bar', ORIGIN)).toBe('/');
   });
 
+  it('allows the mobile hub and a chat status path with its query', () => {
+    expect(sanitizePushTargetUrl('/mobile', ORIGIN)).toBe('/mobile');
+    expect(sanitizePushTargetUrl('/mobile/status/session-abcdef12?approval=ap-1', ORIGIN)).toBe(
+      '/mobile/status/session-abcdef12?approval=ap-1',
+    );
+    expect(sanitizePushTargetUrl('/mobile/status/short1', ORIGIN)).toBe('/');
+  });
+
+  it('rejects a mobile path that escapes its own segment', () => {
+    expect(sanitizePushTargetUrl('/mobile/../x', ORIGIN)).toBe('/');
+    expect(sanitizePushTargetUrl('/mobile/status/../x', ORIGIN)).toBe('/');
+    expect(sanitizePushTargetUrl('/mobile/status/', ORIGIN)).toBe('/');
+    expect(sanitizePushTargetUrl('/mobile/status/a/b', ORIGIN)).toBe('/');
+  });
+
+  it('rejects reserved top-level segments', () => {
+    expect(sanitizePushTargetUrl('/mobile/other/abcdefgh', ORIGIN)).toBe('/');
+  });
+
   it('rejects short or invalid chat id segments', () => {
     expect(sanitizePushTargetUrl('/short1?approval=ap-1', ORIGIN)).toBe('/');
     expect(sanitizePushTargetUrl('/bad$id!!?approval=ap-1', ORIGIN)).toBe('/');

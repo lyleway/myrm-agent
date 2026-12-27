@@ -6,7 +6,7 @@
  * [OUTPUT]
  * - DEFAULT_AGENT, AgentPreset, availablePresets: the blank entry, and the one-click presets the known agents the
  *   deployment runs give the add form
- * - PERMISSION_MODE_OPTIONS, permissionHintKey, normalizePermissionMode: the permission modes on offer and what each
+ * - PERMISSION_MODE_OPTIONS, permissionHintKey, normalizePermissionMode, requiresFullAutonomy: the permission modes on offer, what each
  *   means for the agent being edited
  * - autonomyLimit, AutonomyLimit: what Full Autonomy leaves standing for an agent (nothing, its own sandbox, or the host
  *   answering allow to each request), or null when the choice means nothing for it
@@ -190,6 +190,9 @@ export function permissionHintKey(
   if (needsAskMode(type, command, known)) {
     return askMode?.trim() ? 'permissionHintAskDeclared' : 'permissionHintAskNeedsMode';
   }
+  if (agentOfCommand(command, known)?.asksBeforeActing === false) {
+    return 'permissionHintNoAsk';
+  }
   if (type === 'acp' || type === 'app_server') {
     return 'permissionHintAsk';
   }
@@ -208,8 +211,13 @@ export function permissionHintKey(
 export type AutonomyLimit = 'host' | 'sandbox' | 'none';
 
 export function autonomyLimit(type: ExternalAgentType, command: string, known: KnownAgents): AutonomyLimit | null {
-  if (permissionHintKey(type, command, known) === 'permissionHintUnrestricted') {
+  const hint = permissionHintKey(type, command, known);
+  if (hint === 'permissionHintUnrestricted') {
     return null;
+  }
+  // An engine that does not ask before it acts cannot be held to `safe`; Full Autonomy leaves nothing else standing.
+  if (hint === 'permissionHintNoAsk') {
+    return 'none';
   }
   const transport = contractTransport(command, known) ?? type;
   if (transport === 'acp') {
@@ -217,6 +225,13 @@ export function autonomyLimit(type: ExternalAgentType, command: string, known: K
   }
   return transport === 'app_server' ? 'sandbox' : 'none';
 }
+
+/**
+ * Whether the agent can only run in Full Autonomy: a known engine whose contract says it has no proof that it asks.
+ * The form disables `safe` for it, and saving it in `safe` is refused rather than stored for the runtime to refuse.
+ */
+export const requiresFullAutonomy = (type: ExternalAgentType, command: string, known: KnownAgents): boolean =>
+  permissionHintKey(type, command, known) === 'permissionHintNoAsk';
 
 /** Coerce a stored mode to one on offer; any other name falls back to `safe` (fail-closed). */
 export function normalizePermissionMode(mode: string): ExternalAgentPermissionMode {

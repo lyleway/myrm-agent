@@ -40,6 +40,8 @@ interface NavMoreMenuProps {
   extensionConnected: boolean;
   /** Runs when a destination is chosen, e.g. to close the mobile drawer. */
   onNavigate: () => void;
+  side?: 'right' | 'top';
+  align?: 'start' | 'end' | 'center';
 }
 
 // Touch screens get 44px rows; the shortcut chips are dropped there because a touch screen has no keys to press.
@@ -107,7 +109,13 @@ function ActionRow({ item }: { item: NavMoreActionItem }) {
   );
 }
 
-export function NavMoreMenu({ currentPathname, extensionConnected, onNavigate }: NavMoreMenuProps) {
+export function NavMoreMenu({
+  currentPathname,
+  extensionConnected,
+  onNavigate,
+  side = 'right',
+  align = 'start',
+}: NavMoreMenuProps) {
   const t = useTranslations('nav');
   const sections = useNavMoreSections(extensionConnected);
   const [open, setOpen] = useState(false);
@@ -159,12 +167,12 @@ export function NavMoreMenu({ currentPathname, extensionConnected, onNavigate }:
         <TooltipContent side="right">{t('more')}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent
-        side="right"
-        align="start"
+        side={side}
+        align={align}
         sideOffset={10}
         collisionPadding={8}
         data-testid="nav-more-menu"
-        className="w-64 rounded-xl p-1.5"
+        className="w-64 max-w-[calc(100vw-1rem)] rounded-xl p-1.5"
         onPointerDownCapture={markPointerInput}
         onPointerDownOutside={markPointerInput}
         onKeyDownCapture={markKeyboardInput}

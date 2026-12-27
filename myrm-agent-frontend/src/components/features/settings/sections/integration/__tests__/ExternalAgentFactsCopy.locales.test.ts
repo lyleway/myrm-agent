@@ -27,3 +27,22 @@ describe.each([
     expect(fact).not.toMatch(refusal);
   });
 });
+
+describe.each([
+  [
+    'en',
+    en,
+    /does not ask before it acts/,
+    /confirmations raised by its extensions are approved automatically/,
+    /not forwarded to you/,
+  ],
+  ['zh', zh, /动手前不会询问/, /扩展发起的确认会被自动允许/, /不会转给你/],
+] as const)('the Pi fact in %s', (_, bundle, noAsk, autoAllow, notForwarded) => {
+  const fact = bundle.settings.developer.externalAgents.facts.pi;
+
+  it('says Pi does not ask, extension confirmations are auto-approved under Full Autonomy, and they are not forwarded', () => {
+    expect(fact).toMatch(noAsk);
+    expect(fact).toMatch(autoAllow);
+    expect(fact).toMatch(notForwarded);
+  });
+});

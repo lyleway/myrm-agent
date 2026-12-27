@@ -16,7 +16,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Download, LayoutGrid, MonitorPlay, MoreHorizontal } from 'lucide-react';
+import { Download, LayoutGrid, ListOrdered, MonitorPlay, MoreHorizontal } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -28,6 +28,7 @@ import { isSandbox } from '@/lib/deploy-mode';
 import { OPEN_VISUAL_DESKTOP_EVENT } from '@/lib/visualDesktopEvents';
 import useChatStore from '@/store/useChatStore';
 import useDesktopInspectorStore from '@/store/useDesktopInspectorStore';
+import { useUserQuestionNavStore } from './question-nav/useUserQuestionNavStore';
 import { SessionExportModal, type ExportFormatType } from './SessionExportModal';
 
 interface SessionActionsMenuProps {
@@ -37,10 +38,13 @@ interface SessionActionsMenuProps {
 
 export function SessionActionsMenu({ chatId, chatTitle }: SessionActionsMenuProps) {
   const t = useTranslations('chat');
+  const tQuestionNav = useTranslations('questionNav');
   const [exportOpen, setExportOpen] = useState(false);
   const [initialFormat, setInitialFormat] = useState<ExportFormatType | undefined>(undefined);
   const storeTitle = useChatStore((s) => s.chatHistoryItems.find((c) => c.id === chatId)?.title);
   const computerUseEnabled = useChatStore((s) => s.currentBuiltinTools.includes('computer_use'));
+  const questionCount = useUserQuestionNavStore((s) => s.questions.length);
+  const setOutlineOpen = useUserQuestionNavStore((s) => s.setOutlineOpen);
   const { canUseVnc } = useFeatureEntitlements();
   const showVncEntry = !isSandbox() || canUseVnc;
   const resolvedTitle = chatTitle ?? storeTitle;
@@ -84,6 +88,16 @@ export function SessionActionsMenu({ chatId, chatTitle }: SessionActionsMenuProp
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="bottom" sideOffset={6} className="w-48 p-1">
+          {questionCount >= 2 && (
+            <DropdownMenuItem
+              onClick={() => setOutlineOpen(true)}
+              className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs cursor-pointer"
+            >
+              <ListOrdered className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="flex-1 truncate">{tQuestionNav('outlineDrawerTitle')}</span>
+              <span className="tabular-nums text-[10px] text-muted-foreground">{questionCount}</span>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onClick={() => {
               setInitialFormat(undefined);

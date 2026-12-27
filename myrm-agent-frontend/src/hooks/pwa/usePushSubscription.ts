@@ -18,6 +18,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { isMobileRemoteSurface } from '@/lib/mobileRemote';
+import { clearDurableMobilePair, enableDurableMobilePair } from '@/lib/mobilePairStore';
+import { setMobilePushSurface } from '@/lib/web-push/surfaceFlag';
 import {
   fetchVapidPublicKey,
   registerSubscription,
@@ -56,7 +59,7 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
   useEffect(() => {
     mountedRef.current = true;
     if (!isPushSupported()) {
-      setState('unsupported');
+      // The state starts as unsupported, so there is nothing to change.
       return () => {
         mountedRef.current = false;
       };
@@ -119,6 +122,10 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
         await subscription.unsubscribe().catch(() => {});
         throw backendErr;
       }
+      if (isMobileRemoteSurface()) {
+        enableDurableMobilePair();
+        await setMobilePushSurface();
+      }
       if (mountedRef.current) {
         setState('subscribed');
       }
@@ -147,6 +154,9 @@ export function usePushSubscription(): UsePushSubscriptionReturn {
       if (subscription) {
         await removeSubscription(subscription.endpoint);
         await subscription.unsubscribe();
+      }
+      if (isMobileRemoteSurface()) {
+        clearDurableMobilePair();
       }
       if (mountedRef.current) {
         setState('unsubscribed');
