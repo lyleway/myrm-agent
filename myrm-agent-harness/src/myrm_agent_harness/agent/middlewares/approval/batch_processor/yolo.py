@@ -31,6 +31,7 @@ import logging
 
 from langchain_core.messages import ToolCall
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.approval_reason import is_human_only
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.engine import (
@@ -48,7 +49,6 @@ from myrm_agent_harness.agent.security.types import (
     SecurityConfig,
 )
 from myrm_agent_harness.core.security.readonly_research_sandbox import get_readonly_research_sandbox_facade
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.core.security.spend_governance import (
     compute_action_digest,
     parse_spend_amount,
@@ -162,7 +162,9 @@ async def _evaluate_yolo_batch(
                 session_key,
                 ro_reason,
             )
-            record_decision(tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason, tool_call_id=tool_call.get("id") or "")
+            record_decision(
+                tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason, tool_call_id=tool_call.get("id") or ""
+            )
             auto_denied.append((idx, tool_call, build_auto_review_denial_message(tool_name, ro_reason)))
             continue
 
@@ -282,12 +284,16 @@ async def _evaluate_yolo_batch(
                     tool_name,
                     reason,
                 )
-                record_decision(tool_name, "YOLO_PROTECTED_WRITE_BLOCKED", reason, tool_call_id=tool_call.get("id") or "")
+                record_decision(
+                    tool_name, "YOLO_PROTECTED_WRITE_BLOCKED", reason, tool_call_id=tool_call.get("id") or ""
+                )
                 # The engine's own reason goes on: the card words it by its code, as it does without YOLO.
                 pending_approval.append(
                     (idx, tool_call, permission_type, reason, {"high_risk": True, "hide_allow_always": True})
                 )
             else:
-                record_decision(tool_name, "YOLO_AUTO_APPROVE", "YOLO mode enabled", tool_call_id=tool_call.get("id") or "")
+                record_decision(
+                    tool_name, "YOLO_AUTO_APPROVE", "YOLO mode enabled", tool_call_id=tool_call.get("id") or ""
+                )
                 auto_approved.append((idx, tool_call))
     return auto_approved, auto_denied, pending_approval

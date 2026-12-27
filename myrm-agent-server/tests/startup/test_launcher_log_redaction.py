@@ -8,7 +8,8 @@
 
 [OUTPUT]
 - Outcome coverage: a token inside an error line of uvicorn (as the runner configures it) and of granian (as its config
-  file configures it) never reaches the output, and the granian starter hands granian that config file
+  file configures it) never reaches the output, the granian starter hands granian that config file, and it warns
+  that credential taint is kept per worker when it runs more than one
 
 [POS]
 Startup tests. ``test_uvicorn_log_routing.py`` pins the ``log_config=None`` keyword of every uvicorn launch from the
@@ -129,3 +130,18 @@ def test_the_granian_starter_passes_granian_the_config_file(monkeypatch: pytest.
     (command,) = commands
     assert Path(command[command.index("--log-config") + 1]) == _GRANIAN_LOG_CONFIG
     assert _GRANIAN_LOG_CONFIG.is_file()
+
+
+@pytest.mark.parametrize(("workers", "warned"), [("1", False), ("2", True)])
+def test_the_granian_starter_warns_when_taint_is_kept_per_worker(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], workers: str, warned: bool
+) -> None:
+    """Credential taint and share counts live in each worker's memory, so a second worker gets a warning."""
+    monkeypatch.setattr(granian_runner, "run_startup_health_check", lambda **_: None)
+    monkeypatch.setattr(subprocess, "run", lambda command, **_: None)
+    monkeypatch.setenv("GRANIAN_WORKERS", workers)
+    monkeypatch.setenv("WEB_CONCURRENCY", workers)
+
+    granian_runner.start_with_granian("127.0.0.1", 25808)
+
+    assert ("kept per worker" in capsys.readouterr().out) is warned

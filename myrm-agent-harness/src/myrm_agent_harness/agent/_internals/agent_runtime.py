@@ -33,7 +33,7 @@ import asyncio
 import time
 from collections.abc import AsyncGenerator
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
 from langchain_core.runnables.config import RunnableConfig
@@ -135,7 +135,7 @@ __all__ = [
 
 async def run_agent_loop(
     agent_state: BaseAgent,
-    query: str | list[dict[str, Any]] | Command[Any],
+    query: str | list[dict[str, object]] | Command[object],
     chat_history: ChatHistoryReq | list[BaseMessage] | None,
     message_id: str,
     context: dict[str, object] | None,
@@ -398,13 +398,13 @@ async def run_agent_loop(
         # Consumed here: the declaration concerns this turn's thread only, no middleware needs it.
         requested_history_mode = merged_context.pop(HISTORY_MODE_CONTEXT_KEY, None)
 
-        agent_input: Command[Any] | AgentState[Any]
+        agent_input: Command[object] | AgentState[object]
 
         if isinstance(query, Command):
             await sync_bound_skills_for_resume(agent_state, thread_id)
             record_turn_context(resumed_turn_facts())
             resume_command = await address_resume_to_pending(agent_state._agent, query, thread_id)
-            agent_input = cast("Command[Any] | AgentState[Any]", resume_command)
+            agent_input = cast("Command[object] | AgentState[object]", resume_command)
             logger.info(f" Resume: {resume_command.resume if hasattr(resume_command, 'resume') else resume_command}")
             # Prompt Cache preservation: Mark as Resume
             merged_context["is_resume"] = True
@@ -488,7 +488,7 @@ async def run_agent_loop(
             merged_context = validate_context(merged_context, agent_state.context_schema)
             merged_context = await agent_state._prepare_context(merged_context)
 
-            agent_input = cast("AgentState[Any]", {"messages": messages})
+            agent_input = cast("AgentState[object]", {"messages": messages})
 
         # Strip non-serializable callbacks before LangGraph checkpoint (passed via StreamContext).
         stripped_callbacks = pop_checkpoint_incompatible_merged_context(merged_context)

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator, Sequence
-from typing import Any
 
 import pytest
 from langchain.agents import create_agent
@@ -51,7 +50,7 @@ class _ScriptedModel(BaseChatModel):
     def _llm_type(self) -> str:
         return "scripted"
 
-    def bind_tools(self, tools: Sequence[Any], **kwargs: Any) -> _ScriptedModel:
+    def bind_tools(self, tools: Sequence[object], **kwargs: object) -> _ScriptedModel:
         return self
 
     def _generate(
@@ -59,7 +58,7 @@ class _ScriptedModel(BaseChatModel):
         messages: list[BaseMessage],
         stop: list[str] | None = None,
         run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: Any,
+        **kwargs: object,
     ) -> ChatResult:
         self.index += 1
         if self.index == 1:

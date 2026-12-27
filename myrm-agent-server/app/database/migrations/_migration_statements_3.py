@@ -212,4 +212,13 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # The standing permission rules of a chat (see Chat.external_agent_permission_rules); a chat made before it has none.
     # New DBs get the column from create_all; this append-only ALTER covers existing databases.
     "ALTER TABLE chats ADD COLUMN external_agent_permission_rules JSON",
+    # Blocked rows keep neither a summary nor a hash (see OutboundActionLedgerModel); this clears the ones already stored.
+    "UPDATE outbound_action_ledger SET content_summary = NULL, content_hash = NULL WHERE outcome = 'blocked'",
+    # The ledger keeps no message text in any outcome (see OutboundActionLedgerModel), so both text columns go.
+    # A replay against a database that no longer has the column is an idempotent skip in the engine, not a failure.
+    "ALTER TABLE outbound_action_ledger DROP COLUMN content_summary",
+    "ALTER TABLE outbound_action_ledger DROP COLUMN content_hash",
+    # Failed attempts keep the exception class name only (see OutboundDispatchMixin._deliver); the exception text that
+    # rows stored before is cleared, since a provider can quote the message back in it.
+    "UPDATE outbound_action_ledger SET error_detail = NULL WHERE outcome IN ('failed', 'unconfirmed')",
 ]

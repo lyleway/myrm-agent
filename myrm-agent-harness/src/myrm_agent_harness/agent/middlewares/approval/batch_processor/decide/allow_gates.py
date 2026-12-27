@@ -18,9 +18,9 @@ threshold in auto mode.
 
 from __future__ import annotations
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.types import PermissionAction
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.toolkits.code_execution.security.ast_parser import (
     is_destructive_shell_tool_call,
 )
@@ -41,7 +41,9 @@ def regate_allowed(ctx: BatchContext, call: CallState) -> None:
         extra_ctx["socially_irreversible"] = True
         extra_ctx["high_risk"] = True
         extra_ctx["hide_allow_always"] = True
-        record_decision(tool_name, "SOCIAL_IRREVERSIBLE_GATE_ESCALATED", call.reason, tool_call_id=call.tool_call.get("id") or "")
+        record_decision(
+            tool_name, "SOCIAL_IRREVERSIBLE_GATE_ESCALATED", call.reason, tool_call_id=call.tool_call.get("id") or ""
+        )
 
     if call.action == PermissionAction.ALLOW and call.spends:
         call.action = PermissionAction.ASK
@@ -61,7 +63,12 @@ def regate_allowed(ctx: BatchContext, call: CallState) -> None:
         extra_ctx["blast_radius"] = blast_info
         if snapshot_id := pre_destructive_snapshot_id():
             extra_ctx["snapshot_id"] = snapshot_id
-        record_decision(tool_name, "DESTRUCTIVE_IRREVERSIBLE_GATE_ESCALATED", call.reason, tool_call_id=call.tool_call.get("id") or "")
+        record_decision(
+            tool_name,
+            "DESTRUCTIVE_IRREVERSIBLE_GATE_ESCALATED",
+            call.reason,
+            tool_call_id=call.tool_call.get("id") or "",
+        )
 
     if (
         call.action == PermissionAction.ALLOW
@@ -75,4 +82,6 @@ def regate_allowed(ctx: BatchContext, call: CallState) -> None:
         extra_ctx["auto_mode_suspended"] = breach.value
         extra_ctx["high_risk"] = True
         extra_ctx["hide_allow_always"] = True
-        record_decision(tool_name, "AUTO_MODE_SUSPENDED_ALLOW_ESCALATED", call.reason, tool_call_id=call.tool_call.get("id") or "")
+        record_decision(
+            tool_name, "AUTO_MODE_SUSPENDED_ALLOW_ESCALATED", call.reason, tool_call_id=call.tool_call.get("id") or ""
+        )

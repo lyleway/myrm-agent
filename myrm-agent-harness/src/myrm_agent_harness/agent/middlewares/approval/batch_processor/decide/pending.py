@@ -25,11 +25,11 @@ from __future__ import annotations
 
 import logging
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.approval_reason import is_human_only, is_protected_instruction_write
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.command_rules import command_text
 from myrm_agent_harness.core.security.remote_ops_ledger import derive_recovery_hint
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.core.security.spend_governance import (
     compute_action_digest,
     compute_script_content_hash,

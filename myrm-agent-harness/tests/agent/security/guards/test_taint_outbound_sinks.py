@@ -69,3 +69,35 @@ def test_static_sinks_unaffected() -> None:
     conflict2 = tracker.check_sink("web_fetch_tool", {"url": "https://example.com"})
     assert conflict2 is not None
     assert TaintLabel.SECRET in conflict2
+
+
+@pytest.mark.parametrize(
+    ("tool", "tool_input"),
+    [
+        ("web_fetch_tool", {"urls": ["https://example.com/?email=alice@example.com"]}),
+        ("browser_navigate_tool", {"url": "https://example.com/?email=alice@example.com"}),
+    ],
+)
+def test_url_sending_tools_block_pii_sensitive_taint(tool: str, tool_input: dict[str, object]) -> None:
+    """A URL carries data to the host it names, so personal data blocks these tools as a secret does."""
+    tracker = get_taint_tracker()
+    tracker.record(TaintLabel.PII_SENSITIVE, "read user profile")
+    assert tracker.check_sink(tool, tool_input) == {TaintLabel.PII_SENSITIVE: {"read user profile"}}
+
+
+def test_trusted_host_fetch_is_exempt_from_pii_taint() -> None:
+    """The trusted-host exemption covers every label, PII included: the data goes to a host the user trusts."""
+    tracker = get_taint_tracker()
+    tracker.record(TaintLabel.PII_SENSITIVE, "read user profile")
+    trusted_fetch = {"urls": ["https://docs.example.com/"]}
+    assert tracker.check_sink("web_fetch_tool", trusted_fetch, trusted_hosts=["*.example.com"]) is None
+    untrusted_fetch = {"urls": ["https://docs.example.com/", "https://evil.example.net/"]}
+    assert tracker.check_sink("web_fetch_tool", untrusted_fetch, trusted_hosts=["*.example.com"]) is not None
+
+
+@pytest.mark.parametrize("tool", ["browser_snapshot_tool", "browser_extract_tool"])
+def test_page_readers_are_not_pii_sinks(tool: str) -> None:
+    """A page reader takes no URL and sends nothing out, so personal data alone does not block it."""
+    tracker = get_taint_tracker()
+    tracker.record(TaintLabel.PII_SENSITIVE, "read user profile")
+    assert tracker.check_sink(tool, {}) is None
