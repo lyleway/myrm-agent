@@ -10,6 +10,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
+from langchain_core.messages import ToolCall
 
 from myrm_agent_harness.agent.middlewares.approval import (
     set_approval_session,
@@ -61,7 +62,7 @@ async def test_yolo_denies_lone_operator_key_before_hitl() -> None:
     config = _ask_config(yolo=True)
     _install_session(config)
     reset_audit_log()
-    calls = [{"name": "desktop_vision_tool", "args": {"action": "key", "text": "+"}, "id": "c1"}]
+    calls: list[ToolCall] = [{"name": "desktop_vision_tool", "args": {"action": "key", "text": "+"}, "id": "c1"}]
 
     with patch(
         "myrm_agent_harness.agent.security.managed_policy_gates.yolo_allowed_for_model",
@@ -85,7 +86,7 @@ async def test_staged_decision_denies_lone_operator_key_before_policy() -> None:
     )
     _install_session(config)
     reset_audit_log()
-    calls = [{"name": "desktop_vision_tool", "args": {"action": "key", "text": "+"}, "id": "c1"}]
+    calls: list[ToolCall] = [{"name": "desktop_vision_tool", "args": {"action": "key", "text": "+"}, "id": "c1"}]
 
     approved, denied, pending = await evaluate_tool_batch(calls, config, False, "/tmp", "s", {})
 
@@ -101,7 +102,7 @@ async def test_interactive_ask_yields_pending_not_approved() -> None:
     """A plain ASK rule without YOLO stays pending for the user."""
     config = _ask_config()
     _install_session(config)
-    calls = [{"name": "file_read_tool", "args": {"path": "/tmp/x"}, "id": "c1"}]
+    calls: list[ToolCall] = [{"name": "file_read_tool", "args": {"path": "/tmp/x"}, "id": "c1"}]
 
     approved, denied, pending = await evaluate_tool_batch(calls, config, False, "/tmp", "s", {})
 
