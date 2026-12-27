@@ -8,7 +8,7 @@
 [OUTPUT]
 - WindowsBackend: ComputerBackend implementation for Windows
 [POS]
-Windows-specific screen I/O. Loaded when detect_platform().os_type == \"windows\".
+Windows-specific screen I/O. Loaded when detect_platform().os_type == "windows".
 """
 
 from __future__ import annotations

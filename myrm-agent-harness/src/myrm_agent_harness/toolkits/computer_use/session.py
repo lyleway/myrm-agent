@@ -12,6 +12,9 @@ single cohesive API surface. Agent tools interact exclusively with this class.
 - session_permissions::ComputerPermissionMixin (POS: foreground and per-application permission gates)
 - utils.runtime.user_control::UserControl, get_user_control (POS: process-wide human-control hold consulted before every mutating call)
 - types::ComputerUseConfig, ActionResult, PermissionStatus, ForegroundPermissionCallback, ScreenUnlockCallback (POS: shared types)
+- safety::ScreenLockedInterruptionError, PhysicalSleepInterruptionError (POS: screen lock and sleep interruptions; imported inside the screen gate)
+- keys.model::KeyCombo (POS: the canonical key combination; type only)
+- code_execution.platform::OSType (POS: host OS names; type only)
 
 [OUTPUT]
 - ComputerSession: high-level session manager

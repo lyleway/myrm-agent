@@ -12,7 +12,9 @@
 [POS]
 Policy leaf of the keys package. An entry blocks every combination that has its main key and all of its modifiers,
 so one more modifier (`cmd+option+shift+backspace`) never gets past `cmd+shift+backspace`. The tables hold the chords
-that lock the screen, log out, force-quit, wipe data or close the window in front. Quitting an application (`cmd+q`,
+that lock the screen, log out, force-quit, empty the Trash or delete past it, close the window in front, or reach the
+system's own dialogs and consoles: `ctrl+alt+delete` and `ctrl+alt+backspace` on every platform, `meta+l` on Windows
+and Linux, `ctrl+alt+l` and the `ctrl+alt+f1` to `f12` console switches on Linux. Quitting an application (`cmd+q`,
 `ctrl+q`) is not on them: that application has already passed the application approval. A system action key (power,
 sleep, log out) is refused by the vocabulary and has no entry here.
 """

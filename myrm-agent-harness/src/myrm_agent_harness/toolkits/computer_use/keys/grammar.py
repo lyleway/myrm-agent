@@ -13,8 +13,8 @@
 
 [POS]
 Platform-free first stage of key interpretation. Only '+' separates parts (`cmd-q` is one unknown part), a trailing
-`++` or `+ +` is the plus key itself, and text that is not plain ASCII, carries control characters or is longer than a
-key name can be never reaches the vocabulary.
+`++` or `+ +` is the plus key itself, and text that is not plain ASCII, carries control characters or is longer than
+256 characters never reaches the vocabulary.
 """
 
 from __future__ import annotations
