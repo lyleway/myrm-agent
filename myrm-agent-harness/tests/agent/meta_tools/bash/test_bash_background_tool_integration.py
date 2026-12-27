@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -99,7 +98,7 @@ async def test_background_spawn_automount_list_output_kill(tmp_path: Path, trail
     bash_tool = create_bash_code_execute_tool()
     process_tool = create_bash_process_tool()
 
-    spawn_cmd = f"{sys.executable} -c \"import sys,time; print('{marker}', flush=True); time.sleep(120)\""
+    spawn_cmd = f"printf '%s\\n' {marker}; sleep 120"
     if trailing_ampersand:
         spawn_cmd += " &"
 
