@@ -6,7 +6,7 @@ import uuid
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from app.core.security.session_overlay import SecurityOverlaySpec
 from app.database.models import Chat, ChatParkedOverlay
@@ -30,6 +30,13 @@ async def _insert_chat(chat_id: str) -> None:
 async def _delete_chat(chat_id: str) -> None:
     async with get_session_factory()() as db:
         await db.execute(delete(Chat).where(Chat.id == chat_id))
+        await db.commit()
+
+
+async def _set_trashed(chat_id: str, trashed: bool) -> None:
+    """Trash and restore are soft: the chat row stays and only its ``deleted_at`` changes."""
+    async with get_session_factory()() as db:
+        await db.execute(update(Chat).where(Chat.id == chat_id).values(deleted_at=func.now() if trashed else None))
         await db.commit()
 
 
@@ -76,6 +83,20 @@ async def test_permanently_deleting_the_chat_removes_the_overlay_it_kept() -> No
     await _delete_chat(chat_id)
 
     assert await _kept_overlay_count(chat_id) == 0
+
+
+async def test_a_trashed_chat_keeps_its_parked_overlay_through_a_restore() -> None:
+    chat_id = _chat_id()
+    await _insert_chat(chat_id)
+    await park_security_overlay(chat_id, _EXPLORE)
+    resumed = _REQUEST.model_copy(update={"preset": "explore"})
+
+    await _set_trashed(chat_id, trashed=True)
+    assert await _kept_overlay_count(chat_id) == 1
+    assert await continue_parked_security_overlay(chat_id, _REQUEST) == resumed
+
+    await _set_trashed(chat_id, trashed=False)
+    assert await continue_parked_security_overlay(chat_id, _REQUEST) == resumed
 
 
 async def test_a_resume_of_a_chat_with_nothing_parked_keeps_its_own_overlay() -> None:
