@@ -1,29 +1,24 @@
-"""@input: urllib (stdlib), tests.support.test_secrets::TestSecrets (POS: [T] secrets loader)
-@output: ResolvedE2ELlmEndpoints, resolve_e2e_llm_endpoints(), probe_openai_compatible_base(), probe_llm_api_key(), upsert_provider(), infer_provider_id(), strip_provider_prefix()
+"""@input: urllib (stdlib), tests.support.test_secrets::TestSecrets (POS: [T] secrets loader), tests.support.e2e_provider_restore::remember_provider_config_for_restore (POS: [T] developer config snapshot)
+@output: ResolvedE2ELlmEndpoints, resolve_e2e_llm_endpoints(), probe_openai_compatible_base(), probe_llm_api_key(), upsert_provider(), infer_provider_id(), strip_provider_prefix(), seed_offline_default_model()
 @pos: [T] Shared LIVE Chrome E2E provider-seed SSOT — single upsert + LLM endpoint resolve with OmniRoute gateway preflight (fail-fast on a misconfigured gateway; a run that names no model takes DEFAULT_E2E_MODEL).
 """
 
 from __future__ import annotations
 
-import atexit
-import hashlib
 import json
-import os
-import tempfile
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from pathlib import Path
 
+from tests.support.e2e_provider_restore import remember_provider_config_for_restore
 from tests.support.test_secrets import TestSecrets, effective_test_secrets
 
 NONEXISTENT_MODEL_ID = "__e2e_nonexistent_model__"
 _LOCAL_GATEWAY_HOST = "localhost:20128"
-_SNAPSHOT_FILE_NAME = "e2e-provider-seed.json"
-# Data root of the shared dev stack (`dev_default_data_dir` in scripts/dev/lib/dev_state_paths.sh),
-# never the real user's ~/.myrm; test_dev_default_data_dir_isolation pins the two together.
-_SHARED_DEV_DATA_DIR = "~/.local/share/myrm-dev/data"
+# The no-auth provider the offline seed selects: its default model resolves without a credential.
+_OFFLINE_PROVIDER_ID = "ollama"
+_OFFLINE_MODEL_ID = "e2e-offline"
 # A free upstream behind a gateway needs 3 to 18 seconds for a one-word prompt on a loaded host. A refused key or a retired
 # model is answered at once, so a long wait only turns a slow answer into a pass and never hides a refusal.
 _CHAT_PROBE_TIMEOUT_SEC = 30.0
@@ -304,113 +299,33 @@ def seed_live_e2e_providers(api_url: str) -> ResolvedE2ELlmEndpoints:
         "defaultModelConfig": dmc,
         "customModelInfo": current.get("customModelInfo") or {},
     }
-    _remember_provider_config_for_restore(current, api_url=api_url)
+    remember_provider_config_for_restore(current, api_url=api_url)
     put_config_value("providers", merged, api_url=api_url)
     return endpoints
 
 
-# ---------------------------------------------------------------------------
-# Restore the developer's own provider config after the E2E lane finished.
-#
-# The LIVE Chrome E2E lane runs against the shared dev backend and has to own
-# the default model (live-agent tests send no modelSelection). Without a restore
-# the developer's own providers (including their API keys) stay replaced by the
-# E2E endpoints, and the local instance ends up with no usable model at all.
-#
-# The snapshot is reference-counted: the first seeding process snapshots the
-# current config, every seeding process counts in, and the last one out restores
-# it. Parallel E2E lanes therefore keep the seeded config until the last of them
-# exits.
-# ---------------------------------------------------------------------------
+def seed_offline_default_model(api_url: str) -> None:
+    """Make the default model resolve for a chat that is attached to and never sent to.
 
-
-def _snapshot_path(api_url: str) -> Path:
-    """Snapshot file for one runtime; a shared state dir keeps one file per backend.
-
-    The api_url is hashed into the file name so that a lane seeding an isolated runtime and a lane
-    seeding the shared backend never share (and overwrite) one snapshot file.
+    The chat bridge attaches only once a default model resolves, and a read-only chat test needs no live
+    endpoint. The seeded provider is no-auth, so the selection resolves without a credential. A fresh runtime
+    holds an empty provider config, and the page would write keyless defaults over it, so the selection is
+    seeded explicitly. The previous config is restored at process exit.
     """
-    state_dir = Path(os.environ.get("MYRM_DATA_DIR", _SHARED_DEV_DATA_DIR)).expanduser()
-    digest = hashlib.sha256(api_url.strip().encode()).hexdigest()[:12]
-    return state_dir / f"{_SNAPSHOT_FILE_NAME}.{digest}"
+    from cdp_chat.support import fetch_config_value, put_config_value
 
-
-def _read_snapshot(path: Path) -> dict[str, object] | None:
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except OSError:
-        return None
-    try:
-        value = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    return value if isinstance(value, dict) else None
-
-
-def _write_snapshot(path: Path, value: dict[str, object]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp") as handle:
-        json.dump(value, handle, ensure_ascii=False)
-        temp_path = Path(handle.name)
-    temp_path.replace(path)
-
-
-def _remember_provider_config_for_restore(current: dict[str, object], *, api_url: str) -> None:
-    """Snapshot the current provider config (first writer wins) and count this process in."""
-    path = _snapshot_path(api_url)
-    snapshot = _read_snapshot(path)
-    if snapshot is None:
-        snapshot = {
-            "api_url": api_url,
-            "holders": 0,
-            "providers": current,
-        }
-    snapshot["holders"] = int(snapshot.get("holders") or 0) + 1
-    _write_snapshot(path, snapshot)
-    atexit.register(_release_provider_config_restore, str(path))
-
-
-def _release_provider_config_restore(path_str: str) -> None:
-    """Count this process out; the last one out restores the developer's config."""
-    path = Path(path_str)
-    snapshot = _read_snapshot(path)
-    if snapshot is None:
-        return
-    holders = int(snapshot.get("holders") or 0) - 1
-    if holders > 0:
-        snapshot["holders"] = holders
-        _write_snapshot(path, snapshot)
-        return
-
-    api_url = str(snapshot.get("api_url") or "")
-    providers = snapshot.get("providers")
-    if isinstance(providers, dict) and api_url:
-        try:
-            from cdp_chat.support import put_config_value
-
-            put_config_value("providers", providers, api_url=api_url)
-        except Exception:  # noqa: BLE001 - restore is best effort, never fail the lane
-            pass
-    try:
-        path.unlink()
-    except OSError:
-        pass
-
-
-def restore_provider_config(api_url: str) -> bool:
-    """Restore the snapshotted provider config now (used by explicit teardown paths)."""
-    path = _snapshot_path(api_url)
-    snapshot = _read_snapshot(path)
-    if snapshot is None:
-        return False
-    providers = snapshot.get("providers")
-    if not isinstance(providers, dict):
-        return False
-    from cdp_chat.support import put_config_value
-
-    put_config_value("providers", providers, api_url=api_url)
-    try:
-        path.unlink()
-    except OSError:
-        pass
-    return True
+    current = fetch_config_value("providers", api_url=api_url)
+    provider_list = current.get("providers")
+    providers = [p for p in provider_list if isinstance(p, dict)] if isinstance(provider_list, list) else []
+    selection = {"providerId": _OFFLINE_PROVIDER_ID, "model": _OFFLINE_MODEL_ID}
+    dmc = dict(current.get("defaultModelConfig") or {})
+    dmc["baseModel"] = {"primary": selection, "fallback": selection, "temperature": 0.7, "modelKwargs": {}}
+    dmc["liteModel"] = {"primary": selection, "fallback": selection, "temperature": 0.7}
+    merged: dict[str, object] = {
+        **current,
+        "providers": providers,
+        "defaultModelConfig": dmc,
+        "customModelInfo": current.get("customModelInfo") or {},
+    }
+    remember_provider_config_for_restore(current, api_url=api_url)
+    put_config_value("providers", merged, api_url=api_url)

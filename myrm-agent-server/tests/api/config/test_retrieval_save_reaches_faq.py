@@ -112,6 +112,7 @@ async def _fresh_settings(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None
         model_resolver, "_fallback_model_from_providers", lambda providers, sandbox: SimpleNamespace(model="stub")
     )
     monkeypatch.setattr(model_resolver, "enrich_model_context_window", lambda model_cfg, providers: model_cfg)
+    monkeypatch.setattr(model_resolver, "enrich_model_pricing", lambda model_cfg, providers: model_cfg)
     await _nothing_configured()
     yield
     await _nothing_configured()

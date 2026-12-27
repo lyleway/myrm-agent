@@ -2,6 +2,7 @@
 
 [INPUT]
 - types::ScreenInfo, ActionResult, PermissionStatus (POS: shared type definitions)
+- keys.model::KeyCombo (POS: the canonical key combination a backend presses; type only)
 
 [OUTPUT]
 - ComputerBackend: Protocol that platform backends must implement
@@ -12,7 +13,7 @@ Dependency-inversion boundary between ComputerSession and platform-specific code
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from myrm_agent_harness.toolkits.computer_use.types import (
     ActionResult,
@@ -21,6 +22,9 @@ from myrm_agent_harness.toolkits.computer_use.types import (
     ScreenContext,
     ScreenInfo,
 )
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.computer_use.keys.model import KeyCombo
 
 
 class ComputerBackend(Protocol):
@@ -56,8 +60,12 @@ class ComputerBackend(Protocol):
         """Type text with optional keystroke delay."""
         ...
 
-    async def key(self, keys: str) -> ActionResult:
-        """Press key combination (e.g. 'ctrl+c', 'Return')."""
+    async def key(self, combo: KeyCombo) -> ActionResult:
+        """Press one key combination: its modifiers held together with its main key, then released.
+
+        The desktop entry has already interpreted the model's key text; the backend spells the combination in its
+        platform's own key names (``keys.exit_names``).
+        """
         ...
 
     async def mouse_move(self, x: int, y: int) -> ActionResult:

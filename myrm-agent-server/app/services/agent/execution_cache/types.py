@@ -11,7 +11,7 @@
 [POS]
 execution_cache 类型层。定义 pooled/ephemeral 模式与可复用构建单元。单元复用 agent 的执行器，run 结束只关闭它自己创建的执行器，
 所以池化 chat 的执行器（及其中的 shell）只在单元 teardown 时关闭；子智能体的每一步都跑在这个执行器的 shell 里，拆单元就是结束它们正在跑的步骤。
-停在中断上的回合带着它发出时的会话预设与 /learn 标记留在单元里：续写它的恢复请求可能来自没有这些信息的入口（刷新后的页面、另一个标签页或设备）。
+停在中断上的回合带着它发出时的会话预设与 /learn 标记留在单元里：续写它的恢复请求可能来自没有这些信息的入口（刷新后的页面、另一个标签页或设备），或带着另一个预设，两者取更严的一方。
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class BuiltExecutionUnit:
     browser_session: BrowserSession | None = None
     desktop_session: object | None = None
     # The security overlay of the turn parked in this unit at an interrupt (None: no turn is parked). Every turn's hand-back
-    # captures the unit afresh, so a later turn clears it; only the resume of the parked turn takes it over.
+    # captures the unit afresh, so a later turn clears it; the resume of the parked turn continues it (SecurityOverlaySpec.continuing).
     parked_turn_overlay: SecurityOverlaySpec | None = None
 
     def has_running_children(self) -> bool:

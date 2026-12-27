@@ -126,6 +126,9 @@ DecisionKind = Literal[
     # PTC IPC server: a tool call a script made, judged by the server's gates
     "SCRIPT_CALL_ALLOWED",
     "SCRIPT_CALL_BLOCKED",
+    # Desktop vision key action: block-list chords and system action keys are blocked, text that is no key is rejected
+    "DESKTOP_KEY_BLOCKED",
+    "DESKTOP_KEY_REJECTED",
 ]
 
 # A name carrying one of these refused the action it was about, unless it is listed in _ESCALATIONS.

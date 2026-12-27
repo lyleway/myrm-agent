@@ -10,7 +10,7 @@
 
 [POS]
 execution_cache 单元操作。在 GeneralAgent 与 BuiltExecutionUnit 间迁移重资源引用；停在中断上的回合的安全覆盖也走这条路：
-回合收尾时记进单元，续写该回合的恢复请求装配单元时取走。
+回合收尾时记进单元，续写该回合的恢复请求装配单元时与自己的覆盖取更严的一方。
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def capture_built_unit(agent_wrapper: GeneralAgent, skill_agent: SkillAgent, *, 
 
 
 def apply_built_unit(agent_wrapper: GeneralAgent, unit: BuiltExecutionUnit, *, continues_turn: bool) -> None:
-    """Give the wrapper the unit's resources; the resume of the turn parked in the unit also takes over its security overlay."""
+    """Give the wrapper the unit's resources; the resume of the turn parked in the unit also continues its security overlay."""
     agent_wrapper.agent = unit.skill_agent
     agent_wrapper._browser_session = unit.browser_session
     if hasattr(agent_wrapper, "_desktop_session"):
