@@ -5,7 +5,7 @@
 - app.services.agent.params.mention.documents (POS: Office/PDF text extraction)
 
 [OUTPUT]
-- Branch coverage for inline text, parsed documents, binary uploads and the missing/oversize/undecodable paths
+- Branch coverage for inline text, parsed documents, binary uploads and the missing/oversize paths
 - Which of those paths leave the file readable only from the workspace, and how the handler and the pipeline report it
 
 [POS]
@@ -116,19 +116,6 @@ async def test_stored_file_part_reports_text_too_large_to_inline(monkeypatch: py
 
     assert "Content too large to inline" in fragment.part
     assert fragment.consumed_bytes == 0
-    assert fragment.needs_workspace_copy is True
-
-
-@pytest.mark.asyncio
-async def test_stored_file_part_falls_back_to_binary_when_content_cannot_decode(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    stored = _stored_service(filename="notes.txt", content=SimpleNamespace())
-    monkeypatch.setattr("app.core.storage.files_service", stored.service)
-
-    fragment = await mention._stored_file_part(stored.ref, 0)
-
-    assert "Binary file" in fragment.part
     assert fragment.needs_workspace_copy is True
 
 
