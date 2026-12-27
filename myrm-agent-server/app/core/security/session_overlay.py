@@ -42,8 +42,8 @@ class SessionPreset:
     settings: Mapping[str, object] = field(default_factory=dict)
     # The permissions a /learn authoring turn leaves out of the restriction: the turn exists to save a skill.
     learn_exempt: frozenset[str] = frozenset()
-    # How far the preset restricts, above the absence of one (0); a resume takes the stricter of two presets. Every
-    # permission explore judges is judged at least as strictly as under accept_edits (tests pin this order).
+    # How far the preset restricts, above the absence of one (0); a resume takes the stricter of two presets. Ranks are
+    # distinct and positive, and a higher rank judges no permission more loosely (tests pin both).
     strictness: int = 0
 
 
