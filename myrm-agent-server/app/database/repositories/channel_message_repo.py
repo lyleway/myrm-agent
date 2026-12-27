@@ -184,7 +184,7 @@ class ChannelMessageRepository:
         channel: str,
         chat_id: str | None = None,
     ) -> int:
-        """GDPR Right to be Forgotten: clear all ambient messages for a given channel/chat."""
+        """GDPR Right to be Forgotten: delete a channel's ledger rows, or one chat's, triggers and ambient messages alike."""
         stmt = delete(ChannelMessageModel).where(ChannelMessageModel.channel == channel)
         if chat_id:
             stmt = stmt.where(ChannelMessageModel.chat_id == chat_id)

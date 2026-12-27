@@ -173,6 +173,7 @@ class PolicyResolver:
             self.record_group_chatter(msg)
             return None
 
+        # Group rows stay non-learnable: the sender identity is resolved only after this point.
         asyncio.create_task(ChannelDataPlaneService.record_inbound(msg, is_trigger=True))
 
         # Clean thread-mute message from processing to prevent agent triggering on confirmations
@@ -182,10 +183,7 @@ class PolicyResolver:
         if cleaned != msg.content:
             msg = dataclasses.replace(msg, content=cleaned)
 
-        if hasattr(self._context_buffer, "drain_async"):
-            context = await self._context_buffer.drain_async(msg.channel, chat_id)
-        else:
-            context = self._context_buffer.drain(chat_id)
+        context = await self._context_buffer.drain_async(msg.channel, chat_id)
         if context:
             msg = dataclasses.replace(msg, context_messages=context)
 
@@ -238,6 +236,7 @@ class PolicyResolver:
         if msg.is_bot or (msg.sender_name and is_alert_or_bot_sender(msg.sender_name)):
             return
         self._context_buffer.append(
+            msg.channel,
             msg.chat_id or msg.sender_id,
             ContextEntry(
                 sender_id=msg.sender_id,

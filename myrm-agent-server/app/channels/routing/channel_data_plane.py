@@ -72,7 +72,7 @@ class ChannelDataPlaneService:
         msg: InboundMessage,
         *,
         is_trigger: bool,
-        is_authenticated: bool = True,
+        is_authenticated: bool = False,
         received_at: datetime | None = None,
     ) -> ChannelMessageModel | None:
         """Sanitize, tag, and persist an inbound message to the channel DWD ledger.
@@ -80,19 +80,20 @@ class ChannelDataPlaneService:
         ``received_at`` is the time the row is stamped with, and defaults to the write time. The group context buffer
         passes its own receipt time, so a buffered message and its row carry the same timestamp.
 
-        Security gate: unauthenticated senders, guests and non-admin paired members are never marked
-        learning_eligible, so the ledger's learning-candidate query never returns their messages.
+        Security gate, fail closed: a row is learning_eligible only when the caller sets ``is_authenticated`` (a
+        direct-message turn of an identity that is neither a guest nor a paired member), the sender is not untrusted,
+        and the heuristics pass. Group rows are written without it, because their sender identity is not resolved at
+        write time, so the behavioral measurement never reads another person's words into the owner's profile.
         """
         try:
             chat_id = msg.chat_id or msg.sender_id
             if not chat_id:
                 return None
 
-            # Guest identities and non-admin paired members are never marked learning_eligible
-            is_guest = is_untrusted_sender(msg.user_id or "", msg)
             raw_content = str(msg.content or "")
             redacted_content = redact_sensitive_text(raw_content)
-            eligible = is_learning_eligible(redacted_content, msg.sender_name) if (is_authenticated and not is_guest) else False
+            trusted = is_authenticated and not is_untrusted_sender(msg.user_id or "", msg)
+            eligible = trusted and is_learning_eligible(redacted_content, msg.sender_name)
 
             message_id = msg.message_id or f"msg_{uuid.uuid4().hex[:16]}"
             meta_str = json.dumps(msg.metadata, ensure_ascii=False) if msg.metadata else None

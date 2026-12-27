@@ -548,7 +548,7 @@ async def test_trigger_message_includes_accumulated_context() -> None:
             msg = _make_group_msg(mentioned=False, content=f"background msg {i}")
             await bus._handle_inbound(msg)
         # Wait for all three to land in the buffer instead of racing the router's own task.
-        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(_TEST_GROUP_JID, ())) == 3)
+        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(("whatsapp", _TEST_GROUP_JID), ())) == 3)
 
         trigger = _make_group_msg(mentioned=True, content="@bot summarize")
         await bus._handle_inbound(trigger)
@@ -577,9 +577,9 @@ async def test_alert_feed_chatter_is_not_kept_as_context() -> None:
         alert = dataclasses.replace(_make_group_msg(mentioned=False, content="cpu 97%"), sender_name="Prometheus Alertmanager")
         await bus._handle_inbound(human)
         await bus._handle_inbound(alert)
-        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(_TEST_GROUP_JID, ())) == 1)
+        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(("whatsapp", _TEST_GROUP_JID), ())) == 1)
 
-        buffered = [entry.content for _, entry in router._resolver._context_buffer._store[_TEST_GROUP_JID]]
+        buffered = [entry.content for _, entry in router._resolver._context_buffer._store[("whatsapp", _TEST_GROUP_JID)]]
         assert buffered == ["human note"]
     finally:
         await router.stop()
@@ -599,7 +599,7 @@ async def test_context_cleared_after_trigger() -> None:
         await bus._handle_inbound(msg)
         # The router buffers non-trigger chatter on its own task; wait for the buffer to hold it
         # instead of sleeping, because the first turn's cold start can outlast a fixed wait.
-        await _wait_until(lambda: bool(router._resolver._context_buffer._store.get(_TEST_GROUP_JID)))
+        await _wait_until(lambda: bool(router._resolver._context_buffer._store.get(("whatsapp", _TEST_GROUP_JID))))
 
         trigger1 = _make_group_msg(mentioned=True, content="@bot first")
         await bus._handle_inbound(trigger1)

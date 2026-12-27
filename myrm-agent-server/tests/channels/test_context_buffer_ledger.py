@@ -127,10 +127,10 @@ async def test_one_chat_taking_its_context_leaves_another_chat_untouched(ledger:
 
 @pytest.mark.parametrize(
     "forget",
-    [lambda buffer: buffer.clear("g1"), lambda buffer: buffer.clear_all()],
-    ids=["clear", "clear_all"],
+    [lambda buffer: buffer.forget(_CHANNEL, "g1"), lambda buffer: buffer.forget(_CHANNEL)],
+    ids=["chat", "channel"],
 )
-async def test_clearing_a_chat_forgets_what_was_taken(ledger: _Ledger, forget: Callable[[GroupContextBuffer], None]) -> None:
+async def test_forgetting_a_chat_forgets_what_was_taken(ledger: _Ledger, forget: Callable[[GroupContextBuffer], None]) -> None:
     buffer = GroupContextBuffer()
     await ledger.add("g1", "chatter", timedelta(minutes=2))
     assert await _drain(buffer, "g1") == ["chatter"]
@@ -144,7 +144,7 @@ async def test_a_buffered_message_whose_row_is_not_visible_yet_is_handed_out_and
     ledger: _Ledger,
 ) -> None:
     buffer = GroupContextBuffer()
-    buffer.append("g1", _buffered("still writing", timedelta(seconds=30)), "x1")
+    buffer.append(_CHANNEL, "g1", _buffered("still writing", timedelta(seconds=30)), "x1")
     await ledger.add("g1", "landed", timedelta(minutes=2))
 
     assert await _drain(buffer, "g1") == ["landed", "still writing"]
@@ -155,9 +155,9 @@ async def test_a_buffered_message_whose_row_is_not_visible_yet_is_handed_out_and
 
 async def test_a_burst_before_a_trigger_is_handed_out_whole_when_only_part_of_it_has_landed(ledger: _Ledger) -> None:
     buffer = GroupContextBuffer()
-    buffer.append("g1", _buffered("first", timedelta(seconds=3)), "b0")
-    buffer.append("g1", _buffered("second", timedelta(seconds=2)), "b1")
-    buffer.append("g1", _buffered("third", timedelta(seconds=1)), "b2")
+    buffer.append(_CHANNEL, "g1", _buffered("first", timedelta(seconds=3)), "b0")
+    buffer.append(_CHANNEL, "g1", _buffered("second", timedelta(seconds=2)), "b1")
+    buffer.append(_CHANNEL, "g1", _buffered("third", timedelta(seconds=1)), "b2")
     await ledger.add("g1", "first", timedelta(seconds=3), message_id="b0")
 
     assert await _drain(buffer, "g1") == ["first", "second", "third"]
@@ -169,6 +169,6 @@ async def test_a_burst_before_a_trigger_is_handed_out_whole_when_only_part_of_it
 
 async def test_a_buffered_message_older_than_the_expiry_is_not_handed_out_even_without_a_row(ledger: _Ledger) -> None:
     buffer = GroupContextBuffer(max_age_seconds=60)
-    buffer.append("g1", _buffered("too old", timedelta(seconds=120)), "x1")
+    buffer.append(_CHANNEL, "g1", _buffered("too old", timedelta(seconds=120)), "x1")
 
     assert await _drain(buffer, "g1") == []

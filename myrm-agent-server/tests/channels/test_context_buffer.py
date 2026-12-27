@@ -1,11 +1,24 @@
-"""Unit tests for GroupContextBuffer."""
+"""Unit tests for GroupContextBuffer's in-memory contract, with an empty ledger behind the read."""
 
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, patch
 
+import pytest
+
+from app.channels.routing.channel_data_plane import ChannelDataPlaneService
 from app.channels.routing.context_buffer import GroupContextBuffer
 from app.channels.types import ContextEntry
+
+_CHANNEL = "feishu"
+
+
+@pytest.fixture(autouse=True)
+def _no_ledger_rows() -> Iterator[None]:
+    with patch.object(ChannelDataPlaneService, "get_recent_context_entries", new=AsyncMock(return_value=[])):
+        yield
 
 
 def _entry(sender: str = "user1", content: str = "hello") -> ContextEntry:
@@ -13,97 +26,106 @@ def _entry(sender: str = "user1", content: str = "hello") -> ContextEntry:
 
 
 class TestAppendAndDrain:
-    def test_drain_returns_appended_entries(self) -> None:
+    async def test_drain_returns_appended_entries_oldest_first(self) -> None:
         buf = GroupContextBuffer()
         e1 = _entry("a", "msg1")
         e2 = _entry("b", "msg2")
-        buf.append("group1", e1)
-        buf.append("group1", e2)
+        buf.append(_CHANNEL, "group1", e1)
+        buf.append(_CHANNEL, "group1", e2)
 
-        result = buf.drain("group1")
-        assert result == (e1, e2)
+        assert await buf.drain_async(_CHANNEL, "group1") == (e1, e2)
 
-    def test_drain_clears_buffer(self) -> None:
+    async def test_drain_hands_each_message_out_once(self) -> None:
         buf = GroupContextBuffer()
-        buf.append("g", _entry())
-        buf.drain("g")
-        assert buf.drain("g") == ()
+        buf.append(_CHANNEL, "g", _entry())
+        await buf.drain_async(_CHANNEL, "g")
 
-    def test_drain_empty_returns_empty_tuple(self) -> None:
-        buf = GroupContextBuffer()
-        assert buf.drain("nonexistent") == ()
+        assert await buf.drain_async(_CHANNEL, "g") == ()
+
+    async def test_drain_of_an_unknown_chat_is_empty(self) -> None:
+        assert await GroupContextBuffer().drain_async(_CHANNEL, "nonexistent") == ()
 
 
 class TestMaxEntries:
-    def test_oldest_evicted_when_full(self) -> None:
+    async def test_oldest_evicted_when_full(self) -> None:
         buf = GroupContextBuffer(max_per_group=3)
         entries = [_entry("u", f"msg{i}") for i in range(5)]
         for e in entries:
-            buf.append("g", e)
+            buf.append(_CHANNEL, "g", e)
 
-        result = buf.drain("g")
-        assert len(result) == 3
-        assert result == (entries[2], entries[3], entries[4])
+        assert await buf.drain_async(_CHANNEL, "g") == (entries[2], entries[3], entries[4])
 
 
 class TestTimeExpiry:
-    def test_expired_entries_filtered_on_drain(self) -> None:
-        buf = GroupContextBuffer(max_age_seconds=0.05)
-        old = ContextEntry(sender_id="u", content="old", timestamp=time.time() - 1.0)
+    async def test_expired_entries_are_not_handed_out(self) -> None:
+        buf = GroupContextBuffer(max_age_seconds=60)
+        old = ContextEntry(sender_id="u", content="old", timestamp=time.time() - 120)
         fresh = _entry("u", "fresh")
-        buf.append("g", old)
-        buf.append("g", fresh)
+        buf.append(_CHANNEL, "g", old)
+        buf.append(_CHANNEL, "g", fresh)
 
-        result = buf.drain("g")
-        assert len(result) == 1
-        assert result[0].content == "fresh"
+        assert await buf.drain_async(_CHANNEL, "g") == (fresh,)
 
 
-class TestGroupIsolation:
-    def test_different_groups_independent(self) -> None:
+class TestChatIsolation:
+    async def test_different_chats_are_independent(self) -> None:
         buf = GroupContextBuffer()
         e1 = _entry("u", "group1_msg")
         e2 = _entry("u", "group2_msg")
-        buf.append("g1", e1)
-        buf.append("g2", e2)
+        buf.append(_CHANNEL, "g1", e1)
+        buf.append(_CHANNEL, "g2", e2)
 
-        assert buf.drain("g1") == (e1,)
-        assert buf.drain("g2") == (e2,)
+        assert await buf.drain_async(_CHANNEL, "g1") == (e1,)
+        assert await buf.drain_async(_CHANNEL, "g2") == (e2,)
 
-    def test_clear_only_affects_target(self) -> None:
+    async def test_same_chat_id_in_two_channels_is_not_shared(self) -> None:
         buf = GroupContextBuffer()
-        buf.append("g1", _entry())
-        buf.append("g2", _entry())
-        buf.clear("g1")
+        feishu = _entry("u", "from feishu")
+        telegram = _entry("u", "from telegram")
+        buf.append("feishu", "123", feishu)
+        buf.append("telegram", "123", telegram)
 
-        assert buf.drain("g1") == ()
-        assert len(buf.drain("g2")) == 1
+        assert await buf.drain_async("feishu", "123") == (feishu,)
+        assert await buf.drain_async("telegram", "123") == (telegram,)
+
+
+class TestForget:
+    async def test_forgetting_a_chat_leaves_the_others_untouched(self) -> None:
+        buf = GroupContextBuffer()
+        buf.append(_CHANNEL, "g1", _entry())
+        buf.append(_CHANNEL, "g2", _entry())
+        buf.forget(_CHANNEL, "g1")
+
+        assert await buf.drain_async(_CHANNEL, "g1") == ()
+        assert len(await buf.drain_async(_CHANNEL, "g2")) == 1
+
+    async def test_forgetting_a_channel_leaves_other_channels_untouched(self) -> None:
+        buf = GroupContextBuffer()
+        buf.append("feishu", "g1", _entry())
+        buf.append("feishu", "g2", _entry())
+        kept = _entry("u", "telegram")
+        buf.append("telegram", "g1", kept)
+        buf.forget("feishu")
+
+        assert await buf.drain_async("feishu", "g1") == ()
+        assert await buf.drain_async("feishu", "g2") == ()
+        assert await buf.drain_async("telegram", "g1") == (kept,)
+
+
+class TestSweep:
+    def test_chat_whose_messages_all_expired_is_released_without_being_drained(self) -> None:
+        buf = GroupContextBuffer(max_age_seconds=60)
+        buf.append(_CHANNEL, "abandoned", ContextEntry(sender_id="u", content="old", timestamp=time.time() - 120))
+
+        assert (_CHANNEL, "abandoned") not in buf._store
 
 
 class TestSenderName:
-    def test_sender_name_preserved_through_buffer(self) -> None:
+    async def test_sender_name_preserved_through_buffer(self) -> None:
         buf = GroupContextBuffer()
         e = ContextEntry(sender_id="u1", content="hi", timestamp=time.time(), sender_name="Alice")
-        buf.append("g", e)
-        result = buf.drain("g")
+        buf.append(_CHANNEL, "g", e)
+        result = await buf.drain_async(_CHANNEL, "g")
+
         assert result == (e,)
         assert result[0].sender_name == "Alice"
-
-    def test_sender_name_none_by_default(self) -> None:
-        e = _entry("u1", "msg")
-        assert e.sender_name is None
-
-    def test_sender_name_empty_string_treated_as_absent(self) -> None:
-        e = ContextEntry(sender_id="u1", content="hi", timestamp=time.time(), sender_name="")
-        assert e.sender_name == ""
-
-
-class TestClearAll:
-    def test_clear_all_empties_everything(self) -> None:
-        buf = GroupContextBuffer()
-        buf.append("g1", _entry())
-        buf.append("g2", _entry())
-        buf.clear_all()
-
-        assert buf.drain("g1") == ()
-        assert buf.drain("g2") == ()

@@ -8468,7 +8468,7 @@
       "retentionDays": "30 Days",
       "secretScrubberActive": "Common credentials masked before storage",
       "clearHistory": "Clear Ambient Context",
-      "clearConfirm": "Are you sure you want to clear all ambient message records for this channel? This action cannot be undone (GDPR compliant).",
+      "clearConfirm": "Are you sure you want to clear all message records for this channel? This action cannot be undone (GDPR compliant).",
       "clearedSuccess": "Successfully cleared records",
       "clearing": "Clearing...",
       "refresh": "Refresh Metrics",
