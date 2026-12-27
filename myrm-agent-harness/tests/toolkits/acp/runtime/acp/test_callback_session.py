@@ -72,6 +72,41 @@ class TestAcpCallbackHandlerSessionUpdate:
         (result,) = _queued(handler)
         assert result.data["is_error"] is True
 
+    async def test_a_shell_call_whose_output_is_in_its_metadata_gives_that_output(self) -> None:
+        """A shell that runs in a terminal keeps its output in the metadata, and its content holds only the terminal."""
+        handler = _handler()
+        await handler.session_update("agent-session", _called("tc1"))
+        update = ToolCallProgress.model_validate(
+            {
+                "toolCallId": "tc1",
+                "status": "completed",
+                "content": [{"type": "terminal", "terminalId": "t1"}],
+                "_meta": {"terminal_output": "hello\n", "terminal_exit": {"exitCode": 0}},
+            }
+        )
+
+        await handler.session_update("agent-session", update)
+
+        _, result = _queued(handler)
+        assert result.data["output"] == "hello\n"
+
+    async def test_a_call_whose_content_is_text_gives_that_text_not_its_metadata(self) -> None:
+        handler = _handler()
+        await handler.session_update("agent-session", _called("tc1", title="read"))
+        update = ToolCallProgress.model_validate(
+            {
+                "toolCallId": "tc1",
+                "status": "completed",
+                "content": [{"type": "content", "content": {"type": "text", "text": "alpha beta\n"}}],
+                "_meta": {"terminal_output": "not this"},
+            }
+        )
+
+        await handler.session_update("agent-session", update)
+
+        _, result = _queued(handler)
+        assert result.data["output"] == "alpha beta\n"
+
     async def test_a_thought_is_reasoning(self) -> None:
         handler = _handler()
 

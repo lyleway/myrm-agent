@@ -64,7 +64,7 @@ def _restore_deploy_mode() -> Iterator[None]:
 @pytest.fixture
 def client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("HOME", str(tmp_path))
-    for var in ("CODEX_HOME", "CLAUDE_CONFIG_DIR"):
+    for var in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"):
         monkeypatch.delenv(var, raising=False)
     original = app.router.lifespan_context
     app.router.lifespan_context = _noop_lifespan
@@ -85,7 +85,7 @@ def _no_cli_detected() -> MagicMock:
 
 
 class TestSandboxRefusesSubscriptionLogin:
-    @pytest.mark.parametrize("backend", ["codex", "claude", "gemini", "qwen", "kimi", "opencode"])
+    @pytest.mark.parametrize("backend", ["codex", "claude", "gemini", "qwen", "kimi", "opencode", "pi"])
     def test_terminal_login_is_refused_and_nothing_is_made(self, client, sandbox, tmp_path, backend: str) -> None:
         resp = client.post(f"{_API}/auth/terminal-login", json={"backend": backend, "account": "work"})
 
@@ -102,7 +102,7 @@ class TestSandboxRefusesSubscriptionLogin:
 
         assert resp.status_code == 200
         rows = resp.json()["backends"]
-        assert len(rows) == 6
+        assert len(rows) == 7
         assert all(row["subscriptionLoginAllowed"] is False for row in rows)
 
     def test_a_credential_left_from_before_can_still_be_removed(self, client, sandbox, tmp_path) -> None:
@@ -130,6 +130,7 @@ _ALL_FOUND = (
     DetectedBackend(name="qwen", path="/bin/qwen", version="0.1.0"),
     DetectedBackend(name="kimi", path="/bin/kimi", version="2.9.1"),
     DetectedBackend(name="opencode", path="/bin/opencode", version="2.4.5"),
+    DetectedBackend(name="pi", path="/bin/pi", version="1.11.0"),
 )
 
 
@@ -146,7 +147,7 @@ def _install_events(response) -> list[dict[str, object]]:
 
 
 class TestSandboxDoesNotRunBlockedAgents:
-    @pytest.mark.parametrize("backend", ["claude", "codex", "kimi", "opencode", "claude-code"])
+    @pytest.mark.parametrize("backend", ["claude", "codex", "kimi", "opencode", "pi", "claude-code"])
     def test_install_is_refused_before_anything_is_downloaded(self, client, sandbox, backend: str) -> None:
         with patch("myrm_agent_harness.toolkits.acp.toolchains.IsolatedToolchainManager") as manager:
             resp = client.post(f"{_API}/install/{backend}")
@@ -180,15 +181,15 @@ class TestSandboxDoesNotRunBlockedAgents:
             resp = client.get(f"{_API}/auth/status")
 
         rows = {row["backend"]: row for row in resp.json()["backends"]}
-        assert set(rows) == {"claude", "codex", "gemini", "qwen", "kimi", "opencode"}
-        for blocked in ("claude", "codex", "kimi", "opencode"):
+        assert set(rows) == {"claude", "codex", "gemini", "qwen", "kimi", "opencode", "pi"}
+        for blocked in ("claude", "codex", "kimi", "opencode", "pi"):
             assert rows[blocked]["availableInDeployment"] is False
             assert rows[blocked]["installed"] is False
             assert rows[blocked]["path"] is None
             assert rows[blocked]["version"] is None
             assert rows[blocked]["authenticated"] is False
         # A blocked agent's login is read from its files only: OpenCode keeps none the app can read, so its state is unknown.
-        assert {rows[name]["authStatus"] for name in ("claude", "codex", "kimi")} == {"not_authenticated"}
+        assert {rows[name]["authStatus"] for name in ("claude", "codex", "kimi", "pi")} == {"not_authenticated"}
         assert rows["opencode"]["authStatus"] == "unknown"
         for allowed in ("gemini", "qwen"):
             assert rows[allowed]["availableInDeployment"] is True
@@ -204,6 +205,7 @@ class TestSandboxDoesNotRunBlockedAgents:
             "codex": False,
             "kimi": False,
             "opencode": False,
+            "pi": False,
             "gemini": True,
             "qwen": True,
         }
@@ -255,9 +257,9 @@ class TestLocalDeploymentKeepsSubscriptionLogin:
 
         rows = resp.json()["backends"]
         assert all(row["availableInDeployment"] is True and row["installed"] is True for row in rows)
-        assert sorted(probed) == ["claude", "codex", "gemini", "kimi", "opencode", "qwen"]
+        assert sorted(probed) == ["claude", "codex", "gemini", "kimi", "opencode", "pi", "qwen"]
 
-    @pytest.mark.parametrize("backend", ["claude", "codex", "kimi", "opencode"])
+    @pytest.mark.parametrize("backend", ["claude", "codex", "kimi", "opencode", "pi"])
     def test_every_agent_can_be_installed(self, client, monkeypatch, backend: str) -> None:
         _use_deploy_mode(monkeypatch, "local")
 

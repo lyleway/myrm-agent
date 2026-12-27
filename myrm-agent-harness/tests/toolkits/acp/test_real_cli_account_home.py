@@ -37,8 +37,18 @@ pytestmark = pytest.mark.integration
 
 _REPLY = "hello from the scripted model"
 _TURN_SECONDS = 90
-# What a CLI keeps in a home of the user's when nothing relocates it.
-_CLI_HOMES = (".claude", ".claude.json", ".codex", ".gemini", ".qwen", ".kimi-code", ".local/share/opencode")
+# What a CLI keeps in a home of the user's when nothing relocates it. Pi's is its agent directory; the bridge's session
+# map under ``.pi/pi-acp`` is the bridge's own state and is not checked here.
+_CLI_HOMES = (
+    ".claude",
+    ".claude.json",
+    ".codex",
+    ".gemini",
+    ".qwen",
+    ".kimi-code",
+    ".local/share/opencode",
+    ".pi/agent",
+)
 
 # One turn of an agent run as an account: (the account, the process's own home, the workspace, the session store).
 TurnAs = Callable[[Account, Path, Path, CliSessionStore | None], Awaitable[list[RuntimeEvent]]]
@@ -111,6 +121,7 @@ _TURNS: dict[str, TurnAs] = {
     "qwen": _acp("qwen"),
     "kimi": _acp("kimi"),
     "opencode": _acp("opencode"),
+    "pi": _acp("pi"),
 }
 
 

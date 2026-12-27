@@ -1,7 +1,7 @@
 # drivers/
 
 ## Overview
-The contract of every known external agent (Codex / Claude Code / Gemini / Qwen / Kimi Code / OpenCode): what it is called and which npm
+The contract of every known external agent (Codex / Claude Code / Gemini / Qwen / Kimi Code / OpenCode / Pi): what it is called and which npm
 package installs it, where its login lives, how it logs in and out, which transport drives it, which arguments start it,
 which flags decide its permissions. Login, status, launch, install and the settings screens read one `DriverSpec`
 instead of each keeping a copy of what a CLI is, so a fact changes in one place and an agent is added by one entry.
@@ -19,7 +19,7 @@ Framework-level and business-free: a host that embeds the harness gets the same 
 
 ## Design notes
 - **The contract names the transport**: `DriverSpec.transport` says how a known agent is driven. Claude Code is
-  spawned per turn (`cli`); Gemini, Qwen, Kimi Code and OpenCode speak ACP (`acp`); Codex runs its own server (`app_server`). The choice belongs to the agent, not to the type a
+  spawned per turn (`cli`); Gemini, Qwen, Kimi Code and OpenCode speak ACP (`acp`), Pi does through its `pi-acp` adapter (`acp`); Codex runs its own server (`app_server`). The choice belongs to the agent, not to the type a
   user stored for it, so `effective_transport` returns the contract's transport for a command that exactly is the agent
   and leaves every other command's stored choice alone (an unrecognised value included, for the layer that stored it to
   report). The exact executable name decides (`command_driver`: the basename, lower-cased, without its extension):
@@ -87,7 +87,13 @@ Framework-level and business-free: a host that embeds the harness gets the same 
   bridge is named as such. An agent that has no mode in which it asks the host declares `acp_no_ask_proof` in place of
   `acp_ask_mode`: `safe` rests on the session mode the agent itself reports, so with nothing to report there is nothing to
   hold it to. `toolkits/acp/runtime/acp/ask_mode.py::ask_proof_refusal` reads that from the contract alone, so a turn and a
-  preflight refuse `safe` for it before the agent is started, and only `allow_all` runs it.
+  preflight refuse `safe` for it before the agent is started, and only `allow_all` runs it. Pi is the one agent that is
+  both: `pi-acp` 0.0.36 is pinned, 0.0.34 is the floor, and `safe` is refused with the name of `allow_all` in the message.
+- **Pi's home is its agent directory**: `PI_CODING_AGENT_DIR` names the agent directory itself, so the login (`auth.json`),
+  the model (`models.json`) and `settings.json` sit directly in it, with no `.pi/agent` suffix added. A launch with an
+  account home points the variable there. Residual: the bridge writes its session map to `~/.pi/pi-acp/session-map.json`
+  in the process HOME, which an account home does not redirect. The account-home real-binary test checks Pi's agent
+  directory only, and says so in its comment, so that residual is not covered by a test.
 - **The host owns some variables of a launch**: `host_env` sets fixed variables last on every launch (Kimi Code's
   `KIMI_CODE_NO_AUTO_UPDATE=1`: an agent that updates itself would run a version the contract was not checked against),
   and `inline_config` writes the host's paths into one JSON variable (OpenCode's `OPENCODE_CONFIG_CONTENT`, which carries
