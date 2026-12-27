@@ -1,10 +1,11 @@
 """A turn parked at an interrupt keeps the session security posture it was sent under, whichever entry answers it.
 
 The preset and the /learn mark of a turn are request data. The page that sent the turn repeats them when it resumes, but a
-reloaded page, another tab or another device answers with a lean request that carries neither, so the resumed turn would run
-unrestricted. The unit the turn parked in carries them over. These tests run the whole pooled pipeline for the parking turn
-and for the resume (the production factory and builder, the real per-turn reload of the saved securityConfig) and judge calls
-by the policy the resumed agent ends up enforcing.
+reloaded page answers with a lean request that carries no preset, and another tab or device answers with its own preset,
+which may be looser than the turn's, so the resumed turn would run unrestricted. The unit the turn parked in carries the
+turn's overlay over, and the resume runs under the stricter of the two. These tests run the whole pooled pipeline for the
+parking turn and for the resume (the production factory and builder, the real per-turn reload of the saved securityConfig)
+and judge calls by the policy the resumed agent ends up enforcing.
 """
 
 from __future__ import annotations
@@ -127,16 +128,26 @@ async def _run_turn(
 @pytest.mark.parametrize("saved", _SAVED_CONFIGS.values(), ids=_SAVED_CONFIGS.keys())
 @pytest.mark.parametrize(
     "resuming",
-    [SecurityOverlaySpec(), SecurityOverlaySpec(preset="hitl"), _EXPLORE],
-    ids=["a_lean_resume", "a_resume_carrying_the_default_preset", "a_resume_repeating_the_turn"],
+    [SecurityOverlaySpec(), SecurityOverlaySpec(preset="hitl"), _EXPLORE, SecurityOverlaySpec(preset="accept_edits")],
+    ids=["a_lean_resume", "a_resume_carrying_the_default_preset", "a_resume_repeating_the_turn", "a_resume_from_a_looser_tab"],
 )
-async def test_a_resume_runs_under_the_preset_its_turn_was_sent_with(
+async def test_a_resume_runs_under_the_stricter_of_its_turn_and_its_own_preset(
     saved: dict[str, object] | None, resuming: SecurityOverlaySpec
 ) -> None:
     with _saved_in_the_store(saved):
         await _run_turn("chat-resume", _EXPLORE, saved, "open the page", parks=True)
 
         policy = await _run_turn("chat-resume", resuming, saved, Command(resume={"approved": True}))
+
+    for tool, arguments in (_SHELL, _SKILL, _EXTERNAL_AGENT):
+        assert verdict_of(policy, tool, arguments) is PermissionAction.DENY, tool
+
+
+async def test_a_resume_from_a_tab_whose_preset_is_stricter_than_the_turns_runs_under_that_preset() -> None:
+    with _saved_in_the_store(None):
+        await _run_turn("chat-stricter-tab", SecurityOverlaySpec(), None, "open the page", parks=True)
+
+        policy = await _run_turn("chat-stricter-tab", _EXPLORE, None, Command(resume={"approved": True}))
 
     for tool, arguments in (_SHELL, _SKILL, _EXTERNAL_AGENT):
         assert verdict_of(policy, tool, arguments) is PermissionAction.DENY, tool
