@@ -14,18 +14,6 @@ from pathlib import Path
 import pytest
 
 
-def _domain_metrics() -> Path:
-    from myrm_agent_harness.toolkits.web_fetch.router.domain_metrics import DomainMetricsManager
-
-    return DomainMetricsManager._resolve_storage_path(None)
-
-
-def _site_experience() -> Path:
-    from myrm_agent_harness.toolkits.web_fetch.router.site_experience import SiteExperienceStore
-
-    return SiteExperienceStore._resolve_storage_path(None)
-
-
 def _domain_skills() -> Path:
     from myrm_agent_harness.toolkits.browser.domain_skills.store import DomainSkillStore
 
@@ -93,8 +81,6 @@ def _memory_config_blobs() -> Path:
 
 
 _DEFAULT_STATE_PATHS: dict[str, Callable[[], Path]] = {
-    "domain_metrics": _domain_metrics,
-    "site_experience": _site_experience,
     "domain_skills": _domain_skills,
     "shadow_git_snapshots": _shadow_git_snapshots,
     "snapshot_factory": _snapshot_factory,

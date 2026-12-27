@@ -58,7 +58,8 @@ async def optimized_lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
                                             Permission Logger ‖ Context Cleanup ‖ Idle Handlers ‖ Prebuilt Skills ‖
                                             Built-in Agents ‖ Harness Bridge ‖ Security Reviewer ‖ Vault Credentials ‖
                                             Wiki Vault
-        Phase 1.5 (Observability):         Monitoring → orphan eval workspace sweep → expired migration upload sweep
+        Phase 1.5 (Observability):         Monitoring → orphan eval workspace sweep → expired migration upload sweep →
+                                            retired state file sweep
         Phase 2  (Essential):              Lifecycle Outbound Webhook → Maintenance Daemon (spillover and
                                             channel-image sweeps queued) → Channel Gateway ‖ Cron Scheduler ‖
                                             Remote Backup Scheduler ‖ Kanban Dispatch Preparation (boot recovery,
@@ -150,6 +151,16 @@ async def optimized_lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
             logger.info("[Startup] Reclaimed %d expired migration upload(s)", stale_uploads)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[Startup] Migration upload sweep skipped: %s", exc)
+
+    # No feature reads these state files, so any still present in the state root are removed at boot.
+    try:
+        from app.startup.retired_state import sweep_retired_state_files
+
+        retired_files = await asyncio.to_thread(sweep_retired_state_files)
+        if retired_files:
+            logger.info("[Startup] Removed %d retired state file(s)", retired_files)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[Startup] Retired state file sweep skipped: %s", exc)
 
     # === Phase 2: Essential services ===
     async with timer.phase("core"):

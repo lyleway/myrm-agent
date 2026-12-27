@@ -35,7 +35,7 @@ from myrm_agent_harness.toolkits.cron.types import (
     ScheduleKind,
 )
 
-from app.core.agent.stop_reason import step_item_text
+from app.core.agent.stop_reason import iteration_limit_message, step_item_text
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
@@ -126,18 +126,10 @@ def _derive_stop_reason_from_event(
     detail = data if isinstance(data, dict) else None
 
     if event_type == "iteration_limit_reached":
-        message = "Iteration limit reached"
-        if detail is not None:
-            limit = detail.get("limit")
-            nodes = detail.get("nodes_completed")
-            if limit is not None and nodes is not None:
-                message = f"Iteration limit reached ({limit} iterations / {nodes} nodes)"
-            elif limit is not None:
-                message = f"Iteration limit reached ({limit} iterations)"
         payload: dict[str, object] = {
             "code": "iteration_limit_reached",
             "category": "limit",
-            "message": message,
+            "message": iteration_limit_message(detail),
         }
         if detail is not None:
             payload["detail"] = detail

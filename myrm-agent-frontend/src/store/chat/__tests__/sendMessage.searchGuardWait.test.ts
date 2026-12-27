@@ -48,7 +48,6 @@ describe('sendMessage search guard', () => {
       {
         chatId: CHAT_ID,
         actionMode,
-        searchDepth: 'normal',
         agentConfig,
         abortController: null,
         loading: false,

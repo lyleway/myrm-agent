@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 
 from app.api.web_push.router import router, send_test
 from app.api.web_push.schemas import WebPushTestRequest, WebPushTestResponse
-from app.core.web_push.service import BroadcastResult
+from app.core.web_push.service import ROUTINE_DELIVERY, BroadcastResult
 
 _NO_DEVICE = "No device is registered for Web Push on this server."
 
@@ -56,7 +56,7 @@ class TestSendTest:
         with patch("app.api.web_push.router.get_web_push_service", return_value=service):
             await send_test(request)
 
-        service.broadcast.assert_awaited_once_with(title="T", body="B", url="/chat-1")
+        service.broadcast.assert_awaited_once_with(title="T", body="B", url="/chat-1", delivery=ROUTINE_DELIVERY)
 
 
 @pytest.fixture

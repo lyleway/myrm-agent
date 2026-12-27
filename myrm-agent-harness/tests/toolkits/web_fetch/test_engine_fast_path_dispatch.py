@@ -1,6 +1,6 @@
 """``FetchEngine.crawl`` tries a platform's fast path first and falls back to the tier ladder.
 
-For YouTube, Bilibili, WeChat and X the same contract holds: a hit skips the ladder and is cached, a miss goes down the
+For YouTube, WeChat and X the same contract holds: a hit skips the ladder and is cached, a miss goes down the
 ladder exactly once with the caller's arguments and the cached validators and what the ladder answers is what gets
 cached, each stage has its own crawl timeout, and a failing fast path never reaches the ladder. The extractors and the
 ladder are faked; the engine's dispatch, timeouts, caches and logging run for real.
@@ -30,7 +30,6 @@ _DISPATCH = "myrm_agent_harness.toolkits.web_fetch.engine.fetch_mixin"
 _CAP_S = 0.2
 # A hang is cut off by this guard, so a missing timeout fails a test instead of hanging the run.
 _GUARD_S = 5.0
-_COOKIES = {"SESSDATA": "s"}
 _LANGUAGES = ["zh-Hans"]
 _PROXY_POOL = create_autospec(ProxyPool, instance=True)
 _PLAIN_URL = "https://example.com/article"
@@ -53,9 +52,6 @@ PLATFORMS = (
         "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "extract_youtube_transcript",
         {"preferred_languages": _LANGUAGES},
-    ),
-    Platform(
-        "bilibili", "https://www.bilibili.com/video/BV1xx411c7mD", "extract_bilibili_subtitle", {"cookies": _COOKIES}
     ),
     Platform("wechat", "https://mp.weixin.qq.com/s/abc123", "extract_weixin_article"),
     Platform("x", "https://x.com/someone/status/1234567890", "extract_x_post"),
@@ -80,11 +76,10 @@ async def running_engine(*, cache_ttl: int = 900) -> AsyncIterator[FetchEngine]:
         youtube_languages=_LANGUAGES,
         proxy_pool=_PROXY_POOL,
     )
-    with patch.object(fetch_engine, "_load_bilibili_cookies", new=AsyncMock(return_value=_COOKIES)):
-        try:
-            yield fetch_engine
-        finally:
-            await fetch_engine.shutdown()
+    try:
+        yield fetch_engine
+    finally:
+        await fetch_engine.shutdown()
 
 
 @contextmanager
@@ -174,20 +169,6 @@ async def test_a_fast_path_that_times_out_ends_the_crawl_without_the_ladder(
     assert engine._fail_cache.contains(normalize_url(platform.url))
 
 
-async def test_loading_the_bilibili_cookies_is_part_of_the_fast_path_stage(engine: FetchEngine) -> None:
-    bilibili = next(platform for platform in PLATFORMS if platform.name == "bilibili")
-    extractor = AsyncMock(return_value=page("fast"))
-    ladder = AsyncMock(return_value=(page("ladder"), None))
-
-    with faked(engine, bilibili.extractor, extractor, ladder), patch.object(engine, "_load_bilibili_cookies", new=hang):
-        async with asyncio.timeout(_GUARD_S):
-            result = await engine.crawl(bilibili.url)
-
-    assert result is None  # a hung cookie load is cut off by the stage's timeout
-    extractor.assert_not_awaited()
-    ladder.assert_not_awaited()
-
-
 @pytest.mark.parametrize(
     ("error", "propagates"), [(RuntimeError("extractor broke"), True), (ConnectionError("down"), False)]
 )
@@ -216,10 +197,7 @@ async def test_a_failing_fast_path_never_reaches_the_ladder(
         "https://news.example/story?ref=https://x.com/jack/status/20",
         "https://web.archive.org/web/2020/https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "https://news.example/story?u=https://youtu.be/dQw4w9WgXcQ",
-        "https://web.archive.org/web/2020/https://www.bilibili.com/video/BV1xx411c7mD",
-        "https://news.example/story?u=https://b23.tv/abc123",
         "https://news.example/story?u=youtube.com/watch?v=dQw4w9WgXcQ",
-        "https://news.example/story?u=bilibili.com/video/BV1xx411c7mD",
         "https://news.example/story?u=mp.weixin.qq.com/s/abc123",
     ],
 )

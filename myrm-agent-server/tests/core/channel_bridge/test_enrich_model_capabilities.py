@@ -25,15 +25,33 @@ def test_custom_model_info_supports_vision() -> None:
     assert cfg.supports_vision is True
 
 
-def test_provider_slash_model_key() -> None:
-    providers = {
+def test_provider_slash_model_key_uses_exact_identity_without_cross_provider_leak() -> None:
+    from myrm_agent_harness.api.config import ModelIdentity
+
+    providers: dict[str, object] = {
         "customModelInfo": {
-            "openai-like/mimo-v2.5-pro": {"supports_vision": False},
+            "custom_vision/mimo-v2.5-pro": {"supports_vision": True},
+            "custom_text/mimo-v2.5-pro": {"supports_vision": False},
         }
     }
-    cfg = ModelConfig(model="openai/mimo-v2.5-pro", api_key="k")
-    cfg = enrich_model_capabilities(cfg, providers)
-    assert cfg.supports_vision is False
+    vision_cfg = ModelConfig(
+        model="openai/mimo-v2.5-pro",
+        api_key="k",
+        model_identity=ModelIdentity.from_provider_model("custom_vision", "mimo-v2.5-pro"),
+    )
+    text_cfg = ModelConfig(
+        model="openai/mimo-v2.5-pro",
+        api_key="k",
+        model_identity=ModelIdentity.from_provider_model("custom_text", "mimo-v2.5-pro"),
+    )
+    other_cfg = ModelConfig(
+        model="openai/mimo-v2.5-pro",
+        api_key="k",
+        model_identity=ModelIdentity.from_provider_model("custom_other", "mimo-v2.5-pro"),
+    )
+    assert enrich_model_capabilities(vision_cfg, providers).supports_vision is True
+    assert enrich_model_capabilities(text_cfg, providers).supports_vision is False
+    assert enrich_model_capabilities(other_cfg, providers).supports_vision is False
 
 
 def test_model_config_reasoning_effort_roundtrip() -> None:

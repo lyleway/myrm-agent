@@ -28,7 +28,7 @@ from app.database.migrations import MIGRATION_STATEMENTS, PAUSE_STALLED_ONCE_CRO
 from app.database.models import Base, CronJobModel
 
 _FIRST = MIGRATION_STATEMENTS.index(REARM_STALLED_CRON_JOBS_SQL)
-_EPOCH = datetime(1970, 1, 1)
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _LONG_AGO = datetime(2026, 1, 1, tzinfo=UTC)
 _NO_TIMER_S = 3600.0
 _DRAIN_S = 30
@@ -124,7 +124,7 @@ def test_both_statements_are_registered_in_order() -> None:
 
 async def test_stalled_recurring_jobs_are_rearmed_and_stalled_once_jobs_paused(stalled_db: _Db) -> None:
     before = await stalled_db.snapshot()
-    upgraded_at = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
+    upgraded_at = datetime.now(UTC).replace(microsecond=0)
 
     await migrations.run_migrations(stalled_db.engine)
 
@@ -171,5 +171,5 @@ async def test_the_restart_books_the_real_next_slot_and_starts_no_run(stalled_db
     for job_id in _STALLED_RECURRING:
         job = await store.get_job(job_id)
         assert job is not None
-        assert job.next_run_at is not None and job.next_run_at.replace(tzinfo=UTC) > now
+        assert job.next_run_at is not None and job.next_run_at > now
         assert job.last_status == RunStatus.SKIPPED

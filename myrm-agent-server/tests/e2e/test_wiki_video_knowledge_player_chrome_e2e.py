@@ -94,7 +94,8 @@ def _seed_video_concept(api_url: str) -> str:
         },
     )
 
-    concept_name = f"Videos/Architecture_{uuid.uuid4().hex[:8]}"
+    # A page is stored under its slug (lower case, hyphens); the settings deep link must name that stored path.
+    concept_name = f"videos/architecture-{uuid.uuid4().hex[:8]}"
     compound = http_json(
         "POST",
         f"{api_url.rstrip('/')}/api/v1/wiki/compound",
@@ -110,6 +111,7 @@ def _seed_video_concept(api_url: str) -> str:
 
     body = (
         "---\n"
+        "type: entity\n"
         'title: "System Architecture Lecture"\n'
         'content_type: "video"\n'
         'source_url: "https://www.bilibili.com/video/BV1xx411c7Xz"\n'
@@ -129,7 +131,7 @@ def _seed_video_concept(api_url: str) -> str:
         "POST",
         f"{api_url.rstrip('/')}/api/v1/wiki/pending/{pending_edit_id}/approve",
         {
-            "proposed_content": body,
+            "modified_content": body,
         },
     )
     assert isinstance(approved, dict) and approved.get("success") is True, approved
@@ -202,7 +204,8 @@ def test_wiki_video_knowledge_player_chrome_e2e() -> None:
         player_state = wait_for_state(client, page, _PLAYER_READY_JS, timeout_sec=60.0)
         assert isinstance(player_state, dict), player_state
         assert player_state.get("ready") is True, player_state
-        assert player_state.get("chaptersCount", 0) >= 3, player_state
+        chapters_count = player_state.get("chaptersCount", 0)
+        assert isinstance(chapters_count, int) and chapters_count >= 3, player_state
 
         # 3. Click the second chapter timestamp (02:30) and verify seek action
         seek_result = client.evaluate(

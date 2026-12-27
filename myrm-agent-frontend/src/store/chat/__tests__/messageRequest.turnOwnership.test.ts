@@ -168,7 +168,6 @@ function resetWorld(withPane: boolean) {
   useChatStore.setState({
     chatId: CHAT_ID,
     actionMode: 'agent',
-    searchDepth: 'normal',
     agentConfig: null,
     abortController: null,
     loading: false,

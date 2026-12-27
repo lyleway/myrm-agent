@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import time
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -18,7 +17,6 @@ from patchright.async_api import Error as BrowserDriverError
 
 from myrm_agent_harness.toolkits.browser.wait import WaitStrategy, wait_for_page_ready
 from myrm_agent_harness.toolkits.browser.wait._impl import is_navigation_interrupt
-from myrm_agent_harness.toolkits.web_fetch.router import DomainMetricsManager
 
 _NAVIGATED_AWAY = "Page.evaluate: Execution context was destroyed, most likely because of a navigation."
 _TARGET_CLOSED = "Page.evaluate: Target page, context or browser has been closed"
@@ -115,40 +113,10 @@ async def test_any_other_driver_error_still_propagates() -> None:
         await wait_for_page_ready(page, strategy=WaitStrategy.HYBRID, max_ms=500, quiet_ms=50)
 
 
-async def test_a_domain_without_history_takes_the_fast_path(tmp_path: Path) -> None:
-    manager = DomainMetricsManager(storage_path=tmp_path / "domain_metrics.json")
+async def test_smart_takes_the_fast_path() -> None:
     probe = _Probe(interrupted_calls=0)
     probe.page.wait_for_load_state = AsyncMock(return_value=None)
-    # One earlier visit is a single sample: not enough to say networkidle fails on this domain.
-    manager.get_or_create("example.com").record_networkidle_result(success=True)
 
-    await wait_for_page_ready(
-        probe.page,
-        strategy=WaitStrategy.SMART,
-        max_ms=2000,
-        domain="example.com",
-        domain_metrics_manager=manager,
-    )
+    await wait_for_page_ready(probe.page, strategy=WaitStrategy.SMART, max_ms=2000)
 
     probe.page.wait_for_load_state.assert_not_awaited()
-
-
-async def test_a_domain_where_networkidle_keeps_failing_goes_straight_to_the_hybrid_probe(tmp_path: Path) -> None:
-    manager = DomainMetricsManager(storage_path=tmp_path / "domain_metrics.json")
-    probe = _Probe(interrupted_calls=0)
-    probe.page.wait_for_load_state = AsyncMock(return_value=None)
-    unreliable = manager.get_or_create("example.com")
-    for _ in range(20):
-        unreliable.record_networkidle_result(success=False)
-
-    await wait_for_page_ready(
-        probe.page,
-        strategy=WaitStrategy.SMART,
-        max_ms=2000,
-        quiet_ms=50,
-        grace_period_ms=50,
-        domain="example.com",
-        domain_metrics_manager=manager,
-    )
-
-    probe.page.wait_for_load_state.assert_awaited()

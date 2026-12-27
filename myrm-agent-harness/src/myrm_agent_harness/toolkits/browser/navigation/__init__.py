@@ -50,9 +50,6 @@ if TYPE_CHECKING:
     from patchright.async_api import Page
 
     from myrm_agent_harness.core.security.redirect_hop_guard import PrivateOriginGrants
-    from myrm_agent_harness.toolkits.web_fetch.router.domain_metrics import (
-        DomainMetricsManager,
-    )
 
     from ..pool.circuit_breaker import CircuitBreaker
     from ..pool.config import BrowserMode, NavigationWaitConfig
@@ -71,8 +68,7 @@ class Navigator:
     1. Page navigation (goto) + throttle control + circuit breaker protection
     2. History navigation (back/forward/reload)
     3. Smart wait (hybrid detection: DOM + network dual guarantee)
-    4. Domain-level learning (SMART strategy tuned by historical data)
-    5. The URL policy of downloads (``admit_download`` for a URL the agent asks to download,
+    4. The URL policy of downloads (``admit_download`` for a URL the agent asks to download,
        ``assert_landed_allowed`` for the address any download came from)
 
     Not involved: tab management, snapshot generation, element interaction.
@@ -85,7 +81,6 @@ class Navigator:
         circuit_breaker: CircuitBreaker | None = None,
         wait_config: NavigationWaitConfig | None = None,
         mode: BrowserMode | None = None,
-        domain_metrics_manager: DomainMetricsManager | None = None,
         *,
         allow_private_networks: bool = False,
         private_origins: PrivateOriginGrants | None = None,
@@ -98,7 +93,6 @@ class Navigator:
             circuit_breaker: Circuit breaker (None = no protection).
             wait_config: Wait configuration (None = default STANDARD config).
             mode: Browser mode used to pick the wait strategy (ignored when wait_config is set).
-            domain_metrics_manager: Domain metrics manager for SMART learning.
             allow_private_networks: True in local mode — private and loopback origins
                 stay reachable where this navigator was sent explicitly, and everything
                 else keeps the SSRF policy (cloud metadata is never reachable).
@@ -109,8 +103,6 @@ class Navigator:
         self._page = page
         self._throttle = throttle
         self._circuit_breaker = circuit_breaker
-        self._domain_metrics_manager = domain_metrics_manager
-        self._current_domain: str | None = None
         self._allow_private_networks = allow_private_networks
         self._private_origins = private_origins
 
@@ -174,8 +166,6 @@ class Navigator:
 
     async def _do_navigate(self, url: str) -> tuple[str, str, int]:
         """Execute the actual navigation operation."""
-        self._current_domain = self._extract_domain(url)
-
         parsed = urlparse(url)
         if parsed.scheme in ("about", "data"):
             await self._page.goto(url, wait_until="commit", timeout=5_000)
@@ -328,20 +318,11 @@ class Navigator:
                 cause=cause,
             ) from cause
 
-    @staticmethod
-    def _extract_domain(url: str) -> str:
-        """Extract the domain from a URL."""
-        try:
-            parsed = urlparse(url)
-            return parsed.netloc.lower() or url.lower()
-        except Exception:
-            return url.lower()
-
     async def _wait_for_page_ready(self) -> WaitMetrics:
         """Wait for the page to be ready (smart hybrid detection).
 
         Strategy selection (per configuration):
-        - smart: adaptive detection, fast + accurate, tuned by domain history.
+        - smart: adaptive detection, fast + accurate.
         - hybrid: DOM stable + network idle, dual guarantee.
         - dom_stable: DOM-only detection, fast mode.
         - networkidle: network-only detection, compatibility mode.
@@ -363,8 +344,6 @@ class Navigator:
             max_ms=self._wait_config.wait_timeout_ms,
             quiet_ms=self._wait_config.quiet_ms,
             grace_period_ms=self._wait_config.grace_period_ms,
-            domain=self._current_domain,
-            domain_metrics_manager=self._domain_metrics_manager,
         )
 
     def _log_wait_metrics(self, metrics: WaitMetrics) -> None:

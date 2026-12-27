@@ -125,9 +125,9 @@ CLAIMS = (
     Claim(
         "expires_after",
         promise.expires_after,
-        both=("3d", "2w", "3m", "ISO 8601"),
-        en=('"3d" days, "2w" weeks, "3m" months',),
-        zh=('"3d" 天、"2w" 周、"3m" 月',),
+        both=("30m", "3d", "2w", "30d", "ISO 8601"),
+        en=('"30m" minutes, "3d" days, "2w" weeks; a month is "30d"',),
+        zh=('"30m" 分钟、"3d" 天、"2w" 周；一个月写 "30d"',),
     ),
     Claim(
         "run_is_a_trial",

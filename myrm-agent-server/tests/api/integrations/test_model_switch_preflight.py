@@ -312,9 +312,11 @@ class TestPreflightWindowResolution:
 
     def test_missing_window_skips_warning(self, client: TestClient) -> None:
         """No frontend window and unknown model -> found=False, no warning."""
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         with patch(
-            "app.api.integrations.llms.preflight.model_facts",
-            return_value=None,
+            "app.api.integrations.llms.preflight.resolve_catalog_window",
+            return_value=ResolvedContextWindow(tokens=None, source="unknown"),
         ):
             response = client.post(
                 "/api/v1/integrations/llm/model-switch-preflight",
@@ -331,9 +333,11 @@ class TestPreflightWindowResolution:
 
     def test_backend_resolves_window_from_catalog_info(self, client: TestClient) -> None:
         """Backend resolves max_input_tokens from the model catalog when not provided."""
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         with patch(
-            "app.api.integrations.llms.preflight.model_facts",
-            return_value={"max_input_tokens": 32000},
+            "app.api.integrations.llms.preflight.resolve_catalog_window",
+            return_value=ResolvedContextWindow(tokens=32000, source="declared"),
         ):
             response = client.post(
                 "/api/v1/integrations/llm/model-switch-preflight",
@@ -352,14 +356,14 @@ class TestPreflightWindowResolution:
     def test_backend_does_not_read_max_tokens_as_a_window(self, client: TestClient) -> None:
         """max_tokens is an output budget for part of the catalog, never a context window."""
         with patch(
-            "app.api.integrations.llms.preflight.model_facts",
+            "myrm_agent_harness.toolkits.llms.catalog.inference.model_info",
             return_value={"max_tokens": 64000},
         ):
             response = client.post(
                 "/api/v1/integrations/llm/model-switch-preflight",
                 json={
                     "estimated_tokens": 9000,
-                    "models": [{"model": "gpt-4o"}],
+                    "models": [{"model": "custom-gw/only-output-budget"}],
                 },
             )
         assert response.status_code == 200
@@ -370,17 +374,46 @@ class TestPreflightWindowResolution:
     def test_backend_ignores_nonpositive_windows(self, client: TestClient) -> None:
         """A non-positive window resolves to None -> found=False."""
         with patch(
-            "app.api.integrations.llms.preflight.model_facts",
+            "myrm_agent_harness.toolkits.llms.catalog.inference.model_info",
             return_value={"max_input_tokens": 0},
         ):
             response = client.post(
                 "/api/v1/integrations/llm/model-switch-preflight",
                 json={
                     "estimated_tokens": 9000,
-                    "models": [{"model": "gpt-4o"}],
+                    "models": [{"model": "custom-gw/zero-window"}],
                 },
             )
         assert response.status_code == 200
         item = response.json()["data"]["results"][0]
         assert item["found"] is False
         assert item["new_window"] is None
+
+    def test_full_provider_raw_model_keys_preserve_distinct_windows(self, client: TestClient) -> None:
+        """Two providers sharing a raw model slug keep independent preflight results under providerId/rawModel keys."""
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
+        catalog_map = {
+            "vercel_ai_gateway/anthropic/claude-opus-4.6": ResolvedContextWindow(tokens=200_000, source="declared"),
+            "anthropic/claude-opus-4.6": ResolvedContextWindow(tokens=1_000_000, source="declared"),
+        }
+        with patch(
+            "app.api.integrations.llms.preflight.resolve_catalog_window",
+            side_effect=lambda model: catalog_map.get(model, ResolvedContextWindow(tokens=None, source="unknown")),
+        ):
+            response = client.post(
+                "/api/v1/integrations/llm/model-switch-preflight",
+                json={
+                    "estimated_tokens": 150_000,
+                    "models": [
+                        {"model": "vercel_ai_gateway/anthropic/claude-opus-4.6"},
+                        {"model": "anthropic/claude-opus-4.6"},
+                    ],
+                },
+            )
+        assert response.status_code == 200
+        by_model = {item["model"]: item for item in response.json()["data"]["results"]}
+        assert by_model["vercel_ai_gateway/anthropic/claude-opus-4.6"]["new_window"] == 200_000
+        assert by_model["vercel_ai_gateway/anthropic/claude-opus-4.6"]["will_compress"] is True
+        assert by_model["anthropic/claude-opus-4.6"]["new_window"] == 1_000_000
+        assert by_model["anthropic/claude-opus-4.6"]["will_compress"] is False

@@ -43,6 +43,17 @@ _SCROLL_MESSAGES_JS = """(() => {
   return { ok: true };
 })()"""
 
+# The chat id is unknown to the server, so the page's own load ends in not-found after its retries. Injecting before that
+# settles lets the late not-found replace the chat UI with NextError, so the fixture waits for the settle first.
+_CHAT_LOAD_SETTLED_JS = f"""(() => {{
+  const state = window.__myrmChatStore?.getState?.();
+  const settled =
+    state?.chatId === {json.dumps(_CHAT_ID)} &&
+    state.loading !== true &&
+    (state.isMessagesLoaded === true || state.notFound === true || state.loadError === true);
+  return {{ ready: settled === true }};
+}})()"""
+
 _INJECT_EVIDENCE_MESSAGE_JS = f"""(() => {{
   const chatStore = window.__myrmChatStore;
   if (!chatStore?.getState || !chatStore.setState) {{
@@ -255,6 +266,7 @@ def test_memory_citations_evidence_button_opens_unified_sheet() -> None:
     with open_mcp_page(chat_url, request_timeout_sec=300.0) as (client, page):
         client.evaluate(page, _DISMISS_MIGRATION_JS, timeout_sec=15.0)
         wait_for_react_e2e_bridge(client, page, timeout_sec=90.0, page_url=chat_url)
+        wait_for_state(client, page, _CHAT_LOAD_SETTLED_JS, timeout_sec=60.0)
 
         injected = client.evaluate(page, _INJECT_EVIDENCE_MESSAGE_JS, timeout_sec=15.0)
         assert isinstance(injected, dict), injected

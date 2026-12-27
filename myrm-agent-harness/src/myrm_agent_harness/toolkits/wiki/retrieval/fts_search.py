@@ -25,9 +25,12 @@
 Wiki index read operations mixin. Keeps hybrid search fusion, the publish gate and
 truth lookup apart from the write side in `FtsWriteMixin`, so each module stays
 single-responsibility and within size limits. The FTS publish gate is a SQL predicate
-of the match query itself, so ranking, LIMIT and OFFSET count published pages only; the
+of the match query itself, so ranking and LIMIT count published pages only; the
 vector side filters its hits after the search because vectors are written for
-published pages only.
+published pages only. A search returns at most ``limit`` pages, best first, and does not
+page: the SQL window is cut by the raw rank of the primary and the shared indexes
+together while the shared relevance is decayed afterwards, so consecutive windows would
+repeat and skip pages.
 """
 
 from __future__ import annotations
@@ -137,10 +140,10 @@ class FtsSearchMixin:
     def _filter_published(self, conn: sqlite3.Connection, results: list[tuple[str, float]]) -> list[tuple[str, float]]:
         return [(name, score) for name, score in results if self._is_published(conn, name)]
 
-    def _query_fts(self, conn: sqlite3.Connection, fts_query: str, limit: int, offset: int) -> list[tuple[str, float]]:
+    def _query_fts(self, conn: sqlite3.Connection, fts_query: str, limit: int) -> list[tuple[str, float]]:
         """Run the gated match over the primary index and every attached shared index; best match first.
 
-        Fetches ``2 * limit`` rows from ``offset`` so the hybrid fusion has more candidates to rank.
+        Fetches ``2 * limit`` rows so the hybrid fusion has more candidates to rank.
         """
         fts_tables = attached_tables(conn, "wiki_fts")
         fts_union = " UNION ALL ".join(
@@ -151,14 +154,12 @@ class FtsSearchMixin:
             SELECT concept_name, rank, src_tbl
             FROM ({fts_union})
             ORDER BY rank
-            LIMIT ? OFFSET ?
+            LIMIT ?
             """,
-            (*((fts_query,) * len(fts_tables)), limit * 2, offset),
+            (*((fts_query,) * len(fts_tables)), limit * 2),
         )
         results: list[tuple[str, float]] = []
         for row in cursor.fetchall():
-            if self._is_sidecar_entry(str(row["concept_name"])):
-                continue
             # The primary vault has decay 1.0; attached shared vaults get 0.9 so generic terms
             # cannot overtake the primary vault's own pages.
             decay = 0.9 if str(row["src_tbl"]).startswith("pub_") else 1.0
@@ -171,9 +172,9 @@ class FtsSearchMixin:
             return self._vector, self._embedding
         return None
 
-    async def search(self, query: str, limit: int = 5, offset: int = 0) -> list[tuple[str, float]]:
+    async def search(self, query: str, limit: int = 5) -> list[tuple[str, float]]:
         """
-        Search the index and return (concept_name, score).
+        Search the index and return at most ``limit`` (concept_name, score) pairs.
         With a vector arm, performs FTS5 + Vector search and fuses via RRF; the text match needs every term, and
         the vector arm covers a question the terms do not all appear in. Without one, the text match is the only
         arm: it takes a page that has any term and ranks by BM25, so a long question still finds its page.
@@ -193,7 +194,7 @@ class FtsSearchMixin:
                 return []
             with self._get_conn() as conn:
                 try:
-                    return self._query_fts(conn, fts_query, limit, offset)
+                    return self._query_fts(conn, fts_query, limit)
                 except sqlite3.ProgrammingError:
                     raise  # a query the code built wrongly is a bug to surface, not a damaged index to heal
                 except sqlite3.DatabaseError as e:
@@ -202,7 +203,7 @@ class FtsSearchMixin:
                         return []
                     logger.info("FTS5 auto-heal succeeded, retrying search")
                     with contextlib.suppress(sqlite3.DatabaseError):
-                        return self._query_fts(conn, fts_query, limit, offset)
+                        return self._query_fts(conn, fts_query, limit)
                     return []
 
         fts_results = await asyncio.to_thread(sync_fts_search)
@@ -215,10 +216,8 @@ class FtsSearchMixin:
             await self._ensure_collection()
             try:
                 query_vec = await embedding.embed(query)
-                # Note: VectorStore search doesn't natively support offset, we slice the result
-                search_limit = limit + offset
-                search_res = await vector.search(self._collection_name, query_vector=query_vec, limit=search_limit)
-                for res in search_res[offset:]:
+                search_res = await vector.search(self._collection_name, query_vector=query_vec, limit=limit)
+                for res in search_res:
                     candidate = str(res.document.metadata.get("concept_name", res.document.id))
                     if self._is_sidecar_entry(candidate):
                         continue

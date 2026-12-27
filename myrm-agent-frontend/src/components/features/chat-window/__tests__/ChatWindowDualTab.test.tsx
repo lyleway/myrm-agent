@@ -34,7 +34,9 @@ vi.mock('../MessageListSkeleton', () => ({
 }));
 vi.mock('../ToolApprovalDialog', () => ({ default: () => null }));
 vi.mock('../ToolApprovalExpiryWatcher', () => ({ default: () => null }));
-vi.mock('../AgentInfoBanner', () => ({ default: () => null }));
+vi.mock('../AgentIdentityChip', () => ({ AgentIdentityChip: () => null }));
+vi.mock('../SessionLiveRail', () => ({ SessionLiveRail: () => null }));
+vi.mock('../SessionActionsMenu', () => ({ SessionActionsMenu: () => null }));
 vi.mock('../YoloModeBanner', () => ({ default: () => null }));
 vi.mock('../EStopBanner', () => ({ default: () => null }));
 vi.mock('../ExtensionDisconnectedBanner', () => ({ default: () => null }));
@@ -43,7 +45,6 @@ vi.mock('../ChatWindowSatellites', () => ({
   default: () => null,
   GoalControlPlane: () => null,
   GoalStatusCard: () => null,
-  LifeStatusCapsule: () => null,
 }));
 vi.mock('../ParentChatLink', () => ({ ParentChatLink: () => null }));
 vi.mock('../ChatCronLink', () => ({ ChatCronLink: () => null }));

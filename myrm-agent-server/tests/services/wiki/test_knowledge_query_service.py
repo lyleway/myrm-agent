@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from myrm_agent_harness.toolkits.wiki.core.types import QueryResult
+from myrm_agent_harness.toolkits.wiki.core.types import QueryResult, WikiQueryCoverage
 
 from app.services.wiki.knowledge_query_service import execute_wiki_knowledge_query
 from app.services.wiki.vault.resolver import resolve_shared_wiki_vault_paths
@@ -102,3 +102,25 @@ async def test_execute_wiki_knowledge_query_resolves_shared_context_paths() -> N
         assert kwargs["agent_id"] == "test_agent"
         assert len(kwargs["public_dirs"]) == 2
         assert kwargs["public_dir_labels"].get("kb_ctx_1") == "Team Wiki"
+
+
+@pytest.mark.asyncio
+async def test_execute_wiki_knowledge_query_keeps_the_answer_to_page_text_and_passes_the_coverage_on() -> None:
+    coverage = WikiQueryCoverage(read=3, unread_pages=("herd-4", "herd-5"))
+    archiver = MagicMock()
+    archiver.query_wiki = AsyncMock(
+        return_value=QueryResult(
+            question="How many herds?",
+            answer="Three herds were recorded.",
+            related_articles=["herd"],
+            confidence_score=0.8,
+            coverage=coverage,
+        ),
+    )
+    archiver._structure = MagicMock()
+
+    result = await execute_wiki_knowledge_query(agent_id="default", question="How many herds?", archiver=archiver)
+
+    assert result.answer == "Three herds were recorded."
+    assert "Retrieved pages not read" not in result.answer
+    assert result.retrieval_result.coverage == coverage

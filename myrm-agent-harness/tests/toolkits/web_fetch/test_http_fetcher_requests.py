@@ -1,4 +1,4 @@
-"""Tests for the request layer of HttpFetcher: redirects, SSRF pinning, proxy pool, session vault, cache headers."""
+"""Tests for the request layer of HttpFetcher: redirects, SSRF pinning, proxy pool, anonymous requests, cache headers."""
 
 from __future__ import annotations
 
@@ -35,7 +35,6 @@ async def test_fetch_with_redirects_text_response(install_fake_curl_session: Asy
         result = await fetcher._fetch_with_redirects(
             "https://blocked.example/article",
             headers={},
-            cookie_jar=None,
             enable_ssrf_shield=False,
             allowed_hosts=[],
         )
@@ -59,7 +58,6 @@ async def test_fetch_with_redirects_304(install_fake_curl_session: AsyncMock) ->
     result = await fetcher._fetch_with_redirects(
         "https://blocked.example/article",
         headers={"If-None-Match": "abc"},
-        cookie_jar=None,
         enable_ssrf_shield=False,
         allowed_hosts=[],
     )
@@ -82,7 +80,6 @@ async def test_fetch_with_redirects_binary_body(install_fake_curl_session: Async
     result = await fetcher._fetch_with_redirects(
         "https://blocked.example/doc.pdf",
         headers={},
-        cookie_jar=None,
         enable_ssrf_shield=False,
         allowed_hosts=[],
     )
@@ -139,7 +136,6 @@ async def test_fetch_with_redirects_follows_location(install_fake_curl_session: 
     result = await fetcher._fetch_with_redirects(
         "https://blocked.example/old",
         headers={},
-        cookie_jar=None,
         enable_ssrf_shield=False,
         allowed_hosts=[],
     )
@@ -163,7 +159,6 @@ async def test_fetch_with_redirects_ssrf_blocked(install_fake_curl_session: Asyn
         await fetcher._fetch_with_redirects(
             "http://127.0.0.1/internal",
             headers={},
-            cookie_jar=None,
             enable_ssrf_shield=True,
             allowed_hosts=[],
         )
@@ -185,7 +180,6 @@ async def test_fetch_with_redirects_redirect_missing_location(install_fake_curl_
     result = await fetcher._fetch_with_redirects(
         "https://blocked.example/old",
         headers={},
-        cookie_jar=None,
         enable_ssrf_shield=False,
         allowed_hosts=[],
     )
@@ -207,7 +201,6 @@ async def test_fetch_with_redirects_too_many_redirects(install_fake_curl_session
     result = await fetcher._fetch_with_redirects(
         "https://blocked.example/loop",
         headers={},
-        cookie_jar=None,
         enable_ssrf_shield=False,
         allowed_hosts=[],
     )
@@ -224,7 +217,6 @@ async def test_fetch_with_redirects_async_fetcher_exception(install_fake_curl_se
     result = await fetcher._fetch_with_redirects(
         "https://blocked.example/article",
         headers={},
-        cookie_jar=None,
         enable_ssrf_shield=False,
         allowed_hosts=[],
     )
@@ -253,25 +245,9 @@ async def test_proxy_pool_injects_proxy_kwarg(install_fake_curl_session: AsyncMo
 
 
 @pytest.mark.asyncio
-async def test_session_vault_load_failure_returns_none() -> None:
-    mock_vault = MagicMock()
-    mock_vault.load = AsyncMock(side_effect=RuntimeError("vault unavailable"))
-    fetcher = HttpFetcher(session_vault=mock_vault)
-
-    async def fake_fetch_with_redirects(*_args: object, **_kwargs: object) -> FetchResult | None:
-        return success_result()
-
-    with patch.object(fetcher, "_fetch_with_redirects", side_effect=fake_fetch_with_redirects):
-        result = await fetcher.fetch("https://blocked.example/article")
-
-    assert result is not None
-
-
-@pytest.mark.asyncio
-async def test_session_vault_empty_entry_skips_cookies(install_fake_curl_session: AsyncMock) -> None:
-    mock_vault = MagicMock()
-    mock_vault.load = AsyncMock(return_value=None)
-    fetcher = HttpFetcher(session_vault=mock_vault)
+async def test_fetch_sends_no_cookies(install_fake_curl_session: AsyncMock) -> None:
+    """Requests are anonymous: web_fetch attaches no saved login or cookie of the user."""
+    fetcher = HttpFetcher()
 
     mock_response = MagicMock()
     mock_response.status_code = 200
@@ -330,7 +306,6 @@ async def test_fetch_markdown_content_type_returns_text_payload(install_fake_cur
     result = await fetcher._fetch_with_redirects(
         "https://docs.example/guide",
         headers={"Accept": "text/markdown, text/html;q=0.9, */*;q=0.1"},
-        cookie_jar=None,
         enable_ssrf_shield=False,
         allowed_hosts=[],
     )

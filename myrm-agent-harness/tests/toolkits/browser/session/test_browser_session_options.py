@@ -101,13 +101,6 @@ class TestSnapshotAndRefs:
 
 
 class TestAccessors:
-    def test_the_cached_hash_of_a_domain_is_returned_and_an_unknown_domain_has_none(self) -> None:
-        session = _session()
-        session._session_hash_cache["example.com"] = "abc"
-
-        assert session.get_session_hash("example.com") == "abc"
-        assert session.get_session_hash("other.test") is None
-
     async def test_web_vitals_are_collected_for_the_active_page(self) -> None:
         session = _session()
         await session.new_tab()

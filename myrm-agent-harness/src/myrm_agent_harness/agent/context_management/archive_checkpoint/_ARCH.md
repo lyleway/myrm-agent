@@ -9,7 +9,7 @@ Lite-LLM archive summary checkpoints for pruned tool outputs. Persists bounded s
 |------|------|-------------|-------|
 | `types.py` | Core | `ARCHIVE_CHECKPOINT_EVENT_TYPE`, `ArchiveCheckpointRecord` DTO | ✅ |
 | `store.py` | Core | `ArchiveCheckpointStore` Protocol + `EpisodicMemoryArchiveCheckpointStore` + `list_recent_checkpoints` scroll helper | ✅ |
-| `summary_service.py` | Core | `ArchiveSummaryService` bounded async dispatch + TaskMetrics telemetry | ✅ |
+| `summary_service.py` | Core | `ArchiveSummaryService` bounded async dispatch, model-window-aware input clipping, and TaskMetrics telemetry | ✅ |
 | `__init__.py` | Package | Public exports | ✅ |
 
 ## Key Dependencies

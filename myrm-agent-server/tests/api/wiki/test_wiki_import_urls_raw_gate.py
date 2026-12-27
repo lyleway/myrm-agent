@@ -228,29 +228,12 @@ def test_import_urls_redacts_credential_content(tmp_path: Path) -> None:
     assert secret not in stored and "[REDACTED:" in stored
 
 
-def test_import_video_bilibili_success(tmp_path: Path) -> None:
-    from langchain_core.documents import Document
+def test_import_video_bilibili_is_refused_as_unsupported(tmp_path: Path) -> None:
+    client, _archiver, structure = _build_import_client(tmp_path)
 
-    client, archiver, structure = _build_import_client(tmp_path)
-    fake_doc = Document(
-        page_content="00:00 Welcome\n00:30 System Architecture Design",
-        metadata={
-            "title": "Clean Arch Video",
-            "author_name": "Software Guru",
-            "duration": "10:00",
-            "bvid": "BV1xx411c7Xz",
-        },
-    )
-
-    with (
-        patch(
-            "myrm_agent_harness.core.security.guards.ssrf.async_validate_url_for_ssrf",
-            new=AsyncMock(return_value=SSRFResult(safe=True)),
-        ),
-        patch(
-            "myrm_agent_harness.toolkits.wiki.pipeline.ingress.video_ingress.extract_bilibili_subtitle",
-            new=AsyncMock(return_value=fake_doc),
-        ),
+    with patch(
+        "myrm_agent_harness.core.security.guards.ssrf.async_validate_url_for_ssrf",
+        new=AsyncMock(return_value=SSRFResult(safe=True)),
     ):
         try:
             response = client.post(
@@ -267,16 +250,10 @@ def test_import_video_bilibili_success(tmp_path: Path) -> None:
 
     assert response.status_code == 200
     data = response.json()
-    assert data["success"] is True
-    assert data["status"] == "success"
-    assert data["error_code"] is None
-    rel_path = data["relative_path"]
-    assert rel_path.lower().startswith("videos/")
-    raw_path = structure.get_raw_file_path(rel_path)
-    assert raw_path.is_file()
-    content = raw_path.read_text(encoding="utf-8")
-    assert "Clean Arch Video" in content
-    assert "Software Guru" in content
+    assert data["success"] is False
+    assert data["error_code"] == "nothing_readable"
+    assert "Unsupported video URL" in data["error"]
+    assert [path for path in structure.raw_dir.rglob("*") if path.is_file()] == []
 
 
 def test_import_video_ssrf_blocked(tmp_path: Path) -> None:

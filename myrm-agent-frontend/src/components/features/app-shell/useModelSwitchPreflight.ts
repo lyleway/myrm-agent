@@ -59,15 +59,24 @@ export function useModelSwitchPreflight({
     }
     preflightRequestedRef.current = signature;
 
-    fetchModelSwitchPreflight(
-      estimatedTokens,
-      pairs.map((p) => ({ model: p.liteName, max_input_tokens: p.maxInput })),
-      compressStartRatio,
-      turnCount,
-      chatId,
+    const controller = new AbortController();
+    Promise.resolve(
+      fetchModelSwitchPreflight(
+        estimatedTokens,
+        pairs.map((p) => ({ model: p.modelKey, max_input_tokens: p.maxInput })),
+        compressStartRatio,
+        turnCount,
+        chatId,
+      ),
     ).then((results) => {
+      if (controller.signal.aborted || !results) {
+        return;
+      }
       setPreflightMap(mapPreflightResults(pairs, results));
     });
+    return () => {
+      controller.abort();
+    };
   }, [open, estimatedTokens, capabilities, enabledModels, providers, compressStartRatio, turnCount, chatId]);
 
   return preflightMap;

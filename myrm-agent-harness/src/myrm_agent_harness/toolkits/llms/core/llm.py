@@ -37,6 +37,7 @@ import logging
 from typing import Any
 from urllib.parse import urlparse
 
+from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
 from myrm_agent_harness.core.config.wire import DEFAULT_WIRE_PROTOCOL, WireProtocol
 from myrm_agent_harness.toolkits.llms.adapters.chat_model import (
     TransportChatModel as TransportChatModel,
@@ -129,6 +130,7 @@ _NEVER_MIRRORED = frozenset(
         "empty_retry_enabled",
         "empty_retry_max_attempts",
         "empty_retry_delay",
+        "resolved_metadata",
     }
 )
 
@@ -200,6 +202,7 @@ def create_chat_model(
     wire_protocol: WireProtocol = DEFAULT_WIRE_PROTOCOL,
     reasoning_effort: str | None = None,
     egress_proxy: str | None = None,
+    resolved_metadata: ResolvedModelMetadata | None = None,
     **kwargs: Any,
 ) -> "TransportChatModel":
     """Unified factory for creating TransportChatModel instances across all providers.
@@ -318,5 +321,7 @@ def create_chat_model(
     apply_client_attribution(base_url, model, llm_kwargs)
 
     llm_kwargs = clean_model_kwargs(llm_kwargs, model)
+    if resolved_metadata is not None:
+        llm_kwargs["resolved_metadata"] = resolved_metadata
 
     return TransportChatModel(**llm_kwargs)

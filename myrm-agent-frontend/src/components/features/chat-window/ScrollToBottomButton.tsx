@@ -44,10 +44,13 @@ const ScrollToBottomButton = memo<ScrollToBottomButtonProps>(
     const countDisplay = pendingCount > 0 ? pendingCount : null;
 
     return (
-      <div className="fixed right-4 md:right-6 bottom-44 md:bottom-48 z-40 flex flex-col items-end gap-1.5">
+      <div
+        className="fixed right-4 md:right-6 xl:right-12 z-40 flex flex-col items-end gap-1.5"
+        style={{ bottom: 'calc(var(--composer-dock-height, 14rem) + 0.5rem)' }}
+      >
         {/* Exact Pending-Count Cue: 1-3 lines progressive disclosure */}
         {pendingItems.length > 0 && (
-          <div className="flex flex-col gap-1 rounded-xl border border-border/80 bg-background/95 p-2 shadow-md backdrop-blur-sm text-[11px] max-w-56 animate-in fade-in slide-in-from-bottom-1">
+          <div className="flex flex-col gap-1 rounded-xl border border-border/80 bg-background/95 p-2 shadow-md text-[11px] max-w-56 animate-in fade-in slide-in-from-bottom-1">
             {pendingItems.slice(0, 3).map((item) => (
               <div key={item.messageId} className="flex items-center gap-1.5 truncate text-muted-foreground">
                 <span className="font-semibold uppercase tracking-wider text-[10px] text-foreground/80">
@@ -82,7 +85,7 @@ const ScrollToBottomButton = memo<ScrollToBottomButtonProps>(
                 ]
               : [
                   'h-9 w-9 rounded-full',
-                  'bg-background/90 backdrop-blur-sm text-muted-foreground',
+                  'bg-background/95 text-muted-foreground',
                   'border-border',
                   'hover:text-foreground hover:border-foreground/20',
                 ],

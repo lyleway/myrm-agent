@@ -5,7 +5,6 @@
 - session.browser_session_tab_mixin::BrowserSessionTabMixin (POS: tab-management APIs for BrowserSession, inherited)
 - session.browser_session_captcha_mixin::BrowserSessionCaptchaMixin (POS: CAPTCHA step of BrowserSession navigation, inherited)
 - captcha protocols (POS: CAPTCHA result type consumed by the navigate() escalation path)
-- web_fetch site experience store (POS: post-navigation experience injection)
 - exceptions::BrowserLaunchError, EngineUnavailableError (POS: launch failure vs. engine switch refused before any state change)
 - pool.engine_affinity::get_engine_affinity_store (POS: per-domain engine hint store)
 - utils.page_health::PageUnresponsiveError (POS: bounded browser and page health primitives)
@@ -135,7 +134,7 @@ class BrowserSessionNavigationMixin(BrowserSessionTabMixin, BrowserSessionCaptch
         return f"{result}\n\nInteractive refs:\n{summary}"
 
     async def navigate(self, url: str, verify_goal: str | None = None) -> str:
-        """Navigate to URL (auto-injects site experience, auto-detects CAPTCHA)."""
+        """Navigate to URL (auto-injects domain skill hints, auto-detects CAPTCHA)."""
         url = canonical_navigation_url(url)
         await self._ensure_not_user_takeover()
         if not self._tab_controller.list_tabs():
@@ -356,9 +355,9 @@ class BrowserSessionNavigationMixin(BrowserSessionTabMixin, BrowserSessionCaptch
         if captcha_msg:
             result = f"{result}\n{captcha_msg}"
 
-        experience_hint = self._get_site_experience_hint(final_url)
-        if experience_hint:
-            result = f"{result}\n{experience_hint}"
+        domain_skill_hint = self._get_domain_skill_hint(final_url)
+        if domain_skill_hint:
+            result = f"{result}\n{domain_skill_hint}"
 
         if verify_goal and baseline_screenshot:
             await self.notify_progress(f"Verifying navigation goal: '{verify_goal}'...")
@@ -440,42 +439,20 @@ class BrowserSessionNavigationMixin(BrowserSessionTabMixin, BrowserSessionCaptch
                 ) from exc
 
     @staticmethod
-    def _get_site_experience_hint(url: str) -> str:
-        """Query site experience and domain skill tools, format as injected text."""
+    def _get_domain_skill_hint(url: str) -> str:
+        """Format the URL's domain skill tool signatures and known traps as injected text."""
         parts: list[str] = []
-
-        try:
-            from ...web_fetch.router import (
-                get_global_domain_metrics_manager,
-                get_global_site_experience_store,
-            )
-
-            domain = urlparse(url).netloc.lower()
-            if not domain:
-                return ""
-
-            store = get_global_site_experience_store()
-            metrics_manager = get_global_domain_metrics_manager()
-            experience, possibly_stale = store.get(domain, domain_metrics_manager=metrics_manager)
-
-            if experience is not None and not experience.is_empty():
-                parts.append(experience.format_for_injection(possibly_stale=possibly_stale))
-        except Exception:
-            pass
 
         try:
             from ..domain_skills import get_global_domain_skill_store
 
-            skill_store = get_global_domain_skill_store()
-            matches = skill_store.match(url)
-            for manifest in matches:
+            for manifest in get_global_domain_skill_store().match(url):
                 sigs = manifest.tool_signatures()
                 if sigs:
                     parts.append(f"Available domain tools (use browser_manage_tool action='run_site_tool'): {sigs}")
                 if manifest.known_traps:
-                    traps = "; ".join(manifest.known_traps)
-                    parts.append(f"Known traps: {traps}")
+                    parts.append(f"Known traps: {'; '.join(manifest.known_traps)}")
         except Exception:
             pass
 
-        return " | ".join(parts) if parts else ""
+        return " | ".join(parts)

@@ -134,7 +134,7 @@ function AppLayout({ children, configReadinessDegraded = false, onRetryConfigRea
           onClick={() => layout.setIsMobileSidebarOpen(true)}
           className={cn(
             'fixed top-4 left-4 z-40 p-2 rounded-lg after:absolute after:-inset-[5px]',
-            'bg-background/80 backdrop-blur-sm',
+            'bg-background/95 shadow-xs',
             'border border-border/50',
             'text-muted-foreground hover:text-foreground',
             'hover:bg-muted transition-all duration-300',

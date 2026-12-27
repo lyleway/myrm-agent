@@ -283,7 +283,7 @@ class TestEdgeCases:
                 "every_minutes": 15,
                 "recurring_confirmed": True,
                 "max_fires": 200,
-                "expires_after": "1m",
+                "expires_after": "30d",
             }
         )
         parsed = json.loads(result)

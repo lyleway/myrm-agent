@@ -1,9 +1,8 @@
 """[INPUT]
 - app.ai_agents.general_agent.agent::GeneralAgent (POS: 通用 Agent 核心实现。管理 Agent 初始化与流式执行， 工具创建委托给 ToolSetupMixin，资源释放委托给 AgentLifecycleMixin。)
 - app.ai_agents.general_agent.mount_resolver::ResolvedMountPlan (POS: Pure resolver layer between channel ingress and GeneralAgent factory wiring.)
-- app.ai_agents.prompts.general_agent_prompt::coerce_prompt_mode / get_core_system_prompt / SEARCH_DEEP_SUFFIX / SEARCH_DEEP_SUFFIX_ZH (POS: GeneralAgent 核心系统提示词。支持两档 Prompt Mode（full/search）与中英双语（默认英文）， 同一 mode + locale 的 prompt 字符串跨用户稳定以最大化 KV Cache 命中率。)
+- app.ai_agents.prompts.general_agent_prompt::coerce_prompt_mode / get_core_system_prompt (POS: GeneralAgent 核心系统提示词。支持两档 Prompt Mode（full/search）与中英双语（默认英文）， 同一 mode + locale 的 prompt 字符串跨用户稳定以最大化 KV Cache 命中率。)
 - app.ai_agents.general_agent.kanban_tool_mode::resolve_kanban_tool_mode (POS: GeneralAgent factory 的 Kanban 工具 bind 解析辅助模块；TaskRunner 强制 worker，chat 默认 orchestrator。)
-- myrm_agent_harness.utils.locale::is_chinese (POS: Shared locale utilities consumed by channel i18n, error diagnostics, and component text fallbacks.)
 - myrm_agent_harness.toolkits.kanban::get_worker_lifecycle_guidance (POS: Kanban toolkit entry point. Aggregates dispatcher, protocols, built-in implementations, and data models for the protocol-first kanban framework.)
 - app.ai_agents.prompts.shared_rules::DESKTOP_CONTROL_RULES (POS: 跨 Agent 共享规则常量。供多个 Agent 提示词复用的通用规则片段，除桌面控制外均支持中英双语，提供任务完整性、桌面控制等核心护栏；用户指令的优先级只由 user_instructions 消息头声明。桌面控制规则是底层工具调用协议，只有英文版，由 factory 注入。)
 
@@ -35,16 +34,6 @@ def build_system_prompt(
         mode=coerce_prompt_mode(agent_wrapper.prompt_mode),
         locale=prompt_locale,
     )
-
-    if agent_wrapper.prompt_mode == "search" and getattr(agent_wrapper, "search_depth", "normal") == "deep":
-        from myrm_agent_harness.utils.locale import is_chinese
-
-        from app.ai_agents.prompts.general_agent_prompt import (
-            SEARCH_DEEP_SUFFIX,
-            SEARCH_DEEP_SUFFIX_ZH,
-        )
-
-        system_prompt += SEARCH_DEEP_SUFFIX_ZH if is_chinese(prompt_locale) else SEARCH_DEEP_SUFFIX
 
     if getattr(agent_wrapper, "unattended_mode", False):
         system_prompt += (

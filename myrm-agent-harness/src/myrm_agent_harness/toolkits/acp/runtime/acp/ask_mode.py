@@ -8,14 +8,16 @@
 - ReportedMode: the mode a session is in as its agent reports it, the modes it offers and the request that changes it
 - SessionReport: what an agent reports of a session it has just opened or given back, and the mode it reports there
 - expected_ask_mode: the mode in which the agent of a config asks the host, from its contract or its own ``ask_mode``
+- ask_proof_refusal: why ``safe`` is refused for an agent whose contract declares no proof that it asks, before anything is started
 - hold_to_ask_mode: put a session in the mode in which its agent asks the host, or say why the agent cannot be run in ``safe``
 
 [POS]
 What ``safe`` rests on for an ACP agent: the session is in the mode in which the agent puts what it may not do to the
 host. An agent reports that mode as session modes (``modes``) or as a ``mode`` option among its config options
 (``configOptions``); the agent's own report is the only authority on what it will do. A session the host has no mode to
-hold the agent to (an agent that is neither in the contract nor declared one), or one the agent reports no mode for,
-cannot be held to ``safe`` at all, so it is refused instead of run on the agent's own say-so.
+hold the agent to (an agent that is neither in the contract nor declared one, or whose contract declares it has none),
+or one the agent reports no mode for, cannot be held to ``safe`` at all, so it is refused instead of run on the agent's
+own say-so. What the contract alone settles is refused before the agent is started.
 """
 
 from __future__ import annotations
@@ -94,6 +96,21 @@ def expected_ask_mode(config: RuntimeConfig) -> str | None:
     """The mode in which the agent of ``config`` asks the host: the contract's for a known agent, else its ``ask_mode``."""
     profile = command_driver(config.command)
     return profile.acp_ask_mode if profile is not None else config.ask_mode
+
+
+def ask_proof_refusal(config: RuntimeConfig, agent: str) -> str | None:
+    """Why ``config`` cannot be run in ``safe``, read from the contract alone; ``None`` when the contract does not rule it out.
+
+    A contract that declares no proof that its agent asks leaves no session a mode could hold the agent to, so the
+    answer needs no process: asking the agent to vouch for itself would be running it on its own say-so.
+    """
+    profile = command_driver(config.command)
+    if config.permission_mode != "safe" or profile is None or not profile.acp_no_ask_proof:
+        return None
+    return (
+        f"Agent '{agent}' ({profile.title}) gives the host nothing that shows it asks before it acts, so it cannot be "
+        "held to 'safe': run it with permission mode 'allow_all'"
+    )
 
 
 async def hold_to_ask_mode(

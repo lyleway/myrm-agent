@@ -33,7 +33,6 @@ from app.api.memory.operations import (
     import_rollback_preview,
     memory_graph,
     pending,
-    radar,
     reindex,
     tool_guidance,
     working_state,
@@ -98,7 +97,6 @@ router.include_router(backup_remote.router, tags=["memory-backup-remote"])
 router.include_router(reindex.router, tags=["memory-reindex"])
 router.include_router(external_transcripts.router, tags=["memory-external-transcripts"])
 router.include_router(domain_mesh.router, tags=["memory-domain-mesh"])
-router.include_router(radar.router, tags=["memory-radar"])
 router.include_router(follow_ups_router, tags=["memory-follow-ups"])
 if is_local_mode():
     router.include_router(migration_readiness_fixture_router, tags=["memory-test-fixtures"])

@@ -1,53 +1,86 @@
-"""Tests for core.config.llm — framework-agnostic LLM configuration.
+"""Tests for core.config.llm and core.config.model_identity — framework-agnostic LLM configuration.
 
-Covers CustomModelDef and LLMConfig: construction, validation, immutability,
-from_env(), and type identity with the agent.config.llm re-export.
+Covers ModelIdentity, ModelPricing, ResolvedModelMetadata, and LLMConfig: construction, validation,
+immutability, from_env(), and type identity with the agent.config.llm re-exports.
 """
 
 import pytest
 from pydantic import ValidationError
 
-from myrm_agent_harness.core.config.llm import CustomModelDef, LLMConfig
+from myrm_agent_harness.core.config.llm import LLMConfig
+from myrm_agent_harness.core.config.model_identity import (
+    ModelIdentity,
+    ModelPricing,
+    ResolvedModelMetadata,
+)
 
 
-class TestCustomModelDef:
-    def test_basic_creation(self) -> None:
-        d = CustomModelDef(model_id="ollama/llama3.2")
-        assert d.model_id == "ollama/llama3.2"
-        assert d.context_length == 8192
-        assert d.max_tokens == 4096
-        assert d.supports_tools is True
-        assert d.supports_streaming is True
-        assert d.supports_vision is False
-        assert d.supports_video is False
+class TestModelIdentity:
+    def test_preserves_nested_organization_namespaces(self) -> None:
+        ident = ModelIdentity.from_provider_model("deepinfra", "Qwen/Qwen3.8-2.4T-A95B")
+        assert ident.provider_id == "deepinfra"
+        assert ident.raw_model == "Qwen/Qwen3.8-2.4T-A95B"
+        assert ident.qualified_id == "deepinfra/Qwen/Qwen3.8-2.4T-A95B"
 
-    def test_custom_values(self) -> None:
-        d = CustomModelDef(
-            model_id="vllm/qwen2.5-72b",
-            context_length=131072,
-            max_tokens=16384,
-            supports_vision=True,
-            supports_video=True,
-        )
-        assert d.context_length == 131072
-        assert d.max_tokens == 16384
-        assert d.supports_vision is True
-        assert d.supports_video is True
+        vercel = ModelIdentity.from_provider_model("vercel_ai_gateway", "anthropic/claude-opus-4.6")
+        assert vercel.raw_model == "anthropic/claude-opus-4.6"
+        assert vercel.qualified_id == "vercel_ai_gateway/anthropic/claude-opus-4.6"
 
-    def test_frozen_immutability(self) -> None:
-        d = CustomModelDef(model_id="test")
-        with pytest.raises(AttributeError):
-            d.context_length = 999  # type: ignore[misc]
+    def test_folds_only_redundant_leading_provider_prefix(self) -> None:
+        vercel = ModelIdentity.from_provider_model("vercel_ai_gateway", "vercel_ai_gateway/anthropic/claude-opus-4.6")
+        assert vercel.raw_model == "anthropic/claude-opus-4.6"
+        assert vercel.qualified_id == "vercel_ai_gateway/anthropic/claude-opus-4.6"
 
-    def test_equality(self) -> None:
-        a = CustomModelDef(model_id="x", context_length=100)
-        b = CustomModelDef(model_id="x", context_length=100)
+        # OpenRouter has real ``openrouter/auto`` slugs; preserve unless doubly prefixed.
+        or_auto = ModelIdentity.from_provider_model("openrouter", "openrouter/auto")
+        assert or_auto.raw_model == "openrouter/auto"
+        or_dup = ModelIdentity.from_provider_model("openrouter", "openrouter/openrouter/auto")
+        assert or_dup.raw_model == "openrouter/auto"
+
+    def test_rejects_empty_raw_model(self) -> None:
+        with pytest.raises(ValueError, match="raw_model"):
+            ModelIdentity.from_provider_model("openai", "   ")
+
+    def test_frozen_and_hashable(self) -> None:
+        a = ModelIdentity.from_provider_model("opencode_go", "minimax-m3.1-flash")
+        b = ModelIdentity.from_provider_model("opencode_go", "minimax-m3.1-flash")
         assert a == b
+        assert a in {b}
+        with pytest.raises(AttributeError):
+            a.raw_model = "other"  # type: ignore[misc]
 
-    def test_hashable(self) -> None:
-        d = CustomModelDef(model_id="x")
-        s = {d}
-        assert d in s
+
+class TestModelPricingAndMetadata:
+    def test_per_million_conversion_and_zero_cost(self) -> None:
+        paid = ModelPricing.from_per_million(1.5, 4.5, cache_read_per_million=0.5, cache_write_per_million=2.0)
+        assert paid.input_cost_per_token == pytest.approx(1.5e-6)
+        assert paid.output_cost_per_token == pytest.approx(4.5e-6)
+        assert paid.cache_read_input_token_cost == pytest.approx(0.5e-6)
+        assert paid.cache_creation_input_token_cost == pytest.approx(2.0e-6)
+
+        free = ModelPricing.from_per_million(0.0, 0.0)
+        assert free.input_cost_per_token == 0.0
+        assert free.output_cost_per_token == 0.0
+
+    def test_rejects_negative_or_non_finite_cost(self) -> None:
+        with pytest.raises(ValueError):
+            ModelPricing.from_per_million(-1.0, 0.0)
+        with pytest.raises(ValueError):
+            ModelPricing(input_cost_per_token=float("nan"), output_cost_per_token=0.0)
+
+    def test_resolved_metadata_cache_payload_distinguishes_fields(self) -> None:
+        m1 = ResolvedModelMetadata(
+            identity=ModelIdentity("opencode_go", "minimax-m3.1-flash"),
+            max_context_tokens=1_000_000,
+            window_source="declared",
+        )
+        m2 = ResolvedModelMetadata(
+            identity=ModelIdentity("custom_proxy", "minimax-m3.1-flash"),
+            max_context_tokens=1_000_000,
+            window_source="declared",
+        )
+        assert m1.cache_key_payload() != m2.cache_key_payload()
+        assert ResolvedModelMetadata().is_empty() is True
 
 
 class TestLLMConfig:
@@ -61,10 +94,13 @@ class TestLLMConfig:
         assert c.max_context_tokens is None
         assert c.supports_vision is False
         assert c.supports_video is False
-        assert c.custom_model_def is None
+        assert c.model_identity is None
+        assert c.model_pricing is None
+        assert c.to_resolved_metadata() is None
 
     def test_all_fields(self) -> None:
-        custom = CustomModelDef(model_id="ollama/test")
+        identity = ModelIdentity.from_provider_model("ollama", "test")
+        pricing = ModelPricing.from_per_million(0.0, 0.0)
         c = LLMConfig(
             model="test",
             api_key="key",
@@ -75,7 +111,9 @@ class TestLLMConfig:
             max_context_tokens=128000,
             supports_vision=True,
             supports_video=True,
-            custom_model_def=custom,
+            model_identity=identity,
+            model_pricing=pricing,
+            window_source="declared",
         )
         assert c.base_url == "http://localhost:8080"
         assert c.temperature == 0.5
@@ -84,7 +122,15 @@ class TestLLMConfig:
         assert c.max_context_tokens == 128000
         assert c.supports_vision is True
         assert c.supports_video is True
-        assert c.custom_model_def is custom
+        assert c.model_identity == identity
+        assert c.model_pricing == pricing
+        meta = c.to_resolved_metadata()
+        assert meta == ResolvedModelMetadata(
+            identity=identity,
+            max_context_tokens=128000,
+            window_source="declared",
+            pricing=pricing,
+        )
 
     def test_frozen_immutability(self) -> None:
         c = LLMConfig(model="gpt-4", api_key="key")
@@ -199,12 +245,33 @@ class TestReExportTypeIdentity:
 
         assert LLMConfig is AgentLLMConfig
 
-    def test_custom_model_def_identity(self) -> None:
+    def test_model_identity_and_pricing_reexports(self) -> None:
         from myrm_agent_harness.agent.config.llm import (
-            CustomModelDef as AgentCustomModelDef,
+            ModelIdentity as AgentModelIdentity,
+        )
+        from myrm_agent_harness.agent.config.llm import (
+            ModelPricing as AgentModelPricing,
+        )
+        from myrm_agent_harness.agent.config.llm import (
+            ResolvedModelMetadata as AgentResolvedModelMetadata,
+        )
+        from myrm_agent_harness.core.config import (
+            LLMConfig as PkgLLMConfig,
+        )
+        from myrm_agent_harness.core.config import (
+            ModelIdentity as PkgModelIdentity,
+        )
+        from myrm_agent_harness.core.config import (
+            ModelPricing as PkgModelPricing,
+        )
+        from myrm_agent_harness.core.config import (
+            ResolvedModelMetadata as PkgResolvedModelMetadata,
         )
 
-        assert CustomModelDef is AgentCustomModelDef
+        assert LLMConfig is PkgLLMConfig
+        assert ModelIdentity is AgentModelIdentity is PkgModelIdentity
+        assert ModelPricing is AgentModelPricing is PkgModelPricing
+        assert ResolvedModelMetadata is AgentResolvedModelMetadata is PkgResolvedModelMetadata
 
     def test_isinstance_cross_module(self) -> None:
         from myrm_agent_harness.agent.config.llm import LLMConfig as AgentLLMConfig
@@ -214,18 +281,3 @@ class TestReExportTypeIdentity:
 
         c2 = AgentLLMConfig(model="gpt-4", api_key="key2")
         assert isinstance(c2, LLMConfig)
-
-    def test_custom_model_def_isinstance_cross_module(self) -> None:
-        from myrm_agent_harness.agent.config.llm import (
-            CustomModelDef as AgentCustomModelDef,
-        )
-
-        d = CustomModelDef(model_id="test")
-        assert isinstance(d, AgentCustomModelDef)
-
-    def test_package_init_reexport(self) -> None:
-        from myrm_agent_harness.core.config import CustomModelDef as PkgCustomModelDef
-        from myrm_agent_harness.core.config import LLMConfig as PkgLLMConfig
-
-        assert LLMConfig is PkgLLMConfig
-        assert CustomModelDef is PkgCustomModelDef

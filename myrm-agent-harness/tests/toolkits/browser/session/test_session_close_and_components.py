@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -21,28 +20,13 @@ from myrm_agent_harness.toolkits.browser.session.session_persistence import Sess
 from ..test_browser_session import _FakePool
 
 _SAVED = "Saved encrypted session for example.com (2 cookies, 1 localStorage items)"
+_DELETED = "Deleted encrypted session for example.com"
 
 
 class _Pool(_FakePool):
     def __init__(self) -> None:
         super().__init__()
         self.destroy_context = AsyncMock()
-
-
-class _Hook:
-    """A lifecycle observer that remembers the sessions it was told were saved."""
-
-    def __init__(self) -> None:
-        self.saved: list[tuple[str, int, int]] = []
-
-    async def on_session_saved(self, domain: str, cookie_count: int, local_storage_count: int) -> None:
-        self.saved.append((domain, cookie_count, local_storage_count))
-
-    async def on_session_deleted(self, domain: str) -> None:
-        return None
-
-    async def on_sessions_expired(self, domains: list[str]) -> None:
-        return None
 
 
 async def _open(*, context_key: str | None = None, vault: bool = False) -> tuple[BrowserSession, _Pool]:
@@ -58,12 +42,19 @@ async def _open(*, context_key: str | None = None, vault: bool = False) -> tuple
     return session, pool
 
 
-async def _vault_session(domains: list[str], *cookie_domains: str) -> tuple[BrowserSession, SessionPersistence]:
-    """A session that saves ``domains`` on close, whose context holds a cookie for each of ``cookie_domains``."""
+async def _vault_session(
+    domains: list[str], *cookie_domains: str, held: tuple[str, ...] = ()
+) -> tuple[BrowserSession, SessionPersistence]:
+    """A session that saves ``domains`` on close, whose context holds a cookie for each of ``cookie_domains``.
+
+    ``held`` lists the domains the vault holds a readable session for.
+    """
+    vault = MagicMock()
+    vault.load = AsyncMock(side_effect=lambda domain: MagicMock() if domain in held else None)
     session = BrowserSession(
         _Pool(),
         ContextType.AGENT,
-        session_vault=MagicMock(),
+        session_vault=vault,
         auto_restore_domains=domains,
         allow_private_networks=True,
     )
@@ -177,62 +168,61 @@ class TestClose:
 
 
 class TestAutoSaveOnClose:
-    async def test_a_domain_is_saved_when_its_cookies_are_held_and_its_state_changed(self) -> None:
+    async def test_every_domain_with_live_cookies_is_saved_on_close(self) -> None:
         session, persistence = await _vault_session(
             ["example.com", "other.test", "fresh.test"], ".example.com", "fresh.test"
         )
-        session._session_hash_cache["example.com"] = "old"
-        hashes = {"example.com": "new", "fresh.test": "h2"}
 
-        with (
-            patch.object(persistence, "compute_hash", AsyncMock(side_effect=hashes.__getitem__)),
-            patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save,
-        ):
+        with patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save:
             await session._auto_save_sessions_before_close()
 
         context = session._tab_controller.get_active_page().context
-        assert [call.args for call in save.await_args_list] == [(context, "example.com"), (context, "fresh.test")]
-        assert session._session_hash_cache == {"example.com": "new", "fresh.test": "h2"}
+        assert [call_.args for call_ in save.await_args_list] == [(context, "example.com"), (context, "fresh.test")]
 
-    async def test_a_state_that_did_not_change_is_not_saved_again(self) -> None:
+    async def test_a_domain_the_vault_still_holds_is_saved_on_close(self) -> None:
+        session, persistence = await _vault_session(["example.com"], "example.com", held=("example.com",))
+        session._seen_vault_domains.add("example.com")
+
+        with patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save:
+            await session._auto_save_sessions_before_close()
+
+        save.assert_awaited_once()
+
+    async def test_a_session_the_vault_dropped_is_not_written_back_on_close(self) -> None:
         session, persistence = await _vault_session(["example.com"], "example.com")
-        session._session_hash_cache["example.com"] = "same"
+        session._seen_vault_domains.add("example.com")
 
-        with (
-            patch.object(persistence, "compute_hash", AsyncMock(return_value="same")),
-            patch.object(persistence, "save", AsyncMock()) as save,
-        ):
+        with patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save:
             await session._auto_save_sessions_before_close()
 
         save.assert_not_awaited()
+
+    async def test_a_save_the_persistence_layer_refuses_is_reported_and_not_counted(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        session, persistence = await _vault_session(["example.com"], "example.com")
+        refusal = "Error: No cookies or localStorage items matched 'example.com'; nothing was saved."
+
+        with (
+            caplog.at_level(logging.INFO, logger=lifecycle.logger.name),
+            patch.object(persistence, "save", AsyncMock(return_value=refusal)),
+        ):
+            await session._auto_save_sessions_before_close()
+
+        assert f"Auto-save skipped for example.com: {refusal}" in caplog.text
+        assert "Auto-saved session for domain" not in caplog.text
 
     async def test_a_save_that_fails_does_not_stop_the_next_domain(self, caplog: pytest.LogCaptureFixture) -> None:
         session, persistence = await _vault_session(["a.test", "b.test"], "a.test", "b.test")
 
         with (
             caplog.at_level(logging.WARNING, logger=lifecycle.logger.name),
-            patch.object(persistence, "compute_hash", AsyncMock(return_value="h")),
             patch.object(persistence, "save", AsyncMock(side_effect=[RuntimeError("vault locked"), _SAVED])) as save,
         ):
             await session._auto_save_sessions_before_close()
 
         assert save.await_count == 2
         assert "Auto-save failed for a.test: vault locked" in caplog.text
-        assert session._session_hash_cache == {"b.test": "h"}
-
-    async def test_the_lifecycle_hook_is_told_of_each_saved_session(self) -> None:
-        session, persistence = await _vault_session(["example.com"], "example.com")
-        hook = _Hook()
-        session.set_session_lifecycle_hook(hook)
-
-        with (
-            patch.object(persistence, "compute_hash", AsyncMock(return_value="h")),
-            patch.object(persistence, "save", AsyncMock(return_value=_SAVED)),
-        ):
-            await session._auto_save_sessions_before_close()
-            await asyncio.sleep(0)  # the notice is a background task
-
-        assert hook.saved == [("example.com", 2, 1)]
 
     async def test_without_persistence_nothing_is_read_or_saved(self) -> None:
         session, _ = await _vault_session(["example.com"], "example.com")
@@ -257,6 +247,87 @@ class TestAutoSaveOnClose:
 
         save.assert_not_awaited()
         assert "Auto-save skipped (cannot access browser context): context closed" in caplog.text
+
+
+class TestVaultMarks:
+    """Which saved sessions this browser session has seen, and what a delete does to the live login."""
+
+    async def test_only_the_domains_the_vault_holds_are_marked_as_seen(self) -> None:
+        session, _ = await _vault_session([], held=("example.com",))
+
+        await session._note_vault_session("example.com")
+        await session._note_vault_session("gone.test")
+
+        assert session._seen_vault_domains == {"example.com"}
+
+    async def test_a_delete_clears_the_live_cookies_of_the_domain_only(self) -> None:
+        session, persistence = await _vault_session(["example.com"], "example.com")
+        context = session._tab_controller.get_active_page().context
+        context.cookies = AsyncMock(
+            return_value=[
+                {"name": "sid", "value": "1", "domain": ".example.com", "path": "/"},
+                {"name": "lang", "value": "en", "domain": "example.com", "path": "/"},
+                {"name": "sid", "value": "2", "domain": "other.test", "path": "/"},
+            ]
+        )
+        context.clear_cookies = AsyncMock()
+
+        with patch.object(persistence, "delete", AsyncMock(return_value=_DELETED)):
+            result = await session.delete_session("example.com")
+
+        assert result == _DELETED
+        assert context.clear_cookies.await_args_list == [
+            call(name="sid", domain=".example.com", path="/"),
+            call(name="lang", domain="example.com", path="/"),
+        ]
+
+    async def test_a_login_made_after_a_delete_is_saved_on_close(self) -> None:
+        session, persistence = await _vault_session(["example.com"])
+        session._seen_vault_domains.add("example.com")
+
+        with patch.object(persistence, "delete", AsyncMock(return_value=_DELETED)):
+            await session.delete_session("example.com")
+        assert session._seen_vault_domains == set()
+
+        context = session._tab_controller.get_active_page().context
+        new_login = [{"name": "sid", "value": "2", "domain": "example.com", "path": "/"}]
+        context.storage_state = AsyncMock(return_value={"cookies": new_login, "origins": []})
+        with patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save:
+            await session._auto_save_sessions_before_close()
+
+        save.assert_awaited_once()
+
+    async def test_a_delete_without_an_open_page_keeps_the_close_save_out(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        vault = MagicMock()
+        vault.list_domains = AsyncMock(return_value=[])
+        vault.delete = AsyncMock(return_value=True)
+        session = BrowserSession(
+            _Pool(),
+            ContextType.AGENT,
+            session_vault=vault,
+            auto_restore_domains=["example.com"],
+            allow_private_networks=True,
+        )
+        session._auto_restored = True
+
+        with caplog.at_level(logging.WARNING):
+            await session.delete_session("example.com")
+        assert "Failed to clear live cookies for example.com" in caplog.text
+
+        await session.new_tab()
+        context = session._tab_controller.get_active_page().context
+        live_login = [{"name": "sid", "value": "1", "domain": "example.com", "path": "/"}]
+        context.storage_state = AsyncMock(return_value={"cookies": live_login, "origins": []})
+        persistence = session._persistence
+        assert persistence is not None
+
+        with patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save:
+            await session._auto_save_sessions_before_close()
+
+        save.assert_not_awaited()
+        assert session._seen_vault_domains == {"example.com"}
 
 
 class TestComponents:
@@ -304,10 +375,12 @@ class TestComponents:
     async def test_sessions_of_the_auto_restore_domains_are_restored_once(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
+        vault = MagicMock()
+        vault.load = AsyncMock(side_effect=lambda domain: MagicMock() if domain == "a.test" else None)
         session = BrowserSession(
             _Pool(),
             ContextType.AGENT,
-            session_vault=MagicMock(),
+            session_vault=vault,
             auto_restore_domains=["a.test", "b.test"],
             allow_private_networks=True,
         )
@@ -323,5 +396,6 @@ class TestComponents:
             await session.new_tab()
 
         assert [call.args[1] for call in restore.await_args_list] == ["a.test", "b.test"]
+        assert session._seen_vault_domains == {"a.test"}
         assert "Auto-restored session for domain: a.test" in caplog.text
         assert "Failed to auto-restore domain b.test: vault locked" in caplog.text

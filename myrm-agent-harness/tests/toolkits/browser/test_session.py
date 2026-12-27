@@ -179,6 +179,7 @@ async def test_save_pdf(session: BrowserSession) -> None:
 async def test_session_persistence(session: BrowserSession) -> None:
     """测试会话持久化"""
     await session.navigate("https://example.com")
+    await session.evaluate("localStorage.setItem('session_key', 'session_value')")
     save_result = await session.save_session("example.com")
     assert "Saved" in save_result
 

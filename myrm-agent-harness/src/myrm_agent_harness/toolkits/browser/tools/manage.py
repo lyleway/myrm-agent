@@ -45,7 +45,7 @@ def create_manage_tool(session: BrowserSession) -> BaseTool:
             "Session state: 'save_session', 'restore_session', 'list_sessions', 'delete_session'; "
             "Recordings: 'trace_start', 'trace_stop', 'har_start', 'har_stop', 'recording_status'; "
             "Downloads: 'download_url', 'list_downloads'; "
-            "Site memory & tools: 'save_site_experience', 'list_site_experience', 'delete_site_experience', 'run_site_tool', 'list_site_tools'.",
+            "Domain tools: 'run_site_tool', 'list_site_tools'.",
         )
         value: str = Field(
             default="",
@@ -59,8 +59,6 @@ def create_manage_tool(session: BrowserSession) -> BaseTool:
             "'smart'/'auto_accept'/'auto_dismiss'/'wait_for_agent' for 'dialog_policy'; "
             "domain name for 'save_session'/'restore_session'/'delete_session'; "
             "integer request index for 'network_detail'/'network_replay'; "
-            'JSON string for \'save_site_experience\' (e.g. \'{"domain":"example.com","known_traps":["login wall"]}\'); '
-            "domain for 'delete_site_experience'; "
             "'skill_id:tool_name:{json_args}' for 'run_site_tool' (e.g. 'x-com:get_timeline_posts:{\"max_posts\":20}'); "
             "leave empty for actions without arguments.",
         )
@@ -193,12 +191,6 @@ def create_manage_tool(session: BrowserSession) -> BaseTool:
                 return f"Recording status:\n{status}"
             case "web_vitals":
                 return mark_untrusted(await session.get_web_vitals())
-            case "save_site_experience":
-                return _handle_save_site_experience(value)
-            case "list_site_experience":
-                return _handle_list_site_experience()
-            case "delete_site_experience":
-                return _handle_delete_site_experience(value)
             case "download_url":
                 return await run_download_url(session, value)
             case "list_downloads":
@@ -215,70 +207,9 @@ def create_manage_tool(session: BrowserSession) -> BaseTool:
                     "dialog_response, dialog_policy, "
                     "save_session, restore_session, list_sessions, delete_session, "
                     "trace_start, trace_stop, har_start, har_stop, recording_status, "
-                    "save_site_experience, list_site_experience, delete_site_experience, "
                     "download_url, list_downloads, "
                     "run_site_tool, list_site_tools"
                 )
-
-    def _handle_save_site_experience(value: str) -> str:
-        if not value.strip():
-            return (
-                "Error: 'value' must be JSON with 'domain' and optional fields: "
-                "platform_features, url_patterns, known_traps, successful_flows. "
-                'Example: {"domain":"example.com","known_traps":["login wall"]}'
-            )
-        try:
-            data = json.loads(value)
-        except json.JSONDecodeError:
-            return "Error: value must be valid JSON"
-
-        domain = data.get("domain", "").strip()
-        if not domain:
-            return "Error: JSON must include 'domain' field"
-
-        from ...web_fetch.router import get_global_site_experience_store
-
-        store = get_global_site_experience_store()
-        exp = store.save_experience(
-            domain,
-            platform_features=data.get("platform_features"),
-            url_patterns=data.get("url_patterns"),
-            known_traps=data.get("known_traps"),
-            successful_flows=data.get("successful_flows"),
-        )
-        store.save()
-        return exp.format_full()
-
-    def _handle_list_site_experience() -> str:
-        from ...web_fetch.router import get_global_domain_metrics_manager, get_global_site_experience_store
-
-        store = get_global_site_experience_store()
-        domains = store.list_domains()
-        if not domains:
-            return "No site experience recorded yet."
-
-        metrics_manager = get_global_domain_metrics_manager()
-        parts: list[str] = [f"Site experience recorded for {len(domains)} domain(s):"]
-        for domain in domains:
-            exp, possibly_stale = store.get(domain, domain_metrics_manager=metrics_manager)
-            if exp is None:
-                continue
-            stale_tag = " stale" if possibly_stale else ""
-            parts.append(f" - {domain}{stale_tag}")
-        return "\n".join(parts)
-
-    def _handle_delete_site_experience(value: str) -> str:
-        domain = value.strip()
-        if not domain:
-            return "Error: 'value' must be the domain to delete (e.g. 'example.com')"
-
-        from ...web_fetch.router import get_global_site_experience_store
-
-        store = get_global_site_experience_store()
-        if store.delete(domain):
-            store.save()
-            return f"Deleted site experience for '{domain}'."
-        return f"No site experience found for '{domain}'."
 
     async def _handle_run_site_tool(browser_session: BrowserSession, value: str) -> str:
         """Call a domain skill tool with the live browser session, in the host process (not in the script runtime)."""

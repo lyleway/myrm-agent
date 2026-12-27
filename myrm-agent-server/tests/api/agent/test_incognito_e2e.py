@@ -57,7 +57,6 @@ def test_incognito_mode_stream(client: TestClient):
             "message_id": "test-msg-id",
             "chat_id": "test_incognito_e2e",
             "action_mode": "fast",
-            "search_depth": "normal",
             "model_selection": get_model_selection(),
             "enable_memory": True,
             "incognito_mode": True,

@@ -193,10 +193,13 @@ def _row_from_registry_info(registry: object, info: object) -> ShellBackgroundTa
     assert isinstance(info, BackgroundProcessInfo)
     status = _map_shell_status(info.status, info.exit_code)
     completed_at: float | None = None
-    if status != "running" and info.last_progress is not None:
-        raw_ts = info.last_progress.get("updated_at")
-        if isinstance(raw_ts, (int, float)):
-            completed_at = float(raw_ts)
+    if status != "running":
+        completed_at = info.finished_at
+        # A kill marks the job before its reader records the end; the last progress report is the nearest time then.
+        if completed_at is None and info.last_progress is not None:
+            raw_ts = info.last_progress.get("updated_at")
+            if isinstance(raw_ts, (int, float)):
+                completed_at = float(raw_ts)
 
     tail = info.last_stdout_tail or info.last_stderr_tail
     preview = _redact_preview(tail[-1] if tail else None)

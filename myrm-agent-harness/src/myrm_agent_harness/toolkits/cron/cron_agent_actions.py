@@ -6,7 +6,7 @@ and returns the text (or JSON) the model sees; failures come back as plain messa
 
 [INPUT]
 - toolkits.cron.blueprint_job_spec::DEFAULT_JOB_TIMEOUT_SECONDS, BlueprintJobSpec (POS: blueprint 产出的完整 job 定义)
-- toolkits.cron.cron_agent_params::_MIN_INTERVAL_MINUTES, _MIN_INTERVAL_MS, _build_active_hours, _build_monitor_config, _build_schedule, _build_trigger_config, _parse_context_from, _parse_expires_after, _parse_session_mode (POS: cron_manage_tool 参数解析与校验)
+- toolkits.cron.cron_agent_params::_MIN_INTERVAL_MINUTES, _MIN_INTERVAL_MS, _build_active_hours, _build_monitor_config, _build_schedule, _build_trigger_config, _parse_context_from, _parse_expires_after, _parse_session_mode, invalid_expires_after (POS: cron_manage_tool 参数解析与校验)
 - toolkits.cron.cron_agent_results::job_result, resume_result (POS: cron_manage_tool 的返回 JSON)
 - toolkits.cron.cron_agent_timezone::resolve_timezone (POS: cron_manage_tool 的时区契约)
 - toolkits.cron.engine.name_generator::generate_job_name (POS: 任务名生成)
@@ -44,6 +44,7 @@ from myrm_agent_harness.toolkits.cron.cron_agent_params import (
     _parse_context_from,
     _parse_expires_after,
     _parse_session_mode,
+    invalid_expires_after,
 )
 from myrm_agent_harness.toolkits.cron.cron_agent_results import job_result, resume_result
 from myrm_agent_harness.toolkits.cron.cron_agent_timezone import resolve_timezone
@@ -197,7 +198,7 @@ async def _do_add(
     try:
         expires_at = _parse_expires_after(expires_after, tz or None)
     except (ValueError, TypeError):
-        return f"Invalid expires_after format: '{expires_after}'. Use '3d', '2w', '3m', or ISO 8601."
+        return invalid_expires_after(expires_after)
 
     parsed_context_from = _parse_context_from(context_from)
     mon_err, monitor_config, monitor_off = _build_monitor_config(monitor_type, monitor_enabled)
@@ -300,7 +301,7 @@ async def _do_update(
     try:
         expires_at = _parse_expires_after(expires_after, zone)
     except (ValueError, TypeError):
-        return f"Invalid expires_after format: '{expires_after}'. Use '3d', '2w', '3m', or ISO 8601."
+        return invalid_expires_after(expires_after)
 
     parsed_context_from = _parse_context_from(context_from) if context_from.strip() else None
     mon_err, monitor_config, clear_monitor = _build_monitor_config(monitor_type, monitor_enabled)

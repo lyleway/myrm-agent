@@ -6,8 +6,8 @@
 - app.services.agent.streaming_support.sse_helpers::error_sse (POS: SSE 事件辅助层。提供 SSE 事件解析与错误格式化)
 - app.schemas.streaming::SSEEnvelope (POS: 业务层 SSE 序列化防腐层。保证发送给前端的每个 chunk 符合统一类型)
 - app.services.project.orchestrator::project_orchestrator (POS: 项目并发控制。确保同一个项目的多个 Agent 不会并发修改工作区文件)
+- app.services.agent.stream_session.away_notice::record_away_outcome (POS: how a turn that outlived its client ended, announced once)
 - app.services.agent.stream_session.session_reservation::release_unstreamed_reservation (POS: clears the reservation of one turn, by its message id, that the stream never took over, and reopens a resume's interrupt)
-- app.services.infra.system_notification::SystemNotificationService (POS: System notification persistence service for API/business layers)
 - myrm_agent_harness.agent.streaming.stream_buffer::ResilientStreamBuffer (POS: Harness engine-layer SSE reconnect replay buffer)
 - myrm_agent_harness.utils.runtime.cancellation::CancellationToken (POS: Cancellation token mechanism. Provides request-level cancellation state management with graceful async cancellation support.)
 
@@ -25,6 +25,7 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
+from app.services.agent.stream_session.away_notice import record_away_outcome
 from app.services.agent.stream_session.session_reservation import release_unstreamed_reservation
 from app.services.agent.stream_session.stream_chunks import generate_cancellable_stream
 from app.services.agent.stream_session.stream_session_types import AgentStreamSession
@@ -138,44 +139,12 @@ async def pump_to_buffer(session: AgentStreamSession, buffer: ResilientStreamBuf
             turn_duration = (now_mono - session.stream_started_at_monotonic) if session.stream_started_at_monotonic > 0 else 0.0
             is_long_turn = turn_duration >= 30.0
 
-            if is_long_turn and not session.cancel_token.is_cancelled:
-                if await _is_client_detached(session):
-                    from app.services.infra.system_notification import (
-                        SystemNotificationService,
-                    )
-
-                    if stream_had_error or session.had_fatal_error:
-                        await SystemNotificationService.create_notification(
-                            title="Task Failed",
-                            message="Your background task encountered an error and could not complete. Please check the chat for details.",
-                            type="error",
-                            source="offline_guardian",
-                            meta_data={
-                                "chat_id": session.request.chat_id,
-                                "message_id": message_id,
-                                "action_url": f"/{session.request.chat_id}",
-                            },
-                        )
-                        logger.info(
-                            "Offline Guardian error notification sent for: %s",
-                            message_id,
-                        )
-                    else:
-                        await SystemNotificationService.create_notification(
-                            title="Task Completed",
-                            message="Your background task has successfully completed. You can view the results in the chat.",
-                            type="success",
-                            source="offline_guardian",
-                            meta_data={
-                                "chat_id": session.request.chat_id,
-                                "message_id": message_id,
-                                "action_url": f"/{session.request.chat_id}",
-                            },
-                        )
-                        logger.info(
-                            "Offline Guardian notification sent for: %s",
-                            message_id,
-                        )
+            if is_long_turn and not session.cancel_token.is_cancelled and await _is_client_detached(session):
+                await record_away_outcome(
+                    chat_id=session.request.chat_id,
+                    message_id=message_id,
+                    failed=stream_had_error or session.had_fatal_error,
+                )
         except Exception as e:
             logger.error("Offline Guardian notification error: %s", e)
 

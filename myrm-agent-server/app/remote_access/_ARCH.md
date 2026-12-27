@@ -28,7 +28,7 @@
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
 | `trust_zone.py` | 核心 | AdmissionPath / TrustZone 解析（桌面自己的中继连接器转发的请求带标记头 `x-myrm-ingress: relay`，仅当连接来自回环时在所有 Host 与转发头判断之前判为 `RELAY`，远程暴露；非回环来源若同时是两跳以上 `X-Forwarded-For` 链的链尾，即未声明的转发者，判 `REMOTE_BIND`）；入站 platform webhook 仅匹配 `/api/channels/{provider}/webhook`，排除 manage API 渠道名 `webhook` 与 shared-context binding target | ✅ |
-| `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（只认 E2EE 会话里密封的令牌，头与 query 里的都不算令牌）；`ws_ticket_from_query`（语音 WebSocket 握手只认地址里 purpose 为 `mobile_ws` 的 `ticket`）；`resolve_pair_identity`（身份层的放行判断：E2EE 握手不要凭据，其余手机控制面路径要令牌授权该路径并带出绑定的 chat；远程暴露来源与设了登录密码的主机上非本机的局域网/Tailscale 来源共用，本机与没设密码的主机不经它）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）mobile 控制面路径；`/api/v1/ws/stt/*` 只放行语音票据，控制令牌不能直接开 WebSocket；`admitted_by_pair_token`（身份层是否凭配对令牌或语音票据放行，WebSocket Origin 守卫据此让票据握手跳过静态白名单：手机页面的源是它自己的隧道地址，白名单写不出来，而票据是只有该页面持有的显式凭据） | ✅ |
+| `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（只认 E2EE 会话里密封的令牌，头与 query 里的都不算令牌）；`ws_ticket_from_query`（语音 WebSocket 握手只认地址里 purpose 为 `mobile_ws` 的 `ticket`）；`resolve_pair_identity`（身份层的放行判断：E2EE 握手不要凭据，其余手机控制面路径要令牌授权该路径并带出绑定的 chat；远程暴露来源与设了登录密码的主机上非本机的局域网/Tailscale 来源共用，本机与没设密码的主机不经它）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）mobile 控制面路径；`WEB_PUSH_PATHS`（`vapid-key`、`subscribe`、`unsubscribe` 三条，`/test` 不放）只对 Hub 列表令牌放行，控制令牌仍拒；`/api/v1/ws/stt/*` 只放行语音票据，控制令牌不能直接开 WebSocket；`admitted_by_pair_token`（身份层是否凭配对令牌或语音票据放行，WebSocket Origin 守卫据此让票据握手跳过静态白名单：手机页面的源是它自己的隧道地址，白名单写不出来，而票据是只有该页面持有的显式凭据） | ✅ |
 | `mobile_hub_payload.py` | 核心 | Hub sessions 响应组装：agent 显示名解析与注入、recentSessions（≤10，repo 排除回收站与隐身）| ✅ |
 | `web_deep_link.py` | 核心 | Channel → 前端 deep link：`/{chatId}`（IM 回复上的 WebUI 续聊按钮）只指名页面、不带令牌与密钥，读到消息的人不会因此获得访问；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress；不指向中继，中继只服务移动面） | ✅ |
 | `tool_policy.py` | 核心 | 远程暴露时 harness `SecurityConfig.remote_exposed()` 的权限键，经 `with_restriction` 作为一个限制层追加到已保存的配置上，并关闭 YOLO、写入 `requestTrustContext`：已保存的拒绝与询问不会被它放宽，它只在点名某个权限的地方把裁决抬得更严 | ✅ |
@@ -36,7 +36,7 @@
 | `pairing_links.py` | 核心 | 手机要打开的配对链接：`mobile_path_for_pairing_token` 给出 `/mobile`、`/mobile/status/{chatId}` 或 `/mobile/takeover/{chatId}` 加上 `#e2ee=<桌面公钥>&pair=<令牌>` 片段（`pairing_fragment`；片段不会被发给服务器、隧道或中继，公钥顺带钉住手机要对话的桌面），`mobile_url_for_path` 把它接在手机够得着的地址上（`resolve_mobile_link_base`：中继 > 隧道 > Ingress > 前端对局域网开放时的本机局域网地址） | ✅ |
 | `e2ee/` | 子包 | Mobile remote E2EE（Noise NK 握手 + 计数器帧 + 重放窗口）：crypto / noise / frames / keystore / session / sealed_response（见 `e2ee/_ARCH.md`） | ✅ |
 | `relay/` | 子包 | 自托管中继的桌面一端：桌面主动拨出 WebSocket 到用户自己的中继，手机经它访问移动控制面；只放行移动面且 API 必须是 E2EE 密文（见 `relay/_ARCH.md`） | ✅ |
-| `tunnel_manager.py` | 核心 | cloudflared quick tunnel 子进程：启动最多等 45 s 拿公网地址，日志读到进程结束（不堵住管道），启动失败与运行中退出的信息都带最后一行日志；5s watchdog + shutdown hook | ✅ |
+| `tunnel_manager.py` | 核心 | cloudflared quick tunnel 子进程：启动最多等 45 s 拿公网地址，再等边缘连接注册才算运行（地址先于连接打印，注册前访问它得到 Cloudflare 1033；地址打印后 15 s 仍未注册则改用 HTTP/2 重启一次，仍不注册报错；失败行里 cloudflared 自己的 API 主机 `api.trycloudflare.com` 不当作隧道地址），日志读到进程结束（不堵住管道），启动失败与运行中退出的信息都带最后一行日志，启动请求被取消时停掉已拉起的进程；5s watchdog + shutdown hook | ✅ |
 | `tailscale_service.py` | 核心 | Tailscale 节点异步探测、MagicDNS FQDN / IP 发现、serve 状态探测、15s TTL 缓存与超时防护 | ✅ |
 
 ---
@@ -65,7 +65,7 @@
 - `app/middleware/auth.py` — 解析 admission_path / trust_zone，pair token bypass
 - `app/middleware/e2ee.py` — mobile remote E2EE：打开请求（配对令牌帧与 JSON 体信封）、封住响应（JSON 整体、事件流逐事件）；活跃 E2EE 请求 sliding refresh session TTL
 - `app/middleware/host_allowlist.py` — DNS rebinding 防护（中继主机在放行名单里）
-- `app/middleware/session_idle.py` — 远程 30min sliding WebUI session
+- `app/middleware/session_idle.py` — 远程 30min sliding WebUI session，只续仍然有效的会话（撤销时在途的请求不会把它重新签活）
 - `app/core/security/auth/identity.py` — identity SSOT（含 pair_token auth_source）
 
 ---

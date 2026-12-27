@@ -8,6 +8,7 @@
 [OUTPUT]
 - without_os_sandbox: the probe answers "no OS sandbox", as it does inside a container
 - record_pty_spawns: whether each pseudo-terminal spawn of the test produced a process
+- pty_spawns: fixture that runs a test once on the host as it is (None) and once on a container host (its recorded spawns); registered for ``tests/api/agent`` by its conftest
 
 [POS]
 A developer Mac has its sandbox on, so a background job takes the pipe path there; a container has none and spawns every background job on a
@@ -67,3 +68,12 @@ def record_pty_spawns(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
 
     monkeypatch.setattr(_background_pty_spawn, "try_spawn_background_pty", record)
     return outcomes
+
+
+@pytest.fixture(params=["host", "container"])
+def pty_spawns(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> list[bool] | None:
+    """The pseudo-terminal spawns of a container host, which has no OS sandbox; None leaves the host as it is."""
+    if request.param == "host":
+        return None
+    without_os_sandbox(monkeypatch)
+    return record_pty_spawns(monkeypatch)

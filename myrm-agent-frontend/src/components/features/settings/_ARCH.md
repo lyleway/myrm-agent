@@ -24,6 +24,8 @@
 | `SettingsLayout.tsx`                                                               | 核心 | Tab 路由、动态加载 Section、脏状态守卫                                                                                  | ✅    |
 | `SettingsMenu.tsx`                                                                 | 核心 | 分组侧栏（personal / ai-core / ai-tools / knowledge / integration / system）                                            | ✅    |
 | `FormFields.tsx`                                                                   | 辅助 | 通用表单字段                                                                                                            | ✅    |
+| `SearchServiceCard.tsx`                                                            | 核心 | 搜索服务卡：标题显示自定义名称或 `getSearchServiceDisplayName` 兜底显示名，显示优先级与仅在测得延迟时显示延迟；启用前走真实验证路由，被拒密钥/配额/限流/可重试失败仍在卡片内说明并允许启用，同优先级冲突与删除需确认 | ✅    |
+| `SearchServiceEditDialog.tsx`                                                      | 核心 | 搜索配置新增/编辑对话框：优先用服务端 manifest 清单（`offerableSearchProviders` 只列仍收新配置的服务商），加载失败时用内置兜底 provider 表（含 Keenable）；按服务商要求显示密钥/地址字段，校验必填项与 extraParams JSON，验证与保存都走真实验证路由，软失败仍允许保存 | ✅    |
 | `SchemaForm.tsx`                                                                   | 辅助 | JSON Schema 驱动表单                                                                                                    | ✅    |
 | `ConfigToggleItem.tsx`                                                             | 辅助 | 带图标的开关行；开关由标题命名、由说明文字描述                                                                          | ✅    |
 | `ConfigImportExport.tsx`                                                           | 辅助 | 配置导入导出                                                                                                            | ✅    |

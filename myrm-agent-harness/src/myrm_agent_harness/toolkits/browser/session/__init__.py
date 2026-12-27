@@ -15,8 +15,6 @@ from .restricted_ax_session import (
     RestrictedAxSecurityViolationError,
     create_restricted_ax_browser_tools,
 )
-from .session_lifecycle_hook import SessionLifecycleHookProtocol
-from .session_memory_bridge import SessionMemoryBridge
 from .snapshot_manager import SnapshotManager
 from .structured_extractor import StructuredExtractor
 from .tab_controller import TabController
@@ -34,8 +32,6 @@ __all__ = [
     "Interactor",
     "RestrictedAccessibilityBrowserSession",
     "RestrictedAxSecurityViolationError",
-    "SessionLifecycleHookProtocol",
-    "SessionMemoryBridge",
     "SnapshotManager",
     "StructuredExtractor",
     "TabController",

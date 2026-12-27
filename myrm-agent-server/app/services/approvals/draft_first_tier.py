@@ -102,6 +102,9 @@ async def stage_tool_send_as_draft(
     )
     logger.info(
         "[DRAFT_FIRST] Staged %s to %s as outbound_draft %s (session %s)",
-        tool_name, target, record.id[:8], session_id,
+        tool_name,
+        target,
+        record.id[:8],
+        session_id,
     )
     return record.id

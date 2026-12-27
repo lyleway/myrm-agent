@@ -81,7 +81,7 @@ if TYPE_CHECKING:
         _persistence: SessionPersistence | None
         _recording_manager: RecordingManager | None
         _download_manager: DownloadManager | None
-        _session_hash_cache: dict[str, str]
+        _seen_vault_domains: set[str]
         _navigator: Navigator | None
         _snapshot_manager: SnapshotManager | None
         _interactor: Interactor | None
@@ -93,6 +93,7 @@ if TYPE_CHECKING:
 
         async def _initialize_components(self) -> None: ...
         async def _ensure_components(self) -> None: ...
+        async def _note_vault_session(self, domain: str) -> None: ...
         async def _ensure_not_user_takeover(self, timeout: float = DEFAULT_WAIT_TIMEOUT_S) -> None: ...
         async def _publish_inspector_view(
             self, *, snapshot_result: SnapshotResult | None = None, force: bool = False

@@ -17,6 +17,7 @@ from __future__ import annotations
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context_limit
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import (
@@ -36,18 +37,27 @@ def _guard_aux_context(
     messages: list[BaseMessage],
     llm: BaseChatModel,
     prompt_tokens: int = _AUX_PROMPT_OVERHEAD,
+    *,
+    max_context_override: int | None = None,
 ) -> list[BaseMessage]:
     """Trim messages to fit within the aux model's context window.
 
-    When the summarizer LLM has a smaller context window than the main model,
-    the full message history may exceed its capacity, causing a hard
-    ``context_length_exceeded`` error. This guard trims from the head (keeping
-    the most recent messages) so the LLM call stays within safe bounds.
+    When the summarizer LLM has a smaller context window than the main model
+    (or carries a stricter run-scoped ``max_context_override``), the full message
+    history may exceed its capacity, causing a hard ``context_length_exceeded``
+    error. This guard trims from the head (keeping the most recent messages) so
+    the LLM call stays within safe bounds.
 
     Returns the original list unchanged when no trimming is needed or when the
     model's context limit cannot be determined (graceful no-op).
     """
-    aux_limit = get_model_context_limit(llm)
+    model_limit = get_model_context_limit(llm)
+    if max_context_override is not None and max_context_override > 0:
+        aux_limit: int | None = (
+            min(model_limit, max_context_override) if model_limit is not None else max_context_override
+        )
+    else:
+        aux_limit = model_limit
     if aux_limit is None:
         return messages
 
@@ -105,7 +115,7 @@ def should_summarize(
         bound_tool_overhead_tokens=bound_tool_overhead_tokens,
         last_provider_prompt_tokens=last_provider_prompt_tokens,
     )
-    max_window = cfg.max_context_tokens or 120000
+    max_window = cfg.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
     threshold = cfg.proactive_reset_threshold
 
     if total_tokens >= threshold:

@@ -17,7 +17,7 @@
  * 手机上输入框用 16px 字号，避免 iOS 聚焦时整页被放大；输入框最多容纳 `HISTORY_SEARCH_MAX_LENGTH` 个字符（服务端的关键词上限），
  * 超出的键入与粘贴被浏览器截断。
  */
-import { ListChecks, Loader2, Search, X } from 'lucide-react';
+import { ListChecks, ListFilter, Loader2, Search, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import ChannelIcon from '@/components/features/settings/sections/integration/channels/ChannelIcon';
 import { HISTORY_SEARCH_MAX_LENGTH } from '@/lib/constants/chat-history-search';
@@ -94,7 +94,7 @@ export function ChatHistoryToolbar({
             )}
             title={t('common.search')}
           >
-            <Search size={actionIconSize} className="text-muted-foreground" />
+            <ListFilter size={actionIconSize} className="text-muted-foreground" />
           </button>
           {canEnterBatch && (
             <button

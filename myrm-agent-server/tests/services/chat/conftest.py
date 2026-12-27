@@ -57,7 +57,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     async def _the_chat_runs_here(chat_id: str) -> str:
         return str(root)
 
-    monkeypatch.setattr("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", _the_chat_runs_here)
+    monkeypatch.setattr("app.services.chat.chat_todo_sync.chat_list_folder", _the_chat_runs_here)
     return root
 
 

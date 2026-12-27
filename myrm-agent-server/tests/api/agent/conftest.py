@@ -26,6 +26,7 @@ from tests.api.agent.utils import (
     build_memory_e2e_embedding_retrieval_dict,
     hide_sse_heartbeats,
 )
+from tests.support.container_host import pty_spawns  # noqa: F401  (fixture of the real-model background-job tests)
 from tests.support.memory_manager_shutdown import shutdown_cached_memory_managers_bounded
 from tests.support.real_model_workspace_turns import (  # noqa: F401  (fixtures of the real-model workspace tests)
     applied,

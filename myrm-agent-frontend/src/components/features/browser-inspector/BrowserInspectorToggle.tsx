@@ -38,18 +38,18 @@ const BrowserInspectorToggle: React.FC = () => {
 
   return (
     <div
-      className="fixed bottom-24 right-20 z-50 max-sm:bottom-20 max-sm:right-16 group"
+      className="relative inline-flex shrink-0 group"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      {/* Desktop Hover Micro Peek Thumbnail */}
+      {/* Desktop Hover Micro Peek Thumbnail (drops downward from header so it never covers the composer) */}
       {isHovered && scopedViewData?.screenshotBase64 && !isOpen && (
         <div
           data-testid="browser-inspector-peek-thumbnail"
           className={cn(
-            'absolute bottom-full right-0 mb-3 hidden sm:flex flex-col',
-            'w-44 p-2 rounded-xl border border-border/80 bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md',
-            'transition-all duration-200 animate-in fade-in-50 zoom-in-95 pointer-events-none select-none',
+            'absolute top-full right-0 mt-2 z-50 hidden sm:flex flex-col',
+            'w-48 p-2 rounded-xl border border-border bg-popover text-popover-foreground shadow-lg',
+            'pointer-events-none select-none',
           )}
         >
           <div className="flex items-center justify-between gap-1.5 mb-1.5 px-0.5">
@@ -97,18 +97,17 @@ const BrowserInspectorToggle: React.FC = () => {
         onClick={togglePanel}
         data-testid="browser-inspector-toggle-button"
         className={cn(
-          'p-3 rounded-full shadow-lg transition-all duration-200 hover:scale-105 active:scale-95',
-          'flex items-center justify-center relative',
+          'relative inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors duration-200 motion-reduce:transition-none cursor-pointer',
           isOpen
-            ? 'bg-primary text-primary-foreground ring-2 ring-primary/30'
-            : 'bg-secondary text-secondary-foreground hover:bg-secondary/90',
+            ? 'border-primary/40 bg-primary text-primary-foreground'
+            : 'border-border/60 bg-card text-foreground hover:bg-muted',
         )}
         title={t('toggleTitle')}
         aria-label={t('toggleTitle')}
       >
-        <ScanSearch size={22} />
+        <ScanSearch size={14} />
         {isBrowserActive && (
-          <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-background animate-pulse" />
+          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-background animate-pulse" />
         )}
       </button>
     </div>

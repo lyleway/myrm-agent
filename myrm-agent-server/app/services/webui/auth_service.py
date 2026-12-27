@@ -1,19 +1,31 @@
 """
 [INPUT]
 - app.services.webui.admin_store (POS: admin credential persistence)
+- app.services.webui.access_policy (POS: WebUI 访问策略，供 identity 与 auth_service 共用，避免循环依赖)
+- app.services.webui.passwords (POS: scrypt password hashing and verification for the WebUI admin)
+- app.services.webui.protection_store (POS: WebUI 访问密码保护开关)
 - app.services.webui.temp_token (POS: setup token issuance, tokens bound to the credential generation)
 - app.services.webui.session (POS: signed session cookies)
 - app.remote_access.pairing (POS: mobile pair token HMAC signing)
 - app.config.deploy_mode (POS: local vs remote WebUI flags)
-- app.core.security.auth.failed_attempt_guard (POS: login brute-force lockout)
+- app.core.security.auth.identity (POS: shared request identity resolution for HTTP and WebSocket scopes)
+- app.core.security.auth.failed_attempt_guard (POS: one failure budget for every admin-password check)
+- app.core.security.auth.connection_registry (POS: credential classes and the live connections a revocation closes)
 - app.services.audit.lockout_events (POS: lockout log/audit report)
+- app.services.audit.revocation_events (POS: revocation log/audit report)
 
 [OUTPUT]
-- WebuiAuthService: resolve_status, setup_admin, login, exchange_temp_token
+- WebuiAuthService: resolve_status, setup_admin, login, exchange_temp_token, verify_admin_password, change_password, disable_password_protection, update_protection_enabled, generate_setup_token, attach_session_cookie, clear_session_cookie
+- WebuiAuthStatus: what resolve_status answers
+- AdminPasswordLockedError: raised while a client is locked out of the admin-password budget
 - webui_auth_service: process singleton
 
 [POS]
 WebUI 浏览器会话认证编排（本地/远程单机，非控制平面 Sandbox 登录）。
+Credentials are revoked through exactly one exit, ``_revoke_credentials``: change-password revokes the browser and pair
+classes, turning protection on revokes all three classes, turning it off revokes nothing. The exit rotates the keys,
+then closes the live connections of the revoked classes, then writes the audit record, so a revocation never stops at
+"the next request is refused" while open sockets and streams keep going.
 """
 
 from __future__ import annotations
@@ -23,12 +35,14 @@ from dataclasses import dataclass
 from fastapi import Request, Response
 
 from app.config.deploy_mode import DeployMode, get_deploy_mode, is_webui_remote_mode
+from app.core.security.auth.connection_registry import CredentialClass, connection_registry
 from app.core.security.auth.failed_attempt_guard import FailedAttemptGuard
 from app.core.security.auth.identity import is_loopback_ip
 from app.remote_access.pairing import rotate_pairing_key
 from app.services.audit.lockout_events import report_lockout
+from app.services.audit.revocation_events import RevocationReason, report_revocation
 from app.services.webui.access_policy import local_api_requires_session
-from app.services.webui.admin_store import admin_is_configured, load_admin, save_admin
+from app.services.webui.admin_store import WebuiAdminRecord, admin_is_configured, load_admin, save_admin
 from app.services.webui.passwords import hash_password, verify_password
 from app.services.webui.protection_store import (
     set_password_protection_enabled,
@@ -43,6 +57,19 @@ from app.services.webui.session import (
 from app.services.webui.temp_token import temp_token_service
 
 _LOCAL_USER_ID = "local-user"
+
+# Changing the password signs out every browser session and every paired phone (both verify against keys that rotate).
+_PASSWORD_CHANGE_CLASSES = frozenset({CredentialClass.BROWSER, CredentialClass.PAIR})
+# Turning protection on also ends what was admitted while nobody had to sign in (LAN and tailnet sources without a password).
+_PROTECTION_ENABLED_CLASSES = frozenset(CredentialClass)
+
+
+class AdminPasswordLockedError(PermissionError):
+    """The client used up its failure budget for admin-password checks and is locked out for ``retry_after`` seconds."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"Too many failed attempts. Retry after {retry_after} seconds.")
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,9 +175,19 @@ class WebuiAuthService:
             path="/",
         )
 
-    def invalidate_all_sessions(self) -> None:
-        rotate_session_signing_key()
-        rotate_pairing_key()
+    async def _revoke_credentials(self, request: Request, classes: frozenset[CredentialClass], reason: RevocationReason) -> None:
+        """The one exit through which credentials are revoked.
+
+        The order is fixed: rotate the keys first, so nothing that arrives afterwards verifies against the old ones;
+        then close the live connections of the revoked classes, so nothing admitted before survives; record it last,
+        with the number of connections that were closed.
+        """
+        if CredentialClass.BROWSER in classes:
+            rotate_session_signing_key()
+        if CredentialClass.PAIR in classes:
+            rotate_pairing_key()
+        closed = await connection_registry.revoke(classes)
+        report_revocation(reason, client=self._client_key(request), classes=classes, closed=closed)
 
     def clear_session_cookie(self, response: Response) -> None:
         response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
@@ -174,6 +211,32 @@ class WebuiAuthService:
             raise ValueError("Password must be at least 8 characters")
         save_admin(cleaned, hash_password(password))
 
+    def verify_admin_password(
+        self,
+        request: Request,
+        admin: WebuiAdminRecord,
+        password: str,
+        *,
+        username: str | None = None,
+    ) -> bool:
+        """Check *password* (and *username*, when given) against the single admin credential.
+
+        Login, change-password and disable-protection verify the same secret, so they spend one failure budget per
+        client: a locked client is refused before any hash is computed, a mismatch is counted, a match clears the count.
+        """
+        client = self._client_key(request)
+        retry_after = self._login_guard.retry_after(client)
+        if retry_after is not None:
+            raise AdminPasswordLockedError(retry_after)
+
+        username_matches = username is None or username.strip() == admin.username
+        matches = username_matches and verify_password(password, admin.password_hash)
+        if matches:
+            self._login_guard.clear(client)
+        elif self._login_guard.record_failure(client):
+            report_lockout("webui_login", client=client)
+        return matches
+
     def login(
         self,
         request: Request,
@@ -181,25 +244,16 @@ class WebuiAuthService:
         username: str,
         password: str,
     ) -> str:
-        client = self._client_key(request)
-        retry_after = self._login_guard.retry_after(client)
-        if retry_after is not None:
-            raise PermissionError(f"Too many failed attempts. Retry after {retry_after} seconds.")
-
         if not self._password_required() and not admin_is_configured():
-            self._login_guard.clear(client)
+            self._login_guard.clear(self._client_key(request))
             return "Local User"
 
         admin = load_admin()
         if admin is None:
             raise ValueError("Admin account is not configured")
 
-        if username.strip() != admin.username or not verify_password(password, admin.password_hash):
-            if self._login_guard.record_failure(client):
-                report_lockout("webui_login", client=client)
+        if not self.verify_admin_password(request, admin, password, username=username):
             raise ValueError("Invalid username or password")
-
-        self._login_guard.clear(client)
         return admin.username
 
     def exchange_temp_token(self, request: Request, *, temp_token: str) -> str:
@@ -213,7 +267,7 @@ class WebuiAuthService:
         self._login_guard.clear(self._client_key(request))
         return admin.username
 
-    def change_password(
+    async def change_password(
         self,
         request: Request,
         *,
@@ -223,12 +277,12 @@ class WebuiAuthService:
         admin = load_admin()
         if admin is None:
             raise ValueError("Admin account is not configured")
-        if not verify_password(current_password, admin.password_hash):
+        if not self.verify_admin_password(request, admin, current_password):
             raise ValueError("Invalid current password")
         if len(new_password) < 8:
             raise ValueError("Password must be at least 8 characters")
         save_admin(admin.username, hash_password(new_password))
-        self.invalidate_all_sessions()
+        await self._revoke_credentials(request, _PASSWORD_CHANGE_CLASSES, "change_password")
         return admin.username
 
     def disable_password_protection(self, request: Request, *, password: str) -> None:
@@ -236,14 +290,14 @@ class WebuiAuthService:
         if admin is None:
             set_password_protection_enabled(False)
             return
-        if not verify_password(password, admin.password_hash):
+        if not self.verify_admin_password(request, admin, password):
             raise ValueError("Invalid password")
         set_password_protection_enabled(False)
 
-    def update_protection_enabled(self, *, enabled: bool) -> None:
+    async def update_protection_enabled(self, request: Request, *, enabled: bool) -> None:
         set_password_protection_enabled(enabled)
         if enabled:
-            self.invalidate_all_sessions()
+            await self._revoke_credentials(request, _PROTECTION_ENABLED_CLASSES, "protection_enabled")
 
     def generate_setup_token(self, request: Request) -> str:
         if not admin_is_configured():
@@ -260,4 +314,4 @@ class WebuiAuthService:
 webui_auth_service = WebuiAuthService()
 
 
-__all__ = ["WebuiAuthStatus", "WebuiAuthService", "webui_auth_service"]
+__all__ = ["AdminPasswordLockedError", "WebuiAuthStatus", "WebuiAuthService", "webui_auth_service"]

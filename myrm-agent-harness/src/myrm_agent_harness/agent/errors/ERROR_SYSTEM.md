@@ -78,7 +78,7 @@ content = f"{tool_name} execution failed: {e}"  # fallback
 | `ToolError` | Error + Error Code + Hint + Diagnostic Info + Recovery Suggestions |
 | `BrowserError` | Error + Error Code + Context + Diagnostic Info + Recovery Suggestions |
 | `WebSearchError` | Error + Hint |
-| `SearchAPIError` | Error + Error Code + HTTP Status + retryable hint + query |
+| `SearchAPIError` | Error + Error Code + HTTP Status + 可重试/不可重试或账户状态固定提示 + query |
 | `SearchConfigError` | Error + config_key + configuration hint |
 | `AllQueriesFailedError` | Error + Error Code + retryable hint (from the context that decided the search) + failed queries list |
 
@@ -127,12 +127,12 @@ BrowserError
 
 ```
 WebSearchError
-├── SearchAPIError（含 ErrorContext: retryable, status_code, error_code, query, kind）
+├── SearchAPIError（含 ErrorContext: query, status_code, error_code, response_body, retryable, metadata, kind, declared_final）
 ├── SearchConfigError（含 config_key；缺密钥，或服务商明说不认这把密钥）
 └── AllQueriesFailedError（含 failed_queries 列表 + primary_context）
 ```
 
-- **特点**：每次失败的类别（`SearchFailureKind`：配置或凭证、账户状态、限流、瞬时）只在 `failure_kind` 里读一次，由 `ErrorContext.kind` 记录；适配器认得的错误（例如火山引擎按 `CodeN` 码表）直接声明类别，其余按状态与结构先判、再按措辞判，无状态的额度措辞只读作限流；重试、链上冷却与熔断都只是对这个类别的一行判断。`SearchAPIError` 通过 `ErrorContext.retryable`（类别为瞬时）告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情，其 `primary_context` 是决定这次搜索结局的那次失败：凭证被拒（服务商回哪个状态拒钥都算，401、403 之外的由适配器认出）或配置缺失时就是它（链上每一跳都被拒才算定论），熔断器据此识别无法靠重试修好的搜索失败
+- **特点**：每次失败的类别（`SearchFailureKind`：配置或凭证、账户状态、限流、瞬时）只在 `failure_kind` 里读一次，由 `ErrorContext.kind` 记录；适配器认得的错误直接声明类别（火山引擎按 `CodeN` 码表；Keenable 的 401 与 403 `credentials_forbidden`/无 code 为配置或凭证、其它带 code 的 403 为最终失败、402 为账户状态、429 为限流，其后错误体的布尔 `retryable` 决定瞬时或最终，没有该标记时 408/500/502/503/504/529 为瞬时、其余为最终失败），适配器声明为最终失败时写入 `ErrorContext.declared_final`，其状态与措辞不再被 `failure_kind` 或 `is_config_or_auth_context` 改写（Keenable 的目标侧封禁 403 因此不改读成密钥被拒）；其余按状态与结构先判、再按措辞判，无状态的额度措辞只读作限流；重试、链上冷却与熔断都只是对这个类别的一行判断。`SearchAPIError` 通过 `ErrorContext.retryable`（类别为瞬时）告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情，其 `primary_context` 是决定这次搜索结局的那次失败：凭证被拒（服务商回哪个状态拒钥都算，401、403 之外的由适配器认出）或配置缺失时就是它（链上每一跳都被拒才算定论），熔断器据此识别无法靠重试修好的搜索失败
 
 ### 4. Sandbox ExecutionHelper
 
@@ -512,7 +512,7 @@ get_locale_manager().register_translations(
 |------|------|
 | `utils/errors.py` | ToolError 定义、format_error_message、ModelOutputValidator |
 | `toolkits/browser/exceptions.py` | BrowserError 异常树（含智能诊断） |
-| `toolkits/web_search/core/exceptions.py` | WebSearchError 异常树（含 retryable 信息） |
+| `toolkits/web_search/core/exceptions.py` | WebSearchError 异常树（含 `kind`、`declared_final`、`retryable` 信息） |
 | `agent/middlewares/tooling/_tool_helpers/helpers.py` | 工具异常格式化（`format_tool_error`：format_for_llm 协议 + 脱敏兜底） |
 | `agent/streaming/event_handlers.py` | 事件转换入口（`status=="error"` 的 ToolMessage 交给 `tool_error_events.py`） |
 | `agent/streaming/tool_error_events.py` | 错误事件转换（ToolMessage → 错误步骤事件与限额事件；用户可见文本的剪裁与脱敏） |

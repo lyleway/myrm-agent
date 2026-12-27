@@ -4,7 +4,7 @@
 
 `@/services/channels` 分片实现：核心工厂、渠道管理 API、各 Provider 凭证、异步登录协议。`channels.ts` 为 facade re-export。
 
-**Channel Agent 绑定（UI）**：Settings 渠道路由与 Topic 行的 Agent 下拉仅展示 General Agent；Search 预设（`builtin-fast-search` / `builtin-deep-search` 及 `prompt_mode=search`）为 Web fast-mode 专用，过滤逻辑 SSOT 在 `channelAgentBinding.ts`，服务端写拒/读清在 `SqlTopicManager`。
+**Channel Agent 绑定（UI）**：Settings 渠道路由与 Topic 行的 Agent 下拉仅展示 General Agent；Search 预设（`builtin-fast-search` 及 `prompt_mode=search`）为 Web fast-mode 专用，过滤逻辑 SSOT 在 `channelAgentBinding.ts`，服务端写拒/读清在 `SqlTopicManager`。
 
 ## 文件清单
 

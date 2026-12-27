@@ -8,7 +8,7 @@
  * - resolveTemplateKind: 模板类别归一化（team/individual）。
  *
  * [POS]
- * 专家模板发现层共享纯函数。收敛 ExpertSummonPopover、FeaturedExpertChips 与 FlowPad 的检索口径，
+ * 专家模板发现层共享纯函数。收敛 ExpertSummonPopover 与 FlowPad 的检索口径，
  * 避免多端逻辑漂移导致召唤体验不一致。
  */
 import type { TemplateListItem } from '@/services/agentTemplates';

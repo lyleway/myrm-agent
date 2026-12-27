@@ -3,7 +3,6 @@
 [INPUT]
 app.services.chat.chat_service::ChatService (POS: chat metadata)
 app.ai_agents.general_agent.llm_factory::create_agent_llms (POS: LLM 实例工厂)
-app.ai_agents.general_agent.llm_factory::apply_lite_context_downgrade (POS: Dynamic Ratio Shield)
 app.services.agent.profile.profile_resolver::AgentProfileResolver (POS: 统一智能体配置解析服务)
 
 [OUTPUT]
@@ -12,7 +11,7 @@ resolve_import_extraction_llm: Agent-scoped extraction model for the model-assis
 
 [POS]
 Business-layer SSOT for manual memory extract retry. Mirrors factory lite LLM resolution
-(chat agent main model + user lite model + context downgrade) without building GeneralAgent.
+(chat agent main model + user lite model) without building GeneralAgent.
 Per-turn privacy_routing is not replayed (requires live AgentRequest).
 """
 
@@ -230,10 +229,7 @@ async def resolve_chat_extraction_llm(
     chat_id: str,
 ) -> tuple["BaseChatModel", "BaseChatModel"]:
     """Resolve main and extraction LLMs for a chat (factory-aligned SSOT)."""
-    from app.ai_agents.general_agent.llm_factory import (
-        apply_lite_context_downgrade,
-        create_agent_llms,
-    )
+    from app.ai_agents.general_agent.llm_factory import create_agent_llms
     from app.core.channel_bridge.config_loader import load_user_configs
     from app.core.channel_bridge.model_resolver import enrich_model_context_window
     from app.services.chat.chat_service import ChatService
@@ -262,5 +258,4 @@ async def resolve_chat_extraction_llm(
         None,
         None,
     )
-    lite_llm, _effective_lite_cfg = await apply_lite_context_downgrade(llm, lite_llm, model_cfg, lite_model_cfg)
     return llm, lite_llm

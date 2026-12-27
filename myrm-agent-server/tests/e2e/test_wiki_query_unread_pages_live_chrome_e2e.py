@@ -11,8 +11,8 @@ Contract asserted:
   of them, and the answer a person reads on the settings route is the page text alone: the note names pages for the model and
   never reaches that text;
 * a real model asked from the composer for every budget code calls the wiki query tool, and its reply carries all five codes,
-  so it did not stop at the pages the first query read. The agent may not run commands, so the pages reach the model through
-  the wiki alone.
+  so it did not stop at the pages the first query read. The agent may run no commands and read no files, so the pages reach the
+  model through the wiki alone.
 
 Formal run::
 
@@ -47,6 +47,7 @@ from tests.support.chrome_mcp_e2e import (  # noqa: E402
 )
 from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
 from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
+from tests.support.wiki_chrome_turns import create_chat, create_wiki_agent, delete_wiki_concepts  # noqa: E402
 
 _DEPARTMENTS = ("Atlas", "Borealis", "Cinder", "Delta", "Ember")
 _INDEX_WAIT_SEC = 60.0
@@ -61,46 +62,8 @@ _QUESTION = (
 )
 
 
-def _create_wiki_agent(api_url: str, suffix: str) -> str:
-    """An agent with the wiki as its only builtin tool (the default profile mounts none of them) that may not run commands.
-
-    The shell is mounted in every agent-mode chat, and a model that has not found the other pages through the wiki may reach for
-    it. A command waits for the user's approval, so the turn would stop at an approval card with no reply to read. Denying the
-    permission hands the model its refusal at once and the turn goes on.
-    """
-    created = http_json(
-        "POST",
-        f"{api_url}/api/v1/user-agents",
-        body={
-            "name": f"Wiki Query Coverage {suffix}",
-            "description": "Wiki query coverage live E2E agent",
-            "enabled_builtin_tools": ["wiki"],
-            "security_overrides": {"permissions": {"code_interpreter": "deny"}},
-        },
-    )
-    data = created.get("data") if isinstance(created, dict) else None
-    assert isinstance(data, dict) and data.get("id"), f"the agent was not created: {created}"
-    return str(data["id"])
-
-
-def _create_chat(api_url: str, chat_id: str, agent_id: str) -> None:
-    created = http_json(
-        "POST",
-        f"{api_url}/api/v1/chats/",
-        body={
-            "chat_id": chat_id,
-            "title": "Wiki query coverage live E2E",
-            "agent_id": agent_id,
-            "action_mode": "agent",
-            "messages": [],
-        },
-    )
-    assert isinstance(created, dict) and created.get("success") is True, f"the chat was not created: {created}"
-
-
-def _seed_budget_pages(api_url: str, agent_id: str, suffix: str) -> dict[str, str]:
-    """Publish one page per department through the real apply route; returns each page name with the code only it holds."""
-    codes: dict[str, str] = {}
+def _seed_budget_pages(api_url: str, agent_id: str, suffix: str, codes: dict[str, str]) -> None:
+    """Publish one page per department through the real apply route, recording each page's code in `codes` as the page is written."""
     for department in _DEPARTMENTS:
         name = f"Budget {suffix} {department}"
         code = f"BC-{uuid.uuid4().hex[:8].upper()}"
@@ -115,9 +78,8 @@ def _seed_budget_pages(api_url: str, agent_id: str, suffix: str) -> dict[str, st
             },
         )
         assert isinstance(applied, dict) and applied.get("success") is True, f"{name} was not written: {applied}"
-        assert applied.get("staged_for_review") is False, f"{name} waits for a review, so no query can retrieve it: {applied}"
         codes[name] = code
-    return codes
+        assert applied.get("staged_for_review") is False, f"{name} waits for a review, so no query can retrieve it: {applied}"
 
 
 def _settings_answer(api_url: str, agent_id: str, question: str, *, retrieved: int) -> dict[str, object]:
@@ -144,7 +106,7 @@ def _settings_answer(api_url: str, agent_id: str, question: str, *, retrieved: i
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.asyncio
-async def test_a_list_kept_across_more_pages_than_one_query_reads_is_answered_in_full() -> None:
+async def test_a_list_kept_across_more_pages_than_one_query_reads_is_answered_in_full(request: pytest.FixtureRequest) -> None:
     """Five one-code pages, a real model and the real composer: the reply carries every code, the settings answer no note."""
     api_url = get_e2e_api_url()
     prepare_e2e_ui_session(api_url)
@@ -152,10 +114,12 @@ async def test_a_list_kept_across_more_pages_than_one_query_reads_is_answered_in
     assert wait_e2e_provider_ready(timeout_sec=90.0), "providers are not ready: run through ./myrm-dev test -m chrome_e2e"
 
     suffix = uuid.uuid4().hex[:6]
-    agent_id = _create_wiki_agent(api_url, suffix)
+    agent_id = create_wiki_agent(api_url, f"Wiki Query Coverage {suffix}")
     chat_id = f"e2ewikicov{suffix}"
-    _create_chat(api_url, chat_id, agent_id)
-    codes = _seed_budget_pages(api_url, agent_id, suffix)
+    create_chat(api_url, chat_id, agent_id, "Wiki query coverage live E2E")
+    codes: dict[str, str] = {}
+    request.addfinalizer(lambda: delete_wiki_concepts(api_url, agent_id, codes))
+    _seed_budget_pages(api_url, agent_id, suffix, codes)
     question = _QUESTION.format(suffix=suffix)
 
     # The scenario is real only when the query retrieves every page yet reads fewer of them: that gap is what the note names.

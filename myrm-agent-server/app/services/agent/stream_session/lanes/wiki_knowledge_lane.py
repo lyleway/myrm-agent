@@ -1,11 +1,12 @@
 """Chat Wiki Knowledge Quick Lane — zero-LLM wiki retrieval stream.
 
 [INPUT]
-- app.services.wiki.knowledge_query_service::execute_wiki_knowledge_query
+- app.services.wiki.knowledge_query_service::execute_wiki_knowledge_query, WikiKnowledgeQueryResult
 - app.services.agent.params.helpers::_extract_text_from_query
+- myrm_agent_harness.toolkits.wiki.retrieval.source_citations::format_unread_pages_note
 
 [OUTPUT]
-- create_wiki_knowledge_lane_stream(): SSE dict generator (SOURCES + MESSAGE + MESSAGE_END)
+- create_wiki_knowledge_lane_stream(): SSE dict generator (SOURCES + MESSAGE + MESSAGE_END); the MESSAGE is the answer, then the note naming the retrieved pages it was not built from; the MESSAGE_END carries no `usage` because no model ran (the chat page reads any `usage` it gets as a complete token tally)
 
 [POS]
 Peer to Fast Lane; bypasses GeneralAgent for read-only wiki Q&A in Chat.
@@ -18,10 +19,11 @@ from collections.abc import AsyncIterable
 from typing import TYPE_CHECKING, cast
 
 from myrm_agent_harness.api import AgentEventType
+from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import format_unread_pages_note
 
 from app.ai_agents.agents import GeneralAgentParams
 from app.services.agent.params import MultimodalQuery, _extract_text_from_query
-from app.services.wiki.knowledge_query_service import execute_wiki_knowledge_query
+from app.services.wiki.knowledge_query_service import WikiKnowledgeQueryResult, execute_wiki_knowledge_query
 
 if TYPE_CHECKING:
     from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
@@ -32,6 +34,17 @@ _EXECUTION_LANE = "wiki_knowledge"
 
 def _extract_lane_question(params: GeneralAgentParams) -> str:
     return _extract_text_from_query(cast(MultimodalQuery, params.query)).strip()
+
+
+def _lane_message(result: WikiKnowledgeQueryResult) -> str:
+    """The answer, then the retrieved pages it was not built from, so a reader can tell an unread page from an absent fact.
+
+    A refusal says the knowledge base has no basis for the question, so it carries no note.
+    """
+    if result.refused:
+        return result.answer
+    note = format_unread_pages_note(result.retrieval_result.coverage)
+    return f"{result.answer}\n\n{note}" if note else result.answer
 
 
 async def create_wiki_knowledge_lane_stream(
@@ -89,7 +102,6 @@ async def create_wiki_knowledge_lane_stream(
         yield {
             "type": AgentEventType.MESSAGE_END.value,
             "messageId": message_id,
-            "usage": {},
             "completion_status": "failed",
             "execution_lane": _EXECUTION_LANE,
         }
@@ -115,7 +127,7 @@ async def create_wiki_knowledge_lane_stream(
     yield {
         "type": AgentEventType.MESSAGE.value,
         "messageId": message_id,
-        "data": query_result.answer,
+        "data": _lane_message(query_result),
     }
 
     yield {
@@ -132,7 +144,6 @@ async def create_wiki_knowledge_lane_stream(
     yield {
         "type": AgentEventType.MESSAGE_END.value,
         "messageId": message_id,
-        "usage": {},
         "completion_status": "success",
         "execution_lane": _EXECUTION_LANE,
         "wiki_confidence_score": query_result.confidence_score,

@@ -15,5 +15,5 @@
 | `VisionFallbackCard.tsx`            | 视觉备用卡；主模型与备用都不能读图时给出一键推荐（应用后同步配置并探测）                                                      |
 | `VideoFallbackCard.tsx`             | 视频备用卡                                                                                                                    |
 | `useClearInvalidModelSelections.ts` | provider 配置加载后，一次性清除指向已不可用 provider/模型的选择（`isSelectionUsable`）                                        |
-| `EnabledModelSelect.tsx`            | 启用模型选择；OpenCode Contributor 选中时展示 consent 提示                                                                    |
+| `EnabledModelSelect.tsx`            | 启用模型选择（复用 `model-picker-catalog` 按完整 `providerId/rawModel` 键合并本地与服务端能力）；OpenCode Contributor 选中时展示 consent 提示 |
 | `TemperatureSlider.tsx`             | 温度滑块                                                                                                                      |

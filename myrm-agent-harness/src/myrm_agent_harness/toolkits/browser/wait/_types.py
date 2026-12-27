@@ -48,7 +48,7 @@ class WaitStrategy(StrEnum):
     NETWORKIDLE = "networkidle"  # Network idle only
     DOM_STABLE = "dom_stable"  # DOM stability only
     HYBRID = "hybrid"  # DOM + network combined
-    SMART = "smart"  # Adaptive (networkidle fast path, hybrid fallback)
+    SMART = "smart"  # Adaptive (SPA-stable and networkidle fast path, hybrid fallback)
     SPA_STABLE = "spa_stable"  # SPA stability (network noise filter + MutationObserver)
 
 

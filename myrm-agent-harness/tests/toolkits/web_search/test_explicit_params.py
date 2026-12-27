@@ -21,7 +21,7 @@ from myrm_agent_harness.toolkits.web_search.processing._explicit_params import (
 
 TODAY = date(2026, 11, 5)
 BUCKETS = ["day", "week", "month", "year"]
-PROVIDERS = ["volcengine_doubao", "tavily", "searxng", "brave"]
+PROVIDERS = ["volcengine_doubao", "tavily", "searxng", "keenable", "brave"]
 
 
 class TestVolcengine:
@@ -54,6 +54,24 @@ class TestTavily:
         resolution = resolve_time_range("2025-01-01..2025-06-30", "tavily", TODAY)
 
         assert resolution.params == {"start_date": "2025-01-01", "end_date": "2025-06-30"}
+        assert resolution.caveat is None
+
+
+class TestKeenable:
+    @pytest.mark.parametrize(
+        ("bucket", "expected"),
+        [("day", "1d"), ("week", "7d"), ("month", "1mo"), ("year", "1y")],
+    )
+    def test_buckets_map_to_its_relative_published_after(self, bucket: str, expected: str) -> None:
+        resolution = resolve_time_range(bucket, "keenable", TODAY)
+
+        assert resolution.params == {"published_after": expected}
+        assert resolution.caveat is None
+
+    def test_date_range_maps_to_its_published_bounds(self) -> None:
+        resolution = resolve_time_range("2025-01-01..2025-06-30", "keenable", TODAY)
+
+        assert resolution.params == {"published_after": "2025-01-01", "published_before": "2025-06-30"}
         assert resolution.caveat is None
 
 
@@ -115,7 +133,9 @@ class TestUnsupportedAndInvalid:
 
 class TestDescribeTimeRangeCaveats:
     def test_no_caveat_when_every_provider_applies_the_range_exactly(self) -> None:
-        assert describe_time_range_caveats("week", ["searxng", "tavily", "volcengine_doubao"], TODAY) is None
+        assert (
+            describe_time_range_caveats("week", ["searxng", "tavily", "volcengine_doubao", "keenable"], TODAY) is None
+        )
 
     def test_each_shortfall_is_named_once(self) -> None:
         caveats = describe_time_range_caveats("2026-10-30..2026-11-05", ["tavily", "searxng", "brave", "brave"], TODAY)
@@ -254,7 +274,7 @@ class TestResolveSiteOperators:
     def test_a_site_value_that_is_not_a_host_is_no_domain_filter(self, query: str) -> None:
         assert resolve_site_operators(query, "tavily") == (query, {})
 
-    @pytest.mark.parametrize("provider", ["searxng", "brave", "perplexity", "exa_ai", "volcengine_doubao"])
+    @pytest.mark.parametrize("provider", ["searxng", "brave", "perplexity", "exa_ai", "volcengine_doubao", "keenable"])
     def test_other_providers_receive_the_query_as_written(self, provider: str) -> None:
         query = "x -site:a.com site:b.com"
 

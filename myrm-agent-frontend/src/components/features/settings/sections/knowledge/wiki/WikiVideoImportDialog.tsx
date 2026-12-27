@@ -22,15 +22,13 @@ interface WikiVideoImportDialogProps {
   onImportFinished: (result: ImportVideoResponse) => void;
 }
 
-/** The video links the server can read subtitles from: Bilibili video and short links, YouTube watch, shorts, live, embed and youtu.be links. */
+/** The video links the server can read subtitles from: YouTube watch, shorts, live, embed and youtu.be links. */
 export function isValidVideoUrl(url: string): boolean {
   const trimmed = url.trim();
   if (!trimmed) {
     return false;
   }
-  const isBili = /(?:bilibili\.com\/video\/|b23\.tv\/)/i.test(trimmed);
-  const isYt = /(?:youtube\.com\/(?:watch\?.*v=|shorts\/|embed\/|live\/)|youtu\.be\/)/i.test(trimmed);
-  return isBili || isYt;
+  return /(?:youtube\.com\/(?:watch\?.*v=|shorts\/|embed\/|live\/)|youtu\.be\/)/i.test(trimmed);
 }
 
 /** The server's `error` text is an English diagnostic; the user reads the sentence of its status or `error_code`. */

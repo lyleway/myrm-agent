@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
@@ -18,6 +19,9 @@ from unittest.mock import MagicMock
 import psutil
 import pytest
 
+from myrm_agent_harness.agent.meta_tools.bash._background.consume import BackgroundRegistryEntry
+from myrm_agent_harness.agent.meta_tools.bash._background.stdin import write_background_stdin
+from myrm_agent_harness.agent.meta_tools.bash._background.types import BackgroundProcessInfo
 from myrm_agent_harness.toolkits.code_execution.executors.local._background_pty_spawn import (
     _PtyProcessWrapper,
     _PtyReaderProtocol,
@@ -171,6 +175,76 @@ async def test_stdin_reaches_the_job_and_closing_it_ends_the_input() -> None:
     assert await process.wait() == 0
     assert b"got:abc" in output
     assert output.endswith(b"eof:''")
+
+
+_ENDS_WITHIN_S = 3
+# How a canonical-mode reader of the terminal sees each way the input can end: the bytes ``wc -c`` counts and the lines
+# ``cat`` prints. The terminal turns a typed return into a newline (``icrnl``).
+_CLOSED_INPUTS = {
+    "half-line": ([b"hello"], 5, [b"hello"]),
+    "segments-and-an-empty-write": ([b"ab", b"cd", b""], 4, [b"abcd"]),
+    "close-only": ([], 0, []),
+    "newline-ended": ([b"hello\n"], 6, [b"hello"]),
+    "return-ended": ([b"hello\r"], 6, [b"hello"]),
+}
+
+
+async def _canonical_reader(command: str) -> _PtyProcessWrapper:
+    """A job that reads its terminal line by line, handed over once the terminal modes it relies on are in place."""
+    process = await _spawn(["/bin/sh", "-c", f"stty icanon -echo icrnl eof '^D'; echo ready; exec {command}"])
+    assert (await asyncio.wait_for(process.stdout.readline(), timeout=5)).strip() == b"ready"
+    return process
+
+
+async def _stop_unless_ended(process: _PtyProcessWrapper, exited: asyncio.Future[int]) -> None:
+    if not exited.done():
+        process.kill()
+    await exited
+
+
+@_POSIX_ONLY
+@pytest.mark.asyncio
+@pytest.mark.parametrize("command", ["wc -c", "cat"])
+@pytest.mark.parametrize("case", list(_CLOSED_INPUTS))
+async def test_closing_the_input_ends_a_canonical_reader_however_the_last_line_ended(command: str, case: str) -> None:
+    typed, counted, printed = _CLOSED_INPUTS[case]
+    process = await _canonical_reader(command)
+    exited = asyncio.ensure_future(process.wait())
+    try:
+        for chunk in typed:
+            process.stdin.write(chunk)
+        process.stdin.close()
+
+        done, _ = await asyncio.wait({exited}, timeout=_ENDS_WITHIN_S)
+
+        assert done, f"{command!r} still runs {_ENDS_WITHIN_S} s after its input was closed"
+        assert exited.result() == 0
+        assert await _read_lines(process) == ([str(counted).encode()] if command == "wc -c" else printed)
+    finally:
+        await _stop_unless_ended(process, exited)
+
+
+@_POSIX_ONLY
+@pytest.mark.asyncio
+async def test_a_write_stdin_without_a_newline_then_a_close_stdin_ends_the_job() -> None:
+    """The model's own sequence through the registry: write an unfinished line, then close the input."""
+    process = await _canonical_reader("wc -c")
+    info = BackgroundProcessInfo(
+        job_id="job", pid=1, command="wc -c", session_id="session", started_at=time.time(), status="running"
+    )
+    entry = BackgroundRegistryEntry(info=info, proc=process, stdout_buffer=deque(), stderr_buffer=deque())
+    exited = asyncio.ensure_future(process.wait())
+    try:
+        written = await write_background_stdin(entry, "hello")
+        closed = await write_background_stdin(entry, "", close=True)
+
+        done, _ = await asyncio.wait({exited}, timeout=_ENDS_WITHIN_S)
+
+        assert (written["ok"], written["bytes_written"], closed["ok"], closed["closed"]) == (True, 5, True, True)
+        assert done, f"the job still runs {_ENDS_WITHIN_S} s after close_stdin"
+        assert await _read_lines(process) == [b"5"]
+    finally:
+        await _stop_unless_ended(process, exited)
 
 
 @_POSIX_ONLY

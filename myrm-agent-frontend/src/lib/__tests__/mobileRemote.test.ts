@@ -7,6 +7,7 @@ import {
   buildMobileHubUrl,
   ensureMobileE2EE,
   isMobileRemotePath,
+  MobileApiError,
   mobileApiRequest,
   mobileRemotePost,
   remoteFetch,
@@ -334,6 +335,15 @@ describe('mobileApiRequest answers', () => {
     fetchMock.mockResolvedValue(jsonResponse({ detail: 'nope' }, 503));
 
     await expect(mobileApiRequest('/api/v1/chats')).rejects.toThrow('Mobile API failed: 503');
+  });
+
+  it('hands a caller the status of the refusal as a MobileApiError', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ detail: 'gone' }, 404));
+
+    const failure = await mobileApiRequest('/api/v1/chats').catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(MobileApiError);
+    expect(failure).toMatchObject({ status: 404, message: 'Mobile API failed: 404' });
   });
 
   it.each([

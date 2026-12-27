@@ -4,6 +4,7 @@
 - myrm_agent_harness.api.git_workspace (POS: remove a worktree, tell what a branch holds, save uncommitted work)
 - app.services.workspace.git_identity::AGENT_IDENTITY (POS: the author of the commit that saves a deleted chat's work)
 - .paths / .store / .guard / .lock / .hold / .types (POS: what the host owns, the stored copies, that a copy is a repository of its own, one operation at a time per chat with no turn running)
+- app.services.chat.chat_todo_sync::chat_list_folder, seed_todos_in_workspace (POS: the chat's list, which follows the folder it moves back to)
 
 [OUTPUT]
 - remove_copy: remove one copy at the user's request and point the chat back at the repository
@@ -35,6 +36,7 @@ from myrm_agent_harness.api.git_workspace import (
 )
 
 from app.database.dto import ChatDTO, ChatWorktreeDTO
+from app.services.chat.chat_todo_sync import chat_list_folder, seed_todos_in_workspace
 from app.services.workspace.git_identity import AGENT_IDENTITY
 
 from .guard import is_own_repository, is_own_status
@@ -110,7 +112,8 @@ async def remove_copy(chat_id: str, worktree_id: str, *, discard: bool) -> Remov
     """Remove one copy of a chat and point the chat's folders back at the repository.
 
     Refuses with ``UNDELIVERED_WORK`` while the copy has uncommitted files, unless ``discard`` says to lose them. The
-    commits made in the copy stay on its branch, in the repository.
+    commits made in the copy stay on its branch, in the repository. The chat's list goes with its folder: the list the
+    copy held is deleted with the copy, and the repository gets the list its branch holds.
     """
     async with chat_lock(chat_id), hold_chat_folders(chat_id):
         record = await require_record(chat_id, worktree_id)
@@ -118,8 +121,13 @@ async def remove_copy(chat_id: str, worktree_id: str, *, discard: bool) -> Remov
             raise SessionWorktreeError(SessionWorktreeFailure.NOT_FOUND)
         if not discard:
             await _refuse_edits(record)
+        # Read before the copy is deleted: the folder the chat works in is the copy until the repoint.
+        list_folder = await chat_list_folder(chat_id)
         await _delete_directory(record)
         await repoint_chat(chat_id, _restoring(record), drop_record=record.id)
+        if await chat_list_folder(chat_id) != list_folder:
+            # Inside the hold, as in isolation: no turn runs while the folder moves.
+            await seed_todos_in_workspace(chat_id, caller_holds_chat=True)
         return await _settle_branch(record)
 
 

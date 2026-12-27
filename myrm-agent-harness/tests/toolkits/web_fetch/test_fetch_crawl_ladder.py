@@ -12,7 +12,6 @@ from myrm_agent_harness.toolkits.web_fetch.escalation.protocols import (
     EscalationFetchResult,
     FetchEscalationProvider,
 )
-from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetcherType
 from tests.toolkits.web_fetch._degradation_support import (
     RICH_HTML,
     StubProvider,
@@ -116,7 +115,7 @@ class TestLadderRemainingBranches:
                 new=lambda html: False,
             ),
         ):
-            doc, degradable, result = await engine._try_fetch_and_process(url, FetcherType.HTTP)
+            doc, degradable, result = await engine._try_fetch_and_process(url)
 
             assert doc is None
             assert degradable is True

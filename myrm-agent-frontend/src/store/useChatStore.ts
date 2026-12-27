@@ -74,11 +74,9 @@ export function hydrateChatPreferencesFromStorage(): void {
   }
 
   const actionMode = localStorage.getItem('actionMode');
-  const searchDepth = localStorage.getItem('searchDepth');
 
   useChatStore.setState({
     actionMode: actionMode === 'fast' || actionMode === 'agent' ? actionMode : useChatStore.getState().actionMode,
-    searchDepth: searchDepth === 'normal' || searchDepth === 'deep' ? searchDepth : useChatStore.getState().searchDepth,
     currentBuiltinTools: readStoredBuiltinTools(),
   });
 }
@@ -129,7 +127,6 @@ const useChatStore = create<ChatState>()(
       mentionReferences: [],
       actionMode: 'agent',
       activeMoaPresetId: null as string | null,
-      searchDepth: 'normal',
       optimizationMode: 'speed',
       isGoalMode: false,
       isWorkflowMode: false,
@@ -179,7 +176,7 @@ const useChatStore = create<ChatState>()(
       currentSessionMessageId: null,
       recoveryDialogOpen: false,
       recoveryAgentId: null,
-      isConfigPanelExpanded: false, // 默认收起；由 AgentIndicator 的“详细配置与微调”按需展开
+      isConfigPanelExpanded: false, // 默认收起；由 AgentIdentityChip 的“详细配置与微调”按需展开
       _autoSaveTimer: null,
       environmentAlerts: new Set<string>(),
 
@@ -439,12 +436,6 @@ const useChatStore = create<ChatState>()(
         if (!incognitoMode && chatId) {
           void persistMoaPresetToServer(chatId, presetId, rollback);
         }
-      },
-      setSearchDepth: (depth) => {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('searchDepth', depth);
-        }
-        set({ searchDepth: depth });
       },
       setOptimizationMode: (mode) => set({ optimizationMode: mode }),
       setIsGoalMode: (isGoalMode) => set({ isGoalMode }),

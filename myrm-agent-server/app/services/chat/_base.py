@@ -102,6 +102,8 @@ class _ChatRepositoryPort(Protocol):
 
     async def get_message_by_id(self, chat_id: str, message_id: str) -> MessageDTO | None: ...
 
+    async def get_reply_rows_for_request(self, chat_id: str, request_message_id: str) -> list[MessageDTO]: ...
+
     async def deactivate_last_assistant_siblings(
         self,
         chat_id: str,

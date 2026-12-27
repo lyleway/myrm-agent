@@ -26,7 +26,9 @@ def test_normalize_encoding_name() -> None:
     assert _normalize_encoding_name("Shift_JIS") == "shift_jis"
     assert _normalize_encoding_name("euc-jp") == "euc_jp"
     assert _normalize_encoding_name("euc-kr") == "euc_kr"
-    assert _normalize_encoding_name("latin1") == "iso-8859-1"
+    assert _normalize_encoding_name("latin1") == "cp1252"
+    assert _normalize_encoding_name("ISO-8859-1") == "cp1252"
+    assert _normalize_encoding_name("Windows-1252") == "cp1252"
     assert _normalize_encoding_name("custom-enc") == "custom-enc"
 
 
@@ -120,38 +122,85 @@ def test_header_encoding_explicit() -> None:
     assert "中文内容" in text
 
 
+def _undeclared_page(text: str) -> str:
+    """A page with no charset declaration, long enough for the identification to have evidence to judge."""
+    return "<html><body>" + "".join(f"<p>{text}</p>\n" for _ in range(4)) + "</body></html>"
+
+
 def test_raw_cjk_fallback_no_meta() -> None:
-    raw_gbk = "这是一段没有meta标签的纯GBK中文通知段落内容".encode("gb18030")
-    text, enc = detect_and_decode_html(raw_gbk)
+    page = _undeclared_page("这是一段没有meta标签的纯GBK中文通知段落内容。政府今天发布了新的通知。")
+    text, enc = detect_and_decode_html(page.encode("gb18030"))
     assert enc == "gb18030"
-    assert "纯GBK中文通知" in text
+    assert text == page
 
 
 def test_raw_shift_jis_fallback_no_meta() -> None:
-    raw_sjis = "これは日本語のテキストです。".encode("shift_jis")
-    # Shift-JIS without meta or header will be tried in CJK ladder
-    text, _ = detect_and_decode_html(raw_sjis)
-    assert text != ""
+    page = _undeclared_page("これは日本語のテキストです。お知らせ：本日の営業時間は十時から十八時までです。")
+    text, enc = detect_and_decode_html(page.encode("shift_jis"))
+    assert enc == "cp932"
+    assert text == page
 
 
 def test_raw_euc_kr_fallback_no_meta() -> None:
-    raw_euckr = "안녕하세요 이것은 한국어 텍스트입니다.".encode("euc_kr")
-    text, _ = detect_and_decode_html(raw_euckr)
-    assert text != ""
+    page = _undeclared_page("안녕하세요 이것은 한국어 텍스트입니다. 오늘의 뉴스를 전해 드리겠습니다.")
+    text, enc = detect_and_decode_html(page.encode("euc_kr"))
+    assert enc == "cp949"
+    assert text == page
 
 
 def test_raw_big5_fallback_no_meta() -> None:
-    raw_big5 = "這是一段繁體中文測試內容。".encode("big5")
-    text, _ = detect_and_decode_html(raw_big5)
-    assert text != ""
+    # Big5 bytes are also valid GB18030, so a GB18030-first trial would read this whole page as mojibake.
+    page = _undeclared_page("這是一段繁體中文測試內容。歡迎光臨，今天的新聞報導如下：政府宣布新的經濟政策。")
+    text, enc = detect_and_decode_html(page.encode("big5"))
+    assert enc == "cp950"
+    assert text == page
 
 
-def test_binary_unrecognized_fallback() -> None:
-    # Random un-decodable byte sequence
-    un_decodable = bytes([0x80, 0x81, 0xFF, 0xFE, 0x00, 0x12, 0x8F, 0x9F])
-    text, enc = detect_and_decode_html(un_decodable)
-    assert isinstance(text, str)
-    assert enc in ("utf-8", "gb18030", "shift_jis")
+def test_partial_undeclared_page_drops_only_the_cut_character() -> None:
+    # The page ends in a two-byte character: cutting one byte splits it, cutting two removes it whole.
+    head = _undeclared_page("これは日本語のテキストです。お知らせ：本日の営業時間は十時から十八時までです。")
+    page = head.removesuffix("</body></html>") + "<p>お知らせ"
+    body = page.encode("shift_jis")
+    for cut in (body[:-1], body[:-2]):
+        text, enc = detect_and_decode_html(cut, partial=True)
+        assert enc == "cp932"
+        assert text == page[:-1]
+
+
+def test_undecodable_body_with_an_unknown_header_is_read_as_utf8_with_replacements() -> None:
+    # No legacy encoding identifies these bytes; an unknown declared charset must neither raise nor be used.
+    body = bytes(range(0x80, 0x100)) * 3
+    text, enc = detect_and_decode_html(body, header_encoding="invalid_fake_xyz")
+    assert enc == "utf-8"
+    assert text == body.decode("utf-8", errors="replace")
+
+
+def test_meta_declared_windows_1252_keeps_its_curly_quotes() -> None:
+    # Latin-1 has no quotes or dashes in 0x80-0x9F, where this page keeps them, so it would decode them as controls.
+    page = (
+        '<html><head><meta charset="windows-1252"></head>'
+        "<body><p>Don\u2019t \u201cquote\u201d \u2014 \u20ac5</p></body></html>"
+    )
+    text, enc = detect_and_decode_html(page.encode("cp1252"))
+    assert enc == "cp1252"
+    assert text == page
+
+
+def test_a_server_default_charset_yields_to_the_page_declaration() -> None:
+    # Servers that send ISO-8859-1 for every page must not override the page's own GBK declaration.
+    page = '<html><head><meta charset="gbk"></head><body><p>中文内容测试</p></body></html>'
+    text, enc = detect_and_decode_html(page.encode("gb18030") + b"\xff", header_encoding="ISO-8859-1")
+    assert enc == "gb18030"
+    assert text == page + "\ufffd"
+
+
+def test_meta_declared_windows_1252_with_an_undefined_byte_stays_windows_1252() -> None:
+    # 0x81 has no Windows-1252 character: the page is still Windows-1252, not UTF-8 with replacements throughout.
+    page = '<html><head><meta charset="windows-1252"></head><body><p>Don\u2019t \u201cquote\u201d</p></body></html>'
+    body = page.encode("cp1252") + b"\x81"
+    text, enc = detect_and_decode_html(body)
+    assert enc == "cp1252"
+    assert text == body.decode("cp1252", errors="replace")
 
 
 @pytest.mark.parametrize(

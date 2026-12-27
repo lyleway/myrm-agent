@@ -7,6 +7,7 @@ import {
   addSearchServiceConfig,
   enableSearchServiceConfig,
   getActiveSearchServiceConfig,
+  getSearchServiceDisplayName,
   migrateSearchConfigItem,
   normalizeSearchServiceConfigs,
   removeSearchServiceConfig,
@@ -23,6 +24,13 @@ const config = (
 ): SearchServiceConfigItem => ({ id, enabled, priority, search_service: 'tavily', createdAt: 1, ...overrides });
 
 const enabledIds = (configs: SearchServiceConfigItem[]) => configs.filter((c) => c.enabled).map((c) => c.id);
+
+describe('display names', () => {
+  it('names Keenable from the fallback table and falls back to the raw slug for an unknown provider', () => {
+    expect(getSearchServiceDisplayName('keenable')).toBe('Keenable');
+    expect(getSearchServiceDisplayName('unknown_provider')).toBe('unknown_provider');
+  });
+});
 
 describe('legacy configurations', () => {
   it.each([

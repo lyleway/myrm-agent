@@ -164,7 +164,6 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         goal: dict[str, object] | None = None,
         openapi_services: list[dict[str, object]] | None = None,
         prompt_mode: str = "full",
-        search_depth: str = "normal",
         tail_budget_ratio: float = 0.20,
         notify_targets: tuple[dict[str, str], ...] = (),
     ) -> None:
@@ -267,7 +266,6 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         self.memory_extraction_preset = memory_extraction_preset or "auto"
         self.engine_params = engine_params
         self.prompt_mode = prompt_mode
-        self.search_depth = search_depth
         self.tail_budget_ratio = tail_budget_ratio
         self.approval_session_key: str | None = None
         self.agent: SkillAgent | None = None
@@ -375,6 +373,11 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
             context["project_id"] = self.project_id
         if self.model_cfg.max_context_tokens:
             context["max_context_tokens"] = self.model_cfg.max_context_tokens
+        context["window_source"] = (
+            self.model_cfg.window_source
+            if self.model_cfg.window_source is not None
+            else ("declared" if self.model_cfg.max_context_tokens else "unknown")
+        )
 
         if self.engine_params and self.engine_params.get("compress_start_ratio") is not None:
             context["compress_start_ratio"] = self.engine_params["compress_start_ratio"]

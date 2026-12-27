@@ -141,7 +141,7 @@ async def test_a_list_only_the_file_has_survives_a_history_change(tmp_path: Path
         mock_settings.return_value.database.harness_dir = str(tmp_path)
         with patch("app.services.chat.chat_service.ChatService.get_all_messages", new_callable=AsyncMock) as mock_msgs:
             mock_msgs.return_value = [msg_without_todos]
-            with patch("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", new_callable=AsyncMock) as mock_root:
+            with patch("app.services.chat.chat_todo_sync.chat_list_folder", new_callable=AsyncMock) as mock_root:
                 mock_root.return_value = workspace_root
                 await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=False)
 
@@ -175,7 +175,7 @@ async def test_a_plan_the_branch_no_longer_holds_is_removed_from_the_file(tmp_pa
 
     with patch("app.services.chat.chat_service.ChatService.get_all_messages", new_callable=AsyncMock) as mock_msgs:
         mock_msgs.return_value = [assistant_message(chat_id, content=content)]
-        with patch("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", new_callable=AsyncMock) as mock_root:
+        with patch("app.services.chat.chat_todo_sync.chat_list_folder", new_callable=AsyncMock) as mock_root:
             mock_root.return_value = workspace_root
             await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=True)
 
@@ -208,7 +208,7 @@ async def test_sync_workspace_todos_for_active_branch_on_sibling_switch(tmp_path
 
     with patch("app.services.chat.chat_service.ChatService.get_all_messages", new_callable=AsyncMock) as mock_msgs:
         mock_msgs.return_value = [branch_2_msg]
-        with patch("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", new_callable=AsyncMock) as mock_root:
+        with patch("app.services.chat.chat_todo_sync.chat_list_folder", new_callable=AsyncMock) as mock_root:
             mock_root.return_value = workspace_root
             await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=True)
 
@@ -234,7 +234,7 @@ async def test_sync_workspace_todos_for_active_branch_on_undo_clears_file(tmp_pa
 
     with patch("app.services.chat.chat_service.ChatService.get_all_messages", new_callable=AsyncMock) as mock_msgs:
         mock_msgs.return_value = []
-        with patch("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", new_callable=AsyncMock) as mock_root:
+        with patch("app.services.chat.chat_todo_sync.chat_list_folder", new_callable=AsyncMock) as mock_root:
             mock_root.return_value = workspace_root
             await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=True)
 
@@ -271,7 +271,7 @@ async def test_sync_workspace_todos_for_active_branch_on_regenerate(tmp_path: Pa
 
     with patch("app.services.chat.chat_service.ChatService.get_all_messages", new_callable=AsyncMock) as mock_msgs:
         mock_msgs.return_value = [base_msg]
-        with patch("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", new_callable=AsyncMock) as mock_root:
+        with patch("app.services.chat.chat_todo_sync.chat_list_folder", new_callable=AsyncMock) as mock_root:
             mock_root.return_value = workspace_root
             await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=True)
 

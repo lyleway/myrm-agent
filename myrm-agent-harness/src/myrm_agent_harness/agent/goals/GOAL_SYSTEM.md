@@ -8,7 +8,7 @@ Goal System 负责管理长期任务（Long-running Tasks）的生命周期、�
 
 ### 1. GoalManager (状态机与预算)
 - 负责 Goal 的创建、状态流转（ACTIVE, PAUSED, PENDING_APPROVAL, BUDGET_LIMITED, **WAIT**, COMPLETE, CANCELLED, NEEDS_HUMAN_REVIEW）。
-- 四维预算控制（tokens / USD / wall-clock time / turns），任何一维耗尽即自动转为 BUDGET_LIMITED。
+- 四维预算控制（tokens / USD / wall-clock time / turns），任何一维耗尽或单段用满轮数预算（`segment_round_capped`）即自动转为 BUDGET_LIMITED 并停止续跑。
 - **自适应循环与收敛控制**：GoalBudget 扩展 `convergence_window`（连续无进展轮次阈值）、`loop_on_pause`（暂停后自动重启）、`max_loop_restarts`（重启安全上限）三个可选字段。Goal 运行时追踪 `no_progress_streak`（连续零工具调用计数）和 `loop_restarts`（已重启次数）。
 - `resume_goal(reset_turns=True)` 方法支持恢复暂停或预算受限的 Goal，重置 convergence 计数器（no_progress_streak、loop_restarts、consecutive_judge_parse_failures、verification_retries）并可选重置 turn 计数。
 - **`enter_wait` / `exit_wait`**：Goal 进入 WAIT 态时 continuation 跳过 judge 与 turn 计费；支持 `wait_reason` + `wait_max_seconds`（默认 2h）超时自动 PAUSE。白名单 build/test/CI 命令在 `wait_background_bash.py` 于 turn 末自动 enter_wait，并在 Goal metadata 写入 `wait_on_background_job_id`（32 位 hex，与 BSDL `BackgroundJobStore.job_id` / REST `shell:{job_id}` 对齐）；Server `goal_wait_background_resume.py` 在 background job finish 时按 `(聊天 id, job_id)` 匹配并 exit_wait（job 事件携带的是起作业那一轮的会话键 `chat_<id>`，先转成聊天 id；Goal 按聊天 id 存放，作业结束时通常没有回合在跑，所以经存储读 Goal），再 `trigger_goal_stream_with_failure_policy` 续跑；Server `goal_wait_orphan_recovery.py` 在进程重启且 Store 将 job 标为 orphaned 时，按同一 `(聊天 id, job_id)` 把仍 WAIT 的 Goal 置为 NEEDS_HUMAN_REVIEW 并推送 `goal_needs_review` SSE。`handle_unattended_goal_stream_failure` 统一处理 setup 与 runtime stream 失败（NEEDS_HUMAN_REVIEW + `goal_needs_review` SSE）；loop_restart 的启动失败同样进入 NEEDS_HUMAN_REVIEW。

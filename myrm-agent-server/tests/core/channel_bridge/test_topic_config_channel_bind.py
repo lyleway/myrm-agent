@@ -43,12 +43,11 @@ def test_is_search_agent_channel_bind_error() -> None:
     assert not is_search_agent_channel_bind_error(ValueError("Agent not found: x"))
 
 
-@pytest.mark.parametrize("agent_id", ["builtin-fast-search", "builtin-deep-search"])
-async def test_bind_topic_rejects_search_agent(topic_channel: str, agents: dict[str, MagicMock], agent_id: str) -> None:
-    agents[agent_id] = _agent("search")
+async def test_bind_topic_rejects_search_agent(topic_channel: str, agents: dict[str, MagicMock]) -> None:
+    agents["builtin-fast-search"] = _agent("search")
 
     with pytest.raises(ValueError, match=SEARCH_AGENT_CHANNEL_BIND_MSG):
-        await SqlTopicManager().bind_topic(topic_channel, "chat-1", None, agent_id=agent_id)
+        await SqlTopicManager().bind_topic(topic_channel, "chat-1", None, agent_id="builtin-fast-search")
 
     assert await _stored_chats(topic_channel) == []
 

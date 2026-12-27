@@ -22,7 +22,13 @@ from acp.schema import (
     SessionResumeCapabilities,
 )
 
-from tests.toolkits.acp.acp_contract import ACP_ARGS, ADVERTISED_SESSION_CAPABILITIES, handshake_gaps
+from tests.toolkits.acp import acp_contract
+from tests.toolkits.acp.acp_contract import (
+    ACP_ARGS,
+    ADVERTISED_SESSION_CAPABILITIES,
+    WITHOUT_HTTP_MCP,
+    handshake_gaps,
+)
 
 
 def _answer(
@@ -51,6 +57,7 @@ QWEN_SESSION = SessionCapabilities(list=SessionListCapabilities(), resume=Sessio
 
 def test_every_known_agent_has_the_launch_arguments_and_the_capabilities_this_contract_judges() -> None:
     assert set(ACP_ARGS) == set(ADVERTISED_SESSION_CAPABILITIES)
+    assert set(ACP_ARGS) >= WITHOUT_HTTP_MCP
 
 
 def test_an_agent_that_advertises_what_it_did_is_taken() -> None:
@@ -84,6 +91,29 @@ def test_a_capability_the_runtime_negotiates_that_goes_missing_is_named(answer: 
     gaps = handshake_gaps("qwen", answer, protocol_version=PROTOCOL_VERSION)
 
     assert any(item.startswith(gap) for item in gaps), gaps
+
+
+def test_an_agent_recorded_without_http_mcp_is_not_asked_for_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(acp_contract, "WITHOUT_HTTP_MCP", frozenset({"qwen"}))
+
+    assert handshake_gaps("qwen", _answer(session=QWEN_SESSION, http=False), protocol_version=PROTOCOL_VERSION) == []
+
+
+def test_an_agent_recorded_without_http_mcp_is_still_judged_on_everything_else(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(acp_contract, "WITHOUT_HTTP_MCP", frozenset({"qwen"}))
+
+    answer = _answer(session=QWEN_SESSION, http=False, image=False, load_session=False)
+
+    assert handshake_gaps("qwen", answer, protocol_version=PROTOCOL_VERSION) == [
+        "loadSession",
+        "promptCapabilities.image",
+    ]
+
+
+def test_the_record_of_one_agent_does_not_excuse_another(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(acp_contract, "WITHOUT_HTTP_MCP", frozenset({"qwen"}))
+
+    assert handshake_gaps("gemini", _answer(http=False), protocol_version=PROTOCOL_VERSION) == ["mcpCapabilities.http"]
 
 
 def test_an_agent_that_advertises_nothing_gets_every_gap_named() -> None:

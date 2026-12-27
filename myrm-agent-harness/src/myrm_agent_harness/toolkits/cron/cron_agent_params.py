@@ -13,7 +13,7 @@ to the model.
 - toolkits.cron.types::ActiveHours, Schedule, ScheduleKind, SessionTarget (POS: cron 数据模型)
 
 [OUTPUT]
-- _build_schedule / _parse_expires_after / _build_active_hours / _build_monitor_config /
+- _build_schedule / _parse_expires_after / invalid_expires_after / _build_active_hours / _build_monitor_config /
   _parse_csv_tuple / _parse_context_from / _parse_session_mode / _build_trigger_config:
   tool parameter -> typed value, or an error message for the model
 - _MIN_INTERVAL_MINUTES / _MIN_INTERVAL_MS: the shortest recurring interval the tool accepts
@@ -102,17 +102,32 @@ def _build_schedule(
 # Helpers
 # ---------------------------------------------------------------------------
 
-_DURATION_UNITS: dict[str, int] = {"d": 1, "w": 7, "m": 30}
+# Minutes per unit. `m` means minutes, as it does in every other tool, so a short expiry cannot be read as months;
+# a month is written as `30d`.
+_DURATION_MINUTES: dict[str, int] = {"m": 1, "d": 24 * 60, "w": 7 * 24 * 60}
+
+
+def invalid_expires_after(value: str) -> str:
+    return (
+        f"Invalid expires_after: '{value}'. Use minutes such as '30m', days such as '3d', weeks such as '2w', "
+        "a month as '30d', or an ISO 8601 datetime such as '2030-01-01T00:00:00'."
+    )
 
 
 def _parse_expires_after(value: str, zone: str | None = None) -> dt | None:
-    """Parse a human-friendly duration ("3d", "2w", "3m") or ISO 8601 datetime; a time without offset is read in *zone*."""
+    """Parse a duration ("30m", "3d", "2w") or an ISO 8601 datetime; a time without offset is read in *zone*.
+
+    Raises ValueError when the duration reaches past the last representable datetime.
+    """
     value = value.strip()
     if not value:
         return None
-    if len(value) >= 2 and value[-1] in _DURATION_UNITS and value[:-1].isdigit():
-        days = int(value[:-1]) * _DURATION_UNITS[value[-1]]
-        return dt.now(UTC) + timedelta(days=days)
+    if len(value) >= 2 and value[-1] in _DURATION_MINUTES and value[:-1].isdigit():
+        minutes = int(value[:-1]) * _DURATION_MINUTES[value[-1]]
+        try:
+            return dt.now(UTC) + timedelta(minutes=minutes)
+        except OverflowError as exc:
+            raise ValueError(f"expires_after {value!r} lies beyond the supported date range") from exc
     return parse_local_datetime(value, zone)
 
 

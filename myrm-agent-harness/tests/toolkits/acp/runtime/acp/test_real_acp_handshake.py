@@ -1,8 +1,9 @@
 """The real ACP agents still answer ``initialize`` with what the runtime negotiates. Offline: no login, no model.
 
-Each agent is started the way ``AcpRuntime`` starts one and asked the same ``initialize`` question; the answer is judged
-by ``handshake_gaps``, whose sensitivity is pinned in ``test_acp_contract_judge.py``. An agent whose contract names a
-floor must also say its version in the form the runtime reads, or the floor would stop judging without anyone noticing.
+Each agent is started the way ``AcpRuntime`` starts one (through its adapter when its contract names one) and asked the
+same ``initialize`` question; the answer is judged by ``handshake_gaps``, whose sensitivity is pinned in
+``test_acp_contract_judge.py``. An agent whose contract names a floor must also say its version in the form the runtime
+reads, or the floor would stop judging without anyone noticing.
 
 Run with ``-m integration``. An agent that is not installed skips its test, unless ``MYRM_CONTRACT_REQUIRE_CLIS`` names it.
 """
@@ -21,7 +22,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHand
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import require_supported_version, said_version, version_key
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 from tests.toolkits.acp.acp_contract import ACP_ARGS, handshake_gaps
-from tests.toolkits.acp.cli_contract import cli_binary, probe_env
+from tests.toolkits.acp.cli_contract import agent_binary, probe_env
 
 pytestmark = pytest.mark.integration
 
@@ -30,7 +31,7 @@ _WITH_A_FLOOR = sorted(spec.backend for spec in all_drivers() if spec.minimum_ve
 
 
 async def _initialize(agent: str, home: Path) -> InitializeResponse:
-    binary = cli_binary(agent)
+    binary = agent_binary(agent)
     handler = AcpCallbackHandler(RuntimeConfig(backend_type="acp", command=binary), agent=binary, workspace=str(home))
     async with asyncio.timeout(_HANDSHAKE_TIMEOUT_SECONDS):
         async with spawn_agent_process(

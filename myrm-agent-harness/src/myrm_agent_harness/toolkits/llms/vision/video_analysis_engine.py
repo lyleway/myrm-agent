@@ -199,6 +199,9 @@ class VideoAnalysisEngine:
             merged_kwargs.setdefault("temperature", 0.1)
             if cfg.temperature is not None:
                 merged_kwargs["temperature"] = cfg.temperature
+            resolved_metadata = cfg.to_resolved_metadata()
+            if resolved_metadata is not None:
+                merged_kwargs["resolved_metadata"] = resolved_metadata
             self._models.append(
                 create_chat_model(
                     model=cfg.model,

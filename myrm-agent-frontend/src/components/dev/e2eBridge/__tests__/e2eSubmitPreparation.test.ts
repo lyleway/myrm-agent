@@ -287,10 +287,10 @@ describe('ephemeral subagents', () => {
   const ephemeral = { scout: { prompt: 'look around' } };
 
   it('are injected into the send as an agent-config override and reported at the seal', async () => {
-    world.chat.agentConfig = { searchDepth: 2 };
+    world.chat.agentConfig = { selectedMcpNames: ['docs'] };
     sealable();
     const result = await run('hello', { ephemeral });
-    const override = { searchDepth: 2, ephemeralSubagents: ephemeral };
+    const override = { selectedMcpNames: ['docs'], ephemeralSubagents: ephemeral };
 
     expect(world.chat.sendMessage).toHaveBeenCalledWith('hello', undefined, undefined, undefined, undefined, override);
     expect(world.getModelSelection).toHaveBeenCalledWith('agent', override);

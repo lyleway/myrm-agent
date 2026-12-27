@@ -81,7 +81,6 @@ _PARENT_WATCH_ZONES: tuple[tuple[str, frozenset[str]], ...] = (
         frozenset(
             {
                 "archive_checkpoint",
-                "capability_matrix",
                 "infra",
                 "scratchpad_promotion",
                 "strategies",

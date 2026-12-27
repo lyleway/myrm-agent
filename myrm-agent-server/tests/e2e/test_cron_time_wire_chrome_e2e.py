@@ -1,9 +1,10 @@
 """Chrome E2E: the cron page shows the server's UTC job times on the viewer's clock, saves the expiry the viewer types as the
 instant it names, and refuses an expiry that has passed.
 
-The server stores job times as naive UTC and some responses carry them without an offset, which a browser reads as its own
-local time. A reminder created through the API runs once through the real executor, and the page is pinned to a zone east
-and a zone west of Greenwich, so each check holds or fails with the stack, not with the zone of the host that runs it:
+The server stores job times as UTC and sends them with the offset that names the instant. A browser that read one without
+its offset would take the UTC clock reading for its own local time. A reminder created through the API runs once through
+the real executor, and the page is pinned to a zone east and a zone west of Greenwich, so each check holds or fails with
+the stack, not with the zone of the host that runs it:
 - the job's card says the next run is in three hours and the last run was minutes ago (a misread time says it is pending or
   eleven hours away, and hours ago), the panel's expiry input holds the expiry on the viewer's clock, and its run list shows
   the start of the run in the viewer's zone;
@@ -92,7 +93,7 @@ def _utc_text(moment: datetime) -> str:
 
 
 def _as_utc(text: str) -> datetime:
-    """A time the server sends: one without an offset is UTC, the way the server stores it."""
+    """A time the server sends as an instant; a text without an offset is taken as UTC."""
     parsed = datetime.fromisoformat(text)
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
@@ -169,7 +170,7 @@ def _last_run_lines(locale: str, started_at: datetime) -> set[str]:
 
 @dataclass(frozen=True)
 class _Heartbeat:
-    """The heartbeat's last and next check as the status route sends them: texts without an offset, which are UTC."""
+    """The heartbeat's last and next check as the status route sends them: texts that name UTC."""
 
     last_run_at: str
     next_run_at: str

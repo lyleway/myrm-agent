@@ -12,6 +12,7 @@ from app.middleware.host_allowlist import HostAllowlistMiddleware
 from app.middleware.ingress import PublicIngressMiddleware
 from app.middleware.max_body_size import MAX_REQUEST_BODY_BYTES, MaxBodySizeMiddleware
 from app.middleware.observability import TracingMiddleware
+from app.middleware.revocation_guard import RevocationGuardMiddleware
 from app.middleware.session_idle import SessionIdleMiddleware
 from app.middleware.text_sanitizer_middleware import TextSanitizerMiddleware
 from app.middleware.webhook_security import RawBodyLimitMiddleware
@@ -46,6 +47,9 @@ def register_middlewares(app: FastAPI) -> None:
     # Tracing: 为每个请求生成 trace_id，注入 ContextVar 供全链路日志关联
     app.add_middleware(TracingMiddleware)
 
-    # Public Ingress Middleware 最后注册，处于洋葱模型的最外层。
-    # 它在请求进入框架路由或 CORS 处理之前，修正反向代理丢失的 Host/Scheme
+    # Public Ingress Middleware 紧挨最外层注册：它在请求进入框架路由或 CORS 处理之前，修正反向代理丢失的 Host/Scheme
     app.add_middleware(PublicIngressMiddleware)
+
+    # RevocationGuard 最后注册，在本函数注册的中间件里处于最外层：只包 send，凭据被撤销时断开该类已建立的 WebSocket 与事件流；
+    # 其外只允许不碰 send 的尾斜杠别名（tests/architecture/test_credential_revocation_single_exit.py 固定登记点）
+    app.add_middleware(RevocationGuardMiddleware)

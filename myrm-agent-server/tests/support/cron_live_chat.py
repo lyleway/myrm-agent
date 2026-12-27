@@ -127,7 +127,7 @@ def as_dict(value: object) -> dict[str, object]:
 
 
 def as_utc(text: str) -> datetime:
-    """A time the server sends: one without an offset is UTC, the way the server stores it."""
+    """A time the server sends as an instant; a text without an offset is taken as UTC."""
     parsed = datetime.fromisoformat(text)
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 

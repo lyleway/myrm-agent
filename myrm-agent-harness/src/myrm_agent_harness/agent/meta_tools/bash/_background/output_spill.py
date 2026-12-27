@@ -1,14 +1,14 @@
-"""Log of one background job's output: every line as printed, from the first, once a read could cut the output.
+"""Log of one background job's output: every line as printed, from the first.
 
 [INPUT]
 - agent.context_management.infra.evicted::MAX_STORED_CHARS, resolve_evicted_target, format_storage_cap_marker (POS: where an evicted file lives, how large it may grow, the line a capped file ends with)
 - agent.meta_tools.bash._background.output_window::WINDOW_MAX_CHARS (POS: the size of the window a read shows)
 
 [OUTPUT]
-- BackgroundOutputSpillWriter: buffered log writer of one job; ``vault_log_ref`` names the file once it exists, ``close`` writes the tail
+- BackgroundOutputSpillWriter: buffered log writer of one job; ``vault_log_ref`` names the file once it exists, ``close`` writes what waits (the whole log of a job that ends below the line threshold)
 
 [POS]
-Full-output half of the output chain. The rings keep the newest lines for reads; the log keeps all of them (up to the cap) at the place the foreground evicted files use, so the activity panel and the file read tool open it the same way.
+Full-output half of the output chain. The rings keep the newest lines for reads; the log keeps all of them (up to the cap) at the place the foreground evicted files use, so the activity panel and the file read tool open it the same way. A job's result is read after it ends, often long after, so every job that printed anything leaves a log; one that printed nothing leaves none.
 """
 
 from __future__ import annotations
@@ -28,7 +28,8 @@ from myrm_agent_harness.agent.meta_tools.bash._background.output_window import W
 
 logger = logging.getLogger(__name__)
 
-# The file is created at this many lines, or sooner when the lines are long enough that a read would cut them.
+# A running job's file is created at this many lines, or sooner when the lines are long enough that a read would cut
+# them, so a long job's log can be read while it runs; a job that ends below it gets its file when it ends.
 _SPILL_LINE_THRESHOLD = 80
 # What waits for a write never exceeds a ring (200 lines per stream) or a read's window (``WINDOW_MAX_CHARS``), so a
 # line that is not yet in the file is still in what a read shows: a read that reports dropped lines finds the rest in
@@ -40,12 +41,16 @@ _FLUSH_INTERVAL_SECONDS = 0.5
 class BackgroundOutputSpillWriter:
     """Writes a job's lines, as printed, to a log file; the head is held in memory until the output is long enough.
 
+    The file is created inside ``workspace_root`` only while that directory still exists: a job can end long after
+    its workspace was removed, and a late log must not bring the workspace back.
+
     A failure to create or write the file closes the log and nothing else: the job and its reader go on.
     """
 
-    def __init__(self, *, job_id: str, path: Path) -> None:
+    def __init__(self, *, job_id: str, path: Path, workspace_root: Path) -> None:
         self._job_id = job_id
         self._path = path
+        self._workspace_root = workspace_root
         self._file: TextIO | None = None
         self._created = False
         self._closed = False
@@ -65,7 +70,9 @@ class BackgroundOutputSpillWriter:
         target = resolve_evicted_target("output", "txt", chat_id=session_id)
         if target is None:
             return None
-        return cls(job_id=job_id, path=target[2])
+        _, rel_path, path = target
+        # The file lies at ``<workspace>/<rel_path>``: the directory as many levels above it as ``rel_path`` is deep.
+        return cls(job_id=job_id, path=path, workspace_root=path.parents[len(Path(rel_path).parents) - 1])
 
     @property
     def vault_log_ref(self) -> str | None:
@@ -94,12 +101,11 @@ class BackgroundOutputSpillWriter:
     def close(self) -> None:
         """The job is over: write what is waiting, the cap marker when the file was cut, and release the file.
 
-        A job that never reached the point of a log leaves no file.
+        A job that ended below the line threshold gets its file here; a job that printed nothing leaves none.
         """
         if self._closed:
             return
-        if self._created:
-            self._flush()
+        self._flush()
         self._disarm_timer()
         file, self._file = self._file, None
         self._closed = True
@@ -127,6 +133,8 @@ class BackgroundOutputSpillWriter:
             self._capped = True
         try:
             if self._file is None:
+                if not self._workspace_root.is_dir():
+                    raise FileNotFoundError(f"workspace root {self._workspace_root} is gone")
                 self._path.parent.mkdir(parents=True, exist_ok=True)
                 self._file = self._path.open("x", encoding="utf-8", errors="replace")
                 self._created = True

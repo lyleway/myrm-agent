@@ -44,7 +44,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_SEARCH_AGENT_IDS: frozenset[str] = frozenset({"builtin-fast-search", "builtin-deep-search"})
+_SEARCH_AGENT_IDS: frozenset[str] = frozenset({"builtin-fast-search"})
 
 
 @dataclass(frozen=True)

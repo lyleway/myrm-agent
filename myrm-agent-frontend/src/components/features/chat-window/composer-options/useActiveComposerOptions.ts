@@ -10,9 +10,9 @@
  *
  * [POS]
  * The options region can be closed while a mode that changes the next message is on. This is the single place that
- * decides which modes count, mirroring the condition under which each control shows itself as on: deep search only
- * exists beside the fast action mode, a goal only beside the agent mode, so a value left over from the other mode
- * is not announced. A mode that stays on across messages and changes cost, reach or privacy belongs here.
+ * decides which modes count, mirroring the condition under which each control shows itself as on: a goal only
+ * exists beside the agent mode, so a value left over from the other mode is not announced. A mode that stays on
+ * across messages and changes cost, reach or privacy belongs here.
  */
 
 import { useLocale, useTranslations } from 'next-intl';
@@ -23,9 +23,8 @@ import useChatStore from '@/store/useChatStore';
 export function useActiveComposerOptions(): string | null {
   const t = useTranslations();
   const locale = useLocale();
-  const { deepSearch, workflow, goal, incognito } = useChatStore(
+  const { workflow, goal, incognito } = useChatStore(
     useShallow((state) => ({
-      deepSearch: state.actionMode === 'fast' && state.searchDepth === 'deep',
       workflow: state.isWorkflowMode,
       goal: state.actionMode === 'agent' && state.isGoalMode,
       incognito: state.incognitoMode,
@@ -33,7 +32,6 @@ export function useActiveComposerOptions(): string | null {
   );
 
   const names = [
-    deepSearch && t('mode.deepSearchTitle'),
     workflow && t('mode.workflowModeLabel'),
     goal && t('Goal.enableGoalMode'),
     incognito && t('memory.incognitoMode'),

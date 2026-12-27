@@ -19,7 +19,6 @@ from __future__ import annotations
 HIDDEN_BUILTIN_AGENT_IDS: frozenset[str] = frozenset(
     {
         "builtin-researcher",
-        "builtin-deep-search",
         "builtin-ko-office",
     }
 )

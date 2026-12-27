@@ -1,13 +1,25 @@
 """Unit tests for the request-scoped security overlays (session presets, session grants, remote admission, /learn authoring)."""
 
+from itertools import permutations
+
 import pytest
+from myrm_agent_harness.agent.security.channel_presets import build_channel_security_config
 from myrm_agent_harness.agent.security.config import read_only_permissions, remote_exposed_permissions
+from myrm_agent_harness.agent.security.engine import evaluate_tool_call
 from myrm_agent_harness.agent.security.types import PermissionAction, SecurityConfig
 
 from app.core.security.session_overlay import SESSION_PRESETS, SecurityOverlaySpec, YoloGrant, apply_session_preset
 from tests.support.overlay_verdict import verdict_under
 
 ALLOW, ASK, DENY = PermissionAction.ALLOW, PermissionAction.ASK, PermissionAction.DENY
+_LOOSENESS = {DENY: 0, ASK: 1, ALLOW: 2}
+
+
+def _permission_verdict(raw: dict[str, object] | None, permission: str) -> PermissionAction:
+    """The engine's action for a call of *permission* (empty input) under the web chat's config built from *raw*."""
+    action, _ = evaluate_tool_call(permission, {}, build_channel_security_config("web_chat", raw))
+    return action
+
 
 _Call = tuple[str, dict[str, object]]
 
@@ -141,6 +153,24 @@ class TestSessionPresets:
         exempt = {name: preset.learn_exempt for name, preset in SESSION_PRESETS.items()}
         assert exempt == {"accept_edits": frozenset(), "explore": frozenset({"skill_manage"})}
 
+    def test_every_session_preset_has_its_own_strictness(self) -> None:
+        """A preset added without a rank would tie with the parked turn's and lose its restriction on resume."""
+        strictness = [preset.strictness for preset in SESSION_PRESETS.values()]
+        assert all(rank > 0 for rank in strictness)
+        assert len(set(strictness)) == len(strictness)
+
+    @pytest.mark.parametrize("saved", [None, {"permissions": {"*": "allow"}}], ids=["nothing_saved", "allow_all_saved"])
+    def test_a_stricter_preset_never_judges_a_permission_more_loosely(self, saved: dict[str, object] | None) -> None:
+        """A resume takes the stricter of two presets by their strictness; this is sound only if the verdicts agree."""
+        for stricter, looser in permutations(SESSION_PRESETS, 2):
+            if SESSION_PRESETS[stricter].strictness <= SESSION_PRESETS[looser].strictness:
+                continue
+            permissions = set(SESSION_PRESETS[stricter].restriction) | set(SESSION_PRESETS[looser].restriction)
+            for permission in permissions:
+                tighter = _permission_verdict(SecurityOverlaySpec(preset=stricter).apply(saved), permission)
+                loose = _permission_verdict(SecurityOverlaySpec(preset=looser).apply(saved), permission)
+                assert _LOOSENESS[tighter] <= _LOOSENESS[loose], (stricter, looser, permission)
+
 
 _SAVED: dict[str, object] = {
     "yoloModeEnabled": True,
@@ -217,6 +247,57 @@ class TestSecurityOverlaySpec:
         second = spec.apply(dict(_SAVED))
         assert first == second
         assert len(_restrictions(second)) == 2
+
+
+class TestContinuingAParkedTurn:
+    """A resume continues the turn parked at an interrupt, never under a looser preset than either side asked for."""
+
+    def test_the_preset_and_learn_mark_are_the_parked_turns_and_the_rest_is_the_resuming_requests(self) -> None:
+        parked = SecurityOverlaySpec(preset="explore", learn_authoring=True, trust_zone="local_trusted")
+        resuming = SecurityOverlaySpec(
+            trust_zone="remote_exposed",
+            admission_path="tunnel",
+            yolo=YoloGrant(enabled_at=1_700_000_000.5, timeout_seconds=600),
+            approval_window_seconds=1800,
+        )
+
+        assert resuming.continuing(parked) == resuming.model_copy(update={"preset": "explore", "learn_authoring": True})
+
+    @pytest.mark.parametrize("resuming_preset", [None, "hitl", "accept_edits", "explore"])
+    def test_a_resume_cannot_loosen_the_preset_its_turn_was_sent_with(self, resuming_preset: str | None) -> None:
+        continued = SecurityOverlaySpec(preset=resuming_preset).continuing(SecurityOverlaySpec(preset="explore"))
+
+        assert verdict_under(continued.apply(_SAVED), *_EDIT) is DENY
+
+    def test_a_resume_from_a_tab_whose_preset_is_stricter_keeps_that_preset(self) -> None:
+        """A turn sent without a preset, approved from a tab whose last turn was read-only: the read-only one stands."""
+        continued = SecurityOverlaySpec(preset="explore").continuing(SecurityOverlaySpec())
+
+        assert continued.preset == "explore"
+        assert verdict_under(continued.apply(_SAVED), *_EDIT) is DENY
+
+    def test_a_learn_turn_stays_a_learn_turn_through_its_resume(self) -> None:
+        parked = SecurityOverlaySpec(preset="explore", learn_authoring=True)
+
+        continued = SecurityOverlaySpec().continuing(parked)
+
+        assert verdict_under(continued.apply(None), *_SKILL) is ASK
+        assert verdict_under(continued.apply(None), *_EDIT) is DENY
+
+    def test_a_resume_under_the_same_preset_keeps_the_turns_learn_mark(self) -> None:
+        continued = SecurityOverlaySpec(preset="explore").continuing(SecurityOverlaySpec(preset="explore", learn_authoring=True))
+
+        assert continued.learn_authoring is True
+        assert verdict_under(continued.apply(None), *_SKILL) is ASK
+
+    def test_the_learn_mark_goes_with_the_preset_that_wins(self) -> None:
+        """A /learn turn sent without a preset, resumed under a read-only request: the request's read-only posture decides."""
+        parked = SecurityOverlaySpec(learn_authoring=True)
+
+        continued = SecurityOverlaySpec(preset="explore").continuing(parked)
+
+        assert continued.learn_authoring is False
+        assert verdict_under(continued.apply(None), *_SKILL) is DENY
 
 
 class TestSessionGrants:

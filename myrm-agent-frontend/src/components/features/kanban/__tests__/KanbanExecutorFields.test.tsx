@@ -13,7 +13,10 @@ vi.mock('../useRunnableExternalAgents', async () => ({
   ...(await vi.importActual<typeof import('../useRunnableExternalAgents')>('../useRunnableExternalAgents')),
   useRunnableExternalAgents: () => runnable.value,
 }));
-vi.mock('../useExternalAgentAutonomy', () => ({ useExternalAgentAutonomy: () => autonomy.value }));
+vi.mock('../useExternalAgentAutonomy', () => ({
+  useExternalAgentAutonomy: () => autonomy.value,
+  useExternalAgentAskProof: () => true,
+}));
 
 type Props = ComponentProps<typeof KanbanExecutorFields>;
 

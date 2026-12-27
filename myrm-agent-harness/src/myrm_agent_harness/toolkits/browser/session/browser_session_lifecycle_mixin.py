@@ -235,10 +235,10 @@ class BrowserSessionLifecycleMixin(SessionHost):
         logger.info("BrowserSession: closed session")
 
     async def _auto_save_sessions_before_close(self) -> None:
-        """Auto-save sessions for configured auto_restore_domains before closing.
+        """Save the live login of each auto_restore domain before the context is released.
 
-        Only saves domains that have relevant cookies in the current context
-        and haven't been saved with identical state already (hash diff).
+        A domain this session has seen in the vault that the vault no longer holds was deleted or
+        expired on purpose, so its live cookies are stale and are not written back.
         """
         persistence = self._persistence
         if persistence is None:
@@ -252,32 +252,19 @@ class BrowserSessionLifecycleMixin(SessionHost):
             return
 
         cookies = storage_state.get("cookies", [])
-        hook = getattr(self, "_session_lifecycle_hook", None)
-        if hook is not None:
-            from .browser_session_persistence_mixin import _fire_and_forget, _parse_counts
         for domain in self._auto_restore_domains:
             try:
-                has_cookies = any(
-                    SessionPersistence._is_cookie_for_domain(c.get("domain", ""), domain) for c in cookies
-                )
+                has_cookies = any(SessionPersistence.is_cookie_for_domain(c.get("domain", ""), domain) for c in cookies)
                 if not has_cookies:
                     continue
+                if domain in self._seen_vault_domains and not await persistence.exists(domain):
+                    continue
 
-                cached_hash = self._session_hash_cache.get(domain)
-                if cached_hash:
-                    new_hash = await persistence.compute_hash(domain)
-                    if new_hash == cached_hash:
-                        continue
-
-                save_result = await persistence.save(context, domain)
-                new_hash = await persistence.compute_hash(domain)
-                if new_hash:
-                    self._session_hash_cache[domain] = new_hash
+                result = await persistence.save(context, domain)
+                if result.startswith("Error:"):
+                    logger.warning("Auto-save skipped for %s: %s", domain, result)
+                    continue
                 logger.info("Auto-saved session for domain: %s", domain)
-
-                if hook is not None:
-                    cookie_count, ls_count = _parse_counts(save_result)
-                    _fire_and_forget(hook.on_session_saved(domain, cookie_count, ls_count))
             except Exception as exc:
                 logger.warning("Auto-save failed for %s: %s", domain, exc)
 
@@ -286,14 +273,11 @@ class BrowserSessionLifecycleMixin(SessionHost):
         page = self._tab_controller.get_active_page()
         tab_id = self._tab_controller.get_active_tab_id()
 
-        from ...web_fetch.router import get_global_domain_metrics_manager
-
         self._navigator = Navigator(
             page,
             throttle=self._browser_pool.throttle_strategy,
             circuit_breaker=self._browser_pool.circuit_breaker,
             wait_config=self._browser_pool.config.navigation_wait,
-            domain_metrics_manager=get_global_domain_metrics_manager(),
             allow_private_networks=self._allow_private_networks,
         )
         self._snapshot_manager = SnapshotManager(page)
@@ -309,6 +293,7 @@ class BrowserSessionLifecycleMixin(SessionHost):
             for domain in self._auto_restore_domains:
                 try:
                     await self._persistence.restore(page.context, domain)
+                    await self._note_vault_session(domain)
                     logger.info(f"Auto-restored session for domain: {domain}")
                 except Exception as e:
                     logger.error(f"Failed to auto-restore domain {domain}: {e}")

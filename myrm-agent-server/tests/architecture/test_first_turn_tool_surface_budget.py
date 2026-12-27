@@ -38,19 +38,16 @@ _TOOL_TOKEN_CAPS: dict[str, int] = {"en": 1997, "zh-CN": 2159}
 _CJK = re.compile("[\u4e00-\u9fff]")
 
 
-async def _search_surface_tools(locale: str, search_depth: str) -> list[BaseTool]:
+async def _search_surface_tools(locale: str) -> list[BaseTool]:
     """The tool list a search turn hands the model: the surface's mount decision applied to the agent's own build."""
     search_cfg = SearchServiceConfig(search_service="tavily", api_key="measurement-placeholder")
     # The search service is already resolved, so surface resolution reloads no configuration.
     sources = ConfigSources(search_cfg=search_cfg, search_is_user_configured=True, embedding_cfg=None, mcp_configs=None)
-    request = AgentRequest(
-        message_id="m-1", chat_id="c-1", query="Latest Python release?", action_mode="fast", search_depth=search_depth
-    )
+    request = AgentRequest(message_id="m-1", chat_id="c-1", query="Latest Python release?", action_mode="fast")
     # The saved profile lists toggles on purpose: the surface must ignore every one of them.
     profile = ProfileContext(enabled_builtin_tools=["code_execute", "browser", "cron", "planning"])
     surface = await resolve_tool_surface(request, profile, sources)
     assert surface.is_fast
-    assert surface.search_depth == search_depth
 
     flags = surface.tool_flags
     agent = SkillAgent(
@@ -69,16 +66,15 @@ async def _search_surface_tools(locale: str, search_depth: str) -> list[BaseTool
     return await agent._build_tools()
 
 
-@pytest.mark.parametrize("search_depth", ["normal", "deep"])
 @pytest.mark.parametrize("locale", sorted(_TOOL_TOKEN_CAPS))
-async def test_search_surface_tools_and_their_cost(locale: str, search_depth: str) -> None:
-    tools = await _search_surface_tools(locale, search_depth)
+async def test_search_surface_tools_and_their_cost(locale: str) -> None:
+    tools = await _search_surface_tools(locale)
 
     assert {tool.name for tool in tools} == _SEARCH_SURFACE_TOOLS
     tokens = estimate_tools_schema_tokens(tools)
     cap = _TOOL_TOKEN_CAPS[locale]
     assert tokens <= cap, (
-        f"the {search_depth} search surface for {locale} sends {tokens} tokens of tool definitions, over the {cap} cap; "
+        f"the search surface for {locale} sends {tokens} tokens of tool definitions, over the {cap} cap; "
         "trim the added text, or raise the cap in this PR and explain the cost and benefit"
     )
 
@@ -86,6 +82,6 @@ async def test_search_surface_tools_and_their_cost(locale: str, search_depth: st
 @pytest.mark.parametrize("locale", sorted(_TOOL_TOKEN_CAPS))
 async def test_descriptions_follow_the_locale(locale: str) -> None:
     """A cap measured on the wrong language would pass for the wrong reason."""
-    tools = await _search_surface_tools(locale, "normal")
+    tools = await _search_surface_tools(locale)
 
     assert any(_CJK.search(tool.description) for tool in tools) == (locale == "zh-CN")

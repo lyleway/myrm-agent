@@ -23,7 +23,7 @@ describe('composer options toggle', () => {
   beforeEach(() => {
     // The tooltip arrow measures itself once the tooltip opens on focus.
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
-    useChatStore.setState({ actionMode: 'agent', searchDepth: 'normal', isWorkflowMode: false, incognitoMode: false });
+    useChatStore.setState({ actionMode: 'agent', isWorkflowMode: false, incognitoMode: false });
   });
 
   afterEach(() => {

@@ -41,14 +41,21 @@ class TestResolveModelMaxInputTokens:
         result = _resolve_model_max_input_tokens("openai/gpt-4o", providers)
         assert result == 128_000
 
-    def test_from_custom_model_info_fuzzy_match(self) -> None:
+    def test_from_custom_model_info_does_not_leak_across_providers(self) -> None:
+        from myrm_agent_harness.api.config import ModelIdentity
+
         providers: dict[str, object] = {
             "customModelInfo": {
-                "gpt-4o": {"max_input_tokens": 128_000},
+                "provider_a/shared-model": {"max_input_tokens": 32_000},
+                "provider_b/shared-model": {"max_input_tokens": 256_000},
             },
         }
-        result = _resolve_model_max_input_tokens("openai/gpt-4o", providers)
-        assert result == 128_000
+        id_a = ModelIdentity.from_provider_model("provider_a", "shared-model")
+        id_b = ModelIdentity.from_provider_model("provider_b", "shared-model")
+        id_c = ModelIdentity.from_provider_model("provider_c", "shared-model")
+        assert _resolve_model_max_input_tokens("openai/shared-model", providers, identity=id_a) == 32_000
+        assert _resolve_model_max_input_tokens("openai/shared-model", providers, identity=id_b) == 256_000
+        assert _resolve_model_max_input_tokens("openai/shared-model", providers, identity=id_c) is None
 
     def test_custom_model_info_invalid_value(self) -> None:
         providers: dict[str, object] = {
@@ -77,9 +84,11 @@ class TestResolveModelMaxInputTokens:
         assert _resolve_model_max_input_tokens(key, None) == entry["max_input_tokens"]
         assert _resolve_model_max_input_tokens(key.lower(), None) == entry["max_input_tokens"]
 
-    def test_a_gateway_route_resolves_to_the_model_behind_it(self) -> None:
+    def test_unmapped_custom_gateway_does_not_guess_bare_model_window(self) -> None:
         register_model("routed-windowed-model", {"provider": "vendor", "max_input_tokens": 96_000})
-        assert _resolve_model_max_input_tokens("my-gateway/routed-windowed-model", None) == 96_000
+        assert _resolve_model_max_input_tokens("my-gateway/routed-windowed-model", None) is None
+        # Built-in cloud providers may use isolated catalog_inferred fallback.
+        assert _resolve_model_max_input_tokens("siliconflow/routed-windowed-model", None) == 96_000
 
     def test_unknown_model_returns_none(self) -> None:
         assert _resolve_model_max_input_tokens("unknown/model", None) is None
@@ -93,22 +102,36 @@ class TestEnrichModelContextWindow:
         assert result is cfg
 
     def test_enriches_from_the_catalog(self) -> None:
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         cfg = ModelConfig(model="gpt-4o", api_key="sk-test")
         assert cfg.max_context_tokens is None
 
-        with patch(f"{_MOD}._resolve_model_max_input_tokens", return_value=128_000):
+        with patch(
+            f"{_MOD}.resolve_model_context_window",
+            return_value=ResolvedContextWindow(tokens=128_000, source="declared"),
+        ):
             result = enrich_model_context_window(cfg, None)
 
         assert result.max_context_tokens == 128_000
+        assert result.window_source == "declared"
         assert result is not cfg
 
-    def test_no_info_returns_unchanged(self) -> None:
+    def test_no_info_marks_window_source_unknown(self) -> None:
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         cfg = ModelConfig(model="unknown/model", api_key="sk-test")
-        with patch(f"{_MOD}._resolve_model_max_input_tokens", return_value=None):
+        with patch(
+            f"{_MOD}.resolve_model_context_window",
+            return_value=ResolvedContextWindow(tokens=None, source="unknown"),
+        ):
             result = enrich_model_context_window(cfg, None)
         assert result.max_context_tokens is None
+        assert result.window_source == "unknown"
 
     def test_preserves_other_fields(self) -> None:
+        from myrm_agent_harness.api.config import ResolvedContextWindow
+
         cfg = ModelConfig(
             model="gpt-4o",
             api_key="sk-test",
@@ -116,13 +139,17 @@ class TestEnrichModelContextWindow:
             api_keys=["sk-1", "sk-2"],
             reasoning_effort="high",
         )
-        with patch(f"{_MOD}._resolve_model_max_input_tokens", return_value=128_000):
+        with patch(
+            f"{_MOD}.resolve_model_context_window",
+            return_value=ResolvedContextWindow(tokens=128_000, source="declared"),
+        ):
             result = enrich_model_context_window(cfg, {"providers": []})
         assert result.model == "gpt-4o"
         assert result.api_key == "sk-test"
         assert result.base_url == "https://custom.api"
         assert result.api_keys == ["sk-1", "sk-2"]
         assert result.max_context_tokens == 128_000
+        assert result.window_source == "declared"
         assert result.reasoning_effort == "high"
 
 
@@ -197,6 +224,93 @@ class TestResolveOverridePlatformHeaders:
         }
         cfg = resolve_model_config(byok_providers, model_override="openai/gpt-4o")
         assert not cfg.model_kwargs or "extra_headers" not in cfg.model_kwargs
+
+
+class TestResolveOverrideExactBeforeCompat:
+    """Two-phase override routing: exact provider_id beats earlier compat gateways, and ambiguity returns None."""
+
+    def test_exact_provider_beats_earlier_compatible_gateway(self) -> None:
+        from app.core.channel_bridge.model_resolver import _resolve_override
+
+        providers_dict: dict[str, object] = {
+            "providers": [
+                {
+                    "id": "custom_proxy",
+                    "providerType": "openai-like",
+                    "isEnabled": True,
+                    "apiUrl": "https://proxy.example.test/v1",
+                    "apiKeys": [{"key": "sk-proxy", "isActive": True}],
+                    "enabledModels": ["gpt-4o"],
+                },
+                {
+                    "id": "openai",
+                    "isEnabled": True,
+                    "apiUrl": "https://api.openai.com/v1",
+                    "apiKeys": [{"key": "sk-openai", "isActive": True}],
+                    "enabledModels": ["gpt-4o"],
+                },
+            ]
+        }
+        cfg = _resolve_override(providers_dict, "openai/gpt-4o")
+        assert cfg is not None
+        assert cfg.api_key == "sk-openai"
+        assert cfg.base_url == "https://api.openai.com/v1"
+        assert cfg.model_identity is not None
+        assert cfg.model_identity.qualified_id == "openai/gpt-4o"
+
+    def test_ambiguous_compatible_providers_refuse_to_guess(self) -> None:
+        from app.core.channel_bridge.model_resolver import _resolve_override
+
+        providers_dict: dict[str, object] = {
+            "providers": [
+                {
+                    "id": "proxy_a",
+                    "providerType": "openai-like",
+                    "isEnabled": True,
+                    "apiUrl": "https://a.example.test/v1",
+                    "apiKeys": [{"key": "sk-a", "isActive": True}],
+                    "enabledModels": ["gpt-4o"],
+                },
+                {
+                    "id": "proxy_b",
+                    "providerType": "openai-like",
+                    "isEnabled": True,
+                    "apiUrl": "https://b.example.test/v1",
+                    "apiKeys": [{"key": "sk-b", "isActive": True}],
+                    "enabledModels": ["gpt-4o"],
+                },
+            ]
+        }
+        assert _resolve_override(providers_dict, "openai/gpt-4o") is None
+
+    def test_exact_custom_provider_override_resolves_unambiguously(self) -> None:
+        from app.core.channel_bridge.model_resolver import _resolve_override
+
+        providers_dict: dict[str, object] = {
+            "providers": [
+                {
+                    "id": "proxy_a",
+                    "providerType": "openai-like",
+                    "isEnabled": True,
+                    "apiUrl": "https://a.example.test/v1",
+                    "apiKeys": [{"key": "sk-a", "isActive": True}],
+                    "enabledModels": ["gpt-4o"],
+                },
+                {
+                    "id": "proxy_b",
+                    "providerType": "openai-like",
+                    "isEnabled": True,
+                    "apiUrl": "https://b.example.test/v1",
+                    "apiKeys": [{"key": "sk-b", "isActive": True}],
+                    "enabledModels": ["gpt-4o"],
+                },
+            ]
+        }
+        cfg = _resolve_override(providers_dict, "proxy_b/gpt-4o")
+        assert cfg is not None
+        assert cfg.api_key == "sk-b"
+        assert cfg.model_identity is not None
+        assert cfg.model_identity.qualified_id == "proxy_b/gpt-4o"
 
 
 class TestFallbackModelFromProviders:

@@ -84,7 +84,6 @@ _WRITES = (
     ("echo x > .\\AGENTS.md", "AGENTS.md"),
     ("cp backdoor.md C:\\work\\CLAUDE.md", "CLAUDE.md"),
     ("Set-Content -Path .cursor\\rules\\style.mdc -Value x", ".cursor/rules"),
-    ('powershell -NoProfile -ExecutionPolicy Bypass -Command "del .\\SOUL.md"', "SOUL.md"),
     ('cmd /c "cd repo && del AGENTS.md"', "AGENTS.md"),
 )
 # A python interpreter the wrapper does not run as Python source (an option between it and ``-c``, a versioned name)
@@ -99,6 +98,7 @@ _BASH_ONLY_WRITES = (
     ("sed -i 's/strict/lax/' .cursorrules", ".cursorrules"),
     ("node -e \"require('fs').writeFileSync('AGENTS.md', 'x')\"", "AGENTS.md"),
     ("ruby -e \"File.write('AGENTS.md', 'x')\"", "AGENTS.md"),
+    ('powershell -NoProfile -ExecutionPolicy Bypass -Command "del .\\SOUL.md"', "SOUL.md"),
     # A command beside a ``python -c`` makes the line more than one Python program: a shell reads all of it.
     ('echo x >> AGENTS.md && python3 -c "print(1)"', "AGENTS.md"),
     ('python3 -c "print(1)" && rm -f AGENTS.md', "AGENTS.md"),

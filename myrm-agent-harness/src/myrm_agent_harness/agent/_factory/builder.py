@@ -126,6 +126,9 @@ async def create_skill_agent(
             kwargs["temperature"] = llm_config.temperature
         if llm_config.egress_proxy is not None:
             kwargs["egress_proxy"] = llm_config.egress_proxy
+        resolved_metadata = llm_config.to_resolved_metadata()
+        if resolved_metadata is not None:
+            kwargs["resolved_metadata"] = resolved_metadata
 
         llm = create_chat_model(**kwargs)
         logger.info(f" 创建 LLM 实例: {llm_config.model}")

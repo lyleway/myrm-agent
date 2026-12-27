@@ -23,11 +23,6 @@ describe('filterChannelBindableAgents', () => {
     expect(filterChannelBindableAgents(agents).map((a) => a.id)).toEqual(['general-1']);
   });
 
-  it('excludes builtin-deep-search preset', () => {
-    const agents = [agent('general-1', 'full'), agent('builtin-deep-search', 'search')];
-    expect(filterChannelBindableAgents(agents).map((a) => a.id)).toEqual(['general-1']);
-  });
-
   it('excludes custom agents with prompt_mode search', () => {
     const agents = [agent('general-1', 'full'), agent('custom-search', 'search')];
     expect(filterChannelBindableAgents(agents).map((a) => a.id)).toEqual(['general-1']);

@@ -1,4 +1,4 @@
-"""What ``build_general_agent`` hands the harness besides tools: skills, MCP servers, workspace, language, user and guards.
+"""What ``build_general_agent`` hands the harness besides tools: skills, MCP servers, workspace, turn budget, language, user and guards.
 
 ``builder_wiring_testkit`` says what is real and what is stood in for.
 """
@@ -212,6 +212,24 @@ class TestContextWindow:
         handed = await harness.build(harness.wrapper())
 
         assert spec_of(handed).max_context_tokens is None
+
+
+class TestTurnBudget:
+    async def test_an_agent_that_sets_no_budget_runs_on_the_default_rounds_with_no_engine_params(
+        self, harness: BuilderHarness
+    ) -> None:
+        handed = await harness.build(harness.wrapper())
+
+        spec = spec_of(handed)
+        assert (spec.max_iterations, spec.engine_params) == (100, None)
+
+    async def test_the_round_cap_and_engine_params_an_agent_sets_reach_the_spec(self, harness: BuilderHarness) -> None:
+        wrapper = harness.wrapper(max_iterations=30, engine_params={"max_tool_calls": 8})
+
+        handed = await harness.build(wrapper)
+
+        spec = spec_of(handed)
+        assert (spec.max_iterations, spec.engine_params) == (30, {"max_tool_calls": 8})
 
 
 class TestSessionLanguage:

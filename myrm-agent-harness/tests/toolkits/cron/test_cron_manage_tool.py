@@ -32,10 +32,15 @@ class TestParseExpiresAfter:
         assert result is not None
         assert (result - datetime.now(UTC)).days in (13, 14)
 
-    def test_months(self) -> None:
-        result = _parse_expires_after("3m")
+    def test_minutes(self) -> None:
+        result = _parse_expires_after("30m")
         assert result is not None
-        assert (result - datetime.now(UTC)).days in (89, 90)
+        assert timedelta(minutes=29) < result - datetime.now(UTC) <= timedelta(minutes=30)
+
+    def test_a_month_is_thirty_days(self) -> None:
+        result = _parse_expires_after("30d")
+        assert result is not None
+        assert (result - datetime.now(UTC)).days in (29, 30)
 
     def test_iso_datetime(self) -> None:
         result = _parse_expires_after("2030-01-01T00:00:00")
@@ -71,17 +76,20 @@ class TestParseExpiresAfterBoundary:
         delta = result - datetime.now(UTC)
         assert 6 <= delta.days <= 7
 
-    def test_one_month(self) -> None:
+    def test_one_minute(self) -> None:
         result = _parse_expires_after("1m")
         assert result is not None
-        delta = result - datetime.now(UTC)
-        assert 29 <= delta.days <= 30
+        assert timedelta(seconds=59) < result - datetime.now(UTC) <= timedelta(minutes=1)
 
     def test_large_value(self) -> None:
         result = _parse_expires_after("365d")
         assert result is not None
         delta = result - datetime.now(UTC)
         assert 364 <= delta.days <= 365
+
+    def test_duration_past_the_datetime_range_raises_value_error(self) -> None:
+        with pytest.raises(ValueError, match="beyond the supported date range"):
+            _parse_expires_after("3000000d")
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +161,7 @@ class TestAddWithLimits:
                 "expires_after": "not-a-date",
             }
         )
-        assert "Invalid expires_after format" in result
+        assert "Invalid expires_after: 'not-a-date'" in result
 
     @pytest.mark.asyncio
     async def test_add_zero_max_fires_means_unlimited(self, tool, manager: CronManager) -> None:

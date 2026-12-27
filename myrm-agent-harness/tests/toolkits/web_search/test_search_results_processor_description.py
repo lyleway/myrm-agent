@@ -154,7 +154,7 @@ class TestSiteNameAndAuthorityPassthrough:
             ),
         ]
         docs = search_results_to_documents(results)
-        sources, _context, _ = format_documents_with_metadata(docs)
+        sources, _context = format_documents_with_metadata(docs)
 
         assert len(sources) == 2
         assert sources[0]["site_name"] == "GitHub"

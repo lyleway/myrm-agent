@@ -360,8 +360,8 @@ export interface CouncilPhaseStreamEvent extends BaseAgentEvent {
 export interface IterationLimitReachedStreamEvent extends BaseAgentEvent {
   type: typeof AgentEventType.ITERATION_LIMIT_REACHED;
   data?: {
-    limit?: number;
-    nodes_completed?: number;
+    rounds_used?: number;
+    round_budget?: number;
   };
 }
 

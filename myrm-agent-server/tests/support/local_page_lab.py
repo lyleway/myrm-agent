@@ -5,7 +5,8 @@
 
 [OUTPUT]
 - LocalPageLab: context manager that serves one page on a loopback port; ``url`` is the page, ``events_of(kind)`` is what
-  the page's own scripts reported about the controls the browser hit
+  the page's own scripts reported about the controls the browser hit, ``requested_paths()`` is which addresses the browser
+  asked for
 
 [POS]
 Base of the lab pages of the live browser tests (``browser_ref_lab.py``, ``browser_consent_lab.py``). A page reports a
@@ -26,6 +27,7 @@ class _Handler(BaseHTTPRequestHandler):
     server: _LabServer
 
     def do_GET(self) -> None:  # noqa: N802 - http.server dispatches by this name
+        self.server.requested.append(self.path)
         body = self.server.page.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -50,6 +52,7 @@ class _LabServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.page = page
         self.events: list[dict[str, str]] = []
+        self.requested: list[str] = []
 
 
 class LocalPageLab:
@@ -66,6 +69,10 @@ class LocalPageLab:
     def events_of(self, kind: str) -> list[dict[str, str]]:
         """What the page reported for *kind*, oldest first."""
         return [event for event in list(self._server.events) if event.get("kind") == kind]
+
+    def requested_paths(self) -> list[str]:
+        """The path and query of every page the browser asked for, oldest first."""
+        return list(self._server.requested)
 
     def __enter__(self) -> Self:
         self._thread.start()

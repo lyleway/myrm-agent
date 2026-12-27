@@ -31,11 +31,12 @@ async def webui() -> AsyncIterator[WebUI]:
 
 @pytest.fixture
 def remote_webui(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A local WebUI that people outside this machine reach: remote mode on, its keys and tokens in a directory of its own."""
+    """A local WebUI that people outside this machine reach: remote mode on, its keys, tokens and audit log in a directory of its own."""
     monkeypatch.setenv("DEPLOY_MODE", "local")
     monkeypatch.setenv("WEBUI_MODE", "true")
     monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
     monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
+    monkeypatch.setattr("app.middleware.auth_audit.AUDIT_LOG_FILE", tmp_path / "logs" / "auth_audit.jsonl")
     get_deploy_mode.cache_clear()
     from app.platform_utils.deployment_capabilities import _reset_capabilities_cache_for_testing
 

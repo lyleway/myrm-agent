@@ -29,6 +29,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 from httpx import ASGITransport
+from myrm_agent_harness.agent.meta_tools.progress.storage import read_todos_sync_from_workspace, todos_path
 from sqlalchemy import select
 
 from app.database.models import Chat, Message
@@ -39,6 +40,7 @@ from app.services.workspace.session_worktree.paths import worktrees_root
 from app.services.workspace.session_worktree.settings import WorktreeSetup
 from app.services.workspace.session_worktree.store import list_records
 from tests.services.chat.disposal_support import install_spies, point_event_log_at_scratch
+from tests.support.branch_plan import READING_PLAN, saved_extra_data, store_chat, turn_todo_write
 from tests.support.minimal_app import build_minimal_app
 from tests.support.session_worktree_api import ZoneMiddleware, reason_of
 from tests.support.session_worktree_fixtures import git, home, make_repo, own_git_configuration, setup
@@ -144,6 +146,23 @@ class TestAskingForWorktrees:
         assert await list_records(parent) == []
         assert [record.chat_id for record in await list_records(child)] == [child]
 
+    async def test_a_branch_with_worktrees_keeps_its_list_file_in_its_own_copy(
+        self, client: httpx.AsyncClient, repo: Path, tmp_path: Path
+    ) -> None:
+        parent = str(uuid.uuid4())
+        reading = turn_todo_write(tmp_path, parent, READING_PLAN)
+        await store_chat(parent, repo, [("user", "Plan it", None), ("assistant", "Planned", saved_extra_data(reading))])
+
+        response = await _fork(client, parent, isolate_workspace=True)
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        child = data["new_chat_id"]
+        [made] = data["isolation"]["worktrees"]
+        child_list = read_todos_sync_from_workspace(made["path"], child)
+        assert child_list is not None and child_list.model_dump() == reading.model_dump()
+        assert not todos_path(str(repo), child).parent.exists(), "the branch's list landed in the parent's folder"
+
     async def test_a_plain_fork_shares_the_folder_and_says_nothing_about_worktrees(
         self, client: httpx.AsyncClient, repo: Path
     ) -> None:
@@ -228,6 +247,25 @@ class TestAParentThatWorksInWorktrees:
         assert reason_of(response.json()) == "fork-not-isolated"
         assert await _branches_of(client, parent) == []
         assert sorted(entry.name for entry in worktrees_root().iterdir()) == [parent]
+
+    async def test_a_branch_discarded_for_want_of_its_copy_leaves_no_list_file_behind(
+        self, client: httpx.AsyncClient, repo: Path, tmp_path: Path
+    ) -> None:
+        parent = str(uuid.uuid4())
+        reading = turn_todo_write(tmp_path, parent, READING_PLAN)
+        await store_chat(parent, repo, [("user", "Plan it", None), ("assistant", "Planned", saved_extra_data(reading))])
+        await isolate_chat(parent, with_command=False)
+        parent_copy = (await list_records(parent))[0].path
+        (Path(parent_copy) / ".git").unlink()
+
+        response = await _fork(client, parent)
+
+        assert response.status_code == 409
+        assert reason_of(response.json()) == "fork-not-isolated"
+        assert [path.parent.name for path in Path(parent_copy).rglob("todos.json")] == [parent], (
+            "only the parent's own list may sit in its copy: the discarded branch's list must not"
+        )
+        assert list(repo.rglob("todos.json")) == []
 
 
 class TestWhoseCommandRuns:

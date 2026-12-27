@@ -10,7 +10,7 @@ results; this processor reclaims that waste proactively.
 
 [INPUT]
 - pipeline.base::BaseProcessor, ProcessorContext (POS: Pipeline processor base class)
-- infra.schemas::BUILTIN_PROTECTED_TOOLS, ContextCompressOffloadCallback (POS: Context management shared types)
+- infra.schemas::TOOL_PROTECTION_CONFIG, ContextCompressOffloadCallback (POS: Context management shared types)
 - infra.schemas::ContextOffloadResult, normalize_context_offload_result (POS: Context management shared types)
 - infra.archive_reference::build_tool_result_archive_reference (POS: Archive reference builder)
 - core.thinking_blocks::carries_signed_blocks, first_signed_index (POS: where signed reasoning blocks are in flight)
@@ -275,7 +275,7 @@ class ActiveToolResultPruneProcessor(BaseProcessor):
     Only prunes results that:
     1. Are from earlier steps (the most recent assistant+tool exchange is kept).
     2. Exceed ``threshold_tokens`` (default 2048).
-    3. Are not from protected tools (``BUILTIN_PROTECTED_TOOLS``).
+    3. Are not from tools that are never active-pruned (``BUILTIN_ACTIVE_PRUNE_NEVER_TOOLS`` and business-protected tools).
     4. Pass the ``min_reclaim_tokens`` gate (protects prompt cache prefix from thrashing).
 
     From the first signed reasoning block of a turn on, it looks only at the results before that block: the list the

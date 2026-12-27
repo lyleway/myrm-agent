@@ -12,6 +12,7 @@ pins and trash lifecycle.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
 
@@ -106,6 +107,12 @@ class ChatsMixin:
         result = await db.execute(stmt)
         chat = result.scalar_one_or_none()
         return ChatDTO.model_validate(chat) if chat else None
+
+    @staticmethod
+    async def get_chat_ids_by_workspace_dirs(db: AsyncSession, workspace_dirs: Sequence[str]) -> list[str]:
+        """The chats, trashed ones included, whose working folder is one of ``workspace_dirs``."""
+        result = await db.execute(select(Chat.id).where(Chat.workspace_dir.in_(workspace_dirs)))
+        return list(result.scalars().all())
 
     @staticmethod
     async def add_chat(db: AsyncSession, chat: Chat | ChatDTO) -> None:

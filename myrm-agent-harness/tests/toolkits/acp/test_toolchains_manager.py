@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.drivers import DriverSpec
 from myrm_agent_harness.toolkits.acp.toolchains import manager as manager_module
 from myrm_agent_harness.toolkits.acp.toolchains.manager import (
     NODE_VERSION,
@@ -190,6 +191,75 @@ class TestNpmInstall:
 
         assert asked.read_text().splitlines() == ["install", "-g", package, "--prefix", str(manager.base_dir)]
         assert messages[-1].startswith(f"Successfully installed {backend} ")
+
+    async def test_an_agent_with_an_adapter_installs_the_engine_and_then_its_adapter_at_the_pinned_release(
+        self, manager: IsolatedToolchainManager, tmp_path: Path, adapter_engine: DriverSpec
+    ) -> None:
+        calls = tmp_path / "npm-calls"
+        _fake_npm(
+            manager,
+            f"""
+            printf '%s\\n' "$*" >> {calls}
+            prefix=""; name=""
+            while [ $# -gt 0 ]; do
+              case "$1" in
+                --prefix) prefix="$2"; shift ;;
+                -g|install) ;;
+                *) name="$1" ;;
+              esac
+              shift
+            done
+            mkdir -p "$prefix/bin"
+            case "$name" in
+              relay-agent-cli) cli=relay ;;
+              relay-acp-bridge*) cli=relay-acp ;;
+              *) cli="$name" ;;
+            esac
+            printf '#!/bin/sh\\necho "1.2.3 (fake)"\\n' > "$prefix/bin/$cli"
+            chmod +x "$prefix/bin/$cli"
+            """,
+        )
+
+        messages = await _run(manager, "relay")
+
+        assert calls.read_text().splitlines() == [
+            f"install -g relay-agent-cli --prefix {manager.base_dir}",
+            f"install -g relay-acp-bridge@1.2.3 --prefix {manager.base_dir}",
+        ]
+        assert (manager.bin_dir / "relay").exists()
+        assert (manager.bin_dir / "relay-acp").exists()
+        assert messages[-1] == "Successfully installed relay 1.2.3 (fake)"
+
+    async def test_an_install_that_leaves_the_adapter_out_is_not_a_success_and_names_the_adapter_package(
+        self, manager: IsolatedToolchainManager, tmp_path: Path, adapter_engine: DriverSpec
+    ) -> None:
+        asked = tmp_path / "npm-calls"
+        _fake_npm(
+            manager,
+            f"""
+            printf '%s\\n' "$*" >> {asked}
+            prefix=""; name=""
+            while [ $# -gt 0 ]; do
+              case "$1" in
+                --prefix) prefix="$2"; shift ;;
+                -g|install) ;;
+                *) name="$1" ;;
+              esac
+              shift
+            done
+            mkdir -p "$prefix/bin"
+            [ "$name" = "relay-acp-bridge@1.2.3" ] && exit 0
+            printf '#!/bin/sh\\necho "1.2.3 (fake)"\\n' > "$prefix/bin/relay"
+            chmod +x "$prefix/bin/relay"
+            """,
+        )
+
+        with pytest.raises(ToolchainError) as raised:
+            await _run(manager, "relay")
+
+        assert "relay-acp-bridge" in str(raised.value)
+        assert "relay-acp" in str(raised.value)
+        assert len(asked.read_text().splitlines()) == 2
 
     async def test_unknown_backend_is_an_error_not_a_success(self, manager: IsolatedToolchainManager) -> None:
         with pytest.raises(

@@ -59,6 +59,7 @@ def snapshot_entry(entry: BackgroundRegistryEntry) -> BackgroundProcessInfo:
         vault_log_ref=info.vault_log_ref,
         last_output_at=info.last_output_at or info.started_at,
         leftover_processes=len(refresh_leftovers(entry)),
+        finished_at=info.finished_at,
     )
     snap.last_stdout_tail = list(entry.stdout_buffer)[-20:]
     snap.last_stderr_tail = list(entry.stderr_buffer)[-20:]

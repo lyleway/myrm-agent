@@ -50,12 +50,6 @@ vi.mock('../Chat', () => ({
 }));
 vi.mock('../EmptyChat', () => ({ default: () => <div data-testid="empty-chat" /> }));
 vi.mock('../MessageListSkeleton', () => ({ default: () => <div data-testid="skeleton" /> }));
-vi.mock('../AgentInfoBanner', () => ({
-  default: ({ agentId }: { agentId: string }) => <div data-testid="agent-banner">{agentId}</div>,
-}));
-vi.mock('../FiveContractDeliveryStatusPanel', () => ({
-  FiveContractDeliveryStatusPanel: () => <div data-testid="five-contract" />,
-}));
 vi.mock('@/components/features/memory/pending/MemoryConflictChatBanner', () => ({
   default: () => <div data-testid="memory-conflict-banner" />,
 }));
@@ -66,13 +60,17 @@ vi.mock('@/components/features/settings/sections/system/ExecutionTraceTimeline',
     </div>
   ),
 }));
-vi.mock('@/components/features/memory/pending/PendingMemoryBadge', () => ({
-  default: ({ onClick }: { onClick: () => void }) => (
-    <button type="button" onClick={onClick}>
+vi.mock('../AgentIdentityChip', () => ({
+  AgentIdentityChip: () => <div data-testid="agent-identity-chip" />,
+}));
+vi.mock('../SessionLiveRail', () => ({
+  SessionLiveRail: ({ onPendingMemoryClick }: { onPendingMemoryClick: () => void }) => (
+    <button type="button" onClick={onPendingMemoryClick}>
       pending memory badge
     </button>
   ),
 }));
+vi.mock('../SessionActionsMenu', () => ({ SessionActionsMenu: () => null }));
 vi.mock('@/components/features/copilot/SessionAdvisorPanel', () => ({
   default: (props: {
     open: boolean;
@@ -96,7 +94,6 @@ vi.mock('../ChatWindowSatellites', () => ({
   default: ({ chatId }: { chatId?: string }) => <div data-testid="satellites" data-chat={chatId ?? ''} />,
   GoalControlPlane: () => <div data-testid="goal-control-plane" />,
   GoalStatusCard: () => <div data-testid="goal-status-card" />,
-  LifeStatusCapsule: () => null,
 }));
 
 vi.mock('../ToolApprovalDialog', () => ({ default: () => null }));
@@ -108,16 +105,11 @@ vi.mock('../ExtensionTakeoverBanner', () => ({ default: () => null }));
 vi.mock('../LoopStatusBar', () => ({ LoopStatusBar: () => null }));
 vi.mock('../ParentChatLink', () => ({ ParentChatLink: () => null }));
 vi.mock('../ChatCronLink', () => ({ ChatCronLink: () => null }));
-vi.mock('../ReplayAction', () => ({ default: () => null }));
-vi.mock('../SessionExportButton', () => ({ default: () => null }));
 vi.mock('../DashboardWorkspaceLink', () => ({ DashboardWorkspaceLink: () => null }));
-vi.mock('../WorkingStateBadge', () => ({ default: () => null }));
 vi.mock('@/components/features/artifacts/ArtifactPortal', () => ({ default: () => null }));
 vi.mock('../../extension-ui', () => ({ ExtensionUIModal: () => null }));
-vi.mock('../../task-hud', () => ({ TaskHudOverlay: () => null }));
 vi.mock('@/components/features/project-workspace/WorkspaceTrustBanner', () => ({ default: () => null }));
 vi.mock('@/components/features/message-actions/SessionRevertButton', () => ({ default: () => null }));
-vi.mock('@/components/features/copilot/RunStatusChip', () => ({ default: () => null }));
 vi.mock('@/components/features/memory/pending/PendingMemoryDialog', () => ({ default: () => null }));
 
 /** Puts a loaded conversation into the store, with nothing running and the network loads of the window stubbed out. */

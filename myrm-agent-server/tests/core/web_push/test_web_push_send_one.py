@@ -10,7 +10,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pywebpush import WebPushException
 
-from app.core.web_push.service import WebPushService
+from app.core.web_push.service import PushDelivery, WebPushService
+
+_DELIVERY = PushDelivery(ttl=600, urgency="high")
 
 
 class TestSendOne:
@@ -27,9 +29,25 @@ class TestSendOne:
                 auth="a",
                 payload='{"title":"T"}',
                 endpoint_hash="h1",
+                delivery=_DELIVERY,
             )
 
         assert result is None
+
+    @pytest.mark.asyncio
+    async def test_the_delivery_policy_reaches_the_push_service(self, keyed_service: WebPushService) -> None:
+        with patch("pywebpush.webpush") as webpush_mock:
+            await keyed_service._send_one(
+                endpoint="https://e.com",
+                p256dh="k",
+                auth="a",
+                payload="{}",
+                endpoint_hash="h_policy",
+                delivery=_DELIVERY,
+            )
+
+        assert webpush_mock.call_args.kwargs["ttl"] == 600
+        assert webpush_mock.call_args.kwargs["headers"] == {"Urgency": "high"}
 
     @pytest.mark.asyncio
     async def test_removes_gone_subscription_on_410(self, keyed_service: WebPushService) -> None:
@@ -52,6 +70,7 @@ class TestSendOne:
                 auth="a",
                 payload="{}",
                 endpoint_hash="h_gone",
+                delivery=_DELIVERY,
             )
 
         assert result == "HTTP 410 (subscription removed)"
@@ -78,6 +97,7 @@ class TestSendOne:
                 auth="a",
                 payload="{}",
                 endpoint_hash="h_404",
+                delivery=_DELIVERY,
             )
 
         assert result == "HTTP 404 (subscription removed)"
@@ -96,6 +116,7 @@ class TestSendOne:
                 auth="a",
                 payload="{}",
                 endpoint_hash="h_err",
+                delivery=_DELIVERY,
             )
 
         assert result == "ConnectionError"
@@ -115,6 +136,7 @@ class TestSendOne:
                 auth="a",
                 payload="{}",
                 endpoint_hash="h_no_resp",
+                delivery=_DELIVERY,
             )
 
         assert result == "WebPushException"
@@ -140,6 +162,7 @@ class TestSendOne:
                 auth="a",
                 payload="{}",
                 endpoint_hash="h_500",
+                delivery=_DELIVERY,
             )
 
         assert result == "HTTP 500"

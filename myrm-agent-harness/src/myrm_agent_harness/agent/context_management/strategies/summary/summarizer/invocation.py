@@ -109,7 +109,7 @@ class _StreamLivenessCallback(AsyncCallbackHandler):
     def __init__(self, tracker: SummaryProgressTracker) -> None:
         self._tracker = tracker
 
-    async def on_llm_new_token(self, token: str, **kwargs: object) -> None:
+    async def on_llm_new_token(self, token: object, **kwargs: object) -> None:
         self._tracker.touch()
 
 

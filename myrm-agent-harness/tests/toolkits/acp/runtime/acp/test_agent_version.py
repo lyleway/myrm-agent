@@ -25,6 +25,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.startup import StartRefusedErro
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeConfig, RuntimeEventType
 from tests.toolkits.acp._events import error_of
+from tests.toolkits.acp.adapter_engine import ADAPTER_ENGINE
 
 from ._fakes import MOCK_AGENT
 
@@ -100,6 +101,24 @@ class TestTheJudgement:
             assert _refused(None, _QWEN) is None
 
         assert caplog.text == ""
+
+
+class TestTheAgentWithAnAdapter:
+    """The version an agent says is its adapter's, so it is the adapter that is named as out of date."""
+
+    @pytest.mark.parametrize("version", ["0.9.0", "0.9.99", "1.0.0-preview.0"])
+    def test_an_adapter_below_the_floor_is_named_with_its_package(self, version: str) -> None:
+        error = _refused(version, ADAPTER_ENGINE)
+
+        assert error is not None
+        assert error.message == (
+            f"The installed Relay adapter relay-acp-bridge ({version}) is too old: 1.0.0 or newer is needed. "
+            "Update Relay adapter relay-acp-bridge and try again."
+        )
+
+    @pytest.mark.parametrize("version", ["1.0.0", "1.2.3", "2.0.0-preview.1"])
+    def test_an_adapter_at_or_above_the_floor_is_let_through(self, version: str) -> None:
+        assert _refused(version, ADAPTER_ENGINE) is None
 
 
 @dataclass(frozen=True)
@@ -209,6 +228,29 @@ class TestTheTurn:
         command, _ = _command(tmp_path, "my-agent")
 
         turn = await _turn(command, ["--agent-version", "0.0.1"], tmp_path)
+
+        assert turn.error is None
+        assert turn.text == "[echo] hello"
+
+    async def test_an_adapter_below_the_floor_ends_the_turn_naming_the_adapter_and_is_stopped(
+        self, tmp_path: Path, adapter_engine: DriverSpec
+    ) -> None:
+        _, pid_file = _command(tmp_path, "relay-acp")
+
+        async with _pool(tmp_path / "relay", ["--agent-version", "0.9.0"]) as pool:
+            turn = await _run(pool, tmp_path)
+
+            assert _gone(int(pid_file.read_text()))
+
+        assert turn.text == ""
+        assert turn.error is not None
+        assert turn.error.code is AcpErrorCode.PROCESS_CRASHED
+        assert "The installed Relay adapter relay-acp-bridge (0.9.0) is too old" in turn.error.message
+
+    async def test_an_adapter_at_the_floor_runs_the_turn(self, tmp_path: Path, adapter_engine: DriverSpec) -> None:
+        _command(tmp_path, "relay-acp")
+
+        turn = await _turn(tmp_path / "relay", ["--agent-version", "1.0.0"], tmp_path)
 
         assert turn.error is None
         assert turn.text == "[echo] hello"

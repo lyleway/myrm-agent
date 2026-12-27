@@ -128,6 +128,27 @@ async def test_search_services_accepts_valid_priority_chain() -> None:
 
 
 @pytest.mark.asyncio
+async def test_search_services_accepts_selectable_keenable() -> None:
+    payload = {
+        "value": {
+            "searchServiceConfigs": [
+                {
+                    "id": "keenable",
+                    "enabled": True,
+                    "priority": 1,
+                    "search_service": "keenable",
+                    "api_key": "k",
+                    "createdAt": 1,
+                }
+            ]
+        },
+        "device_id": "test_device",
+    }
+    response = client.put("/api/v1/config/searchServices", json=payload)
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_search_services_accepts_selectable_volcengine_doubao() -> None:
     payload = {
         "value": {

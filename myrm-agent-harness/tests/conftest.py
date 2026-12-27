@@ -88,34 +88,6 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
         reset_subagent_checkpointer()
 
 
-_PROCESS_DOMAIN_STATE = (
-    ("myrm_agent_harness.toolkits.web_fetch.router.domain_metrics", "_global_domain_metrics_manager"),
-)
-
-
-def _drop_process_domain_state() -> None:
-    for module_name, attribute in _PROCESS_DOMAIN_STATE:
-        module = sys.modules.get(module_name)
-        if module is not None:
-            module.__dict__[attribute] = None
-
-
-@pytest.fixture(autouse=True)
-def _isolate_domain_state() -> Iterator[None]:
-    """Start every test with empty process-wide domain state: the metrics manager and the tier breaker.
-
-    Wait-strategy learning is kept per ``host:port`` for the life of the process, and loopback test
-    servers draw their ports from the OS ephemeral range. Without this, a test can land on a port an
-    earlier one already taught the manager about and silently take another wait path. The tier breaker
-    likewise remembers which tier failed on a domain, so a crawl of a shared test host would start on a
-    tier an earlier test taught it to skip. A module that was never imported holds no state, so nothing
-    is imported here.
-    """
-    _drop_process_domain_state()
-    yield
-    _drop_process_domain_state()
-
-
 @pytest.fixture(autouse=True)
 def _isolate_skill_content_memos() -> Iterator[None]:
     """Start every test with empty skill-derivation memos.
@@ -369,6 +341,23 @@ def _reset_taint_tracker() -> Iterator[None]:
     reset_taint_session()
     yield
     reset_taint_session()
+
+
+@pytest.fixture(autouse=True)
+def _reset_iteration_closing_state() -> Iterator[None]:
+    """Isolate the proactive iteration-closing ContextVar between all tests.
+
+    Sync tests that invoke ``reset_all_guards()`` bind an ``IterationClosingState`` in the main
+    context; without resetting it, subsequent async tests inherit that shared mutable counter and
+    hit the round cap prematurely.
+    """
+    from myrm_agent_harness.agent.middlewares.iteration_closing_middleware import (
+        clear_iteration_closing_state,
+    )
+
+    clear_iteration_closing_state()
+    yield
+    clear_iteration_closing_state()
 
 
 @pytest.fixture(autouse=True)

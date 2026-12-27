@@ -15,8 +15,6 @@
  */
 import { useTranslations } from 'next-intl';
 
-import AgentIndicator from '@/components/features/message-input-actions/AgentIndicator';
-import DeepSearchToggle from '@/components/features/message-input-actions/DeepSearchToggle';
 import IncognitoModeToggle from '@/components/features/message-input-actions/IncognitoModeToggle';
 import KnowledgePickerPopover from '@/components/features/message-input-actions/KnowledgePickerPopover';
 import SecurityPresetSelector from '@/components/features/message-input-actions/SecurityPresetSelector';
@@ -53,11 +51,9 @@ export function MobileComposerSheet({
       entries={entries}
       footer={
         <>
-          <DeepSearchToggle />
           <WorkflowModeToggle />
           <IncognitoModeToggle />
           <SecurityPresetSelector />
-          <AgentIndicator />
           <KnowledgePickerPopover />
           <TurnCapabilityToggle
             selection={turnCapabilitySelection}

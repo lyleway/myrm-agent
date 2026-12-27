@@ -5,7 +5,7 @@
 核心组件：
 1. infra: 共享 schema、预算与保留策略、会话锁、归档引用、缓存策略
 2. strategies: 三层降载策略与辅助策略
-   - filter / filters: 大型工具结果过滤（结构化数据用 StructuralFilter，非结构化数据用 SemanticFilter + LLM）
+   - filter / filters: 大型工具结果过滤（结构化数据用 StructuralFilter 提取结构，其余用 HeadTailFilter 保留首尾行，均不调用 LLM）
    - compactor / compression: 去重、按优先级紧凑化旧工具结果、智能回退与防抖保护
    - summary: 结构化摘要（最后手段）
    - session_notes / reasoning: 会话笔记与推理锚点
@@ -16,7 +16,7 @@
 5. archive_checkpoint / pre_compact_service / preheat: 归档摘要、压缩前召回、前缀缓存预热
 
 设计理念：
-- 过滤 (Filtering) 是立即的：大结果截断 + 智能预览
+- 过滤 (Filtering) 是立即的：大结果截断 + 确定性预览
 - 压缩 (Compression)：确定性规则，不调用 LLM；原文经 ContextCompressOffloadCallback 落盘后，旧工具结果再紧凑化为标识符 + 元信息存根（有损但可追溯）
   - 工具特定模板（保留标识符和元信息）
   - 最小清理保护（避免小清理破坏 Prompt Cache）
@@ -36,7 +36,6 @@ from .eviction_marks import (
 from .infra.archive_reference import ContextArchiveReference
 from .infra.cache_policy import CacheTtlPrunePolicy, resolve_cache_ttl_prune_policy
 from .infra.schemas import (
-    BUILTIN_PROTECTED_TOOLS,
     DEFAULT_BUSINESS_PROTECTED_TOOLS,
     DEFAULT_CONTEXT_CONFIG,
     DEFAULT_SOFT_ONLY_TOOLS,
@@ -90,8 +89,8 @@ from .strategies.filter import (
     format_filtered_message,
     should_filter,
 )
-from .strategies.filters import BaseFilter, FilterContext, FilterResult, SemanticFilter, StructuralFilter
-from .strategies.filters.base import SEMANTIC_CONTENT_TYPES, STRUCTURAL_CONTENT_TYPES, detect_content_type
+from .strategies.filters import BaseFilter, FilterContext, FilterResult, StructuralFilter
+from .strategies.filters.base import STRUCTURAL_CONTENT_TYPES, detect_content_type
 from .strategies.summary.summarizer import generate_structured_summary, should_summarize
 from .title_recovery import (
     InvalidGeneratedTitleRecoverySuite,
@@ -128,14 +127,12 @@ from .tracking.task_metrics import (
 
 __all__ = [
     # schemas
-    "BUILTIN_PROTECTED_TOOLS",
     "COMPACT_RULES",
     "DEFAULT_BUSINESS_PROTECTED_TOOLS",
     "DEFAULT_CONTEXT_CONFIG",
     "DEFAULT_SOFT_ONLY_TOOLS",
     # filter
     "FILTER_TOKEN_THRESHOLD",
-    "SEMANTIC_CONTENT_TYPES",
     "STRUCTURAL_CONTENT_TYPES",
     "TOOL_PROTECTION_CONFIG",
     # context
@@ -170,7 +167,6 @@ __all__ = [
     "ProcessorContext",
     "ReasoningAnchorProcessor",
     "RefetchEvent",
-    "SemanticFilter",
     "SessionNotesProcessor",
     "StructuralFilter",
     "StructuredSummary",

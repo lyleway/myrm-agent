@@ -52,7 +52,7 @@ export function MobilePushDiscoveryBanner() {
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3 backdrop-blur-md shadow-sm">
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3 shadow-xs">
       <div className="flex items-center gap-2.5 min-w-0">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <Bell className="h-4 w-4" />

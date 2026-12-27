@@ -3,7 +3,7 @@
 [INPUT]
 - POST /api/v1/agents/agent-stream with the LITE model (POS: the whole server path, a real provider call, real shell tools, SSE back)
 - A background command that starts a long-lived child in its own process group and exits (POS: a job that ends and leaves a program behind)
-- The host as it is, and a container host whose sandbox probe finds no OS sandbox (POS: ``tests/support/container_host.py``)
+- The host as it is, and a container host whose sandbox probe finds no OS sandbox (POS: ``tests/support/container_host.py``, which supplies the ``pty_spawns`` fixture)
 
 [OUTPUT]
 - Fails when the program the job leaves running was never seen running, when no ``bash_process_tool`` result names it, when no kill
@@ -30,7 +30,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.agent.utils import check_e2e_errors, get_lite_model_selection
-from tests.support.container_host import record_pty_spawns, without_os_sandbox
 from tests.support.marked_command_lines import leave_one_child_command, processes_with_marker
 from tests.support.real_model_workspace_turns import (
     TURN_TIMEOUT_SECONDS,
@@ -88,15 +87,6 @@ def _wait_until_gone(marker: str, timeout_seconds: float = 10.0) -> list[int]:
         time.sleep(0.5)
         alive = processes_with_marker(marker)
     return alive
-
-
-@pytest.fixture(params=["host", "container"])
-def pty_spawns(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> list[bool] | None:
-    """The pseudo-terminal spawns of a container host, which has no OS sandbox; None leaves the host as it is."""
-    if request.param == "host":
-        return None
-    without_os_sandbox(monkeypatch)
-    return record_pty_spawns(monkeypatch)
 
 
 def test_model_is_told_what_a_finished_job_left_running_and_stops_it(

@@ -4,7 +4,8 @@ host answers.
 The model is scripted (``FakeGeminiApi``, ``FakeOpenAiChatApi``); everything else is real: the binary, the contract
 that puts it on ACP and starts it asking, the permission request it sends, the answer the host's policy gives, and what
 the agent then does with it (write the file, run the command, or tell the model it was refused). A release that
-changes any of those fails here and not in a user's chat.
+changes any of those fails here and not in a user's chat. An agent whose contract shows nothing that it asks runs only
+the two cases that do not depend on being asked, in ``allow_all``: writing without asking and reading.
 
 Run with ``-m integration``. An agent that is not installed skips its tests, unless ``MYRM_CONTRACT_REQUIRE_CLIS``
 names it. No login and no real model are involved.
@@ -30,7 +31,7 @@ from myrm_agent_harness.toolkits.acp.types import (
 )
 from tests.toolkits.acp._fake_model_apis import ToolCall
 
-from ._real_agents import SCRIPTED_AGENTS, TURN_SECONDS, scripted_pool
+from ._real_agents import SCRIPTED_AGENTS, TURN_SECONDS, asking_agents, scripted_pool
 
 pytestmark = [
     pytest.mark.integration,
@@ -98,7 +99,10 @@ _TOOLS: dict[str, _Tools] = {
         new_arg="newString",
     ),
 }
+# Only two cases do not depend on being asked; they run every scripted agent in the mode its contract can hold it to.
+# The rest need an agent the contract shows asking, which is what ``asking_agents`` picks: none is left out by name.
 _AGENT_NAMES = sorted(SCRIPTED_AGENTS)
+_ASKING_AGENTS = asking_agents()
 # OpenCode writes a file with its own tool once the host has answered, so the host never serves that write.
 _SELF_WRITING_AGENTS = frozenset({"opencode"})
 
@@ -144,7 +148,7 @@ async def _turn(
     home: Path,
     calls: Sequence[ToolCall],
     *,
-    mode: PermissionMode = "safe",
+    mode: PermissionMode | None = None,
     broker: _Broker | None = None,
 ) -> list[RuntimeEvent]:
     async with SCRIPTED_AGENTS[name].api(calls=calls) as api:
@@ -191,7 +195,7 @@ def _ended_cleanly(events: list[RuntimeEvent]) -> bool:
     return RuntimeEventType.ERROR not in _types(events) and _types(events)[-1] is RuntimeEventType.DONE
 
 
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_a_new_file_is_created_once_the_host_allows_it(agent: str, workspace: Path, home: Path) -> None:
     broker = _Broker(True)
 
@@ -205,7 +209,7 @@ async def test_a_new_file_is_created_once_the_host_allows_it(agent: str, workspa
     assert str((workspace / "out.txt").resolve()) in request.paths
 
 
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_a_refused_write_makes_no_file_and_the_turn_still_ends(agent: str, workspace: Path, home: Path) -> None:
     broker = _Broker(False)
 
@@ -225,7 +229,7 @@ async def test_allow_all_writes_without_asking_anyone(agent: str, workspace: Pat
     assert (workspace / "out.txt").read_text() == "hello"
 
 
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_with_nobody_to_ask_a_safe_agent_cannot_write(agent: str, workspace: Path, home: Path) -> None:
     events = await _turn(agent, workspace, home, [_write(agent, workspace / "out.txt")])
 
@@ -234,7 +238,7 @@ async def test_with_nobody_to_ask_a_safe_agent_cannot_write(agent: str, workspac
     assert len(_failed_tool_results(events)) == 1
 
 
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_a_shell_command_asks_as_an_execution_and_runs_once_allowed(
     agent: str, workspace: Path, home: Path
 ) -> None:
@@ -249,7 +253,7 @@ async def test_a_shell_command_asks_as_an_execution_and_runs_once_allowed(
     assert "echo ran > ran.txt" in f"{request.title} {request.input}"
 
 
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_a_refused_shell_command_does_not_run(agent: str, workspace: Path, home: Path) -> None:
     broker = _Broker(False)
 
@@ -272,7 +276,7 @@ async def test_reading_a_file_asks_nobody(agent: str, workspace: Path, home: Pat
     assert _failed_tool_results(events) == []
 
 
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_an_existing_file_is_edited_once_the_host_allows_it(agent: str, workspace: Path, home: Path) -> None:
     target = workspace / "existing.txt"
     target.write_text("alpha beta\n")
@@ -287,7 +291,7 @@ async def test_an_existing_file_is_edited_once_the_host_allows_it(agent: str, wo
 
 
 @pytest.mark.skipif(os.name == "posix" and os.geteuid() == 0, reason="root writes to a read-only file")
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_a_write_the_host_cannot_make_is_reported_as_a_failure_and_the_turn_ends(
     agent: str, workspace: Path, home: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -309,7 +313,7 @@ async def test_a_write_the_host_cannot_make_is_reported_as_a_failure_and_the_tur
         assert len(failed_writes) == 1
 
 
-@pytest.mark.parametrize("agent", _AGENT_NAMES)
+@pytest.mark.parametrize("agent", _ASKING_AGENTS)
 async def test_stopping_a_turn_while_the_host_is_asked_ends_it_without_the_write(
     agent: str, workspace: Path, home: Path
 ) -> None:

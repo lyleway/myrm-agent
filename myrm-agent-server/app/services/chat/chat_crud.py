@@ -78,10 +78,10 @@ class _ChatCrudMixin(_ChatServiceBase):
             return await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=True)
 
     @staticmethod
-    async def get_chat_metadata(chat_id: str) -> ChatDTO | None:
-        """根据 ID 获取 Chat 元数据（不加载 messages，用于权限检查等轻量场景）"""
+    async def get_chat_metadata(chat_id: str, *, include_trashed: bool = False) -> ChatDTO | None:
+        """根据 ID 获取 Chat 元数据（不加载 messages，用于权限检查等轻量场景）；include_trashed 时回收站中的会话也返回"""
         async with UnitOfWork() as uow:
-            return await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False)
+            return await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False, include_trashed=include_trashed)
 
     @staticmethod
     async def ensure_chat_source(chat_id: str, source: str) -> None:

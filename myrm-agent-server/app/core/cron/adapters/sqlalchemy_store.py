@@ -2,6 +2,20 @@
 
 CRUD operations for jobs, run records, and monitor state.
 ORM mapping is delegated to ``sqlalchemy_mapping``.
+
+[INPUT]
+- app.core.cron.adapters.sqlalchemy_mapping (POS: row <-> domain conversions and the monitor_config normalisation)
+- app.core.cron.adapters.sqlalchemy_inflight::SqlAlchemyInflightMixin (POS: in-flight run markers)
+- app.database.connection::get_session (POS: async database session)
+- app.database.factory::acquire_write_lock (POS: write lock for read-modify-write sections)
+- app.database.models::CronJobModel, CronRunModel, MonitorStateModel (POS: ORM tables)
+
+[OUTPUT]
+- SqlAlchemyCronStore: the CronStore protocol over the cron tables
+- MonitorConfigCleanupStats: result of the startup monitor_config cleanup
+
+[POS]
+The SQL implementation of the cron store. The in-flight markers are inherited from SqlAlchemyInflightMixin.
 """
 
 from __future__ import annotations
@@ -24,7 +38,6 @@ from sqlalchemy.sql import func as sqlfunc
 from app.core.cron.adapters.sqlalchemy_inflight import SqlAlchemyInflightMixin
 from app.core.cron.adapters.sqlalchemy_mapping import (
     apply_job_to_model,
-    as_utc,
     job_to_domain,
     job_to_model,
     normalize_monitor_config_payload,
@@ -247,10 +260,7 @@ class SqlAlchemyCronStore(SqlAlchemyInflightMixin):
                     CronJobModel.next_run_at.isnot(None),
                 )
             )
-            row = result.scalar()
-            if row and row.tzinfo is None:
-                return row.replace(tzinfo=timezone.utc)
-            return row
+            return result.scalar()
 
     async def save_job(self, job: CronJob) -> CronJob:
         async with get_session() as session:
@@ -281,6 +291,9 @@ class SqlAlchemyCronStore(SqlAlchemyInflightMixin):
         # One conditional UPDATE decides which worker dispatches a slot. The due test is the range comparison
         # list_jobs(due_before) makes, never equality on the stored text: a value a microsecond off, or written in
         # an older text format, must still match exactly when list_jobs found the job due.
+        # The stamp takes the same `now` as the due test, so the recovery anchor never moves past the instant the slot
+        # was judged due; a later stamp would let slots that fell due in between be skipped on restart.
+        now = datetime.now(timezone.utc)
         async with get_session() as session:
             result = await session.execute(
                 update(CronJobModel)
@@ -288,9 +301,9 @@ class SqlAlchemyCronStore(SqlAlchemyInflightMixin):
                     CronJobModel.id == job_id,
                     CronJobModel.status == JobStatus.ACTIVE,
                     CronJobModel.next_run_at.isnot(None),
-                    CronJobModel.next_run_at <= datetime.now(timezone.utc),
+                    CronJobModel.next_run_at <= now,
                 )
-                .values(next_run_at=as_utc(next_run_at))
+                .values(next_run_at=next_run_at, updated_at=now)
             )
             await session.commit()
             return _exec_rowcount(result) > 0

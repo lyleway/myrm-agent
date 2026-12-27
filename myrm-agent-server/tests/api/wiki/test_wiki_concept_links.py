@@ -1,13 +1,13 @@
 """Test GET /api/v1/wiki/concepts/{name}/links endpoint."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.core.security.auth.identity import LOCAL_USER_ID
@@ -23,7 +23,7 @@ class _FakeIdentity:
 
 
 @pytest.fixture(autouse=True)
-def _bypass_auth():
+def _bypass_auth() -> Iterator[None]:
     with patch(
         "app.middleware.auth.resolve_identity",
         return_value=_FakeIdentity(),
@@ -32,7 +32,7 @@ def _bypass_auth():
 
 
 @pytest.fixture
-def client():
+def client() -> TestClient:
     from tests.support.minimal_app import build_minimal_app
 
     app = build_minimal_app(preset="wiki")
@@ -44,7 +44,7 @@ def _overrides(client: TestClient) -> dict[Callable[..., object], Callable[..., 
     return cast("FastAPI", client.app).dependency_overrides
 
 
-def test_get_concept_links_endpoint(client: TestClient):
+def test_get_concept_links_endpoint(client: TestClient) -> None:
     mock_archiver = MagicMock()
     mock_indexer = MagicMock()
     mock_indexer.get_concept_links.return_value = {
@@ -101,7 +101,7 @@ def test_get_concept_links_endpoint(client: TestClient):
     }
 
 
-def test_get_concept_links_reports_which_direction_was_cut(client: TestClient):
+def test_get_concept_links_reports_which_direction_was_cut(client: TestClient) -> None:
     """A direction cut at the indexer's cap is flagged on its own, so the UI can show "100+" for that side only."""
     mock_archiver = MagicMock()
     mock_indexer = MagicMock()
@@ -127,7 +127,7 @@ def test_get_concept_links_reports_which_direction_was_cut(client: TestClient):
     assert response.json()["backlinks_has_more"] is True
 
 
-def test_concept_links_response_models_require_every_key():
+def test_concept_links_response_models_require_every_key() -> None:
     """The models state the contract of the indexer payload and the panel's types: no key is optional."""
     from app.api.wiki.router import ConceptBacklinkItem, ConceptLinkItem, ConceptLinksResponse
 
@@ -142,7 +142,7 @@ def test_concept_links_response_models_require_every_key():
     }
 
 
-def test_get_concept_links_empty_and_cjk(client: TestClient):
+def test_get_concept_links_empty_and_cjk(client: TestClient) -> None:
     """Test edge cases with CJK characters and completely isolated concepts."""
     mock_archiver = MagicMock()
     mock_indexer = MagicMock()
@@ -174,7 +174,7 @@ def test_get_concept_links_empty_and_cjk(client: TestClient):
     }
 
 
-def test_get_concept_links_error_handling(client: TestClient):
+def test_get_concept_links_error_handling(client: TestClient) -> None:
     """Test graceful 500 error response when indexer query throws an unexpected error."""
     mock_archiver = MagicMock()
     mock_indexer = MagicMock()
@@ -193,7 +193,26 @@ def test_get_concept_links_error_handling(client: TestClient):
     assert response.json()["detail"] == "Failed to fetch concept links"
 
 
-def test_heading_markdown_syntax_stripping_and_alias_caching(tmp_path: Path):
+def test_get_concept_links_keeps_the_status_of_an_http_error(client: TestClient) -> None:
+    """An HTTP error raised while the links are read reaches the caller as it is, not as the generic 500."""
+    mock_archiver = MagicMock()
+    mock_archiver._query_engine._indexer.get_concept_links.side_effect = HTTPException(
+        status_code=503, detail="The page index is rebuilding"
+    )
+
+    from app.api.wiki.router import _get_wiki_archiver
+
+    _overrides(client)[_get_wiki_archiver] = lambda: mock_archiver
+    try:
+        response = client.get("/api/v1/wiki/concepts/test/links")
+    finally:
+        _overrides(client).pop(_get_wiki_archiver, None)
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "The page index is rebuilding"
+
+
+def test_heading_markdown_syntax_stripping_and_alias_caching(tmp_path: Path) -> None:
     """Verify that headings with rich markdown formatting are stripped cleanly and alias cache works."""
     from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
     from myrm_agent_harness.toolkits.wiki.retrieval.heading_text import clean_heading_text

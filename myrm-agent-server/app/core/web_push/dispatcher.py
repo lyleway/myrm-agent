@@ -6,8 +6,8 @@ scenarios (approvals, goal completions, health alerts, etc.).
 
 [INPUT]
 - app.services.event.app_event_bus::ServerEventBus, AppEvent, AppEventType
-- app.core.web_push.push_deep_links::resolve_push_url
-- app.core.web_push.service::get_web_push_service
+- app.core.web_push.push_deep_links::resolve_push_url, resolve_mobile_push_url
+- app.core.web_push.service::APPROVAL_DELIVERY, ROUTINE_DELIVERY, get_web_push_service
 - app.core.web_push.delivery_alert::DeliveryAlert (POS: one HEALTH_ALERT per streak of broadcasts that reached no device)
 
 [OUTPUT]
@@ -25,6 +25,7 @@ import logging
 
 from app.core.infra.background_task import spawn_observed_task
 from app.core.web_push.delivery_alert import DeliveryAlert
+from app.core.web_push.service import APPROVAL_DELIVERY, ROUTINE_DELIVERY
 from app.services.event.app_event_bus import AppEvent, AppEventType, ServerEventBus
 
 logger = logging.getLogger(__name__)
@@ -45,14 +46,6 @@ _PUSH_TEMPLATES: dict[AppEventType, tuple[str, str]] = {
     AppEventType.GOAL_TERMINAL: (
         "Goal {status}",
         "{objective}",
-    ),
-    AppEventType.SESSION_COMPLETED: (
-        "Session Completed",
-        "{title}",
-    ),
-    AppEventType.SESSION_FAILED: (
-        "Session Failed",
-        "{title}",
     ),
     AppEventType.CHANNEL_DISCONNECTED: (
         "Channel Disconnected",
@@ -170,9 +163,16 @@ class WebPushDispatcher:
         title: str,
         body: str,
     ) -> None:
-        from app.core.web_push.push_deep_links import resolve_push_url
+        from app.core.web_push.push_deep_links import resolve_mobile_push_url, resolve_push_url
         from app.core.web_push.service import get_web_push_service
 
+        delivery = APPROVAL_DELIVERY if event.event_type == AppEventType.APPROVAL_REQUIRED else ROUTINE_DELIVERY
         service = get_web_push_service()
-        result = await service.broadcast(title=title, body=body, url=resolve_push_url(event))
+        result = await service.broadcast(
+            title=title,
+            body=body,
+            url=resolve_push_url(event),
+            delivery=delivery,
+            mobile_url=resolve_mobile_push_url(event),
+        )
         self._delivery_alert.observe(result)

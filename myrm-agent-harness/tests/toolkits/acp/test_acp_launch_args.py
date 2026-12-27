@@ -1,7 +1,8 @@
 """``resolve_acp_args`` and ``effective_transport``: how a known agent is driven, from its contract.
 
-A known ACP agent starts with its contract's entry args and without the configured flags that let it skip asking; every
-other command, an adapter that merely carries an agent's name included, keeps its args exactly as configured.
+A known ACP agent starts with its contract's entry args and without the configured flags that let it skip asking, as
+its adapter when the contract names one; every other command, a wrapper that merely carries an agent's name included,
+keeps its args exactly as configured.
 """
 
 from __future__ import annotations
@@ -9,11 +10,13 @@ from __future__ import annotations
 import pytest
 
 from myrm_agent_harness.toolkits.acp.drivers import (
+    DriverSpec,
     cli_launch_args,
     effective_transport,
     resolve_acp_args,
     resolve_cli_args,
 )
+from tests.toolkits.acp.host_paths import absolute
 
 _CONTRACT = ["--acp", "--approval-mode", "default"]
 _ACP_AGENTS = ["gemini", "qwen"]
@@ -104,6 +107,44 @@ def test_any_other_command_keeps_its_args(command: str) -> None:
 
     assert launch.args == configured
     assert launch.dropped == []
+
+
+@pytest.mark.parametrize("command", ["gemini", absolute("opt", "node", "bin", "gemini"), "gemini.cmd", "my-agent"])
+def test_an_agent_without_an_adapter_is_started_as_configured(command: str) -> None:
+    assert resolve_acp_args(command, []).executable == command
+
+
+class TestAnAgentReachedThroughAnAdapter:
+    """The command that names the agent starts the adapter beside it: the adapter is what speaks ACP."""
+
+    @pytest.mark.parametrize(
+        ("command", "executable"),
+        [
+            ("relay", "relay-acp"),
+            ("RELAY", "relay-acp"),
+            ("relay.cmd", "relay-acp.cmd"),
+            (absolute("opt", "bin", "relay"), absolute("opt", "bin", "relay-acp")),
+            (absolute("opt", "bin", "relay.exe"), absolute("opt", "bin", "relay-acp.exe")),
+        ],
+    )
+    def test_the_command_that_names_the_agent_starts_the_adapter_beside_it(
+        self, adapter_engine: DriverSpec, command: str, executable: str
+    ) -> None:
+        assert resolve_acp_args(command, []).executable == executable
+
+    @pytest.mark.parametrize("command", ["relay-acp", absolute("opt", "bin", "relay-acp"), "relay-acp.cmd"])
+    def test_the_command_that_names_the_adapter_is_started_as_it_is(
+        self, adapter_engine: DriverSpec, command: str
+    ) -> None:
+        assert resolve_acp_args(command, []).executable == command
+
+    @pytest.mark.parametrize("command", ["relay", "relay-acp"])
+    def test_the_flags_that_skip_asking_are_dropped_and_the_adapter_has_no_entry_args(
+        self, adapter_engine: DriverSpec, command: str
+    ) -> None:
+        launch = resolve_acp_args(command, ["--yolo", "--images"])
+
+        assert (launch.args, launch.dropped) == (["--images"], ["--yolo"])
 
 
 def test_the_configured_list_is_not_modified() -> None:

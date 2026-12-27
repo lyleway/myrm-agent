@@ -24,8 +24,8 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell sem
 # The digits are the worker's pid, so parallel test workers never stop each other's sleepers; ``sleep`` accepts digits
 # only.
 _SLEEPER = f"sleep 4761.{os.getpid():09d}"
-# The shell computes the word it prints, so the command text alone never contains it.
-_PRINT_THEN_NEVER_END = f"echo ready-$((6 * 7)); {_SLEEPER}"
+# printf joins the word from its parts, so the command text alone never contains it.
+_PRINT_THEN_NEVER_END = f"printf 'ready-%s\\n' 42; {_SLEEPER}"
 
 
 @pytest.fixture(autouse=True)

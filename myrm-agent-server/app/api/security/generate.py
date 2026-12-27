@@ -122,8 +122,14 @@ async def _resolve_model(selection: dict[str, str] | None) -> "ModelConfig":
     Uses user-provided selection, or falls back to the user's default model.
     Returns the full ModelConfig, including the api_key.
     """
+    from myrm_agent_harness.api.config import ModelIdentity
+
     from app.core.channel_bridge.config_loader import load_user_configs
-    from app.core.channel_bridge.model_resolver import _fallback_model_from_providers, _to_route_model_id
+    from app.core.channel_bridge.model_resolver import (
+        _fallback_model_from_providers,
+        _to_route_model_id,
+        resolve_custom_model_pricing,
+    )
     from app.core.types import ModelConfig
 
     configs = await load_user_configs()
@@ -134,7 +140,15 @@ async def _resolve_model(selection: dict[str, str] | None) -> "ModelConfig":
         if provider_id and model_name:
             route_model_id = _to_route_model_id(provider_id, model_name, None)
             fallback = _fallback_model_from_providers(configs.providers_dict)
-            return ModelConfig(model=route_model_id, api_key=fallback.api_key, base_url=fallback.base_url)
+            identity = ModelIdentity.from_provider_model(provider_id, model_name)
+            pricing = resolve_custom_model_pricing(route_model_id, configs.providers_dict, identity=identity)
+            return ModelConfig(
+                model=route_model_id,
+                api_key=fallback.api_key,
+                base_url=fallback.base_url,
+                model_identity=identity,
+                model_pricing=pricing,
+            )
 
     try:
         return _fallback_model_from_providers(configs.providers_dict)

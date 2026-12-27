@@ -82,7 +82,8 @@ def lifecycle() -> Iterator[tuple[TestClient, _ChatRow]]:
     app.dependency_overrides[get_db] = override_get_db
     with (
         patch(
-            "app.services.chat.chat_service.ChatService.get_chat_metadata", new=AsyncMock(side_effect=lambda _id: row.as_dto())
+            "app.services.chat.chat_service.ChatService.get_chat_metadata",
+            new=AsyncMock(side_effect=lambda _id, **_kwargs: row.as_dto()),
         ),
         patch("app.api.chats.chat.share.public.render_share_html", new=AsyncMock(return_value="<html>shared</html>")),
         TestClient(app) as client,

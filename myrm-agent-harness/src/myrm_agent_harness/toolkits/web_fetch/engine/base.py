@@ -17,9 +17,7 @@ web_fetch.fetchers.http_fetcher::HttpFetcher (POS: L1 HTTP fetcher)
 web_fetch.fetchers.target_guard::assert_not_blocklisted (POS: network blocklist verdict for one URL)
 web_fetch.fetchers.protocols::FetcherType, FetchResult (POS: Fetcher protocol types)
 web_fetch.engine.types::FailureKind (POS: Fetch failure outcome classification literal)
-web_fetch.router.domain_metrics::get_global_domain_metrics_manager (POS: Per-domain failure history behind the staleness hint)
 browser.pool.proxy::ProxyPool (POS: Proxy pool for HTTP fetcher)
-browser.session_vault::SessionVault (POS: AES-256-GCM encrypted session storage)
 utils.lru_cache::LRUCache (POS: Generic TTL-based LRU cache)
 
 [OUTPUT]
@@ -30,9 +28,6 @@ Core fetch engine. Orchestrates L1 HTTP fetching and optional L4 remote escalati
 freshness-only in-memory caching, conditional revalidation, and request coalescing.
 The network blocklist is fixed for the life of an engine, so its caches never hold a page fetched under another
 list; a caller whose list can change builds a new engine for each call.
-The session vault, given at construction or later through ``set_session_vault`` (the server injects its global vault
-at startup), is handed to the L1 fetcher, which sends the cookies saved for the page's domain.
-
 """
 
 from __future__ import annotations
@@ -48,7 +43,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from myrm_agent_harness.toolkits.browser.pool.proxy import ProxyPool
-    from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 
 from myrm_agent_harness.core.security.guards.ssrf import SSRFSecurityError
 from myrm_agent_harness.utils.lru_cache import LRUCache
@@ -56,7 +50,6 @@ from myrm_agent_harness.utils.lru_cache import LRUCache
 from ..fetchers.http_fetcher import HttpFetcher
 from ..fetchers.target_guard import assert_not_blocklisted
 from ..processing.pipeline import ContentPipeline
-from ..router import get_global_domain_metrics_manager
 from .batch_mixin import FetchEngineBatchMixin, cancel_fetches
 from .cache_mixin import FetchEngineCacheMixin, await_shared_result
 from .escalation_mixin import FetchEngineEscalationMixin
@@ -112,7 +105,6 @@ class FetchEngine(
         *,
         use_raw_markdown: bool = False,
         proxy_pool: ProxyPool | None = None,
-        session_vault: SessionVault | None = None,
         cache_ttl: int = 900,
         cache_maxsize: int = 500,
         cache_max_bytes: int = 100 * 1024 * 1024,
@@ -127,13 +119,10 @@ class FetchEngine(
         self._youtube_languages = youtube_languages
         self._http_fetcher = HttpFetcher(
             proxy_pool=proxy_pool,
-            session_vault=session_vault,
             allow_private_networks=allow_private_networks,
             network_blocklist=network_blocklist,
         )
         self._pipeline = ContentPipeline(use_raw_markdown=use_raw_markdown)
-
-        self._domain_metrics = get_global_domain_metrics_manager()
 
         def _doc_size(cached: CachedDocument) -> int:
             content_size = len(cached.doc.page_content.encode("utf-8"))
@@ -159,10 +148,6 @@ class FetchEngine(
         self._enable_http_validation = True
         self._coalescing_timeout = coalescing_timeout
         self._crawl_timeout = crawl_timeout
-
-    def set_session_vault(self, session_vault: SessionVault) -> None:
-        """Inject SessionVault dynamically (e.g. from server layer)."""
-        self._http_fetcher._session_vault = session_vault
 
     def get_failure_reason(self, url: str) -> tuple[FailureKind, str] | None:
         """Return the last recorded ``(kind, reason)`` for a failed URL, if any."""
@@ -300,11 +285,6 @@ class FetchEngine(
         await cancel_fetches(list(self._detached_fetches))
 
         await self._http_fetcher.shutdown()
-        await self._domain_metrics.shutdown_async()
-
-        from ..router.site_experience import get_global_site_experience_store
-
-        get_global_site_experience_store().shutdown()
 
     def get_cache_metrics(self) -> dict[str, Mapping[str, object]]:
         """Get cache metrics (for monitoring and tuning)."""

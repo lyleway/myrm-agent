@@ -58,6 +58,7 @@ class AuthEventType(str, Enum):
     AUTH_SUCCESS = "auth_success"
     AUTH_FAILURE = "auth_failure"
     RATE_LIMIT_EXCEEDED = "rate_limit_exceeded"
+    SESSION_REVOKED = "session_revoked"
 
 
 def log_auth_event(

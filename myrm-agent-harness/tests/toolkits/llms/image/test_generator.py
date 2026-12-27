@@ -19,7 +19,7 @@ from myrm_agent_harness.toolkits.llms.image.generator import (
     _safe_truncate,
 )
 from myrm_agent_harness.toolkits.llms.transport.errors import LLMHTTPError
-from myrm_agent_harness.toolkits.llms.transport.images import GeneratedImage
+from myrm_agent_harness.toolkits.llms.transport.images import GeneratedImage, ImageProviderError
 from myrm_agent_harness.toolkits.llms.transport.profile import UnsupportedProviderError
 
 _MODEL = "gpt-image-2.6-sunburst"
@@ -234,7 +234,10 @@ class TestGatewayFallback:
         assert kwargs["api_base"] == "https://gw.example.com/image_gen"
 
     @pytest.mark.asyncio()
-    @pytest.mark.parametrize("failure", [_http_error(502), _http_error(402), httpx.ReadTimeout("")])
+    @pytest.mark.parametrize(
+        "failure",
+        [_http_error(402), _http_error(500), _http_error(502), httpx.ConnectError("refused")],
+    )
     async def test_gateway_failure_falls_back_to_own_key(self, failure: Exception) -> None:
         gen = ImageGenerator(self._config())
 
@@ -244,6 +247,34 @@ class TestGatewayFallback:
         assert result.url == "https://example.com/img.png"
         assert mock.await_args_list[1].kwargs["api_key"] == "sk-own"
         assert mock.await_args_list[1].kwargs["api_base"] is None
+
+    @pytest.mark.asyncio()
+    @pytest.mark.parametrize("failure", [httpx.ReadTimeout(""), TimeoutError("gateway timed out")])
+    async def test_gateway_timeout_is_never_repeated_over_own_key(self, failure: Exception) -> None:
+        """The gateway may still bill a call the client gave up on, so the own key must not repeat it."""
+        gen = ImageGenerator(self._config())
+
+        with (
+            patch(_GENERATE, new_callable=AsyncMock, side_effect=[failure, _image()]) as mock,
+            pytest.raises(ImageGenerationError),
+        ):
+            await gen.generate("test")
+
+        assert mock.await_count == 1
+
+    @pytest.mark.asyncio()
+    async def test_refusal_inside_a_successful_answer_is_not_repeated_over_own_key(self) -> None:
+        """A 200 answer that carries the refusal was committed by the gateway, so the call was billed."""
+        gen = ImageGenerator(self._config())
+        refusal = ImageProviderError("openai", 402, "insufficient balance")
+
+        with (
+            patch(_GENERATE, new_callable=AsyncMock, side_effect=[refusal, _image()]) as mock,
+            pytest.raises(ImageGenerationError),
+        ):
+            await gen.generate("test")
+
+        assert mock.await_count == 1
 
     @pytest.mark.asyncio()
     async def test_non_gateway_failure_does_not_bypass(self) -> None:

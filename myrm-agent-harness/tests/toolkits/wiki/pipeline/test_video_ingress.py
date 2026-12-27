@@ -79,41 +79,13 @@ def test_parse_transcript_text_to_segments() -> None:
 
 
 @pytest.mark.asyncio
-async def test_publish_video_url_ingress_bilibili(
-    temp_structure: WikiStructure,
-) -> None:
-    fake_doc = Document(
-        page_content="00:00 Welcome to Bilibili course\n00:30 System architecture explanation",
-        metadata={
-            "title": "Clean Architecture Lecture",
-            "author_name": "TechGuru",
-            "duration": "10:00",
-            "bvid": "BV1xx411c7Xz",
-        },
-    )
+async def test_bilibili_url_is_unsupported_and_nothing_is_written(temp_structure: WikiStructure) -> None:
+    url = "https://www.bilibili.com/video/BV1xx411c7Xz"
 
-    with patch(
-        "myrm_agent_harness.toolkits.wiki.pipeline.ingress.video_ingress.extract_bilibili_subtitle",
-        new=AsyncMock(return_value=fake_doc),
-    ):
-        result = await publish_video_url_ingress(
-            temp_structure,
-            VideoUrlIngressRequest(
-                url="https://www.bilibili.com/video/BV1xx411c7Xz",
-                folder_path="videos",
-            ),
-        )
+    with pytest.raises(VideoTranscriptUnavailableError, match="Unsupported video URL"):
+        await publish_video_url_ingress(temp_structure, VideoUrlIngressRequest(url=url))
 
-    assert result.written is True
-    assert result.conflict is False
-    assert result.relative_path.startswith("videos/")
-    raw_path = temp_structure.get_raw_file_path(result.relative_path)
-    assert raw_path.is_file()
-    content = raw_path.read_text(encoding="utf-8")
-    assert "Clean Architecture Lecture" in content
-    assert "TechGuru" in content
-    assert 'content_type: "video"' in content
-    assert "### [00:00 - 00:30]" in content or "### [00:00 -" in content
+    assert _raw_files(temp_structure) == []
 
 
 @pytest.mark.asyncio
@@ -156,27 +128,13 @@ def _raw_files(structure: WikiStructure) -> list[Path]:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("url", "extractor", "platform"),
-    [
-        (
-            "https://www.bilibili.com/video/BV1xx411c7Xz",
-            "extract_bilibili_subtitle",
-            "Bilibili",
-        ),
-        (
-            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
-            "extract_youtube_transcript",
-            "YouTube",
-        ),
-    ],
-)
-async def test_video_without_subtitles_is_unavailable_and_nothing_is_written(
-    temp_structure: WikiStructure, url: str, extractor: str, platform: str
+async def test_youtube_video_without_subtitles_is_unavailable_and_nothing_is_written(
+    temp_structure: WikiStructure,
 ) -> None:
+    url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
     with (
-        patch(f"{_VIDEO_INGRESS}.{extractor}", new=AsyncMock(return_value=None)),
-        pytest.raises(VideoTranscriptUnavailableError, match=f"{platform} video.*{re.escape(url)}"),
+        patch(f"{_VIDEO_INGRESS}.extract_youtube_transcript", new=AsyncMock(return_value=None)),
+        pytest.raises(VideoTranscriptUnavailableError, match=f"YouTube video.*{re.escape(url)}"),
     ):
         await publish_video_url_ingress(temp_structure, VideoUrlIngressRequest(url=url))
 

@@ -37,11 +37,7 @@ import ExternalLinkInitializer from '@/components/features/app-shell/external-li
 import ImeKeyGuardInitializer from '@/components/features/app-shell/ime-key-guard-initializer';
 import DeferredAppInitializers from '@/components/features/app-shell/deferred-app-initializers';
 import { DesignerEyeOverlay } from '@/components/features/designer-eye';
-import { SystemAssistantTrigger } from '@/components/features/system-assistant';
 import { DevPortsBar, DevPortSplitPreviewer } from '@/components/features/dev-ports';
-import { ToolPickerTrigger } from '@/components/features/tool-picker';
-import { PresentationTrigger } from '@/components/features/presentation';
-import { InteractiveSpreadsheetViewer } from '@/components/features/spreadsheet';
 import { SessionMapTrigger } from '@/components/features/session-map';
 import { WorkbenchToggleTrigger, MultiTabWorkbench } from '@/components/features/workbench';
 
@@ -79,12 +75,8 @@ export async function LocalizedProviders({ children }: LocalizedProvidersProps) 
                 <DeferredAppInitializers />
                 <PageLayout>{children}</PageLayout>
                 {isDev && <DesignerEyeOverlay />}
-                <SystemAssistantTrigger />
                 {isDev && <DevPortsBar />}
                 {isDev && <DevPortSplitPreviewer />}
-                <ToolPickerTrigger />
-                <PresentationTrigger />
-                <InteractiveSpreadsheetViewer />
                 <SessionMapTrigger />
                 <WorkbenchToggleTrigger />
                 <MultiTabWorkbench />

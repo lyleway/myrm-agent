@@ -23,7 +23,6 @@ export interface StreamRequestBody {
   active_moa_preset_id?: string | null;
   auto_moa_reasoning?: boolean;
   auto_moa_preset_id?: string | null;
-  search_depth?: 'normal' | 'deep';
   reasoning_display_mode?: 'off' | 'collapsed' | 'inline';
   model_selection?: ModelSelection;
   timezone: string;

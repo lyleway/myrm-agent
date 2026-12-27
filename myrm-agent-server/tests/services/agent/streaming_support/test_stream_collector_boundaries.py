@@ -86,13 +86,13 @@ def test_tool_steps_reach_the_run_digest_only_for_a_chat() -> None:
 def test_an_iteration_limit_is_saved_with_its_detail_and_a_message_that_names_it() -> None:
     collector = StreamContentCollector()
 
-    collector.feed_event({"type": "iteration_limit_reached", "data": {"limit": 50, "nodes_completed": 50}})
+    collector.feed_event({"type": "iteration_limit_reached", "data": {"rounds_used": 60, "round_budget": 60}})
 
     assert _saved(collector)["stopReason"] == {
         "code": "iteration_limit_reached",
         "category": "limit",
-        "message": "Iteration limit reached (50 iterations / 50 nodes)",
-        "detail": {"limit": 50, "nodes_completed": 50},
+        "message": "Iteration limit reached (60 of 60 rounds)",
+        "detail": {"rounds_used": 60, "round_budget": 60},
     }
 
 

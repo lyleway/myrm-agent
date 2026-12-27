@@ -14,9 +14,11 @@ import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.drivers import DriverSpec
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
@@ -117,10 +119,39 @@ async def test_an_unknown_agent_is_started_with_its_args_as_configured(tmp_path:
     assert await _argv(command, ["--yolo", "--images"], tmp_path, mode="allow_all") == ["--yolo", "--images"]
 
 
-async def test_an_adapter_that_only_carries_an_agents_name_is_not_that_agent(tmp_path: Path) -> None:
+async def test_a_wrapper_that_only_carries_an_agents_name_is_not_that_agent(tmp_path: Path) -> None:
     command = _command(tmp_path, "gemini-wrapper")
 
     assert await _argv(command, ["--yolo", "--images"], tmp_path, mode="allow_all") == ["--yolo", "--images"]
+
+
+async def test_an_agent_reached_through_an_adapter_is_started_as_the_adapter_beside_its_command(
+    tmp_path: Path, adapter_engine: DriverSpec, caplog: pytest.LogCaptureFixture
+) -> None:
+    _command(tmp_path, "relay-acp")  # the only file there is: nothing is named like the agent itself
+
+    with caplog.at_level(logging.WARNING):
+        argv = await _argv(tmp_path / "relay", ["--yolo", "--images"], tmp_path, mode="allow_all")
+
+    assert argv == ["--images"]
+    assert "acp_approval_flags_dropped" in caplog.text
+
+
+async def test_an_agent_that_gives_no_proof_that_it_asks_is_refused_in_safe_and_never_started(
+    tmp_path: Path, adapter_engine: DriverSpec
+) -> None:
+    _command(tmp_path, "relay-acp")
+
+    with patch("acp.spawn_agent_process") as spawn:
+        turn = await _turn(tmp_path / "relay", [], tmp_path, "/argv")
+
+    spawn.assert_not_called()
+    assert turn.text == ""
+    assert turn.error is not None
+    assert turn.error.code is AcpErrorCode.UNKNOWN
+    assert not turn.error.retryable
+    assert "cannot be held to 'safe'" in turn.error.message
+    assert "allow_all" in turn.error.message
 
 
 async def test_a_known_acp_agent_registered_as_a_cli_runs_over_acp_all_the_same(tmp_path: Path) -> None:
@@ -300,6 +331,15 @@ def test_a_known_agent_has_no_ask_mode_of_its_own_in_a_config(tmp_path: Path) ->
 
     with pytest.raises(ValueError, match="known agent"):
         pool.register("g", RuntimeConfig(backend_type="acp", command=str(tmp_path / "gemini"), ask_mode="default"))
+
+
+def test_an_agent_reached_through_an_adapter_has_no_ask_mode_of_its_own_in_a_config(
+    tmp_path: Path, adapter_engine: DriverSpec
+) -> None:
+    pool = RuntimePool()
+
+    with pytest.raises(ValueError, match="known agent"):
+        pool.register("r", RuntimeConfig(backend_type="acp", command=str(tmp_path / "relay-acp"), ask_mode="default"))
 
 
 def test_an_ask_mode_is_only_for_an_acp_agent_and_never_blank() -> None:

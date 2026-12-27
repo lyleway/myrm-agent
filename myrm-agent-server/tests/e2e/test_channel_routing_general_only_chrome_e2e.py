@@ -13,7 +13,7 @@ from tests.support.chrome_mcp_e2e import (
     warm_ui_route,
 )
 
-_BLOCKED_SEARCH_IDS = frozenset({"builtin-fast-search", "builtin-deep-search"})
+_BLOCKED_SEARCH_IDS = frozenset({"builtin-fast-search"})
 
 _ROUTING_AGENT_OPTIONS_STATE = """(() => {
   const bodyText = document.body.innerText || '';

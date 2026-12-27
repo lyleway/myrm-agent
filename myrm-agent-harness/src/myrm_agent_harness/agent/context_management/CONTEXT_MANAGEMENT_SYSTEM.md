@@ -48,8 +48,8 @@
 | `context.py` | Agent 运行时 ContextVar 容器（user/session/workspace） |
 | `pipeline/engine.py` | 处理器链引擎 + session lock |
 | `pipeline/processors/` | 过滤、推理锚点注入、cache-TTL 裁剪、pre-compaction recall、摘要、规范化、cache-control 标记 |
-| `strategies/` | Filter / Compress / Summarize / Reasoning 四档策略；包含推理链决策锚点提取与账本管理；Summarize 支持 Split Turn 活跃轮次前缀提炼，使用 structured output 防 JSON 脆弱性 |
-| infra/ | Token 估算、预算管理、schemas、cache policy、retention_helpers（compression_intent 提取与 retain 判定） |
+| `strategies/` | Filter / Compress / Summarize / Reasoning 四档策略；包含推理链决策锚点提取与账本管理；Summarize 支持 Split Turn 活跃轮次前缀提炼、纯分片归约内核（`summarize_messages_chunk`）与全量历史统一收尾（`finalize_summarized_messages`），使用 structured output 防 JSON 脆弱性 |
+| infra/ | Token 估算、预算管理、schemas、cache policy、retention_helpers（compression_intent 提取与 retain 判定）、`compactor_guard`（含动态输出余量与工具开销的摘要预检栅栏）、`runtime_window_clamp`（运行期路由级只降不升上下文限幅） |
 | `archive_checkpoint/` | Lite-LLM archive summary 检查点 Protocol + 持久化 |
 | `eviction_marks/` | 消息级驱逐免疫标记（`EvictionMark`）：供选择性驱逐处理器保留高价值消息，不含运行时工作台状态 |
 | `tracking/` | Artifact 追踪、task metrics、archive 读预算 |
@@ -84,7 +84,7 @@ context_management **不实现**向量检索；通过 pre_compact 回调与 memo
 
 | 信号 | Filter | Compress |
 |------|--------|----------|
-| `failed_tool_call_ids` | 结构 trim，跳过 LLM 摘要 | 高优先级 |
+| `failed_tool_call_ids` | 结构 trim，不走通用预览 | 高优先级 |
 | `focus_files` / `focus_modules` | group 级匹配（tool_call args + 输出窗口），结构 trim | group 级优先级提升 |
 | `pinned_files` | 与 focus_files 合并 retain 信号 | 跨压缩 volume pin 路径优先 retain |
 | `user_goal_hint` | group 级关键词匹配，结构 trim | group 级优先级提升 |

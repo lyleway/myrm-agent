@@ -23,7 +23,10 @@ from langgraph.types import Command
 from pydantic import Field
 
 from myrm_agent_harness.agent._internals._agent_build import build_middlewares, create_registry
-from myrm_agent_harness.agent._internals._agent_helpers import graph_recursion_limit
+from myrm_agent_harness.agent._internals._agent_helpers import (
+    CLOSING_FUSE_EXTRA_ROUNDS,
+    graph_recursion_limit,
+)
 from myrm_agent_harness.agent.middlewares._session_context import (
     set_approval_session,
     set_approval_user_id,
@@ -207,7 +210,8 @@ async def test_a_job_that_keeps_retrying_a_denied_call_is_told_to_stop_and_is_bo
         await agent.ainvoke({"messages": [HumanMessage(content="run the job")]}, {**THREAD, "recursion_limit": limit})
 
     assert RAN == []
-    assert 3 <= len(model.calls) <= rounds + 1  # the limit may cut the round after the last full one
+    # graph_recursion_limit adds CLOSING_FUSE_EXTRA_ROUNDS above `rounds` as the safety-fuse margin.
+    assert 3 <= len(model.calls) <= rounds + CLOSING_FUSE_EXTRA_ROUNDS + 1
     assert "consecutive denials for this scheduled job" in _tool_texts(model.calls[-1])[-1]
     assert "explicit human approval" not in _tool_texts(model.calls[-1])[-1]
 

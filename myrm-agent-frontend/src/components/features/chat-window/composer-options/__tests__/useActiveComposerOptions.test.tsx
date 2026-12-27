@@ -11,7 +11,6 @@ vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createR
 
 const NOTHING_ON = {
   actionMode: 'agent',
-  searchDepth: 'normal',
   isWorkflowMode: false,
   isGoalMode: false,
   incognitoMode: false,
@@ -24,20 +23,6 @@ describe('the sentence naming the modes that are on', () => {
   });
 
   it('is empty while no mode is on', () => {
-    const { result } = renderHook(() => useActiveComposerOptions());
-
-    expect(result.current).toBeNull();
-  });
-
-  it('names deep search beside the fast mode', () => {
-    useChatStore.setState({ actionMode: 'fast', searchDepth: 'deep' });
-    const { result } = renderHook(() => useActiveComposerOptions());
-
-    expect(result.current).toBe('已启用：深度搜索');
-  });
-
-  it('does not announce a deep-search value that the agent mode leaves behind', () => {
-    useChatStore.setState({ actionMode: 'agent', searchDepth: 'deep' });
     const { result } = renderHook(() => useActiveComposerOptions());
 
     expect(result.current).toBeNull();

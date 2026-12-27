@@ -37,6 +37,7 @@ from dataclasses import replace
 
 from langchain_core.messages import BaseMessage
 
+from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.core.message_origin import count_user_authored_messages
 from myrm_agent_harness.core.thinking_blocks import carries_signed_blocks
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
@@ -94,7 +95,7 @@ class CompressProcessor(BaseProcessor):
 
     def __init__(
         self,
-        max_context_tokens: int = 128000,
+        max_context_tokens: int = DEFAULT_MAX_CONTEXT_TOKENS,
         tool_result_evict_threshold: int = 5000,
         compress_min_save: int = 3000,
         keep_recent_calls: int = 5,
@@ -127,7 +128,7 @@ class CompressProcessor(BaseProcessor):
 
     def _should_bypass_for_hot_cache(self, context: ProcessorContext, current_tokens: int) -> bool:
         """Check whether compression waits for a later request: the cache is hot, or signed reasoning is in flight."""
-        max_tokens = self.config.max_context_tokens or 128000
+        max_tokens = self.config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
         if current_tokens >= max_tokens * 0.90:
             return False  # MUST compress synchronously to avoid OOM
 
@@ -187,7 +188,7 @@ class CompressProcessor(BaseProcessor):
             should_block_automatic_compression,
         )
 
-        max_tokens = cfg.max_context_tokens or 128000
+        max_tokens = cfg.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
         if should_block_automatic_compression(context.chat_id, total_tokens, max_tokens):
             return False
 
@@ -207,7 +208,7 @@ class CompressProcessor(BaseProcessor):
                     metrics.compaction_debt_pending = True
             return False
 
-        max_window = cfg.max_context_tokens or 128000
+        max_window = cfg.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
         ratio = total_tokens / max_window
         logger.info(
             "[Compress] triggered: tokens=%d, threshold=%d, max_window=%d, ratio=%.1f%%",

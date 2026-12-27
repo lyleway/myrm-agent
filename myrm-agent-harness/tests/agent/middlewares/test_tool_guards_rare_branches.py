@@ -28,6 +28,7 @@ from myrm_agent_harness.agent.security.guards.loop_guard import (
     SuccessLevel,
     VerificationCategory,
 )
+from myrm_agent_harness.agent.security.guards.loop_guard.types import ITERATION_BUDGET_KIND
 from myrm_agent_harness.agent.security.guards.tool_turn_budget_guard import (
     TurnBudgetAction,
 )
@@ -796,6 +797,38 @@ class TestPostCallRareBranches:
             )
         assert result.content == f"o\n\nLoop detected: {expected_hint}"
         mock_emit.assert_called_once_with("loop_guard_warn", "t", "repetition", "warning")
+
+    @pytest.mark.asyncio
+    async def test_budget_nudge_is_labelled_as_round_budget_not_loop(self) -> None:
+        pre_verdict = MagicMock()
+        pre_verdict.action = LoopAction.WARN
+        pre_verdict.backoff_hint = "Finalize work immediately. Stop exploring."
+        pre_verdict.loop_kind = ITERATION_BUDGET_KIND
+        post_verdict = MagicMock()
+        post_verdict.action = LoopAction.ALLOW
+        post_verdict.backoff_hint = ""
+        loop_guard = MagicMock()
+        loop_guard.record_result.return_value = post_verdict
+        with self._enter_patches(
+            patch(
+                "myrm_agent_harness.agent.middlewares.tooling._tool_guards.post_call.check_tool_result_pii",
+                return_value=(ToolMessage(content="o", name="t", tool_call_id="c"), "o"),
+            ),
+            patch(
+                "myrm_agent_harness.agent.middlewares.tooling._tool_guards.post_call._emit_loop_guard_event",
+                AsyncMock(),
+            ),
+        ):
+            result = await run_post_call_guards(
+                ToolMessage(content="o", name="t", tool_call_id="c"),
+                "t",
+                "c",
+                {},
+                loop_guard=loop_guard,
+                loop_verdict=pre_verdict,
+                steering_token=None,
+            )
+        assert result.content == "o\n\nRound budget: Finalize work immediately. Stop exploring."
 
     @pytest.mark.asyncio
     async def test_loop_warn_without_hint_leaves_tool_message_untouched(self) -> None:

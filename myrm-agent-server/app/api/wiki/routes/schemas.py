@@ -301,7 +301,11 @@ class WikiApplyResponse(BaseModel):
 class WikiCompoundRequestBody(BaseModel):
     concept_name: str = Field(..., min_length=1)
     source_chat: str = Field(..., min_length=1)
-    source_message: str = Field(..., min_length=1)
+    source_message: str = Field(
+        ...,
+        min_length=1,
+        description="Id of the assistant reply, or the request id of the turn it answers.",
+    )
 
 
 class WikiCompoundResponse(BaseModel):

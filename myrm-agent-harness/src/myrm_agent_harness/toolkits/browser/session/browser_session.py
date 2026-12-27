@@ -44,7 +44,6 @@
   - get_all_refs() -> MappingProxyType[str, RefInfo]: get all element reference mappings (immutable view)
   - get_active_page() -> Page: return the active page (public facade over the tab controller)
   - user_control / observed_generation: the process-wide control hold, and the hand-over the model last looked at the page after (the tool gate advances it)
-  - get_session_hash(domain: str) -> str | None: get cached session state hash (in-memory read)
   - stats: dict[str, object]: statistics info (includes ref_failures monitoring metrics)
   - notify_progress(message) -> None: push to observability hook and agent SSE via progress_sink
   - is_browser_managed() -> bool: True when active page is sandbox-launched (VNC path)
@@ -247,14 +246,12 @@ class BrowserSession(
             if download_config is not None
             else None
         )
-        self._session_hash_cache: dict[str, str] = {}
+        self._seen_vault_domains: set[str] = set()
         self._hitl_caller_tool: str | None = None
         self._content_vault = content_vault
         self._vision_verifier = VisionVerifier(vision_llm)
         self._structured_extractor = StructuredExtractor(vision_llm)
         self._vision_llm = vision_llm
-
-        self._session_lifecycle_hook = None
 
         # CAPTCHA coordination (optional — only active when a solver is provided)
         if captcha_solver is not None:
@@ -359,17 +356,6 @@ class BrowserSession(
         if self._interactor is None:
             return MappingProxyType({})
         return self._interactor.refs.view()
-
-    def get_session_hash(self, domain: str) -> str | None:
-        """Get cached session hash for a domain.
-
-        Args:
-            domain: Session domain
-
-        Returns:
-            SHA-256 hash of session state, or None if not cached
-        """
-        return self._session_hash_cache.get(domain)
 
     async def notify_progress(self, message: str) -> None:
         """Send progress notification to observability hook and agent SSE stream."""

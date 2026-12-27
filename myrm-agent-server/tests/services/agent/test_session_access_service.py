@@ -35,7 +35,7 @@ def _reset_session_roots() -> None:
 def _chat_row_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     """A chat id names no stored chat unless a test installs its own row: the grant reads the row, and there is no database."""
 
-    async def _no_such_chat(_chat_id: str) -> None:
+    async def _no_such_chat(_chat_id: str, *, include_trashed: bool = False) -> None:
         return None
 
     monkeypatch.setattr("app.services.chat.chat_service.ChatService.get_chat_metadata", _no_such_chat)
@@ -200,7 +200,7 @@ async def test_a_card_grant_of_a_folder_the_chat_holds_is_not_saved_again(
 
 @pytest.mark.asyncio
 async def test_a_resume_that_grants_nothing_does_not_read_the_chat(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    async def _no_read(_chat_id: str) -> None:
+    async def _no_read(_chat_id: str, *, include_trashed: bool = False) -> None:
         raise AssertionError("a resume without a folder grant has no use for the chat's roots")
 
     monkeypatch.setattr("app.services.chat.chat_service.ChatService.get_chat_metadata", _no_read)

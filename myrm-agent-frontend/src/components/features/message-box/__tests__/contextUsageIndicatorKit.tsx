@@ -18,7 +18,7 @@
 import { render } from '@testing-library/react';
 import { vi } from 'vitest';
 import type { ContextHealth } from '@/services/contextHealth';
-import type { ContextHealthStatus } from '@/store/chat/types';
+import type { ContextHealthStatus, ContextWindowSource } from '@/store/chat/types';
 import ContextUsageIndicator from '../ContextUsageIndicator';
 
 const translate = vi.hoisted(() => (key: string, params?: Record<string, unknown>) => {
@@ -71,17 +71,22 @@ const mockChatState = vi.hoisted(() => ({
     },
   ] as Array<{
     role: 'assistant' | 'user';
+    modelName?: string;
     contextBudget?: {
       current_tokens: number;
       max_context_tokens: number;
       usage_percent: number;
       health_status: ContextHealthStatus;
+      window_source?: ContextWindowSource;
       messages_estimated_tokens?: number;
       bound_tools_overhead_tokens?: number;
       other_tokens?: number;
     };
   }>,
   chatId: 'test-chat-123',
+  actionMode: 'agent' as 'agent' | 'fast',
+  agentConfig: null as { modelSelection?: { providerId: string; model: string } | null } | null,
+  selectedModels: { base: null as string | null },
   contextPinnedFiles: [] as string[],
   contextBranchesLoadError: null as string | null,
   contextPinnedFilesLoadError: null as string | null,
@@ -217,6 +222,9 @@ export function resetIndicatorKit(): void {
   vi.clearAllMocks();
   mockConfigState.showContextUsage = true;
   mockIsMobile.value = false;
+  mockChatState.actionMode = 'agent';
+  mockChatState.agentConfig = null;
+  mockChatState.selectedModels = { base: null };
   mockChatState.messages = [
     {
       role: 'assistant' as const,
@@ -235,6 +243,10 @@ export function resetIndicatorKit(): void {
 
 export function renderIndicator() {
   return render(<ContextUsageIndicator />);
+}
+
+export function rerenderIndicator(view: ReturnType<typeof renderIndicator>) {
+  view.rerender(<ContextUsageIndicator />);
 }
 
 export { mockChatState, mockConfigState, mockGetSessionAnalytics, mockIsMobile };

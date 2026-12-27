@@ -78,16 +78,25 @@ describe('ShareConversationDialog', () => {
     renderDialog({ shareUrl });
 
     expect(screen.getByText('chat.share.localOnly')).toBeInTheDocument();
+    expect(screen.queryByText('chat.share.temporaryAddress')).not.toBeInTheDocument();
+  });
+
+  it('calls a quick-tunnel address temporary instead of promising the validity period', () => {
+    renderDialog({ shareUrl: 'https://shy-fox-12.trycloudflare.com/api/v1/public/chat-share/abc' });
+
+    expect(screen.getByText('chat.share.temporaryAddress')).toBeInTheDocument();
+    expect(screen.queryByText('chat.share.localOnly')).not.toBeInTheDocument();
   });
 
   it.each([
-    ['a tunnel address', { shareUrl: 'https://shy-fox-12.trycloudflare.com/api/v1/public/chat-share/abc' }],
+    ['a stable address', { shareUrl: 'https://share.example.com/api/v1/public/chat-share/abc' }],
     ['a LAN address', { shareUrl: 'http://192.168.1.8:25808/api/v1/public/chat-share/abc' }],
     ['no link yet', {}],
   ])('stays quiet about reachability for %s', (_label, props) => {
     renderDialog(props);
 
     expect(screen.queryByText('chat.share.localOnly')).not.toBeInTheDocument();
+    expect(screen.queryByText('chat.share.temporaryAddress')).not.toBeInTheDocument();
   });
 
   it('renders a password-protected status with revoke action', () => {

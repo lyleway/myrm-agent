@@ -65,13 +65,6 @@ export const BUILTIN_AGENT_I18N: Record<string, AgentI18nEntry> = {
     },
     zh: { name: '快速搜索', description: '快速网页搜索——简洁实时、带来源引用，适合查事实与新闻。' },
   },
-  'builtin-deep-search': {
-    en: {
-      name: 'Deep Search',
-      description: 'Thorough multi-source research — reads full pages and cross-references sources.',
-    },
-    zh: { name: '深度搜索', description: '多源深度调研——阅读全文并交叉验证来源。' },
-  },
   'builtin-translator': {
     en: {
       name: 'Translator',

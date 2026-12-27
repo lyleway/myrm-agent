@@ -124,6 +124,10 @@ class BackgroundProcessInfo:
     process group: after a finished job (detached daemons) or after a kill that
     did not reach them. Zero means none was found; a process that started its
     own session is not looked for.
+
+    ``finished_at`` is the epoch second the job's reader settled it, exited or killed. It is ``None``
+    while the job runs, and between a kill marking the job killed and the reader settling it.
+    ``uptime_seconds`` counts up to it, so a finished job is read with the same time however late.
     """
 
     job_id: str
@@ -142,10 +146,13 @@ class BackgroundProcessInfo:
     waiting_for_input: bool = False
     stdin_closed: bool = False
     leftover_processes: int = 0
+    finished_at: float | None = None
 
     @property
     def uptime_seconds(self) -> float:
-        return max(0.0, time.time() - self.started_at)
+        """How long the job ran: up to its end once recorded, otherwise up to now."""
+        end = self.finished_at if self.finished_at is not None else time.time()
+        return max(0.0, end - self.started_at)
 
     def to_dict(self) -> dict[str, object]:
         payload: dict[str, object] = {

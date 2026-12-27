@@ -135,6 +135,24 @@ def test_scoped_control_token_authorizes_matching_paths() -> None:
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chats/chat-b/cancel")
 
 
+def test_scoped_control_token_authorizes_only_its_chats_approvals() -> None:
+    token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
+    assert pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals")
+    assert pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals/appr-1/resolve")
+    assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-b/approvals")
+    assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-b/approvals/appr-1/resolve")
+    assert not pair_token_authorizes_path(token, "/api/v1/approvals")
+    assert not pair_token_authorizes_path(token, "/api/v1/approvals/appr-1/resolve")
+
+
+def test_a_hub_or_takeover_token_reaches_no_chat_approval() -> None:
+    hub = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
+    takeover = create_pairing_token(chat_id="chat-a", purpose=BROWSER_TAKEOVER_PURPOSE)
+    for token in (hub, takeover):
+        assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals")
+        assert not pair_token_authorizes_path(token, "/api/v1/chats/chat-a/approvals/appr-1/resolve")
+
+
 def test_scoped_control_token_rejects_message_cancel_path() -> None:
     token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
     assert not pair_token_authorizes_path(token, "/api/v1/agents/agent/msg-1/cancel")
@@ -267,3 +285,19 @@ def test_a_hub_list_token_is_no_ticket() -> None:
 def test_a_forged_ticket_is_no_ticket() -> None:
     ticket = create_pairing_token(chat_id="chat-a", purpose=MOBILE_WS_PURPOSE)
     assert ws_ticket_from_query(f"ticket={ticket}x") is None
+
+
+def test_web_push_subscription_paths_are_open_to_the_hub_list_token_only() -> None:
+    from app.remote_access.mobile_gate import WEB_PUSH_PATHS
+
+    assert {"vapid-key", "subscribe", "unsubscribe"} == {path.rsplit("/", 1)[-1] for path in WEB_PUSH_PATHS}
+    assert all(is_mobile_remote_api_path(path) for path in WEB_PUSH_PATHS)
+    assert not is_mobile_remote_api_path("/api/v1/web-push/test")
+
+    hub = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
+    assert all(pair_token_authorizes_path(hub, path) for path in WEB_PUSH_PATHS)
+    assert not pair_token_authorizes_path(hub, "/api/v1/web-push/test")
+
+    control = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
+    assert [path for path in WEB_PUSH_PATHS if pair_token_authorizes_path(control, path)] == []
+    assert not pair_token_authorizes_path(control, "/api/v1/web-push/test")

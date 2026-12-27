@@ -29,6 +29,14 @@ from pathlib import Path
 import pytest
 
 from tests.support.chrome_approval_turn import LONG_LIST_ANSWER, STOP_LIST_ANSWER, run_one_turn
+from tests.support.chrome_background_jobs import (
+    POLL_SECONDS,
+    REPLY_WAIT_SECONDS,
+    cancel_tasks,
+    live_request,
+    task_rows,
+    wait_for_task,
+)
 from tests.support.chrome_background_panel import (
     open_background_tasks_panel,
     stop_leftover_from_panel,
@@ -45,7 +53,7 @@ from tests.support.chrome_chat_page_observe import (
 )
 from tests.support.chrome_chat_page_stop import press_stop
 from tests.support.chrome_chat_trash import SeededChat, soft_delete_from_sidebar, trashed_ids
-from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url, http_json
+from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url
 from tests.support.chrome_skill_hooks_live_e2e import DONE_TOKEN, SkillChat
 from tests.support.chrome_skill_hooks_observe import (
     backend_log_since,
@@ -57,9 +65,6 @@ from tests.support.marked_command_lines import leave_one_child_command, processe
 _PANEL_CHILD_LIFETIME_SECONDS = 120
 # The program outlives the whole test, so only what the node does to its chat can be what ends it.
 _OUTLIVES_THE_TEST_SECONDS = 600
-_RUN_WAIT_SECONDS = 240.0
-_REPLY_WAIT_SECONDS = 120.0
-_POLL_SECONDS = 1.0
 # The answer of the Stop node has bullets on screen when Stop lands: the run is writing, not starting.
 _BULLETS_BEFORE_STOP = 5
 # Longer than the five seconds a stopped job gets to leave before it is killed: whatever Stop would end is gone by then.
@@ -70,57 +75,19 @@ _LOG_LINES_READ = 5000
 _PROBLEM_LEVELS = (" - ERROR - ", " - WARNING - ")
 
 
-def _request(command: str, *, then: str) -> str:
-    """What a user would type: the command, started in the background, then what the reply should be."""
-    return (
-        "Run this command with the bash tool in the background (run_in_background=true), exactly once, "
-        f"copied exactly: {command} Run nothing else. When it has been started, {then}"
-    )
-
-
-def _task_rows(api_base: str, chat_id: str) -> list[dict[str, object]]:
-    payload = http_json("GET", f"{api_base}/api/v1/background-tasks")
-    assert isinstance(payload, dict)
-    return [row for row in payload.get("tasks", []) if isinstance(row, dict) and row.get("chat_id") == chat_id]
-
-
-def _wait_for_task(api_base: str, chat_id: str, *, status: str, left_a_program: bool = False) -> str:
-    """The id of this chat's shell job that has ``status`` and, when asked, left a program running after its own end."""
-    deadline = time.monotonic() + _RUN_WAIT_SECONDS
-    rows: list[dict[str, object]] = []
-    while time.monotonic() < deadline:
-        rows = _task_rows(api_base, chat_id)
-        for row in rows:
-            leftover = row.get("leftover_processes")
-            has_program = isinstance(leftover, int) and leftover > 0
-            if row.get("kind") == "shell" and row.get("status") == status and (has_program or not left_a_program):
-                return str(row["task_id"])
-        time.sleep(_POLL_SECONDS)
-    raise AssertionError(
-        f"no {status} shell job of chat {chat_id} (left a program running: {left_a_program}) within {_RUN_WAIT_SECONDS}s; rows={rows!r}"
-    )
-
-
 def _task_status(api_base: str, chat_id: str, task_id: str) -> str | None:
     """How the chat's job is listed; ``None`` once it is not listed any more."""
-    return next((str(row["status"]) for row in _task_rows(api_base, chat_id) if row.get("task_id") == task_id), None)
+    return next((str(row["status"]) for row in task_rows(api_base, chat_id) if row.get("task_id") == task_id), None)
 
 
 def _wait_until_not_running(api_base: str, chat_id: str, task_id: str, *, timeout_sec: float = 15.0) -> str | None:
     deadline = time.monotonic() + timeout_sec
     status = _task_status(api_base, chat_id, task_id)
     while status == "running" and time.monotonic() < deadline:
-        time.sleep(_POLL_SECONDS)
+        time.sleep(POLL_SECONDS)
         status = _task_status(api_base, chat_id, task_id)
     assert status != "running", f"job {task_id} of chat {chat_id} still runs {timeout_sec}s after its chat was deleted"
     return status
-
-
-def _cancel_tasks(api_base: str, task_ids: list[str]) -> None:
-    """Whatever a failed run left behind; a job that is already finished and clean answers 400."""
-    for task_id in task_ids:
-        url = f"{api_base}/api/v1/background-tasks/{task_id}/cancel"
-        http_json("POST", url, expected_statuses=frozenset({200, 201, 400}))
 
 
 def _sidebar_entry(chat_id: str) -> SeededChat:
@@ -151,7 +118,7 @@ def test_a_program_the_agent_left_running_is_stopped_from_the_panel(
     started: list[str] = []
 
     def stop_from_the_panel(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
-        task_id = _wait_for_task(api_base, probe.chat_id, status="completed", left_a_program=True)
+        task_id = wait_for_task(api_base, probe.chat_id, status="completed", left_a_program=True)
         started.append(task_id)
         assert len(processes_with_marker(marker)) == 1, "the job reports a program left running, the process table has none"
 
@@ -168,7 +135,7 @@ def test_a_program_the_agent_left_running_is_stopped_from_the_panel(
             tmp_path,
             e2e_resource_ledger,
             "bgleft",
-            _request(
+            live_request(
                 leave_one_child_command(marker, lifetime_seconds=_PANEL_CHILD_LIFETIME_SECONDS),
                 then=f"reply with exactly: {DONE_TOKEN}",
             ),
@@ -176,7 +143,7 @@ def test_a_program_the_agent_left_running_is_stopped_from_the_panel(
             asks_approval=False,
         )
     finally:
-        _cancel_tasks(api_base, started)
+        cancel_tasks(api_base, started)
 
 
 @pytest.mark.chrome_e2e(
@@ -196,9 +163,9 @@ def test_a_program_the_agent_left_running_ends_with_the_chat_deleted_from_the_si
     started: list[str] = []
 
     def delete_from_the_sidebar(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
-        task_id = _wait_for_task(api_base, probe.chat_id, status="completed", left_a_program=True)
+        task_id = wait_for_task(api_base, probe.chat_id, status="completed", left_a_program=True)
         started.append(task_id)
-        wait_completed_assistant_reply_containing(probe.chat_id, api_base, DONE_TOKEN, timeout_sec=_REPLY_WAIT_SECONDS)
+        wait_completed_assistant_reply_containing(probe.chat_id, api_base, DONE_TOKEN, timeout_sec=REPLY_WAIT_SECONDS)
         assert len(processes_with_marker(marker)) == 1, "the job reports a program left running, the process table has none"
 
         soft_delete_from_sidebar(client, page, chat_url, _sidebar_entry(probe.chat_id))
@@ -212,7 +179,7 @@ def test_a_program_the_agent_left_running_ends_with_the_chat_deleted_from_the_si
             tmp_path,
             e2e_resource_ledger,
             "bgleftdel",
-            _request(
+            live_request(
                 leave_one_child_command(marker, lifetime_seconds=_OUTLIVES_THE_TEST_SECONDS),
                 then=f"reply with exactly: {DONE_TOKEN}",
             ),
@@ -220,7 +187,7 @@ def test_a_program_the_agent_left_running_ends_with_the_chat_deleted_from_the_si
             asks_approval=False,
         )
     finally:
-        _cancel_tasks(api_base, started)
+        cancel_tasks(api_base, started)
 
 
 @pytest.mark.chrome_e2e(
@@ -243,14 +210,14 @@ def test_deleting_a_chat_from_the_sidebar_ends_its_running_job_and_not_the_job_o
 
     def request_for(marker: str) -> str:
         command = run_for_a_while_command(marker, lifetime_seconds=_OUTLIVES_THE_TEST_SECONDS)
-        return _request(command, then=f"reply with exactly: {DONE_TOKEN}")
+        return live_request(command, then=f"reply with exactly: {DONE_TOKEN}")
 
     def watch_job(marker: str) -> Callable[[ChromeMcpClient, McpPage, SkillChat, str], None]:
         def watch(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
-            task_id = _wait_for_task(api_base, probe.chat_id, status="running")
+            task_id = wait_for_task(api_base, probe.chat_id, status="running")
             started.append(task_id)
             jobs[probe.chat_id] = task_id
-            wait_completed_assistant_reply_containing(probe.chat_id, api_base, DONE_TOKEN, timeout_sec=_REPLY_WAIT_SECONDS)
+            wait_completed_assistant_reply_containing(probe.chat_id, api_base, DONE_TOKEN, timeout_sec=REPLY_WAIT_SECONDS)
             assert processes_with_marker(marker), "the job is listed as running, the process table has no such program"
 
         return watch
@@ -294,7 +261,7 @@ def test_deleting_a_chat_from_the_sidebar_ends_its_running_job_and_not_the_job_o
             asks_approval=False,
         )
     finally:
-        _cancel_tasks(api_base, started)
+        cancel_tasks(api_base, started)
 
 
 @pytest.mark.chrome_e2e(
@@ -314,7 +281,7 @@ def test_deleting_the_open_chat_while_the_agent_is_still_writing_ends_its_runnin
     started: list[str] = []
 
     def delete_while_the_answer_is_written(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
-        task_id = _wait_for_task(api_base, probe.chat_id, status="running")
+        task_id = wait_for_task(api_base, probe.chat_id, status="running")
         started.append(task_id)
         assert processes_with_marker(marker), "the job is listed as running, the process table has no such program"
         assert turn_state(probe).get("running") is True, "the run had finished before the chat was deleted"
@@ -330,12 +297,12 @@ def test_deleting_the_open_chat_while_the_agent_is_still_writing_ends_its_runnin
             tmp_path,
             e2e_resource_ledger,
             "bgrundelmid",
-            _request(run_for_a_while_command(marker, lifetime_seconds=_OUTLIVES_THE_TEST_SECONDS), then=LONG_LIST_ANSWER),
+            live_request(run_for_a_while_command(marker, lifetime_seconds=_OUTLIVES_THE_TEST_SECONDS), then=LONG_LIST_ANSWER),
             delete_while_the_answer_is_written,
             asks_approval=False,
         )
     finally:
-        _cancel_tasks(api_base, started)
+        cancel_tasks(api_base, started)
 
 
 def _stored_stopped_turn(probe: SkillChat) -> object:
@@ -347,7 +314,7 @@ def _stored_stopped_turn(probe: SkillChat) -> object:
         except AssertionError:
             if time.monotonic() >= deadline:
                 raise
-            time.sleep(_POLL_SECONDS)
+            time.sleep(POLL_SECONDS)
 
 
 @pytest.mark.chrome_e2e(
@@ -367,7 +334,7 @@ def test_a_job_the_agent_started_keeps_running_when_the_user_presses_stop(
     started: list[str] = []
 
     def press_stop_while_the_answer_is_written(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
-        task_id = _wait_for_task(api_base, probe.chat_id, status="running")
+        task_id = wait_for_task(api_base, probe.chat_id, status="running")
         started.append(task_id)
         assert processes_with_marker(marker), "the job is listed as running, the process table has no such program"
 
@@ -380,14 +347,14 @@ def test_a_job_the_agent_started_keeps_running_when_the_user_presses_stop(
         while time.monotonic() < deadline:
             assert processes_with_marker(marker), "Stop ended the program the agent had started"
             assert _task_status(api_base, probe.chat_id, task_id) == "running", "Stop changed the state of the job"
-            time.sleep(_POLL_SECONDS)
+            time.sleep(POLL_SECONDS)
 
     try:
         run_one_turn(
             tmp_path,
             e2e_resource_ledger,
             "bgrunstop",
-            _request(
+            live_request(
                 run_for_a_while_command(marker, lifetime_seconds=_OUTLIVES_THE_TEST_SECONDS),
                 then=STOP_LIST_ANSWER,
             ),
@@ -395,4 +362,4 @@ def test_a_job_the_agent_started_keeps_running_when_the_user_presses_stop(
             asks_approval=False,
         )
     finally:
-        _cancel_tasks(api_base, started)
+        cancel_tasks(api_base, started)

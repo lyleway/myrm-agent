@@ -124,7 +124,7 @@ def test_adm_media_tools_mount_eager_not_deferred_with_credentials() -> None:
 
 
 def test_adm_media_tools_absent_without_credentials() -> None:
-    """A selection without API key/gateway must not mount a media tool."""
+    """A selection without an API key must not mount a media tool."""
     agent = GeneralAgent(
         model_cfg=ModelConfig(model="test/model", api_key="chat-key"),
         mcp_config=None,

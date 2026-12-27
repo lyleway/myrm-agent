@@ -2,14 +2,17 @@
 
 [INPUT]
 - agent.context_management.infra.evicted::evicted_rel_path (POS: where an evicted file lives; names the log of a listed job)
+- agent.meta_tools.bash._background.job_store::get_background_job_store (POS: the ledger, which still knows a job the registry has dropped)
+- agent.meta_tools.bash._background.job_store_core::BackgroundJobRecord (POS: one ledger row)
 - agent.meta_tools.bash._background.poll::report_result_read (POS: tells the wakeup handler the model now holds a finished job's result)
 - agent.meta_tools.bash._background.registry::BackgroundProcessRegistry / get_background_registry (POS: registry singleton; ``read_output`` reads a job's output with the window masked in a worker thread, ``get_partial_line`` is the unfinished last line of a running job)
 - agent.meta_tools.bash._background.termination::GROUP_VISIBLE (POS: whether the platform can list a job's process group)
 - agent.meta_tools.bash._background.types::BackgroundProcessInfo / OutputTail / build_input_wait_hint (POS: shared dataclasses & typing.)
+- infra.tracing.metrics.collector::get_metrics_collector (POS: counts the pids the registry did not hold)
 
 [OUTPUT]
 - OUTPUT_DEFAULT_LINES: default tail size per stream
-- handle_list / handle_output / handle_wait / handle_kill / handle_stdin: one coroutine per action, each returning the tool payload ``{content, metadata}``; ``output`` and a finished ``wait`` carry the same output fields (both streams, ``dropped``, ``omitted_lines`` when the view leaves lines out, and then ``log_file`` when the job has a log), ``list`` names each job's ``log_file``; ``output`` and a ``wait`` that times out on a running job add the idle flag with its note and, when the job has printed text without a newline, ``partial_line``; ``list``, ``output`` and ``wait`` name what a finished job left running (``leftover_processes``, present only when above zero); an ``output`` or ``wait`` that returns a job's own exit reports the result read, ``list`` and a running job's ``output`` never do
+- handle_list / handle_output / handle_wait / handle_kill / handle_stdin: one coroutine per action, each returning the tool payload ``{content, metadata}``; ``output`` and a finished ``wait`` carry the same output fields (both streams, ``dropped``, ``omitted_lines`` when the view leaves lines out, and then ``log_file`` when the job has a log), ``list`` names each job's ``log_file``; ``output`` and a ``wait`` that times out on a running job add the idle flag with its note and, when the job has printed text without a newline, ``partial_line``; ``list``, ``output`` and ``wait`` name what a finished job left running (``leftover_processes``, present only when above zero); an ``output`` or ``wait`` that returns a job's own exit reports the result read, ``list`` and a running job's ``output`` never do; an action on a pid the registry does not hold gets one shared answer from the asking session's newest ledger row for it (finished with its exit code and log, terminated, or result unknown for a row recorded as orphaned or running; the plain no-such-process sentence when the session has no row), reports nothing read, and is counted as ``bash_bg_lookup_miss`` by ``outcome``
 - kill_report: the text a kill returns to the model, stating what the stop actually achieved
 
 [POS]
@@ -18,7 +21,12 @@ Session-scoped handlers behind the ``bash_process_tool`` facade, which owns the 
 
 from __future__ import annotations
 
+import logging
+from typing import Literal
+
 from myrm_agent_harness.agent.context_management.infra.evicted import evicted_rel_path
+from myrm_agent_harness.agent.meta_tools.bash._background.job_store import get_background_job_store
+from myrm_agent_harness.agent.meta_tools.bash._background.job_store_core import BackgroundJobRecord
 from myrm_agent_harness.agent.meta_tools.bash._background.poll import report_result_read
 from myrm_agent_harness.agent.meta_tools.bash._background.registry import (
     BackgroundProcessRegistry,
@@ -30,8 +38,14 @@ from myrm_agent_harness.agent.meta_tools.bash._background.types import (
     OutputTail,
     build_input_wait_hint,
 )
+from myrm_agent_harness.infra.tracing.metrics.collector import get_metrics_collector
+
+logger = logging.getLogger(__name__)
 
 OUTPUT_DEFAULT_LINES = 100
+
+_MissOutcome = Literal["finished_with_log", "finished_without_log", "killed", "orphaned", "unknown"]
+_LOOKUP_MISS_COUNTER = "bash_bg_lookup_miss"
 
 # A process that started its own session is out of the job's reach, so a stop cannot vouch for it.
 _NONE_FOUND = "no process it started was found still running (programs that detached themselves are not tracked)"
@@ -74,6 +88,61 @@ def _listed(info: BackgroundProcessInfo) -> dict[str, object]:
     return row
 
 
+def _recorded_job(session_id: str, pid: int) -> BackgroundJobRecord | None:
+    """The newest ledger row of this session for ``pid``.
+
+    ``None`` with no ledger, no such row (a number SQLite cannot hold is no row's pid) or an unreadable ledger.
+    """
+    store = get_background_job_store()
+    if store is None:
+        return None
+    try:
+        return store.get_by_session_pid(session_id, pid)
+    except OverflowError:
+        # The argument is wrong, not the ledger: nothing to report.
+        return None
+    except Exception as exc:
+        logger.warning("Background job ledger lookup failed pid=%s: %s", pid, exc)
+        return None
+
+
+def _describe_miss(record: BackgroundJobRecord | None, pid: int) -> tuple[_MissOutcome, str]:
+    """The outcome and the words for a pid the registry does not hold: the one place these words are decided.
+
+    A row the ledger cannot vouch for (recorded as orphaned, or still as running although this server no longer
+    tracks it) is answered with an unknown result and counted as ``orphaned``, never as stopped or finished.
+    """
+    if record is None:
+        return "unknown", f"No background process with pid={pid} in this session."
+    if record.status in ("running", "orphaned"):
+        return "orphaned", (
+            f"pid={pid} is no longer tracked by this server and the ledger records it as {record.status}, "
+            "so its result is unknown: whether it is still alive cannot be confirmed."
+        )
+    exit_note = "" if record.exit_code is None else f" (exit code {record.exit_code})"
+    where = " No output log was kept for it."
+    if record.vault_log_ref:
+        log_file = evicted_rel_path(record.session_id, record.vault_log_ref)
+        where = f" Its output is in {log_file} (read it with file_read_tool)."
+    if record.status == "killed":
+        return "killed", f"pid={pid} was terminated before it finished{exit_note} and is no longer listed.{where}"
+    outcome: _MissOutcome = "finished_with_log" if record.vault_log_ref else "finished_without_log"
+    return outcome, f"pid={pid} finished{exit_note} and is no longer listed.{where}"
+
+
+def _not_found(session_id: str, pid: int, action: str) -> dict[str, object]:
+    """The reply to an action on a pid the registry does not hold, from the ledger of the asking session.
+
+    The registry drops a finished job minutes after it ends and a restart empties it, so such a pid may have finished,
+    been stopped or been lost, and the ledger says which. A pid the session's ledger rows do not hold, another
+    session's included, gets the plain answer. Nothing is reported as read: the reply carries an exit code and a log
+    name, not the output.
+    """
+    outcome, words = _describe_miss(_recorded_job(session_id, pid), pid)
+    get_metrics_collector().counter(_LOOKUP_MISS_COUNTER, 1, {"outcome": outcome})
+    return {"content": words, "metadata": {"pid": pid, "found": False, "action": action}}
+
+
 async def handle_list(session_id: str) -> dict[str, object]:
     registry = get_background_registry()
     items = registry.list_processes(session_id=session_id)
@@ -90,10 +159,7 @@ async def handle_output(session_id: str, pid: int, max_lines: int) -> dict[str, 
     registry = get_background_registry()
     info = registry.get(pid)
     if info is None or info.session_id != session_id:
-        return {
-            "content": f"No background process with pid={pid} in this session.",
-            "metadata": {"pid": pid, "found": False, "action": "output"},
-        }
+        return _not_found(session_id, pid, "output")
 
     content: dict[str, object] = {
         "pid": pid,
@@ -119,10 +185,7 @@ async def handle_wait(session_id: str, pid: int, timeout_seconds: int) -> dict[s
     registry = get_background_registry()
     info = registry.get(pid)
     if info is None or info.session_id != session_id:
-        return {
-            "content": f"No background process with pid={pid} in this session.",
-            "metadata": {"pid": pid, "found": False, "action": "wait"},
-        }
+        return _not_found(session_id, pid, "wait")
     result = await registry.wait_for_process(pid, timeout_seconds=float(timeout_seconds))
     still_running = bool(result.get("still_running"))
     content: dict[str, object] = {
@@ -160,10 +223,7 @@ async def handle_kill(session_id: str, pid: int, force: bool) -> dict[str, objec
     registry = get_background_registry()
     info = registry.get(pid)
     if info is None or info.session_id != session_id:
-        return {
-            "content": f"No background process with pid={pid} in this session.",
-            "metadata": {"pid": pid, "found": False, "action": "kill"},
-        }
+        return _not_found(session_id, pid, "kill")
     was_running = info.status == "running"
     left_before = info.leftover_processes
     ok = await registry.kill(pid, force=force)
@@ -230,10 +290,7 @@ async def handle_stdin(
     registry = get_background_registry()
     info = registry.get(pid)
     if info is None or info.session_id != session_id:
-        return {
-            "content": f"No background process with pid={pid} in this session.",
-            "metadata": {"pid": pid, "found": False, "action": action},
-        }
+        return _not_found(session_id, pid, action)
     result = await registry.write_stdin(
         pid,
         data,

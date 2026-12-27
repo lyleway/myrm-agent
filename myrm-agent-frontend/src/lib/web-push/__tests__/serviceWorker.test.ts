@@ -77,6 +77,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const surface = vi.hoisted(() => ({ value: 'mobile' as string | null }));
+
+vi.mock('../surfaceFlag', () => ({ getMobilePushSurface: async () => surface.value }));
+
 describe('service worker lifecycle', () => {
   it('activates at once instead of waiting for open tabs to close', async () => {
     const { scope, dispatch } = await loadWorker();
@@ -124,6 +128,41 @@ describe('service worker lifecycle', () => {
 });
 
 describe('push display', () => {
+  beforeEach(() => {
+    surface.value = null;
+  });
+
+  it('opens mobile_url when this device subscribed from the paired-phone surface', async () => {
+    surface.value = 'mobile';
+    const { scope, dispatch } = await loadWorker();
+
+    await dispatch(
+      'push',
+      jsonPush({
+        title: 'Task done',
+        body: 'Report ready',
+        url: '/abcd1234efgh',
+        mobile_url: '/mobile/status/abcd1234efgh?approval=7',
+      }),
+    );
+
+    const [, options] = scope.registration.showNotification.mock.calls[0];
+    expect(options.data).toEqual({ url: '/mobile/status/abcd1234efgh?approval=7' });
+  });
+
+  it('keeps the desktop url on the desktop surface, and falls back to it when mobile_url is absent', async () => {
+    surface.value = null;
+    const { scope, dispatch } = await loadWorker();
+
+    await dispatch(
+      'push',
+      jsonPush({ title: 'Task done', url: '/abcd1234efgh', mobile_url: '/mobile/status/abcd1234efgh' }),
+    );
+
+    const [, options] = scope.registration.showNotification.mock.calls[0];
+    expect(options.data).toEqual({ url: '/abcd1234efgh' });
+  });
+
   it('shows the payload with a chat-scoped tag and the sanitized target', async () => {
     const { scope, dispatch } = await loadWorker();
 

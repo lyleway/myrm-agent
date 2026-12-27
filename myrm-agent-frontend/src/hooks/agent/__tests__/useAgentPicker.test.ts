@@ -106,7 +106,7 @@ describe('useAgentPicker', () => {
       expect(result.current.customAgents.map((agent) => agent.id)).toEqual(['my-agent']);
     });
 
-    it.each(['builtin-researcher', 'builtin-deep-search'])(
+    it.each(['builtin-researcher', 'builtin-ko-office'])(
       'keeps the retired built-in agent %s out of both lists',
       (id) => {
         mocks.agents = [builtIn(id), builtIn('builtin-general')];

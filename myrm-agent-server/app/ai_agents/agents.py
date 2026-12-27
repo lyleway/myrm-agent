@@ -97,11 +97,9 @@ class AgentFactory:
             if params.search_service_cfg:
                 params.search_service_cfg.gateway_config = gateway_cfg
 
-            # Inject gateway config into image and video generation params
+            # Inject gateway config into image generation and TTS params
             if params.image_generation:
                 params.image_generation.gateway_config = params.tool_gateway_config
-            if params.video_generation:
-                params.video_generation.gateway_config = params.tool_gateway_config
             if params.tts:
                 params.tts.gateway_config = params.tool_gateway_config
 
@@ -205,7 +203,6 @@ class AgentFactory:
             goal=params.goal,
             openapi_services=params.openapi_services,
             prompt_mode=params.prompt_mode,
-            search_depth=params.search_depth,
             notify_targets=params.notify_targets,
         )
 

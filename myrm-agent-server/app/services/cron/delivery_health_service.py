@@ -9,7 +9,6 @@ has no verdict.
 - myrm_agent_harness.api (POS: public facade; the delivery failure taxonomy and the identity of a destination)
 - myrm_agent_harness.toolkits.cron.serialization::dict_to_delivery (POS: JSON dict <-> cron domain types)
 - app.core.cron.adapters.delivery_resolver::NON_OUTBOUND_CHANNELS (POS: business-layer cron delivery rules; the channels that deliver nowhere outside)
-- app.core.cron.adapters.sqlalchemy_mapping::as_utc (POS: ORM <-> domain mapping for cron models; timestamps as UTC)
 - app.database.models.cron::CronJobModel, CronRunModel (POS: Cron job and run persistence models)
 - app.database.repositories.uow::UnitOfWork (POS: DB session management)
 
@@ -37,7 +36,6 @@ from myrm_agent_harness.toolkits.cron.types import DeliveryConfig
 from sqlalchemy import desc, func, select
 
 from app.core.cron.adapters.delivery_resolver import NON_OUTBOUND_CHANNELS
-from app.core.cron.adapters.sqlalchemy_mapping import as_utc
 from app.database.models.cron import CronJobModel, CronRunModel
 from app.database.repositories.uow import UnitOfWork
 
@@ -90,7 +88,7 @@ def _summarise(attempts: Sequence[CronRunModel]) -> DeliveryHealth | None:
     """Derive the health of a destination from its delivery attempts, newest first; None when there are none."""
     if not attempts:
         return None
-    last_attempt_at = as_utc(attempts[0].finished_at)
+    last_attempt_at = attempts[0].finished_at
     # The streak is the failed attempts since the last delivered one; a delivery ends it.
     streak = list(takewhile(lambda run: run.delivery_status == "failed", attempts))
     if not streak:

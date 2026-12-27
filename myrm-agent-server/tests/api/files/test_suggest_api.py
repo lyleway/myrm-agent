@@ -44,7 +44,7 @@ def workspace(tmp_path):
 
 @pytest.fixture(autouse=True)
 def chat_workspace(monkeypatch, workspace: str):
-    async def get_chat_metadata(chat_id: str):
+    async def get_chat_metadata(chat_id: str, *, include_trashed: bool = False):
         return SimpleNamespace(
             id=chat_id,
             workspace_dir=workspace,
@@ -135,7 +135,7 @@ async def test_special_references_match_a_query_with_or_without_the_at_sign(
     assert [item["label"] for item in resp.json()["data"]["results"]] == labels
 
 
-async def _no_chat(chat_id: str) -> None:
+async def _no_chat(chat_id: str, *, include_trashed: bool = False) -> None:
     return None
 
 

@@ -1,11 +1,14 @@
 """How a failed call to a paid media provider may be repeated.
 
 A paid generation request is not idempotent: sending it again after the provider already took it creates a second
-paid job. Every media engine therefore has to ask the same two questions before it repeats a call, and answers them
-here so they have one definition.
+paid job. Every media engine therefore has to ask the same questions before it repeats a call, and answers them here so
+they have one definition. An engine whose call went through the tool gateway also asks whether the gateway billed the call,
+since only a call it billed nothing for may be repeated over the user's own provider key.
 
 [INPUT]
 - httpx (POS: the exception types the media engines' HTTP calls raise)
+- infra.tool_gateway_billing::is_unbilled_gateway_failure (POS: the billing proof every engine shares)
+- transport.errors::LLMHTTPError (POS: the non-2xx HTTP answer of a provider, with its status)
 
 [OUTPUT]
 - SubmitOutcome: what a failed submission says about the provider having accepted the request
@@ -13,10 +16,14 @@ here so they have one definition.
 - classify_submit_failure(): the SubmitOutcome of a failed submission
 - is_transient_read_failure(): whether a failed read of an accepted job (its status or its result) may succeed when
   repeated
+- is_gateway_failure(): whether a failed call through the tool gateway was billed nothing, so the same request may go
+  to the provider over the user's own key
 
 [POS]
 Pure classification with no state and no I/O. Engines send a submission again only after NOT_ACCEPTED, and read an
-accepted job again only after a transient read failure; every other failure ends the attempt.
+accepted job again only after a transient read failure; every other failure ends the attempt. The one deliberate
+repeat after an uncertain failure is the gateway bypass, and only for a call the gateway billed nothing for: the user
+configured their own key as the fallback, and the request itself is unchanged.
 """
 
 from __future__ import annotations
@@ -24,6 +31,9 @@ from __future__ import annotations
 from enum import StrEnum
 
 import httpx
+
+from myrm_agent_harness.infra.tool_gateway_billing import is_unbilled_gateway_failure
+from myrm_agent_harness.toolkits.llms.transport.errors import LLMHTTPError
 
 
 class SubmitOutcome(StrEnum):
@@ -81,3 +91,18 @@ def is_transient_read_failure(exc: BaseException) -> bool:
         status = exc.response.status_code
         return status in _TRANSIENT_READ_STATUSES or status >= _SERVER_ERROR_FLOOR
     return isinstance(exc, httpx.TransportError)
+
+
+def is_gateway_failure(exc: BaseException) -> bool:
+    """True when the tool gateway billed nothing for a failed call, so the user's own key may repeat the request.
+
+    Only the HTTP answer's status counts. A status a provider writes into its body (a refusal inside a 200 response) is
+    an answer the gateway committed, and a timeout is no proof either: the gateway may still bill a call the client gave
+    up on. Words in the message are never read.
+    """
+    status: int | None = None
+    if isinstance(exc, LLMHTTPError):
+        status = exc.status_code
+    elif isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+    return is_unbilled_gateway_failure(exc, status)

@@ -212,10 +212,14 @@ async def max_fires(w: World) -> None:
 
 
 async def expires_after(w: World) -> None:
-    for text, days in (("3d", 3), ("2w", 14), ("3m", 90)):
+    minutes = await w.accepted_job(expires_after="30m", every_minutes=5, **_RECURRING)
+    assert minutes.expires_at is not None
+    assert abs((minutes.expires_at - datetime.now(UTC)).total_seconds() - 30 * 60) < 60
+    for text, seconds in (("3d", 3 * 86_400), ("2w", 14 * 86_400), ("30d", 30 * 86_400)):
         job = await w.accepted_job(expires_after=text, **_DAILY)
         assert job.expires_at is not None
-        assert abs((job.expires_at - datetime.now(UTC)).total_seconds() - days * 86_400) < 60
+        assert abs((job.expires_at - datetime.now(UTC)).total_seconds() - seconds) < 60
+    assert "a month as '30d'" in await w.refused(expires_after="3000000d", **_DAILY)
     assert (await w.accepted_job(expires_after="2031-06-15T09:00:00+08:00", **_DAILY)).expires_at == MEETING_UTC
     # A task that expires before it can run is refused, on creation and on edit, whichever way the time is written.
     for passed in ("2020-01-01T00:00:00", "2020-01-01T00:00:00+08:00", "0d"):

@@ -1,12 +1,11 @@
 """Tests for FetchEngine crawl edge cases.
 
-Covers SSRF rejection in ``crawl``, bilibili / weixin
-fast-path degradation, and ``crawl_many`` failure paths.
+Covers SSRF rejection in ``crawl``, weixin fast-path degradation, and ``crawl_many`` failure paths.
 """
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from langchain_core.documents import Document
@@ -18,7 +17,6 @@ def _doc(text: str = "content") -> Document:
     return Document(page_content=text, metadata={"url": "http://example.com/page"})
 
 
-BILIBILI_URL = "https://www.bilibili.com/video/BV1xx411c7mD"
 WEIXIN_URL = "https://mp.weixin.qq.com/s/abc123"
 PLAIN_URL = "http://example.com/page"
 
@@ -36,44 +34,6 @@ class TestCrawlGuardsAndFastPaths:
         doc = await engine.crawl("http://192.168.1.1/admin")
 
         assert doc is None
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_crawl_bilibili_fastpath_success(self) -> None:
-        engine = FetchEngine()
-        engine._allow_private_networks = True
-        engine._http_fetcher._session_vault = None
-
-        with patch(
-            "myrm_agent_harness.toolkits.web_fetch.engine.fetch_mixin.extract_bilibili_subtitle",
-            new=AsyncMock(return_value=_doc("bilibili transcript")),
-        ):
-            doc = await engine.crawl(BILIBILI_URL)
-
-            assert doc is not None
-            assert doc.page_content == "bilibili transcript"
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_crawl_bilibili_fastpath_miss_degrades(self) -> None:
-        engine = FetchEngine()
-        engine._allow_private_networks = True
-        degraded = _doc("degraded")
-        with (
-            patch(
-                "myrm_agent_harness.toolkits.web_fetch.engine.fetch_mixin.extract_bilibili_subtitle",
-                new=AsyncMock(return_value=None),
-            ),
-            patch.object(
-                engine,
-                "_crawl_with_degradation",
-                new=AsyncMock(return_value=(degraded, None)),
-            ),
-        ):
-            doc = await engine.crawl(BILIBILI_URL)
-
-            assert doc is not None
-            assert doc.page_content == "degraded"
         await engine.shutdown()
 
     @pytest.mark.asyncio
@@ -97,16 +57,6 @@ class TestCrawlGuardsAndFastPaths:
             assert doc is not None
             assert doc.page_content == "weixin degraded"
             fast_path.assert_awaited_once()
-        await engine.shutdown()
-
-    @pytest.mark.asyncio
-    async def test_set_session_vault(self) -> None:
-        engine = FetchEngine()
-        vault = MagicMock()
-
-        engine.set_session_vault(vault)
-
-        assert engine._http_fetcher._session_vault is vault
         await engine.shutdown()
 
     @pytest.mark.asyncio

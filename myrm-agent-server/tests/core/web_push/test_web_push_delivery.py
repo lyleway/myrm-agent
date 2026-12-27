@@ -18,11 +18,12 @@ from py_vapid.jwt import decode as decode_vapid_token
 from requests.exceptions import ConnectTimeout
 
 from app.core.brand import NOREPLY_EMAIL
-from app.core.web_push.service import WebPushService
+from app.core.web_push.service import PushDelivery, WebPushService
 
 _PUSH_ORIGIN = "https://push.example.test"
 _ENDPOINT = f"{_PUSH_ORIGIN}/send/abc"
 _PAYLOAD = '{"title":"T","body":"B","url":"/"}'
+_DELIVERY = PushDelivery(ttl=600, urgency="high")
 
 
 def _b64url(raw: bytes) -> str:
@@ -42,7 +43,9 @@ def _push_service_reply(status_code: int, reason: str = "") -> MagicMock:
 async def _send(service: WebPushService, endpoint_hash: str = "h") -> str | None:
     """The failure reason of one push through the real library, None once the push service accepted it."""
     p256dh, auth = _browser_subscription_keys()
-    return await service._send_one(endpoint=_ENDPOINT, p256dh=p256dh, auth=auth, payload=_PAYLOAD, endpoint_hash=endpoint_hash)
+    return await service._send_one(
+        endpoint=_ENDPOINT, p256dh=p256dh, auth=auth, payload=_PAYLOAD, endpoint_hash=endpoint_hash, delivery=_DELIVERY
+    )
 
 
 class TestSendOneAgainstRealLibrary:
@@ -74,6 +77,14 @@ class TestSendOneAgainstRealLibrary:
         timeout = post.call_args.kwargs["timeout"]
         assert timeout is not None
         assert 0 < timeout <= 30
+
+    async def test_request_carries_the_delivery_policy(self, keyed_service: WebPushService) -> None:
+        with patch("pywebpush.requests.post", return_value=_push_service_reply(201)) as post:
+            await _send(keyed_service)
+
+        headers = post.call_args.kwargs["headers"]
+        assert headers["ttl"] == str(_DELIVERY.ttl)
+        assert headers["Urgency"] == _DELIVERY.urgency
 
     @pytest.mark.parametrize(("status_code", "subscription_removed"), [(410, True), (404, True), (500, False)])
     async def test_push_service_reply_decides_whether_the_subscription_is_removed(

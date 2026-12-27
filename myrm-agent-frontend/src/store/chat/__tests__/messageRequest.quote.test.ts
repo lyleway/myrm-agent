@@ -164,7 +164,6 @@ describe('the quote of a sent message', () => {
     chat = {
       chatId: CHAT_ID,
       actionMode: 'agent',
-      searchDepth: 'normal',
       agentConfig: null,
       abortController: null,
       loading: false,

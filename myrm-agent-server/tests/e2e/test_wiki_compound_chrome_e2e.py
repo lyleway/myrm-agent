@@ -25,9 +25,11 @@ def _seed_compound_chat(
     *,
     is_incognito: bool = False,
 ) -> tuple[str, str, str]:
-    chat_id = f"e2e-compound-chat-{uuid.uuid4().hex[:12]}"
-    user_id = f"e2e-compound-user-{uuid.uuid4().hex[:8]}"
-    assistant_id = f"e2e-compound-asst-{uuid.uuid4().hex[:8]}"
+    # UUIDs, the form the app assigns. The publish scan skips a UUID, but redacts another random-looking token from
+    # the page frontmatter, and that frontmatter carries the provenance the assertions read back.
+    chat_id = str(uuid.uuid4())
+    user_id = str(uuid.uuid4())
+    assistant_id = str(uuid.uuid4())
     created_at = datetime.now(UTC).replace(microsecond=0)
     user_created = created_at.isoformat()
     assistant_created = (created_at + timedelta(seconds=1)).isoformat()

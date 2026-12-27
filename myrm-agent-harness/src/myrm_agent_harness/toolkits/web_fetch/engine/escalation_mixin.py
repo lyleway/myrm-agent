@@ -1,7 +1,7 @@
-"""FetchEngine L4 escalation and platform fast-path helpers.
+"""FetchEngine L4 remote escalation.
 
 [POS]
-Mixin: remote fetch escalation after local L1 HTTP failure; bilibili cookie loader.
+Mixin: remote fetch escalation after local L1 HTTP failure.
 A remote provider follows redirects on its own servers, so the network blocklist can only be judged on the URL it
 reports back; a provider that reports a listed host ends the fetch for every provider, since the redirect chain
 belongs to the URL, not to the provider.
@@ -19,7 +19,6 @@ from ..fetchers.protocols import FetcherType, FetchResult
 from ..fetchers.target_guard import assert_not_blocklisted
 
 if TYPE_CHECKING:
-    from ..fetchers.http_fetcher import HttpFetcher
     from ..processing.pipeline import ContentPipeline
 
 logger = logging.getLogger(__name__)
@@ -27,22 +26,8 @@ logger = logging.getLogger(__name__)
 
 class FetchEngineEscalationMixin:
     if TYPE_CHECKING:
-        _http_fetcher: HttpFetcher
         _network_blocklist: tuple[str, ...]
         _pipeline: ContentPipeline
-
-    async def _load_bilibili_cookies(self) -> dict[str, str] | None:
-        """Load bilibili.com cookies from SessionVault for subtitle API access."""
-        vault = self._http_fetcher._session_vault
-        if not vault:
-            return None
-        try:
-            entry = await vault.load("bilibili.com")
-            if not entry or not entry.storage_state or "cookies" not in entry.storage_state:
-                return None
-            return {c["name"]: c["value"] for c in entry.storage_state["cookies"] if "name" in c and "value" in c}
-        except Exception:
-            return None
 
     async def _try_escalation(self, url: str) -> tuple[Document | None, FetchResult | None]:
         """Try the remote providers bound to the current run after local L1 HTTP failure."""

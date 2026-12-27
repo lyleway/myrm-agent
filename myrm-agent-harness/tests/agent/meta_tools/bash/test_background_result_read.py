@@ -218,8 +218,8 @@ async def test_no_handler_means_nothing_to_tell(jobs: list[FakeProc]) -> None:
     assert result["content"]["exit_code"] == 0
 
 
-_PYTEST_NAMED = "python3 -c \"print('pytest finished')\""
-_PYTEST_SLOW = "python3 -c \"import time; print('pytest started', flush=True); time.sleep(30)\""
+_PYTEST_NAMED = "echo 'pytest finished'"
+_PYTEST_SLOW = "echo 'pytest started'; sleep 30"
 
 
 @pytest.mark.asyncio

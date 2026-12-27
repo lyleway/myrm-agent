@@ -25,12 +25,7 @@ from typing import Literal
 
 from myrm_agent_harness.utils.locale import is_chinese
 
-from app.ai_agents.prompts.fast_search_agent_prompt import (
-    _DEEP_SEARCH_SUFFIX_EN,
-    _DEEP_SEARCH_SUFFIX_ZH,
-    _SEARCH_BASE_EN,
-    _SEARCH_BASE_ZH,
-)
+from app.ai_agents.prompts.fast_search_agent_prompt import _SEARCH_BASE_EN, _SEARCH_BASE_ZH
 from app.ai_agents.prompts.shared_rules import (
     AGENT_RESPONSE_RULES_EN,
     AGENT_RESPONSE_RULES_ZH,
@@ -47,14 +42,6 @@ def coerce_prompt_mode(value: str) -> PromptMode:
     """Narrow a stored (free-form) prompt mode to a known mode; unknown values mean "full"."""
     return "search" if value == "search" else "full"
 
-
-# =============================================================================
-# Search mode prompt 常量
-# =============================================================================
-
-_SEARCH_PROMPT_BASE: str = _SEARCH_BASE_EN
-SEARCH_DEEP_SUFFIX: str = _DEEP_SEARCH_SUFFIX_EN
-SEARCH_DEEP_SUFFIX_ZH: str = _DEEP_SEARCH_SUFFIX_ZH
 
 # =============================================================================
 # Layer 1: 核心系统提示词（双语）

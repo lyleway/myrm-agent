@@ -15,6 +15,7 @@ copies, whatever was asked, and one that cannot get all of them is refused (the 
 sharing the parent's.
 A fork of a chat that works in its repository's own folder gets copies only when asked; a folder that is not a repository
 is skipped there, like when isolating any chat.
+Neither isolation writes the fork's list (``realign=False``): the fork route writes it once its copies are cut.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ async def isolate_forked_chat(
     fork works in a copy of its parent's and could not get one of its own."""
     parent = await list_records(parent_chat_id)
     if parent:
-        inherited = await isolate_chat(child_chat_id, with_command=with_command, inherit=parent)
+        inherited = await isolate_chat(child_chat_id, with_command=with_command, inherit=parent, realign=False)
         if inherited.skipped:
             raise SessionWorktreeError(
                 SessionWorktreeFailure.FORK_NOT_ISOLATED,
@@ -40,5 +41,5 @@ async def isolate_forked_chat(
         if inherited.worktrees:
             return inherited
     if requested:
-        return await isolate_chat(child_chat_id, with_command=with_command)
+        return await isolate_chat(child_chat_id, with_command=with_command, realign=False)
     return None

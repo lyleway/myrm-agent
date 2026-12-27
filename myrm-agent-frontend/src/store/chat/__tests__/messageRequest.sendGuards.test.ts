@@ -143,7 +143,6 @@ describe('messageRequest - send preconditions', () => {
   const baseState = {
     chatId: 'chat-1',
     actionMode: 'agent',
-    searchDepth: 'normal',
     agentConfig: null,
     abortController: null,
     loading: false,

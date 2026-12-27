@@ -21,7 +21,7 @@
 | `chat_permission_rule_repo.py` | 辅助 | 聊天里外部 Agent 常驻权限规则的仓储：`get` / `put` 读写 `Chat.external_agent_permission_rules`（规则的存储形态由 `permission_rules/model.py` 定义）。`put` 跳过不存在与无痕 chat，不触碰 `updated_at`（规则是授权记账，不是会话活动）；读后写由调用方持 SQLite 写锁；`entries_of(value)` 把非 list 的存量值（JSON `null`、损坏值）读成“没有规则” | ✅ |
 | `chat_worktree_repo.py` | 辅助 | 会话隔离副本登记仓储：`list_for_chat`（最早的在前）/ `get`（只认属于该会话的副本）/ `add` / `delete` / `orphaned_chat_ids`（会话行已删但仍登记着副本的会话，供启动清扫）。行不挂外键；读后写由调用方持 SQLite 写锁 | ✅ |
 | `fission_repo.py` | 核心 | FissionTaskRecord 数据访问层（高并发子代理任务拓扑持久化） | ✅ |
-| `channel_message_repo.py` | 核心 | 多渠道入站明细仓储（Channel Message Data Plane），提供原子写入、上下文按需拉取、知识学习候选集查询、30 天冷热生命周期滚动修剪以及当日配额调用计数（`get_daily_trigger_count`） | ✅ |
+| `channel_message_repo.py` | 核心 | 多渠道入站明细仓储（Channel Message Data Plane），以嵌套事务（SAVEPOINT）写入（默认 SQLite 事务策略下该嵌套事务报 `no such savepoint`，写入失败，调用方只记警告，已知问题）、上下文按需拉取、知识学习候选集查询、30 天冷热生命周期滚动修剪以及当日配额调用计数（`get_daily_trigger_count`） | ✅ |
 | `conversation_recall/` | 核心 | Conversation Recall 索引子包（`repo`/`lookup_repo`/`sql`/`types`）；对外经 `__init__.py` re-export | ✅ |
 | `agent_repo/` | 核心 | Agent 领域仓储，按读写与映射拆 4 个 mixin（mapping / reads / create / update）+ `store`（组合，全静态方法、无实例状态）：ORM ↔ AgentProfile、分页列表/计数、创建/删除、更新（乐观并发）；mutation 后 `flush` + `refresh` 再映射。见 [agent_repo/_ARCH.md](agent_repo/_ARCH.md) | ✅ |
 | `uow.py` | 核心 | 全局工作单元模式 (UnitOfWork)，管理异步会话上下文与多仓储原子事务；`write=True` 供读后写的工作单元在入口即取 SQLite 写锁（见 `factory.acquire_write_lock`） | ✅ |

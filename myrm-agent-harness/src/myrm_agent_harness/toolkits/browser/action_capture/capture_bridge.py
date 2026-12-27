@@ -3,11 +3,13 @@
 A page takes a binding name once and keeps it across navigations, so the binding belongs to the page and not to an
 engine: every engine started on a page shares one registration, and the engine attached last receives the events.
 
-The registration is a driver call, and a page with a cross-site frame stuck in a script loop does not answer it while
-``evaluate`` on the same page still does. The call is never cancelled, because cancelling a driver call waits for the
-driver's answer again: the caller stops waiting after its budget while the call runs on. Every later attempt waits for
-that same call, so an answer that arrives late is used, and the second registration under the same name, which the
-driver refuses, is never issued.
+The registration is a driver call that sends one ``Runtime.addBinding`` to every frame of the page, and a page with a
+cross-site frame stuck in a script loop does not answer the one for that frame, while ``evaluate`` on the same page
+still does. The call is never cancelled, because cancelling a driver call waits for the driver's answer again: the
+caller stops waiting after its budget while the call runs on. Every later attempt waits for that same call, so an
+answer that arrives late is used, and the second registration under the same name, which the driver refuses, is never
+issued. A page that closes while the call is unanswered makes the driver answer it afterwards, and the patchright
+client of the driver keeps its message loop running through that because of ``pool.driver_connection_guard``.
 
 [INPUT]
 - patchright.async_api::Page (POS: the page that gets the binding)

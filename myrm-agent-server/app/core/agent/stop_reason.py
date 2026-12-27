@@ -8,6 +8,7 @@
 - stop_reason_priority: how strongly a stop reason code explains why a turn ended
 - merge_stop_reason: the reason to keep when another arrives (higher priority wins, a later one wins a tie)
 - step_item_text: the first non-blank ``text`` of a progress step's ``items``
+- iteration_limit_message: the message of an iteration limit stop reason, counted in the rounds the run used
 
 [POS]
 The chat stream collector (services), the cron runner (core) and the Runs Hub (api) all store and read the
@@ -72,6 +73,17 @@ def step_item_text(items: object) -> str | None:
         if isinstance(text, str) and text.strip():
             return text.strip()
     return None
+
+
+def iteration_limit_message(detail: dict[str, object] | None) -> str:
+    """The message of an iteration limit stop reason, counted in the rounds the run used."""
+    if detail is None:
+        return "Iteration limit reached"
+    used = detail.get("rounds_used")
+    budget = detail.get("round_budget")
+    if used is not None and budget is not None:
+        return f"Iteration limit reached ({used} of {budget} rounds)"
+    return "Iteration limit reached"
 
 
 def _priority(reason: dict[str, object]) -> int:

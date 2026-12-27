@@ -7,7 +7,7 @@
 
 [OUTPUT]
 - stuck_turn_report, routes_and_trust, sent, applied: fixtures (registered for ``tests/api/agent`` by its conftest)
-- new_chat, create_yolo_agent, holds_within, trusted_project_folder, harness_workspace, turn_request, resume_request, stream_turn, perform_agent_stream, ask, main_request_text, tool_message_texts: the steps of a turn
+- new_chat, create_yolo_agent, holds_within, trusted_project_folder, harness_workspace, turn_request, resume_request, stream_turn, perform_agent_stream, ask, main_request_text, tool_message_texts, tool_call_arguments: the steps of a turn
 - TRUST_API, PROJECT_API, TURN_TIMEOUT_SECONDS: shared constants
 
 [POS]
@@ -138,6 +138,25 @@ def tool_message_texts(requests: Sequence[Sequence[Mapping[str, object]]]) -> li
             if text not in texts:
                 texts.append(text)
     return texts
+
+
+def tool_call_arguments(requests: Sequence[Sequence[Mapping[str, object]]], tool_name: str) -> list[dict[str, object]]:
+    """The arguments of every call to ``tool_name`` the model made, in order; a call repeats in each later request and is listed once."""
+    calls: dict[str, dict[str, object]] = {}
+    for request in requests:
+        for message in request:
+            issued = message.get("tool_calls")
+            for call in issued if isinstance(issued, list) else []:
+                function = call.get("function") if isinstance(call, dict) else None
+                if not isinstance(function, dict) or function.get("name") != tool_name:
+                    continue
+                try:
+                    arguments = json.loads(str(function.get("arguments") or "{}"))
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(arguments, dict):
+                    calls.setdefault(str(call.get("id")), arguments)
+    return list(calls.values())
 
 
 async def harness_workspace(chat_id: str) -> Path:

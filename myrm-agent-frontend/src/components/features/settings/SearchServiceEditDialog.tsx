@@ -355,6 +355,8 @@ const SearchServiceEditDialog = memo(
         { value: 'firecrawl', label: 'Firecrawl' },
         { value: 'brave', label: 'Brave Search' },
         { value: 'serper', label: 'Serper' },
+        { value: 'volcengine_doubao', label: 'Volcengine Doubao' },
+        { value: 'keenable', label: 'Keenable' },
       ];
       return currentService && !fallback.some((option) => option.value === currentService)
         ? [...fallback, { value: currentService, label: getSearchServiceDisplayName(currentService) }]

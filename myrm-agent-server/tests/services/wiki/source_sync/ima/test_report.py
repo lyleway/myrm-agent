@@ -219,8 +219,7 @@ async def test_status_reports_the_shared_auto_compile_switch(
     ("next_run", "shown"),
     [
         (datetime(2000, 1, 1, tzinfo=UTC), False),
-        (datetime(2000, 1, 1), False),
-        (datetime(2999, 1, 1), True),
+        (datetime(2999, 1, 1, tzinfo=UTC), True),
         (None, False),
     ],
 )

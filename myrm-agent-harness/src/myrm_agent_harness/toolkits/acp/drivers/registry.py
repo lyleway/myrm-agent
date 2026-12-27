@@ -4,8 +4,8 @@
 - toolkits.acp.drivers.spec::DriverSpec, PermissionFlags, Transport (POS: The shape of a known agent's contract)
 
 [OUTPUT]
-- driver_for: Resolve a DriverSpec from a backend name or command (a name that merely contains a backend's counts).
-- command_driver: Resolve the DriverSpec of a command that is exactly a known agent's executable.
+- driver_for: Resolve a DriverSpec from a backend name or command (a name that carries a backend's counts: anywhere in it, or as a word for an agent that says so).
+- command_driver: Resolve the DriverSpec of a command that is exactly a known agent's executable, or the executable of its adapter.
 - effective_transport: The transport an agent really runs over: a known agent's contract wins over a stored choice.
 - all_drivers, known_backends: Every registered spec, and their names.
 - cli_launch_args: Baseline non-interactive launch args for a backend driven as a CLI process.
@@ -13,15 +13,22 @@
 [POS]
 The data of the contract of every known agent. An agent is added by one entry in ``_SPECS``: login, install, launch,
 permissions and the settings screens all read it from there. Entries are checked as the module is imported, so two
-agents that would be found by the same name fail then and not at the first start.
+agents that would be found by the same name, or an adapter that is another agent's executable, fail then and not at
+the first start.
 """
 
 from __future__ import annotations
 
-import os
+import re
 from collections.abc import Iterable, Mapping
 
-from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, InlineConfig, PermissionFlags, Transport
+from myrm_agent_harness.toolkits.acp.drivers.spec import (
+    DriverSpec,
+    InlineConfig,
+    PermissionFlags,
+    Transport,
+    executable_stem,
+)
 
 # The flags gemini and qwen name for the approval policy: the one that picks it, and the ones that skip asking.
 _APPROVAL_MODE_FLAGS = PermissionFlags(
@@ -186,28 +193,37 @@ _SPECS: tuple[DriverSpec, ...] = (
 )
 
 
-def _normalize(token: str) -> str:
-    """Reduce a command path or agent name to a bare lowercase backend key."""
-    base = os.path.basename(token.strip()).lower()
-    return base.split(".", 1)[0]  # drop extensions like .cmd / .exe
+def _named(registry: Mapping[str, DriverSpec], key: str) -> DriverSpec | None:
+    """The agent whose backend is ``key``, else the one whose adapter's executable is ``key``."""
+    return registry.get(key) or next(
+        (spec for spec in registry.values() if spec.adapter is not None and spec.adapter.executable == key), None
+    )
+
+
+def _carries(spec: DriverSpec, key: str) -> bool:
+    """Whether the normalized name ``key`` carries the backend of ``spec``: as a word if the agent says so, else anywhere."""
+    if not spec.match_whole_word:
+        return spec.backend in key
+    return re.search(rf"(?<![a-z0-9_]){re.escape(spec.backend)}(?![a-z0-9_])", key) is not None
 
 
 def _resolve(registry: Mapping[str, DriverSpec], backend_or_command: str) -> DriverSpec | None:
-    """The spec of the executable's name, else of the first backend whose name the command merely carries."""
+    """The spec of the executable's name, else of the first agent whose backend the command merely carries."""
     if not backend_or_command:
         return None
-    key = _normalize(backend_or_command)
-    direct = registry.get(key)
+    key = executable_stem(backend_or_command)
+    direct = _named(registry, key)
     if direct is not None:
         return direct
-    return next((spec for name, spec in registry.items() if name in key), None)
+    return next((spec for spec in registry.values() if _carries(spec, key)), None)
 
 
 def _index(specs: Iterable[DriverSpec]) -> dict[str, DriverSpec]:
     """The specs by backend name, or ``ValueError`` when two would be found by the same name.
 
-    A backend, and the name an agent starts with, must belong to one agent: the second would be unreachable, or an
-    agent added from the first would be taken for the other (a name that contains a backend's name is found by it).
+    A backend, the executable of an adapter and the name an agent starts with must belong to one agent: the second
+    would be unreachable, or an agent added from the first would be taken for the other (a name that carries a
+    backend's name is found by it, the way that agent is matched).
     """
     registry: dict[str, DriverSpec] = {}
     for spec in specs:
@@ -215,6 +231,17 @@ def _index(specs: Iterable[DriverSpec]) -> dict[str, DriverSpec]:
             msg = f"Two agents are registered as {spec.backend!r}"
             raise ValueError(msg)
         registry[spec.backend] = spec
+    started_as: dict[str, str] = {}
+    for spec in registry.values():
+        if spec.adapter is None:
+            continue
+        name = spec.adapter.executable
+        if name in registry or name in started_as:
+            msg = (
+                f"The adapter of {spec.backend!r} runs as {name!r}, which already starts {started_as.get(name, name)!r}"
+            )
+            raise ValueError(msg)
+        started_as[name] = spec.backend
     added_as: dict[str, str] = {}
     for spec in registry.values():
         if spec.default_name in added_as:
@@ -234,22 +261,23 @@ def driver_for(backend_or_command: str) -> DriverSpec | None:
     """Resolve a DriverSpec from a backend name or executable command.
 
     Matches the executable basename first (``/usr/bin/codex`` → ``codex``), then
-    falls back to a substring scan so configured names like ``codex-cli`` or
-    ``claude-code`` still resolve.
+    falls back to a scan so configured names like ``codex-cli`` or ``claude-code``
+    still resolve: the first agent in registry order whose backend the name carries,
+    anywhere in it, or as a word for an agent with ``match_whole_word``.
     """
     return _resolve(_REGISTRY, backend_or_command)
 
 
 def command_driver(command: str | None) -> DriverSpec | None:
-    """The spec of a command that is exactly a known agent's executable (``/usr/bin/gemini``, ``gemini.cmd``).
+    """The spec of a command that is exactly a known agent's executable, or its adapter's (``/usr/bin/gemini``, ``gemini.cmd``).
 
     ``driver_for`` also accepts a name that merely contains a backend's (``claude-code``), which suits resolving the
     login of an agent by its configured name. How an agent is started and driven is decided only for the real
-    executable: an adapter or wrapper that happens to carry an agent's name is a command of its own.
+    executable: a wrapper that happens to carry an agent's name is a command of its own.
     """
     if not command:
         return None
-    return _REGISTRY.get(_normalize(command))
+    return _named(_REGISTRY, executable_stem(command))
 
 
 def effective_transport[Configured: str](command: str | None, configured: Configured) -> Configured | Transport:

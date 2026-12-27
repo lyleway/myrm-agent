@@ -117,7 +117,6 @@ describe('messageRequest - memory settings contract', () => {
       newChatCreated: false,
       currentBuiltinTools: [],
       incognitoMode: false,
-      searchDepth: 'normal' as const,
     } as unknown as ChatActionsState;
 
     await createMessageRequest('search prior chats', 'msg-memory-opt-in', state, null);
@@ -291,7 +290,6 @@ describe('messageRequest - force external agent delegation', () => {
       loadError: false,
       newChatCreated: false,
       currentBuiltinTools: [],
-      searchDepth: 'normal' as const,
     } as unknown as ChatActionsState;
 
     await createMessageRequest('delegate to external cli', 'msg-force-ext', state, null);

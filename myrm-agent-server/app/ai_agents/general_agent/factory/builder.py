@@ -107,7 +107,7 @@ async def build_general_agent(
         await agent_wrapper._setup_cron_tools(tools)
 
     if mount_plan.mount_browser:
-        await agent_wrapper._setup_browser_tools(tools, effective_chat_id, vision_llm=llm, memory_manager=memory_manager)
+        await agent_wrapper._setup_browser_tools(tools, effective_chat_id, vision_llm=llm)
 
     if mount_plan.mount_computer_use:
         agent_wrapper._setup_computer_use_tools(tools)

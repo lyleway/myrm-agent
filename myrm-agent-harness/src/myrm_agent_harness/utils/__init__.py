@@ -7,12 +7,10 @@
 - runtime.steering::SteeringToken (POS: Steering 令牌，允许运行时注入消息中断工具链)
 - document_utils::parse_front_matter, extract_original_content (POS: 文档解析工具)
 - context_format::format_documents_with_metadata, wrap_with_* (POS: 上下文格式化工具)
-- rwlock::RWLock (POS: 异步读写锁，支持多读单写)
 
 [OUTPUT]
 - CancellationToken: 取消令牌
 - SteeringToken: Steering 令牌
-- RWLock: 异步读写锁
 - parse_front_matter, extract_original_content: 文档解析函数
 - format_documents_with_metadata: 上下文格式化函数
 - wrap_with_external_sources_tag, wrap_with_tool_output_tag: 安全边界包装函数（5 层防护）
@@ -28,7 +26,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from myrm_agent_harness.utils.chat_utils import extract_answer_text, extract_completion_text
     from myrm_agent_harness.utils.context_format import (
-        TruncationStats,
         format_documents_with_metadata,
         wrap_with_external_sources_tag,
         wrap_with_tool_output_tag,
@@ -40,7 +37,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.utils.network import get_local_ip
     from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
     from myrm_agent_harness.utils.runtime.steering import SteeringToken
-    from myrm_agent_harness.utils.rwlock import RWLock
     from myrm_agent_harness.utils.shell_quote import (
         posix_shell_quote,
         shell_quote,
@@ -55,7 +51,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "CancellationToken",
     ),
     "SteeringToken": ("myrm_agent_harness.utils.runtime.steering", "SteeringToken"),
-    "RWLock": ("myrm_agent_harness.utils.rwlock", "RWLock"),
     # Document utilities
     "parse_front_matter": (
         "myrm_agent_harness.utils.document_utils",
@@ -78,7 +73,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.utils.context_format",
         "wrap_with_tool_output_tag",
     ),
-    "TruncationStats": ("myrm_agent_harness.utils.context_format", "TruncationStats"),
     # Network utilities
     "get_local_ip": ("myrm_agent_harness.utils.network", "get_local_ip"),
     # File utilities
@@ -122,10 +116,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
 __all__ = [
     # Runtime utilities
     "CancellationToken",
-    # Concurrency primitives
-    "RWLock",
     "SteeringToken",
-    "TruncationStats",
     "derive_key_from_fingerprint",
     # File & LLM response extraction utilities
     "extract_answer_text",

@@ -23,7 +23,6 @@ import type {
 export interface ChatActionsState {
   chatId: string | undefined;
   actionMode: ActionMode;
-  searchDepth: 'normal' | 'deep';
   agentConfig: AgentConfig | null;
   abortController: AbortController | null;
   loading: boolean;

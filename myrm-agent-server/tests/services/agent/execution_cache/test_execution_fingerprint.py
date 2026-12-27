@@ -386,9 +386,9 @@ def test_execution_fingerprint_changes_when_video_fallback_models_change() -> No
 
 def test_execution_fingerprint_changes_when_model_internal_params_change() -> None:
     """Model internal params (base_url/max_context_tokens/supports_vision/
-    custom_model_def) are solidified into the harness spec at build time,
+    model_identity/model_pricing) are solidified into the harness spec at build time,
     so they must bust the POOLED cache."""
-    from myrm_agent_harness.agent.config.llm import CustomModelDef
+    from myrm_agent_harness.api.config import ModelIdentity
 
     wrapper = GeneralAgent(
         model_cfg=ModelConfig(model="test-model", api_key="test-key", base_url="http://test"),
@@ -401,7 +401,7 @@ def test_execution_fingerprint_changes_when_model_internal_params_change() -> No
         base_url="http://test",
         max_context_tokens=16384,
         supports_vision=True,
-        custom_model_def=CustomModelDef(model_id="ollama/llama3", context_length=8192),
+        model_identity=ModelIdentity.from_provider_model("ollama", "llama3"),
     )
     changed_fp = compute_execution_fingerprint(wrapper)
     assert base_fp != changed_fp
@@ -418,6 +418,34 @@ def test_execution_fingerprint_stable_when_api_key_rotates() -> None:
     wrapper.model_cfg = ModelConfig(model="test-model", api_key="rotated-key", base_url="http://test")
     after_fp = compute_execution_fingerprint(wrapper)
     assert before_fp == after_fp
+
+
+def test_execution_fingerprint_changes_when_model_identity_or_pricing_changes() -> None:
+    """Same wire route model with different provider identity or pricing must not collide."""
+    from myrm_agent_harness.api.config import ModelIdentity, ModelPricing
+
+    wrapper = GeneralAgent(
+        model_cfg=ModelConfig(
+            model="openai/minimax-m3.1-flash",
+            api_key="test-key",
+            base_url="https://gateway.example.test/v1",
+            model_identity=ModelIdentity.from_provider_model("opencode_go", "minimax-m3.1-flash"),
+        ),
+        mcp_config=None,
+    )
+    opencode_fp = compute_execution_fingerprint(wrapper)
+
+    wrapper.model_cfg = wrapper.model_cfg.model_copy(
+        update={"model_identity": ModelIdentity.from_provider_model("custom_proxy", "minimax-m3.1-flash")}
+    )
+    custom_fp = compute_execution_fingerprint(wrapper)
+    assert opencode_fp != custom_fp
+
+    wrapper.model_cfg = wrapper.model_cfg.model_copy(
+        update={"model_pricing": ModelPricing.from_per_million(1.0, 3.0)}
+    )
+    priced_fp = compute_execution_fingerprint(wrapper)
+    assert custom_fp != priced_fp
 
 
 def _base_wrapper() -> GeneralAgent:

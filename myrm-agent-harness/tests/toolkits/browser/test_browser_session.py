@@ -403,9 +403,24 @@ async def test_dialog_manager_attached(browser_session: BrowserSession) -> None:
 @pytest.mark.asyncio
 async def test_save_session(browser_session_with_vault: BrowserSession) -> None:
     await browser_session_with_vault.new_tab()
+    page = browser_session_with_vault._tab_controller.get_active_page()
+    page.context.storage_state = AsyncMock(
+        return_value={"cookies": [{"name": "sid", "value": "a", "domain": "example.com", "path": "/"}], "origins": []}
+    )
     result = await browser_session_with_vault.save_session("example.com")
     assert "Saved" in result
     assert "example.com" in result
+
+
+@pytest.mark.asyncio
+async def test_save_session_with_nothing_to_save_is_an_error(
+    browser_session_with_vault: BrowserSession, mock_session_vault: MagicMock
+) -> None:
+    """A page that holds no state for the domain must not be reported as a saved login."""
+    await browser_session_with_vault.new_tab()
+    result = await browser_session_with_vault.save_session("example.com")
+    assert result.startswith("Error:")
+    mock_session_vault.save.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -28,7 +28,7 @@ directory sidecars, bottom-up incremental DAG refresh, and LLM-driven wikilink e
 
 ## Key Dependencies
 
-- `web_fetch` (FetchEngine for URL ingestion with YouTube/Bilibili subtitle extraction; its SSRF guard is the only network gate of URL ingestion)
+- `web_fetch` (FetchEngine for URL ingestion with YouTube subtitle extraction; its SSRF guard is the only network gate of URL ingestion)
 - `file_parsers` (local PDF/Office/image parsing for file ingestion; its supported extensions decide which one-word sources are spelled like a path)
 - `core.security.path` + `core.context_vars` (the file the file tools open for a typed path, relative to the run's workspace root; network share and NT namespace paths refused on their text)
 - `utils.content_sniff` (tells a binary file from text for files no parser supports)

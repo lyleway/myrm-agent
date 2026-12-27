@@ -8,13 +8,15 @@
 - TextDecodingError: the bytes are binary, or text whose encoding cannot be identified reliably
 - decode_text_bytes: bytes -> str; a few damaged bytes become U+FFFD, whatever else cannot be read as text is refused
 - read_text_file: the text of a file on disk with LF line endings (blocking)
+- identify_legacy_encoding: bytes -> the legacy encoding of the supported locales that they are written in, or None
 
 [POS]
-The one place where file bytes become text for the file parsers, the Wiki source loader, the source-sync converters
-and the Wiki folder, ZIP and Obsidian imports. UTF-8 comes first, then UTF-16/32 with a byte-order mark, then UTF-8
-with a few damaged bytes, then the legacy encodings of the supported locales (GBK/GB18030, Big5, Shift-JIS, EUC-JP,
-EUC-KR, Windows-1252). A legacy guess needs strong evidence and is otherwise refused, because a wrong decode is
-garbage that looks like text and would be compiled into the knowledge base.
+The one place where file bytes become text for the file parsers, the Wiki source loader, the source-sync converters,
+the Wiki folder, ZIP and Obsidian imports, and the web page decoder, which asks it only which legacy encoding an
+undeclared page is written in. UTF-8 comes first, then UTF-16/32 with a byte-order mark, then UTF-8 with a few damaged
+bytes, then the legacy encodings of the supported locales (GBK/GB18030, Big5, Shift-JIS, EUC-JP, EUC-KR,
+Windows-1252). A legacy guess needs strong evidence and is otherwise refused, because a wrong decode is garbage that
+looks like text and would be compiled into the knowledge base.
 """
 
 from __future__ import annotations
@@ -115,6 +117,19 @@ def read_text_file(path: Path) -> str:
     """The text of a file on disk (blocking), see :func:`decode_text_bytes`, with CRLF and CR line endings turned into LF
     the way reading in text mode does."""
     return decode_text_bytes(path.read_bytes()).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def identify_legacy_encoding(data: bytes) -> str | None:
+    """The legacy encoding of the supported locales that non-UTF-8 ``data`` is written in, or ``None``.
+
+    ``None`` as well for text that no single encoding identifies convincingly, and for valid UTF-8, which has no legacy
+    encoding. The bytes are judged from a bounded sample, so a large body costs what a small one does.
+    """
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError as failure:
+        return _identify_legacy_encoding(_sample_around(data, failure.start))
+    return None
 
 
 def _sample_around(data: bytes, first_invalid: int) -> bytes:

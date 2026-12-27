@@ -18,7 +18,10 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import StructuredTool
 from langgraph.errors import GraphRecursionError
 
-from myrm_agent_harness.agent._internals._agent_helpers import graph_recursion_limit
+from myrm_agent_harness.agent._internals._agent_helpers import (
+    CLOSING_FUSE_EXTRA_ROUNDS,
+    graph_recursion_limit,
+)
 
 _BARE_NODES = ("__start__", "model", "tools")
 
@@ -28,23 +31,24 @@ def _graph(*hook_nodes: str) -> SimpleNamespace:
 
 
 class TestGraphRecursionLimit:
-    def test_a_bare_loop_takes_two_steps_a_round(self) -> None:
-        assert graph_recursion_limit(16, _graph()) == 32
+    def test_a_bare_loop_adds_closing_and_rejection_headroom(self) -> None:
+        assert graph_recursion_limit(16, _graph()) == (16 + CLOSING_FUSE_EXTRA_ROUNDS) * 2
 
     def test_each_round_hook_adds_a_step_per_round(self) -> None:
         graph = _graph("a.before_model", "b.after_model", "c.after_model")
-        assert graph_recursion_limit(10, graph) == 10 * (2 + 3)
+        assert graph_recursion_limit(10, graph) == (10 + CLOSING_FUSE_EXTRA_ROUNDS) * (2 + 3)
 
     def test_run_hooks_are_paid_once_not_every_round(self) -> None:
         graph = _graph("a.before_agent", "a.after_agent", "b.after_model")
-        assert graph_recursion_limit(10, graph) == 10 * (2 + 1) + 2
+        assert graph_recursion_limit(10, graph) == (10 + CLOSING_FUSE_EXTRA_ROUNDS) * (2 + 1) + 2
 
     def test_a_graph_without_nodes_is_a_bare_loop(self) -> None:
-        assert graph_recursion_limit(7, None) == 14
-        assert graph_recursion_limit(7, object()) == 14
+        expected = (7 + CLOSING_FUSE_EXTRA_ROUNDS) * 2
+        assert graph_recursion_limit(7, None) == expected
+        assert graph_recursion_limit(7, object()) == expected
 
     def test_a_round_is_never_free(self) -> None:
-        assert graph_recursion_limit(1, _graph()) == 2
+        assert graph_recursion_limit(1, _graph()) == (1 + CLOSING_FUSE_EXTRA_ROUNDS) * 2
 
 
 class _EndlessToolCaller(BaseChatModel):
@@ -114,4 +118,4 @@ async def test_a_budget_of_n_rounds_runs_the_tools_n_times(
             {"messages": [HumanMessage("go")]}, {"recursion_limit": graph_recursion_limit(rounds, graph)}
         )
 
-    assert executed == rounds
+    assert executed == rounds + CLOSING_FUSE_EXTRA_ROUNDS

@@ -58,7 +58,7 @@ def describe_credential_scope(config: SearchServiceConfig) -> str:
     - A gateway-routed provider authenticates per request, so the gateway endpoint and token
       identify that hop. SearxNG is excluded: it is always reached at its own endpoint.
     - The provider's own key and base URL travel too. A routed request falls back to them when
-      the gateway answers a retryable failure, and that fallback is billed to them, so they
+      the gateway fails without billing the call, and that fallback is billed to them, so they
       are part of the effective identity whether or not the gateway is used.
     """
     gateway = config.gateway_config

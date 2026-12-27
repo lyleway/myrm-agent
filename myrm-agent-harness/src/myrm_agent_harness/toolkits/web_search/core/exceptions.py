@@ -7,8 +7,8 @@
 - WebSearchError: base exception (implements format_for_llm protocol)
 - SearchFailureKind: what a failed search asks of whoever acts on it (fix the configuration, wait for the account, wait
   a moment, or try again)
-- ErrorContext: structured error context dataclass
-- SearchAPIError: API failure with ErrorContext (retryable, status_code)
+- ErrorContext: structured error context dataclass (query, status_code, error_code, response_body, retryable, metadata, kind, declared_final)
+- SearchAPIError: API failure with ErrorContext (kind, declared_final, retryable, status_code)
 - SearchConfigError: configuration error (a missing key or endpoint, or a key the provider turned away)
 - AllQueriesFailedError: all queries failed with failure details
 
@@ -42,7 +42,8 @@ class ErrorContext:
     """Structured error context for search failures.
 
     ``kind`` is what the failure asks for, stated once where it is raised (an adapter that knows its provider's codes
-    declares it, otherwise it is inferred from the failure) so that every reader of the failure agrees.
+    declares it, otherwise it is inferred from the failure) so that every reader of the failure agrees. ``declared_final``
+    states that an adapter declared the failure as none of the four kinds, so the status and words are not read as one.
     """
 
     query: str | None = None
@@ -53,6 +54,7 @@ class ErrorContext:
     retryable: bool = False
     metadata: dict[str, str] = field(default_factory=dict)
     kind: SearchFailureKind | None = None
+    declared_final: bool = False
 
 
 # What the model is told when the search account itself cannot serve: no retry and no other query changes the answer.

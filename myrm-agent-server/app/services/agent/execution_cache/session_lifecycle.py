@@ -11,7 +11,7 @@
 - resolve_execution_mode, hand_back_pooled_unit, finalize_agent_session
 
 [POS]
-execution_cache 会话收尾。池化回合的单元在流水线持有 scope 回合锁时交还（写回会话并标记回合终点，停在中断上则标 parked；
+execution_cache 会话收尾。池化回合的单元在流水线持有 scope 回合锁时交还（写回会话并标记回合终点，停在中断上则标 parked 并把回合的安全覆盖记进单元；
 交还不含可挂起的 await，回合被取消也照常完成），finalize 先兜底交还未走到流水线终点的 wrapper，再释放外部 agent 池并解除其引用；
 临时模式关闭 agent。
 """
@@ -46,21 +46,23 @@ async def hand_back_pooled_unit(agent: GeneralAgent, scope_key: str) -> None:
 
     The stream pipeline calls it inside the scope's turn guard, so the scope's next turn, a resume of the answer above
     all, finds the unit settled the moment the guard opens. A run that ended at an interrupt still waiting for its
-    answer marks the unit parked, for ``ChatAgentExecutionCache.acquire(reuse_parked=True)``. The request's finalize
-    calls it too, for a stream abandoned before its end; whichever comes first does the work, once per run. Neither
-    cache call it makes can suspend, so a run that is cancelled at its end still settles its unit.
+    answer marks the unit parked, for ``ChatAgentExecutionCache.acquire(reuse_parked=True)``, and leaves the turn's
+    security overlay in it for the resume. The request's finalize calls it too, for a stream abandoned before its end;
+    whichever comes first does the work, once per run. Neither cache call it makes can suspend, so a run that is
+    cancelled at its end still settles its unit.
     """
     if agent._unit_handed_back:
         return
     agent._unit_handed_back = True
     cache = get_execution_cache()
+    parked = agent._turn_awaits_answer
     if agent.agent is not None:
         try:
-            await cache.refresh_unit(scope_key, capture_built_unit(agent, agent.agent))
+            await cache.refresh_unit(scope_key, capture_built_unit(agent, agent.agent, parked=parked))
         except Exception:
             logger.warning("execution_cache_refresh failed scope=%s", scope_key, exc_info=True)
     try:
-        await cache.release(scope_key, parked=agent._turn_awaits_answer)
+        await cache.release(scope_key, parked=parked)
     except Exception:
         logger.warning("execution_cache_release failed scope=%s", scope_key, exc_info=True)
 

@@ -79,44 +79,9 @@ async def test_resolve_chat_extraction_llm_uses_create_agent_llms() -> None:
             "app.ai_agents.general_agent.llm_factory.create_agent_llms",
             new=create_llms,
         ),
-        patch(
-            "app.ai_agents.general_agent.llm_factory.apply_lite_context_downgrade",
-            new=AsyncMock(return_value=(lite_llm, lite_cfg)),
-        ),
     ):
         llm, extraction_llm = await resolve_chat_extraction_llm("chat-1")
 
     create_llms.assert_awaited_once_with(main_cfg, lite_cfg, None, None)
     assert llm is main_llm
     assert extraction_llm is lite_llm
-
-
-@pytest.mark.asyncio
-async def test_apply_lite_context_downgrade_when_lite_too_small() -> None:
-    from app.ai_agents.general_agent.llm_factory import apply_lite_context_downgrade
-
-    main_llm = MagicMock()
-    lite_llm = MagicMock()
-    degraded_llm = MagicMock()
-    model_cfg = ModelConfig(model="openai/gpt-4o", api_key="sk-main")
-
-    with (
-        patch(
-            "myrm_agent_harness.toolkits.llms.utils.model_utils.get_model_context_limit",
-            side_effect=[128000, 32000],
-        ),
-        patch(
-            "app.ai_agents.general_agent.llm_factory._inject_low_reasoning_effort",
-            return_value=model_cfg,
-        ) as inject_mock,
-        patch(
-            "myrm_agent_harness.toolkits.llms.llm_manager.get_llm_from_config",
-            new=AsyncMock(return_value=degraded_llm),
-        ) as get_llm_mock,
-    ):
-        result_llm, effective_cfg = await apply_lite_context_downgrade(main_llm, lite_llm, model_cfg)
-
-    inject_mock.assert_called_once_with(model_cfg)
-    get_llm_mock.assert_awaited_once()
-    assert result_llm is degraded_llm
-    assert effective_cfg is model_cfg

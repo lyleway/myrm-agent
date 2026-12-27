@@ -119,7 +119,6 @@ async def _fetch_full_content(
             use_raw_markdown=use_raw_markdown,
             allow_private_networks=allow_private_networks,
             network_blocklist=network_blocklist,
-            session_vault=web_fetch_tools._http_fetcher._session_vault,
         )
         if need_custom_engine
         else web_fetch_tools
