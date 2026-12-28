@@ -38,4 +38,4 @@ Server 业务层无损上下文压缩实现。`compact_service.py` 为对外 fac
 ## 依赖
 
 - harness：`summarize_circuit_guard`、`compression_anti_thrash_guard`、`generate_structured_summary`、`summary_parser.parse_structured_summary_json`（compacted_summary 全字段反序列化）
-- server：`Chat`/`Message` ORM、`database.connection::get_session`（运行自带的会话）、`core.utils.errors` 的错误工厂（失败运行的归类）、`ConversationRecallIndexService`、`core.utils.time_utils.as_utc`（SQLite 读回的时间补 UTC 后再比较）
+- server：`Chat`/`Message` ORM、`database.connection::get_session`（运行自带的会话）、`core.utils.errors` 的错误工厂（失败运行的归类）、`ConversationRecallIndexService`、harness `api::as_utc`（SQLite 读回的时间归一到 UTC 后再比较）

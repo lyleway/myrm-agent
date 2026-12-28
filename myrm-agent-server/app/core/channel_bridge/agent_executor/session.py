@@ -20,6 +20,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from myrm_agent_harness.api import as_utc
+
 from app.channels.types import (
     InboundMessage,
     SessionKey,
@@ -165,8 +167,7 @@ async def _current_started_key(base_key: str, policy: SessionPolicy) -> str | No
 
 def _is_idle_expired(updated_at: datetime, now: datetime, idle_minutes: int) -> bool:
     """Whether a chat last active at ``updated_at`` (a naive time is UTC) has been idle for more than ``idle_minutes``."""
-    if updated_at.tzinfo is None:
-        updated_at = updated_at.replace(tzinfo=UTC)
+    updated_at = as_utc(updated_at)
     return (now - updated_at).total_seconds() > idle_minutes * 60
 
 

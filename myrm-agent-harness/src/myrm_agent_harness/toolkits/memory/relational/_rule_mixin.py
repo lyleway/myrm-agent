@@ -25,6 +25,7 @@ from myrm_agent_harness.toolkits.memory.relational._converters import PROCEDURAL
 from myrm_agent_harness.toolkits.memory.relational._store_host import SQLiteStoreHost
 from myrm_agent_harness.toolkits.memory.relational.exceptions import RelationalNotFoundError, RelationalQueryError
 from myrm_agent_harness.toolkits.memory.types import ProceduralMemory
+from myrm_agent_harness.utils.time_utils import as_utc
 
 
 class SQLiteRuleMixin(SQLiteStoreHost):
@@ -51,9 +52,7 @@ class SQLiteRuleMixin(SQLiteStoreHost):
         zone; a time later than now is stored as now, so a wrong clock in an imported record cannot pin the rule
         above every preference the user states after it.
         """
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
-        return min(created, datetime.now(UTC)).astimezone(UTC).isoformat()
+        return min(as_utc(created), datetime.now(UTC)).isoformat()
 
     async def create_rule(self, rule: ProceduralMemory) -> ProceduralMemory:
         await self._ensure_integrity_before_write()

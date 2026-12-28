@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.kanban.types import (
     _TERMINAL_STATUSES,
     KANBAN_SOURCE_CHAT_METADATA_KEY,
@@ -273,8 +274,7 @@ class TasksMixin:
             if oldest is None:
                 return None
             now = datetime.now(UTC)
-            if oldest.tzinfo is None:
-                oldest = oldest.replace(tzinfo=UTC)
+            oldest = as_utc(oldest)
             return int((now - oldest).total_seconds())
 
     async def count_stale_running_tasks(self, board_id: str, timeout_seconds: int) -> int:

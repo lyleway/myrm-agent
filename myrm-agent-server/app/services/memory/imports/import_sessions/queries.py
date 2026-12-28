@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from myrm_agent_harness.api import as_utc
 from sqlalchemy import delete, select, update
 
 from app.database.models.memory import MemoryImportBatchModel, MemoryImportDryRunModel
@@ -27,7 +28,6 @@ from .base import (
     DRY_RUN_STATUS_ROLLED_BACK,
     MemoryImportSessionBase,
     MemoryImportSessionError,
-    _as_aware,
     _rollback_in_progress,
 )
 
@@ -47,7 +47,6 @@ class ImportQueriesMixin(MemoryImportSessionBase):
         await self._db.commit()
         return int(result.rowcount or 0)
 
-
     async def session_metrics(self) -> dict[str, int]:
         """Return content-free import review session counts for maintenance visibility."""
 
@@ -61,11 +60,10 @@ class ImportQueriesMixin(MemoryImportSessionBase):
         result = await self._db.execute(select(MemoryImportDryRunModel.status, MemoryImportDryRunModel.expires_at))
         for status, expires_at in result.all():
             effective_status = (
-                DRY_RUN_STATUS_EXPIRED if status == DRY_RUN_STATUS_PENDING and _as_aware(expires_at) <= now else str(status)
+                DRY_RUN_STATUS_EXPIRED if status == DRY_RUN_STATUS_PENDING and as_utc(expires_at) <= now else str(status)
             )
             metrics[effective_status] = metrics.get(effective_status, 0) + 1
         return metrics
-
 
     async def get_pending_session_metadata(self, dry_run_id: str) -> dict[str, object]:
         """Return metadata stored on a pending dry-run session (e.g. migration instruction plan)."""
@@ -74,19 +72,17 @@ class ImportQueriesMixin(MemoryImportSessionBase):
         raw = row.metadata_json
         return raw if isinstance(raw, dict) else {}
 
-
     async def _get_pending_row(self, dry_run_id: str) -> MemoryImportDryRunModel:
         row = await self._db.get(MemoryImportDryRunModel, dry_run_id)
         if row is None:
             raise MemoryImportSessionError("Import review session was not found.", status_code=404)
         if row.status != DRY_RUN_STATUS_PENDING:
             raise MemoryImportSessionError("Import review session is no longer pending.")
-        if _as_aware(row.expires_at) <= datetime.now(UTC):
+        if as_utc(row.expires_at) <= datetime.now(UTC):
             row.status = DRY_RUN_STATUS_EXPIRED
             await self._db.commit()
             raise MemoryImportSessionError("Import review session has expired.")
         return row
-
 
     async def _get_confirmed_batch(
         self,
@@ -99,7 +95,6 @@ class ImportQueriesMixin(MemoryImportSessionBase):
             raise MemoryImportSessionError("Import batch is not eligible for rollback.")
         return batch
 
-
     async def _get_rollback_batch(
         self,
         *,
@@ -110,7 +105,6 @@ class ImportQueriesMixin(MemoryImportSessionBase):
         if batch.status != IMPORT_BATCH_STATUS_CONFIRMED and not _rollback_in_progress(batch):
             raise MemoryImportSessionError("Import batch is not eligible for rollback.")
         return batch
-
 
     async def _get_batch(
         self,
@@ -126,7 +120,6 @@ class ImportQueriesMixin(MemoryImportSessionBase):
         if batch is None:
             raise MemoryImportSessionError("Import batch was not found.", status_code=404)
         return batch
-
 
     async def _expire_stale(self) -> None:
         await self._db.execute(

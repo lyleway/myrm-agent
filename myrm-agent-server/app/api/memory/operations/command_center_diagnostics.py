@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.memory import MemoryManager
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,7 +35,6 @@ from app.services.memory.diagnostics.diagnostic.diagnostic_repair_executor impor
     MemoryDiagnosticRepairExecutor,
 )
 from app.services.memory.ledger.operation_ledger import MemoryOperationLedgerService
-from app.services.memory.ledger.operation_ledger_guardian import as_aware
 
 router = APIRouter(prefix="/command-center/diagnostics")
 
@@ -76,7 +76,7 @@ def _diagnostic_history_item(
     return MemoryCommandDiagnosticHistoryItem(
         run_id=str(metadata.get("diagnostic_run_id") or event.id),
         status=_history_status(event.status, metadata),
-        occurred_at=as_aware(event.occurred_at),
+        occurred_at=as_utc(event.occurred_at),
         duration_ms=float(metadata.get("duration_ms") or 0.0),
         probe_count=int(metadata.get("probe_count") or 0),
         failed_count=int(metadata.get("failed_count") or 0),

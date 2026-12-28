@@ -29,6 +29,7 @@ from urllib.parse import unquote
 
 from defusedxml import DefusedXmlException
 from defusedxml import ElementTree as DefusedElementTree
+from myrm_agent_harness.api import as_utc
 
 from app.services.memory.backup.remote_sync.storage.base import (
     RemoteBackupFile,
@@ -279,10 +280,9 @@ def _modified_time(value: str | None) -> datetime:
     if value is None:
         return datetime.now(UTC)
     try:
-        modified = parsedate_to_datetime(value)
+        return as_utc(parsedate_to_datetime(value))
     except (TypeError, ValueError):
         return datetime.now(UTC)
-    return modified if modified.tzinfo else modified.replace(tzinfo=UTC)
 
 
 def _size_bytes(value: str | None) -> int:

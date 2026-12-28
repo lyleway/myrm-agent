@@ -54,6 +54,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from myrm_agent_harness.api import as_utc
 
 from tests.support.chrome_mcp_e2e import (
     emulated_time_zone,
@@ -90,12 +91,6 @@ _HEARTBEAT_RUN_TIMEOUT_SEC = 240.0
 
 def _utc_text(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _as_utc(text: str) -> datetime:
-    """A time the server sends as an instant; a text without an offset is taken as UTC."""
-    parsed = datetime.fromisoformat(text)
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -139,7 +134,7 @@ def _reminder(api_url: str) -> Iterator[_Reminder]:
 def _stored_expiry(api_url: str, job_id: str) -> datetime:
     job = http_json("GET", f"{api_url}/api/v1/cron/{job_id}")
     assert isinstance(job, dict) and job.get("expires_at"), job
-    return _as_utc(str(job["expires_at"]))
+    return as_utc(datetime.fromisoformat(str(job["expires_at"])))
 
 
 def _start_of_a_run(api_url: str, job_id: str) -> datetime:
@@ -150,7 +145,7 @@ def _start_of_a_run(api_url: str, job_id: str) -> datetime:
         runs = http_json("GET", f"{api_url}/api/v1/cron/{job_id}/runs?limit=1&offset=0")
         items = runs.get("items") if isinstance(runs, dict) else None
         if isinstance(items, list) and items and isinstance(items[0], dict) and items[0].get("finished_at"):
-            return _as_utc(str(items[0]["started_at"]))
+            return as_utc(datetime.fromisoformat(str(items[0]["started_at"])))
         time.sleep(1.0)
     raise AssertionError(f"no finished run within {_RUN_TIMEOUT_SEC:.0f}s of triggering job {job_id}")
 
@@ -220,8 +215,8 @@ def _check_heartbeat_times_on_the_viewers_clock(time_zone: str, beat: _Heartbeat
             }
             spec = {
                 "labels": labels,
-                "lastMs": _epoch_ms(_as_utc(beat.last_run_at)),
-                "nextMs": _epoch_ms(_as_utc(beat.next_run_at)),
+                "lastMs": _epoch_ms(as_utc(datetime.fromisoformat(beat.last_run_at))),
+                "nextMs": _epoch_ms(as_utc(datetime.fromisoformat(beat.next_run_at))),
                 "nextText": beat.next_run_at,
             }
             shown = wait_for_state(

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.kanban.types import (
     _PRIORITY_ORDER,
     KanbanTask,
@@ -168,9 +169,7 @@ class ExecutionMixin:
                 )
             )
             earliest = result.scalar()
-            if earliest is not None and earliest.tzinfo is None:
-                return earliest.replace(tzinfo=UTC)
-            return earliest
+            return as_utc(earliest) if earliest is not None else None
 
     async def reset_stale_running_tasks(self) -> int:
         """Reset all RUNNING tasks back to READY (boot recovery).
