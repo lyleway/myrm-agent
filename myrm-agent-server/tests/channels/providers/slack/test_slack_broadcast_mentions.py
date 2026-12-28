@@ -177,7 +177,7 @@ class TestRawTextBeforeItIsRendered:
 
         with (
             patch.object(channel._api._http, "post", post),
-            patch.object(channel._api._http, "put", AsyncMock(return_value=httpx.Response(200))),
+            patch.object(httpx.AsyncClient, "put", AsyncMock(return_value=httpx.Response(200))),
         ):
             assert await channel._api.upload_file("C1", attachment, None)
 
