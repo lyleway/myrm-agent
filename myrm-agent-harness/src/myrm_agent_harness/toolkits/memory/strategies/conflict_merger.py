@@ -37,6 +37,7 @@ from myrm_agent_harness.toolkits.memory.types import (
     BaseMemory,
     EvidenceReference,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 logger = logging.getLogger(__name__)
 
@@ -335,8 +336,7 @@ def merge_memory_candidate(
         if (
             created_at
             and isinstance(created_at, datetime)
-            and (current_time - (created_at if created_at.tzinfo else created_at.replace(tzinfo=UTC)))
-            >= timedelta(days=AUTO_UNFREEZE_DAYS)
+            and (current_time - as_utc(created_at)) >= timedelta(days=AUTO_UNFREEZE_DAYS)
             and confirm_count >= AUTO_UNFREEZE_CONFIRM_COUNT
         ):
             logger.info("Conflict auto-unfrozen by steady continuous behavior over %d days", AUTO_UNFREEZE_DAYS)

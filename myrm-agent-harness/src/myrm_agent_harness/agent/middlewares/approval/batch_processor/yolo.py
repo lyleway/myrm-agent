@@ -12,6 +12,7 @@
 - myrm_agent_harness.agent.middlewares.approval.script_paths::script_path_denial (POS: what the path policy says about the paths a script's calls name as literals)
 - myrm_agent_harness.agent.middlewares.approval.script_card::script_card_context (POS: the card fields of a script, built once for every stage that holds one)
 - myrm_agent_harness.toolkits.code_execution.security.ast_parser::is_destructive_shell_tool_call (POS: Shell execution security: AST semantic parsing and capability boundary gating.)
+- myrm_agent_harness.toolkits.computer_use.keys::operator_rejection (POS: the platform-free refusal of a lone printable operator as a key name; imported inside the function, the desktop toolkit is heavy)
 - myrm_agent_harness.agent.middlewares.approval.denial_diagnostic_bridge::build_auto_review_denial_message (POS: Gives the model something to act on instead of a bare refusal. Used by batch_processor to word the refusals of the read-only lease, the permission engine, the shell-escalation check and the LLM security review.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor._workspace_snapshot::pre_destructive_snapshot_id (POS: 破坏性命令等待审批时的回滚点；决策循环与 YOLO 分支共用。)
 
@@ -69,7 +70,7 @@ _VISION_KEY_TOOL_NAMES = frozenset({"desktop_vision_tool", "desktop_vision"})
 def operator_as_key_deny_message(tool_name: str, tool_input: dict[str, object]) -> str | None:
     """Fail-closed before HITL: lone printable operators are never key names.
 
-    Matches ``desktop_vision_action`` runtime Safety + REMEDY_HINT so the model
+    The refusal is the one ``desktop_vision_action`` returns at runtime (``keys.operator_rejection``), so the model
     receives the same remediation without an approval card or display I/O.
     """
     if tool_name not in _VISION_KEY_TOOL_NAMES:
@@ -79,17 +80,10 @@ def operator_as_key_deny_message(tool_name: str, tool_input: dict[str, object]) 
     text = tool_input.get("text")
     if not isinstance(text, str) or not text.strip():
         return None
-    from myrm_agent_harness.toolkits.computer_use import safety
+    from myrm_agent_harness.toolkits.computer_use.keys import operator_rejection
 
-    blocked = safety.is_operator_as_key_name(text)
-    if blocked is None:
-        return None
-    remedy = (
-        "[REMEDY_HINT: Printable operators are not keyboard key names. "
-        "Use action=type to enter the character, or desktop_interact_tool "
-        "to click the calculator/@dref button.]"
-    )
-    return f"Safety: {blocked}\n{remedy}"
+    rejection = operator_rejection(text)
+    return None if rejection is None else rejection.reply()
 
 
 logger = logging.getLogger(__name__)

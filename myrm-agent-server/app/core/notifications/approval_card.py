@@ -31,6 +31,8 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 from pathlib import PurePath
 
+from myrm_agent_harness.api import as_utc
+
 from app.channels.i18n import channel_t
 from app.channels.types import DraftTimeoutAction
 from app.channels.types.components import ActionButton, ButtonStyle, ComponentRow
@@ -191,9 +193,7 @@ def _minutes_left(expires_at: object) -> int | None:
     if not isinstance(expires_at, str):
         return None
     try:
-        deadline = datetime.fromisoformat(expires_at)
+        deadline = as_utc(datetime.fromisoformat(expires_at))
     except ValueError:
         return None
-    if deadline.tzinfo is None:
-        deadline = deadline.replace(tzinfo=timezone.utc)
     return max(1, math.ceil((deadline - datetime.now(timezone.utc)).total_seconds() / 60))

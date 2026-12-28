@@ -25,6 +25,7 @@ ERASED_BY_ANOTHER_ROUTE = {
     "messages": "deleted with the chat row",
     "conversation_forks": "ON DELETE CASCADE from chats",
     "interrupted_turn_markers": "ON DELETE CASCADE from chats",
+    "chat_parked_overlays": "ON DELETE CASCADE from chats",
     "conversation_recall_documents": "ConversationRecallIndexService.delete_chat, ON DELETE CASCADE from chats",
     "conversation_recall_segments": "ConversationRecallIndexService.delete_chat, ON DELETE CASCADE from chats",
     "memory_extract_retries": "chat_disposal.forget_chat_memories clears the retry queue; the safe purge empties it",

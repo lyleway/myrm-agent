@@ -29,7 +29,9 @@ import json
 import re
 import secrets
 import threading
-from datetime import UTC, datetime
+from datetime import datetime
+
+from myrm_agent_harness.api import as_utc
 
 from app.services.instance_archive.auto_backup.models import (
     DEFAULT_KEEP,
@@ -131,10 +133,9 @@ def _moment(raw: object) -> datetime | None:
     if not isinstance(raw, str):
         return None
     try:
-        parsed = datetime.fromisoformat(raw)
+        return as_utc(datetime.fromisoformat(raw))
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _frequency(raw: object) -> Frequency:

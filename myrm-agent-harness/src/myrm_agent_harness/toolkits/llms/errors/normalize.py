@@ -16,7 +16,7 @@ upstream error) into one lower-cased string the classifier's patterns run agains
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .error_payload import extract_error_body, parse_json_object
 
@@ -26,6 +26,7 @@ class NormalizedError:
     status_code: int | None
     message: str
     body: dict[str, object]
+    codes: frozenset[str] = field(default_factory=frozenset)
 
 
 def extract_status_code(error: Exception) -> int | None:
@@ -107,4 +108,9 @@ def normalize_provider_error(error: Exception) -> NormalizedError:
     _codes_str = " ".join(_codes)
     _types_str = " ".join(_types)
     combined_message = f"{_raw_msg} | {_body_msg} | {_codes_str} | {_types_str} | {_metadata_msg} | {_resp_text}"
-    return NormalizedError(status_code=status_code, message=combined_message, body=body)
+    return NormalizedError(
+        status_code=status_code,
+        message=combined_message,
+        body=body,
+        codes=frozenset((*_codes, *_types)),
+    )

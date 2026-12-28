@@ -8,6 +8,8 @@ arm64 (Apple Silicon) due to a missing `objc_msgSendSuper_stret` symbol
 
 [INPUT]
 - types::ScreenInfo, ScreenContext, ActionResult (POS: shared type definitions)
+- keys.model::KeyCombo (POS: the canonical key combination `key` presses)
+- keys.vocabulary::MODIFIER_EXITS, exit_names (POS: the Quartz key names of a combination and of the modifiers held for a pointer action)
 - backends.macos.input (POS: Quartz CGEvent keyboard/mouse primitives, global HID unless a target pid is set)
 - backends.macos.pasteboard (POS: NSPasteboard snapshot, temporary text write and guarded restore for clipboard-paste typing)
 - backends.macos.background (POS: window targeting, window-only capture, foreground guard, event-post permission, overlay-window probe)
@@ -41,6 +43,8 @@ from myrm_agent_harness.toolkits.computer_use.backends.macos.permissions import 
 from myrm_agent_harness.toolkits.computer_use.capture_title_contracts import (
     SNAPSHOT_ONLY_EXCLUDED_CAPTURE_TITLES,
 )
+from myrm_agent_harness.toolkits.computer_use.keys.model import KeyCombo
+from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import MODIFIER_EXITS, exit_names
 from myrm_agent_harness.toolkits.computer_use.types import (
     ActionResult,
     ModifierKey,
@@ -51,13 +55,6 @@ from myrm_agent_harness.toolkits.computer_use.types import (
 
 # Cmd+V 投递后留给目标应用读取剪贴板的时间，之后才还原用户剪贴板。
 _PASTE_SETTLE_SECONDS = 0.1
-
-_MODIFIER_TO_QUARTZ_KEY: dict[ModifierKey, str] = {
-    "ctrl": "ctrl",
-    "shift": "shift",
-    "alt": "option",
-    "meta": "command",
-}
 
 _POINTER_OCCLUDED_ERROR = (
     "Safety: A screen overlay is covering the desktop, so coordinate-based pointer input "
@@ -148,7 +145,7 @@ class MacOSBackend:
     ) -> ActionResult:
         if (occluded := self._pointer_occluded()) is not None:
             return occluded
-        modifier_keys = [_MODIFIER_TO_QUARTZ_KEY[m] for m in modifiers] if modifiers else []
+        modifier_keys = [MODIFIER_EXITS["macos"][m] for m in modifiers] if modifiers else []
         try:
             for key in modifier_keys:
                 await asyncio.to_thread(macos_input.key_down, key)
@@ -186,13 +183,13 @@ class MacOSBackend:
             settle_seconds=_PASTE_SETTLE_SECONDS,
         )
 
-    async def key(self, keys: str) -> ActionResult:
+    async def key(self, combo: KeyCombo) -> ActionResult:
         try:
-            parts = [k.strip() for k in keys.split("+")]
-            if len(parts) > 1:
-                await asyncio.to_thread(macos_input.hotkey, *parts)
+            names = exit_names(combo, "macos")
+            if len(names) > 1:
+                await asyncio.to_thread(macos_input.hotkey, *names)
             else:
-                await asyncio.to_thread(macos_input.press, parts[0])
+                await asyncio.to_thread(macos_input.press, names[0])
             return ActionResult(success=True)
         except Exception as e:
             return ActionResult(success=False, error=str(e))
@@ -216,7 +213,7 @@ class MacOSBackend:
     ) -> ActionResult:
         if (occluded := self._pointer_occluded()) is not None:
             return occluded
-        modifier_keys = [_MODIFIER_TO_QUARTZ_KEY[m] for m in modifiers] if modifiers else []
+        modifier_keys = [MODIFIER_EXITS["macos"][m] for m in modifiers] if modifiers else []
         try:
             await asyncio.to_thread(macos_input.move_to, x, y)
             for key in modifier_keys:
@@ -245,7 +242,7 @@ class MacOSBackend:
     ) -> ActionResult:
         if (occluded := self._pointer_occluded()) is not None:
             return occluded
-        modifier_keys = [_MODIFIER_TO_QUARTZ_KEY[m] for m in modifiers] if modifiers else []
+        modifier_keys = [MODIFIER_EXITS["macos"][m] for m in modifiers] if modifiers else []
         try:
             for key in modifier_keys:
                 await asyncio.to_thread(macos_input.key_down, key)

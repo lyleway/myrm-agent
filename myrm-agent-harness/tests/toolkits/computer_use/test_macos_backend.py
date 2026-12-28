@@ -13,6 +13,7 @@ from myrm_agent_harness.toolkits.computer_use.backends.macos.backend import (
     _is_browser_active,
 )
 from myrm_agent_harness.toolkits.computer_use.backends.macos.input import _Point, _Size
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 
 
 @pytest.fixture
@@ -56,7 +57,7 @@ async def test_type_text_non_ascii(backend):
 @pytest.mark.asyncio
 async def test_key(backend):
     with patch("asyncio.to_thread"):
-        res = await backend.key("ctrl+c")
+        res = await backend.key(KeyCombo(frozenset({"ctrl"}), "c"))
         assert res.success is True
 
 

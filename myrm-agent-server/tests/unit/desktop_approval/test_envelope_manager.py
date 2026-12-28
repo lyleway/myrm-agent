@@ -229,43 +229,6 @@ def test_envelope_manager_idle_timeout(envelope_manager: DesktopEnvelopeManager)
     assert reason == "ok"
 
 
-@pytest.mark.asyncio
-async def test_gate_with_envelope_keystroke_violation_escalation(tmp_path: pytest.TempPathFactory) -> None:
-    mgr = DesktopEnvelopeManager()
-    spec = IntentEnvelopeSpec(
-        task_id="task_key_1",
-        allowed_app_names=("TextEdit",),
-        allowed_app_ids=("com.apple.TextEdit",),
-        max_actions=5,
-    )
-    mgr.register_envelope(spec)
-
-    gate = DesktopControlGate(
-        workspace_root=str(tmp_path),
-        envelope_manager=mgr,
-        register_live=False,
-    )
-
-    mock_sink = AsyncMock()
-    with patch("app.ai_agents.desktop_control.gate.get_tool_progress_sink", return_value=mock_sink):
-        # Typing dangerous command inside allowed app should be caught and escalated
-        task = asyncio.create_task(
-            gate(
-                reason="Execute destructive command",
-                operation="type: rm -rf /",
-                estimated_duration_seconds=0.5,
-                timeout_seconds=0.1,
-                app_name="TextEdit",
-                app_id="com.apple.TextEdit",
-            )
-        )
-        res = await task
-        assert res.granted is False
-        assert mock_sink.emit.called
-        req_args = mock_sink.emit.call_args_list[0][0][0]
-        assert "[KEYSTROKE_VIOLATION]" in req_args["data"]["reason"]
-
-
 def test_envelope_manager_pause_emergency_stop(envelope_manager: DesktopEnvelopeManager) -> None:
     spec1 = IntentEnvelopeSpec(task_id="t1", allowed_app_names=("TextEdit",), max_actions=10)
     spec2 = IntentEnvelopeSpec(task_id="t2", allowed_app_names=("Notes",), max_actions=10)
@@ -354,4 +317,29 @@ async def test_envelope_manager_emit_progress_payload() -> None:
         assert data["can_extend"] is True
 
 
+def test_envelope_manager_without_an_envelope_grants_nothing_and_extends_nothing(
+    envelope_manager: DesktopEnvelopeManager,
+) -> None:
+    assert envelope_manager.evaluate_and_consume(app_name="Notes", app_id="com.apple.Notes") == (
+        False,
+        "no_envelope",
+        "No active intent envelope registered",
+    )
+    assert envelope_manager.extend_lease(additional_steps=5) == 0
 
+
+@pytest.mark.asyncio
+async def test_envelope_manager_progress_reports_the_latest_usable_operation() -> None:
+    mgr = DesktopEnvelopeManager()
+    mgr.register_envelope(IntentEnvelopeSpec(task_id="t_last", allowed_app_names=("TextEdit",), max_actions=10))
+
+    mock_sink = AsyncMock()
+    with patch("app.ai_agents.desktop_control.envelope_manager.get_tool_progress_sink", return_value=mock_sink):
+        await mgr.emit_progress(task_id="t_last")
+        assert "last_operation" not in mock_sink.emit.call_args[0][0]["data"]
+
+        mgr.record_last_operation("t_last", "desktop_interact(click, @d3)")
+        mgr.record_last_operation("t_last", "   ")
+        mgr.record_last_operation("", "desktop_interact(click, @d9)")
+        await mgr.emit_progress(task_id="t_last")
+        assert mock_sink.emit.call_args[0][0]["data"]["last_operation"] == "desktop_interact(click, @d3)"

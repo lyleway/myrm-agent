@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import httpx
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.wiki import WikiStructure
 
 from app.database.connection import get_session
@@ -197,10 +198,7 @@ def _format_date(date_header: str) -> str:
     if not date_header:
         return datetime.now(UTC).strftime("%Y-%m-%d")
     try:
-        parsed = parsedate_to_datetime(date_header)
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=UTC)
-        return parsed.astimezone(UTC).strftime("%Y-%m-%d")
+        return as_utc(parsedate_to_datetime(date_header)).strftime("%Y-%m-%d")
     except (TypeError, ValueError, OverflowError):
         return datetime.now(UTC).strftime("%Y-%m-%d")
 

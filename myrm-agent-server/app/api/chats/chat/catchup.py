@@ -3,7 +3,7 @@
 [INPUT]
 - app.api.dependencies::get_deploy_identity (POS: API 层统一依赖注入入口。所有 FastAPI 端点的依赖应从此模块导入)
 - app.core.utils.response_utils::success_response (POS: 统一 API 响应格式工具。封装标准化的成功/列表/分页/错误响应构造)
-- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
+- myrm_agent_harness.api::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 - app.database.models.approval::ApprovalRecord (POS: 统一审批记录模型。存储所有被拦截的执行节点的挂起状态)
 - app.database.models.chat::Chat, Message (POS: 会话与消息域模型。管理聊天会话、消息记录和对话分支)
 - app.platform_utils::get_session_factory (POS: 平台适配层。按 DEPLOY_MODE 选择平台实现，提供数据库会话工厂)
@@ -33,13 +33,13 @@ from typing import Annotated, NamedTuple
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from myrm_agent_harness.agent.streaming.run_digest import RunDigestPhase
+from myrm_agent_harness.api import as_utc
 from pydantic import BaseModel
 from sqlalchemy import exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_deploy_identity
 from app.core.utils.response_utils import success_response
-from app.core.utils.time_utils import as_utc
 from app.database.models.approval import ApprovalRecord
 from app.database.models.chat import Chat, Message
 from app.platform_utils import get_session_factory

@@ -10,6 +10,7 @@
 - myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.taint::find_taint_conflict / escalate_tainted (POS: Fifth decision stage, for an ALLOW only. A tool whose sink policy conflicts with what the session has ingested is not auto-approved: it goes to a person, unless auto mode's security reviewer, shown the labels and their sources, settles it.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.allow_review::settle_allowed (POS: Fifth decision stage, for an ALLOW the taint check left alone. In auto mode a delegation to an external agent and a shell command that is not trivially safe still go through the security reviewer, so a broad user ALLOW rule or a prompt-injected delegation cannot skip the review; everything else is approved here.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.hitl::settle_denied / settle_cron_ask / settle_runtime_domain / review_before_asking (POS: Last settling stages of the decision loop, for a call that is not approved: a DENY is refused, an ASK of a scheduled run is answered by its job, and an ASK of an attended run may still be approved by a session domain grant or by the security reviewer before a person is asked.)
+- myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.call_summary::attach_call_summary (POS: Stage before the reviewer: the bilingual summary a tool declares for the card of a call that waits for a person, time-limited and dropped when malformed.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.pending::annotate_pending (POS: Last decision stage. A call that waits for a person gets the facts the card shows and the approval flow checks again on resume: risk flags, the batch's impact, a recovery hint, spend or irreversibility markers, the rollback snapshot, and the content digests of the script files the command would run.)
 
 [OUTPUT]
@@ -37,6 +38,7 @@ from myrm_agent_harness.core.security.device_policy import BatchRiskAssessment
 from .allow_gates import regate_allowed
 from .allow_review import settle_allowed
 from .allowlist import apply_allowlist
+from .call_summary import attach_call_summary
 from .hitl import review_before_asking, settle_cron_ask, settle_denied, settle_runtime_domain
 from .pending import annotate_pending
 from .policy import evaluate_policy
@@ -116,6 +118,9 @@ async def evaluate_calls(
 
         if settle_runtime_domain(ctx, verdicts, call):
             continue
+
+        # Before the reviewer: a call it suggests refusing is held with the same card context as any other.
+        await attach_call_summary(call)
 
         if await review_before_asking(ctx, verdicts, call):
             continue

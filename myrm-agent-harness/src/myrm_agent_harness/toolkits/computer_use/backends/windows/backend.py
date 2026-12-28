@@ -2,17 +2,20 @@
 
 [INPUT]
 - types::ScreenInfo, ScreenContext, ActionResult (POS: shared type definitions)
+- keys.model::KeyCombo (POS: the canonical key combination `key` presses)
+- keys.vocabulary::MODIFIER_EXITS, exit_names (POS: the pyautogui key names of a combination and of the modifiers held for a pointer action)
 - windows.text_io::type_unicode_text (POS: Windows Unicode typing bridge)
 [OUTPUT]
 - WindowsBackend: ComputerBackend implementation for Windows
 [POS]
-Windows-specific screen I/O. Loaded when detect_platform().os_type == \"windows\".
+Windows-specific screen I/O. Loaded when detect_platform().os_type == "windows".
 """
 
 from __future__ import annotations
 
 import asyncio
 import ctypes
+from typing import cast
 
 from myrm_agent_harness.toolkits.computer_use.backends.windows.background import (
     _capture_screen_excluding_titles,
@@ -22,6 +25,8 @@ from myrm_agent_harness.toolkits.computer_use.backends.windows.text_io import ty
 from myrm_agent_harness.toolkits.computer_use.capture_title_contracts import (
     SNAPSHOT_ONLY_EXCLUDED_CAPTURE_TITLES,
 )
+from myrm_agent_harness.toolkits.computer_use.keys.model import KeyCombo
+from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import MODIFIER_EXITS, exit_names
 from myrm_agent_harness.toolkits.computer_use.types import (
     ActionResult,
     ModifierKey,
@@ -36,13 +41,6 @@ _POINTER_OCCLUDED_ERROR = (
     "would land on the overlay instead of the target app.\n"
     "[REMEDY_HINT: Use desktop_interact_tool with an @dref element, or keyboard actions, instead.]"
 )
-
-_MODIFIER_TO_PYAUTOGUI: dict[ModifierKey, str] = {
-    "ctrl": "ctrl",
-    "shift": "shift",
-    "alt": "alt",
-    "meta": "win",
-}
 
 
 class WindowsBackend:
@@ -90,7 +88,9 @@ class WindowsBackend:
             with mss.mss() as sct:
                 monitor = sct.monitors[1]
                 img = sct.grab(monitor)
-                return mss.tools.to_png(img.rgb, img.size)
+                # Without an output path mss returns the PNG bytes; its types are absent off Windows, where this
+                # module is still type-checked.
+                return cast(bytes, mss.tools.to_png(img.rgb, img.size))
 
         return await asyncio.to_thread(_capture)
 
@@ -109,7 +109,7 @@ class WindowsBackend:
         try:
             import pyautogui
 
-            pyautogui_keys = [_MODIFIER_TO_PYAUTOGUI[m] for m in modifiers] if modifiers else []
+            pyautogui_keys = [MODIFIER_EXITS["windows"][m] for m in modifiers] if modifiers else []
             for key in pyautogui_keys:
                 await asyncio.to_thread(pyautogui.keyDown, key)
             await asyncio.to_thread(
@@ -142,15 +142,15 @@ class WindowsBackend:
         except Exception as e:
             return ActionResult(success=False, error=str(e))
 
-    async def key(self, keys: str) -> ActionResult:
+    async def key(self, combo: KeyCombo) -> ActionResult:
         try:
             import pyautogui
 
-            parts = [k.strip() for k in keys.split("+")]
-            if len(parts) > 1:
-                await asyncio.to_thread(pyautogui.hotkey, *parts)
+            names = exit_names(combo, "windows")
+            if len(names) > 1:
+                await asyncio.to_thread(pyautogui.hotkey, *names)
             else:
-                await asyncio.to_thread(pyautogui.press, parts[0])
+                await asyncio.to_thread(pyautogui.press, names[0])
             return ActionResult(success=True)
         except Exception as e:
             return ActionResult(success=False, error=str(e))
@@ -182,7 +182,7 @@ class WindowsBackend:
         try:
             import pyautogui
 
-            pyautogui_keys = [_MODIFIER_TO_PYAUTOGUI[m] for m in modifiers] if modifiers else []
+            pyautogui_keys = [MODIFIER_EXITS["windows"][m] for m in modifiers] if modifiers else []
             await asyncio.to_thread(pyautogui.moveTo, x, y)
             for key in pyautogui_keys:
                 await asyncio.to_thread(pyautogui.keyDown, key)
@@ -215,7 +215,7 @@ class WindowsBackend:
         try:
             import pyautogui
 
-            pyautogui_keys = [_MODIFIER_TO_PYAUTOGUI[m] for m in modifiers] if modifiers else []
+            pyautogui_keys = [MODIFIER_EXITS["windows"][m] for m in modifiers] if modifiers else []
             for key in pyautogui_keys:
                 await asyncio.to_thread(pyautogui.keyDown, key)
 

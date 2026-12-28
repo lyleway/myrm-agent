@@ -14,7 +14,7 @@ what to do with the slots that came due while the process was down:
 All recovery logic is encapsulated here; the scheduler calls ``run()`` at start and ``report_interrupted`` at stop.
 
 [INPUT]
-- toolkits.cron.engine.helpers::_ensure_utc, is_in_error_backoff, is_past_misfire_grace, next_slot_or_retry, pause_job (POS: pure engine helpers: UTC normalisation, backoff, grace, the next slot to book and the one way a failure pauses a job)
+- utils.time_utils::as_utc, toolkits.cron.engine.helpers::is_in_error_backoff, is_past_misfire_grace, next_slot_or_retry, pause_job (POS: pure engine helpers: backoff, grace, the next slot to book and the one way a failure pauses a job)
 - toolkits.cron.engine.parser::compute_prev_run (POS: Cron expression parsing and next-run calculation.)
 - toolkits.cron.types::CronJob, CronRunRecord, DeliveryStatus, JobStatus, PauseReason, RunStatus, ScheduleKind (POS: Cron job domain types.)
 - toolkits.cron.protocols::CronStore (POS: Protocols for the cron toolkit.)
@@ -35,10 +35,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.cron.engine.helpers import (
-    _ensure_utc,
-    pause_job,
-)
-from myrm_agent_harness.toolkits.cron.engine.helpers import (
     is_in_error_backoff as _is_in_error_backoff,
 )
 from myrm_agent_harness.toolkits.cron.engine.helpers import (
@@ -46,6 +42,9 @@ from myrm_agent_harness.toolkits.cron.engine.helpers import (
 )
 from myrm_agent_harness.toolkits.cron.engine.helpers import (
     next_slot_or_retry as _next_slot_or_retry,
+)
+from myrm_agent_harness.toolkits.cron.engine.helpers import (
+    pause_job,
 )
 from myrm_agent_harness.toolkits.cron.engine.parser import compute_prev_run
 from myrm_agent_harness.toolkits.cron.types import (
@@ -57,6 +56,7 @@ from myrm_agent_harness.toolkits.cron.types import (
     RunStatus,
     ScheduleKind,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.cron.protocols import CronStore
@@ -116,7 +116,7 @@ class StartupRecovery:
         for job_id, started in await self._store.list_running():
             try:
                 await self._store.clear_running(job_id)
-                await self._record_interrupted(job_id, _ensure_utc(started), counted=counted)
+                await self._record_interrupted(job_id, as_utc(started), counted=counted)
             except Exception as exc:
                 logger.warning("Job %s: could not record its interrupted run: %s", job_id, exc)
 
@@ -184,7 +184,7 @@ class StartupRecovery:
                 continue
 
             # A slot that elapsed before the last edit or resume was never owed to anyone.
-            anchor = max(_ensure_utc(job.last_run_at), _ensure_utc(job.updated_at))
+            anchor = max(as_utc(job.last_run_at), as_utc(job.updated_at))
             prev_slot = compute_prev_run(job.schedule, now)
             if prev_slot and prev_slot > anchor:
                 replay.append(job)

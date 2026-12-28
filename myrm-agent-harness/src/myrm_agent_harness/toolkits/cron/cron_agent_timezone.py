@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 
 from myrm_agent_harness.core.context_vars import request_timezone
 from myrm_agent_harness.toolkits.cron.engine.parser import validate_timezone
+from myrm_agent_harness.utils.time_utils import as_utc
 
 
 def iso_example(zone: str | None = None, *, now: datetime | None = None) -> str:
@@ -67,7 +68,7 @@ def parse_local_datetime(text: str, zone: str | None) -> datetime:
     if parsed.tzinfo is not None:
         return parsed
     if zone is None:
-        return parsed.replace(tzinfo=UTC)
+        return as_utc(parsed)
     local_zone = ZoneInfo(zone)
     local = parsed.replace(tzinfo=local_zone)
     # A time inside a spring-forward gap converts to an instant whose local reading is a different time.
@@ -84,6 +85,6 @@ def zone_fields(zone: str | None, next_run_at: datetime | None) -> dict[str, str
     name = zone or request_timezone() or "UTC"
     fields = {"timezone": name}
     if next_run_at is not None:
-        aware = next_run_at if next_run_at.tzinfo else next_run_at.replace(tzinfo=UTC)
+        aware = as_utc(next_run_at)
         fields["next_run_local"] = aware.astimezone(ZoneInfo(name)).isoformat(timespec="seconds")
     return fields

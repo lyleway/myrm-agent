@@ -26,7 +26,9 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
+
+from myrm_agent_harness.utils.time_utils import as_utc
 
 _SYSTEM_REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 _ABSOLUTE_PATH = re.compile(r"^(/|[A-Za-z]:[\\/])")
@@ -87,10 +89,9 @@ def parse_timestamp(value: object) -> float:
     if not isinstance(value, str) or not value:
         return 0.0
     try:
-        moment = datetime.fromisoformat(value)
+        return as_utc(datetime.fromisoformat(value)).timestamp()
     except ValueError:
         return 0.0
-    return (moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)).timestamp()
 
 
 def clean_prompt(text: str) -> str:

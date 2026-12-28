@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from myrm_agent_harness.agent.skills.runtime.session_skills_rehydrate import SESSION_LOADED_SKILL_NAMES_CONTEXT_KEY
@@ -172,6 +172,7 @@ class TestProcessStream:
         monkeypatch.setattr("app.ai_agents.general_agent.stream_pipeline.execute_stream_pipeline", pipeline)
         agent = _agent()
         cancel_token, steering_token = MagicMock(), MagicMock()
+        commit_pending_session = AsyncMock()
 
         chunks = [
             chunk
@@ -186,6 +187,7 @@ class TestProcessStream:
                 force_external_agent="codex",
                 external_history=True,
                 context={"extra": 1},
+                commit_pending_session=commit_pending_session,
             )
         ]
 
@@ -193,7 +195,11 @@ class TestProcessStream:
         assert received == [
             (
                 (agent, "hi", None, "m-1", "c-1", cancel_token, steering_token, "Asia/Shanghai", "codex"),
-                {"extra_context": {"extra": 1}, "external_history": True},
+                {
+                    "extra_context": {"extra": 1},
+                    "external_history": True,
+                    "commit_pending_session": commit_pending_session,
+                },
             )
         ]
 

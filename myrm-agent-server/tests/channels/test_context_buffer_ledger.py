@@ -1,9 +1,8 @@
 """Persisted group context: a message is handed to a turn once, and only while it is fresh.
 
-The in-memory buffer already drains once and expires entries; the ledger-backed path of
-``GroupContextBuffer.drain_async`` must keep the same contract and must not hand a turn the
-messages addressed to the bot: those that started a turn are in the session transcript, and the text of a
-sender who was turned away must not reach another turn.
+``GroupContextBuffer.drain_async`` reads the ledger rows and adds the buffered messages whose rows are not visible
+yet. It must keep the in-memory contract and must not hand a turn the messages addressed to the bot: those that
+started a turn are in the session transcript, and the text of a sender who was turned away must not reach another turn.
 """
 
 from __future__ import annotations
@@ -18,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.channels.routing.context_buffer import GroupContextBuffer
+from app.channels.types import ContextEntry
 from app.database.models.channel_message import ChannelMessageModel
 from app.database.repositories.channel_message_repo import ChannelMessageRepository
 
@@ -43,13 +43,14 @@ class _Ledger:
         age: timedelta = timedelta(0),
         *,
         is_trigger: bool = False,
+        message_id: str | None = None,
     ) -> None:
         self._next_id += 1
         async with self._maker() as session:
             await ChannelMessageRepository.record_message(
                 session,
                 ChannelMessageModel(
-                    id=f"m{self._next_id}",
+                    id=message_id or f"m{self._next_id}",
                     channel=_CHANNEL,
                     chat_id=chat_id,
                     sender_id="u1",
@@ -78,6 +79,16 @@ async def ledger() -> AsyncIterator[_Ledger]:
 
 async def _drain(buffer: GroupContextBuffer, chat_id: str) -> list[str]:
     return [entry.content for entry in await buffer.drain_async(_CHANNEL, chat_id)]
+
+
+def _buffered(content: str, age: timedelta) -> ContextEntry:
+    """A buffered message received ``age`` ago, with the epoch timestamp its ledger row is stamped with."""
+    return ContextEntry(
+        sender_id="u1",
+        content=content,
+        timestamp=(datetime.now(timezone.utc) - age).timestamp(),
+        sender_name="Ann",
+    )
 
 
 async def test_messages_older_than_the_expiry_are_not_handed_out(ledger: _Ledger) -> None:
@@ -116,10 +127,10 @@ async def test_one_chat_taking_its_context_leaves_another_chat_untouched(ledger:
 
 @pytest.mark.parametrize(
     "forget",
-    [lambda buffer: buffer.clear("g1"), lambda buffer: buffer.clear_all()],
-    ids=["clear", "clear_all"],
+    [lambda buffer: buffer.forget(_CHANNEL, "g1"), lambda buffer: buffer.forget(_CHANNEL)],
+    ids=["chat", "channel"],
 )
-async def test_clearing_a_chat_forgets_what_was_taken(ledger: _Ledger, forget: Callable[[GroupContextBuffer], None]) -> None:
+async def test_forgetting_a_chat_forgets_what_was_taken(ledger: _Ledger, forget: Callable[[GroupContextBuffer], None]) -> None:
     buffer = GroupContextBuffer()
     await ledger.add("g1", "chatter", timedelta(minutes=2))
     assert await _drain(buffer, "g1") == ["chatter"]
@@ -127,3 +138,37 @@ async def test_clearing_a_chat_forgets_what_was_taken(ledger: _Ledger, forget: C
     forget(buffer)
 
     assert await _drain(buffer, "g1") == ["chatter"]
+
+
+async def test_a_buffered_message_whose_row_is_not_visible_yet_is_handed_out_and_its_row_is_not_repeated(
+    ledger: _Ledger,
+) -> None:
+    buffer = GroupContextBuffer()
+    buffer.append(_CHANNEL, "g1", _buffered("still writing", timedelta(seconds=30)), "x1")
+    await ledger.add("g1", "landed", timedelta(minutes=2))
+
+    assert await _drain(buffer, "g1") == ["landed", "still writing"]
+
+    await ledger.add("g1", "still writing", timedelta(seconds=30), message_id="x1")
+    assert await _drain(buffer, "g1") == []
+
+
+async def test_a_burst_before_a_trigger_is_handed_out_whole_when_only_part_of_it_has_landed(ledger: _Ledger) -> None:
+    buffer = GroupContextBuffer()
+    buffer.append(_CHANNEL, "g1", _buffered("first", timedelta(seconds=3)), "b0")
+    buffer.append(_CHANNEL, "g1", _buffered("second", timedelta(seconds=2)), "b1")
+    buffer.append(_CHANNEL, "g1", _buffered("third", timedelta(seconds=1)), "b2")
+    await ledger.add("g1", "first", timedelta(seconds=3), message_id="b0")
+
+    assert await _drain(buffer, "g1") == ["first", "second", "third"]
+
+    await ledger.add("g1", "second", timedelta(seconds=2), message_id="b1")
+    await ledger.add("g1", "third", timedelta(seconds=1), message_id="b2")
+    assert await _drain(buffer, "g1") == []
+
+
+async def test_a_buffered_message_older_than_the_expiry_is_not_handed_out_even_without_a_row(ledger: _Ledger) -> None:
+    buffer = GroupContextBuffer(max_age_seconds=60)
+    buffer.append(_CHANNEL, "g1", _buffered("too old", timedelta(seconds=120)), "x1")
+
+    assert await _drain(buffer, "g1") == []

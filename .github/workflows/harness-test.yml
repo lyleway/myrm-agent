@@ -185,6 +185,8 @@ jobs:
 
       # The Windows backend reaches Win32 through ctypes; the doubles used on Linux cannot catch a wrong
       # prototype or structure layout, so the Windows suites and the win32-only smoke run on a real host.
+      # pyautogui ignores a key name its table lacks without an error, so the vocabulary file asserts every
+      # name the key interpreter hands the backend against pyautogui's own table.
       - name: Run Windows computer-use tests
         run: >-
           uv run --no-sync pytest -n0 -q --tb=short
@@ -194,6 +196,7 @@ jobs:
           tests/toolkits/computer_use/test_windows_ax_target.py
           tests/toolkits/computer_use/test_windows_ax_errors.py
           tests/toolkits/computer_use/test_windows_native_smoke.py
+          tests/toolkits/computer_use/test_key_vocabulary_tables.py
 
   windows-enterprise-tls:
     name: Windows enterprise TLS (real operating-system trust store)
@@ -377,12 +380,14 @@ jobs:
         run: uv sync --python 3.13 --locked --extra computer-use --group dev
 
       # The pasteboard suites use private named pasteboards (the runner's own clipboard stays untouched); on other
-      # platforms they skip, so this is the only place they run. The conftest guard refuses real key events.
+      # platforms they skip, so this is the only place they run. The conftest guard refuses real key events. The
+      # vocabulary file asserts every name the key interpreter hands the macOS backend against its real key table.
       - name: Run macOS computer-use tests
         run: >-
           uv run --no-sync pytest -n0 -q --tb=short
           tests/toolkits/computer_use/test_macos_pasteboard.py
           tests/toolkits/computer_use/test_real_input_guard.py
+          tests/toolkits/computer_use/test_key_vocabulary_tables.py
 
   # The terminal toolkit drives a pseudo terminal of the operating system: the pty of Linux and macOS and the ConPTY of
   # Windows. The doubles of the unit job cannot show that a console takes input, resizes and ends with its process, and

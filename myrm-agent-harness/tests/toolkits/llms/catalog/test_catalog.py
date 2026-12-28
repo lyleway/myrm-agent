@@ -293,7 +293,7 @@ class TestProviderIsolationAndInference:
         # Unknown previews, OpenRouter :free without catalog entry, local & unmapped custom stay unknown.
         for unknown_route in (
             "openrouter/z-ai/glm-5.3:free",
-            "minimax/MiniMax-M3.1-Flash-Preview",
+            "minimax/MiniMax-Unlisted-Preview",
             "my_custom_proxy/gpt-4o",
             "ollama/gpt-4o",
             "lm_studio/claude-sonnet-4-5",
@@ -301,6 +301,46 @@ class TestProviderIsolationAndInference:
             resolved = resolve_catalog_window(unknown_route)
             assert resolved.tokens is None, unknown_route
             assert resolved.source == "unknown", unknown_route
+
+    def test_explicit_entries_cover_unreported_1m_cloud_models_without_suffix_stripping(self) -> None:
+        m31_flash = resolve_catalog_window("minimax/MiniMax-M3.1-Flash")
+        assert m31_flash.source == "declared"
+        assert m31_flash.tokens == 1_000_000
+        assert cost_per_token("minimax/MiniMax-M3.1-Flash", 1_000_000, 1_000_000) == pytest.approx((0.15, 0.6))
+
+        m31_preview = resolve_catalog_window("minimax/MiniMax-M3.1-Flash-Preview")
+        assert m31_preview.source == "declared"
+        assert m31_preview.tokens == 1_000_000
+        # Preview entry carries verified window/capabilities only; never fabricates prices.
+        assert cost_per_token("minimax/MiniMax-M3.1-Flash-Preview", 1_000, 1_000) is None
+
+        hy4_flash = resolve_catalog_window("opencode_go/hy4-flash")
+        assert hy4_flash.source == "declared"
+        assert hy4_flash.tokens == 983_040
+        hy4_info = model_info("opencode_go/hy4-flash")
+        assert hy4_info is not None
+        assert hy4_info["max_output_tokens"] == 65_536
+
+        # Regression guard: suffix/date variants must keep their own declared windows and never strip to base models.
+        for suffixed_route, expected_tokens, base_route, base_tokens in (
+            ("azure/o1-preview", 128_000, "azure/o1", 200_000),
+            ("gemini/gemini-3.1-flash-image-preview", 65_536, "gemini/gemini-3.1-flash-image", 131_072),
+            ("mistral/mistral-medium-2312", 32_000, "mistral/mistral-medium", 262_144),
+        ):
+            suffixed = resolve_catalog_window(suffixed_route)
+            base = resolve_catalog_window(base_route)
+            assert suffixed.source == "declared" and suffixed.tokens == expected_tokens
+            assert base.source == "declared" and base.tokens == base_tokens
+
+        # Unlisted preview / dated variants must stay unknown rather than inheriting the base model's window.
+        for unlisted_variant in (
+            "mistral/mistral-medium-9999",
+            "minimax/MiniMax-M3.1-Flash-20991231",
+            "opencode_go/hy4-flash-preview",
+        ):
+            resolved = resolve_catalog_window(unlisted_variant)
+            assert resolved.tokens is None, unlisted_variant
+            assert resolved.source == "unknown", unlisted_variant
 
     def test_inferred_facts_use_lower_median_and_unanimous_booleans_without_prices(self) -> None:
         register_model(

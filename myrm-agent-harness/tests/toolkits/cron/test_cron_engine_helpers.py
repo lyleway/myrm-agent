@@ -10,7 +10,6 @@ import pytest
 from myrm_agent_harness.toolkits.cron.engine import helpers
 from myrm_agent_harness.toolkits.cron.engine.helpers import (
     BACKOFF_SCHEDULE_MS,
-    _ensure_utc,
     classify_transient_error,
     error_backoff_ms,
     extract_telemetry,
@@ -53,17 +52,6 @@ def _job(**overrides: object) -> CronJob:
     }
     defaults.update(overrides)
     return CronJob(**defaults)  # type: ignore[arg-type]
-
-
-class TestEnsureUtc:
-    def test_naive_gets_utc(self) -> None:
-        naive = datetime(2026, 1, 1, 12, 0, 0)
-        result = _ensure_utc(naive)
-        assert result.tzinfo is UTC
-
-    def test_aware_unchanged(self) -> None:
-        aware = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
-        assert _ensure_utc(aware) is aware
 
 
 class TestStagger:

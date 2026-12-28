@@ -140,15 +140,16 @@ def _parent_tool(name: str) -> BaseTool:
     ("allowlist", "expected_tools"),
     [
         (("file_read_tool",), ["file_read_tool", "submit_verdict"]),
-        ((), ["file_read_tool", "file_write_tool", "submit_verdict"]),
+        ((), ["submit_verdict"]),
+        (None, ["file_read_tool", "file_write_tool", "submit_verdict"]),
     ],
-    ids=["preset-allowlist", "no-allowlist"],
+    ids=["preset-allowlist", "explicit-empty-allowlist", "unset-allowlist"],
 )
 async def test_verifier_keeps_its_verdict_channel_under_any_tool_allowlist(
-    allowlist: tuple[str, ...], expected_tools: list[str]
+    allowlist: tuple[str, ...] | None, expected_tools: list[str]
 ) -> None:
-    """The round provides ``submit_verdict`` itself: a preset allowlist must not strip it, and an empty
-    allowlist must not turn into a one-tool allowlist that strips everything else."""
+    """The round provides ``submit_verdict`` itself: no allowlist may strip it. An unset allowlist inherits
+    every parent tool; an explicit empty one grants no parent tool but the verdict channel."""
     exposed: list[str] = []
 
     async def _spawn(**kwargs) -> SubAgentResult:

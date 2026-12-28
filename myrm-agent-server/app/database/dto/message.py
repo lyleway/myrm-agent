@@ -1,6 +1,6 @@
 """[INPUT]
 - pydantic (POS: model primitives)
-- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
+- myrm_agent_harness.api::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 
 [OUTPUT]
 - MessageBase, MessageDTO, MessageCreate, MessageResponse, CursorPage
@@ -14,9 +14,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from myrm_agent_harness.api import as_utc
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-from app.core.utils.time_utils import as_utc
 
 
 class MessageBase(BaseModel):

@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.windows import backend as win_backend
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.screen_detector import ScreenDetector
 from myrm_agent_harness.toolkits.computer_use.types import ScreenLockState
 
@@ -116,7 +117,7 @@ class TestKey:
         pyautogui = MagicMock()
         pyautogui.press.side_effect = RuntimeError("failsafe triggered")
         with patch.dict(sys.modules, {"pyautogui": pyautogui}):
-            result = await win_backend.WindowsBackend().key("enter")
+            result = await win_backend.WindowsBackend().key(KeyCombo(frozenset(), "enter"))
         assert result.success is False
         assert result.error == "failsafe triggered"
 

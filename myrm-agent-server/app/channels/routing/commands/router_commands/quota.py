@@ -24,8 +24,8 @@ from app.channels.types import InboundMessage, OutboundMessage
 logger = logging.getLogger("app.channels.routing.router")
 
 
-def render_ascii_progress(used: int, limit: int, width: int = 10) -> str:
-    """Render a lightweight ASCII progress bar with percentage."""
+def render_progress_bar(used: int, limit: int, width: int = 10) -> str:
+    """Render a text progress bar of ``width`` cells (filled ``█``, empty ``░``) with the percentage."""
     if limit <= 0:
         return ""
     safe_used = max(0, used)
@@ -72,7 +72,7 @@ class RouterCommandsQuotaMixin:
 
         limit_str = str(daily_quota) if daily_quota is not None else get_text(msg, "quota_unlimited")
         remaining_str = str(max(0, daily_quota - today_usage)) if daily_quota is not None else get_text(msg, "quota_unlimited")
-        progress_str = f" {render_ascii_progress(today_usage, daily_quota)}" if daily_quota is not None else ""
+        progress_str = f" {render_progress_bar(today_usage, daily_quota)}" if daily_quota is not None else ""
 
         hours, minutes = calculate_quota_countdown()
         try:

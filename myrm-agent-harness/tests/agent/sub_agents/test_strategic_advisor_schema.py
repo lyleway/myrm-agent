@@ -182,6 +182,80 @@ config: {}
         cfg = loader.load_from_yaml(config_path)
         assert cfg is None
 
+    def test_reject_strategic_advisor_without_explicit_tools(self, temp_dir: Path) -> None:
+        """Unset tools would inherit every parent tool and sidestep the read-only check."""
+        yaml_content = """
+name: unscoped-advisor
+description: "Advisor that never names its tools"
+
+identity:
+  role: "Faulty Advisor"
+  description: "Declares no allowlist"
+
+scope:
+  mode: "readonly"
+
+advisory_principles:
+  - "Principle 1"
+
+config: {}
+"""
+        config_path = temp_dir / "unscoped-advisor.yaml"
+        config_path.write_text(yaml_content, encoding="utf-8")
+
+        assert SubagentConfigLoader().load_from_yaml(config_path) is None
+
+    def test_explicit_empty_scope_tools_is_an_explicit_none(self, temp_dir: Path) -> None:
+        """scope.tools: [] is a declared empty allowlist: the advisor gets no parent tool, not a rejection."""
+        yaml_content = """
+name: toolless-advisor
+description: "Advisor that declares an empty allowlist"
+identity:
+  role: "Toolless Advisor"
+  description: "Reasons over the conversation alone"
+
+scope:
+  mode: "readonly"
+  tools: []
+
+advisory_principles:
+  - "Principle 1"
+
+config: {}
+"""
+        config_path = temp_dir / "toolless-advisor.yaml"
+        config_path.write_text(yaml_content, encoding="utf-8")
+
+        cfg = SubagentConfigLoader().load_from_yaml(config_path)
+
+        assert cfg is not None
+        assert cfg.tools == ()
+
+    def test_reject_misspelled_scope_key(self, temp_dir: Path) -> None:
+        """A misspelled scope key must fail loudly instead of silently dropping the allowlist."""
+        yaml_content = """
+name: typo-advisor
+description: "Advisor with a misspelled allowlist key"
+
+identity:
+  role: "Faulty Advisor"
+  description: "Misspells tools"
+
+scope:
+  mode: "readonly"
+  tool:
+    - file_read_tool
+
+advisory_principles:
+  - "Principle 1"
+
+config: {}
+"""
+        config_path = temp_dir / "typo-advisor.yaml"
+        config_path.write_text(yaml_content, encoding="utf-8")
+
+        assert SubagentConfigLoader().load_from_yaml(config_path) is None
+
     def test_batch_load_from_directory_includes_advisory(self, temp_dir: Path) -> None:
         advisory_yaml = """
 name: my-advisor

@@ -59,6 +59,6 @@ def required_builtin_tools(config: SubagentConfig) -> tuple[str, ...]:
     Browser presets receive the parent's browser_* tools through the normal child/parent tool
     intersection; exposing the preset while Browser is off would build a child with no tools.
     """
-    if any(tool_name.startswith("browser_") for tool_name in config.tools):
+    if any(tool_name.startswith("browser_") for tool_name in config.tools or ()):
         return ("browser",)
     return ()

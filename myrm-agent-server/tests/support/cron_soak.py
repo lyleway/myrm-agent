@@ -26,6 +26,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.cron.engine.scheduler import CronScheduler
 from myrm_agent_harness.toolkits.cron.manager import CronManager
 from myrm_agent_harness.toolkits.cron.types import (
@@ -41,7 +42,6 @@ from tests.support.cron_soak_world import (
     KINDS,
     NoDelivery,
     Runner,
-    as_utc,
     closed_window,
     is_fast,
     kept_by_a_manual_run,
@@ -353,7 +353,7 @@ class Soak:
             have = records[job.id]
             if have < self.expected[job.id]:
                 self._violate("record", job.name, f"came due {self.expected[job.id]}x and has {have} run records")
-            booked = as_utc(job.next_run_at)
+            booked = None if job.next_run_at is None else as_utc(job.next_run_at)
             if job.status != JobStatus.ACTIVE or booked is None or not is_fast(job.schedule):
                 continue
             if booked not in (before.get(job.id), self.injected.get(job.id)) and booked - started < _FLOOR:
@@ -383,7 +383,7 @@ class Soak:
         for _ in range(_MIN_ACTIVE - len(await self._jobs(JobStatus.ACTIVE))):
             await self._create()
         op = self.rnd.choices(list(_OPS), weights=list(_OPS.values()))[0]
-        before = {job.id: as_utc(job.next_run_at) for job in await self._jobs()}
+        before = {job.id: None if job.next_run_at is None else as_utc(job.next_run_at) for job in await self._jobs()}
         self.injected.clear()
         self.step_no += 1
         self.last_op = op

@@ -8,7 +8,7 @@ zombie detection, and restart recovery. Maintains in-memory runtime tokens
 - app.channels.types::InboundMessage (POS: Channel message types)
 - app.channels.protocols.background_task (POS: Background task handler protocol)
 - app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_BTW, BACKGROUND_SOURCE_VOICE, INHERIT_APPROVAL_POLICY_KEY (POS: Persistent background work metadata helpers (Kanban /btw + voice spawn SSOT))
-- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
+- myrm_agent_harness.api::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 - app.services.kanban::KanbanService (POS: Kanban business service)
 - myrm_agent_harness.toolkits.kanban.types::KanbanTask, TaskStatus (POS: Kanban domain types)
 
@@ -29,6 +29,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
 from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
@@ -41,7 +42,6 @@ from app.core.channel_bridge.persistent_background import (
     BACKGROUND_SOURCE_VOICE,
     INHERIT_APPROVAL_POLICY_KEY,
 )
-from app.core.utils.time_utils import as_utc
 
 logger = logging.getLogger(__name__)
 

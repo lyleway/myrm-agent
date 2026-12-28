@@ -1,9 +1,10 @@
 """Strategic advisor schema and compilation utilities.
 
 [INPUT]
-- pydantic::BaseModel, Field, field_validator (POS: Pydantic v2 schema building blocks)
+- pydantic::BaseModel, ConfigDict, Field, field_validator (POS: Pydantic v2 schema building blocks)
 
 [OUTPUT]
+- StrictSchema: Base for YAML-facing schema models; rejects unknown keys
 - StrategicIdentitySchema: Role and description schema for strategic advisor identity
 - StrategicScopeSchema: Read-only scope definition with tools allowlist and denylist
 - StrategicOutputProtocolSchema: Structured reporting and output formatting schema
@@ -22,7 +23,17 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class StrictSchema(BaseModel):
+    """Base for every YAML-facing schema model: an unknown key is an error, not a silent no-op.
+
+    A misspelled ``tools`` key would otherwise vanish and leave the allowlist unset, which means inherit-all.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
 
 READONLY_FORBIDDEN_TOOLS: frozenset[str] = frozenset(
     {
@@ -37,18 +48,19 @@ READONLY_FORBIDDEN_TOOLS: frozenset[str] = frozenset(
 )
 
 
-class StrategicIdentitySchema(BaseModel):
+class StrategicIdentitySchema(StrictSchema):
     """Identity specification for strategic advisory subagents."""
 
     role: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=1000)
 
 
-class StrategicScopeSchema(BaseModel):
+class StrategicScopeSchema(StrictSchema):
     """Execution scope enforcing read-only boundary."""
 
     mode: Literal["readonly"] = "readonly"
-    tools: list[str] = Field(default_factory=list)
+    # None means not declared here, so the top-level allowlist decides; [] is an explicit empty allowlist.
+    tools: list[str] | None = None
     disallowed_tools: list[str] = Field(default_factory=list)
 
     @field_validator("mode")
@@ -59,7 +71,7 @@ class StrategicScopeSchema(BaseModel):
         return v
 
 
-class StrategicOutputProtocolSchema(BaseModel):
+class StrategicOutputProtocolSchema(StrictSchema):
     """Structured report format contract."""
 
     format: str = Field(default="markdown", max_length=50)
@@ -73,7 +85,7 @@ class StrategicOutputProtocolSchema(BaseModel):
     )
 
 
-class StrategicAdvisorySchema(BaseModel):
+class StrategicAdvisorySchema(StrictSchema):
     """Declarative 4-section schema for strategic advisor subagents.
 
     Sections:
@@ -86,9 +98,7 @@ class StrategicAdvisorySchema(BaseModel):
     identity: StrategicIdentitySchema
     scope: StrategicScopeSchema = Field(default_factory=StrategicScopeSchema)
     advisory_principles: list[str] = Field(min_length=1)
-    output_protocol: StrategicOutputProtocolSchema = Field(
-        default_factory=StrategicOutputProtocolSchema
-    )
+    output_protocol: StrategicOutputProtocolSchema = Field(default_factory=StrategicOutputProtocolSchema)
 
 
 def validate_strategic_readonly_safety(
@@ -105,9 +115,7 @@ def validate_strategic_readonly_safety(
 
     forbidden_found = sorted(set(tools) & READONLY_FORBIDDEN_TOOLS)
     if forbidden_found:
-        raise ValueError(
-            f"Read-only strategic advisor cannot possess write/mutation tools: {forbidden_found}"
-        )
+        raise ValueError(f"Read-only strategic advisor cannot possess write/mutation tools: {forbidden_found}")
 
 
 def compile_strategic_advisor_prompt(advisory: StrategicAdvisorySchema) -> str:

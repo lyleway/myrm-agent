@@ -31,6 +31,7 @@ from enum import StrEnum
 from myrm_agent_harness.toolkits.memory.strategies.forgetting import ForgettableMemory
 from myrm_agent_harness.toolkits.memory.types import MemoryStatus
 from myrm_agent_harness.utils.json_parsing import parse_llm_json_list
+from myrm_agent_harness.utils.time_utils import as_utc
 
 logger = logging.getLogger(__name__)
 
@@ -104,13 +105,12 @@ def select_stale_candidates(
 
         last_access = getattr(mem, "last_accessed_at", None)
         if last_access is not None:
-            la_ts = last_access.timestamp() if last_access.tzinfo else last_access.replace(tzinfo=UTC).timestamp()
+            la_ts = as_utc(last_access).timestamp()
             if la_ts > recent_cutoff:
                 continue
 
         created = mem.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
+        created = as_utc(created)
         age_days = (now - created).days
         if age_days >= evd:
             candidates.append((age_days - evd, mem))
@@ -161,8 +161,7 @@ class StalenessReviewer:
         age_by_id: dict[str, int] = {}
         for mem in candidates:
             created = mem.created_at
-            if created.tzinfo is None:
-                created = created.replace(tzinfo=UTC)
+            created = as_utc(created)
             age_days = (datetime.now(UTC) - created).days
             age_by_id[mem.id] = age_days
             facts_for_review.append(

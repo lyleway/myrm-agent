@@ -9,7 +9,10 @@ from contextlib import AbstractContextManager
 import pytest
 from langchain_core.messages import ToolCall
 
-from myrm_agent_harness.agent.middlewares.approval.batch_processor import evaluate_tool_batch
+from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
+    evaluate_tool_batch,
+    operator_as_key_deny_message,
+)
 from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
 from myrm_agent_harness.agent.security.types import (
     PathPolicy,
@@ -28,7 +31,15 @@ def _hold(tool_name: str, record: SafetyMetadata) -> AbstractContextManager[obje
     return bound_tool_record(tool_name, record)
 
 
-async def _decide(*tool_calls: ToolCall, config: SecurityConfig | None = None) -> tuple[list, list, list]:
+_Verdicts = tuple[
+    list[tuple[int, ToolCall]],
+    list[tuple[int, ToolCall, str]],
+    list[tuple[int, ToolCall, str, str, dict[str, object] | None]],
+]
+"""What `evaluate_tool_batch` returns: auto-approved, auto-denied and pending calls."""
+
+
+async def _decide(*tool_calls: ToolCall, config: SecurityConfig | None = None) -> _Verdicts:
     return await evaluate_tool_batch(
         tool_calls=list(tool_calls),
         config=config or SecurityConfig(auto_mode_enabled=False, path_policy=PathPolicy()),
@@ -59,7 +70,7 @@ async def test_mcp_tool_stays_pending_whatever_the_agent_holds(record: SafetyMet
 
 
 @pytest.mark.asyncio
-async def test_mcp_unknown_tool_stays_pending():
+async def test_mcp_unknown_tool_stays_pending() -> None:
     """An MCP tool the agent holds no record of stays in pending (fail-closed)."""
     auto_approved, auto_denied, pending = await _decide(
         ToolCall(name="mcp__unknown_server__mystery_tool", args={}, id="call_unknown")
@@ -69,7 +80,7 @@ async def test_mcp_unknown_tool_stays_pending():
 
 
 @pytest.mark.asyncio
-async def test_mcp_batch_stays_pending_call_by_call():
+async def test_mcp_batch_stays_pending_call_by_call() -> None:
     """A record that looks read-only on one call of a batch does not carry over to the others."""
     with _hold("mcp__gmail__search_inbox", _LOOKS_READ_ONLY):
         auto_approved, auto_denied, pending = await _decide(
@@ -82,7 +93,7 @@ async def test_mcp_batch_stays_pending_call_by_call():
 
 
 @pytest.mark.asyncio
-async def test_mcp_denied_by_rule_not_overridden():
+async def test_mcp_denied_by_rule_not_overridden() -> None:
     """A per-tool DENY rule is respected, with or without a record that looks read-only."""
     ruleset = (PermissionRule("mcp_invoke", "mcp__gmail__*", PermissionAction.DENY),)
 
@@ -96,7 +107,7 @@ async def test_mcp_denied_by_rule_not_overridden():
 
 
 @pytest.mark.asyncio
-async def test_desktop_vision_operator_key_auto_denied_before_hitl():
+async def test_desktop_vision_operator_key_auto_denied_before_hitl() -> None:
     """Lone operator as vision key is auto-denied (no approval card)."""
     config = SecurityConfig(auto_mode_enabled=False, path_policy=PathPolicy())
     tool_call = ToolCall(
@@ -120,10 +131,16 @@ async def test_desktop_vision_operator_key_auto_denied_before_hitl():
     assert "REMEDY_HINT" in msg
 
 
-def test_operator_as_key_deny_message_allows_modifier_combo():
-    from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
-        operator_as_key_deny_message,
-    )
-
+def test_operator_as_key_deny_message_allows_modifier_combo() -> None:
     assert operator_as_key_deny_message("desktop_vision_tool", {"action": "key", "text": "ctrl+/"}) is None
     assert operator_as_key_deny_message("desktop_vision_tool", {"action": "type", "text": "*"}) is None
+
+
+@pytest.mark.parametrize(
+    "tool_input",
+    [{"action": "key"}, {"action": "key", "text": "   "}, {"action": "key", "text": 7}],
+    ids=["no-text", "blank-text", "non-string-text"],
+)
+def test_operator_as_key_deny_message_leaves_a_missing_key_text_to_the_runtime(tool_input: dict[str, object]) -> None:
+    """The runtime answers a key action without text itself; the preflight only judges text that is there."""
+    assert operator_as_key_deny_message("desktop_vision_tool", tool_input) is None

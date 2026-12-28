@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 from croniter import croniter
 
 from myrm_agent_harness.toolkits.cron.types import Schedule, ScheduleKind
+from myrm_agent_harness.utils.time_utils import as_utc
 
 _GAP_SAMPLE_START = datetime(2030, 1, 1, tzinfo=UTC)
 _GAP_SAMPLE_FIRES = 41
@@ -38,7 +39,7 @@ def compute_prev_run(schedule: Schedule, reference: datetime | None = None) -> d
     Returns ``None`` for ONCE schedules or when no prior occurrence can be
     determined (e.g. an interval schedule with no anchor).
     """
-    now = _ensure_aware(reference or datetime.now(UTC))
+    now = as_utc(reference or datetime.now(UTC))
 
     if schedule.kind == ScheduleKind.CRON:
         return _prev_cron(schedule, now)
@@ -57,7 +58,7 @@ def compute_next_run(schedule: Schedule, reference: datetime | None = None) -> d
     Returns ``None`` when the schedule has no future occurrence (e.g. a
     one-shot whose time has passed).
     """
-    now = _ensure_aware(reference or datetime.now(UTC))
+    now = as_utc(reference or datetime.now(UTC))
 
     if schedule.kind == ScheduleKind.CRON:
         return _next_cron(schedule, now)
@@ -68,7 +69,7 @@ def compute_next_run(schedule: Schedule, reference: datetime | None = None) -> d
 
     if schedule.kind == ScheduleKind.ONCE:
         assert schedule.run_at
-        run_at = _ensure_aware(schedule.run_at)
+        run_at = as_utc(schedule.run_at)
         return run_at if run_at > now else None
 
     return None
@@ -131,11 +132,6 @@ def describe_schedule(schedule: Schedule) -> str:
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
-
-
-def _ensure_aware(dt: datetime) -> datetime:
-    """Attach UTC tzinfo to naive datetimes, pass aware ones through."""
-    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _prev_cron(schedule: Schedule, now: datetime) -> datetime:

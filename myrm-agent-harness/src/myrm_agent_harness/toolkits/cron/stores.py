@@ -31,11 +31,7 @@ from myrm_agent_harness.toolkits.cron.types import (
     JobStatus,
     is_system_job_name,
 )
-
-
-def _as_utc(moment: datetime) -> datetime:
-    """A timestamp without a zone is UTC by the store contract; a zoned one is converted."""
-    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+from myrm_agent_harness.utils.time_utils import as_utc
 
 
 class InMemoryCronStore:
@@ -148,9 +144,9 @@ class InMemoryCronStore:
             if job is None or job.status != JobStatus.ACTIVE or job.next_run_at is None:
                 return False
             now = datetime.now(UTC)
-            if _as_utc(job.next_run_at) > now:
+            if as_utc(job.next_run_at) > now:
                 return False
-            job.next_run_at = _as_utc(next_run_at)
+            job.next_run_at = as_utc(next_run_at)
             job.updated_at = now
             return True
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -101,7 +100,7 @@ async def _spawn_background(
 @pytest.mark.asyncio
 async def test_rest_list_and_get_shell_task(tmp_path: Path) -> None:
     chat_id = f"rest-list-{uuid.uuid4().hex[:12]}"
-    sleep_cmd = f'{sys.executable} -c "import time; time.sleep(30)"'
+    sleep_cmd = "sleep 30"
     pid, job_id = await _spawn_background(
         tmp_path,
         chat_id=chat_id,
@@ -133,7 +132,7 @@ async def test_rest_list_and_get_shell_task(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_rest_cancel_shell_task(tmp_path: Path) -> None:
     chat_id = f"rest-cancel-{uuid.uuid4().hex[:12]}"
-    long_cmd = f'{sys.executable} -c "import time; time.sleep(60)"'
+    long_cmd = "sleep 60"
     pid, job_id = await _spawn_background(
         tmp_path,
         chat_id=chat_id,
@@ -185,7 +184,7 @@ async def test_rest_invalid_shell_id_returns_404() -> None:
 @pytest.mark.asyncio
 async def test_rest_shell_failed_task_exposes_exit_metadata(tmp_path: Path) -> None:
     chat_id = f"rest-fail-{uuid.uuid4().hex[:12]}"
-    fail_cmd = f'{sys.executable} -c "import sys; sys.exit(42)"'
+    fail_cmd = "exit 42"
     pid, job_id = await _spawn_background(
         tmp_path,
         chat_id=chat_id,
@@ -210,11 +209,7 @@ async def test_rest_shell_failed_task_exposes_exit_metadata(tmp_path: Path) -> N
 
 
 def _stdin_echo_cmd() -> str:
-    return (
-        f"{sys.executable} -c "
-        '"import sys,time; line=sys.stdin.readline(); '
-        "print('MYRM_STDIN_ECHO:'+line.strip(), flush=True); time.sleep(30)\""
-    )
+    return "read -r line; printf 'MYRM_STDIN_ECHO:%s\\n' \"$line\"; sleep 30"
 
 
 async def _wait_stdout_tail_contains(pid: int, needle: str, *, timeout_sec: float = 10.0) -> None:
@@ -289,7 +284,7 @@ async def test_rest_shell_stdin_rejects_exited_task(tmp_path: Path) -> None:
     pid, job_id = await _spawn_background(
         tmp_path,
         chat_id=chat_id,
-        command=f'{sys.executable} -c "print(1)"',
+        command="printf '1\\n'",
         reason="rest stdin exited integration",
     )
     task_id = f"shell:{job_id}"
@@ -326,17 +321,13 @@ async def test_rest_shell_stdin_404_unknown_task() -> None:
 async def test_rest_shell_stdin_close_eof(tmp_path: Path) -> None:
     """Verify that stdin close propagates EOF and the REST endpoint reflects it.
 
-    Uses `input()` (reads one line) with submit=True (appends newline) so
-    the child returns immediately without needing OS-level EOF propagation
-    which is unreliable under asyncio subprocess PIPE on macOS.
+    Uses `read` (reads one line) with submit=True (appends newline) so
+    the job returns from its read immediately without needing OS-level EOF
+    propagation, which is unreliable under asyncio subprocess PIPE on macOS.
     """
     chat_id = f"rest-stdin-close-{uuid.uuid4().hex[:12]}"
-    close_cmd = (
-        f"{sys.executable} -c "
-        '"import sys; line=input(); '
-        "print('MYRM_STDIN_CLOSED:'+str(len(line)), flush=True); "
-        'import time; time.sleep(5)"'
-    )
+    # awk writes the count as one line: a PTY that echoes the EOF key would otherwise land its echo inside a split line.
+    close_cmd = 'read -r line; awk -v line="$line" \'BEGIN { printf "MYRM_STDIN_CLOSED:%d\\n", length(line) }\'; sleep 5'
     pid, job_id = await _spawn_background(
         tmp_path,
         chat_id=chat_id,

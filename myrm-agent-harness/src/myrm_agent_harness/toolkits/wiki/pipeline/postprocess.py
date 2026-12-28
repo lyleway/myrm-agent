@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from ..core.claims_contract import (
@@ -79,7 +80,7 @@ async def generate_backlinks(
             if not added:
                 continue
 
-            article_path.write_text(merged, encoding="utf-8")
+            atomic_write(article_path, merged, mode=None)
             backlinks_count += added
 
             if indexer is None:

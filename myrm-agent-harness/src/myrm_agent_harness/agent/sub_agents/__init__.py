@@ -7,7 +7,7 @@ Configuration Architecture:
 Configuration Loading:
 - Business layer explicitly provides configuration directory path
 - Framework layer loads and validates YAML files
-- See business layer configs/subagents/_ARCH.md for format details
+- See `myrm-agent-server/app/config/subagents/_ARCH.md` (business layer) for format details
 
 [INPUT]
 - (none)

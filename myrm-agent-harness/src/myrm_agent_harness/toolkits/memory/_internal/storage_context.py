@@ -26,6 +26,7 @@ from myrm_agent_harness.toolkits.memory.types import (
     ProceduralMemory,
     ProfileEntry,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory.protocols.relational import RelationalStoreProtocol
@@ -90,8 +91,7 @@ async def load_context(
             if working_state and working_state_updated_at:
                 try:
                     updated_at = datetime.fromisoformat(working_state_updated_at)
-                    if updated_at.tzinfo is None:
-                        updated_at = updated_at.replace(tzinfo=UTC)
+                    updated_at = as_utc(updated_at)
                     if (datetime.now(UTC) - updated_at).days < WORKING_STATE_TTL_DAYS:
                         ctx["working_state"] = working_state
                 except (ValueError, TypeError):
