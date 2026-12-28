@@ -108,13 +108,17 @@ def _diagnose_outranking(
 ) -> DiagnosticResult | None:
     """A failure whose classification outranks the keywords found in the exception text.
 
-    The keyword families below read a WAF challenge page (403) as a rejected key, a subscription tier gate (429) as
-    a rate limit and a provider policy block (403, 404) as a missing model. The classifier weighs the status against
-    the provider's payload, so its verdict wins for these. A tier gate and a policy block are no failure of the key,
-    the model or the window: the provider's own words say what the plan or the account lacks.
+    The keyword families below read a WAF challenge page (403) as a rejected key, a billing/plan-quota
+    exhaustion sent with 403/429 as a rejected key or rate limit, a subscription tier gate (429) as a
+    rate limit and a provider policy block (403, 404) as a missing model. The classifier weighs the
+    status against the provider's payload, so its verdict wins for these. A tier gate and a policy
+    block are no failure of the key, the model or the window: the provider's own words say what the
+    plan or the account lacks.
     """
     if reason is FailoverReason.CHALLENGE_BLOCKED:
         return build_catalog_result("challenge_blocked", locale, cooldown_remaining_ms)
+    if reason is FailoverReason.BILLING:
+        return build_catalog_result("billing", locale, cooldown_remaining_ms)
     if reason in _PROVIDER_WORDS_REASONS:
         return build_catalog_result("unknown", locale, cooldown_remaining_ms, error_message=error_text(exc))
     return None

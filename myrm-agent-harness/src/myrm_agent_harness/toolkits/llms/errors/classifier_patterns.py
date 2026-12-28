@@ -205,7 +205,35 @@ _USAGE_LIMIT_TRANSIENT_SIGNALS = [
     "requests remaining",
     "periodic",
     "window",
+    "稍后重试",
+    "稍后再试",
+    "请稍候",
+    "每分钟",
+    "每秒",
+    "并发",
 ]
+
+# Short rate-window tokens (RPM/TPM/per-second/per-minute) that signal a transient throttle
+# even when the surrounding message mentions a plan or usage limit. Deliberately excludes
+# daily/monthly windows so per-day/monthly exhaustion stays BILLING.
+_SHORT_RATE_WINDOW_RE = re.compile(
+    r"\b(?:rpm|tpm|qps|qpm)\b|per[\s-]+(?:second|minute)",
+    re.IGNORECASE,
+)
+
+# Narrow plan/key/account usage-exhaustion phrases commonly returned with HTTP 429. Evaluated
+# ahead of `_RATE_LIMIT_RE` (`\b429\b`) only when no transient signal is present, so standard
+# "Rate limit exceeded" / "TPM limit exceeded" and transient Chinese throttles stay RATE_LIMIT.
+_PLAN_QUOTA_LIMIT_RE = re.compile(
+    r"\bkey\s+limit\s+exceeded\b"
+    r"|\b(?:monthly|daily|weekly|token\s*plan)\s+(?:(?:usage|spend(?:ing)?|credit)\s+)?limits?\b"
+    r"|\b(?:plan|account|subscription|usage)\s+(?:(?:usage|spend(?:ing)?|credit)\s+)?limits?\b"
+    r"[^.\n]{0,40}\b(?:exceeded|reached|exhausted|hit|met|capped)\b"
+    r"|\b(?:exceeded|reached|hit|exhausted|surpassed)\b[^.\n]{0,40}"
+    r"\b(?:plan|account|subscription|usage)\s+(?:(?:usage|spend(?:ing)?|credit)\s+)?limits?\b"
+    r"|用量上限|额度上限",
+    re.IGNORECASE,
+)
 
 _USAGE_LIMIT_PATTERNS = ["usage limit", "quota", "limit exceeded", "key limit exceeded"]
 

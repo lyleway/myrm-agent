@@ -43,11 +43,13 @@ from .classifier_patterns import (
     _OVERLOADED_503_RE,
     _OVERLOADED_RE,
     _PAYLOAD_TOO_LARGE_RE,
+    _PLAN_QUOTA_LIMIT_RE,
     _PROVIDER_FORMAT_400_RE,
     _PROVIDER_POLICY_BLOCKED_RE,
     _RATE_LIMIT_RE,
     _REASONING_MANDATORY_RE,
     _SAFETY_BLOCK_RE,
+    _SHORT_RATE_WINDOW_RE,
     _THINKING_SIGNATURE_RE,
     _TIMEOUT_RE,
     _TLS_TRANSPORT_RE,
@@ -172,6 +174,11 @@ def _is_transport_failure(exc: Exception) -> bool:
     return any(isinstance(cause, httpx.TransportError) for cause in walk_exception_chain(exc))
 
 
+def _has_transient_usage_signal(msg: str) -> bool:
+    """Whether a usage-limit message carries an explicit retry or short rate-window hint."""
+    return any(p in msg for p in _USAGE_LIMIT_TRANSIENT_SIGNALS) or _SHORT_RATE_WINDOW_RE.search(msg) is not None
+
+
 def classify_failover_reason(exc: Exception) -> FailoverReason:
     """Classify an LLM exception into a ``FailoverReason`` using deep inspection.
 
@@ -220,6 +227,12 @@ def classify_failover_reason(exc: Exception) -> FailoverReason:
     if _BILLING_RE.search(msg) or _QUOTA_EXHAUSTED_RE.search(msg) or has_rejected_quota_window(exc):
         return FailoverReason.BILLING
 
+    # 1.5. Plan / Key / Account Usage Limit (disambiguated before `\b429\b` in _RATE_LIMIT_RE)
+    if _PLAN_QUOTA_LIMIT_RE.search(msg):
+        if _has_transient_usage_signal(msg):
+            return FailoverReason.RATE_LIMIT
+        return FailoverReason.BILLING
+
     # 2. Rate Limit
     if _RATE_LIMIT_RE.search(msg):
         return FailoverReason.RATE_LIMIT
@@ -227,8 +240,7 @@ def classify_failover_reason(exc: Exception) -> FailoverReason:
     # Usage Disambiguation (Rate Limit vs Billing)
     has_usage_limit = any(p in msg for p in _USAGE_LIMIT_PATTERNS)
     if has_usage_limit:
-        has_transient = any(p in msg for p in _USAGE_LIMIT_TRANSIENT_SIGNALS)
-        if has_transient:
+        if _has_transient_usage_signal(msg):
             return FailoverReason.RATE_LIMIT
         return FailoverReason.BILLING
 
