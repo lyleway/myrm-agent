@@ -1,8 +1,6 @@
 """Safety guardrails for desktop control tools.
 
 Covered guardrails:
-- Blocked key combos: prevents dangerous system shortcuts (macOS + Windows)
-- Operator-as-key rejection: printable operators must not be used as vision `key` names
 - Dangerous type-text patterns: prevents shell injection via typed text
 - Sensitive app guard: prevents interaction with financial, communication, and password management applications; a refusal names the matched application or keyword and never the window title
 - Screen lock and physical sleep gate: hard interruption on locked or asleep desktop
@@ -15,10 +13,11 @@ Covered guardrails:
 [OUTPUT]
 - ScreenLockedInterruptionError, PhysicalSleepInterruptionError, check_screen_lock_safety, ensure_screen_safe
 - SCREEN_LOCKED_REFUSAL, DISPLAY_SLEEPING_REFUSAL, SNAPSHOT_SCREEN_LOCKED_REFUSAL, SNAPSHOT_DISPLAY_SLEEPING_REFUSAL (model-facing refusal wording for an unusable screen)
-- is_blocked_key_combo, is_dangerous_type_text, is_sensitive_app, check_vision_key_safety
+- is_dangerous_type_text, is_sensitive_app
 
 [POS]
-Desktop safety guardrail layer. Intercepts dangerous keystrokes, sensitive applications, and screen lock/sleep states.
+Desktop safety guardrail layer. Intercepts dangerous typed text, sensitive applications, and screen lock/sleep states;
+the block list for key combinations is `keys/blocking.py`.
 """
 
 from __future__ import annotations
@@ -31,34 +30,6 @@ from myrm_agent_harness.toolkits.computer_use.iphone_mirror import (
 )
 from myrm_agent_harness.toolkits.computer_use.types import ModifierKey, ScreenLockState
 
-# Sole key tokens that models mistake for "key names" (KimiCU calculator pitfall).
-# Use type / click @dref instead — never vision key= or keyboard press of these alone.
-_OPERATOR_AS_KEY_TOKENS: frozenset[str] = frozenset({"*", "/", "+", "-", "%", "="})
-
-_KEY_ALIASES: dict[str, str] = {
-    "command": "cmd",
-    "control": "ctrl",
-    "alt": "option",
-    "meta": "cmd",
-    "super": "cmd",
-    "opt": "option",
-    "windows": "win",
-}
-
-_BLOCKED_KEY_COMBOS: frozenset[frozenset[str]] = frozenset(
-    {
-        frozenset({"cmd", "shift", "backspace"}),
-        frozenset({"cmd", "option", "backspace"}),
-        frozenset({"cmd", "ctrl", "q"}),
-        frozenset({"cmd", "shift", "q"}),
-        frozenset({"cmd", "option", "shift", "q"}),
-        frozenset({"win", "l"}),
-        frozenset({"ctrl", "option", "delete"}),
-        frozenset({"ctrl", "option", "del"}),
-        frozenset({"option", "f4"}),
-    }
-)
-
 _DANGEROUS_TYPE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"curl\s+[^|]*\|\s*(?:ba)?sh", re.IGNORECASE),
     re.compile(r"wget\s+[^|]*\|\s*(?:ba)?sh", re.IGNORECASE),
@@ -66,42 +37,6 @@ _DANGEROUS_TYPE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\brm\s+-rf\s+(?:/|~/|\$HOME)", re.IGNORECASE),
     re.compile(r":\s*\(\)\s*\{[^}]*\}\s*;?\s*:", re.IGNORECASE),
 )
-
-
-def canonicalize_key_combo(keys: str) -> frozenset[str]:
-    # Split on "+" and "-" so a hyphenated spelling of a blocked combination ("cmd-q") is matched too and a bare "-"
-    # token cannot slip past the block list.
-    parts = [p.strip().lower() for p in re.split(r"\s*[+\-]\s*", keys) if p.strip()]
-    return frozenset(_KEY_ALIASES.get(part, part) for part in parts)
-
-
-def is_blocked_key_combo(keys: str) -> str | None:
-    canon = canonicalize_key_combo(keys)
-    if canon in _BLOCKED_KEY_COMBOS:
-        return f"Blocked dangerous key combination: {keys}"
-    return None
-
-
-def is_operator_as_key_name(keys: str) -> str | None:
-    """Reject sole printable operators used as vision ``key`` / keyboard key names.
-
-    Combos that include modifiers (e.g. ``ctrl+/``, ``ctrl+-``) are allowed.
-    Lone ``+`` is matched on the stripped string first: ``canonicalize_key_combo``
-    splits on ``+`` and would otherwise drop the token.
-    """
-    stripped = keys.strip()
-    if stripped in _OPERATOR_AS_KEY_TOKENS:
-        token = stripped
-    else:
-        canon = canonicalize_key_combo(keys)
-        if len(canon) != 1 or next(iter(canon)) not in _OPERATOR_AS_KEY_TOKENS:
-            return None
-        token = next(iter(canon))
-    return (
-        f"Rejected printable operator {token!r} as a key name. "
-        "Use desktop_vision_tool action=type (or desktop_interact_tool type/set_value), "
-        "or click the matching calculator/@dref button via desktop_interact_tool."
-    )
 
 
 def is_dangerous_type_text(text: str) -> str | None:

@@ -76,6 +76,27 @@ async def test_record_inbound_stamps_learning_eligibility_by_sender_trust(
 
 
 @pytest.mark.asyncio
+async def test_group_rows_are_not_learnable_unless_the_caller_vouches_for_the_sender() -> None:
+    """Group rows are written without ``is_authenticated``, so even an owner-named sender yields a non-learnable row."""
+    msg = InboundMessage(
+        channel="telegram",
+        sender_id="sender_1",
+        sender_name="Alice",
+        chat_id="group_1",
+        is_group=True,
+        user_id="owner_1",
+        content="这是一段有价值的用户业务需求与背景说明",
+    )
+
+    with patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session:
+        mock_get_session.return_value.__aenter__.return_value = AsyncMock()
+        entry = await ChannelDataPlaneService.record_inbound(msg, is_trigger=False)
+
+    assert entry is not None
+    assert entry.learning_eligible is False
+
+
+@pytest.mark.asyncio
 async def test_policy_resolver_open_mode_privilege_escalation_defense() -> None:
     """Verify open DM policy assigns sandboxed guest identity instead of default_user_id."""
     pairing_store = AsyncMock()

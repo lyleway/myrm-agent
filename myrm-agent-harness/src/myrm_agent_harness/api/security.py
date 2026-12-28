@@ -14,9 +14,10 @@ External consumers import here instead of reaching into ``agent.security``.
 - core.security.guards.privacy_ladder::PrivacyFailClosedViolationError (POS: 隐私梯度阻断异常，宿主按类型拦截并提示用户)
 - core.security.missing_semantics::MissingSemanticsBlockedError (POS: 缺失语义门禁阻断异常，宿主按类型拦截并提示用户)
 - core.security.safe_git::GitHardeningError / HARDENED_GIT_ENV / hardened_git_argv / hardened_git_argv_async / require_own_repository (POS: 应用自己发起的 git 命令所用的加固 argv 与写树命令的无提示环境，仓库自带配置无法借此执行程序，且文件夹的仓库必须是它自己的)
+- utils.url_syntax::parse_outbound_url (POS: 外发 URL 的规范写法与语法校验，返回规范 URL 与主机名，或拒绝原因)
 
 [OUTPUT]
-- myrm_agent_harness.api.security → server 统一安全策略、隐私策略预演、挂机安全气囊、锁屏/在场探针与遮罩窗截图排除、隐私与缺失语义门禁阻断异常、加固 git 命令 argv 导出接口
+- myrm_agent_harness.api.security → server 统一安全策略、隐私策略预演、挂机安全气囊、锁屏/在场探针与遮罩窗截图排除、隐私与缺失语义门禁阻断异常、加固 git 命令 argv 导出接口、外发 URL 的规范写法与语法校验
 """
 
 from __future__ import annotations
@@ -89,6 +90,7 @@ from myrm_agent_harness.toolkits.computer_use.screen_detector import (
 )
 from myrm_agent_harness.toolkits.computer_use.types import ScreenLockState
 from myrm_agent_harness.toolkits.ssh_remote import ReadOnlySSHValidator
+from myrm_agent_harness.utils.url_syntax import parse_outbound_url
 from myrm_agent_harness.utils.url_utils import (
     clear_dynamic_blocked_hostnames,
     register_blocked_hostnames,
@@ -133,6 +135,7 @@ __all__ = [
     "hid_idle_seconds",
     "is_untrusted_ingress_active",
     "load_managed_approval_policy_from_env",
+    "parse_outbound_url",
     "preview_privacy_policy",
     "register_blocked_hostnames",
     "require_own_repository",

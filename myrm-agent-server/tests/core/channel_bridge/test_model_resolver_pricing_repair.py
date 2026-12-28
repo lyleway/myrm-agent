@@ -142,3 +142,18 @@ def test_explicit_user_price_applies_only_to_caller_and_keeps_catalog_tiers_for_
     # Global catalog was never mutated: another caller without override still gets vendor tiered pricing.
     assert store._REGISTERED == {}
     assert sum(cost_per_token("dashscope/qwen3-max", 130_000, 1_000) or ()) == pytest.approx(0.405)
+
+
+def test_enrich_model_pricing_returns_lightweight_stub_untouched() -> None:
+    """Lightweight config stubs (e.g. SimpleNamespace without model_pricing/model_copy) pass through safely."""
+    from types import SimpleNamespace
+
+    stub = SimpleNamespace(model="stub")
+    assert enrich_model_pricing(stub, {}) is stub  # type: ignore[arg-type]
+    assert (
+        enrich_model_pricing(
+            stub,  # type: ignore[arg-type]
+            {"customModelInfo": {"stub": {"source": "user", "input_cost_per_million": 1.0, "output_cost_per_million": 2.0}}},
+        )
+        is stub
+    )

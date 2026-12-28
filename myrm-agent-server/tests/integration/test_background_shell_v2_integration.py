@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import shlex
-import sys
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -112,7 +111,8 @@ async def test_bash_process_output_and_wait_integration(tmp_path: Path) -> None:
     ticker = tmp_path / "ticker.py"
     ticker.write_text(_TICKER_SCRIPT, encoding="utf-8")
     gate = tmp_path / "gate"
-    cmd = f"{shlex.quote(sys.executable)} {shlex.quote(str(ticker))} {shlex.quote(str(gate))}"
+    # A job names no absolute interpreter: the bash gate refuses a path outside the workspace, so ``python3`` comes from PATH.
+    cmd = f"python3 {shlex.quote(str(ticker))} {shlex.quote(str(gate))}"
 
     with (
         patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", AsyncMock()),
@@ -172,7 +172,7 @@ async def test_auto_yield_whitelist_command(tmp_path: Path) -> None:
 async def test_rest_preview_redacts_secrets(tmp_path: Path) -> None:
     chat_id = f"v2-redact-{uuid.uuid4().hex[:12]}"
     secret = "sk-live-abcdefghijklmnopqrstuvwxyz"
-    cmd = f"{sys.executable} -c \"print('{secret}', flush=True)\""
+    cmd = f"printf '%s\\n' {shlex.quote(secret)}"
     pid, job_id = await _spawn_background(tmp_path, chat_id=chat_id, command=cmd, reason="redact integration")
 
     deadline = time.monotonic() + _EVENT_WAIT_S
@@ -239,7 +239,7 @@ async def test_finish_handler_dedupe_integration() -> None:
 @pytest.mark.asyncio
 async def test_count_running_hook_matches_registry(tmp_path: Path) -> None:
     chat_id = f"v2-count-{uuid.uuid4().hex[:12]}"
-    sleep_cmd = f'{sys.executable} -c "import time; time.sleep(30)"'
+    sleep_cmd = "sleep 30"
     await _spawn_background(tmp_path, chat_id=chat_id, command=sleep_cmd, reason="count hook")
     assert count_running_background_shell_jobs() >= 1
     assert count_running_background_shell_jobs() == get_background_registry().count_running()

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import httpx
 import pytest
@@ -119,3 +120,63 @@ async def test_the_credential_goes_to_the_platform_and_to_no_host_the_attachment
     assert {request.url.host for request in foreign} == _FOREIGN_HOSTS, "the redirect chain was not fetched"
     assert any(_carries(request, platform.secret) for request in own), "the platform client carried no credential"
     assert [request for request in foreign if _carries(request, platform.secret)] == []
+    if platform.api_host == "slack.com":
+        upload_puts = [request for request in wire.requests if request.method == "PUT"]
+        assert len(upload_puts) == 1
+        assert upload_puts[0].url.host == "files.slack.com"
+        assert not _carries(upload_puts[0], platform.secret), "Slack bot token leaked to upload_url"
+
+
+@pytest.mark.parametrize(
+    "bad_upload_url",
+    [
+        "http://files.slack.com/upload/1",
+        "https://evil.example/upload/1",
+        "https://files.slack.com.evil.example/upload/1",
+        "https://user:pass@files.slack.com/upload/1",
+        "https://files.slack.com:8443/upload/1",
+    ],
+)
+async def test_slack_upload_rejects_untrusted_upload_url(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, bad_upload_url: str
+) -> None:
+    recorded = _Wire()
+
+    async def handle(_transport: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+        recorded.requests.append(request)
+        if request.url.path.endswith("/files.getUploadURLExternal"):
+            return _json(request, {"ok": True, "upload_url": bad_upload_url, "file_id": "F1"})
+        return httpx.Response(200, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    report = tmp_path / "a.txt"
+    report.write_text("secret-file")
+    attachment = MediaAttachment(media_type=MediaType.DOCUMENT, path=str(report), filename="a.txt")
+
+    ok = await SlackChannel(bot_token="xoxb-secret-token")._api.upload_file("C1", attachment, None)
+
+    assert not ok
+    assert [request for request in recorded.requests if request.method == "PUT"] == []
+
+
+async def test_slack_upload_does_not_follow_redirect(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    recorded = _Wire()
+
+    async def handle(_transport: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+        recorded.requests.append(request)
+        if request.url.path.endswith("/files.getUploadURLExternal"):
+            return _json(request, {"ok": True, "upload_url": "https://files.slack.com/upload/redir", "file_id": "F1"})
+        if request.url.host == "files.slack.com":
+            return httpx.Response(307, headers={"Location": _FINAL}, request=request)
+        return httpx.Response(200, request=request)
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    report = tmp_path / "a.txt"
+    report.write_text("secret-file")
+    attachment = MediaAttachment(media_type=MediaType.DOCUMENT, path=str(report), filename="a.txt")
+
+    ok = await SlackChannel(bot_token="xoxb-secret-token")._api.upload_file("C1", attachment, None)
+
+    assert not ok
+    assert [request for request in recorded.requests if request.url.host == "1.1.1.1"] == []
+    assert [request for request in recorded.requests if request.url.path.endswith("/files.completeUploadExternal")] == []

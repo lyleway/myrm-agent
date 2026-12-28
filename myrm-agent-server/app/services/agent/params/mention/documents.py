@@ -4,6 +4,8 @@
 [OUTPUT]
 - _parse_document / _parse_stored_document: Office text extraction from a path or from bytes
 - _DOCUMENT_EXTENSIONS / _BINARY_EXTENSIONS: the classification both import paths share
+- _BINARY_CONTENT_HINT: the sentence both import paths give the model about a binary file
+- _is_binary_content / _BINARY_PROBE_BYTES: the NUL probe over the first bytes of a file that decides binary content
 
 [POS]
 Document classification and parsing for @-mentioned files. Kept separate because both the workspace
@@ -41,6 +43,16 @@ _BINARY_EXTENSIONS = {
     ".bin",
     ".pdf",
 }
+
+# file_read_tool opens images, video, PDF and Office documents and no other binary, so the hint names those kinds.
+_BINARY_CONTENT_HINT = "use file_read_tool for images, video, PDF or Office documents"
+# Git's binary heuristic reads this window: a NUL at index 7999 makes content binary, one at index 8000 does not.
+_BINARY_PROBE_BYTES = 8000
+
+
+def _is_binary_content(data: bytes) -> bool:
+    """Whether a NUL sits in the probe window. UTF-16 text has NULs too and counts as binary."""
+    return b"\x00" in data[:_BINARY_PROBE_BYTES]
 
 
 def _parse_document(path: str, ext: str) -> str | None:

@@ -14,6 +14,7 @@ from app.channels.protocols.pairing import (
     GroupTriggerMode,
 )
 from app.channels.routing.bot_loop_guard import BotLoopGuard
+from app.channels.routing.channel_data_plane import ChannelDataPlaneService
 from app.channels.types import InboundMessage
 from tests.channels.policy_resolver_testkit import make_message, make_resolver
 from tests.support.fake_secrets import github_token
@@ -212,18 +213,20 @@ class TestBotSenderGate:
         assert second is None
 
     @pytest.mark.asyncio
+    @patch.object(ChannelDataPlaneService, "get_recent_context_entries", new=AsyncMock(return_value=[]))
     async def test_bot_chatter_not_buffered_for_context(self) -> None:
         r = make_resolver(policy=self._group_policy(free_response=set()))
         await r.resolve_group_user(
             make_message(content="beep boop", is_group=True, chat_id="grp-1", mentioned=False, is_bot=True)
         )
-        assert r._context_buffer.drain("grp-1") == ()
+        assert await r._context_buffer.drain_async("test", "grp-1") == ()
         await r.resolve_group_user(make_message(content="hello team", is_group=True, chat_id="grp-1", mentioned=False))
-        buffered = r._context_buffer.drain("grp-1")
+        buffered = await r._context_buffer.drain_async("test", "grp-1")
         assert len(buffered) == 1
         assert buffered[0].content == "hello team"
 
     @pytest.mark.asyncio
+    @patch.object(ChannelDataPlaneService, "get_recent_context_entries", new=AsyncMock(return_value=[]))
     async def test_buffered_chatter_has_credentials_masked(self) -> None:
         """The in-memory fallback reaches a later prompt like the ledger rows do, so it never keeps a raw credential."""
         token = github_token("a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8")
@@ -235,7 +238,7 @@ class TestBotSenderGate:
             await r.resolve_group_user(
                 make_message(content=f"my token {token} ok", is_group=True, chat_id="grp-1", mentioned=False)
             )
-        buffered = r._context_buffer.drain("grp-1")
+        buffered = await r._context_buffer.drain_async("test", "grp-1")
         assert len(buffered) == 1
         assert token[6:-4] not in buffered[0].content
         assert buffered[0].content.startswith("my token ")

@@ -25,7 +25,12 @@ class ChannelMessageRepository:
         session: AsyncSession,
         message: ChannelMessageModel,
     ) -> ChannelMessageModel:
-        """Atomically persist a single redacted and tagged channel message with idempotent collision handling."""
+        """Persist one redacted and tagged channel message; a duplicate ``message_id`` is absorbed.
+
+        The session must already hold the SQLite write lock (``factory.acquire_write_lock``) before its first statement.
+        The savepoint has to open after the lock: taking the lock commits the transaction first, and that commit
+        discards a savepoint opened before it, so the release fails. A duplicate rolls back only the savepoint.
+        """
         try:
             if hasattr(session, "begin_nested"):
                 nested = session.begin_nested()
@@ -179,7 +184,7 @@ class ChannelMessageRepository:
         channel: str,
         chat_id: str | None = None,
     ) -> int:
-        """GDPR Right to be Forgotten: clear all ambient messages for a given channel/chat."""
+        """GDPR Right to be Forgotten: delete a channel's ledger rows, or one chat's, triggers and ambient messages alike."""
         stmt = delete(ChannelMessageModel).where(ChannelMessageModel.channel == channel)
         if chat_id:
             stmt = stmt.where(ChannelMessageModel.chat_id == chat_id)

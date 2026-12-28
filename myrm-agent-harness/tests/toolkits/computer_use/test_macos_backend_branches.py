@@ -25,6 +25,7 @@ from myrm_agent_harness.toolkits.computer_use.backends.macos.backend import (
     _detect_dpi_scale_quartz,
 )
 from myrm_agent_harness.toolkits.computer_use.backends.macos.background import _WindowTarget
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.types import ScreenLockState
 
 
@@ -69,14 +70,40 @@ class TestInputPrimitiveErrorPaths:
     @pytest.mark.asyncio()
     async def test_key_single_press_branch(self, backend: MacOSBackend) -> None:
         with patch("asyncio.to_thread") as to_thread:
-            result = await backend.key("escape")
+            result = await backend.key(KeyCombo(frozenset(), "escape"))
         assert result.success is True
-        assert to_thread.call_args[0][1] == "escape"
+        to_thread.assert_awaited_once_with(macos_mod.macos_input.press, "escape")
+
+    @pytest.mark.asyncio()
+    @pytest.mark.parametrize(
+        ("combo", "names"),
+        [
+            (KeyCombo(frozenset({"meta"}), "q"), ("command", "q")),
+            (KeyCombo(frozenset({"shift", "alt", "ctrl"}), "t"), ("ctrl", "option", "shift", "t")),
+            (KeyCombo(frozenset({"meta", "shift"}), "+"), ("command", "shift", "+")),
+            (KeyCombo(frozenset({"ctrl"}), "/"), ("ctrl", "/")),
+        ],
+    )
+    async def test_a_combination_is_pressed_in_quartz_names_modifiers_first(
+        self, backend: MacOSBackend, combo: KeyCombo, names: tuple[str, ...]
+    ) -> None:
+        with patch("asyncio.to_thread") as to_thread:
+            result = await backend.key(combo)
+        assert result.success is True
+        to_thread.assert_awaited_once_with(macos_mod.macos_input.hotkey, *names)
+
+    @pytest.mark.asyncio()
+    async def test_a_key_macos_cannot_press_is_a_failure_and_presses_nothing(self, backend: MacOSBackend) -> None:
+        with patch("asyncio.to_thread") as to_thread:
+            result = await backend.key(KeyCombo(frozenset(), "browserback"))
+        assert result.success is False
+        assert result.error == "Key 'browserback' has no spelling on macos"
+        to_thread.assert_not_awaited()
 
     @pytest.mark.asyncio()
     async def test_key_error_is_reported(self, backend: MacOSBackend) -> None:
         with patch("asyncio.to_thread", side_effect=RuntimeError("boom")):
-            result = await backend.key("ctrl+c")
+            result = await backend.key(KeyCombo(frozenset({"ctrl"}), "c"))
         assert result.success is False
 
     @pytest.mark.asyncio()

@@ -16,6 +16,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.linux import text_io as linux_text_io
 from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import LinuxBackend
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.types import ActionResult
 
 from ._linux_x_fakes import install_fake_x_tools, pasted, process_ends
@@ -42,7 +43,7 @@ def fake_x_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, P
 _ACTIONS: dict[str, tuple[str, Callable[[LinuxBackend], Awaitable[ActionResult]]]] = {
     "type_text_ascii": ("xdotool", lambda b: b.type_text("abc")),
     "type_text_non_ascii": ("xclip", lambda b: b.type_text("你好")),
-    "key": ("xdotool", lambda b: b.key("ctrl+c")),
+    "key": ("xdotool", lambda b: b.key(KeyCombo(frozenset({"ctrl"}), "c"))),
     "mouse_move": ("xdotool", lambda b: b.mouse_move(1, 2)),
     "click": ("xdotool", lambda b: b.click(1, 2)),
     "click_with_modifier": ("xdotool", lambda b: b.click(1, 2, modifiers=["ctrl"])),
@@ -87,23 +88,48 @@ class TestDisplaySelection:
 
 class TestKey:
     @pytest.mark.asyncio
-    async def test_key_names_are_arguments_not_shell_code(
+    @pytest.mark.parametrize(
+        ("combo", "argument"),
+        [
+            (KeyCombo(frozenset({"ctrl"}), "c"), "ctrl+c"),
+            (KeyCombo(frozenset({"meta"}), "q"), "super+q"),
+            (KeyCombo(frozenset({"shift", "alt", "ctrl", "meta"}), "t"), "super+ctrl+alt+shift+t"),
+            (KeyCombo(frozenset({"ctrl"}), "/"), "ctrl+slash"),
+            (KeyCombo(frozenset({"ctrl"}), "+"), "ctrl+plus"),
+            (KeyCombo(frozenset(), "enter"), "Return"),
+            (KeyCombo(frozenset(), "pageup"), "Prior"),
+        ],
+    )
+    async def test_a_combination_is_one_xdotool_argument(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], combo: KeyCombo, argument: str
+    ) -> None:
+        result = await backend.key(combo)
+
+        assert result.success is True
+        # One xdotool call, and its single key argument holds the whole combination: xdotool presses the keys of one
+        # argument together, so `ctrl c` (the combination split in two) would tap Ctrl and then type c.
+        assert fake_x_tools["argv"].read_text().splitlines() == [f"key -- {argument}"]
+
+    @pytest.mark.asyncio
+    async def test_a_key_outside_the_vocabulary_never_reaches_xdotool(
         self, backend: LinuxBackend, fake_x_tools: dict[str, Path], tmp_path: Path
     ) -> None:
         marker = tmp_path / "injected"
 
-        result = await backend.key(f"a; touch {marker}")
+        result = await backend.key(KeyCombo(frozenset(), f"a; touch {marker}"))
 
-        assert result.success is True
+        assert result.success is False
+        assert "has no spelling on linux" in (result.error or "")
         assert not marker.exists()
-        # The whole text arrived as xdotool arguments (the fake joins argv with spaces).
-        assert fake_x_tools["argv"].read_text().split("\n")[0] == f"key -- a; touch {marker}"
+        assert fake_x_tools["argv"].read_text() == ""
 
     @pytest.mark.asyncio
     async def test_unknown_key_name_is_a_failure_although_xdotool_exits_zero(
-        self, backend: LinuxBackend, fake_x_tools: dict[str, Path]
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        result = await backend.key("bogus")
+        monkeypatch.setenv("UNKNOWN_KEY", "F13")
+
+        result = await backend.key(KeyCombo(frozenset(), "f13"))
 
         assert result.success is False
         assert "No such key name" in (result.error or "")

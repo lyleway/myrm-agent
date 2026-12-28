@@ -95,8 +95,13 @@ def test_a_url_mention_for_an_agent_without_net_fetch_is_not_pointed_at_a_tool_i
         turn.page["sources"],
     )
 
-    # The message the model was given says the page was not read, and points at no tool.
-    given = [request.last_user_text for request in model.requests if _NO_FETCH_QUESTION in request.last_user_text]
+    # The message the model was given says the page was not read, and points at no tool. The analysis after the turn quotes
+    # that same message and offers no tools, so only the agent's calls (the ones that offer tools) are read.
+    given = [
+        request.last_user_text
+        for request in model.requests
+        if request.tool_names and _NO_FETCH_QUESTION in request.last_user_text
+    ]
     assert any(_NOT_READ in text for text in given), f"the model was not told the page was not read: {given!r}"
     assert not any(_POINTS_AT_TOOL in text for text in given), f"the model was pointed at a tool the agent lacks: {given!r}"
 

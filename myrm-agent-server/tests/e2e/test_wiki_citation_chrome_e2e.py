@@ -19,6 +19,7 @@ from tests.support.chrome_mcp_e2e import (
     wait_for_state,
     warm_ui_route,
 )
+from tests.support.e2e_provider_seed import seed_offline_default_model
 
 _CITATION_BUTTON_STATE = """(() => {
   const buttons = Array.from(document.querySelectorAll('button'));
@@ -146,6 +147,8 @@ def test_wiki_citation_button_survives_reload() -> None:
     api_url = get_e2e_api_url()
     ui_url = get_e2e_ui_url()
     prepare_e2e_ui_session(api_url)
+    # The chat bridge attaches only once a default model resolves; this chat is read, never sent to.
+    seed_offline_default_model(api_url)
     seeded = _seed_wiki_citation_fixture(api_url)
     chat_id = str(seeded["chat_id"])
 
@@ -224,7 +227,6 @@ def test_wiki_citation_button_survives_reload() -> None:
             page_url=chat_url,
         )
         assert reloaded_state.get("ready") is True
-
 
 
 @pytest.mark.chrome_e2e(

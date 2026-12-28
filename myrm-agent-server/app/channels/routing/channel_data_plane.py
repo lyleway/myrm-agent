@@ -1,5 +1,5 @@
 """
-[INPUT] channels.types::InboundMessage, ContextEntry, models.channel_message::ChannelMessageModel, myrm_agent_harness.api::redact_sensitive_text (POS: 凭据脱敏 SSOT), routing.identity_scope::is_untrusted_sender (POS: 访客 / 配对成员判定), core.utils.time_utils::as_utc (POS: SQLite 读回的时间不带偏移，取 epoch 前先固定为 UTC)
+[INPUT] channels.types::InboundMessage, ContextEntry, models.channel_message::ChannelMessageModel, myrm_agent_harness.api::redact_sensitive_text (POS: 凭据脱敏 SSOT), routing.identity_scope::is_untrusted_sender (POS: 访客 / 配对成员判定), core.utils.time_utils::as_utc (POS: SQLite 读回的时间不带偏移，取 epoch 前先固定为 UTC), database.factory::acquire_write_lock (POS: 写入路径在第一条语句前取 SQLite 写锁)
 [OUTPUT] ChannelDataPlaneService: 渠道数据平面核心服务
 [POS] 渠道消息数据平面（Channel Data Plane）。负责入站消息脱敏、确定性抗噪打标、持久化明细落盘、自产回复追溯与上下文提取。
 """
@@ -25,6 +25,7 @@ from myrm_agent_harness.api import as_utc
 from app.channels.routing.identity_scope import is_untrusted_sender
 from app.channels.types import ContextEntry, InboundMessage
 from app.database.connection import get_session
+from app.database.factory import acquire_write_lock
 from app.database.models.channel_message import ChannelMessageModel
 from app.database.repositories.channel_message_repo import ChannelMessageRepository
 
@@ -36,6 +37,11 @@ _BOT_SENDER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(sentry|prometheus|grafana|alertmanager|webhook|monitor|ci[-_]?cd)", re.IGNORECASE),
     re.compile(r"(机器人|系统通知|告警|打卡|提醒助手)"),
 )
+
+# The ledger keeps only the sender-timezone keys that extract_channel_message_offset_minutes reads. Document text,
+# image and video references and contact cards stay in the turn's metadata, out of rows kept for 30 days. No channel
+# writes these keys into msg.metadata, so the rows carry no metadata.
+_LEDGER_METADATA_KEYS: frozenset[str] = frozenset({"offset_minutes", "tz_offset", "timezone", "tz"})
 
 
 def is_learning_eligible(content: str, sender_name: str | None = None) -> bool:
@@ -72,26 +78,36 @@ class ChannelDataPlaneService:
         msg: InboundMessage,
         *,
         is_trigger: bool,
-        is_authenticated: bool = True,
+        is_authenticated: bool = False,
+        received_at: datetime | None = None,
     ) -> ChannelMessageModel | None:
         """Sanitize, tag, and persist an inbound message to the channel DWD ledger.
 
-        Security gate: unauthenticated senders, guests and non-admin paired members are never marked
-        learning_eligible, so the ledger's learning-candidate query never returns their messages.
+        ``received_at`` is the time the row is stamped with, and defaults to the write time. The group context buffer
+        passes its own receipt time, so a buffered message and its row carry the same timestamp.
+
+        Only the keys in ``_LEDGER_METADATA_KEYS`` are persisted from ``msg.metadata``. Document text, image and video
+        references and contact cards stay out of the row. Transcripts (voice, and the audio of a video) and sticker
+        descriptions are part of ``msg.content``, so they are stored like typed text, after the same masking.
+
+        Security gate, fail closed: a row is learning_eligible only when the caller sets ``is_authenticated`` (a
+        direct-message turn of an identity that is neither a guest nor a paired member), the sender is not untrusted,
+        and the heuristics pass. Group rows are written without it, because their sender identity is not resolved at
+        write time, so the behavioral measurement never reads another person's words into the owner's profile.
         """
         try:
             chat_id = msg.chat_id or msg.sender_id
             if not chat_id:
                 return None
 
-            # Guest identities and non-admin paired members are never marked learning_eligible
-            is_guest = is_untrusted_sender(msg.user_id or "", msg)
             raw_content = str(msg.content or "")
             redacted_content = redact_sensitive_text(raw_content)
-            eligible = is_learning_eligible(redacted_content, msg.sender_name) if (is_authenticated and not is_guest) else False
+            trusted = is_authenticated and not is_untrusted_sender(msg.user_id or "", msg)
+            eligible = trusted and is_learning_eligible(redacted_content, msg.sender_name)
 
             message_id = msg.message_id or f"msg_{uuid.uuid4().hex[:16]}"
-            meta_str = json.dumps(msg.metadata, ensure_ascii=False) if msg.metadata else None
+            kept_metadata = {k: v for k, v in (msg.metadata or {}).items() if k in _LEDGER_METADATA_KEYS}
+            meta_str = json.dumps(kept_metadata, ensure_ascii=False) if kept_metadata else None
 
             entry = ChannelMessageModel(
                 id=message_id,
@@ -106,10 +122,12 @@ class ChannelDataPlaneService:
                 is_group=bool(msg.is_group),
                 learning_eligible=eligible,
                 metadata_json=meta_str,
-                created_at=datetime.now(timezone.utc),
+                created_at=received_at or datetime.now(timezone.utc),
             )
 
             async with get_session() as session:
+                # Take the write lock first: record_message's savepoint has to open after it (see its docstring).
+                await acquire_write_lock(session)
                 await ChannelMessageRepository.record_message(session, entry)
                 await session.commit()
 
@@ -156,6 +174,8 @@ class ChannelDataPlaneService:
             )
 
             async with get_session() as session:
+                # Take the write lock first: record_message's savepoint has to open after it (see its docstring).
+                await acquire_write_lock(session)
                 await ChannelMessageRepository.record_message(session, entry)
                 await session.commit()
 
@@ -176,8 +196,8 @@ class ChannelDataPlaneService:
         limit: int = 20,
         *,
         since: datetime | None = None,
-    ) -> list[ContextEntry]:
-        """Fetch chronological observed messages created after ``since`` as ContextEntry instances for prompt injection.
+    ) -> list[tuple[str, ContextEntry]]:
+        """Fetch chronological observed messages created after ``since`` as ``(ledger message id, ContextEntry)`` pairs.
 
         Messages addressed to the bot are left out: they either started a turn (the session transcript carries them)
         or were turned away (quota, full queue), and a turned-away sender's text must not reach another turn's prompt.
@@ -193,7 +213,7 @@ class ChannelDataPlaneService:
                     observed_only=True,
                 )
 
-            entries: list[ContextEntry] = []
+            entries: list[tuple[str, ContextEntry]] = []
             from myrm_agent_harness.api import is_alert_or_bot_sender
 
             for row in rows:
@@ -203,11 +223,14 @@ class ChannelDataPlaneService:
                 if row.sender_name and is_alert_or_bot_sender(row.sender_name):
                     continue
                 entries.append(
-                    ContextEntry(
-                        sender_id=row.sender_id,
-                        content=row.content,
-                        timestamp=as_utc(row.created_at).timestamp(),
-                        sender_name=row.sender_name,
+                    (
+                        row.id,
+                        ContextEntry(
+                            sender_id=row.sender_id,
+                            content=row.content,
+                            timestamp=as_utc(row.created_at).timestamp(),
+                            sender_name=row.sender_name,
+                        ),
                     )
                 )
             return entries

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Sequence
 from typing import Literal
 
 from myrm_agent_harness.core.events.types import AgentEventType
@@ -137,12 +136,14 @@ class DesktopEnvelopeManager:
         app_name: str,
         app_id: str,
         window_title: str = "",
-        text_to_type: str = "",
-        keys_to_press: Sequence[str] | str | None = None,
         parent_app_id: str | None = None,
         is_system_dialog: bool = False,
         task_id: str | None = None,
-    ) -> tuple[bool, Literal["ok", "no_envelope", "out_of_boundary", "budget_exhausted", "keystroke_violation", "system_dialog_parent_untrusted", "idle_timeout"], str]:
+    ) -> tuple[
+        bool,
+        Literal["ok", "no_envelope", "out_of_boundary", "budget_exhausted", "system_dialog_parent_untrusted", "idle_timeout"],
+        str,
+    ]:
         """Verify action against envelope and consume one step quota if permitted.
 
         Returns:
@@ -171,12 +172,7 @@ class DesktopEnvelopeManager:
             is_system_dialog=is_system_dialog,
         )
 
-        result = check_envelope_action(
-            envelope=envelope,
-            window=window,
-            text_to_type=text_to_type,
-            keys_to_press=keys_to_press,
-        )
+        result = check_envelope_action(envelope=envelope, window=window)
 
         if result.allowed:
             envelope.used_actions += 1

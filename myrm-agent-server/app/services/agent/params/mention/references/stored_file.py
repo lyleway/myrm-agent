@@ -1,8 +1,8 @@
 """[INPUT]
 - app.core.storage::files_service (POS: stored file metadata and content access)
 - ..context::MentionContext (POS: per-turn accumulation state)
-- ..documents::_parse_stored_document / _DOCUMENT_EXTENSIONS / _BINARY_EXTENSIONS (POS: Office parsing + file classification)
-- ..xml (POS: XML fragment and inline budget primitives)
+- ..documents::_parse_stored_document / _DOCUMENT_EXTENSIONS / _BINARY_EXTENSIONS / _BINARY_CONTENT_HINT / _is_binary_content (POS: Office parsing + file classification + binary probe and hint)
+- ..xml (POS: XML fragment, inline budget primitives and the line-range hint)
 
 [OUTPUT]
 - StoredFileFragment: the fragment of one stored file, the bytes it used and whether only a workspace copy lets the model read the file
@@ -22,8 +22,14 @@ from typing import NamedTuple
 
 from ...models import MentionReferenceRequest
 from ..context import MentionContext
-from ..documents import _BINARY_EXTENSIONS, _DOCUMENT_EXTENSIONS, _parse_stored_document
-from ..xml import _can_inline, _format_size, _xml_error, _xml_metadata, _xml_part
+from ..documents import (
+    _BINARY_CONTENT_HINT,
+    _BINARY_EXTENSIONS,
+    _DOCUMENT_EXTENSIONS,
+    _is_binary_content,
+    _parse_stored_document,
+)
+from ..xml import _LINE_RANGE_HINT, _can_inline, _format_size, _xml_error, _xml_metadata, _xml_part
 
 
 class StoredFileFragment(NamedTuple):
@@ -74,26 +80,18 @@ async def _stored_file_part(ref: MentionReferenceRequest, current_total_bytes: i
             needs_workspace_copy=True,
         )
 
-    if ext in _BINARY_EXTENSIONS:
+    if ext in _BINARY_EXTENSIONS or _is_binary_content(content):
         return StoredFileFragment(
             _xml_metadata(
                 display_path,
                 "binary",
-                f"Binary file ({_format_size(file.size)}), use file_read_tool to inspect if needed.",
+                f"Binary file ({_format_size(file.size)}), not inlined; {_BINARY_CONTENT_HINT}.",
             ),
             0,
             needs_workspace_copy=True,
         )
 
-    try:
-        text = content.decode("utf-8", errors="replace")
-    except Exception:
-        return StoredFileFragment(
-            _xml_metadata(display_path, "binary", f"Binary file ({_format_size(file.size)})"),
-            0,
-            needs_workspace_copy=True,
-        )
-
+    text = content.decode("utf-8", errors="replace")
     text_bytes = len(text.encode("utf-8"))
     if _can_inline(text_bytes, current_total_bytes):
         return StoredFileFragment(_xml_part(display_path, "stored-text", text), text_bytes)
@@ -101,7 +99,7 @@ async def _stored_file_part(ref: MentionReferenceRequest, current_total_bytes: i
         _xml_metadata(
             display_path,
             "stored-text",
-            f"Content too large to inline ({_format_size(text_bytes)})",
+            f"Content too large to inline ({_format_size(text_bytes)}), {_LINE_RANGE_HINT}.",
         ),
         0,
         needs_workspace_copy=True,

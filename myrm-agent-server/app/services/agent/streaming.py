@@ -23,7 +23,7 @@ Gateway 异常（Queue/Execution Timeout）向上传播给 API 层处理。
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, AsyncIterable
+from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable
 from typing import TYPE_CHECKING, cast
 
 from app.ai_agents import AgentFactory, GeneralAgentParams
@@ -107,6 +107,7 @@ async def ai_agent_service_stream(
     cancel_token: "CancellationToken | None" = None,
     steering_token: "SteeringToken | None" = None,
     extra_context: dict[str, object] | None = None,
+    commit_pending_session: "Callable[[], Awaitable[None]] | None" = None,
 ) -> AsyncIterable[dict[str, object]]:
     """Execute General Agent with gateway lifecycle management.
 
@@ -125,6 +126,7 @@ async def ai_agent_service_stream(
             cancel_token=cancel_token,
             steering_token=steering_token,
             extra_context=extra_context,
+            commit_pending_session=commit_pending_session,
         ),
         params,
     ):
@@ -136,6 +138,7 @@ async def _ai_agent_service_stream_inner(
     cancel_token: "CancellationToken | None" = None,
     steering_token: "SteeringToken | None" = None,
     extra_context: dict[str, object] | None = None,
+    commit_pending_session: "Callable[[], Awaitable[None]] | None" = None,
 ) -> AsyncIterable[dict[str, object]]:
     """Execute General Agent with gateway lifecycle management.
 
@@ -187,6 +190,7 @@ async def _ai_agent_service_stream_inner(
                 force_external_agent=params.force_external_agent,
                 external_history=params.external_history,
                 context=extra_context,
+                commit_pending_session=commit_pending_session,
             ):
                 if isinstance(event, dict):
                     yield event

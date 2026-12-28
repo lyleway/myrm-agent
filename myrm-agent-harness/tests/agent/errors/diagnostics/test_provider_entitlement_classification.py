@@ -9,6 +9,7 @@ import pytest
 from myrm_agent_harness.agent.errors.diagnostics import LLMErrorDiagnostic
 from myrm_agent_harness.toolkits.llms.errors.classifier import classify_failover_reason, is_quota_exhausted
 from myrm_agent_harness.toolkits.llms.errors.error_types import FailoverReason
+from tests.support.provider_errors import provider_error
 
 
 class _ProviderError(Exception):
@@ -22,7 +23,7 @@ class _ProviderError(Exception):
 # None of the xAI bodies was captured from a live account; the 402 and Chinese bodies are generic
 # provider wordings. Single-phrase bodies ("run out of credits", "need a Grok subscription") make
 # dropping any one billing phrase from either classifier fail at least one case.
-_ENTITLEMENT_CASES = {
+_ENTITLEMENT_CASES: dict[str, Exception] = {
     "supergrok_403_no_active_subscription": _ProviderError(
         403,
         "{'code': 'The caller does not have permission to execute the specified operation', "
@@ -50,6 +51,26 @@ _ENTITLEMENT_CASES = {
     ),
     "provider_402_payment_required": _ProviderError(402, '{"error":"Payment required"}'),
     "chinese_recharge_prompt": _ProviderError(400, "账户异常,请充值后重试"),
+    "token_plan_429_chinese_usage_cap_sdk": _ProviderError(
+        429, '{"error":{"message":"您已达到 Token Plan 用量上限，请升级套餐或等待下周期恢复"}}'
+    ),
+    "token_plan_429_chinese_usage_cap_transport": provider_error(
+        "minimax", 429, {"error": {"message": "您已达到 Token Plan 用量上限，请升级套餐或等待下周期恢复"}}
+    ),
+    "openrouter_429_key_limit_exceeded": provider_error(
+        "openrouter",
+        429,
+        {"error": {"message": "Key limit exceeded. Manage it using https://openrouter.ai/settings/keys"}},
+    ),
+    "openrouter_403_key_limit_exceeded": provider_error(
+        "openrouter",
+        403,
+        {"error": {"message": "Key limit exceeded. Manage it using https://openrouter.ai/settings/keys"}},
+    ),
+    "monthly_usage_limit_429_sdk": _ProviderError(429, '{"error":{"message":"Monthly usage limit exceeded"}}'),
+    "monthly_usage_limit_429_transport": provider_error(
+        "openai", 429, {"error": {"message": "Usage limit exceeded. Please upgrade your plan."}}
+    ),
 }
 
 # Composed from the stale-token signals Hermes documents for xAI: the `[WKE=unauthenticated:...]`
@@ -66,16 +87,32 @@ _REJECTED_CREDENTIAL_CASES = {
     "invalid_api_key": _ProviderError(401, '{"error":"Incorrect API key provided"}'),
 }
 
+_TRANSIENT_RATE_LIMIT_CASES: dict[str, Exception] = {
+    "rate_limit_429_sdk": _ProviderError(429, '{"error":{"message":"Rate limit exceeded"}}'),
+    "tpm_limit_429_transport": provider_error("openai", 429, {"error": {"message": "TPM limit exceeded"}}),
+    "chinese_retry_later_429": provider_error("minimax", 429, {"error": {"message": "已达用量上限，请稍后重试"}}),
+    "chinese_per_minute_429": provider_error("minimax", 429, {"error": {"message": "每分钟用量上限已达"}}),
+    "usage_limit_try_again_429": _ProviderError(
+        429, '{"error":{"message":"usage limit exceeded. try again in 5 minutes"}}'
+    ),
+    "plan_limit_per_minute_429": provider_error(
+        "openai", 429, {"error": {"message": "Your plan limit of 60 requests per minute was exceeded."}}
+    ),
+    "usage_limit_window_429": provider_error(
+        "openai", 429, {"error": {"message": "You have reached your usage limit for this window."}}
+    ),
+}
+
 
 @pytest.mark.parametrize("exc", _ENTITLEMENT_CASES.values(), ids=_ENTITLEMENT_CASES.keys())
-def test_diagnostics_marks_entitlement_error_as_billing(exc: _ProviderError) -> None:
+def test_diagnostics_marks_entitlement_error_as_billing(exc: Exception) -> None:
     result = LLMErrorDiagnostic.diagnose(exc)
 
     assert result.error_type == "billing"
 
 
 @pytest.mark.parametrize("exc", _ENTITLEMENT_CASES.values(), ids=_ENTITLEMENT_CASES.keys())
-def test_failover_classifier_marks_entitlement_error_as_exhausted_billing(exc: _ProviderError) -> None:
+def test_failover_classifier_marks_entitlement_error_as_exhausted_billing(exc: Exception) -> None:
     assert classify_failover_reason(exc) == FailoverReason.BILLING
     assert is_quota_exhausted(exc) is True
 
@@ -84,4 +121,11 @@ def test_failover_classifier_marks_entitlement_error_as_exhausted_billing(exc: _
 def test_rejected_credential_is_not_billing_in_either_classifier(exc: _ProviderError) -> None:
     assert LLMErrorDiagnostic.diagnose(exc).error_type == "api_key"
     assert classify_failover_reason(exc) != FailoverReason.BILLING
+    assert is_quota_exhausted(exc) is False
+
+
+@pytest.mark.parametrize("exc", _TRANSIENT_RATE_LIMIT_CASES.values(), ids=_TRANSIENT_RATE_LIMIT_CASES.keys())
+def test_transient_429_rate_limit_stays_rate_limit_in_both_classifiers(exc: Exception) -> None:
+    assert LLMErrorDiagnostic.diagnose(exc).error_type == "rate_limit"
+    assert classify_failover_reason(exc) == FailoverReason.RATE_LIMIT
     assert is_quota_exhausted(exc) is False
