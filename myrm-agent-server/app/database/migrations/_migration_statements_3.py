@@ -223,4 +223,6 @@ MIGRATION_STATEMENTS_3: list[str] = [
         SELECT chat_id, security_overlay FROM chat_parked_overlays WHERE chat_id IN (SELECT id FROM chats)""",
     """DROP TABLE IF EXISTS chat_parked_overlays""",
     """ALTER TABLE chat_parked_overlays_v2 RENAME TO chat_parked_overlays""",
+    # Commands answered without a turn keep their ledger row and count toward no quota (ChannelMessageModel.is_command).
+    "ALTER TABLE channel_messages ADD COLUMN is_command BOOLEAN NOT NULL DEFAULT 0",
 ]
