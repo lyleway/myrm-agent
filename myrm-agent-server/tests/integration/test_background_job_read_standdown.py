@@ -9,7 +9,7 @@ wake turn waits, so each test ends that turn and then sees whether a wake turn s
 from __future__ import annotations
 
 import asyncio
-import sys
+import shlex
 import unittest.mock
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -40,6 +40,11 @@ from tests.integration.test_background_job_finish_chain import _create_chat, _ma
 
 _REASON = "integration read stand-down"
 _STEP_TIMEOUT_SECONDS = 15.0
+
+
+def _print_line(line: str) -> str:
+    """A shell command that prints *line* and exits 0; a job is a shell, so it starts no interpreter."""
+    return f"printf '%s\\n' {shlex.quote(line)}"
 
 
 @pytest.fixture(autouse=True)
@@ -102,16 +107,16 @@ class _Agent:
         self._bash = create_bash_code_execute_tool()
         self._process = create_bash_process_tool()
 
-    async def start_job(self, code: str) -> int:
-        """Start ``python -c code`` as a background job and return its pid."""
+    async def start_job(self, line: str) -> int:
+        """Start a background job that prints *line* and exits 0, and return its pid."""
         spawned = await self._bash.ainvoke(
-            {"command": f'{sys.executable} -c "{code}"', "reason": _REASON, "run_in_background": True}, config=self.config
+            {"command": _print_line(line), "reason": _REASON, "run_in_background": True}, config=self.config
         )
         return int(spawned["metadata"]["pid"])
 
-    async def run_build(self, code: str) -> dict[str, object]:
-        """A foreground ``python -c code`` whose text names ``pytest``, a command the tool lets run ahead for a while."""
-        return await self._bash.ainvoke({"command": f'{sys.executable} -c "{code}"', "reason": _REASON}, config=self.config)
+    async def run_build(self, line: str) -> dict[str, object]:
+        """A foreground command that prints *line*; with ``pytest`` in the text the tool lets it run ahead for a while."""
+        return await self._bash.ainvoke({"command": _print_line(line), "reason": _REASON}, config=self.config)
 
     async def process(self, **arguments: object) -> dict[str, object]:
         return await self._process.ainvoke(arguments, config=self.config)
@@ -164,7 +169,7 @@ async def _end_the_agents_turn(chat_id: str) -> None:
 @pytest.mark.asyncio
 async def test_a_job_nobody_read_wakes_the_agent(agent: _Agent, chat_id: str, streamed: AsyncMock) -> None:
     """The control: without a read the finish queues a wake turn and it runs, so the cases below stand a real one down."""
-    await agent.start_job("print('built')")
+    await agent.start_job("built")
     await _until(_wake_queued(chat_id), "the finish to queue a wake turn")
 
     await _end_the_agents_turn(chat_id)
@@ -175,7 +180,7 @@ async def test_a_job_nobody_read_wakes_the_agent(agent: _Agent, chat_id: str, st
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_a_wait_that_returns_the_exit_stands_the_wake_turn_down(agent: _Agent, chat_id: str, streamed: AsyncMock) -> None:
-    pid = await agent.start_job("print('built')")
+    pid = await agent.start_job("built")
     await _until(_wake_queued(chat_id), "the finish to queue a wake turn")
 
     waited = await agent.process(action="wait", pid=pid, timeout_seconds=10)
@@ -190,7 +195,7 @@ async def test_a_wait_that_returns_the_exit_stands_the_wake_turn_down(agent: _Ag
 async def test_an_output_read_of_a_finished_job_stands_the_wake_turn_down(
     agent: _Agent, chat_id: str, streamed: AsyncMock
 ) -> None:
-    pid = await agent.start_job("print('built')")
+    pid = await agent.start_job("built")
     await _until(_wake_queued(chat_id), "the finish to queue a wake turn")
 
     polled = await agent.process(action="output", pid=pid)
@@ -204,7 +209,7 @@ async def test_an_output_read_of_a_finished_job_stands_the_wake_turn_down(
 @pytest.mark.asyncio
 async def test_a_listing_is_not_a_read(agent: _Agent, chat_id: str, streamed: AsyncMock) -> None:
     """A listing names the job and its state but not what it printed, so the wake turn still brings the result."""
-    await agent.start_job("print('built')")
+    await agent.start_job("built")
     await _until(_wake_queued(chat_id), "the finish to queue a wake turn")
 
     listed = await agent.process(action="list")
@@ -220,7 +225,7 @@ async def test_a_build_command_that_ends_inside_the_window_stands_the_wake_turn_
     agent: _Agent, chat_id: str, streamed: AsyncMock
 ) -> None:
     """The command's own return held the whole result, so the finish that follows has nothing new to say."""
-    returned = await agent.run_build("print('pytest ok')")
+    returned = await agent.run_build("pytest ok")
 
     assert "Command finished during auto-yield window" in str(returned["content"])
     assert "pytest ok" in str(returned["content"])
@@ -233,8 +238,8 @@ async def test_a_build_command_that_ends_inside_the_window_stands_the_wake_turn_
 @pytest.mark.asyncio
 async def test_a_job_that_is_still_unread_keeps_the_wake_turn(agent: _Agent, chat_id: str, streamed: AsyncMock) -> None:
     """Two jobs finished and the agent read one of them: the wake turn still runs for the other."""
-    read = await agent.start_job("print('first')")
-    await agent.start_job("print('second')")
+    read = await agent.start_job("first")
+    await agent.start_job("second")
     await _until(_settlements_queued(chat_id, 2), "both finishes to be settled")
 
     await agent.process(action="output", pid=read)
@@ -257,7 +262,7 @@ async def test_a_result_read_before_the_finish_is_settled_stands_the_wake_turn_d
         return await append_message(*args, **kwargs)
 
     with patch.object(ChatService, "append_message", held):
-        pid = await agent.start_job("print('built')")
+        pid = await agent.start_job("built")
         await _until(_exited(pid), "the job to exit")
 
         waited = await agent.process(action="wait", pid=pid, timeout_seconds=10)

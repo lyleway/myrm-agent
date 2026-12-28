@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -24,6 +24,14 @@ class TestComputeNextRun:
         result = compute_next_run(sched, _NOW)
         assert result is not None
         assert result > _NOW
+
+    def test_once_with_an_offset_comes_back_as_the_same_instant_in_utc(self) -> None:
+        run_at = datetime(2026, 4, 1, 9, 0, tzinfo=timezone(timedelta(hours=8)))
+
+        result = compute_next_run(Schedule(kind=ScheduleKind.ONCE, run_at=run_at), _NOW)
+
+        assert result is not None and result == run_at
+        assert result.utcoffset() == timedelta(0)
 
     def test_interval(self) -> None:
         sched = Schedule(kind=ScheduleKind.INTERVAL, interval_ms=300_000)

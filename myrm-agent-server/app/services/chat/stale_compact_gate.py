@@ -31,6 +31,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 
+from myrm_agent_harness.api import as_utc
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,12 +49,6 @@ logger = logging.getLogger(__name__)
 
 class ModelWindowUnavailableError(Exception):
     """User model window could not be loaded for idle compact floor evaluation."""
-
-
-def _ensure_utc(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value
 
 
 def parse_idle_compact_after_seconds(
@@ -106,7 +101,7 @@ async def _load_last_message_at(
     last_message_at = row.scalar_one_or_none()
     if last_message_at is None:
         return None
-    return _ensure_utc(last_message_at)
+    return as_utc(last_message_at)
 
 
 async def _resolve_max_context_tokens() -> int | None:

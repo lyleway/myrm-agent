@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from functools import partial
 from typing import TypeVar
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.storage.base import StorageProvider
 
 from app.core.storage.paths import (
@@ -100,12 +101,8 @@ def list_workspace_skills(workspace_root: str | None) -> list[Skill]:
 
 
 def _ensure_aware(dt: datetime | None) -> datetime:
-    """Normalize a datetime to timezone-aware UTC for safe comparisons."""
-    if dt is None:
-        return datetime(1970, 1, 1, tzinfo=UTC)
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt
+    """Normalize a datetime to aware UTC for safe comparisons; a missing one sorts as the epoch."""
+    return datetime(1970, 1, 1, tzinfo=UTC) if dt is None else as_utc(dt)
 
 
 def sort_skills(skills: list[Skill], sort_by: str, order: str) -> list[Skill]:

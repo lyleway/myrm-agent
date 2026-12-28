@@ -67,17 +67,6 @@ except ValueError:
 _MAX_GRANTS = 500
 
 
-def _extract_text_to_type(operation: str) -> str:
-    norm_op = operation.strip()
-    lower_op = norm_op.lower()
-    for prefix in ("type:", "type ", "key:", "key ", "hotkey:", "hotkey "):
-        if lower_op.startswith(prefix):
-            return norm_op[len(prefix) :].strip()
-    if ":" in norm_op and any(k in lower_op for k in ("type", "input", "write", "text", "key", "hotkey")):
-        return norm_op.split(":", 1)[1].strip()
-    return ""
-
-
 class DesktopControlGate:
     """Server-side gate implementing ForegroundPermissionCallback for desktop tools."""
 
@@ -259,13 +248,10 @@ class DesktopControlGate:
         # Non-interruptive Intent Envelope Evaluation
         envelope = self._envelope_manager.get_envelope(effective_task_id or None)
         if require_app_approval and envelope is not None:
-            text_to_type = _extract_text_to_type(operation)
-
             allowed, check_reason, check_detail = self._envelope_manager.evaluate_and_consume(
                 app_name=app_name,
                 app_id=app_id,
                 window_title=window_title,
-                text_to_type=text_to_type,
                 task_id=effective_task_id or None,
             )
             if allowed:

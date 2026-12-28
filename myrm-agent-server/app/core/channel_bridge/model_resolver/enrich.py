@@ -1,7 +1,7 @@
 """[INPUT]
 - .layering::lookup_layered_model_info (POS: physically separated user/discovered/legacy model metadata lookup)
 - myrm_agent_harness.api.config::ModelIdentity, ResolvedContextWindow (POS: canonical identity & three-state window)
-- myrm_agent_harness.toolkits.llms.catalog::infer_builtin_cloud_facts, model_info, resolve_catalog_window (POS: strict catalog & isolated built-in cloud inference)
+- myrm_agent_harness.toolkits.llms.catalog::infer_builtin_cloud_facts, is_builtin_cloud_provider, model_info, resolve_catalog_window (POS: strict catalog & isolated built-in cloud inference)
 
 [OUTPUT]
 - resolve_model_context_window, _resolve_model_max_input_tokens, _lookup_custom_model_info, _resolve_supports_vision_from_catalog, enrich_model_capabilities, enrich_model_context_window
@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from myrm_agent_harness.api.config import ModelIdentity, ResolvedContextWindow
 from myrm_agent_harness.toolkits.llms.catalog import (
     infer_builtin_cloud_facts,
+    is_builtin_cloud_provider,
     model_info,
     resolve_catalog_window,
 )
@@ -191,4 +192,13 @@ def enrich_model_context_window(
 
     if cfg.window_source == "unknown":
         return cfg
+
+    _, provider_hint = _catalog_query_parts(cfg.model, cfg.model_identity)
+    if is_builtin_cloud_provider(provider_hint):
+        logger.warning(
+            "Context window unresolved for built-in cloud model=%s (provider=%s); "
+            "downstream will fall back to default_max_context_tokens (source=default_fallback)",
+            cfg.model,
+            provider_hint,
+        )
     return cfg.model_copy(update={"window_source": "unknown"})

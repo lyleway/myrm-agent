@@ -19,11 +19,6 @@ export type SpanRiskLevel = 'safe' | 'unknown';
 export type SpanRiskReason =
   'safe' | 'empty_segment' | 'redirect' | 'unknown_command' | 'unknown_subcommand' | 'invalid_flags';
 
-export interface PlainExplanation {
-  en: string;
-  zh: string;
-}
-
 const SHELL_METADATA_KEYS = new Set([
   'command_spans',
   'commandSpans',
@@ -91,17 +86,6 @@ export function parseCommandSpanReasons(value: unknown, spanCount: number): Span
     (item): item is SpanRiskReason => typeof item === 'string' && SPAN_RISK_REASONS.has(item),
   );
   return reasons.length === spanCount ? reasons : undefined;
-}
-
-export function parsePlainExplanation(value: unknown): PlainExplanation | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return undefined;
-  }
-  const obj = value as Record<string, unknown>;
-  if (typeof obj.en === 'string' && typeof obj.zh === 'string') {
-    return { en: obj.en, zh: obj.zh };
-  }
-  return undefined;
 }
 
 /** Remove harness span metadata from shell tool args (not sent back on edit). */

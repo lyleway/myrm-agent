@@ -60,7 +60,8 @@ _ASKED_TOKEN = "HOOKS-E2E-ASKED"
 
 def _print_numbered_lines_command(marker: str) -> str:
     """Prints ``<marker>-1`` to ``<marker>-3``; the lines are built at run time, so the row's command text never spells one out."""
-    return f"python3 -c \"import sys; [print(sys.argv[1] + '-' + str(n)) for n in {_PRINTED_NUMBERS}]\" {marker}"
+    numbers = " ".join(str(number) for number in _PRINTED_NUMBERS)
+    return f"for n in {numbers}; do printf '%s-%s\\n' {marker} \"$n\"; done"
 
 
 def _ask_about_the_job(pid: int) -> str:

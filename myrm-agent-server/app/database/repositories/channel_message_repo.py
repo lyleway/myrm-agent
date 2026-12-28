@@ -25,7 +25,12 @@ class ChannelMessageRepository:
         session: AsyncSession,
         message: ChannelMessageModel,
     ) -> ChannelMessageModel:
-        """Atomically persist a single redacted and tagged channel message with idempotent collision handling."""
+        """Persist one redacted and tagged channel message; a duplicate ``message_id`` is absorbed.
+
+        The session must already hold the SQLite write lock (``factory.acquire_write_lock``) before its first statement.
+        The savepoint has to open after the lock: taking the lock commits the transaction first, and that commit
+        discards a savepoint opened before it, so the release fails. A duplicate rolls back only the savepoint.
+        """
         try:
             if hasattr(session, "begin_nested"):
                 nested = session.begin_nested()
@@ -57,8 +62,8 @@ class ChannelMessageRepository:
         """Fetch the most recent N messages for a chat, ordered chronologically (oldest to newest).
 
         ``since`` keeps only rows created after it. ``observed_only`` drops the messages addressed to the bot
-        (``is_trigger``): one either started a turn, whose transcript already carries it, or was turned away without
-        one (quota, full queue), and neither belongs in another turn's context.
+        (``is_trigger``): one either started a turn, whose transcript already carries it, or was answered or turned
+        away without one (a command, quota, full queue), and none of them belongs in another turn's context.
         """
         conditions = [
             ChannelMessageModel.channel == channel,
@@ -116,12 +121,16 @@ class ChannelMessageRepository:
         channel: str,
         sender_id: str,
     ) -> int:
-        """Count the number of trigger messages sent by a sender on a channel today (UTC)."""
+        """Count the messages a sender addressed to the bot today (UTC) that take a slot of the daily quota.
+
+        A command answered without a turn takes none, so checking the quota does not use it up.
+        """
         today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
         stmt = select(func.count(ChannelMessageModel.id)).where(
             ChannelMessageModel.channel == channel,
             ChannelMessageModel.sender_id == sender_id,
             ChannelMessageModel.is_trigger.is_(True),
+            ChannelMessageModel.is_command.is_(False),
             ChannelMessageModel.created_at >= today_start,
         )
         result = await session.execute(stmt)
@@ -179,7 +188,7 @@ class ChannelMessageRepository:
         channel: str,
         chat_id: str | None = None,
     ) -> int:
-        """GDPR Right to be Forgotten: clear all ambient messages for a given channel/chat."""
+        """GDPR Right to be Forgotten: delete a channel's ledger rows, or one chat's, triggers and ambient messages alike."""
         stmt = delete(ChannelMessageModel).where(ChannelMessageModel.channel == channel)
         if chat_id:
             stmt = stmt.where(ChannelMessageModel.chat_id == chat_id)

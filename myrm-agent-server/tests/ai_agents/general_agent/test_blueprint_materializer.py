@@ -145,6 +145,33 @@ class TestMaterializeJitConfigs:
         assert config.max_spawn_depth == 0
         assert config.agent_factory is not None
 
+    def test_tools_key_absent_or_null_inherits_every_parent_tool(self):
+        raw_configs = {
+            "absent": {"display_name": "Absent", "theme_color": "orange", "system_prompt": "Valid."},
+            "null": {"display_name": "Null", "theme_color": "orange", "system_prompt": "Valid.", "tools": None},
+        }
+
+        result = materialize_jit_configs(raw_configs)
+
+        assert result["absent"].tools is None
+        assert result["null"].tools is None
+
+    @pytest.mark.parametrize(
+        ("raw_tools", "expected"),
+        [
+            pytest.param([], (), id="explicit-empty"),
+            pytest.param(["web_search_tool"], ("web_search_tool",), id="allowlist"),
+            pytest.param("web_search_tool", (), id="string-grants-nothing"),
+            pytest.param({"web_search_tool": True}, (), id="mapping-grants-nothing"),
+        ],
+    )
+    def test_explicit_tools_value_never_widens_to_inherit_all(self, raw_tools, expected):
+        raw_configs = {
+            "analyst": {"display_name": "Analyst", "theme_color": "orange", "system_prompt": "Valid.", "tools": raw_tools}
+        }
+
+        assert materialize_jit_configs(raw_configs)["analyst"].tools == expected
+
     def test_orchestrator_control_scope_enables_single_delegation_layer(self):
         raw_configs = {
             "coordinator": {
@@ -311,7 +338,7 @@ class TestMaterializedChildrenToolBoundary:
 
     @pytest.mark.parametrize("policy", [policy.value for policy in MemoryIsolationPolicy])
     def test_member_without_an_allowlist_never_inherits_memory_write_tools(self, policy: str) -> None:
-        raw_configs = {"analyst": {"system_prompt": "Analyse.", "tools": [], "memory_isolation": policy}}
+        raw_configs = {"analyst": {"system_prompt": "Analyse.", "memory_isolation": policy}}
 
         config = materialize_jit_configs(raw_configs)["analyst"]
 

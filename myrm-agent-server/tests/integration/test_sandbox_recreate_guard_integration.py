@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -108,7 +107,7 @@ async def test_refuses_while_background_shell_jobs_run(tmp_path: Path, gateway: 
     await _spawn_background(
         tmp_path,
         chat_id=f"recreate-guard-{uuid.uuid4().hex[:12]}",
-        command=f'{sys.executable} -c "import time; time.sleep(60)"',
+        command="sleep 60",
         reason="recreate guard integration",
     )
 

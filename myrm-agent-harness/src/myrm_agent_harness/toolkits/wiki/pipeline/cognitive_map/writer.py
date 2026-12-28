@@ -137,8 +137,8 @@ def _rotate_log_if_needed(log_path: Path) -> None:
         return
     archive_path = log_path.with_name("log.archive.md")
     try:
-        archive_path.write_text(log_path.read_text(encoding="utf-8"), encoding="utf-8")
-        log_path.write_text("# Wiki activity log\n\n", encoding="utf-8")
+        _atomic_write_text(archive_path, log_path.read_text(encoding="utf-8"))
+        _atomic_write_text(log_path, "# Wiki activity log\n\n")
     except OSError as exc:
         logger.warning("Failed to rotate wiki log at %s: %s", log_path, exc)
 

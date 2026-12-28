@@ -45,6 +45,7 @@ from myrm_agent_harness.toolkits.cron.types import (
     RunStatus,
     ScheduleKind,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.cron.types import (
@@ -68,17 +69,6 @@ _MAX_SLOT_SCAN = 2000
 _MIN_RECURRING_GAP_S = 60
 # A schedule that cannot be computed is booked again this far ahead; the closing write of a run counts the failure.
 _SCHEDULE_ERROR_RETRY_S = 60
-
-# ---------------------------------------------------------------------------
-# UTC normalisation
-# ---------------------------------------------------------------------------
-
-
-def _ensure_utc(dt: datetime) -> datetime:
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt
-
 
 # ---------------------------------------------------------------------------
 # Stagger
@@ -152,7 +142,7 @@ def is_past_misfire_grace(job: CronJob, now: datetime) -> bool:
     if job.next_run_at is None:
         return False
     grace = timedelta(seconds=job.misfire_grace_seconds)
-    return (now - _ensure_utc(job.next_run_at)) > grace
+    return (now - as_utc(job.next_run_at)) > grace
 
 
 def is_in_error_backoff(job: CronJob, now: datetime) -> bool:
@@ -168,7 +158,7 @@ def is_in_error_backoff(job: CronJob, now: datetime) -> bool:
         return False
     failures = max(job.consecutive_failures, 1)
     backoff_ms = min(job.retry_backoff_ms * (2 ** (failures - 1)), _max_backoff_ms)
-    backoff_end = _ensure_utc(job.last_run_at) + timedelta(milliseconds=backoff_ms)
+    backoff_end = as_utc(job.last_run_at) + timedelta(milliseconds=backoff_ms)
     return now < backoff_end
 
 
@@ -178,14 +168,14 @@ def pre_execution_check(job: CronJob, now: datetime) -> str | None:
     Checks (in order): expiry -> max_fires -> cooldown.
     Side-effect: sets ``job.status = PAUSED`` for expiry / max_fires.
     """
-    if job.expires_at and now >= _ensure_utc(job.expires_at):
+    if job.expires_at and now >= as_utc(job.expires_at):
         job.status = JobStatus.PAUSED
         return "expired"
     if job.max_fires is not None and job.fire_count >= job.max_fires:
         job.status = JobStatus.PAUSED
         return "max_fires_reached"
     if job.cooldown_seconds > 0 and job.last_run_at:
-        elapsed = (now - _ensure_utc(job.last_run_at)).total_seconds()
+        elapsed = (now - as_utc(job.last_run_at)).total_seconds()
         if elapsed < job.cooldown_seconds:
             return "cooldown_active"
     return None
@@ -208,11 +198,11 @@ def next_eligible_run(job: CronJob, after: datetime, *, last_run_at: datetime | 
     and the dispatch guards record it as skipped and book again.
     """
     if job.schedule.kind == ScheduleKind.ONCE:
-        return compute_next_run(job.schedule, _ensure_utc(after))
-    earliest = _ensure_utc(after)
+        return compute_next_run(job.schedule, as_utc(after))
+    earliest = as_utc(after)
     last = last_run_at or job.last_run_at
     if job.cooldown_seconds > 0 and last:
-        earliest = max(earliest, _ensure_utc(last) + timedelta(seconds=job.cooldown_seconds))
+        earliest = max(earliest, as_utc(last) + timedelta(seconds=job.cooldown_seconds))
     candidate = compute_next_run(job.schedule, earliest)
     if candidate is not None and _can_fire_within_a_minute(job.schedule):
         floor = earliest + timedelta(seconds=_MIN_RECURRING_GAP_S)
@@ -316,7 +306,7 @@ def should_send_failure_alert(
     if not immediate and job.consecutive_failures < alert_config.after:
         return False
     if job.last_failure_alert_at:
-        elapsed = (now - _ensure_utc(job.last_failure_alert_at)).total_seconds()
+        elapsed = (now - as_utc(job.last_failure_alert_at)).total_seconds()
         if elapsed < alert_config.cooldown_seconds:
             return False
     return True

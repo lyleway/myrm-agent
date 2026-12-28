@@ -19,20 +19,25 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
+
 from .snapshots import _content_sha256_for_ref, _utc_now_iso
 
 LAST_COMPILE_RAW_HASHES_KEY = "last_compile_raw_hashes"
 
 RAW_SUPERSEDE_KEY = "raw_supersede"
 
+
 def raw_relative_storage_key(structure: WikiStructure, raw_file: Path) -> str:
     """Return portable raw storage key relative to vault (e.g. raw/notes/budget.md)."""
     rel = raw_file.relative_to(structure.raw_dir).as_posix()
     return f"raw/{rel}"
 
+
 def sha256_raw_file(raw_file: Path) -> str:
     """Return SHA256 hex digest for a raw file."""
     return hashlib.sha256(raw_file.read_bytes()).hexdigest()
+
 
 def collect_raw_content_hashes(structure: WikiStructure) -> dict[str, str]:
     """Collect SHA256 digests for all raw markdown files keyed by portable path."""
@@ -45,6 +50,7 @@ def collect_raw_content_hashes(structure: WikiStructure) -> dict[str, str]:
             continue
     return hashes
 
+
 def read_wiki_metadata_file(metadata_path: Path) -> dict[str, object]:
     """Load wiki `.metadata.json` as a mapping."""
     if not metadata_path.exists():
@@ -55,12 +61,13 @@ def read_wiki_metadata_file(metadata_path: Path) -> dict[str, object]:
         return {}
     return loaded if isinstance(loaded, dict) else {}
 
+
 def write_wiki_metadata_merge(metadata_path: Path, updates: dict[str, object]) -> None:
     """Merge updates into wiki metadata JSON."""
-    metadata_path.parent.mkdir(parents=True, exist_ok=True)
     current = read_wiki_metadata_file(metadata_path)
     current.update(updates)
-    metadata_path.write_text(json.dumps(current, indent=2), encoding="utf-8")
+    atomic_write(metadata_path, json.dumps(current, indent=2), mode=None)
+
 
 def get_last_compile_raw_hashes(metadata: dict[str, object]) -> dict[str, str]:
     """Return last-compile raw hash snapshot from metadata."""
@@ -68,6 +75,7 @@ def get_last_compile_raw_hashes(metadata: dict[str, object]) -> dict[str, str]:
     if not isinstance(raw, dict):
         return {}
     return {str(key): str(value) for key, value in raw.items() if isinstance(value, str)}
+
 
 def format_resource_uri(source_path: str, content_sha256: str) -> str:
     """Format portable resource@version URI from path and compile pin digest."""
@@ -79,6 +87,7 @@ def format_resource_uri(source_path: str, content_sha256: str) -> str:
         return ""
     return f"{path}@sha256:{sha}"
 
+
 def normalize_raw_storage_path(source_ref: str) -> str:
     """Normalize evidence path to raw/ relative storage key."""
     cleaned = source_ref.strip().replace("\\", "/")
@@ -87,6 +96,7 @@ def normalize_raw_storage_path(source_ref: str) -> str:
     if cleaned.startswith("raw/"):
         return cleaned
     return f"raw/{cleaned.lstrip('/')}"
+
 
 def record_raw_supersede_entry(
     structure: WikiStructure,
@@ -111,6 +121,7 @@ def record_raw_supersede_entry(
     }
     write_wiki_metadata_merge(metadata_path, {RAW_SUPERSEDE_KEY: supersede_raw})
 
+
 def lookup_raw_supersede_uri(structure: WikiStructure | None, source_ref: str) -> str:
     """Return resource URI for the previous digest when raw was superseded."""
     if structure is None:
@@ -127,6 +138,7 @@ def lookup_raw_supersede_uri(structure: WikiStructure | None, source_ref: str) -
     if not previous_sha256:
         return ""
     return format_resource_uri(key, previous_sha256)
+
 
 def build_evidence_resource_uri(
     source_path: str,

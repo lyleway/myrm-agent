@@ -23,8 +23,10 @@ backup uses: an instance has exactly one.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
+
+from myrm_agent_harness.api import as_utc
 
 from app.config.settings import get_settings
 from app.services.instance_archive.auto_backup.store import AutoBackupStore
@@ -104,7 +106,6 @@ def _moment(raw: object) -> datetime | None:
     if not isinstance(raw, str):
         return None
     try:
-        parsed = datetime.fromisoformat(raw)
+        return as_utc(datetime.fromisoformat(raw))
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)

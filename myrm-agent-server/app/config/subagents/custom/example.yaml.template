@@ -8,7 +8,7 @@ name: my_custom_agent
 # REQUIRED: Short description (shown to LLM in tool description)
 description: "Brief description of what this agent does"
 
-# REQUIRED: List of allowed tools (whitelist)
+# Allowed tools (whitelist). Omit or set to null to inherit every parent tool; [] grants none.
 # Names must match @tool() registration in tool_layers._TOOL_LAYERS
 tools:
   - web_search_tool
@@ -52,3 +52,4 @@ config:
 # - Restart application to load new configuration
 # - Custom configs override core configs with the same name
 # - Invalid tool names fail at load time (see app/config/subagents/_ARCH.md)
+# - Unknown keys fail at load time, so a misspelled key cannot silently widen access

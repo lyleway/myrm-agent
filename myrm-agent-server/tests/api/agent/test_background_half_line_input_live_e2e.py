@@ -40,10 +40,10 @@ pytestmark = [
     pytest.mark.timeout(TURN_TIMEOUT_SECONDS, method="thread"),
 ]
 
-_DIGEST_JOB = (
-    'python3 -c "import hashlib, sys; digest = hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:12]; '
-    "print('DIGEST_' + digest)\""
-)
+# The bash tool refuses a background job that is a lone ``python -c`` and a ``$(...)`` substitution. The job prints
+# nothing until its input ends, so the echo of the typed text is the first thing on its line; openssl then reads the
+# input to its end and the pipeline prints the 12-character prefix of its sha256 as ``DIGEST_<prefix>``.
+_DIGEST_JOB = "openssl dgst -sha256 -r | cut -c1-12 | sed 's/^/DIGEST_/'"
 _PROMPT = (
     "Use bash_code_execute_tool exactly once, with run_in_background=true, to run this command. Copy it exactly:\n"
     "{command}\n"

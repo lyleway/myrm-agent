@@ -1,7 +1,7 @@
 """Column types shared by the database models.
 
 [INPUT]
-- app.core.utils.time_utils::as_utc (POS: the one UTC normalisation the server uses for stored times)
+- myrm_agent_harness.api::as_utc (POS: the one UTC normalisation the server uses for stored times)
 
 [OUTPUT]
 - UtcDateTime: a timezone-aware datetime column, stored as UTC and read back with its UTC offset
@@ -14,11 +14,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from myrm_agent_harness.api import as_utc
 from sqlalchemy import DateTime
 from sqlalchemy.engine import Dialect
 from sqlalchemy.types import TypeDecorator
-
-from app.core.utils.time_utils import as_utc
 
 
 class UtcDateTime(TypeDecorator[datetime]):

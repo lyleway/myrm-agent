@@ -7,7 +7,7 @@ shell jobs merge in-process harness registry with durable BackgroundJobStore.
 [INPUT]
 - app.core.channel_bridge.setup::get_background_task_handler (POS: Channel gateway lifecycle)
 - app.core.channel_bridge.persistent_background::is_persistent_background (POS: metadata SSOT)
-- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
+- myrm_agent_harness.api::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 - app.services.kanban::KanbanService (POS: Kanban business service)
 - app.services.agent.shell_background_tasks (POS: registry + Store facade)
 - app.services.risk.refusal::reject_if_risky (POS: refuses a steering instruction a risk rule holds)
@@ -26,6 +26,7 @@ import time
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
+from myrm_agent_harness.api import as_utc
 from pydantic import BaseModel
 
 from app.api.background_tasks.test_fixtures import (
@@ -35,7 +36,6 @@ from app.api.background_tasks.test_seed_voice_done import (
     router as background_tasks_test_seed_voice_done_router,
 )
 from app.core.channel_bridge.setup import get_background_task_handler
-from app.core.utils.time_utils import as_utc
 from app.services.agent.shell_background_tasks import (
     ShellBackgroundTaskDTO,
     ShellPrompt,

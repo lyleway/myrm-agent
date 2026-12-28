@@ -13,7 +13,7 @@
   chat page (in the page language the scenario names) and return what the user would see together with what the chat stored
 - LiveTurn: the cron tool calls the model made, its last words, the task card the chat stored and the page's text
 - tasks_named / delete_tasks_named: the stored tasks whose name carries a run's token, and their removal
-- as_utc / as_dict / trace: shared helpers of the scenarios
+- as_dict / trace: shared helpers of the scenarios
 - ZONE / DONE_MARKER: the time zone every scenario states its local times in, and the words each prompt asks the model to end
   its reply with, which the page must show once the turn is over
 
@@ -31,7 +31,6 @@ import sys
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -62,7 +61,6 @@ __all__ = [
     "ZONE",
     "LiveTurn",
     "as_dict",
-    "as_utc",
     "delete_tasks_named",
     "run_live_cron_turn",
     "tasks_named",
@@ -124,12 +122,6 @@ def trace(stage: str, detail: str) -> None:
 
 def as_dict(value: object) -> dict[str, object]:
     return value if isinstance(value, dict) else {"value": value}
-
-
-def as_utc(text: str) -> datetime:
-    """A time the server sends as an instant; a text without an offset is taken as UTC."""
-    parsed = datetime.fromisoformat(text)
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _beat() -> None:

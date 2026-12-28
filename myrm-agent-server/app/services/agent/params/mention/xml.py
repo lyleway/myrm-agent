@@ -5,7 +5,8 @@
 - _xml_part / _xml_metadata / _xml_error: the three `<mentioned_file>` fragment shapes
 - _xml_omitted: the `<omitted_references>` fragment naming the references a message carried past its limit and telling the model to report them as unread; when more were omitted than it names, the notice also states the total and how many are listed
 - _format_size / _can_inline: the inline budget every reference handler shares
-- _MENTION_MAX_INLINE_BYTES / _MENTION_MAX_TOTAL_BYTES / _MENTION_OMITTED_LABELS_SHOWN
+- _MENTION_MAX_INLINE_BYTES / _MENTION_MAX_TOTAL_BYTES / _MENTION_OMITTED_LABELS_SHOWN / _LINE_RANGE_HINT: the budget
+  constants, and the sentence that tells the model how to read the part of a text file the budget left out
 
 [POS]
 Presentation primitives of the @-mention subsystem. Every handler emits one of these fragments, so
@@ -19,6 +20,7 @@ from xml.sax.saxutils import escape, quoteattr
 _MENTION_MAX_INLINE_BYTES = 100 * 1024  # 100KB per file
 _MENTION_MAX_TOTAL_BYTES = 500 * 1024  # 500KB total
 _MENTION_OMITTED_LABELS_SHOWN = 20  # bounds the block's size; names past it are covered by the total the notice states
+_LINE_RANGE_HINT = "use file_read_tool with a line range (path:start-end) to read part of it"
 
 
 def _format_size(size_bytes: int) -> str:

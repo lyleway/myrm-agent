@@ -63,7 +63,7 @@ def test_a_job_that_ends_at_once_is_read_back_whole_from_a_pty(
 
     answer, events, _ = perform_agent_stream(
         client,
-        _PROMPT.format(command=f"python3 -c \"print('{prefix}' + '{suffix}')\""),
+        _PROMPT.format(command=f"printf '%s%s\\n' {prefix} {suffix}"),
         chat_id,
         model_selection=get_lite_model_selection(),
     )

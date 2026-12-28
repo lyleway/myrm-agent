@@ -24,6 +24,7 @@ from myrm_agent_harness.toolkits.memory.domain_types import (
     MemoryDomain,
     infer_domain_and_category,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 from .enums import (
     ClaimConflictState,
@@ -133,14 +134,10 @@ class MemoryLifecycle(BaseModel):
     claim_graph_updated_at: datetime | None = None
     claim_graph_conflict: ClaimConflictState | None = None
 
-    @field_validator("evaporated_at", "claim_graph_updated_at", mode="before")
+    @field_validator("evaporated_at", "claim_graph_updated_at", mode="after")
     @classmethod
     def _ensure_utc(cls, v: datetime | None) -> datetime | None:
-        if v is None:
-            return None
-        if isinstance(v, datetime) and v.tzinfo is None:
-            return v.replace(tzinfo=UTC)
-        return v
+        return None if v is None else as_utc(v)
 
     @classmethod
     def new_task_digest(cls) -> MemoryLifecycle:
@@ -261,11 +258,7 @@ class BaseMemory(BaseModel):
         """
         return self.pinned or self.is_user_locked or self.is_exact_fact
 
-    @field_validator("created_at", "updated_at", "last_accessed_at", "stored_at", mode="before")
+    @field_validator("created_at", "updated_at", "last_accessed_at", "stored_at", mode="after")
     @classmethod
     def _ensure_utc(cls, v: datetime | None) -> datetime | None:
-        if v is None:
-            return None
-        if isinstance(v, datetime) and v.tzinfo is None:
-            return v.replace(tzinfo=UTC)
-        return v
+        return None if v is None else as_utc(v)

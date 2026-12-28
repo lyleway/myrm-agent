@@ -18,7 +18,7 @@ export interface BlueprintTemplate {
 /**
  * JIT 一键编队的蓝图模板
  *
- * 每个成员的 tools 必须是 harness 注册的工具全名，且不能为空（空数组 = 继承父级全部工具）；
+ * 每个成员的 tools 必须是 harness 注册的工具全名，且不能为空（空数组不继承任何父级工具，成员无法完成任务）；
  * 由 server tests/architecture/test_blueprint_template_tools_parity.py 校验。
  */
 export const BLUEPRINT_TEMPLATES: BlueprintTemplate[] = [

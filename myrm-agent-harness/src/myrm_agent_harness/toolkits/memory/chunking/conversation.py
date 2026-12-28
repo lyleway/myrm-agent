@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from myrm_agent_harness.utils.time_utils import as_utc
+
 
 class ChunkingStrategy(StrEnum):
     """Chunking strategy for conversation memory."""
@@ -69,20 +71,15 @@ def _parse_message_timestamp(msg: dict[str, object]) -> datetime | None:
     raw = msg.get("timestamp") or msg.get("created_at")
     if raw is None:
         return None
-    if isinstance(raw, datetime):
-        return raw if raw.tzinfo else raw.replace(tzinfo=UTC)
-    if isinstance(raw, (int, float)):
-        try:
+    try:
+        if isinstance(raw, datetime):
+            return as_utc(raw)
+        if isinstance(raw, (int, float)):
             return datetime.fromtimestamp(float(raw), tz=UTC)
-        except (ValueError, OverflowError, OSError):
-            return None
-    if isinstance(raw, str):
-        try:
-            clean = raw.replace("Z", "+00:00")
-            parsed = datetime.fromisoformat(clean)
-            return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
-        except (ValueError, TypeError):
-            return None
+        if isinstance(raw, str):
+            return as_utc(datetime.fromisoformat(raw.replace("Z", "+00:00")))
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
     return None
 
 

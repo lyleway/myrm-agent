@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from myrm_agent_harness.agent.sub_agents.types import SubagentConfig
 
 from app.ai_agents import subagent_presets
 from app.ai_agents.subagent_presets import (
@@ -54,6 +55,11 @@ def test_browser_preset_declares_its_parent_builtin_dependency():
 
     assert required_builtin_tools(configs["browser"]) == ("browser",)
     assert required_builtin_tools(configs["explore"]) == ()
+
+
+def test_unset_allowlist_names_no_builtin_toggle():
+    """An unset allowlist (inherit every parent tool) names no browser tool, so it needs no parent toggle."""
+    assert required_builtin_tools(SubagentConfig(system_prompt="inherit everything")) == ()
 
 
 def test_office_template_subagents_are_resolvable_presets():

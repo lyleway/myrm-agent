@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
+
 from .models import (
     MAX_EVIDENCE_EXCERPT_CHARS,
     RAW_BYTES_LRU_MAX_BYTES,
@@ -42,12 +44,15 @@ class _RawBytesLruEntry:
     mtime_ns: int
     raw: bytes
 
+
 _RAW_BYTES_LRU: OrderedDict[str, _RawBytesLruEntry] = OrderedDict()
 
 _RAW_BYTES_LRU_TOTAL_BYTES = 0
 
+
 def _utc_now_iso() -> str:
     return datetime.now(UTC).replace(microsecond=0).isoformat()
+
 
 def _resolve_raw_file(structure: WikiStructure, source_ref: str) -> Path | None:
     cleaned = source_ref.strip().replace("\\", "/").removeprefix("raw/")
@@ -61,6 +66,7 @@ def _resolve_raw_file(structure: WikiStructure, source_ref: str) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
 
 def _parse_evidence_line_range(lines: str) -> tuple[int | None, int | None]:
     cleaned = lines.strip()
@@ -78,14 +84,17 @@ def _parse_evidence_line_range(lines: str) -> tuple[int | None, int | None]:
         return line_no, line_no
     return None, None
 
+
 def _normalize_source_ref(source_ref: str) -> str:
     return source_ref.strip().replace("\\", "/")
+
 
 def clear_raw_bytes_lru_cache() -> None:
     """Clear the process-wide raw bytes LRU cache (for tests)."""
     _RAW_BYTES_LRU.clear()
     global _RAW_BYTES_LRU_TOTAL_BYTES
     _RAW_BYTES_LRU_TOTAL_BYTES = 0
+
 
 def _store_raw_bytes_lru(cache_key: str, mtime_ns: int, raw: bytes) -> None:
     global _RAW_BYTES_LRU_TOTAL_BYTES
@@ -97,6 +106,7 @@ def _store_raw_bytes_lru(cache_key: str, mtime_ns: int, raw: bytes) -> None:
     while _RAW_BYTES_LRU and _RAW_BYTES_LRU_TOTAL_BYTES > RAW_BYTES_LRU_MAX_BYTES:
         _, evicted = _RAW_BYTES_LRU.popitem(last=False)
         _RAW_BYTES_LRU_TOTAL_BYTES -= len(evicted.raw)
+
 
 def _load_raw_bytes(
     source_ref: str,
@@ -133,10 +143,12 @@ def _load_raw_bytes(
         cache[cache_key] = raw
     return raw
 
+
 def _digest_raw_bytes(raw: bytes) -> str:
     if not raw:
         return ""
     return hashlib.sha256(raw).hexdigest()
+
 
 def _decode_raw_text(raw: bytes) -> str:
     if not raw:
@@ -145,6 +157,7 @@ def _decode_raw_text(raw: bytes) -> str:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
         return ""
+
 
 def _slice_excerpt_from_text(text: str, lines: str, max_chars: int) -> str:
     start, end = _parse_evidence_line_range(lines)
@@ -164,6 +177,7 @@ def _slice_excerpt_from_text(text: str, lines: str, max_chars: int) -> str:
         return excerpt[:max_chars].rstrip() + "…"
     return excerpt
 
+
 def read_evidence_excerpt(
     source_ref: str,
     lines: str,
@@ -178,6 +192,7 @@ def read_evidence_excerpt(
         return ""
     return _slice_excerpt_from_text(text, lines, max_chars)
 
+
 def _content_sha256_for_ref(
     source_ref: str,
     structure: WikiStructure | None,
@@ -189,6 +204,7 @@ def _content_sha256_for_ref(
     if Path(source_ref.strip()).is_absolute():
         return ""
     return _digest_raw_bytes(_load_raw_bytes(source_ref, structure, cache=cache))
+
 
 def resolve_evidence_snapshot_and_excerpt(
     source_ref: str,
@@ -216,6 +232,7 @@ def resolve_evidence_snapshot_and_excerpt(
         status = "stale"
     return status, excerpt
 
+
 def resolve_evidence_snapshot_status(
     source_ref: str,
     pinned_sha256: str,
@@ -231,6 +248,7 @@ def resolve_evidence_snapshot_status(
     if current == pinned:
         return "verified"
     return "stale"
+
 
 def _pin_claims_with_source_snapshots(
     claims: tuple[WikiClaim, ...],
@@ -260,6 +278,7 @@ def _pin_claims_with_source_snapshots(
         )
     return tuple(pinned)
 
+
 def ensure_compile_claims(
     content: str,
     concept_name: str,
@@ -276,6 +295,7 @@ def ensure_compile_claims(
         claims = _build_fallback_claims(content, concept_name, source_files)
     claims = _pin_claims_with_source_snapshots(claims, structure, stamped_at)
     return merge_claims_into_content(content, claims)
+
 
 def heal_claim_evidence_snapshot(
     concept_name: str,
@@ -381,7 +401,7 @@ def heal_claim_evidence_snapshot(
     if healed_count > 0:
         new_content = merge_claims_into_content(content, tuple(updated_claims))
         try:
-            article_path.write_text(new_content, encoding="utf-8")
+            atomic_write(article_path, new_content, mode=None)
             return True, healed_count
         except OSError:
             return False, 0

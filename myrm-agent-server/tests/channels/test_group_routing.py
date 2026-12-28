@@ -7,8 +7,10 @@ GroupPolicy and mention gating, without requiring real WhatsApp connections.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import itertools
 from collections.abc import AsyncGenerator, Callable
+from pathlib import Path
 
 import pytest
 
@@ -25,19 +27,22 @@ from app.channels.routing.session_gate import SessionGateConfig
 from app.channels.types import InboundMessage, OutboundMessage, ProgressUpdate
 from app.channels.types.status import ReactionLevel
 from app.platform_utils import reset_database_engine
+from tests.support.policy_sqlite import policy_database
 
 _NO_DEBOUNCE = SessionGateConfig(debounce_window_ms=0)
 
 
 @pytest.fixture(autouse=True)
-async def _close_pooled_db_connections() -> AsyncGenerator[None]:
-    """Close the process-wide engine's pooled connections on the event loop of the test that used them.
+async def _isolated_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[None]:
+    """Give every test its own ledger, on the production transaction policy.
 
-    The router writes group context and ledger rows through that engine, and every test runs on its own
-    event loop. A pooled aiosqlite connection that outlives its loop leaves a close task that can never
+    The router writes group context and ledger rows through the database factory, and a row a previous test left
+    in a shared database is handed to a later test as group context. The engine is disposed on the event loop of
+    the test that used it: a pooled aiosqlite connection that outlives its loop leaves a close task that can never
     finish at loop teardown, which hangs the run.
     """
-    yield
+    async with policy_database(tmp_path / "ledger.db", monkeypatch):
+        yield
     await reset_database_engine()
 
 
@@ -543,7 +548,7 @@ async def test_trigger_message_includes_accumulated_context() -> None:
             msg = _make_group_msg(mentioned=False, content=f"background msg {i}")
             await bus._handle_inbound(msg)
         # Wait for all three to land in the buffer instead of racing the router's own task.
-        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(_TEST_GROUP_JID, ())) == 3)
+        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(("whatsapp", _TEST_GROUP_JID), ())) == 3)
 
         trigger = _make_group_msg(mentioned=True, content="@bot summarize")
         await bus._handle_inbound(trigger)
@@ -554,6 +559,28 @@ async def test_trigger_message_includes_accumulated_context() -> None:
         assert len(called_msg.context_messages) == 3
         assert called_msg.context_messages[0].content == "background msg 0"
         assert called_msg.context_messages[2].content == "background msg 2"
+    finally:
+        await router.stop()
+
+
+@pytest.mark.asyncio
+async def test_alert_feed_chatter_is_not_kept_as_context() -> None:
+    """A monitor or alert sender is recorded in the ledger but never buffered as group context."""
+    bus = MessageBus()
+    executor = FakeAgentExecutor()
+    policy = FakePolicyProvider(group_policy=GroupPolicy.OPEN)
+    router = AgentRouter(bus, FakePairingStore(), executor, policy, session_gate_config=_NO_DEBOUNCE)
+
+    await router.start()
+    try:
+        human = _make_group_msg(mentioned=False, content="human note")
+        alert = dataclasses.replace(_make_group_msg(mentioned=False, content="cpu 97%"), sender_name="Prometheus Alertmanager")
+        await bus._handle_inbound(human)
+        await bus._handle_inbound(alert)
+        await _wait_until(lambda: len(router._resolver._context_buffer._store.get(("whatsapp", _TEST_GROUP_JID), ())) == 1)
+
+        buffered = [entry.content for _, entry in router._resolver._context_buffer._store[("whatsapp", _TEST_GROUP_JID)]]
+        assert buffered == ["human note"]
     finally:
         await router.stop()
 
@@ -572,7 +599,7 @@ async def test_context_cleared_after_trigger() -> None:
         await bus._handle_inbound(msg)
         # The router buffers non-trigger chatter on its own task; wait for the buffer to hold it
         # instead of sleeping, because the first turn's cold start can outlast a fixed wait.
-        await _wait_until(lambda: bool(router._resolver._context_buffer._store.get(_TEST_GROUP_JID)))
+        await _wait_until(lambda: bool(router._resolver._context_buffer._store.get(("whatsapp", _TEST_GROUP_JID))))
 
         trigger1 = _make_group_msg(mentioned=True, content="@bot first")
         await bus._handle_inbound(trigger1)

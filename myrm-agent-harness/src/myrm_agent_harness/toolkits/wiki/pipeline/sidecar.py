@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
 from myrm_agent_harness.utils.json_parsing import parse_llm_json_object
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
@@ -142,8 +143,8 @@ class WikiDirectorySidecarBuilder:
                     file_summaries=file_summaries,
                     child_abstracts=child_abstracts,
                 )
-                abstract_path.write_text(abstract, encoding="utf-8")
-                overview_path.write_text(overview, encoding="utf-8")
+                atomic_write(abstract_path, abstract, mode=None)
+                atomic_write(overview_path, overview, mode=None)
                 await self._upsert_sidecar_index(directory, abstract, overview)
                 rebuilt += 1
                 abstract_cache[directory] = abstract
@@ -354,7 +355,7 @@ class WikiDirectorySidecarBuilder:
             "updated_at": datetime.now(UTC).isoformat(),
             "signatures": {self._state_key_encode(directory): signature for directory, signature in signatures.items()},
         }
-        self._state_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write(self._state_path, json.dumps(payload, ensure_ascii=False, indent=2), mode=None)
 
     @staticmethod
     def _extract_truth(content: str) -> str:

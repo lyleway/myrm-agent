@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from myrm_agent_harness.api import CanonicalTurnRole, SessionSourceError, SessionSourceErrorCode
+from myrm_agent_harness.api import CanonicalTurnRole, SessionSourceError, SessionSourceErrorCode, as_utc
 from myrm_agent_harness.toolkits.acp.types import delegation_session_id
 from sqlalchemy import func, select, text
 
@@ -57,10 +57,6 @@ async def _messages(chat_id: str) -> list[Message]:
         return list(rows.scalars())
 
 
-def _utc(moment: datetime) -> datetime:
-    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment
-
-
 class TestANewChat:
     async def test_the_conversation_becomes_an_ordinary_chat(self, tmp_path: Path) -> None:
         session, name = unique("session"), unique("agent")
@@ -94,10 +90,10 @@ class TestANewChat:
 
         imported = await import_agent_session(agent, session, folder=None)
 
-        sent = [_utc(row.created_at) for row in await _messages(imported.chat_id)]
+        sent = [as_utc(row.created_at) for row in await _messages(imported.chat_id)]
         assert sent == sorted(set(sent)) and sent[0] == T0
         chat = await _chat(imported.chat_id)
-        assert chat is not None and _utc(chat.created_at) == T0
+        assert chat is not None and as_utc(chat.created_at) == T0
 
     async def test_the_agent_carries_on_in_the_folder_the_chat_works_in(self, tmp_path: Path) -> None:
         session, name = unique("session"), unique("agent")

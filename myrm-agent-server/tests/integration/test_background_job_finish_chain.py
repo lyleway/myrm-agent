@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import sys
 import time
 import uuid
 from collections.abc import Iterator
@@ -146,7 +145,7 @@ async def test_background_exit_persists_finish_message_to_chat(tmp_path: Path) -
         }
     }
 
-    spawn_cmd = f"{sys.executable} -c \"print('BG_FINISH_OK')\""
+    spawn_cmd = "printf 'BG_FINISH_OK\\n'"
     bash_tool = create_bash_code_execute_tool()
 
     with (
@@ -206,7 +205,7 @@ async def test_background_killed_does_not_persist_finish_message(
         }
     }
 
-    long_cmd = f'{sys.executable} -c "import time; time.sleep(60)"'
+    long_cmd = "sleep 60"
     bash_tool = create_bash_code_execute_tool()
 
     with (
@@ -253,7 +252,7 @@ async def test_background_nonzero_exit_persists_finish_message(tmp_path: Path) -
         }
     }
 
-    fail_cmd = f'{sys.executable} -c "import sys; sys.exit(2)"'
+    fail_cmd = "exit 2"
     bash_tool = create_bash_code_execute_tool()
 
     with (
@@ -309,7 +308,7 @@ async def test_deleting_the_chat_kills_its_jobs_and_skips_chat(tmp_path: Path) -
         }
     }
 
-    long_cmd = f'{sys.executable} -c "import time; time.sleep(60)"'
+    long_cmd = "sleep 60"
     bash_tool = create_bash_code_execute_tool()
 
     with (

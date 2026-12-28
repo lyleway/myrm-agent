@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import cast
 from uuid import uuid4
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.memory import (
     MemoryArchiveRestoreItemStatus,
     MemoryArchiveRestoreMutationRef,
@@ -112,15 +113,14 @@ def parse_datetime(value: object) -> datetime:
 
 
 def parse_datetime_or_none(value: object) -> datetime | None:
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=UTC)
-    if not isinstance(value, str) or not value:
-        return None
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if isinstance(value, datetime):
+            return as_utc(value)
+        if not isinstance(value, str) or not value:
+            return None
+        return as_utc(datetime.fromisoformat(value.replace("Z", "+00:00")))
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def refs_by_import_item(stored_refs: dict[str, list[dict[str, str]]]) -> dict[str, list[str]]:

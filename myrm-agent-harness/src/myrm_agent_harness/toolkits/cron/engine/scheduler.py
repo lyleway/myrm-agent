@@ -12,7 +12,7 @@ records the runs it cuts off before it cancels them.
 
 [INPUT]
 - cron.engine.executor::JobExecutor (POS: job execution lifecycle manager)
-- cron.engine.helpers::_ensure_utc, is_past_misfire_grace (POS: pure engine helpers: UTC normalisation and the misfire-grace check among the schedule-window helpers)
+- utils.time_utils::as_utc, cron.engine.helpers::is_past_misfire_grace (POS: the misfire-grace check among the schedule-window helpers)
 - cron.engine.recovery::StartupRecovery (POS: startup recovery for missed jobs)
 - cron.engine.scheduler_dispatch::SchedulerDispatchMixin (POS: admission, trigger dispatch and the guarded execution path, mixed into the scheduler)
 - cron.types::CronConfig, CronJob, JobType (POS: cron data models)
@@ -38,7 +38,6 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.cron.engine.executor import JobExecutor
-from myrm_agent_harness.toolkits.cron.engine.helpers import _ensure_utc
 from myrm_agent_harness.toolkits.cron.engine.helpers import (
     is_past_misfire_grace as _is_past_grace,
 )
@@ -48,6 +47,7 @@ from myrm_agent_harness.toolkits.cron.types import (
     CronConfig,
     JobType,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 if TYPE_CHECKING:
     from collections.abc import Coroutine
@@ -240,7 +240,7 @@ class CronScheduler(SchedulerDispatchMixin):
             self._arm_watchdog(_STARTUP_TICK_DELAY_S if self._startup_tick_pending else _WATCHDOG_INTERVAL_S)
             return
 
-        delay = max(0.0, (_ensure_utc(next_wake) - datetime.now(UTC)).total_seconds())
+        delay = max(0.0, (as_utc(next_wake) - datetime.now(UTC)).total_seconds())
         if delay == 0:
             delay = _MIN_REFIRE_GAP_S
         delay = min(delay, _WATCHDOG_INTERVAL_S)

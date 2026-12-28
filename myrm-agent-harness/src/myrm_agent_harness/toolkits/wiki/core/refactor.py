@@ -26,6 +26,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.canonical_registry import (
     CANONICAL_ID_KEY,
     derive_canonical_id,
@@ -128,7 +129,7 @@ def _inject_rename_metadata(target_file: Path, old_concept_slug: str) -> bool:
 
         if changed:
             new_content = serialize_frontmatter_block(metadata) + body.lstrip("\n")
-            target_file.write_text(new_content, encoding="utf-8")
+            atomic_write(target_file, new_content, mode=None)
             return True
     except Exception as exc:
         logger.warning("Failed to inject rename metadata to %s: %s", target_file, exc)
@@ -186,7 +187,7 @@ class LinkRefactorEngine:
                 new_content = self._update_content_links(content, md_file, move)
 
                 if content != new_content:
-                    md_file.write_text(new_content, encoding="utf-8")
+                    atomic_write(md_file, new_content, mode=None)
                     concept_slug = _concept_slug_from_path(self.concepts_dir, md_file)
                     updated_slugs.append(concept_slug)
             except Exception as exc:

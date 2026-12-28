@@ -4,6 +4,7 @@
 - app.channels.i18n::channel_t (POS: catalog message in the sender's language)
 - app.channels.types::ApprovalExpiry, ProgressUpdate, QuickReply (POS: card text, buttons and the wait's time limit)
 - myrm_agent_harness.utils.coercion::parse_float (POS: tolerant numeric parsing)
+- myrm_agent_harness.utils.locale::is_chinese (POS: which language of the harness's own call summary the card takes)
 
 [OUTPUT]
 - build_approval_card: harness ``tool_approval_request`` payload + locale + the run's session key → ProgressUpdate
@@ -12,7 +13,8 @@
 Turns the harness approval payload into the card the chat shows: what needs approval, how long the wait lasts and what
 the timeout decides, plus the answer buttons. The wording and the buttons come from the channel catalog in the sender's
 language; tool names are shown as they are. A reason the harness coded is worded from the catalog too; one it did not
-code is shown as written. The time limit also travels as ``ProgressUpdate.expiry`` so the router times the wait out
+code is shown as written. A request the harness summarised (what the call does, in the sender's language) leads its
+words, and its reason follows. The time limit also travels as ``ProgressUpdate.expiry`` so the router times the wait out
 with the same number the card states, and the session of the asking run as ``ProgressUpdate.session_key`` so the
 answer resumes that session's chat.
 """
@@ -22,6 +24,7 @@ from __future__ import annotations
 from typing import Literal
 
 from myrm_agent_harness.utils.coercion import parse_float
+from myrm_agent_harness.utils.locale import is_chinese
 
 from app.channels.i18n import channel_t
 from app.channels.types import ApprovalExpiry, ProgressUpdate, QuickReply
@@ -41,9 +44,9 @@ def build_approval_card(data: dict[str, object], *, locale: str, session_key: st
 
     if isinstance(action_requests, list) and action_requests:
         tool_names = [str(req.get("action", "unknown")) for req in action_requests if isinstance(req, dict)]
-        reasons = [_reason_text(req, locale) for req in action_requests if isinstance(req, dict)]
+        texts = [_request_text(req, locale) for req in action_requests if isinstance(req, dict)]
         tools = ", ".join(tool_names) if tool_names else "unknown"
-        reason = "; ".join(text for text in reasons if text)
+        reason = "; ".join(text for text in texts if text)
     else:
         tools = str(data.get("tool_name", "unknown"))
         reason = str(data.get("reason", ""))
@@ -76,6 +79,20 @@ def _reason_text(request: dict[str, object], locale: str) -> str:
         if worded != key:
             return worded
     return str(request.get("description") or "")
+
+
+def _request_text(request: dict[str, object], locale: str) -> str:
+    """One request's words in the reason slot: what the call does, then why it waits."""
+    return "; ".join(text for text in (_summary_text(request, locale), _reason_text(request, locale)) if text)
+
+
+def _summary_text(request: dict[str, object], locale: str) -> str:
+    """The harness's one-line summary of the call in the sender's language; empty when the harness sent none."""
+    summary = request.get("callSummary")
+    if not isinstance(summary, dict):
+        return ""
+    text = summary.get("zh" if is_chinese(locale) else "en")
+    return text if isinstance(text, str) else ""
 
 
 def _security_reviewer_recommends_denial(data: dict[str, object]) -> bool:
