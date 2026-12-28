@@ -25,9 +25,9 @@ from __future__ import annotations
 import asyncio
 import html
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
-from myrm_agent_harness.api import redact_sensitive_text
+from myrm_agent_harness.api import as_utc, redact_sensitive_text
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -100,7 +100,7 @@ def _esc(text: str) -> str:
 
 def _format_ts(dt: datetime) -> str:
     """Stored times are UTC (naive ones too) and the page runs no script, so it cannot show the visitor's own zone."""
-    utc = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+    utc = as_utc(dt)
     return utc.strftime("%Y-%m-%d %H:%M UTC")
 
 

@@ -4,7 +4,7 @@
 - toolkits.cron.types::ActiveHours, CronJob, JobResult, Schedule, ScheduleKind (POS: Cron job domain types.)
 
 [OUTPUT]
-- KINDS / schedule_of / is_fast / closed_window / as_utc / kept_by_a_manual_run: the schedule kinds a soak creates and the questions it asks of them
+- KINDS / schedule_of / is_fast / closed_window / kept_by_a_manual_run: the schedule kinds a soak creates and the questions it asks of them
 - Runner: succeeds at once, or holds every run on a gate, and records each run of a job that began while another run of the same job was live
 - NoDelivery: a delivery that accepts every result and sends nothing
 
@@ -19,16 +19,11 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from myrm_agent_harness.toolkits.cron.types import ActiveHours, CronJob, JobResult, Schedule, ScheduleKind
 
 KINDS = ("fast_interval", "hourly_interval", "five_field_cron", "six_field_cron", "once")
-
-
-def as_utc(moment: datetime | None) -> datetime | None:
-    """A store may hand timestamps back naive; they are UTC either way."""
-    return moment.replace(tzinfo=UTC) if moment is not None and moment.tzinfo is None else moment
 
 
 def is_fast(schedule: Schedule) -> bool:

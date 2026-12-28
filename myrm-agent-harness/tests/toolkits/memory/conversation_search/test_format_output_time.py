@@ -8,7 +8,7 @@ hours off, on a UTC host too.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -88,8 +88,9 @@ def test_the_creation_time_a_header_falls_back_to_is_written_in_the_zone_too() -
     [
         (datetime.max.replace(tzinfo=UTC), "Asia/Shanghai"),
         (datetime.min.replace(tzinfo=UTC), "America/New_York"),
+        (datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=-8))), "Asia/Shanghai"),
     ],
-    ids=["past-the-last-instant-in-the-zone", "before-the-first-instant-in-the-zone"],
+    ids=["past-the-last-instant-in-the-zone", "before-the-first-instant-in-the-zone", "no-utc-form-keeps-its-offset"],
 )
 def test_an_instant_the_zone_cannot_hold_is_written_in_utc(instant: datetime, zone: str) -> None:
     header = format_conversation_hit(1, _hit(updated_at=instant), zone=zone).splitlines()[0]

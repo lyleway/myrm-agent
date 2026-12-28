@@ -83,10 +83,16 @@ def enrich_model_pricing(
     providers_dict: dict[str, object] | None,
 ) -> "ModelConfig":
     """Attach call-scoped custom pricing to ``cfg`` when unset."""
-    if cfg.model_pricing is not None:
+    if getattr(cfg, "model_pricing", None) is not None:
         return cfg
 
-    pricing = resolve_custom_model_pricing(cfg.model, providers_dict, identity=cfg.model_identity)
-    if pricing is None:
+    model_name = getattr(cfg, "model", None)
+    if not isinstance(model_name, str) or not model_name:
+        return cfg
+
+    identity_raw = getattr(cfg, "model_identity", None)
+    identity = identity_raw if isinstance(identity_raw, ModelIdentity) else None
+    pricing = resolve_custom_model_pricing(model_name, providers_dict, identity=identity)
+    if pricing is None or not hasattr(cfg, "model_copy"):
         return cfg
     return cfg.model_copy(update={"model_pricing": pricing})

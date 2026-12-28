@@ -58,7 +58,8 @@
 | `agent/sub_agents/approval_journal.py` | 委派审批往返的重放安全记录（`delegation_task_id` 稳定委派 id、`ApprovalJournal`/`ApprovalScope`）：LangGraph 在每次 `interrupt()` 后会从头重执行整个 `delegate_task` 调用，journal 让重放跳过已答复的审批、只在最前沿继续；记录丢失时旧答复只计数不送出（`stale_answers`），`approvals_unanswerable()` 标记的并行子委派以 `BLOCKED` 拒绝而不弹审批 |
 | `agent/sub_agents/checkpoint/saver.py` | 检查点保存/恢复（SubagentCheckpoint, SubagentCheckpointStorage, JSON后端） |
 | `agent/sub_agents/checkpoint/state_extractor.py` | 状态提取工具（extract_subagent_state_sync/async，从child agent提取context/stats/messages） |
-| `agent/sub_agents/config_loader.py` | YAML 配置加载器（SubagentConfigLoader, Pydantic 验证, 批量目录加载） |
+| `agent/sub_agents/config_loader.py` | YAML 配置加载器（SubagentConfigLoader, 大小限制, Action Tool SSOT 校验, 转换为 SubagentConfig, 批量目录加载） |
+| `agent/sub_agents/config_schema.py` | YAML 配置 Pydantic schema（SubagentConfigSchema, 未知键拒绝, `tools` 三态：`None` 继承全部父级工具、`[]` 不授予任何父级工具；战略顾问必须显式声明 tools） |
 | `agent/hooks/graceful_shutdown.py` | 优雅关机管理器（GracefulShutdownManager，SIGTERM/SIGINT信号处理，单例模式） |
 | `agent/base_agent.py` | `_last_context` 保存 + 父取消传播；子智能体管理方法经 `BaseAgentChildrenMixin` 提供 |
 | `agent/_internals/base_agent_children_mixin.py` | 委托入口：`_spawn_child` / `list_children` / `cancel_child` / `cancel_all_children` / `steer_child` / `wait_children` / `has_running_children` 转发给 `SubagentManager`；`trigger_async_wakeup` 不经它，直接通知全局唤醒处理器并推送到当前进度通道 |
@@ -68,7 +69,7 @@
 | `agent/meta_tools/spawn_subagent/agent_manage_tool.py` | LLM `subagent_control_tool`（list/cancel/steer/wait） |
 | `agent/meta_tools/spawn_subagent/delegation_pause_gate.py` | Session 级委派暂停门闩（REST + tool 入口） |
 | `agent/dynamic_workflow/tools/` | PTC `spawn_subagent` / `notify`（`use_workflow=True`；不进 `_TOOL_LAYERS`；下游同 `_spawn_child()`） |
-| `configs/subagents/` | 外部 YAML 配置文件（core 核心配置 + custom 自定义配置） |
+| `app/config/subagents/`（server 仓） | 外部 YAML 配置文件（core 核心配置 + custom 自定义配置） |
 
 ### 6 个核心抽象
 
@@ -103,7 +104,7 @@ Layer 1: DELEGATION_CAPABILITY_MANIFEST.leaf_blocked_tools
            同一份 manifest 同时驱动 leaf 剥离和 orchestrator child-scoped 工具注入
 
 Layer 2: SubagentConfig
-         → tools (白名单) + disallowed_tools (黑名单)
+         → tools（`None` 缺省 = 继承父级全部可用工具；`()` 或 YAML `tools: []` = 不继承任何父级工具，运行时自带的元工具见 `_ARCH.md`）+ disallowed_tools (黑名单)
 
 Layer 3: child ⊆ parent 交集约束
          → 子 agent 工具集 ⊆ 父 agent 工具集
@@ -360,19 +361,19 @@ Level 4: parent LLM (继承父 agent 的 LLM，兜底)
 
 Subagent 配置通过 YAML 文件管理，支持声明式定义和自动加载：
 
-配置目录结构：
+配置目录结构（业务层，位于 `myrm-agent-server/app/config/subagents/`）：
 ```
-configs/subagents/
+app/config/subagents/
   ├── core/       # 框架提供的核心配置
   └── custom/     # 用户自定义配置（优先级高于 core）
 ```
 
 配置加载：
-- `SubagentConfigLoader` 提供 Pydantic 验证 + Action Tool SSOT 校验（`tools`/`disallowed_tools` 必须在 `tool_layers._TOOL_LAYERS` 注册）
+- `SubagentConfigLoader` 经 `SubagentConfigSchema`（`config_schema.py`）做 Pydantic 验证（未知键一律拒绝，拼错的 `tools` 不会被静默忽略而退化为继承全部）+ Action Tool SSOT 校验（`tools`/`disallowed_tools` 必须在 `tool_layers._TOOL_LAYERS` 注册）
 - 安全特性：文件大小限制、工具名称正则验证、system_prompt 长度限制
-- 错误处理：单文件加载失败跳过该文件；`filter_tools` 后 allowlist 为空则子 Agent 立即 `FAILED`（不空跑）
+- 错误处理：单文件加载失败跳过该文件；非空白名单经 `filter_tools` 后无可用工具则子 Agent 立即 `FAILED`（不空跑）；`tools` 缺省（不写或 `null`）继承父级全部可用工具，`tools: []` 不继承任何父级工具
 
-内置 preset 工具名必须与 `@tool()` 注册名一致（SSOT：`tool_layers.py`）。例如 browser preset 使用 `browser_interact_tool`，analysis preset 使用 `memory_search_tool`。
+内置 preset 工具名必须与 `@tool()` 注册名一致（SSOT：`tool_layers.py`）。例如 browser preset 使用 `browser_interact_tool`，structure-planner preset 使用 `memory_search_tool`。
 
 当 Agent 启用 browser 内置工具时，server 层在 `AgentFactory.create_general_agent` 自动 peripheral 绑定 prebuilt `browser-automation` skill（`is_core:false`，不占 Turn1 schema）。
 
@@ -457,7 +458,7 @@ configs/subagents/
 ```python
 config = SubagentConfig(
     system_prompt="...",
-    tools=(...),
+    tools=(...),  # 白名单；省略则继承父级全部可用工具，() 不授予任何工具
     cancellation_strategy=CancellationStrategy.GRACEFUL,  # 默认
     graceful_cancel_timeout_seconds=5.0,  # 超时后强制取消，默认5秒
 )

@@ -27,13 +27,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import pytest
+from myrm_agent_harness.api import as_utc
 
 from tests.support.chrome_mcp_e2e import get_e2e_api_url
 from tests.support.cron_live_chat import (
     DONE_MARKER,
     ZONE,
     as_dict,
-    as_utc,
     delete_tasks_named,
     run_live_cron_turn,
     tasks_named,
@@ -90,7 +90,9 @@ async def test_real_model_schedules_a_reminder_and_the_refused_update_changes_no
         )
         stored = tasks[0]
         assert stored.get("name") == task.name, stored
-        assert as_utc(str(stored["next_run_at"])) == _NEXT_RUN_UTC, f"next run of the stored task: {stored}; steps={turn.steps}"
+        assert as_utc(datetime.fromisoformat(str(stored["next_run_at"]))) == _NEXT_RUN_UTC, (
+            f"next run of the stored task: {stored}; steps={turn.steps}"
+        )
         delivery = as_dict(stored.get("delivery"))
         assert delivery.get("target") == task.webhook, f"the refused update must leave the webhook as created: {stored}"
 

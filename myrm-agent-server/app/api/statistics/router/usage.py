@@ -10,10 +10,11 @@ Statistics endpoints: usage.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import Depends, Header, Query
 from fastapi.responses import JSONResponse
+from myrm_agent_harness.api import as_utc
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,8 +32,7 @@ def _parse_date(value: str, param_name: str) -> datetime:
     """Parse ISO date string to timezone-aware datetime."""
     try:
         dt = datetime.fromisoformat(value)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+        dt = as_utc(dt)
         return dt
     except ValueError as e:
         raise validation_error(f"Invalid {param_name} format. Use ISO 8601 (e.g. 2025-01-01T00:00:00Z)") from e

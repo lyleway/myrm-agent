@@ -20,6 +20,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from myrm_agent_harness.api import as_utc
 
 from tests.support.chrome_mcp_e2e import get_e2e_api_url, http_json, prepare_e2e_ui_session
 from tests.support.e2e_provider_seed import seed_live_e2e_providers
@@ -28,12 +29,6 @@ from tests.support.e2e_runtime_guard import e2e_lease_heartbeat_loop
 _UNTIL = datetime(2031, 3, 14, 9, 30, tzinfo=UTC)
 _RUN_TIMEOUT_SEC = 240.0
 _ENDED = frozenset({"blocked", "completed", "failed"})
-
-
-def _as_utc(text: str) -> datetime:
-    """A time the server sends: one without an offset is UTC, the way the server stores it."""
-    parsed = datetime.fromisoformat(text)
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _task_after_the_worker_ran(api_url: str, task_id: str) -> dict[str, object]:
@@ -93,7 +88,7 @@ def test_real_worker_blocks_its_task_until_the_time_the_task_names_live() -> Non
 
         assert task.get("status") == "blocked", f"the worker did not block the task: {task}"
         assert task.get("block_kind") == "scheduled", f"the block does not wait for the time the task names: {task}"
-        assert _as_utc(str(task.get("scheduled_until"))) == _UNTIL, f"the stored time of the block: {task}"
+        assert as_utc(datetime.fromisoformat(str(task.get("scheduled_until")))) == _UNTIL, f"the stored time of the block: {task}"
         assert str(task.get("blocked_reason") or "").strip(), f"the block carries no reason: {task}"
     finally:
         if task_id:

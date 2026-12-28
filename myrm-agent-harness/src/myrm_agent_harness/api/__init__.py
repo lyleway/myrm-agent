@@ -37,6 +37,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "ComplianceTrailExporter": ("myrm_agent_harness.observability.audit_trail", "ComplianceTrailExporter"),
     "ComplianceViolation": ("myrm_agent_harness.runtime.diagnostics.compliance", "ComplianceViolation"),
     "CjkFtsQueryPlanner": ("myrm_agent_harness.utils.db.fts5", "CjkFtsQueryPlanner"),
+    "as_utc": ("myrm_agent_harness.utils.time_utils", "as_utc"),
     "ConfidenceEvolutionEngine": ("myrm_agent_harness.toolkits.memory.strategies.merger", "ConfidenceEvolutionEngine"),
     "ConflictItem": ("myrm_agent_harness.toolkits.memory.strategies.merger", "ConflictItem"),
     "ConfigIncompleteError": ("myrm_agent_harness.api.config", "ConfigIncompleteError"),

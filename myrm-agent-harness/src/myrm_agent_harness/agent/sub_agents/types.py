@@ -437,7 +437,7 @@ class SubagentConfig:
     """
 
     system_prompt: str
-    tools: tuple[str, ...] = field(default_factory=tuple)
+    tools: tuple[str, ...] | None = None  # None inherits all parent tools; () grants none. Test with "is None".
     disallowed_tools: frozenset[str] = field(default_factory=frozenset)
     description: str = ""
     display_name: str = ""

@@ -2,6 +2,7 @@
  * [INPUT]
  * ./sessionConfig::ActionMode (POS: 会话级 Agent 与模式配置类型)
  * @/lib/approval/approvalReasonCode::ApprovalReasonCode (POS: 审批理由的稳定标识)
+ * @/lib/approval/bilingualText::BilingualText (POS: 一行英中双语审批文案)
  * @/lib/approval/ptcTrace::PtcTrace (POS: 脚本审批卡概览的数据形态)
  *
  * [OUTPUT]
@@ -12,6 +13,7 @@
  */
 
 import type { ApprovalReasonCode } from '@/lib/approval/approvalReasonCode';
+import type { BilingualText } from '@/lib/approval/bilingualText';
 import type { PtcTrace } from '@/lib/approval/ptcTrace';
 
 import type { ActionMode } from './sessionConfig';
@@ -75,7 +77,9 @@ export interface ToolApprovalRequest {
   /** Sandbox workspace root for shell approvals */
   workspaceRoot?: string;
   /** Bilingual human-readable command explanation for non-developer users */
-  plainExplanation?: { en: string; zh: string };
+  plainExplanation?: BilingualText;
+  /** Bilingual one-line summary of what the call does, written by the harness; absent when the tool offers none */
+  callSummary?: BilingualText;
   /** LLM-provided execution intent from bash_code_execute_tool.reason */
   executionIntent?: string;
   /** True when the LLM security reviewer recommended denial — user may override once */

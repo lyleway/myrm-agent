@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.windows import text_io as windows_text_io
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.types import (
     ScreenContext,
     ScreenInfo,
@@ -261,36 +262,46 @@ class TestWindowsBackendKey:
         return win_mod.WindowsBackend()
 
     @pytest.mark.asyncio
-    async def test_single_key(self, backend) -> None:
-        call_log: list[tuple[str, tuple]] = []
+    async def test_single_key(self, backend, _mock_windows_env) -> None:
+        _, pyautogui, _ = _mock_windows_env
 
-        async def mock_to_thread(fn, *args, **kwargs):
-            name = getattr(fn, "__name__", str(fn))
-            call_log.append((name, args))
-            return None
-
-        with patch("asyncio.to_thread", side_effect=mock_to_thread):
-            result = await backend.key("Return")
+        result = await backend.key(KeyCombo(frozenset(), "enter"))
 
         assert result.success is True
-        names = [c[0] for c in call_log]
-        assert "press" in names
+        pyautogui.press.assert_called_once_with("enter")
+        pyautogui.hotkey.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_combo_key(self, backend) -> None:
-        call_log: list[tuple[str, tuple]] = []
+    @pytest.mark.parametrize(
+        ("combo", "names"),
+        [
+            (KeyCombo(frozenset({"ctrl"}), "c"), ("ctrl", "c")),
+            (KeyCombo(frozenset({"meta"}), "q"), ("win", "q")),
+            (KeyCombo(frozenset({"shift", "alt", "ctrl"}), "t"), ("ctrl", "alt", "shift", "t")),
+            (KeyCombo(frozenset({"ctrl"}), "+"), ("ctrl", "+")),
+        ],
+    )
+    async def test_combo_key(self, backend, _mock_windows_env, combo: KeyCombo, names: tuple[str, ...]) -> None:
+        _, pyautogui, _ = _mock_windows_env
 
-        async def mock_to_thread(fn, *args, **kwargs):
-            name = getattr(fn, "__name__", str(fn))
-            call_log.append((name, args))
-            return None
-
-        with patch("asyncio.to_thread", side_effect=mock_to_thread):
-            result = await backend.key("ctrl+c")
+        result = await backend.key(combo)
 
         assert result.success is True
-        names = [c[0] for c in call_log]
-        assert "hotkey" in names
+        pyautogui.hotkey.assert_called_once_with(*names)
+        pyautogui.press.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_a_key_outside_the_vocabulary_is_a_failure_and_presses_nothing(
+        self, backend, _mock_windows_env
+    ) -> None:
+        _, pyautogui, _ = _mock_windows_env
+
+        result = await backend.key(KeyCombo(frozenset({"ctrl"}), "nokey"))
+
+        assert result.success is False
+        assert result.error == "Key 'nokey' has no spelling on windows"
+        pyautogui.press.assert_not_called()
+        pyautogui.hotkey.assert_not_called()
 
 
 class TestWindowsBackendWait:
@@ -689,14 +700,3 @@ class TestWindowsBackendDetectScreenInfo:
         assert w == 2560
         assert h == 1440
         assert scale == 1.0
-
-
-class TestModifierMapping:
-    """_MODIFIER_TO_PYAUTOGUI mapping correctness."""
-
-    def test_all_modifiers_mapped(self, _mock_windows_env) -> None:
-        win_mod, _, _ = _mock_windows_env
-        assert win_mod._MODIFIER_TO_PYAUTOGUI["ctrl"] == "ctrl"
-        assert win_mod._MODIFIER_TO_PYAUTOGUI["shift"] == "shift"
-        assert win_mod._MODIFIER_TO_PYAUTOGUI["alt"] == "alt"
-        assert win_mod._MODIFIER_TO_PYAUTOGUI["meta"] == "win"

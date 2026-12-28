@@ -137,7 +137,7 @@ def apply_subagent_memory_search_rebind(
 
 def subagent_write_backend(config: SubagentConfig) -> SkillWriteBackend | None:
     """Mount skill_manage_tool when the subagent allowlist includes it."""
-    if "skill_manage_tool" not in config.tools:
+    if config.tools is None or "skill_manage_tool" not in config.tools:
         return None
     from app.core.skills.creation.service import skill_creation_service
     from app.core.skills.creation.version_persisting_backend import (

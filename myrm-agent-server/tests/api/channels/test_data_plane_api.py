@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.channels.data_plane import router as data_plane_router
+from app.core.channel_bridge import channel_gateway
 from app.database.connection import get_db
 
 
@@ -91,10 +92,13 @@ def test_clear_data_plane(client: TestClient, test_app: FastAPI) -> None:
 
     test_app.dependency_overrides[get_db] = override_get_db
 
-    with patch(
-        "app.api.channels.data_plane.ChannelMessageRepository.clear_chat_history",
-        new_callable=AsyncMock,
-    ) as mock_clear:
+    with (
+        patch(
+            "app.api.channels.data_plane.ChannelMessageRepository.clear_chat_history",
+            new_callable=AsyncMock,
+        ) as mock_clear,
+        patch.object(channel_gateway, "forget_group_context") as mock_forget,
+    ):
         mock_clear.return_value = 12
 
         resp = client.post(
@@ -106,3 +110,4 @@ def test_clear_data_plane(client: TestClient, test_app: FastAPI) -> None:
         assert data["channel"] == "feishu"
         assert data["deleted_count"] == 12
         assert data["success"] is True
+        mock_forget.assert_called_once_with("feishu", "chat_001")

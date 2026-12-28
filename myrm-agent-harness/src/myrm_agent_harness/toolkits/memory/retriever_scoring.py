@@ -30,6 +30,7 @@ from myrm_agent_harness.toolkits.memory.signals import (
 from myrm_agent_harness.toolkits.memory.strategies.exact_fact import ExactFactClassifier
 from myrm_agent_harness.toolkits.memory.text_utils import tokenize
 from myrm_agent_harness.toolkits.memory.types import MemorySearchResult
+from myrm_agent_harness.utils.time_utils import as_utc
 
 
 class RetrievalScoringMixin:
@@ -224,11 +225,7 @@ class RetrievalScoringMixin:
                     boost += self._config.person_name_boost
 
             if query_context.reference_time and result.memory.created_at:
-                from datetime import UTC
-
-                memory_time = result.memory.created_at
-                if memory_time.tzinfo is None:
-                    memory_time = memory_time.replace(tzinfo=UTC)
+                memory_time = as_utc(result.memory.created_at)
                 days_diff = abs((memory_time - query_context.reference_time).total_seconds()) / 86400
                 if days_diff <= 1.0:
                     boost += self._config.temporal_boost_weight

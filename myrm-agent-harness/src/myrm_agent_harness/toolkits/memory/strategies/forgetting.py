@@ -28,6 +28,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from myrm_agent_harness.toolkits.memory.types import EpisodicMemory, ProceduralMemory, SemanticMemory
+from myrm_agent_harness.utils.time_utils import as_utc
 
 logger = logging.getLogger(__name__)
 
@@ -108,8 +109,7 @@ class ForgettingStrategy:
         cfg = self.config
         now = datetime.now(UTC)
         created = memory.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
+        created = as_utc(created)
         age_days = (now - created).days
 
         evd = getattr(memory, "expected_valid_days", None)
@@ -152,7 +152,7 @@ class ForgettingStrategy:
             elif cfg.protect_recent_access:
                 last_accessed = getattr(memory, "last_accessed_at", None)
                 if last_accessed:
-                    la = last_accessed if last_accessed.tzinfo else last_accessed.replace(tzinfo=UTC)
+                    la = as_utc(last_accessed)
                     if (now - la).days < 7:
                         should_forget = False
                         reason = "Protected: recently accessed"
@@ -204,8 +204,7 @@ def ttl_expired[M: ForgettableMemory](
         if not isinstance(evd, int) or evd <= 0:
             continue
         created = mem.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
+        created = as_utc(created)
         if (current - created).days >= evd:
             expired.append(mem)
     return expired

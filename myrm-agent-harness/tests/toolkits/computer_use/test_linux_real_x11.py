@@ -23,6 +23,8 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import LinuxBackend
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
+from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import KEY_EXITS
 
 # The system interpreter carries python3-tk; a managed interpreter may not.
 _TK_PYTHON = "/usr/bin/python3"
@@ -242,10 +244,25 @@ class TestRealXdotool:
 
     @pytest.mark.asyncio
     async def test_unknown_key_name_is_reported_although_xdotool_exits_zero(self, backend: LinuxBackend) -> None:
-        result = await backend.key("notakeyname")
+        with pytest.raises(RuntimeError, match="notakeyname"):
+            await backend._run_input("xdotool key -- notakeyname")
 
-        assert result.success is False
-        assert "notakeyname" in (result.error or "")
+    @pytest.mark.asyncio
+    async def test_every_name_of_the_key_vocabulary_is_a_key_xdotool_knows(self, backend: LinuxBackend) -> None:
+        # xdotool exits 0 for a name it does not know, so the backend's `No such key name` check is what tells
+        # them apart. No window is focused here: the presses reach nothing.
+        unknown: dict[str, str] = {}
+        for canonical, exits in sorted(KEY_EXITS.items()):
+            if exits.linux is None:
+                continue
+            result = await backend.key(KeyCombo(frozenset(), canonical))
+            if not result.success:
+                unknown[exits.linux] = result.error or ""
+            if exits.linux == "Caps_Lock":
+                # A toggle: press it back so the tests after this one type in the layout's own case.
+                await backend.key(KeyCombo(frozenset(), canonical))
+
+        assert not unknown, f"names xdotool does not know: {unknown}"
 
     @pytest.mark.asyncio
     async def test_unreachable_display_is_reported_as_a_failure(self) -> None:
@@ -253,3 +270,40 @@ class TestRealXdotool:
 
         assert result.success is False
         assert "xdotool" in (result.error or "")
+
+
+class TestRealKeyCombinations:
+    """A combination is delivered whole: the focused application sees the keys go down together."""
+
+    @pytest.mark.asyncio
+    async def test_a_combination_is_one_chord_not_one_key_after_another(
+        self, backend: LinuxBackend, ruler: Callable[[], str]
+    ) -> None:
+        # Ctrl+V pastes only while Ctrl is held; Ctrl tapped and then `v` typed would leave a "v" in the widget.
+        _set_clipboard("pasted")
+
+        result = await backend.key(KeyCombo(frozenset({"ctrl"}), "v"))
+
+        assert result.success is True
+        assert await _content_after(ruler, "pasted") == "pasted"
+
+    @pytest.mark.asyncio
+    async def test_a_modifier_with_a_key_gives_the_shifted_character(
+        self, backend: LinuxBackend, ruler: Callable[[], str]
+    ) -> None:
+        result = await backend.key(KeyCombo(frozenset({"shift"}), "a"))
+
+        assert result.success is True
+        assert await _content_after(ruler, "A") == "A"
+
+    @pytest.mark.asyncio
+    async def test_the_punctuation_keys_and_the_plus_key_type_their_character(
+        self, backend: LinuxBackend, ruler: Callable[[], str]
+    ) -> None:
+        typed = "`-=+[]\\;',./"
+
+        for character in typed:
+            result = await backend.key(KeyCombo(frozenset(), character))
+            assert result.success is True, character
+
+        assert await _content_after(ruler, typed) == typed

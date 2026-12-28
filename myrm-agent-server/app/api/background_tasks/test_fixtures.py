@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import shlex
-import sys
 import time
 import uuid
 from pathlib import Path
@@ -207,34 +206,22 @@ async def seed_shell_fixture(
         await _ensure_e2e_chat(chat_id, workspace_dir=str(workspace))
 
     if mode == "running":
-        command = f"{sys.executable} -c \"import time; print('MYRM_E2E_SHELL_RUNNING', flush=True); time.sleep(120)\""
-    elif mode == "running_stdin":
-        command = (
-            f"{sys.executable} -c "
-            '"import sys,time; line=sys.stdin.readline(); '
-            "print('MYRM_STDIN_ECHO:'+line.strip(), flush=True); time.sleep(120)\""
-        )
-    elif mode == "running_stdin_waiting":
-        command = (
-            f"{sys.executable} -c "
-            '"import sys,time; line=sys.stdin.readline(); '
-            "print('MYRM_STDIN_ECHO:'+line.strip(), flush=True); time.sleep(120)\""
-        )
+        command = "printf 'MYRM_E2E_SHELL_RUNNING\\n'; sleep 120"
+    elif mode in {"running_stdin", "running_stdin_waiting"}:
+        command = "read -r line; printf 'MYRM_STDIN_ECHO:%s\\n' \"$line\"; sleep 120"
     elif mode == "success":
-        command = f"{sys.executable} -c \"print('{_SUCCESS_MARKER}', flush=True)\""
+        command = f"printf '%s\\n' {_SUCCESS_MARKER}"
     elif mode == "completed_with_vault":
-        command = (
-            f"{sys.executable} -c "
-            f"\"for i in range({_VAULT_SPILL_LINE_COUNT}): print('MYRM_E2E_VAULT_LINE_' + str(i), flush=True)\""
-        )
+        numbers = " ".join(str(line_number) for line_number in range(_VAULT_SPILL_LINE_COUNT))
+        command = f"printf 'MYRM_E2E_VAULT_LINE_%s\\n' {numbers}"
     elif mode == "leftover":
         leftover_marker = f"MYRM_E2E_LEFTOVER_{uuid.uuid4().hex[:10]}"
         workspace.mkdir(parents=True, exist_ok=True)
         script = workspace / "leave_something_running.py"
         script.write_text(_LEFTOVER_SCRIPT.format(marker=leftover_marker), encoding="utf-8")
-        command = f"{sys.executable} {shlex.quote(str(script))}"
+        command = f"python3 {shlex.quote(str(script))}"
     else:
-        command = f'{sys.executable} -c "import sys; sys.exit(42)"'
+        command = "exit 42"
 
     pid = await _spawn_shell_fixture(workspace=workspace, chat_id=chat_id, command=command)
     if mode == "running_stdin_waiting":

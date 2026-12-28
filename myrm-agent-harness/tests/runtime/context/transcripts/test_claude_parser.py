@@ -247,6 +247,7 @@ def test_a_title_is_the_first_line_of_the_first_prompt_on_one_line() -> None:
         ("2026-11-29T10:11:41", 1795947101.0),
         (1700000000, 1700000000.0),
         ("not a time", 0.0),
+        ("9999-12-31T23:59:59-08:00", 0.0),
         ("", 0.0),
         (None, 0.0),
         (True, 0.0),

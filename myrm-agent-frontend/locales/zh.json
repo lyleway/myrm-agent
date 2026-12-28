@@ -8468,7 +8468,7 @@
       "retentionDays": "30 天",
       "secretScrubberActive": "存储前自动遮蔽常见凭据",
       "clearHistory": "清空历史上下文",
-      "clearConfirm": "确定清空该渠道的所有背景上下文记录吗？此操作不可撤销（符合 GDPR 遗忘权）。",
+      "clearConfirm": "确定清空该渠道的所有消息记录吗？此操作不可撤销（符合 GDPR 遗忘权）。",
       "clearedSuccess": "已成功清除历史明细",
       "clearing": "清除中...",
       "refresh": "刷新统计",

@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.kanban.diagnostics import (
     DiagnosticAction,
     DiagnosticContext,
@@ -73,8 +74,7 @@ def _error_snippet(error: str) -> str:
 
 def _hours_since(dt: datetime) -> float:
     now = datetime.now(UTC)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+    dt = as_utc(dt)
     return (now - dt).total_seconds() / 3600
 
 

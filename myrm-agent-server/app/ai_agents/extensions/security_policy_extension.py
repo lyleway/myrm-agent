@@ -139,7 +139,7 @@ async def sync_wrapper_security_from_store(agent_wrapper: "GeneralAgent") -> dic
 
     The request's own overlays (session preset, remote admission, /learn authoring) are layered back on top,
     so a saved config takes effect mid-session without loosening them. They are layered over a config that was
-    never saved too: a resume takes over the overlay of the turn it continues after the wrapper was built, and
+    never saved too: a resume takes over the overlay its chat kept when the turn parked, after the wrapper was built, and
     the config it was built with does not carry that one. Returns the saved config as it was read, before the
     overlays (None: nothing is saved; a wrapper without overlays keeps the config it was built with).
     """
@@ -148,8 +148,6 @@ async def sync_wrapper_security_from_store(agent_wrapper: "GeneralAgent") -> dic
 
     invalidate_user_configs_cache()
     configs = await load_user_configs()
-    if not configs:
-        return None
     stored = dict(configs.security_config_dict) if configs.security_config_dict is not None else None
     overlay = agent_wrapper.security_overlay
     if overlay is not None:

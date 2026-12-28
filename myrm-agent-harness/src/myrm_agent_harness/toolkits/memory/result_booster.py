@@ -31,8 +31,6 @@ Result boosting for memory retrieval.
 
 from __future__ import annotations
 
-from datetime import UTC
-
 from myrm_agent_harness.toolkits.memory.config import RetrievalConfig
 from myrm_agent_harness.toolkits.memory.query_analyzer import (
     QueryContext,
@@ -40,6 +38,7 @@ from myrm_agent_harness.toolkits.memory.query_analyzer import (
     contains_quoted_phrase,
 )
 from myrm_agent_harness.toolkits.memory.types import MemorySearchResult
+from myrm_agent_harness.utils.time_utils import as_utc
 
 
 def boost_results(
@@ -150,8 +149,7 @@ def _apply_temporal_boost(
     memory_time = result.memory.created_at
     reference_time = query_context.reference_time
 
-    if memory_time.tzinfo is None:
-        memory_time = memory_time.replace(tzinfo=UTC)
+    memory_time = as_utc(memory_time)
 
     time_diff = abs((memory_time - reference_time).total_seconds())
     days_diff = time_diff / 86400

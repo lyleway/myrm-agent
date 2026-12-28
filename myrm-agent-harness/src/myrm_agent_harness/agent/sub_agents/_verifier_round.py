@@ -159,11 +159,11 @@ async def _execute_verifier_round(
     else:
         verifier_task_desc = base_desc + f"## Worker Output\n\n{worker_output}"
 
-    # ``submit_verdict`` is this round's own verdict channel, so a preset allowlist must not strip it.
-    # An empty allowlist already means "every parent tool" and has to stay empty.
+    # ``submit_verdict`` is this round's own verdict channel, so an explicit allowlist must not strip it.
+    # An unset allowlist (None) already means "every parent tool" and stays unset.
     round_verifier_config = dataclasses.replace(
         verifier_config,
-        tools=(*verifier_config.tools, SUBMIT_VERDICT_SIGNAL) if verifier_config.tools else (),
+        tools=None if verifier_config.tools is None else (*verifier_config.tools, SUBMIT_VERDICT_SIGNAL),
         display_name=f"Adversarial Verifier ({round_num}/{max_rounds})",
     )
 

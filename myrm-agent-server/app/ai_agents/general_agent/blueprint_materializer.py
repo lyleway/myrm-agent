@@ -67,9 +67,16 @@ def _int_field(data: Mapping[str, object], key: str, default: int) -> int:
         return default
 
 
-def _tools_field(data: Mapping[str, object]) -> tuple[str, ...]:
+def _tools_field(data: Mapping[str, object]) -> tuple[str, ...] | None:
+    """Absent or null inherits every parent tool; a list is an explicit allowlist.
+
+    A malformed value grants no tools: widening it to inherit-all would turn a typo into extra access.
+    """
     value = data.get("tools")
+    if value is None:
+        return None
     if isinstance(value, str) or not isinstance(value, Sequence):
+        logger.warning(f"Blueprint 'tools' must be a list of tool names, got {type(value).__name__}; granting no tools")
         return ()
     return tuple(item for item in value if isinstance(item, str))
 

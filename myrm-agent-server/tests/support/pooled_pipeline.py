@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
@@ -50,6 +50,7 @@ async def collect_pipeline_events(
     *,
     chat_id: str,
     query: str | Command[object] = "hello",
+    commit_pending_session: Callable[[], Awaitable[None]] | None = None,
 ) -> list[dict[str, object]]:
     events: list[dict[str, object]] = []
     async for event in execute_stream_pipeline(
@@ -57,6 +58,7 @@ async def collect_pipeline_events(
         query=query,
         chat_id=chat_id,
         extra_context={"execution_mode": ExecutionMode.POOLED},
+        commit_pending_session=commit_pending_session,
     ):
         events.append(event)
     return events

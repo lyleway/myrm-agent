@@ -184,7 +184,11 @@ def test_an_older_client_that_still_sends_a_search_depth_gets_the_one_fast_run(
     assert answer == _OLD_CLIENT_ANSWER
     assert [event for event in events if event.get("type") == "error"] == []
     assert scripted_model.requests, "the model was never asked"
-    for request in scripted_model.requests:
+    # The session's post-answer analysis calls the same endpoint without tools, and it can land before or after this
+    # check. The answer turn is the requests that carry the agent's tool schema.
+    agent_turn = [request for request in scripted_model.requests if request.tool_names]
+    assert agent_turn, "the answer turn never reached the model"
+    for request in agent_turn:
         system_text = " ".join(str(m.get("content")) for m in request.messages if m.get("role") == "system")
         assert get_fast_search_agent_prompt() in system_text
         assert "<deep_search_mode>" not in system_text

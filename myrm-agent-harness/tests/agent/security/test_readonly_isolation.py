@@ -42,7 +42,7 @@ class TestReadonlyDisallowedTools:
     def test_empty_default_config(self):
         """When config has no existing restrictions, all 4 write tools are blocked."""
         config = SubagentConfig(system_prompt="test")
-        assert config.tools == ()
+        assert config.tools is None
         assert config.disallowed_tools == frozenset()
 
         new = _apply_readonly(config)

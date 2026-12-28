@@ -34,6 +34,8 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from myrm_agent_harness.utils.time_utils import as_utc
+
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory.strategies.preference_stability_store import (
         PreferenceFacetStoreProtocol,
@@ -181,8 +183,7 @@ class StabilityScorer:
 
         now = datetime.now(UTC)
         last_seen = facet.last_seen
-        if last_seen.tzinfo is None:
-            last_seen = last_seen.replace(tzinfo=UTC)
+        last_seen = as_utc(last_seen)
         delta_days = max((now - last_seen).total_seconds() / 86400.0, 0.0)
 
         time_decay = math.exp(-math.log(2) * delta_days / half_life) if half_life > 0 else 1.0

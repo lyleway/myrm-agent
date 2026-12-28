@@ -24,6 +24,8 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
+from myrm_agent_harness.api import as_utc
+
 from app.channels.types import InboundMessage
 
 _SubcommandFn = Callable[[InboundMessage, str], Awaitable[str]]
@@ -335,8 +337,7 @@ class ChannelKanbanCommandHandler:
 def _format_time(dt: datetime) -> str:
     """Format a datetime as a readable relative/absolute string."""
     now = datetime.now(UTC)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+    dt = as_utc(dt)
     delta = now - dt
     seconds = int(delta.total_seconds())
     if seconds < 60:

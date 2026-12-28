@@ -9,11 +9,11 @@ from contextlib import AbstractAsyncContextManager
 from datetime import datetime, timezone
 
 from myrm_agent_harness.agent.security.approval_flow import AllowlistEntry
+from myrm_agent_harness.api import as_utc
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.utils.time_utils import as_utc
 from app.database.models import UserToolAllowlist
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]

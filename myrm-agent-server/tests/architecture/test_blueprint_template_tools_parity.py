@@ -48,9 +48,9 @@ def test_blueprint_scan_finds_every_member() -> None:
 
 
 def test_blueprint_members_declare_an_explicit_allowlist() -> None:
-    """An empty `tools` list means "inherit every parent tool", which is not what a synthesiser should get."""
+    """An empty `tools` list grants no parent tool, so that member could not do its job."""
     empty = [member for member, allowed in zip(_members(), _allowlists(), strict=True) if not allowed]
-    assert not empty, f"Blueprint members with an empty tools allowlist inherit every parent tool: {empty}"
+    assert not empty, f"Blueprint members with an empty tools allowlist get no parent tool: {empty}"
 
 
 def test_blueprint_tools_are_registered_harness_tools() -> None:

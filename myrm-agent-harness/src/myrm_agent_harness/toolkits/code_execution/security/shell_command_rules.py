@@ -21,6 +21,7 @@ Layers served:
 - INJECTION_VECTORS_COMPILED: syntax-injection vectors (``$()``, backtick, ``${}``, process substitution).
 - DANGEROUS_COMMANDS_COMPILED: BLOCK-level dangerous command patterns (case-insensitive).
 - PYTHON_INLINE_EXECUTION: The refusal text of a ``python -c`` that is not the whole command, the one rule of layer 2 read from words and not matched as text.
+- PYTHON_INLINE_IN_BACKGROUND: The refusal text of a ``python -c`` in a background job, which runs no Python wrapper.
 - SUSPICIOUS_PATTERNS_COMPILED: ESCALATE-level suspicious patterns (case-insensitive).
 
 [POS]
@@ -199,6 +200,13 @@ DANGEROUS_COMMANDS_COMPILED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 PYTHON_INLINE_EXECUTION: Final = (
     "Python inline execution: send `python -c` alone as the whole command, "
     "or use a heredoc (`python3 - <<'PY'`) or a script file"
+)
+
+# The refusal of a ``python -c`` in a background job, which runs no Python wrapper, so even a lone one is refused there.
+# The route it names is a script file the job starts; the foreground's "send it alone" would be refused again.
+PYTHON_INLINE_IN_BACKGROUND: Final = (
+    "Python inline execution: a background job has no Python wrapper, so `python -c` is refused in it; "
+    "put the program in a script file and start that file"
 )
 
 

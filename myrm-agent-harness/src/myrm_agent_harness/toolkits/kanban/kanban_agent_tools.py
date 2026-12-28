@@ -30,6 +30,8 @@ from typing import TYPE_CHECKING, Literal
 
 from langchain_core.tools import BaseTool
 
+from myrm_agent_harness.utils.time_utils import as_utc
+
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.kanban.dispatcher import KanbanDispatcher
     from myrm_agent_harness.toolkits.kanban.protocols import KanbanStore
@@ -69,10 +71,7 @@ def _parse_until(value: str) -> datetime | None:
             seconds=seconds,
         )
     try:
-        dt = datetime.fromisoformat(value)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=UTC)
-        return dt
+        return as_utc(datetime.fromisoformat(value))
     except ValueError:
         return None
 

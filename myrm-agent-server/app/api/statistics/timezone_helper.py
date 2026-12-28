@@ -18,6 +18,8 @@ import logging
 from datetime import UTC, datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from myrm_agent_harness.api import as_utc
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,6 +53,5 @@ def to_user_local_dt(dt: datetime | None, user_tz: tzinfo) -> datetime | None:
     """Convert naive or aware datetime to user target timezone."""
     if dt is None:
         return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+    dt = as_utc(dt)
     return dt.astimezone(user_tz)

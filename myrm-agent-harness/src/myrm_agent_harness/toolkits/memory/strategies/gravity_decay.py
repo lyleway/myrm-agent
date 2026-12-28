@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
 
+from myrm_agent_harness.utils.time_utils import as_utc
+
 DEFAULT_GRAVITY_POWER: Final[float] = 1.8
 DEFAULT_TIME_SCALE_HOURS: Final[float] = 24.0
 DEFAULT_INTERACTION_WEIGHT: Final[float] = 0.15
@@ -68,9 +70,7 @@ def parse_timestamp_utc(value: datetime | str | float | int | None) -> datetime:
         return datetime.now(UTC)
 
     if isinstance(value, datetime):
-        if value.tzinfo is None:
-            return value.replace(tzinfo=UTC)
-        return value.astimezone(UTC)
+        return as_utc(value)
 
     if isinstance(value, (int, float)):
         return datetime.fromtimestamp(float(value), tz=UTC)
@@ -79,9 +79,7 @@ def parse_timestamp_utc(value: datetime | str | float | int | None) -> datetime:
         normalized = value.strip().replace("Z", "+00:00")
         try:
             parsed = datetime.fromisoformat(normalized)
-            if parsed.tzinfo is None:
-                return parsed.replace(tzinfo=UTC)
-            return parsed.astimezone(UTC)
+            return as_utc(parsed)
         except ValueError:
             return datetime.now(UTC)
 
@@ -121,7 +119,7 @@ def compute_gravity_decay(
         Continuous decay factor >= floor_epsilon.
     """
     cfg = config or GravityDecayConfig()
-    eval_now = now.astimezone(UTC) if (now and now.tzinfo) else (now.replace(tzinfo=UTC) if now else datetime.now(UTC))
+    eval_now = as_utc(now) if now else datetime.now(UTC)
     item_time = parse_timestamp_utc(created_at)
 
     elapsed_seconds = (eval_now - item_time).total_seconds()

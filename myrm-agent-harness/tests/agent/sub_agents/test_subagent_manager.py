@@ -582,7 +582,7 @@ def test_filter_tools_blocks_all_global_blacklisted_tools() -> None:
         FakeSkillMarketTool(),
     ]
 
-    config = SubagentConfig(system_prompt="test", tools=())
+    config = SubagentConfig(system_prompt="test", tools=None)
 
     filtered = filter_tools(config, parent_tools)
     filtered_names = {t.name for t in filtered}
@@ -594,6 +594,15 @@ def test_filter_tools_blocks_all_global_blacklisted_tools() -> None:
     assert "subagent_control_tool" not in filtered_names
     assert "skill_manage_tool" not in filtered_names
     assert "skill_market_tool" not in filtered_names
+
+
+def test_filter_tools_explicit_empty_allowlist_grants_no_parent_tool() -> None:
+    """tools=() is an explicit empty allowlist: it grants nothing, while the unset default inherits."""
+    parent_tools = [FakeSearchTool(), FakeSkillManageTool()]
+
+    assert filter_tools(SubagentConfig(system_prompt="test", tools=()), parent_tools) == []
+    inherited = filter_tools(SubagentConfig(system_prompt="test"), parent_tools)
+    assert [tool.name for tool in inherited] == ["web_search_tool"]
 
 
 def test_filter_tools_blocks_blacklisted_even_with_explicit_allowlist() -> None:

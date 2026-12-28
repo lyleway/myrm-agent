@@ -44,7 +44,7 @@ class TestSlackFileUpload:
 
         with (
             patch.object(ch._api._http, "post", new_callable=AsyncMock, side_effect=[step1_resp, step3_resp]),
-            patch.object(ch._api._http, "put", new_callable=AsyncMock, return_value=put_resp) as mock_put,
+            patch.object(httpx.AsyncClient, "put", new_callable=AsyncMock, return_value=put_resp) as mock_put,
         ):
             await ch._api.upload_file("C_CHAN", attachment, None)
 
@@ -154,7 +154,7 @@ class TestSlackSend:
         put_resp = httpx.Response(200)
         with (
             patch.object(ch._api._http, "post", new_callable=AsyncMock, side_effect=[step1, step3]),
-            patch.object(ch._api._http, "put", new_callable=AsyncMock, return_value=put_resp),
+            patch.object(httpx.AsyncClient, "put", new_callable=AsyncMock, return_value=put_resp),
         ):
             await ch.send(msg)
         pathlib.Path(fpath).unlink(missing_ok=True)
@@ -217,7 +217,7 @@ class TestSlackSend:
         put_resp = httpx.Response(200)
         with (
             patch.object(ch._api._http, "post", new_callable=AsyncMock, side_effect=[step1, step3]),
-            patch.object(ch._api._http, "put", new_callable=AsyncMock, return_value=put_resp) as mock_put,
+            patch.object(httpx.AsyncClient, "put", new_callable=AsyncMock, return_value=put_resp) as mock_put,
         ):
             result = await ch.send(msg)
         assert result is None
@@ -308,7 +308,7 @@ class TestSlackUploadExtended:
                 new_callable=AsyncMock,
             ) as mock_download,
             patch.object(ch._api._http, "post", new_callable=AsyncMock, side_effect=[step1, step3]),
-            patch.object(ch._api._http, "put", new_callable=AsyncMock, return_value=put_resp) as mock_put,
+            patch.object(httpx.AsyncClient, "put", new_callable=AsyncMock, return_value=put_resp) as mock_put,
         ):
             mock_result = MagicMock()
             mock_result.success = True
@@ -333,7 +333,7 @@ class TestSlackUploadExtended:
         put_resp = httpx.Response(500)
         with (
             patch.object(ch._api._http, "post", new_callable=AsyncMock, return_value=step1),
-            patch.object(ch._api._http, "put", new_callable=AsyncMock, return_value=put_resp),
+            patch.object(httpx.AsyncClient, "put", new_callable=AsyncMock, return_value=put_resp),
         ):
             await ch._api.upload_file("C_CHAN", attachment, None)
         pathlib.Path(fpath).unlink(missing_ok=True)
@@ -359,7 +359,7 @@ class TestSlackUploadExtended:
         put_resp = httpx.Response(200)
         with (
             patch.object(ch._api._http, "post", new_callable=AsyncMock, side_effect=[step1, step3]) as mock_post,
-            patch.object(ch._api._http, "put", new_callable=AsyncMock, return_value=put_resp),
+            patch.object(httpx.AsyncClient, "put", new_callable=AsyncMock, return_value=put_resp),
         ):
             await ch._api.upload_file("C_CHAN", attachment, "thread.ts")
         complete_call = mock_post.call_args_list[-1]

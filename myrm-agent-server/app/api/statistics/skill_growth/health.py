@@ -21,9 +21,10 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.observability import SkillCompoundingMetrics, SkillHealthEvaluator
 
-from app.api.statistics.skill_growth.ledger import as_utc, dated_outcomes, iter_skill_ledgers, window_is_clipped
+from app.api.statistics.skill_growth.ledger import dated_outcomes, iter_skill_ledgers, window_is_clipped
 from app.api.statistics.skill_growth.models import SkillHealthItem
 
 logger = logging.getLogger(__name__)

@@ -278,11 +278,20 @@ def create_context_pipeline_middleware(
             )
 
             _pipelines[key] = ContextPipeline(processors)
+            notes_status = "enabled" if _notes_manager else "disabled"
             if max_context_tokens:
-                notes_status = "enabled" if _notes_manager else "disabled"
                 logger.info(
                     "Created dynamic pipeline: max_context_tokens=%d, session_notes=%s, cache_policy=%s",
                     max_context_tokens,
+                    notes_status,
+                    cache_policy.model_family,
+                )
+            else:
+                logger.warning(
+                    "Context window unknown for model=%s; falling back to default_max_context_tokens=%d "
+                    "(source=default_fallback, session_notes=%s, cache_policy=%s)",
+                    model_name or "<unknown>",
+                    actual_max_tokens,
                     notes_status,
                     cache_policy.model_family,
                 )

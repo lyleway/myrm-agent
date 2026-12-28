@@ -15,7 +15,7 @@ Agent-facing formatter for memory_search conversation corpus results.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from myrm_agent_harness.toolkits.memory.agent_surface.memory_recall_formatting import (
@@ -36,6 +36,7 @@ from myrm_agent_harness.toolkits.memory.conversation_search.types import (
     ConversationSearchHit,
     ConversationSearchResponse,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 # ConversationSearchRequest bounds a conversation by its most recent message, so one that continued past the window is
 # left out even when part of it falls inside; the note says so, or a model reads the window as "when it was discussed".
@@ -214,9 +215,9 @@ def format_time(value: datetime | None, zone: str | None = None) -> str:
         return ""
     if zone is None:
         return value.isoformat()
-    aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    target = ZoneInfo(zone)
     try:
-        return aware.astimezone(ZoneInfo(zone)).isoformat()
-    except OverflowError:
-        # An instant at the edge of the calendar cannot be shifted into a zone with an offset; in UTC it is still named.
-        return aware.isoformat()
+        return as_utc(value).astimezone(target).isoformat()
+    except (OverflowError, ValueError):
+        # At the edge of the calendar the instant has no UTC form, or no shift into the zone; it is named as it came.
+        return value.isoformat()

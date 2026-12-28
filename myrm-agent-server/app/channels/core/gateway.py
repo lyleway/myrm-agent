@@ -207,6 +207,11 @@ class ChannelGateway(ChannelInstancesMixin):
         if self._router is not None:
             self._router.set_reaction_policy(policy)
 
+    def forget_group_context(self, channel: str, chat_id: str | None = None) -> None:
+        """Drop the buffered group chatter of a channel, or of one chat; nothing is buffered before the router exists."""
+        if self._router is not None:
+            self._router.forget_group_context(channel, chat_id)
+
     async def deliver_followup(
         self, origin: InboundMessage, content: str, media: tuple[MediaAttachment, ...] = (), *, stored_chat_id: str
     ) -> bool:

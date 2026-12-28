@@ -380,5 +380,8 @@ from myrm_agent_harness.utils.db.fts5 import (
 from myrm_agent_harness.utils.runtime.cancel_hook import (
     on_token_cancelled as on_token_cancelled,
 )
+from myrm_agent_harness.utils.time_utils import (
+    as_utc as as_utc,
+)
 
 __all__: list[str]

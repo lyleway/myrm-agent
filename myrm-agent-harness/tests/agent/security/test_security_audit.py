@@ -2,6 +2,8 @@
 
 import ast
 import asyncio
+import contextvars
+import sys
 from pathlib import Path
 from typing import get_args
 
@@ -11,6 +13,7 @@ import myrm_agent_harness
 from myrm_agent_harness.agent.security.audit import (
     DecisionKind,
     SecurityDecision,
+    ensure_audit_log,
     get_audit_entries,
     is_blocking_decision,
     is_policy_denial,
@@ -23,7 +26,7 @@ _SRC_ROOT = Path(myrm_agent_harness.__file__).parent
 
 
 class TestRecordAndGet:
-    def test_record_single(self):
+    def test_record_single(self) -> None:
         reset_audit_log()
         record_decision("bash_code_execute_tool", "ALLOW", "capability fence passed")
         entries = get_audit_entries()
@@ -32,7 +35,7 @@ class TestRecordAndGet:
         assert entries[0].decision == "ALLOW"
         assert entries[0].tainted is False
 
-    def test_record_multiple(self):
+    def test_record_multiple(self) -> None:
         reset_audit_log()
         record_decision("web_search", "ALLOW", "ok")
         record_decision("shell_exec", "DENY", "not allowed")
@@ -41,13 +44,13 @@ class TestRecordAndGet:
         assert len(entries) == 3
         assert [e.decision for e in entries] == ["ALLOW", "DENY", "CRON_DENY"]
 
-    def test_record_tainted(self):
+    def test_record_tainted(self) -> None:
         reset_audit_log()
         record_decision("bash_code_execute_tool", "TAINT_ESCALATE", "session tainted", tainted=True)
         entries = get_audit_entries()
         assert entries[0].tainted is True
 
-    def test_get_returns_copy(self):
+    def test_get_returns_copy(self) -> None:
         reset_audit_log()
         record_decision("t", "ALLOW", "ok")
         entries1 = get_audit_entries()
@@ -57,25 +60,25 @@ class TestRecordAndGet:
 
 
 class TestReset:
-    def test_reset_clears_log(self):
+    def test_reset_clears_log(self) -> None:
         reset_audit_log()
         record_decision("t", "ALLOW", "ok")
         assert len(get_audit_entries()) == 1
         reset_audit_log()
         assert len(get_audit_entries()) == 0
 
-    def test_reset_before_any_record(self):
+    def test_reset_before_any_record(self) -> None:
         reset_audit_log()
         assert get_audit_entries() == []
 
 
 class TestSecurityDecisionDataclass:
-    def test_frozen(self):
+    def test_frozen(self) -> None:
         d = SecurityDecision(tool_name="t", decision="ALLOW", reason="ok")
         with pytest.raises(AttributeError):
-            d.tool_name = "x"
+            d.tool_name = "x"  # type: ignore[misc]
 
-    def test_to_dict(self):
+    def test_to_dict(self) -> None:
         d = SecurityDecision(
             tool_name="bash",
             decision="DENY",
@@ -92,13 +95,13 @@ class TestSecurityDecisionDataclass:
 
 
 class TestToolCallId:
-    def test_record_with_tool_call_id(self):
+    def test_record_with_tool_call_id(self) -> None:
         reset_audit_log()
         record_decision("bash", "DENY", "blocked", tool_call_id="call-1")
         entries = get_audit_entries()
         assert entries[0].tool_call_id == "call-1"
 
-    def test_to_dict_includes_tool_call_id(self):
+    def test_to_dict_includes_tool_call_id(self) -> None:
         d = SecurityDecision(
             tool_name="bash",
             decision="DENY",
@@ -110,7 +113,7 @@ class TestToolCallId:
         result = d.to_dict()
         assert result["tool_call_id"] == "call-9"
 
-    def test_to_dict_omits_empty_tool_call_id(self):
+    def test_to_dict_omits_empty_tool_call_id(self) -> None:
         d = SecurityDecision(tool_name="bash", decision="ALLOW", reason="ok", timestamp=1000.0)
         result = d.to_dict()
         assert "tool_call_id" not in result
@@ -118,17 +121,17 @@ class TestToolCallId:
 
 class TestContextVarIsolation:
     @pytest.mark.asyncio
-    async def test_isolation_across_tasks(self):
+    async def test_isolation_across_tasks(self) -> None:
         """Audit logs in different asyncio tasks are isolated via ContextVar."""
         results: dict[str, list[SecurityDecision]] = {}
 
-        async def task_a():
+        async def task_a() -> None:
             reset_audit_log()
             record_decision("tool_a", "ALLOW", "from task A")
             record_decision("tool_a2", "DENY", "from task A")
             results["a"] = get_audit_entries()
 
-        async def task_b():
+        async def task_b() -> None:
             reset_audit_log()
             record_decision("tool_b", "CRON_DENY", "from task B")
             results["b"] = get_audit_entries()
@@ -145,7 +148,7 @@ class TestContextVarIsolation:
 
 
 class TestAutoInitOnFirstRecord:
-    def test_record_without_reset(self):
+    def test_record_without_reset(self) -> None:
         """record_decision auto-initializes the ContextVar if not set."""
         record_decision("auto_init", "ALLOW", "should not crash")
         entries = get_audit_entries()
@@ -153,13 +156,13 @@ class TestAutoInitOnFirstRecord:
 
 
 class TestLookupErrorBranches:
-    def test_get_audit_entries_on_fresh_log(self):
+    def test_get_audit_entries_on_fresh_log(self) -> None:
         """get_audit_entries returns [] after reset."""
         reset_audit_log()
         result = get_audit_entries()
         assert result == []
 
-    def test_record_decision_on_fresh_log(self):
+    def test_record_decision_on_fresh_log(self) -> None:
         """record_decision works on a freshly reset log."""
         reset_audit_log()
         record_decision("fresh_tool", "DENY", "fresh context test")
@@ -167,13 +170,11 @@ class TestLookupErrorBranches:
         assert len(result) == 1
         assert result[0].tool_name == "fresh_tool"
 
-    def test_record_decision_auto_initializes(self):
+    def test_record_decision_auto_initializes(self) -> None:
         """record_decision auto-initializes ContextVar when not previously set."""
-        import contextvars
-
         ctx = contextvars.Context()
 
-        def _run():
+        def _run() -> list[SecurityDecision]:
             record_decision("ctx_tool", "ALLOW", "auto-init in clean context")
             return get_audit_entries()
 
@@ -181,13 +182,11 @@ class TestLookupErrorBranches:
         assert len(result) == 1
         assert result[0].tool_name == "ctx_tool"
 
-    def test_get_audit_entries_returns_empty_in_clean_context(self):
+    def test_get_audit_entries_returns_empty_in_clean_context(self) -> None:
         """get_audit_entries returns [] in a brand-new Context (no prior set)."""
-        import contextvars
-
         ctx = contextvars.Context()
 
-        def _run():
+        def _run() -> list[SecurityDecision]:
             return get_audit_entries()
 
         result = ctx.run(_run)
@@ -274,6 +273,8 @@ _STOPPED = frozenset(
         "SCRIPT_INTEGRITY_REJECT",
         "SCRIPT_OPERAND_DRIFT_REJECT",
         "SCRIPT_CALL_BLOCKED",
+        "DESKTOP_KEY_BLOCKED",
+        "DESKTOP_KEY_REJECTED",
     }
 )
 
@@ -311,6 +312,13 @@ class TestDecisionClassification:
     def test_findings_of_block_deny_redact_or_leak_count_as_denials_in_telemetry(self, decision: str) -> None:
         assert is_policy_denial(decision)
 
+    def test_a_blocked_key_is_a_policy_denial_and_a_rejected_one_is_a_stop_only(self) -> None:
+        """A chord on the block list or a system action key is a safety refusal; key text that is no key is a usage error."""
+        assert is_blocking_decision("DESKTOP_KEY_BLOCKED")
+        assert is_policy_denial("DESKTOP_KEY_BLOCKED")
+        assert is_blocking_decision("DESKTOP_KEY_REJECTED")
+        assert not is_policy_denial("DESKTOP_KEY_REJECTED")
+
 
 class _FakeCounter:
     def __init__(self) -> None:
@@ -338,6 +346,8 @@ class TestPolicyDenialMetric:
             "PII_BLOCKED_REDACTED",
             "CANARY_LEAKED",
             "YOLO_FINANCIAL_GATE_BLOCKED",
+            "DESKTOP_KEY_BLOCKED",
+            "DESKTOP_KEY_REJECTED",
         ):
             record_decision("tool", decision, "reason")
 
@@ -348,4 +358,39 @@ class TestPolicyDenialMetric:
             {"policy": "PII_BLOCKED_REDACTED", "action": "redact"},
             {"policy": "CANARY_LEAKED", "action": "leak"},
             {"policy": "YOLO_FINANCIAL_GATE_BLOCKED", "action": "block"},
+            {"policy": "DESKTOP_KEY_BLOCKED", "action": "block"},
         ]
+
+
+class TestOptionalFieldsAndFallbacks:
+    def test_to_dict_carries_the_device_and_the_recovery_hint_when_set(self) -> None:
+        entry = SecurityDecision("tool", "DENY", "why", device_id="dev-1", recovery_hint="retry later")
+
+        assert entry.to_dict()["device_id"] == "dev-1"
+        assert entry.to_dict()["recovery_hint"] == "retry later"
+
+    def test_a_decision_is_still_recorded_when_the_metrics_module_cannot_be_imported(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setitem(sys.modules, "myrm_agent_harness.observability.metrics.security_metrics", None)
+        reset_audit_log()
+
+        record_decision("tool", "SSRF_BLOCKED", "reason")
+
+        assert [entry.decision for entry in get_audit_entries()] == ["SSRF_BLOCKED"]
+
+    def test_ensure_audit_log_opens_a_log_in_a_context_that_has_none(self) -> None:
+        def body() -> list[SecurityDecision]:
+            ensure_audit_log()
+            record_decision("tool", "ALLOW", "ok")
+            return get_audit_entries()
+
+        assert [entry.decision for entry in contextvars.Context().run(body)] == ["ALLOW"]
+
+    def test_ensure_audit_log_keeps_the_log_that_is_open(self) -> None:
+        reset_audit_log()
+        record_decision("tool", "ALLOW", "ok")
+
+        ensure_audit_log()
+
+        assert len(get_audit_entries()) == 1

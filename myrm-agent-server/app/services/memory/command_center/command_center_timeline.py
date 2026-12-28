@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.memory import MemoryManager, MemoryOperationKind, MemoryOperationStatus
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,15 +78,10 @@ async def build_timeline(
             )
         )
         # The marker is timezone-aware while SQLite rows are naive UTC; align them so the merge sorts instead of raising.
-        events = [event.model_copy(update={"occurred_at": _as_utc(event.occurred_at)}) for event in events]
+        events = [event.model_copy(update={"occurred_at": as_utc(event.occurred_at)}) for event in events]
 
     events.sort(key=lambda item: item.occurred_at, reverse=True)
     return events[:_FALLBACK_EVENT_LIMIT]
-
-
-def _as_utc(moment: datetime) -> datetime:
-    """Treat a naive timestamp as UTC (the convention of the SQLite-backed ledger and ORM rows)."""
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 async def _proposal_events(db: AsyncSession, project_context_ids: set[str] | None) -> list[MemoryCommandTimelineEvent]:

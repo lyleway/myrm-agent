@@ -10,15 +10,15 @@
   mode; explore: the read-only permission keys)
 - YoloGrant: a session YOLO grant (the moment it was turned on, how long it lasts)
 - SecurityOverlaySpec: the overlay inputs of one request; ``apply`` layers them over a persisted securityConfig,
-  ``continuing`` carries the preset and /learn mark of a parked turn over to the request that resumes it
+  ``continuing`` runs the resume of a parked turn under the stricter of that turn's preset and its own
 
 [POS]
 The persisted securityConfig is reloaded before every stream turn so a Settings change takes effect mid-session.
 The overlays that belong to the request (session preset, session YOLO grant and approval window, remote-exposed
 admission) are kept as data on the agent and re-applied on top of every reload, so a saved config can never loosen
 or drop them. A value written into the config dict itself would not survive the reload.
-A resume continues the turn parked at an interrupt, so that turn's preset and /learn mark replace the resuming
-request's own (an entry other than the page that sent the turn does not have them).
+A resume continues the turn parked at an interrupt under the stricter of that turn's session preset and its own: the
+entry that answers may be a page that never saw the turn's preset, or another tab whose preset differs.
 A preset's permissions and remote admission are restrictions: each is appended to the config's ``restrictions`` as
 one more layer, judged on its own beside the saved permissions, so the stricter verdict stands and no overlay can
 reopen what the saved config asks about or denies. The settings an overlay turns on (auto mode, a YOLO grant, the
@@ -42,6 +42,9 @@ class SessionPreset:
     settings: Mapping[str, object] = field(default_factory=dict)
     # The permissions a /learn authoring turn leaves out of the restriction: the turn exists to save a skill.
     learn_exempt: frozenset[str] = frozenset()
+    # How far the preset restricts, above the absence of one (0); a resume takes the stricter of two presets. Ranks are
+    # distinct and positive, and a higher rank judges no permission more loosely (tests pin both).
+    strictness: int = 0
 
 
 SESSION_PRESETS: Mapping[str, SessionPreset] = {
@@ -59,9 +62,15 @@ SESSION_PRESETS: Mapping[str, SessionPreset] = {
             "invoke_external_agent": "ask",
         },
         settings={"autoModeEnabled": True},
+        strictness=1,
     ),
-    "explore": SessionPreset(restriction=read_only_permissions(), learn_exempt=frozenset({"skill_manage"})),
+    "explore": SessionPreset(restriction=read_only_permissions(), learn_exempt=frozenset({"skill_manage"}), strictness=2),
 }
+
+
+def _strictness(preset: str | None) -> int:
+    session_preset = SESSION_PRESETS.get(preset) if preset else None
+    return session_preset.strictness if session_preset is not None else 0
 
 
 def apply_session_preset(
@@ -125,10 +134,13 @@ class SecurityOverlaySpec(BaseModel):
     def continuing(self, parked: SecurityOverlaySpec) -> SecurityOverlaySpec:
         """These overlays for the resume of the turn *parked* at an interrupt.
 
-        The turn keeps the session preset and the /learn mark it was sent with: a resume from an entry that never saw
-        them (a reloaded page, another tab or device) carries neither. What the resuming request grants and where it
-        comes from (admission, YOLO grant, approval window) stay its own.
+        The resume runs under the stricter of the turn's session preset and its own: the entry that answers may be a page
+        that never saw the turn's preset (a reloaded page, another device), or another tab whose preset is looser or
+        stricter. A tie keeps the turn's own preset and /learn mark. What the resuming request grants and where it comes
+        from (admission, YOLO grant, approval window) stay its own.
         """
+        if _strictness(parked.preset) < _strictness(self.preset):
+            return self
         return self.model_copy(update={"preset": parked.preset, "learn_authoring": parked.learn_authoring})
 
     def _with_grants(self, config: dict[str, object] | None) -> dict[str, object] | None:

@@ -21,6 +21,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.persistence.content_scan import PersistScanVerdict
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.frontmatter_contract import (
     assert_valid_wiki_frontmatter,
     ensure_published_frontmatter,
@@ -68,7 +69,7 @@ async def publish_concept_article(
         published_content = ensure_published_frontmatter(scan.cleaned_text)
 
     article_path = structure.get_concept_file_path(concept_name)
-    article_path.write_text(published_content, encoding="utf-8")
+    atomic_write(article_path, published_content, mode=None)
 
     if indexer is None:
         from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
