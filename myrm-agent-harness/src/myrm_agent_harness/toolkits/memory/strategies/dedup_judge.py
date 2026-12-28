@@ -24,7 +24,6 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Sequence
-from datetime import UTC
 from typing import TYPE_CHECKING
 
 from langchain_core.language_models import BaseChatModel
@@ -40,6 +39,7 @@ from myrm_agent_harness.toolkits.memory.strategies.merger import (
 )
 from myrm_agent_harness.toolkits.memory.types import SemanticMemory
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
+from myrm_agent_harness.utils.time_utils import as_utc
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory.config import MemoryConfig
@@ -185,9 +185,9 @@ class DedupJudge:
             "\nExisting similar memories:",
         ]
         has_recent = False
-        new_ts = new_memory.created_at if new_memory.created_at.tzinfo else new_memory.created_at.replace(tzinfo=UTC)
+        new_ts = as_utc(new_memory.created_at)
         for idx, (result, mem) in enumerate(zip(search_results, existing_mems, strict=False)):
-            mem_ts = mem.created_at if mem.created_at.tzinfo else mem.created_at.replace(tzinfo=UTC)
+            mem_ts = as_utc(mem.created_at)
             time_diff = (new_ts - mem_ts).total_seconds() / 3600
             within_window = time_diff < self._time_window_hours
             if within_window:

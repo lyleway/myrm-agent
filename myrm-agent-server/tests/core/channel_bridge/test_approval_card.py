@@ -166,3 +166,59 @@ def test_a_batch_words_each_coded_reason_and_keeps_the_others_as_written() -> No
     first_line = build_approval_card(data, locale="en", session_key=_SESSION).label.split("\n")[0]
 
     assert first_line == "web_fetch, shell needs approval: This domain is not on the allowed list: a.org; run the build"
+
+
+_CALL_SUMMARY = {
+    "en": 'Delete scheduled task "Daily report", with its run records and monitor baseline',
+    "zh": "删除定时任务「Daily report」，连带删除其运行记录与监视基线",
+}
+
+
+def _summarised(**request: object) -> dict[str, object]:
+    return {
+        **_ONE_TOOL,
+        "actionRequests": [{"action": "cron_manage_tool", "description": "", "callSummary": _CALL_SUMMARY, **request}],
+    }
+
+
+def test_a_call_summary_fills_the_reason_slot_of_the_english_card() -> None:
+    first_line = build_approval_card(_summarised(), locale="en", session_key=_SESSION).label.split("\n")[0]
+
+    assert first_line == f"cron_manage_tool needs approval: {_CALL_SUMMARY['en']}"
+
+
+def test_a_call_summary_is_worded_in_the_chinese_card() -> None:
+    first_line = build_approval_card(_summarised(), locale="zh-CN", session_key=_SESSION).label.split("\n")[0]
+
+    assert first_line == f"cron_manage_tool 需要审批：{_CALL_SUMMARY['zh']}"
+
+
+def test_a_call_summary_leads_the_reason_and_both_are_kept() -> None:
+    card = build_approval_card(_summarised(description="Requires review"), locale="en", session_key=_SESSION)
+
+    assert card.label.split("\n")[0] == f"cron_manage_tool needs approval: {_CALL_SUMMARY['en']}; Requires review"
+
+
+@pytest.mark.parametrize(
+    "summary",
+    ["Delete it", {"en": 3, "zh": "删除"}, {"zh": "删除"}],
+    ids=["text", "not-text-english", "no-english"],
+)
+def test_a_malformed_call_summary_leaves_the_reason_alone(summary: object) -> None:
+    card = build_approval_card(_summarised(callSummary=summary, description="Requires review"), locale="en", session_key=_SESSION)
+
+    assert card.label.split("\n")[0] == "cron_manage_tool needs approval: Requires review"
+
+
+def test_each_request_of_a_batch_carries_its_own_call_summary() -> None:
+    data = {
+        **_ONE_TOOL,
+        "actionRequests": [
+            {"action": "cron_manage_tool", "callSummary": {"en": "Run A", "zh": "运行 A"}},
+            {"action": "cron_manage_tool", "callSummary": {"en": "Delete B", "zh": "删除 B"}},
+        ],
+    }
+
+    first_line = build_approval_card(data, locale="en", session_key=_SESSION).label.split("\n")[0]
+
+    assert first_line == "cron_manage_tool, cron_manage_tool needs approval: Run A; Delete B"

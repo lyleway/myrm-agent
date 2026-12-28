@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import time
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -169,9 +169,9 @@ class _Chat:
         notice = get_text(_group("x"), "risk_inbound_blocked")
         return sum(call.args[0].content == notice for call in self.sent.await_args_list)
 
-    def recorded_chatter(self, content: str) -> list[Mapping[str, object]]:
-        """The ledger writes of the message with this text, as the keyword arguments they were made with."""
-        return [call.kwargs for call in self.recorded.await_args_list if call.args[0].content == content]
+    def recorded_chatter(self, content: str) -> list[bool]:
+        """The is_trigger flag of each ledger write for the message with this text."""
+        return [call.kwargs["is_trigger"] for call in self.recorded.await_args_list if call.args[0].content == content]
 
     def context_of_the_next_turn(self) -> list[str]:
         return [entry.content for entry in self.turns[-1].context_messages]
@@ -228,7 +228,7 @@ async def test_chatter_during_a_busy_turn_is_recorded_once_as_a_non_trigger(chat
     await chat.say(_group("anyone for lunch?", "bob"))
     await chat.finish_and_ask_again()
 
-    assert chat.recorded_chatter("anyone for lunch?") == [{"is_trigger": False}]
+    assert chat.recorded_chatter("anyone for lunch?") == [False]
 
 
 async def test_a_message_that_addresses_the_bot_still_queues_behind_the_turn(chat: _Chat) -> None:
@@ -267,7 +267,7 @@ async def test_chatter_while_the_chat_is_idle_takes_the_normal_path_and_is_recor
     await eventually(lambda: chat.recorded_chatter("anyone for lunch?") != [])
     await asyncio.sleep(0.1)
 
-    assert chat.recorded_chatter("anyone for lunch?") == [{"is_trigger": False}]
+    assert chat.recorded_chatter("anyone for lunch?") == [False]
     assert chat.turns == []
 
 

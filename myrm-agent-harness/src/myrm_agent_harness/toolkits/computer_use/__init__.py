@@ -16,7 +16,6 @@ from myrm_agent_harness.toolkits.computer_use.desktop_session import (
 from myrm_agent_harness.toolkits.computer_use.envelope import (
     EnvelopeCheckResult,
     IntentEnvelopeSpec,
-    KeystrokeSanitizer,
     WindowHierarchyContext,
     check_envelope_action,
 )
@@ -50,7 +49,6 @@ __all__ = [
     "DesktopSession",
     "EnvelopeCheckResult",
     "IntentEnvelopeSpec",
-    "KeystrokeSanitizer",
     "PhysicalSleepInterruptionError",
     "ScreenDetector",
     "ScreenLockState",

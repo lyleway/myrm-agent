@@ -302,7 +302,7 @@ def test_seeding_the_providers_names_the_models_the_run_uses(
     )
     written: list[dict[str, object]] = []
     monkeypatch.setattr(seed, "resolve_e2e_llm_endpoints", lambda: endpoints)
-    monkeypatch.setattr(seed, "_remember_provider_config_for_restore", lambda current, *, api_url: None)
+    monkeypatch.setattr(seed, "remember_provider_config_for_restore", lambda current, *, api_url: None)
     monkeypatch.setattr(chat_support, "fetch_config_value", lambda config_key, *, api_url=None: {})
     monkeypatch.setattr(chat_support, "put_config_value", lambda config_key, value, *, api_url=None: written.append(value))
 
@@ -310,3 +310,29 @@ def test_seeding_the_providers_names_the_models_the_run_uses(
 
     assert "E2E_LIVE_MODELS: basic=opencode_go/basic-model lite=opencode_go/lite-model" in capsys.readouterr().out
     assert len(written) == 1
+
+
+def test_offline_default_model_selects_a_no_auth_provider_and_keeps_the_rest_of_the_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A chat test that never sends still needs a resolvable default model, with no credential and no live endpoint."""
+    import cdp_chat.support as chat_support
+
+    from tests.support import e2e_provider_seed as seed
+
+    current: dict[str, object] = {"providers": [], "defaultModelConfig": {"kept": 1}, "customModelInfo": {}}
+    written: list[dict[str, object]] = []
+    remembered: list[dict[str, object]] = []
+    monkeypatch.setattr(chat_support, "fetch_config_value", lambda config_key, *, api_url=None: current)
+    monkeypatch.setattr(chat_support, "put_config_value", lambda config_key, value, *, api_url=None: written.append(value))
+    monkeypatch.setattr(seed, "remember_provider_config_for_restore", lambda snapshot, *, api_url: remembered.append(snapshot))
+
+    seed.seed_offline_default_model("http://api.test")
+
+    assert remembered == [current]
+    [value] = written
+    dmc = value["defaultModelConfig"]
+    assert isinstance(dmc, dict)
+    assert dmc["baseModel"]["primary"] == {"providerId": "ollama", "model": "e2e-offline"}
+    assert dmc["kept"] == 1
+    assert value["providers"] == []

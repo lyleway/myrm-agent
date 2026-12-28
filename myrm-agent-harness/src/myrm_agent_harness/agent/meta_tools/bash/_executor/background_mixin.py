@@ -5,6 +5,7 @@
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
 - core.security.redact::command_preview (POS: Log-safe command preview)
 - toolkits.code_execution.security.shell_command_analyzer::has_block_threat (POS: Text-threat verdict the foreground also applies, applied to the command before a background shell reads it)
+- toolkits.code_execution.security.shell_command_rules::PYTHON_INLINE_EXECUTION, PYTHON_INLINE_IN_BACKGROUND (POS: Refusal texts of a python -c, the foreground's and a background job's)
 - toolkits.code_execution.executors.base::ExecutionContext, CodeExecutor (POS: Code executor base classes)
 - toolkits.code_execution.executors.common::CommandRewriter (POS: Shared execution utilities)
 - toolkits.code_execution.platform::detect_platform (POS: Cross-platform runtime detection and shell configuration)
@@ -37,6 +38,10 @@ from myrm_agent_harness.toolkits.code_execution.executors.base import ExecutionC
 from myrm_agent_harness.toolkits.code_execution.executors.common import CommandRewriter
 from myrm_agent_harness.toolkits.code_execution.platform import detect_platform
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import has_block_threat
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_rules import (
+    PYTHON_INLINE_EXECUTION,
+    PYTHON_INLINE_IN_BACKGROUND,
+)
 
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.meta_tools.bash._background.registry import (
@@ -138,8 +143,9 @@ class BashExecutorBackgroundMixin:
         # shell must not. A lone ``python -c`` runs in the foreground's wrapper, which a job lacks, so it is refused.
         threat = has_block_threat(command)
         if threat is not None:
+            reason = PYTHON_INLINE_IN_BACKGROUND if threat.detail == PYTHON_INLINE_EXECUTION else threat.detail
             raise BashExecutionError(
-                f"Command blocked for security reasons: {threat.detail} ({threat.evidence})",
+                f"Command blocked for security reasons: {reason} ({threat.evidence})",
                 phase="validation",
                 error_category="SHELL_THREAT",
                 error_hint=(

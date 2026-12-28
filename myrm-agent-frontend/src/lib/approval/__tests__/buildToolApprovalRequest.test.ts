@@ -167,6 +167,47 @@ describe('buildToolApprovalRequest', () => {
     expect(request.plainExplanation).toBeUndefined();
   });
 
+  it('maps the call summary when both languages carry text', () => {
+    const request = buildToolApprovalRequest({
+      action: {
+        action: 'cron_manage_tool',
+        args: { action: 'remove', job_id: 'job-1' },
+        description: 'needs approval',
+        callSummary: { en: 'Delete scheduled task "Daily"', zh: '删除定时任务「Daily」' },
+      },
+      requestId: 'req-5',
+      messageId: 'msg-5',
+      chatId: 'chat-5',
+      actionMode: 'agent',
+      extensions: { timeout: { seconds: 60, expiresAt: 1_700_000_000 }, displayMode: 'approval' },
+    });
+
+    expect(request.callSummary).toEqual({ en: 'Delete scheduled task "Daily"', zh: '删除定时任务「Daily」' });
+  });
+
+  it.each([
+    ['no summary', undefined],
+    ['a summary in one language', { en: 'Delete scheduled task "Daily"' }],
+    ['a blank language', { en: 'Delete scheduled task "Daily"', zh: '  ' }],
+    ['text that is not an object', 'Delete scheduled task "Daily"'],
+  ])('maps no call summary for %s', (_case, callSummary) => {
+    const request = buildToolApprovalRequest({
+      action: {
+        action: 'cron_manage_tool',
+        args: { action: 'remove', job_id: 'job-1' },
+        description: 'needs approval',
+        callSummary,
+      },
+      requestId: 'req-6',
+      messageId: 'msg-6',
+      chatId: 'chat-6',
+      actionMode: 'agent',
+      extensions: { timeout: { seconds: 60, expiresAt: 1_700_000_000 }, displayMode: 'approval' },
+    });
+
+    expect(request.callSummary).toBeUndefined();
+  });
+
   it('maps execution_intent from harness payload', () => {
     const request = buildToolApprovalRequest({
       action: {

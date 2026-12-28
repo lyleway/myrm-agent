@@ -13,7 +13,7 @@
 """
 
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import aclosing
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -73,6 +73,7 @@ async def execute_stream_pipeline(
     force_external_agent: str | None = None,
     external_history: bool = False,
     extra_context: dict[str, object] | None = None,
+    commit_pending_session: "Callable[[], Awaitable[None]] | None" = None,
 ) -> AsyncGenerator[dict[str, object], None]:
     """Process query and stream results.
 
@@ -81,6 +82,8 @@ async def execute_stream_pipeline(
             directly to the named external agent via RuntimePool. An agent that is
             not available is reported as an error, never answered by another agent.
         external_history: The user agreed to hand the chat's earlier messages to ``force_external_agent``.
+        commit_pending_session: Commits the chat's lazy draft, so a new chat's row exists before an interrupt's
+            posture is kept; the first interrupt of a new chat can come before the stream loop commits the row.
     """
     message_id = message_id or str(uuid4())
     ch_label, ingress_label = resolve_general_agent_pipeline_labels(agent_wrapper.channel_name)
@@ -154,6 +157,7 @@ async def execute_stream_pipeline(
         resolve_execution_mode,
     )
     from app.services.agent.goals.goal_registry import GoalRegistry
+    from app.services.agent.parked_overlay import continue_parked_security_overlay, park_security_overlay
 
     execution_mode = resolve_execution_mode(extra_context)
     scope_key = build_execution_scope_key(effective_chat_id, agent_wrapper.agent_id)
@@ -161,6 +165,14 @@ async def execute_stream_pipeline(
     use_execution_pool = execution_mode == ExecutionMode.POOLED and scope_key is not None
 
     async def _core_stream() -> AsyncGenerator[dict[str, object], None]:
+        # A resume answers the interrupt its chat parked at, so it runs under the overlay that turn parked with, the
+        # stricter of the two. Other runs leave the kept overlay alone: one that fails before the graph takes its input
+        # leaves the interrupt pending, and that interrupt's resume still reads the overlay.
+        resumes_parked_turn = isinstance(query, Command)
+        if resumes_parked_turn:
+            agent_wrapper.security_overlay = await continue_parked_security_overlay(
+                effective_chat_id, agent_wrapper.security_overlay
+            )
         if agent_wrapper.agent is None:
             from .factory import build_general_agent
 
@@ -189,8 +201,6 @@ async def execute_stream_pipeline(
                 # _core_stream runs inside guard_turn(scope_key): this turn is the scope's only active one.
                 # A resume continues the turn that parked at an interrupt, so it takes that turn's unit whatever
                 # build its own request carries: the call waiting on the answer acts on that unit's browser tab.
-                # Its session preset is the stricter of the turn's and its own: the entry that answers may not be the page that sent it.
-                resumes_parked_turn = isinstance(query, Command)
                 unit = await get_turn_prewarm_coordinator().coalesced_acquire(
                     scope_key,
                     fingerprint,
@@ -198,7 +208,7 @@ async def execute_stream_pipeline(
                     holds_turn_guard=True,
                     reuse_parked=resumes_parked_turn,
                 )
-                apply_built_unit(agent_wrapper, unit, continues_turn=resumes_parked_turn)
+                apply_built_unit(agent_wrapper, unit)
                 if isinstance(extra_context, dict):
                     if extra_context.get("turn_prewarm_still_warming"):
                         yield {
@@ -348,20 +358,28 @@ async def execute_stream_pipeline(
                     except ValueError:
                         pass
 
+    async def _recorded_stream() -> AsyncGenerator[dict[str, object], None]:
+        async for pipeline_event in _core_stream():
+            if event_awaits_answer(pipeline_event):
+                if commit_pending_session is not None:
+                    await commit_pending_session()
+                # Stored before the event leaves the server: the answer that resumes this interrupt comes after it.
+                await park_security_overlay(effective_chat_id, agent_wrapper.security_overlay)
+                agent_wrapper._turn_awaits_answer = True
+            yield pipeline_event
+
     if use_execution_pool:
         assert scope_key is not None
         async with execution_cache.guard_turn(scope_key):
             agent_wrapper._turn_awaits_answer = False
             agent_wrapper._unit_handed_back = False
             try:
-                async for pipeline_event in _core_stream():
-                    if event_awaits_answer(pipeline_event):
-                        agent_wrapper._turn_awaits_answer = True
+                async for pipeline_event in _recorded_stream():
                     yield pipeline_event
             finally:
                 # The scope's next turn starts the moment the guard opens, so the unit has to be settled by then,
                 # whether this run ended, failed or was cancelled.
                 await hand_back_pooled_unit(agent_wrapper, scope_key)
     else:
-        async for pipeline_event in _core_stream():
+        async for pipeline_event in _recorded_stream():
             yield pipeline_event

@@ -26,7 +26,14 @@ _REFUSED = (
     "cat /proc/self/environ",
     "echo x >> ~/.zshrc",
 )
-_ALLOWED = ("npm run build", "sleep 1", "pytest -q", "tail -f app.log")
+# A script file the job starts: the route the refusal of a lone ``python -c`` names.
+_ALLOWED = (
+    "npm run build",
+    "sleep 1",
+    "pytest -q",
+    "tail -f app.log",
+    "python3 job.py",
+)
 
 
 @pytest.fixture
@@ -76,6 +83,23 @@ async def test_a_command_the_text_verdict_allows_still_starts_in_the_background(
     await bash_exec.spawn_background(command, session_id="sess-1")
 
     spawn.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_lone_python_c_refusal_in_the_background_names_a_route_a_job_takes(
+    spawner: tuple[BashExecutor, AsyncMock],
+) -> None:
+    """The lone ``python -c`` is refused as a job although it is alone, so the refusal must not say "send it alone"."""
+    bash_exec, spawn = spawner
+
+    with pytest.raises(BashExecutionError) as exc_info:
+        await bash_exec.spawn_background("python3 -c 'print(1)'", session_id="sess-1")
+
+    message = str(exc_info.value)
+    assert "a background job has no Python wrapper" in message
+    assert "script file" in message
+    assert "alone" not in message
+    spawn.assert_not_awaited()
 
 
 @pytest.mark.parametrize("command", ["python3 -c 'print(1)'", 'node -e "1"'])

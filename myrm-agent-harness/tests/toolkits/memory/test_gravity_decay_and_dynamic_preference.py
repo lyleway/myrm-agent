@@ -90,6 +90,8 @@ class TestGravityDecayScorer:
         assert parse_timestamp_utc("invalid-date-format").tzinfo == UTC
         assert parse_timestamp_utc("2026-09-17T10:00:00Z").hour == 10
         assert parse_timestamp_utc(1789553190.0).year >= 2026
+        # An instant with no UTC form is unusable text, so it reads as now.
+        assert parse_timestamp_utc("9999-12-31T23:59:59-08:00").year < 9999
 
 
 class TestDynamicPreferenceFitting:

@@ -81,10 +81,14 @@ async def clear_channel_data_plane(
     payload: ClearDataPlaneRequest | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> ClearDataPlaneResponse:
-    """GDPR Right to be Forgotten: clear cached message records for the channel or specific chat."""
+    """GDPR Right to be Forgotten: clear the cached message records and the buffered group chatter of the channel or chat."""
     chat_id = payload.chat_id if payload else None
     deleted = await ChannelMessageRepository.clear_chat_history(db, channel=channel_name, chat_id=chat_id)
     await db.commit()
+    # Buffered copies of the cleared rows would otherwise reach the next trigger turn.
+    from app.core.channel_bridge import channel_gateway
+
+    channel_gateway.forget_group_context(channel_name, chat_id)
     logger.info("ChannelDataPlane: cleared %d messages for %s (chat_id=%s)", deleted, channel_name, chat_id)
 
     return ClearDataPlaneResponse(

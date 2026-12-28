@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 # XDOTOOL_RC fails every call; XDOTOOL_FAIL_ON_CALL fails only that call number; XDOTOOL_HANG blocks typing;
+# UNKNOWN_KEY makes a `key` call report that name as unknown and still exit 0, like the real tool;
 # KEY_DELAY slows the paste keystroke so overlapping pastes interleave; READ_DELAY makes the application read the
 # clipboard that long after the keystroke returned (a read is one line in REQUESTS, which the owner reports).
 _FAKE_XDOTOOL = """#!/bin/sh
@@ -25,7 +26,7 @@ case "$*" in
     else
       cat "$CLIPBOARD" >> "$PASTED"; echo "--" >> "$PASTED"; echo r >> "$REQUESTS"
     fi;;
-  "key -- bogus") echo "(symbol) No such key name 'bogus'. Ignoring it." >&2;;
+  "key -- "*) [ -n "$UNKNOWN_KEY" ] && echo "(symbol) No such key name '$UNKNOWN_KEY'. Ignoring it." >&2;;
   *getwindowname*) echo "Title"; echo "$DISPLAY" >> "$DISPLAY_SEEN";;
   *getmouselocation*) echo "x:7 y:9 screen:0 window:1"; echo "$DISPLAY" >> "$DISPLAY_SEEN";;
 esac

@@ -52,7 +52,7 @@ _RETRYABLE_SPAWN_ERRORS = (
 # Natural-language user turn (no E2E_* / MUST injection — mimo rejects those in user text).
 _BG_SPAWN_PROMPT = (
     "Please run this command in the background using bash_code_execute_tool exactly once:\n"
-    '- command: python3 -c "import time; time.sleep(120)"\n'
+    "- command: sleep 120\n"
     "- run_in_background: true\n"
     "- reason: live agent background shell e2e\n"
     "Then reply with ONLY the numeric pid from tool metadata."

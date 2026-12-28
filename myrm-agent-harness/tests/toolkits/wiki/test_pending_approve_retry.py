@@ -80,27 +80,23 @@ async def test_a_retry_goes_through_after_the_page_write_died_half_way(
     await publish(structure, indexer, "version zero")
     edit_id = await stage_over_current_page(manager, structure, "draft")
     target = structure.get_concept_file_path(TOPIC)
-    real_write_text = Path.write_text
+    from myrm_agent_harness.infra.atomic_write import atomic_write as real_atomic_write
+    from myrm_agent_harness.toolkits.wiki.pipeline.publication import publish as publish_module
+
     armed = [True]
 
-    def write_text_that_dies_once(
-        self: Path,
-        data: str,
-        encoding: str | None = None,
-        errors: str | None = None,
-        newline: str | None = None,
-    ) -> int:
-        if self == target and armed[0]:
+    def atomic_write_that_dies_once(path: str | Path, content: str | bytes, *, mode: int | None = 0o600) -> None:
+        if Path(path) == target and armed[0]:
             armed[0] = False
-            real_write_text(self, data[: len(data) // 2], encoding=encoding, errors=errors, newline=newline)
             raise OSError(errno.ENOSPC, "No space left on device")
-        return real_write_text(self, data, encoding=encoding, errors=errors, newline=newline)
+        real_atomic_write(path, content, mode=mode)
 
-    monkeypatch.setattr(Path, "write_text", write_text_that_dies_once)
+    monkeypatch.setattr(publish_module, "atomic_write", atomic_write_that_dies_once)
 
     with pytest.raises(OSError, match="No space left"):
         await manager.approve_edit(edit_id)
-    assert "## Timeline" not in page_text(structure)
+    assert "version zero" in page_text(structure)
+    assert DRAFT_BODY not in page_text(structure)
     assert pending_ids(manager) == [edit_id]
 
     assert await manager.approve_edit(edit_id) is True

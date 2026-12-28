@@ -6,7 +6,7 @@
 
 [OUTPUT]
 - iter_skill_ledgers: Yields every local skill directory that has a usage ledger, with its usage stats
-- as_utc / parse_record_time: Read a ledger timestamp as an aware UTC moment; one unreadable record yields None
+- parse_record_time: Read a ledger timestamp as an aware UTC moment; one unreadable record yields None
 - dated_outcomes: A ledger's usage records placed in time as (moment, observed outcome), oldest first
 - window_is_clipped: Whether runs of a window may be missing because the ledger's rolling history dropped them
 
@@ -21,17 +21,13 @@ its latest runs, so both panels ask the same question of it: did the window outg
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.backends.skills.types import SkillUsageStats
 
 _LEDGER_FILENAME = ".stats.json"  # name the harness stats collector persists a skill's ledger under
-
-
-def as_utc(moment: datetime) -> datetime:
-    """A naive timestamp is read as UTC, the clock the collector writes."""
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def parse_record_time(raw: str) -> datetime | None:

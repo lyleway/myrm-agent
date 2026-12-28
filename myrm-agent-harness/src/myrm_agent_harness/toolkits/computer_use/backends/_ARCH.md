@@ -8,8 +8,8 @@ Platform-specific implementations of the ComputerBackend protocol. Provides macO
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | __init__.py | Package | Computer use backends — re-exports ComputerBackend protocol. | — |
-| protocols.py | Core | ComputerBackend protocol — abstract interface for platform backends. | ✅ |
-| factory.py | Core | `create_native_backend`: the ComputerBackend of the host OS (macOS / Windows / Linux), never wrapped; the backend a desktop session holds. | ✅ |
+| protocols.py | Core | ComputerBackend protocol — abstract interface for platform backends; `key` takes the canonical `KeyCombo`, which each backend spells in its own key names (`keys.exit_names`). | ✅ |
+| factory.py | Core | `create_native_backend`: the ComputerBackend of the host OS (macOS / Windows / Linux), never wrapped; the backend a desktop session holds. `backend_key_platform`: the platform whose key names a backend takes, which the entry interprets key text against, read from the backend's own class. | ✅ |
 | macos/ | Package | macOS backend — Quartz CGEvent input, `screencapture` capture, clipboard-paste typing, TCC permission probes — see [macos/_ARCH.md](macos/_ARCH.md) | — |
 | linux/ | Package | Linux X11 backend — xdotool + scrot, shell-free runner, ASCII-typing / clipboard-paste text input, environment probes — see [linux/_ARCH.md](linux/_ARCH.md) | — |
 | windows/ | Package | Windows backend — mss + pyautogui + SendInput Unicode typing — see [windows/_ARCH.md](windows/_ARCH.md) | — |
@@ -24,7 +24,7 @@ Desktop backends cover macOS / Windows / Linux only.
 create_native_backend() ──→ NativeBackend (macOS: Quartz CGEvent / Windows: pyautogui / Linux: xdotool)
 ```
 
-A session must hold the native backend itself, not a wrapper around it: the accessibility capture, the foreground identity and the sensitive-application guards route on the backend's own class (`type(backend).__name__`), so a wrapper would read as an unsupported platform.
+A session must hold the native backend itself, not a wrapper around it: the accessibility capture, the foreground identity, the sensitive-application guards and the key interpretation (`backend_key_platform`) route on the backend's own class (`type(backend).__name__`), so a wrapper would read as an unsupported platform.
 
 ## Key Dependencies
 

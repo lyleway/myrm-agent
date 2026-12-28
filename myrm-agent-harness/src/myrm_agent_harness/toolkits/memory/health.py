@@ -32,6 +32,7 @@ from myrm_agent_harness.toolkits.memory.strategies.forgetting import (
     ForgettingConfig,
     ForgettingStrategy,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 
 @dataclass(frozen=True)
@@ -111,8 +112,7 @@ def compute_health(data: _HealthInput) -> HealthScore:
     fresh_count = 0
     for mem in data.memories:
         ref_time = mem.last_accessed_at or mem.created_at
-        if ref_time.tzinfo is None:
-            ref_time = ref_time.replace(tzinfo=UTC)
+        ref_time = as_utc(ref_time)
         if ref_time >= cutoff_fresh:
             fresh_count += 1
 
@@ -130,7 +130,7 @@ def compute_health(data: _HealthInput) -> HealthScore:
             if data.type_counts.get(type_name, 0) == 0:
                 continue
             if latest is not None:
-                lt = latest if latest.tzinfo else latest.replace(tzinfo=UTC)
+                lt = as_utc(latest)
                 if lt >= cutoff_coverage:
                     types_recently_updated += 1
         coverage = types_recently_updated / types_with_data
@@ -142,7 +142,7 @@ def compute_health(data: _HealthInput) -> HealthScore:
             for t, c in data.type_counts.items()
             if c > 0
             and (
-                data.type_latest_update.get(t) is None or _ensure_utc(data.type_latest_update[t]) < cutoff_coverage  # type: ignore[arg-type]
+                data.type_latest_update.get(t) is None or as_utc(data.type_latest_update[t]) < cutoff_coverage  # type: ignore[arg-type]
             )
         ]
         if stale_types:
@@ -179,12 +179,6 @@ def compute_health(data: _HealthInput) -> HealthScore:
         has_graph=data.has_graph,
         sample_size=total_memories,
     )
-
-
-def _ensure_utc(dt: datetime) -> datetime:
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt
 
 
 @dataclass(frozen=True)
@@ -231,8 +225,7 @@ def detect_neglected(
             continue
 
         ref_time = mem.last_accessed_at or mem.created_at
-        if ref_time.tzinfo is None:
-            ref_time = ref_time.replace(tzinfo=UTC)
+        ref_time = as_utc(ref_time)
         if ref_time >= cutoff:
             continue
 

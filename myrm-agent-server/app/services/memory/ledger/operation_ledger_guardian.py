@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.memory import MemoryOperationKind, MemoryOperationStatus
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -73,12 +74,6 @@ def guardian_guard_alert_thresholds(*, frequency_tier: str | None = None) -> dic
     }
 
 
-def as_aware(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value
-
-
 def coerce_int(value: object) -> int:
     if isinstance(value, bool):
         return int(value)
@@ -99,7 +94,7 @@ def resolve_guardian_digest_window(
     policy: MemoryGuardianPolicy | None,
     now_utc: datetime | None = None,
 ) -> tuple[datetime, datetime, str]:
-    resolved_now = as_aware(now_utc or datetime.now(UTC))
+    resolved_now = as_utc(now_utc or datetime.now(UTC))
     if policy is None or not policy.quiet_window_enabled:
         return resolved_now - timedelta(hours=24), resolved_now, "rolling_24h"
 
@@ -230,7 +225,7 @@ async def latest_guardian_morning_digest(
     event_count = len(events)
     return {
         "available": True,
-        "occurred_at": as_aware(latest_event.occurred_at).isoformat(),
+        "occurred_at": as_utc(latest_event.occurred_at).isoformat(),
         "summary": build_guardian_digest_summary(
             event_count=event_count,
             counts=counts,
@@ -284,7 +279,7 @@ async def guardian_guard_alert_snapshot(
         reason = str(reason_value) if reason_value else "unknown_guard_unavailable"
         reason_counts[reason] = reason_counts.get(reason, 0) + 1
         if latest_occurred_at is None:
-            latest_occurred_at = as_aware(row.occurred_at)
+            latest_occurred_at = as_utc(row.occurred_at)
 
     total = sum(reason_counts.values())
     dominant_reason = max(reason_counts.items(), key=lambda item: item[1])[0] if reason_counts else None

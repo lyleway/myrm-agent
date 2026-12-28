@@ -23,6 +23,7 @@ from .chat import (
     InterruptedTurnMarker,
     Message,
 )
+from .chat_parked_overlay import ChatParkedOverlay
 from .chat_worktree import ChatWorktree
 from .commitment import CommitmentModel
 from .config import ConfigAuditLog, UserConfig
@@ -89,6 +90,7 @@ __all__ = [
     "Message",
     "ConversationFork",
     "InterruptedTurnMarker",
+    "ChatParkedOverlay",
     "ChatWorktree",
     # Agent
     "Agent",

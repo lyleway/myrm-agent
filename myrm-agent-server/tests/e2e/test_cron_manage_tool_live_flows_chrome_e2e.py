@@ -33,6 +33,7 @@ from datetime import UTC, datetime
 from itertools import groupby
 
 import pytest
+from myrm_agent_harness.api import as_utc
 
 from app.core.cron.blueprints import get_blueprint
 from tests.support.chrome_mcp_e2e import get_e2e_api_url
@@ -41,7 +42,6 @@ from tests.support.cron_live_chat import (
     ZONE,
     LiveTurn,
     as_dict,
-    as_utc,
     delete_tasks_named,
     run_live_cron_turn,
     tasks_named,
@@ -111,7 +111,9 @@ async def test_real_model_updates_what_update_takes_then_pauses_and_resumes_live
         )
         stored = tasks[0]
         assert stored.get("name") == renamed, f"the update did not rename the stored task: {stored}; steps={turn.steps}"
-        assert as_utc(str(stored["next_run_at"])) == _MOVED_TO_UTC, f"next run of the stored task: {stored}; steps={turn.steps}"
+        assert as_utc(datetime.fromisoformat(str(stored["next_run_at"]))) == _MOVED_TO_UTC, (
+            f"next run of the stored task: {stored}; steps={turn.steps}"
+        )
         assert stored.get("status") == "active", f"the task was paused and must have been resumed: {stored}; steps={turn.steps}"
 
         # A step shows only the first three parameters of a call, so the new name and time are proved by the stored task above
@@ -150,7 +152,7 @@ async def test_real_model_creates_a_weekday_reminder_through_the_recurring_confi
         assert schedule.get("kind") == "cron" and schedule.get("tz") == ZONE, f"schedule of the stored task: {stored}"
         assert fields[:2] == ["0", "9"] and fields[-1].upper() in _WEEKDAY_FIELDS, f"cron fields of the stored task: {schedule}"
         # 09:00 in ZONE is 03:30 UTC on the same calendar day, so the weekday is the same in both.
-        next_run = as_utc(str(stored["next_run_at"]))
+        next_run = as_utc(datetime.fromisoformat(str(stored["next_run_at"])))
         assert (next_run.hour, next_run.minute) == (3, 30) and next_run.weekday() < 5, f"next run of the stored task: {stored}"
 
         assert "add" in _actions(turn), f"calls of the model: {turn.steps}"
@@ -223,10 +225,12 @@ async def test_real_model_is_told_the_new_first_run_outlasts_the_expiry_and_the_
             f"expected exactly one task carrying {token!r}: {tasks}; steps={turn.steps}; answer={turn.answer!r}"
         )
         stored = tasks[0]
-        assert as_utc(str(stored["next_run_at"])) == _FIRST_UTC, (
+        assert as_utc(datetime.fromisoformat(str(stored["next_run_at"]))) == _FIRST_UTC, (
             f"the refused update moved the first run: {stored}; steps={turn.steps}"
         )
-        assert as_utc(str(stored["expires_at"])) == _EXPIRES_UTC, f"expiry of the stored task: {stored}; steps={turn.steps}"
+        assert as_utc(datetime.fromisoformat(str(stored["expires_at"]))) == _EXPIRES_UTC, (
+            f"expiry of the stored task: {stored}; steps={turn.steps}"
+        )
 
         assert _writes(turn) == ["add", "update"], f"calls of the model: {turn.steps}"
         # The refusal sentence exists only in the tool's own answer, so the model quoting it is the proof that the tool
@@ -287,7 +291,9 @@ async def test_real_model_schedules_a_reminder_for_a_chinese_speaking_user_live(
         )
         stored = tasks[0]
         assert stored.get("job_type") == "reminder", f"a reminder is created with reminder=true: {stored}; steps={turn.steps}"
-        assert as_utc(str(stored["next_run_at"])) == _FIRST_UTC, f"next run of the stored task: {stored}; steps={turn.steps}"
+        assert as_utc(datetime.fromisoformat(str(stored["next_run_at"]))) == _FIRST_UTC, (
+            f"next run of the stored task: {stored}; steps={turn.steps}"
+        )
 
         copy = cron_messages(turn.lang)
         assert copy["taskCreated"] in turn.page_text and name in turn.page_text, f"page: {turn.page_text[-1200:]}"
@@ -326,7 +332,7 @@ async def test_real_model_creates_a_blueprint_task_in_chinese_for_a_chinese_spea
         assert schedule.get("kind") == "cron" and schedule.get("tz") == ZONE, f"schedule of the stored task: {stored}"
         assert fields[:2] == ["30", "7"] and fields[-1].upper() in _WEEKDAY_FIELDS, f"cron fields of the stored task: {schedule}"
         # 07:30 in ZONE is 02:00 UTC on the same calendar day, so the weekday is the same in both.
-        next_run = as_utc(str(stored["next_run_at"]))
+        next_run = as_utc(datetime.fromisoformat(str(stored["next_run_at"])))
         assert (next_run.hour, next_run.minute) == (2, 0) and next_run.weekday() < 5, f"next run of the stored task: {stored}"
 
         actions = _actions(turn)

@@ -15,6 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.memory import MemoryManager
 from pydantic import BaseModel, Field
 
@@ -53,8 +54,7 @@ async def get_working_state(
     if updated_at:
         try:
             ts = datetime.fromisoformat(updated_at)
-            if ts.tzinfo is None:
-                ts = ts.replace(tzinfo=UTC)
+            ts = as_utc(ts)
             expired = (datetime.now(UTC) - ts).days >= WORKING_STATE_TTL_DAYS
         except (ValueError, TypeError):
             pass

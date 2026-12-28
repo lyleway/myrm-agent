@@ -18,6 +18,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator
 
+from myrm_agent_harness.utils.time_utils import as_utc
+
 from .base import BaseMemory, EvidenceReference, MemoryScope
 from .enums import MemoryStatus, MemoryType, RuleSource, ToolRulePriority
 
@@ -40,14 +42,10 @@ class ProfileEntry(BaseModel):
         default_factory=list, description="Structured provenance evidence anchoring this profile fact"
     )
 
-    @field_validator("created_at", "updated_at", mode="before")
+    @field_validator("created_at", "updated_at", mode="after")
     @classmethod
     def _ensure_utc(cls, v: datetime | None) -> datetime | None:
-        if v is None:
-            return None
-        if isinstance(v, datetime) and v.tzinfo is None:
-            return v.replace(tzinfo=UTC)
-        return v
+        return None if v is None else as_utc(v)
 
 
 PreferenceType = Literal["explicit", "implicit"]

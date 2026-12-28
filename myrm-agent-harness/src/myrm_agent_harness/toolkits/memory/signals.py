@@ -24,6 +24,8 @@ import math
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.utils.time_utils import as_utc
+
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory.types import BaseMemory, MemoryType
 
@@ -50,8 +52,7 @@ class SignalCalculator:
 
         now = now or datetime.now(UTC)
         created = memory.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
+        created = as_utc(created)
         age_days = (now - created).days
         if age_days < 0:
             return 1.0
@@ -182,10 +183,8 @@ class SignalCalculator:
         if not memory_time:
             return 0.0
 
-        if memory_time.tzinfo is None:
-            memory_time = memory_time.replace(tzinfo=UTC)
-        if reference_time.tzinfo is None:
-            reference_time = reference_time.replace(tzinfo=UTC)
+        memory_time = as_utc(memory_time)
+        reference_time = as_utc(reference_time)
 
         delta_hours: float = abs((memory_time - reference_time).total_seconds()) / 3600.0
         if delta_hours >= threshold_hours:

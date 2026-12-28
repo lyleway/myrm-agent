@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import patch
 
 import pytest
@@ -128,6 +129,47 @@ class TestEnrichModelContextWindow:
             result = enrich_model_context_window(cfg, None)
         assert result.max_context_tokens is None
         assert result.window_source == "unknown"
+
+    @pytest.mark.parametrize(
+        ("model_id", "expected_tokens"),
+        [
+            ("minimax/MiniMax-M3.1-Flash-Preview", 1_000_000),
+            ("minimax/MiniMax-M3.1-Flash", 1_000_000),
+            ("opencode_go/hy4-flash", 983_040),
+        ],
+    )
+    def test_enriches_newly_cataloged_cloud_models_without_default_fallback(
+        self, model_id: str, expected_tokens: int, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        cfg = ModelConfig(model=model_id, api_key="sk-test")
+        with caplog.at_level(logging.WARNING, logger=_MOD):
+            result = enrich_model_context_window(cfg, None)
+        assert result.max_context_tokens == expected_tokens
+        assert result.window_source == "declared"
+        assert "source=default_fallback" not in caplog.text
+
+    def test_unknown_builtin_cloud_model_logs_default_fallback_once_on_transition(self, caplog: pytest.LogCaptureFixture) -> None:
+        cfg = ModelConfig(model="minimax/MiniMax-Unlisted-Preview", api_key="sk-test")
+        with caplog.at_level(logging.WARNING, logger=_MOD):
+            first = enrich_model_context_window(cfg, None)
+            second = enrich_model_context_window(first, None)
+        assert first.max_context_tokens is None
+        assert first.window_source == "unknown"
+        assert second is first
+        warnings = [r for r in caplog.records if "source=default_fallback" in r.getMessage()]
+        assert len(warnings) == 1
+        assert "minimax/MiniMax-Unlisted-Preview" in warnings[0].getMessage()
+
+    @pytest.mark.parametrize("model_id", ["ollama/local-unlisted", "custom_proxy/unlisted-model"])
+    def test_unknown_local_or_custom_model_does_not_emit_cloud_fallback_warning(
+        self, model_id: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        cfg = ModelConfig(model=model_id, api_key="sk-test")
+        with caplog.at_level(logging.WARNING, logger=_MOD):
+            result = enrich_model_context_window(cfg, None)
+        assert result.max_context_tokens is None
+        assert result.window_source == "unknown"
+        assert "source=default_fallback" not in caplog.text
 
     def test_preserves_other_fields(self) -> None:
         from myrm_agent_harness.api.config import ResolvedContextWindow

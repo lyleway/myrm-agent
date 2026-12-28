@@ -40,6 +40,7 @@ def test_the_upstream_error_a_gateway_wraps_is_part_of_the_message() -> None:
     assert "context length exceeded" in normalized.message
     assert "ctx" in normalized.message
     assert "invalid_request" in normalized.message
+    assert {"400", "ctx", "invalid_request"}.issubset(normalized.codes)
 
 
 def test_the_status_is_found_down_the_cause_chain() -> None:

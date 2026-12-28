@@ -1,7 +1,7 @@
 """Export helpers for chat messages endpoint.
 
 [INPUT]
-app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
+myrm_agent_harness.api::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 app.database.dto.message::MessageDTO (POS: message transfer object whose times leave as aware UTC instants)
 app.database.models.agent::Agent (POS: agent configuration model the export reads the identity block from)
 myrm_agent_harness.agent.event_log.backends.file_backend::FileEventLogBackend (POS: JSONL event log storage the tool trace is read back from)
@@ -26,12 +26,11 @@ from typing import Final, cast
 from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
 from myrm_agent_harness.agent.event_log.trace_builder import build_trace
 from myrm_agent_harness.agent.event_log.trace_types import ToolCallRecord
-from myrm_agent_harness.api import redact_field_text, redact_nested
+from myrm_agent_harness.api import as_utc, redact_field_text, redact_nested
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.settings import settings
-from app.core.utils.time_utils import as_utc
 from app.database.dto.message import MessageDTO
 from app.database.models.agent import Agent
 

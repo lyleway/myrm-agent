@@ -2,15 +2,16 @@
 
 The preset and the /learn mark of a turn are request data. The page that sent the turn repeats them when it resumes, but a
 reloaded page answers with a lean request that carries no preset, and another tab or device answers with its own preset,
-which may be looser than the turn's, so the resumed turn would run unrestricted. The unit the turn parked in carries the
-turn's overlay over, and the resume runs under the stricter of the two. These tests run the whole pooled pipeline for the
-parking turn and for the resume (the production factory and builder, the real per-turn reload of the saved securityConfig)
-and judge calls by the policy the resumed agent ends up enforcing.
+which may be looser than the turn's, so the resumed turn would run unrestricted. The chat keeps the overlay of the turn that
+parked last, from the moment it parks, and the resume runs under the stricter of that and its own, whichever
+unit (if any) it reaches. These tests run the whole pooled pipeline for the parking turn and for the resume (the production
+factory and builder, the real per-turn reload of the saved securityConfig) and judge calls by the policy the resumed agent
+ends up enforcing.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Iterator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from contextlib import AbstractContextManager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -20,21 +21,17 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 from myrm_agent_harness.agent.security.types import PermissionAction, SecurityConfig
 from myrm_agent_harness.api import SkillAgent
+from sqlalchemy import delete
 
 from app.ai_agents.agents import AgentFactory, GeneralAgentParams
 from app.ai_agents.general_agent import GeneralAgent
 from app.core.security.session_overlay import SecurityOverlaySpec
 from app.core.types.business import ModelConfig
-from app.platform_utils import _reset_checkpointer_for_testing, set_checkpointer
-from app.services.agent.execution_cache import (
-    ExecutionMode,
-    apply_built_unit,
-    capture_built_unit,
-    finalize_agent_session,
-    get_execution_cache,
-)
+from app.database.models import Chat, ChatParkedOverlay
+from app.platform_utils import _reset_checkpointer_for_testing, get_session_factory, set_checkpointer
+from app.services.agent.execution_cache import ExecutionMode, finalize_agent_session, get_execution_cache
 from tests.support.overlay_verdict import verdict_of
-from tests.support.pooled_pipeline import collect_pipeline_events, skill_agent_mock, stubbed_pipeline_edges
+from tests.support.pooled_pipeline import collect_pipeline_events, stubbed_pipeline_edges
 
 _Call = tuple[str, dict[str, object]]
 
@@ -73,10 +70,50 @@ def _stub_pipeline_edges() -> Iterator[None]:
         yield
 
 
+_PARKING_CHATS = (
+    "chat-resume",
+    "chat-stricter-tab",
+    "chat-two-approvals",
+    "chat-new-message",
+    "chat-failed-message",
+    "chat-reclaimed",
+    "chat-learn",
+    "chat-newer-parks",
+)
+# A new chat whose row is committed at its first generation event: its park commits the row first.
+_DRAFT_CHAT = "chat-lazy-draft"
+
+
+async def _commit_draft_chat_row() -> None:
+    """What the lazy session barrier commits for the draft: its chat row, before the posture of its park is kept."""
+    async with get_session_factory()() as db:
+        db.add(Chat(id=_DRAFT_CHAT))
+        await db.commit()
+
+
+@pytest.fixture(autouse=True)
+async def _chat_state() -> AsyncGenerator[None, None]:
+    """Each chat these tests use starts with nothing parked: the parking chats with a fresh row, the draft with none."""
+    chat_ids = (*_PARKING_CHATS, _DRAFT_CHAT)
+    async with get_session_factory()() as db:
+        await db.execute(delete(ChatParkedOverlay).where(ChatParkedOverlay.chat_id.in_(chat_ids)))
+        await db.execute(delete(Chat).where(Chat.id.in_(chat_ids)))
+        db.add_all([Chat(id=chat_id) for chat_id in _PARKING_CHATS])
+        await db.commit()
+    yield
+
+
 async def _run_to_the_approval_card(
     self: SkillAgent, *_args: object, **_kwargs: object
 ) -> AsyncGenerator[dict[str, object], None]:
     yield {"type": "tool_approval_request", "data": {"tool_name": "browser_click"}}
+
+
+async def _fails_before_the_graph_takes_the_message(
+    self: SkillAgent, *_args: object, **_kwargs: object
+) -> AsyncGenerator[dict[str, object], None]:
+    raise RuntimeError("model unavailable")
+    yield {}  # Makes this an async generator: the failure surfaces on the first step, before any event.
 
 
 def _saved_in_the_store(saved: dict[str, object] | None) -> AbstractContextManager[AsyncMock]:
@@ -108,11 +145,12 @@ async def _run_turn(
     query: str | Command[object],
     *,
     parks: bool = False,
+    commit_pending_session: Callable[[], Awaitable[None]] | None = None,
 ) -> SecurityConfig:
     """Run one pooled turn of a request carrying *overlay*, ending at an approval card or not; return the policy it ran under."""
     wrapper = _wrapper(chat_id, overlay, saved)
     with patch.object(SkillAgent, "run", _run_to_the_approval_card) if parks else nullcontext():
-        await collect_pipeline_events(wrapper, chat_id=chat_id, query=query)
+        await collect_pipeline_events(wrapper, chat_id=chat_id, query=query, commit_pending_session=commit_pending_session)
     assert wrapper.agent is not None
     policy = wrapper.agent.config.security_config
     assert policy is not None
@@ -174,15 +212,50 @@ async def test_a_new_message_after_a_parked_turn_runs_under_its_own_preset() -> 
         assert verdict_of(policy, tool, arguments) is not PermissionAction.DENY, tool
 
 
-async def test_a_resume_with_no_unit_to_continue_on_runs_under_the_request_it_carries() -> None:
-    """The posture is kept by the unit the turn parked in; once that unit is gone the resume's own request decides."""
+async def test_a_resume_after_its_unit_is_reclaimed_runs_under_the_posture_the_turn_parked_with() -> None:
+    """The posture is kept for the chat rather than on its unit, so reclaiming the idle unit (a restart drops every unit) keeps it too."""
     with _saved_in_the_store(None):
         await _run_turn("chat-reclaimed", _EXPLORE, None, "open the page", parks=True)
         await get_execution_cache().close_all()
 
         policy = await _run_turn("chat-reclaimed", SecurityOverlaySpec(), None, Command(resume={"approved": True}))
 
+    for tool, arguments in (_SHELL, _SKILL, _EXTERNAL_AGENT):
+        assert verdict_of(policy, tool, arguments) is PermissionAction.DENY, tool
+
+
+async def test_a_resume_after_a_newer_turn_that_parks_runs_under_the_newer_turns_posture() -> None:
+    with _saved_in_the_store(None):
+        await _run_turn("chat-newer-parks", _EXPLORE, None, "open the page", parks=True)
+        await _run_turn("chat-newer-parks", SecurityOverlaySpec(), None, "never mind, check the page", parks=True)
+
+        policy = await _run_turn("chat-newer-parks", SecurityOverlaySpec(), None, Command(resume={"approved": True}))
+
     assert verdict_of(policy, *_SHELL) is not PermissionAction.DENY
+
+
+async def test_a_draft_that_parks_commits_its_chat_row_and_keeps_its_posture_for_the_resume() -> None:
+    """The park of a new chat commits its row first: its first interrupt can come before the stream loop commits it."""
+    with _saved_in_the_store(None):
+        await _run_turn(_DRAFT_CHAT, _EXPLORE, None, "open the page", parks=True, commit_pending_session=_commit_draft_chat_row)
+
+        policy = await _run_turn(_DRAFT_CHAT, SecurityOverlaySpec(), None, Command(resume={"approved": True}))
+
+    for tool, arguments in (_SHELL, _SKILL, _EXTERNAL_AGENT):
+        assert verdict_of(policy, tool, arguments) is PermissionAction.DENY, tool
+
+
+async def test_a_new_message_that_fails_before_the_graph_takes_it_leaves_the_parked_turns_posture_to_its_resume() -> None:
+    """The parked interrupt is still pending when the new message fails before the graph takes it, so its resume keeps the posture."""
+    with _saved_in_the_store(None):
+        await _run_turn("chat-failed-message", _EXPLORE, None, "open the page", parks=True)
+        with patch.object(SkillAgent, "run", _fails_before_the_graph_takes_the_message), pytest.raises(RuntimeError):
+            await _run_turn("chat-failed-message", SecurityOverlaySpec(), None, "never mind, summarise the report")
+
+        policy = await _run_turn("chat-failed-message", SecurityOverlaySpec(), None, Command(resume={"approved": True}))
+
+    for tool, arguments in (_SHELL, _SKILL, _EXTERNAL_AGENT):
+        assert verdict_of(policy, tool, arguments) is PermissionAction.DENY, tool
 
 
 async def test_a_learn_turn_stays_a_learn_turn_through_its_resume() -> None:
@@ -194,29 +267,3 @@ async def test_a_learn_turn_stays_a_learn_turn_through_its_resume() -> None:
 
     assert verdict_of(policy, *_SKILL) is PermissionAction.ASK
     assert verdict_of(policy, *_SHELL) is PermissionAction.DENY
-
-
-def _wrapper_with(overlay: SecurityOverlaySpec) -> GeneralAgent:
-    return GeneralAgent(
-        model_cfg=ModelConfig(model="gpt-4o", api_key="test-key"),
-        mcp_config=None,
-        chat_id="chat-unit-ops",
-        security_overlay=overlay,
-    )
-
-
-@pytest.mark.parametrize(
-    ("parked", "continues_turn", "preset"),
-    [(True, True, "explore"), (True, False, None), (False, True, None)],
-    ids=["a_resume_of_the_parked_turn", "a_new_message", "a_unit_no_turn_is_parked_in"],
-)
-def test_only_a_resume_takes_over_the_overlay_of_the_turn_parked_in_the_unit(
-    parked: bool, continues_turn: bool, preset: str | None
-) -> None:
-    unit = capture_built_unit(_wrapper_with(_EXPLORE), skill_agent_mock(), parked=parked)
-    request = SecurityOverlaySpec(trust_zone="local_trusted")
-    wrapper = _wrapper_with(request)
-
-    apply_built_unit(wrapper, unit, continues_turn=continues_turn)
-
-    assert wrapper.security_overlay == request.model_copy(update={"preset": preset})

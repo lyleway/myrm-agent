@@ -16,7 +16,7 @@ Kept apart from ``types`` so that module stays pure data definitions.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Literal, cast
 
 from myrm_agent_harness.toolkits.cron.types import (
@@ -26,6 +26,7 @@ from myrm_agent_harness.toolkits.cron.types import (
     Schedule,
     ScheduleKind,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 
 def dict_to_active_hours(d: dict[str, str] | None) -> ActiveHours | None:
@@ -112,8 +113,7 @@ def dict_to_schedule(d: dict[str, str | int | None]) -> Schedule:
     raw_run_at = d.get("run_at")
     if raw_run_at and isinstance(raw_run_at, str):
         run_at = datetime.fromisoformat(raw_run_at)
-        if run_at.tzinfo is None:
-            run_at = run_at.replace(tzinfo=UTC)
+        run_at = as_utc(run_at)
 
     raw_stagger = d.get("stagger_ms")
     stagger_ms = int(raw_stagger) if raw_stagger is not None else None

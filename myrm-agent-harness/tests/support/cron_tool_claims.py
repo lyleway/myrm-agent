@@ -44,6 +44,7 @@ from myrm_agent_harness.toolkits.cron.types import (
     ScheduleKind,
     SessionTarget,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 from tests.support.cron_manager_stack import ManagerStack
 
 MODEL = "test/model"
@@ -164,11 +165,7 @@ async def at_is_in_the_future(w: World) -> None:
     reply = await w.refused(at="tomorrow at ten")
     examples = re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?", reply)
     assert len(examples) == 2, reply
-    assert all(_aware(datetime.fromisoformat(example)) > datetime.now(UTC) for example in examples), reply
-
-
-def _aware(moment: datetime) -> datetime:
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+    assert all(as_utc(datetime.fromisoformat(example)) > datetime.now(UTC) for example in examples), reply
 
 
 async def tz_reads_every_wall_clock_time(w: World) -> None:

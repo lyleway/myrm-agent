@@ -5,7 +5,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { FolderOpen, Info, ShieldCheck } from 'lucide-react';
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
-import type { CommandSpan, PlainExplanation, SpanRiskLevel, SpanRiskReason } from '@/lib/approval/shellCommandDisplay';
+import { type BilingualText, pickBilingualText } from '@/lib/approval/bilingualText';
+import type { CommandSpan, SpanRiskLevel, SpanRiskReason } from '@/lib/approval/shellCommandDisplay';
 import { zipSpansWithRisks } from '@/lib/approval/shellCommandDisplay';
 
 interface ShellCommandDisplayProps {
@@ -14,7 +15,7 @@ interface ShellCommandDisplayProps {
   commandSpans?: CommandSpan[];
   commandSpanRisks?: SpanRiskLevel[];
   commandSpanReasons?: SpanRiskReason[];
-  plainExplanation?: PlainExplanation;
+  plainExplanation?: BilingualText;
   workspaceRoot?: string;
   scriptOperandPath?: string;
   scriptOperandHash?: string;
@@ -98,7 +99,7 @@ export default function ShellCommandDisplay({
   const t = useTranslations('toolApproval');
   const currentLocale = useLocale();
   const hasSpans = commandSpans && commandSpans.length > 0;
-  const explanationText = plainExplanation?.[currentLocale.startsWith('zh') ? 'zh' : 'en'] ?? plainExplanation?.en;
+  const explanationText = plainExplanation ? pickBilingualText(plainExplanation, currentLocale) : undefined;
 
   const reasonLabel = (reason: SpanRiskReason) => t(`spanRiskReasons.${reason}`);
 

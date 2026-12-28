@@ -13,6 +13,7 @@ lives in ``cron_agent_params.py`` and the per-action work in ``cron_agent_action
 - toolkits.cron._cron_tool_description::resolve_cron_tool_description (POS: cron_manage_tool 提示词 SSOT 与多语言描述解析)
 - toolkits.cron.blueprint_job_spec::BlueprintFiller, BlueprintJobSpec (POS: blueprint 产出的完整 job 定义)
 - toolkits.cron.cron_agent_actions::BlueprintCatalogProvider, DeliveryResolver, _do_add, _do_blueprints, _do_list, _do_pause, _do_remove, _do_resume, _do_run, _do_update (POS: cron_manage_tool 各 action 的实现)
+- toolkits.cron.cron_agent_call_summary::summarize_job_call (POS: the approval-card summary of an update, remove or run, declared on the tool)
 - toolkits.cron.cron_agent_params::_parse_csv_tuple (POS: cron_manage_tool 参数解析与校验)
 - toolkits.cron.cron_agent_timezone::resolve_timezone (POS: cron_manage_tool 的时区契约)
 - toolkits.cron.cron_agent_update_scope::update_refusal (POS: which parameters of cron_manage_tool an update applies)
@@ -23,7 +24,7 @@ lives in ``cron_agent_params.py`` and the per-action work in ``cron_agent_action
 [OUTPUT]
 - enter_cron_execution_context: Mark the current async context as running inside a cron job execution.
 - exit_cron_execution_context: Restore the previous cron execution context.
-- create_cron_tools: Create cron_manage_tool with on-demand blueprints (a filled blueprint creates the job it defines, every field forwarded), default_delivery, reminder jobs, locale-aware descriptions.
+- create_cron_tools: Create cron_manage_tool with on-demand blueprints (a filled blueprint creates the job it defines, every field forwarded), default_delivery, reminder jobs, locale-aware descriptions, and the approval-card summary of an update, remove or run.
 
 [POS]
 Agent tool for scheduled task management: the ``cron_manage`` tool declaration, the cron-execution guard and blueprint / CSV argument resolution.
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import json
 from contextvars import ContextVar, Token
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from langchain_core.tools import BaseTool, tool
@@ -57,10 +59,12 @@ from myrm_agent_harness.toolkits.cron.cron_agent_actions import (
     _do_run,
     _do_update,
 )
+from myrm_agent_harness.toolkits.cron.cron_agent_call_summary import summarize_job_call
 from myrm_agent_harness.toolkits.cron.cron_agent_params import _parse_csv_tuple
 from myrm_agent_harness.toolkits.cron.cron_agent_timezone import resolve_timezone
 from myrm_agent_harness.toolkits.cron.cron_agent_update_scope import update_refusal
 from myrm_agent_harness.toolkits.cron.types import DeliveryConfig
+from myrm_agent_harness.utils.call_summary import CallSummaryDeclaration, with_call_summary
 from myrm_agent_harness.utils.runtime.progress_sink import announce_tool_result
 
 if TYPE_CHECKING:
@@ -290,4 +294,5 @@ def create_cron_tools(
         reply = await handler()
         return await announce_tool_result(_CRON_TOOL, reply) if action in _CARD_ACTIONS else reply
 
-    return [cron_manage]
+    summary = CallSummaryDeclaration(summarize=partial(summarize_job_call, manager))
+    return [with_call_summary(cron_manage, summary)]

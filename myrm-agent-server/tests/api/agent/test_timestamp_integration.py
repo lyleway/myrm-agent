@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
+from myrm_agent_harness.api import as_utc
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -188,13 +189,11 @@ async def test_sent_at_vs_created_at_semantic(db_session):
     await db_session.commit()
 
     # sent_at 是用户发送时间（5秒前）
-    sent_ts = msg.sent_at.replace(tzinfo=timezone.utc).timestamp() if msg.sent_at.tzinfo is None else msg.sent_at.timestamp()
+    sent_ts = as_utc(msg.sent_at).timestamp()
     assert abs(sent_ts - user_send_time) < 0.5
 
     # created_at 是服务器接收时间（刚刚）
-    created_ts = (
-        msg.created_at.replace(tzinfo=timezone.utc).timestamp() if msg.created_at.tzinfo is None else msg.created_at.timestamp()
-    )
+    created_ts = as_utc(msg.created_at).timestamp()
     assert abs(created_ts - time.time()) < 2.0
 
     # sent_at 应该早于 created_at（网络延迟）

@@ -27,6 +27,7 @@ from myrm_agent_harness.agent.security.jit_gate import (
     JITDualVerificationGate,
     PolicyTightenedAtJITError,
 )
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.api.security import rollback_workspace_snapshot
 from pydantic import BaseModel
 
@@ -328,8 +329,7 @@ async def rollback_approval_snapshot(
     if record.created_at:
         now = datetime.now(timezone.utc)
         record_time = record.created_at
-        if record_time.tzinfo is None:
-            record_time = record_time.replace(tzinfo=timezone.utc)
+        record_time = as_utc(record_time)
         elapsed_seconds = (now - record_time).total_seconds()
         if elapsed_seconds > 600.0:
             raise HTTPException(

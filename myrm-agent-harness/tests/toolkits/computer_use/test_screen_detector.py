@@ -13,6 +13,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.computer_use.backends.protocols import ComputerBackend
 from myrm_agent_harness.toolkits.computer_use.desktop_session import DesktopSession
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 from myrm_agent_harness.toolkits.computer_use.safety import (
     PhysicalSleepInterruptionError,
     ScreenLockedInterruptionError,
@@ -374,7 +375,7 @@ class TestComputerSessionInterruption:
         assert backend.type_text.call_count == 0
 
         with pytest.raises(ScreenLockedInterruptionError):
-            await session.key_press("Return")
+            await session.key_press(KeyCombo(frozenset(), "enter"))
         assert backend.key.call_count == 0
 
         with pytest.raises(ScreenLockedInterruptionError):

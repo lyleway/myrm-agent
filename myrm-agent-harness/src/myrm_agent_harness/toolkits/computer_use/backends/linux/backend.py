@@ -4,6 +4,8 @@ Covers both native Linux desktops and SaaS sandbox environments (which run Linux
 
 [INPUT]
 - types::ScreenInfo, ScreenContext, ActionResult (POS: shared type definitions)
+- keys.model::KeyCombo (POS: the canonical key combination `key` presses)
+- keys.vocabulary::MODIFIER_EXITS, exit_names (POS: the X11 key names of a combination and of the modifiers held for a pointer action)
 - linux.probes::detect_linux_resolution, read_screen_context, linux_permission_status (POS: read-only screen and environment probes)
 - linux.text_io::X11TextInput (POS: text bridge of the Linux backend)
 
@@ -31,6 +33,8 @@ from myrm_agent_harness.toolkits.computer_use.backends.linux.probes import (
     read_screen_context,
 )
 from myrm_agent_harness.toolkits.computer_use.backends.linux.text_io import X11TextInput
+from myrm_agent_harness.toolkits.computer_use.keys.model import KeyCombo
+from myrm_agent_harness.toolkits.computer_use.keys.vocabulary import MODIFIER_EXITS, exit_names
 from myrm_agent_harness.toolkits.computer_use.types import (
     ActionResult,
     ModifierKey,
@@ -51,13 +55,6 @@ CLICK_BUTTONS = {
     "left": "1",
     "right": "3",
     "middle": "2",
-}
-
-_MODIFIER_TO_XDOTOOL: dict[ModifierKey, str] = {
-    "ctrl": "ctrl",
-    "shift": "shift",
-    "alt": "alt",
-    "meta": "super",
 }
 
 
@@ -199,7 +196,7 @@ class LinuxBackend:
         clicks: int = 1,
         modifiers: list[ModifierKey] | None = None,
     ) -> ActionResult:
-        xdotool_mods = [_MODIFIER_TO_XDOTOOL[m] for m in modifiers] if modifiers else []
+        xdotool_mods = [MODIFIER_EXITS["linux"][m] for m in modifiers] if modifiers else []
         try:
             btn = CLICK_BUTTONS.get(button, "1")
             await self._run_input(f"xdotool mousemove --sync {x} {y}")
@@ -228,10 +225,12 @@ class LinuxBackend:
         except Exception as e:
             return ActionResult(success=False, error=str(e))
 
-    async def key(self, keys: str) -> ActionResult:
+    async def key(self, combo: KeyCombo) -> ActionResult:
         try:
-            # The keys come from the model; quoting keeps them arguments instead of shell code.
-            await self._run_input(f"xdotool key -- {shlex.join(keys.replace('+', ' ').split())}")
+            # xdotool presses the keys of one argument together (`ctrl+c`) and several arguments one after another,
+            # so the whole combination is one argument; quoting keeps it one whatever the vocabulary holds.
+            names = "+".join(exit_names(combo, "linux"))
+            await self._run_input(f"xdotool key -- {shlex.quote(names)}")
             return ActionResult(success=True)
         except Exception as e:
             return ActionResult(success=False, error=str(e))
@@ -251,7 +250,7 @@ class LinuxBackend:
         amount: int = 3,
         modifiers: list[ModifierKey] | None = None,
     ) -> ActionResult:
-        xdotool_mods = [_MODIFIER_TO_XDOTOOL[m] for m in modifiers] if modifiers else []
+        xdotool_mods = [MODIFIER_EXITS["linux"][m] for m in modifiers] if modifiers else []
         try:
             await self._run_input(f"xdotool mousemove --sync {x} {y}")
 
@@ -278,7 +277,7 @@ class LinuxBackend:
         end_y: int,
         modifiers: list[ModifierKey] | None = None,
     ) -> ActionResult:
-        xdotool_mods = [_MODIFIER_TO_XDOTOOL[m] for m in modifiers] if modifiers else []
+        xdotool_mods = [MODIFIER_EXITS["linux"][m] for m in modifiers] if modifiers else []
         try:
             for mod in xdotool_mods:
                 await self._run_input(f"xdotool keydown {mod}")

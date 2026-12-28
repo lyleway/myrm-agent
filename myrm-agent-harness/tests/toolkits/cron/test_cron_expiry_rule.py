@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from copy import deepcopy
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -94,6 +94,21 @@ def test_the_expiry_must_be_ahead_of_now_the_way_the_engine_reads_it(stack: Mana
         stack.manager._validate_expiry(now, now)
 
     stack.manager._validate_expiry(now + timedelta(microseconds=1), now)
+
+
+def test_a_passed_expiry_is_named_in_utc_whatever_offset_it_came_with(stack: ManagerStack) -> None:
+    expiry = datetime(2026, 12, 20, 9, 0, tzinfo=timezone(timedelta(hours=8)))
+    now = datetime(2026, 12, 20, 2, 0, tzinfo=UTC)
+
+    with pytest.raises(ValueError, match=re.escape("expires_at 2026-12-20T01:00:00+00:00 has already passed")):
+        stack.manager._validate_expiry(expiry, now)
+
+
+def test_an_expiry_whose_utc_form_leaves_the_calendar_is_refused_as_a_bad_input(stack: ManagerStack) -> None:
+    expiry = datetime(9999, 12, 31, 23, 59, tzinfo=timezone(timedelta(hours=-8)))
+
+    with pytest.raises(ValueError, match="cannot be expressed in UTC"):
+        stack.manager._validate_expiry(expiry, datetime.now(UTC))
 
 
 async def test_an_edit_to_a_passed_expiry_is_refused_before_any_field_changes(stack: ManagerStack) -> None:

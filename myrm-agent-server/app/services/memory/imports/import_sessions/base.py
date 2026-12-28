@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -88,12 +87,6 @@ def _coerce_non_negative_int(value: object) -> int:
     if isinstance(value, float):
         return max(0, int(value))
     return 0
-
-
-def _as_aware(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value
 
 
 def _rollback_in_progress(batch: MemoryImportBatchModel) -> bool:
