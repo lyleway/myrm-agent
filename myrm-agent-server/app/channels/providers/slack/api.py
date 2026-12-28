@@ -8,7 +8,7 @@ apps.connections.open (Socket Mode).
 
 [INPUT]
 - slack.format_converter::neutralize_broadcast_mentions (POS: escapes audience-notifying tokens in the comment that introduces an uploaded file)
-- myrm_agent_harness.utils.url_syntax::parse_outbound_url (POS: canonical hostname/syntax validation for Slack upload_url)
+- myrm_agent_harness.api.security::parse_outbound_url (POS: canonical hostname/syntax validation for Slack upload_url)
 
 [OUTPUT]
 - SlackClient: async API client for Slack Web API
@@ -25,7 +25,7 @@ from typing import NoReturn
 from urllib.parse import urlsplit
 
 import httpx
-from myrm_agent_harness.utils.url_syntax import parse_outbound_url
+from myrm_agent_harness.api.security import parse_outbound_url
 
 from app.channels.core.exceptions import (
     ChannelAuthError,
