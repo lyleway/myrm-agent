@@ -175,7 +175,6 @@ app/services/config/searxng_setup.py
 app/services/config/service.py
 app/services/features/feature_config_service.py
 app/services/features/registration.py
-app/services/infra/sandbox_cleanup.py
 app/services/infra/sleep_inhibitor.py
 app/services/mascot/status_mapper.py
 app/services/memory/operations/crud/_common.py
