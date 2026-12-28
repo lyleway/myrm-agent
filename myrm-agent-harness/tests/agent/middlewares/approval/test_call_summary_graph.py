@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -50,7 +51,7 @@ from tests.support.shipped_graph import shipped_agent
 
 EVERY_HOUR = Schedule(kind=ScheduleKind.INTERVAL, interval_ms=3_600_000)
 DAILY = "Daily report"
-THREAD = {"configurable": {"thread_id": "t"}}
+THREAD: RunnableConfig = {"configurable": {"thread_id": "t"}}
 RUN_EN = 'Run scheduled task "Daily report" now'
 RUN_ZH = "立即运行定时任务「Daily report」"
 
@@ -190,7 +191,9 @@ async def test_a_card_the_reviewer_suggests_refusing_carries_the_name_too() -> N
     card, review = await _pause(cron, {"action": "remove", "job_id": job.id})
 
     assert review["smartDenied"] is True
-    assert card["callSummary"]["en"].startswith("Delete scheduled task")
+    summary = card["callSummary"]
+    assert isinstance(summary, dict)
+    assert str(summary["en"]).startswith("Delete scheduled task")
 
 
 async def test_a_summary_that_runs_past_the_time_limit_waits_without_a_name(

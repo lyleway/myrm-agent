@@ -12,8 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.statistics.router.usage import _parse_date, get_usage_statistics
 from app.core.utils.errors.http import StandardHTTPException
@@ -30,7 +29,7 @@ async def db() -> AsyncIterator[AsyncSession]:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)()
+    session = async_sessionmaker(engine, expire_on_commit=False)()
     session.add(Chat(id=_CHAT_ID))
     for message_id, moment in (("before", _BEFORE_WINDOW), ("inside", _INSIDE_WINDOW)):
         session.add(
@@ -53,7 +52,7 @@ async def db() -> AsyncIterator[AsyncSession]:
 
 async def _calls_in_window(db: AsyncSession, *, start: str | None = None, end: str | None = None) -> int:
     response = await get_usage_statistics(start=start, end=end, db=db)
-    return int(json.loads(response.body)["data"]["calls"])
+    return int(json.loads(bytes(response.body))["data"]["calls"])
 
 
 @pytest.mark.parametrize("start", ["2026-01-01T00:00:00+08:00", "2025-12-31T16:00:00Z", "2025-12-31T16:00:00"])

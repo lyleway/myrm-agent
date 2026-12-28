@@ -29,16 +29,18 @@ def _is_utc(node: ast.expr) -> bool:
     )
 
 
-def _is_tag(node: ast.AST) -> bool:
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
+def _tag_receiver(node: ast.Call) -> ast.expr | None:
+    """The ``<value>`` of ``<value>.replace(tzinfo=UTC)``, or ``None`` for any other call."""
+    if (
+        isinstance(node.func, ast.Attribute)
         and node.func.attr == "replace"
         and not node.args
         and len(node.keywords) == 1
         and node.keywords[0].arg == "tzinfo"
         and _is_utc(node.keywords[0].value)
-    )
+    ):
+        return node.func.value
+    return None
 
 
 def _own_nodes(scope: ast.AST) -> Iterator[ast.AST]:
@@ -64,7 +66,12 @@ def unnormalised_tag_lines(source: str) -> list[int]:
             for attribute in ast.walk(node.test)
             if isinstance(attribute, ast.Attribute) and attribute.attr == "tzinfo"
         }
-        flagged.extend(node.lineno for node in nodes if _is_tag(node) and ast.unparse(node.func.value) in zone_reads)
+        flagged.extend(
+            node.lineno
+            for node in nodes
+            if isinstance(node, ast.Call)
+            if (receiver := _tag_receiver(node)) is not None and ast.unparse(receiver) in zone_reads
+        )
     return sorted(set(flagged))
 
 

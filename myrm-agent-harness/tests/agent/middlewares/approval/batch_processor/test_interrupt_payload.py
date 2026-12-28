@@ -11,6 +11,29 @@ from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
 )
 
 
+def _mapping(value: object) -> dict[str, object]:
+    """A payload field the contract makes a JSON object; a payload that breaks the contract fails here."""
+    assert isinstance(value, dict)
+    return value
+
+
+def _first_entry(payload: dict[str, object], field: str) -> dict[str, object]:
+    """The first entry of a list-valued payload field, as a JSON object."""
+    entries = payload[field]
+    assert isinstance(entries, list)
+    return _mapping(entries[0])
+
+
+def _allowed_decisions(review_config: dict[str, object]) -> list[object]:
+    """The decision types a review config offers."""
+    decisions = review_config["allowedDecisions"]
+    assert isinstance(decisions, list)
+    return decisions
+
+
+_Pending = tuple[int, ToolCall, str, str, dict[str, object] | None]
+
+
 class TestBuildInterruptPayload:
     def test_payload_with_ptc_annotations(self):
         pending = [
@@ -34,8 +57,8 @@ class TestBuildInterruptPayload:
         payload, indices = build_interrupt_payload(pending, "session-1")
 
         assert indices == [0]
-        assert payload["actionRequests"][0]["action"] == "ptc:filesystem.list_dir"
-        assert payload["actionRequests"][0]["ptc_annotations"] == {"readOnlyHint": True}
+        assert _first_entry(payload, "actionRequests")["action"] == "ptc:filesystem.list_dir"
+        assert _first_entry(payload, "actionRequests")["ptc_annotations"] == {"readOnlyHint": True}
 
     def test_payload_with_domain(self):
         pending = [
@@ -55,7 +78,7 @@ class TestBuildInterruptPayload:
 
         payload, _indices = build_interrupt_payload(pending, "session-1")
 
-        assert "domains" in payload["actionRequests"][0]
+        assert "domains" in _first_entry(payload, "actionRequests")
 
     def test_payload_timeout_config(self):
         pending = [
@@ -75,7 +98,7 @@ class TestBuildInterruptPayload:
 
         payload, _ = build_interrupt_payload(pending, "session-1", approval_timeout_seconds=60)
 
-        assert payload["extensions"]["timeout"]["seconds"] == 60
+        assert _mapping(_mapping(payload["extensions"])["timeout"])["seconds"] == 60
 
     def test_payload_handover_display_mode(self):
         pending = [
@@ -89,7 +112,7 @@ class TestBuildInterruptPayload:
         ]
 
         payload, _ = build_interrupt_payload(pending, "session-1")
-        assert payload["extensions"]["displayMode"] == "handover"
+        assert _mapping(payload["extensions"])["displayMode"] == "handover"
 
     def test_smart_denied_payload_restricts_decisions(self):
         """Smart-denied pending items should restrict allowedDecisions to approve+reject only."""
@@ -114,11 +137,11 @@ class TestBuildInterruptPayload:
         payload, indices = build_interrupt_payload(pending, "session-1")
 
         assert indices == [0]
-        review_config = payload["reviewConfigs"][0]
+        review_config = _first_entry(payload, "reviewConfigs")
         assert review_config["smartDenied"] is True
-        assert set(review_config["allowedDecisions"]) == {"approve", "reject"}
-        assert "edit" not in review_config["allowedDecisions"]
-        assert payload["actionRequests"][0].get("reviewerReason") == "potential data exfiltration"
+        assert set(_allowed_decisions(review_config)) == {"approve", "reject"}
+        assert "edit" not in _allowed_decisions(review_config)
+        assert _first_entry(payload, "actionRequests").get("reviewerReason") == "potential data exfiltration"
 
     def test_non_smart_denied_allows_edit(self):
         """Normal pending items should allow approve+reject+edit."""
@@ -139,9 +162,9 @@ class TestBuildInterruptPayload:
 
         payload, _ = build_interrupt_payload(pending, "session-1")
 
-        review_config = payload["reviewConfigs"][0]
+        review_config = _first_entry(payload, "reviewConfigs")
         assert "smartDenied" not in review_config
-        assert "edit" in review_config["allowedDecisions"]
+        assert "edit" in _allowed_decisions(review_config)
 
     def test_call_summary_rides_the_action_request_only_with_its_invisible_characters_escaped(self):
         pending = [
@@ -161,11 +184,11 @@ class TestBuildInterruptPayload:
 
         payload, _ = build_interrupt_payload(pending, "session-1")
 
-        assert payload["actionRequests"][0]["callSummary"] == {
+        assert _first_entry(payload, "actionRequests")["callSummary"] == {
             "en": "Delete scheduled task \\u{202E}x",
             "zh": "删除定时任务「x」",
         }
-        assert "callSummary" not in payload["reviewConfigs"][0]
+        assert "callSummary" not in _first_entry(payload, "reviewConfigs")
 
 
 class TestShellThreatHighRiskMarking:
@@ -191,8 +214,8 @@ class TestShellThreatHighRiskMarking:
         payload, indices = build_interrupt_payload(pending, "session-hr")
 
         assert len(indices) == 1
-        assert payload["reviewConfigs"][0].get("hideAllowAlways") is True
-        assert "edit" in payload["reviewConfigs"][0]["allowedDecisions"]
+        assert _first_entry(payload, "reviewConfigs").get("hideAllowAlways") is True
+        assert "edit" in _allowed_decisions(_first_entry(payload, "reviewConfigs"))
 
     def test_high_risk_flag_produces_hide_allow_always(self):
         """high_risk in extra_ctx produces hideAllowAlways in reviewConfig."""
@@ -213,7 +236,7 @@ class TestShellThreatHighRiskMarking:
 
         payload, _indices = build_interrupt_payload(pending, "session-hr2")
 
-        assert payload["reviewConfigs"][0].get("hideAllowAlways") is True
+        assert _first_entry(payload, "reviewConfigs").get("hideAllowAlways") is True
 
     def test_normal_pending_without_high_risk_no_hide(self):
         """Normal pending without high_risk should NOT have hideAllowAlways."""
@@ -235,8 +258,8 @@ class TestShellThreatHighRiskMarking:
         payload, _indices = build_interrupt_payload(pending, "session-normal")
 
         assert (
-            payload["reviewConfigs"][0].get("hideAllowAlways") is None
-            or payload["reviewConfigs"][0].get("hideAllowAlways") is not True
+            _first_entry(payload, "reviewConfigs").get("hideAllowAlways") is None
+            or _first_entry(payload, "reviewConfigs").get("hideAllowAlways") is not True
         )
 
     @pytest.mark.asyncio
@@ -278,8 +301,8 @@ class TestShellThreatHighRiskMarking:
         payload, indices = build_interrupt_payload(pending, "session-hr")
 
         assert len(indices) == 1
-        assert payload["reviewConfigs"][0].get("hideAllowAlways") is True
-        assert "edit" in payload["reviewConfigs"][0]["allowedDecisions"]
+        assert _first_entry(payload, "reviewConfigs").get("hideAllowAlways") is True
+        assert "edit" in _allowed_decisions(_first_entry(payload, "reviewConfigs"))
 
 
 class TestEditBranchBlocksAllowAlwaysForHighRisk:
@@ -295,7 +318,7 @@ class TestEditBranchBlocksAllowAlwaysForHighRisk:
             id="edit-hr1",
         )
         last_ai_msg = AIMessage(content="", tool_calls=[tool_call])
-        pending = [
+        pending: list[_Pending] = [
             (
                 0,
                 tool_call,
@@ -332,7 +355,7 @@ class TestEditBranchBlocksAllowAlwaysForHighRisk:
             id="edit-n1",
         )
         last_ai_msg = AIMessage(content="", tool_calls=[tool_call])
-        pending = [(0, tool_call, "web_search", "ASK", None)]
+        pending: list[_Pending] = [(0, tool_call, "web_search", "ASK", None)]
         decisions = [
             {
                 "type": "edit",
