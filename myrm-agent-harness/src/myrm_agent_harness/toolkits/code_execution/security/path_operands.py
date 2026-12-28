@@ -65,8 +65,8 @@ _SUBSTITUTION_STARTS: Final = ("$", "`")
 class PathOperands(NamedTuple):
     """The locations a command names, and whether all of its words were read."""
 
-    # Each once, in the order they appear: the path-shaped text of the command as written, then the absolute and
-    # ``..`` words the shell hands to its programs, home spellings expanded.
+    # Each once, in the order they appear: the path-shaped text of the command as written, then every word the shell
+    # hands to its programs, home spellings expanded.
     paths: tuple[str, ...]
     # False when a word could not be read (too many brace-expanded words, too much text): the caller refuses.
     complete: bool
@@ -81,6 +81,10 @@ def extract_path_words(command: str) -> list[str]:
 def path_operands(command: str) -> PathOperands:
     """Return the locations *command* names: the text as written, and the words of it and of every script it runs.
 
+    Every word is a candidate, a relative one included. The shell opens a relative name from the directory the command
+    starts in, through any symlink on the way, so it is placed and judged as an absolute name is; a word that names no
+    file lands inside the workspace and passes.
+
     The body of a heredoc a command only reads (``cat <<EOF``) contributes no word, only what the pattern over the
     text as written finds in it; the body of a heredoc given to a shell is a script and is read with the rest.
     """
@@ -91,9 +95,7 @@ def path_operands(command: str) -> PathOperands:
         operands = script_operands(line, read_data=False)
         complete = complete and operands.complete
         for word in operands.words:
-            for candidate in _candidates(word):
-                if _leaves_working_directory(candidate):
-                    paths[candidate] = None
+            paths.update(dict.fromkeys(_candidates(word)))
     return PathOperands(tuple(paths), complete)
 
 
@@ -106,11 +108,6 @@ def _candidates(word: str) -> tuple[str, ...]:
     if separator and value and ":" not in value:
         return (word, value)
     return (word,)
-
-
-def _leaves_working_directory(word: str) -> bool:
-    """Whether *word* names a location by an absolute path or by climbing out with ``..``."""
-    return word.startswith("/") or ".." in word.split("/")
 
 
 def names_unresolvable_path(words: Sequence[str]) -> bool:

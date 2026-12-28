@@ -13,13 +13,17 @@ verdict is about the name the command uses, not about how the validating process
 - is_forbidden_path: Whether a path falls under FORBIDDEN_PATHS.
 - get_allowed_paths: The zones a session may touch.
 - is_in_a_zone: Whether a name, with the place it resolves to, lies inside one of the zones.
+- placed_names: The names a word stands for where the shell opens it, with its glob expanded.
 
 [POS]
 Path zones shared by the command and file-path validators of code execution.
 """
 
+import glob
 import os
+import re
 from pathlib import Path
+from typing import Final
 
 from myrm_agent_harness.core.paths import get_context_root
 from myrm_agent_harness.core.security.path import is_within_boundary
@@ -127,3 +131,32 @@ def is_in_a_zone(resolved: Path, spelled: Path, zones: list[Path]) -> bool:
     reason the discard device passes by name: the verdict is about the name the command uses.
     """
     return not _is_process_alias(resolved, spelled) and any(_is_inside(resolved, zone, spelled) for zone in zones)
+
+
+_GLOB_CHARACTERS: Final = re.compile(r"[*?[]")
+
+
+def _glob_free_directory(word: str) -> str:
+    """The part of *word* in front of its first glob component, without a trailing slash.
+
+    ``/etc/*`` lies in ``/etc`` and ``/*`` in the root directory, which is ``/`` and not the empty path of a relative
+    ``*.py``. The component that holds the glob is not a directory yet, so it is dropped.
+    """
+    glob_match = _GLOB_CHARACTERS.search(word)
+    directory = word if glob_match is None else word[: word.rfind("/", 0, glob_match.start()) + 1]
+    return directory.rstrip("/") or ("/" if directory.startswith("/") else "")
+
+
+def placed_names(word: str, base: Path | None) -> tuple[Path, ...]:
+    """The names *word* stands for where the shell opens it from *base*, the directory the command starts in.
+
+    A word without a glob stands for its own name. A glob stands for the directory in front of it, which is the
+    directory it ranges over, and for every name it matches: a match may be a symlink that leads out of the zones,
+    which the directory alone cannot show. Without a base the word is placed as this process sees it.
+    """
+    spelled = Path(word) if base is None else base / word
+    if not _GLOB_CHARACTERS.search(word):
+        return (spelled,)
+    directory = _glob_free_directory(word) or "."
+    anchor = Path(directory) if base is None else base / directory
+    return (anchor, *(Path(match) for match in glob.glob(str(spelled), include_hidden=True)))

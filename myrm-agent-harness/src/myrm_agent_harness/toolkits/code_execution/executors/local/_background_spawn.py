@@ -228,7 +228,7 @@ async def spawn_background_process(
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        cwd=str(effective_cwd) if effective_cwd else None,
+        cwd=str(effective_cwd) if effective_cwd else "/tmp",
         env=env,
         limit=8 * 1024 * 1024,
         # Windows has no fork hook: Popen refuses a preexec_fn there.

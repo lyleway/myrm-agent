@@ -2,7 +2,7 @@
 
 A rule written for ``rm -rf /`` has to fire on ``timeout 30 rm -rf /``, ``sudo rm -rf /``,
 ``env FOO=1 rm -rf /`` and ``bash -c 'rm -rf /'``: wrapping a command does not change what runs. This module
-is that reading. It owns both wrapper tables so they cannot drift apart:
+is that reading. It owns the transparent-wrapper table and walks the prefix table of ``shell_prefix_table``:
 
 - ``TRANSPARENT_WRAPPERS`` (``command``, ``time``, ``timeout``) and ``unwrap_transparent_wrapper`` are read in
   *both* directions, since they run the command after them and nothing else;
@@ -16,11 +16,10 @@ is that reading. It owns both wrapper tables so they cannot drift apart:
 [OUTPUT]
 - TRANSPARENT_WRAPPERS / unwrap_transparent_wrapper: the allow-direction reading of ``command``, ``time``,
   ``timeout``.
-- substitution_bodies: the command text inside each ``$(...)`` and backtick the shell would run. An
-  arithmetic ``$((...))`` runs no command of its own, so only a substitution nested inside it is returned.
 - SHELLS / shell_script: the names of the shell interpreters, and the script a shell ``-c`` or ``eval`` at one
   word index hands to the shell, for callers that scan every word of a command instead of reading only what
   stands at its start.
+- program_index: the index of the word naming the program a command runs, past its assignments and prefixes.
 - direct_command_readings: the commands one line hands control to in one step — the command at the bottom of
   the prefix chain, a ``-c`` script or ``eval``, a substitution body. The chain is peeled with an index, so
   its length never hides the command it runs nor costs more than the text to read.
@@ -29,22 +28,22 @@ is that reading. It owns both wrapper tables so they cannot drift apart:
 
 [POS]
 Shared reading of shell prefixes, the single home of the transparent-wrapper table. Pure functions over
-``shell_command_lexer``, so ``agent/`` and ``toolkits/`` read a command identically without importing each
+``shell_command_lexer``, ``shell_prefix_table`` and ``shell_substitution``, so ``agent/`` and ``toolkits/`` read a command identically without importing each
 other.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from types import MappingProxyType
+from collections.abc import Sequence
 from typing import Final
 
 from myrm_agent_harness.core.security.shell_command_lexer import (
     shell_words,
     split_command_spans,
 )
+from myrm_agent_harness.core.security.shell_prefix_table import PREFIXES, Prefix
+from myrm_agent_harness.core.security.shell_substitution import substitution_bodies
 
 # How many *branching* levels (a substitution or ``-c`` script nested inside one) the walk expands. A linear
 # chain of prefixes does not spend this budget: it is peeled to the command at its bottom in one pass, so no
@@ -60,7 +59,7 @@ DENY_WRAPPER_DEPTH: Final = 64
 MAX_COMMAND_READINGS: Final = 256
 
 _ASSIGNMENT_RE: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
-SHELLS: Final = frozenset({"sh", "bash", "zsh", "dash", "ksh", "ash", "mksh"})
+SHELLS: Final = frozenset({"sh", "bash", "rbash", "zsh", "dash", "ksh", "mksh", "ash", "yash", "csh", "tcsh", "fish"})
 
 # Commands whose only job is to run the command they are given; they are read through in both directions.
 TRANSPARENT_WRAPPERS: Final[frozenset[str]] = frozenset({"command", "time", "timeout"})
@@ -110,135 +109,6 @@ def unwrap_transparent_wrapper(base: str, args: Sequence[str]) -> list[str] | No
     return None if index is None else list(args[index:])
 
 
-@dataclass(frozen=True, slots=True)
-class _Prefix:
-    """How one prefix swallows the words in front of the command it hands control to."""
-
-    # A flag whose value is glued to it (``-o0``, ``--user=me``). Matching requires the token to be longer
-    # than the prefix, so ``-o`` alone falls through to ``skips_next``.
-    attached: tuple[str, ...] = ()
-    # A flag whose value is the word after it.
-    skips_next: frozenset[str] = frozenset()
-    # A flag after which the prefix runs no command at all (``sudo -v``).
-    stops: frozenset[str] = frozenset()
-    # Same as ``stops``, for a flag carrying its value glued on (``ionice -p123``).
-    stops_glued: tuple[str, ...] = ()
-
-
-_PREFIXES: Final[Mapping[str, _Prefix]] = MappingProxyType(
-    {
-        "sudo": _Prefix(
-            attached=(
-                "-u",
-                "-g",
-                "-p",
-                "-C",
-                "-r",
-                "-t",
-                "-U",
-                "-T",
-                "-R",
-                "--user=",
-                "--group=",
-                "--prompt=",
-                "--close-from=",
-                "--chroot=",
-                "--host=",
-                "--role=",
-                "--type=",
-                "--other-user=",
-                "--command-timeout=",
-            ),
-            skips_next=frozenset(
-                {
-                    "-u",
-                    "-g",
-                    "-p",
-                    "-C",
-                    "-r",
-                    "-t",
-                    "-U",
-                    "-T",
-                    "-R",
-                    "--user",
-                    "--group",
-                    "--prompt",
-                    "--close-from",
-                    "--chroot",
-                    "--host",
-                    "--role",
-                    "--type",
-                    "--other-user",
-                    "--command-timeout",
-                }
-            ),
-            stops=frozenset(
-                {"-v", "-k", "-l", "-V", "-h", "--validate", "--reset-timestamp", "--list", "--version", "--help"}
-            ),
-        ),
-        "doas": _Prefix(
-            attached=("-u",),
-            skips_next=frozenset({"-u", "-C"}),
-            stops=frozenset({"-V", "-h", "--version", "--help"}),
-        ),
-        "nohup": _Prefix(stops=frozenset({"--help", "--version"})),
-        "nice": _Prefix(
-            attached=("-n",),
-            skips_next=frozenset({"-n", "--adjustment"}),
-            stops=frozenset({"--help", "--version"}),
-        ),
-        "env": _Prefix(
-            attached=("--unset=", "--chdir=", "--split-string="),
-            skips_next=frozenset({"-u", "--unset", "-C", "--chdir", "-S", "--split-string"}),
-            stops=frozenset({"--help", "--version"}),
-        ),
-        "setsid": _Prefix(stops=frozenset({"--help", "--version"})),
-        "stdbuf": _Prefix(
-            attached=("-i", "-o", "-e", "--input=", "--output=", "--error="),
-            skips_next=frozenset({"-i", "-o", "-e", "--input", "--output", "--error"}),
-            stops=frozenset({"--help", "--version"}),
-        ),
-        "ionice": _Prefix(
-            attached=("-c", "-n", "--class=", "--classdata="),
-            skips_next=frozenset({"-c", "-n", "--class", "--classdata"}),
-            stops=frozenset({"-p", "-P", "--help", "--version"}),
-            stops_glued=("-p", "-P"),
-        ),
-        "xargs": _Prefix(
-            attached=("-I", "-i", "-L", "-l", "-n", "-P", "-s", "-d", "-E", "-a"),
-            skips_next=frozenset(
-                {
-                    "-I",
-                    "-i",
-                    "-L",
-                    "-l",
-                    "-n",
-                    "-P",
-                    "-s",
-                    "-d",
-                    "-E",
-                    "-a",
-                    "--arg-file",
-                    "--delimiter",
-                    "--eof",
-                    "--replace",
-                    "--max-lines",
-                    "--max-args",
-                    "--max-procs",
-                    "--max-chars",
-                }
-            ),
-            stops=frozenset({"--help", "--version"}),
-        ),
-        "watch": _Prefix(
-            attached=("-n",),
-            skips_next=frozenset({"-n", "--interval"}),
-            stops=frozenset({"-h", "--help", "-v", "--version"}),
-        ),
-    }
-)
-
-
 def _assignment_end(words: Sequence[str], start: int) -> int:
     """Index after the leading ``NAME=value`` words a prefix leaves in front of its command (``env FOO=1 rm``)."""
     index = start
@@ -247,7 +117,7 @@ def _assignment_end(words: Sequence[str], start: int) -> int:
     return index
 
 
-def _prefix_end(words: Sequence[str], start: int, prefix: _Prefix) -> int | None:
+def _prefix_end(words: Sequence[str], start: int, prefix: Prefix) -> int | None:
     """Index of the command after *prefix*'s own flags, ``len(words)`` when the prefix runs no command.
 
     None means the form is not understood. An index rather than the words that follow is what keeps a chain of
@@ -283,7 +153,7 @@ def _peel_deny_index(words: Sequence[str], start: int) -> int | None:
     rest = _assignment_end(words, start)
     if rest >= len(words):
         return None
-    prefix = _PREFIXES.get(words[rest].rsplit("/", 1)[-1])
+    prefix = PREFIXES.get(words[rest].rsplit("/", 1)[-1])
     if prefix is None:
         return rest if rest != start else None
     after = _prefix_end(words, rest + 1, prefix)
@@ -335,91 +205,21 @@ def shell_script(words: Sequence[str], start: int) -> str | None:
     return words[index] if command_string and index < len(words) else None
 
 
-def substitution_bodies(text: str) -> list[str]:
-    """The command text inside each ``$(...)`` and backtick substitution the shell would run.
+def program_index(words: Sequence[str]) -> int:
+    """Index of the word naming the program *words* run, past the leading assignments and the prefixes in front of it.
 
-    Text the shell does not expand is not read: a single-quoted ``$(`` is literal. An arithmetic expansion
-    (``$((...))``) runs no command of its own, so its expression is not a command and is not returned — but a
-    ``$(...)`` or backtick nested inside it does run, so that one is. The scan is deliberately approximate
-    about quoting inside the substitution body, which can only make a caller look at more text.
+    ``sudo -u root $SHELL -i`` runs ``$SHELL`` and ``FOO=1 env sh`` runs ``sh``. A prefix that runs no command leaves
+    the index at itself. The peel is the one :func:`direct_command_readings` takes, so both name the same command.
     """
-    bodies: list[str] = []
-    _collect_bodies(text, bodies)
-    return bodies
-
-
-def _collect_bodies(text: str, bodies: list[str]) -> None:
-    """Append the command text of each real substitution in *text* to *bodies* (see :func:`substitution_bodies`)."""
     index = 0
-    length = len(text)
-    while index < length:
-        char = text[index]
-        if char == "\\":
-            index += 2
-            continue
-        if char == "'":
-            closing = text.find("'", index + 1)
-            index = length if closing < 0 else closing + 1
-            continue
-        if char == "$" and text[index + 1 : index + 2] == "(":
-            closing = _matching_paren(text, index + 1)
-            if closing < 0:
-                break
-            if text[index + 2 : index + 3] == "(":
-                # ``$((...))`` is arithmetic: its expression runs no command, but a substitution inside it does.
-                _collect_bodies(text[index + 2 : closing], bodies)
-            else:
-                bodies.append(text[index + 2 : closing])
-            index = closing + 1
-            continue
-        if char == "`":
-            closing = _next_backtick(text, index + 1)
-            if closing < 0:
-                break
-            bodies.append(text[index + 1 : closing])
-            index = closing + 1
-            continue
-        index += 1
-
-
-def _matching_paren(text: str, open_index: int) -> int:
-    """Index of the ``)`` closing the ``(`` at *open_index*, or -1 when it never closes."""
-    depth = 0
-    index = open_index
-    length = len(text)
-    while index < length:
-        char = text[index]
-        if char == "\\":
-            index += 2
-            continue
-        if char == "'":
-            closing = text.find("'", index + 1)
-            if closing < 0:
-                return -1
-            index = closing + 1
-            continue
-        if char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-            if depth == 0:
-                return index
-        index += 1
-    return -1
-
-
-def _next_backtick(text: str, start: int) -> int:
-    """Index of the backtick closing a substitution opened before *start*, or -1 when it never closes."""
-    index = start
-    length = len(text)
-    while index < length:
-        if text[index] == "\\":
-            index += 2
-            continue
-        if text[index] == "`":
-            return index
-        index += 1
-    return -1
+    while index < len(words):
+        inner = _peel_deny_index(words, index)
+        if inner is None:
+            inner = _peel_transparent_index(words, index)
+        if inner is None or inner >= len(words):
+            break
+        index = inner
+    return index
 
 
 def direct_command_readings(command: str) -> tuple[str, ...]:
