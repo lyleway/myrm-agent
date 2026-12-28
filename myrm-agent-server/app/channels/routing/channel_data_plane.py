@@ -78,10 +78,14 @@ class ChannelDataPlaneService:
         msg: InboundMessage,
         *,
         is_trigger: bool,
+        is_command: bool = False,
         is_authenticated: bool = False,
         received_at: datetime | None = None,
     ) -> ChannelMessageModel | None:
         """Sanitize, tag, and persist an inbound message to the channel DWD ledger.
+
+        ``is_command`` marks a command the router answers without a turn (a diagnostic command, a thread mute). Its row
+        is kept, as a message addressed to the bot, and it takes no slot of the daily quota.
 
         ``received_at`` is the time the row is stamped with, and defaults to the write time. The group context buffer
         passes its own receipt time, so a buffered message and its row carry the same timestamp.
@@ -118,6 +122,7 @@ class ChannelDataPlaneService:
                 sender_name=msg.sender_name,
                 content=redacted_content,
                 is_trigger=is_trigger,
+                is_command=is_command,
                 is_self=False,
                 is_group=bool(msg.is_group),
                 learning_eligible=eligible,
