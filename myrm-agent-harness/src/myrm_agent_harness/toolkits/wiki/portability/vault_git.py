@@ -36,6 +36,7 @@ from myrm_agent_harness.core.security.safe_git import (
     hardened_git_argv,
     require_own_repository,
 )
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.config import WikiConfig
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
@@ -93,7 +94,7 @@ def _ensure_repo(vault_dir: Path) -> None:
 
     gitignore_path = vault_dir / ".gitignore"
     if not gitignore_path.exists():
-        gitignore_path.write_text(_VAULT_GITIGNORE, encoding="utf-8")
+        atomic_write(gitignore_path, _VAULT_GITIGNORE, mode=None)
 
 
 def _has_staged_changes(vault_dir: Path) -> bool:

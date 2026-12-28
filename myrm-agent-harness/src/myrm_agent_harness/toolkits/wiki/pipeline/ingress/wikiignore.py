@@ -15,6 +15,7 @@ from __future__ import annotations
 import fnmatch
 from pathlib import Path
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 
 _WIKIIGNORE_FILENAME = ".wikiignore"
@@ -39,8 +40,7 @@ def load_wikiignore_patterns(structure: WikiStructure) -> tuple[str, ...]:
 
 
 def write_wikiignore_patterns(structure: WikiStructure, content: str) -> None:
-    structure.base_dir.mkdir(parents=True, exist_ok=True)
-    wikiignore_path(structure).write_text(content, encoding="utf-8")
+    atomic_write(wikiignore_path(structure), content, mode=None)
 
 
 def path_matches_wikiignore(relative_posix: str, patterns: tuple[str, ...]) -> bool:

@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.pipeline.cognitive_map.events import (
     WikiMapEvent,
@@ -123,7 +124,7 @@ async def scan_existing_raw_vault(
                 remove_raw_index(raw_path.stem)
             continue
         if cleaned != original:
-            raw_path.write_text(cleaned, encoding="utf-8")
+            atomic_write(raw_path, cleaned, mode=None)
             redacted += 1
             paths_redacted.append(rel)
 
