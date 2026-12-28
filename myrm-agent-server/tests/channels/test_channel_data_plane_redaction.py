@@ -1,12 +1,14 @@
-"""The channel ledger keeps what was said and never a credential.
+"""The channel ledger keeps what was said, never a credential, and no inbound metadata beyond the sender's timezone.
 
 Covers ``ChannelDataPlaneService`` masking of inbound and outbound text with the harness redactor, which the ledger,
 the group context buffer and the evidence playback share. A case lists the part of a secret that must not survive:
-the redactor may keep a short head and tail of a long value, but never its body.
+the redactor may keep a short head and tail of a long value, but never its body. The metadata whitelist is checked on
+the stored row: attachment text and media payloads never reach the 30-day store.
 """
 
 from __future__ import annotations
 
+import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -14,6 +16,7 @@ from myrm_agent_harness.api import redact_sensitive_text
 
 from app.channels.routing.channel_data_plane import ChannelDataPlaneService
 from app.channels.types import InboundMessage
+from app.services.memory.behavioral.measurement_service import extract_channel_message_offset_minutes
 from tests.support.fake_secrets import github_token
 
 _PEM_BODY = "MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gun"
@@ -86,3 +89,51 @@ def test_masking_a_stored_row_again_changes_nothing(text: str, secret: str) -> N
 
     assert secret not in once
     assert redact_sensitive_text(once) == once
+
+
+_ATTACHMENT_BODY = "Q3 revenue forecast, confidential"
+
+
+@pytest.mark.asyncio
+async def test_record_inbound_persists_only_the_sender_timezone() -> None:
+    """Attachment text and media payloads are not written to the ledger; the timezone the measurement reads is kept."""
+    msg = InboundMessage(
+        channel="feishu",
+        sender_id="user_x",
+        chat_id="chat_meta",
+        content="see the attached report",
+        metadata={
+            "timezone": "Asia/Shanghai",
+            "offset_minutes": 480,
+            "document_text_blocks": [{"text": _ATTACHMENT_BODY}],
+            "media_base64": "iVBORw0KGgo=",
+        },
+    )
+
+    with patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session:
+        mock_get_session.return_value.__aenter__.return_value = AsyncMock()
+
+        entry = await ChannelDataPlaneService.record_inbound(msg, is_trigger=False)
+
+    assert entry is not None
+    assert json.loads(entry.metadata_json or "{}") == {"timezone": "Asia/Shanghai", "offset_minutes": 480}
+    assert extract_channel_message_offset_minutes(entry) == 480
+
+
+@pytest.mark.asyncio
+async def test_record_inbound_without_timezone_persists_no_metadata() -> None:
+    msg = InboundMessage(
+        channel="feishu",
+        sender_id="user_x",
+        chat_id="chat_meta",
+        content="see the attached report",
+        metadata={"document_text_blocks": [{"text": _ATTACHMENT_BODY}]},
+    )
+
+    with patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session:
+        mock_get_session.return_value.__aenter__.return_value = AsyncMock()
+
+        entry = await ChannelDataPlaneService.record_inbound(msg, is_trigger=False)
+
+    assert entry is not None
+    assert entry.metadata_json is None

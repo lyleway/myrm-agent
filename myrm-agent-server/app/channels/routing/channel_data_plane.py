@@ -37,6 +37,11 @@ _BOT_SENDER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(机器人|系统通知|告警|打卡|提醒助手)"),
 )
 
+# The ledger keeps only the inbound metadata the behavioral measurement reads, the sender's timezone (the keys
+# extract_channel_message_offset_minutes reads). Extracted attachment text and media payloads are not written to the
+# ledger, which keeps its rows for 30 days.
+_LEDGER_METADATA_KEYS: frozenset[str] = frozenset({"offset_minutes", "tz_offset", "timezone", "tz"})
+
 
 def is_learning_eligible(content: str, sender_name: str | None = None) -> bool:
     """Determine whether a message represents high-signal human context suitable for memory.
@@ -80,6 +85,9 @@ class ChannelDataPlaneService:
         ``received_at`` is the time the row is stamped with, and defaults to the write time. The group context buffer
         passes its own receipt time, so a buffered message and its row carry the same timestamp.
 
+        Only the timezone fields of ``msg.metadata`` are persisted (``_LEDGER_METADATA_KEYS``); extracted attachment
+        text and media payloads never reach the ledger.
+
         Security gate, fail closed: a row is learning_eligible only when the caller sets ``is_authenticated`` (a
         direct-message turn of an identity that is neither a guest nor a paired member), the sender is not untrusted,
         and the heuristics pass. Group rows are written without it, because their sender identity is not resolved at
@@ -96,7 +104,8 @@ class ChannelDataPlaneService:
             eligible = trusted and is_learning_eligible(redacted_content, msg.sender_name)
 
             message_id = msg.message_id or f"msg_{uuid.uuid4().hex[:16]}"
-            meta_str = json.dumps(msg.metadata, ensure_ascii=False) if msg.metadata else None
+            kept_metadata = {k: v for k, v in (msg.metadata or {}).items() if k in _LEDGER_METADATA_KEYS}
+            meta_str = json.dumps(kept_metadata, ensure_ascii=False) if kept_metadata else None
 
             entry = ChannelMessageModel(
                 id=message_id,
