@@ -24,6 +24,11 @@ _OFFLINE_MODEL_ID = "e2e-offline"
 _CHAT_PROBE_TIMEOUT_SEC = 30.0
 
 
+def _config_object(value: object) -> dict[str, object]:
+    """Copy a config sub-object for editing; a missing or non-object value starts empty."""
+    return dict(value) if isinstance(value, dict) else {}
+
+
 @dataclass(frozen=True)
 class ResolvedE2ELlmEndpoints:
     basic_base_url: str
@@ -278,7 +283,7 @@ def seed_live_e2e_providers(api_url: str) -> ResolvedE2ELlmEndpoints:
         merge_models=True,
     )
 
-    dmc = dict(current.get("defaultModelConfig") or {})
+    dmc = _config_object(current.get("defaultModelConfig"))
     base_primary = {"providerId": basic_provider_id, "model": basic_model_id}
     lite_primary = {"providerId": lite_provider_id, "model": lite_model_id}
     dmc["baseModel"] = {
@@ -318,7 +323,7 @@ def seed_offline_default_model(api_url: str) -> None:
     provider_list = current.get("providers")
     providers = [p for p in provider_list if isinstance(p, dict)] if isinstance(provider_list, list) else []
     selection = {"providerId": _OFFLINE_PROVIDER_ID, "model": _OFFLINE_MODEL_ID}
-    dmc = dict(current.get("defaultModelConfig") or {})
+    dmc = _config_object(current.get("defaultModelConfig"))
     dmc["baseModel"] = {"primary": selection, "fallback": selection, "temperature": 0.7, "modelKwargs": {}}
     dmc["liteModel"] = {"primary": selection, "fallback": selection, "temperature": 0.7}
     merged: dict[str, object] = {

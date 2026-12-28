@@ -332,6 +332,7 @@ def test_offline_default_model_selects_a_no_auth_provider_and_keeps_the_rest_of_
     assert remembered == [current]
     [value] = written
     dmc = value["defaultModelConfig"]
+    assert isinstance(dmc, dict)
     assert dmc["baseModel"]["primary"] == {"providerId": "ollama", "model": "e2e-offline"}
     assert dmc["kept"] == 1
     assert value["providers"] == []
