@@ -37,9 +37,9 @@ _BOT_SENDER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(机器人|系统通知|告警|打卡|提醒助手)"),
 )
 
-# The ledger keeps only the inbound metadata the behavioral measurement reads, the sender's timezone (the keys
-# extract_channel_message_offset_minutes reads). Extracted attachment text and media payloads are not written to the
-# ledger, which keeps its rows for 30 days.
+# The ledger keeps only the sender-timezone keys that extract_channel_message_offset_minutes reads. Document text,
+# image and video references and contact cards stay in the turn's metadata, out of rows kept for 30 days. No channel
+# writes these keys into msg.metadata, so the rows carry no metadata.
 _LEDGER_METADATA_KEYS: frozenset[str] = frozenset({"offset_minutes", "tz_offset", "timezone", "tz"})
 
 
@@ -85,8 +85,9 @@ class ChannelDataPlaneService:
         ``received_at`` is the time the row is stamped with, and defaults to the write time. The group context buffer
         passes its own receipt time, so a buffered message and its row carry the same timestamp.
 
-        Only the timezone fields of ``msg.metadata`` are persisted (``_LEDGER_METADATA_KEYS``); extracted attachment
-        text and media payloads never reach the ledger.
+        Only the keys in ``_LEDGER_METADATA_KEYS`` are persisted from ``msg.metadata``. Document text, image and video
+        references and contact cards stay out of the row. Transcripts (voice, and the audio of a video) and sticker
+        descriptions are part of ``msg.content``, so they are stored like typed text, after the same masking.
 
         Security gate, fail closed: a row is learning_eligible only when the caller sets ``is_authenticated`` (a
         direct-message turn of an identity that is neither a guest nor a paired member), the sender is not untrusted,

@@ -3,7 +3,8 @@
 Covers ``ChannelDataPlaneService`` masking of inbound and outbound text with the harness redactor, which the ledger,
 the group context buffer and the evidence playback share. A case lists the part of a secret that must not survive:
 the redactor may keep a short head and tail of a long value, but never its body. The metadata whitelist is checked on
-the stored row: attachment text and media payloads never reach the 30-day store.
+the stored row: attachment data (document text, image and video references, contact cards) never reaches the
+30-day store.
 """
 
 from __future__ import annotations
