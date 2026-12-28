@@ -2,13 +2,9 @@ import type { ApprovalGrantDirectory, ToolApprovalRequest } from '@/store/chat/t
 import type { ActionMode } from '@/store/chat/types/sessionConfig';
 
 import { parseApprovalReasonCode } from '@/lib/approval/approvalReasonCode';
+import { type BilingualText, parseBilingualText } from '@/lib/approval/bilingualText';
 import { parsePtcTrace } from '@/lib/approval/ptcTrace';
-import {
-  parseCommandSpanReasons,
-  parseCommandSpanRisks,
-  parseCommandSpans,
-  parsePlainExplanation,
-} from '@/lib/approval/shellCommandDisplay';
+import { parseCommandSpanReasons, parseCommandSpanRisks, parseCommandSpans } from '@/lib/approval/shellCommandDisplay';
 
 /** One entry of `actionRequests` as the harness sends it; the fields a card reads are checked in `buildToolApprovalRequest`. */
 export interface ApprovalActionPayload {
@@ -24,6 +20,7 @@ export interface ApprovalActionPayload {
   command_span_risks?: unknown;
   command_span_reasons?: unknown;
   plain_explanation?: unknown;
+  callSummary?: unknown;
   execution_intent?: unknown;
   reviewerReason?: string;
   scriptOperandPath?: string;
@@ -97,6 +94,12 @@ function parseReasonCode(code: unknown, subject: unknown): Pick<ToolApprovalRequ
   return { reasonCode, reasonSubject: reasonSubject || undefined };
 }
 
+/** The call's one-line summary, kept only when both languages carry text: a card never shows a half-translated line. */
+function parseCallSummary(value: unknown): BilingualText | undefined {
+  const summary = parseBilingualText(value);
+  return summary && summary.en.trim() && summary.zh.trim() ? summary : undefined;
+}
+
 export function buildToolApprovalRequest({
   action,
   reviewConfig,
@@ -153,7 +156,8 @@ export function buildToolApprovalRequest({
       ? parseCommandSpanReasons(action.command_span_reasons, commandSpans.length)
       : undefined,
     workspaceRoot: extensions.workspaceRoot,
-    plainExplanation: parsePlainExplanation(action.plain_explanation),
+    plainExplanation: parseBilingualText(action.plain_explanation),
+    callSummary: parseCallSummary(action.callSummary),
     executionIntent:
       typeof action.execution_intent === 'string' && action.execution_intent.trim()
         ? action.execution_intent.trim()

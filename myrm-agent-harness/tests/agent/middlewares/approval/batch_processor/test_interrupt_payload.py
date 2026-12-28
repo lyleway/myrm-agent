@@ -143,6 +143,30 @@ class TestBuildInterruptPayload:
         assert "smartDenied" not in review_config
         assert "edit" in review_config["allowedDecisions"]
 
+    def test_call_summary_rides_the_action_request_only_with_its_invisible_characters_escaped(self):
+        pending = [
+            (
+                0,
+                ToolCall(
+                    type="tool_call",
+                    name="cron_manage_tool",
+                    args={"action": "remove", "job_id": "j1"},
+                    id="c1",
+                ),
+                "cron_manage_tool",
+                "ASK",
+                {"call_summary": {"en": "Delete scheduled task \u202ex", "zh": "删除定时任务「x」"}},
+            )
+        ]
+
+        payload, _ = build_interrupt_payload(pending, "session-1")
+
+        assert payload["actionRequests"][0]["callSummary"] == {
+            "en": "Delete scheduled task \\u{202E}x",
+            "zh": "删除定时任务「x」",
+        }
+        assert "callSummary" not in payload["reviewConfigs"][0]
+
 
 class TestShellThreatHighRiskMarking:
     """Test that high_risk flag properly triggers hideAllowAlways in payload."""

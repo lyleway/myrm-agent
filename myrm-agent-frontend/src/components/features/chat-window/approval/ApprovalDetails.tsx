@@ -7,17 +7,18 @@
  * - @/lib/humanize (POS: 审批标题与 scope 说明)
  * - @/hooks/shared/useMcpServerNameResolver (POS: 审批标题里 MCP 服务器的名字：用户起的名字，而非工具名里的标识)
  * - @/lib/approval/approvalReasonCode (POS: 审批理由的稳定标识，按码取文案)
+ * - @/lib/approval/bilingualText (POS: 调用摘要的一行英中双语文案，按界面语言取一行)
  * - @/lib/approval/visualApprovalContext (POS: 桌面/浏览器视觉审批上下文)
  *
  * [OUTPUT]
- * - ApprovalDetails: 审批卡的内容区——标题与范围说明、风控/智能审核提示、意图与理由、脚本概览、命令/技能/diff/参数预览、涉及的域名；浏览器登录态审批改为 BrowserSessionView
+ * - ApprovalDetails: 审批卡的内容区——标题、调用摘要一行与范围说明、风控/智能审核提示、意图与理由、脚本概览、命令/技能/diff/参数预览、涉及的域名；浏览器登录态审批改为 BrowserSessionView
  *
  * [POS]
  * 审批卡的只读展示部分；不持有任何决定状态，决定与按钮在 SingleApprovalCard 与 ApprovalActions。
  */
 
 import { Globe, ShieldAlert, Terminal } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 
 import ApprovalScopeNoteLine from '@/components/approval/ApprovalScopeNoteLine';
@@ -26,6 +27,7 @@ import PtcTraceSummary from '@/components/approval/PtcTraceSummary';
 import SaveSkillApprovalPreview from '@/components/approval/SaveSkillApprovalPreview';
 import { Badge } from '@/components/primitives/badge';
 import { useMcpServerNameResolver } from '@/hooks/shared/useMcpServerNameResolver';
+import { type BilingualText, pickBilingualText } from '@/lib/approval/bilingualText';
 import type { BrowserSessionApproval } from '@/lib/approval/browserSession';
 import type { InputEntry } from '@/lib/approval/editedArgs';
 import { resolveVisualApprovalContextForRequest } from '@/lib/approval/visualApprovalContext';
@@ -43,6 +45,10 @@ interface ApprovalDetailsProps {
   request: ToolApprovalRequest;
   browserSession: BrowserSessionApproval | null;
   shellCommand: string;
+  /**
+   * Omitted when the call has no summary or was edited: the summary may then describe a call that will not run.
+   */
+  callSummary?: BilingualText;
   inputEntries: InputEntry[];
   isSaveSkill: boolean;
   isHighRiskIntercepted: boolean;
@@ -64,6 +70,7 @@ export default function ApprovalDetails({
   request,
   browserSession,
   shellCommand,
+  callSummary,
   inputEntries,
   isSaveSkill,
   isHighRiskIntercepted,
@@ -72,6 +79,7 @@ export default function ApprovalDetails({
 }: ApprovalDetailsProps) {
   const t = useTranslations('toolApproval');
   const tHumanize = useTranslations('humanize');
+  const currentLocale = useLocale();
   const serverName = useMcpServerNameResolver();
 
   const desktopViewData = useDesktopInspectorStore((s) => selectScopedDesktopViewData(s.viewData, request.chatId));
@@ -103,6 +111,11 @@ export default function ApprovalDetails({
             <Terminal className="h-4 w-4 text-muted-foreground shrink-0" />
             <span className="text-sm font-medium truncate">{approvalTitle}</span>
           </div>
+          {callSummary && (
+            <span className="text-xs pl-6 break-words block text-foreground/90" data-testid="approval-call-summary">
+              {pickBilingualText(callSummary, currentLocale)}
+            </span>
+          )}
           <span className="text-xs pl-6 break-words block">
             <ApprovalScopeNoteLine toolName={request.toolName} toolInput={request.toolInput} tHumanize={tHumanize} />
           </span>

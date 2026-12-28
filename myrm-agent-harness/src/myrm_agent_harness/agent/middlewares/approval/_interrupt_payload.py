@@ -142,6 +142,9 @@ def build_interrupt_payload(
         )
 
         action_request.update(build_shell_approval_fields(tool_name, redacted_args))
+        # On the action request only: a summary is what the person reads, and no approver's review setting depends on it.
+        if extra_ctx and extra_ctx.get("call_summary"):
+            action_request["callSummary"] = extra_ctx["call_summary"]
 
         is_smart_denied = bool(extra_ctx and extra_ctx.get("smart_denied"))
         is_high_risk = bool(extra_ctx and extra_ctx.get("high_risk"))
