@@ -19,6 +19,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.frontmatter_contract import (
     PUBLISH_STATUS_KEY,
     WikiPublishStatus,
@@ -124,7 +125,7 @@ async def demote_stale_published_article(
         return False
 
     draft_content = ensure_draft_frontmatter(content)
-    article_path.write_text(draft_content, encoding="utf-8")
+    atomic_write(article_path, draft_content, mode=None)
 
     if indexer is None:
         from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer

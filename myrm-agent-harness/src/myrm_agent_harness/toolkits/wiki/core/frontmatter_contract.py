@@ -28,6 +28,7 @@ from typing import cast
 
 import yaml
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.markdown_frontmatter import (
@@ -332,7 +333,7 @@ def repair_publication_on_disk(
             continue
 
         try:
-            concept_path.write_text(ensure_published_frontmatter(content), encoding="utf-8")
+            atomic_write(concept_path, ensure_published_frontmatter(content), mode=None)
             repaired += 1
         except OSError as exc:
             errors.append(f"{concept_path}: {exc}")
@@ -388,7 +389,7 @@ def repair_file_frontmatter(
 
     sources: list[str] | None = [rel] if is_raw_import else None
     repaired = ensure_frontmatter_type(content, page_type, sources=sources, provenance=WikiProvenance.REPAIRED)
-    path.write_text(repaired, encoding="utf-8")
+    atomic_write(path, repaired, mode=None)
     return True
 
 

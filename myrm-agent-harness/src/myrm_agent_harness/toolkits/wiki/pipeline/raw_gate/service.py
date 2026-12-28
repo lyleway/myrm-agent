@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 
+from myrm_agent_harness.infra.atomic_write import atomic_write
 from myrm_agent_harness.toolkits.wiki.core.canonical_registry import (
     compute_page_lease_hash,
 )
@@ -80,8 +81,7 @@ def _normalize_relative_path(relative_path: str) -> str:
 
 
 def _write_raw_file(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
+    atomic_write(path, content, mode=None)
 
 
 def _prepare_write_content(
