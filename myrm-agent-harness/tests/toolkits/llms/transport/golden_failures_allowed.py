@@ -75,6 +75,12 @@ HTTP_ALLOWED: Final[Mapping[str, Allowed]] = {
         "A 500 from a runner that died is the provider failing, so the agent retries or switches provider and the card "
         "says the service is overloaded; it is not a timeout of the connection.",
     ),
+    "openai.bill_qwen_arrearage": Allowed(
+        {"reason": "billing", "kind": "billing", "quota": True, "card": "billing", "card_custom": "billing"},
+        "Alibaba DashScope reports an overdue account as HTTP 400 with code/type Arrearage and an 'Access denied' "
+        "message: it is an account-billing block rather than an invalid key, so the agent switches key or provider "
+        "and the card points to billing instead of asking for a new API key.",
+    ),
     "openai.code_unauthorized_400": Allowed(
         {"reason": "auth_permanent", "kind": "auth", "card": "api_key", "card_custom": "api_key"},
         "A body whose code says unauthorized is a rejected key even under a 400: the agent rotates the key instead of "
@@ -95,6 +101,12 @@ HTTP_ALLOWED: Final[Mapping[str, Allowed]] = {
         {"reason": "overloaded", "kind": "overloaded", "card": "overloaded", "card_custom": "overloaded"},
         "A 503 saying the tier is out of capacity is the provider being overloaded (the agent switches provider and "
         "the card says so), not this key's rate limit.",
+    ),
+    "openai.sentence_with_status_429": Allowed(
+        {"reason": "billing", "kind": "billing", "quota": True, "card": "billing", "card_custom": "billing"},
+        "A 429 whose body says 'quota is gone' with no rate-limit or retry signal is quota exhaustion, not a "
+        "transient throttle: the baseline marked it rate_limit only because a bare 429 regex shadowed the "
+        "usage-limit disambiguation branch; billing avoids burning blind retries and points the user to billing.",
     ),
     "openai.type_billing_400": Allowed(
         {"reason": "billing", "kind": "billing", "quota": True, "card": "billing", "card_custom": "billing"},

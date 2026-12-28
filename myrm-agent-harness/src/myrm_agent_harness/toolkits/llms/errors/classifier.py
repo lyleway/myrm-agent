@@ -30,9 +30,13 @@ import httpx
 from ..transport.profile import UnsupportedProviderError
 from .classifier_patterns import (
     _AUTH_RE,
+    _BILLING_ERROR_CODES,
     _BILLING_RE,
     _CLOUDFLARE_CHALLENGE_RE,
+    _CN_TRANSIENT_RATE_SIGNALS,
     _DUPLICATE_TOOL_USE_ID_RE,
+    _HARD_PERIOD_QUOTA_RE,
+    _HTTP_429_STATUS_RE,
     _IMAGE_TOO_LARGE_RE,
     _LONG_CONTEXT_TIER_RE,
     _MEDIA_REJECTED_RE,
@@ -43,13 +47,13 @@ from .classifier_patterns import (
     _OVERLOADED_503_RE,
     _OVERLOADED_RE,
     _PAYLOAD_TOO_LARGE_RE,
-    _PLAN_QUOTA_LIMIT_RE,
     _PROVIDER_FORMAT_400_RE,
     _PROVIDER_POLICY_BLOCKED_RE,
     _RATE_LIMIT_RE,
     _REASONING_MANDATORY_RE,
     _SAFETY_BLOCK_RE,
     _SHORT_RATE_WINDOW_RE,
+    _SOFT_USAGE_LIMIT_RE,
     _THINKING_SIGNATURE_RE,
     _TIMEOUT_RE,
     _TLS_TRANSPORT_RE,
@@ -174,8 +178,18 @@ def _is_transport_failure(exc: Exception) -> bool:
     return any(isinstance(cause, httpx.TransportError) for cause in walk_exception_chain(exc))
 
 
+def is_http_429_status_text(text: str) -> bool:
+    """Whether *text* carries an HTTP-status-framed 429 (not bare prose digits like 'line 429')."""
+    return _HTTP_429_STATUS_RE.search(text) is not None
+
+
+def _has_short_rate_signal(msg: str) -> bool:
+    """Whether *msg* names a short rate window (RPM/TPM/per-minute/concurrency) or immediate Chinese retry."""
+    return _SHORT_RATE_WINDOW_RE.search(msg) is not None or any(p in msg for p in _CN_TRANSIENT_RATE_SIGNALS)
+
+
 def _has_transient_usage_signal(msg: str) -> bool:
-    """Whether a usage-limit message carries an explicit retry or short rate-window hint."""
+    """Whether a generic usage-limit message carries an explicit retry or short rate-window hint."""
     return any(p in msg for p in _USAGE_LIMIT_TRANSIENT_SIGNALS) or _SHORT_RATE_WINDOW_RE.search(msg) is not None
 
 
@@ -224,25 +238,40 @@ def classify_failover_reason(exc: Exception) -> FailoverReason:
         return FailoverReason.LONG_CONTEXT_TIER
 
     # 1. Billing & Quota Exhaustion (highest priority to avoid retry loops)
-    if _BILLING_RE.search(msg) or _QUOTA_EXHAUSTED_RE.search(msg) or has_rejected_quota_window(exc):
+    if (
+        (normalized.codes & _BILLING_ERROR_CODES)
+        or _BILLING_RE.search(msg)
+        or _QUOTA_EXHAUSTED_RE.search(msg)
+        or has_rejected_quota_window(exc)
+    ):
         return FailoverReason.BILLING
 
-    # 1.5. Plan / Key / Account Usage Limit (disambiguated before `\b429\b` in _RATE_LIMIT_RE)
-    if _PLAN_QUOTA_LIMIT_RE.search(msg):
+    # 1.5. Plan / Key / Period Quota Disambiguation (runs before explicit rate-limit & HTTP 429)
+    if _HARD_PERIOD_QUOTA_RE.search(msg):
+        if _has_short_rate_signal(msg):
+            return FailoverReason.RATE_LIMIT
+        return FailoverReason.BILLING
+
+    if _SOFT_USAGE_LIMIT_RE.search(msg):
         if _has_transient_usage_signal(msg):
             return FailoverReason.RATE_LIMIT
         return FailoverReason.BILLING
 
-    # 2. Rate Limit
+    # 2. Explicit Rate Limit wording (no bare `\b429\b`)
     if _RATE_LIMIT_RE.search(msg):
         return FailoverReason.RATE_LIMIT
 
-    # Usage Disambiguation (Rate Limit vs Billing)
-    has_usage_limit = any(p in msg for p in _USAGE_LIMIT_PATTERNS)
-    if has_usage_limit:
+    # 2.5. Remaining generic usage-limit phrases (Rate Limit vs Billing)
+    if any(p in msg for p in _USAGE_LIMIT_PATTERNS):
         if _has_transient_usage_signal(msg):
             return FailoverReason.RATE_LIMIT
         return FailoverReason.BILLING
+
+    # 2.6. HTTP 429 status (structured status_code, or HTTP-framed 429 on status-less exceptions).
+    # Evaluated after billing/quota disambiguation and never on non-429 HTTP statuses whose body
+    # happens to mention digits "429" (e.g. HTTP 400 "Invalid JSON syntax at line 429").
+    if normalized.status_code == 429 or (normalized.status_code is None and is_http_429_status_text(msg)):
+        return FailoverReason.RATE_LIMIT
 
     # 3. Provider Policy / Guardrail Block (must precede generic 401/403 auth)
     if _PROVIDER_POLICY_BLOCKED_RE.search(msg):
@@ -325,9 +354,6 @@ def classify_failover_reason(exc: Exception) -> FailoverReason:
             return FailoverReason.IMAGE_TOO_LARGE
         return FailoverReason.CONTEXT_OVERFLOW
 
-    if normalized.status_code == 429:
-        return FailoverReason.RATE_LIMIT
-
     # 424 is the upstream model failing on its own (Bedrock's ModelErrorException / ModelStreamErrorException):
     # another model or a later attempt can succeed, so it fails over like a 5xx instead of ending the run.
     if normalized.status_code in (424, 500, 502, 503, 504, 529):
@@ -360,7 +386,7 @@ def is_payload_overflow(exc: Exception) -> bool:
 
 _QUOTA_EXHAUSTED_RE = re.compile(
     r"insufficient_quota"
-    r"|quota_exceeded"
+    r"|(?<!token_)quota_exceeded"
     r"|exceeded your current quota"
     r"|exceeded your quota"
     r"|check your plan and billing details"

@@ -9,7 +9,7 @@
 - diagnostics.recovery_actions::build_recovery_actions (POS: Recovery action catalogue of the diagnostics engine)
 - diagnostics.transport_diagnosis::diagnose_transport, infer_service_name (POS: TLS and connection diagnostics)
 - diagnostics.types::DiagnosticResult, ErrorContext (POS: Error diagnostic data structures)
-- toolkits.llms.errors.classifier::ErrorKind, classify_failover_reason (POS: LLM error classifier for failover decisions)
+- toolkits.llms.errors.classifier::ErrorKind, classify_failover_reason, is_http_429_status_text, kind_of_reason (POS: LLM error classifier for failover decisions)
 - toolkits.llms.errors.error_types::FailoverReason (POS: Three-layer error classification system)
 - toolkits.llms.transport::LLMCallError (POS: the failures of a model call, carrying the HTTP status they stand for)
 
@@ -42,7 +42,12 @@ from myrm_agent_harness.agent.errors.diagnostics.types import (
     DiagnosticResult,
     ErrorContext,
 )
-from myrm_agent_harness.toolkits.llms.errors.classifier import ErrorKind, classify_failover_reason, kind_of_reason
+from myrm_agent_harness.toolkits.llms.errors.classifier import (
+    ErrorKind,
+    classify_failover_reason,
+    is_http_429_status_text,
+    kind_of_reason,
+)
 from myrm_agent_harness.toolkits.llms.errors.error_types import FailoverReason
 from myrm_agent_harness.toolkits.llms.transport import LLMCallError
 
@@ -236,8 +241,11 @@ class LLMErrorDiagnostic:
         if _is_model_not_found(full_text):
             return _diagnose_model_not_found(full_text, context, locale, cooldown_remaining_ms)
 
-        # 5. Rate limit
-        if any(kw in full_text for kw in _RATE_LIMIT_KEYWORDS) or re.search(r"(?<!\d)429(?!\d)", full_text):
+        # 5. Rate limit (never treat bare digits "429" inside a non-429 HTTP body as a rate limit)
+        is_non_429_http = isinstance(exc, LLMCallError) and exc.status_code is not None and exc.status_code != 429
+        if any(kw in full_text for kw in _RATE_LIMIT_KEYWORDS) or (
+            not is_non_429_http and is_http_429_status_text(full_text)
+        ):
             return _diagnose_rate_limit(locale, cooldown_remaining_ms)
 
         # 6-8. Response format, context overflow, timeout

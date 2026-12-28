@@ -24,11 +24,25 @@ import re
 # Rate limit / overload
 # ============================================================================
 
+# Explicit rate-limit wording (including Cerebras per-minute `token_quota_exceeded`).
+# Bare HTTP 429 status is intentionally excluded here so 429 quota/plan exhaustion can
+# disambiguate first and non-429 messages mentioning "429" (e.g. "line 429") never hijack.
 _RATE_LIMIT_RE = re.compile(
-    r"\btpm\b|tokens per minute|rate.?limit|too many requests|\b429\b|throttl"
+    r"\btpm\b|tokens per minute|rate.?limit|too many requests|throttl"
     r"|resource.?exhausted|requests per (?:minute|hour|day)"
     r"|rate increased too quickly|too many concurrent requests"
-    r"|servicequotaexceededexception",
+    r"|servicequotaexceededexception|\btoken_quota_exceeded\b",
+    re.IGNORECASE,
+)
+
+# HTTP-context-anchored 429 status pattern for plain exceptions that carry no parsed
+# `status_code` attribute (e.g. `Exception("Error code: 429 - ...")`). Deliberately avoids
+# matching bare digits inside non-status prose such as "Invalid JSON syntax at line 429".
+_HTTP_429_STATUS_RE = re.compile(
+    r"^\s*429\b"
+    r"|\b(?:https?|status(?:[ _-]?code)?|response(?:[ _-]?code)?|http(?:[ _-]?status)?"
+    r"|api\s+error|error(?:\s+code)?|returned|got)\b[\s:=#\"'(]{0,6}429\b"
+    r"|[\"'](?:status|code|http_code)[\"']\s*[:=]\s*[\"']?429\b",
     re.IGNORECASE,
 )
 
@@ -48,10 +62,44 @@ _OVERLOADED_503_RE = re.compile(
 # Billing / auth / timeout
 # ============================================================================
 
+# Structured vendor error codes/types that unambiguously signal exhausted balance,
+# spend/plan caps, or missing subscription rather than a transient rate limit.
+_BILLING_ERROR_CODES: frozenset[str] = frozenset(
+    {
+        "insufficient_quota",
+        "billing_not_active",
+        "payment_required",
+        "insufficient_credits",
+        "insufficient_balance",
+        "insufficient_balance_error",
+        "balance_depleted",
+        "credit_balance_exhausted",
+        "api_key_spend_limit_exceeded",
+        "project_spend_limit_exceeded",
+        "organization_spend_limit_exceeded",
+        "organization_usage_limit_exceeded",
+        "member_spend_cap_exceeded",
+        "gousagelimiterror",
+        "freeusagelimiterror",
+        "budgetlimiterror",
+        "creditlimitexceeded",
+        "arrearage",
+        "invalidsubscription",
+        "1308",
+        "1311",
+    }
+)
+
 _BILLING_RE = re.compile(
     r"billing|insufficient.?(?:balance|funds|credits|quota)|payment.?required|exceeded.?(?:plan|budget|quota)"
     r"|credit.?balance|\b402\b|run out of credits|used all available credits|grok subscription"
-    r"|余额不足|额度不足|请充值|欠费|无可用资源包|account is deactivated|top up your credits",
+    r"|余额不足|额度不足|请充值|欠费|无可用资源包|account is deactivated|top up your credits"
+    r"|\b(?:go|free|budget)usagelimiterror\b|\bcreditlimitexceeded\b"
+    r"|\b(?:credit_balance_exhausted|(?:api_key|project|organization)_spend_limit_exceeded"
+    r"|organization_usage_limit_exceeded|member_spend_cap_exceeded)\b"
+    r"|\barrearage\b|(?:make sure your )?account is (?:not )?in good standing"
+    r"|\binvalidsubscription\b|does not have a valid.{0,20}subscription|\bpackage has expired\b"
+    r"|[\"']code[\"']\s*:\s*[\"']?(?:1308|1311)\b",
     re.IGNORECASE,
 )
 
@@ -196,6 +244,15 @@ _MODEL_NOT_FOUND_RE = re.compile(
     re.IGNORECASE,
 )
 
+_CN_TRANSIENT_RATE_SIGNALS = (
+    "稍后重试",
+    "稍后再试",
+    "请稍候",
+    "每分钟",
+    "每秒",
+    "并发",
+)
+
 _USAGE_LIMIT_TRANSIENT_SIGNALS = [
     "try again",
     "retry",
@@ -205,33 +262,37 @@ _USAGE_LIMIT_TRANSIENT_SIGNALS = [
     "requests remaining",
     "periodic",
     "window",
-    "稍后重试",
-    "稍后再试",
-    "请稍候",
-    "每分钟",
-    "每秒",
-    "并发",
+    *_CN_TRANSIENT_RATE_SIGNALS,
 ]
 
 # Short rate-window tokens (RPM/TPM/per-second/per-minute) that signal a transient throttle
 # even when the surrounding message mentions a plan or usage limit. Deliberately excludes
-# daily/monthly windows so per-day/monthly exhaustion stays BILLING.
+# daily/weekly/monthly windows so long-period exhaustion stays BILLING.
 _SHORT_RATE_WINDOW_RE = re.compile(
     r"\b(?:rpm|tpm|qps|qpm)\b|per[\s-]+(?:second|minute)",
     re.IGNORECASE,
 )
 
-# Narrow plan/key/account usage-exhaustion phrases commonly returned with HTTP 429. Evaluated
-# ahead of `_RATE_LIMIT_RE` (`\b429\b`) only when no transient signal is present, so standard
-# "Rate limit exceeded" / "TPM limit exceeded" and transient Chinese throttles stay RATE_LIMIT.
-_PLAN_QUOTA_LIMIT_RE = re.compile(
+# Long-period / per-key / subscription-plan quota exhaustion phrases commonly returned with
+# HTTP 429. Even when paired with "Resets at <date>" or "wait until tomorrow", these are NOT
+# transient short-window rate limits; only an explicit short-window rate signal overrides them.
+_HARD_PERIOD_QUOTA_RE = re.compile(
     r"\bkey\s+limit\s+exceeded\b"
     r"|\b(?:monthly|daily|weekly|token\s*plan)\s+(?:(?:usage|spend(?:ing)?|credit)\s+)?limits?\b"
-    r"|\b(?:plan|account|subscription|usage)\s+(?:(?:usage|spend(?:ing)?|credit)\s+)?limits?\b"
+    r"|(?:本月|每月|每周|每日|今日|套餐|token\s*plan)\s*(?:使用|用量|额度|配额)?\s*(?:已用完|已耗尽|已达上限|上限|限额)"
+    r"|超出(?:套餐|本月|每月|每周|每日|今日)(?:使用|用量|额度|配额)?限额",
+    re.IGNORECASE,
+)
+
+# Generic plan/account/subscription/usage exhaustion phrasing that requires an explicit
+# exhaustion verb (preventing false positives on docs hints like "See usage limits at ...").
+# Demoted to RATE_LIMIT when any transient retry/window signal is present.
+_SOFT_USAGE_LIMIT_RE = re.compile(
+    r"\b(?:plan|account|subscription|usage)\s+(?:(?:usage|spend(?:ing)?|credit)\s+)?limits?\b"
     r"[^.\n]{0,40}\b(?:exceeded|reached|exhausted|hit|met|capped)\b"
     r"|\b(?:exceeded|reached|hit|exhausted|surpassed)\b[^.\n]{0,40}"
     r"\b(?:plan|account|subscription|usage)\s+(?:(?:usage|spend(?:ing)?|credit)\s+)?limits?\b"
-    r"|用量上限|额度上限",
+    r"|(?:用量|额度|配额)(?:已达)?上限|(?:用量|额度|配额)已用完",
     re.IGNORECASE,
 )
 
