@@ -17,12 +17,15 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.browser.session import BrowserSession
 
 logger = logging.getLogger(__name__)
 
 
-async def get_video_comments(session: Any, args: dict[str, Any]) -> str:
+async def get_video_comments(session: BrowserSession, args: dict[str, str | int]) -> str:
     """Extract comments from current Bilibili video page."""
     max_comments = int(args.get("max_comments", 10))
     comments: list[dict[str, str]] = []

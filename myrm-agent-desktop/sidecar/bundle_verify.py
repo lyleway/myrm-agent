@@ -1,5 +1,5 @@
 # [INPUT]
-# - bundle_inventory::first_party_modules, harness_data_files, domain_tool_scripts, HARNESS_PACKAGE,
+# - bundle_inventory::first_party_modules, harness_data_files, domain_manifests, HARNESS_PACKAGE,
 #   CHANNEL_SDKS_NOT_SHIPPED, MONTY_REQUIRED_MODULES, MONTY_WORKER_DIR, WINPTY_PACKAGE, installed_package_dir,
 #   monty_worker_name, winpty_native_files (POS: what the bundle must contain and which channel SDKs stay out)
 # - PyInstaller.archive.readers::CArchiveReader (POS: reads the modules archived inside the bundle's executable)
@@ -42,7 +42,7 @@ from bundle_inventory import (
     MONTY_REQUIRED_MODULES,
     MONTY_WORKER_DIR,
     WINPTY_PACKAGE,
-    domain_tool_scripts,
+    domain_manifests,
     first_party_modules,
     harness_data_files,
     installed_package_dir,
@@ -140,7 +140,7 @@ def bundle_problems(executable: Path, app_dir: Path, harness_dir: Path, *, platf
         problems.append(f"channel SDKs that are meant to stay out are in the bundle: {sdks}")
     internal = executable.parent / "_internal"
     shipped_as_files = {
-        "domain tool scripts": domain_tool_scripts(harness_dir),
+        "domain skill manifests": domain_manifests(harness_dir),
         "harness data files": harness_data_files(harness_dir),
     }
     for label, files in shipped_as_files.items():
@@ -171,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[bundle-verify] FAIL: {problem}", file=sys.stderr)
     if not problems:
         print(
-            "[bundle-verify] OK: first-party modules, tool scripts, harness data files and the Monty worker are bundled; "
+            "[bundle-verify] OK: first-party modules, domain skill manifests, harness data files and the Monty worker are bundled; "
             "channel SDKs are not"
         )
     return 1 if problems else 0

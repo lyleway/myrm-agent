@@ -13,7 +13,6 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 from langgraph.errors import GraphInterrupt
 
-from myrm_agent_harness.toolkits.browser.session.restricted_ax_session import create_restricted_ax_browser_tools
 from myrm_agent_harness.toolkits.browser.tools import create_browser_tools
 from myrm_agent_harness.toolkits.browser.tools.cancel_boundary import CANCELLED_RESULT, apply_cancel_boundary
 from myrm_agent_harness.toolkits.browser.tools.execute_script import create_execute_script_tool
@@ -347,14 +346,6 @@ class TestToolSurface:
             assert isinstance(guarded_tool, StructuredTool)
             assert hasattr(guarded_tool.coroutine, "__wrapped__"), guarded_tool.name
             assert self._surface(guarded_tool) == self._surface(plain_tool), guarded_tool.name
-
-    def test_every_restricted_ax_tool_is_guarded(self) -> None:
-        tools = create_restricted_ax_browser_tools(MagicMock())
-
-        assert len(tools) == 7
-        for tool_ in tools:
-            assert isinstance(tool_, StructuredTool)
-            assert hasattr(tool_.coroutine, "__wrapped__"), tool_.name
 
     def test_dynamic_hint_copies_keep_the_guarded_coroutine(self) -> None:
         navigate = create_browser_tools(MagicMock())[0]

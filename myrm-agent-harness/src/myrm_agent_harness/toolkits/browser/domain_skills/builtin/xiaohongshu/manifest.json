@@ -5,8 +5,6 @@
   "python_tools": {
     "get_note_feed": {
       "description": "Extract structured notes from Xiaohongshu explore, user profile, or search results. Supports JSON and Excel-compatible CSV export.",
-      "path": "tools/get_note_feed.py",
-      "callable": "get_note_feed",
       "args": {
         "max_items": {
           "type": "integer",

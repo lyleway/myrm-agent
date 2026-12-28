@@ -694,15 +694,17 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 
 #### Web Vitals 洞察（WebVitalsCollector）
 
-通过 `web_vitals` action 为当前页面提供一次性的 Core Web Vitals 实测报告：
+通过 `web_vitals` action 为当前页面提供一次性的页面加载性能实测报告（LCP / FCP / TTFB；CLS 与 INP 无法通过单次快照如实测量，不报告）：
 
 **核心能力**：
-- **关键指标分级**：LCP / CLS / INP / FCP / TTFB，按官方阈值（good / needs-improvement / poor）评级
+- **关键指标分级**：LCP / FCP / TTFB，按官方阈值（good / needs-improvement / poor）评级
+- **失败样式表**：`<link>` 声明且返回 HTTP 错误的样式表（名称 / 状态码）；跨域且未通过 CORS / Timing-Allow-Origin 检查的响应拿不到状态码，不会被标记
 - **慢资源归因**：按耗时排序的前 8 个资源（名称 / 耗时 / 传输大小 / 类型），定位性能瓶颈
-- **可操作建议**：根据指标自动推导修复建议（LCP 主资源压缩/预加载、无归属资源时优化首屏渲染路径、TTFB 走 CDN、布局偏移预留尺寸、慢交互减少主线程阻塞、慢资源域名 preconnect）
+- **可操作建议**：根据指标自动推导修复建议（LCP 主资源压缩/预加载、无归属资源时优化首屏渲染路径、TTFB 走 CDN 与服务端缓存）
 - **环境标注**：报告明确标注「当前网络环境实测」，非实验室模拟
+- **不测 CLS / INP**：二者随整个会话累积或依赖用户交互，单次快照无法如实测量
 
-**设计**：单次 `page.evaluate` 读取 buffered PerformanceObserver 历史（LCP/CLS/INP）+ NavigationTiming（FCP/TTFB）+ ResourceTiming，零常驻监听、零生命周期挂钩；SPA 场景 LCP 未定型时自动短等待重试一次；INP 需用户交互才能测量，未交互时明确提示；页面不可测时优雅降级返回提示。
+**设计**：单次 `page.evaluate` 读取 LCP（buffered PerformanceObserver，120 ms 收敛窗口后即断开）+ NavigationTiming（FCP/TTFB）+ ResourceTiming，页面上不留常驻监听、不挂生命周期钩子；SPA 场景 LCP 未定型时自动短等待重试一次，重试失败则保留首次快照；页面不可测时优雅降级返回提示。
 
 #### 移动设备仿真（DeviceEmulator + device_profiles）
 
@@ -836,7 +838,7 @@ BrowserError (root)
 
 - **页面卡死自愈**：`navigate()` 遇到 `PageUnresponsiveError` 时调用 `BrowserSession.recover_active_tab()`（`session/browser_session_tab_mixin.py`）：持锁、幂等、10 s 预算，先中止挂起加载再探活，仍无应答则有界关闭该标签页并开一个空白标签页，随后抛出带「标签页已重置为空白页，请重新导航」说明的 `PageUnresponsiveError`（不自动重试）。用户接管（`user_control.held`）期间跳过恢复，不会替人关掉正在操作的页面。
 - **崩溃标签页入口自愈**：渲染进程崩溃的页面 `is_closed()` 仍为 `False`，每次操作都会立刻失败。`CrashWatchdog` 对在用页面保留崩溃标记（`is_page_crashed`），`cancel_boundary` 在每次工具调用前经 `BrowserSession.active_tab_crashed()` 检查，崩溃则先 `recover_active_tab()` 换成空白标签页（同样记一次性重置提示），再执行本次调用。
-- **Stop 立即释放**：`create_browser_tools` / `create_restricted_ax_browser_tools` 返回的全部工具（8 个；受限 AX 版本 7 个）都经 `tools/cancel_boundary.py` 包装：每次调用与请求的 `CancellationToken` 赛跑（`utils/runtime/cancellation.py::run_until_cancelled`，0.25 s 轮询），Stop 后取消仍卡在驱动里的调用，恢复标签页，并返回 `CANCELLED_RESULT`（普通结果而非异常，不触发重试或 circuit breaker）。取消令牌缺失时（不在 Agent 运行内）调用只是被 await，不与任何东西赛跑；调用前后的标签页自愈与一次性提示照常生效。
+- **Stop 立即释放**：`create_browser_tools` 返回的全部工具（8 个）都经 `tools/cancel_boundary.py` 包装：每次调用与请求的 `CancellationToken` 赛跑（`utils/runtime/cancellation.py::run_until_cancelled`，0.25 s 轮询），Stop 后取消仍卡在驱动里的调用，恢复标签页，并返回 `CANCELLED_RESULT`（普通结果而非异常，不触发重试或 circuit breaker）。取消令牌缺失时（不在 Agent 运行内）调用只是被 await，不与任何东西赛跑；调用前后的标签页自愈与一次性提示照常生效。
 - **非 Stop 的取消同样自愈**：执行器的工具超时（`asyncio.timeout`）、IM 通道卡死任务看门狗（令牌与任务同时取消）、关停会在不翻转令牌的情况下取消工具；边界对这类 `CancelledError` 同样先 `recover_active_tab()` 再继续抛出，否则卡死页面留在会话里，下一次运行立刻在同一个页面上再卡一次。二次取消落在自愈过程中时取消仍照常传播，自愈自身的 10 s 预算耗尽也不会吞掉取消。
 - **重置提示**：恢复后的标签页是空白页，读类工具对它返回的是「空文档」这种看似成功的结果。`recover_active_tab` 因此记下一条一次性提示（`take_tab_reset_notice`，取出即清除）；`navigate` 在自己的错误里说明后取走它，其余情况由下一次工具的文本结果前置带出，只告诉模型一次；一次成功的 `navigate` 让页面重新有内容，提示随之作废。结构化结果与错误不消耗提示。
 - **有界清理**：页面关闭与 CDP `detach` 统一走 `utils/page_health.py` 的 `close_page_bounded`（2 s）/ `detach_cdp_bounded`（1 s）；SSRF 守卫路径的 `unroute` 同为 2 s 上限，避免卡死页面在清理阶段继续挂住工具。
@@ -1193,7 +1195,7 @@ browser/
 ├── navigation/ — Navigator（节流 + 熔断 + 智能等待）与文档级 SSRF 守卫，供 BrowserSession 使用
 ├── spa_tracker/ — 页面侧 SPA 追踪器脚本：池建的每个上下文把它注册为 init script（路由、Fetch/XHR 编号、手势标记、渲染静止）
 ├── action_capture/ — 与智能体无关的 DOM 动作录制器：把点击、输入、选择、按键、导航记成结构化的 ActionStep 序列，供服务端的浏览器技能录制向导使用
-├── domain_skills/ — 域名可执行技能：manifest 驱动的 Python 工具注册表，脚本经 `browser_manage_tool` 的 `run_site_tool` 按需加载
+├── domain_skills/ — 域名可执行技能：manifest 描述的内置 Python 工具，经 `browser_manage_tool` 的 `run_site_tool` 调用（工具来自静态注册表，不从磁盘或用户目录加载）
 ├── doctor/ — Browser Doctor：启动前诊断（依赖、配置、环境、浏览器可启动性），以及先预演再执行的残留进程与残留目录清理
 ├── assets/ — 随包分发的静态数据（`ad_domains.txt`：广告与跟踪域名黑名单，由 `domain_filter/ad_domains.py` 读取）
 ├── observability.py — 视频录制配置与清理、进度通知

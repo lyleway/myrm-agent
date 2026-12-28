@@ -86,16 +86,17 @@ def test_ghost_registry_metadata_keys_flags_orphan_maps() -> None:
     assert ghosts == {"orphan_meta_key"}
 
 
-def test_orphan_factories_skips_whitelist_and_called() -> None:
+def test_orphan_factories_skips_whitelist_and_called(monkeypatch: pytest.MonkeyPatch) -> None:
     """Only factories with zero call sites AND not whitelisted are orphans."""
+    monkeypatch.setattr("scripts.tool_registry_models.ORPHAN_FACTORY_WHITELIST", frozenset({"create_whitelisted_tool"}))
     report = ScanReport(
         factories={
-            "create_restricted_ax_browser_tools": Path("/whitelisted.py"),
+            "create_whitelisted_tool": Path("/whitelisted.py"),
             "create_orphan_tool": Path("/orphan.py"),
             "create_used_tool": Path("/used.py"),
         },
         factory_call_sites={
-            "create_restricted_ax_browser_tools": [],
+            "create_whitelisted_tool": [],
             "create_orphan_tool": [],
             "create_used_tool": [Path("/caller.py")],
         },

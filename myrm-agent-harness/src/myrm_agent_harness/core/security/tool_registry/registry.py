@@ -123,6 +123,7 @@ from .safety_table import (
 from .safety_table import (
     SafetyMetadata as SafetyMetadata,
 )
+from .third_party_visible import overlay_third_party_visible
 
 TOOL_PERMISSION_MAP: dict[str, str] = {
     "bash_code_execute_tool": "code_interpreter",
@@ -295,6 +296,10 @@ _INTERACT_ACTION_MAP: dict[str, str] = {
     "scroll": "browser_scroll",
 }
 
+# Builtin domain tools (``skill_id:tool_name``) that write files. Every other domain tool only reads the page and
+# runs at browser_manage. Keep in sync with the writing tools of toolkits/browser/domain_skills/builtin.
+_WRITING_DOMAIN_TOOLS: frozenset[str] = frozenset({"bilibili:export_data"})
+
 _MANAGE_ACTION_MAP: dict[str, str] = {
     "evaluate": "browser_evaluate",
     "save_session": "browser_session",
@@ -376,6 +381,17 @@ def compute_canonical_args_hash(tool_name: str, tool_args: dict[str, object] | N
     return hashlib.sha256(sorted_json.encode()).hexdigest()[:16]
 
 
+def _domain_tool_permission(value: str) -> str:
+    """Permission of a ``run_site_tool`` value ``skill_id:tool_name[:json_args]``.
+
+    A target outside ``_WRITING_DOMAIN_TOOLS`` gets the read-level permission; the domain tool registry then
+    rejects unknown targets, so a typo cannot reach a writing tool.
+    """
+    skill_id, _, rest = value.partition(":")
+    target = f"{skill_id.strip()}:{rest.partition(':')[0].strip()}"
+    return "file_write" if target in _WRITING_DOMAIN_TOOLS else "browser_manage"
+
+
 def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None = None) -> str:
     """Resolve a concrete tool name to its abstract permission type.
 
@@ -390,6 +406,8 @@ def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None
         return _INTERACT_ACTION_MAP.get(action, "browser_click")
     if tool_input and tool_name == "browser_manage_tool":
         action = str(tool_input.get("action", ""))
+        if action == "run_site_tool":
+            return _domain_tool_permission(str(tool_input.get("value", "")))
         return _MANAGE_ACTION_MAP.get(action, "browser_manage")
     if tool_input and tool_name == "bash_process_tool":
         action = str(tool_input.get("action", ""))
@@ -433,13 +451,6 @@ def resolve_safety_metadata(tool_name: str) -> SafetyMetadata:
 
 
 from .safety import check_safety_coverage  # noqa: E402
-from .third_party_visible import (  # noqa: E402
-    is_registered_third_party_visible,
-    overlay_third_party_visible,
-    register_third_party_visible_tools,
-    registered_third_party_visible_tools,
-    reset_third_party_visible_registry,
-)
 
 _check_safety_coverage = check_safety_coverage
 check_safety_coverage()

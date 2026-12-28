@@ -11,7 +11,6 @@ import pytest
 from langchain.tools import tool
 from langchain_core.tools import BaseTool
 
-from myrm_agent_harness.toolkits.browser.session.restricted_ax_session import create_restricted_ax_browser_tools
 from myrm_agent_harness.toolkits.browser.session.takeover import UserTakeoverTimeoutError
 from myrm_agent_harness.toolkits.browser.tools import create_browser_tools
 from myrm_agent_harness.toolkits.browser.tools.cancel_boundary import CANCELLED_RESULT, apply_cancel_boundary
@@ -64,13 +63,11 @@ def _named_tools(calls: list[str]) -> list[BaseTool]:
 
 
 class TestClassification:
-    def test_every_tool_the_factories_build_is_classified_or_wait_only(self) -> None:
+    def test_every_tool_the_factory_builds_is_classified_or_wait_only(self) -> None:
         classified = set(_ROLES) | _EXEMPT | _WAIT_ONLY
         full = {t.name for t in create_browser_tools(_session())}
-        restricted = {t.name for t in create_restricted_ax_browser_tools(_session())}
 
         assert full == classified, "a new or renamed browser tool must be classified here"
-        assert restricted == classified - {"browser_execute_script_tool"}
 
     def test_the_gated_set_still_runs_when_nobody_holds_control(self) -> None:
         calls: list[str] = []

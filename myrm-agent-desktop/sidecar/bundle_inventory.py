@@ -9,10 +9,9 @@ So the build does not trust the scan for first-party code. Every `.py` file of t
 package becomes a hidden import, whatever imports it and whether or not its directory has an `__init__.py`. One
 generated hook per top-level package carries the list, which keeps the PyInstaller command line short.
 
-One kind of Python file is not a module: the tool scripts of the built-in browser domain skills. The harness reads each
-as text from `domain_skills/builtin/<skill>/<path in the skill's manifest>` and executes it. They are shipped as data at
-their own relative path, because `--collect-data` leaves `.py` files out and a skill directory such as `x-com` is not an
-importable name.
+The built-in domain tools are ordinary modules: `domain_skills/builtin/__init__.py` imports each one by name, so a
+skill directory must be an identifier (`x_com`, not `x-com`). The skill manifests are JSON that the domain skill store
+reads by path; `--collect-data` ships them, and `domain_manifests` lists them for bundle_verify.py.
 
 The data files the harness reads by `__file__` are shipped by `--collect-data`; the build does not take that on trust
 either, and bundle_verify.py looks for the files this module lists.
@@ -35,7 +34,7 @@ builds and starts and then ends every terminal as soon as it opens.
 [OUTPUT]
 - first_party_modules, write_inventory_hooks: every first-party module as a hidden import, one generated hook per
   top-level package
-- domain_tool_scripts, script_data_options: the domain skills' tool scripts, shipped as data at their own relative path
+- domain_manifests: the built-in domain skill manifests, which the domain skill store reads as data
 - harness_data_files, HARNESS_DATA_DIRS: the data files the harness reads by `__file__`
 - CHANNEL_SDKS_NOT_SHIPPED, exclude_options: the channel SDKs the bundle leaves out
 - installed_monty_worker, monty_options, monty_worker_name, MONTY_WORKER_DIR, MONTY_REQUIRED_MODULES: the Monty worker
@@ -51,12 +50,10 @@ into PyInstaller options and bundle_verify.py checks the finished bundle against
 
 from __future__ import annotations
 
-import json
 import keyword
 import os
 import subprocess
 import sys
-from collections.abc import Collection
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
@@ -179,14 +176,9 @@ def winpty_native_files(package_dir: Path) -> list[PurePosixPath]:
     return files
 
 
-def domain_tool_scripts(harness_dir: Path) -> list[Path]:
-    """The Python tool scripts that the built-in domain skills name in their manifests (`python_tools.<tool>.path`)."""
-    manifests = sorted((harness_dir / DOMAIN_SKILLS_DIR).glob("*/manifest.json"))
-    return [
-        manifest.parent / tool["path"]
-        for manifest in manifests
-        for tool in json.loads(manifest.read_text(encoding="utf-8")).get("python_tools", {}).values()
-    ]
+def domain_manifests(harness_dir: Path) -> list[Path]:
+    """The built-in domain skill manifests, which the domain skill store reads as data."""
+    return sorted((harness_dir / DOMAIN_SKILLS_DIR).glob("*/manifest.json"))
 
 
 def harness_data_files(harness_dir: Path) -> list[Path]:
@@ -204,34 +196,32 @@ def harness_data_files(harness_dir: Path) -> list[Path]:
     return files
 
 
-def package_modules(package_dir: Path, package: str, scripts: Collection[Path] = ()) -> list[str]:
+def package_modules(package_dir: Path, package: str) -> list[str]:
     """Dotted names of every module under `package_dir`, the directory of the top-level package `package`.
 
-    `scripts` are files that are not modules. Any other `.py` file that cannot be imported by name is an error: it
-    would be neither bundled nor noticed.
+    A `.py` file that cannot be imported by name is an error: it would be neither bundled nor noticed.
     """
     modules: list[str] = []
     for directory, subdirs, names in os.walk(package_dir):
         subdirs[:] = sorted(name for name in subdirs if name not in _PRUNED_DIRS)
         for name in sorted(names):
             path = Path(directory) / name
-            if path.suffix != ".py" or path in scripts:
+            if path.suffix != ".py":
                 continue
             parts = [package, *path.relative_to(package_dir).with_suffix("").parts]
             if parts[-1] == "__init__":
                 parts.pop()
             if not all(part.isidentifier() and not keyword.iskeyword(part) for part in parts):
-                raise ValueError(f"{path} cannot be imported by name and no manifest declares it as a tool script")
+                raise ValueError(f"{path} cannot be imported by name: rename it to an identifier")
             modules.append(".".join(parts))
     return modules
 
 
 def first_party_modules(app_dir: Path, harness_dir: Path) -> dict[str, list[str]]:
     """The modules the bundle must contain, per top-level package."""
-    scripts = frozenset(domain_tool_scripts(harness_dir))
     return {
         SERVER_PACKAGE: package_modules(app_dir, SERVER_PACKAGE),
-        HARNESS_PACKAGE: package_modules(harness_dir, HARNESS_PACKAGE, scripts),
+        HARNESS_PACKAGE: package_modules(harness_dir, HARNESS_PACKAGE),
     }
 
 
@@ -242,15 +232,6 @@ def write_inventory_hooks(hooks_dir: Path, app_dir: Path, harness_dir: Path) -> 
     for package, modules in first_party_modules(app_dir, harness_dir).items():
         listing = "".join(f"    {name!r},\n" for name in modules)
         (hooks_dir / f"hook-{package}.py").write_text(f"{header}hiddenimports = [\n{listing}]\n", encoding="utf-8")
-
-
-def script_data_options(harness_dir: Path, data_sep: str) -> list[str]:
-    """`--add-data` options that place each domain tool script at its own relative path inside the bundle."""
-    options: list[str] = []
-    for script in domain_tool_scripts(harness_dir):
-        destination = PurePosixPath(HARNESS_PACKAGE, *script.parent.relative_to(harness_dir).parts)
-        options += ["--add-data", f"{script}{data_sep}{destination}"]
-    return options
 
 
 def exclude_options() -> list[str]:

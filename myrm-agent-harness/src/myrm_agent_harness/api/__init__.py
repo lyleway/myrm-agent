@@ -344,14 +344,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.toolkits.memory.consolidation",
         "create_consolidation_cleanup_task",
     ),
-    "RestrictedAccessibilityBrowserSession": (
-        "myrm_agent_harness.toolkits.browser.session",
-        "RestrictedAccessibilityBrowserSession",
-    ),
-    "create_restricted_ax_browser_tools": (
-        "myrm_agent_harness.toolkits.browser.session",
-        "create_restricted_ax_browser_tools",
-    ),
     "ReadOnlySSHValidator": ("myrm_agent_harness.toolkits.ssh_remote", "ReadOnlySSHValidator"),
     "SSHRemoteExecutor": ("myrm_agent_harness.toolkits.ssh_remote", "SSHRemoteExecutor"),
     "SSHHostSpec": ("myrm_agent_harness.toolkits.ssh_remote", "SSHHostSpec"),
