@@ -151,6 +151,9 @@ HEARTBEAT = (
   const last = lineOf(labels?.last);
   const next = lineOf(labels?.next);
   const shown = (ms) => new Date(ms).toLocaleString();
+  // The text's wall-clock digits taken for the page's local time: what a page that dropped the text's offset would show.
+  const [year, month, day, hour, minute, second] = spec.nextText.match(/\\d+/g).slice(0, 6).map(Number);
+  const misreadMs = new Date(year, month - 1, day, hour, minute, second).getTime();
   return {
     ...page,
     ready: last !== null && next !== null,
@@ -158,7 +161,7 @@ HEARTBEAT = (
     next,
     expectedLast: labels ? `${labels.last}: ${shown(spec.lastMs)}` : null,
     expectedNext: labels ? `${labels.next}: ${shown(spec.nextMs)}` : null,
-    misreadNext: labels ? `${labels.next}: ${shown(Date.parse(spec.nextText))}` : null,
+    misreadNext: labels ? `${labels.next}: ${shown(misreadMs)}` : null,
   };
 """
 )
