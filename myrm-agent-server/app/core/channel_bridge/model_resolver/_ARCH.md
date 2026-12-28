@@ -11,7 +11,7 @@
 | `layering.py` | 核心 | 用户显式覆盖（`customModelInfo`）与规范化端点观测（`discoveredModelInfo`，键绑定 `(providerId, normalizedBaseUrl, model)` 不含密钥）的物理分层查询；忽略历史全假 `source=='api'` 空壳、保留非空历史 `api` 作为弱回退层、受已确认部署硬上限封顶（与前端 `store/config/modelInfoLayering.ts` 同构） | ✅ |
 | `resolve.py` | 核心 | `resolve_model_config`（用户默认回退 + 两段式精确优先 override 解析，兼容匹配出现歧义时拒绝猜测）、`validate_model_override`、`_fallback_model_from_providers`、`_resolve_override`（构造 `ModelConfig` 时保留不可变 `ModelIdentity` 与调用期 `ModelPricing`） | — |
 | `pricing.py` | 核心 | `resolve_custom_model_pricing` / `enrich_model_pricing`：经 `layering.py` 做无状态调用期定价解析（支持合法 `$0/$0`，自动导入 `source='api'` 平面价不覆盖目录阶梯价，对轻量配置桩安全透传，零全局 `_REGISTERED` 写入） | — |
-| `enrich.py` | 核心 | `resolve_model_context_window` / `enrich_model_context_window` / `enrich_model_capabilities`：按「用户覆盖（受硬上限封顶）> 端点观测 > 严格目录 > 内置云隔离推断 > 非空历史 `api` > `unknown`」产出三态 `window_source` 与真实多模态能力，绝不把 `None` 压成 `False` 或向本地/未映射自定义端点跨厂商猜窗 | — |
+| `enrich.py` | 核心 | `resolve_model_context_window` / `enrich_model_context_window` / `enrich_model_capabilities`：按「用户覆盖（受硬上限封顶）> 端点观测 > 严格目录 > 内置云隔离推断 > 非空历史 `api` > `unknown`」产出三态 `window_source` 与真实多模态能力，内置云模型首次由 `None` 落入 `unknown` 时输出无状态 `source=default_fallback` 告警，绝不把 `None` 压成 `False` 或向本地/未映射自定义端点跨厂商猜窗 | — |
 
 ## 依赖方向
 
