@@ -2,11 +2,14 @@
 
 [INPUT]
 - app.services.workspace.session_worktree.remove::dispose_chat_worktrees, sweep_orphans (POS: the teardown under test)
+- app.services.workspace.session_worktree.isolate::isolate_chat (POS: cuts the copy a sandbox test needs)
+- app.services.infra.kept_sandboxes (POS: the registry the sweep reclaims a kept sandbox from)
 
 [OUTPUT]
 - Coverage that a deleted chat's uncommitted work is committed to its branch before the copy goes, that a copy that cannot
   be saved is kept and removed by the next sweep, that one failing copy does not stop the others, that a record the host
-  does not own is dropped without touching its directory, and that the sweep leaves the copies of chats that still exist
+  does not own is dropped without touching its directory, that the sweep leaves the copies of chats that still exist, and
+  that the sweep reclaims the sandbox a gone copy kept with its repository
 
 [POS]
 Deleting a chat is the one removal nobody confirms, so the teardown never discards: it saves first, and when it cannot save
@@ -24,8 +27,10 @@ import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config.settings import settings
 from app.database.dto import ChatWorktreeDTO
 from app.database.models import Chat
+from app.services.infra import kept_sandboxes
 from app.services.workspace.git_identity import AGENT_IDENTITY
 from app.services.workspace.session_worktree import remove, store
 from app.services.workspace.session_worktree.isolate import isolate_chat
@@ -35,6 +40,7 @@ from app.services.workspace.session_worktree.types import SessionWorktreeError, 
 from tests.support.session_worktree_kit import ChatFactory, GitRunner, RepoFactory, copy_record
 
 pytestmark = pytest.mark.usefixtures("stored")
+_COMMITTER = ("-c", "user.name=Developer", "-c", "user.email=developer@example.com")
 
 
 async def _isolated(make_repo: RepoFactory, make_chat: ChatFactory, name: str = "app") -> tuple[str, Path, ChatWorktreeDTO]:
@@ -228,3 +234,31 @@ class TestTheSweep:
 
         assert os.path.isdir(record.path)
         assert [item.id for item in await store.list_records(chat_id)] == [record.id]
+
+    async def test_reclaims_the_sandbox_a_gone_copy_kept_with_its_repository(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        make_chat: ChatFactory,
+        stored: AsyncSession,
+        git: GitRunner,
+    ) -> None:
+        harness = Path(os.path.realpath(tmp_path / "harness"))
+        monkeypatch.setattr(settings.database, "harness_dir", str(harness))
+        sandbox = harness / "workspaces" / "chat_owner"
+        sandbox.mkdir(parents=True)
+        git(sandbox, "init", "-q", "-b", "main")
+        (sandbox / "README.md").write_text("hello\n", encoding="utf-8")
+        git(sandbox, "add", "-A")
+        git(sandbox, *_COMMITTER, "commit", "-q", "-m", "first")
+        chat_id = await make_chat(workspace=sandbox)
+        (record,) = (await isolate_chat(chat_id, with_command=False)).worktrees
+        await _delete_chat(stored, chat_id)
+        # The owner was deleted for good while the copy worked in its sandbox, so the sandbox was kept for the copy.
+        kept_sandboxes.keep({"chat_owner"})
+
+        await sweep_orphans()
+
+        assert not os.path.lexists(record.path)
+        assert not sandbox.exists(), "the sandbox outlived the copy that kept it"
+        assert kept_sandboxes.kept_names() == frozenset()

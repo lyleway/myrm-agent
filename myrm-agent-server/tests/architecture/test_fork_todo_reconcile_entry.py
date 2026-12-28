@@ -36,13 +36,13 @@ _NO_REALIGN_IN = (
     "app/services/chat/context_branch_fork.py",
 )
 _REALIGN = "seed_todos_in_workspace"
-# The places where a chat's folder changes: a fork's route, a live copy cut or removed, a recycled folder.
+# The places where a chat's folder changes: a fork's route, a live copy cut or removed. A kept sandbox is never moved from
+# under its chats, so a permanent deletion does not change any chat's folder.
 _FOLDER_CHANGE_SITES = frozenset(
     {
         _FORK_ROUTE,
         "app/services/workspace/session_worktree/isolate.py",
         "app/services/workspace/session_worktree/remove.py",
-        "app/services/chat/chat_disposal.py",
     }
 )
 _REALIGN_NAMES = frozenset(

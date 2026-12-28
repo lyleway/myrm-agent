@@ -12,7 +12,6 @@ pins and trash lifecycle.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from datetime import datetime
 from typing import cast
 
@@ -109,10 +108,16 @@ class ChatsMixin:
         return ChatDTO.model_validate(chat) if chat else None
 
     @staticmethod
-    async def get_chat_ids_by_workspace_dirs(db: AsyncSession, workspace_dirs: Sequence[str]) -> list[str]:
-        """The chats, trashed ones included, whose working folder is one of ``workspace_dirs``."""
-        result = await db.execute(select(Chat.id).where(Chat.workspace_dir.in_(workspace_dirs)))
-        return list(result.scalars().all())
+    async def folder_paths(db: AsyncSession) -> list[str]:
+        """The working folder and the extra folders of every chat, trashed ones included.
+
+        A chat may point its working folder at any directory, so a sandbox is held by a path that runs through it, not only
+        by one that ends in it. One query for all chats: the caller checks any number of sandboxes against the same list.
+        """
+        rows = (await db.execute(select(Chat.workspace_dir, Chat.session_access_roots))).all()
+        paths = [workspace for workspace, _roots in rows if workspace]
+        paths.extend(str(root.get("path", "")) for _workspace, roots in rows for root in roots or [])
+        return paths
 
     @staticmethod
     async def add_chat(db: AsyncSession, chat: Chat | ChatDTO) -> None:

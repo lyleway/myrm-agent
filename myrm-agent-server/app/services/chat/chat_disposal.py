@@ -13,10 +13,8 @@
 - app.services.external_agents.runtime_pool_registry::close_external_agent_pool_for_chat (POS: per-chat external agent runtimes)
 - app.services.agent.adaptive_wakeup::get_adaptive_wakeup_service (POS: the wake budget and stop flag kept in memory per chat)
 - app.core.memory::get_cascade_memory_manager (POS: memory store used for deletion cascades)
-- app.services.infra.sandbox_cleanup::cleanup_chat_workspaces (POS: storage workspace and artifact vault cleanup, one vault scan per batch)
+- app.services.infra.sandbox_cleanup::cleanup_chat_workspaces, reclaim_unused_sandboxes (POS: storage workspace and artifact vault cleanup, one vault scan per batch; the kept sandboxes nothing depends on any more)
 - app.services.workspace.session_worktree.remove::dispose_chat_worktrees (POS: removes the git worktrees a chat worked in, saving their changes on a branch first)
-- app.services.chat.chat_todo_sync::chat_list_folder, seed_todos_in_workspace (POS: the chat's list, written back into a sandbox a recycle emptied)
-- app.database.repositories.chat_repo::ChatRepository, app.database.repositories.uow::UnitOfWork (POS: the chats that still work in a sandbox)
 
 [OUTPUT]
 - clear_conversation_state: checkpoint threads, session grants and the denial counter of a chat, and the card its parked run waits at
@@ -25,7 +23,7 @@
 - remove_chat_event_log: the event log file of a chat
 - clear_extract_retry_queue: pending memory-extraction retries of a chat
 - forget_chat_memories: memories derived from a chat plus its retry queue
-- remove_chat_files: storage workspaces and artifact vault objects of one or many chats, plus what remove_session_context removes of each: its access records and, when its id is its own directory key, its directory (branch bookmarks, pins); nothing for the shared names system and default; a sandbox a surviving chat still works in gets that chat's list back
+- remove_chat_files: storage workspaces and artifact vault objects of one or many chats, plus what remove_session_context removes of each: its access records and, when its id is its own directory key, its directory (branch bookmarks, pins); nothing for the shared names system and default; a sandbox a surviving chat or copy still depends on is kept, and the kept ones nothing depends on any more are reclaimed after it
 - remove_chat_worktrees: the git worktrees of one or many chats, their changes saved on a branch first
 - dispose_permanently_deleted_chats: all of the above, in the order a permanent delete needs
 
@@ -41,7 +39,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -51,12 +48,9 @@ from myrm_agent_harness.runtime.context.offload import remove_session_context
 from myrm_agent_harness.runtime.context.session.session_continuity import clear_checkpoint_threads
 
 from app.config.settings import get_settings
-from app.database.repositories.chat_repo import ChatRepository
-from app.database.repositories.uow import UnitOfWork
 from app.services.agent.execution_cache import close_execution_cache_for_chat_all_agents
-from app.services.agent.params.workspace_resolve import chat_session_id, default_chat_workspace_path
+from app.services.agent.params.workspace_resolve import chat_session_id
 from app.services.agent.streaming_support.stream_collector import release_parked_hitl
-from app.services.chat.chat_todo_sync import chat_list_folder, seed_todos_in_workspace
 from app.services.external_agents.runtime_pool_registry import close_external_agent_pool_for_chat
 
 logger = logging.getLogger(__name__)
@@ -172,63 +166,19 @@ async def forget_chat_memories(chat_id: str) -> None:
     await clear_extract_retry_queue(chat_id)
 
 
-def _sandbox_folders_on_disk(chat_ids: Sequence[str]) -> list[str]:
-    """The JIT sandboxes of the given chats that exist now: the folders the workspace cleanup is about to recycle."""
-    folders: list[str] = []
-    for chat_id in chat_ids:
-        try:
-            folder = str(default_chat_workspace_path(chat_id))
-        except ValueError:
-            continue
-        if os.path.isdir(folder):
-            folders.append(folder)
-    return folders
-
-
-def _missing_folders(folders: Sequence[str]) -> set[str]:
-    return {folder for folder in folders if not os.path.isdir(folder)}
-
-
-async def _realign_recycled_sandboxes(sandboxes: Sequence[str], removed_chat_ids: Sequence[str]) -> None:
-    """Write the list back into the recycled sandboxes that surviving chats still work in.
-
-    A fork works in its parent's sandbox until it gets copies of its own, so recycling the parent's sandbox empties the
-    fork's folder as well, and the list the fork shows goes with it. The list is written from the plan the fork's branch
-    holds. Fail-open, like every teardown step.
-    """
-    recycled = await asyncio.to_thread(_missing_folders, sandboxes)
-    if not recycled:
-        return
-    try:
-        async with UnitOfWork() as uow:
-            session = uow.session
-            assert session is not None
-            sharers = await ChatRepository.get_chat_ids_by_workspace_dirs(session, list(recycled))
-        removed = set(removed_chat_ids)
-        for chat_id in sharers:
-            if chat_id not in removed and await chat_list_folder(chat_id) in recycled:
-                await seed_todos_in_workspace(chat_id)
-    except Exception as exc:
-        logger.warning("Failed to write the lists back into recycled sandboxes: %s", exc)
-
-
 async def remove_chat_files(chat_ids: Sequence[str]) -> None:
     """Remove the storage workspaces, artifact vault objects and context-root leftovers of the given chats.
 
     Workspaces and vault objects go in one batch: every vault scan reads all object metadata, so N chats cost N scans.
     The branch bookmarks, pins and access records live in the shared context root, outside the workspace, so removing
-    the workspace leaves them behind; ``remove_session_context`` decides which of them go with which id. A sandbox that
-    a surviving chat still works in gets its list back afterwards. Fail-open, like every teardown step: a leftover is
-    logged and keeps neither the next chat nor the next step from running.
+    the workspace leaves them behind; ``remove_session_context`` decides which of them go with which id. A sandbox a
+    surviving chat or copy still depends on is kept; the kept sandboxes nothing depends on any more are reclaimed last, once
+    the rows of ``chat_ids`` are gone. Fail-open, like every teardown step: a leftover is logged and keeps neither the next chat
+    nor the next step from running.
     """
-    try:
-        sandboxes = await asyncio.to_thread(_sandbox_folders_on_disk, chat_ids)
-    except Exception as exc:
-        logger.warning("Failed to list the sandboxes of the chats being removed: %s", exc)
-        sandboxes = []
-    try:
-        from app.services.infra.sandbox_cleanup import cleanup_chat_workspaces
+    from app.services.infra.sandbox_cleanup import cleanup_chat_workspaces, reclaim_unused_sandboxes
 
+    try:
         results = await cleanup_chat_workspaces(list(chat_ids))
         logger.debug("Chat workspaces cleaned (chats=%d): %s", len(chat_ids), results)
     except Exception as exc:
@@ -239,7 +189,7 @@ async def remove_chat_files(chat_ids: Sequence[str]) -> None:
             await remove_session_context(chat_id)
         except Exception as exc:
             logger.warning("Failed to remove the context directory (chat=%s): %s", chat_id, exc)
-    await _realign_recycled_sandboxes(sandboxes, chat_ids)
+    await reclaim_unused_sandboxes()
 
 
 async def remove_chat_worktrees(chat_ids: Sequence[str]) -> None:

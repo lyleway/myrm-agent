@@ -53,3 +53,13 @@ class ChatWorktreeRepository:
         """Chats that hold copies although the chat itself is gone."""
         rows = await db.execute(select(ChatWorktree.chat_id).where(ChatWorktree.chat_id.not_in(select(Chat.id))).distinct())
         return list(rows.scalars())
+
+    @staticmethod
+    async def source_roots(db: AsyncSession) -> list[str]:
+        """The repositories every copy, of any chat, was cut from.
+
+        A copy commits to its branch in its repository and is torn down through it, so a sandbox that shares files with the
+        repository is held until the copy's row is gone, whoever still works in the sandbox.
+        """
+        rows = await db.execute(select(ChatWorktree.source_root))
+        return list(rows.scalars())
