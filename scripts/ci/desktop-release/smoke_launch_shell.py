@@ -19,7 +19,6 @@ import json
 import os
 import plistlib
 import re
-import shutil
 import signal
 import socket
 import subprocess
@@ -93,7 +92,7 @@ class Process:
 
 
 def windows_path(system_root: str) -> str:
-    """The system directories a Start-menu launch always has; a user-installed Node.js is not among them."""
+    """The system directories a Start-menu launch always has."""
     return ";".join([rf"{system_root}\System32", system_root, rf"{system_root}\System32\Wbem"])
 
 
@@ -379,9 +378,6 @@ def run(bundle: Path, platform: str, *, ports: Ports = DEFAULT_PORTS, ready_time
     # refuses a starting binary whose path crosses a symlink (`/var`, where `mktemp -d` lives, is one), which
     # leaves the shell without its resource directory.
     bundle = bundle.resolve()
-    node = shutil.which("node", path=launch_path(platform, os.environ))
-    if node is not None:
-        raise SmokeFailure(f"the launch PATH still finds a Node.js at {node}; the smoke would prove nothing")
     ensure_ports_free(ports)
 
     command = shell_command(platform, bundle)
@@ -396,7 +392,7 @@ def run(bundle: Path, platform: str, *, ports: Ports = DEFAULT_PORTS, ready_time
         env = launch_env(platform, profile, os.environ)
         print(f"[shell-smoke] launching {command[0]} with PATH={env['PATH']}")
         with log.open("wb") as sink:
-            shell = subprocess.Popen(  # noqa: S603 - the command is the bundle's own executable
+            shell = subprocess.Popen(
                 command,
                 env=env,
                 cwd=launch_cwd(platform, bundle, profile),

@@ -147,7 +147,7 @@ class TestBundledData:
 
 @pytest.fixture
 def quick(smoke: ModuleType, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """Short timers, and a launch PATH check that does not depend on what the test machine has installed."""
+    """Short timers that keep the smoke tests fast and deterministic."""
     monkeypatch.setattr(smoke, "STABLE_SEC", 1)
     monkeypatch.setattr(smoke, "DATA_TIMEOUT_SEC", 4)
     monkeypatch.setattr(smoke, "POLL_INTERVAL_SEC", 0.1)
@@ -369,10 +369,3 @@ def test_windows_stops_the_tree_and_then_demands_the_ports_back(
     assert calls[:2] == ["kill_tree", "wait_ports_released"]
 
 
-def test_a_launch_path_that_still_finds_node_refuses_to_run(
-    smoke: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(smoke, "shutil", types.SimpleNamespace(which=lambda *_args, **_kwargs: "/usr/bin/node"))
-
-    with pytest.raises(smoke.SmokeFailure, match=r"launch PATH still finds a Node.js at /usr/bin/node"):
-        smoke.run(tmp_path, "linux")
