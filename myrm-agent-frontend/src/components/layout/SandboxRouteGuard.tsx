@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AUTH_SESSION_COOKIE } from '@/lib/auth-cookie';
-import { isAppManifestPath } from '@/lib/app-manifest';
+import { isAppManifestPath } from '@shared/client-core/app-manifest';
 import { isSandboxAuthBuild } from '@/lib/deploy-mode';
 import { isSaasPublicPath } from '@/lib/marketing-paths';
 

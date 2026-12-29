@@ -32,7 +32,7 @@ async function loadDevLock() {
 describe('dev lock never takes over or signals what this dev server did not start', () => {
   beforeEach(() => {
     distDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-lock-reclaim-'));
-    vi.stubEnv('MYRM_NEXT_DIST_DIR', distDir);
+    vi.stubEnv('MYRM_FRONTEND_DEV_DIR', distDir);
     vi.stubEnv('MYRM_RUNTIME_NAMESPACE', 'shared');
   });
 

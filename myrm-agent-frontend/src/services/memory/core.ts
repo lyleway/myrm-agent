@@ -11,6 +11,7 @@
  */
 
 import { apiRequest } from '@/lib/api';
+import { getApiUrl } from '@/lib/api-url';
 
 // ==================== 类型定义 ====================
 
@@ -328,7 +329,7 @@ export const exportMemories = async (): Promise<MemoryExportResponse> => {
 };
 
 export const exportMemoriesMarkdown = async (): Promise<void> => {
-  const response = await fetch('/api/v1/memory/export/markdown', {
+  const response = await fetch(getApiUrl('/memory/export/markdown'), {
     credentials: 'include',
   });
   if (!response.ok) {
@@ -374,7 +375,7 @@ export const exportRulesSafe = async (params: { ruleIds?: string[]; format?: 'ma
   if (params.format) {
     qs.append('output_format', params.format ?? 'markdown');
   }
-  const response = await fetch(`/api/v1/memory/export/rules-safe?${qs.toString()}`, {
+  const response = await fetch(getApiUrl(`/memory/export/rules-safe?${qs.toString()}`), {
     credentials: 'include',
   });
   if (!response.ok) {

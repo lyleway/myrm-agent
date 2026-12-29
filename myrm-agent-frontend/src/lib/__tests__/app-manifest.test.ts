@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - ../app-manifest::isAppManifestPath / appManifestHref / buildAppManifest
+ * - @shared/client-core/app-manifest::isAppManifestPath / appManifestHref / buildAppManifest
  *
  * [OUTPUT]
  * - Tests: the manifest keeps the install scoped to one app; only a well-formed id and a cleaned name get through; only
@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 import vectors from '../../../../shared/config/app_manifest_vectors.json';
-import { appManifestHref, buildAppManifest, isAppManifestPath } from '../app-manifest';
+import { appManifestHref, buildAppManifest, isAppManifestPath } from '@shared/client-core/app-manifest';
 
 describe('buildAppManifest', () => {
   it('scopes the install to the one app and opens it without the app shell', () => {

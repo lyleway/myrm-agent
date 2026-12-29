@@ -75,7 +75,6 @@ export function WikiSourceSnippetList({ sourceSnippets, agentScopeId, onOpenSnip
             >
               <div className="flex items-start gap-3">
                 {thumbnailUrl ? (
-                  // oxlint-disable-next-line next/no-img-element -- thumbnails are served by the backend asset endpoint, which next/image cannot optimize
                   <img
                     src={thumbnailUrl}
                     alt=""

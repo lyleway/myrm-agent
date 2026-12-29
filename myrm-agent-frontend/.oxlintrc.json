@@ -1,6 +1,11 @@
 {
   "$schema": "https://oxc.rs/schema/oxlintrc.json",
-  "plugins": ["react", "typescript", "jsx-a11y", "nextjs", "import"],
+  "plugins": [
+    "react",
+    "typescript",
+    "jsx-a11y",
+    "import"
+  ],
   "env": {
     "browser": true,
     "es2021": true,
@@ -10,14 +15,14 @@
     "React": "readonly",
     "JSX": "readonly"
   },
-  "settings": {
-    "next": {
-      "rootDir": "."
-    }
-  },
   "overrides": [
     {
-      "files": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.spec.ts",
+        "**/*.spec.tsx"
+      ],
       "env": {
         "vitest": true
       }
@@ -32,7 +37,14 @@
     "react/no-direct-mutation-state": "error",
     "react/no-children-prop": "warn",
     "react/no-danger-with-children": "error",
-    "react/no-unknown-property": ["warn", { "ignore": ["jsx"] }],
+    "react/no-unknown-property": [
+      "warn",
+      {
+        "ignore": [
+          "jsx"
+        ]
+      }
+    ],
     "react/require-render-return": "error",
     "react/self-closing-comp": "warn",
     "react-hooks/rules-of-hooks": "error",
@@ -52,7 +64,12 @@
     "jsx-a11y/aria-role": "warn",
     "jsx-a11y/role-has-required-aria-props": "warn",
     "jsx-a11y/role-supports-aria-props": "warn",
-    "jsx-a11y/label-has-associated-control": ["warn", { "depth": 6 }],
+    "jsx-a11y/label-has-associated-control": [
+      "warn",
+      {
+        "depth": 6
+      }
+    ],
     "import/no-anonymous-default-export": "warn",
     "import/no-cycle": "error",
     "no-console": "off",
@@ -60,8 +77,14 @@
     "no-alert": "error",
     "no-unused-vars": "off",
     "no-undef": "error",
-    "eqeqeq": ["warn", "smart"],
-    "curly": ["warn", "all"],
+    "eqeqeq": [
+      "warn",
+      "smart"
+    ],
+    "curly": [
+      "warn",
+      "all"
+    ],
     "prefer-const": "warn",
     "no-var": "error"
   }

@@ -14,7 +14,6 @@
  * Citation and link preview popup component. Provides favicon, clean domain, authority badges, and deep browse actions.
  */
 
-/* eslint-disable @next/next/no-img-element */
 import React, { useState, useCallback, useEffect } from 'react';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/primitives/hover-card';
 import { isTouchDevice as checkTouchDevice } from '@/lib/utils/device';

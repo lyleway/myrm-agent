@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 import React from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isUrl, extractDomainFromUrl, isWebpageUrl } from '@/lib/utils/urlUtils';

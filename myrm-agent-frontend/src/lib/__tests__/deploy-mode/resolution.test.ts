@@ -56,6 +56,16 @@ describe('deploy-mode base url resolution', () => {
     expect(getNotificationStreamUrl()).toBe('/api/v1/notifications/stream');
   });
 
+  it('uses same-origin CP proxy paths in sandbox builds without URL overrides', () => {
+    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
+    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    delete process.env.NEXT_PUBLIC_BACKEND_BASE_URL;
+
+    expect(getApiBaseUrl()).toBe('/proxy/me/api/v1');
+    expect(getBackendBaseUrl()).toBe('/proxy/me');
+    expect(getAgentApiBaseUrl()).toBe('/proxy/me/v1');
+  });
+
   it('rejects invalid configured base urls in sandbox mode', () => {
     process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
     process.env.NEXT_PUBLIC_API_BASE_URL = 'undefined';

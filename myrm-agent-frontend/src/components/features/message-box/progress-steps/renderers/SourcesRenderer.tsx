@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 import React, { useState, useEffect } from 'react';
 import { Globe } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

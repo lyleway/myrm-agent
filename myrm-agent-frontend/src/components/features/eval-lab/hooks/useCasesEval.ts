@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
+import { getApiUrl } from '@/lib/api-url';
 
 export interface EvalDataset {
   id: string;
@@ -201,7 +202,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
 
   const fetchReport = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/reports/latest');
+      const res = await fetch(getApiUrl('/eval/reports/latest'));
       const data = (await res.json()) as { status?: string; summary?: ReportItem };
       if (data.status === 'success' && data.summary) {
         setReport(data.summary);
@@ -213,7 +214,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
 
   const fetchHistory = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/reports');
+      const res = await fetch(getApiUrl('/eval/reports'));
       const data = await res.json();
       if (data.status === 'success' && data.reports) {
         setHistory(data.reports.reverse());
@@ -225,7 +226,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
 
   const fetchStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/status');
+      const res = await fetch(getApiUrl('/eval/status'));
       const data = await res.json();
       setRunning(data.is_running);
       setProgress({ total: data.total ?? 0, completed: data.completed ?? 0 });
@@ -245,7 +246,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
   const fetchCases = useCallback(
     async (datasetId: string) => {
       try {
-        const res = await fetch(`/api/v1/eval/datasets/${datasetId}`);
+        const res = await fetch(getApiUrl(`/eval/datasets/${datasetId}`));
         const data = await res.json();
         if (data.status === 'success') {
           setCases(data.content);
@@ -275,7 +276,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
   useEffect(() => {
     let eventSource: EventSource | null = null;
     if (running) {
-      eventSource = new EventSource('/api/v1/eval/stream');
+      eventSource = new EventSource(getApiUrl('/eval/stream'));
 
       let finalized = false;
       // Fast tasks (e.g. a cached-archive download) can finish before the
@@ -331,7 +332,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
   const startRun = useCallback(
     async (profileId: string | null, datasetId: string, benchmarkMode: boolean, onStarted?: () => void) => {
       try {
-        const res = await fetch('/api/v1/eval/run', {
+        const res = await fetch(getApiUrl('/eval/run'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -362,7 +363,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
       onStarted?: () => void,
     ) => {
       try {
-        const res = await fetch('/api/v1/eval/benchmarks/run', {
+        const res = await fetch(getApiUrl('/eval/benchmarks/run'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -392,7 +393,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
   const startDownload = useCallback(
     async (benchmarkId: string, onStarted?: () => void) => {
       try {
-        const res = await fetch('/api/v1/eval/benchmarks/download', {
+        const res = await fetch(getApiUrl('/eval/benchmarks/download'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ benchmark_id: benchmarkId }),
@@ -415,7 +416,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
 
   const abort = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/abort', { method: 'POST' });
+      const res = await fetch(getApiUrl('/eval/abort'), { method: 'POST' });
       if (res.ok) {
         toast.success(t('abortSent'));
       }
@@ -428,7 +429,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
     async (datasetId: string) => {
       setSaving(true);
       try {
-        const res = await fetch(`/api/v1/eval/datasets/${datasetId}`, {
+        const res = await fetch(getApiUrl(`/eval/datasets/${datasetId}`), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ content: casesDraft }),
@@ -452,7 +453,7 @@ export function useCasesEval(selectedDatasetId: string): CasesEval {
     async (filename: string) => {
       setLoadingReport(filename);
       try {
-        const res = await fetch(`/api/v1/eval/reports/${filename}`);
+        const res = await fetch(getApiUrl(`/eval/reports/${filename}`));
         const data = await res.json();
         if (data.status === 'success' && data.summary) {
           setReport(data.summary);

@@ -7,7 +7,7 @@
  * - probeFrontendDevPause / enforceFrontendDevNotPaused / reclaimPausedDevListeners
  *
  * [POS]
- * TypeScript pause gate SSOT. Used by dev.ts and next.config.ts; reclaims LISTEN on late bunx exit.
+ * TypeScript pause gate SSOT. Used by dev.ts; reclaims LISTEN on late exit.
  */
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -36,7 +36,7 @@ function resolveDevPortFromArgv(): number {
   return Number.isInteger(fromEnv) && fromEnv > 0 && fromEnv <= 65535 ? fromEnv : 3000;
 }
 
-/** Reclaim LISTEN sockets when next.config gate exits after Next already bound (bunx path). */
+/** Reclaim LISTEN sockets when a dev server exits after binding the port. */
 export function reclaimPausedDevListeners(): void {
   killListenersOnPort(resolveDevPortFromArgv());
 }

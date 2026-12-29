@@ -459,7 +459,6 @@ export function TaskDetailsSection({
         <div className="flex items-center gap-2 mt-1.5">
           <span className="text-[10px] text-muted-foreground font-medium shrink-0">{t('assignedAgent')}:</span>
           {assignedAgent?.avatar_url ? (
-            // oxlint-disable-next-line next/no-img-element -- agent avatars are user-supplied URLs that next/image cannot optimize
             <img
               src={assignedAgent.avatar_url}
               alt={assignedAgent.name}

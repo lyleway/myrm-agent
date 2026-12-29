@@ -28,7 +28,16 @@ export { BACKEND_BASE_URL };
  * 本地部署里后端经 Next 代理同源访问，`BACKEND_BASE_URL` 为空串，此时回落到页面来源。
  * `BACKEND_BASE_URL` 是伪装成字符串的对象，对象永远为真，所以必须先取字符串再判断。
  */
-export const getBackendOrigin = (): string => BACKEND_BASE_URL.toString() || window.location.origin;
+export const getBackendOrigin = (): string => {
+  const base = BACKEND_BASE_URL.toString();
+  if (!base) {
+    return window.location.origin;
+  }
+  if (/^https?:\/\//.test(base)) {
+    return base;
+  }
+  return new URL(base, window.location.origin).toString().replace(/\/+$/, '');
+};
 
 /**
  * 获取完整的API地址

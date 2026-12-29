@@ -12,9 +12,8 @@
   ],
   "exclude": [
     "node_modules",
-    ".next",
-    ".next-dev",
-    ".next-isolated-*",
+    ".vite-dev",
+    ".vite-isolated-*",
     "dist",
     "build"
   ]

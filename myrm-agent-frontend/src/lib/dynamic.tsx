@@ -31,10 +31,10 @@ export default function dynamic<TProps extends object>(
 ): ComponentType<TProps> {
   const LazyComponent = lazy(async () => {
     const loaded = await loader();
-    if (typeof loaded === 'function') {
-      return { default: loaded };
+    if (typeof loaded === 'object' && loaded !== null && 'default' in loaded) {
+      return loaded;
     }
-    return loaded;
+    return { default: loaded as ComponentType<TProps> };
   });
   const Loading = options?.loading;
 

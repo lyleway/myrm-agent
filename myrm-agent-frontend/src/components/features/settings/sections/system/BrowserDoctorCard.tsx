@@ -16,6 +16,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { useTranslations } from 'use-intl';
 import {
   AlertDialog,
@@ -142,7 +143,7 @@ const BrowserDoctorCard = memo(() => {
       setError(null);
       try {
         const qs = includeLaunchTest ? '?launch_test=true' : '?launch_test=false';
-        const resp = await fetch(`/api/v1/health/browser/doctor${qs}`);
+        const resp = await fetch(getApiUrl(`/health/browser/doctor${qs}`));
         if (!resp.ok) {
           throw new Error(await readApiErrorDetail(resp, t('loadFailed')));
         }

@@ -25,6 +25,7 @@ import {
 } from '@/components/features/icons/PremiumIcons';
 import { toast } from '@/hooks/shared/useToast';
 import { reloadPluginMcpServers } from './reloadPluginMcpServers';
+import { getApiUrl } from '@/lib/api-url';
 
 interface PluginManagerDialogProps {
   open: boolean;
@@ -68,7 +69,7 @@ const PluginManagerDialog = memo(({ open, onOpenChange, onPluginChanged }: Plugi
   const refresh = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/v1/plugins/import/installed');
+      const res = await fetch(getApiUrl('/plugins/import/installed'));
       if (!res.ok) {
         throw new Error(`Failed to list plugins: ${res.status}`);
       }
@@ -92,7 +93,7 @@ const PluginManagerDialog = memo(({ open, onOpenChange, onPluginChanged }: Plugi
     async (plugin: InstalledPlugin) => {
       setUninstalling(plugin.name);
       try {
-        const res = await fetch(`/api/v1/plugins/import/${encodeURIComponent(plugin.name)}`, { method: 'DELETE' });
+        const res = await fetch(getApiUrl(`/plugins/import/${encodeURIComponent(plugin.name)}`), { method: 'DELETE' });
         if (!res.ok) {
           const payload = (await res.json().catch(() => null)) as { detail?: unknown } | null;
           throw new Error(typeof payload?.detail === 'string' ? payload.detail : `HTTP ${res.status}`);

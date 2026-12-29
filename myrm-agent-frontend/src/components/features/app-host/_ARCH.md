@@ -27,7 +27,7 @@
 - `@/services/artifactApps`、`@/store/useArtifactAppsStore` — 注册表与代办请求的 HTTP 客户端、安装状态
 - `@/components/features/artifacts/renderers/MediaPreview::HtmlPreview` — 带主题与存储桥的沙箱 iframe
 - `@/hooks/tauri/useIsAppWindow`、`@/lib/desktop/{appWindow,appSurface,appLauncher}` — 桌面应用窗口的识别、窗口控制、托盘 / 快捷键 / 置顶与启动器
-- `@/lib/app-manifest` — 本应用的 PWA manifest 地址
+- `@shared/client-core/app-manifest` — 本应用的 PWA manifest 地址
 
 ## 约束
 

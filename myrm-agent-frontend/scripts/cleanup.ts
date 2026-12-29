@@ -7,7 +7,7 @@
  * - frontend_dev_pause.py write (POS: shared pause stamp, 8h default)
  *
  * [OUTPUT]
- * - Shared dev UI cleared; this runtime's orphan next trees cleared; unused `.next-isolated-*` removed;
+ * - Shared dev UI cleared; this runtime's orphan Vite dev trees cleared; unused `.vite-isolated-*` removed;
  *   FRONTEND_DEV_PAUSED stamp (8h default, dev namespaces only)
  *
  * [POS]
@@ -33,7 +33,7 @@ const DEFAULT_PAUSE_SEC = '28800';
 const CLEANUP_PORT = resolveCleanupPort();
 
 function resolveActiveIsolatedDirName(): string | null {
-  const explicit = process.env.MYRM_NEXT_DIST_DIR?.trim();
+  const explicit = process.env.MYRM_FRONTEND_DEV_DIR?.trim();
   if (explicit) {
     return basename(explicit);
   }
@@ -45,13 +45,13 @@ function resolveActiveIsolatedDirName(): string | null {
       /[^a-zA-Z0-9_.-]/g,
       '-',
     );
-    return `.next-isolated-${runtimeNs}`;
+    return `.vite-isolated-${runtimeNs}`;
   }
   return null;
 }
 
 console.log(
-  `🧹 Cleaning up myrm-agent-frontend next-server (shared dev UI :${CLEANUP_PORT} + own orphans)...\n`,
+  `🧹 Cleaning up myrm-agent-frontend Vite dev server (shared dev UI :${CLEANUP_PORT} + own orphans)...\n`,
 );
 
 if (clearStaleDevLock()) {
@@ -109,15 +109,15 @@ function killOwnedListeners(port: number): number {
   return killed;
 }
 
-/** Kill this runtime's next-server / next / scripts/dev.ts trees of this frontend (any port). */
-function killOrphanFrontendNextTrees(): number {
+/** Kill this runtime's Vite dev server / scripts/dev.ts trees of this frontend (any port). */
+function killOrphanFrontendDevTrees(): number {
   let killed = 0;
   const pids = new Set<string>();
 
   const patterns = [
     `${FRONTEND_MARKER}/scripts/dev\\.ts`,
-    `${FRONTEND_MARKER}/node_modules/\\.bin/next`,
-    `${FRONTEND_MARKER}.*next dev`,
+    `${FRONTEND_MARKER}/node_modules/(?:\\.bin|vite/bin)/vite`,
+    `${FRONTEND_MARKER}.*vite`,
   ];
   for (const pattern of patterns) {
     try {
@@ -128,17 +128,6 @@ function killOrphanFrontendNextTrees(): number {
     } catch {
       // empty
     }
-  }
-
-  try {
-    const out = execSync("pgrep -f 'next-server \\(v' || true", { encoding: 'utf-8' }).trim();
-    for (const pid of out.split('\n').filter(Boolean)) {
-      if (ancestorHasFrontendMarker(pid)) {
-        pids.add(pid);
-      }
-    }
-  } catch {
-    // empty
   }
 
   const owned = new Set(filterOwnedPids([...pids]));
@@ -162,7 +151,7 @@ function killOrphanFrontendNextTrees(): number {
 
 showPortProcesses(CLEANUP_PORT);
 let cleanedCount = killOwnedListeners(CLEANUP_PORT);
-cleanedCount += killOrphanFrontendNextTrees();
+cleanedCount += killOrphanFrontendDevTrees();
 
 try {
   execSync('sleep 0.4');
@@ -170,7 +159,7 @@ try {
   // ignore
 }
 cleanedCount += killOwnedListeners(CLEANUP_PORT);
-cleanedCount += killOrphanFrontendNextTrees();
+cleanedCount += killOrphanFrontendDevTrees();
 
 console.log('📊 Current memory usage:');
 try {
@@ -182,11 +171,11 @@ try {
 console.log(`\n✨ Cleanup complete! Terminated ${cleanedCount} process(es) of this runtime.`);
 console.log('ℹ️  Other ports (e.g. myrm-website :3002) are untouched.');
 
-function cleanIsolatedNextDirs(): number {
+function cleanIsolatedDevDirs(): number {
   const activeName = resolveActiveIsolatedDirName();
   let removed = 0;
   for (const entry of readdirSync(ROOT)) {
-    if (!entry.startsWith('.next-isolated-')) {
+    if (!entry.startsWith('.vite-isolated-')) {
       continue;
     }
     if (activeName && entry === activeName) {
@@ -224,9 +213,9 @@ function truncateDevLogs(): number {
   return truncated;
 }
 
-const isolatedRemoved = cleanIsolatedNextDirs();
+const isolatedRemoved = cleanIsolatedDevDirs();
 if (isolatedRemoved > 0) {
-  console.log(`🗑️  Removed ${isolatedRemoved} stale .next-isolated-* director(ies).\n`);
+  console.log(`🗑️  Removed ${isolatedRemoved} stale .vite-isolated-* director(ies).\n`);
 }
 
 const logsTruncated = truncateDevLogs();
@@ -243,19 +232,6 @@ try {
 } catch {
   // absent is expected
 }
-
-function stripIsolatedTsconfig(): void {
-  const result = spawnSync('python3', ['scripts/strip_isolated_tsconfig.py'], {
-    cwd: ROOT,
-    encoding: 'utf-8',
-    stdio: 'inherit',
-  });
-  if (result.status !== 0) {
-    console.warn('⚠️  strip_isolated_tsconfig.py exited with non-zero status');
-  }
-}
-
-stripIsolatedTsconfig();
 
 function writeFrontendDevPause(): void {
   const pauseSec = process.env.MYRM_FRONTEND_DEV_PAUSE_SEC?.trim() || DEFAULT_PAUSE_SEC;
@@ -278,7 +254,7 @@ function writeFrontendDevPause(): void {
     },
   );
   if (result.status !== 0) {
-    console.error('❌ Failed to write frontend dev pause stamp — Agent may respawn next dev.');
+    console.error('❌ Failed to write frontend dev pause stamp — Agent may respawn the dev server.');
     process.exit(result.status ?? 1);
   }
 }

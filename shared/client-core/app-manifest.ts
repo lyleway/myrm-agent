@@ -8,10 +8,10 @@
  * - buildAppManifest: the web app manifest of one installed app, or `null` for an id that cannot be one.
  *
  * [POS]
- * Per-app PWA identity for browsers: "Install" or "Add to Dock" on `/apps/<id>/` creates a window for that app alone
- * instead of the whole site (`/manifest.json` has `id: "/"`). The browser fetches a manifest without credentials, so the
- * route serves it without a session; it therefore holds nothing the requester did not supply: the id is checked for
- * shape only and the name comes in the address (the host page, which has the session, puts it there).
+ * Per-app PWA identity shared by the web SPA and the native mobile shell: "Install" or "Add to Dock" on `/apps/<id>/`
+ * creates a window for that app alone instead of the whole site (`/manifest.json` has `id: "/"`). The browser fetches a
+ * manifest without credentials, so the route serves it without a session; it therefore holds nothing the requester did
+ * not supply: the id is checked for shape only and the name comes in the address.
  */
 
 const APP_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -36,8 +36,8 @@ export function isAppManifestPath(pathname: string): boolean {
   return MANIFEST_PATH.test(pathname);
 }
 
-export function appManifestHref(artifactId: string, name: string): string {
-  return `/apps/${artifactId}/manifest.webmanifest?name=${encodeURIComponent(name)}`;
+export function appManifestHref(appId: string, name: string): string {
+  return `/apps/${appId}/manifest.webmanifest?name=${encodeURIComponent(name)}`;
 }
 
 /** One line, no control characters, at most `NAME_MAX` characters (counted as characters, not UTF-16 units). */
@@ -46,12 +46,12 @@ function cleanName(raw: string | null): string {
   return Array.from(text).slice(0, NAME_MAX).join('') || FALLBACK_NAME;
 }
 
-export function buildAppManifest(artifactId: string, rawName: string | null): AppManifest | null {
-  if (!APP_ID.test(artifactId)) {
+export function buildAppManifest(appId: string, rawName: string | null): AppManifest | null {
+  if (!APP_ID.test(appId)) {
     return null;
   }
   const name = cleanName(rawName);
-  const scope = `/apps/${artifactId}/`;
+  const scope = `/apps/${appId}/`;
   return {
     id: scope,
     name,

@@ -184,7 +184,6 @@ const BrowserLiveView: React.FC<BrowserLiveViewProps> = ({ onSendInstruction }) 
         >
           {scopedViewData ? (
             <div className="relative" style={{ width: imageSize.width, height: imageSize.height }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`data:${scopedViewData.mimeType};base64,${scopedViewData.screenshotBase64}`}
                 alt={t('screenshotAlt')}

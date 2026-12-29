@@ -17,7 +17,6 @@
  * conversation-history source without mixing it into memory feedback.
  */
 
-/* eslint-disable @next/next/no-img-element */
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { useRouter } from '@/lib/router';

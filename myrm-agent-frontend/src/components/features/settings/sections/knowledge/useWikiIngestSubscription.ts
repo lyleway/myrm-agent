@@ -11,6 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import type { CompileRunStatus } from '@/services/wikiService';
 
 export interface WikiIngestSnapshotStats {
@@ -32,9 +33,9 @@ export interface WikiIngestSnapshot {
 
 function buildIngestStreamUrl(agentScopeId?: string | null): string {
   if (!agentScopeId) {
-    return '/api/v1/wiki/ingest/stream';
+    return getApiUrl('/wiki/ingest/stream');
   }
-  return `/api/v1/wiki/ingest/stream?agent_id=${encodeURIComponent(agentScopeId)}`;
+  return getApiUrl(`/wiki/ingest/stream?agent_id=${encodeURIComponent(agentScopeId)}`);
 }
 
 function parseIngestSnapshot(raw: unknown): WikiIngestSnapshot | null {

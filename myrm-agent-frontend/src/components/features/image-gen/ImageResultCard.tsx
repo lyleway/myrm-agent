@@ -103,7 +103,6 @@ export const ImageResultCard: React.FC<ImageResultCardProps> = memo(
                 </div>
               ) : (
                 <>
-                  {/* oxlint-disable-next-line next/no-img-element -- the source is a library file or an address resolved at runtime, which next/image cannot optimize */}
                   <img
                     src={getStorageUrl(img.url)}
                     alt={`${t('generated')} ${i + 1}`}
@@ -134,7 +133,6 @@ export const ImageResultCard: React.FC<ImageResultCardProps> = memo(
             <div className="flex gap-1.5 flex-wrap">
               {referenceImageUrls.map((refUrl, i) => (
                 <div key={i} className="w-12 h-12 rounded border border-border/30 overflow-hidden bg-muted/30">
-                  {/* oxlint-disable-next-line next/no-img-element -- the source is a library file or an address resolved at runtime, which next/image cannot optimize */}
                   <img
                     src={getStorageUrl(refUrl)}
                     alt={`${t('referenceImages')} ${i + 1}`}
@@ -257,7 +255,6 @@ const ImageLightbox: React.FC<ImageLightboxProps> = memo(({ images, currentIndex
       role="presentation"
     >
       <div className="relative max-w-[90vw] max-h-[90vh]">
-        {/* oxlint-disable-next-line next/no-img-element -- the source is a library file or an address resolved at runtime, which next/image cannot optimize */}
         <img
           src={getStorageUrl(img.url)}
           alt={`${t('generated')} ${index + 1}`}

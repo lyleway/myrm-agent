@@ -8,8 +8,8 @@ const LISTENER = `
   const server = require('net').createServer();
   server.listen(Number(process.argv[1]), '127.0.0.1', () => console.log('ready'));
 `;
-const NEXT_DEV_ARGV = ['/repo/myrm-agent-frontend/node_modules/next/dist/bin/next', 'dev', '-p'];
-const DESKTOP_UI_ARGV = ['/Applications/Myrm.app/myrm-agent-frontend/.next/standalone/server.js'];
+const VITE_DEV_ARGV = ['/repo/myrm-agent-frontend/node_modules/vite/bin/vite.js', '--port'];
+const DESKTOP_UI_ARGV = ['/Applications/Myrm.app/Contents/MacOS/myrm-agent'];
 
 const listenOn = (port: number, namespace: string | null, argv: string[] = []) =>
   startProcess(LISTENER, [String(port), ...argv], namespace);
@@ -40,9 +40,9 @@ describe('killListenersOnPort', () => {
     expect(foreignListenersOnPort(port)).toEqual([]);
   });
 
-  it('reclaims the un-stamped next dev an earlier bare `bun run dev` left behind', async () => {
+  it('reclaims the un-stamped Vite dev server an earlier bare `bun run dev` left behind', async () => {
     const port = await freePort();
-    const leftover = await listenOn(port, null, [...NEXT_DEV_ARGV, String(port)]);
+    const leftover = await listenOn(port, null, [...VITE_DEV_ARGV, String(port)]);
     expect(killListenersOnPort(port, true)).toBe(1);
     expect(await exitsWithin(leftover, 5000)).toBe(true);
   });
@@ -58,9 +58,9 @@ describe('killListenersOnPort', () => {
     expect(foreignListenersOnPort(port)).toEqual([String(bystander.pid)]);
   });
 
-  it('does not take an un-stamped listener for a leftover next dev because a shell above it mentions one', async () => {
+  it('does not take an un-stamped listener for a leftover Vite dev server because a shell above it mentions one', async () => {
     const port = await freePort();
-    const shellNote = '/repo/myrm-agent-frontend/node_modules/next/dist/bin/next dev';
+    const shellNote = '/repo/myrm-agent-frontend/node_modules/vite/bin/vite.js --port 3000';
     await startProcess(LISTENER, [String(port)], null, { shellNote });
     const [listener] = listPidsOnPort(port).map(Number);
     expect(killListenersOnPort(port, true)).toBe(0);

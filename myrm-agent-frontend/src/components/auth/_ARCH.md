@@ -19,11 +19,11 @@ SaaS（`NEXT_PUBLIC_DEPLOY_MODE=sandbox`）与控制平面认证相关的 UI：�
 | 路径                                   | 组件                                                                                          |
 | -------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `/auth/login`                          | `login/page.tsx` → sandbox: `SandboxAuthLayout` + `SandboxLoginForm`；local: `LocalLoginForm` |
-| `/auth/register`、`/auth/verify-email` | `next.config.ts` 永久重定向至 `/auth/login`                                                   |
+| `/auth/register`、`/auth/verify-email` | `src/app/router.tsx` 客户端重定向至 `/auth/login`                                                   |
 
 ## Locale 接力
 
-营销站 CTA 附 `?locale=en|zh`。App `middleware.ts` 首请求写 `NEXT_LOCALE` cookie 并 302 去掉 query。登录/OAuth 成功后 `lib/locale-personal-sync.ts` 将 cookie 同步至 `personalSettings.locale`，与 `store/chat/createMessageRequest.ts` 优先级对齐。
+营销站 CTA 附 `?locale=en|zh`，由 `client-messages.ts` 在 SPA 启动时解析并持久化 locale。登录/OAuth 成功后 `lib/locale-personal-sync.ts` 将 cookie 同步至 `personalSettings.locale`，与 `store/chat/createMessageRequest.ts` 优先级对齐。
 
 ## 依赖
 

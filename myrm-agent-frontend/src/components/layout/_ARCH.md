@@ -12,13 +12,13 @@
 | Work     | `/work`                         | 多窗格工作区 |
 | Projects | `/projects`, `/kanban`, `/cron` | 项目聚合     |
 
-## Navigation Shell Contract（Next.js 16.3）
+## Navigation Shell Contract（Vite SPA）
 
-- `next.config.ts`：`cacheComponents` + `partialPrefetching` — 按 route shell 预取（侧边栏 `/[chatId]`、Settings `/settings/[tab]`）
-- 高频 segment 使用 `loading.tsx` + `RouteSegmentLoading.tsx` 提供 instant fallback
-- `/[chatId]`、`/settings/[tab]` 导出 `prefetch = 'allow-runtime'` 允许 runtime snapshot 参与预取
-- 会话 snapshot 读取：LRU 优先保留 agent/模式；Work pane 仅在 loading 或 messages 更多时 overlay 流式字段（见 `store/chat/messageManagement.ts`）
-- 根 layout i18n 经 `LocalizedProviders`（Suspense 边界内读取 cookie locale），避免导航阻塞
+- `src/app/router.tsx`：`createBrowserRouter` 路由表，34 个路由模块经 `lazyPage` 懒加载（React Router `lazy` + 内置 Suspense），重定向用 `<Navigate>`。
+- 根外壳为 `SandboxRouteGuard` → `LocalizedProviders` → `<Outlet />`；`NotFoundPage` 兜底未知路径。
+- `src/lib/router.tsx` / `router-link.tsx` 提供与历史 Next hooks 形状一致的路由适配（React Router 驱动同一份 history）。
+- 会话 snapshot 读取：LRU 优先保留 agent/模式；Work pane 仅在 loading 或 messages 更多时 overlay 流式字段（见 `store/chat/messageManagement.ts`）。
+- 根 i18n 经 `LocalizedProviders` 读取已解析 locale 与 shell 文案，deferred namespace 由 `ClientIntlProvider` 懒加载。
 
 ## 文件清单
 
@@ -36,7 +36,6 @@
 | `ChatSidebarContent.tsx`  | 侧栏内容：品牌 / 收起 / 搜索 / 新建 / 导入、聊天历史与回收站入口；主 Agent 对话有工作目录时多出「文件」页签（工作区消失即回到历史，不会在工作区回来时自行跳回；预览只属于当前页签与当前工作区）；回收站数量只认最新一次读取，从回收站恢复会话后强制重读会话历史第一页（历史平时只在为空时才读取）；移动端的会话 / 新建 / 首页 / 搜索结果选定后调 `onMobileItemClick`（`__tests__/ChatSidebarContent.test.tsx`，叶子组件桩在 `__tests__/sidebarKit.tsx`）                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `SidebarPanelIcon.tsx`    | 展开按钮与收起按钮共用的面板字形（装饰性，名称由所在按钮提供）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `PageLayout.tsx`          | 根 layout：hydration 后直进 `AppLayout`；readiness 后台；仅云沙箱未完成 Onboarding 时出现全屏向导，本地安装直进首页（缺 Provider 由首页 `NoProviderBanner` 提示）；Boot 全屏 overlay；启动[首屏快照](../../store/first-screen/_ARCH.md)的写入（桌面端，独立路由与专注模式不写）；用 `<MotionConfig reducedMotion="user">` 包住应用内两种形态（含 `?mode=focused` 的无壳分支），让 framer-motion 过渡跟随系统「减少动态效果」偏好                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `RouteSegmentLoading.tsx` | 路由 segment 统一 loading shell（chat / settings 各用自己的骨架，其余为标题加三张卡片的占位；三种都标 `aria-busy` 与 `aria-live`，`className` 追加在外壳上；`__tests__/RouteSegmentLoading.test.tsx`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## 依赖
 

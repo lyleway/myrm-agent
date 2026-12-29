@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { type MatrixReportData } from '../components/MatrixResultView';
 import { type MemoryAbHistoryItem } from '../components/MemoryAbHistoryTable';
+import { getApiUrl } from '@/lib/api-url';
 
 export interface MemoryAbProgress {
   current_arm: string;
@@ -53,7 +54,7 @@ export function useMemoryAbEval(): MemoryAbEval {
 
   const fetchMemoryAbReport = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/memory-ab/reports/latest');
+      const res = await fetch(getApiUrl('/eval/memory-ab/reports/latest'));
       const data = await res.json();
       if (data.status === 'success' && data.report) {
         const report = data.report as MatrixReportData & { timestamp?: number };
@@ -67,7 +68,7 @@ export function useMemoryAbEval(): MemoryAbEval {
 
   const fetchMemoryAbHistory = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/memory-ab/reports/history');
+      const res = await fetch(getApiUrl('/eval/memory-ab/reports/history'));
       const data = (await res.json()) as { status?: string; reports?: MemoryAbHistoryItem[] };
       if (data.status === 'success' && Array.isArray(data.reports)) {
         setMemoryAbHistory(data.reports);
@@ -84,7 +85,7 @@ export function useMemoryAbEval(): MemoryAbEval {
   useEffect(() => {
     let eventSource: EventSource | null = null;
     if (memoryAbRunning) {
-      eventSource = new EventSource('/api/v1/eval/memory-ab/stream');
+      eventSource = new EventSource(getApiUrl('/eval/memory-ab/stream'));
 
       let finalized = false;
       // A fast run can finish before the EventSource connects, making the
@@ -137,7 +138,7 @@ export function useMemoryAbEval(): MemoryAbEval {
   const start = useCallback(
     async (benchmarkId: string, profileId: string | null, limit: number | undefined, onStarted?: () => void) => {
       try {
-        const res = await fetch('/api/v1/eval/memory-ab/run', {
+        const res = await fetch(getApiUrl('/eval/memory-ab/run'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -165,7 +166,7 @@ export function useMemoryAbEval(): MemoryAbEval {
 
   const abort = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/memory-ab/abort', { method: 'POST' });
+      const res = await fetch(getApiUrl('/eval/memory-ab/abort'), { method: 'POST' });
       if (res.ok) {
         toast.success(t('abortSent'));
       }
@@ -177,7 +178,7 @@ export function useMemoryAbEval(): MemoryAbEval {
   const loadReport = useCallback(
     async (timestamp: number) => {
       try {
-        const res = await fetch(`/api/v1/eval/memory-ab/reports/${timestamp}`);
+        const res = await fetch(getApiUrl(`/eval/memory-ab/reports/${timestamp}`));
         const data = (await res.json()) as { status?: string; report?: MatrixReportData | null };
         if (data.status === 'success' && data.report) {
           setMemoryAbReport(data.report);

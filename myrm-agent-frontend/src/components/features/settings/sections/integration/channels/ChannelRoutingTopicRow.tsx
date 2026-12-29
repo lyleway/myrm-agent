@@ -62,7 +62,6 @@ export function ChannelRoutingTopicRow({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           {topic.avatarUrl ? (
-            // oxlint-disable-next-line next/no-img-element -- avatars are arbitrary channel-platform URLs that next/image cannot optimize
             <img
               src={topic.avatarUrl}
               alt={topic.displayName || topic.topicId}

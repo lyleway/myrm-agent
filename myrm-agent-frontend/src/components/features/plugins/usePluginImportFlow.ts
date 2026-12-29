@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { useTranslations } from 'use-intl';
 
 import { resolveApiErrorDetail, resolveArchiveSecurityErrorI18nKey } from '@/services/archiveSecurityErrorCore';
@@ -93,7 +94,7 @@ export function usePluginImportFlow({ onOpenChange, onImportComplete }: UsePlugi
       try {
         const formData = new FormData();
         formData.append('file', selected);
-        const res = await fetch('/api/v1/plugins/import/preview', { method: 'POST', body: formData });
+        const res = await fetch(getApiUrl('/plugins/import/preview'), { method: 'POST', body: formData });
         if (!res.ok) {
           // 400: the file itself is unusable; anything else is the service failing.
           setParseError(
@@ -151,7 +152,7 @@ export function usePluginImportFlow({ onOpenChange, onImportComplete }: UsePlugi
 
     try {
       setIsImporting(true);
-      const res = await fetch('/api/v1/plugins/import/confirm', {
+      const res = await fetch(getApiUrl('/plugins/import/confirm'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -27,6 +27,7 @@ import { useNoticeSlot } from '@/hooks/ui/useNoticeSlot';
 import { getDeferredVersion, getQuietHours, isQuietNow, setDeferredVersion } from '@/lib/update-prefs';
 import { IconArrowRight, IconDownload, IconShield } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
+import { getApiUrl } from '@/lib/api-url';
 
 const DISMISS_KEY = 'update_nudge_dismissed';
 
@@ -54,7 +55,7 @@ export default function UpdateNudgeBanner() {
     }
     const probe = async () => {
       try {
-        const response = await fetch('/api/v1/health/update-status');
+        const response = await fetch(getApiUrl('/health/update-status'));
         if (!response.ok || cancelled) {
           return;
         }

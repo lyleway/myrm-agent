@@ -243,7 +243,6 @@ export const ReferenceMentionPopover: React.FC<ReferenceMentionPopoverProps> = (
                       onClick={() => onSelect(file)}
                     >
                       {isAgent && file.avatar_url ? (
-                        // oxlint-disable-next-line next/no-img-element -- the avatar is a user-supplied arbitrary address (remote or data URL), which next/image cannot optimize
                         <img
                           src={file.avatar_url}
                           alt={title}

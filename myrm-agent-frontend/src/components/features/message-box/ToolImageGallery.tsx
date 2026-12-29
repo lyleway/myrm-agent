@@ -147,7 +147,6 @@ const ToolImageGallery: React.FC<ToolImageGalleryProps> = ({ images }) => {
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={getImageSrc(img)}
                 alt={t('toolImage.thumbnailAlt', { tool: img.toolName, index: idx + 1 })}
@@ -229,7 +228,7 @@ const ToolImageGallery: React.FC<ToolImageGalleryProps> = ({ images }) => {
             </button>
           )}
 
-          {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- propagation barrier only; the image is not interactive */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- propagation barrier only; the image is not interactive */}
           <img
             src={getImageSrc(images[lightboxIndex])}
             alt={t('toolImage.lightboxAlt', { tool: images[lightboxIndex].toolName })}

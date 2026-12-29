@@ -107,12 +107,6 @@ afterEach(() => {
   }
 });
 
-// Mock next/font/google (compiler and fonts module import at load time)
-vi.mock('next/font/google', () => ({
-  Inter: () => ({ variable: '--font-sans', className: 'mock-inter' }),
-  JetBrains_Mono: () => ({ variable: '--font-mono', className: 'mock-jbm' }),
-}));
-
 // ===== next-intl Mock 强制规范（全员必须遵守，违反会导致 Vitest OOM） =====
 // 根因：useTranslations() 若每次调用都返回一个新函数引用，
 // 依赖它的 useCallback/useEffect（dep 数组含 t）会在每次渲染时重建 → 组件无限重渲染 → 堆溢出 OOM。

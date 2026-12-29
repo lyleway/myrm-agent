@@ -2,6 +2,7 @@ import { Check, FlaskConical } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
+import { getApiUrl } from '@/lib/api-url';
 
 const SaveEvalCase = ({ chatId }: { chatId: string }) => {
   const t = useTranslations('evalLab');
@@ -14,7 +15,7 @@ const SaveEvalCase = ({ chatId }: { chatId: string }) => {
     }
     setSaving(true);
     try {
-      const res = await fetch(`/api/v1/eval/cases/from-chat/${chatId}`, {
+      const res = await fetch(getApiUrl(`/eval/cases/from-chat/${chatId}`), {
         method: 'POST',
       });
       if (!res.ok) {

@@ -66,11 +66,21 @@ function manualChunks(id: string): string | undefined {
     }
     return undefined;
   }
-  if (id.includes('/monaco-editor/') || id.includes('/@monaco-editor/')) return 'monaco';
-  if (id.includes('/@univerjs/')) return 'univer';
-  if (id.includes('/@codesandbox/')) return 'sandpack';
-  if (id.includes('/mermaid/') || id.includes('/dagre-d3-es/')) return 'mermaid';
-  if (id.includes('/react-pdf/') || id.includes('/pdfjs-dist/')) return 'pdf';
+  if (id.includes('/monaco-editor/') || id.includes('/@monaco-editor/')) {
+    return 'monaco';
+  }
+  if (id.includes('/@univerjs/')) {
+    return 'univer';
+  }
+  if (id.includes('/@codesandbox/')) {
+    return 'sandpack';
+  }
+  if (id.includes('/mermaid/') || id.includes('/dagre-d3-es/')) {
+    return 'mermaid';
+  }
+  if (id.includes('/react-pdf/') || id.includes('/pdfjs-dist/')) {
+    return 'pdf';
+  }
   if (
     id.includes('/xlsx/') ||
     id.includes('/docx/') ||
@@ -79,10 +89,18 @@ function manualChunks(id: string): string | undefined {
   ) {
     return 'office';
   }
-  if (id.includes('/react-force-graph-2d/') || id.includes('/force-graph/')) return 'graph';
-  if (id.includes('/@xyflow/')) return 'flow';
-  if (id.includes('/prismjs/') || id.includes('/prism-react-renderer/')) return 'syntax';
-  if (id.includes('/react-router') || id.includes('/cookie/') || id.includes('/set-cookie-parser/')) return 'router';
+  if (id.includes('/react-force-graph-2d/') || id.includes('/force-graph/')) {
+    return 'graph';
+  }
+  if (id.includes('/@xyflow/')) {
+    return 'flow';
+  }
+  if (id.includes('/prismjs/') || id.includes('/prism-react-renderer/')) {
+    return 'syntax';
+  }
+  if (id.includes('/react-router') || id.includes('/cookie/') || id.includes('/set-cookie-parser/')) {
+    return 'router';
+  }
   if (
     id.includes('/react/') ||
     id.includes('/react-dom/') ||

@@ -14,6 +14,7 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { useLocale, useTranslations } from 'use-intl';
 import {
   IconGlobe,
@@ -137,7 +138,7 @@ const AboutSection = memo(() => {
     }
 
     // Fetch engine & server version info from backend
-    fetch('/api/v1/health/info')
+    fetch(getApiUrl('/health/info'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && typeof data === 'object') {

@@ -20,6 +20,7 @@ import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';
 import { Label } from '@/components/primitives/label';
 import { IconDownload, IconLoader, IconShieldAlert, IconWrench } from '@/components/features/icons/PremiumIcons';
+import { getApiUrl } from '@/lib/api-url';
 import { toast } from '@/hooks/shared/useToast';
 import { systemService } from '@/services/system';
 
@@ -37,7 +38,7 @@ export const SupportDebugBundleCard = memo(() => {
         includeProfiles,
       });
 
-      const response = await fetch(exportUrl, { method: 'GET' });
+      const response = await fetch(getApiUrl(exportUrl), { method: 'GET' });
       if (!response.ok) {
         throw new Error(`Export failed with HTTP status ${response.status}`);
       }

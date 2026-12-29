@@ -20,10 +20,11 @@ import { useMatrixEval } from './hooks/useMatrixEval';
 import { useMemoryAbEval } from './hooks/useMemoryAbEval';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { getGolden5PackJson } from './constants/golden5PackTemplate';
+import { getApiUrl } from '@/lib/api-url';
 
 async function loadDatasets(): Promise<EvalDataset[] | null> {
   try {
-    const res = await fetch('/api/v1/eval/datasets');
+    const res = await fetch(getApiUrl('/eval/datasets'));
     const data = (await res.json()) as { status?: string; datasets?: EvalDataset[] };
     return data.status === 'success' && data.datasets ? data.datasets : null;
   } catch (e) {
@@ -169,7 +170,7 @@ export default function EvalLabDashboard() {
     setCreateDialogOpen(false);
     try {
       const initialContent = useGoldenTemplate ? getGolden5PackJson(true) : '';
-      const res = await fetch(`/api/v1/eval/datasets/${name}`, {
+      const res = await fetch(getApiUrl(`/eval/datasets/${name}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content: initialContent }),

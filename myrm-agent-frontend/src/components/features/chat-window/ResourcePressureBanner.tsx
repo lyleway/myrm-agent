@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { useTranslations } from 'use-intl';
 import { useRouter } from '@/lib/router';
 
@@ -83,7 +84,7 @@ export default function ResourcePressureBanner() {
 
     const probe = async () => {
       try {
-        const response = await fetch('/api/v1/health/pressure');
+        const response = await fetch(getApiUrl('/health/pressure'));
         if (!response.ok || cancelled) {
           return;
         }

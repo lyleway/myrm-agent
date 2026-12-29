@@ -4,6 +4,7 @@ import { memo, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import { Button } from '@/components/primitives/button';
+import { getApiUrl } from '@/lib/api-url';
 
 const AUTO_VALUE = '__auto__';
 
@@ -32,7 +33,7 @@ export const AgentSkillInstanceSelect = memo<AgentSkillInstanceSelectProps>(
       const load = async () => {
         setLoading(true);
         try {
-          const response = await fetch(`/api/v1/skills/${encodeURIComponent(skillName)}/instances`);
+          const response = await fetch(getApiUrl(`/skills/${encodeURIComponent(skillName)}/instances`));
           if (!response.ok) {
             if (!cancelled) {
               setInstances([]);

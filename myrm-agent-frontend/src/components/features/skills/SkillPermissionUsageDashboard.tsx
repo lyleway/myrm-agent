@@ -31,6 +31,7 @@ import { Card } from '@/components/primitives/card';
 import { Badge } from '@/components/primitives/badge';
 import { toast } from '@/hooks/shared/useToast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
+import { getApiUrl } from '@/lib/api-url';
 
 interface PermissionUsageEntry {
   permission: string;
@@ -184,7 +185,7 @@ export function SkillPermissionUsageDashboard({ skillId }: SkillPermissionUsageD
     const loadUsageStats = async () => {
       setLoading(true);
       try {
-        const response = await fetch(`/api/v1/skills/${skillId}/permissions/usage?days=${days}`);
+        const response = await fetch(getApiUrl(`/skills/${skillId}/permissions/usage?days=${days}`));
         if (!response.ok) {
           throw new Error('Failed to load usage stats');
         }

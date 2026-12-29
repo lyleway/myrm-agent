@@ -1,82 +1,42 @@
-# MyrmAgent Frontend Docker Image
+# syntax=docker/dockerfile:1.7
+# MyrmAgent Frontend Static Image (Vite SPA served by Caddy)
 #
-# Multi-stage build: deps → builder → runner
-# Uses Next.js standalone output for minimal image size.
-#
-# Build context must be the project root directory.
-# Usage via docker-compose:
-#   docker compose --profile app up -d
+# Multi-stage build: Bun builder -> static Caddy image.
+# Build context must be the myrm-agent repository root.
 #
 # Manual build:
-#   docker build -f myrm-agent-frontend/Dockerfile \
-#     --build-arg API_HOST=backend --build-arg API_PORT=25808 -t myrm-frontend .
+#   docker build -f myrm-agent-frontend/Dockerfile -t myrm-frontend .
+#
+# The image serves the SPA on :3000 by default. The SaaS control-plane stack also reuses this image as its
+# TLS/routing Caddy (mounting its own Caddyfile) because the static dist lives at /srv/frontend.
 
 # ============================================================================
-# Stage 1: Dependencies
+# Stage 1: Static build (Bun runs Vite; no Node runtime is needed)
 # ============================================================================
-FROM oven/bun:1-alpine AS deps
+FROM oven/bun:1-alpine AS builder
 
 RUN apk add --no-cache libc6-compat
 
-WORKDIR /app
+WORKDIR /app/frontend
 COPY myrm-agent-frontend/package.json myrm-agent-frontend/bun.lock ./
 RUN bun install --frozen-lockfile
+COPY myrm-agent-frontend/ ./
+COPY shared /app/shared
 
-# ============================================================================
-# Stage 2: Builder (Node.js runs next build, bun runs the build script)
-# ============================================================================
-FROM node:22-alpine AS builder
-
-# The build script is a bun script. bun comes from the deps stage, so the version that installed the dependencies is
-# the one that builds with them.
-COPY --from=deps /usr/local/bin/bun /usr/local/bin/bun
-
-WORKDIR /app
-
-# Dockerfile.dockerignore, next to this file, keeps the host's dependencies, build output and env files out of the
-# copies below.
-COPY --from=deps /app/node_modules ./frontend/node_modules
-COPY myrm-agent-frontend/ ./frontend
-COPY shared ./shared
-
-WORKDIR /app/frontend
-
-# Configurable API backend address (baked into build at rewrites compilation)
-ARG API_HOST=localhost
-ARG API_PORT=25808
-ENV API_HOST=$API_HOST \
-    API_PORT=$API_PORT \
-    NEXT_TELEMETRY_DISABLED=1
+# The control-plane image uses same-origin /proxy/me paths resolved from the deploy mode.
+ARG NEXT_PUBLIC_DEPLOY_MODE=sandbox
+ENV NEXT_PUBLIC_DEPLOY_MODE=${NEXT_PUBLIC_DEPLOY_MODE}
 
 RUN bun run build
 
 # ============================================================================
-# Stage 3: Runner
+# Stage 3: Static Caddy server
 # ============================================================================
-FROM node:22-alpine AS runner
+FROM caddy:2-alpine
 
-WORKDIR /app
-
-ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3000 \
-    HOSTNAME=0.0.0.0
-
-RUN addgroup --system --gid 1001 nodejs \
-    && adduser --system --uid 1001 nextjs
-
-# next.config.ts sets outputFileTracingRoot to the parent of the frontend directory, so the standalone output nests the
-# server under frontend/. server.js changes to its own directory at start, and that is where it looks for public/ and
-# .next/static.
-COPY --from=builder /app/frontend/public ./frontend/public
-COPY --from=builder --chown=nextjs:nodejs /app/frontend/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/frontend/.next/static ./frontend/.next/static
-
-USER nextjs
+COPY --from=builder /app/frontend/dist /srv/frontend
+COPY myrm-agent-frontend/Caddyfile /etc/caddy/Caddyfile
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:3000/ || exit 1
-
-CMD ["node", "frontend/server.js"]
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

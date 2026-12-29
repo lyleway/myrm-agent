@@ -109,7 +109,6 @@ export function AgentOpenAPIServicesTab({ services, onChange, readonly }: AgentO
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     {preset.icon_url && (
-                      // oxlint-disable-next-line next/no-img-element -- connector icons come from arbitrary hosts, which next/image cannot optimize
                       <img src={preset.icon_url} alt="" className="w-4 h-4" />
                     )}
                     <h4 className="text-sm font-semibold">{preset.name}</h4>

@@ -98,7 +98,6 @@ export function MobileStatusLivePreview({
                 className="relative w-full rounded-xl overflow-hidden bg-muted/30 group"
                 onClick={() => onLightboxOpen(`data:${activeData.mimeType};base64,${activeData.screenshotBase64}`)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`data:${activeData.mimeType};base64,${activeData.screenshotBase64}`}
                   alt={t('livePreview')}
@@ -128,7 +127,6 @@ export function MobileStatusLivePreview({
             aria-label={t('livePreview')}
             onClick={onLightboxClose}
           />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={lightboxSrc}
             alt={t('livePreview')}

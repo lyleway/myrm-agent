@@ -10,6 +10,7 @@ import {
   IconShield,
   IconWifi,
 } from '@/components/features/icons/PremiumIcons';
+import { getWebuiUrl } from '@/lib/api-url';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';
 import { remoteAccessService, type TailscaleStatus } from '@/services/remoteAccess';
@@ -56,7 +57,7 @@ export const TailscaleAccessCard = memo<TailscaleAccessCardProps>(({ webuiPort }
   const magicDnsUrl = status?.fqdn ? `http://${status.fqdn}:${webuiPort}` : null;
   const preferredUrl = status?.serveUrl || magicDnsUrl || directIpUrl;
 
-  const qrSrc = preferredUrl ? `/webui/qrcode.png?url=${encodeURIComponent(preferredUrl)}` : '';
+  const qrSrc = preferredUrl ? getWebuiUrl(`/webui/qrcode.png?url=${encodeURIComponent(preferredUrl)}`) : '';
 
   return (
     <div className="p-6 rounded-2xl bg-cyan-500/5 border border-cyan-500/20 space-y-4">

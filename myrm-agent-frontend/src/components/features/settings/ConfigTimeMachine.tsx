@@ -20,6 +20,7 @@ import { ScrollArea } from '@/components/primitives/scroll-area';
 
 import { toast } from 'sonner';
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
+import { getApiUrl } from '@/lib/api-url';
 
 interface ConfigHistoryRecord {
   id: string;
@@ -65,7 +66,7 @@ export const ConfigTimeMachine: React.FC<ConfigTimeMachineProps> = ({ configKey,
   const fetchHistory = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/config/${configKey}/history`);
+      const res = await fetch(getApiUrl(`/config/${configKey}/history`));
       if (!res.ok) {
         throw new Error('Failed to fetch history');
       }
@@ -90,7 +91,7 @@ export const ConfigTimeMachine: React.FC<ConfigTimeMachineProps> = ({ configKey,
     setRestoring(record.version);
     try {
       const deviceId = 'web-ui-time-machine';
-      const res = await fetch(`/api/v1/config/${configKey}/rollback/${record.version}?device_id=${deviceId}`, {
+      const res = await fetch(getApiUrl(`/config/${configKey}/rollback/${record.version}?device_id=${deviceId}`), {
         method: 'POST',
       });
 

@@ -22,14 +22,14 @@ import { filterReclaimablePids } from './cleanup-targets';
 import { killListenersOnPort, listPidsOnPort } from './port-cleanup';
 
 function resolveNextDistDir(): string {
-  const override = process.env.MYRM_NEXT_DIST_DIR?.trim();
+  const override = process.env.MYRM_FRONTEND_DEV_DIR?.trim();
   if (override) {
     return path.isAbsolute(override) ? override : path.join(process.cwd(), override);
   }
   // Must match next.config.ts's development distDir and dev_state_paths.sh: the
   // production build owns `.next` (desktop reads `.next/standalone`), so a dev lock
   // or cache reset must never land there.
-  return path.join(process.cwd(), '.next-dev');
+  return path.join(process.cwd(), '.vite-dev');
 }
 
 const LOCK_DIR = resolveNextDistDir();

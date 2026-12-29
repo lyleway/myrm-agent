@@ -380,7 +380,11 @@ export function getApiBaseUrl(): string {
   if (isLocalMode()) {
     return '/api/v1';
   }
-  return normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL, FALLBACK_API_BASE_URL);
+  const configuredApiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+  if (!configuredApiBase) {
+    return '/proxy/me/api/v1';
+  }
+  return normalizeConfiguredBaseUrl(configuredApiBase, FALLBACK_API_BASE_URL);
 }
 
 /**
@@ -401,7 +405,11 @@ export function getBackendBaseUrl(): string {
   if (isLocalMode()) {
     return '';
   }
-  return normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL);
+  const configuredBackendBase = process.env.NEXT_PUBLIC_BACKEND_BASE_URL;
+  if (!configuredBackendBase) {
+    return '/proxy/me';
+  }
+  return normalizeConfiguredBaseUrl(configuredBackendBase, FALLBACK_BACKEND_BASE_URL);
 }
 
 /**

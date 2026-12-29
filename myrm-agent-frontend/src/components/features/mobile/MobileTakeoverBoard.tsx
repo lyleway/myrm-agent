@@ -229,7 +229,6 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
               className="relative w-full overflow-hidden rounded-xl bg-muted/20 group"
               onClick={() => setLightboxSrc(`data:${preview.mimeType};base64,${preview.screenshotBase64}`)}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`data:${preview.mimeType};base64,${preview.screenshotBase64}`}
                 alt={tMobile('livePreview')}
@@ -309,7 +308,6 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
             aria-label={t('close')}
             onClick={() => setLightboxSrc(null)}
           />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={lightboxSrc}
             alt={tMobile('livePreview')}

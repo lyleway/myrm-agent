@@ -10,6 +10,7 @@ import type { OneBotCredentials } from '@/services/channels';
 import { getOneBotCredentials, saveOneBotCredentials, testOneBotConnection } from '@/services/channels';
 import { ConnectionBadge } from './ConnectionBadge';
 import { useChannelConfig } from './useChannelConfig';
+import { getApiUrl } from '@/lib/api-url';
 
 const EMPTY_CREDS: OneBotCredentials = { host: '0.0.0.0', port: '3001', accessToken: '' };
 
@@ -46,7 +47,7 @@ export function OneBotConfigCard() {
   useEffect(() => {
     async function loadConfig() {
       try {
-        const response = await fetch('/api/v1/channels/manage/onebot/config');
+        const response = await fetch(getApiUrl('/channels/manage/onebot/config'));
         if (response.ok) {
           const data = await response.json();
           setConfig({
@@ -71,7 +72,7 @@ export function OneBotConfigCard() {
   const handleSaveConfig = async () => {
     setSavingConfig(true);
     try {
-      const response = await fetch('/api/v1/channels/manage/onebot/config', {
+      const response = await fetch(getApiUrl('/channels/manage/onebot/config'), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(config),

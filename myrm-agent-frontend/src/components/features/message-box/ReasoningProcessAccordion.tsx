@@ -17,6 +17,7 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { BrainCircuit, ChevronDown, ChevronRight, Copy, Check, Square, Loader2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import type { Message } from '@/store/useChatStore';
@@ -102,7 +103,7 @@ export default function ReasoningProcessAccordion({
         if (onStopThinking) {
           await onStopThinking(message.chatId);
         } else {
-          await fetch(`/api/v1/chats/${message.chatId}/stop-thinking`, {
+          await fetch(getApiUrl(`/chats/${message.chatId}/stop-thinking`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

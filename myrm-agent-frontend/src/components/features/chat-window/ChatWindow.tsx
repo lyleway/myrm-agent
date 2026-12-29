@@ -74,6 +74,7 @@ interface ChatWindowProps {
 const ChatWindow = ({ id }: ChatWindowProps) => {
   const router = useRouter();
   const commonT = useTranslations('common');
+  const metadataT = useTranslations('metadata');
   const isGoalsEnabled = useFeatureGateStore((s) => s.isEnabled('goals_system'));
   const [activeTab, setActiveTab] = useState<ChatWindowTab>('chat');
   const advisor = useSessionAdvisor();
@@ -147,7 +148,7 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen gap-2" data-testid="chat-not-found">
         <p className="text-4xl font-semibold text-foreground">404</p>
-        <p className="text-sm text-muted-foreground">{commonT('notFoundTitle')}</p>
+        <p className="text-sm text-muted-foreground">{metadataT('notFoundTitle')}</p>
       </div>
     );
   }

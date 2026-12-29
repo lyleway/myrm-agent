@@ -60,6 +60,12 @@ function cloneValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(cloneValue);
   }
+  if (value instanceof Map) {
+    return new Map(Array.from(value, ([k, v]) => [cloneValue(k), cloneValue(v)]));
+  }
+  if (value instanceof Set) {
+    return new Set(Array.from(value, (item) => cloneValue(item)));
+  }
   if (!isPlainObject(value)) {
     return value;
   }

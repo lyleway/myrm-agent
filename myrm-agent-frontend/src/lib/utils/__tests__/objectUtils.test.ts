@@ -29,4 +29,21 @@ describe('objectUtils', () => {
     expect(copy.nested.list).not.toBe(source.nested.list);
     expect(copy.when).not.toBe(source.when);
   });
+
+  it('clones Maps and Sets independently so cache snapshots never share mutable state', () => {
+    const map = new Map<string, { version: string }>([['chatSettings', { version: '1000_0' }]]);
+    const set = new Set([{ id: 1 }]);
+
+    const mapCopy = deepClone(map);
+    const setCopy = deepClone(set);
+
+    expect(mapCopy).toEqual(map);
+    expect(mapCopy).not.toBe(map);
+    expect(mapCopy.get('chatSettings')).not.toBe(map.get('chatSettings'));
+    (mapCopy.get('chatSettings') as { version: string }).version = '2000_0';
+    expect(map.get('chatSettings')?.version).toBe('1000_0');
+    expect(setCopy).toEqual(set);
+    expect(setCopy).not.toBe(set);
+    expect([...setCopy][0]).not.toBe([...set][0]);
+  });
 });

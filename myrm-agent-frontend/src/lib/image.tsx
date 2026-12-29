@@ -29,6 +29,7 @@ interface ImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> {
 }
 
 export default function Image({
+  alt,
   fill,
   priority,
   unoptimized: _unoptimized,
@@ -48,6 +49,7 @@ export default function Image({
   return (
     <img
       {...rest}
+      alt={alt}
       loading={loading ?? (priority ? 'eager' : 'lazy')}
       decoding="async"
       style={{ ...fillStyle, ...style }}

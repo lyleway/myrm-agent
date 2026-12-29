@@ -91,7 +91,6 @@ export function AgentIndicatorAvatar({ agentConfig, hasSelectedAgent }: AgentInd
   }
   if (parsed?.type === 'image') {
     return (
-      // oxlint-disable-next-line next/no-img-element -- the avatar is a user-supplied arbitrary address (remote or data URL), which next/image cannot optimize
       <img
         src={parsed.src}
         alt={agentConfig?.agentName || t('default')}

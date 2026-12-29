@@ -8,6 +8,7 @@
  * [POS] 设置页通用组件。实现 Schema-Driven UI 架构，解耦前后端配置定义。
  */
 import React, { useEffect, useId, useState } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { useLocale, useTranslations } from 'use-intl';
 import { Switch } from '@/components/primitives/switch';
 import { Input } from '@/components/primitives/input';
@@ -74,7 +75,7 @@ export function SchemaForm<T extends object>({
     const fetchSchema = async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/v1/config/schema/${configKey}`, { signal });
+        const res = await fetch(getApiUrl(`/config/schema/${configKey}`), { signal });
         if (!res.ok) {
           throw new Error('Failed to fetch schema');
         }

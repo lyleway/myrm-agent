@@ -32,6 +32,7 @@ import {
 } from '@/components/primitives/alert-dialog';
 import { Switch } from '@/components/primitives/switch';
 import { ApiError } from '@/lib/api';
+import { getWebuiUrl } from '@/lib/api-url';
 import { getDocsUrl } from '@/lib/deploy-mode';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';
@@ -323,9 +324,8 @@ export const RelayAccessCard = memo(() => {
       {link ? (
         <div className="flex flex-col items-center gap-2 pt-1">
           <div className="p-3 bg-white rounded-xl">
-            {/* oxlint-disable-next-line next/no-img-element -- the QR code is rendered per request by the backend, so next/image has nothing to optimize */}
             <img
-              src={`/webui/qrcode.png?url=${encodeURIComponent(link)}`}
+              src={getWebuiUrl(`/webui/qrcode.png?url=${encodeURIComponent(link)}`)}
               alt={t('qrAlt')}
               width={160}
               height={160}

@@ -4,6 +4,7 @@ import { memo, useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
 import { IconGlobe, IconMonitor, IconWifi, IconWifiOff, IconRefresh } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
+import { getApiUrl } from '@/lib/api-url';
 
 interface BrowserPoolStats {
   total_browsers: number;
@@ -33,7 +34,7 @@ const BrowserPoolCard = memo(() => {
 
   const fetchHealth = useCallback(async () => {
     try {
-      const resp = await fetch('/api/v1/health/browser');
+      const resp = await fetch(getApiUrl('/health/browser'));
       if (resp.ok) {
         setHealth(await resp.json());
       }

@@ -244,7 +244,7 @@ describe('RunsHub', () => {
     await userEvent.click(screen.getByText('Summarize repo'));
 
     expect(screen.getByText('executionTrace')).toBeInTheDocument();
-    const timeline = screen.getByTestId('mock-trace-timeline');
+    const timeline = await screen.findByTestId('mock-trace-timeline');
     expect(timeline).toBeInTheDocument();
     expect(timeline).toHaveAttribute('data-session-id', 'task-1');
     expect(timeline).toHaveAttribute('data-show-eval-case', 'false');
@@ -276,7 +276,7 @@ describe('RunsHub', () => {
 
     await userEvent.click(screen.getByText('Deploy release'));
 
-    const timeline = screen.getByTestId('mock-trace-timeline');
+    const timeline = await screen.findByTestId('mock-trace-timeline');
     expect(timeline).toHaveAttribute('data-session-id', 'task-2');
     expect(timeline).toHaveAttribute('data-poll-ms', '30000');
   });

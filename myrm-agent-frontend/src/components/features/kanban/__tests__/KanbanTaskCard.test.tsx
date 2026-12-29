@@ -53,6 +53,7 @@ vi.mock('lucide-react', () => ({
   ShieldCheck: () => <span />,
   UserCheck: () => <span />,
   Bot: () => <span />,
+  Ellipsis: () => <span />,
 }));
 
 function makeTask(overrides: Partial<KanbanTask> = {}): KanbanTask {

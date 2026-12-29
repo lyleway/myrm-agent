@@ -158,7 +158,6 @@ export function WhatsAppCard({ waStatus, loading, onRefresh, t }: WhatsAppCardPr
         <div className="rounded-lg border bg-card p-4 text-center space-y-3">
           <p className="text-sm text-muted-foreground">{t('whatsappScanQR')}</p>
           <div className="inline-block bg-white p-4 rounded-lg">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={displayQrCode} alt={t('whatsappQrAlt')} className="w-48 h-48" />
           </div>
         </div>

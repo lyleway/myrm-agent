@@ -14,6 +14,7 @@ import {
 import IngressEntitlementGate from '@/components/billing/IngressEntitlementGate';
 import { useIngressRequirement } from '@/hooks/billing/useIngressRequirement';
 import { isLocalMode, isTauriRuntime } from '@/lib/deploy-mode';
+import { getWebuiUrl } from '@/lib/api-url';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';
 import { systemService } from '@/services/system';
@@ -84,7 +85,7 @@ export const AccessCard = memo<{
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const lanQrSrc = lanUrl ? `/webui/qrcode.png?url=${encodeURIComponent(lanUrl)}` : '';
+  const lanQrSrc = lanUrl ? getWebuiUrl(`/webui/qrcode.png?url=${encodeURIComponent(lanUrl)}`) : '';
 
   if (!accessEnabled) {
     return (
@@ -184,7 +185,6 @@ export const AccessCard = memo<{
               {lanQrSrc ? (
                 <div className="hidden md:flex flex-col items-center gap-2 pt-2">
                   <div className="p-3 bg-white rounded-xl">
-                    {/* oxlint-disable-next-line next/no-img-element -- the QR code is rendered per request by the backend, so next/image has nothing to optimize */}
                     <img src={lanQrSrc} alt={t('access.lan.qrAlt')} width={160} height={160} className="block" />
                   </div>
                   <p className="text-xs text-muted-foreground">{t('access.lan.scanHint')}</p>

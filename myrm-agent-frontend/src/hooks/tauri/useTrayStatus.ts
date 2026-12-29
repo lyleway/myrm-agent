@@ -23,6 +23,7 @@
  * Inert in non-Tauri environments.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { useTranslations } from 'use-intl';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import useToolApprovalStore from '@/store/useToolApprovalStore';
@@ -129,7 +130,7 @@ export function useTrayStatus() {
     if (!isTauriRuntime()) {
       return;
     }
-    fetch('/api/v1/health/info')
+    fetch(getApiUrl('/health/info'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && typeof data === 'object') {

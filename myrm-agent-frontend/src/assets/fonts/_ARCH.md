@@ -1,7 +1,7 @@
 # Fonts
 
-Self-hosted webfont assets. Next.js embeds them at build time through `src/app/fonts.ts`
-(`next/font/local`); nothing is fetched from a CDN at runtime or during the build.
+Self-hosted webfont assets, declared with `@font-face` in `src/app/fonts.css` and Vite copies them into the built
+`dist/assets`; nothing is fetched from a CDN at runtime or during the build.
 
 | File                           | Purpose                                                                                                                                                                      |
 | :----------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

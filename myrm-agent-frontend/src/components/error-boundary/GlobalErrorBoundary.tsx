@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Component, ReactNode } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { swallowNestedUpdateOverflow } from '@/lib/rendering/update-overflow-guard';
 
 interface Props {
@@ -151,7 +152,7 @@ export class GlobalErrorBoundary extends Component<Props, State> {
 
   private async logErrorToBackend(error: Error, errorInfo: React.ErrorInfo) {
     try {
-      await fetch('/api/v1/logs/client-error', {
+      await fetch(getApiUrl('/logs/client-error'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

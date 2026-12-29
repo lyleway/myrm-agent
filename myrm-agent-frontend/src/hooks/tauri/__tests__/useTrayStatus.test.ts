@@ -9,6 +9,8 @@ let mockBgTasks: { status: string }[] = [];
 
 vi.mock('@/lib/deploy-mode', () => ({
   isTauriRuntime: () => mockIsTauri,
+  getApiBaseUrl: () => '/api/v1',
+  getBackendBaseUrl: () => '',
 }));
 
 const stableT = (key: string, values?: { count?: number; usage?: string }) => {

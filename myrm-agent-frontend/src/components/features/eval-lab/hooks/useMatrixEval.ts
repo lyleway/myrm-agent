@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { type MatrixReportData } from '../components/MatrixResultView';
 import { type MatrixHistoryItem } from '../components/MatrixHistoryTable';
+import { getApiUrl } from '@/lib/api-url';
 
 export interface MatrixProgress {
   current_profile: string;
@@ -59,7 +60,7 @@ export function useMatrixEval(): MatrixEval {
 
   const fetchMatrixReport = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/matrix/reports/latest');
+      const res = await fetch(getApiUrl('/eval/matrix/reports/latest'));
       const data = await res.json();
       if (data.status === 'success' && data.report) {
         setMatrixReport(data.report as MatrixReportData);
@@ -71,7 +72,7 @@ export function useMatrixEval(): MatrixEval {
 
   const fetchMatrixHistory = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/matrix/reports/history');
+      const res = await fetch(getApiUrl('/eval/matrix/reports/history'));
       const data = await res.json();
       if (data.status === 'success' && Array.isArray(data.reports)) {
         setMatrixHistory(data.reports as MatrixHistoryItem[]);
@@ -88,7 +89,7 @@ export function useMatrixEval(): MatrixEval {
   useEffect(() => {
     let eventSource: EventSource | null = null;
     if (matrixRunning) {
-      eventSource = new EventSource('/api/v1/eval/matrix/stream');
+      eventSource = new EventSource(getApiUrl('/eval/matrix/stream'));
 
       let finalized = false;
       // Fast tasks can finish before the EventSource connects, making the
@@ -142,7 +143,7 @@ export function useMatrixEval(): MatrixEval {
   const startMatrix = useCallback(
     async (profileIds: string[], datasetId: string, benchmarkMode: boolean, onStarted?: () => void) => {
       try {
-        const res = await fetch('/api/v1/eval/matrix/run', {
+        const res = await fetch(getApiUrl('/eval/matrix/run'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -167,7 +168,7 @@ export function useMatrixEval(): MatrixEval {
   const startLayer = useCallback(
     async (benchmarkId: string, profileId: string | null, limit: number | undefined, onStarted?: () => void) => {
       try {
-        const res = await fetch('/api/v1/eval/matrix/layers-run', {
+        const res = await fetch(getApiUrl('/eval/matrix/layers-run'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -195,7 +196,7 @@ export function useMatrixEval(): MatrixEval {
 
   const abort = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/matrix/abort', { method: 'POST' });
+      const res = await fetch(getApiUrl('/eval/matrix/abort'), { method: 'POST' });
       if (res.ok) {
         toast.success(t('abortSent'));
       }
@@ -207,7 +208,7 @@ export function useMatrixEval(): MatrixEval {
   const loadReport = useCallback(
     async (timestamp: number) => {
       try {
-        const res = await fetch(`/api/v1/eval/matrix/reports/${timestamp}`);
+        const res = await fetch(getApiUrl(`/eval/matrix/reports/${timestamp}`));
         const data = (await res.json()) as { status?: string; report?: MatrixReportData | null };
         if (data.status === 'success' && data.report) {
           setMatrixReport(data.report);

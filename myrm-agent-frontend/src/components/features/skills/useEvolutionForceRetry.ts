@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import type { SkillGrowthAuditEntry } from '@/services/skill/growth';
+import { getApiUrl } from '@/lib/api-url';
 
 const SKILL_LOCKED_STATUS = 409;
 /** The unlock hint is a full sentence, which the default toast time is too short to read. */
@@ -47,7 +48,7 @@ export function useEvolutionForceRetry({ messages, onStarted }: UseEvolutionForc
     setRetryingIds((prev) => new Set(prev).add(entry.eventId));
     try {
       // The skill may be named by a directory name, which can hold characters a URL would read as its own syntax.
-      const res = await fetch(`/api/v1/evolution/fix/${encodeURIComponent(entry.skillId || entry.skillName)}`, {
+      const res = await fetch(getApiUrl(`/evolution/fix/${encodeURIComponent(entry.skillId || entry.skillName)}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: entry.reason, force_retry: true }),

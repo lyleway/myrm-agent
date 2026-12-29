@@ -293,7 +293,6 @@ export const SubagentViewportTab: React.FC<SubagentViewportTabProps> = ({ node, 
             </Button>
           </>
         )}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={viewportData.screenshotUrl}
           alt={viewportData.title || t('viewportPreviewAlt')}

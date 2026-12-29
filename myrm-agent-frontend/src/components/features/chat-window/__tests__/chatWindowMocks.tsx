@@ -38,9 +38,6 @@ vi.mock('@/lib/router', () => ({
 const stableT = (key: string) => key;
 vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
-vi.mock('next/error', () => ({
-  default: ({ statusCode }: { statusCode: number }) => <div data-testid="next-error">{statusCode}</div>,
-}));
 vi.mock('@/hooks/shared/usePendingMemoryToast', () => ({ usePendingMemoryToast: () => undefined }));
 
 vi.mock('../Chat', () => ({

@@ -14,6 +14,7 @@
  */
 
 import { AGENT_ICON_REGISTRY } from '@/components/agent/agent-icons';
+import { getApiUrl } from '@/lib/api-url';
 
 export type ParsedAvatar =
   | { type: 'icon'; iconId: string }
@@ -59,7 +60,7 @@ export function parseAvatarUrl(url: string | null | undefined, agentId?: string)
       return null;
     }
     const relativePath = url.slice(7);
-    return { type: 'image', src: `/api/v1/user-agents/${agentId}/files/${relativePath}` };
+    return { type: 'image', src: getApiUrl(`/user-agents/${agentId}/files/${relativePath}`) };
   }
 
   if (url.startsWith('http://') || url.startsWith('https://')) {

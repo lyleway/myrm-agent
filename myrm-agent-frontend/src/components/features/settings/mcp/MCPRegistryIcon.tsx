@@ -30,7 +30,6 @@ export const MCPRegistryIcon = memo(function MCPRegistryIcon({ src, size }: MCPR
   }
   return (
     // The address is a publisher's own host, which the image optimizer's allow-list cannot know: the browser fetches it directly.
-    // oxlint-disable-next-line next/no-img-element
     <img
       src={src}
       alt=""

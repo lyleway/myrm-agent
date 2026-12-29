@@ -8,6 +8,7 @@ import { Input } from '@/components/primitives/input';
 import { Button } from '@/components/primitives/button';
 import { toast } from '@/hooks/shared/useToast';
 import { getUserSkillConfig, updateUserSkillConfig } from '@/services/skill';
+import { getApiUrl } from '@/lib/api-url';
 
 type MirrorPreset = 'intl' | 'cn' | 'custom';
 
@@ -50,7 +51,7 @@ async function probeRegistry(targetUrl: string): Promise<boolean> {
   } else {
     params.set('mirror', 'intl');
   }
-  const probe = await fetch(`/api/v1/skills/discovery/registry-probe?${params.toString()}`);
+  const probe = await fetch(getApiUrl(`/skills/discovery/registry-probe?${params.toString()}`));
   if (!probe.ok) {
     return false;
   }

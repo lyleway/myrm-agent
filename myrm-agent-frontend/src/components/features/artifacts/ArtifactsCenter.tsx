@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/primitives/empty-state';
 import { ListDetailSkeleton } from '@/components/primitives/skeleton-templates';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { parseServerTimestamp } from '@/lib/utils/timeUtils';
+import { getApiUrl } from '@/lib/api-url';
 
 interface ArtifactVersion {
   id: string;
@@ -46,7 +47,7 @@ export const ArtifactsCenter: React.FC = () => {
   useEffect(() => {
     const fetchArtifacts = async () => {
       try {
-        const res = await fetch('/api/v1/files/artifacts/');
+        const res = await fetch(getApiUrl('/files/artifacts/'));
         const data = await res.json();
         setArtifacts(data.artifacts || []);
       } catch (error) {
@@ -61,7 +62,7 @@ export const ArtifactsCenter: React.FC = () => {
   const loadVersions = async (artifact: Artifact) => {
     setSelectedArtifact(artifact);
     try {
-      const res = await fetch(`/api/v1/files/artifacts/${artifact.id}/versions`);
+      const res = await fetch(getApiUrl(`/files/artifacts/${artifact.id}/versions`));
       const data = await res.json();
       setSelectedArtifact((prev) => (prev ? { ...prev, versions: data.versions } : null));
     } catch (error) {
@@ -72,7 +73,7 @@ export const ArtifactsCenter: React.FC = () => {
   const verifyHash = async (artifactId: string, versionId: string) => {
     setVerifying(versionId);
     try {
-      const res = await fetch(`/api/v1/files/artifacts/${artifactId}/verify/${versionId}`, { method: 'POST' });
+      const res = await fetch(getApiUrl(`/files/artifacts/${artifactId}/verify/${versionId}`), { method: 'POST' });
       const data = await res.json();
       setVerifyResult((prev) => ({ ...prev, [versionId]: data.is_valid }));
     } catch (error) {
@@ -181,7 +182,7 @@ export const ArtifactsCenter: React.FC = () => {
                         {v.sha256_hash.substring(0, 8)}...
                       </div>
                       <a
-                        href={`/api/v1/files/vault/${v.vault_uri.replace('vault://', '')}/content`}
+                        href={getApiUrl(`/files/vault/${v.vault_uri.replace('vault://', '')}/content`)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-xs text-primary hover:bg-primary/10 px-2 py-1 rounded transition-colors flex items-center gap-1 ml-2"
@@ -190,7 +191,7 @@ export const ArtifactsCenter: React.FC = () => {
                         {t('preview')}
                       </a>
                       <a
-                        href={`/api/v1/files/vault/${v.vault_uri.replace('vault://', '')}/content?download=1`}
+                        href={getApiUrl(`/files/vault/${v.vault_uri.replace('vault://', '')}/content?download=1`)}
                         className="text-xs text-primary hover:bg-primary/10 px-2 py-1 rounded transition-colors flex items-center gap-1"
                       >
                         <IconDownload className="w-3 h-3" />

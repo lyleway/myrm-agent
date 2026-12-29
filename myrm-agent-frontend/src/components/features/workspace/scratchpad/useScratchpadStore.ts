@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { getApiUrl } from '@/lib/api-url';
 import type {
   PromoteScratchpadPayload,
   PromotedProjectResponse,
@@ -128,7 +129,7 @@ export const useScratchpadStore = create<ScratchpadStoreState>((set, get) => ({
     };
 
     try {
-      const res = await fetch('/api/v1/workspace/promote', {
+      const res = await fetch(getApiUrl('/workspace/promote'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

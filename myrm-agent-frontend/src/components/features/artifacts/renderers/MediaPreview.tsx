@@ -290,7 +290,6 @@ export const ImagePreview: React.FC<{
         </div>
       )}
 
-      {/* oxlint-disable-next-line next/no-img-element -- src is assigned lazily from arbitrary artifact URLs (blob, data, backend), which next/image cannot optimize */}
       <img
         ref={imgRef}
         alt={filename}
@@ -436,7 +435,6 @@ export const SvgPreview: React.FC<{ content: string }> = memo(({ content }) => {
     }
     return (
       <div className="h-full w-full flex items-center justify-center bg-muted/30 p-4 overflow-auto">
-        {/* oxlint-disable-next-line next/no-img-element -- the source is an in-memory blob URL rasterized from an oversized SVG, which next/image cannot optimize */}
         <img
           src={rasterUrl}
           alt={t('types.svg')}

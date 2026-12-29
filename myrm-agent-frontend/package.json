@@ -8,13 +8,13 @@
     "src/app/globals.css"
   ],
   "scripts": {
-    "dev": "bun run i18n:split && vite",
-    "dev:lan": "bun run i18n:split && vite --host 0.0.0.0",
-    "dev:clean": "bun run i18n:split && vite --force",
+    "dev": "bun run i18n:split && bun node_modules/vite/bin/vite.js",
+    "dev:lan": "bun run i18n:split && bun node_modules/vite/bin/vite.js --host 0.0.0.0",
+    "dev:clean": "bun run i18n:split && bun node_modules/vite/bin/vite.js --force",
     "cleanup": "bun run scripts/cleanup.ts",
-    "i18n:split": "node scripts/split-locale-namespaces.mjs",
+    "i18n:split": "bun scripts/split-locale-namespaces.mjs",
     "build:sw": "esbuild src/app/sw.ts --bundle --minify --format=iife --target=es2022 --outfile=public/sw.js",
-    "build": "bun run i18n:split && bun run build:sw && vite build",
+    "build": "bun run i18n:split && bun run build:sw && bun node_modules/vite/bin/vite.js build",
     "build:tauri": "bun run build",
     "lint": "bun scripts/run-lint-gates.ts",
     "lint:oxlint": "bun node_modules/oxlint/bin/oxlint --ignore-path .oxlintignore",
@@ -41,7 +41,7 @@
     "verify:e2e-channel": "bun scripts/check-e2e-channel.mjs",
     "verify:provider-icons": "vitest run src/components/features/settings/model-service/__tests__/",
     "pretest": "bun run i18n:split && bun run verify:i18n && bun run verify:stable-mocks && bun run verify:provider-icons",
-    "preview": "vite preview"
+    "preview": "bun node_modules/vite/bin/vite.js preview"
   },
   "dependencies": {
     "@aiden0z/pptx-renderer": "^1.4.0",

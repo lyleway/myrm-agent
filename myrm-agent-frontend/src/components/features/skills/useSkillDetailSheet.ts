@@ -14,6 +14,7 @@ import { useSkillStore } from '@/store/skill';
 import type { Skill } from '@/store/skill/types';
 import type { SkillSectionTranslator } from './SkillDetailHelpers';
 import { SKILL_CONTENT_CHANGED_EVENT, type SkillContentChangedDetail } from '@/lib/skills/skillContentSync';
+import { getApiUrl } from '@/lib/api-url';
 
 /** Saved keys change a skill's availability on the server; pull the new verdict into the list that holds it. */
 function refreshSkillAvailability(skillId: string): void {
@@ -280,7 +281,7 @@ export function useSkillDetailSheet({
     }
     setIsOptimizing(true);
     try {
-      const response = await fetch(`/api/v1/evolution/derive/${encodeURIComponent(skill.id)}`, {
+      const response = await fetch(getApiUrl(`/evolution/derive/${encodeURIComponent(skill.id)}`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ instruction: optimizeInstruction.trim() }),

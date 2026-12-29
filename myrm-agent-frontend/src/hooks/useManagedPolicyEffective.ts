@@ -17,6 +17,7 @@ import { isTauriRuntime } from '@/lib/deploy-mode';
 import { type ManagedPolicyEffective } from '@/lib/managedPolicyMatch';
 import { MANAGED_POLICY_UPDATED_EVENT, type ManagedPolicyUpdatedDetail } from '@/lib/managedPolicyEffectiveEvents';
 import { getConfigSyncManager } from '@/services/config';
+import { getApiUrl } from '@/lib/api-url';
 
 interface ManagedPolicyEffectiveState {
   policy: ManagedPolicyEffective;
@@ -77,7 +78,7 @@ async function fetchManagedPolicyEffectivePayload(): Promise<ManagedPolicyEffect
 
   inflightFetch = (async () => {
     try {
-      const response = await fetch('/api/v1/security/managed-policy/effective');
+      const response = await fetch(getApiUrl('/security/managed-policy/effective'));
       if (!response.ok) {
         return null;
       }
