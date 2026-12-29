@@ -14,7 +14,6 @@ import socket
 import subprocess
 import sys
 import threading
-import types
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -152,7 +151,6 @@ def quick(smoke: ModuleType, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setattr(smoke, "DATA_TIMEOUT_SEC", 4)
     monkeypatch.setattr(smoke, "POLL_INTERVAL_SEC", 0.1)
     monkeypatch.setattr(smoke, "STOP_TIMEOUT_SEC", 3)
-    monkeypatch.setattr(smoke, "shutil", types.SimpleNamespace(which=lambda *_args, **_kwargs: None))
     return smoke
 
 

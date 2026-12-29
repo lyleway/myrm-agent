@@ -70,8 +70,8 @@ from app.middleware.trailing_slash_alias import register_trailing_slash_aliases
 from app.server.exceptions import general_exception_handler, not_found_handler
 from app.server.lifespan import optimized_lifespan
 from app.server.middlewares import register_middlewares
-from app.server.spa_static import register_spa_static
 from app.server.openapi_security import OPENAPI_API_DESCRIPTION, install_custom_openapi
+from app.server.spa_static import register_spa_static
 
 logger = logging.getLogger(__name__)
 

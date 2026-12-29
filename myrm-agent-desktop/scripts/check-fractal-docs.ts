@@ -69,7 +69,7 @@ const CORE_IOP_PATHS = [
   'src-tauri/src/app/mod.rs',
   'src-tauri/src/app/lifecycle.rs',
   'src-tauri/src/app/tray.rs',
-  'src-tauri/src/runtime/nextjs_frontend.rs',
+  'src-tauri/src/runtime/static_server.rs',
   'src-tauri/src/utils/updater_safety.rs',
   'src-tauri/src/commands/mod.rs',
   'src-tauri/src/utils/mod.rs',
