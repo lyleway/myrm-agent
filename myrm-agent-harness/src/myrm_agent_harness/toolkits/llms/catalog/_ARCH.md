@@ -23,7 +23,7 @@ applies additive `models.dev` overlays onto the bundled LiteLLM baseline via `ap
 
 ## Key Dependencies
 
-- `agent.config.provider_routing` (`BUILTIN_PROVIDER_MODELS_DEV_IDS`, `catalog_provider_matches_owner`)
+- `core.config.provider_routing` (`BUILTIN_PROVIDER_MODELS_DEV_IDS`, `catalog_provider_matches_owner`)
 - Consumed by `utils/token_economics`, `toolkits/llms/core/llm.py`, `toolkits/llms/utils/model_utils.py`,
   `toolkits/llms/transport/capabilities.py`, `toolkits/llms/adapters/wire/routing.py`, and Server model/proxy APIs
 

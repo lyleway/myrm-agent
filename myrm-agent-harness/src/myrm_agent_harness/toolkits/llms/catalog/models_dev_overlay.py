@@ -1,7 +1,7 @@
 """Pure models.dev projection and additive catalog overlay transforms.
 
 [INPUT]
-- agent.config.provider_routing::BUILTIN_PROVIDER_MODELS_DEV_IDS (POS: 33-provider canonical models.dev SSOT)
+- core.config.provider_routing::BUILTIN_PROVIDER_MODELS_DEV_IDS (POS: 33-provider canonical models.dev SSOT)
 - Raw models.dev API JSON dictionary (provider_id -> provider payload)
 
 [OUTPUT]
@@ -25,7 +25,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
 
-from myrm_agent_harness.agent.config.provider_routing import BUILTIN_PROVIDER_MODELS_DEV_IDS
+from myrm_agent_harness.core.config.provider_routing import BUILTIN_PROVIDER_MODELS_DEV_IDS
 
 MODELS_DEV_FALLBACK_PATH: Final[Path] = Path(__file__).parent / "data" / "models_dev_fallback.json.gz"
 

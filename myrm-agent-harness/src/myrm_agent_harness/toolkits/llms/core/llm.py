@@ -21,8 +21,9 @@ automatically merging model_kwargs into extra_body (only for providers that take
 Anthropic, Gemini and Ollama build their own request body and reject unknown top-level fields). Integrates reasoning_timeout floor,
 thinking model max_tokens headroom (auto-raise floor to prevent thinking-phase truncation),
 local endpoint stall-detection relaxation (auto-detect localhost/RFC1918 → relax first_event/
-inter_chunk/request timeouts), Ollama-scoped 64k context window (options.num_ctx injected only for
-Ollama endpoints, since other OpenAI-compatible local gateways reject Ollama option objects),
+inter_chunk/request timeouts), Ollama-scoped explicit/probed context window forwarding
+(options.num_ctx injected only for native Ollama /api/chat when resolved_metadata.max_context_tokens
+is explicitly configured or probed, since OpenAI-compatible gateways ignore/reject Ollama option objects),
 OpenRouter reasoning_effort → reasoning.effort rewrite, reasoning-effort normalization per provider family
 (DeepSeek, OpenAI; an 'off' no rule translated is omitted from OpenAI-shaped bodies), the documented thinking switch
 of SiliconFlow and NVIDIA for an explicit choice, the app-attribution headers of OpenRouter and Vercel AI Gateway

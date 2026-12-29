@@ -196,4 +196,14 @@ DEFECT_RULES: tuple[AllowedDiff, ...] = (
         scenarios=("responses_tools",),
         when=_only_empty_assistant_turn_omitted,
     ),
+    AllowedDiff(
+        "ollama-unprobed-num-ctx-not-fabricated",
+        "The model factory no longer injects a hardcoded `options.num_ctx: 64000` into native Ollama requests when no "
+        "context window was explicitly configured or probed (forcing 64k on smaller-context or limited-VRAM local "
+        "models caused OOMs and misreported window sizes).",
+        "-",
+        r"/body/options(/num_ctx)?",
+        providers=("ollama",),
+        when=lambda diff: diff.old == 64000 or diff.old == {"num_ctx": 64000},
+    ),
 )

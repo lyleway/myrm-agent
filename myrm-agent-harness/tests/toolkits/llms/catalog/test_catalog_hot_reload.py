@@ -96,6 +96,15 @@ def test_temporary_catalog_entries_restores_exact_prior_snapshot() -> None:
     assert catalog_generation() == before_gen
     assert model_info("vendor-z/temp-only", "vendor-z") is None
 
+    with temporary_catalog_entries(
+        {"vendor-z/pinned-only": {"provider": "vendor-z", "max_input_tokens": 16_000}},
+        replace=True,
+    ):
+        assert (model_info("vendor-z/pinned-only", "vendor-z") or {})["max_input_tokens"] == 16_000
+        assert model_info("gpt-4o", "openai") is None
+    assert catalog_generation() == before_gen
+    assert model_info("gpt-4o", "openai") is not None
+
 
 def test_concurrent_readers_never_see_torn_snapshot_during_hot_reload() -> None:
     errors: list[Exception] = []

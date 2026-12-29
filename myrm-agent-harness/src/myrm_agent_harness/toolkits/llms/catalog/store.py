@@ -2,7 +2,7 @@
 
 [INPUT]
 - data/model_catalog.json (POS: trimmed snapshot of the community model price and context-window table)
-- agent.config.provider_routing::catalog_provider_matches_owner (POS: canonical provider family equivalence)
+- core.config.provider_routing::catalog_provider_matches_owner (POS: canonical provider family equivalence)
 - catalog.models_dev_overlay::merge_models_dev_overlay (POS: additive overlay merge preserving LiteLLM prices & wire flags)
 
 [OUTPUT]
@@ -28,7 +28,7 @@ from datetime import date
 from pathlib import Path
 from typing import Final
 
-from myrm_agent_harness.agent.config.provider_routing import catalog_provider_matches_owner
+from myrm_agent_harness.core.config.provider_routing import catalog_provider_matches_owner
 from myrm_agent_harness.toolkits.llms.catalog.models_dev_overlay import merge_models_dev_overlay
 
 ModelInfo = Mapping[str, object]
@@ -215,6 +215,8 @@ def reset_catalog_snapshot() -> None:
     """Reset the active snapshot back to the bundled baseline (clears previous rollback slot)."""
     with _STATE_LOCK:
         global _CURRENT, _PREVIOUS, _NEXT_GENERATION
+        if _CURRENT is not None and _CURRENT.source == "bundled" and _PREVIOUS is None:
+            return
         bundled = _load_bundled_entries()
         _PREVIOUS = None
         _CURRENT = _build_snapshot(bundled, generation=_NEXT_GENERATION, source="bundled")
@@ -243,13 +245,17 @@ def overlay_snapshot_entries(
 
 
 @contextmanager
-def temporary_catalog_entries(entries: Mapping[str, ModelInfo]) -> Iterator[CatalogSnapshot]:
-    """Scoped test helper: overlay ``entries`` onto an atomic snapshot and restore the exact prior snapshot on exit."""
+def temporary_catalog_entries(
+    entries: Mapping[str, ModelInfo],
+    *,
+    replace: bool = False,
+) -> Iterator[CatalogSnapshot]:
+    """Scoped test helper: overlay (or replace when ``replace=True``) the active snapshot and restore on exit."""
     with _STATE_LOCK:
         global _CURRENT, _PREVIOUS, _NEXT_GENERATION
         saved_current = get_catalog_snapshot()
         saved_previous = _PREVIOUS
-        next_entries = overlay_snapshot_entries(saved_current.entries, entries)
+        next_entries = entries if replace else overlay_snapshot_entries(saved_current.entries, entries)
         scoped = _build_snapshot(next_entries, generation=_NEXT_GENERATION, source="test")
         _NEXT_GENERATION += 1
         _CURRENT = scoped

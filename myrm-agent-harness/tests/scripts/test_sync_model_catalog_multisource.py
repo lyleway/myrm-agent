@@ -225,3 +225,50 @@ def test_project_models_dev_strips_unused_fields_and_bundled_fallback_loads() ->
     assert bundled is not None
     parsed = json.loads(bundled.decode("utf-8"))
     assert "openai" in parsed and "google" in parsed
+
+
+def test_main_local_source_is_offline_unless_models_dev_explicitly_passed(tmp_path: Path) -> None:
+    litellm_path = tmp_path / "litellm.json"
+    models_dev_path = tmp_path / "models_dev.json"
+    out_path = tmp_path / "out.json"
+    fallback_path = tmp_path / "fallback.json.gz"
+
+    litellm_path.write_text(
+        json.dumps({"openai/gpt-base": {"litellm_provider": "openai", "mode": "chat", "max_input_tokens": 64_000}}),
+        encoding="utf-8",
+    )
+    models_dev_path.write_text(
+        json.dumps(
+            {
+                "openai": {
+                    "id": "openai",
+                    "name": "OpenAI",
+                    "models": {"gpt-overlay": {"id": "gpt-overlay", "name": "GPT Overlay", "limit": {"input": 256_000}}},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert sync_model_catalog.main(["--source", str(litellm_path), "--output", str(out_path)]) == 0
+    assert list(json.loads(out_path.read_text(encoding="utf-8"))) == ["openai/gpt-base"]
+    assert not fallback_path.exists()
+
+    assert (
+        sync_model_catalog.main(
+            [
+                "--source",
+                str(litellm_path),
+                "--models-dev",
+                str(models_dev_path),
+                "--output",
+                str(out_path),
+                "--fallback-output",
+                str(fallback_path),
+            ]
+        )
+        == 0
+    )
+    merged = json.loads(out_path.read_text(encoding="utf-8"))
+    assert merged["openai/gpt-overlay"]["max_input_tokens"] == 256_000
+    assert fallback_path.is_file()

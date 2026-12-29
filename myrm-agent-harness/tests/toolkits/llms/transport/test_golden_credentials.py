@@ -52,11 +52,8 @@ def recorded() -> dict[str, Verdict]:
 @pytest.fixture(scope="module")
 def replayed() -> Iterator[dict[str, Verdict]]:
     pinned = json.loads(_CATALOG.read_text(encoding="utf-8"))
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(store, "_snapshot", lambda: pinned)
-        store._snapshot_by_lowercase.cache_clear()  # derived from the snapshot: must not keep the pinned subset
+    with pytest.MonkeyPatch.context() as patch, store.temporary_catalog_entries(pinned, replace=True):
         yield capture_credentials(patch)
-    store._snapshot_by_lowercase.cache_clear()
 
 
 @pytest.fixture(scope="module")

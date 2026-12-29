@@ -221,8 +221,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source", default=DEFAULT_SOURCE, help="URL or path of the upstream LiteLLM JSON table")
     parser.add_argument(
         "--models-dev",
-        default=DEFAULT_MODELS_DEV_SOURCE,
-        help="URL or path of models.dev api.json for additive multi-source overlay",
+        default=None,
+        help="URL or path of models.dev api.json for additive multi-source overlay "
+        "(defaults to models.dev when --source is an HTTP(S) URL)",
     )
     parser.add_argument("--no-models-dev", action="store_true", help="Skip models.dev overlay and fallback output")
     parser.add_argument("--output", type=Path, default=OUTPUT, help="Target model_catalog.json path")
@@ -233,8 +234,14 @@ def main(argv: list[str] | None = None) -> int:
         help="Target gzipped projected models.dev fallback snapshot path",
     )
     args = parser.parse_args(argv)
+    is_remote_source = args.source.startswith(("http://", "https://"))
+    models_dev_source = (
+        None
+        if args.no_models_dev
+        else (args.models_dev if args.models_dev is not None else (DEFAULT_MODELS_DEV_SOURCE if is_remote_source else None))
+    )
     raw = _load(args.source)
-    raw_models_dev = None if args.no_models_dev else _load(args.models_dev)
+    raw_models_dev = _load(models_dev_source) if models_dev_source is not None else None
     snapshot: Table = json.loads(args.output.read_text(encoding="utf-8")) if args.output.exists() else {}
     try:
         result, unreadable = sync_catalog(raw, snapshot, raw_models_dev=raw_models_dev)
