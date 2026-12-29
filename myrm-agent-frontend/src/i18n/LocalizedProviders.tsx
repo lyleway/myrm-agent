@@ -1,15 +1,14 @@
 /**
  * [INPUT]
- * next-intl/server::getLocale, getMessages (POS: Server Component locale 解析)
- * @/components/layout/PageLayout (POS: 根 layout 客户端入口，shell-first)
+ * - locale and shellMessages from the SPA entry (POS: cookie/navigator locale and first-paint message bundles)
+ * - @/components/layout/PageLayout (POS: 根 layout 客户端入口，shell-first)
  *
  * [OUTPUT]
- * LocalizedProviders: Suspense-bound locale/messages provider tree for the app shell.
+ * - LocalizedProviders: locale/messages provider tree for the app shell.
  *
  * [POS]
- * Root i18n provider assembly. Reads cookie locale inside Suspense so cacheComponents builds stay instant-safe.
+ * Root i18n provider assembly. The entry resolves the locale and loads shell namespaces before mounting the router.
  */
-import { getLocale, getMessages } from 'next-intl/server';
 import type { ReactNode } from 'react';
 
 import type { Locale } from '@/i18n/config';
@@ -42,14 +41,14 @@ import { SessionMapTrigger } from '@/components/features/session-map';
 import { WorkbenchToggleTrigger, MultiTabWorkbench } from '@/components/features/workbench';
 
 interface LocalizedProvidersProps {
+  locale: Locale;
+  shellMessages: Messages;
   children: ReactNode;
 }
 
-export async function LocalizedProviders({ children }: LocalizedProvidersProps) {
+export function LocalizedProviders({ locale, shellMessages, children }: LocalizedProvidersProps) {
   // 开发者工具（UI 检查器、端口面板）只在本地开发模式渲染，生产包对终端用户不可见
   const isDev = process.env.NODE_ENV !== 'production';
-  const locale = await getLocale();
-  const messages = await getMessages();
 
   return (
     <>
@@ -58,7 +57,7 @@ export async function LocalizedProviders({ children }: LocalizedProvidersProps) 
         <ThemeProvider>
           <ThemeProfileProvider>
             <TooltipProvider delayDuration={300} skipDelayDuration={100}>
-              <ClientIntlProvider locale={locale as Locale} shellMessages={messages as Messages}>
+              <ClientIntlProvider locale={locale} shellMessages={shellMessages}>
                 <ToastServiceInitializer />
                 <AuthInitializer />
                 <SettingsSyncInitializer />

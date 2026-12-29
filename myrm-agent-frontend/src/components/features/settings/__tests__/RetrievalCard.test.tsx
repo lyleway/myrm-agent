@@ -86,7 +86,7 @@ describe('RetrievalCard', () => {
     fireEvent.click(enableButton());
 
     await waitFor(() => expect(screen.getByText('embedding.enabled')).toBeInTheDocument());
-    expect(requestedUrls()).toEqual(['/api/retrieval/validate/embedding']);
+    expect(requestedUrls()).toEqual(['/api/v1/integrations/retrieval/embedding']);
     expect(requestBody()).toMatchObject({ model: 'openai/BAAI/bge-m3', api_key: 'sk-typed', provider: 'siliconflow' });
     expect(screen.getByText('validationMessages.successWithDimension')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'embedding.enable' })).not.toBeInTheDocument();

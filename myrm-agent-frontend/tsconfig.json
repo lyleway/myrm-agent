@@ -1,7 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
   "include": [
-    "next-env.d.ts",
     "locales/*.json",
     "../shared/**/*.json",
     "src/**/*.mts",
@@ -9,9 +8,14 @@
     "src/**/*.tsx",
     "*.ts",
     "*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    ".next-dev/dev/types/**/*.ts"
+    "vite.config.mts"
   ],
-  "exclude": ["node_modules", ".next", ".next-dev", ".next-isolated-*", "dist", "build"]
+  "exclude": [
+    "node_modules",
+    ".next",
+    ".next-dev",
+    ".next-isolated-*",
+    "dist",
+    "build"
+  ]
 }

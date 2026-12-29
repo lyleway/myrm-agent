@@ -1,27 +1,13 @@
-/**
- * [INPUT]
- * - components/features/health/DoctorDashboard.tsx::DoctorDashboard (POS: 系统诊断看板主组件)
- *
- * [OUTPUT]
- * - HealthPage: 系统诊断的 Next.js 独立路由页面。
- *
- * [POS]
- * 页面级入口组件。提供独立的 /health 路由访问健康诊断面板体系。
- */
-import { getTranslations } from 'next-intl/server';
+'use client';
+
+import { useTranslations } from 'use-intl';
 import { DoctorDashboard } from '@/components/features/health/DoctorDashboard';
+import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'health' });
-  return {
-    title: `${t('title')} - MyrmAgent`,
-  };
-}
-
-export default async function HealthPage(props: { params: Promise<{ locale: string }> }) {
-  const { locale } = await props.params;
-  const t = await getTranslations({ locale, namespace: 'health' });
+export default function HealthPage() {
+  const t = useTranslations('health');
+  const title = `${t('title')} - MyrmAgent`;
+  useDocumentTitle(title);
 
   return (
     <div className="flex h-full w-full flex-col bg-background p-4 md:p-8">

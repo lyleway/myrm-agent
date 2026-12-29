@@ -56,7 +56,8 @@ export default function PricingPage() {
       const authToken = token || localStorage.getItem('auth_token');
       const localeRegion = typeof navigator !== 'undefined' ? navigator.language.split('-')[1] : undefined;
       const country = localeRegion?.toUpperCase().match(/^[A-Z]{2}$/)?.[0];
-      const response = await fetch('/api/checkout', {
+      const origin = window.location.origin;
+      const response = await fetch('/api/billing/checkout', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -64,10 +65,12 @@ export default function PricingPage() {
         },
         body: JSON.stringify({
           plan: planKey,
-          billingCycle: isYearly ? 'yearly' : 'monthly',
+          billing_cycle: isYearly ? 'yearly' : 'monthly',
           email: user?.email,
-          enableTrial,
+          enable_trial: enableTrial,
           ...(country ? { country } : {}),
+          success_url: `${origin}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${origin}/payment/cancel`,
         }),
       });
 
@@ -76,7 +79,7 @@ export default function PricingPage() {
         return;
       }
 
-      const { checkoutUrl } = (await response.json()) as { checkoutUrl?: string };
+      const { checkout_url: checkoutUrl } = (await response.json()) as { checkout_url?: string };
       if (!checkoutUrl) {
         toast.error(t('checkoutFailed'));
         return;

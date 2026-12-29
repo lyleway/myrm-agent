@@ -1,16 +1,14 @@
-'use server';
+import { defaultLocale, type Locale } from '@/i18n/config';
+import { NEXT_LOCALE_COOKIE_NAME, getClientLocale, parseLocaleQueryParam } from '@/lib/utils/locale';
 
-import { cookies } from 'next/headers';
-
-import { defaultLocale, Locale } from '@/i18n/config';
-import { NEXT_LOCALE_COOKIE_NAME, parseLocaleQueryParam } from '@/lib/utils/locale';
-
-export async function getLocale(): Promise<Locale> {
-  // A stale or foreign cookie value (e.g. `zh-CN`) has no namespace directory; fall back instead of 500-ing the page.
-  const cookieValue = (await cookies()).get(NEXT_LOCALE_COOKIE_NAME)?.value ?? null;
-  return parseLocaleQueryParam(cookieValue) ?? defaultLocale;
+/** Read the active locale from the cookie the SPA entry writes; unsupported or missing values fall back to zh. */
+export function getLocale(): Locale {
+  return parseLocaleQueryParam(getClientLocale()) ?? defaultLocale;
 }
 
-export async function setLocale(locale: Locale) {
-  (await cookies()).set(NEXT_LOCALE_COOKIE_NAME, locale);
+/** Persist the selected locale cookie so a reload boots the whole shell in the new language. */
+export function setLocale(locale: Locale): void {
+  document.cookie = `${NEXT_LOCALE_COOKIE_NAME}=${locale}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`;
 }
+
+export type { Locale };

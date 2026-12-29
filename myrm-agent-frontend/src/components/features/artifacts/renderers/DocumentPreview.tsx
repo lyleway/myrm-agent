@@ -95,7 +95,7 @@ const ReactMarkdownRenderer: React.FC<MarkdownProps> = memo(({ content, resolveU
         img: ({ node: _node, src, alt, ...props }: { node?: unknown; src?: string | Blob; alt?: string }) => (
           // oxlint-disable-next-line next/no-img-element -- src is an arbitrary address written in the document, which next/image cannot optimize
           <img
-            src={src && typeof src === 'string' && resolveUrl ? resolveUrl(src) : src}
+            src={typeof src === 'string' && resolveUrl ? resolveUrl(src) : typeof src === 'string' ? src : undefined}
             alt={alt || ''}
             loading="lazy"
             className="rounded-lg shadow-md max-w-full h-auto"

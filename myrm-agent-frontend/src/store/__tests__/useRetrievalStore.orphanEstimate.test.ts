@@ -26,7 +26,7 @@ function createServer(configSync: ConfigSyncOutcome): { requests: RequestKind[];
 
   const answer = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
-    if (url.endsWith('/api/retrieval/validate/embedding')) {
+    if (url.endsWith('/api/v1/integrations/retrieval/embedding')) {
       requests.push('validate');
       return json({ success: true, message: 'ok' });
     }

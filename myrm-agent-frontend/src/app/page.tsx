@@ -1,16 +1,12 @@
+'use client';
+
+import { useTranslations } from 'use-intl';
 import ChatWindowNew from '@/components/features/chat-window/ChatWindow';
-import { Metadata } from 'next';
-import { getBuildTimeMetadataMessages } from '@/lib/metadata/static-metadata';
+import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 
-const metadataMessages = getBuildTimeMetadataMessages();
+export default function Home() {
+  const t = useTranslations('metadata');
+  useDocumentTitle(t('chatPageTitle'));
 
-export const metadata: Metadata = {
-  title: metadataMessages.chatPageTitle,
-  description: metadataMessages.chatPageDescription,
-};
-
-const Home = () => {
   return <ChatWindowNew />;
-};
-
-export default Home;
+}

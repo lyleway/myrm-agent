@@ -19,6 +19,7 @@
 import { create } from 'zustand';
 import { getConfigSyncManager, type RetrievalConfigValue } from '@/services/config';
 import { EMBEDDING_PROVIDERS, toRoutedModelId } from '@/lib/search/retrievalProviders';
+import { getApiUrl } from '@/lib/api-url';
 import { getMemoryOrphanEstimate, getMemoryReindexStatus, startMemoryReindex } from '@/services/memory/reindex';
 import { DEFAULT_CONFIG } from './retrieval/defaults';
 import { estimateOrphansOnceSaved, syncToManager } from './retrieval/persistence';
@@ -106,7 +107,7 @@ export const useRetrievalStore = create<RetrievalStore>()((set, get) => ({
       const providerConfig = EMBEDDING_PROVIDERS.find((p) => p.id === config.provider);
       const apiBase = config.apiBase || providerConfig?.defaultApiBase || null;
 
-      const response = await fetch('/api/retrieval/validate/embedding', {
+      const response = await fetch(getApiUrl('/integrations/retrieval/embedding'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

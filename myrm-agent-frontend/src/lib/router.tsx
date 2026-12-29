@@ -71,3 +71,4 @@ export function notFound(): never {
 }
 
 export { toNavigateOptions };
+export { Navigate } from 'react-router-dom';

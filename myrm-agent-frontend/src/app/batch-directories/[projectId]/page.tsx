@@ -13,7 +13,7 @@
  * BatchDirectory 详情页薄壳。装配头部动作栏、进度概览、范围卡片与任务表；非终态项目每 10 秒自动刷新。
  */
 
-import { useRouter } from '@/lib/router';
+import { useParams, useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { ChevronLeft, Clock } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
@@ -26,10 +26,11 @@ import { deriveProjectFlags } from '@/components/features/batch-directory/batchP
 import { useBatchProjectActions } from '@/components/features/batch-directory/useBatchProjectActions';
 import { useBatchProjectDetail } from '@/components/features/batch-directory/useBatchProjectDetail';
 
-export default function BatchProjectDetailPage({ params }: { params: Promise<{ projectId: string }> }) {
+export default function BatchProjectDetailPage() {
   const t = useTranslations('batchDirectory');
   const router = useRouter();
-  const { projectId, project, loading, refresh } = useBatchProjectDetail(params);
+  const params = useParams<{ projectId: string }>();
+  const { projectId, project, loading, refresh } = useBatchProjectDetail(params.projectId ?? '');
   const actions = useBatchProjectActions({ projectId, projectName: project?.name ?? '', refresh });
 
   if (loading) {

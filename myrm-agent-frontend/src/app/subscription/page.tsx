@@ -104,21 +104,27 @@ export default function SubscriptionPage() {
       const authToken = localStorage.getItem('auth_token');
       const localeRegion = typeof navigator !== 'undefined' ? navigator.language.split('-')[1] : undefined;
       const country = localeRegion?.toUpperCase().match(/^[A-Z]{2}$/)?.[0];
-      const response = await fetch('/api/topup', {
+      const origin = window.location.origin;
+      const response = await fetch('/api/billing/topup', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ amount_usd: amountUsd, ...(country ? { country } : {}) }),
+        body: JSON.stringify({
+          amount_usd: amountUsd,
+          ...(country ? { country } : {}),
+          success_url: `${origin}/payment/success?type=topup&session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${origin}/payment/cancel`,
+        }),
       });
       if (!response.ok) {
         toast.error(tBilling('checkoutFailed'));
         return;
       }
-      const data = (await response.json()) as { checkoutUrl?: string };
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
+      const data = (await response.json()) as { checkout_url?: string };
+      if (data.checkout_url) {
+        window.location.href = data.checkout_url;
       }
     } catch {
       toast.error(tBilling('checkoutFailed'));
@@ -181,7 +187,8 @@ export default function SubscriptionPage() {
     const toastId = toast.loading(tSubscription('openingPortal'));
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/portal', {
+      const returnUrl = encodeURIComponent(`${window.location.origin}/subscription`);
+      const response = await fetch(`/api/billing/portal?return_url=${returnUrl}`, {
         method: 'GET',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });

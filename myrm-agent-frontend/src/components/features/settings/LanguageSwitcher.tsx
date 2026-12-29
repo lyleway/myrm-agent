@@ -19,6 +19,7 @@ const LanguageSwitcher = () => {
   const handleLanguageChange = async (newLocale: Locale) => {
     setLocale(newLocale);
     await persistLocaleToPersonalSettings(newLocale);
+    window.location.reload();
   };
 
   return (

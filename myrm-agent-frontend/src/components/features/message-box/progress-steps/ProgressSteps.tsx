@@ -149,7 +149,7 @@ const ProgressSteps: React.FC<ProgressStepsProps> = React.memo(({ messageId, ste
         role="presentation"
       >
         {/* The child components use these animation classes, so they are global rather than scoped to this file. */}
-        <style jsx>{`
+        <style>{`
           @keyframes progressFlow {
             0% {
               transform: translateY(-100%);
