@@ -172,6 +172,10 @@ export interface ApiKeyConfig {
   key: string;
   remark: string;
   isActive: boolean;
+  /** True when the server returned a write-only redacted credential whose secret value is omitted. */
+  redacted?: boolean;
+  /** True when the server confirms a stored non-empty secret even if `key` is redacted in the client view. */
+  hasKey?: boolean;
 }
 
 export type CredentialPoolStrategy = 'round_robin' | 'fill_first' | 'least_used' | 'random';
@@ -197,8 +201,12 @@ export interface ProviderConfig {
 export const LOCAL_NO_AUTH_API_KEY_MARKER = '__myrm_local_no_auth__';
 export const OAUTH_AUTH_API_KEY_MARKER = '__myrm_oauth_token__';
 
+export const isUsableApiKeyEntry = (entry: ApiKeyConfig): boolean => {
+  return Boolean(entry.isActive && (entry.key.trim().length > 0 || entry.redacted || entry.hasKey));
+};
+
 export const hasActiveApiKey = (provider: Pick<ProviderConfig, 'apiKeys'>): boolean => {
-  return provider.apiKeys?.some((k) => k.isActive && k.key) ?? false;
+  return provider.apiKeys?.some(isUsableApiKeyEntry) ?? false;
 };
 
 export const supportsProviderNoAuth = (provider: Pick<ProviderConfig, 'id' | 'providerType' | 'apiUrl'>): boolean => {

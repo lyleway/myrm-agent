@@ -15,6 +15,7 @@
 
 import { apiRequest } from '@/lib/api';
 import { discoverModelsFromEndpoint, type EndpointModelMetadata } from '@/services/llm-config';
+import { DISCOVERY_FAILURE_COOLDOWN_MS } from '@/store/config/providerDiscoveryState';
 import type { DiscoveredModelInfo } from '@/store/config/providerTypes';
 import {
   APP_TO_MODELS_DEV_PROVIDER_MAP,
@@ -32,6 +33,23 @@ export * from './models-dev-merge';
 let cachedData: ModelsDevApiResponse | null = null;
 let cacheTimestamp = 0;
 const CACHE_TTL = 5 * 60 * 1000;
+
+interface DiscoveryCooldownEntry {
+  failedAt: number;
+  error: string;
+  preservedModels: string[];
+  normalizedApiUrl?: string;
+}
+
+const discoveryFailureCooldown = new Map<string, DiscoveryCooldownEntry>();
+
+function discoveryCooldownKey(apiUrl: string, providerId?: string): string {
+  return `${providerId ?? ''}::${apiUrl.trim().replace(/\/+$/, '')}`;
+}
+
+export function resetDiscoveryCooldownForTest(): void {
+  discoveryFailureCooldown.clear();
+}
 
 export async function fetchModelsDevData(forceRefresh = false): Promise<ModelsDevApiResponse> {
   const now = Date.now();
@@ -60,6 +78,9 @@ export interface GetModelsResult {
   discoveredByModel?: Record<string, DiscoveredModelInfo>;
   normalizedApiUrl?: string;
   apiError?: string;
+  /** True when live `/models` discovery failed and callers must keep previously confirmed models. */
+  stale?: boolean;
+  lastRefreshError?: string;
 }
 
 export interface FetchModelsFromApiResult {
@@ -68,46 +89,96 @@ export interface FetchModelsFromApiResult {
   modelMetadata?: Record<string, EndpointModelMetadata>;
   normalizedApiUrl?: string;
   error?: string;
+  /** True when discovery failed transiently and preserved previously confirmed models. */
+  stale?: boolean;
+  lastRefreshError?: string;
 }
 
 export async function fetchModelsFromApi(
   apiUrl: string,
   apiKey?: string,
-  options?: { providerId?: string; probeModels?: string[] },
+  options?: {
+    providerId?: string;
+    probeModels?: string[];
+    previousModels?: readonly string[];
+    forceRefresh?: boolean;
+  },
 ): Promise<FetchModelsFromApiResult> {
+  const previousModels = options?.previousModels ? [...options.previousModels] : [];
   if (!apiUrl) {
-    return { success: false, models: [], error: 'API URL is required' };
+    return { success: false, models: previousModels, error: 'API URL is required' };
+  }
+
+  const key = discoveryCooldownKey(apiUrl, options?.providerId);
+  const now = Date.now();
+  const cooled = discoveryFailureCooldown.get(key);
+  if (!options?.forceRefresh && cooled && now - cooled.failedAt < DISCOVERY_FAILURE_COOLDOWN_MS) {
+    const preserved = previousModels.length > 0 ? previousModels : [...cooled.preservedModels];
+    return {
+      success: false,
+      models: preserved,
+      normalizedApiUrl: cooled.normalizedApiUrl,
+      error: cooled.error,
+      stale: true,
+      lastRefreshError: cooled.error,
+    };
   }
 
   try {
     const result = await discoverModelsFromEndpoint(apiUrl, apiKey, options);
     if (!result.success) {
+      const errorMessage = result.error || 'Model discovery failed';
+      discoveryFailureCooldown.set(key, {
+        failedAt: Date.now(),
+        error: errorMessage,
+        preservedModels: previousModels,
+        normalizedApiUrl: result.normalized_api_url,
+      });
       return {
         success: false,
-        models: [],
+        models: previousModels,
         normalizedApiUrl: result.normalized_api_url,
-        error: result.error || 'Model discovery failed',
+        error: errorMessage,
+        stale: true,
+        lastRefreshError: errorMessage,
       };
     }
 
+    discoveryFailureCooldown.delete(key);
     return {
       success: true,
       models: result.models || [],
       modelMetadata: result.model_metadata,
       normalizedApiUrl: result.normalized_api_url,
+      stale: false,
     };
   } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Network error';
+    discoveryFailureCooldown.set(key, {
+      failedAt: Date.now(),
+      error: errorMessage,
+      preservedModels: previousModels,
+    });
     return {
       success: false,
-      models: [],
-      error: error instanceof Error ? error.message : 'Network error',
+      models: previousModels,
+      error: errorMessage,
+      stale: true,
+      lastRefreshError: errorMessage,
     };
   }
 }
 
 export async function getModelsForProvider(
   appProviderId: string,
-  options?: { providerType?: string; apiUrl?: string; apiKey?: string; probeModels?: string[] },
+  options?: {
+    providerType?: string;
+    apiUrl?: string;
+    apiKey?: string;
+    probeModels?: string[];
+    previousModels?: readonly string[];
+    forceRefresh?: boolean;
+  },
 ): Promise<GetModelsResult> {
   const [data, apiResult] = await Promise.all([
     fetchModelsDevData().catch(() => ({}) as ModelsDevApiResponse),
@@ -115,6 +186,8 @@ export async function getModelsForProvider(
       ? fetchModelsFromApi(options.apiUrl, options.apiKey, {
           providerId: appProviderId,
           probeModels: options.probeModels,
+          previousModels: options.previousModels,
+          forceRefresh: options.forceRefresh,
         })
       : Promise.resolve<FetchModelsFromApiResult>({ success: false, models: [], error: 'No API URL' }),
   ]);
@@ -142,7 +215,10 @@ export async function getModelsForProvider(
       provider,
       models: allModelsDevModels,
       source: 'models.dev',
+      apiModels: apiResult.models.length > 0 ? apiResult.models : undefined,
       apiError: apiResult.error,
+      stale: true,
+      lastRefreshError: apiResult.lastRefreshError ?? apiResult.error,
     };
   }
 

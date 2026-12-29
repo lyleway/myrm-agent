@@ -15,10 +15,12 @@ import { fetchProviderOAuthStatus, getProviderOAuthProviderByProviderId } from '
 import type { ProviderConfig } from '@/store/config/providerTypes';
 
 type ApplyFlag = (providerId: string, update: Pick<ProviderConfig, 'oauthConnected'>) => void;
+type OnTransientFailure = (providerId: string, error: string) => void;
 
 /**
  * Asks the server for the login state of every subscription provider in `providers` and corrects the flags that
- * differ. A provider whose request fails keeps its flag, because an unreachable server proves nothing about the login.
+ * differ. A provider whose request fails keeps its flag and reports a transient failure, because an unreachable server
+ * proves nothing about the login.
  *
  * Every answer is compared with the flag the provider had when its request was sent. An answer that is older than a
  * login or logout completed in the meantime therefore agrees with that snapshot and changes nothing.
@@ -26,6 +28,7 @@ type ApplyFlag = (providerId: string, update: Pick<ProviderConfig, 'oauthConnect
 export async function reconcileProviderOAuthFlags(
   providers: readonly ProviderConfig[],
   applyFlag: ApplyFlag,
+  onTransientFailure?: OnTransientFailure,
 ): Promise<void> {
   await Promise.all(
     providers.map(async (provider) => {
@@ -39,8 +42,10 @@ export async function reconcileProviderOAuthFlags(
         if (connected !== flagAtRequest) {
           applyFlag(provider.id, { oauthConnected: connected });
         }
-      } catch {
-        // Offline or signed out: nothing is known, so nothing changes.
+      } catch (error) {
+        // Offline or transient failure: preserve existing flag and mark provider stale.
+        const message = error instanceof Error ? error.message : 'OAuth status check failed';
+        onTransientFailure?.(provider.id, message);
       }
     }),
   );

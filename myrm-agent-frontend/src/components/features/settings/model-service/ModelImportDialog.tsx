@@ -178,6 +178,8 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
     const [modelsSource, setModelsSource] = useState<ModelsSource>('api');
     const [selectedModelIds, setSelectedModelIds] = useState<Set<string>>(new Set());
     const mergeDiscoveredModelInfo = useProviderStore((state) => state.mergeDiscoveredModelInfo);
+    const recordProviderDiscoverySuccess = useProviderStore((state) => state.recordProviderDiscoverySuccess);
+    const recordProviderDiscoveryFailure = useProviderStore((state) => state.recordProviderDiscoveryFailure);
 
     useEffect(() => {
       if (!open) {
@@ -195,10 +197,22 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
       setDiscoveredByModel({});
       setSelectedModelIds(new Set());
 
-      getModelsForProvider(providerId, { providerType, apiUrl, apiKey })
-        .then(({ models: providerModels, discoveredByModel: discovered, apiError, source }) => {
+      getModelsForProvider(providerId, {
+        providerType,
+        apiUrl,
+        apiKey,
+        previousModels: existingModels,
+      })
+        .then(({ models: providerModels, discoveredByModel: discovered, apiError, source, apiModels, stale }) => {
           if (cancelled) {
             return;
+          }
+          if (apiUrl) {
+            if (stale || apiError) {
+              recordProviderDiscoveryFailure?.(providerId, apiError || t('loadFailed'));
+            } else if (apiModels && apiModels.length > 0) {
+              recordProviderDiscoverySuccess?.(providerId, apiModels);
+            }
           }
           setModels(providerModels);
           setDiscoveredByModel(discovered ?? {});
@@ -211,7 +225,11 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
           if (cancelled) {
             return;
           }
-          setError(err.message || t('loadFailed'));
+          const message = err.message || t('loadFailed');
+          if (apiUrl) {
+            recordProviderDiscoveryFailure?.(providerId, message);
+          }
+          setError(message);
         })
         .finally(() => {
           if (!cancelled) {
@@ -222,7 +240,17 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
       return () => {
         cancelled = true;
       };
-    }, [open, providerId, providerType, apiUrl, apiKey, t]);
+    }, [
+      open,
+      providerId,
+      providerType,
+      apiUrl,
+      apiKey,
+      existingModels,
+      recordProviderDiscoveryFailure,
+      recordProviderDiscoverySuccess,
+      t,
+    ]);
 
     // 过滤后的模型列表
     const filteredModels = useMemo(() => {

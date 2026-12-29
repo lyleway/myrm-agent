@@ -14,6 +14,6 @@
 | `MediaFallbackCard.tsx`             | 视觉/视频备用卡的共用版式与按需健康探测（`useFallbackHealthCheck`）                                                           |
 | `VisionFallbackCard.tsx`            | 视觉备用卡；主模型与备用都不能读图时给出一键推荐（应用后同步配置并探测）                                                      |
 | `VideoFallbackCard.tsx`             | 视频备用卡                                                                                                                    |
-| `useClearInvalidModelSelections.ts` | provider 配置加载后，一次性清除指向已不可用 provider/模型的选择（`isSelectionUsable`）                                        |
+| `useClearInvalidModelSelections.ts` | provider 配置加载后，基于 `hasUsableProviderAuth`（支持本地免密钥、OAuth、脱敏 active key）与发现 `stale` 保旧语义，一次性清除指向已删除/禁用 provider 或非 `stale` 态已移除模型的选择 |
 | `EnabledModelSelect.tsx`            | 启用模型选择（复用 `model-picker-catalog` 按完整 `providerId/rawModel` 键合并本地与服务端能力）；OpenCode Contributor 选中时展示 consent 提示 |
 | `TemperatureSlider.tsx`             | 温度滑块                                                                                                                      |

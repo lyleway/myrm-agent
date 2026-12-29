@@ -14,10 +14,12 @@ endpoint observations bound to normalized base URL, strict catalog entries, and 
 from __future__ import annotations
 
 import logging
+import threading
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.api.config import ModelIdentity, ResolvedContextWindow
 from myrm_agent_harness.toolkits.llms.catalog import (
+    catalog_generation,
     infer_builtin_cloud_facts,
     is_builtin_cloud_provider,
     model_info,
@@ -31,6 +33,28 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+_FALLBACK_WARN_LOCK = threading.Lock()
+_FALLBACK_WARN_GENERATION = -1
+_FALLBACK_WARNED_ROUTES: set[tuple[str | None, str]] = set()
+_MAX_FALLBACK_WARNED_ROUTES = 4096
+
+
+def _should_log_default_fallback(provider_hint: str | None, model: str) -> bool:
+    """Emit at most one ``source=default_fallback`` warning per ``(provider_hint, model)`` per catalog generation."""
+    global _FALLBACK_WARN_GENERATION
+    generation = catalog_generation()
+    route = (provider_hint, model)
+    with _FALLBACK_WARN_LOCK:
+        if generation != _FALLBACK_WARN_GENERATION:
+            _FALLBACK_WARNED_ROUTES.clear()
+            _FALLBACK_WARN_GENERATION = generation
+        if route in _FALLBACK_WARNED_ROUTES:
+            return False
+        if len(_FALLBACK_WARNED_ROUTES) >= _MAX_FALLBACK_WARNED_ROUTES:
+            _FALLBACK_WARNED_ROUTES.clear()
+        _FALLBACK_WARNED_ROUTES.add(route)
+        return True
 
 
 def _catalog_query_parts(
@@ -194,7 +218,7 @@ def enrich_model_context_window(
         return cfg
 
     _, provider_hint = _catalog_query_parts(cfg.model, cfg.model_identity)
-    if is_builtin_cloud_provider(provider_hint):
+    if is_builtin_cloud_provider(provider_hint) and _should_log_default_fallback(provider_hint, cfg.model):
         logger.warning(
             "Context window unresolved for built-in cloud model=%s (provider=%s); "
             "downstream will fall back to default_max_context_tokens (source=default_fallback)",
