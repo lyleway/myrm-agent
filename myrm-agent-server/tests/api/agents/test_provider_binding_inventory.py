@@ -204,7 +204,12 @@ async def test_binding_inventory_handles_providers_bundle_json_and_encrypted_use
 ) -> None:
     import json
 
-    from app.api.agents.providers import BatchMigrateRequest, batch_migrate_provider
+    from app.api.agents.providers import (
+        BatchMigratePreviewResponse,
+        BatchMigrateRequest,
+        BatchMigrateResponse,
+        batch_migrate_provider,
+    )
 
     # Providers bundle fallback when split `defaultModelConfig` row is absent (JSON-encoded string + encrypted row).
     bundle_payload = {
@@ -250,6 +255,7 @@ async def test_binding_inventory_handles_providers_bundle_json_and_encrypted_use
             ),
             db,
         )
+        assert isinstance(preview, BatchMigratePreviewResponse)
         assert preview.affected_count == 1
         applied = await batch_migrate_provider(
             BatchMigrateRequest(
@@ -261,6 +267,7 @@ async def test_binding_inventory_handles_providers_bundle_json_and_encrypted_use
             ),
             db,
         )
+        assert isinstance(applied, BatchMigrateResponse)
         assert applied.updated_count == 1
 
         # Clear remaining bundle_gw bindings from providers bundle row.

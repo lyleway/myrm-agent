@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import date
 
 import pytest
@@ -24,13 +24,13 @@ def _clean_catalog() -> Iterator[None]:
     reset_catalog_snapshot()
 
 
-def _profile(*, model_selection: dict[str, object] | None = None) -> ResolvedAgentProfile:
+def _profile(*, model_selection: Mapping[str, object] | None = None) -> ResolvedAgentProfile:
     return ResolvedAgentProfile(
         agent_id="agent-r11",
         skill_ids=(),
         mcp_ids=(),
         enabled_builtin_tools=("web_search",),
-        model_selection=model_selection,
+        model_selection=dict(model_selection) if model_selection is not None else None,
     )
 
 
