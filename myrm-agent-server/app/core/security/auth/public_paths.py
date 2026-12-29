@@ -39,6 +39,19 @@ PUBLIC_EXACT_PATHS: frozenset[str] = frozenset(
 )
 
 
+# Developer / scrape surfaces stay public on remote-exposed deployments but are open only to loopback on a local
+# install: when the backend is reachable from the LAN these would otherwise expose API schemas and runtime metrics.
+LOOPBACK_ONLY_PUBLIC_PREFIXES: tuple[str, ...] = ("/docs", "/redoc")
+LOOPBACK_ONLY_PUBLIC_EXACT_PATHS: frozenset[str] = frozenset({"/openapi.json", "/metrics"})
+
+
+def is_loopback_only_public_path(path: str) -> bool:
+    """Return True for public paths a non-loopback caller may use only on remote-exposed deployments."""
+    if path in LOOPBACK_ONLY_PUBLIC_EXACT_PATHS:
+        return True
+    return any(path == prefix or path.startswith(f"{prefix}/") for prefix in LOOPBACK_ONLY_PUBLIC_PREFIXES)
+
+
 def is_public_path(path: str, method: str) -> bool:
     """Return True when auth middleware should not require credentials for this request."""
     if path in PUBLIC_EXACT_PATHS or path.startswith(PUBLIC_PATH_PREFIXES):
@@ -47,9 +60,12 @@ def is_public_path(path: str, method: str) -> bool:
 
 
 __all__ = [
+    "LOOPBACK_ONLY_PUBLIC_EXACT_PATHS",
+    "LOOPBACK_ONLY_PUBLIC_PREFIXES",
     "PUBLIC_EXACT_PATHS",
     "PUBLIC_PATH_PREFIXES",
     "PUBLIC_READ_ONLY_EXACT_PATHS",
     "READ_ONLY_METHODS",
+    "is_loopback_only_public_path",
     "is_public_path",
 ]

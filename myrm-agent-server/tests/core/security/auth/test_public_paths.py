@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.security.auth.public_paths import PUBLIC_READ_ONLY_EXACT_PATHS, is_public_path
+from app.core.security.auth.public_paths import (
+    PUBLIC_READ_ONLY_EXACT_PATHS,
+    is_loopback_only_public_path,
+    is_public_path,
+)
 from tests.support.public_api_app import public_api_openapi
 
 _MUTATING_METHODS = ("POST", "PUT", "PATCH", "DELETE")
@@ -72,6 +76,23 @@ def test_self_authenticating_and_discovery_routes_stay_public(path: str, method:
 
 def test_regular_api_routes_are_not_public() -> None:
     assert not is_public_path("/api/v1/chats", "GET")
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/docs", True),
+        ("/docs/oauth2-redirect", True),
+        ("/redoc", True),
+        ("/openapi.json", True),
+        ("/metrics", True),
+        ("/health", False),
+        ("/api/v1/chats", False),
+        ("/docsomething", False),
+    ],
+)
+def test_development_and_metrics_paths_are_marked_loopback_only(path: str, expected: bool) -> None:
+    assert is_loopback_only_public_path(path) is expected
 
 
 def test_every_public_probe_path_is_a_live_get_route() -> None:

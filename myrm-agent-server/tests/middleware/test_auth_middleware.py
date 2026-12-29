@@ -68,6 +68,21 @@ async def test_public_health_skips_auth(auth_app: FastAPI) -> None:
     assert response.json()["status"] == "healthy"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/metrics"])
+async def test_local_mode_keeps_developer_and_metrics_surfaces_on_loopback(auth_app: FastAPI, path: str) -> None:
+    for route in ("/docs", "/redoc", "/openapi.json", "/metrics"):
+        auth_app.add_api_route(route, lambda: {"ok": True}, methods=["GET"])
+
+    loopback = ASGITransport(app=auth_app, client=("127.0.0.1", 50000))
+    async with AsyncClient(transport=loopback, base_url="http://127.0.0.1") as client:
+        assert (await client.get(path)).status_code == 200
+
+    lan = ASGITransport(app=auth_app, client=("192.168.1.50", 50000))
+    async with AsyncClient(transport=lan, base_url="http://127.0.0.1") as client:
+        assert (await client.get(path)).status_code == 401
+
+
 _REMOTE_API_KEY = "test-remote-key"
 
 
