@@ -1,0 +1,129 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import useProviderStore from '@/store/useProviderStore';
+import ModelInfoCard from '../ModelInfoCard';
+
+const getModelsForProvider = vi.hoisted(() => vi.fn());
+const toastMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/services/models-dev', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/models-dev')>()),
+  getModelsForProvider,
+}));
+
+vi.mock('@/hooks/shared/useToast', () => ({
+  toast: toastMock,
+}));
+
+vi.mock('@/components/features/settings/JsonEditor', () => ({
+  default: () => <div data-testid="json-editor" />,
+}));
+
+vi.mock('@/components/features/settings/default-model/TemperatureSlider', () => ({
+  default: () => <div data-testid="temperature-slider" />,
+}));
+
+vi.mock('use-intl', () => ({
+  useTranslations: () => (key: string) => key,
+}));
+
+describe('ModelInfoCard — R4 max_output_tokens override & unknown 128K fallback disclosure', () => {
+  const setModelInfo = vi.fn();
+
+  beforeEach(() => {
+    setModelInfo.mockReset();
+    toastMock.mockReset();
+    getModelsForProvider.mockReset();
+    useProviderStore.setState({
+      providers: [
+        {
+          id: 'custom_gw',
+          routingProfile: 'openai',
+          name: 'Custom GW',
+          isBuiltIn: false,
+          isEnabled: true,
+          apiKeys: [{ id: 'k1', key: 'sk-test', remark: '', isActive: true }],
+          apiUrl: 'https://gw.example.test/v1',
+          enabledModels: ['mystery-model'],
+          availableModels: ['mystery-model'],
+          providerType: 'openai-like',
+        },
+      ],
+      customModelInfo: {},
+      discoveredModelInfo: {},
+      setModelInfo,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('discloses the 128K fallback estimate when context window is unknown and saves max_output_tokens overrides', async () => {
+    getModelsForProvider.mockResolvedValue({
+      provider: null,
+      models: [],
+      source: 'models.dev',
+    });
+
+    render(
+      <ModelInfoCard
+        providerId="custom_gw"
+        model="mystery-model"
+        providerType="openai-like"
+        apiUrl="https://gw.example.test/v1"
+        apiKey="sk-test"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('defaultContextFallbackHint')).toBeInTheDocument();
+    });
+
+    const inputs = screen.getAllByRole('spinbutton');
+    // inputs[0] = max_input_tokens, inputs[1] = max_output_tokens
+    fireEvent.change(inputs[1], { target: { value: '32768' } });
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+
+    expect(setModelInfo).toHaveBeenCalledWith(
+      'custom_gw',
+      'mystery-model',
+      expect.objectContaining({
+        source: 'user',
+        max_output_tokens: 32768,
+      }),
+    );
+  });
+
+  it('hides the 128K fallback disclosure when the model has a declared context window', async () => {
+    getModelsForProvider.mockResolvedValue({
+      provider: null,
+      models: [
+        {
+          id: 'mystery-model',
+          name: 'Mystery Model',
+          limit: { context: 200000, output: 16384 },
+        },
+      ],
+      source: 'models.dev',
+    });
+
+    render(
+      <ModelInfoCard
+        providerId="custom_gw"
+        model="mystery-model"
+        providerType="openai-like"
+        apiUrl="https://gw.example.test/v1"
+        apiKey="sk-test"
+      />,
+    );
+
+    await waitFor(() => {
+      const inputs = screen.getAllByRole('spinbutton');
+      expect(inputs[0]).toHaveAttribute('placeholder', '200000');
+      expect(inputs[1]).toHaveAttribute('placeholder', '16384');
+    });
+    expect(screen.queryByText('defaultContextFallbackHint')).not.toBeInTheDocument();
+  });
+});

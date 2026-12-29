@@ -142,6 +142,8 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     return {
       max_input_tokens:
         userOverrides.max_input_tokens ?? discoveredWindow ?? catalogPreview?.max_input_tokens,
+      max_output_tokens:
+        userOverrides.max_output_tokens ?? discoveredInfo?.max_output_tokens ?? catalogPreview?.max_output_tokens,
       input_cost_per_million:
         userOverrides.input_cost_per_million ?? catalogPreview?.input_cost_per_million,
       output_cost_per_million:
@@ -298,6 +300,19 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
           }
           tooltip={t('contextTokensHint')}
           onChange={(v) => updateField('max_input_tokens', v)}
+        />
+        {effectiveDisplay.max_input_tokens === undefined && !isRefreshing && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-400 pt-1">{t('defaultContextFallbackHint')}</p>
+        )}
+        <EditableField
+          label={t('maxOutputTokens')}
+          value={userOverrides.max_output_tokens}
+          type="number"
+          placeholder={
+            effectiveDisplay.max_output_tokens !== undefined ? String(effectiveDisplay.max_output_tokens) : ''
+          }
+          tooltip={t('maxOutputTokensHint')}
+          onChange={(v) => updateField('max_output_tokens', v)}
         />
       </div>
 

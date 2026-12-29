@@ -89,6 +89,8 @@ def is_legacy_empty_api_shell(record: Mapping[str, object] | None) -> bool:
         return False
     if _positive_int(record.get("max_input_tokens")) is not None:
         return False
+    if _positive_int(record.get("max_output_tokens")) is not None:
+        return False
     for key in _NUMERIC_COST_KEYS:
         if _non_negative_number(record.get(key)) is not None:
             return False
@@ -212,6 +214,18 @@ class LayeredModelRecords:
 
     def legacy_api_window(self) -> int | None:
         return _positive_int(self.legacy_api.get("max_input_tokens")) if self.legacy_api else None
+
+    def effective_max_output_tokens(self) -> int | None:
+        """Return confirmed output ceiling override (`user > discovered`)."""
+        user_out = _positive_int(self.user_override.get("max_output_tokens")) if self.user_override else None
+        if user_out is not None:
+            return user_out
+        if self.discovered:
+            return _positive_int(self.discovered.get("max_output_tokens"))
+        return None
+
+    def legacy_api_max_output_tokens(self) -> int | None:
+        return _positive_int(self.legacy_api.get("max_output_tokens")) if self.legacy_api else None
 
     def effective_boolean(self, field: str) -> bool | None:
         """Return explicit boolean from `user > discovered` (omitting None; legacy_api checked after catalog)."""

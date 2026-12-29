@@ -252,6 +252,7 @@ export interface CustomModelInfo {
   source: 'api' | 'user';
   lastUpdated: string;
   max_input_tokens?: number;
+  max_output_tokens?: number;
   /** Cost per million input tokens (USD). Matches models.dev convention. */
   input_cost_per_million?: number;
   /** Cost per million output tokens (USD). Matches models.dev convention. */

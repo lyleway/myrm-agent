@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
 from myrm_agent_harness.toolkits.llms.ephemeral_output_tokens import (
     MAX_EPHEMERAL_OUTPUT_TOKENS,
     set_ephemeral_max_output_tokens,
@@ -56,10 +57,13 @@ class StreamOutputBudgetMixin:
             return
 
         multiplier = min(retries + 2, 4)
+        override_ceiling, provider_id = self._output_ceiling_override_and_provider()
         boosted = clamp_budget_to_model_ceiling(
             self._model_name(),
             min(base * multiplier, MAX_EPHEMERAL_OUTPUT_TOKENS),
             accepted=base,
+            override_ceiling=override_ceiling,
+            provider=provider_id,
         )
         if boosted <= base:
             logger.warning("Output token boost skipped: configured budget %d already reaches the cap or ceiling", base)
@@ -76,8 +80,30 @@ class StreamOutputBudgetMixin:
     def _model_name(self) -> str:
         """Model identifier of the active LLM, or an empty string when unavailable."""
         llm = self._ctx.llm
+        resolved_meta = getattr(llm, "resolved_metadata", None)
+        if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
+            return resolved_meta.identity.qualified_id
         model = getattr(llm, "model_name", None) or getattr(llm, "model", None)
         return model if isinstance(model, str) else ""
+
+    def _output_ceiling_override_and_provider(self) -> tuple[int | None, str | None]:
+        """Return ``(override_ceiling, provider_id)`` bound to the active LLM."""
+        llm = self._ctx.llm
+        if llm is None:
+            return None, None
+        resolved_meta = getattr(llm, "resolved_metadata", None)
+        provider_id: str | None = None
+        override_ceiling: int | None = None
+        if isinstance(resolved_meta, ResolvedModelMetadata):
+            if resolved_meta.max_output_tokens is not None:
+                override_ceiling = resolved_meta.max_output_tokens
+            if resolved_meta.identity is not None and resolved_meta.identity.provider_id:
+                provider_id = resolved_meta.identity.provider_id
+        if override_ceiling is None:
+            raw_explicit = getattr(llm, "max_output_tokens", None)
+            if isinstance(raw_explicit, int) and not isinstance(raw_explicit, bool) and raw_explicit > 0:
+                override_ceiling = raw_explicit
+        return override_ceiling, provider_id
 
     def _default_output_tokens(self) -> int | None:
         """Resolve a safe base output budget when none is configured.
