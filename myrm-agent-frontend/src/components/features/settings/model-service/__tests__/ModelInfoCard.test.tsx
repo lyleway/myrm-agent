@@ -126,4 +126,42 @@ describe('ModelInfoCard — R4 max_output_tokens override & unknown 128K fallbac
     });
     expect(screen.queryByText('defaultContextFallbackHint')).not.toBeInTheDocument();
   });
+
+  it('warns when user-entered context window exceeds an endpoint-confirmed hard limit', async () => {
+    useProviderStore.setState({
+      discoveredModelInfo: {
+        'custom_gw::https://gw.example.test/v1::mystery-model': {
+          providerId: 'custom_gw',
+          apiUrl: 'https://gw.example.test/v1',
+          model: 'mystery-model',
+          observedAt: '2026-12-29T00:00:00Z',
+          source: 'llamacpp_props',
+          max_input_tokens: 16384,
+          is_hard_limit: true,
+        },
+      },
+    });
+    getModelsForProvider.mockResolvedValue({
+      provider: null,
+      models: [],
+      source: 'models.dev',
+    });
+
+    render(
+      <ModelInfoCard
+        providerId="custom_gw"
+        model="mystery-model"
+        providerType="openai-like"
+        apiUrl="https://gw.example.test/v1"
+        apiKey="sk-test"
+      />,
+    );
+
+    const inputs = screen.getAllByRole('spinbutton');
+    fireEvent.change(inputs[0], { target: { value: '65536' } });
+
+    await waitFor(() => {
+      expect(screen.getByText('contextExceedsHardLimitHint')).toBeInTheDocument();
+    });
+  });
 });

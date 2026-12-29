@@ -21,7 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-DiscoverySource = Literal["openai_models", "ollama_show"]
+DiscoverySource = Literal["openai_models", "ollama_show", "llamacpp_props"]
 
 _IMAGE_MODALITY_TOKENS: frozenset[str] = frozenset({"image", "images", "vision"})
 _AUDIO_MODALITY_TOKENS: frozenset[str] = frozenset({"audio"})
@@ -134,28 +134,53 @@ def _extract_model_entries(payload: object) -> list[Mapping[str, object]]:
         for key in ("data", "models"):
             raw = payload.get(key)
             if isinstance(raw, list):
-                return [item for item in raw if isinstance(item, Mapping) and item.get("id")]
+                return [item for item in raw if isinstance(item, Mapping) and (item.get("id") or item.get("key"))]
     if isinstance(payload, list):
-        return [item for item in payload if isinstance(item, Mapping) and item.get("id")]
+        return [item for item in payload if isinstance(item, Mapping) and (item.get("id") or item.get("key"))]
     return []
 
 
+def _extract_lm_studio_loaded_context(entry: Mapping[str, object]) -> int | None:
+    """Extract confirmed active context length from LM Studio ``/api/v1/models`` ``loaded_instances``."""
+    raw_instances = entry.get("loaded_instances")
+    if not isinstance(raw_instances, list):
+        return None
+    lengths: list[int] = []
+    for inst in raw_instances:
+        if not isinstance(inst, Mapping):
+            continue
+        cfg = inst.get("config")
+        if not isinstance(cfg, Mapping):
+            continue
+        ctx = _positive_int(cfg.get("context_length"))
+        if ctx is not None:
+            lengths.append(ctx)
+    return min(lengths) if lengths else None
+
+
 def _parse_single_entry(entry: Mapping[str, object]) -> DiscoveredModelMetadata | None:
-    top_provider = entry.get("top_provider") if isinstance(entry.get("top_provider"), Mapping) else {}
-    limits = entry.get("limits") if isinstance(entry.get("limits"), Mapping) else {}
+    raw_top_provider = entry.get("top_provider")
+    top_provider: Mapping[str, object] = raw_top_provider if isinstance(raw_top_provider, Mapping) else {}
+    raw_limits = entry.get("limits")
+    limits: Mapping[str, object] = raw_limits if isinstance(raw_limits, Mapping) else {}
     capabilities_raw = entry.get("capabilities")
 
-    # Deployment hard limits (vLLM max_model_len, LM Studio max_context_length)
+    # Confirmed active context length from LM Studio loaded_instances takes precedence over static caps.
+    lms_loaded_ctx = _extract_lm_studio_loaded_context(entry)
+    # Deployment hard limits (LM Studio loaded_instances, vLLM max_model_len, LM Studio max_context_length)
     vllm_or_lms_limit = _positive_int(entry.get("max_model_len")) or _positive_int(entry.get("max_context_length"))
+    theoretical_ctx = vllm_or_lms_limit if (lms_loaded_ctx is not None and vllm_or_lms_limit and vllm_or_lms_limit > lms_loaded_ctx) else None
     total_ctx = (
-        vllm_or_lms_limit
+        lms_loaded_ctx
+        or vllm_or_lms_limit
         or _positive_int(top_provider.get("context_length"))
         or _positive_int(entry.get("context_length"))
         or _positive_int(entry.get("context_window"))
         or _positive_int(limits.get("context"))
     )
     max_input = (
-        _positive_int(entry.get("max_input_tokens"))
+        lms_loaded_ctx
+        or _positive_int(entry.get("max_input_tokens"))
         or _positive_int(entry.get("input_token_limit"))
         or _positive_int(limits.get("max_input_tokens"))
     )
@@ -215,7 +240,8 @@ def _parse_single_entry(entry: Mapping[str, object]) -> DiscoveredModelMetadata 
         total_context_tokens=total_ctx,
         max_input_tokens=max_input,
         max_output_tokens=max_output,
-        is_hard_limit=vllm_or_lms_limit is not None,
+        theoretical_context_tokens=theoretical_ctx,
+        is_hard_limit=(lms_loaded_ctx is not None or vllm_or_lms_limit is not None),
         input_modalities=input_modalities,
         supports_vision=supports_vision,
         supports_function_calling=supports_function_calling,
@@ -230,7 +256,7 @@ def extract_models_metadata(payload: object) -> dict[str, DiscoveredModelMetadat
     """Extract verified per-model metadata keyed by raw model ID from a ``/v1/models`` response."""
     result: dict[str, DiscoveredModelMetadata] = {}
     for entry in _extract_model_entries(payload):
-        model_id = str(entry.get("id", "")).strip()
+        model_id = str(entry.get("id") or entry.get("key") or "").strip()
         if not model_id:
             continue
         parsed = _parse_single_entry(entry)

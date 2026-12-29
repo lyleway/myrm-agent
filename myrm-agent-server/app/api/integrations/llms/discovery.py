@@ -46,6 +46,7 @@ from app.schemas.responses import StandardSuccessResponse
 
 from .common import _LOCAL_NO_AUTH_KEY_MARKER, router
 from .discovery_metadata import DiscoveredModelMetadata, extract_models_metadata
+from .llamacpp_probe import probe_llamacpp_props
 
 _MODELS_DISCOVERY_TIMEOUT_S = 8.0
 _MAX_DISCOVERY_RESPONSE_BYTES = 4 * 1024 * 1024  # 4 MiB body guard
@@ -95,12 +96,24 @@ def _extract_model_ids(payload: object) -> list[str]:
     if isinstance(payload, dict):
         raw_data = payload.get("data")
         if isinstance(raw_data, list):
-            return [str(item.get("id")) for item in raw_data if isinstance(item, dict) and item.get("id")]
+            return [
+                str(item.get("id") or item.get("key"))
+                for item in raw_data
+                if isinstance(item, dict) and (item.get("id") or item.get("key"))
+            ]
         raw_models = payload.get("models")
         if isinstance(raw_models, list):
-            return [str(item.get("id")) for item in raw_models if isinstance(item, dict) and item.get("id")]
+            return [
+                str(item.get("id") or item.get("key"))
+                for item in raw_models
+                if isinstance(item, dict) and (item.get("id") or item.get("key"))
+            ]
     if isinstance(payload, list):
-        return [str(item.get("id")) for item in payload if isinstance(item, dict) and item.get("id")]
+        return [
+            str(item.get("id") or item.get("key"))
+            for item in payload
+            if isinstance(item, dict) and (item.get("id") or item.get("key"))
+        ]
     return []
 
 
@@ -235,6 +248,32 @@ def _merge_ollama_metadata(
     return merged
 
 
+def _merge_llamacpp_metadata(
+    existing: dict[str, DiscoveredModelMetadata],
+    llamacpp_ctx: dict[str, int],
+) -> dict[str, DiscoveredModelMetadata]:
+    merged = dict(existing)
+    for model_name, n_ctx in llamacpp_ctx.items():
+        prev = merged.get(model_name)
+        if prev is not None and prev.is_hard_limit:
+            continue
+        merged[model_name] = DiscoveredModelMetadata(
+            source="llamacpp_props",
+            total_context_tokens=n_ctx,
+            max_input_tokens=n_ctx,
+            max_output_tokens=prev.max_output_tokens if prev else None,
+            theoretical_context_tokens=prev.theoretical_context_tokens if prev else None,
+            is_hard_limit=True,
+            input_modalities=prev.input_modalities if prev else None,
+            supports_vision=prev.supports_vision if prev else None,
+            supports_function_calling=prev.supports_function_calling if prev else None,
+            supports_reasoning=prev.supports_reasoning if prev else None,
+            supports_audio_input=prev.supports_audio_input if prev else None,
+            supports_video_input=prev.supports_video_input if prev else None,
+        )
+    return merged
+
+
 @router.post("/discover-models", response_model=StandardSuccessResponse)
 async def discover_models(request: ModelDiscoveryRequest) -> JSONResponse:
     """Discover model IDs from an OpenAI-compatible endpoint.
@@ -327,6 +366,20 @@ async def discover_models(request: ModelDiscoveryRequest) -> JSONResponse:
                     )
                     if ollama_probed:
                         model_metadata = _merge_ollama_metadata(model_metadata, ollama_probed)
+                elif is_split_stack and is_local_mode() and model_ids:
+                    unconfirmed_models = [
+                        m for m in (request.probe_models or model_ids) if m in model_ids and not (model_metadata.get(m) and model_metadata[m].is_hard_limit)
+                    ]
+                    if unconfirmed_models:
+                        llamacpp_probed = await probe_llamacpp_props(
+                            client,
+                            normalized_api_url,
+                            unconfirmed_models,
+                            headers=headers,
+                            allowed_internal_hosts=allowed_hosts,
+                        )
+                        if llamacpp_probed:
+                            model_metadata = _merge_llamacpp_metadata(model_metadata, llamacpp_probed)
 
                 result = ModelDiscoveryResult(
                     success=True,

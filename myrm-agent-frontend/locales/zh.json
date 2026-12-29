@@ -16102,6 +16102,7 @@
         "maxContextTokens": "最大上下文窗口 Token",
         "contextTokensHint": "用于展示上下文使用情况",
         "defaultContextFallbackHint": "未查到该模型的上下文窗口，当前将按默认 128K 估算，可按需手动填写实际值。",
+        "contextExceedsHardLimitHint": "填写值高于当前服务的实际配置上限（{limit}），运行时将按 {limit} 生效，请按需调低或先在本地服务中扩容。",
         "maxOutputTokens": "最大输出 Token",
         "maxOutputTokensHint": "单次回复允许生成的最大 Token 数，填写后优先于目录默认值",
         "noInfoHint": "该模型暂无信息，您可以手动填写。",

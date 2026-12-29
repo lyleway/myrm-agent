@@ -229,6 +229,18 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     [effectiveDisplay],
   );
 
+  const discoveredHardCap = useMemo(() => {
+    if (!discoveredInfo?.is_hard_limit) {
+      return undefined;
+    }
+    return discoveredInfo.max_input_tokens ?? discoveredInfo.total_context_tokens;
+  }, [discoveredInfo]);
+
+  const exceedsHardCap =
+    discoveredHardCap !== undefined &&
+    userOverrides.max_input_tokens !== undefined &&
+    userOverrides.max_input_tokens > discoveredHardCap;
+
   const hasAnyKnownInfo = Boolean(savedOverride || discoveredInfo || modelsDevModel);
 
   return (
@@ -303,6 +315,11 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
         />
         {effectiveDisplay.max_input_tokens === undefined && !isRefreshing && (
           <p className="text-[11px] text-amber-700 dark:text-amber-400 pt-1">{t('defaultContextFallbackHint')}</p>
+        )}
+        {exceedsHardCap && discoveredHardCap !== undefined && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-400 pt-1">
+            {t('contextExceedsHardLimitHint', { limit: discoveredHardCap })}
+          </p>
         )}
         <EditableField
           label={t('maxOutputTokens')}

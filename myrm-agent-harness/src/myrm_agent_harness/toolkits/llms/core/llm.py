@@ -323,18 +323,28 @@ def create_chat_model(
             if not isinstance(current, (int, float)) or current < local_val:
                 llm_kwargs[key] = local_val
 
-    # Ollama only: share the 64k agentic context window through options.num_ctx
-    if _is_ollama_endpoint(base_url, model):
-        extra_body = llm_kwargs.setdefault("extra_body", {})
-        if isinstance(extra_body, dict):
-            options = extra_body.setdefault("options", {})
-            if isinstance(options, dict) and "num_ctx" not in options:
-                options["num_ctx"] = 64000
+    # Native Ollama (/api/chat) only: forward explicit/probed context window via options.num_ctx.
+    # Never inject into OpenAI /v1 routes (Ollama ignores it and callers would misread it as 64K),
+    # and never blindly inject 64K when no window was explicitly resolved.
+    if not openai_body and _is_ollama_endpoint(base_url, model):
+        resolved_ctx = (
+            resolved_metadata.max_context_tokens
+            if resolved_metadata is not None
+            and isinstance(resolved_metadata.max_context_tokens, int)
+            and resolved_metadata.max_context_tokens > 0
+            else None
+        )
+        if resolved_ctx is not None:
+            extra_body = llm_kwargs.setdefault("extra_body", {})
+            if isinstance(extra_body, dict):
+                options = extra_body.setdefault("options", {})
+                if isinstance(options, dict) and "num_ctx" not in options:
+                    options["num_ctx"] = resolved_ctx
 
     apply_client_attribution(base_url, model, llm_kwargs)
 
-    llm_kwargs = clean_model_kwargs(llm_kwargs, model)
+    final_kwargs = clean_model_kwargs(llm_kwargs, model)
     if resolved_metadata is not None:
-        llm_kwargs["resolved_metadata"] = resolved_metadata
+        final_kwargs["resolved_metadata"] = resolved_metadata
 
-    return TransportChatModel(**llm_kwargs)
+    return TransportChatModel(**final_kwargs)

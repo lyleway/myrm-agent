@@ -283,7 +283,7 @@ export interface DiscoveredModelInfo {
   apiUrl: string;
   model: string;
   observedAt: string;
-  source?: 'openai_models' | 'ollama_show';
+  source?: 'openai_models' | 'ollama_show' | 'llamacpp_props';
   /** Endpoint-reported total context length (e.g. OpenRouter context_length, vLLM max_model_len). */
   total_context_tokens?: number;
   /** Endpoint-reported confirmed input context limit (e.g. Ollama runtime num_ctx). */

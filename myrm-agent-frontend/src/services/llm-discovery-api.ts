@@ -50,7 +50,7 @@ export interface ReachabilityResult {
 }
 
 export interface EndpointModelMetadata {
-  source?: 'openai_models' | 'ollama_show';
+  source?: 'openai_models' | 'ollama_show' | 'llamacpp_props';
   total_context_tokens?: number | null;
   max_input_tokens?: number | null;
   max_output_tokens?: number | null;

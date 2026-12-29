@@ -16102,6 +16102,7 @@
         "maxContextTokens": "Max Context Tokens",
         "contextTokensHint": "Used to display context usage",
         "defaultContextFallbackHint": "Context window is not listed for this model; estimated at 128K by default. Enter the exact limit above if known.",
+        "contextExceedsHardLimitHint": "Entered value exceeds the server's active limit ({limit}); {limit} will be used at runtime. Lower it here or raise the local server limit.",
         "maxOutputTokens": "Max Output Tokens",
         "maxOutputTokensHint": "Maximum tokens per response; overrides the catalog default when set",
         "noInfoHint": "No info for this model. You can fill it in manually.",
