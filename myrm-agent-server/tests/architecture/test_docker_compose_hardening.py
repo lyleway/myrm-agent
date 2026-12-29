@@ -1,20 +1,21 @@
 """The local Docker stack keeps its container hardening.
 
 [INPUT]
-- docker-compose.yaml: the ``backend``, ``frontend`` and ``searxng`` services
+- docker-compose.yaml: the ``backend`` and ``searxng`` services
 - searxng/settings.yml: the SearXNG config the ``searxng`` service mounts
 - app.services.agent.gateway::AgentGateway (POS: owns the in-flight turn drain budget used at shutdown)
 
 [OUTPUT]
 - Fails when the backend loses its privilege limits, its init process or a stop grace period that outlasts the turn
-  drain, when the frontend loses capability dropping, the read-only root filesystem or the locked-down /tmp, or when
-  SearXNG gets a committed secret key, a writable config mount or an entrypoint that no longer hands it a fresh key.
+  drain, when a separate frontend service is reintroduced for the static SPA, or when SearXNG gets a committed secret
+  key, a writable config mount or an entrypoint that no longer hands it a fresh key.
 
 [POS]
 tests/architecture/test_docker_compose_hardening.py - guard for the hardening of docker-compose.yaml. A container
 that runs a model-driven agent keeps only the privileges it needs, and a stop signal never kills a turn that is
-still draining; both are silent when removed, so they are pinned here. The SearXNG key is pinned by running the
-entrypoint script itself: a key that is committed, or that the image falls back to, is shared by every install.
+still draining; both are silent when removed, so they are pinned here. The Vite SPA is served by the backend on the
+same port, so a second frontend container is refused. The SearXNG key is pinned by running the entrypoint script
+itself: a key that is committed, or that the image falls back to, is shared by every install.
 """
 
 from __future__ import annotations
@@ -77,19 +78,10 @@ def test_backend_stop_grace_outlasts_the_turn_drain() -> None:
     )
 
 
-def test_frontend_drops_all_capabilities_and_privilege_escalation() -> None:
-    frontend = _service("frontend")
-    assert frontend.get("cap_drop") == ["ALL"]
-    assert _NO_NEW_PRIVILEGES in frontend.get("security_opt", [])
-
-
-def test_frontend_root_filesystem_is_read_only_with_a_locked_down_tmp() -> None:
-    frontend = _service("frontend")
-    assert frontend.get("read_only") is True
-    tmp_mounts = [str(mount) for mount in frontend.get("tmpfs", []) if str(mount).split(":", 1)[0] == "/tmp"]
-    assert len(tmp_mounts) == 1, "the frontend needs exactly one tmpfs mount at /tmp"
-    options = set(tmp_mounts[0].split(":", 1)[1].split(","))
-    assert {"noexec", "nosuid"} <= options
+def test_static_spa_is_served_by_the_backend_without_a_frontend_container() -> None:
+    raw = yaml.safe_load(_COMPOSE.read_text(encoding="utf-8"))
+    assert "frontend" not in raw["services"]
+    assert _service("backend").get("ports") == ["127.0.0.1:25808:25808"]
 
 
 _POSIX_SHELL = pytest.mark.skipif(sys.platform == "win32", reason="the searxng entrypoint is a POSIX shell script")

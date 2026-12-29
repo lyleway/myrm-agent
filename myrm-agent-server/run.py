@@ -11,7 +11,7 @@
 import argparse
 import os
 
-from app.core.infra.frontend_launcher import find_available_port
+from app.core.infra.net_ports import find_available_port
 from app.startup.config_check import run_config_check
 from app.startup.env_loader import init_environment
 from app.startup.granian_runner import start_with_granian

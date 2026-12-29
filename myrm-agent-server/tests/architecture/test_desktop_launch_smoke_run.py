@@ -1,7 +1,7 @@
 """The packaged-shell launch smoke (`scripts/ci/desktop-release/smoke_launch_shell.py`) against stand-in bundles.
 
 The smoke demands that the shell brings up the backend, which must serve the data it ships and create every channel
-type it offers, and the bundled Next.js server, keeps them up and takes them down when asked to quit. A smoke that
+type it offers, and the bundled static SPA server, keeps them up and takes them down when asked to quit. A smoke that
 cannot fail proves nothing, so each way the product can misbehave is reproduced here by a stand-in bundle whose
 executable acts like the shell, or misacts on purpose, and must be reported.
 """
@@ -74,16 +74,16 @@ def _serve(routes: dict[str, tuple[int, bytes]]) -> Iterator[str]:
 
 
 class TestStaticAssets:
-    page = b'<html><script src="/_next/static/chunks/app.js" async></script></html>'
+    page = b'<html><script src="/assets/chunks/app.js" async></script></html>'
 
     def test_a_page_whose_asset_is_served_passes(self, smoke: ModuleType) -> None:
-        with _serve({"/": (200, self.page), "/_next/static/chunks/app.js": (200, b"//")}) as base:
+        with _serve({"/": (200, self.page), "/assets/chunks/app.js": (200, b"//")}) as base:
             smoke.check_static_assets(base)
 
     def test_a_page_without_built_assets_fails(self, smoke: ModuleType) -> None:
         with (
             _serve({"/": (200, b"<html></html>")}) as base,
-            pytest.raises(smoke.SmokeFailure, match="references no /_next/static asset"),
+            pytest.raises(smoke.SmokeFailure, match="references no /assets/ asset"),
         ):
             smoke.check_static_assets(base)
 
@@ -226,7 +226,7 @@ class TestRunAgainstAStandInShell:
         with pytest.raises(quick.SmokeFailure, match=r"(?s)exited with 3 after .*boom: cannot create the main window"):
             quick.run(stand_in_bundle(tmp_path, ports, behaviour="crash"), "linux", ports=ports, ready_timeout_sec=30)
 
-    def test_a_shell_whose_next_server_never_comes_up_fails_the_smoke(self, quick: ModuleType, tmp_path: Path) -> None:
+    def test_a_shell_whose_static_server_never_comes_up_fails_the_smoke(self, quick: ModuleType, tmp_path: Path) -> None:
         ports = _free_ports(quick)
 
         with pytest.raises(quick.SmokeFailure, match="not ready after 3s: frontend"):
@@ -237,7 +237,7 @@ class TestRunAgainstAStandInShell:
     def test_a_page_that_references_no_built_assets_fails_the_smoke(self, quick: ModuleType, tmp_path: Path) -> None:
         ports = _free_ports(quick)
 
-        with pytest.raises(quick.SmokeFailure, match="references no /_next/static asset"):
+        with pytest.raises(quick.SmokeFailure, match="references no /assets/ asset"):
             quick.run(stand_in_bundle(tmp_path, ports, page="bare"), "linux", ports=ports, ready_timeout_sec=30)
 
         _assert_ports_released(quick, ports)

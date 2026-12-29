@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 from app.core.security.auth.public_paths import (
+    PUBLIC_PATH_PREFIXES,
     PUBLIC_READ_ONLY_EXACT_PATHS,
+    READ_ONLY_METHODS,
     is_loopback_only_public_path,
     is_public_path,
 )
@@ -111,3 +113,25 @@ def test_every_public_probe_path_is_a_live_get_route() -> None:
     routes = public_api_openapi().paths
     stale = sorted(path for path in PUBLIC_READ_ONLY_EXACT_PATHS if "get" not in routes.get(path, {}))
     assert not stale, f"Public probe paths with no GET route behind them; remove them from public_paths.py: {stale}"
+
+def _is_explicitly_public(path: str, method: str) -> bool:
+    if method.upper() in READ_ONLY_METHODS and path in PUBLIC_READ_ONLY_EXACT_PATHS:
+        return True
+    return any(path == prefix or path.startswith(prefix) for prefix in PUBLIC_PATH_PREFIXES)
+
+
+def test_every_registered_operation_exposure_matches_the_explicit_allowlist() -> None:
+    """No API or WebUI operation becomes public implicitly through the SPA shell rule or a broad prefix."""
+    routes = public_api_openapi().paths
+    assert routes, "public router snapshot is empty"
+    drift = [
+        f"{method} {path} (public={is_public_path(path, method)}, explicit={_is_explicitly_public(path, method)})"
+        for path, methods in routes.items()
+        for method in methods
+        if is_public_path(path, method) != _is_explicitly_public(path, method)
+    ]
+    assert not drift, "operation exposure drifted from the explicit allowlist:\n" + "\n".join(drift)
+    assert any(method.upper() in READ_ONLY_METHODS and path in PUBLIC_READ_ONLY_EXACT_PATHS for path, methods in routes.items() for method in methods), (
+        "no public probe route was found in the snapshot; the check would be vacuous"
+    )
+

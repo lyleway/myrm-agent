@@ -15,7 +15,7 @@
 #   清理数据:           docker compose down -v
 #
 # Profile 服务:
-#   - app:     后端 + 前端应用（Docker 全栈部署，使用 SQLite，无外部数据库依赖）
+#   - app:     后端应用（Python FastAPI 同时托管 Vite 静态 SPA，使用 SQLite，无外部数据库依赖）
 #   - db:      PostgreSQL + AGE（可选图查询扩展）
 #   - search:  SearXNG 搜索服务（Self-hosted 模式专用）
 #   - storage: MinIO 对象存储（Sandbox 模式需要）
@@ -79,43 +79,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  # Frontend - Next.js 前端
-  frontend:
-    container_name: myrm-frontend
-    profiles:
-      - app
-    build:
-      context: ..
-      dockerfile: myrm-agent-frontend/Dockerfile
-      args:
-        API_HOST: backend
-        API_PORT: "25808"
-    restart: unless-stopped
-    networks:
-      - myrm
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    read_only: true
-    tmpfs:
-      - /tmp:noexec,nosuid,size=256m
-    ports:
-      - "127.0.0.1:3000:3000"
-    depends_on:
-      backend:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/"]
-      interval: 30s
-      timeout: 5s
-      start_period: 10s
-      retries: 3
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
+  # The Vite SPA is built into the backend image and served on the same port (25808) by FastAPI StaticFiles.
 
   # ==========================================================================
   # Database Services (可选扩展)

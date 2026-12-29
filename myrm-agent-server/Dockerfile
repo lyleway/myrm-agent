@@ -77,7 +77,22 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && uv pip install --no-deps /wheels/myrm_agent_harness-*.whl
 
 # ============================================================================
-# Stage 3: Runtime
+# Stage 3: Frontend static SPA (Vite dist, served by the Python server)
+# ============================================================================
+FROM oven/bun:1-alpine AS frontend-build
+
+RUN apk add --no-cache libc6-compat
+
+WORKDIR /app/frontend
+COPY myrm-agent-frontend/package.json myrm-agent-frontend/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY myrm-agent-frontend/ ./
+COPY shared /app/shared
+
+RUN bun run build
+
+# ============================================================================
+# Stage 4: Runtime
 # ============================================================================
 FROM python:3.13-slim AS runtime
 
@@ -113,6 +128,8 @@ RUN chmod +x /app/entrypoint.sh
 
 COPY myrm-agent-server/docker/sandbox/matplotlibrc /opt/mpl-config/matplotlibrc
 COPY shared /shared
+COPY --from=frontend-build /app/frontend/dist /app/frontend_dist
+ENV MYRM_FRONTEND_DIST_DIR=/app/frontend_dist
 
 RUN /app/.venv/bin/python -m myrm_agent_harness.runtime.install_guard.verify --matplotlib-cjk \
     && rm -rf /tmp/_mpl_verify.png /tmp/matplotlib
