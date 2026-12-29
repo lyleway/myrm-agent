@@ -14,7 +14,8 @@
  */
 
 import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
-import { Search } from 'lucide-react';
+import { AlertTriangle, Search } from 'lucide-react';
+import type { PinnedModelFallbackNotice, PinnedModelFallbackReason } from '@/lib/model-binding';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { useTranslations } from 'use-intl';
@@ -59,6 +60,8 @@ interface ModelPickerPopoverProps {
   isSmartRoutingActive?: boolean;
   /** 选中智能路由回调 */
   onSelectSmartRouting?: () => void;
+  /** 固定模型不可用回退全局默认时的只读提示信息 */
+  pinnedFallbackNotice?: PinnedModelFallbackNotice | null;
   /** 当前会话估算 tokens（聊天场景传入）；无值/<=0 时禁用压缩预检 */
   estimatedTokens?: number | null;
   /** agent 显式压缩起始比例（engineParams），缺省使用 server 的默认阈值 */
@@ -87,6 +90,7 @@ export default function ModelPickerPopover({
   isSmartRoutingAvailable = false,
   isSmartRoutingActive = false,
   onSelectSmartRouting,
+  pinnedFallbackNotice = null,
   estimatedTokens,
   compressStartRatio,
   turnCount,
@@ -257,6 +261,23 @@ export default function ModelPickerPopover({
             safetyFallbackSelection={safetyFallbackSelection}
             onClearSafetyFallback={onClearSafetyFallback}
           />
+        )}
+
+        {pinnedFallbackNotice && (
+          <div
+            data-testid="pinned-model-fallback-notice"
+            className="flex items-start gap-2 border-b border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+          >
+            <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              {t('pinnedFallback.banner', {
+                model: pinnedFallbackNotice.pinnedSelection.model,
+                reason: t(
+                  `pinnedFallback.reasons.${pinnedFallbackNotice.reason}` as `pinnedFallback.reasons.${PinnedModelFallbackReason}`,
+                ),
+              })}
+            </span>
+          </div>
         )}
 
         <div className="p-2 border-b border-border">

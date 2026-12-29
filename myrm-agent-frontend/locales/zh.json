@@ -10667,7 +10667,10 @@
         "tools_none_enabled": "没有启用任何内置工具。",
         "search_not_configured": "尚未配置搜索服务。",
         "computer_use_in_sandbox": "在当前运行环境中，计算机使用能力可能受限。",
-        "local_skills_unavailable": "当前运行环境不支持本地技能。"
+        "local_skills_unavailable": "当前运行环境不支持本地技能。",
+        "model_deprecated": "已绑定的模型已弃用（{names}），请手动迁移至其他可用模型。",
+        "model_unavailable": "已绑定的模型当前不可用（{names}），请重新选择可用模型。",
+        "model_probe_failed": "暂时无法确认模型可用状态（{names}），已保留原绑定不变。"
       },
       "fallback": {
         "ready": "已就绪",
@@ -16413,7 +16416,17 @@
         "reindexPartial": "已迁移 {migrated} 条，{failed} 条未能迁移，可再次尝试",
         "reindexError": "迁移被中断，再次点击可从中断处继续"
       },
-      "modelRestricted": "受组织策略限制"
+      "modelRestricted": "受组织策略限制",
+      "pinnedFallback": {
+        "triggerTooltip": "固定模型 {model} 当前不可用，已临时改用全局默认模型。",
+        "banner": "固定模型 {model} 当前不可用（{reason}），已临时改用全局默认模型；原绑定未修改。",
+        "reasons": {
+          "provider_missing": "提供商已移除",
+          "provider_disabled": "提供商已停用",
+          "provider_no_auth": "缺少有效凭证",
+          "model_not_enabled": "模型未启用"
+        }
+      }
     },
     "modelCapabilities": {
       "vision": "视觉",

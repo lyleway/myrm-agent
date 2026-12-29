@@ -10667,7 +10667,10 @@
         "tools_none_enabled": "No built-in tools are turned on.",
         "search_not_configured": "No search service is set up.",
         "computer_use_in_sandbox": "Computer Use may be limited in this environment.",
-        "local_skills_unavailable": "Local skills are not available in this environment."
+        "local_skills_unavailable": "Local skills are not available in this environment.",
+        "model_deprecated": "Bound model is deprecated ({names}). Please migrate to a supported model manually.",
+        "model_unavailable": "Bound model is currently unavailable ({names}). Please select another model.",
+        "model_probe_failed": "Unable to verify model availability right now ({names}). Your current binding is kept."
       },
       "fallback": {
         "ready": "Ready",
@@ -16413,7 +16416,17 @@
         "reindexPartial": "{migrated} migrated, {failed} could not be migrated. Try again to retry them.",
         "reindexError": "Migration was interrupted. Try again to continue where it left off."
       },
-      "modelRestricted": "Restricted by organization policy"
+      "modelRestricted": "Restricted by organization policy",
+      "pinnedFallback": {
+        "triggerTooltip": "Pinned model {model} is unavailable; temporarily using the global default.",
+        "banner": "Pinned model {model} is unavailable ({reason}). Using the global default for now; your saved binding was not changed.",
+        "reasons": {
+          "provider_missing": "provider removed",
+          "provider_disabled": "provider disabled",
+          "provider_no_auth": "missing credentials",
+          "model_not_enabled": "model disabled"
+        }
+      }
     },
     "modelCapabilities": {
       "vision": "Vision",
