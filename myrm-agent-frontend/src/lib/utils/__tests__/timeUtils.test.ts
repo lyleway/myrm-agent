@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   formatDuration,
+  formatLocalTimestamp,
   getCurrentTimestamp,
   formatMessageTimestamp,
   parseServerTimestamp,
@@ -56,6 +57,21 @@ describe('timeUtils', () => {
 
     it('is empty for a time that is not valid, so the input shows nothing', () => {
       expect(toDatetimeLocalValue(new Date('not-a-date'))).toBe('');
+    });
+  });
+
+  describe('formatLocalTimestamp', () => {
+    it('formats minutes and seconds on the viewer clock', () => {
+      vi.stubEnv('TZ', 'Asia/Shanghai');
+
+      expect(formatLocalTimestamp(new Date('2031-03-04T05:06:07Z'))).toBe('2031-03-04 13:06');
+      expect(formatLocalTimestamp(new Date('2031-03-04T05:06:07Z'), { seconds: true })).toBe(
+        '2031-03-04 13:06:07',
+      );
+    });
+
+    it('returns an empty string for an invalid date', () => {
+      expect(formatLocalTimestamp(new Date('not-a-date'))).toBe('');
     });
   });
 

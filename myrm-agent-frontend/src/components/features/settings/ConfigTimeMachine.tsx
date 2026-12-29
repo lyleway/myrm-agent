@@ -18,7 +18,7 @@ import {
 import { ScrollArea } from '@/components/primitives/scroll-area';
 import { WorkHistoryIcon, Clock01Icon } from 'hugeicons-react';
 import { toast } from 'sonner';
-import { format } from 'date-fns';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 
 interface ConfigHistoryRecord {
   id: string;
@@ -144,7 +144,9 @@ export const ConfigTimeMachine: React.FC<ConfigTimeMachineProps> = ({ configKey,
                   >
                     <div className="mb-2 flex items-center justify-between">
                       <div className="flex flex-col">
-                        <span className="text-sm font-medium">{format(date, 'yyyy-MM-dd HH:mm:ss')}</span>
+                        <span className="text-sm font-medium">
+                          {formatLocalTimestamp(date, { seconds: true })}
+                        </span>
                         <span className="text-xs text-muted-foreground">
                           {t('versionDevice', { version: record.version, device: record.device_id })}
                         </span>

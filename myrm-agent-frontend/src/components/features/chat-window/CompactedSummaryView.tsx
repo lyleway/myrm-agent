@@ -17,7 +17,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { FileText, PencilSimple, FloppyDisk, X, ClockCounterClockwise, BookmarkSimple } from '@phosphor-icons/react';
 import { useTranslations } from 'next-intl';
-import { format } from 'date-fns';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import 'katex/dist/katex.min.css';
@@ -63,7 +63,7 @@ function formatBookmarkTime(iso: string): string {
   if (Number.isNaN(date.getTime())) {
     return '';
   }
-  return format(date, 'yyyy-MM-dd HH:mm');
+  return formatLocalTimestamp(date);
 }
 
 export const CompactedSummaryView = () => {

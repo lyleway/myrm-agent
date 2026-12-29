@@ -13,7 +13,7 @@
 import { ensureLocalBackendReady } from '@/lib/backend-health';
 import { isLocalMode } from '@/lib/deploy-mode';
 import { ensurePlatformReadiness } from '@/lib/platform-readiness';
-import { cloneDeep } from 'lodash-es';
+import { deepClone } from '@/lib/utils/objectUtils';
 import { valuesEqual } from './configFingerprint';
 import { ConfigListenerRegistry } from './configListeners';
 import type { ConfigChangeListener } from './configListeners';
@@ -120,7 +120,7 @@ class ConfigSyncManager {
 
       const { configs, loadRemaining } = await loadInitialConfigs(this.adapter, coreFirst);
       this.cache = configs;
-      this.baseCache = cloneDeep(configs);
+      this.baseCache = deepClone(configs);
       this._isInitialized = true;
       this._status = 'idle';
 

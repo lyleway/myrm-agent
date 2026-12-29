@@ -17,7 +17,6 @@ import { fileURLToPath } from 'node:url';
 
 import createNextIntlPlugin from 'next-intl/plugin';
 import type { NextConfig } from 'next';
-import type { withSentryConfig as sentryConfigWrapper } from '@sentry/nextjs/config';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
@@ -37,21 +36,6 @@ if (ANALYZE) {
     console.log('[Build] Bundle analyzer enabled');
   } catch {
     console.warn('[Build] Bundle analyzer enabled but @next/bundle-analyzer not installed.');
-  }
-}
-
-// Sentry integration (optional, controlled by env var)
-const SENTRY_ENABLED = process.env.NEXT_PUBLIC_SENTRY_ENABLED === 'true';
-let withSentryConfig: typeof sentryConfigWrapper | null = null;
-
-if (SENTRY_ENABLED) {
-  try {
-    const { withSentryConfig: _withSentryConfig } =
-      require('@sentry/nextjs/config') as typeof import('@sentry/nextjs/config');
-    withSentryConfig = _withSentryConfig;
-    console.log('[Build] Sentry integration enabled');
-  } catch {
-    console.warn('[Build] Sentry enabled but @sentry/nextjs not installed. Install with: bun add @sentry/nextjs');
   }
 }
 
@@ -262,18 +246,6 @@ const nextConfig: NextConfig = {
 
 // Apply config wrappers in order
 let finalConfig = withNextIntl(nextConfig);
-
-if (SENTRY_ENABLED && withSentryConfig) {
-  finalConfig = withSentryConfig(finalConfig, {
-    silent: true,
-    sourcemaps: {
-      deleteSourcemapsAfterUpload: true,
-    },
-    bundleSizeOptimizations: {
-      excludeDebugStatements: true,
-    },
-  });
-}
 
 if (ANALYZE && withBundleAnalyzer) {
   finalConfig = withBundleAnalyzer(finalConfig);

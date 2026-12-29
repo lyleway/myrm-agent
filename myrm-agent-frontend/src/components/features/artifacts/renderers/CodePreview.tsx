@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { useDebounce } from 'use-debounce';
+import { useDebouncedValue } from '@/hooks/shared/useDebouncedValue';
 import { useTranslations } from 'next-intl';
 import type { editor } from 'monaco-editor';
 import { LazyMonacoEditor } from '@/components/features/app-shell/lazy-monaco-editor';
@@ -20,7 +20,7 @@ type MonacoNamespace = typeof import('monaco-editor');
 const CodePreview: React.FC<CodePreviewProps> = memo(({ content, language, artifactId }) => {
   const t = useTranslations('artifacts');
   const [editableContent, setEditableContent] = useState(content);
-  const [debouncedContent] = useDebounce(editableContent, 2000);
+  const debouncedContent = useDebouncedValue(editableContent, 2000);
 
   const markAsDirty = useArtifactPortalStore((state) => state.markAsDirty);
   const clearDirtyState = useArtifactPortalStore((state) => state.clearDirtyState);

@@ -27,7 +27,6 @@ import { toast } from '@/lib/utils/toast';
 import { isImeComposing } from '@/lib/utils/imeUtils';
 import { X, Monitor, ClipboardPaste } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
-import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 
 import { ImageLightbox } from './FlowPadModalParts';
@@ -198,9 +197,7 @@ export function FlowPadModal() {
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
         <DialogContent className="sm:max-w-[640px] p-0 overflow-hidden bg-background/90 backdrop-blur-xl border-border/50 shadow-2xl gap-0 [&>button.absolute]:hidden">
-          <VisuallyHidden>
-            <DialogTitle>{mode === 'inline' ? t('inlineTitle') : t('title')}</DialogTitle>
-          </VisuallyHidden>
+          <DialogTitle className="sr-only">{mode === 'inline' ? t('inlineTitle') : t('title')}</DialogTitle>
 
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-border/40 bg-muted/20">
             <div className="flex items-center gap-2">

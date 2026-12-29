@@ -7,7 +7,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { format } from 'date-fns';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import { WorkHistoryIcon, Clock01Icon } from 'hugeicons-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
@@ -221,7 +221,7 @@ export function AgentProfileTimeMachine({
                             <div className="min-w-0 space-y-1.5">
                               <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                                 <Clock01Icon size={14} className="text-primary shrink-0" />
-                                {format(date, 'yyyy-MM-dd HH:mm:ss')}
+                                {formatLocalTimestamp(date, { seconds: true })}
                               </div>
                               {record.reason ? (
                                 <p className="text-xs text-muted-foreground truncate">

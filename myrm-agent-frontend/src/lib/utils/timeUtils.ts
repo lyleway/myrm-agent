@@ -9,6 +9,7 @@
  * [OUTPUT]
  * - parseServerTimestamp
  * - toDatetimeLocalValue
+ * - formatLocalTimestamp
  * - formatDuration
  * - getCurrentTimestamp
  * - formatMessageTimestamp
@@ -73,6 +74,17 @@ export function toDatetimeLocalValue(moment: Date): string {
   const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
   const date = `${pad(moment.getFullYear(), 4)}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`;
   return `${date}T${pad(moment.getHours())}:${pad(moment.getMinutes())}`;
+}
+
+/** Format a timestamp on the viewer's wall clock as `yyyy-MM-dd HH:mm` (or with seconds); empty for an invalid date. */
+export function formatLocalTimestamp(moment: Date, options: { seconds?: boolean } = {}): string {
+  if (Number.isNaN(moment.getTime())) {
+    return '';
+  }
+  const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
+  const date = `${pad(moment.getFullYear(), 4)}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`;
+  const time = `${pad(moment.getHours())}:${pad(moment.getMinutes())}${options.seconds ? `:${pad(moment.getSeconds())}` : ''}`;
+  return `${date} ${time}`;
 }
 
 /**

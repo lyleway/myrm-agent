@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useEffectEvent } from 'react';
 import { useLocale } from 'next-intl';
-import { format } from 'date-fns';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/primitives/table';
 import { Badge } from '@/components/primitives/badge';
 import { Button } from '@/components/primitives/button';
@@ -230,7 +230,7 @@ const AuditLogTable = () => {
                       onClick={() => viewDetails(log)}
                     >
                       <TableCell className="whitespace-nowrap">
-                        {format(new Date(log.timestamp * 1000), 'yyyy-MM-dd HH:mm:ss')}
+                        {formatLocalTimestamp(new Date(log.timestamp * 1000), { seconds: true })}
                       </TableCell>
                       <TableCell className="max-w-md truncate font-mono text-sm">{log.command}</TableCell>
                       <TableCell>
@@ -265,7 +265,8 @@ const AuditLogTable = () => {
               <DialogDescription>
                 Sequence: / 序号: {selectedLog?.sequence}
                 {' | '}
-                Time: / 时间: {selectedLog && format(new Date(selectedLog.timestamp * 1000), 'yyyy-MM-dd HH:mm:ss')}
+                Time: / 时间:{' '}
+                {selectedLog && formatLocalTimestamp(new Date(selectedLog.timestamp * 1000), { seconds: true })}
               </DialogDescription>
             </DialogHeader>
             {selectedLog && (
