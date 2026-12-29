@@ -1,5 +1,6 @@
 """[INPUT]
 - app.server.warmup::run_async_warmup (POS: warmup of schedulers, browser pool, tokenizer, vector store)
+- app.api.integrations.models_dev::warmup_models_dev_catalog (POS: non-blocking models.dev catalog SWR warmup)
 - app.lifecycle::pause_orphaned_active_goals (POS: goal recovery after an unclean stop)
 - app.lifecycle::start_kanban_dispatchers (POS: per-board kanban dispatchers)
 - app.startup.gc_policy::settle_collection_after (POS: ends the boot GC pause)
