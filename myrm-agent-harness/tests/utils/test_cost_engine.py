@@ -1,7 +1,7 @@
 """Tests for myrm_agent_harness.utils.token_economics.cost_engine (catalog-priced)."""
 
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
 import pytest
 
@@ -13,7 +13,7 @@ from myrm_agent_harness.utils.token_economics.cost_engine import (
 )
 
 
-def _overlay_model(model: str, info: dict[str, object]) -> None:
+def _overlay_model(model: str, info: Mapping[str, object]) -> None:
     store.replace_catalog_snapshot(
         store.overlay_snapshot_entries(store._snapshot(), {model: info}),
         source="test",

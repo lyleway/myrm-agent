@@ -16,6 +16,7 @@ def test_gemini_bare_with_provider_matches_qualified_and_never_hijacked_by_verte
     by_hint = model_info("gemini-2.5-pro", "gemini")
     by_prefix = model_info("gemini/gemini-2.5-pro")
     assert by_hint is not None
+    assert by_prefix is not None
     assert by_hint == by_prefix
     assert str(by_hint.get("provider", "")).lower() == "gemini"
     assert is_deprecated(by_hint, today=date(2026, 12, 29)) == is_deprecated(by_prefix, today=date(2026, 12, 29))

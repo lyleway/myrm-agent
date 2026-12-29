@@ -34,6 +34,7 @@ Core layer used by LLMManager and business layer as the unified entry point for 
 
 import ipaddress
 import logging
+from collections.abc import Mapping
 from urllib.parse import urlparse
 
 from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
@@ -136,7 +137,7 @@ _NEVER_MIRRORED = frozenset(
 
 def _merge_model_kwargs_to_extra_body(
     llm_kwargs: dict[str, object],
-    model_kwargs: dict[str, object] | None,
+    model_kwargs: Mapping[str, object] | None,
 ) -> None:
     """Mirror model_kwargs into extra_body for cross-provider compatibility.
 
@@ -162,7 +163,7 @@ def _merge_model_kwargs_to_extra_body(
 def _resolve_web_search_options(
     model: str,
     native_tools: set[str] | None,
-    web_search_options: dict[str, object] | None,
+    web_search_options: Mapping[str, object] | None,
 ) -> dict[str, object] | None:
     """Resolve web_search_options based on native_tools configuration.
 
@@ -180,7 +181,7 @@ def _resolve_web_search_options(
         web_search_options dict if native search should be enabled, None otherwise
     """
     if web_search_options is not None:
-        return web_search_options
+        return dict(web_search_options)
 
     if native_tools is not None:
         if "web_search" in native_tools:

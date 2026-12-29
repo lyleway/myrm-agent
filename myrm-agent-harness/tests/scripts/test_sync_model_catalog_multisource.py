@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -23,11 +24,14 @@ from myrm_agent_harness.toolkits.llms.catalog.models_dev_overlay import (
     project_models_dev_catalog,
 )
 
-_SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
-if str(_SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_SCRIPTS_DIR))
-
-import sync_model_catalog
+_spec = importlib.util.spec_from_file_location(
+    "sync_model_catalog_r1",
+    Path(__file__).resolve().parents[2] / "scripts/sync_model_catalog.py",
+)
+assert _spec is not None and _spec.loader is not None
+sync_model_catalog = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = sync_model_catalog
+_spec.loader.exec_module(sync_model_catalog)
 
 
 def test_every_builtin_cloud_provider_covered_in_models_dev_ssot() -> None:
@@ -206,11 +210,16 @@ def test_project_models_dev_strips_unused_fields_and_bundled_fallback_loads() ->
         }
     }
     proj = project_models_dev_catalog(raw)
-    assert "doc" not in proj["google"]
-    assert "env" not in proj["google"]
-    assert proj["google"]["api"] == "https://generativelanguage.googleapis.com/v1beta"
-    assert "knowledge" not in proj["google"]["models"]["gemini-x"]
-    assert proj["google"]["models"]["gemini-x"]["status"] == "deprecated"
+    google = proj["google"]
+    assert "doc" not in google
+    assert "env" not in google
+    assert google["api"] == "https://generativelanguage.googleapis.com/v1beta"
+    google_models = google.get("models")
+    assert isinstance(google_models, dict)
+    gemini_x = google_models["gemini-x"]
+    assert isinstance(gemini_x, dict)
+    assert "knowledge" not in gemini_x
+    assert gemini_x["status"] == "deprecated"
 
     bundled = load_bundled_models_dev_fallback()
     assert bundled is not None

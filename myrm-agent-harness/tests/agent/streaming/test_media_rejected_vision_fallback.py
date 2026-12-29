@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 
 from myrm_agent_harness.agent.context_management.pipeline.base import ProcessorContext
 from myrm_agent_harness.agent.context_management.pipeline.processors.media_filter import MediaFilterProcessor
@@ -64,7 +64,7 @@ def _reset_learner() -> None:
     ModelCapabilityLearner._instance = None
 
 
-def _image_messages() -> list[HumanMessage]:
+def _image_messages() -> list[BaseMessage]:
     return [
         HumanMessage(
             content=[
