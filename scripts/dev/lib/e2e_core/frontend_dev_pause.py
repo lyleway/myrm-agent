@@ -24,7 +24,7 @@ if __package__ in (None, ""):
 from e2e_core.dev_ports import is_user_runtime
 from e2e_core.real_user_home import real_user_home
 
-# 8h: overnight Agent waves must not respawn next-server after manual cleanup
+# 8h: overnight Agent waves must not respawn the dev server after manual cleanup
 _DEFAULT_PAUSE_SEC = 28800.0
 _PAUSE_BASENAME = "frontend-dev-paused-until"
 

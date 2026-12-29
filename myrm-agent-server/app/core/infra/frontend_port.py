@@ -1,20 +1,22 @@
 """The port of the frontend that serves this backend's pages.
 
 [INPUT]
-- os.environ::MYRM_DESKTOP_FRONTEND_PORT (POS: the port the desktop shell serves its WebView on)
+- os.environ::MYRM_DESKTOP_FRONTEND_PORT (POS: the loopback port the desktop shell serves its WebView on; CORS only)
+- os.environ::MYRM_FRONTEND_DIST_DIR (POS: packaged SPA directory served by this Python process itself)
 - register_frontend_port (POS: the WebUI process registers its own listening port)
 
 [OUTPUT]
 - DESKTOP_FRONTEND_PORT_ENV: the name of that variable
-- desktop_frontend_port: the desktop shell's port, or None when it is absent or malformed
+- desktop_frontend_port: the desktop WebView origin port, or None when it is absent or malformed
 - register_frontend_port: record the port this process serves the SPA on
 - find_available_port: prefer the requested port, else let the OS choose a free one for server startup
 - frontend_port: the port a browser reaches the frontend on, or None when this process does not know it
 
 [POS]
-Single source for where the frontend listens. The desktop shell passes its WebView port in the environment; a WebUI
-process serves the static SPA from its own server port and registers it at startup. A process that runs neither (a split
-dev stack, a container) has no answer, and callers must treat None as "unknown", not as a default port.
+Single source for where the browser reaches the frontend. The desktop shell's WebView port is loopback-only and never
+answers LAN or tunnel clients; browser access to a desktop sidecar goes to the Python server's own listen port. A WebUI
+process serves the SPA and registers its port at startup, and a packaged Python server with MYRM_FRONTEND_DIST_DIR serves
+it on its listen port. A split dev stack has no single backend-served frontend, so callers must treat None as "unknown".
 """
 
 from __future__ import annotations
@@ -60,10 +62,17 @@ def register_frontend_port(port: int) -> None:
 
 
 def frontend_port() -> int | None:
-    """The port the frontend of this process listens on, or None when this process does not know it."""
+    """The port a browser reaches this process's SPA on, or None when it does not serve one itself."""
     if _registered_port is not None:
         return _registered_port
-    return desktop_frontend_port()
+    if not os.environ.get("MYRM_FRONTEND_DIST_DIR", "").strip():
+        return None
+    from app.server.runtime_dev_info import get_runtime_dev_info
+
+    info = get_runtime_dev_info()
+    if info["dev_mode"] == "standalone_webui":
+        return info["listen_port"]
+    return info["listen_port"] if info["listen_port"] > 0 else None
 
 
 def find_available_port(preferred: int, host: str = "127.0.0.1") -> int:

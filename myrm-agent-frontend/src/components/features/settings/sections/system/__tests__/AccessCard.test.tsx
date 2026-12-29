@@ -62,13 +62,20 @@ describe('AccessCard', () => {
     it('follows the port of the page in the browser', async () => {
       doubles.isTauriRuntime.mockReturnValue(false);
       renderCard();
-      const pagePort = Number.parseInt(window.location.port, 10) || PORT;
+      const pagePort = Number.parseInt(window.location.port, 10) || (window.location.protocol === 'https:' ? 443 : 80);
       await waitFor(() => expect(doubles.getLocalNetwork).toHaveBeenCalledWith(pagePort));
       expect(screen.getByText(`http://localhost:${pagePort}`)).toBeInTheDocument();
     });
   });
 
   describe('addresses', () => {
+    it('follows the WebUI service port in Tauri WebUI mode, not the retired frontend-only port', async () => {
+      doubles.isTauriRuntime.mockReturnValue(true);
+      renderCard({ config: { enableWebUIMode: true, apiPort: 25808 } });
+      expect(screen.getByText('http://localhost:25808')).toBeInTheDocument();
+      await waitFor(() => expect(doubles.getLocalNetwork).toHaveBeenCalledWith(25808));
+    });
+
     it('copies and opens the local address', () => {
       const open = vi.spyOn(window, 'open').mockReturnValue(null);
       renderCard();

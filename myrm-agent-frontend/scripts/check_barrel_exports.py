@@ -6,7 +6,7 @@ Allowed without whitelist entry:
   - src/components/error-boundary/index.ts
 
 Excluded from barrel policy (not re-export barrels):
-  - src/i18n/index.ts (Next.js server actions)
+  - src/i18n/index.ts (locale facade)
 
 Run from myrm-agent-frontend root::
 

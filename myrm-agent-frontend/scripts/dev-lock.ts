@@ -12,7 +12,7 @@
  *
  * [POS]
  * Frontend dev-server lock and health gate. Prevents parallel `bun run dev` from
- * killing a healthy Next.js listener; lock.pid is the dev.ts supervisor (child may LISTEN).
+ * killing a healthy Vite listener; lock.pid is the dev.ts supervisor (child may LISTEN).
  */
 import { execSync } from 'child_process';
 import fs from 'fs';
@@ -21,18 +21,17 @@ import path from 'path';
 import { filterReclaimablePids } from './cleanup-targets';
 import { killListenersOnPort, listPidsOnPort } from './port-cleanup';
 
-function resolveNextDistDir(): string {
+function resolveDevDir(): string {
   const override = process.env.MYRM_FRONTEND_DEV_DIR?.trim();
   if (override) {
     return path.isAbsolute(override) ? override : path.join(process.cwd(), override);
   }
-  // Must match next.config.ts's development distDir and dev_state_paths.sh: the
-  // production build owns `.next` (desktop reads `.next/standalone`), so a dev lock
-  // or cache reset must never land there.
+  // Must match dev_state_paths.sh and vite.config.mts: the production build owns `dist`,
+  // so a dev lock or dependency cache never lands there.
   return path.join(process.cwd(), '.vite-dev');
 }
 
-const LOCK_DIR = resolveNextDistDir();
+const LOCK_DIR = resolveDevDir();
 const LOCK_FILE = path.join(LOCK_DIR, 'dev-server.lock');
 
 function removeDevLockFileIfPresent(): void {
@@ -254,7 +253,7 @@ export function assertDevLockAvailable(port: number): void {
   reclaimStaleDevLock(existing, port, reason);
 }
 
-/** Write lock after port is free and before spawning Next.js. */
+/** Write lock after port is free and before spawning Vite. */
 export function acquireDevLock(port: number): void {
   assertDevLockAvailable(port);
 

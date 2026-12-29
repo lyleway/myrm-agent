@@ -4,7 +4,7 @@
   frontend-restart-journal.jsonl(+.1), frontend.log, frontend-restart-baseline.json
 
 [OUTPUT]
-  build() / render(): admission outcomes and kills since the baseline, Next's own
+  build() / render(): admission outcomes and kills since the baseline, the dev server's
   SIGTERM/cold-start counters from frontend.log, and the number of unexplained SIGTERMs
 
 [POS]
@@ -35,8 +35,8 @@ LOG_MARKERS = {
     "stale_lock_reclaims": "Stale dev lock",
     "already_running": "Dev server already running",
     "yielded_still_starting": "still starting",
-    # The memory guard replaces the Next child inside dev.ts: no SIGTERM reaches dev.ts, so it never
-    # shows up as an unexplained kill, but its restarts belong in the same window.
+    # A supervisor-side footprint restart replaces the child without a SIGTERM reaching dev.ts, so it
+    # never shows up as an unexplained kill, but it belongs in the same window.
     "footprint_restarts": "FOOTPRINT_RESTART:",
 }
 

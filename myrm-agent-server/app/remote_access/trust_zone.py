@@ -177,7 +177,7 @@ def _is_undeclared_relay(client_ip: str, headers: Mapping[str, str]) -> bool:
 
 
 def _is_nextjs_local_dev_proxy(headers: Mapping[str, str]) -> bool:
-    """Loopback requests with only local X-Forwarded-Host (Next.js dev rewrite)."""
+    """Loopback requests with only local X-Forwarded-Host (same-origin dev proxy)."""
     forwarded_host_local = False
     external_tunnel_marker = False
     for key, value in headers.items():

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Agent Operating Surface (AOS) — dedicated OFFSCREEN-NORMAL window for Myrm E2E Chrome.
 
-Offscreen-normal (never minimized) keeps rAF running so Next.js hydration never
+Offscreen-normal (never minimized) keeps rAF running so SPA hydration never
 freezes and the test layer never needs focus-stealing activation (§26.21/§26.25).
 """
 
@@ -93,7 +93,7 @@ async def _park_window_offscreen(
     """Park a window OFFSCREEN-NORMAL (§26.21/§26.23 focus-theft fix).
 
     `windowState:'minimized'` pauses requestAnimationFrame, which stalls
-    Next.js 16's $RV Suspense flush — rendering freezes and probes report
+    lazy route hydration/Suspense — rendering freezes and probes report
     `__windowHidden`. An offscreen normal window keeps
     `visibilityState==='visible'` so rendering never stops while staying away
     from the user's desktop. This mirrors `cdp-plane.ts::parkTargetWindowOffscreen`.

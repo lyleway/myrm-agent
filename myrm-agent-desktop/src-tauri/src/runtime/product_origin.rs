@@ -1,7 +1,7 @@
-//! 产品页来源：主窗口所在的 WebUI 来源，发布版是 Next.js Sidecar 的本机回环地址。
+//! 产品页来源：主窗口所在的 WebUI 来源，发布版是 Rust 静态 SPA 服务的本机回环地址。
 //!
 //! [INPUT]
-//! - config::FrontendConfig::port (POS: 本次运行固定的 Next.js 监听端口)
+//! - config::FrontendConfig::port (POS: 本次运行固定的静态 SPA 监听端口)
 //! - tauri 配置 `build.devUrl` (POS: 开发版主窗口直连的开发服务器)
 //!
 //! [OUTPUT]
@@ -9,13 +9,13 @@
 //!
 //! [POS]
 //! 产品页所在位置的唯一事实源：IPC capability 的 Remote 来源与所有须落到产品路由的窗口
-//! 共用同一个值，二者不会漂移。发布版主窗口先显示 `frontend-shell`，Next 应答后由 Rust
+//! 共用同一个值，二者不会漂移。发布版主窗口先显示 `frontend-shell`，静态服务应答后由 Rust
 //! 导航到同一来源（`standalone_root`，同样固定 `127.0.0.1`）；开发版主窗口不经壳页，
 //! 子窗口须与它同源，故取 `build.devUrl`。
 
 use tauri::Url;
 
-/// Next 回环页的主机；刻意不用 `localhost`（可能解析为 `::1`，而 Next 绑定 IPv4）。
+/// 静态 SPA 回环页的主机；刻意不用 `localhost`（可能解析为 `::1`，而 axum 绑定 IPv4）。
 const PRODUCT_HOST: &str = "127.0.0.1";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,15 +32,15 @@ impl ProductOrigin {
         Self { base }
     }
 
-    /// Next standalone 的首页：Rust 在 Next 应答后把主窗口从壳页导航到这里，Next 被看护重启后
-    /// 也回到这里。与 `new(port)` 同源，因此与发布版 capability 的 Remote 来源恒一致。
+    /// 静态 SPA 的首页：Rust 在静态服务应答后把主窗口从壳页导航到这里。与 `new(port)` 同源，
+    /// 因此与发布版 capability 的 Remote 来源恒一致。
     pub fn standalone_root(port: u16) -> Url {
         Self::new(port).page_url(&[], &[])
     }
 
     /// 本次运行的产品页来源。开发版的主窗口直连 `build.devUrl`（`localhost`），而浏览器存储与
     /// `BroadcastChannel` 按来源隔离，子窗口若落到 `127.0.0.1` 就与主窗口各成一套存储；
-    /// 因此开发版取 devUrl，发布版取 Sidecar 回环地址。
+    /// 因此开发版取 devUrl，发布版取进程内静态服务回环地址。
     pub fn resolve(dev_url: Option<&Url>, port: u16) -> Self {
         Self::select(dev_url, tauri::is_dev(), port)
     }

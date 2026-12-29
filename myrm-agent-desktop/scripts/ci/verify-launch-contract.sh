@@ -28,6 +28,8 @@ grep -q 'port: DESKTOP_FRONTEND_PORT' "$CONFIG" \
   || fail "FrontendConfig.port must stay on the fixed desktop frontend port"
 grep -q 'host: "127.0.0.1".to_string()' "$CONFIG" \
   || fail "FrontendConfig.host must stay loopback-only"
+grep -q 'cmd.env("MYRM_FRONTEND_DIST_DIR", dist_dir)' "$PYTHON_BACKEND" \
+  || fail "python_backend.rs must pass the bundled SPA directory to the Python sidecar"
 
 grep -q 'frontend-start-failed' "$SHELL_HTML" \
   || fail "frontend-shell must handle frontend-start-failed"

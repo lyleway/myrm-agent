@@ -8,7 +8,7 @@
   parse_ps_duration / snapshot / descendants / listener_pids / read_pid_file / run_command
 
 [POS]
-  Read-only observation primitives. A restart decision needs proof that the Next dev
+  Read-only observation primitives. A restart decision needs proof that the Vite dev
   server is making progress (CPU time of its whole process tree), which no HTTP probe
   can provide while the server is busy compiling.
 """

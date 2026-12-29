@@ -7,10 +7,9 @@
  * - syncDevEnvLocal: seeds the split-dev defaults, and keeps `API_PORT` in step for the default dev server
  *
  * [POS]
- * `.env.local` upkeep of `bun run dev`. Every dev server started from one directory shares the file, and Next reloads the
- * env of every running server when it changes: the pages open on those servers re-fetch their server components, and an
- * open dialog in such a page can disappear. A lane (an isolated runtime) gets its API port from its own environment,
- * which outranks the file, so it may create the file but never rewrites it.
+ * `.env.local` upkeep of `bun run dev`. Every dev server started from one directory shares the file; Vite reads the
+ * split-dev defaults at startup. A lane (an isolated runtime) gets its API port from its own environment, which
+ * outranks the file, so it may create the file but never rewrites it.
  */
 import fs from 'fs';
 

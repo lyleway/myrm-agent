@@ -90,9 +90,6 @@ if [[ -n "${MYRM_BUN}" ]]; then
 fi
 
 export_myrm_frontend_dev_dir
-if [[ "${STATE_DIR}" != "$(_real_home_default_state_dir)" ]]; then
-  export MYRM_FRONTEND_DEV_WEBPACK="${MYRM_FRONTEND_DEV_WEBPACK:-0}"
-fi
 mkdir -p "${FRONTEND_DIR}/${MYRM_FRONTEND_DEV_DIR}"
 FRONTEND_LOCK="$(resolve_frontend_lock_path "${FRONTEND_DIR}")"
 

@@ -2,7 +2,7 @@
 /**
  * 减少动态效果守卫门禁（零容忍 + 有理由的白名单）。
  *
- * 背景：`prefers-reduced-motion` 守卫是按文档生效的。Next 的主文档由 `src/app/globals.css` 覆盖，
+ * 背景：`prefers-reduced-motion` 守卫是按文档生效的。SPA 主文档由 `src/app/globals.css` 覆盖，
  * 但 AI 生成的 widget、浏览器扩展 Side Panel、Tauri 自定义协议页各自是独立文档，宿主样式表不作用于
  * 它们。这类缺口在 jsdom 与普通单测里看不见（样式不参与断言），所以必须在静态阶段拦住。
  *

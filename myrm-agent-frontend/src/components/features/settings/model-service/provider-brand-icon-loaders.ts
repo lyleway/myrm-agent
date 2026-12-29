@@ -43,7 +43,7 @@ export const BUILT_IN_PROVIDER_SVG_SLUGS: Record<BuiltInProviderId, string> = {
 };
 
 /**
- * Explicit per-provider dynamic imports — required for webpack/turbopack code splitting.
+ * Explicit per-provider dynamic imports — required for Vite code splitting.
  * Do not replace with template literals.
  */
 export const BUILT_IN_PROVIDER_ICON_LOADERS: Record<BuiltInProviderId, ProviderBrandIconLoader> = {

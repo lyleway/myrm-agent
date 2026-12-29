@@ -13,7 +13,7 @@ import {
 } from '@/components/features/icons/PremiumIcons';
 import IngressEntitlementGate from '@/components/billing/IngressEntitlementGate';
 import { useIngressRequirement } from '@/hooks/billing/useIngressRequirement';
-import { isLocalMode, isTauriRuntime } from '@/lib/deploy-mode';
+import { isLocalMode, isTauriRuntime, resolveTauriBackendPort } from '@/lib/deploy-mode';
 import { getWebuiUrl } from '@/lib/api-url';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';
@@ -23,17 +23,18 @@ import { PublicIngressCard } from './PublicIngressCard';
 import { RelayAccessCard } from './RelayAccessCard';
 import { SystemConfig } from '@/types/system';
 
-function resolveWebuiPort(config: SystemConfig): number {
+function resolveServicePort(config: SystemConfig): number {
   if (isTauriRuntime()) {
-    return config.webuiPort;
+    return resolveTauriBackendPort(config);
   }
-  if (typeof window !== 'undefined' && window.location.port) {
+  if (typeof window !== 'undefined') {
     const parsed = Number.parseInt(window.location.port, 10);
     if (!Number.isNaN(parsed) && parsed > 0) {
       return parsed;
     }
+    return window.location.protocol === 'https:' ? 443 : 80;
   }
-  return config.webuiPort;
+  return config.apiPort;
 }
 
 export const AccessCard = memo<{
@@ -48,7 +49,7 @@ export const AccessCard = memo<{
   const [lanUrl, setLanUrl] = useState<string | null>(null);
 
   const accessEnabled = config.enableWebUIMode || (!isTauriRuntime() && isLocalMode());
-  const webuiPort = resolveWebuiPort(config);
+  const servicePort = resolveServicePort(config);
   const showLocalIngress = isLocalMode();
   const ingressResolved = ingressSnapshot !== null;
   const ingressRequired = ingressResolved && ingressSnapshot.required;
@@ -59,7 +60,7 @@ export const AccessCard = memo<{
     }
     let cancelled = false;
     void systemService
-      .getLocalNetwork(webuiPort)
+      .getLocalNetwork(servicePort)
       .then((data) => data.url)
       .catch(() => '')
       .then((url) => {
@@ -70,9 +71,9 @@ export const AccessCard = memo<{
     return () => {
       cancelled = true;
     };
-  }, [showLocalIngress, webuiPort]);
+  }, [showLocalIngress, servicePort]);
 
-  const localUrl = `http://localhost:${webuiPort}`;
+  const localUrl = `http://localhost:${servicePort}`;
 
   const handleCopy = (text: string, type: string) => {
     writeToClipboard(text);
@@ -209,7 +210,7 @@ export const AccessCard = memo<{
         </div>
       )}
 
-      {showLocalIngress && <TailscaleAccessCard webuiPort={webuiPort} />}
+      {showLocalIngress && <TailscaleAccessCard servicePort={servicePort} />}
 
       {showLocalIngress && <RelayAccessCard />}
 
@@ -223,7 +224,6 @@ export const AccessCard = memo<{
       {showLocalIngress && (
         <IngressEntitlementGate>
           <PublicIngressCard
-            webuiPort={webuiPort}
             requirePassword={config.requirePassword}
             ingressRequired={ingressRequired}
           />

@@ -44,7 +44,7 @@ Tauri 桌面应用的 Rust 后端核心，负责：
 | `runtime/appshot/` | ✅ 核心 | 全局快捷键：Appshot 截屏、Voice PTT、窗口 toggle（见 `runtime/appshot/_ARCH.md`） | ✅ |
 | `runtime/setup_token.rs` | ✅ 核心 | WebUI Remote Setup Token 状态与 IPC | ✅ |
 | `runtime/port.rs` | ✅ 工具 | 端口占用检测 | ✅ |
-| `runtime/product_origin.rs` | ✅ 核心 | 产品页来源（发布版 `http://127.0.0.1:<webui_port>`，开发版取 `build.devUrl`；启动期固定）：给 ACL 的 Remote 能力提供精确来源串，并构造子窗口页面地址（路径段与查询值一律编码） | ✅ |
+| `runtime/product_origin.rs` | ✅ 核心 | 产品页来源（发布版 `http://127.0.0.1:13000`，开发版取 `build.devUrl`；启动期固定）：给 ACL 的 Remote 能力提供精确来源串，并构造子窗口页面地址（路径段与查询值一律编码） | ✅ |
 | `config.rs` | ✅ 核心 | 配置管理（`SystemConfig`, `BackendConfig`, `FrontendConfig`），端口管理，含 `appshot_shortcut`、`voice_ptt_shortcut` 和 `appshot_excluded_apps` 隐私黑名单字段；后端的数据目录经 `utils::data_dir` 解析 | ✅ |
 | `commands/` | ✅ 核心 | Tauri IPC 命令（config、overlay、recovery）→ 叶子清单见 [commands/_ARCH.md](commands/_ARCH.md) | — |
 | `utils/` | ✅ 工具 | 系统工具封装 → 见 [utils/_ARCH.md](utils/_ARCH.md) | — |
@@ -80,21 +80,21 @@ Tauri 桌面应用的 Rust 后端核心，负责：
 
 ---
 
-## 三进程架构
+## 双进程架构
 
 ```
 Tauri 主进程 (Rust)
-    ├─→ Python Backend Sidecar (FastAPI, Desktop :8080 / WebUI :api_port)
-    │   └── API 端点：/api/v1/*
+    ├─→ 进程内静态 SPA 服务 (axum, 固定 127.0.0.1:13000，始终自启)
+    │   └── 托管 Vite dist/（assets immutable、SPA 回退、后端命名空间 JSON 404）
     │
-    └─→ Vite SPA Frontend Sidecar (Standalone Server, :webui_port，始终自启)
-        ├── 提供静态前端资源
-        └── 反向代理：/api/v1/* → http://localhost:{backend.port}/api/v1/*
+    └─→ Python Backend Sidecar (FastAPI，Desktop :8080 / WebUI :api_port)
+        ├── API 端点：/api/v1/*
+        └── 同一端口托管 Vite dist/（MYRM_FRONTEND_DIST_DIR，供 LAN / 隧道 / 中继浏览器访问）
 ```
 
-Release 模式 WebView 先加载 `frontend-shell/`（`withGlobalTauri: true`）。壳页不轮询、不自行跳转：Rust 在 Next 应答后（若后端此时仍在启动，最多再等 2 s 看它是否快速失败）把主窗口导航到 `ProductOrigin::standalone_root`；后端启动失败则带 `startup_error` 把主窗口导航回壳页显示失败面板。
+Release 模式 WebView 先加载 `frontend-shell/`（`withGlobalTauri: true`）。壳页不轮询、不自行跳转：Rust 在静态 SPA 服务应答后（若后端此时仍在启动，最多再等 2 s 看它是否快速失败）把主窗口导航到 `ProductOrigin::standalone_root`；后端启动失败则带 `startup_error` 把主窗口导航回壳页显示失败面板。
 
-该导航只服务主窗口首屏：会话窗与宠物浮层不经壳页，直接以 `ProductOrigin`（`http://127.0.0.1:<webui_port>`）构造的完整地址开窗（`WebviewUrl::External`）——`WebviewUrl::App` 在发布版会回落到壳页，壳页不自行跳转、Rust 也只导航主窗口，所以路径与查询到不了产品页。产品页（含这些子窗口）在发布版属 Remote 来源，Tauri ACL 对它的授权由启动期注册的 capability 给出（见 [ipc_security/_ARCH.md](ipc_security/_ARCH.md)）。
+该导航只服务主窗口首屏：会话窗与宠物浮层不经壳页，直接以 `ProductOrigin`（`http://127.0.0.1:13000`）构造的完整地址开窗（`WebviewUrl::External`）——`WebviewUrl::App` 在发布版会回落到壳页，壳页不自行跳转、Rust 也只导航主窗口，所以路径与查询到不了产品页。产品页（含这些子窗口）在发布版属 Remote 来源，Tauri ACL 对它的授权由启动期注册的 capability 给出（见 [ipc_security/_ARCH.md](ipc_security/_ARCH.md)）。
 
 ---
 
@@ -102,10 +102,9 @@ Release 模式 WebView 先加载 `frontend-shell/`（`withGlobalTauri: true`）�
 
 | 配置项 | 类型 | 默认值 | 说明 |
 |--------|------|--------|------|
-| `enable_webui_mode` | `bool` | `false` | WebUI 服务器模式：切换 Python 后端端口/绑定（Desktop 8080 vs WebUI 25808）；**不**控制 Next 自启 |
+| `enable_webui_mode` | `bool` | `false` | WebUI 服务器模式：切换 Python 后端端口/绑定（Desktop 8080 vs WebUI 25808）；**不**控制静态 SPA 自启 |
 | `enable_remote_access` | `bool` | `false` | 允许远程访问（`0.0.0.0` vs `127.0.0.1`），同时生成 Setup Token |
-| `webui_port` | `u16` | `3000` | Vite SPA 前端服务器监听端口 |
-| `api_port` | `u16` | `25808` | WebUI 模式下 Python FastAPI 端口（Desktop 模式 Backend 固定 8080，忽略此字段） |
+| `api_port` | `u16` | `25808` | WebUI 模式下 Python 服务（API + 静态 SPA）端口（Desktop 模式固定 8080，忽略此字段；桌面 WebView 由 Rust 静态服务固定托管于 13000） |
 
 当 `enable_remote_access=true` 时，Rust 端生成 UUID setup token：
 - 通过 `WEBUI_SETUP_TOKEN` 环境变量传给 Python 后端

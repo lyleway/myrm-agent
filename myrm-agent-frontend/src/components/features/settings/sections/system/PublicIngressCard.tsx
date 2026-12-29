@@ -43,13 +43,12 @@ import { fetchWebuiProtection } from '@/services/webui-auth';
 import useConfigStore from '@/store/useConfigStore';
 
 interface PublicIngressCardProps {
-  webuiPort: number;
   /** Stored password setting; in a browser the server's live answer takes precedence. */
   requirePassword: boolean;
   ingressRequired: boolean;
 }
 
-export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requirePassword, ingressRequired }) => {
+export const PublicIngressCard = memo<PublicIngressCardProps>(({ requirePassword, ingressRequired }) => {
   const t = useTranslations('settings.system');
   const locale = useLocale();
   const publicIngressBaseUrl = useConfigStore((s) => s.publicIngressBaseUrl);
@@ -135,7 +134,7 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
     try {
       const next = tunnelRunning
         ? await remoteAccessService.stopTunnel()
-        : await remoteAccessService.startTunnel(webuiPort);
+        : await remoteAccessService.startTunnel();
       setTunnelStatus(next);
       if (next.publicUrl) {
         setPublicIngressBaseUrl(next.publicUrl);

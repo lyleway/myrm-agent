@@ -114,10 +114,10 @@ describe('AccessCard public ingress', () => {
   });
 
   describe('tunnel', () => {
-    it('starts on the web port and remembers the public URL', async () => {
+    it('lets the server pick its listening port and remembers the public URL', async () => {
       renderCard();
       fireEvent.click(await screen.findByText('access.tunnel.start'));
-      await waitFor(() => expect(doubles.startTunnel).toHaveBeenCalledWith(PORT));
+      await waitFor(() => expect(doubles.startTunnel).toHaveBeenCalledWith());
       expect(await screen.findByText('access.tunnel.stop')).toBeInTheDocument();
       expect(screen.getByText(RUNNING.publicUrl)).toBeInTheDocument();
       expect(doubles.config.setPublicIngressBaseUrl).toHaveBeenCalledWith(RUNNING.publicUrl);

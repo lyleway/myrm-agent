@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 pub enum ProcessRole {
     /// Python FastAPI 业务后端
     Backend,
-    /// Next.js Standalone 前端
+    /// 静态 SPA 前端（进程内 Rust 静态服务，无独立子进程）
     Frontend,
     /// 外部工具/浏览器等支撑进程
     ToolRunner,

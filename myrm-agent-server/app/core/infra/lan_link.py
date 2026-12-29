@@ -1,7 +1,7 @@
 """The address of this machine's frontend on the local network, for a phone on the same Wi-Fi.
 
 [INPUT]
-- app.core.infra.frontend_port::frontend_port (POS: the port the frontend listens on, when this process knows it)
+- app.core.infra.frontend_port::frontend_port (POS: the port a browser reaches the SPA on, when this process serves it)
 - myrm_agent_harness.utils::get_local_ip (POS: the machine's private LAN address, "" when it has none)
 
 [OUTPUT]

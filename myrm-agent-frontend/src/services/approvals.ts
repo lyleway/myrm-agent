@@ -68,7 +68,7 @@ export async function listPendingApprovals(): Promise<ApprovalPayload[]> {
     method: 'GET',
     credentials: 'include',
   });
-  // Next dev proxy returns 5xx when :8080 is down (ECONNREFUSED), not an approvals API error.
+  // A local reverse proxy returns 5xx when the backend is down (ECONNREFUSED), not an approvals API error.
   if (response.status >= 500) {
     markLocalBackendUnreachable();
     return [];

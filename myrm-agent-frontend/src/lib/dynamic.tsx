@@ -3,11 +3,11 @@
  * - React.lazy / Suspense (POS: client-only code splitting)
  *
  * [OUTPUT]
- * - default dynamic(loader, options): drop-in replacement for next/dynamic's default export
+ * - default dynamic(loader, options): React.lazy loader with Suspense fallback support
  *
  * [POS]
- * Wraps React.lazy with Suspense and accepts next/dynamic's loading/ssr options so lazy artifact previews keep their
- * loading placeholders without relying on Next's module loader.
+ * Wraps React.lazy with Suspense and accepts loading/ssr options so lazy artifact previews keep their
+ * loading placeholders.
  */
 
 import { Suspense, lazy, type ComponentType } from 'react';

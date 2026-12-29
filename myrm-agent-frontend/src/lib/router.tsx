@@ -4,31 +4,31 @@
  *
  * [OUTPUT]
  * - useRouter, usePathname, useSearchParams, useParams, redirect, notFound
- * - routerNavigateFromNextOptions: shared option mapping used by Link and router helpers
+ * - toNavigateOptions: shared option mapping used by route helpers
  *
  * [POS]
- * Navigation compatibility layer for the Vite SPA. Hooks expose the same shapes components previously consumed from
- * next/navigation, backed by React Router so every client-side route shares one history.
+ * Navigation facade for the Vite SPA. Hooks expose a small router API backed by React Router so every
+ * client-side route shares one history.
  */
 
 import { useLocation, useNavigate, useParams as useReactRouterParams, useSearchParams as useReactRouterSearchParams } from 'react-router-dom';
 
-export interface NextNavigationOptions {
+export interface RouterNavigationOptions {
   scroll?: boolean;
   replace?: boolean;
   state?: unknown;
 }
 
 export interface Router {
-  push: (href: string, options?: NextNavigationOptions) => void;
-  replace: (href: string, options?: NextNavigationOptions) => void;
+  push: (href: string, options?: RouterNavigationOptions) => void;
+  replace: (href: string, options?: RouterNavigationOptions) => void;
   back: () => void;
   forward: () => void;
   refresh: () => void;
   prefetch: (href: string) => void;
 }
 
-function toNavigateOptions(options?: NextNavigationOptions): { replace: boolean; state: unknown } {
+function toNavigateOptions(options?: RouterNavigationOptions): { replace: boolean; state: unknown } {
   return { replace: options?.replace ?? false, state: options?.state };
 }
 
@@ -52,7 +52,7 @@ export function usePathname(): string {
   return useLocation().pathname;
 }
 
-/** Next's hook returns the query object directly; React Router returns a tuple. */
+/** React Router returns a [params, setParams] tuple; expose only the query object. */
 export function useSearchParams(): URLSearchParams {
   const [searchParams] = useReactRouterSearchParams();
   return searchParams;

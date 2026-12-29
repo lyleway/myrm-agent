@@ -63,7 +63,7 @@ function withRequestDefaults(options: RequestInit, signal: AbortSignal | undefin
       ? Object.fromEntries(options.headers.entries())
       : ((options.headers as Record<string, string> | undefined) ?? {});
   return {
-    // 强制禁用 Next.js 缓存，防止在开发模式下缓存 502/ECONNREFUSED 错误
+    // 强制禁用浏览器 HTTP 缓存，防止在开发模式下缓存 502/ECONNREFUSED 错误
     cache: 'no-store',
     ...options,
     headers: incomingHeaders,

@@ -80,7 +80,7 @@ asyncio.run(main())
 PY
 ok "CDP WebSocket ${ws_uri}"
 
-# 7. Client hydration warmup (Turbopack chunk graph — not covered by curl shell_hot)
+# 7. Client hydration warmup (Vite module graph — not covered by curl shell_hot)
 if ! _warmup_frontend_client; then
   fail "frontend client_hot warmup failed — see STACK_FAIL above"
 fi

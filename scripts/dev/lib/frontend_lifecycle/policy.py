@@ -7,7 +7,7 @@
   Reason / Verdict / Observation / Decision / Policy / decide() / env_float()
 
 [POS]
-  The single rule set deciding whether tooling may SIGTERM a running Next dev server.
+  The single rule set deciding whether tooling may SIGTERM a running Vite dev server.
   A slow server is not a dead server: heuristic restarts (probe timeouts, HTTP errors,
   orphan guesses) are admitted only on proof of a stall, never on probe latency alone.
 """
@@ -31,7 +31,6 @@ class Reason(Enum):
     RESET = "reset"
     PAUSE = "pause"
     BINDING_MISMATCH = "binding_mismatch"
-    PANIC_RESIDUE = "panic_residue"
     # The server answers GET / but the client chunks it references 404. A 200 index is
     # therefore not health evidence — but a cold compile also serves the shell before its
     # chunks land, so this reason still needs the stall proof below.
@@ -48,7 +47,7 @@ class Reason(Enum):
 
 
 _DETERMINISTIC = frozenset(
-    {Reason.RESET, Reason.PAUSE, Reason.BINDING_MISMATCH, Reason.PANIC_RESIDUE}
+    {Reason.RESET, Reason.PAUSE, Reason.BINDING_MISMATCH}
 )
 
 

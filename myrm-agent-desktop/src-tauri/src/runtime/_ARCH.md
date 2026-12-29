@@ -30,7 +30,7 @@ Tauri 主进程内的 Sidecar 与系统运行时层：Python 进程生命周期�
 | `update_safety.rs` | 核心 | Updater 签名安全态只读查询（`get_updater_safety` IPC，四态稳定字符串；校验逻辑零触碰） | ✅ |
 | `setup_token.rs` | 核心 | WebUI Remote Setup Token IPC | — |
 | `port.rs` | 工具 | 端口占用检测 | — |
-| `product_origin.rs` | 核心 | 产品页来源：发布版是 `http://127.0.0.1:<webui_port>`（端口取启动期配置，运行期不变），开发版取 `build.devUrl`（主窗口直连它，子窗口须同源，否则浏览器存储各成一套）。`exact_origin()` 给 ACL 的 Remote 能力一个无通配的精确来源，`page_url()` 构造子窗口页面地址——路径段与查询值一律百分号编码，动态值（如会话 ID）出不了各自的位置；`standalone_root(port)` 是静态 SPA 的首页地址，`app/setup.rs` 在静态服务应答后用它导航主窗口。`app/setup.rs` 构造并 `manage`，宠物浮层与会话窗口经 `State` 取用 | ✅ |
+| `product_origin.rs` | 核心 | 产品页来源：发布版是 `http://127.0.0.1:13000`（固定回环静态服务端口），开发版取 `build.devUrl`（主窗口直连它，子窗口须同源，否则浏览器存储各成一套）。`exact_origin()` 给 ACL 的 Remote 能力一个无通配的精确来源，`page_url()` 构造子窗口页面地址——路径段与查询值一律百分号编码，动态值（如会话 ID）出不了各自的位置；`standalone_root(port)` 是静态 SPA 的首页地址，`app/setup.rs` 在静态服务应答后用它导航主窗口。`app/setup.rs` 构造并 `manage`，宠物浮层与会话窗口经 `State` 取用 | ✅ |
 | `static_server.rs` | 核心 | 进程内静态 SPA 服务：axum 在 `127.0.0.1:13000` 托管 Vite `dist/`（`assets/*` immutable、`index.html`/`sw.js` no-store、SPA 回退、后端命名空间 JSON 404、防路径穿越），启动前做完端口幸存者诊断，`StaticFrontend` 管理优雅停机 | ✅ |
 | `survivor_diag.rs` | 核心 | 端口幸存者跨平台命令行与路径诊断、安全 Re-kill 自愈回收与 TCP 释放确认 | ✅ |
 | `process_registry/` | 核心 | 桌面受管进程注册中心（多 Sidecar 全生命周期追踪） | ✅ |

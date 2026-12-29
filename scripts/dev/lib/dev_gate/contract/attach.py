@@ -33,7 +33,7 @@ E2E_ATTACH_UI_HEAL_TIMEOUT_CAP_SEC: Final[int] = 600
 E2E_ATTACH_UI_HEAL_ENSURE_SUBPROCESS_CAP_SEC: Final[int] = 420
 STACK_FRONTEND_ENSURE_WAIT_SEC: Final[int] = 180
 STACK_FRONTEND_ATTACH_HEAL_ENSURE_WAIT_SEC: Final[int] = 360
-# Frontend restart admission (frontend_lifecycle): a running Next dev server is killed only on
+# Frontend restart admission (frontend_lifecycle): a running Vite dev server is killed only on
 # proof of a stall, never because a probe was slow. Thresholds derive from the measured cold
 # compile above so no budget can drift below what a healthy compile needs.
 FRONTEND_COLD_COMPILE_MAX_SEC: Final[int] = 282
@@ -45,10 +45,9 @@ FRONTEND_RESTART_STALL_SEC: Final[int] = 90
 FRONTEND_RESTART_MIN_AGE_SEC: Final[int] = 60
 # One admission call may observe a progressing compile this long before refusing the restart.
 FRONTEND_RESTART_GATE_WAIT_SEC: Final[int] = FRONTEND_COLD_COMPILE_MAX_SEC
-# Physical-memory ceiling for the Next dev server's whole process tree (macOS phys_footprint, the
-# figure Activity Monitor bills; Linux sums RSS). Turbopack keeps its module graph in memory, so a
-# healthy tree grows with the number of compiled routes; past this the machine pages and every
-# other tool on it slows down, so the supervisor restarts the tree instead (scripts/next-supervisor.ts).
+# Physical-memory ceiling for the frontend dev server's whole process tree (macOS phys_footprint, the
+# figure Activity Monitor bills; Linux sums RSS). A large compiled module graph grows the tree, so
+# past this the machine pages and every other tool on it slows down.
 FRONTEND_FOOTPRINT_LIMIT_MB: Final[int] = 10 * 1024
 # Solo ADMIT attach: readiness + dev_servers + chrome_cdp + attach_health exceed 180s under cold UI.
 READY_CHROME_ATTACH_WALL_SOLO_SEC: Final[int] = SHARED_ATTACH_RECOVERY_WAIT_SEC
@@ -229,7 +228,7 @@ def _stale_probe_scaled_sec(base: float, maximum: float) -> float:
 def attach_ui_stale_probe_timeout_sec() -> float:
     """Probe budget for the "is the shared UI stale?" verdict that may restart the frontend.
 
-    Unlike the post-heal liveness streak, this probe decides whether a running Next dev
+    Unlike the post-heal liveness streak, this probe decides whether a running Vite dev
     server is killed, so it scales with host load: a busy host answers in seconds and a
     cap that aborts there forces a cold compile that is far more expensive than waiting.
     """

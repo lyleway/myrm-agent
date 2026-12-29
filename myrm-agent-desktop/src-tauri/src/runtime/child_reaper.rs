@@ -10,7 +10,7 @@
 //! - reap_recorded_children_now: 壳退出前同步回收本次运行仍存活的受管子进程
 //!
 //! [POS]
-//! 桌面端被强杀时，Next standalone 与 Python Sidecar 会被 reparent 到 init，继续占着端口，
+//! 桌面端被强杀时，Python Sidecar 会被 reparent 到 init，继续占着端口，
 //! 导致下一次启动直接失败（用户看到的是黑屏/启动面板而不是界面）。
 //! 这里用「pid + 进程启动时间」双因子确认是同一个进程后才回收，避免误杀 pid 复用的无关进程。
 

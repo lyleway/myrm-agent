@@ -58,7 +58,7 @@ interface ApiSyncResponse {
   error?: string;
 }
 
-/** Next.js rewrite proxy and gateway errors when local backend is down. */
+/** Reverse-proxy and gateway errors when the local backend is down. */
 const BACKEND_UNAVAILABLE_HTTP_STATUSES = new Set([500, 502, 503, 504]);
 
 /** The local backend could not answer: database not ready, request failed or timed out, or the answer body never arrived. */
