@@ -57,6 +57,14 @@ export async function fetchModelsDevData(forceRefresh = false): Promise<ModelsDe
     return cachedData;
   }
 
+  if (forceRefresh) {
+    try {
+      await apiRequest('/integrations/models-dev/refresh', { method: 'POST', silent: true, timeout: 15_000 });
+    } catch {
+      // Fall through to GET so offline/disk/bundled SWR fallback still serves cached metadata.
+    }
+  }
+
   const data = await apiRequest<ModelsDevApiResponse>('/integrations/models-dev', { silent: true, timeout: 15_000 });
   if (Object.keys(data).length === 0) {
     throw new Error('models.dev returned empty payload');

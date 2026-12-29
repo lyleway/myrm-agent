@@ -1,7 +1,7 @@
 """models.dev model catalog SWR proxy, disk cache, and Harness atomic catalog overlay refresher.
 
 [INPUT]
-- myrm_agent_harness.infra.data_dir::resolve_data_dir (POS: persistent local data directory for atomic disk cache)
+- myrm_agent_harness.api::resolve_data_dir (POS: persistent local data directory for atomic disk cache)
 - myrm_agent_harness.infra.tls_compat::create_httpx_client (POS: TLS-aware outbound httpx client)
 - myrm_agent_harness.toolkits.llms.catalog::apply_catalog_overlay, catalog_generation, load_bundled_models_dev_fallback,
   models_dev_to_catalog_entries, project_models_dev_catalog (POS: shared projection and atomic Harness catalog swap)
@@ -33,7 +33,7 @@ from typing import Final
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
-from myrm_agent_harness.infra.data_dir import resolve_data_dir
+from myrm_agent_harness.api import resolve_data_dir
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
 from myrm_agent_harness.toolkits.llms.catalog import (
     CatalogSwapSummary,
