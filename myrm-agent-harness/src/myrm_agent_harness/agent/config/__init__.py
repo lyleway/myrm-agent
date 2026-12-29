@@ -25,13 +25,23 @@ if TYPE_CHECKING:
     from myrm_agent_harness.agent.config.llm_safety import normalize_messages
     from myrm_agent_harness.agent.config.parsers import parse_route_model_id, to_route_model_id
     from myrm_agent_harness.agent.config.presets import BUILTIN_PRESETS, ConfigPreset
-    from myrm_agent_harness.agent.config.provider_routing import BUILTIN_PROVIDER_ROUTE_SEGMENT
+    from myrm_agent_harness.agent.config.provider_routing import (
+        BUILTIN_PROVIDER_MODELS_DEV_IDS,
+        BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID,
+        BUILTIN_PROVIDER_ROUTE_SEGMENT,
+        CATALOG_PROVIDER_FAMILY_ALIASES,
+        canonical_catalog_provider_family,
+        catalog_provider_matches_owner,
+    )
     from myrm_agent_harness.agent.config.readiness import ConfigReadinessChecker, ConfigReadinessResult
     from myrm_agent_harness.agent.config.validator import ConfigIssue, check_config_health
 
 __all__ = [
     "BUILTIN_PRESETS",
+    "BUILTIN_PROVIDER_MODELS_DEV_IDS",
+    "BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID",
     "BUILTIN_PROVIDER_ROUTE_SEGMENT",
+    "CATALOG_PROVIDER_FAMILY_ALIASES",
     "DEFAULT_FILE_IO_CONFIG",
     "AgentConfig",
     "ConfigIncompleteError",
@@ -43,6 +53,8 @@ __all__ = [
     "FileIOConfig",
     "InvalidConfigError",
     "LLMConfig",
+    "canonical_catalog_provider_family",
+    "catalog_provider_matches_owner",
     "check_config_health",
     "normalize_messages",
     "parse_route_model_id",
@@ -62,9 +74,29 @@ _LAZY_IMPORTS = {
     "to_route_model_id": ("myrm_agent_harness.agent.config.parsers", "to_route_model_id"),
     "BUILTIN_PRESETS": ("myrm_agent_harness.agent.config.presets", "BUILTIN_PRESETS"),
     "ConfigPreset": ("myrm_agent_harness.agent.config.presets", "ConfigPreset"),
+    "BUILTIN_PROVIDER_MODELS_DEV_IDS": (
+        "myrm_agent_harness.agent.config.provider_routing",
+        "BUILTIN_PROVIDER_MODELS_DEV_IDS",
+    ),
+    "BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID": (
+        "myrm_agent_harness.agent.config.provider_routing",
+        "BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID",
+    ),
     "BUILTIN_PROVIDER_ROUTE_SEGMENT": (
         "myrm_agent_harness.agent.config.provider_routing",
         "BUILTIN_PROVIDER_ROUTE_SEGMENT",
+    ),
+    "CATALOG_PROVIDER_FAMILY_ALIASES": (
+        "myrm_agent_harness.agent.config.provider_routing",
+        "CATALOG_PROVIDER_FAMILY_ALIASES",
+    ),
+    "canonical_catalog_provider_family": (
+        "myrm_agent_harness.agent.config.provider_routing",
+        "canonical_catalog_provider_family",
+    ),
+    "catalog_provider_matches_owner": (
+        "myrm_agent_harness.agent.config.provider_routing",
+        "catalog_provider_matches_owner",
     ),
     "ConfigReadinessChecker": ("myrm_agent_harness.agent.config.readiness", "ConfigReadinessChecker"),
     "ConfigReadinessResult": ("myrm_agent_harness.agent.config.readiness", "ConfigReadinessResult"),
