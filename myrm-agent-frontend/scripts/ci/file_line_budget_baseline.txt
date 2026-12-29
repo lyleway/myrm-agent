@@ -1,6 +1,6 @@
 # src-relative TS/TSX paths over budget (auto-generated)
 src/app/library/components/MediaGallery.tsx
-src/app/library/components/WikiGraph3D.tsx
+src/app/library/components/WikiGraph2D.tsx
 src/app/subscription/page.tsx
 src/components/agent/builtin-agent-i18n-data.ts
 src/components/billing/QuotaDisplay.tsx

@@ -10,7 +10,7 @@ import { buildWikiApiPath } from '@/services/wikiService';
 import { useTranslations } from 'next-intl';
 import { activateOnKey } from '@/lib/utils/a11y';
 
-const ForceGraph3D = dynamic(() => import('react-force-graph-3d'), { ssr: false });
+const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), { ssr: false });
 
 interface GraphNode {
   id: string;
@@ -64,7 +64,7 @@ const GROUP_COLORS = [
 
 const getGroupColor = (group: number) => GROUP_COLORS[group % GROUP_COLORS.length];
 
-export default function WikiGraph3D({
+export default function WikiGraph2D({
   agentId,
   selectedNodeId,
 }: {
@@ -76,8 +76,6 @@ export default function WikiGraph3D({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fgRef = useRef<any>(null);
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
@@ -215,24 +213,6 @@ export default function WikiGraph3D({
               links: Array.from(linkMap.values()),
             };
           });
-          // Camera smooth focus: glide toward clicked node after neighborhood expansion
-          requestAnimationFrame(() => {
-            const fg = fgRef.current;
-            const target = fg?.graphData()?.nodes.find((n: GraphNode) => n.id === center);
-            if (fg && target && Number.isFinite(target.x)) {
-              const camDist = 140 + Math.min(260, Math.sqrt(target.val || 1) * 140);
-              const lookAt = { x: target.x, y: target.y, z: target.z || 0 };
-              fg.cameraPosition(
-                {
-                  x: lookAt.x + camDist * 0.62,
-                  y: lookAt.y + camDist * 0.5,
-                  z: lookAt.z + camDist * 0.62,
-                },
-                lookAt,
-                900,
-              );
-            }
-          });
         }
       } catch (err) {
         console.error('Failed to fetch neighborhood:', err);
@@ -284,16 +264,13 @@ export default function WikiGraph3D({
     <div className="w-full h-full min-h-[600px] rounded-xl overflow-hidden bg-black/5 relative" ref={containerRef}>
       {data && data.nodes.length > 0 ? (
         <>
-          <ForceGraph3D
-            ref={fgRef}
+          <ForceGraph2D
             graphData={data}
             width={dimensions.width}
             height={dimensions.height}
             d3VelocityDecay={0.55}
-            d3AlphaDecay={0.0228}
-            d3AlphaMin={0.001}
-            cooldownTicks={Infinity}
-            warmupTicks={80}
+            cooldownTicks={200}
+            warmupTicks={40}
             nodeLabel="name"
             nodeColor={(node) => {
               const n = node as GraphNode;
@@ -327,7 +304,6 @@ export default function WikiGraph3D({
             linkDirectionalArrowRelPos={1}
             backgroundColor="rgba(0,0,0,0)"
             nodeRelSize={5}
-            nodeOpacity={0.9}
             linkWidth={(link) => Math.max(0.5, ((link as GraphLink).weight || 1) / 3)}
             linkColor={(link) => {
               const source = typeof link.source === 'object' ? (link.source as unknown as GraphNode).id : link.source;
