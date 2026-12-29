@@ -114,7 +114,7 @@ fi
 if [[ "${MYRM_CHROME_E2E_ATTACH}" != "1" ]]; then
   _ensure_stack_epoch_file
 fi
-export_myrm_next_dist_dir
+export_myrm_frontend_dev_dir
 FRONTEND_LOCK="$(resolve_frontend_lock_path "${FRONTEND_DIR}")"
 
 # TAB-5: idle blank prune SSOT is coordinator IdleHygieneScheduler (reap/finish/teardown).

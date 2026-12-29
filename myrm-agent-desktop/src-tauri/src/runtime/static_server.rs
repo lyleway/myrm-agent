@@ -227,3 +227,86 @@ pub fn stop_static_frontend(frontend: &StaticFrontend) {
         handle.abort();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::to_bytes;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static NEXT_ROOT: AtomicUsize = AtomicUsize::new(0);
+
+    fn temp_dist() -> PathBuf {
+        let id = NEXT_ROOT.fetch_add(1, Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!("myrm-static-server-{}-{id}", std::process::id()));
+        std::fs::create_dir_all(root.join("assets")).unwrap();
+        std::fs::write(root.join("index.html"), "<!doctype html><title>spa</title>").unwrap();
+        std::fs::write(root.join("assets/app-123.js"), "console.log(1)").unwrap();
+        std::fs::write(root.join("sw.js"), "self.addEventListener('push', () => {})").unwrap();
+        root
+    }
+
+    fn get(state: &Arc<PathBuf>, path: &str) -> Response {
+        let request = Request::builder()
+            .uri(path)
+            .header(header::ACCEPT, "text/html")
+            .body(Body::empty())
+            .unwrap();
+        tauri::async_runtime::block_on(serve_spa(State(state.clone()), request))
+    }
+
+    fn body_text(response: Response) -> String {
+        let bytes = tauri::async_runtime::block_on(to_bytes(response.into_body(), usize::MAX)).unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    }
+
+    #[test]
+    fn maps_content_types_and_cache_policy() {
+        assert_eq!(mime_type(Path::new("index.html")), "text/html; charset=utf-8");
+        assert_eq!(mime_type(Path::new("assets/app.js")), "text/javascript; charset=utf-8");
+        assert_eq!(mime_type(Path::new("manifest.webmanifest")), "application/manifest+json");
+        assert_eq!(cache_control("assets/app-123.js"), IMMUTABLE_CACHE);
+        assert_eq!(cache_control("index.html"), NO_STORE_CACHE);
+        assert_eq!(cache_control("sw.js"), NO_STORE_CACHE);
+        assert_eq!(cache_control("favicon.ico"), STATIC_CACHE);
+    }
+
+    #[test]
+    fn reserved_namespaces_never_fall_back_to_the_spa() {
+        for path in ["/api", "/api/v1/chats", "/webui/auth/login", "/ws/voice", "/v1/models", "/mem0/v3/memories/", "/docs", "/metrics"] {
+            assert!(is_backend_reserved(path), "{path}");
+        }
+        assert!(!is_backend_reserved("/apps/art-1/"));
+        assert!(!is_backend_reserved("/settings/account"));
+        assert!(!is_backend_reserved("/assets/app-123.js"));
+    }
+
+    #[test]
+    fn serves_index_for_client_routes_and_assets_with_cache_headers() {
+        let root = Arc::new(temp_dist());
+        let root_index = get(&root, "/");
+        assert_eq!(root_index.status(), StatusCode::OK);
+        assert_eq!(root_index.headers().get(header::CACHE_CONTROL).unwrap(), NO_STORE_CACHE);
+        assert!(body_text(root_index).contains("<title>spa</title>"));
+
+        let route = get(&root, "/settings/account");
+        assert_eq!(route.status(), StatusCode::OK);
+        assert!(body_text(route).contains("<title>spa</title>"));
+
+        let asset = get(&root, "/assets/app-123.js");
+        assert_eq!(asset.status(), StatusCode::OK);
+        assert_eq!(asset.headers().get(header::CACHE_CONTROL).unwrap(), IMMUTABLE_CACHE);
+        assert_eq!(body_text(asset), "console.log(1)");
+    }
+
+    #[test]
+    fn missing_extension_files_reserved_paths_and_traversal_return_json_404() {
+        let root = Arc::new(temp_dist());
+        for path in ["/assets/missing.js", "/api/v1/missing", "/webui/missing", "/assets/%2e%2e/%2e%2e/index.html"] {
+            let response = get(&root, path);
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(response.headers().get(header::CONTENT_TYPE).unwrap(), "application/json");
+            assert!(!body_text(response).contains("<title>spa</title>"));
+        }
+    }
+}

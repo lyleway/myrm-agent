@@ -2,7 +2,7 @@
 
 The shell is started from its install location with the working directory and environment of a Finder,
 Start-menu or desktop launch: no Node.js on PATH and, on macOS and Linux, a fresh profile directory (the
-slowest, first launch). It has to bring up the Python backend and the bundled Next.js server on their fixed
+slowest, first launch). It has to bring up the Python backend and the in-process static SPA server on their fixed
 ports, serve a page whose static assets resolve, serve the data the backend ships (skills, agent templates,
 integration catalog, search providers), create every channel type it offers (smoke_channels.py), stay up, and shut
 its children down when asked to quit.
@@ -40,7 +40,7 @@ FRONTEND_PORT = 13000
 # Cargo package name, which Tauri uses for the main binary; tests/architecture/test_desktop_launch_smoke_script.py pins it.
 MAIN_BINARY = "myrm-agent"
 
-# The shell gives the backend 120 s (python_backend.rs) and the Next server 45 s, started in parallel; the rest is
+# The shell gives the backend 120 s (python_backend.rs) and the in-process static server its own startup window; the rest is
 # slack for a cold hosted runner.
 READY_TIMEOUT_SEC = 180
 # A fresh profile serves each list from the backend's first answer; the window is for a request that is slow or fails
@@ -57,7 +57,7 @@ UNIX_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 # Display and session variables a Linux shell needs from the virtual X server the workflow runs it under.
 LINUX_SESSION_VARS = ("DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
 
-_STATIC_ASSET = re.compile(r'(?:src|href)="(/_next/static/[^"]+\.(?:js|css))"')
+_STATIC_ASSET = re.compile(r'(?:src|href)="(/assets/[^"]+\.(?:js|css))"')
 
 
 class SmokeFailure(Exception):
@@ -194,13 +194,13 @@ def fetch(url: str, timeout: float = 5.0) -> bytes | None:
 
 
 def check_static_assets(base_url: str) -> None:
-    """The page must reference built assets that the same server serves; a server without `.next/static` serves a black window."""
+    """The page must reference built Vite assets that the same server serves; a server without them serves a black window."""
     page = fetch(f"{base_url}/")
     if page is None:
         raise SmokeFailure(f"{base_url}/ stopped answering")
     asset = _STATIC_ASSET.search(page.decode("utf-8", errors="replace"))
     if asset is None:
-        raise SmokeFailure(f"{base_url}/ references no /_next/static asset")
+        raise SmokeFailure(f"{base_url}/ references no /assets/ asset")
     body = fetch(f"{base_url}{asset.group(1)}")
     if not body:
         raise SmokeFailure(f"{base_url}{asset.group(1)} is not served")
@@ -314,7 +314,7 @@ def log_tail(log: Path) -> str:
 
 
 def wait_until_ready(shell: subprocess.Popen[bytes], log: Path, ports: Ports, timeout_sec: float) -> None:
-    """Block until the backend and the Next server answer; the shell must stay up meanwhile."""
+    """Block until the backend and the in-process static SPA server answer; the shell must stay up meanwhile."""
     started = time.monotonic()
     ready: dict[str, float] = {}
     endpoints = {"backend": ports.backend_health, "frontend": f"{ports.frontend_root}/"}

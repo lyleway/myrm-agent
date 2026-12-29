@@ -160,35 +160,35 @@ jobs:
             test -e "$contract" || { echo "::error::contract test path does not exist: $contract"; exit 1; }
           done
           bunx vitest run "${contracts[@]}"
-      # `build` bundles src/app/sw.ts into public/sw.js (build:sw) before `next build`: it proves the worker still
+      # `build` bundles src/app/sw.ts into public/sw.js (build:sw) before `vite build`: it proves the worker still
       # compiles, while its behavior is covered by the Vitest step above.
       - name: Production build (module graph and Web Push service worker bundle)
         if: ${{ !cancelled() }}
         run: bun run build
 
-  # The quickstart's `docker compose --profile app up`, without the backend: the image must build, start under the
-  # hardening docker-compose.yaml pins and serve the push worker. `build` cannot see any of this, because the
-  # Dockerfile brings its own toolchain and output layout.
+  # The quickstart's `docker compose --profile app up` without the frontend container: the backend image embeds the
+  # Vite dist and serves the SPA + push worker on :25808. `build` cannot see any of this, because the Dockerfile
+  # brings its own toolchain and output layout.
   docker-image:
-    name: Frontend Docker image (compose service)
+    name: Static SPA server image (compose service)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Build and start the frontend service
+      - name: Build and start the backend service
         working-directory: myrm-agent-server
-        run: docker compose --profile app up -d --build --no-deps frontend
+        run: docker compose --profile app up -d --build --no-deps backend
       - name: The container serves the push worker
         run: |
           for _ in $(seq 30); do
-            curl -fsS -o "$RUNNER_TEMP/sw.js" http://127.0.0.1:3000/sw.js && break
+            curl -fsS -o "$RUNNER_TEMP/sw.js" http://127.0.0.1:25808/sw.js && break
             sleep 2
           done
           if ! grep -q notificationclick "$RUNNER_TEMP/sw.js"; then
             echo "::error::the container did not serve the push worker on /sw.js"
             exit 1
           fi
-      - name: Frontend container logs
+      - name: Backend container logs
         if: failure()
         working-directory: myrm-agent-server
-        run: docker compose --profile app logs frontend
+        run: docker compose --profile app logs backend

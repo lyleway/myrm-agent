@@ -1,6 +1,6 @@
 # MyrmAgent Desktop
 
-> MIT · Tauri 桌面客户端，内嵌 Python 后端 Sidecar + Next 静态导出。
+> MIT · Tauri 桌面客户端，内嵌 Python 后端 Sidecar + Rust 进程内静态服务托管的 Vite SPA。
 
 模块架构见 **[_ARCH.md](_ARCH.md)** · Rust 模块 **[src-tauri/src/_ARCH.md](src-tauri/src/_ARCH.md)**。
 
@@ -29,17 +29,14 @@ cd myrm-agent-desktop
 # 1. Sidecar 二进制（Python 后端）
 python sidecar/build.py
 
-# 2. Next standalone（Tauri bundle 资源）
+# 2. 构建 Vite 静态前端（Tauri bundle 资源 `frontend` → `dist/`）
 bash scripts/build-frontend.sh
 
-# 3. Node.js 运行时（Tauri externalBin：壳用它启动内置 Next；版本与 SHA-256 钉在 scripts/node_runtime.json，下载一次即可）
-python scripts/fetch_node_runtime.py
-
-# 4. Tauri 开发（自动拉起 frontend dev server）
+# 3. Tauri 开发（自动拉起 Vite dev server；release 由 Rust 静态服务托管 dist）
 cd src-tauri && cargo tauri dev
 ```
 
-缺第 3 步时 `tauri-build` 会因找不到 `binaries/myrm-node-<目标三元组>` 而编译失败。
+无随包 Node.js 运行时；静态前端由 Rust `axum` 在 `127.0.0.1:13000` 提供。
 
 开发构建（`cargo tauri dev`）的数据目录默认是 `~/.myrm-desktop-dev`，不会打开真实的 `~/.myrm`，也不会注册系统登录项；`MYRM_DESKTOP_DATA_DIR` 显式指定时以它为准，此时设置里的目录迁移不可用。
 

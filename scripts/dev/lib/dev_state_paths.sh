@@ -230,12 +230,12 @@ dev_wait_ports_released() {
   return 1
 }
 
-resolve_myrm_next_dist_dir() {
+resolve_myrm_frontend_dev_dir() {
   local state_dir
   state_dir="$(dev_state_dir)"
   local default_dir
   default_dir="$(_real_home_default_state_dir)"
-  local explicit="${MYRM_NEXT_DIST_DIR:-}"
+  local explicit="${MYRM_FRONTEND_DEV_DIR:-}"
   if [[ -n "${explicit}" && "${explicit}" == "${state_dir}/next" ]]; then
     explicit=""
   fi
@@ -246,23 +246,23 @@ resolve_myrm_next_dist_dir() {
   if [[ "${state_dir}" != "${default_dir}" ]]; then
     local runtime_ns="${MYRM_RUNTIME_NAMESPACE:-$(basename "$(dirname "${state_dir}")")}"
     runtime_ns="${runtime_ns//[^[:alnum:]_.-]/-}"
-    echo ".next-isolated-${runtime_ns}"
+    echo ".vite-isolated-${runtime_ns}"
     return 0
   fi
-  # The dev server writes to .next-dev: `next build` clears the dist dir, and sharing one
+  # The dev server writes to .vite-dev: `next build` clears the dist dir, and sharing one
   # directory means a production build deletes the running dev server's chunks (the page
   # then serves HTML whose scripts 404 and never hydrates).
-  echo "${explicit:-.next-dev}"
+  echo "${explicit:-.vite-dev}"
 }
 
-export_myrm_next_dist_dir() {
-  MYRM_NEXT_DIST_DIR="$(resolve_myrm_next_dist_dir)"
-  export MYRM_NEXT_DIST_DIR
+export_myrm_frontend_dev_dir() {
+  MYRM_FRONTEND_DEV_DIR="$(resolve_myrm_frontend_dev_dir)"
+  export MYRM_FRONTEND_DEV_DIR
 }
 
 resolve_frontend_lock_path() {
   local frontend_dir="$1"
-  export_myrm_next_dist_dir
-  echo "${frontend_dir}/${MYRM_NEXT_DIST_DIR}/dev-server.lock"
+  export_myrm_frontend_dev_dir
+  echo "${frontend_dir}/${MYRM_FRONTEND_DEV_DIR}/dev-server.lock"
 }
 

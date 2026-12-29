@@ -81,7 +81,6 @@ _launch_frontend_supervisor() {
   # Frontend child must run under real user home so next cache/harness paths
   # don't leak into sandboxed ~/.cursor-3.
   export_spawn_home || return 1
-  bash "${SCRIPT_DIR}/ensure-next-native-swc.sh"
   if [[ -f "${FRONTEND_LOG}" ]]; then
     local log_bytes=0
     log_bytes="$(wc -c <"${FRONTEND_LOG}" 2>/dev/null | tr -d '[:space:]')"
@@ -94,7 +93,7 @@ _launch_frontend_supervisor() {
   if [[ "${use_clean}" == "1" ]]; then
     echo "STACK_START: frontend with --clean (.next purge)" >&2
   fi
-  _spawn_detached "${FRONTEND_LOG}" env MYRM_FRONTEND_PORT="${FRONTEND_PORT}" API_PORT="${FRONTEND_API_PORT}" PORT="${FRONTEND_API_PORT}" MYRM_NEXT_DIST_DIR="${MYRM_NEXT_DIST_DIR:-.next-dev}" "${MYRM_BUN}" run "${dev_args[@]}"
+  _spawn_detached "${FRONTEND_LOG}" env MYRM_FRONTEND_PORT="${FRONTEND_PORT}" API_PORT="${FRONTEND_API_PORT}" PORT="${FRONTEND_API_PORT}" MYRM_FRONTEND_DEV_DIR="${MYRM_FRONTEND_DEV_DIR:-.vite-dev}" "${MYRM_BUN}" run "${dev_args[@]}"
   echo $! >"${FRONTEND_PID}"
   echo "STACK_START: frontend supervisor pid $(cat "${FRONTEND_PID}") (setsid detached)"
 }

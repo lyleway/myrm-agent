@@ -28,7 +28,7 @@ runs:
       uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
       with:
         name: frontend-tauri-build
-        path: myrm-agent-frontend/.next
+        path: myrm-agent-frontend/dist
 
     - name: Install Bun
       uses: oven-sh/setup-bun@f4d14e03ff726c06358e5557344e1da148b56cf7 # v1.2.2

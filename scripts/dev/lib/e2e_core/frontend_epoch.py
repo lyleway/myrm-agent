@@ -30,9 +30,9 @@ def _frontend_next_dir(frontend_dir: Path) -> Path:
     dev_dir_str = str(scripts_dev_dir(Path(__file__)))
     if dev_dir_str not in sys.path:
         sys.path.insert(0, dev_dir_str)
-    from wave_orchestrator.paths import frontend_dist_dir
+    from wave_orchestrator.paths import frontend_dev_dir
 
-    return frontend_dist_dir(frontend_dir)
+    return frontend_dev_dir(frontend_dir)
 
 
 def read_frontend_epoch(frontend_dir: Path | None = None) -> FrontendEpoch | None:

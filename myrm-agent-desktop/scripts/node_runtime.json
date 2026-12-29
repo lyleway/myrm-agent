@@ -1,8 +1,0 @@
-{
-  "version": "24.22.2",
-  "sha256": {
-    "aarch64-apple-darwin": "aa9549349e47dffaa42dcf95d6e06ade8c4bdafc980979883b88767670df385a",
-    "x86_64-pc-windows-msvc": "ca1bff5d8ead13c9f2ea404a176db46bd430704d5b5113734049fa365e7799e2",
-    "x86_64-unknown-linux-gnu": "361718c444e49af2ca5a110c83ba6a8901143f23ab285ebbef0341f391f482a9"
-  }
-}

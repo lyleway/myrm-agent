@@ -89,11 +89,11 @@ if [[ -n "${MYRM_BUN}" ]]; then
   export PATH="${MYRM_BUN_DIR}:${PATH}"
 fi
 
-export_myrm_next_dist_dir
+export_myrm_frontend_dev_dir
 if [[ "${STATE_DIR}" != "$(_real_home_default_state_dir)" ]]; then
   export MYRM_FRONTEND_DEV_WEBPACK="${MYRM_FRONTEND_DEV_WEBPACK:-0}"
 fi
-mkdir -p "${FRONTEND_DIR}/${MYRM_NEXT_DIST_DIR}"
+mkdir -p "${FRONTEND_DIR}/${MYRM_FRONTEND_DEV_DIR}"
 FRONTEND_LOCK="$(resolve_frontend_lock_path "${FRONTEND_DIR}")"
 
 _lock_dir="${STATE_DIR}/ensure.lock.d"
