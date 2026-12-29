@@ -43,7 +43,7 @@
 
 ## 测试
 
-`__tests__/wikiSectionTestKit.tsx` 提供共用的模块 mock（`next-intl`、路由、`sonner`、接口、桌面端能力、ingest 订阅与维护运行的可控替身、子面板替身）、可变状态与交互 helper（假时钟来自 `@/test-utils/fakeClock`，延迟 Promise 来自 `@/test-utils/deferred`），`wikiSectionFixtures.ts` 是数据夹具，`wikiSectionStubs.tsx` 是记下 props 的子组件替身，`wikiMaintenanceHarness.ts` 与 `wikiImportBench.tsx` 分别把维护与导入 hook 接上可驱动的宿主，`wikiShellBench.tsx` 渲染整个面板并提供外壳测试共用的断言 helper。
+`__tests__/wikiSectionTestKit.tsx` 提供共用的模块 mock（`use-intl`、路由、`sonner`、接口、桌面端能力、ingest 订阅与维护运行的可控替身、子面板替身）、可变状态与交互 helper（假时钟来自 `@/test-utils/fakeClock`，延迟 Promise 来自 `@/test-utils/deferred`），`wikiSectionFixtures.ts` 是数据夹具，`wikiSectionStubs.tsx` 是记下 props 的子组件替身，`wikiMaintenanceHarness.ts` 与 `wikiImportBench.tsx` 分别把维护与导入 hook 接上可驱动的宿主，`wikiShellBench.tsx` 渲染整个面板并提供外壳测试共用的断言 helper。
 
 hook 逐层覆盖：`useWikiScope` / `useWikiTabs` / `useWikiPurpose` / `useWikiQuery` 各一份；`useWikiOverviewData` 分为加载与派生、E2E 注入桥与暖平台回退、本地开发域名、部署域名四份；`useWikiMaintenance` 分为编译维护与修复重建两份；`useWikiImport` 分为各来源导入、supersede 重试与提示、迁移交接三份。组件各一份（导入的三张卡共用一份），`wikiStatsFormat` 覆盖纯函数；`WikiSection.shell` 覆盖外壳把各层接起来：范围与标签页框架、总览布局、跳转、vault 动作与其它页签；`WikiSection.scope` 覆盖范围抵达每一层（目的、统计、问答、编译维护、导入）以及加载中的锁定。
 

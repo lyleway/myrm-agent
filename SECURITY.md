@@ -7,7 +7,7 @@ Security fixes are applied to the latest release on the default branch of [myrm-
 | Component | Scope |
 |-----------|--------|
 | `myrm-agent-server` | FastAPI backend, channels, API surface |
-| `myrm-agent-frontend` | Next.js Web UI |
+| `myrm-agent-frontend` | Vite + React 静态 SPA |
 | `myrm-agent-desktop` | Tauri desktop shell |
 | `myrm-agent-harness` | Agent execution framework (also published to PyPI as `myrm-agent-harness`) |
 

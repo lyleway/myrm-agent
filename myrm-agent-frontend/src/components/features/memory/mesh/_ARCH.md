@@ -32,7 +32,7 @@
 ## 依赖
 
 - `@/services/memory/domainMesh` — 三域概览、下钻详情与迁移导入
-- `next-intl` — `memory.mesh.*` 与 `memory.types.*` 文案
+- `use-intl` — `memory.mesh.*` 与 `memory.types.*` 文案
 - `@/components/primitives/*` — 基础 UI 原子
 - 父模块 [`memory/_ARCH.md`](../_ARCH.md)
 
