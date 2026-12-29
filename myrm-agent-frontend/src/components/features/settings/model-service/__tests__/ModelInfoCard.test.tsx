@@ -24,8 +24,10 @@ vi.mock('@/components/features/settings/default-model/TemperatureSlider', () => 
   default: () => <div data-testid="temperature-slider" />,
 }));
 
+const stableT = (key: string) => key;
+
 vi.mock('use-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => stableT,
 }));
 
 describe('ModelInfoCard — R4 max_output_tokens override & unknown 128K fallback disclosure', () => {
