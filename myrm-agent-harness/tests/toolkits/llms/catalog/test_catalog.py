@@ -393,3 +393,54 @@ class TestProviderIsolationAndInference:
         # Local & custom rejected outright
         assert infer_builtin_cloud_facts("ollama/uni-model", "ollama") is None
         assert infer_builtin_cloud_facts("custom-gw/uni-model", "custom-gw") is None
+
+    def test_null_window_vendor_entry_does_not_shadow_flagship_tail_and_blocks_generic_aliases(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from myrm_agent_harness.toolkits.llms.catalog import inference as inference_mod
+
+        # Flagship models with null-window aggregator rows (e.g. perplexity/openai/gpt-5.4) recover
+        # their real large windows via tail fallback for built-in cloud gateways.
+        for route, min_expected in (
+            ("vercel_ai_gateway/openai/gpt-5.4", 900_000),
+            ("vercel_ai_gateway/anthropic/claude-opus-4-6", 1_000_000),
+            ("vercel_ai_gateway/google/gemini-3.8-flash", 1_000_000),
+        ):
+            resolved = resolve_catalog_window(route)
+            assert resolved.source == "catalog_inferred", route
+            assert resolved.tokens is not None and resolved.tokens >= min_expected, (route, resolved)
+
+        # Generic single-segment router aliases must never match unrelated openrouter/* router entries.
+        for generic_route in (
+            "fireworks_ai/accounts/fireworks/routers/auto",
+            "vercel_ai_gateway/auto",
+            "vercel_ai_gateway/free",
+            "vercel_ai_gateway/router",
+        ):
+            resolved = resolve_catalog_window(generic_route)
+            assert resolved.source == "unknown", (generic_route, resolved)
+            assert resolved.tokens is None, (generic_route, resolved)
+
+        # Strict OpenRouter canonical qualified slug keeps its exact declared entry.
+        or_auto = resolve_catalog_window("openrouter/openrouter/auto", "openrouter")
+        assert or_auto.source == "declared"
+        assert or_auto.tokens == 2_000_000
+
+        # Explicit boolean conflict on the specific vendor/model bucket must stop fallback (never leak to tail),
+        # while a missing window on the specific bucket still falls back to the tail bucket.
+        fake_index = {
+            "acme/flagship-x": (
+                {"provider": "proxy-a", "supports_reasoning": True},
+                {"provider": "proxy-b", "supports_reasoning": False},
+            ),
+            "flagship-x": (
+                {"provider": "acme", "max_input_tokens": 500_000, "supports_vision": True, "supports_reasoning": True},
+            ),
+        }
+        monkeypatch.setattr(inference_mod, "_active_candidate_index", lambda: fake_index)
+        facts = infer_builtin_cloud_facts("vercel_ai_gateway/acme/flagship-x", "vercel_ai_gateway")
+        assert facts is not None
+        assert facts.max_input_tokens == 500_000
+        assert facts.supports_vision is True
+        assert facts.supports_reasoning is None

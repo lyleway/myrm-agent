@@ -17,6 +17,7 @@
 [OUTPUT]
 - SlicePlan: validated turn-safe slice plan ready for iterative LLM summarization
 - resolve_main_context_window(): physical context window of the main session model
+- resolve_effective_main_config(): copy of ContextConfig aligned to the resolved/clamped main window
 - resolve_summarizer_context_window(): physical context window of the actual summarizer model (no 128K upward clamp)
 - should_attempt_slice_history(): whether preflight overflow can be recovered via turn-safe chunking
 - plan_turn_safe_slices(): partition history into turn/tool-pair-safe chunks within the summarizer's budget
@@ -30,7 +31,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable
-from dataclasses import dataclass
+from dataclasses import dataclass, is_dataclass, replace
 from typing import TYPE_CHECKING, Protocol
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
@@ -102,6 +103,14 @@ def resolve_main_context_window(context: ProcessorContext, config: ContextConfig
     return apply_runtime_window_clamp(raw, context.merged_context, context.llm)
 
 
+def resolve_effective_main_config(context: ProcessorContext, config: ContextConfig) -> ContextConfig:
+    """Return ``config`` aligned to the resolved (and runtime-clamped) main context window."""
+    main_max_ctx = resolve_main_context_window(context, config)
+    if not is_dataclass(config) or config.max_context_tokens == main_max_ctx:
+        return config
+    return replace(config, max_context_tokens=main_max_ctx)
+
+
 def resolve_summarizer_context_window(
     context: ProcessorContext,
     config: ContextConfig,
@@ -120,21 +129,23 @@ def resolve_summarizer_context_window(
             summarizer_model_limit = None
 
     same_as_main = summarize_llm is None or summarize_llm is context.llm
-    main_fallback = (
-        _positive_int(context.metadata.get(MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY))
-        if same_as_main
-        else None
-    )
-
-    raw = (
-        _positive_int(context.metadata.get(SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY))
-        or summarizer_model_limit
-        or _positive_int(context.metadata.get("llm_max_context_tokens"))
-        or main_fallback
-        or _positive_int(getattr(config, "llm_max_context_tokens", None))
-        or _positive_int(config.max_context_tokens)
-        or DEFAULT_MAX_CONTEXT_TOKENS
-    )
+    if same_as_main:
+        raw = (
+            _positive_int(context.metadata.get(SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY))
+            or summarizer_model_limit
+            or _positive_int(context.metadata.get("llm_max_context_tokens"))
+            or _positive_int(context.metadata.get(MAIN_LLM_MAX_CONTEXT_TOKENS_METADATA_KEY))
+            or _positive_int(getattr(config, "llm_max_context_tokens", None))
+            or _positive_int(config.max_context_tokens)
+            or DEFAULT_MAX_CONTEXT_TOKENS
+        )
+    else:
+        # Separate summarizer model: never inherit the main session model's window.
+        raw = (
+            _positive_int(context.metadata.get(SUMMARIZER_MAX_CONTEXT_TOKENS_METADATA_KEY))
+            or summarizer_model_limit
+            or DEFAULT_MAX_CONTEXT_TOKENS
+        )
     return apply_runtime_window_clamp(raw, context.merged_context, summarize_llm)
 
 
@@ -239,6 +250,7 @@ def plan_turn_safe_slices(
     chunk_token_budget: int,
     output_margin_tokens: int = 0,
     max_chunks: int = MAX_SLICE_CHUNKS,
+    main_max_context_tokens: int | None = None,
 ) -> SlicePlan | None:
     """Build a turn-safe, tool-pair-preserving chunk plan fitting ``chunk_token_budget``.
 
@@ -250,10 +262,8 @@ def plan_turn_safe_slices(
         return None
 
     existing_summary = extract_existing_summary(messages)
-    tail_budget = int(
-        (config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS)
-        * getattr(config, "tail_budget_ratio", 0.20)
-    )
+    effective_main_ctx = main_max_context_tokens or config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS
+    tail_budget = int(effective_main_ctx * getattr(config, "tail_budget_ratio", 0.20))
     recent = extract_recent_messages(messages, tail_budget)
     recent_ids = {id(m) for m in recent}
 
@@ -359,11 +369,12 @@ async def run_sliced_summarize(
         )
 
     assert running_summary is not None
+    effective_config = resolve_effective_main_config(context, config)
     context.messages, finalized_summary = finalize_summarized_messages(
         context.messages,
         running_summary,
         chat_id=context.chat_id,
-        config=config,
+        config=effective_config,
         pre_compact_message=pre_compact_message,
         original_tokens=original_tokens,
         is_incremental=plan.existing_summary is not None,
@@ -429,6 +440,7 @@ def evaluate_summarize_preflight(
             config=config,
             chunk_token_budget=unified_input_budget,
             output_margin_tokens=output_margin,
+            main_max_context_tokens=main_max_ctx,
         )
         return effective_verdict, plan
     return effective_verdict, None
@@ -440,6 +452,7 @@ __all__ = [
     "SlicePlan",
     "evaluate_summarize_preflight",
     "plan_turn_safe_slices",
+    "resolve_effective_main_config",
     "resolve_main_context_window",
     "resolve_summarizer_context_window",
     "run_sliced_summarize",

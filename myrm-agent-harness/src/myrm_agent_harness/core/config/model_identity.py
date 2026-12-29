@@ -34,7 +34,9 @@ def _normalize_raw_model(provider_id: str, raw_model: str) -> str:
 
     Preserves nested organization namespaces (e.g. ``Qwen/Qwen3.8-2.4T-A95B``,
     ``anthropic/claude-opus-4.6`` under ``vercel_ai_gateway``) and OpenRouter's
-    real ``openrouter/*`` model slugs (e.g. ``openrouter/auto``) unless doubly prefixed.
+    two-segment ``openrouter/*`` model slugs (e.g. ``openrouter/auto``) while
+    folding redundant route prefixes such as ``openrouter/openai/gpt-5.4`` or
+    ``openrouter/openrouter/auto``.
     """
     cleaned = raw_model.strip()
     pid = provider_id.strip()
@@ -43,9 +45,12 @@ def _normalize_raw_model(provider_id: str, raw_model: str) -> str:
 
     pid_lower = pid.lower()
     if pid_lower == _OPENROUTER_PROVIDER_ID:
-        double_prefix = f"{_OPENROUTER_PROVIDER_ID}/{_OPENROUTER_PROVIDER_ID}/"
-        while cleaned.lower().startswith(double_prefix):
-            cleaned = cleaned[len(_OPENROUTER_PROVIDER_ID) + 1 :]
+        prefix = f"{_OPENROUTER_PROVIDER_ID}/"
+        while cleaned.lower().startswith(prefix) and cleaned.count("/") >= 2:
+            tail = cleaned[len(prefix) :]
+            if not tail:
+                break
+            cleaned = tail
         return cleaned
 
     while "/" in cleaned:

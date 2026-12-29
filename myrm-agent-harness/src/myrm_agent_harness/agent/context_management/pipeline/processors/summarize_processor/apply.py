@@ -3,6 +3,7 @@
 - agent.context_management.infra.schemas::StructuredSummary (POS: 结构化摘要类型)
 - agent.context_management.strategies.compactor.pre_compact_context::prepend_pre_compact_message (POS: 预压缩消息拼接)
 - agent.context_management.strategies.summary.summary_builder (POS: 受保护头部与近期消息提取)
+- .slicing::resolve_main_context_window (POS: 运行期降窗对齐的主会话窗口解析)
 - utils.token_estimation::estimate_messages_tokens (POS: token 估算)
 
 [OUTPUT]
@@ -14,7 +15,6 @@
 
 from __future__ import annotations
 
-from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
 from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
 from ....infra.schemas import ContextConfig, StructuredSummary
@@ -25,6 +25,7 @@ from ....strategies.summary.summary_builder import (
     extract_recent_messages,
 )
 from ...base import ProcessorContext
+from .slicing import resolve_main_context_window
 
 
 def assemble_summarized_messages(
@@ -37,7 +38,8 @@ def assemble_summarized_messages(
     Returns the token count of the rewritten list so the caller can report savings.
     """
     protected_head = extract_protected_head(context.messages)
-    tail_budget = int((config.max_context_tokens or DEFAULT_MAX_CONTEXT_TOKENS) * getattr(config, "tail_budget_ratio", 0.20))
+    effective_main_ctx = resolve_main_context_window(context, config)
+    tail_budget = int(effective_main_ctx * getattr(config, "tail_budget_ratio", 0.20))
     recent_messages = extract_recent_messages(context.messages, tail_budget)
     protected_ids = {id(m) for m in protected_head}
     recent_messages = [m for m in recent_messages if id(m) not in protected_ids]
