@@ -42,6 +42,33 @@ from .media_resolver import FileContentReader, resolve_image_reference_to_data_u
 logger = get_agent_logger(__name__)
 
 _VISION_TEXT_PREFIX = "[Image Analysis]:\n"
+_CAPABILITY_REJECTS_MEDIA = "rejects_media"
+
+
+def _resolve_context_capability_key(context: ProcessorContext) -> str | None:
+    """Resolve endpoint-isolated capability learner key from ProcessorContext."""
+    raw_model = context.metadata.get("model_name") or context.merged_context.get("model_name")
+    if not isinstance(raw_model, str) or not raw_model.strip():
+        return None
+    raw_base = (
+        context.metadata.get("api_base")
+        or context.metadata.get("base_url")
+        or context.merged_context.get("api_base")
+        or context.merged_context.get("base_url")
+    )
+    api_base = raw_base.strip() if isinstance(raw_base, str) and raw_base.strip() else None
+    from myrm_agent_harness.toolkits.llms.allowed_tools_capability import normalize_model_capability_key
+
+    return normalize_model_capability_key(raw_model, api_base=api_base)
+
+
+def _has_learned_rejects_media(context: ProcessorContext) -> bool:
+    capability_key = _resolve_context_capability_key(context)
+    if not capability_key:
+        return False
+    from myrm_agent_harness.toolkits.llms.capability_learner import get_capability_learner
+
+    return bool(get_capability_learner().get(capability_key, _CAPABILITY_REJECTS_MEDIA, False))
 
 
 def _message_text_snippet(content: object) -> str | None:
@@ -242,8 +269,10 @@ class VisionFallbackProcessor(BaseProcessor):
     async def should_process(self, context: ProcessorContext) -> bool:
         if self._should_skip_for_cache_preservation(context):
             return False
-        supports_vision = bool(context.metadata.get("supports_vision", True))
-        if supports_vision:
+        effective_supports_vision = bool(context.metadata.get("supports_vision", True)) and not _has_learned_rejects_media(
+            context
+        )
+        if effective_supports_vision:
             return False
         vision_cfg = context.metadata.get("vision_fallback_model_cfg")
         if vision_cfg is None:
@@ -263,12 +292,14 @@ class VisionFallbackProcessor(BaseProcessor):
         if vision_cfg is None and vision_cfgs is None:
             return context
 
-        supports_vision = bool(context.metadata.get("supports_vision", True))
+        effective_supports_vision = bool(context.metadata.get("supports_vision", True)) and not _has_learned_rejects_media(
+            context
+        )
         file_content_reader = self._file_content_reader or self._resolve_file_content_reader(context)
         converted = await apply_vision_fallback_to_messages(
             context.messages,
             vision_cfg if vision_cfg is not None else vision_cfgs,
-            supports_vision=supports_vision,
+            supports_vision=effective_supports_vision,
             file_content_reader=file_content_reader,
             vision_fallback_model_cfgs=vision_cfgs,
         )

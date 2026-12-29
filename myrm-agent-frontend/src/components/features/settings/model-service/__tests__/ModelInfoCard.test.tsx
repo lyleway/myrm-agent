@@ -164,4 +164,54 @@ describe('ModelInfoCard — R4 max_output_tokens override & unknown 128K fallbac
       expect(screen.getByText('contextExceedsHardLimitHint')).toBeInTheDocument();
     });
   });
+
+  it('persists tri-state vision overrides (undefined Auto / true On / false Off)', async () => {
+    getModelsForProvider.mockResolvedValue({
+      provider: null,
+      models: [],
+      source: 'models.dev',
+    });
+
+    render(
+      <ModelInfoCard
+        providerId="custom_gw"
+        model="mystery-model"
+        providerType="openai-like"
+        apiUrl="https://gw.example.test/v1"
+        apiKey="sk-test"
+      />,
+    );
+
+    const autoBtn = screen.getByRole('button', { name: 'visionModeAuto' });
+    const onBtn = screen.getByRole('button', { name: 'visionModeEnabled' });
+    const offBtn = screen.getByRole('button', { name: 'visionModeDisabled' });
+
+    expect(autoBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Switch to explicit false (Force Off)
+    fireEvent.click(offBtn);
+    expect(offBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    expect(setModelInfo).toHaveBeenLastCalledWith(
+      'custom_gw',
+      'mystery-model',
+      expect.objectContaining({ source: 'user', supports_vision: false }),
+    );
+
+    // Switch to explicit true (Force On)
+    fireEvent.click(onBtn);
+    expect(onBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    expect(setModelInfo).toHaveBeenLastCalledWith(
+      'custom_gw',
+      'mystery-model',
+      expect.objectContaining({ source: 'user', supports_vision: true }),
+    );
+
+    // Reset back to Auto (undefined) -> sanitizeUserOverrideRecord clears empty override to null
+    fireEvent.click(autoBtn);
+    expect(autoBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    expect(setModelInfo).toHaveBeenLastCalledWith('custom_gw', 'mystery-model', null);
+  });
 });
