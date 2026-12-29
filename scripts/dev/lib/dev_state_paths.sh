@@ -236,9 +236,6 @@ resolve_myrm_frontend_dev_dir() {
   local default_dir
   default_dir="$(_real_home_default_state_dir)"
   local explicit="${MYRM_FRONTEND_DEV_DIR:-}"
-  if [[ -n "${explicit}" && "${explicit}" == "${state_dir}/next" ]]; then
-    explicit=""
-  fi
   if [[ -n "${explicit}" && "${explicit}" != /* ]]; then
     echo "${explicit}"
     return 0
@@ -249,7 +246,7 @@ resolve_myrm_frontend_dev_dir() {
     echo ".vite-isolated-${runtime_ns}"
     return 0
   fi
-  # The dev server writes to .vite-dev: `next build` clears the dist dir, and sharing one
+  # The dev server writes to .vite-dev: production builds own `dist`, and sharing one
   # directory means a production build deletes the running dev server's chunks (the page
   # then serves HTML whose scripts 404 and never hydrates).
   echo "${explicit:-.vite-dev}"

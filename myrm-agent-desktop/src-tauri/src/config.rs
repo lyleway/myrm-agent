@@ -1,6 +1,6 @@
 //! 系统配置管理模块
 //!
-//! 负责读取、保存和管理 Tauri 桌面端 SystemConfig（端口、托盘、快捷键等）。
+//! 负责读取、保存和管理 Tauri 桌面端 SystemConfig（服务端口、托盘、快捷键等）。
 //! 配置文件存储在 `system_config.json`。
 //!
 //! ⚠️ 自更新提示：一旦本模块有任何变化，请更新 I/O/P 注释。
@@ -34,10 +34,7 @@ pub struct SystemConfig {
     /// 是否允许远程访问
     pub enable_remote_access: bool,
 
-    /// WebUI 前端服务端口（Next.js Server）
-    pub webui_port: u16,
-
-    /// API 后端服务端口（Python FastAPI）
+    /// WebUI 模式下 Python 服务（API + 静态 SPA）监听端口；Desktop 模式固定 8080
     pub api_port: u16,
 
     /// 是否需要密码（远程访问时强制开启）
@@ -127,7 +124,6 @@ impl Default for SystemConfig {
         Self {
             enable_webui_mode: false,
             enable_remote_access: false,
-            webui_port: 3000,
             api_port: 25808,
             require_password: true,
             close_to_tray: true,
@@ -145,7 +141,7 @@ impl Default for SystemConfig {
     }
 }
 
-/// 桌面内置 Next 的固定端口：与本机开发栈的 3000 隔离，避免 WebView 加载到别人的服务。
+/// 桌面内置静态 SPA 的固定回环端口：与本机开发栈的 3000 隔离，避免 WebView 加载到别人的服务。
 pub const DESKTOP_FRONTEND_PORT: u16 = 13000;
 
 /// 后端启动配置
@@ -161,11 +157,9 @@ pub struct BackendConfig {
 impl BackendConfig {
     /// 从系统配置创建后端配置。
     ///
-    /// 桌面端自带的前端是构建期固定代理到后端端口的 Next standalone，所以后端端口必须与
-    /// 构建该前端时使用的 `API_PORT` 一致。发布构建固定 8080；开发者机器上同时还有本地 WebUI
-    /// 与 dev 栈（同样用 8080 + `~/.myrm`），两者会在端口和数据库上互相踩，因此允许用
-    /// `MYRM_DESKTOP_API_PORT` 在**构建和运行两侧**同时覆盖（`build-frontend.sh` 会把同一个值
-    /// 传给 `next build` 的 `API_PORT`），默认值保持 8080 不变。
+    /// Desktop 模式下后端固定 8080；WebUI 模式使用 `api_port`（默认 25808）。开发者机器上
+    /// 同时还有本地 WebUI 与 dev 栈（同样用 8080 + `~/.myrm`），两者会在端口和数据库上互相踩，
+    /// 因此允许用 `MYRM_DESKTOP_API_PORT` 在运行侧覆盖；默认值保持 8080 不变。
     pub fn from_system_config(config: &SystemConfig) -> Self {
         let port = std::env::var("MYRM_DESKTOP_API_PORT")
             .ok()
@@ -320,7 +314,6 @@ mod tests {
         let legacy_json = r#"{
             "enableWebUIMode": false,
             "enableRemoteAccess": false,
-            "webuiPort": 3000,
             "apiPort": 25808,
             "requirePassword": true,
             "closeToTray": true,
@@ -357,7 +350,6 @@ mod tests {
     #[test]
     fn frontend_config_from_system_config_desktop_mode() {
         let sys = SystemConfig {
-            webui_port: 4000,
             api_port: 8888,
             enable_remote_access: false,
             ..Default::default()
@@ -372,7 +364,6 @@ mod tests {
     fn frontend_config_from_system_config_webui_mode() {
         let sys = SystemConfig {
             enable_webui_mode: true,
-            webui_port: 4000,
             api_port: 8888,
             ..Default::default()
         };

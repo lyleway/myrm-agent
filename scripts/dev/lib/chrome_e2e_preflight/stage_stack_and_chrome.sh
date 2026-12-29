@@ -57,7 +57,7 @@ if [[ "${MYRM_E2E_API_ONLY:-}" != "1" ]]; then
   _prepare_auth_template_before_attach
 fi
 
-# 1. Dev servers (Next.js cold compile can exceed 3s)
+# 1. Dev servers (Vite cold start can exceed 3s)
 # mux-heal-only signoff must not block on attach endpoint wait + frontend dogpile.
 if [[ "${MYRM_CHROME_E2E_ATTACH}" == "1" && "${MYRM_PREFLIGHT_SKIP_ATTACH_WAIT:-}" != "1" && "${MYRM_CHROME_E2E_MUX_HEAL_ONLY:-}" != "1" ]]; then
   _bootstrap_attach_begin "$(_parallel_attach_active_leases)"

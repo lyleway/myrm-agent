@@ -24,7 +24,6 @@ const mocks = vi.hoisted(() => {
   const savedConfig = {
     enableWebUIMode: false,
     enableRemoteAccess: false,
-    webuiPort: 3000,
     apiPort: 25808,
     requirePassword: true,
     closeToTray: true,

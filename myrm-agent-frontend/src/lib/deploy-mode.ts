@@ -16,6 +16,7 @@
  * - getRemoteGatewayConfig / setRemoteGatewayConfig: localStorage 远程网关配置读写。
  * - isRemoteGatewayActive: 是否正在使用远程网关模式。
  * - setRuntimeTauriBackendPort / getRuntimeTauriBackendPort: 运行时内存级 Tauri 后端端口 SSOT 覆盖与读取。
+ * - resolveTauriBackendPort: 桌面/WebUI 模式下实际 Python 服务（API + 静态 SPA）端口。
  *
  * [POS]
  * 前端部署模式与基础地址解析层。统一判定本地、桌面和沙箱环境，并阻断 `undefined` 之类的脏配置进入请求链路。
@@ -32,7 +33,7 @@
  * 使用 isLocalMode() 判断是否为本地模式。
  *
  * Tauri WebView 在 loopback dev host（127.0.0.1/localhost，含 Tauri devUrl :3000 与 Chrome E2E）
- * 使用 Next `/api/v1` 代理；非 loopback 主机直连 sidecar 后端端口。
+ * 走同源 `/api/v1` 代理；发布版 WebView 托管于 13000，直连 Python 服务端口。
  *
  * ## 配置方式
  *
@@ -299,21 +300,23 @@ export function getRuntimeTauriBackendPort(): number | null {
 }
 
 /**
- * Resolve Tauri backend port from persisted system config (if WebUI mode), else desktop default.
+ * Resolve the Python service (API + static SPA) port in Tauri: WebUI mode uses apiPort, desktop mode is fixed 8080.
+ * Mirrors Rust BackendConfig::from_system_config so browser access, tunnel and relay target the server that answers.
  */
-function getTauriBackendPort(): number {
+export function resolveTauriBackendPort(config?: { enableWebUIMode: boolean; apiPort: number }): number {
   if (memoryTauriBackendPort && memoryTauriBackendPort > 0) {
     return memoryTauriBackendPort;
   }
-
+  if (config) {
+    return config.enableWebUIMode && config.apiPort > 0 ? config.apiPort : TAURI_DESKTOP_API_PORT;
+  }
   if (typeof window === 'undefined') {
     return TAURI_DESKTOP_API_PORT;
   }
-
   try {
-    const config = readTauriSystemConfigCache();
-    if (config && config.enableWebUIMode) {
-      return config.apiPort ?? TAURI_WEBUI_API_PORT;
+    const cached = readTauriSystemConfigCache();
+    if (cached?.enableWebUIMode) {
+      return cached.apiPort ?? TAURI_WEBUI_API_PORT;
     }
     const storage = window.localStorage;
     const raw = storage ? storage.getItem('myrm-tauri-system-config') : null;
@@ -326,8 +329,11 @@ function getTauriBackendPort(): number {
   } catch {
     // ignore malformed cache
   }
-
   return TAURI_DESKTOP_API_PORT;
+}
+
+function getTauriBackendPort(): number {
+  return resolveTauriBackendPort();
 }
 
 /**
@@ -414,7 +420,7 @@ export function getBackendBaseUrl(): string {
 
 /**
  * OpenAI-compatible Agent API base URL for external clients (Cursor, OpenAI SDK).
- * `/v1` is served by the backend directly — not proxied through Next `/api/v1`.
+ * `/v1` is served by the backend directly — not under `/api/v1`.
  */
 export function getAgentApiBaseUrl(): string {
   const e2eBase = resolveE2eApiBase();

@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 /**
  * [POS] Universal Intent Protocol (UIP) Dispatcher.
- * Executes the validated intent by interacting with the Next.js router or global state.
+ * Executes the validated intent by interacting with the React Router or global state.
  * Supports both raw URL parsing and page-provided parsed intents.
  */
 

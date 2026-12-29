@@ -80,7 +80,7 @@ def signoff_parallel_force_chat_timeout_sec(base_sec: float) -> float:
         except ImportError:
             cap = 420.0
     if os.environ.get("MYRM_E2E_DESKTOP_SOAK", "").strip() in ("1", "true", "yes"):
-        # desktop leg soak — force chat shell hydrate under parallel mux/turbopack.
+        # desktop leg soak — force chat shell hydrate under parallel mux/Vite load.
         scaled = floor + load * 22.0 + 120.0
         cap = max(cap, 780.0)
     return min(scaled, cap)

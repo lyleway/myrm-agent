@@ -48,7 +48,13 @@ impl StaticFrontend {
 }
 
 fn mime_type(path: &Path) -> &'static str {
-    match path.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+    match path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "html" => "text/html; charset=utf-8",
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
@@ -79,9 +85,21 @@ fn cache_control(relative: &str) -> &'static str {
 
 fn is_backend_reserved(path: &str) -> bool {
     const PREFIXES: &[&str] = &[
-        "/api", "/webui", "/ws", "/v1", "/mem0", "/health", "/docs", "/redoc", "/openapi.json", "/metrics", "/proxy",
+        "/api",
+        "/webui",
+        "/ws",
+        "/v1",
+        "/mem0",
+        "/health",
+        "/docs",
+        "/redoc",
+        "/openapi.json",
+        "/metrics",
+        "/proxy",
     ];
-    PREFIXES.iter().any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))
+    PREFIXES
+        .iter()
+        .any(|prefix| path == *prefix || path.starts_with(&format!("{prefix}/")))
 }
 
 async fn file_response(path: PathBuf, relative: &str, method: &Method) -> Response {
@@ -102,7 +120,9 @@ async fn file_response(path: PathBuf, relative: &str, method: &Method) -> Respon
     if method == Method::HEAD {
         return builder.body(Body::empty()).unwrap_or_else(|_| not_found());
     }
-    builder.body(Body::from_stream(stream)).unwrap_or_else(|_| not_found())
+    builder
+        .body(Body::from_stream(stream))
+        .unwrap_or_else(|_| not_found())
 }
 
 fn not_found() -> Response {
@@ -118,8 +138,13 @@ async fn serve_spa(State(root): State<Arc<PathBuf>>, req: Request<Body>) -> Resp
     if method != Method::GET && method != Method::HEAD {
         return not_found();
     }
-    let raw_path = percent_decode_str(req.uri().path()).decode_utf8_lossy().into_owned();
-    if raw_path.contains('\0') || raw_path.split('/').any(|segment| segment == "..") || is_backend_reserved(&raw_path) {
+    let raw_path = percent_decode_str(req.uri().path())
+        .decode_utf8_lossy()
+        .into_owned();
+    if raw_path.contains('\0')
+        || raw_path.split('/').any(|segment| segment == "..")
+        || is_backend_reserved(&raw_path)
+    {
         return not_found();
     }
     let relative = raw_path.trim_start_matches('/');
@@ -128,7 +153,11 @@ async fn serve_spa(State(root): State<Arc<PathBuf>>, req: Request<Body>) -> Resp
         if !candidate.starts_with(root.as_ref()) {
             return not_found();
         }
-        if tokio::fs::metadata(&candidate).await.map(|meta| meta.is_file()).unwrap_or(false) {
+        if tokio::fs::metadata(&candidate)
+            .await
+            .map(|meta| meta.is_file())
+            .unwrap_or(false)
+        {
             return file_response(candidate, relative, &method).await;
         }
         if Path::new(relative).extension().is_some() {
@@ -136,14 +165,20 @@ async fn serve_spa(State(root): State<Arc<PathBuf>>, req: Request<Body>) -> Resp
         }
     }
     let index = root.join("index.html");
-    if !tokio::fs::metadata(&index).await.map(|meta| meta.is_file()).unwrap_or(false) {
+    if !tokio::fs::metadata(&index)
+        .await
+        .map(|meta| meta.is_file())
+        .unwrap_or(false)
+    {
         return not_found();
     }
     file_response(index, "index.html", &method).await
 }
 
-fn resolve_dist_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let configured = std::env::var(FRONTEND_DIST_ENV).ok().filter(|value| !value.trim().is_empty());
+pub(crate) fn resolve_dist_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let configured = std::env::var(FRONTEND_DIST_ENV)
+        .ok()
+        .filter(|value| !value.trim().is_empty());
     let candidate = if let Some(path) = configured {
         PathBuf::from(path)
     } else if cfg!(debug_assertions) {
@@ -198,8 +233,15 @@ pub async fn start_static_frontend(
     let dist_dir = resolve_dist_dir(&app)?;
     let listener = tokio::net::TcpListener::bind((config.host.as_str(), config.port))
         .await
-        .map_err(|e| format!("Failed to bind static frontend on {}:{}: {e}", config.host, config.port))?;
-    let router = Router::new().fallback(serve_spa).with_state(Arc::new(dist_dir));
+        .map_err(|e| {
+            format!(
+                "Failed to bind static frontend on {}:{}: {e}",
+                config.host, config.port
+            )
+        })?;
+    let router = Router::new()
+        .fallback(serve_spa)
+        .with_state(Arc::new(dist_dir));
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
     let handle = tokio::spawn(async move {
@@ -215,7 +257,10 @@ pub async fn start_static_frontend(
 
     *frontend.handle.lock().unwrap() = Some(handle);
     *frontend.shutdown.lock().unwrap() = Some(shutdown_tx);
-    println!("🌐 Static frontend serving on http://{}:{}", config.host, config.port);
+    println!(
+        "🌐 Static frontend serving on http://{}:{}",
+        config.host, config.port
+    );
     Ok("Static frontend started successfully".to_string())
 }
 
@@ -238,11 +283,16 @@ mod tests {
 
     fn temp_dist() -> PathBuf {
         let id = NEXT_ROOT.fetch_add(1, Ordering::SeqCst);
-        let root = std::env::temp_dir().join(format!("myrm-static-server-{}-{id}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("myrm-static-server-{}-{id}", std::process::id()));
         std::fs::create_dir_all(root.join("assets")).unwrap();
         std::fs::write(root.join("index.html"), "<!doctype html><title>spa</title>").unwrap();
         std::fs::write(root.join("assets/app-123.js"), "console.log(1)").unwrap();
-        std::fs::write(root.join("sw.js"), "self.addEventListener('push', () => {})").unwrap();
+        std::fs::write(
+            root.join("sw.js"),
+            "self.addEventListener('push', () => {})",
+        )
+        .unwrap();
         root
     }
 
@@ -256,15 +306,25 @@ mod tests {
     }
 
     fn body_text(response: Response) -> String {
-        let bytes = tauri::async_runtime::block_on(to_bytes(response.into_body(), usize::MAX)).unwrap();
+        let bytes =
+            tauri::async_runtime::block_on(to_bytes(response.into_body(), usize::MAX)).unwrap();
         String::from_utf8(bytes.to_vec()).unwrap()
     }
 
     #[test]
     fn maps_content_types_and_cache_policy() {
-        assert_eq!(mime_type(Path::new("index.html")), "text/html; charset=utf-8");
-        assert_eq!(mime_type(Path::new("assets/app.js")), "text/javascript; charset=utf-8");
-        assert_eq!(mime_type(Path::new("manifest.webmanifest")), "application/manifest+json");
+        assert_eq!(
+            mime_type(Path::new("index.html")),
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(
+            mime_type(Path::new("assets/app.js")),
+            "text/javascript; charset=utf-8"
+        );
+        assert_eq!(
+            mime_type(Path::new("manifest.webmanifest")),
+            "application/manifest+json"
+        );
         assert_eq!(cache_control("assets/app-123.js"), IMMUTABLE_CACHE);
         assert_eq!(cache_control("index.html"), NO_STORE_CACHE);
         assert_eq!(cache_control("sw.js"), NO_STORE_CACHE);
@@ -273,7 +333,16 @@ mod tests {
 
     #[test]
     fn reserved_namespaces_never_fall_back_to_the_spa() {
-        for path in ["/api", "/api/v1/chats", "/webui/auth/login", "/ws/voice", "/v1/models", "/mem0/v3/memories/", "/docs", "/metrics"] {
+        for path in [
+            "/api",
+            "/api/v1/chats",
+            "/webui/auth/login",
+            "/ws/voice",
+            "/v1/models",
+            "/mem0/v3/memories/",
+            "/docs",
+            "/metrics",
+        ] {
             assert!(is_backend_reserved(path), "{path}");
         }
         assert!(!is_backend_reserved("/apps/art-1/"));
@@ -286,7 +355,10 @@ mod tests {
         let root = Arc::new(temp_dist());
         let root_index = get(&root, "/");
         assert_eq!(root_index.status(), StatusCode::OK);
-        assert_eq!(root_index.headers().get(header::CACHE_CONTROL).unwrap(), NO_STORE_CACHE);
+        assert_eq!(
+            root_index.headers().get(header::CACHE_CONTROL).unwrap(),
+            NO_STORE_CACHE
+        );
         assert!(body_text(root_index).contains("<title>spa</title>"));
 
         let route = get(&root, "/settings/account");
@@ -295,17 +367,28 @@ mod tests {
 
         let asset = get(&root, "/assets/app-123.js");
         assert_eq!(asset.status(), StatusCode::OK);
-        assert_eq!(asset.headers().get(header::CACHE_CONTROL).unwrap(), IMMUTABLE_CACHE);
+        assert_eq!(
+            asset.headers().get(header::CACHE_CONTROL).unwrap(),
+            IMMUTABLE_CACHE
+        );
         assert_eq!(body_text(asset), "console.log(1)");
     }
 
     #[test]
     fn missing_extension_files_reserved_paths_and_traversal_return_json_404() {
         let root = Arc::new(temp_dist());
-        for path in ["/assets/missing.js", "/api/v1/missing", "/webui/missing", "/assets/%2e%2e/%2e%2e/index.html"] {
+        for path in [
+            "/assets/missing.js",
+            "/api/v1/missing",
+            "/webui/missing",
+            "/assets/%2e%2e/%2e%2e/index.html",
+        ] {
             let response = get(&root, path);
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
-            assert_eq!(response.headers().get(header::CONTENT_TYPE).unwrap(), "application/json");
+            assert_eq!(
+                response.headers().get(header::CONTENT_TYPE).unwrap(),
+                "application/json"
+            );
             assert!(!body_text(response).contains("<title>spa</title>"));
         }
     }

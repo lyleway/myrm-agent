@@ -1,6 +1,7 @@
-"""Where the frontend listens is told by whoever started it: the desktop shell through the environment, the WebUI
-process through its own listening port. A process that was started by neither does not know, and says so instead of
-guessing 3000.
+"""The browser-reachable frontend port is the one this process serves or the WebUI process registered.
+
+The desktop WebView port is a loopback origin for CORS only; LAN/tunnel/relay clients reach the Python server port where
+the packaged sidecar serves the SPA. A process that serves no SPA says so instead of guessing 3000.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from app.core.infra.frontend_port import (
 @pytest.fixture(autouse=True)
 def _clean_state(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(DESKTOP_FRONTEND_PORT_ENV, raising=False)
+    monkeypatch.delenv("MYRM_FRONTEND_DIST_DIR", raising=False)
     monkeypatch.setattr(frontend_port_module, "_registered_port", None)
 
 
@@ -26,11 +28,11 @@ def test_a_process_nobody_told_does_not_know() -> None:
     assert frontend_port() is None
 
 
-def test_the_desktop_shell_tells_through_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_desktop_shell_webview_port_is_loopback_only(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(DESKTOP_FRONTEND_PORT_ENV, " 13000 ")
 
     assert desktop_frontend_port() == 13000
-    assert frontend_port() == 13000
+    assert frontend_port() is None
 
 
 @pytest.mark.parametrize("value", ["", "  ", "not-a-port", "0", "65536", "-1", "3000.5"])
@@ -60,6 +62,26 @@ def test_the_registered_port_wins_over_the_environment(monkeypatch: pytest.Monke
     register_frontend_port(3001)
 
     assert frontend_port() == 3001
+
+
+def test_a_packaged_python_server_exposes_its_own_listen_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(DESKTOP_FRONTEND_PORT_ENV, "13000")
+    monkeypatch.setenv("MYRM_FRONTEND_DIST_DIR", "/app/frontend_dist")
+    from app.server import runtime_dev_info
+
+    monkeypatch.setattr(
+        runtime_dev_info,
+        "get_runtime_dev_info",
+        lambda: {
+            "dev_mode": "split_dev",
+            "listen_port": 18080,
+            "listen_host": "0.0.0.0",
+            "backend_port": 18080,
+            "webui_dev_port": 3000,
+        },
+    )
+
+    assert frontend_port() == 18080
 
 
 @pytest.mark.parametrize("value", [0, -1, 65536])

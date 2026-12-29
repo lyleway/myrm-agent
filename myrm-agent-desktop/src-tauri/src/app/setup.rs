@@ -1,4 +1,4 @@
-//! Tauri `setup` 钩子：配置管理、快捷键注册、Sidecar 自启动（Python + Next 始终）；
+//! Tauri `setup` 钩子：配置管理、快捷键注册、Sidecar 与静态 SPA 自启动；
 //! 以及应用级窗口事件（关闭到托盘、主窗口销毁即退出编排，策略见 `window_policy`）。
 
 use std::sync::Mutex;
@@ -11,13 +11,14 @@ use super::{lifecycle, menu, quit_gate, tray};
 use crate::commands::app_surface::{app_has_tray, on_app_window_destroyed, AppSurfaceRegistry};
 use crate::config::{BackendConfig, ConfigManager, FrontendConfig};
 use crate::runtime::{
-    start_backend_with_config, start_static_frontend, ProductOrigin, PythonBackend, SetupTokenState, StaticFrontend,
-    APPSHOT_SHORTCUT_STR, INLINE_INPUT_SHORTCUT_STR, VOICE_PTT_SHORTCUT_STR,
+    start_backend_with_config, start_static_frontend, ProductOrigin, PythonBackend,
+    SetupTokenState, StaticFrontend, APPSHOT_SHORTCUT_STR, INLINE_INPUT_SHORTCUT_STR,
+    VOICE_PTT_SHORTCUT_STR,
 };
 use crate::{commands, ipc_security, runtime, utils};
 
 pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    // 先回收上一次运行遗留的孤儿子进程（Next / Sidecar），否则端口被占导致启动失败。
+    // 先回收上一次运行遗留的孤儿子进程（Python Sidecar），否则端口被占导致启动失败。
     crate::runtime::child_reaper::reap_orphaned_children(app.handle());
     println!("🚀 Initializing MyrmAgent...");
 
@@ -50,7 +51,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     let system_config = config_manager.load();
     println!("📋 Loaded config: {:?}", system_config);
 
-    // 产品页（发布版为 Next 回环页，Remote 来源）的 IPC 授权与须落到产品路由的窗口共用同一来源，
+    // 产品页（发布版为静态 SPA 回环页，Remote 来源）的 IPC 授权与须落到产品路由的窗口共用同一来源，
     // 且须在任一产品页发起 IPC 之前就绪。
     let frontend_config = FrontendConfig::from_system_config(&system_config);
     let product_origin =
@@ -112,7 +113,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     // 工位防窥帷幕 watcher：锁屏触发自动拉起帷幕（独立于后端生命周期的隐私层）。
     commands::privacy_curtain_watcher::spawn_privacy_curtain_watcher(app.handle().clone());
 
-    // SIGTERM/SIGINT（logout、shutdown、kill、Ctrl+C）默认会直接杀死壳进程，留下 Python/Next
+    // SIGTERM/SIGINT（logout、shutdown、kill、Ctrl+C）默认会直接杀死壳进程，留下 Python Sidecar
     // 被 reparent 到 init 继续占端口与 CPU。安装信号处理器把这几条路径也接到同一套停机流程。
     spawn_termination_signal_handler(app.handle().clone());
 
@@ -133,8 +134,8 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
 
     let app_handle = app.handle().clone();
     let system_config_clone = system_config.clone();
-    // Backend cold start must never delay the WebView. Start it in parallel with Next
-    // so the user sees the UI immediately while Python imports/bundles warm up.
+    // Backend cold start must never delay the WebView. Start it in parallel with the static
+    // SPA server so the user sees the UI immediately while Python imports/bundles warm up.
     let backend_app = app_handle.clone();
     let backend_config_clone = backend_config.clone();
     let backend_system_config = system_config_clone.clone();
@@ -143,7 +144,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     // the shell's error modal instead of showing a UI backed by someone else's service.
     let backend_start_state = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
     let backend_start_state_for_frontend = backend_start_state.clone();
-    // The WebView is ours (Next on a dedicated loopback port); its API layer already
+    // The WebView is ours (static SPA on a dedicated loopback port); its API layer already
     // gates business requests on backend readiness, so the UI does not wait out the
     // Python cold start behind the static shell. The only wait is the short grace below
     // that lets a fast backend failure keep the shell's error modal. A backend that
@@ -186,7 +187,9 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
         // Dev builds load the Vite dev server through devUrl (:3000); release builds start the in-process static
         // server on the fixed loopback port and navigate the WebView there once it answers.
         if cfg!(debug_assertions) {
-            println!("🛠️  Debug build: keeping devUrl as the WebView host, static server not started");
+            println!(
+                "🛠️  Debug build: keeping devUrl as the WebView host, static server not started"
+            );
             return;
         }
         println!("🌐 Starting in-process static frontend...");
@@ -200,7 +203,8 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                 // cold start is still "starting" after 2s and navigates without waiting for the backend.
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
                 loop {
-                    match backend_start_state_for_frontend.load(std::sync::atomic::Ordering::SeqCst) {
+                    match backend_start_state_for_frontend.load(std::sync::atomic::Ordering::SeqCst)
+                    {
                         2 => {
                             eprintln!("❌ Skip WebUI navigation: backend failed to start.");
                             return;

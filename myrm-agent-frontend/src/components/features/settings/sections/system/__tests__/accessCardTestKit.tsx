@@ -114,7 +114,7 @@ export interface CardOptions {
 
 export function cardProps({ config, ingress }: CardOptions = {}) {
   return {
-    config: { ...DEFAULT_SYSTEM_CONFIG, enableWebUIMode: true, webuiPort: PORT, ...config } satisfies SystemConfig,
+    config: { ...DEFAULT_SYSTEM_CONFIG, enableWebUIMode: true, apiPort: PORT, ...config } satisfies SystemConfig,
     ingressSnapshot: ingress === undefined ? requirement(false) : ingress,
   };
 }

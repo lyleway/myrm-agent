@@ -15,7 +15,7 @@
     |                      | 或 Tauri 设置面板          |                                              |
 
     Desktop Sidecar: 绑定 127.0.0.1，Tauri WebView 直连
-    WebUI Local:     绑定 127.0.0.1，Next.js 独立前端
+    WebUI Local:     绑定 127.0.0.1，Python 单端口托管 API + 静态 SPA
     WebUI Remote:    绑定 0.0.0.0，使用 SANDBOX_API_KEY 进行单租户访问
 
 两种部署模式的核心差异（14 维度）：

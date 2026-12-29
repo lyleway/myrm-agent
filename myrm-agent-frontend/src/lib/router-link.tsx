@@ -1,13 +1,13 @@
 /**
  * [INPUT]
  * - react-router-dom::Link (POS: SPA client-side navigation)
- * - ./router::NextNavigationOptions (POS: option shape previously passed to next/link)
+ * - ./router::RouterNavigationOptions (POS: client navigation option shape)
  *
  * [OUTPUT]
- * - Link: drop-in client-side link accepting next/link href/replace/scroll/prefetch props
+ * - Link: client-side link accepting href/replace/scroll/prefetch props
  *
  * [POS]
- * Thin replacement for next/link over React Router so anchors stay real links (middle-click, copy address, focus
+ * Link wrapper over React Router so anchors stay real links (middle-click, copy address, focus
  * behaviour) while same-origin navigation never reloads the document.
  */
 

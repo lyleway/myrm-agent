@@ -67,7 +67,7 @@ describe('TailscaleAccessCard', () => {
       serveUrl: null,
     } satisfies TailscaleStatus);
 
-    render(<TailscaleAccessCard webuiPort={3000} />);
+    render(<TailscaleAccessCard servicePort={3000} />);
 
     await waitFor(() => {
       expect(screen.getByText('Tailscale 零信任远程访问')).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('TailscaleAccessCard', () => {
       serveUrl: null,
     } satisfies TailscaleStatus);
 
-    render(<TailscaleAccessCard webuiPort={3000} />);
+    render(<TailscaleAccessCard servicePort={3000} />);
 
     await waitFor(() => {
       expect(screen.getByText('Tailscale 未运行或未连接')).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe('TailscaleAccessCard', () => {
       serveUrl: 'https://macbook-dev.tailnet.ts.net',
     } satisfies TailscaleStatus);
 
-    render(<TailscaleAccessCard webuiPort={3000} />);
+    render(<TailscaleAccessCard servicePort={3000} />);
 
     await waitFor(() => {
       expect(screen.getByText('已连接 Tailnet')).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe('TailscaleAccessCard', () => {
       serveUrl: null,
     } satisfies TailscaleStatus);
 
-    render(<TailscaleAccessCard webuiPort={3000} />);
+    render(<TailscaleAccessCard servicePort={3000} />);
 
     await waitFor(() => {
       expect(screen.getByText('已连接 Tailnet')).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('TailscaleAccessCard', () => {
       serveUrl: null,
     } satisfies TailscaleStatus);
 
-    render(<TailscaleAccessCard webuiPort={8080} />);
+    render(<TailscaleAccessCard servicePort={8080} />);
 
     await waitFor(() => {
       expect(screen.getByText('http://100.100.1.5:8080')).toBeInTheDocument();
@@ -176,7 +176,7 @@ describe('TailscaleAccessCard', () => {
       serveUrl: null,
     } satisfies TailscaleStatus);
 
-    render(<TailscaleAccessCard webuiPort={3000} />);
+    render(<TailscaleAccessCard servicePort={3000} />);
 
     await waitFor(() => {
       expect(mockGetStatus).toHaveBeenCalledTimes(1);
@@ -202,7 +202,7 @@ describe('TailscaleAccessCard', () => {
       serveUrl: 'https://macbook-dev.tailnet.ts.net',
     } satisfies TailscaleStatus);
 
-    render(<TailscaleAccessCard webuiPort={3000} />);
+    render(<TailscaleAccessCard servicePort={3000} />);
 
     await waitFor(() => {
       expect(screen.getByText('https://macbook-dev.tailnet.ts.net')).toBeInTheDocument();

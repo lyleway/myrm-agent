@@ -1,4 +1,4 @@
-/** Lightweight session marker for Next.js middleware (localStorage is unavailable server-side). */
+/** Lightweight client-side session marker consumed by route guards. */
 export const AUTH_SESSION_COOKIE = 'myrm_auth';
 
 const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;

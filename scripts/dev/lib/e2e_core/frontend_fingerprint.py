@@ -1,4 +1,4 @@
-"""Source fingerprint of what the Next.js dev server reads, the key of `frontend-warmth.json`.
+"""Source fingerprint of what the Vite dev server reads, the key of `frontend-warmth.json`.
 
 [INPUT]
 - git work tree of the frontend dir and its sibling `shared/` (POS: committed, uncommitted and untracked state of what the dev server reads)
@@ -22,13 +22,12 @@ _FRONTEND_INPUT_PATHS = (
     "src",
     "locales",
     "public",
-    "next.config.ts",
-    "next.config.js",
-    "next.config.mjs",
+    "vite.config.mts",
+    "index.html",
     "package.json",
     "bun.lock",
+    "bunfig.toml",
     "postcss.config.mjs",
-    "tailwind.config.ts",
     "tsconfig.base.json",
     ".env.local",
 )
@@ -116,8 +115,8 @@ def frontend_source_fingerprint(frontend_dir: Path) -> str:
             digest.update(path.read_bytes())
         except OSError:
             return ""
-    # tsconfig is hashed without its include/exclude globs: isolated Next builds rewrite them, and that
-    # noise must not look like a source change (it would invalidate the client warmth for nothing).
+    # tsconfig is hashed without its include/exclude globs so temporary editor or build additions do not
+    # invalidate the client warmth for nothing.
     stable_tsconfig = _stable_tsconfig_fingerprint(frontend_dir)
     if stable_tsconfig:
         digest.update(b"tsconfig:")
@@ -126,7 +125,7 @@ def frontend_source_fingerprint(frontend_dir: Path) -> str:
 
 
 def _stable_tsconfig_fingerprint(frontend_dir: Path) -> str:
-    """Hash the tsconfig without the include/exclude globs Next rewrites during isolated builds."""
+    """Hash the tsconfig without its include/exclude globs."""
     path = frontend_dir / "tsconfig.json"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))

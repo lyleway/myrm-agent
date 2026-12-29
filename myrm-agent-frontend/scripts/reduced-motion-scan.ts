@@ -2,7 +2,7 @@
  * 减少动态效果守卫的静态扫描：找出“自己产出一份 HTML 文档、并且带动画”的宿主，检查它是否自带
  * `@media (prefers-reduced-motion: reduce)` 守卫。
  *
- * 为什么需要：守卫是按文档生效的。主文档的 `globals.css` 只覆盖 Next 渲染的那一份文档；AI 生成的
+ * 为什么需要：守卫是按文档生效的。主文档的 `globals.css` 只覆盖 SPA 主入口那一份文档；AI 生成的
  * widget、浏览器扩展 Side Panel、Tauri 自定义协议页各自是**独立文档**，宿主样式表不作用于它们，
  * 必须各自带守卫。这类缺口在 jsdom 与普通单测里都看不见（样式不参与断言），只能静态拦。
  *
@@ -20,7 +20,7 @@
 /**
  * 自己产出 HTML 文档的源码：内联 `<style>`，或直接拼 `<!DOCTYPE html>` / `<html>`。
  *
- * 注意：React 组件的 `<style jsx>`（styled-jsx）渲染进 Next 的主文档，不算独立文档——主文档的
+ * 注意：React 组件的 `<style jsx>` 渲染进 SPA 的主文档，不算独立文档——主文档的
  * `base.css` 的守卫已经覆盖它，所以 `.tsx` / `.jsx` 不参与“拼文档”判定。
  */
 const EMITS_HTML = /<style[\s>]|<html[\s>]|<!DOCTYPE html>/i;
@@ -52,7 +52,7 @@ const UNIVERSAL_GUARD = /\*\s*,\s*\*::before\s*,\s*\*::after\s*\{/;
 /** 视为“样式表”的扩展名：它们本身不是文档，但会被某个独立文档引入。 */
 const STYLESHEET_EXTENSIONS = new Set(['.css']);
 /**
- * 可能自拼 HTML 文档的源码扩展名。刻意不含 `.tsx` / `.jsx`：React 组件的样式最终渲染进 Next
+ * 可能自拼 HTML 文档的源码扩展名。刻意不含 `.tsx` / `.jsx`：React 组件的样式最终渲染进 SPA
  * 主文档，由 `base.css` 的守卫覆盖，不需要自带。
  */
 const SOURCE_EXTENSIONS = new Set(['.ts', '.mjs', '.js', '.rs', '.py', '.html']);
@@ -143,7 +143,7 @@ export const ALLOWED_WITHOUT_GUARD: Readonly<Record<string, string>> = {
 };
 
 /**
- * 被主文档样式表 `globals.css` `@import` 的样式表：它们不是独立文档，编译后并进 Next 的主文档，
+ * 被主文档样式表 `globals.css` `@import` 的样式表：它们不是独立文档，编译后并进 SPA 的主文档，
  * 由 `base.css` 里的通用选择器守卫统一覆盖，不需要（也不应）各自再带一份。
  *
  * 为什么需要单独排除：这类文件同样是 `.css` 且可能带 `transition:`，只按「样式表 + 带动画」

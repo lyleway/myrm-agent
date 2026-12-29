@@ -275,7 +275,7 @@ const AboutSection = memo(() => {
             <h4 className="text-sm font-semibold text-foreground mb-3">{t('techStack.frontend')}</h4>
             <div className="flex flex-wrap gap-2">
               <TechBadge
-                name="Next.js 16"
+                name="Vite 8"
                 color="bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-600"
               />
               <TechBadge

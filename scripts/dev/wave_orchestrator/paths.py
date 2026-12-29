@@ -6,7 +6,7 @@
 [OUTPUT]
 - WavePaths dataclass — state_file and agent_dev_lib locations
 - resolve_dev_state_dir() — shared mux admission state root SSOT
-- frontend_dev_dir() — Next dist dir holding dev-server.lock (Python mirror of resolve_myrm_frontend_dev_dir)
+- frontend_dev_dir() — Vite dev dir holding dev-server.lock (Python mirror of resolve_myrm_frontend_dev_dir)
 
 [POS]
 Path resolver for wave orchestrator. Keeps state under ~/.local/state/myrm-dev/.
@@ -139,17 +139,15 @@ def resolve_dev_state_dir() -> Path:
 
 
 def frontend_dev_dir(frontend_dir: Path, state_dir: Path | None = None) -> Path:
-    """Next dist dir of the dev server for ``state_dir`` — the home of ``dev-server.lock``.
+    """Vite dev dir of the dev server for ``state_dir`` — the home of ``dev-server.lock``.
 
     Mirrors ``resolve_myrm_frontend_dev_dir`` in ``lib/dev_state_paths.sh`` rule for rule (a parity
     test runs both): a relative ``MYRM_FRONTEND_DEV_DIR`` wins; a non-default state dir gets its own
-    ``.vite-isolated-<runtime>``; the shared stack writes ``.vite-dev`` because ``next build``
-    clears ``.next`` and would delete the running dev server's chunks.
+    ``.vite-isolated-<runtime>``; the shared stack writes ``.vite-dev`` because production
+    builds own ``dist`` and must never share a directory with the running dev server.
     """
     state = state_dir if state_dir is not None else resolve_dev_state_dir()
     explicit = os.environ.get("MYRM_FRONTEND_DEV_DIR", "").strip()
-    if explicit and explicit == str(state / "next"):
-        explicit = ""
     if explicit and not Path(explicit).is_absolute():
         return frontend_dir / explicit
     if state != _default_state_dir():

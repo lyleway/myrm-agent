@@ -214,6 +214,12 @@ pub async fn start_backend_with_config(
         .unwrap_or(crate::config::DESKTOP_FRONTEND_PORT);
     cmd.env("MYRM_DESKTOP_FRONTEND_PORT", frontend_port.to_string());
 
+    // Python hosts the SPA on its own port too: LAN, tunnel and relay browsers reach the sidecar directly,
+    // while the desktop WebView keeps loading the loopback Rust static server at :13000.
+    if let Ok(dist_dir) = crate::runtime::static_server::resolve_dist_dir(&app) {
+        cmd.env("MYRM_FRONTEND_DIST_DIR", dist_dir);
+    }
+
     if let Some(ref data_dir) = config.custom_data_dir {
         cmd.env("MYRM_DATA_DIR", data_dir);
         println!("📂 Custom data dir: {}", data_dir);

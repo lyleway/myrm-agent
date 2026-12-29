@@ -15,7 +15,7 @@ Exit codes:
     8  Stub markers in guarded src/services/ _ARCH.md.
     Other bits combine (e.g. 10 = strict + stub).
 
-Transient dev-lane state (``tsconfig.json`` include globs written by isolated Next
+Transient dev-lane state (``tsconfig.json`` include globs written by isolated
 builds) is deliberately NOT a gate here. It is scrubbed from the local environment
 by ``scripts/strip_isolated_tsconfig.py`` and by the stack-startup hygiene pass, so
 a live E2E lane on the same machine can no longer turn this gate red.

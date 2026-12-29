@@ -115,7 +115,7 @@ async def list_shared_contexts_no_trailing_slash(
 ) -> SharedContextListResponse:
     """Same as list_shared_contexts; exposed for clients redirected without a trailing slash.
 
-    Next.js dev rewrites issue HTTP 308 from ``.../shared-contexts/`` to ``.../shared-contexts``;
+    Some dev proxies issue HTTP 308 from ``.../shared-contexts/`` to ``.../shared-contexts``;
     fetch follows with the same method, so the backend must accept the no-slash collection path.
     """
     return await _list_shared_contexts_impl(status_filter, db)
