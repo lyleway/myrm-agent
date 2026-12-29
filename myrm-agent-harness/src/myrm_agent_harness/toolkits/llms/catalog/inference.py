@@ -83,6 +83,12 @@ _SAFE_BOOLEAN_CAPABILITIES: Final[tuple[str, ...]] = (
     "supports_video_input",
 )
 
+# Generic single-segment router aliases (e.g. `openrouter/auto` = 2M) must never be matched
+# via cross-provider tail fallback.
+_GENERIC_TAIL_ALIASES: Final[frozenset[str]] = frozenset(
+    {"auto", "free", "default", "latest", "router", "chat", "model"}
+)
+
 
 @dataclass(frozen=True, slots=True)
 class InferredCatalogFacts:
@@ -135,12 +141,21 @@ def _lower_median(values: list[int]) -> int:
     return ordered[(len(ordered) - 1) // 2]
 
 
-def _unanimous_bool(candidates: tuple[ModelInfo, ...], field: str) -> bool | None:
-    observed = [entry[field] for entry in candidates if isinstance(entry.get(field), bool)]
-    if not observed:
-        return None
-    first = bool(observed[0])
-    return first if all(bool(item) is first for item in observed) else None
+def _resolve_unanimous_bool(
+    buckets: tuple[tuple[ModelInfo, ...], ...],
+    field: str,
+) -> bool | None:
+    """Resolve a boolean capability from the most specific bucket that observes it.
+
+    A conflicting bucket stops fallback and returns ``None`` so explicit disagreement on a
+    specific ``vendor/model`` key never leaks to a less specific tail bucket.
+    """
+    for bucket in buckets:
+        observed = [entry[field] for entry in bucket if isinstance(entry.get(field), bool)]
+        if observed:
+            first = bool(observed[0])
+            return first if all(bool(item) is first for item in observed) else None
+    return None
 
 
 def _candidate_lookup_keys(model: str, provider_id: str) -> tuple[str, ...]:
@@ -155,8 +170,10 @@ def _candidate_lookup_keys(model: str, provider_id: str) -> tuple[str, ...]:
     # Never strip `-preview`, `-latest`, dates, `:extended`, or `:free`.
     if "/" in raw_lower:
         tail = raw_lower.rsplit("/", 1)[-1]
-        return (raw_lower, tail) if tail else (raw_lower,)
-    return (raw_lower,)
+        if tail and tail not in _GENERIC_TAIL_ALIASES:
+            return (raw_lower, tail)
+        return (raw_lower,)
+    return () if raw_lower in _GENERIC_TAIL_ALIASES else (raw_lower,)
 
 
 def _registered_candidates(lookup_keys: tuple[str, ...]) -> tuple[ModelInfo, ...]:
@@ -182,6 +199,10 @@ def _registered_candidates(lookup_keys: tuple[str, ...]) -> tuple[ModelInfo, ...
     return tuple(matched)
 
 
+def _lookup_candidates(index: Mapping[str, tuple[ModelInfo, ...]], lookup_key: str) -> tuple[ModelInfo, ...]:
+    return index.get(lookup_key) or _registered_candidates((lookup_key,))
+
+
 def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCatalogFacts | None:
     """Infer context window (``lower_median``) and unanimous capabilities for built-in cloud providers only.
 
@@ -193,22 +214,23 @@ def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCa
     assert provider_id is not None
 
     lookup_keys = _candidate_lookup_keys(model, provider_id)
+    if not lookup_keys:
+        return None
     index = _active_candidate_index()
-    candidates: tuple[ModelInfo, ...] = ()
-    for lookup_key in lookup_keys:
-        hit = index.get(lookup_key)
-        if hit:
-            candidates = hit
-            break
-    if not candidates:
-        candidates = _registered_candidates(lookup_keys)
-    if not candidates:
+    buckets = tuple(bucket for key in lookup_keys if (bucket := _lookup_candidates(index, key)))
+    if not buckets:
         return None
 
-    windows = [w for entry in candidates if (w := _positive_int(entry.get("max_input_tokens"))) is not None]
-    inferred_window = _lower_median(windows) if windows else None
+    inferred_window: int | None = None
+    window_candidate_count = 0
+    for bucket in buckets:
+        windows = [w for entry in bucket if (w := _positive_int(entry.get("max_input_tokens"))) is not None]
+        if windows:
+            inferred_window = _lower_median(windows)
+            window_candidate_count = len(bucket)
+            break
 
-    flags = {field: _unanimous_bool(candidates, field) for field in _SAFE_BOOLEAN_CAPABILITIES}
+    flags = {field: _resolve_unanimous_bool(buckets, field) for field in _SAFE_BOOLEAN_CAPABILITIES}
     if inferred_window is None and all(value is None for value in flags.values()):
         return None
 
@@ -219,7 +241,7 @@ def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCa
         supports_reasoning=flags["supports_reasoning"],
         supports_audio_input=flags["supports_audio_input"],
         supports_video_input=flags["supports_video_input"],
-        candidate_count=len(candidates),
+        candidate_count=window_candidate_count or len(buckets[0]),
     )
 
 

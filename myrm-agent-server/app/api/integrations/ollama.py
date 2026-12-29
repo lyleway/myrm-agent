@@ -79,8 +79,8 @@ def parse_ollama_show_metadata(payload: Mapping[str, object]) -> OllamaShowMetad
     runtime_ctx: int | None = None
     params = payload.get("parameters")
     if isinstance(params, str):
-        match = _NUM_CTX_RE.search(params)
-        if match is not None:
+        # Ollama Modelfile inheritance emits base parameters before user overrides; last positive value wins.
+        for match in _NUM_CTX_RE.finditer(params):
             parsed = int(match.group(1))
             if parsed > 0:
                 runtime_ctx = parsed

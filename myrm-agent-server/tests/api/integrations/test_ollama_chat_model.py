@@ -313,6 +313,23 @@ class TestOllamaShowMetadata:
         assert theoretical_only.supports_function_calling is False
         assert theoretical_only.supports_vision is False
 
+    def test_multiline_num_ctx_prefers_last_positive_override(self) -> None:
+        inherited = parse_ollama_show_metadata(
+            {
+                "parameters": "num_ctx 4096\ntemperature 0.7\nnum_ctx 32768\n",
+                "model_info": {"qwen3.context_length": 131072},
+            }
+        )
+        assert inherited.runtime_context_tokens == 32768
+
+        # Invalid trailing non-positive values never wipe out an earlier positive override.
+        with_invalid_trailing = parse_ollama_show_metadata(
+            {
+                "parameters": "num_ctx 4096\nnum_ctx 32768\nnum_ctx 0\nnum_ctx -1\n",
+            }
+        )
+        assert with_invalid_trailing.runtime_context_tokens == 32768
+
     @pytest.mark.asyncio
     async def test_probe_ollama_models_metadata_skips_remote_and_enforces_bound(self) -> None:
         probed: list[str] = []
