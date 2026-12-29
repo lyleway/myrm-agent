@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from myrm_agent_harness.toolkits.memory import MemoryManager, MemoryType
 from myrm_agent_harness.toolkits.memory.manager import MemoryTaintedError
 
+from app.api.mem0_compat.auth import require_local_or_api_key
 from app.api.mem0_compat.converter import (
     extract_content_from_messages,
     memory_item_to_mem0,
@@ -48,7 +49,7 @@ from app.services.memory.operations.presentation import memory_to_item
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_local_or_api_key)])
 
 
 @router.get("/v1/ping/")

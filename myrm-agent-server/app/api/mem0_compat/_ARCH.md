@@ -33,4 +33,5 @@ Mem0 API 兼容层。使 Mem0 SDK 用户仅修改 `host` 参数即可无缝接�
 | `router.py` | 路由 | 聚合所有 Mem0 兼容端点到 /mem0 前缀 | ✅ |
 | `types.py` | 模块 | Mem0 wire-format 请求/响应 Pydantic 模型 | ✅ |
 | `converter.py` | 模块 | Myrm ↔ Mem0 格式双向转换 | ✅ |
+| `auth.py` | 鉴权 | 回环来源放行、非回环要求有效 API key 的访问守卫 | ✅ |
 | `endpoints.py` | 模块 | FastAPI 路由处理器实现 | ✅ |

@@ -130,6 +130,14 @@ async def rig(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Rig]:
         RecordingTap(relay_port) as tap,
     ):
         monkeypatch.setattr(settings.webui, "port", webui_port)
+        from app.remote_access.relay import manager as manager_module
+        from app.server.runtime_dev_info import get_runtime_dev_info
+
+        monkeypatch.setattr(
+            manager_module,
+            "get_runtime_dev_info",
+            lambda: {**get_runtime_dev_info(), "backend_port": webui_port},
+        )
         manager = RelayManager(backoff=FAST_BACKOFF)
         await manager.configure(base_url=f"http://127.0.0.1:{tap.port}", token="t" * 32)
         async with asyncio.timeout(STEP_SECONDS):

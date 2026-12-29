@@ -20,7 +20,6 @@ from app.api.remote_access.schemas import (
     PairingTokenRequest,
     TunnelStartRequest,
 )
-from app.config.settings import settings
 from app.core.security.client_address import client_ip
 from app.core.utils.response_utils import success_response
 from app.remote_access.e2ee import (
@@ -51,6 +50,7 @@ from app.remote_access.pairing_links import (
     mobile_url_for_path,
 )
 from app.remote_access.tunnel_manager import get_tunnel_manager
+from app.server.runtime_dev_info import get_runtime_dev_info
 from app.services.agent.gateway import get_agent_gateway
 
 logger = logging.getLogger(__name__)
@@ -128,7 +128,7 @@ async def tailscale_status() -> JSONResponse:
 
 @router.post("/tunnel/start")
 async def tunnel_start(body: TunnelStartRequest) -> JSONResponse:
-    port = body.local_port or settings.webui.port
+    port = body.local_port or get_runtime_dev_info()["backend_port"]
     status = await get_tunnel_manager().start(local_port=port)
     if status.state.value == "error":
         raise HTTPException(status_code=503, detail=status.error or "Tunnel start failed")
