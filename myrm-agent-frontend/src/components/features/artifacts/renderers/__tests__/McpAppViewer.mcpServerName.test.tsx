@@ -2,7 +2,7 @@
 /**
  * [INPUT]
  * - ../McpAppViewer (real, with the real settings store and the real link-confirm store)
- * - locales/{en,zh}.json (real copy, through the real next-intl translator)
+ * - locales/{en,zh}.json (real copy, through the real use-intl translator)
  *
  * [OUTPUT]
  * - Test suite proving the viewer names the server behind an MCP App by the name the user gave it, in the iframe title

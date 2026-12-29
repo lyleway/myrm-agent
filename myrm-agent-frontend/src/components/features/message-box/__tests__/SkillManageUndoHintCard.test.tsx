@@ -5,7 +5,7 @@ import { EXPAND_PROGRESS_STEPS_EVENT, type ExpandProgressStepsDetail } from '@/l
 
 import { SkillManageUndoHintCard } from '../SkillManageUndoHintCard';
 
-// The global next-intl stub renders every translation key as itself.
+// The global use-intl stub renders every translation key as itself.
 const BODY = 'skillManageUndoHintBody';
 const ACTION = 'skillManageUndoHintAction';
 

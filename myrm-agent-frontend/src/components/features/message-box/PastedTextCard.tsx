@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/utils/classnameUtils::cn (POS: className merge helper)
- * - next-intl::useLocale, useTranslations (POS: i18n)
+ * - use-intl::useLocale, useTranslations (POS: i18n)
  *
  * [OUTPUT]
  * - PastedTextCard: the collapsed form of a very long pasted text inside a user bubble.

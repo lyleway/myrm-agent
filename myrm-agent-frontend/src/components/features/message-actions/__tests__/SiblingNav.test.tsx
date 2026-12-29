@@ -22,7 +22,7 @@ vi.mock('@/store/chat/goals/usePlanStore', () => ({
   usePlanStore: { getState: () => ({ fetchPlan: mocks.fetchPlan }) },
 }));
 
-// The global next-intl stub renders every translation key as itself.
+// The global use-intl stub renders every translation key as itself.
 const PREVIOUS = 'previous';
 const NEXT = 'next';
 

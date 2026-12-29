@@ -8,7 +8,7 @@
  * - prism-react-renderer::Highlight (POS: 语法高亮引擎)
  * - lib/syntax/prism::resolveLanguage (POS: 已注册全部语法的 Prism 与语言校验)
  * - features/files/FileTypeIcon (POS: 文件图标组件)
- * - next-intl::useTranslations (POS: 工具栏与空态文案)
+ * - use-intl::useTranslations (POS: 工具栏与空态文案)
  *
  * [OUTPUT]
  * - DiffViewer: 通用 Diff 对比预览组件

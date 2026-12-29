@@ -1,5 +1,5 @@
 /**
- * [INPUT] next-intl::useTranslations (POS: growthDashboard.growthTypes 文案)
+ * [INPUT] use-intl::useTranslations (POS: growthDashboard.growthTypes 文案)
  * [OUTPUT] useGrowthTypeLabel: 成长类型标识（技能草稿/补丁/记忆提取与各演进类型）到本地化名称，未收录的类型回落为通用名称，不向用户展示原始标识
  * [POS] features/growth 成长事件列表、提案卡片与审核审计表共享的类型名称来源
  */

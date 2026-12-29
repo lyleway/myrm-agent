@@ -1,5 +1,5 @@
 /**
- * [INPUT] none (pure functions over a next-intl translator scoped to `settings.skills.scanRisk`)
+ * [INPUT] none (pure functions over a use-intl translator scoped to `settings.skills.scanRisk`)
  * [OUTPUT] parseRiskSignals / threatTypeLabel / severityLabel / riskSignalLabel / riskRemediation:
  *          技能安全扫描结论与待审原因的本地化文案（threat 类别、严重度、待审信号、处置建议）
  * [POS] 技能成长卡片、本地技能预览、技能详情共用的扫描文案出口；服务端只下发稳定的类别码与信号码，

@@ -9,7 +9,7 @@ import zh from '../../../../../locales/zh.json';
 const executeReindex = vi.hoisted(() => vi.fn());
 const checkOrphanCollections = vi.hoisted(() => vi.fn());
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
 vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/services/memory/reindex', () => ({

@@ -7,7 +7,7 @@ import { isTauriRuntime } from '@/lib/deploy-mode';
  *
  * Tauri 锁屏 watcher 自动拉帷幕时无前端调用方在场（用户已离机），
  * 看板文案由本 hook 在应用启动与 locale 变化时按当前语言预注入
- * Rust 侧缓存（i18n 单一事实源仍在 next-intl）。
+ * Rust 侧缓存（i18n 单一事实源仍在 use-intl）。
  */
 export function useCurtainTexts() {
   const t = useTranslations('curtain.board');

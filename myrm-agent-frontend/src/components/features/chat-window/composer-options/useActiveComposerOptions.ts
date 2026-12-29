@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/store/useChatStore::useChatStore (POS: 聊天状态总线，持有各模式开关)
- * - next-intl::useTranslations, useLocale (POS: 文案与语言)
+ * - use-intl::useTranslations, useLocale (POS: 文案与语言)
  *
  * [OUTPUT]
  * - useActiveComposerOptions: one localized sentence naming the modes that are on, or null when none is.

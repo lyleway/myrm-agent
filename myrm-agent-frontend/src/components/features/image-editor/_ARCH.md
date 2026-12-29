@@ -24,4 +24,4 @@
 - `@/services/file` — 标注后的图片上传
 - `@/store/useChatStore` — 上传后附件插入对话
 - `lucide-react` — 工具图标
-- `next-intl` — 国际化
+- `use-intl` — 国际化

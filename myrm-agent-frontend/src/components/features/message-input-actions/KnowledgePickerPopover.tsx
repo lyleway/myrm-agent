@@ -5,7 +5,7 @@
  * - @/store/useChatStore::useChatStore (POS: 聊天状态源，读取/操作当前绑定的知识库)
  * - @/services/memory/sharedContexts (POS: 共享上下文/知识库 REST 客户端)
  * - @/components/primitives/popover / switch / tooltip (POS: 基础交互容器)
- * - next-intl::useTranslations (POS: 双语国际化)
+ * - use-intl::useTranslations (POS: 双语国际化)
  *
  * [OUTPUT]
  * - KnowledgePickerPopover: 聊天输入区会话级知识库选择与即时挂载浮层

@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * [INPUT] ./BatchStatusBadges::BATCH_TONE (POS: 危险色调), next-intl (POS: batchDirectory 文案)
+ * [INPUT] ./BatchStatusBadges::BATCH_TONE (POS: 危险色调), use-intl (POS: batchDirectory 文案)
  * [OUTPUT] BatchProjectScope: 详情页的提示词、产物匹配规则、目录清单（失败目录高亮）与缺失产物目录四张只读卡片
  * [POS] 描述批量项目「对什么目录跑什么」的范围信息；提示词与产物规则为空时不渲染，缺失产物目录仅在存在时渲染。
  */

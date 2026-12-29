@@ -5,7 +5,7 @@
  * - @/services/sessionWorktrees::getWorktreeDiff (POS: what a copy changed as before and after text)
  * - @/services/sessionWorktreeTypes::DiffScope, FileDiff, ChangeKind (type only)
  * - @/components/features/workspace/ReviewDiffRow (POS: the one-file diff row the review panel already uses)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - WorktreeDiffList: The changed files of one copy, since it began or only what is not committed, each expandable to its diff

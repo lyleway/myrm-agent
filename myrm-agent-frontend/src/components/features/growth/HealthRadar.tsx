@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/components/features/app-shell/lazy-recharts::PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer (POS: Recharts 懒加载统一入口)
- * - next-intl::useTranslations (POS: 前端国际化 Hook)
+ * - use-intl::useTranslations (POS: 前端国际化 Hook)
  *
  * [OUTPUT]
  * - HealthRadar: 记忆健康雷达图，四个维度加综合分

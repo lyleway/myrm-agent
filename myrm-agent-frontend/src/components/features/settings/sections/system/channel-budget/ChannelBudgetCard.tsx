@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - react::useState (POS: React state hook)
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/components/features/icons/PremiumIcons (POS: Standard premium UI icons)
  * - @/lib/utils/classnameUtils (POS: Class name merge helper)
  * - @/lib/utils/toast (POS: Toast wrapper)

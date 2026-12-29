@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - `@/components/primitives/alert-dialog` (POS: 确认对话框基础件)
- * - `next-intl` (`settings.system.serverConnection.activeSessionsDialog`)
+ * - `use-intl` (`settings.system.serverConnection.activeSessionsDialog`)
  *
  * [OUTPUT]
  * - `ActiveSessionsSwitchConfirmDialog`: 切断当前连接前的活跃会话确认对话框。

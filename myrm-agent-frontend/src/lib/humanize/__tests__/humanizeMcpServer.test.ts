@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - ../humanizeToolLine, ../humanizeApproval, ../humanizeProgressStep (real)
- * - locales/{en,zh}.json `humanize` namespace through next-intl's real translator
+ * - locales/{en,zh}.json `humanize` namespace through use-intl's real translator
  *
  * [OUTPUT]
  * - Test suite proving a tool line names an MCP server the way its owner named it, and never by the internal id the
@@ -23,7 +23,7 @@ import { humanizeProgressStep } from '../humanizeProgressStep';
 import { humanizeToolLine, mcpToolLabel } from '../humanizeToolLine';
 import type { McpServerNameResolver, TranslateFn } from '../types';
 
-// The global test setup replaces next-intl with an identity translator, which cannot tell a missing message from a present one.
+// The global test setup replaces use-intl with an identity translator, which cannot tell a missing message from a present one.
 const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const LOCALES = ['en', 'zh'] as const;

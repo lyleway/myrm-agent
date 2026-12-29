@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { ModelOrchestrationPlaybookCard } from '../ModelOrchestrationPlaybookCard';
 
-// Mock next-intl
+// Mock use-intl
 const translations: Record<string, string> = {
   cardTitle: 'Model Orchestration Playbook',
   cardBadge: 'Playbook',

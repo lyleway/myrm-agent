@@ -13,5 +13,5 @@
 
 ## 依赖
 
-- `next-intl` — `memory` 命名空间文案
+- `use-intl` — `memory` 命名空间文案
 - 父模块 [`../_ARCH.md`](../_ARCH.md)

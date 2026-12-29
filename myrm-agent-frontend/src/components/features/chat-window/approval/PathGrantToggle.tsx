@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: toolApproval 文案)
+ * - use-intl::useTranslations (POS: toolApproval 文案)
  * - @/store/chat/types::ApprovalGrantDirectory (POS: 审批卡片提供的可授权文件夹)
  *
  * [OUTPUT]

@@ -8,7 +8,7 @@ import { useScanRiskText } from '@/components/features/skills/useScanRiskText';
 import { Badge } from '@/components/primitives/badge';
 import type { SkillEvalCase, SecurityScanSummary } from '@/store/skill/types';
 
-/** next-intl translator compatible with useTranslations('settings.skills'). */
+/** use-intl translator compatible with useTranslations('settings.skills'). */
 export type SkillSectionTranslator = ReturnType<typeof useTranslations<'settings.skills'>>;
 
 /* ─── RequirementRow ─── */

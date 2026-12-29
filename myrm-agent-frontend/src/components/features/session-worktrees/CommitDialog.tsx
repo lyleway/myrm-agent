@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/services/sessionWorktrees::commitWorktree (POS: commit everything the copy changed on its own branch)
  * - @/hooks/session-worktrees/useWorktreeAction (POS: one request at a time, a failure said in the user's language)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - CommitDialog: Asks for a commit message and commits the copy's uncommitted files

@@ -4,7 +4,7 @@
  * [INPUT]
  *   useConfigStore (POS: 全局配置状态管理，读取表单里的处理方式与自定义规则)
  *   lib/api::fetchWithTimeout (POS: 前端统一请求入口)
- *   next-intl useTranslations
+ *   use-intl useTranslations
  * [OUTPUT]
  *   PrivacyRuleTester: 隐私规则"试一试"卡片，输入一句话，展示按当前设置模型会收到什么；有自定义模式时，
  *   无论是否输入句子，都列出写法有误、无法生效的模式

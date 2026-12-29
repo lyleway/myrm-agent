@@ -5,7 +5,7 @@
  * @/store/useProviderBalanceStore (POS: gauge state for current provider)
  * @/store/useProviderStore (POS: defaultModelConfig / providers)
  * @/store/useChatStore (POS: agentConfig & updateAgentConfig)
- * next-intl (POS: i18n copy)
+ * use-intl (POS: i18n copy)
  *
  * [OUTPUT]
  * ProviderLowBalanceWarningHUD: non-blocking floating banner warning about depleted provider quota

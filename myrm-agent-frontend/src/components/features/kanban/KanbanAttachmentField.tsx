@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - ./useKanbanAttachmentUpload::KanbanAttachment (POS: 已上传的附件)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanAttachmentField (default): 新增任务表单里的「添加附件」入口与已选附件的小标签

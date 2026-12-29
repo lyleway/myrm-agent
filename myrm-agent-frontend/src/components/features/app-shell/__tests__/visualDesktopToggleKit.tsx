@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
   fetchSandboxVncUrl: vi.fn(),
   fetchWithTimeout: vi.fn(),
   toastError: vi.fn(),
-  // Stable identity like next-intl's: a new `t` per render would re-trigger the component's load effect.
+  // Stable identity like use-intl's: a new `t` per render would re-trigger the component's load effect.
   t: (key: string) => key,
   sandbox: true,
   entitlements: { canUseVnc: true, isLoading: false },

@@ -4,7 +4,7 @@ import en from '../../../../../../../locales/en.json';
 import zh from '../../../../../../../locales/zh.json';
 import { formatDueWindow } from '../followUpDueWindow';
 
-// The global next-intl mock has no ICU engine; these checks need the real translator.
+// The global use-intl mock has no ICU engine; these checks need the real translator.
 const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const HOUR = 60 * 60 * 1000;

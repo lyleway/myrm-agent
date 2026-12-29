@@ -10,7 +10,7 @@ import zh from '../../../../../../../locales/zh.json';
 import { CustomRulesListEditor } from '../CustomRulesListEditor';
 import { KNOWN_PERMISSIONS } from '../securityPolicyUtils';
 
-// The label lookup is the behaviour under test, so the real next-intl runs instead of the global mock.
+// The label lookup is the behaviour under test, so the real use-intl runs instead of the global mock.
 vi.mock('use-intl', async (importOriginal) => await importOriginal());
 
 const LOCALES = { en, zh };

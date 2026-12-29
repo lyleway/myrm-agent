@@ -5,7 +5,7 @@
  * - @/services/sessionWorktreeTypes::WorktreeState, UnavailableReason (type only)
  * - ./WorktreeDiffList (POS: what the copy changed, file by file)
  * - ./CommitDialog, ./PushDialog, ./PullRequestDialog, ./RemoveDialog (POS: the steps that change the copy or deliver it)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - WorktreeCard: One copy of a repository: where it stands, what can be done with it next, and what it changed

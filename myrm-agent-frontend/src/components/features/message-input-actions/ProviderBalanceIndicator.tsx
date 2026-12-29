@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * @/store/useProviderBalanceStore (POS: gauge state for current provider)
- * next-intl (POS: i18n copy)
+ * use-intl (POS: i18n copy)
  *
  * [OUTPUT]
  * ProviderBalanceIndicator: micro health status dot or badge next to active model

@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 前端国际化 Hook)
+ * - use-intl::useTranslations (POS: 前端国际化 Hook)
  * - @/services/statistics::SkillHealthItem (POS: 技能健康度与治理建议契约)
  * - @/components/primitives/badge::Badge (POS: 语义化徽章组件)
  *

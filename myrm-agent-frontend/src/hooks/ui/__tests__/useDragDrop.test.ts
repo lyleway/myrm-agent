@@ -17,7 +17,7 @@ vi.mock('sonner', () => ({
   },
 }));
 
-// Mock next-intl
+// Mock use-intl
 const stableT = (key: string, params?: Record<string, unknown>) => {
   if (key === 'tooManyFiles') {
     return `Too many files, maximum ${params?.max} files allowed`;

@@ -11,7 +11,7 @@ type Translator = (key: string, values?: TranslationValues) => string;
 
 const translators = new Map<string, Translator>();
 
-/** `ns.key` or `ns.key:{values}`, one stable translator per namespace like next-intl's memoised hook. */
+/** `ns.key` or `ns.key:{values}`, one stable translator per namespace like use-intl's memoised hook. */
 const translatorFor = (namespace: string): Translator => {
   const existing = translators.get(namespace);
   if (existing) {

@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/lib/remote-profiles::RemoteConnectionProfile
- * - next-intl (settings.system.serverConnection)
+ * - use-intl (settings.system.serverConnection)
  *
  * [OUTPUT]
  * - ServerConnectionRoster: remote connection profile list with test / switch / remove actions

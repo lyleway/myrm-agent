@@ -2,7 +2,7 @@
  * [INPUT]
  * - @/hooks/tauri/useCurtainTexts
  * - @/lib/deploy-mode::isTauriRuntime
- * - next-intl::useTranslations
+ * - use-intl::useTranslations
  *
  * [OUTPUT]
  * - Unit test suite for the privacy curtain board text injection hook

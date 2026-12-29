@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/services/memory/externalTranscripts (POS: 外部 Agent 会话同步 API 客户端)
- * - next-intl::useTranslations (POS: 多语言国际化钩子)
+ * - use-intl::useTranslations (POS: 多语言国际化钩子)
  *
  * [OUTPUT]
  * - ExternalHarnessSyncCard: External agent transcript recall management card.

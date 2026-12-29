@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WakeupNoticeRow } from '../WakeupNoticeRow';
 
-// The global next-intl stub renders every translation key as itself.
+// The global use-intl stub renders every translation key as itself.
 describe('WakeupNoticeRow', () => {
   it('tells the user the paused follow-ups wait for a message', () => {
     render(<WakeupNoticeRow kind="degraded" />);

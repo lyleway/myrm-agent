@@ -4,7 +4,7 @@
  * [INPUT]
  * lucide-react::CreditCard, ShieldCheck, Clock, AlertCircle
  * @/lib/utils/classnameUtils::cn
- * next-intl::useTranslations (POS: Internationalization hook)
+ * use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * SpendReceiptBadge: 账本流水状态小芯片，展示商户、金额、状态与条目哈希记录标识

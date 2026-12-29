@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/services/sessionWorktreeTypes::WorktreeFailure (type only)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - useWorktreeFailureText: The sentence, in the user's language, for why a request about the copies did not complete

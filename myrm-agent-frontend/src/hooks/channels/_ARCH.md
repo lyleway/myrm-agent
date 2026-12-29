@@ -15,7 +15,7 @@
 
 - `@/services/channels` — REST 客户端（create / delete / list / rename 实例）
 - `zustand` — 跨配置卡实例的共享实例列表
-- `next-intl` / `sonner` — i18n 文案与 toast 提示
+- `use-intl` / `sonner` — i18n 文案与 toast 提示
 
 ## 约束
 

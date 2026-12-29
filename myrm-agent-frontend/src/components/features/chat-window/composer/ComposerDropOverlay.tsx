@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 文案)
+ * - use-intl::useTranslations (POS: 文案)
  * - @/lib/chat/dragPayload::DragKind (POS: 正在拖的类别)
  *
  * [OUTPUT]

@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/services/instanceArchive: one-time swap outcome, rollback, status
  * - @/lib/instance-archive/{counts,reentry}: count keys, credential groups
- * - next-intl::useTranslations('instanceArchive'), useLocale (number formatting)
+ * - use-intl::useTranslations('instanceArchive'), useLocale (number formatting)
  *
  * [OUTPUT]
  * - OutcomeNotifier: dialog shown once after a restore / import / undo was applied during boot

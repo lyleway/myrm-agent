@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: Locale copy of the chat namespace)
+ * - use-intl::useTranslations (POS: Locale copy of the chat namespace)
  * - @/store/chat/types::WakeupNoticeKind (POS: what the server did with a settled background task)
  *
  * [OUTPUT]

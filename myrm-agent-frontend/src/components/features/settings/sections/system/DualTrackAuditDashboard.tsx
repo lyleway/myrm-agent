@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/services/dualTrackAudit::dualTrackAuditService (POS: Audit trail & compliance stats REST client)
  * - @/components/features/icons/PremiumIcons (POS: Standard premium UI icons)
  *

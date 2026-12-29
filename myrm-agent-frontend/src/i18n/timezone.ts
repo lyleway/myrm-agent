@@ -1,7 +1,7 @@
 /**
- * Unified timezone resolution for next-intl.
+ * Unified timezone resolution for use-intl.
  *
- * next-intl requires an explicit `timeZone` so SSR and CSR render identical
+ * use-intl requires an explicit `timeZone` so SSR and CSR render identical
  * date-time markup. Omitting it triggers ENVIRONMENT_FALLBACK on the server and
  * hydration mismatches in the browser. Use a stable env override when the
  * server host differs from the client (e.g. UTC containers), otherwise fall

@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/services/system::systemService (POS: storage optimize preflight and execute APIs)
  * - @/lib/deploy-mode::isTauriRuntime, getDeployMode (POS: whether the data directory can be moved from here)
  *

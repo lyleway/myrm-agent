@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - BranchSummaryEntry from ./compactionTypes
- * - useTranslations from next-intl (namespace: 'compaction.branchSummary')
+ * - useTranslations from use-intl (namespace: 'compaction.branchSummary')
  *
  * [OUTPUT]
  * - BranchSummaryCard: Cross-branch experience fly-line card with warp-back action

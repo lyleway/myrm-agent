@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/lib/utils/classnameUtils (POS: Class name merge helper)
  *
  * [OUTPUT]

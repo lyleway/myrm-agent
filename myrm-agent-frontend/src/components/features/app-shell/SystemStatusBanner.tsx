@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - `@/lib/backend-health` (`fetchBackendHealth`)
- * - `next-intl` (`notifications.*`, `common.close`)
+ * - `use-intl` (`notifications.*`, `common.close`)
  *
  * [OUTPUT]
  * - `SystemStatusBanner`: DB degrade/recover global banner + reset action, and a persistent

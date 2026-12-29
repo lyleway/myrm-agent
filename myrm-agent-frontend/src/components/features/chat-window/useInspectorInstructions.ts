@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/store/useChatStore::sendMessage (POS: 把指令作为用户消息发出)
- * - next-intl chat.inspector (POS: 元素指令的本地化模板)
+ * - use-intl chat.inspector (POS: 元素指令的本地化模板)
  *
  * [OUTPUT]
  * - useInspectorInstructions: 浏览器 / 桌面检查器「发给 Agent」回调，指令带 `[Browser Inspector]` / `[Desktop Inspector]` 前缀

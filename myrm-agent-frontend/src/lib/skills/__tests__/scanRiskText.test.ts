@@ -13,7 +13,7 @@ import {
 import en from '../../../../locales/en.json';
 import zh from '../../../../locales/zh.json';
 
-// The global test setup replaces next-intl. The real translator runs over the shipped messages so a missing key,
+// The global test setup replaces use-intl. The real translator runs over the shipped messages so a missing key,
 // a broken placeholder or a locale that drifted shows up exactly as it would in the product.
 const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 

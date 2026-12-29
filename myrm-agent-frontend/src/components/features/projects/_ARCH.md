@@ -14,7 +14,7 @@
 
 - `@/services/kanban` — `listBoards`
 - `@/services/cron` — `listCronJobs`
-- `next-intl` — `projects` namespace（`locales/*.json`）
+- `use-intl` — `projects` namespace（`locales/*.json`）
 - `lucide-react` — `Brain` 图标
 
 ## 约束

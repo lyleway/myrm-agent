@@ -10,7 +10,7 @@ import * as deployMode from '@/lib/deploy-mode';
 import * as updateHandoffHook from '@/hooks/tauri/useUpdateHandoff';
 import * as appUpdateHook from '@/hooks/tauri/useAppUpdate';
 
-// Stable next-intl mock
+// Stable use-intl mock
 const stableT = (key: string, params?: Record<string, unknown>) => {
   if (params) {
     return `${key}:${JSON.stringify(params)}`;

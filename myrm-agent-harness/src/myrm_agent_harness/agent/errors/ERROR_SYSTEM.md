@@ -544,5 +544,5 @@ get_locale_manager().register_translations(
 | `myrm-agent-frontend/src/store/chat/messageStream/streamHelpers.ts` | 前端错误事件消费 + getUserFriendlyError() |
 | `myrm-agent-frontend/src/store/chat/types/agentStream/part1.ts` | `ErrorKind` type + `ErrorStreamEvent` interface 定义 |
 | `myrm-agent-frontend/locales/*.json` | 中英翻译文件（en/zh，errors section 含错误分类翻译） |
-| `myrm-agent-frontend/src/i18n/config.ts` | next-intl配置（支持的locales） |
+| `myrm-agent-frontend/src/i18n/config.ts` | use-intl配置（支持的locales） |
 | `myrm-agent-frontend/src/components/features/message-box/progress-steps/ProgressSteps.tsx` | 错误 UI 渲染 |

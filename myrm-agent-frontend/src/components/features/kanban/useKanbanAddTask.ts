@@ -4,7 +4,7 @@
  * - @/services/riskHeldToast::isRiskHeldError (POS: 被风控规则拦下的文字已有统一提示，失败提示据此跳过)
  * - @/lib/kanban/kanbanRepos::parseRepoLines, repoIssueMessageKey (POS: 一行一个文件夹的文本拆成列表；读回服务端对文件夹的拒绝)
  * - @/lib/workspacePathIssue::workspacePathIssueMessageKey (POS: 服务端拒绝过宽或受保护文件夹的统一提示)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - useKanbanAddTask: 看板任务内联创建表单状态管理 hook

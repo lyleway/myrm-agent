@@ -2,7 +2,7 @@
 /**
  * [INPUT]
  * - ../ApprovalDetails (real, with the real settings store)
- * - locales/{en,zh}.json (real copy, through the real next-intl translator)
+ * - locales/{en,zh}.json (real copy, through the real use-intl translator)
  *
  * [OUTPUT]
  * - Test suite proving a script approval shows the overview of the script's tools beside the declared badges, and a

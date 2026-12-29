@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: chat.roleChainPresets 多语言字典)
+ * - use-intl::useTranslations (POS: chat.roleChainPresets 多语言字典)
  * - @/store/useChatStore (POS: 聊天输入状态总线，用于注入角色链协议)
  * - sonner::toast (POS: 角色链装配成功反馈)
  * - lucide-react::{GitFork, Search, ShieldCheck, Feather, Sparkles, Layers} (POS: 视觉指示图标)

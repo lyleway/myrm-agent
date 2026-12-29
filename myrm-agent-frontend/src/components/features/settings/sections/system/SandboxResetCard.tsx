@@ -5,7 +5,7 @@
  * - @/lib/api::apiRequest, ApiError (POS: 前端 API 接入层，统一封装请求基址、超时与错误归一化；409 表示沙箱拒绝，仍有任务在运行)
  * - @/lib/utils/toast::toast (POS: Toast 包装器，统一 shadcn/ui 与 Sonner 的调用方式)
  * - @/components/features/app-shell/confirm-dialog::ConfirmDialog (POS: 带触发器与加载态的确认对话框)
- * - next-intl::useTranslations('settings.system.sandboxReset')
+ * - use-intl::useTranslations('settings.system.sandboxReset')
  *
  * [OUTPUT]
  * - SandboxResetCard: 云托管沙箱的「重置环境」设置卡

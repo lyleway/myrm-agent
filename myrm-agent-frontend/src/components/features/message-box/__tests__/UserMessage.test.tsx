@@ -20,7 +20,7 @@ vi.mock('../../message-input-actions/ImageLightbox', () => ({ ImageLightbox: () 
 const portal = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('@/services/deliverable/openWorkspaceDeliverable', () => ({ openWorkspaceDeliverable: portal.open }));
 
-// The global next-intl stub renders every translation key as itself.
+// The global use-intl stub renders every translation key as itself.
 const RETRY = 'retry';
 const bubble = { content: 'hello there', messageId: 'u-1', isFirst: false };
 

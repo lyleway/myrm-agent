@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/services/sessionWorktrees::readPushTarget, pushWorktree, classifyWorktreeError (POS: where a push would go, and the push)
  * - @/hooks/session-worktrees/useWorktreeAction, useWorktreeFailureText (POS: one request at a time, failures in the user's language)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - PushDialog: Shows where the branch would be pushed and pushes it once the person agrees

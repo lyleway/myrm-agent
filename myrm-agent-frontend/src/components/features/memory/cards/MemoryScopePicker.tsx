@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * @/components/features/memory/cards/MemoryScopeHierarchyCard::MemoryScopeLevel (POS: Scope level type)
- * next-intl::useTranslations (POS: i18n)
+ * use-intl::useTranslations (POS: i18n)
  *
  * [OUTPUT]
  * MemoryScopePicker: Segmented/Card control for selecting target memory scope (Task / Conversation / Agent / Global)

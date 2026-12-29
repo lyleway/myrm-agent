@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- *   next-intl useTranslations
+ *   use-intl useTranslations
  *   PremiumIcons, shadcn Select
  *   services/config/types::PIIAction (POS: 隐私处理方式取值)
  * [OUTPUT]

@@ -4,7 +4,7 @@
  * [INPUT]
  * @/services/memory/commandCenter::MemoryCommandConflictItem (POS: 冲突数据契约)
  * lucide-react (POS: 矢量图标库，替代原生 emoji)
- * next-intl::useTranslations (POS: 双语 i18n 取词)
+ * use-intl::useTranslations (POS: 双语 i18n 取词)
  *
  * [OUTPUT]
  * ConflictResolutionCard: 响应式双主题流光偏好仲裁卡片

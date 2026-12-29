@@ -1,5 +1,5 @@
 /**
- * Shared fixtures and a namespace-aware `next-intl` stand-in for the plugin import tests.
+ * Shared fixtures and a namespace-aware `use-intl` stand-in for the plugin import tests.
  * Payload builders produce complete API bodies, so tests only state what they care about.
  */
 import type {

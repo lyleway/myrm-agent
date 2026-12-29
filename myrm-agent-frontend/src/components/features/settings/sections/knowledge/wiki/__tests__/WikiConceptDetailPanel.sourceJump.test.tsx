@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// next-intl's `t.has` tells known keys from keys the language pack lacks; only the provenance key below exists here.
+// use-intl's `t.has` tells known keys from keys the language pack lacks; only the provenance key below exists here.
 const KNOWN_KEYS = new Set(['provenance.chat-compound']);
 const stableT = Object.assign((key: string) => key, { has: (key: string) => KNOWN_KEYS.has(key) });
 

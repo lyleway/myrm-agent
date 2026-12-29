@@ -20,10 +20,16 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
+from typing import Final
 
 from myrm_agent_harness.toolkits.llms.errors.normalize import normalize_provider_error
 
 _NUM = r"(\d[\d,]*)"
+
+# Plausible physical deployment context windows: rejects nonsensical tiny values and overflow noise
+# while covering 10M+ deployments (e.g. Llama 4 Scout at 10,485,760 tokens).
+_MIN_PLAUSIBLE_CONTEXT_WINDOW: Final[int] = 1_024
+_MAX_PLAUSIBLE_CONTEXT_WINDOW: Final[int] = 20_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +97,8 @@ _TOTAL_TOKENS_RE = re.compile(
 _NON_CONTEXT_WINDOW_RE = re.compile(
     r"\btpm\b|tokens?\s*(?:per\s+minute|/\s*min(?:ute)?)|rate.?limit|too many requests"
     r"|requests per (?:minute|hour|day)|extra usage.+(?:required|needed).+long context"
+    r"|\bfree\s+tier\b|\bsubscription\s+tier\b"
+    r"|\bplan(?:'s)?\s+(?:maximum\s+)?(?:context|token)\s+(?:window|length|size|limit)\b"
 )
 
 # Wordings in which the provider explicitly names the deployment's total context window.
@@ -229,8 +237,10 @@ def parse_context_window_limit(exc: Exception) -> int | None:
         return None
     for pattern, group_index in _CONTEXT_WINDOW_PATTERNS:
         match = pattern.search(msg)
-        if match and (tokens := _as_int(match.group(group_index))) >= 1:
-            return tokens
+        if match:
+            tokens = _as_int(match.group(group_index))
+            if _MIN_PLAUSIBLE_CONTEXT_WINDOW <= tokens <= _MAX_PLAUSIBLE_CONTEXT_WINDOW:
+                return tokens
     return None
 
 

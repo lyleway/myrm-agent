@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/services/kanban::listTasks, getBoardSummary, listBoardEdges (POS: 看板 API 层)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - useKanbanBoardData: 看板数据层（任务 / 汇总 / 依赖边 + 30s 轮询 + 事件触发的合并刷新 + 用户写入保护）

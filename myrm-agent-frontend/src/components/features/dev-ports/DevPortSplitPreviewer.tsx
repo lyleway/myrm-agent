@@ -2,7 +2,7 @@
  * [INPUT]
  * @/services/devPorts::DevPortInfo, createDevPortTunnel
  * @/components/features/icons/PremiumIcons (IconGlobe, IconExternalLink, IconRefresh, IconMonitor, IconCopy, IconCheck, IconX, IconChevronDown, IconChevronUp)
- * next-intl::useTranslations
+ * use-intl::useTranslations
  *
  * [OUTPUT]
  * - DevPortSplitPreviewer: Slide-over split preview panel for sandbox web service with viewport controls & live hot reload

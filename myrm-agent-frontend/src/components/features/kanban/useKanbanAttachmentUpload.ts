@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/api::getApiUrl (POS: 上传接口地址；动态导入，只有真的上传时才加载)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  * - sonner::toast (POS: 超过上限与上传失败的提示)
  *
  * [OUTPUT]

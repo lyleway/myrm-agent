@@ -5,7 +5,7 @@
  * - @/services/conversationRecall (POS: Conversation Recall 管理 API 客户端)
  * - @/services/chat::PaginationInfo (POS: 会话 REST 客户端与分页契约)
  * - ./ExternalHarnessSyncCard::ExternalHarnessSyncCard (POS: 外部 Agent 会话召回管理卡片)
- * - next-intl::useTranslations (POS: 多语言国际化钩子)
+ * - use-intl::useTranslations (POS: 多语言国际化钩子)
  *
  * [OUTPUT]
  * - ConversationRecallPanel: Conversation Recall management and restore panel.

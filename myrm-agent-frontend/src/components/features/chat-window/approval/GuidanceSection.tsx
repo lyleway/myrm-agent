@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: toolApproval.guidance 文案)
+ * - use-intl::useTranslations (POS: toolApproval.guidance 文案)
  *
  * [OUTPUT]
  * - GuidanceSection: 审批卡里「给 Agent 补充说明」的折叠输入；收起时有内容会显示提示徽标

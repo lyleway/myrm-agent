@@ -5,7 +5,7 @@
  *
  * [INPUT]
  * - services/chat::CatchupBrief (POS: bounded, closed-vocabulary summary from the server)
- * - next-intl `Catchup` namespace (POS: localized status, need and count copy)
+ * - use-intl `Catchup` namespace (POS: localized status, need and count copy)
  *
  * [OUTPUT]
  * - CatchupBriefCard: status, what was asked, the reply opening, changed files, tool call count, and what the user must do

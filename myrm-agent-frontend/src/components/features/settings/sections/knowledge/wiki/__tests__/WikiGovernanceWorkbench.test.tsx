@@ -8,7 +8,7 @@ import { wikiService } from '@/services/wikiService';
 import en from '../../../../../../../../locales/en.json';
 import zh from '../../../../../../../../locales/zh.json';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
 vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/services/wikiService', () => ({

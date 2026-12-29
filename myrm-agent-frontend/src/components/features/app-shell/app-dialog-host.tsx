@@ -7,7 +7,7 @@
  * - @/store/useAppDialogStore (POS: the request on screen and the ones waiting behind it)
  * - ./confirm-dialog (POS: the confirmation itself)
  * - ./app-dialog-views (POS: prompt and choice dialogs)
- * - next-intl (POS: default title and button words in the user's language)
+ * - use-intl (POS: default title and button words in the user's language)
  *
  * [OUTPUT]
  * - AppDialogHost: global host, mounted once in the root layout beside the other root-level modals

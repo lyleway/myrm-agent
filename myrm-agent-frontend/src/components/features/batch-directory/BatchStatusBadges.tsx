@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * [INPUT] @/components/primitives/badge::Badge (POS: 状态徽标), next-intl (POS: batchDirectory 文案), @/services/batch-directory::BatchProjectStatus (POS: 项目状态)
+ * [INPUT] @/components/primitives/badge::Badge (POS: 状态徽标), use-intl (POS: batchDirectory 文案), @/services/batch-directory::BatchProjectStatus (POS: 项目状态)
  * [OUTPUT] BATCH_TONE: 状态色调类名；BatchListStatusBadge / BatchProjectStatusBadge / BatchTaskStatusBadge: 列表行、详情页头部与任务行的状态徽标
  * [POS] BatchDirectory 状态到文案、图标与色调的唯一映射；后端新增的未知状态回退到草稿 / 待处理样式，不会让整页渲染失败。
  */

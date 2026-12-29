@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: Locale copy of the chat namespace)
+ * - use-intl::useTranslations (POS: Locale copy of the chat namespace)
  * - lucide-react::RotateCw (POS: Retry glyph)
  *
  * [OUTPUT]

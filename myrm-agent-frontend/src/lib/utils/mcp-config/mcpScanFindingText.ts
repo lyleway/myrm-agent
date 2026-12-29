@@ -5,7 +5,7 @@ export interface SettingsTranslate {
   has: (key: string) => boolean;
 }
 
-/** next-intl 对缺失的键返回带命名空间的键路径而不是原键，只能用 `has` 判断有没有译文。 */
+/** use-intl 对缺失的键返回带命名空间的键路径而不是原键，只能用 `has` 判断有没有译文。 */
 function localizedOrFallback(t: SettingsTranslate, key: string, fallback: string): string {
   return t.has(key) ? t(key) : fallback;
 }

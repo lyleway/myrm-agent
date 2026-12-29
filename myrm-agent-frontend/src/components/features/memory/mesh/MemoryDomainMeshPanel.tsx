@@ -5,7 +5,7 @@
  * @/services/memory/domainMesh::getDomainMeshOverview, DomainMeshOverviewResponse, ProgressiveHighlight
  * ./DomainMeshCard::DomainMeshCard
  * ./MemoryDrillDownDialog::MemoryDrillDownDialog
- * next-intl::useTranslations (memory.mesh.panel, memory.mesh.domains)
+ * use-intl::useTranslations (memory.mesh.panel, memory.mesh.domains)
  * lucide-react::RefreshCw, AlertCircle
  * lucide-react::Network
  *

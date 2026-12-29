@@ -47,7 +47,7 @@
  * - useTranslations(<变量>) 动态命名空间绑定：运行时命名空间由调用方决定，无法静态归因，跳过
  * - showI18nToast 的 titleKey / descriptionKey / action.label：完整键引用，不走命名空间归因（由下方专用正则直接校验）
  *
- * 说明：`t('key', { fallback: '...' })` 的第二个参数只是 next-intl 的插值对象，
+ * 说明：`t('key', { fallback: '...' })` 的第二个参数只是 use-intl 的插值对象，
  * 不是兜底——use-intl 的 translateFn(key, values, formats, _fallback) 只有第 4 位置参数
  * 才是 fallback，且 TS 类型签名 (key, values?) 禁止该用法。因此所有 `t()` 调用一律纳入
  * 键存在性检查，不得因假 fallback 参数跳过（否则会漏检 Agent.fleet.builtin 类真实缺失）。
