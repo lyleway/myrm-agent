@@ -19,8 +19,9 @@
 
 'use client';
 
+import { Headset as HeadsetIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { HeadsetIcon } from 'hugeicons-react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import { useTranslations } from 'next-intl';
 import { useVoiceSession, type VoiceSessionMode } from '@/hooks/voice/useVoiceSession';

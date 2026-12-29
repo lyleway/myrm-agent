@@ -19,9 +19,10 @@
  * computer does not survive losing it.
  */
 
+import { CalendarCheck, LoaderCircle as CircleNotch, Zap as Lightning } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
-import { CalendarCheck, CircleNotch, Lightning } from '@phosphor-icons/react';
+
 import { Button } from '@/components/primitives/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import { Switch } from '@/components/primitives/switch';
@@ -71,7 +72,7 @@ export const AutoBackupCard = memo(function AutoBackupCard() {
     >
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-          <CalendarCheck className="h-5 w-5" weight="duotone" />
+          <CalendarCheck className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <h3 className="text-sm font-bold text-foreground">{t('title')}</h3>
@@ -153,7 +154,7 @@ export const AutoBackupCard = memo(function AutoBackupCard() {
               {data.running ? (
                 <CircleNotch className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Lightning className="h-3.5 w-3.5" weight="bold" />
+                <Lightning className="h-3.5 w-3.5" />
               )}
               {data.running ? t('running') : t('backupNow')}
             </Button>

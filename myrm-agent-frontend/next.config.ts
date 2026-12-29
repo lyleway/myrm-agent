@@ -128,7 +128,7 @@ const nextConfig: NextConfig = {
     // Next 16.3 早期版本的 rest panic 复现时，可用 MYRM_DISABLE_TURBOPACK_DISK_CACHE=1 临时关闭。
     turbopackFileSystemCacheForDev: process.env.MYRM_DISABLE_TURBOPACK_DISK_CACHE !== '1',
     // 模块按需导出转换：避免全量解析重型 barrel 文件，大幅减轻 Dev 模式 AST 内存占用
-    optimizePackageImports: ['lucide-react', '@phosphor-icons/react', 'hugeicons-react', 'date-fns', 'lodash-es'],
+    optimizePackageImports: ['lucide-react'],
   },
 
   // Webpack优化配置（当使用Webpack时生效）

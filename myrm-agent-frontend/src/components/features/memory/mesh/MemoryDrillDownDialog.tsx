@@ -7,7 +7,7 @@
  * ./useMeshLabels::useMeshLabels
  * next-intl::useTranslations (memory.mesh.drillDown), useLocale
  * lucide-react::Layers, Copy, Check, Calendar, Tag, Loader2
- * @phosphor-icons/react::Path
+ * lucide-react::Route
  *
  * [OUTPUT]
  * MemoryDrillDownDialog: Modal displaying progressive L0/L1/L2 drill-down details and verbatim evidence.
@@ -18,8 +18,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Layers, Copy, Check, Calendar, Tag, Loader2 } from 'lucide-react';
-import { Path } from '@phosphor-icons/react';
+import { Layers, Copy, Check, Calendar, Tag, Loader2, Route as Path } from 'lucide-react';
+
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';
 import { getMemoryDrillDown, type DrillDownResponse } from '@/services/memory/domainMesh';
 import { useMeshLabels } from './useMeshLabels';

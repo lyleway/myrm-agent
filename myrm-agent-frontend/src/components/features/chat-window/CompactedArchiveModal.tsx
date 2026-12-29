@@ -15,8 +15,9 @@
  * Presentation layer component for inspecting compacted historical chat messages.
  */
 
+import { History as ClockCounterClockwise, X } from 'lucide-react';
 import React from 'react';
-import { ClockCounterClockwise, X } from '@phosphor-icons/react';
+
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -56,7 +57,7 @@ export function CompactedArchiveModal({
       <div className="bg-background border shadow-xl rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="p-4 border-b flex items-center justify-between bg-muted/30">
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <ClockCounterClockwise size={20} weight="duotone" />
+            <ClockCounterClockwise size={20} />
             {title}
           </h2>
           <button type="button" onClick={onClose} className="p-2 hover:bg-muted rounded-full">

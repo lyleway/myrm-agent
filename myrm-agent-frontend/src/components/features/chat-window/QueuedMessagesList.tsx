@@ -12,6 +12,7 @@
  * 消息队列可视化与拖拽排序 Dock 栏。
  */
 
+import { RotateCw as ArrowClockwise, ChevronDown as CaretDown, ChevronUp as CaretUp, Timer as ClockCountdown, Trash2 as Trash, CirclePause as PauseCircle } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import {
@@ -26,7 +27,7 @@ import {
   type UniqueIdentifier,
 } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { ArrowClockwise, CaretDown, CaretUp, ClockCountdown, Trash, PauseCircle } from '@phosphor-icons/react';
+
 import type { QueuedMessage, QueuePauseReason } from '@/store/chat/useMessageQueueStore';
 import { useDndAccessibility } from '@/hooks/ui/useDndAccessibility';
 import { QueuedMessageItem } from './QueuedMessageItem';
@@ -58,7 +59,7 @@ function QueueStatusBanner({ reason, onResume }: { reason: QueuePauseReason; onR
         onClick={onResume}
         className="inline-flex shrink-0 items-center gap-1 rounded-md border border-accent-warm/40 px-2 py-1 font-medium text-accent-warm transition-colors hover:bg-accent-warm/15 pointer-coarse:min-h-9 pointer-coarse:px-3"
       >
-        <ArrowClockwise size={12} weight="bold" aria-hidden />
+        <ArrowClockwise size={12} aria-hidden />
         {isStuck ? t('queue.retry') : t('queue.resume')}
       </button>
     </output>
@@ -184,9 +185,9 @@ export function QueuedMessagesList({
           aria-label={isCollapsed ? t('queue.expandDock') : t('queue.collapseDock')}
         >
           {isCollapsed ? (
-            <CaretDown size={14} weight="bold" className="shrink-0 text-accent-warm" />
+            <CaretDown size={14} className="shrink-0 text-accent-warm" />
           ) : (
-            <CaretUp size={14} weight="bold" className="shrink-0 text-accent-warm" />
+            <CaretUp size={14} className="shrink-0 text-accent-warm" />
           )}
 
           <div className="flex shrink-0 items-center gap-1.5 font-semibold text-accent-warm">
@@ -199,7 +200,7 @@ export function QueuedMessagesList({
               data-testid="queue-paused-badge"
               className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400"
             >
-              <PauseCircle size={11} weight="fill" />
+              <PauseCircle size={11} />
               <span>Paused</span>
             </span>
           )}

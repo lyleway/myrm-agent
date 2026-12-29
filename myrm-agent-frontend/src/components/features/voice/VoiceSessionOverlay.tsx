@@ -13,8 +13,8 @@
 'use client';
 
 import { memo, useCallback, useEffect, useRef } from 'react';
-import { Cancel01Icon, CallEnd01Icon } from 'hugeicons-react';
-import { ChevronDown } from 'lucide-react';
+
+import { ChevronDown, X as Cancel01Icon, PhoneOff as CallEnd01Icon } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useTranslations } from 'next-intl';
 import type { VoiceSessionState, VoiceSessionMode } from '@/hooks/voice/useVoiceSession';

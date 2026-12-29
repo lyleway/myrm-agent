@@ -1,24 +1,9 @@
 'use client';
 
+import { X as Cancel01Icon, Download as Download01Icon, Copy as Copy01Icon, Check as Tick01Icon, ExternalLink as LinkSquare01Icon, Code as CodeIcon, Eye as ViewIcon, Maximize2 as Maximize01Icon, Minimize2 as Minimize01Icon, MousePointer2 as Cursor02Icon, MessageSquarePlus as CommentAdd02Icon, Quote as LeftToRightBlockQuoteIcon, CornerDownRight as SquareArrowMoveRightDownIcon, GitCompare as GitCompareIcon, PenLine as PencilEdit01Icon } from 'lucide-react';
 import React from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
-import {
-  Cancel01Icon,
-  Download01Icon,
-  Copy01Icon,
-  Tick01Icon,
-  LinkSquare01Icon,
-  CodeIcon,
-  ViewIcon,
-  Maximize01Icon,
-  Minimize01Icon,
-  Cursor02Icon,
-  CommentAdd02Icon,
-  LeftToRightBlockQuoteIcon,
-  SquareArrowMoveRightDownIcon,
-  GitCompareIcon,
-  PencilEdit01Icon,
-} from 'hugeicons-react';
+
 import type { PortalLayoutMode } from '@/store/useArtifactPortalStore';
 import { Button } from '@/components/primitives/button';
 import { Artifact, ArtifactType, ArtifactVersion } from '@/store/chat/types';

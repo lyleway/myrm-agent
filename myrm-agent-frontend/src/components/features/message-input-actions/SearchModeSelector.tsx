@@ -12,8 +12,9 @@
  */
 'use client';
 
+import { Network as AiNetworkIcon } from 'lucide-react';
 import { useRef } from 'react';
-import { AiNetworkIcon } from 'hugeicons-react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import { useTranslations } from 'next-intl';
 import { ToggleGroup, ToggleGroupItem } from '@/components/primitives/toggle-group';

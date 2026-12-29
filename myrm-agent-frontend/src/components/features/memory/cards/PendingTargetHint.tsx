@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * @phosphor-icons/react::PencilSimpleLine, TrashSimple
+ * lucide-react::PenLine, Trash
  * @/store/memory::PendingMemory (POS: Memory-domain types and store re-export entry)
  *
  * [OUTPUT]
@@ -12,9 +12,10 @@
  * 待审批卡片与审批弹窗共用的披露块，让用户在确认前看到将被替换或移除的已有记忆。
  */
 
+import { PenLine as PencilSimpleLine, Trash as TrashSimple } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslations } from 'next-intl';
-import { PencilSimpleLine, TrashSimple } from '@phosphor-icons/react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PendingMemory } from '@/store/memory';
 
@@ -47,7 +48,7 @@ const PendingTargetHint = memo<PendingTargetHintProps>(({ memory, clamp = false,
       )}
     >
       <div className="flex items-center gap-1.5 font-medium">
-        <Icon size={12} weight="bold" aria-hidden="true" className="shrink-0" />
+        <Icon size={12} aria-hidden="true" className="shrink-0" />
         <span>{isDelete ? t('fields.willDelete') : t('fields.willCorrect')}</span>
       </div>
       {targetContent && (

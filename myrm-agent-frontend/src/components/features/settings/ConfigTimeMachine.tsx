@@ -4,6 +4,7 @@
  * [OUTPUT] ConfigTimeMachine: 配置时光机组件，展示配置历史记录并支持一键回滚。
  * [POS] 设置页通用组件。提供企业级配置审计和防手残恢复能力。
  */
+import { History as WorkHistoryIcon, Clock as Clock01Icon } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/primitives/button';
@@ -16,7 +17,7 @@ import {
   DialogTrigger,
 } from '@/components/primitives/dialog';
 import { ScrollArea } from '@/components/primitives/scroll-area';
-import { WorkHistoryIcon, Clock01Icon } from 'hugeicons-react';
+
 import { toast } from 'sonner';
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 

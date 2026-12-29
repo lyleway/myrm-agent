@@ -12,9 +12,10 @@
  * the restart notice.
  */
 
+import { RotateCcw as ArrowCounterClockwise, LoaderCircle as CircleNotch } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { ArrowCounterClockwise, CircleNotch } from '@phosphor-icons/react';
+
 import { Button } from '@/components/primitives/button';
 import { archiveErrorCode, instanceArchiveService } from '@/services/instanceArchive';
 import { ArchiveErrorNotice } from './ArchiveErrorNotice';
@@ -58,7 +59,7 @@ export const RollbackStrip = memo(function RollbackStrip({ onQueued }: RollbackS
         {busy ? (
           <CircleNotch className="h-3.5 w-3.5 animate-spin" />
         ) : (
-          <ArrowCounterClockwise className="h-3.5 w-3.5" weight="bold" />
+          <ArrowCounterClockwise className="h-3.5 w-3.5" />
         )}
         {t('action')}
       </Button>

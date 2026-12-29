@@ -7,7 +7,7 @@
  * ./MemoryDrillDownDialog::MemoryDrillDownDialog
  * next-intl::useTranslations (memory.mesh.panel, memory.mesh.domains)
  * lucide-react::RefreshCw, AlertCircle
- * @phosphor-icons/react::TreeStructure
+ * lucide-react::Network
  *
  * [OUTPUT]
  * MemoryDomainMeshPanel: Dashboard panel rendering the Three-Domain Progressive Retrieval
@@ -19,8 +19,8 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { RefreshCw, AlertCircle } from 'lucide-react';
-import { TreeStructure } from '@phosphor-icons/react';
+import { RefreshCw, AlertCircle, Network as TreeStructure } from 'lucide-react';
+
 import {
   getDomainMeshOverview,
   type DomainMeshOverviewResponse,

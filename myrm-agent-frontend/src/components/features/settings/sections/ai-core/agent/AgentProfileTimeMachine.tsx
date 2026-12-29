@@ -5,10 +5,11 @@
  */
 'use client';
 
+import { History as WorkHistoryIcon, Clock as Clock01Icon } from 'lucide-react';
 import React, { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
-import { WorkHistoryIcon, Clock01Icon } from 'hugeicons-react';
+
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
 import { ScrollArea } from '@/components/primitives/scroll-area';

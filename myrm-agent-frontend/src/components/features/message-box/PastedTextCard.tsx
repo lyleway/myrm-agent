@@ -10,8 +10,9 @@
  * Shows the character count and the opening lines instead of the whole text. A history message keeps its full text
  * in a file, so the card offers to open it; a message still in memory unfolds in place.
  */
+import { ChevronDown as CaretDown, Clipboard as ClipboardText } from 'lucide-react';
 import { useState } from 'react';
-import { CaretDown, ClipboardText } from '@phosphor-icons/react';
+
 import { useLocale, useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 
@@ -44,7 +45,7 @@ export function PastedTextCard({ chars, preview, onOpen, fullText, failed = fals
     >
       <div className="flex items-center gap-3 px-4 py-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <ClipboardText size={20} weight="duotone" aria-hidden />
+          <ClipboardText size={20} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-foreground">{t('pastedText.title')}</p>
@@ -67,7 +68,6 @@ export function PastedTextCard({ chars, preview, onOpen, fullText, failed = fals
             {expanded ? t('pastedText.collapse') : t('pastedText.expand')}
             <CaretDown
               size={12}
-              weight="bold"
               aria-hidden
               className={cn('transition-transform', expanded && 'rotate-180')}
             />

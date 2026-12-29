@@ -13,6 +13,7 @@
  * Security gate modal in settings credentials SSH vault.
  */
 
+import { Check, Copy, Key, ShieldAlert as ShieldWarning } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import {
@@ -28,7 +29,7 @@ import { Input } from '@/components/primitives/input';
 import { Textarea } from '@/components/primitives/textarea';
 import { Label } from '@/components/primitives/label';
 import { toast } from '@/hooks/shared/useToast';
-import { Check, Copy, Key, ShieldWarning } from '@phosphor-icons/react';
+
 import { requestBreakGlassToken, type BreakGlassResponse } from '@/services/sshVault';
 
 interface BreakGlassModalProps {

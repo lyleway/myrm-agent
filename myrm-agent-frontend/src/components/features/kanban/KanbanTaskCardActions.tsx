@@ -14,7 +14,8 @@
  */
 'use client';
 
-import { DotsThree } from '@phosphor-icons/react';
+
+import { Ellipsis as DotsThree } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   DropdownMenu,
@@ -66,7 +67,7 @@ export default function KanbanTaskCardActions({
           )}
           {...ISOLATE_FROM_CARD}
         >
-          <DotsThree size={16} weight="bold" aria-hidden />
+          <DotsThree size={16} aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" {...ISOLATE_FROM_CARD}>

@@ -12,8 +12,8 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils/classnameUtils';
-import { DragDropVerticalIcon } from 'hugeicons-react';
-import { Info } from 'lucide-react';
+
+import { Info, GripVertical as DragDropVerticalIcon } from 'lucide-react';
 import type { PickedElement } from './renderers/MediaPreview';
 import useArtifactPortalStore, {
   ArtifactDisplayMode,

@@ -14,9 +14,10 @@
  * backend boots.
  */
 
+import { LoaderCircle as CircleNotch, Power } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { CircleNotch, Power } from '@phosphor-icons/react';
+
 import { Button } from '@/components/primitives/button';
 import { ApiError } from '@/lib/api';
 import { performRestart, planRestart } from '@/lib/instance-archive/restart';
@@ -52,7 +53,7 @@ export const RestartNotice = memo(function RestartNotice({ mode }: RestartNotice
     <div className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
       <output className="flex items-start gap-3">
         <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <Power className="h-4 w-4" weight="bold" />
+          <Power className="h-4 w-4" />
         </span>
         <span className="block space-y-0.5">
           <span className="block text-sm font-semibold text-foreground">{t('title')}</span>

@@ -18,8 +18,9 @@
  * only (chats, skills and settings belong to the whole-app backup).
  */
 
+import { CircleCheck as CheckCircle, LoaderCircle as CircleNotch, CloudUpload as CloudArrowUp, Save as FloppyDisk, Plug as PlugsConnected, CircleX as XCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { CheckCircle, CircleNotch, CloudArrowUp, FloppyDisk, PlugsConnected, XCircle } from '@phosphor-icons/react';
+
 import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';
 import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
@@ -47,7 +48,7 @@ function RemoteBackupPanel({ stored }: { stored: BackupSyncConfigValue | null })
       <div className="flex flex-col gap-5 rounded-2xl border border-border/60 bg-background/60 p-5 backdrop-blur-xl dark:bg-card/40 sm:p-6">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-            <CloudArrowUp className="h-5 w-5" weight="duotone" />
+            <CloudArrowUp className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1 space-y-1">
             <h3 className="text-sm font-bold text-foreground">{t('title')}</h3>
@@ -77,9 +78,9 @@ function RemoteBackupPanel({ stored }: { stored: BackupSyncConfigValue | null })
                 {testing ? (
                   <CircleNotch className="h-4 w-4 animate-spin" />
                 ) : connection === 'success' ? (
-                  <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" weight="fill" />
+                  <CheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                 ) : connection === 'failed' ? (
-                  <XCircle className="h-4 w-4 text-destructive-text" weight="fill" />
+                  <XCircle className="h-4 w-4 text-destructive-text" />
                 ) : (
                   <PlugsConnected className="h-4 w-4" />
                 )}

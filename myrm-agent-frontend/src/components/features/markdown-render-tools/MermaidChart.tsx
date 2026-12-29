@@ -6,21 +6,12 @@
  * [POS] Markdown Mermaid diagram rendering node
  */
 
+import { ZoomIn as ZoomInAreaIcon, ZoomOut as ZoomOutAreaIcon, RefreshCw as RefreshIcon, Maximize2 as Maximize01Icon, Minimize2 as Minimize01Icon, LoaderCircle as Loading01Icon, Copy as Copy01Icon, Check as Tick01Icon, Download as Download01Icon } from 'lucide-react';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from 'next-themes';
 import { useLazyMermaid } from '@/components/features/app-shell/lazy-mermaid';
-import {
-  ZoomInAreaIcon,
-  ZoomOutAreaIcon,
-  RefreshIcon,
-  Maximize01Icon,
-  Minimize01Icon,
-  Loading01Icon,
-  Copy01Icon,
-  Tick01Icon,
-  Download01Icon,
-} from 'hugeicons-react';
+
 import { useTranslations } from 'next-intl';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { buildMermaidConfig, sanitizeMermaidSvg } from './mermaid-theme';

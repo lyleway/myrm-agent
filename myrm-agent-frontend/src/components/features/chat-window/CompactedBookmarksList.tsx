@@ -15,8 +15,9 @@
  * Presentation layer component managing compaction snapshot bookmarks display and fork action delegation.
  */
 
+import { Bookmark as BookmarkSimple } from 'lucide-react';
 import React from 'react';
-import { BookmarkSimple } from '@phosphor-icons/react';
+
 import type { ContextBranchRecord } from '@/services/chat';
 
 export interface CompactedBookmarksListProps {
@@ -81,7 +82,7 @@ export function CompactedBookmarksList({
                 title={bookmark.snapshot_path}
               >
                 <div className="flex items-center gap-1 min-w-0 flex-1">
-                  <BookmarkSimple size={10} weight="duotone" className="shrink-0 text-primary/70" />
+                  <BookmarkSimple size={10} className="shrink-0 text-primary/70" />
                   <span className="truncate">{bookmarkDisplayLabel(bookmark)}</span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 sm:ml-auto">

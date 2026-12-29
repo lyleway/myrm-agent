@@ -16,19 +16,9 @@
 
 import type { ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
-import {
-  Activity,
-  FlaskConical,
-  FolderTree,
-  PanelRightOpen,
-  Plug,
-  Shield,
-  Telescope,
-  TrendingUp,
-  Wand2,
-} from 'lucide-react';
-import { InvestigationIcon } from 'hugeicons-react';
-import { PuzzlePiece, TreeStructure } from '@phosphor-icons/react';
+import { Activity, FlaskConical, FolderTree, PanelRightOpen, Plug, Shield, Telescope, TrendingUp, Wand2, Search as InvestigationIcon, Puzzle as PuzzlePiece, Network as TreeStructure } from 'lucide-react';
+
+
 import useConfigStore from '@/store/useConfigStore';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { UTILITY_PANEL_EVENTS } from '@/lib/utilityPanelEvents';

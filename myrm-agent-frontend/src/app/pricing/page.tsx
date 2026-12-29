@@ -1,9 +1,10 @@
 'use client';
 
+import { Check as Tick02Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { Tick02Icon } from 'hugeicons-react';
+
 import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';
 import { cn } from '@/lib/utils/classnameUtils';

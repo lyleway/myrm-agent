@@ -18,8 +18,9 @@ vi.mock('@/lib/utils/toast', () => ({ toast: { error: services.toastError } }));
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
-vi.mock('hugeicons-react', () => ({
-  AiNetworkIcon: () => <span data-testid="ai-network-icon" />,
+vi.mock('lucide-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('lucide-react')>()),
+  Network: () => <span data-testid="ai-network-icon" />,
 }));
 vi.mock('@/components/features/settings/sections/integration/channels/ChannelIcon', () => ({
   default: ({ channelId, size }: { channelId: string; size?: number }) => (

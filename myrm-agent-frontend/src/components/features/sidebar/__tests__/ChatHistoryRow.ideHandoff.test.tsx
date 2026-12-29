@@ -16,8 +16,9 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('hugeicons-react', () => ({
-  AiNetworkIcon: () => <span data-testid="ai-network-icon" />,
+vi.mock('lucide-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('lucide-react')>()),
+  Network: () => <span data-testid="ai-network-icon" />,
 }));
 
 vi.mock('@/components/features/settings/sections/integration/channels/ChannelIcon', () => ({

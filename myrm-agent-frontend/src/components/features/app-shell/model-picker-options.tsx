@@ -6,6 +6,7 @@
  * [POS] ModelPickerPopover 的列表区块，纯展示，选择与槽位状态由父组件持有。
  */
 
+import { Split as ArrowsSplit } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   makeModelKey,
@@ -14,7 +15,7 @@ import {
   type PickerModelSelection,
   type SlotMode,
 } from './model-picker-catalog';
-import { ArrowsSplit } from '@phosphor-icons/react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import ProviderIcon from '@/components/features/settings/model-service/ProviderIcon';
 import CapabilityIcons from '@/components/features/app-shell/capability-icons';
@@ -38,7 +39,7 @@ export function SmartRoutingOption({ active, onSelect }: { active: boolean; onSe
         )}
       >
         <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shadow-sm">
-          <ArrowsSplit size={14} weight="bold" aria-hidden="true" />
+          <ArrowsSplit size={14} aria-hidden="true" />
         </span>
         <div className="flex flex-col text-left truncate flex-1 min-w-0">
           <div className="flex items-center gap-1.5">

@@ -14,9 +14,10 @@
  * belong to the schedule, so they are shown only while the schedule is on.
  */
 
+import { CircleCheck as CheckCircle, Clock, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { CheckCircle, Clock, WarningCircle } from '@phosphor-icons/react';
+
 import { formatBackupDate } from '@/lib/instance-archive/format';
 import { errorCodeKey, type AutoSyncStatus } from './remoteBackupApi';
 
@@ -41,7 +42,7 @@ export const RemoteBackupStatus = memo(function RemoteBackupStatus({ status, aut
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
         >
-          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="space-y-0.5">
             <p className="font-semibold">{t('statusFailing')}</p>
             <p className="leading-relaxed">{t(`errorCodes.${errorCodeKey(status.last_error_code)}`)}</p>
@@ -50,7 +51,7 @@ export const RemoteBackupStatus = memo(function RemoteBackupStatus({ status, aut
       )}
       {status.last_success_at ? (
         <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-          <CheckCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" weight="fill" />
+          <CheckCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
           {t('statusLastBackup', { date: formatBackupDate(status.last_success_at, locale) })}
         </p>
       ) : (

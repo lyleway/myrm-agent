@@ -1,21 +1,5 @@
-import {
-  File01Icon,
-  File02Icon,
-  Globe02Icon,
-  Image01Icon,
-  FileAttachmentIcon,
-  GitBranchIcon,
-  CodeCircleIcon,
-  CodeSquareIcon,
-  ComputerTerminal01Icon,
-  Database01Icon,
-  PaintBoardIcon,
-  Video01Icon,
-  HeadphonesIcon,
-  Table02Icon,
-  Presentation01Icon,
-  Doc02Icon,
-} from 'hugeicons-react';
+
+import { File as File01Icon, File as File02Icon, Globe as Globe02Icon, Image as Image01Icon, Paperclip as FileAttachmentIcon, GitBranch as GitBranchIcon, Code as CodeCircleIcon, SquareCode as CodeSquareIcon, Terminal as ComputerTerminal01Icon, Database as Database01Icon, Palette as PaintBoardIcon, Video as Video01Icon, Headphones as HeadphonesIcon, Table as Table02Icon, Presentation as Presentation01Icon, FileText as Doc02Icon } from 'lucide-react';
 import { getApiUrl } from '@/lib/api';
 import { Artifact, ArtifactPublication, ArtifactType } from '@/store/chat/types';
 import useChatStore from '@/store/useChatStore';

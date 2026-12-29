@@ -11,12 +11,13 @@
  * 排队消息列表的行组件。编辑态使用多行输入并拦截按键冒泡，避免回车被外层输入表单当作"发送当前输入"。
  */
 
+import { ArrowUp, Check, Timer as ClockCountdown, GripVertical as DotsSixVertical, Paperclip, Pencil as PencilSimple, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import TextareaAutosize from 'react-textarea-autosize';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowUp, Check, ClockCountdown, DotsSixVertical, Paperclip, PencilSimple, X } from '@phosphor-icons/react';
+
 import { useDndItemLabels } from '@/hooks/ui/useDndAccessibility';
 import { isImeComposing } from '@/lib/utils/imeUtils';
 import type { QueuedMessage } from '@/store/chat/useMessageQueueStore';
@@ -181,7 +182,7 @@ export function QueuedMessageItem({
               aria-label={t('queue.reorder')}
               className={`${ICON_BUTTON_CLASS} -ml-1.5 shrink-0 cursor-grab touch-none text-muted-foreground/60 hover:text-foreground active:cursor-grabbing`}
             >
-              <DotsSixVertical size={14} weight="bold" />
+              <DotsSixVertical size={14} />
             </button>
             <ClockCountdown size={14} className="shrink-0 animate-pulse text-accent-warm" aria-hidden />
             <span className="shrink-0 font-medium text-accent-warm">

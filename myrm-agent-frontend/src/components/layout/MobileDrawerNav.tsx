@@ -20,8 +20,8 @@
 import { memo, type ComponentType, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { Briefcase, FolderKanban, Plug, Settings } from 'lucide-react';
-import { AiGenerativeIcon } from 'hugeicons-react';
+import { Briefcase, FolderKanban, Plug, Settings, Sparkles as AiGenerativeIcon } from 'lucide-react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import { isRemoteGatewayActive } from '@/lib/deploy-mode';
 import { useNavBadges } from '@/hooks/shell/useNavBadges';

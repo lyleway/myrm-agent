@@ -14,9 +14,10 @@
  * replaces, then confirms (and, for executable content, acknowledges trust) from here.
  */
 
+import { CircleCheck as CheckCircle, Info, Terminal, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, useMemo, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { CheckCircle, Info, Terminal, WarningCircle } from '@phosphor-icons/react';
+
 import { Checkbox } from '@/components/primitives/checkbox';
 import { COUNT_KEYS, losesHistory } from '@/lib/instance-archive/counts';
 import { formatBackupDate } from '@/lib/instance-archive/format';
@@ -39,7 +40,7 @@ export function hasExecutableContent(report: ImportReport): boolean {
 function WarningNote({ children }: { children: ReactNode }) {
   return (
     <p className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs font-medium leading-relaxed text-amber-700 dark:text-amber-300">
-      <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
+      <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" />
       {children}
     </p>
   );
@@ -77,7 +78,7 @@ export const ImportReportView = memo(function ImportReportView({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-        <CheckCircle className="h-4 w-4" weight="fill" />
+        <CheckCircle className="h-4 w-4" />
         {t('verified')}
       </div>
 
@@ -113,7 +114,7 @@ export const ImportReportView = memo(function ImportReportView({
       {report.unreadable_count > 0 && <WarningNote>{t('incomplete', { count: report.unreadable_count })}</WarningNote>}
 
       <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" weight="bold" />
+        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         {t('replaceWarning')}
       </p>
 
@@ -139,7 +140,7 @@ export const ImportReportView = memo(function ImportReportView({
       {executable.length > 0 && (
         <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3">
           <p className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-            <Terminal className="h-4 w-4" weight="bold" />
+            <Terminal className="h-4 w-4" />
             {t('executableTitle')}
           </p>
           <ul className="list-inside list-disc space-y-0.5 text-xs text-muted-foreground">

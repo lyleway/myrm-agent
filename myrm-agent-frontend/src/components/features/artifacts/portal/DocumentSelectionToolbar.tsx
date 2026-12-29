@@ -8,20 +8,13 @@
  * [POS] DocumentPreview 的选中精准编辑 UX 增强，让非技术用户也能在 Preview 模式下与 Agent 交互。
  */
 
+import { Pencil as Edit04Icon, Info as InformationCircleIcon, Sparkles as SparklesIcon, Copy as Copy01Icon, ArrowRight as ArrowRight01Icon, MessageSquarePlus as MessageAdd01Icon, MessageSquarePlus as CommentAdd02Icon } from 'lucide-react';
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { MOBILE_BREAKPOINT } from '@/lib/constants/artifact';
-import {
-  Edit04Icon,
-  InformationCircleIcon,
-  SparklesIcon,
-  Copy01Icon,
-  ArrowRight01Icon,
-  MessageAdd01Icon,
-  CommentAdd02Icon,
-} from 'hugeicons-react';
+
 import { useSelectionAction } from './useSelectionAction';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';
 import useArtifactPortalStore from '@/store/useArtifactPortalStore';

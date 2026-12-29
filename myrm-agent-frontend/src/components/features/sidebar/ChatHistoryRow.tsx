@@ -2,8 +2,8 @@
 
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AiNetworkIcon } from 'hugeicons-react';
-import { GripVertical } from 'lucide-react';
+
+import { GripVertical, Network as AiNetworkIcon } from 'lucide-react';
 import Link from 'next/link';
 import { type DragEvent, memo } from 'react';
 import ChannelIcon from '@/components/features/settings/sections/integration/channels/ChannelIcon';

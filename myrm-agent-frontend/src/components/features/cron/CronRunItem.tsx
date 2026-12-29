@@ -2,8 +2,8 @@
 
 import { memo, useState } from 'react';
 import { useTranslations, useLocale } from 'next-intl';
-import { ChevronDown, ChevronUp, Cpu, Send, CircleX, Coins, ShieldAlert, ShieldCheck, Zap } from 'lucide-react';
-import { ShieldWarning } from '@phosphor-icons/react';
+import { ChevronDown, ChevronUp, Cpu, Send, CircleX, Coins, ShieldAlert, ShieldCheck, Zap, ShieldAlert as ShieldWarning } from 'lucide-react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import type { CronRun } from '@/services/cron';
 import CronRunBlockedActions from './CronRunBlockedActions';
@@ -169,7 +169,7 @@ const CronRunItem = memo<CronRunItemProps>(({ run, isLast, showJobName }) => {
               className="inline-flex items-center gap-0.5 text-[10px] text-warning"
               title={t('blockedTitle', { count: blockedCount })}
             >
-              <ShieldWarning aria-hidden="true" weight="duotone" className="h-3 w-3" />
+              <ShieldWarning aria-hidden="true" className="h-3 w-3" />
               {t('blockedBadge', { count: blockedCount })}
             </span>
           )}

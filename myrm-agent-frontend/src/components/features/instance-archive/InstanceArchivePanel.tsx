@@ -17,9 +17,10 @@
  * not reachable for this identity; shows an honest note when the layout is unsupported.
  */
 
+import { ShieldCheck } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslations } from 'next-intl';
-import { ShieldCheck } from '@phosphor-icons/react';
+
 import { AutoBackupCard } from './auto-backup/AutoBackupCard';
 import { ExportCard } from './ExportCard';
 import { ImportCard } from './ImportCard';
@@ -42,7 +43,7 @@ const InstanceArchivePanel = memo(function InstanceArchivePanel() {
     >
       <div className="space-y-1">
         <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
-          <ShieldCheck className="h-5 w-5 text-primary" weight="duotone" />
+          <ShieldCheck className="h-5 w-5 text-primary" />
           {t('title')}
         </h2>
         <p className="text-sm leading-relaxed text-muted-foreground">{t('subtitle')}</p>

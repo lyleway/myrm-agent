@@ -19,8 +19,9 @@
  * technical terms never appear here.
  */
 
+import { History as ClockCounterClockwise, Lock as LockSimple, CircleAlert as WarningCircle } from 'lucide-react';
 import React from 'react';
-import { ClockCounterClockwise, LockSimple, WarningCircle } from '@phosphor-icons/react';
+
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { WorkspaceTextReadonlyReason } from '@/services/workspaceText';
@@ -38,7 +39,7 @@ export const ReadonlyNotice: React.FC<{ reason: Exclude<WorkspaceTextReadonlyRea
       data-testid="workspace-edit-readonly"
       className="mx-3 mb-2 flex items-start gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 py-2"
     >
-      <LockSimple aria-hidden weight="duotone" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      <LockSimple aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
       <span className="text-xs leading-relaxed text-muted-foreground">{t(READONLY_COPY[reason])}</span>
     </output>
   );
@@ -51,7 +52,7 @@ export const DraftRestoredNotice: React.FC = () => {
       data-testid="workspace-edit-restored"
       className="mx-3 mb-2 flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 ring-1 ring-inset ring-primary/30"
     >
-      <ClockCounterClockwise aria-hidden weight="duotone" className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+      <ClockCounterClockwise aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
       <span className="text-xs leading-relaxed text-foreground">{t('draftRestored')}</span>
     </output>
   );
@@ -102,7 +103,7 @@ export const ConflictNotice: React.FC<{
       data-testid="workspace-edit-conflict"
       className="mx-3 mb-2 flex items-start gap-2.5 rounded-lg bg-warning/10 px-3 py-2.5 ring-1 ring-inset ring-warning/40"
     >
-      <WarningCircle aria-hidden weight="fill" className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+      <WarningCircle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="space-y-0.5">
           <p className="text-xs font-medium text-foreground">{t('conflictTitle')}</p>

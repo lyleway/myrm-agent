@@ -15,8 +15,8 @@
  */
 
 import { useMemo, useCallback, useEffect } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { ArrowsSplit } from '@phosphor-icons/react';
+import { ChevronDown, Split as ArrowsSplit } from 'lucide-react';
+
 import { useTranslations } from 'next-intl';
 import useProviderStore from '@/store/useProviderStore';
 import useChatStore from '@/store/useChatStore';
@@ -311,7 +311,6 @@ const BaseModelSelector = () => {
                 <ArrowsSplit
                   data-testid="smart-routing-trigger-icon"
                   size={14}
-                  weight="bold"
                   aria-hidden="true"
                   className="shrink-0 text-emerald-600 dark:text-emerald-400"
                 />
