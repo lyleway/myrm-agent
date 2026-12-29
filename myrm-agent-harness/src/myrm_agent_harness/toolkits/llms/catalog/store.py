@@ -63,21 +63,26 @@ class CatalogSwapSummary:
 
 _STATE_LOCK: Final[threading.RLock] = threading.RLock()
 _BUNDLED_ENTRIES: Mapping[str, ModelInfo] | None = None
+_BUNDLED_BY_LOWER: Mapping[str, str] | None = None
 _CURRENT: CatalogSnapshot | None = None
 _PREVIOUS: CatalogSnapshot | None = None
 _NEXT_GENERATION: int = 1
 
 
+def _build_by_lower(entries: Mapping[str, ModelInfo]) -> dict[str, str]:
+    by_lower: dict[str, str] = {}
+    for key in sorted(entries):
+        by_lower.setdefault(key.lower(), key)
+    return by_lower
+
+
 def _build_snapshot(entries: Mapping[str, ModelInfo], *, generation: int, source: str) -> CatalogSnapshot:
     copied: dict[str, ModelInfo] = {str(k): dict(v) for k, v in entries.items()}
-    by_lower: dict[str, str] = {}
-    for key in sorted(copied):
-        by_lower.setdefault(key.lower(), key)
-    return CatalogSnapshot(entries=copied, by_lower=by_lower, generation=generation, source=source)
+    return CatalogSnapshot(entries=copied, by_lower=_build_by_lower(copied), generation=generation, source=source)
 
 
 def _load_bundled_entries() -> Mapping[str, ModelInfo]:
-    global _BUNDLED_ENTRIES
+    global _BUNDLED_ENTRIES, _BUNDLED_BY_LOWER
     if _BUNDLED_ENTRIES is not None:
         return _BUNDLED_ENTRIES
     with _SNAPSHOT_PATH.open(encoding="utf-8") as handle:
@@ -86,7 +91,14 @@ def _load_bundled_entries() -> Mapping[str, ModelInfo]:
         raise ValueError(f"Bundled model catalog is not a JSON object: {_SNAPSHOT_PATH}")
     loaded: dict[str, ModelInfo] = {str(k): dict(v) for k, v in raw.items() if isinstance(v, Mapping)}
     _BUNDLED_ENTRIES = loaded
+    _BUNDLED_BY_LOWER = _build_by_lower(loaded)
     return _BUNDLED_ENTRIES
+
+
+def _bundled_snapshot(generation: int) -> CatalogSnapshot:
+    bundled = _load_bundled_entries()
+    by_lower = _BUNDLED_BY_LOWER if _BUNDLED_BY_LOWER is not None else _build_by_lower(bundled)
+    return CatalogSnapshot(entries=bundled, by_lower=by_lower, generation=generation, source="bundled")
 
 
 def get_catalog_snapshot() -> CatalogSnapshot:
@@ -97,8 +109,7 @@ def get_catalog_snapshot() -> CatalogSnapshot:
         return snap
     with _STATE_LOCK:
         if _CURRENT is None:
-            bundled = _load_bundled_entries()
-            _CURRENT = _build_snapshot(bundled, generation=_NEXT_GENERATION, source="bundled")
+            _CURRENT = _bundled_snapshot(_NEXT_GENERATION)
             _NEXT_GENERATION += 1
         return _CURRENT
 
@@ -215,11 +226,8 @@ def reset_catalog_snapshot() -> None:
     """Reset the active snapshot back to the bundled baseline (clears previous rollback slot)."""
     with _STATE_LOCK:
         global _CURRENT, _PREVIOUS, _NEXT_GENERATION
-        if _CURRENT is not None and _CURRENT.source == "bundled" and _PREVIOUS is None:
-            return
-        bundled = _load_bundled_entries()
         _PREVIOUS = None
-        _CURRENT = _build_snapshot(bundled, generation=_NEXT_GENERATION, source="bundled")
+        _CURRENT = _bundled_snapshot(_NEXT_GENERATION)
         _NEXT_GENERATION += 1
 
 

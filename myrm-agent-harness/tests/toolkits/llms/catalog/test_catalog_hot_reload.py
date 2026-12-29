@@ -105,6 +105,13 @@ def test_temporary_catalog_entries_restores_exact_prior_snapshot() -> None:
     assert catalog_generation() == before_gen
     assert model_info("gpt-4o", "openai") is not None
 
+    # After scoped test overrides exit, reset_catalog_snapshot realigns generation with the next swap.
+    reset_catalog_snapshot()
+    reset_gen = catalog_generation()
+    assert reset_gen > before_gen
+    summary = apply_catalog_overlay({"vendor-z/after-reset": {"provider": "vendor-z", "max_input_tokens": 32_000}})
+    assert summary.generation == reset_gen + 1
+
 
 def test_concurrent_readers_never_see_torn_snapshot_during_hot_reload() -> None:
     errors: list[Exception] = []
