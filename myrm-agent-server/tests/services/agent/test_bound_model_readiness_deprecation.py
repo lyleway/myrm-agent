@@ -151,3 +151,75 @@ def test_disabled_provider_or_removed_model_reports_unavailable_primary_blocked_
     assert items_fallback[0].code == ReadinessCode.MODEL_UNAVAILABLE
     assert items_fallback[0].level == ReadinessLevel.WARNING
     assert items_fallback[0].availability == "unavailable"
+
+
+def test_discovery_state_map_auth_modes_moa_and_inherited_default_lifecycle() -> None:
+    # 1. discoveryState map signals probe_failed even when provider row itself has no stale flag.
+    pdict_map: dict[str, object] = {
+        "providers": [
+            {
+                "id": "openai",
+                "isEnabled": True,
+                "apiKeys": [{"id": "k1", "key": "sk-ok", "isActive": True}],
+                "enabledModels": ["gpt-4o"],
+            }
+        ],
+        "discoveryState": {"openai": {"stale": True, "lastRefreshError": "503"}},
+    }
+    state = evaluate_bound_model_state("openai", "gpt-4o", pdict_map)
+    assert state.availability == "probe_failed"
+
+    # 2. Local no-auth (ollama, localhost openai-like) and OAuth providers count as usable auth; disabled/no-auth are unavailable.
+    auth_dict: dict[str, object] = {
+        "providers": [
+            {"id": "ollama", "isEnabled": True, "apiKeys": [], "enabledModels": ["qwen3:8b"]},
+            {"id": "xai", "isEnabled": True, "apiKeys": [], "oauthConnected": True, "enabledModels": ["grok-4"]},
+            {
+                "id": "local_gw",
+                "providerType": "openai-like",
+                "apiUrl": "http://127.0.0.1:8080/v1",
+                "isEnabled": True,
+                "apiKeys": [],
+                "enabledModels": ["local-m"],
+            },
+            {"id": "off_p", "isEnabled": False, "apiKeys": [{"isActive": True, "key": "sk-1"}], "enabledModels": ["m1"]},
+            {"id": "empty_auth", "isEnabled": True, "apiKeys": [], "enabledModels": ["m2"]},
+        ],
+        "defaultModelConfig": {
+            "baseModel": {
+                "primary": {"providerId": "xai", "model": "grok-4"},
+                "fallback": None,
+            }
+        },
+    }
+    assert evaluate_bound_model_state("ollama", "qwen3:8b", auth_dict).availability == "available"
+    assert evaluate_bound_model_state("xai", "grok-4", auth_dict).availability == "available"
+    assert evaluate_bound_model_state("local_gw", "local-m", auth_dict).availability == "available"
+    assert evaluate_bound_model_state("off_p", "m1", auth_dict).reason == "provider_disabled"
+    assert evaluate_bound_model_state("empty_auth", "m2", auth_dict).reason == "provider_no_auth"
+    assert evaluate_bound_model_state("missing", "m3", None).reason == "provider_missing"
+
+    # 3. Inherited defaultModelConfig + MoA preset deprecation check.
+    with temporary_catalog_entries({"xai/grok-4": {"provider": "xai", "mode": "chat", "status": "deprecated"}}):
+        inherited = _profile(model_selection=None)
+        dep_items = check_bound_models_lifecycle(inherited, auth_dict, today=date(2026, 12, 29))
+        assert len(dep_items) == 1
+        assert dep_items[0].code == ReadinessCode.MODEL_DEPRECATED
+
+        moa_prof = ResolvedAgentProfile(
+            agent_id="agent-moa-r11",
+            skill_ids=(),
+            mcp_ids=(),
+            enabled_builtin_tools=("web_search",),
+            model_selection={"providerId": "ollama", "model": "qwen3:8b"},
+            engine_params={
+                "moa_overlay": {
+                    "enabled": True,
+                    "presets": {"default": {"reference_model_selections": [{"providerId": "xai", "model": "grok-4"}]}},
+                }
+            },
+        )
+        moa_items = check_bound_models_lifecycle(moa_prof, auth_dict, today=date(2026, 12, 29))
+        assert len(moa_items) == 1
+        assert moa_items[0].code == ReadinessCode.MODEL_DEPRECATED
+        assert moa_items[0].names == ("grok-4",)

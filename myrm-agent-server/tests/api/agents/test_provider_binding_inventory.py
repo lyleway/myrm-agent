@@ -196,3 +196,104 @@ async def test_binding_inventory_supports_cron_extension_collector_hook(db: Asyn
     assert len(items) == 1
     assert items[0].binding_type == "cron_job"
     assert items[0].binding_id == "cron:daily-brief"
+
+
+@pytest.mark.asyncio
+async def test_binding_inventory_handles_providers_bundle_json_and_encrypted_user_configs(
+    db: AsyncSession,
+) -> None:
+    import json
+
+    from app.api.agents.providers import BatchMigrateRequest, batch_migrate_provider
+
+    # Providers bundle fallback when split `defaultModelConfig` row is absent (JSON-encoded string + encrypted row).
+    bundle_payload = {
+        "defaultModelConfig": {
+            "baseModel": {
+                "primary": {"providerId": "bundle_gw", "model": "bundle-m1"},
+                "fallback": None,
+            }
+        }
+    }
+    db.add(
+        UserConfig(
+            id="cfg-providers-bundle",
+            config_key="providers",
+            version=1,
+            last_device_id="test-dev",
+            is_encrypted=False,
+            config_value=json.dumps(bundle_payload),
+        )
+    )
+    db.add(
+        Agent(
+            id="agent-migrate",
+            name="Migrate Agent",
+            model_selection={"providerId": "bundle_gw", "model": "old-model"},
+            model_config={"model": "old-model"},
+        )
+    )
+    await db.commit()
+
+    with patch("app.services.agent.provider_binding_inventory.load_subagent_presets", return_value={}):
+        all_items = await collect_provider_bindings(db, provider_id=None)
+        assert any(i.binding_id == "baseModel.primary" and i.provider_id == "bundle_gw" for i in all_items)
+
+        # Single-model scoped batch migration updates only matching model.
+        preview = await batch_migrate_provider(
+            BatchMigrateRequest(
+                from_provider_id="bundle_gw",
+                from_model="old-model",
+                to_provider_id="openai",
+                to_model="gpt-5",
+                preview=True,
+            ),
+            db,
+        )
+        assert preview.affected_count == 1
+        applied = await batch_migrate_provider(
+            BatchMigrateRequest(
+                from_provider_id="bundle_gw",
+                from_model="old-model",
+                to_provider_id="openai",
+                to_model="gpt-5",
+                preview=False,
+            ),
+            db,
+        )
+        assert applied.updated_count == 1
+
+        # Clear remaining bundle_gw bindings from providers bundle row.
+        await clear_provider_usage("bundle_gw", db)
+        after = await get_provider_usage("bundle_gw", db)
+        assert after.has_usage is False
+
+    # Encrypted UserConfig decode/cleanup path via stubbed encryption service.
+    class _StubEnc:
+        def encrypt(self, obj: object) -> str:
+            return "ENC:" + json.dumps(obj)
+
+        def decrypt(self, cipher: str) -> object:
+            return json.loads(cipher.removeprefix("ENC:"))
+
+    db.add(
+        UserConfig(
+            id="cfg-enc-default",
+            config_key="defaultModelConfig",
+            version=1,
+            last_device_id="test-dev",
+            is_encrypted=True,
+            config_value={"_cipher": "ENC:" + json.dumps({"fastModeModel": {"primary": {"providerId": "enc_gw", "model": "em1"}}})},
+        )
+    )
+    await db.commit()
+
+    with (
+        patch("app.services.config.encryption.get_encryption_service", return_value=_StubEnc()),
+        patch("app.services.agent.provider_binding_inventory.load_subagent_presets", return_value={}),
+    ):
+        before_enc = await get_provider_usage("enc_gw", db)
+        assert before_enc.count == 1
+        await clear_provider_usage("enc_gw", db)
+        after_enc = await get_provider_usage("enc_gw", db)
+        assert after_enc.count == 0
