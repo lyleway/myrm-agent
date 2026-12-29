@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import model_facts, register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import model_facts, store
 from myrm_agent_harness.toolkits.llms.transport.capabilities import (
     ClaudeTraits,
     claude_traits,
@@ -15,9 +15,15 @@ from myrm_agent_harness.toolkits.llms.transport.capabilities import (
 )
 
 
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 LEGACY = ClaudeTraits()
@@ -53,7 +59,7 @@ class TestClaudeByName:
 
 class TestClaudeByCatalog:
     def test_a_stated_flag_beats_the_name(self) -> None:
-        register_model(
+        _overlay_model(
             "claude-opus-9-3",
             {
                 "provider": "anthropic",
@@ -66,17 +72,17 @@ class TestClaudeByCatalog:
         assert claude_traits("claude-opus-9-3") == LEGACY
 
     def test_a_flag_the_entry_does_not_state_falls_back_to_the_name(self) -> None:
-        register_model("claude-opus-9-3", {"provider": "anthropic", "supports_sampling_params": True})
+        _overlay_model("claude-opus-9-3", {"provider": "anthropic", "supports_sampling_params": True})
         assert claude_traits("claude-opus-9-3") == ClaudeTraits(
             sampling=True, adaptive_thinking=True, xhigh_effort=True, max_effort=True
         )
 
     def test_the_output_ceiling_comes_from_the_entry(self) -> None:
-        register_model("claude-opus-9-3", {"provider": "anthropic", "max_output_tokens": 1234, "max_tokens": 99})
+        _overlay_model("claude-opus-9-3", {"provider": "anthropic", "max_output_tokens": 1234, "max_tokens": 99})
         assert claude_traits("claude-opus-9-3").max_output_tokens == 1234
 
     def test_the_older_max_tokens_field_is_the_ceiling_when_no_output_limit_is_stated(self) -> None:
-        register_model("claude-opus-9-3", {"provider": "anthropic", "max_tokens": 99})
+        _overlay_model("claude-opus-9-3", {"provider": "anthropic", "max_tokens": 99})
         assert claude_traits("claude-opus-9-3").max_output_tokens == 99
 
     def test_an_unlisted_model_has_no_ceiling(self) -> None:
@@ -93,11 +99,11 @@ class TestClaudeByCatalog:
 
 class TestOpenAiTemperatureWithoutReasoning:
     def test_a_model_that_can_stop_reasoning_keeps_temperature(self) -> None:
-        register_model("gpt-9", {"provider": "openai", "supports_none_reasoning_effort": True})
+        _overlay_model("gpt-9", {"provider": "openai", "supports_none_reasoning_effort": True})
         assert keeps_temperature_without_reasoning("gpt-9") is True
 
     def test_a_model_that_always_reasons_does_not(self) -> None:
-        register_model("gpt-9", {"provider": "openai", "supports_none_reasoning_effort": False})
+        _overlay_model("gpt-9", {"provider": "openai", "supports_none_reasoning_effort": False})
         assert keeps_temperature_without_reasoning("gpt-9") is False
 
     def test_an_unlisted_model_does_not(self) -> None:

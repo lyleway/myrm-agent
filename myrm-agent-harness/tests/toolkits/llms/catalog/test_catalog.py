@@ -15,35 +15,41 @@ from myrm_agent_harness.toolkits.llms.catalog import (
     known_models,
     model_facts,
     model_info,
-    register_model,
     resolve_catalog_window,
+    store,
     strip_openrouter_routing_variant,
     supports_web_search,
 )
 
 
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 class TestLookup:
     def test_an_exact_key_wins(self) -> None:
-        register_model("vendor-a/model-x", {"provider": "vendor-a", "max_input_tokens": 1})
-        register_model("model-x", {"provider": "vendor-b", "max_input_tokens": 2})
+        _overlay_model("vendor-a/model-x", {"provider": "vendor-a", "max_input_tokens": 1})
+        _overlay_model("model-x", {"provider": "vendor-b", "max_input_tokens": 2})
         assert (model_info("vendor-a/model-x") or {})["max_input_tokens"] == 1
         assert (model_info("model-x") or {})["max_input_tokens"] == 2
 
     def test_a_qualified_id_finds_the_providers_own_qualified_entry(self) -> None:
-        register_model("vendor-a/model-q", {"provider": "vendor-a", "max_input_tokens": 10})
+        _overlay_model("vendor-a/model-q", {"provider": "vendor-a", "max_input_tokens": 10})
         assert (model_info("VENDOR-A/model-q") or {})["max_input_tokens"] == 10
 
     def test_a_qualified_id_finds_a_bare_entry_only_when_the_same_provider_owns_it(self) -> None:
-        register_model("model-y", {"provider": "vendor-a", "max_input_tokens": 5})
+        _overlay_model("model-y", {"provider": "vendor-a", "max_input_tokens": 5})
         assert model_info("vendor-a/model-y") is not None
         assert model_info("vendor-b/model-y") is None
 
     def test_a_bare_id_without_a_hint_resolves_to_the_bare_entry(self) -> None:
-        register_model("model-z", {"provider": "vendor-a"})
+        _overlay_model("model-z", {"provider": "vendor-a"})
         assert model_info("model-z") is not None
 
     def test_a_provider_hint_finds_the_qualified_entry_of_a_bare_id(self) -> None:
-        register_model("vendor-a/model-h", {"provider": "vendor-a", "max_input_tokens": 7})
+        _overlay_model("vendor-a/model-h", {"provider": "vendor-a", "max_input_tokens": 7})
         assert (model_info("model-h", "vendor-a") or {})["max_input_tokens"] == 7
         assert model_info("model-h", "vendor-b") is None
 
@@ -53,10 +59,10 @@ class TestLookup:
         assert model_info("vendor-a/no-such-model-anywhere") is None
 
     def test_a_spelling_that_differs_only_by_case_finds_the_entry_and_an_exact_spelling_wins(self) -> None:
-        register_model("Vendor-C/Model-Mixed", {"provider": "vendor-c", "max_input_tokens": 3})
+        _overlay_model("Vendor-C/Model-Mixed", {"provider": "vendor-c", "max_input_tokens": 3})
         assert (model_info("vendor-c/model-mixed") or {})["max_input_tokens"] == 3
         assert (model_info("VENDOR-C/MODEL-MIXED") or {})["max_input_tokens"] == 3
-        register_model("vendor-c/model-mixed", {"provider": "vendor-c", "max_input_tokens": 4})
+        _overlay_model("vendor-c/model-mixed", {"provider": "vendor-c", "max_input_tokens": 4})
         assert (model_info("vendor-c/model-mixed") or {})["max_input_tokens"] == 4
         assert (model_info("Vendor-C/Model-Mixed") or {})["max_input_tokens"] == 3
 
@@ -70,18 +76,18 @@ class TestFacts:
     """``model_facts`` widens the lookup for facts of the model itself; ``model_info`` stays provider-strict."""
 
     def test_a_gateway_route_resolves_to_the_model_behind_it(self) -> None:
-        register_model("model-g", {"provider": "vendor-a", "max_input_tokens": 9})
+        _overlay_model("model-g", {"provider": "vendor-a", "max_input_tokens": 9})
         assert model_info("gateway/model-g") is None
         assert (model_facts("gateway/model-g") or {})["max_input_tokens"] == 9
         assert (model_facts("gateway/vendor-b/model-g") or {})["max_input_tokens"] == 9
 
     def test_each_leading_segment_is_dropped_in_turn_before_giving_up(self) -> None:
-        register_model("vendor-a/model-d", {"provider": "vendor-a", "max_input_tokens": 5})
+        _overlay_model("vendor-a/model-d", {"provider": "vendor-a", "max_input_tokens": 5})
         assert (model_facts("hub/vendor-a/model-d") or {})["max_input_tokens"] == 5
 
     def test_a_strict_hit_beats_the_stripped_route(self) -> None:
-        register_model("gateway/model-g", {"provider": "gateway", "max_input_tokens": 1})
-        register_model("model-g", {"provider": "vendor-a", "max_input_tokens": 9})
+        _overlay_model("gateway/model-g", {"provider": "gateway", "max_input_tokens": 1})
+        _overlay_model("model-g", {"provider": "vendor-a", "max_input_tokens": 9})
         assert (model_facts("gateway/model-g") or {})["max_input_tokens"] == 1
 
     def test_an_unknown_or_empty_id_has_no_facts(self) -> None:
@@ -91,19 +97,19 @@ class TestFacts:
 
 class TestRegistration:
     def test_a_registration_beats_the_snapshot_and_is_listed(self) -> None:
-        register_model("gpt-4o", {"provider": "openai", "input_cost_per_token": 1.0})
+        _overlay_model("gpt-4o", {"provider": "openai", "input_cost_per_token": 1.0})
         assert (model_info("gpt-4o") or {})["input_cost_per_token"] == 1.0
         assert known_models()["gpt-4o"]["input_cost_per_token"] == 1.0
 
     def test_a_registration_keeps_the_limits_and_flags_it_does_not_state(self) -> None:
-        register_model("gpt-4o", {"provider": "openai", "input_cost_per_token": 1.0, "output_cost_per_token": 2.0})
+        _overlay_model("gpt-4o", {"provider": "openai", "input_cost_per_token": 1.0, "output_cost_per_token": 2.0})
         info = model_info("gpt-4o") or {}
         assert info["input_cost_per_token"] == 1.0
         assert isinstance(info["max_input_tokens"], int) and info["max_input_tokens"] > 0
         assert info["supports_vision"] is True
 
     def test_a_registration_under_a_route_id_inherits_the_entry_its_provider_owns(self) -> None:
-        register_model(
+        _overlay_model(
             "openai/gpt-4o", {"provider": "openai", "input_cost_per_token": 1.0, "output_cost_per_token": 2.0}
         )
         routed = model_info("openai/gpt-4o") or {}
@@ -113,7 +119,7 @@ class TestRegistration:
 
     def test_stated_prices_replace_the_catalogs_whole_price_group(self) -> None:
         assert "cache_read_input_token_cost" in (model_info("claude-sonnet-4-5") or {})
-        register_model(
+        _overlay_model(
             "claude-sonnet-4-5",
             {"provider": "anthropic", "input_cost_per_token": 1.0, "output_cost_per_token": 2.0},
         )
@@ -121,14 +127,21 @@ class TestRegistration:
         assert stated == {"input_cost_per_token", "output_cost_per_token"}
 
     def test_registering_again_starts_from_the_snapshot_and_never_accumulates(self) -> None:
-        priced = {"provider": "vendor-a", "input_cost_per_token": 1.0, "output_cost_per_token": 1.0}
-        register_model("vendor-a/again", {**priced, "max_input_tokens": 5})
-        register_model("vendor-a/again", priced)
+        priced: dict[str, object] = {"provider": "vendor-a", "input_cost_per_token": 1.0, "output_cost_per_token": 1.0}
+        base = store._load_bundled_entries()
+        store.replace_catalog_snapshot(
+            store.overlay_snapshot_entries(base, {"vendor-a/again": {**priced, "max_input_tokens": 5}}),
+            source="test",
+        )
+        store.replace_catalog_snapshot(
+            store.overlay_snapshot_entries(base, {"vendor-a/again": priced}),
+            source="test",
+        )
         assert "max_input_tokens" not in (model_info("vendor-a/again") or {})
 
     def test_the_stored_entry_is_a_copy(self) -> None:
         info: dict[str, object] = {"provider": "vendor-a", "max_tokens": 3}
-        register_model("vendor-a/copy", info)
+        _overlay_model("vendor-a/copy", info)
         info["max_tokens"] = 99
         assert (model_info("vendor-a/copy") or {})["max_tokens"] == 3
 
@@ -181,7 +194,7 @@ class TestSnapshot:
 class TestCost:
     @staticmethod
     def _register(**rates: object) -> None:
-        register_model("vendor-a/priced", {"provider": "vendor-a", **rates})
+        _overlay_model("vendor-a/priced", {"provider": "vendor-a", **rates})
 
     def test_plain_input_and_output(self) -> None:
         self._register(input_cost_per_token=2e-6, output_cost_per_token=6e-6)
@@ -343,7 +356,7 @@ class TestProviderIsolationAndInference:
             assert resolved.source == "unknown", unlisted_variant
 
     def test_inferred_facts_use_lower_median_and_unanimous_booleans_without_prices(self) -> None:
-        register_model(
+        _overlay_model(
             "vendor-a/uni-model",
             {
                 "provider": "vendor-a",
@@ -353,7 +366,7 @@ class TestProviderIsolationAndInference:
                 "input_cost_per_token": 1e-6,
             },
         )
-        register_model(
+        _overlay_model(
             "vendor-b/uni-model",
             {
                 "provider": "vendor-b",
@@ -363,7 +376,7 @@ class TestProviderIsolationAndInference:
                 "input_cost_per_token": 2e-6,
             },
         )
-        register_model(
+        _overlay_model(
             "vendor-c/uni-model",
             {
                 "provider": "vendor-c",
@@ -372,7 +385,7 @@ class TestProviderIsolationAndInference:
                 "supports_reasoning": True,
             },
         )
-        register_model(
+        _overlay_model(
             "vendor-d/uni-model",
             {
                 "provider": "vendor-d",

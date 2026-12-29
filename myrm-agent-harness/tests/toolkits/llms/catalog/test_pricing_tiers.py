@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import cost_per_token, known_models, model_info, register_model
+from myrm_agent_harness.toolkits.llms.catalog import cost_per_token, known_models, model_info, store
 
 # Qwen3-Max as the vendor publishes it, USD per token: the tier follows the request's total input tokens.
 _QWEN3_MAX = [
@@ -16,8 +16,15 @@ _MODEL = "vendor-a/tiered"
 _COUNT_FIELDS = ("max_tokens", "max_input_tokens", "max_output_tokens", "output_vector_size")
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 def _register(tiers: object, **flat: object) -> None:
-    register_model(_MODEL, {"provider": "vendor-a", "tiered_pricing": tiers, **flat})
+    _overlay_model(_MODEL, {"provider": "vendor-a", "tiered_pricing": tiers, **flat})
 
 
 def _priced(
@@ -132,14 +139,14 @@ class TestTierSelection:
 class TestRegistration:
     def test_stated_tiers_replace_the_flat_prices_of_the_entry_they_overlay(self) -> None:
         assert "input_cost_per_token" in (model_info("gpt-4o") or {})
-        register_model("gpt-4o", {"provider": "openai", "tiered_pricing": _QWEN3_MAX})
+        _overlay_model("gpt-4o", {"provider": "openai", "tiered_pricing": _QWEN3_MAX})
         info = model_info("gpt-4o") or {}
         assert not {field for field in info if "_cost" in field}
         assert cost_per_token("gpt-4o", 20_000, 800) == pytest.approx((20_000 * 1.2e-6, 800 * 6e-6))
 
     def test_stated_flat_prices_replace_the_tiers_of_the_entry_they_overlay(self) -> None:
         assert "tiered_pricing" in (model_info("dashscope/qwen3-max") or {})
-        register_model(
+        _overlay_model(
             "dashscope/qwen3-max",
             {"provider": "dashscope", "input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6},
         )
@@ -147,7 +154,7 @@ class TestRegistration:
         assert cost_per_token("dashscope/qwen3-max", 200_000, 10) == pytest.approx((0.2, 2e-5))
 
     def test_a_registration_that_states_no_price_keeps_the_tiers(self) -> None:
-        register_model("dashscope/qwen3-max", {"provider": "dashscope", "max_input_tokens": 1000})
+        _overlay_model("dashscope/qwen3-max", {"provider": "dashscope", "max_input_tokens": 1000})
         assert cost_per_token("dashscope/qwen3-max", 20_000, 800) == pytest.approx((0.024, 0.0048))
 
 

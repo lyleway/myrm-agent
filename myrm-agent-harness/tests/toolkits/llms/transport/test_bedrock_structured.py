@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.toolkits.llms.transport import bedrock_converse, bedrock_structured
 from myrm_agent_harness.toolkits.llms.transport.profile import resolve_route
 
@@ -25,9 +25,16 @@ WEATHER: Body = {
 }
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 def _body(model: str = NATIVE, **params: object) -> Body:
@@ -104,7 +111,7 @@ class TestNativeFormat:
     def test_a_model_the_catalog_registers_with_the_flag_gets_it(self) -> None:
         model = "custom.model-v1:0"
         assert "outputConfig" not in _body(model, response_format=_format())
-        register_model(model, {"provider": "bedrock_converse", "supports_native_structured_output": True})
+        _overlay_model(model, {"provider": "bedrock_converse", "supports_native_structured_output": True})
         assert "outputConfig" in _body(model, response_format=_format())
 
     @pytest.mark.parametrize(

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
-from myrm_agent_harness.toolkits.llms.catalog import known_models, register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import known_models, store
 
 from app.api.integrations.llms import ModelCapabilities
 from tests.support.minimal_app import build_minimal_app
@@ -15,6 +15,13 @@ from tests.support.minimal_app import build_minimal_app
 app = build_minimal_app(preset="integrations")
 _BATCH = "/api/v1/integrations/llm/model-info/batch"
 
+
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
@@ -25,7 +32,7 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture(autouse=True)
 def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 def _capabilities(client: TestClient, model: str) -> dict[str, object]:
@@ -71,7 +78,7 @@ def test_an_unknown_model_gets_empty_capabilities(client: TestClient) -> None:
 
 
 def test_a_registered_model_resolves_through_a_gateway_route(client: TestClient) -> None:
-    register_model("zai/glm-test-vision", {"provider": "zai", "supports_vision": True, "max_input_tokens": 64_000})
+    _overlay_model("zai/glm-test-vision", {"provider": "zai", "supports_vision": True, "max_input_tokens": 64_000})
     capabilities = _capabilities(client, "openrouter/zai/glm-test-vision")
     assert capabilities["supports_vision"] is True
     assert capabilities["max_input_tokens"] == 64_000

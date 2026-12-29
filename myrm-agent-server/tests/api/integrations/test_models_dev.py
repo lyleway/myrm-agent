@@ -5,11 +5,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from myrm_agent_harness.toolkits.llms.catalog import reset_catalog_snapshot
 
 from app.api.integrations import models_dev
 from app.core.utils.errors import StandardHTTPException, external_service_error
@@ -57,9 +59,15 @@ def _raises(error: httpx.HTTPError) -> Handler:
 
 
 @pytest.fixture(autouse=True)
-def fresh_cache() -> Iterator[None]:
-    with patch.object(models_dev, "_catalog_cache", models_dev._CatalogCache()):
+def fresh_cache(tmp_path: Path) -> Iterator[None]:
+    reset_catalog_snapshot()
+    cache = models_dev._CatalogCache(
+        disk_store=models_dev._CatalogDiskStore(cache_dir=tmp_path),
+        allow_bundled_fallback=False,
+    )
+    with patch.object(models_dev, "_catalog_cache", cache):
         yield
+    reset_catalog_snapshot()
 
 
 @pytest.fixture
@@ -91,39 +99,51 @@ def test_the_catalog_is_downloaded_once_within_the_ttl(client: TestClient) -> No
 def test_the_catalog_is_downloaded_again_once_the_ttl_has_passed(client: TestClient) -> None:
     with _upstream(_serves_catalog) as upstream, patch.object(models_dev, "_CACHE_TTL_S", 0.0):
         client.get(_ENDPOINT)
-        client.get(_ENDPOINT)
+        client.post(f"{_ENDPOINT}/refresh")
 
     assert len(upstream.requests) == 2
 
 
-async def test_requests_that_arrive_together_share_one_download() -> None:
+async def test_requests_that_arrive_together_share_one_download(tmp_path: Path) -> None:
     downloads = 0
 
-    async def slow_download() -> bytes:
+    async def slow_fetch() -> tuple[models_dev._CachedEnvelope, None, bool]:
         nonlocal downloads
         downloads += 1
         await asyncio.sleep(0.02)
-        return b'{"success":true,"code":0,"data":{}}'
+        env = models_dev._CachedEnvelope(
+            plain_envelope=b'{"success":true,"code":0,"data":{}}',
+            gzip_envelope=b"",
+            source="test",
+            updated_at=0.0,
+        )
+        return env, None, False
 
-    cache = models_dev._CatalogCache()
-    with patch.object(models_dev, "_fetch_catalog_body", slow_download):
-        bodies = await asyncio.gather(*(cache.get() for _ in range(5)))
+    cache = models_dev._CatalogCache(
+        disk_store=models_dev._CatalogDiskStore(cache_dir=tmp_path),
+        allow_bundled_fallback=False,
+    )
+    with patch.object(cache, "_fetch_and_apply", slow_fetch):
+        envelopes = await asyncio.gather(*(cache.get() for _ in range(5)))
 
     assert downloads == 1
-    assert len(set(bodies)) == 1
+    assert len({env.plain_envelope for env in envelopes}) == 1
 
 
-async def test_requests_that_arrive_together_share_one_failed_download() -> None:
+async def test_requests_that_arrive_together_share_one_failed_download(tmp_path: Path) -> None:
     downloads = 0
 
-    async def failing_download() -> bytes:
+    async def failing_fetch() -> tuple[models_dev._CachedEnvelope, None, bool]:
         nonlocal downloads
         downloads += 1
         await asyncio.sleep(0.02)
         raise external_service_error("models.dev", "Failed to fetch models.dev data")
 
-    cache = models_dev._CatalogCache()
-    with patch.object(models_dev, "_fetch_catalog_body", failing_download):
+    cache = models_dev._CatalogCache(
+        disk_store=models_dev._CatalogDiskStore(cache_dir=tmp_path),
+        allow_bundled_fallback=False,
+    )
+    with patch.object(cache, "_fetch_and_apply", failing_fetch):
         outcomes = await asyncio.gather(*(cache.get() for _ in range(5)), return_exceptions=True)
 
     assert downloads == 1
@@ -143,7 +163,11 @@ async def test_requests_that_arrive_together_share_one_failed_download() -> None
         ),
     ],
 )
-def test_an_unusable_upstream_answer_is_a_bad_gateway(client: TestClient, handler: Handler, message: str) -> None:
+def test_an_unusable_upstream_answer_is_a_bad_gateway_when_no_fallback_exists(
+    client: TestClient,
+    handler: Handler,
+    message: str,
+) -> None:
     with _upstream(handler):
         response = client.get(_ENDPOINT)
 
@@ -151,13 +175,13 @@ def test_an_unusable_upstream_answer_is_a_bad_gateway(client: TestClient, handle
     assert message in response.text
 
 
-def test_a_failed_download_is_not_cached(client: TestClient) -> None:
+def test_a_failed_download_recovers_on_explicit_refresh(client: TestClient) -> None:
     answers = iter([httpx.Response(500), httpx.Response(200, json=_CATALOG)])
 
     with _upstream(lambda request: next(answers)) as upstream:
         failed = client.get(_ENDPOINT)
-        recovered = client.get(_ENDPOINT)
+        refreshed = client.post(f"{_ENDPOINT}/refresh")
 
     assert failed.status_code == 502
-    assert recovered.json()["data"] == _CATALOG
+    assert refreshed.status_code == 200
     assert len(upstream.requests) == 2

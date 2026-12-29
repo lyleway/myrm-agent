@@ -29,6 +29,7 @@ from collections.abc import Coroutine
 
 from fastapi import FastAPI
 
+from app.api.integrations.models_dev import warmup_models_dev_catalog
 from app.lifecycle import pause_orphaned_active_goals, start_kanban_dispatchers
 from app.server.warmup import run_async_warmup
 from app.startup.gc_policy import settle_collection_after
@@ -109,6 +110,7 @@ def _start_warmup(app: FastAPI) -> None:
         # that the SKILL.md parse it shares with the first agent turn's skill listing is warm before a message is sent.
         _spawn(verify_prebuilt_skills()),
         _spawn(run_async_warmup()),
+        _spawn(warmup_models_dev_catalog()),
         _spawn(start_kanban_dispatchers()),
         # Trigger-bound cron jobs ("@startup") fire on boot.
         _spawn(startup_tasks._dispatch_startup_event()),

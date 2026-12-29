@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.toolkits.llms.utils import model_utils
 from myrm_agent_harness.toolkits.llms.utils.model_utils import (
     clamp_budget_to_model_ceiling,
@@ -15,10 +15,16 @@ from myrm_agent_harness.toolkits.llms.utils.model_utils import (
 )
 
 
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
     """Registrations a test makes never outlive it."""
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 class TestGetModelContextLimit:
@@ -45,7 +51,7 @@ class TestGetModelContextLimit:
         assert result is None
 
     def test_catalog_fallback(self) -> None:
-        register_model("vendor/windowed-model", {"max_input_tokens": 128000})
+        _overlay_model("vendor/windowed-model", {"max_input_tokens": 128000})
         llm = MagicMock(spec=[])
         llm.model_name = "vendor/windowed-model"
         llm.model = "vendor/windowed-model"
@@ -54,7 +60,7 @@ class TestGetModelContextLimit:
     def test_unmapped_gateway_returns_none_while_builtin_cloud_infers_window(self) -> None:
         from myrm_agent_harness.toolkits.llms.utils.model_utils import resolve_model_context_window
 
-        register_model("routed-model", {"provider": "vendor", "max_input_tokens": 64000})
+        _overlay_model("routed-model", {"provider": "vendor", "max_input_tokens": 64000})
         custom_llm = MagicMock(spec=[])
         custom_llm.model_name = "gateway/routed-model"
         assert get_model_context_limit(custom_llm) is None
@@ -108,11 +114,11 @@ class TestGetModelContextLimit:
 class TestGetModelOutputCeiling:
     def test_reads_max_output_tokens_not_the_legacy_max_tokens_field(self) -> None:
         """For part of the table ``max_tokens`` holds the context window, which is not an output limit."""
-        register_model("vendor/ceiling-model", {"max_tokens": 200_000, "max_output_tokens": 64_000})
+        _overlay_model("vendor/ceiling-model", {"max_tokens": 200_000, "max_output_tokens": 64_000})
         assert get_model_output_ceiling("vendor/ceiling-model") == 64_000
 
     def test_a_gateway_route_reads_the_ceiling_of_the_model_behind_it(self) -> None:
-        register_model("routed-model", {"provider": "vendor", "max_output_tokens": 32_000})
+        _overlay_model("routed-model", {"provider": "vendor", "max_output_tokens": 32_000})
         assert get_model_output_ceiling("gateway/routed-model") == 32_000
 
     def test_unmapped_model_has_no_ceiling(self) -> None:
@@ -120,7 +126,7 @@ class TestGetModelOutputCeiling:
 
     @pytest.mark.parametrize("table_value", [None, 0, -5, "64000", True])
     def test_unusable_table_value_is_ignored(self, table_value: object) -> None:
-        register_model("vendor/odd-table-entry", {"max_output_tokens": table_value})
+        _overlay_model("vendor/odd-table-entry", {"max_output_tokens": table_value})
         assert get_model_output_ceiling("vendor/odd-table-entry") is None
 
     def test_empty_name_skips_the_lookup(self, monkeypatch: pytest.MonkeyPatch) -> None:

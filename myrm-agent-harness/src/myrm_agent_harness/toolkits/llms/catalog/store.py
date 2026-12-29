@@ -1,97 +1,264 @@
-"""Model catalog store: the bundled snapshot, runtime registrations and the lookup rules.
+"""Model catalog store: immutable bundled & hot-reloaded snapshots and provider-strict lookup.
 
 [INPUT]
 - data/model_catalog.json (POS: trimmed snapshot of the community model price and context-window table)
+- agent.config.provider_routing::catalog_provider_matches_owner (POS: canonical provider family equivalence)
+- catalog.models_dev_overlay::merge_models_dev_overlay (POS: additive overlay merge preserving LiteLLM prices & wire flags)
 
 [OUTPUT]
-- ModelInfo: one model's catalog entry (read-only mapping of capability flags, limits and prices)
-- model_info: the entry for a model id under the provider-strict rules, or None when the catalog does not know it
-- model_facts: the same lookup, widened for capability and limit questions: a gateway route resolves to the model itself
-- register_model: overlay an entry at runtime (user-defined models, corrected prices)
-- known_models: every entry, snapshot plus registrations
-- is_deprecated: whether an entry's deprecation date has come
+- ModelInfo / CatalogSnapshot / CatalogSwapSummary: immutable snapshot & swap reporting types
+- model_info / model_facts / known_models / is_deprecated / strip_openrouter_routing_variant: zero-network lookup API
+- get_catalog_snapshot / catalog_generation / replace_catalog_snapshot / apply_catalog_overlay / rollback_catalog_snapshot
+  / reset_catalog_snapshot / overlay_snapshot_entries / temporary_catalog_entries: atomic snapshot lifecycle API
 
 [POS]
 Single source of model facts (context window, output ceiling, prices, capability flags) for cost accounting,
-budget clamps, native-search detection and the model listings. The snapshot is loaded once, on first use.
-
-Lookup ignores case: an exact spelling wins, otherwise the one entry whose key differs only by case (the first in key
-order when two do). Beyond that ``model_info`` is provider-strict: ``provider/model`` resolves to the provider's own
-entry or to a bare entry owned by that same provider, never to another provider's price for a similarly named model; a
-bare id with a ``provider`` hint is resolved the same way when the id is not itself a key. ``model_facts`` adds one
-step for facts that belong to the model rather than the route (window, vision, reasoning): when the strict lookup
-finds nothing it drops the leading gateway segments one by one. Billing and routing decisions stay on ``model_info``.
-
-A registration overlays the entry the snapshot resolves for that id: limits and capability flags it does not state
-carry over, while stated prices (flat rates or ``tiered_pricing``) replace the catalog's whole price group, so an
-official cache, long-prompt or tier rate never mixes into a user's own rates.
+budget clamps, native-search detection, and model listings. Hot-path lookups are strictly zero-network (`allow_network=False`)
+and read an immutable snapshot swapped atomically under an ``RLock`` (never starting background threads on import).
 """
 
 from __future__ import annotations
 
 import json
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date
-from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
 from myrm_agent_harness.agent.config.provider_routing import catalog_provider_matches_owner
+from myrm_agent_harness.toolkits.llms.catalog.models_dev_overlay import merge_models_dev_overlay
 
 ModelInfo = Mapping[str, object]
 
-_SNAPSHOT: Final = Path(__file__).parent / "data" / "model_catalog.json"
-_REGISTERED: dict[str, ModelInfo] = {}
-_LOCK: Final = threading.Lock()
+_SNAPSHOT_PATH: Final[Path] = Path(__file__).parent / "data" / "model_catalog.json"
 # OpenRouter routing modifiers that share the base model's window & modalities.
 # `:free` is deliberately excluded because OpenRouter documents it as a distinct catalog variant.
 _OPENROUTER_ROUTING_VARIANTS: Final[tuple[str, ...]] = (":nitro", ":floor", ":exacto", ":online")
 
 
-@lru_cache(maxsize=1)
+@dataclass(frozen=True, slots=True)
+class CatalogSnapshot:
+    """Immutable point-in-time view of the model catalog and its case-folded index."""
+
+    entries: Mapping[str, ModelInfo]
+    by_lower: Mapping[str, str]
+    generation: int
+    source: str
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogSwapSummary:
+    """Diff summary emitted whenever the active catalog snapshot is atomically replaced."""
+
+    generation: int
+    added: int
+    updated: int
+    removed: int
+    total: int
+    source: str
+
+
+_STATE_LOCK: Final[threading.RLock] = threading.RLock()
+_BUNDLED_ENTRIES: Mapping[str, ModelInfo] | None = None
+_CURRENT: CatalogSnapshot | None = None
+_PREVIOUS: CatalogSnapshot | None = None
+_NEXT_GENERATION: int = 1
+
+
+def _build_snapshot(entries: Mapping[str, ModelInfo], *, generation: int, source: str) -> CatalogSnapshot:
+    copied: dict[str, ModelInfo] = {str(k): dict(v) for k, v in entries.items()}
+    by_lower: dict[str, str] = {}
+    for key in sorted(copied):
+        by_lower.setdefault(key.lower(), key)
+    return CatalogSnapshot(entries=copied, by_lower=by_lower, generation=generation, source=source)
+
+
+def _load_bundled_entries() -> Mapping[str, ModelInfo]:
+    global _BUNDLED_ENTRIES
+    if _BUNDLED_ENTRIES is not None:
+        return _BUNDLED_ENTRIES
+    with _SNAPSHOT_PATH.open(encoding="utf-8") as handle:
+        raw: object = json.load(handle)
+    if not isinstance(raw, dict):
+        raise ValueError(f"Bundled model catalog is not a JSON object: {_SNAPSHOT_PATH}")
+    loaded: dict[str, ModelInfo] = {str(k): dict(v) for k, v in raw.items() if isinstance(v, Mapping)}
+    _BUNDLED_ENTRIES = loaded
+    return _BUNDLED_ENTRIES
+
+
+def get_catalog_snapshot() -> CatalogSnapshot:
+    """Return the active immutable catalog snapshot (lazy-loads bundled data on first use; zero network)."""
+    global _CURRENT, _NEXT_GENERATION
+    snap = _CURRENT
+    if snap is not None:
+        return snap
+    with _STATE_LOCK:
+        if _CURRENT is None:
+            bundled = _load_bundled_entries()
+            _CURRENT = _build_snapshot(bundled, generation=_NEXT_GENERATION, source="bundled")
+            _NEXT_GENERATION += 1
+        return _CURRENT
+
+
+def catalog_generation() -> int:
+    """Monotonic generation counter incremented on every atomic catalog swap."""
+    return get_catalog_snapshot().generation
+
+
 def _snapshot() -> Mapping[str, ModelInfo]:
-    with _SNAPSHOT.open(encoding="utf-8") as handle:
-        data: dict[str, ModelInfo] = json.load(handle)
-    return data
-
-
-@lru_cache(maxsize=1)
-def _snapshot_by_lowercase() -> Mapping[str, str]:
-    """Lower-cased key -> the snapshot key spelling it stands for (first in key order wins a collision)."""
-    index: dict[str, str] = {}
-    for key in sorted(_snapshot()):
-        index.setdefault(key.lower(), key)
-    return index
+    return get_catalog_snapshot().entries
 
 
 def known_models() -> dict[str, ModelInfo]:
-    """Snapshot entries overlaid with runtime registrations."""
-    with _LOCK:
-        return {**_snapshot(), **_REGISTERED}
+    """Shallow dict copy of every entry in the active catalog snapshot."""
+    return dict(get_catalog_snapshot().entries)
 
 
-def _snapshot_entry(key: str) -> ModelInfo | None:
-    snapshot = _snapshot()
-    if (exact := snapshot.get(key)) is not None:
+def _snapshot_lookup(snap: CatalogSnapshot, key: str) -> ModelInfo | None:
+    if (exact := snap.entries.get(key)) is not None:
         return exact
-    spelled = _snapshot_by_lowercase().get(key.lower())
-    return snapshot[spelled] if spelled is not None else None
+    spelled = snap.by_lower.get(key.lower())
+    return snap.entries[spelled] if spelled is not None else None
 
 
 def _entry(key: str) -> ModelInfo | None:
-    with _LOCK:
-        registered = _REGISTERED.get(key)
-    if registered is not None:
-        return registered
-    if (exact := _snapshot().get(key)) is not None:
-        return exact
-    lowered = key.lower()
-    with _LOCK:
-        for name, entry in _REGISTERED.items():
-            if name.lower() == lowered:
-                return entry
-    return _snapshot_entry(key)
+    return _snapshot_lookup(get_catalog_snapshot(), key)
+
+
+def _validate_entries(entries: Mapping[str, ModelInfo], *, min_entries: int) -> None:
+    if not isinstance(entries, Mapping) or len(entries) < min_entries:
+        raise ValueError(f"Catalog snapshot rejected: expected at least {min_entries} entries, got {len(entries) if isinstance(entries, Mapping) else 0}")
+    for key, val in entries.items():
+        if not isinstance(key, str) or not key.strip() or not isinstance(val, Mapping):
+            raise ValueError(f"Catalog snapshot rejected: malformed entry for key {key!r}")
+
+
+def _diff_counts(old_entries: Mapping[str, ModelInfo], new_entries: Mapping[str, ModelInfo]) -> tuple[int, int, int]:
+    old_keys = set(old_entries)
+    new_keys = set(new_entries)
+    added = len(new_keys - old_keys)
+    removed = len(old_keys - new_keys)
+    updated = sum(1 for key in (old_keys & new_keys) if old_entries[key] != new_entries[key])
+    return added, updated, removed
+
+
+def replace_catalog_snapshot(
+    entries: Mapping[str, ModelInfo],
+    *,
+    source: str = "runtime_overlay",
+    min_entries: int = 1,
+) -> CatalogSwapSummary:
+    """Validate and atomically swap the active immutable catalog snapshot."""
+    global _CURRENT, _PREVIOUS, _NEXT_GENERATION
+    _validate_entries(entries, min_entries=min_entries)
+    # Build the immutable snapshot outside the lock so concurrent readers never stall.
+    with _STATE_LOCK:
+        prev = get_catalog_snapshot()
+        generation = _NEXT_GENERATION
+        _NEXT_GENERATION += 1
+    next_snap = _build_snapshot(entries, generation=generation, source=source)
+    with _STATE_LOCK:
+        prev = _CURRENT or prev
+        added, updated, removed = _diff_counts(prev.entries, next_snap.entries)
+        _PREVIOUS = prev
+        _CURRENT = next_snap
+    return CatalogSwapSummary(
+        generation=next_snap.generation,
+        added=added,
+        updated=updated,
+        removed=removed,
+        total=len(next_snap.entries),
+        source=source,
+    )
+
+
+def apply_catalog_overlay(
+    overlay: Mapping[str, ModelInfo],
+    *,
+    source: str = "runtime_overlay",
+) -> CatalogSwapSummary:
+    """Merge an additive overlay onto the bundled LiteLLM baseline and atomically swap the active snapshot."""
+    bundled = _load_bundled_entries()
+    merged = merge_models_dev_overlay(bundled, overlay)
+    return replace_catalog_snapshot(merged, source=source, min_entries=len(bundled))
+
+
+def rollback_catalog_snapshot() -> CatalogSwapSummary | None:
+    """Restore the immediately preceding valid catalog snapshot, or return None if none exists."""
+    with _STATE_LOCK:
+        global _CURRENT, _PREVIOUS, _NEXT_GENERATION
+        if _PREVIOUS is None or _CURRENT is None:
+            return None
+        current = _CURRENT
+        restored_entries = _PREVIOUS.entries
+        restored_source = _PREVIOUS.source
+        generation = _NEXT_GENERATION
+        _NEXT_GENERATION += 1
+        restored = _build_snapshot(restored_entries, generation=generation, source=restored_source)
+        added, updated, removed = _diff_counts(current.entries, restored.entries)
+        _PREVIOUS = current
+        _CURRENT = restored
+        return CatalogSwapSummary(
+            generation=restored.generation,
+            added=added,
+            updated=updated,
+            removed=removed,
+            total=len(restored.entries),
+            source=restored.source,
+        )
+
+
+def reset_catalog_snapshot() -> None:
+    """Reset the active snapshot back to the bundled baseline (clears previous rollback slot)."""
+    with _STATE_LOCK:
+        global _CURRENT, _PREVIOUS, _NEXT_GENERATION
+        bundled = _load_bundled_entries()
+        _PREVIOUS = None
+        _CURRENT = _build_snapshot(bundled, generation=_NEXT_GENERATION, source="bundled")
+        _NEXT_GENERATION += 1
+
+
+def _is_price(field: str) -> bool:
+    return "_cost" in field or field == "tiered_pricing"
+
+
+def overlay_snapshot_entries(
+    base: Mapping[str, ModelInfo],
+    overlays: Mapping[str, ModelInfo],
+) -> dict[str, ModelInfo]:
+    """Return a new mapping with ``overlays`` layered on ``base`` (stated prices replace the whole price group)."""
+    base_snap = _build_snapshot(base, generation=0, source="overlay_base")
+    merged: dict[str, ModelInfo] = {k: dict(v) for k, v in base.items()}
+    for model, info in overlays.items():
+        if not model:
+            continue
+        existing = dict(_resolve(model, None, lambda k, s=base_snap: _snapshot_lookup(s, k)) or {})
+        if any(map(_is_price, info)):
+            existing = {field: value for field, value in existing.items() if not _is_price(field)}
+        merged[model] = {**existing, **dict(info)}
+    return merged
+
+
+@contextmanager
+def temporary_catalog_entries(entries: Mapping[str, ModelInfo]) -> Iterator[CatalogSnapshot]:
+    """Scoped test helper: overlay ``entries`` onto an atomic snapshot and restore the exact prior snapshot on exit."""
+    with _STATE_LOCK:
+        global _CURRENT, _PREVIOUS, _NEXT_GENERATION
+        saved_current = get_catalog_snapshot()
+        saved_previous = _PREVIOUS
+        next_entries = overlay_snapshot_entries(saved_current.entries, entries)
+        scoped = _build_snapshot(next_entries, generation=_NEXT_GENERATION, source="test")
+        _NEXT_GENERATION += 1
+        _CURRENT = scoped
+    try:
+        yield scoped
+    finally:
+        with _STATE_LOCK:
+            _CURRENT = saved_current
+            _PREVIOUS = saved_previous
 
 
 def strip_openrouter_routing_variant(model: str, provider: str | None = None) -> str:
@@ -121,7 +288,6 @@ def _resolve(model: str, provider: str | None, entry: Callable[[str], ModelInfo 
     if sep and provider is not None:
         hint = provider.strip().lower()
         if hint and not catalog_provider_matches_owner(segment, hint):
-            # Still allow exact key match if registered under that exact provider (e.g. nested org/model under provider).
             qualified_exact = entry(f"{hint}/{model}")
             if qualified_exact is not None:
                 return qualified_exact
@@ -152,11 +318,16 @@ def model_info(model: str, provider: str | None = None) -> ModelInfo | None:
     """The catalog entry for ``model`` (``provider/id`` or a bare id); ``provider`` is the owner hint for a bare id."""
     if not model:
         return None
-    if (hit := _resolve(model, provider, _entry)) is not None:
+    snap = get_catalog_snapshot()
+
+    def lookup(key: str) -> ModelInfo | None:
+        return _snapshot_lookup(snap, key)
+
+    if (hit := _resolve(model, provider, lookup)) is not None:
         return hit
     normalized = strip_openrouter_routing_variant(model, provider)
     if normalized != model:
-        return _resolve(normalized, provider, _entry)
+        return _resolve(normalized, provider, lookup)
     return None
 
 
@@ -179,21 +350,11 @@ def model_facts(model: str, provider: str | None = None) -> ModelInfo | None:
     return None
 
 
-def _is_price(field: str) -> bool:
-    return "_cost" in field or field == "tiered_pricing"
-
-
-def register_model(model: str, info: ModelInfo) -> None:
-    """Overlay ``info`` on what the snapshot resolves for ``model``; a registration beats the snapshot."""
-    base = dict(_resolve(model, None, _snapshot_entry) or {}) if model else {}
-    if any(map(_is_price, info)):
-        base = {field: value for field, value in base.items() if not _is_price(field)}
-    with _LOCK:
-        _REGISTERED[model] = {**base, **info}
-
-
 def is_deprecated(info: ModelInfo, *, today: date | None = None) -> bool:
-    """True once the entry's ``deprecation_date`` (``YYYY-MM-DD``) has come; an absent or malformed date never is."""
+    """True once the entry's ``deprecation_date`` (``YYYY-MM-DD``) has come or ``status == 'deprecated'``."""
+    status = info.get("status")
+    if isinstance(status, str) and status.strip().lower() == "deprecated":
+        return True
     stated = info.get("deprecation_date")
     if not isinstance(stated, str):
         return False
