@@ -25,74 +25,75 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# First-party constant script run on the page directly: it is not agent-authored JS, so the agent-JS guard does not apply.
+# Selectors list both the current web-component markup and the older class-name markup.
+_CARD_SCRIPT = """
+() => {
+    const results = [];
+    const cards = document.querySelectorAll(
+        '.bili-video-card, .feed-card, .video-card, .rank-item, .bili-video-card__wrap, .video-list-item'
+    );
+    for (const el of cards) {
+        const titleEl = el.querySelector(
+            '.bili-video-card__info--tit, h3, .title, a[title]'
+        );
+        const authorEl = el.querySelector(
+            '.bili-video-card__info--author, .up-name, .author, .bili-video-card__info--owner'
+        );
+        const stats = el.querySelectorAll(
+            '.bili-video-card__stats--item, .so-icon, .play-text, .bili-video-card__stats--text'
+        );
+        const linkEl = el.querySelector('a[href*="/video/"], a[href*="bilibili.com/video/"]') || el.querySelector('a');
+
+        let title = titleEl ? (titleEl.getAttribute('title') || titleEl.innerText || '').trim() : '';
+        let author = authorEl ? (authorEl.innerText || '').trim() : '';
+        let play = stats.length > 0 ? (stats[0].innerText || '').trim() : '';
+        let danmaku = stats.length > 1 ? (stats[1].innerText || '').trim() : '';
+        let href = linkEl ? (linkEl.href || linkEl.getAttribute('href') || '') : '';
+
+        if (title && title.length > 2) {
+            results.push({
+                title: title,
+                author: author,
+                play_count: play,
+                danmaku: danmaku,
+                url: href
+            });
+        }
+    }
+    return results;
+}
+"""
+
 
 async def get_video_feed(session: BrowserSession, args: dict[str, str | int]) -> str:
     """Extract video cards from current Bilibili page."""
     max_items = int(args.get("max_items", 10))
     videos: list[dict[str, str]] = []
 
-    # 1. Primary track: DOM evaluate query for structured card elements
+    # DOM cards carry play count, danmaku count and link, so they are the first track.
     try:
-        eval_script = """
-        () => {
-            const results = [];
-            const cards = document.querySelectorAll(
-                '.bili-video-card, .feed-card, .video-card, .rank-item, .bili-video-card__wrap, .video-list-item'
-            );
-            for (const el of cards) {
-                const titleEl = el.querySelector(
-                    '.bili-video-card__info--tit, h3, .title, a[title]'
-                );
-                const authorEl = el.querySelector(
-                    '.bili-video-card__info--author, .up-name, .author, .bili-video-card__info--owner'
-                );
-                const stats = el.querySelectorAll(
-                    '.bili-video-card__stats--item, .so-icon, .play-text, .bili-video-card__stats--text'
-                );
-                const linkEl = el.querySelector('a[href*="/video/"], a[href*="bilibili.com/video/"]') || el.querySelector('a');
-
-                let title = titleEl ? (titleEl.getAttribute('title') || titleEl.innerText || '').trim() : '';
-                let author = authorEl ? (authorEl.innerText || '').trim() : '';
-                let play = stats.length > 0 ? (stats[0].innerText || '').trim() : '';
-                let danmaku = stats.length > 1 ? (stats[1].innerText || '').trim() : '';
-                let href = linkEl ? (linkEl.href || linkEl.getAttribute('href') || '') : '';
-
-                if (title && title.length > 2) {
-                    results.push({
-                        title: title,
-                        author: author,
-                        play_count: play,
-                        danmaku: danmaku,
-                        url: href
-                    });
-                }
-            }
-            return results;
-        }
-        """
-        page = getattr(session, "page", None)
-        if page is not None and hasattr(page, "evaluate"):
-            items = await page.evaluate(eval_script)
-            if isinstance(items, list) and items:
-                for it in items[:max_items]:
-                    videos.append(
-                        {
-                            "title": str(it.get("title", "")),
-                            "author": str(it.get("author", "")),
-                            "play_count": str(it.get("play_count", "")),
-                            "danmaku": str(it.get("danmaku", "")),
-                            "url": str(it.get("url", "")),
-                        }
-                    )
+        items = await session.get_active_page().evaluate(_CARD_SCRIPT)
+        if isinstance(items, list) and items:
+            for it in items[:max_items]:
+                videos.append(
+                    {
+                        "title": str(it.get("title", "")),
+                        "author": str(it.get("author", "")),
+                        "play_count": str(it.get("play_count", "")),
+                        "danmaku": str(it.get("danmaku", "")),
+                        "url": str(it.get("url", "")),
+                    }
+                )
     except Exception as exc:
         logger.debug("Bilibili DOM evaluate track encountered non-fatal error: %s", exc)
 
-    # 2. Secondary fallback track: ARIA snapshot refs
+    # ARIA snapshot refs are the fallback when no DOM card matched (for example after a markup change).
     if not videos:
-        refs = session.get_all_refs() if hasattr(session, "get_all_refs") else {}
-        if not refs and hasattr(session, "snapshot"):
+        refs = session.get_all_refs()
+        if not refs:
             await session.snapshot()
-            refs = session.get_all_refs() if hasattr(session, "get_all_refs") else {}
+            refs = session.get_all_refs()
 
         for ref_id, info in refs.items():
             if len(videos) >= max_items:
@@ -112,8 +113,8 @@ async def get_video_feed(session: BrowserSession, args: dict[str, str | int]) ->
                     }
                 )
 
-    # 3. Tertiary fallback track: text content parsing
-    if not videos and hasattr(session, "extract_text"):
+    # Page text is the last resort, used only when neither the DOM nor the ARIA tree yielded a card.
+    if not videos:
         raw_text = await session.extract_text(max_length=40000)
         lines = [line.strip() for line in raw_text.split("\n") if line.strip()]
         for line in lines:

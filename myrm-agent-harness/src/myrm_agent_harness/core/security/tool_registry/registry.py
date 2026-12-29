@@ -296,9 +296,16 @@ _INTERACT_ACTION_MAP: dict[str, str] = {
     "scroll": "browser_scroll",
 }
 
-# Builtin domain tools (``skill_id:tool_name``) that write files. Every other domain tool only reads the page and
-# runs at browser_manage. Keep in sync with the writing tools of toolkits/browser/domain_skills/builtin.
-_WRITING_DOMAIN_TOOLS: frozenset[str] = frozenset({"bilibili:export_data"})
+# Permission of every builtin domain tool (``skill_id:tool_name``). A tool missing here fails closed to file_write,
+# and a test pins these keys to the runnable registry, so a new domain tool cannot be classified by omission.
+_DOMAIN_TOOL_PERMISSIONS: dict[str, str] = {
+    "bilibili:get_video_feed": "browser_manage",
+    "bilibili:get_video_comments": "browser_manage",
+    "bilibili:export_data": "file_write",
+    "douyin:get_video_feed": "browser_manage",
+    "x-com:get_timeline_posts": "browser_manage",
+    "xiaohongshu:get_note_feed": "browser_manage",
+}
 
 _MANAGE_ACTION_MAP: dict[str, str] = {
     "evaluate": "browser_evaluate",
@@ -382,14 +389,10 @@ def compute_canonical_args_hash(tool_name: str, tool_args: dict[str, object] | N
 
 
 def _domain_tool_permission(value: str) -> str:
-    """Permission of a ``run_site_tool`` value ``skill_id:tool_name[:json_args]``.
-
-    A target outside ``_WRITING_DOMAIN_TOOLS`` gets the read-level permission; the domain tool registry then
-    rejects unknown targets, so a typo cannot reach a writing tool.
-    """
+    """Permission of a ``run_site_tool`` value ``skill_id:tool_name[:json_args]``."""
     skill_id, _, rest = value.partition(":")
     target = f"{skill_id.strip()}:{rest.partition(':')[0].strip()}"
-    return "file_write" if target in _WRITING_DOMAIN_TOOLS else "browser_manage"
+    return _DOMAIN_TOOL_PERMISSIONS.get(target, "file_write")
 
 
 def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None = None) -> str:
