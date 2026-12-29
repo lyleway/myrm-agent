@@ -5,8 +5,6 @@
   "python_tools": {
     "get_timeline_posts": {
       "description": "Extract posts from the current X timeline or profile page.",
-      "path": "tools/get_timeline_posts.py",
-      "callable": "get_timeline_posts",
       "args": {
         "max_posts": {
           "type": "integer",

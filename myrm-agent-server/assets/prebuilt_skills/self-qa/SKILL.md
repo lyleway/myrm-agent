@@ -50,6 +50,8 @@ Using the ARIA tree from `browser_snapshot`, check for:
 - Heading hierarchy gaps (h1 → h3 without h2).
 - Elements with `role` but missing required ARIA attributes.
 
+When the task asks about page speed, run `browser_manage_tool` with `action='web_vitals'` on the page under test. It reports LCP, FCP, TTFB, failed stylesheets and the slowest resources, and it does not navigate.
+
 ### Phase 4: Fix-and-Retest (if applicable)
 
 When you have code editing capability and the user requests fixes:

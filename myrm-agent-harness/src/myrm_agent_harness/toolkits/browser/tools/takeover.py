@@ -75,14 +75,13 @@ def create_takeover_tool(session: BrowserSession) -> BaseTool:
 
         from myrm_agent_harness.utils.event_utils import dispatch_custom_event
 
-        page = getattr(session, "page", None)
-        if page is None:
-            try:
-                if session._tab_controller.list_tabs():
-                    page = session._tab_controller.get_active_page()
-            except Exception:
-                logger.debug("browser_ask_human: listing tabs failed", exc_info=True)
-                page = None
+        page = None
+        try:
+            if session._tab_controller.list_tabs():
+                page = session._tab_controller.get_active_page()
+        except Exception:
+            logger.debug("browser_ask_human: listing tabs failed", exc_info=True)
+            page = None
         if page is None or page.is_closed():
             try:
                 await session.new_tab()

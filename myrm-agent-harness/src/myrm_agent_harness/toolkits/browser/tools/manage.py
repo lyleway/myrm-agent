@@ -13,6 +13,7 @@ browser_manage tool for session management. Includes domain skill execution (run
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import TYPE_CHECKING
@@ -229,68 +230,28 @@ def create_manage_tool(session: BrowserSession) -> BaseTool:
         tool_args: dict[str, str | int] = {}
         if len(parts) == 3 and parts[2].strip():
             try:
-                tool_args = json.loads(parts[2].strip())
+                parsed_args = json.loads(parts[2].strip())
             except json.JSONDecodeError:
                 return f"Error: invalid JSON args: {parts[2].strip()}"
+            if not isinstance(parsed_args, dict):
+                return "Error: JSON args must be an object"
+            tool_args = parsed_args
 
-        from ..domain_skills import get_global_domain_skill_store
+        from ..domain_skills.builtin import BUILTIN_DOMAIN_TOOLS
 
-        store = get_global_domain_skill_store()
-        manifest = store.get(skill_id)
-        if manifest is None:
-            available = ", ".join(m.id for m in store.list_skills())
-            return f"Error: domain skill '{skill_id}' not found. Available: {available or 'none'}"
-
-        tool = manifest.python_tools.get(tool_name)
-        if tool is None:
-            available = ", ".join(manifest.python_tools.keys())
-            return f"Error: tool '{tool_name}' not found in '{skill_id}'. Available: {available or 'none'}"
-
-        script_path = store.get_tool_script_path(skill_id, tool_name)
-        if script_path is None or not script_path.exists():
-            return f"Error: script not found for '{skill_id}:{tool_name}'"
-
-        script_code = script_path.read_text(encoding="utf-8")
-
-        import importlib.util
-        import sys
-        import tempfile
-
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as tmp:
-            tmp.write(script_code)
-            tmp_path = tmp.name
+        fn = BUILTIN_DOMAIN_TOOLS.get((skill_id, tool_name))
+        if fn is None:
+            available = ", ".join(f"{s}:{t}" for s, t in BUILTIN_DOMAIN_TOOLS)
+            return f"Error: domain tool '{skill_id}:{tool_name}' not found. Available: {available}"
 
         try:
-            spec = importlib.util.spec_from_file_location(f"_domain_tool_{skill_id}_{tool_name}", tmp_path)
-            if spec is None or spec.loader is None:
-                return f"Error: failed to load script for '{skill_id}:{tool_name}'"
-            mod = importlib.util.module_from_spec(spec)
-            sys.modules[mod.__name__] = mod
-            spec.loader.exec_module(mod)
-
-            func = getattr(mod, tool.callable_name, None)
-            if func is None:
-                return f"Error: callable '{tool.callable_name}' not found in script"
-
-            import asyncio
-
-            result = await asyncio.wait_for(func(browser_session, tool_args), timeout=30.0)
-            return mark_untrusted(str(result))
+            result = await asyncio.wait_for(fn(browser_session, tool_args), timeout=30.0)
         except TimeoutError:
             return f"Error: domain tool '{skill_id}:{tool_name}' timed out after 30s"
         except Exception as exc:
-            logger.exception(
-                "Domain tool execution failed for %s:%s",
-                skill_id,
-                tool_name,
-            )
+            logger.exception("Domain tool execution failed for %s:%s", skill_id, tool_name)
             return f"Error executing domain tool '{skill_id}:{tool_name}': {exc}"
-        finally:
-            import os as _os
-
-            with __import__("contextlib").suppress(OSError):
-                _os.unlink(tmp_path)
-            sys.modules.pop(f"_domain_tool_{skill_id}_{tool_name}", None)
+        return mark_untrusted(str(result))
 
     def _handle_list_site_tools() -> str:
         """List all available domain skill tools."""

@@ -14,8 +14,6 @@
   "python_tools": {
     "get_video_feed": {
       "description": "提取 Bilibili 首页、分区或搜索页面的视频列表（标题、UP主、播放量、弹幕数、时长、链接）。",
-      "path": "tools/get_video_feed.py",
-      "callable": "get_video_feed",
       "args": {
         "max_items": {
           "type": "integer",
@@ -27,8 +25,6 @@
     },
     "get_video_comments": {
       "description": "提取当前打开的 Bilibili 视频详情页的热门评论（用户名、评论正文、点赞数、发布时间）。",
-      "path": "tools/get_video_comments.py",
-      "callable": "get_video_comments",
       "args": {
         "max_comments": {
           "type": "integer",
@@ -40,8 +36,6 @@
     },
     "export_data": {
       "description": "将提取的视频或评论数据导出为 Excel (.xlsx) 或 CSV 电子表格文件。",
-      "path": "tools/export_data.py",
-      "callable": "export_data",
       "args": {
         "data": {
           "type": "string",

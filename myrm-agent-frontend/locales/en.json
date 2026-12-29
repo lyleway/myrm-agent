@@ -21697,14 +21697,8 @@
       "description": "Executable tool packs for frequently visited sites — accelerate repeated browser tasks",
       "loading": "Loading domain skills...",
       "empty": "No domain skills installed",
-      "builtinBadge": "Built-in",
-      "userBadge": "User",
       "tools": "{count} tools",
-      "domains": "Domains",
-      "delete": "Delete skill",
-      "deleteSuccess": "Domain skill \"{name}\" removed",
-      "deleteFailed": "Failed to delete domain skill",
-      "confirmDelete": "Remove domain skill \"{name}\"? This cannot be undone."
+      "domains": "Domains"
     },
     "savedSessions": {
       "title": "Saved Browser Sessions",

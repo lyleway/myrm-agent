@@ -4,13 +4,13 @@
 - (none)
 
 [OUTPUT]
-- DomainSkillStore: Domain skill registry.
+- DomainSkillStore: Read-only registry of builtin domain skill manifests.
 - DomainSkillManifest: Manifest for a domain skill set.
-- DomainTool: Single tool declaration.
+- DomainTool: Agent-facing metadata of one builtin domain tool.
 - get_global_domain_skill_store: Singleton accessor.
 
 [POS]
-Executable-layer domain skills for browser automation acceleration.
+Builtin domain skills for browser automation acceleration; runnable tools come from builtin.BUILTIN_DOMAIN_TOOLS.
 """
 
 from .store import DomainSkillStore, get_global_domain_skill_store

@@ -77,8 +77,6 @@ def test_chrome_ui_domain_skills_card_visible() -> None:
     assert isinstance(resp, list), f"Expected list, got {type(resp)}"
     ids = {s["id"] for s in resp}
     assert "x-com" in ids, f"x-com not in API response: {ids}"
-    x_com = next(s for s in resp if s["id"] == "x-com")
-    assert x_com["is_builtin"] is True
 
     # System tab pulls a heavy bundle — warm parent route first (wiki/settings E2E pattern).
     warm_ui_route("/settings")

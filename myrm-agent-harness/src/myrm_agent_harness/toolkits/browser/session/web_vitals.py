@@ -1,23 +1,21 @@
-"""On-demand Core Web Vitals collection for a loaded page.
+"""One-shot page-load performance collection for a loaded page.
 
 [INPUT]
 - patchright.async_api::Page (POS: fully loaded page instance)
 
 [OUTPUT]
 - rate_metric: value -> official rating bucket ("good"/"needs-improvement"/"poor"/"")
-- WebVitalsReport: dataclass holding raw values, ratings, suggestions, text
+- WebVitalsReport: dataclass holding raw values, ratings, failed stylesheets, resources, suggestions, text
 - WebVitalsCollector: one-shot collector (evaluate -> parse -> grade -> suggest)
 - build_suggestions: derive actionable fix suggestions from measured values
 
 [POS]
-Reads buffered PerformanceObserver history (LCP/CLS/INP) plus NavigationTiming
-(FCP/TTFB) and ResourceTiming (slow-resource attribution) in a single
-``page.evaluate`` round-trip. No resident listeners and no lifecycle hooks:
-navigation is already complete when the agent asks for metrics, so buffered
-entries are sufficient. Ratings follow the official Core Web Vitals thresholds;
-values are real-world measurements of the current environment, never
-lab-simulated, which the report states explicitly. The injected script is a
-static, self-contained string — the page is only read, never mutated.
+Reads the LCP candidates, NavigationTiming (FCP/TTFB) and ResourceTiming in a single ``page.evaluate`` round-trip.
+The LCP observer lives only for that evaluation, so nothing stays resident on the page. Only metrics that describe the
+page load are reported (LCP, FCP, TTFB): layout shift and input delay accumulate over the whole session, so a one-off
+snapshot cannot measure them honestly and they are left out. Ratings follow the official Core Web Vitals thresholds;
+values are real-world measurements of the current environment, never lab-simulated, which the report states
+explicitly. The injected script is a static, self-contained string: the page is only read, never mutated.
 """
 
 from __future__ import annotations
@@ -32,90 +30,72 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_MAX_SLOW_RESOURCES = 8
+_MAX_RESOURCES = 8
 _RETRY_WAIT_S = 1.0
 
-# Official Core Web Vitals thresholds (good / needs-improvement boundary pairs).
+# Official Core Web Vitals thresholds (good / needs-improvement boundary pairs), plus the FCP and TTFB ones.
 _LCP_THRESHOLDS = (2500, 4000)
-_CLS_THRESHOLDS = (0.1, 0.25)
-_INP_THRESHOLDS = (200, 500)
 _FCP_THRESHOLDS = (1800, 3000)
 _TTFB_THRESHOLDS = (800, 1800)
 
 _COLLECT_JS = r"""
 () => new Promise((resolve) => {
-  const out = {
-    ttfb: null, fcp: null, lcp: null, lcpUrl: null, cls: null, inp: null, resources: []
-  };
+  const out = { ttfb: null, fcp: null, lcp: null, lcpUrl: null, failedStylesheets: [], resources: [] };
   let resolved = false;
+  let lcpObserver = null;
   const finish = () => {
     if (resolved) return;
     resolved = true;
+    if (lcpObserver) lcpObserver.disconnect();
     try {
-      const res = performance.getEntriesByType('resource');
-      res.sort((a, b) => (b.duration || 0) - (a.duration || 0));
-      out.resources = res.slice(0, __MAX_SLOW_RESOURCES__).map(r => ({
-        name: r.name, duration: Math.round(r.duration || 0),
-        size: r.transferSize || 0, type: r.initiatorType || ''
-      }));
+      // Resource Timing hides the status of cross-origin responses fetched without CORS, so those failures are not
+      // flagged; every <link> stylesheet on a same-origin or CORS-enabled URL that answered with an HTTP error is.
+      const stylesheets = new Set([...document.querySelectorAll('link[rel~="stylesheet"][href]')].map(l => l.href));
+      const entries = performance.getEntriesByType('resource');
+      const isFailedStylesheet = e => stylesheets.has(e.name) && e.responseStatus >= 400;
+      out.failedStylesheets = entries.filter(isFailedStylesheet).slice(0, __MAX_RESOURCES__)
+        .map(e => ({ name: e.name, status: e.responseStatus }));
+      out.resources = entries.filter(e => !isFailedStylesheet(e))
+        .sort((a, b) => (b.duration || 0) - (a.duration || 0))
+        .slice(0, __MAX_RESOURCES__)
+        .map(e => ({
+          name: e.name, duration: Math.round(e.duration || 0), size: e.transferSize || 0, type: e.initiatorType || ''
+        }));
     } catch (e) {}
     resolve(out);
   };
-
   try {
     const nav = performance.getEntriesByType('navigation')[0];
     if (nav) out.ttfb = Math.round(nav.responseStart);
   } catch (e) {}
   try {
-    const paints = performance.getEntriesByType('paint');
-    const fcp = paints.find(e => e.name === 'first-contentful-paint');
-    if (fcp) out.fcp = Math.round(fcp.startTime);
+    const paint = performance.getEntriesByType('paint').find(e => e.name === 'first-contentful-paint');
+    if (paint) out.fcp = Math.round(paint.startTime);
   } catch (e) {}
-
   try {
-    new PerformanceObserver((list) => {
+    // LCP candidates are reported as they are painted, which can land just after the snapshot starts. The buffered
+    // observer and the settle window below capture a candidate painted during that window.
+    lcpObserver = new PerformanceObserver((list) => {
       const entries = list.getEntries();
       if (entries.length) {
         const last = entries[entries.length - 1];
         out.lcp = Math.round(last.startTime);
         out.lcpUrl = last.url || null;
       }
-    }).observe({ type: 'largest-contentful-paint', buffered: true });
+    });
+    lcpObserver.observe({ type: 'largest-contentful-paint', buffered: true });
   } catch (e) {}
-
-  try {
-    let cls = 0;
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) {
-        if (!e.hadRecentInput) cls += e.value;
-      }
-      out.cls = Math.round(cls * 1000) / 1000;
-    }).observe({ type: 'layout-shift', buffered: true });
-  } catch (e) {}
-
-  try {
-    let worst = 0;
-    new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) {
-        if (e.duration > worst) worst = e.duration;
-      }
-      if (worst > 0) out.inp = Math.round(worst);
-    }).observe({ type: 'event', durationThreshold: 16, buffered: true });
-  } catch (e) {}
-
-  // Buffered observers are delivered in separate tasks; finishing inside a
-  // callback could resolve before later observers write their data. A single
-  // timer collects every observer's buffered snapshot before resolving.
+  // Buffered observers deliver their entries in a task after observe(); the timer lets that delivery finish first.
   setTimeout(finish, 120);
 })
-""".replace("__MAX_SLOW_RESOURCES__", str(_MAX_SLOW_RESOURCES))
+""".replace("__MAX_RESOURCES__", str(_MAX_RESOURCES))
 
 
 def rate_metric(value: float | None, thresholds: tuple[float, float]) -> str:
     """Map a metric value to its official rating bucket.
 
     Args:
-        value: Raw metric value (seconds/score). None maps to the empty string
+        value: Raw metric value in milliseconds. None maps to the empty string
             (metric not measurable yet).
         thresholds: (good_upper, needs_improvement_upper) boundary pair.
 
@@ -134,53 +114,48 @@ def rate_metric(value: float | None, thresholds: tuple[float, float]) -> str:
 
 @dataclass(frozen=True, slots=True)
 class WebVitalsReport:
-    """Collected metrics for one page with ratings and actionable suggestions.
+    """Collected readings for one page with ratings and actionable suggestions.
 
     Attributes:
         url: Page URL at collection time.
         lcp_ms: Largest Contentful Paint in ms, or None if not determinable.
         lcp_url: URL of the largest contentful resource (when reported).
-        cls: Cumulative Layout Shift score, or None.
-        inp_ms: Interaction to Next Paint in ms, or None (needs interaction).
         fcp_ms: First Contentful Paint in ms, or None.
         ttfb_ms: Time To First Byte in ms, or None.
-        slow_resources: Top slow resources by duration (name, ms, bytes, type).
+        failed_stylesheets: Stylesheets answered with an HTTP error (name, status).
+        resources: Slowest resources by duration (name, duration ms, transfer bytes, type).
         suggestions: Actionable fix suggestions derived from the readings.
     """
 
     url: str
     lcp_ms: int | None = None
     lcp_url: str | None = None
-    cls: float | None = None
-    inp_ms: int | None = None
     fcp_ms: int | None = None
     ttfb_ms: int | None = None
-    slow_resources: list[dict[str, object]] = field(default_factory=list)
+    failed_stylesheets: list[dict[str, object]] = field(default_factory=list)
+    resources: list[dict[str, object]] = field(default_factory=list)
     suggestions: list[str] = field(default_factory=list)
 
     def to_text(self) -> str:
         """Render the report as a compact text block for the agent."""
-        lines = [
-            f"Web Vitals for {self.url} (measured in the current network environment)",
-        ]
-        metrics = (
-            ("LCP", self.lcp_ms, "ms", _LCP_THRESHOLDS),
-            ("CLS", self.cls, "", _CLS_THRESHOLDS),
-            ("INP", self.inp_ms, "ms", _INP_THRESHOLDS),
-            ("FCP", self.fcp_ms, "ms", _FCP_THRESHOLDS),
-            ("TTFB", self.ttfb_ms, "ms", _TTFB_THRESHOLDS),
-        )
-        for name, value, unit, thresholds in metrics:
+        lines = [f"Web Vitals for {self.url} (measured in the current network environment)"]
+        for label, value, thresholds in (
+            ("LCP", self.lcp_ms, _LCP_THRESHOLDS),
+            ("FCP", self.fcp_ms, _FCP_THRESHOLDS),
+            ("TTFB", self.ttfb_ms, _TTFB_THRESHOLDS),
+        ):
             if value is None:
-                note = "not measurable yet — interact with the page and re-check" if name == "INP" else "not available"
-                lines.append(f"{name}  n/a    —     {note}")
-                continue
-            rating = rate_metric(value, thresholds)
-            lines.append(f"{name}  {value}{unit:<4} {rating}")
+                lines.append(f"{label}  not available")
+            else:
+                lines.append(f"{label}  {value}ms  {rate_metric(value, thresholds)}")
 
-        if self.slow_resources:
-            lines.append("Slow resources:")
-            for res in self.slow_resources[:_MAX_SLOW_RESOURCES]:
+        if self.failed_stylesheets:
+            lines.append("Failed stylesheets:")
+            for sheet in self.failed_stylesheets:
+                lines.append(f"  - {_truncate_url(str(sheet.get('name', '')))} — HTTP {sheet.get('status', '')}")
+        if self.resources:
+            lines.append("Resources:")
+            for res in self.resources:
                 name = _truncate_url(str(res.get("name", "")))
                 duration = res.get("duration", 0)
                 res_type = res.get("type", "")
@@ -194,10 +169,10 @@ class WebVitalsReport:
 
 
 class WebVitalsCollector:
-    """One-shot Core Web Vitals collector bound to no persistent state."""
+    """One-shot page-load collector bound to no persistent state."""
 
     async def collect(self, page: Page, url: str) -> WebVitalsReport:
-        """Collect and grade Web Vitals for the given loaded page.
+        """Collect and grade the readings for the given loaded page.
 
         Retries once after a short wait when LCP has not been finalized yet
         (SPA navigations can settle the largest paint late).
@@ -213,7 +188,8 @@ class WebVitalsCollector:
         raw = await self._collect_once(page)
         if raw and raw.get("lcp") is None:
             await asyncio.sleep(_RETRY_WAIT_S)
-            raw = await self._collect_once(page) or {}
+            # A failed retry keeps the first snapshot: its TTFB, FCP and resources are still valid.
+            raw = await self._collect_once(page) or raw
 
         report = self._build_report(raw, url)
         return replace(report, suggestions=build_suggestions(report))
@@ -235,11 +211,10 @@ class WebVitalsCollector:
             url=url,
             lcp_ms=_as_int(raw.get("lcp")),
             lcp_url=_as_str(raw.get("lcpUrl")),
-            cls=_as_float(raw.get("cls")),
-            inp_ms=_as_int(raw.get("inp")),
             fcp_ms=_as_int(raw.get("fcp")),
             ttfb_ms=_as_int(raw.get("ttfb")),
-            slow_resources=[res for res in raw.get("resources", []) if isinstance(res, dict) and "name" in res],
+            failed_stylesheets=_named_entries(raw.get("failedStylesheets")),
+            resources=_named_entries(raw.get("resources")),
         )
 
 
@@ -268,32 +243,6 @@ def build_suggestions(report: WebVitalsReport) -> list[str]:
         "poor",
     ):
         suggestions.append("High TTFB — enable CDN caching and server-side response caching to cut first-byte latency.")
-    if report.cls is not None and rate_metric(report.cls, _CLS_THRESHOLDS) in (
-        "needs-improvement",
-        "poor",
-    ):
-        suggestions.append(
-            "Layout shift detected — reserve explicit width/height for images, ads, and "
-            "iframes so the page does not jump while loading."
-        )
-    if report.inp_ms is not None and rate_metric(report.inp_ms, _INP_THRESHOLDS) == "poor":
-        suggestions.append(
-            "Slow interaction response — reduce main-thread blocking (long tasks) and defer non-critical JavaScript."
-        )
-
-    if report.slow_resources:
-        domains: dict[str, int] = {}
-        for res in report.slow_resources:
-            name = str(res.get("name", ""))
-            domain = name.split("/")[2] if name.startswith(("http://", "https://")) else ""
-            if domain:
-                domains[domain] = domains.get(domain, 0) + 1
-        top_domain = max(domains.items(), key=lambda item: item[1], default=None)
-        if top_domain and top_domain[1] >= 2:
-            suggestions.append(
-                f"Multiple slow resources come from {top_domain[0]} — consider "
-                "preconnecting or moving it to a faster host."
-            )
     return suggestions
 
 
@@ -303,14 +252,14 @@ def _as_int(value: object) -> int | None:
     return None
 
 
-def _as_float(value: object) -> float | None:
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
-    return None
-
-
 def _as_str(value: object) -> str | None:
     return value if isinstance(value, str) and value else None
+
+
+def _named_entries(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        return []
+    return [item for item in value if isinstance(item, dict) and "name" in item]
 
 
 def _truncate_url(url: str, max_len: int = 200) -> str:

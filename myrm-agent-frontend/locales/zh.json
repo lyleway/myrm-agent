@@ -21697,14 +21697,8 @@
       "description": "为常用网站提供可执行工具包 — 加速重复浏览器操作",
       "loading": "加载域技能中...",
       "empty": "暂无域技能",
-      "builtinBadge": "内置",
-      "userBadge": "自定义",
       "tools": "{count} 个工具",
-      "domains": "域名",
-      "delete": "删除域技能",
-      "deleteSuccess": "已删除域技能「{name}」",
-      "deleteFailed": "删除域技能失败",
-      "confirmDelete": "确定删除域技能「{name}」吗？此操作不可撤销。"
+      "domains": "域名"
     },
     "savedSessions": {
       "title": "已保存的浏览器会话",
