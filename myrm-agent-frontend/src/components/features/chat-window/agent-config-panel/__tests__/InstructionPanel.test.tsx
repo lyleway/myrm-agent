@@ -6,7 +6,7 @@
  * The Monaco-based editor is replaced by a textarea stub; everything the panel hands to it is checked.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +19,7 @@ type EditorProps = ComponentProps<typeof SmartPromptEditor>;
 
 const editor = vi.hoisted(() => ({ props: undefined as EditorProps | undefined }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('next/dynamic', () => ({
   default: () =>
     function EditorStub(props: EditorProps) {

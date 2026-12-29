@@ -55,7 +55,7 @@ const stableT = Object.assign(
   { has: (key: string): boolean => key in DISCOVER_T },
 );
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

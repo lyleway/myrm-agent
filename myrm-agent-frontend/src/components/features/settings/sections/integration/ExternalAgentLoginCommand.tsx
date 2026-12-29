@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { ToggleGroup, ToggleGroupItem } from '@/components/primitives/toggle-group';
 import type { ExternalAgentShell } from '@/services/external-agents';

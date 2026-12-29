@@ -28,7 +28,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { MoreHorizontal, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { HtmlPreview } from '@/components/features/artifacts/renderers/MediaPreview';

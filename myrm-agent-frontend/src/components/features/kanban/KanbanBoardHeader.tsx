@@ -10,7 +10,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Layers, Sparkles, Users, GitCompare } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { KanbanBoard } from '@/services/kanban';

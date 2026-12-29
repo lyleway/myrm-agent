@@ -99,7 +99,7 @@ function getLocaleTexts(): Record<string, string> {
  *   with a single transparent reload + sessionStorage-based anti-loop guard
  * - Falls back to a user-friendly error page for other errors
  * - Zero external dependencies (no icon library) to stay resilient when chunks fail
- * - Browser-locale based i18n fallback (outside NextIntlClientProvider)
+ * - Browser-locale based i18n fallback (outside IntlProvider)
  */
 export class GlobalErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {

@@ -7,7 +7,7 @@
  * [POS] 集成目录的连接状态标签。目录卡片与引导页的工具选择共用，保证两处呈现一致。
  */
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { IconCheck } from './catalog-icons';
 import type { CatalogConnectionState } from './catalog-connection';

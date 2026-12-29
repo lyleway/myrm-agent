@@ -14,7 +14,7 @@
 'use client';
 
 import React, { memo, useRef, useEffect, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { PrototypeViewport } from './prototypeCanvasTypes';
 
 interface SelectedElementPayload {

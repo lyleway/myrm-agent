@@ -7,7 +7,7 @@ const mockListUnifiedRuns = vi.fn();
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

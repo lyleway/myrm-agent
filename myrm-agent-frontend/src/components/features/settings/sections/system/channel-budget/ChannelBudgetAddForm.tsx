@@ -23,7 +23,7 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconLoader, IconSave } from '@/components/features/icons/PremiumIcons';
 import { toast } from '@/lib/utils/toast';
 import type { ChannelBudgetPolicyFields } from '@/services/budget';

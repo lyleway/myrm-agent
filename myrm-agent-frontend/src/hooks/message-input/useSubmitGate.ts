@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useQuotaGuard } from '@/hooks/billing/useQuotaGuard';
 import { toast } from '@/lib/utils/toast';
 import type { File as ChatFile } from '@/store/chat/types';

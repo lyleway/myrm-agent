@@ -41,7 +41,7 @@ const growthTypeT = Object.assign((key: string) => growthTypeNames[key] ?? key, 
   has: (key: string) => key in growthTypeNames,
 });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => {
     if (namespace === 'growthDashboard.growthTypes') {
       return growthTypeT;

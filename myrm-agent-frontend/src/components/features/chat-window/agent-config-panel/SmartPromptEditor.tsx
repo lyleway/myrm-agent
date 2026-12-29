@@ -4,7 +4,7 @@ import { Loader2, History } from 'lucide-react';
 import { LazyMonacoEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils';
 import { isImeComposing } from '@/lib/utils/imeUtils';
 import {

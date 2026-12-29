@@ -23,7 +23,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderTree, Search } from 'lucide-react';
 import { FileTypeIcon } from '@/components/features/files/FileTypeIcon';
 import { useWorkspaceFiles } from '@/components/features/workspace-browser/useWorkspaceFiles';

@@ -8,7 +8,7 @@
 
 import { memo, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import LoginPrompt from '@/components/features/app-shell/login-prompt';
 import MemoryCommandCenter from '@/components/features/memory/command-center/MemoryCommandCenter';
 import MemoryClearAllDialog from '@/components/features/memory/dialogs/MemoryClearAllDialog';

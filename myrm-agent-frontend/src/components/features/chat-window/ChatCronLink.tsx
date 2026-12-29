@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Timer } from 'lucide-react';
 import { countChatCronJobs } from '@/services/cron';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';

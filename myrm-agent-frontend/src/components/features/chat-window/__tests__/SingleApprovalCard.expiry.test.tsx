@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SingleApprovalCard from '@/components/features/chat-window/SingleApprovalCard';
 import type { ToolApprovalRequest } from '@/store/chat/types';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));

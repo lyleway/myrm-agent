@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { createProject, getProjects, type Project } from '@/services/projects';
 import ProjectWorkspaceMount from '@/components/features/project-workspace/ProjectWorkspaceMount';

@@ -11,7 +11,7 @@ const modeKeys: Record<string, string> = {
   agent: 'AI Agent',
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => {
     const t = (key: string): string => {
       if (namespace === 'mode') {

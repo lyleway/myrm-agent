@@ -14,7 +14,7 @@
  */
 
 import React, { memo, useState, useCallback, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { getStorageUrl } from '@/lib/api-url';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Badge } from '@/components/primitives/badge';

@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { summarizeClarificationRecord } from '@/store/chat/hitlAnswerRecord';
 import type { ClarificationForm, HitlAnswerRecord } from '@/store/chat/types';
 

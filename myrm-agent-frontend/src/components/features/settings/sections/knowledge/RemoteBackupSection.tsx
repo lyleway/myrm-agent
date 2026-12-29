@@ -19,7 +19,7 @@
  */
 
 import { CircleCheck as CheckCircle, LoaderCircle as CircleNotch, CloudUpload as CloudArrowUp, Save as FloppyDisk, Plug as PlugsConnected, CircleX as XCircle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';

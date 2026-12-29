@@ -14,7 +14,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ContextWatermarkMetrics } from './useContextWatermarkMetrics';
 
 interface TurnGrowthSparklineProps {

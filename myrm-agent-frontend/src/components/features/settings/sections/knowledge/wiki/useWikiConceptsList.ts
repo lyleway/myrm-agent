@@ -6,7 +6,7 @@
  * [POS] Settings Wiki 词条管理业务逻辑 Hook
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import type { TreeApi } from 'react-arborist';
 import { wikiService, Concept, TreeNode } from '@/services/wikiService';

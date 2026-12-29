@@ -20,7 +20,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
 import {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconRefresh, IconAlertCircle } from '@/components/features/icons/PremiumIcons';
 import SettingsSection from '../SettingsSection';
 import BudgetPolicySection from './BudgetPolicySection';

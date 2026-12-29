@@ -17,7 +17,7 @@
  */
 
 import { memo, useEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Users, Bot, Search, Plus, Loader2, X, Lightbulb, Users as UsersThree } from 'lucide-react';
 
 import { toast } from 'sonner';

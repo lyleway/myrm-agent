@@ -6,7 +6,7 @@
  * [POS] 按项目状态显示可用动作：进行中可暂停 / 取消，已暂停可恢复 / 取消，终态可重跑 / 删除；破坏性或影响面大的动作先二次确认。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCheck, Loader2, Pause, Play, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import type { BatchProjectDetail } from '@/services/batch-directory';

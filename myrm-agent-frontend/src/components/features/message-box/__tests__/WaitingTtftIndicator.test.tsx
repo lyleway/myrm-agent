@@ -6,7 +6,7 @@ import WaitingTtftIndicator from '../WaitingTtftIndicator';
 const translate = (key: string, params?: Record<string, unknown>) =>
   params ? `${key}:${JSON.stringify(params)}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => translate,
 }));
 

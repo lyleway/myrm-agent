@@ -17,7 +17,7 @@ import type { MemoryCommandCenterResponse, MemoryCommandDiagnosticHistoryItem } 
 import { MemoryDoctorPanel } from '../command-center/MemoryCommandCenterDoctorPanel';
 import type { DoctorExecutableAction } from '../command-center/memoryDoctorModel';
 
-type MemoryTranslation = ReturnType<typeof import('next-intl').useTranslations<'memory'>>;
+type MemoryTranslation = ReturnType<typeof import('use-intl').useTranslations<'memory'>>;
 
 const t = ((key: string, values?: Record<string, unknown>) =>
   values ? `${key}:${Object.values(values).join(',')}` : key) as unknown as MemoryTranslation;

@@ -15,7 +15,7 @@
 
 import { RefreshCw as ArrowsClockwise, Check, CircleCheck as CheckCircle, Copy, Globe, LockKeyhole as LockKey, LockKeyholeOpen as LockKeyOpen, Activity as Pulse, ShieldCheck, CircleAlert as WarningCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

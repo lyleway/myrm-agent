@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Check, Loader2, X } from 'lucide-react';
 import { useToast } from '@/hooks/shared/useToast';
 import { Button } from '@/components/primitives/button';

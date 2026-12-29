@@ -2,7 +2,7 @@
 
 import type { TreeApi } from 'react-arborist';
 import { Tree } from 'react-arborist';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronRight, ChevronDown, Folder, FileText, Edit2 } from 'lucide-react';
 import { IconLoader, IconTrash } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';

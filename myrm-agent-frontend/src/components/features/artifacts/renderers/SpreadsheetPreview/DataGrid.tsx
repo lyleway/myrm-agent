@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';

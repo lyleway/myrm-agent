@@ -6,7 +6,7 @@ import { KnowledgePatchContent } from '../KnowledgePatchContent';
 import { McpElicitationContent } from '../McpElicitationContent';
 import { makeApproval } from './approvalKit';
 
-vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
 
 afterEach(cleanup);
 

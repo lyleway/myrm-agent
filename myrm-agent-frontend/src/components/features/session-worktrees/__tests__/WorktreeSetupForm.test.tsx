@@ -9,7 +9,7 @@ import { WorktreeSetupForm } from '../WorktreeSetupForm';
 
 const hoisted = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/services/sessionWorktrees', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/sessionWorktrees')>()),
   getWorktreeSetup: (...args: unknown[]) => hoisted.read(...args),

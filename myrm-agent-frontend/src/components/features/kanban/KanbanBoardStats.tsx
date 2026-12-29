@@ -11,7 +11,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { BoardSummary, TaskStatus } from '@/services/kanban';
 import { STATUS_COLUMNS } from './kanban-styles';

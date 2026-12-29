@@ -9,7 +9,7 @@ const TRUNCATED_NOTE = 'Earlier runs in this range are not shown.';
 
 const stableT = (key: string) => (key === 'skillTrends.truncated' ? TRUNCATED_NOTE : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

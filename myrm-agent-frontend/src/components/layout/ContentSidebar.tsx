@@ -21,7 +21,7 @@
 
 import { memo, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import { ChatSidebarContent } from './ChatSidebarContent';

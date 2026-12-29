@@ -16,7 +16,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, RefreshCw, MessageSquare, MessagesSquare, User, Bot, FileEdit, Search } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

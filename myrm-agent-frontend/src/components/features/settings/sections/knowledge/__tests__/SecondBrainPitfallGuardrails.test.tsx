@@ -6,7 +6,7 @@ import SecondBrainPitfallGuardrails from '../SecondBrainPitfallGuardrails';
 const stableT = (key: string) => key;
 let currentLocale = 'en';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => currentLocale,
 }));

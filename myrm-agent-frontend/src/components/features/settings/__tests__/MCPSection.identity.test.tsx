@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 
 const stableT = (key: string, values?: Record<string, string>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/store/useConfigStore', () => ({ default: () => mocks.store }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/hooks/settings/useMcpSecurityGate', () => ({

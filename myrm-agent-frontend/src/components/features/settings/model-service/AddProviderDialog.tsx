@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/primitives/dialog';
 import { CUSTOM_PROVIDER_TYPES, CUSTOM_PROVIDER_TYPE_INFO, CustomProviderType } from '@/store/config/providerTypes';
 

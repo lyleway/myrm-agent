@@ -18,7 +18,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { workspaceRelativePath } from '@/lib/utils/pathValidation';
 import type { FileEntry } from '@/services/chat';

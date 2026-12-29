@@ -7,7 +7,7 @@ import * as llmConfig from '@/services/llm-config';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

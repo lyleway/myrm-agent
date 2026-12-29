@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import WikiGraphInsightsPanel from '../WikiGraphInsightsPanel';
 import { wikiService, type WikiGraphInsights } from '@/services/wikiService';
@@ -8,7 +8,7 @@ import en from '../../../../../locales/en.json';
 import zh from '../../../../../locales/zh.json';
 
 // The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/services/wikiService', () => ({
   wikiService: { getGraphInsights: vi.fn() },
@@ -42,9 +42,9 @@ const INSIGHTS: WikiGraphInsights = {
 
 const renderPanel = (locale: keyof typeof LOCALE_MESSAGES, onSelectNode?: (nodeId: string) => void) =>
   render(
-    <NextIntlClientProvider locale={locale} messages={{ library: { graph: LOCALE_MESSAGES[locale].library.graph } }}>
+    <IntlProvider locale={locale} messages={{ library: { graph: LOCALE_MESSAGES[locale].library.graph } }}>
       <WikiGraphInsightsPanel agentId="agent-1" onSelectNode={onSelectNode} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 
 describe('WikiGraphInsightsPanel', () => {

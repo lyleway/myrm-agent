@@ -13,7 +13,7 @@
  * [POS]
  * 手机不显示桌面的选项区（ComposerOptionsRegion），那里的选项在这里以操作表呈现；关闭操作表由入口项自己触发。
  */
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import IncognitoModeToggle from '@/components/features/message-input-actions/IncognitoModeToggle';
 import KnowledgePickerPopover from '@/components/features/message-input-actions/KnowledgePickerPopover';

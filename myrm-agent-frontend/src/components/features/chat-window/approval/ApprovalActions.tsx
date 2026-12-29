@@ -13,7 +13,7 @@
  */
 
 import { CheckCircle2, Globe, MessageSquareX, Pencil, ShieldAlert } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import type { ToolApprovalRequest } from '@/store/chat/types';

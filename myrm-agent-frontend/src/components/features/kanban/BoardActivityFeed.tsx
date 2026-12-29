@@ -12,7 +12,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { BoardEvent } from '@/services/kanban';
 import { listBoardEvents } from '@/services/kanban';

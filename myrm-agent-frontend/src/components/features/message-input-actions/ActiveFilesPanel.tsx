@@ -16,7 +16,7 @@ import useArtifactPortalStore from '@/store/useArtifactPortalStore';
 import { FileIconSVG } from './FileIconSVG';
 import { collectActiveFiles, formatBytes, type ActiveFile } from './activeFiles';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { Artifact } from '@/store/chat/types';
 import { openWorkspaceFileInPortal } from '@/services/deliverable/openWorkspaceFileInPortal';
 

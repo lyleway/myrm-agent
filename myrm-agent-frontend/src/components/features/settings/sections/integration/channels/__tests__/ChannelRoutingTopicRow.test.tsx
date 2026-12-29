@@ -12,7 +12,7 @@ const configState = vi.hoisted(() => ({
 const stableT = (key: string, values?: Record<string, unknown>) =>
   values && 'minutes' in values ? `${key}:${values.minutes}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

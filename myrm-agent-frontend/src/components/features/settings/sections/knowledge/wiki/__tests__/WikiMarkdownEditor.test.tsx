@@ -19,7 +19,7 @@ const { getMountedEditor, setMountedEditor, getMountedMonaco, setMountedMonaco }
 });
 
 // Real zh messages for the editor's own snippets; the toolbar and tabs keep the identity translator.
-vi.mock('next-intl', async () => {
+vi.mock('use-intl', async () => {
   const real = await (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh');
   const identity = Object.assign((key: string) => key, { has: (key: string) => key.trim().length > 0 });
   return {

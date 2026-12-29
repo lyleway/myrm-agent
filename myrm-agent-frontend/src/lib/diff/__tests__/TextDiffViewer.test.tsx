@@ -8,7 +8,7 @@ vi.mock('next-themes', () => ({
 
 const stableT = (key: string, values?: Record<string, number>) => (values ? `${key} ${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

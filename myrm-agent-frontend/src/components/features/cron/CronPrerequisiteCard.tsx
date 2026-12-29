@@ -7,7 +7,7 @@
  */
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldAlert, ShieldCheck, ChevronDown, ChevronUp, CheckCircle2, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PrerequisiteCheckResponse } from '@/services/cron';

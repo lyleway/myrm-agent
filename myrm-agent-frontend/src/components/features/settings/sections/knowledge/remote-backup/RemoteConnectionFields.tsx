@@ -15,7 +15,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import type { BackupSyncConfigValue } from '@/services/config';
 import { TextField } from './TextField';

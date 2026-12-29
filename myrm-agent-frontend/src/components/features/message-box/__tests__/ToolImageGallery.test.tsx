@@ -5,7 +5,7 @@ import type { ToolImageOutput } from '@/store/chat/types';
 const stableT = (key: string, values?: Record<string, string | number>) =>
   values ? `${key}:${Object.values(values).join('|')}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

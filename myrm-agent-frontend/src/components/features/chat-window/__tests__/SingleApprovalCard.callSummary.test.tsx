@@ -15,7 +15,7 @@ import { approvalRequest } from './approvalKit';
 const { locale } = vi.hoisted(() => ({ locale: { current: 'en' } }));
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => locale.current,
   useTranslations: () => stableT,
 }));

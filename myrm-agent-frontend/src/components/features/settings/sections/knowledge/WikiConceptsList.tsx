@@ -6,7 +6,7 @@
  * [POS] Settings → Wiki → 词条管理 Tab 编排层
  */
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/primitives/card';

@@ -18,7 +18,7 @@
  */
 
 import { Maximize2, Minimize2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import BaseModelSelector from '@/components/features/message-input-actions/BaseModelSelector';
 import SearchModeSelector from '@/components/features/message-input-actions/SearchModeSelector';

@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Activity, ArrowLeft, CheckCircle2, ExternalLink, Maximize2, XCircle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { mobileApiRequest, scheduleMobilePairRefresh } from '@/lib/mobileRemote';
 import { useBrowserTakeoverActions } from '@/hooks/approval/useBrowserTakeoverActions';

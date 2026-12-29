@@ -15,7 +15,7 @@
 'use client';
 
 import React, { useMemo, useCallback, useState, useEffect, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, CheckCircle2, ChevronRight, Hourglass, Users } from 'lucide-react';
 import { useSubagentStore, type SubagentNode, type SubagentStatus } from '@/store/chat/useSubagentStore';
 import { AgentAvatar } from '@/components/agent/AgentAvatar';

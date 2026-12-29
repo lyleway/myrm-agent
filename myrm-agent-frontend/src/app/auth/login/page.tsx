@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { Card } from '@/components/primitives/card';

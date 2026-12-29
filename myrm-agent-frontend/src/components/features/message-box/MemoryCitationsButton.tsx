@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { Copy, Check } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';

@@ -6,7 +6,7 @@
  * [POS] 总览页的操作卡; 编译进行中 (队列 processing > 0 或本页刚触发) 时禁用维护与重建索引。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconDatabase, IconGlow, IconStop, IconWrench } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

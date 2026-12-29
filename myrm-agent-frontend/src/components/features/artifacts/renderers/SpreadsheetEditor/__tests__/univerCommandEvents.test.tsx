@@ -12,7 +12,7 @@ const { translate, univerApis } = vi.hoisted(() => ({
   univerApis: [] as FUniver[],
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => translate }));
+vi.mock('use-intl', () => ({ useTranslations: () => translate }));
 vi.mock('@univerjs/preset-sheets-core', () => ({ UniverSheetsCorePreset: () => ({}) }));
 vi.mock('@univerjs/preset-sheets-core/locales/en-US', () => ({ default: {} }));
 // The real Univer core and sheets facade, without the render engine and UI that jsdom cannot host: the editor's

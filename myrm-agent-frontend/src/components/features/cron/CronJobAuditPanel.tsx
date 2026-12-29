@@ -14,7 +14,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Loader2, PauseCircle } from 'lucide-react';
 import { toast } from 'sonner';

@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderOpen, CheckCircle2, AlertTriangle, Loader2, Layers, CheckSquare, Square } from 'lucide-react';
 import {
   Dialog,

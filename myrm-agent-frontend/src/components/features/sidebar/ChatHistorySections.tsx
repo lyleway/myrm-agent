@@ -31,7 +31,7 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ChevronDown, Pin } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback } from 'react';
 import { useDndAccessibility } from '@/hooks/ui/useDndAccessibility';
 import { cn } from '@/lib/utils/classnameUtils';

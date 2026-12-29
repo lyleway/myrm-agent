@@ -10,7 +10,7 @@
  */
 
 import React, { memo, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { getStorageUrl } from '@/lib/api';
 import DocumentSelectionToolbar from '../../portal/DocumentSelectionToolbar';
 

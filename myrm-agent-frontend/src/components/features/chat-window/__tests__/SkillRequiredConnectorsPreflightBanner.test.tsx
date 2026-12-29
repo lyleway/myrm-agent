@@ -21,7 +21,7 @@ const stableT = (key: string) => {
   return messages[key] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

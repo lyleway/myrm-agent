@@ -19,7 +19,7 @@
  */
 
 import React, { useRef, useCallback, useEffect, useId, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   FolderGit2,
   FolderTree,

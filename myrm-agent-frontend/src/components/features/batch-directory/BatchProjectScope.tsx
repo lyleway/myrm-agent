@@ -6,7 +6,7 @@
  * [POS] 描述批量项目「对什么目录跑什么」的范围信息；提示词与产物规则为空时不渲染，缺失产物目录仅在存在时渲染。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderOpen, XCircle } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

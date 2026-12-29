@@ -13,7 +13,7 @@
  * Where the tokens of the context window went. Shown in the usage ring tooltip and at the top of the strategy panel.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ContextBudget } from '@/store/chat/types';
 import { formatTokens } from './contextUsageFormat';
 

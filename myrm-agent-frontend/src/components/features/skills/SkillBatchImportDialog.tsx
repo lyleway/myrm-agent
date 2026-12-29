@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Upload, File, Loader2, AlertCircle, CheckCircle2, DownloadCloud } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useDragDrop } from '@/hooks/ui/useDragDrop';

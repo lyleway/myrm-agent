@@ -18,7 +18,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { RefreshCw, AlertCircle, Network as TreeStructure } from 'lucide-react';
 
 import {

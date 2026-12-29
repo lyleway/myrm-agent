@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCircle2, AlertCircle, Trash2, Settings, Download } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import Toggle from '../common/Toggle';

@@ -6,7 +6,7 @@
  * [POS] 心跳设置里的「上次运行」一行：结果用定时任务的运行状态词；无内容的健康巡检以 skipped 结束，不是警示，所以只有失败着色。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isFailedRunStatus, runStatusLabelKey } from '@/components/features/cron/cron-utils';
 import { cn } from '@/lib/utils/classnameUtils';
 import { parseServerTimestamp } from '@/lib/utils/timeUtils';

@@ -13,7 +13,7 @@
 
 import type { ChangeEvent } from 'react';
 import { Paperclip, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { KanbanAttachment } from './useKanbanAttachmentUpload';
 
 interface KanbanAttachmentFieldProps {

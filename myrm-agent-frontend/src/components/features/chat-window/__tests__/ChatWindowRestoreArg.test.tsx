@@ -25,7 +25,7 @@ vi.mock('next/navigation', () => ({
 const stableT = (key: string, values?: Record<string, string>) =>
   values?.restoreArg ? `${key}:${values.restoreArg}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

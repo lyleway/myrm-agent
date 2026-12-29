@@ -29,7 +29,7 @@ const { focusMessageInput, folder, stableT, toastInfo } = vi.hoisted(() => ({
 }));
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: toastInfo } }));
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/chat/focusMessageInput', () => ({ focusMessageInput }));
 vi.mock('@/hooks/message-input/useDesktopFolderDrop', () => ({
   useDesktopFolderDrop: () => ({ isDraggingOver: folder.dragging }),

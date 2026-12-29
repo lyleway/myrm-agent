@@ -20,7 +20,7 @@ const tFn = (key: string, values?: Record<string, string | number>): string => {
 };
 tFn.has = (key: string): boolean => key in translations;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => tFn,
 }));
 

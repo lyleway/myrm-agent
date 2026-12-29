@@ -56,7 +56,7 @@ const kit = vi.hoisted(() => ({
 }));
 export { kit };
 
-vi.mock('next-intl', () => ({ useTranslations: () => kit.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => kit.t }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: kit.toast }));
 vi.mock('@/store/config/visionConfigGap', () => ({ showVisionNotConfiguredToast: kit.visionToast }));
 vi.mock('@/lib/deploy-mode', async (importOriginal) => ({

@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/primitives/button';
 import { redactErrorMessage } from '@/lib/utils/error-handling';

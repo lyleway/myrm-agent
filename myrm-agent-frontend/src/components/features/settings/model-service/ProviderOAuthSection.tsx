@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2, LogIn, LogOut, ExternalLink, Copy, Check, ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useCopyFeedback } from '@/hooks/shared/useCopyFeedback';

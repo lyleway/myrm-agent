@@ -14,7 +14,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ListChecks, Plus, Trash2, Video } from 'lucide-react';
 import type { WorkflowIntentPlan, WorkflowPlanStep } from '@/services/skill/recorder';
 

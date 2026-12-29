@@ -1,7 +1,7 @@
 'use client';
 
 import { Archive, FileText, Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   IconBrain,

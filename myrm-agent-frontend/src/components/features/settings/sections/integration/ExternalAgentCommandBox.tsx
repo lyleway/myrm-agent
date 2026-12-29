@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, Copy } from 'lucide-react';
 
 import { useCopyFeedback } from '@/hooks/shared/useCopyFeedback';

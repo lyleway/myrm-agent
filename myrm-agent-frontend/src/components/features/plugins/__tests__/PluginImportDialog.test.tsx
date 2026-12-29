@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { confirmResult, previewPayload, serverPreview, skillPreview } from './pluginImportTestKit';
 
-vi.mock('next-intl', async () => {
+vi.mock('use-intl', async () => {
   const kit = await import('./pluginImportTestKit');
   return { useTranslations: kit.useTranslationsStub, useLocale: () => 'en' };
 });

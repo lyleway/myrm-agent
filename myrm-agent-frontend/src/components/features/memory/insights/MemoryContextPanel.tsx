@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { getMemoryContext } from '@/services/memory';
 import { IconLoader } from '@/components/features/icons/PremiumIcons';
 import { Brain, User } from 'lucide-react';

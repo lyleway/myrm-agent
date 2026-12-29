@@ -8,7 +8,7 @@ import { useMobileSheetEntries } from '../useMobileSheetEntries';
 
 const hoisted = vi.hoisted(() => ({ fork: vi.fn(), toast: vi.fn(), addPane: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/services/fork-api', () => ({ forkConversation: (...args: unknown[]) => hoisted.fork(...args) }));
 vi.mock('@/services/i18nToastService', () => ({ showI18nToast: (...args: unknown[]) => hoisted.toast(...args) }));
 vi.mock('@/store/useWorkspaceStore', () => ({

@@ -6,7 +6,7 @@
 
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import {
   approveAllBatchResults,

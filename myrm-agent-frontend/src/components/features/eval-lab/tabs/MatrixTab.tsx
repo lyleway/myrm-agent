@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Grid3X3 } from 'lucide-react';
 
 import MatrixResultView, { type MatrixReportData } from '../components/MatrixResultView';

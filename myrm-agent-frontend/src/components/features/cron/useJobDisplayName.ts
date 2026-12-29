@@ -7,7 +7,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { HEARTBEAT_JOB_NAME } from './cron-utils';
 
 export function useJobDisplayName(): (name: string) => string {

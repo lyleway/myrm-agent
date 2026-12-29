@@ -17,7 +17,7 @@ import React, { memo, useMemo, useRef, useEffect, useState, useCallback, lazy, S
 import DOMPurify from 'dompurify';
 import { cn } from '@/lib/utils/classnameUtils';
 import { requestUntrustedLink } from '@/lib/untrusted-link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IMAGE_LAZY_LOAD_MARGIN, LARGE_FILE_THRESHOLD } from '@/lib/constants/artifact';
 import { buildWidgetSrcdoc, subscribeHostThemeVars } from '@/lib/widget-theme-bridge';
 import { useWidgetStorage } from '@/hooks/workspace/useWidgetStorage';

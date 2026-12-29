@@ -14,7 +14,7 @@ const translate = vi.hoisted(() => (key: string, params?: Record<string, unknown
 });
 const mockRunManualCompaction = vi.hoisted(() => vi.fn());
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => translate,
 }));
 

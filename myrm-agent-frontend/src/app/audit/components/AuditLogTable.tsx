@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useEffectEvent } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/primitives/table';
 import { Badge } from '@/components/primitives/badge';

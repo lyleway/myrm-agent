@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ArrowRight, Check, GitMerge, RotateCcw, Trash2, Clock, Pencil } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PendingMemory, ConflictResolution } from '@/store/memory';

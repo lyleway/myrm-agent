@@ -14,7 +14,7 @@
  */
 
 import { AlertTriangle, CheckCircle2, Clock, Eye, EyeOff, Key, Lock, Plus, ShieldCheck, Trash2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback, useEffect, useId, useState } from 'react';
 
 import { Badge } from '@/components/primitives/badge';

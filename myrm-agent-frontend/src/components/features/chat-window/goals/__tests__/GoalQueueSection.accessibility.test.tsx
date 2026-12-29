@@ -6,7 +6,7 @@ import { useGoalStore } from '@/store/chat/goals/useGoalStore';
 import { expectDefined } from '@/test-utils/expectDefined';
 import { GoalQueueSection } from '../GoalQueueSection';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 describe('GoalQueueSection keyboard reordering', () => {
   it('names the grip and announces the goal objective instead of the goal id', async () => {

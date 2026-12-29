@@ -6,7 +6,7 @@
  * [POS] UsageStatisticsSection 的总览区块，纯展示，数据与刷新由父级持有。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import SettingsSection from '../SettingsSection';
 import {
   IconDatabase,

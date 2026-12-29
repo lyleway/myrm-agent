@@ -13,14 +13,14 @@ vi.mock('@/store/useChatStore', () => ({
   default: (selector: (state: typeof chatState) => unknown) => selector(chatState),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
-vi.mock('next-intl', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next-intl')>();
+vi.mock('use-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('use-intl')>();
   return { ...actual, useLocale: () => 'en' };
 });
 
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CatchupBrief } from '@/services/chat';
@@ -45,9 +45,9 @@ const digestEvent = (chatId: string, phase: string) =>
 
 async function renderInbox() {
   const view = render(
-    <NextIntlClientProvider locale="en" messages={{ Catchup: enMessages.Catchup }}>
+    <IntlProvider locale="en" messages={{ Catchup: enMessages.Catchup }}>
       <CatchupInbox />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
   await act(async () => {
     await Promise.resolve();

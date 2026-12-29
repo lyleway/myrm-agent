@@ -6,7 +6,7 @@ import type { ImportUrlsResultResponse, UrlImportErrorCode, UrlImportItemResult 
 import type { MockLocale } from '@/test-utils/realIntl';
 
 let locale: MockLocale = 'en';
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale));
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));

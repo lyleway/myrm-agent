@@ -27,7 +27,7 @@ import { McpAppViewer } from '../McpAppViewer';
 const intl = vi.hoisted(() => ({ locale: 'en' as MockLocale }));
 const { fetchWithTimeout } = vi.hoisted(() => ({ fetchWithTimeout: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 vi.mock('@/lib/api', () => ({ fetchWithTimeout }));
 
 const connector = (name: string): MCPServiceConfig => ({

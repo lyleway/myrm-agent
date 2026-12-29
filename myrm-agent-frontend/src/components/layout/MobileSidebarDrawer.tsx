@@ -14,7 +14,7 @@
  */
 
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import BrandLogo from '@/components/features/app-shell/BrandLogo';
 import type { NavTab } from './NavBar';

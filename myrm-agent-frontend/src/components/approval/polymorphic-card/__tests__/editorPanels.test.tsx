@@ -4,7 +4,7 @@ import { SkillApprovalContent } from '../SkillApprovalContent';
 import { ToolClarificationContent } from '../ToolClarificationContent';
 import { BARE_DESTRUCTIVE_TEXT, makeApproval } from './approvalKit';
 
-vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
 vi.mock(
   '@/components/features/app-shell/lazy-monaco-editor',
   async () => (await import('./approvalStubs')).monacoModule,

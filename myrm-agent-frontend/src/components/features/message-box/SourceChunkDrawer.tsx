@@ -14,7 +14,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { BookOpen, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/primitives/sheet';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { WikiSourceLevel } from '@/store/chat/types';
 import { recordSnippetClose, recordSnippetOpen, type WikiEvidenceSurface } from '@/services/wiki/evidenceMetrics';
 import {

@@ -4,7 +4,7 @@ import en from '../../../../../../locales/en.json';
 import zh from '../../../../../../locales/zh.json';
 
 // The global test setup replaces next-intl, so the real formatter is loaded explicitly.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const locales = { en, zh } as const;
 

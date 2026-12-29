@@ -9,7 +9,7 @@ import LinkEmbedSettings from '../LinkEmbedSettings';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 beforeEach(() => {
   useEmbedConsentStore.setState({ embedMode: 'ask', allowedProviders: [] });

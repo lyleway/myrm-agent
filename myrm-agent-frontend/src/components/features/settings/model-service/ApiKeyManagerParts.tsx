@@ -7,7 +7,7 @@
  */
 
 import { memo, useState, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, X, RefreshCw, Loader2, Plus, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';

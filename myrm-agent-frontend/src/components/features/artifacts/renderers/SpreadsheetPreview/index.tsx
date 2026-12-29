@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { parseCsv } from './CsvParser';
 import DataGrid from './DataGrid';
 import { getStorageUrl } from '@/lib/api';

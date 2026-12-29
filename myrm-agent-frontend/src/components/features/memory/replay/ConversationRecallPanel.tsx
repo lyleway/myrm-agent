@@ -15,7 +15,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { ArchiveRestore, ExternalLink, Loader2, RefreshCw, SearchX } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 

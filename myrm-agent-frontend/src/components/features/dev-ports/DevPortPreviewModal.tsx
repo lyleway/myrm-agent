@@ -15,7 +15,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { DevPortInfo } from '@/services/devPorts';
 import { closeDevPort, createDevPortTunnel } from '@/services/devPorts';
 import {

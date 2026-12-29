@@ -21,7 +21,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronUp, ClipboardList } from 'lucide-react';
 import type { ProgressItem } from '@/store/chat/types';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useMcpServerNameResolver } from '@/hooks/shared/useMcpServerNameResolver';
 import { StepDetailModal } from './StepDetailModal';
 

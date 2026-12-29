@@ -6,7 +6,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import BrandLogo from '@/components/features/app-shell/BrandLogo';
 import { cn } from '@/lib/utils';
 

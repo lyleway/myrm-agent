@@ -10,7 +10,7 @@ const stableT = vi.hoisted(() =>
     has: (key: string) => key.trim().length > 0,
   }),
 );
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 const localize = (message: string | undefined) => renderHook(() => useApplyMessage()).result.current(message);
 

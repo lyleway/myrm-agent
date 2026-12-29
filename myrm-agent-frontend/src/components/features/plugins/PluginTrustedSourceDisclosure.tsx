@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isSandbox } from '@/lib/deploy-mode';
 import { IconAlertTriangle, IconShieldCheck, IconTerminal, IconFolder } from '@/components/features/icons/PremiumIcons';

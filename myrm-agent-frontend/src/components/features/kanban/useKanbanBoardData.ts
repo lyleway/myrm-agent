@@ -13,7 +13,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import type { BoardSummary, KanbanTask, TaskDependency, TaskStatus } from '@/services/kanban';
 import { getBoardSummary, listBoardEdges, listTasks } from '@/services/kanban';

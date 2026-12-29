@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Plug, Search } from 'lucide-react';
 import { Input } from '@/components/primitives/input';
 import type { MCPServiceConfig } from '@/store/config/types';

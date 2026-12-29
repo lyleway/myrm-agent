@@ -12,7 +12,7 @@
  * （任务 id、列状态枚举），这里统一换成当前语言和用户看得懂的名称；站点只负责提供「id → 名称」。
  */
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { Announcements, ScreenReaderInstructions, UniqueIdentifier } from '@dnd-kit/core';
 
 interface DndAccessibility {

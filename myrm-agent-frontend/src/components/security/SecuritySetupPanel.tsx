@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { getConfigSyncManager } from '@/services/config';
 import type { SecurityDashboardSettingsConfigValue } from '@/services/config/types';
 import type { SecuritySetupHints } from './types';

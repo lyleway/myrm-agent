@@ -14,7 +14,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { History, ShieldAlert, User, Bot, Wrench, ChevronUp } from 'lucide-react';
 import type { CompactedMessageSnapshot } from './compactionTypes';
 

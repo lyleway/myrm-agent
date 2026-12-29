@@ -17,7 +17,7 @@ import { approvalRequest, kit } from './approvalKit';
 
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));

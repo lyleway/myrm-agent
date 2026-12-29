@@ -16,7 +16,7 @@
 
 import { CircleCheck as CheckCircle, Clock, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import { formatBackupDate } from '@/lib/instance-archive/format';
 import { errorCodeKey, type AutoSyncStatus } from './remoteBackupApi';

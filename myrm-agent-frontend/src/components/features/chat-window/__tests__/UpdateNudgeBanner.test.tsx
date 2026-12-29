@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 // Interpolation values are part of the output, so the version the banner passes on can be asserted.
 const stableT = (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

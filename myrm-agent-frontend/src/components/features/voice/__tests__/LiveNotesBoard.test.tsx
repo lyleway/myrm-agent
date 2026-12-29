@@ -12,7 +12,7 @@ import React from 'react';
 import type { LiveMeetingSnapshot } from '@/services/liveMeeting';
 
 const t = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => t,
 }));
 

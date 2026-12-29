@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { MemoryDomainMeshPanel } from '../mesh/MemoryDomainMeshPanel';
 import * as domainMeshService from '@/services/memory/domainMesh';
@@ -8,7 +8,7 @@ import en from '../../../../../locales/en.json';
 import zh from '../../../../../locales/zh.json';
 
 // The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/services/memory/domainMesh', () => ({
   getDomainMeshOverview: vi.fn(),
@@ -20,9 +20,9 @@ const LOCALE_MESSAGES = { en, zh } as const;
 const renderPanel = (locale: keyof typeof LOCALE_MESSAGES = 'en') => {
   const { mesh, types } = LOCALE_MESSAGES[locale].memory;
   return render(
-    <NextIntlClientProvider locale={locale} messages={{ memory: { mesh, types } }}>
+    <IntlProvider locale={locale} messages={{ memory: { mesh, types } }}>
       <MemoryDomainMeshPanel />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 };
 

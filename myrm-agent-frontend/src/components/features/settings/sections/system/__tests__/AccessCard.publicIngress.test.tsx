@@ -15,7 +15,7 @@ import {
   type CardOptions,
 } from './accessCardTestKit';
 
-vi.mock('next-intl', async () => (await import('./accessCardTestKit')).nextIntlMock);
+vi.mock('use-intl', async () => (await import('./accessCardTestKit')).nextIntlMock);
 vi.mock(import('@/lib/deploy-mode'), async (importOriginal) => ({
   ...(await importOriginal()),
   ...(await import('./accessCardTestKit')).deployModeOverrides,

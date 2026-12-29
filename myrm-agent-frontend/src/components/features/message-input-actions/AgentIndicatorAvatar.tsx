@@ -17,7 +17,7 @@
 
 import { Network as AiNetworkIcon, Bot as BotIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { AgentIcon } from '@/components/agent/agent-icons';
 import { findLucideIcon } from '@/components/agent/lucide-icon-resolver';

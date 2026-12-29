@@ -36,7 +36,7 @@ function stub(mock: string, tag: StubTag = 'div', contentProp = 'children') {
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/hooks/message-input/useSmoothStream', () => ({
   useSmoothStream: () => ({ addChunk: vi.fn(), displayedContent: '', flush: vi.fn(), reset: vi.fn() }),
 }));

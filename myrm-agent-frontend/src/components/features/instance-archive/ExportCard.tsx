@@ -15,7 +15,7 @@
 
 import { Archive, CircleCheck as CheckCircle, LoaderCircle as CircleNotch, Download as DownloadSimple, LockKeyhole as LockKey, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';

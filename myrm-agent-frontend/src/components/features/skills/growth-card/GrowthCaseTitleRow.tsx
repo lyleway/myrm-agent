@@ -5,7 +5,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useGrowthTypeLabel } from '@/components/features/growth/useGrowthTypeLabel';
 import { Badge } from '@/components/primitives/badge';

@@ -21,7 +21,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import useChatStore from '@/store/useChatStore';
 import { answerClarificationWithResume } from '@/store/chat/clarificationCardAnswer';

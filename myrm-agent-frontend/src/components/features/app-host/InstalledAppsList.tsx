@@ -16,7 +16,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { AppWindow } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { useArtifactAppsStore } from '@/store/useArtifactAppsStore';

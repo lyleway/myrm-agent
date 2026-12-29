@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { flushSync } from 'react-dom';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowLeft, ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useDebouncedValue } from '@/hooks/shared/useDebouncedValue';

@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { LazyMonacoEditor as Editor } from '@/components/features/app-shell/lazy-monaco-editor';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 

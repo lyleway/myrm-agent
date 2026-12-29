@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Brain, Search, Database, PenLine } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { MemoryBriefData, MemoryBriefStatus } from '@/store/chat/types';

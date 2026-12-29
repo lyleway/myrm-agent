@@ -6,7 +6,7 @@ import { LifeStatusCapsule } from '../LifeStatusCapsule';
 const stableT = (key: string, params?: { count?: number }) =>
   params?.count === undefined ? key : `${key}|count=${params.count}`;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

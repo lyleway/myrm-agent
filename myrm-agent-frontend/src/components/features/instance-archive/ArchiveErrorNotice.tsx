@@ -13,7 +13,7 @@
 
 import { CircleAlert as WarningCircle } from 'lucide-react';
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { archiveErrorMessageKey } from '@/lib/instance-archive/errors';
 

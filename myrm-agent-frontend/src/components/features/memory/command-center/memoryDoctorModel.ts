@@ -4,7 +4,7 @@
  * [POS] Memory Doctor 面板各模块共用的类型、取值表与格式化函数，不含 React 渲染。
  */
 
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 
 export type MemoryTranslation = ReturnType<typeof useTranslations<'memory'>>;
 

@@ -12,7 +12,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { TaskStatus } from '@/services/kanban';
 import { EVENT_KIND_STYLES, OUTCOME_STYLES, STATUS_DOT, formatDuration, formatTime } from './kanban-styles';

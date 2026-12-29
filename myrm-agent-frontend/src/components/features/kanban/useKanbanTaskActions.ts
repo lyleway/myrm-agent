@@ -13,7 +13,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { deleteTask, reclaimTask, retryTask, type TaskStatus } from '@/services/kanban';
 

@@ -23,7 +23,7 @@
  * Inert in non-Tauri environments.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import useToolApprovalStore from '@/store/useToolApprovalStore';
 import useChatStore from '@/store/useChatStore';

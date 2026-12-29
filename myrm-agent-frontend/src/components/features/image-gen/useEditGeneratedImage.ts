@@ -20,7 +20,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { focusMessageInput } from '@/lib/chat/focusMessageInput';
 import { getStorageUrl } from '@/lib/api-url';
 import { parseMediaReference } from '@/lib/mediaReference';

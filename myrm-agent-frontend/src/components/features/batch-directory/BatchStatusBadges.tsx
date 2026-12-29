@@ -7,7 +7,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCircle2, Clock, Loader2, XCircle } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import type { BatchProjectStatus } from '@/services/batch-directory';

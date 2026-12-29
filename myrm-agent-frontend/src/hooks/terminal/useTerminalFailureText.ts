@@ -13,7 +13,7 @@
  * English and meant for logs, so a failure is told by its kind.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { TerminalRequestFailure } from '@/services/terminal';
 
 export function useTerminalFailureText(): (failure: TerminalRequestFailure) => string {

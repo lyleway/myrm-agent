@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils';
 import { Progress } from '@/components/primitives/progress';
 

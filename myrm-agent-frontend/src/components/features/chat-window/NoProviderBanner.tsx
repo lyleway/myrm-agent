@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useCallback, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Zap, Cpu, ExternalLink, Copy, Check, Loader2, X, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

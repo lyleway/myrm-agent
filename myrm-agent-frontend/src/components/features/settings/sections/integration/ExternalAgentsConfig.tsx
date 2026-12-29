@@ -10,7 +10,7 @@ import {
   IconTerminal,
   IconTrash,
 } from '@/components/features/icons/PremiumIcons';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/primitives/skeleton';
 import { toast } from 'sonner';
 

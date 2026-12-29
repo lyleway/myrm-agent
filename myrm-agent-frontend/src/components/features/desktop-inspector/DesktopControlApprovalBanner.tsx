@@ -13,7 +13,7 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { History, Monitor, ShieldAlert, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { ApiError, apiRequest } from '@/lib/api';

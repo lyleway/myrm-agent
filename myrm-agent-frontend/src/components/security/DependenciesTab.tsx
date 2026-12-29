@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, CheckCircle, ExternalLink, GitPullRequest } from 'lucide-react';
 import { MetricCard, SeverityBadge } from './shared';
 import type { SecurityDashboardData } from './types';

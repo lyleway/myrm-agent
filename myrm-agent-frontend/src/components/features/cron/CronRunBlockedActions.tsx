@@ -2,7 +2,7 @@
 
 import { ShieldAlert as ShieldWarning } from 'lucide-react';
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 
 import { useMcpServerNameResolver } from '@/hooks/shared/useMcpServerNameResolver';

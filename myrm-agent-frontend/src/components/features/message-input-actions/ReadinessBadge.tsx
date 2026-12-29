@@ -15,7 +15,7 @@
  */
 
 import { memo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, XCircle } from 'lucide-react';
 import { useReadinessText } from '@/components/agent/useReadinessText';

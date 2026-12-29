@@ -14,7 +14,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { IconExternalLink } from '@/components/features/icons/PremiumIcons';
 import {

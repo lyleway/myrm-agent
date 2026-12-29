@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import Link from 'next/link';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useNavBadges } from '@/hooks/shell/useNavBadges';

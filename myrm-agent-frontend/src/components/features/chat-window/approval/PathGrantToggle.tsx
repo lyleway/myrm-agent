@@ -12,7 +12,7 @@
  * 路径审批卡片的目录授权开关；文件夹列表由 harness 规划，卡片只展示不推断，显示的是已转义不可见字符的 `displayPath`。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useId } from 'react';
 
 import { Badge } from '@/components/primitives/badge';

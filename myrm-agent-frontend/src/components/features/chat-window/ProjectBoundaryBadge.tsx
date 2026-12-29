@@ -16,7 +16,7 @@
  */
 
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderLock } from 'lucide-react';
 import useChatStore from '@/store/useChatStore';
 import { useProjectStore } from '@/store/useProjectStore';

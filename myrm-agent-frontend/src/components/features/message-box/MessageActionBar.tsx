@@ -14,7 +14,7 @@
 
 import { type RefObject, useMemo } from 'react';
 import { AlertTriangle, Activity } from 'lucide-react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import { formatMessageTimestamp } from '@/lib/utils/timeUtils';
 import Copy from '../message-actions/Copy';

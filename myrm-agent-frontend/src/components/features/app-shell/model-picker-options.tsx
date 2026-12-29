@@ -7,7 +7,7 @@
  */
 
 import { Split as ArrowsSplit } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   makeModelKey,
   type ModelCost,

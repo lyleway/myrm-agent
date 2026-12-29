@@ -14,7 +14,7 @@
  * counting panels — it only annotates the existing Memory Types grid.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface LayerRow {
   titleKey: string;

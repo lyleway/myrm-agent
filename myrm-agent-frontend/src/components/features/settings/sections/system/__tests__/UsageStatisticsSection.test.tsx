@@ -23,7 +23,7 @@ import { downloadUsageCsv } from '../usageExport';
 // 翻译函数必须是稳定引用：每次渲染都新建会让依赖它的 hook 反复重建。
 const { translate } = vi.hoisted(() => ({ translate: (key: string) => key }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => translate,
   useLocale: () => 'en',
 }));

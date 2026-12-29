@@ -12,7 +12,7 @@
  * Theme Studio marketplace offline / link-cloud CTA when gate is not ready.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import OAuthButtons from '@/components/auth/OAuthButtons';
 import type { ThemeMarketplaceGateState } from '@/lib/theme-marketplace-gate';
 

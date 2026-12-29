@@ -18,7 +18,7 @@ const stableT = (key: string, values?: { count?: number }) => {
   return SESSION_OVERRIDE_COPY[key] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

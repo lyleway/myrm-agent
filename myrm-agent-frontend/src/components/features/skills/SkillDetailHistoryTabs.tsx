@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/primitives/tabs';
 import { getSkillAgentUsage } from '@/services/skill/core';
 import { SkillPackageRevisionsPanel } from './SkillPackageRevisionsPanel';

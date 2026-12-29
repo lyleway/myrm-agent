@@ -6,7 +6,7 @@ import * as onboardingThemePresets from '../onboarding-theme-presets';
 
 const mockUpdatePersonalSettings = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 

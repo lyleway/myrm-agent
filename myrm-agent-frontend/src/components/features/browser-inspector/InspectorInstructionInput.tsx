@@ -3,7 +3,7 @@
 import React, { useCallback, useRef, useEffect } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Send, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { BrowserRefInfo } from '@/store/chat/types';
 
 interface SelectedElementBadgeProps {

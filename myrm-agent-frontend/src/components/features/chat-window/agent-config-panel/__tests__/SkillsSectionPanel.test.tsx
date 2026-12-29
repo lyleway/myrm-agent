@@ -5,14 +5,14 @@
 import React from 'react';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { AbstractIntlMessages } from 'next-intl';
+import type { AbstractIntlMessages } from 'use-intl';
 import { SkillsSectionPanel } from '../SkillsSectionPanel';
 import type { Skill } from '@/store/skill/types';
 import en from '../../../../../../locales/en.json';
 import zh from '../../../../../../locales/zh.json';
 
 // The global setup stubs next-intl with an identity translator; the copy test below needs the real one.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 

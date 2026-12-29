@@ -26,7 +26,7 @@ const kit = vi.hoisted(() => ({
   record: { value: {}, meta: { version: '0' } } as VoiceRecord,
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/api', () => ({ apiRequest: kit.apiRequest }));
 vi.mock('@/store/useProviderStore', () => ({
   default: (select: (state: { providers: unknown[] }) => unknown) => select({ providers: kit.providers }),

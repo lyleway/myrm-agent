@@ -20,7 +20,7 @@
  * choice appears only where there is an external agent to choose.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { AgentListItem } from '@/services/agent';
 import type { ExternalPermissionMode } from '@/services/kanban';
 import KanbanExecutorSelect from './KanbanExecutorSelect';

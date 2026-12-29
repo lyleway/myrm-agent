@@ -12,7 +12,7 @@ const translate = vi.hoisted(
     (key: string, values?: Record<string, string | number>): string =>
       values === undefined ? key : `${key}:${JSON.stringify(values)}`,
 );
-vi.mock('next-intl', () => ({ useTranslations: () => translate, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => translate, useLocale: () => 'en' }));
 
 /** The step titles a reader sees after opening the step panel of each assistant row, in row order. */
 function openedTitles(rows: Message[]): string[][] {

@@ -25,7 +25,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 const stableT = (key: string) => `text:${key}`;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

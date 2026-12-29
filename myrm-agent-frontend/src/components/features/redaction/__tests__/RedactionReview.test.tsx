@@ -13,7 +13,7 @@ const { stableT } = vi.hoisted(() => {
   return { stableT: Object.assign(translate, { has: (key: string) => !key.endsWith('.mystery') }) };
 });
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 vi.mock('@/components/primitives/scroll-area', () => ({
   ScrollArea: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

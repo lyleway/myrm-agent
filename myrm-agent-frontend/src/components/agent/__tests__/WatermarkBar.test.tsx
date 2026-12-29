@@ -6,7 +6,7 @@ import type { LayerWatermarkResponse } from '@/services/memory/profileNotes';
 
 import { WatermarkBar, levelForRatio } from '../WatermarkBar';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const watermark = (overrides: Partial<LayerWatermarkResponse>): LayerWatermarkResponse => ({
   layer: 'user',

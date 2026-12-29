@@ -5,7 +5,7 @@ import React from 'react';
 import PermissionModeTierSwitcher from '../PermissionModeTierSwitcher';
 import { usePermissionTierStore } from '../usePermissionTierStore';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 describe('PermissionModeTierSwitcher', () => {
   beforeEach(() => {

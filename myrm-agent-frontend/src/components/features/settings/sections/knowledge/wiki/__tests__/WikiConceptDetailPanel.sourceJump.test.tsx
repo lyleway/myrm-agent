@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const KNOWN_KEYS = new Set(['provenance.chat-compound']);
 const stableT = Object.assign((key: string) => key, { has: (key: string) => KNOWN_KEYS.has(key) });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

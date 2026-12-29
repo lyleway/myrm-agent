@@ -16,7 +16,7 @@
 
 
 import { Ellipsis as DotsThree } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   DropdownMenu,
   DropdownMenuContent,

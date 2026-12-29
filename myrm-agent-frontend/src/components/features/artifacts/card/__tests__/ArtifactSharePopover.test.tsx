@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 const stableT = vi.hoisted(
   () => (key: string, values?: Record<string, number>) => (values ? `${key}|${Object.values(values).join('|')}` : key),
 );
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({
   toast: { success: mocks.toastSuccess, warning: mocks.toastWarning, error: mocks.toastError },
 }));

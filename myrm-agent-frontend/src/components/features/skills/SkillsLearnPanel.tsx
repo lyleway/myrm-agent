@@ -15,7 +15,7 @@
 
 import { memo, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronDown } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';

@@ -6,7 +6,7 @@ import { render, screen } from '@testing-library/react';
 import NavBar from '../NavBar';
 import { TooltipProvider } from '@/components/primitives/tooltip';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('next/link', () => ({
   default: ({ children, href, ...rest }: React.ComponentProps<'a'>) => (

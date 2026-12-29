@@ -35,7 +35,7 @@ vi.mock('@/store/skill/useSkillDraftStore', () => ({
 
 const stableT = (key: string, values?: Record<string, string>) => (values?.name ? `${key}:${values.name}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

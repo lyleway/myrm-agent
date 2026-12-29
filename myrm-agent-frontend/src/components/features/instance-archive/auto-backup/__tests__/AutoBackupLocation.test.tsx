@@ -20,7 +20,7 @@ vi.mock('@/lib/desktopBridge', () => ({ desktopBridge: bridge }));
 const stableT = (key: string, params?: Record<string, unknown>) =>
   params ? `${key}:${Object.values(params).join('|')}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

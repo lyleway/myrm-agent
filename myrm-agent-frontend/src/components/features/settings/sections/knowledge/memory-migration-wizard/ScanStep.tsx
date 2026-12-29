@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import { ArrowRightLeft, Loader2, RefreshCw, Search } from 'lucide-react';
 
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';

@@ -15,7 +15,7 @@
  * oversized-file hint, a spinner while loading, the rendered content, or a load error.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Eye } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import type { Artifact } from '@/store/chat/types';

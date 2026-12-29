@@ -17,7 +17,7 @@
 import { useMemo, useCallback, useEffect } from 'react';
 import { ChevronDown, Split as ArrowsSplit } from 'lucide-react';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useProviderStore from '@/store/useProviderStore';
 import useChatStore from '@/store/useChatStore';
 import { useShallow } from 'zustand/react/shallow';

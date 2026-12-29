@@ -2,7 +2,7 @@
 
 import React, { memo, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useDebouncedValue } from '@/hooks/shared/useDebouncedValue';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { editor } from 'monaco-editor';
 import { LazyMonacoEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import useArtifactPortalStore, { useIsGenerating } from '@/store/useArtifactPortalStore';

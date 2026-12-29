@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils/classnameUtils';
 
 export const CacheBreakTimeline = memo<{
   data: DailyUsage[];
-  t: ReturnType<typeof import('next-intl').useTranslations>;
+  t: ReturnType<typeof import('use-intl').useTranslations>;
 }>(({ data, t }) => {
   const hasBreaks = data.some((d) => Object.keys(d.cacheBreakCounts || {}).length > 0);
   if (!hasBreaks) {

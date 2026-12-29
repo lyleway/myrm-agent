@@ -12,7 +12,7 @@
  * 成功与部分失败各给一条汇总提示，逐条的服务端错误原文不透出；失败的任务 id 交还调用方，
  * 由它让这些任务继续保持选中以便原地重试。选中的任务按 BULK_CHUNK_SIZE 分段、顺序发送，每段一次请求。
  */
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { bulkAction, type BulkAction } from '@/services/kanban';
 

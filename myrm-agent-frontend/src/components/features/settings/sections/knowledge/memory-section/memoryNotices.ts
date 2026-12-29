@@ -4,7 +4,7 @@
  * [POS] 记忆面板的提示层（无 React 组件）：失败提示带上错误原文，没有原文时用通用兜底；导入结果按就绪态给出成功 / 警告 / 严重提示，有可跳转的设置入口时附带操作按钮。
  */
 
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import { toast as actionToast } from '@/lib/utils/toast';
 import type { MemoryImportConfirmResponse } from '@/services/memory/archive';

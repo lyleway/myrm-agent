@@ -9,7 +9,7 @@ import { Label } from '@/components/primitives/label';
 import { Globe, XCircle } from 'lucide-react';
 import { Artifact } from '@/store/chat/types';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { PublishShareCard } from './PublishShareCard';
 import { PublishLogsViewer } from './PublishLogsViewer';

@@ -7,7 +7,7 @@ import { type SessionUsage } from '@/services/statistics';
 
 export const SessionTable = memo<{
   sessions: SessionUsage[];
-  t: ReturnType<typeof import('next-intl').useTranslations>;
+  t: ReturnType<typeof import('use-intl').useTranslations>;
   onSelectSession: (id: string) => void;
 }>(({ sessions, t, onSelectSession }) => {
   if (sessions.length === 0) {

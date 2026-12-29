@@ -2,7 +2,7 @@
 
 import { Check as Tick02Icon } from 'lucide-react';
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 
 import { Button } from '@/components/primitives/button';

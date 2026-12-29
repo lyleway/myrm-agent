@@ -16,7 +16,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { User, Bot, CheckSquare, ChevronRight, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { DomainBucketOverview, ProgressiveHighlight } from '@/services/memory/domainMesh';

@@ -12,7 +12,7 @@
  * the text reads in the language the reader sees on screen.
  */
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { MessageLabels } from '@/lib/utils/chat-export';
 import { wikiSectionLabeler } from '@/services/wiki/sectionLabels';
 

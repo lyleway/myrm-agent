@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useEffect, useEffectEvent, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCircle, Database, Inbox, Layers, Pin, RefreshCw, Shield, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import {

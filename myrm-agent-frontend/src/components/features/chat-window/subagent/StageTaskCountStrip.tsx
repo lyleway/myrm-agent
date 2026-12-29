@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCircle2, CircleDashed, Clock, Loader2, XCircle } from 'lucide-react';
 import { type StageProgressItem, type StageTaskCountSummary } from '@/lib/utils/subagent/stageTaskCount';
 

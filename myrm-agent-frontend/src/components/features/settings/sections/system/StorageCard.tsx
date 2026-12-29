@@ -16,7 +16,7 @@
  */
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Database, Sparkles, CheckCircle2, AlertCircle, RefreshCw, Layers, ChevronDown, ChevronUp } from 'lucide-react';
 import { IconSettings } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -5,7 +5,7 @@ import zh from '../../../../../../../locales/zh.json';
 import { formatDueWindow } from '../followUpDueWindow';
 
 // The global next-intl mock has no ICU engine; these checks need the real translator.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const HOUR = 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 3, 12, 0, 0);

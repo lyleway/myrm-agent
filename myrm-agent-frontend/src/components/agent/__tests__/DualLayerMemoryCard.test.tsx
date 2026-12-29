@@ -7,7 +7,7 @@ import { DualLayerMemoryCard } from '../DualLayerMemoryCard';
 
 const intl = vi.hoisted(() => ({ locale: 'zh' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 const { mockGetProfileNotesContents, mockUpdateProfileNotesContents, mockCheckProfileNotesIntake } = vi.hoisted(() => ({
   mockGetProfileNotesContents: vi.fn(),

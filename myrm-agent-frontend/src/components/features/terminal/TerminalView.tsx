@@ -24,7 +24,7 @@ import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITerminalOptions } from '@xterm/xterm';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, type Ref } from 'react';
 import { useTerminalConnection, type TerminalConnectionState } from '@/hooks/terminal/useTerminalConnection';
 import { requestUntrustedLink } from '@/lib/untrusted-link';

@@ -2,7 +2,7 @@
 
 import { Lightbulb as BulbIcon } from 'lucide-react';
 import { useId } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import useEmbedConsentStore, { type EmbedMode } from '@/store/useEmbedConsentStore';
 import SettingsSection from '../SettingsSection';

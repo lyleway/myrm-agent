@@ -15,7 +15,7 @@ const { toastMock, rewindToMessageMock } = vi.hoisted(() => ({
 
 const stableT = (key: string): string => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

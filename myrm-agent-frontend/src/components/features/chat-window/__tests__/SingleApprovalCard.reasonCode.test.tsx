@@ -12,7 +12,7 @@ import type { ToolApprovalRequest } from '@/store/chat/types';
 
 const worded = (key: string, values?: Record<string, string>) => (values?.subject ? `${key}|${values.subject}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => worded,
 }));

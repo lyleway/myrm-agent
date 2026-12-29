@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { getDocsUrl } from '@/lib/deploy-mode';
 import useChatStore from '@/store/useChatStore';

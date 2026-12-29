@@ -5,7 +5,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import useProviderStore from '@/store/useProviderStore';
 

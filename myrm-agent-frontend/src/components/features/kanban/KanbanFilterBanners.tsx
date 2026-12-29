@@ -13,7 +13,7 @@
 
 import { useCallback } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { TaskStatus } from '@/services/kanban';
 
 interface KanbanFilterBannersProps {

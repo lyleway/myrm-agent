@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { Wrench, Search, ChevronDown, ChevronRight } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import useToolsSnapshotStore from '@/store/useToolsSnapshotStore';
 import { resolveToolSnapshotDisplayName } from '@/store/chat/types/builtinTools';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';

@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ShieldCheck, ShieldAlert, Wrench, ChevronDown, ChevronUp, FileCode } from 'lucide-react';
 import { useScanRiskText } from '@/components/features/skills/useScanRiskText';
 import { Badge } from '@/components/primitives/badge';

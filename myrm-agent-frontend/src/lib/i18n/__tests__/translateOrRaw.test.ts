@@ -6,7 +6,7 @@ import { type KeyedTranslator, translateOrRaw } from '../translateOrRaw';
 
 // The global test setup replaces next-intl; the real translator over the shipped messages is what shows how a missing
 // key behaves.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const bundles = { en, zh } as const;
 

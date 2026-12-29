@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useCallback, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Search, Loader2, ArrowDownWideNarrow, Link as LinkIcon } from 'lucide-react';
 import { isLocalDevHost } from '@/components/dev/localDevHost';
 import { Button } from '@/components/primitives/button';

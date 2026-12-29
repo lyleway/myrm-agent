@@ -15,7 +15,7 @@
  */
 
 import { AlertTriangle, Ban, ShieldAlert, type LucideIcon } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { CompletionStatus } from '@/store/chat/types';
 
 type NoticeSpec = {

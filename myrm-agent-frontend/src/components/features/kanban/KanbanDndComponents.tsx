@@ -18,7 +18,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Checkbox } from '@/components/primitives/checkbox';
 import { useDndItemLabels } from '@/hooks/ui/useDndAccessibility';

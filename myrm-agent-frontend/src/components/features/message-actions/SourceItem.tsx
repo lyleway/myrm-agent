@@ -19,7 +19,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils/classnameUtils';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';

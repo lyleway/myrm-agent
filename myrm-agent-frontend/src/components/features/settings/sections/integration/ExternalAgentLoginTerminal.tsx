@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { LazyTerminalView } from '@/components/features/terminal/LazyTerminalView';
 import { TerminalOverlay } from '@/components/features/terminal/TerminalOverlay';

@@ -15,7 +15,7 @@
 
 import { Check, Copy, Key, ShieldAlert as ShieldWarning } from 'lucide-react';
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   Dialog,
   DialogContent,

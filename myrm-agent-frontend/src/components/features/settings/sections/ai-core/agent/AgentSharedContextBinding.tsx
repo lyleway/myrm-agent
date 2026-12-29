@@ -11,7 +11,7 @@
  * Agent settings adapter that binds the reusable Shared Context target UI to the current Agent.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { SharedContextTargetBinding } from '@/components/features/memory/shared-context/SharedContextTargetBinding';
 

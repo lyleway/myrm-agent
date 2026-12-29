@@ -7,7 +7,7 @@
  */
 
 import type { ComponentProps, ComponentType } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   IconDownload,
   IconFileText,

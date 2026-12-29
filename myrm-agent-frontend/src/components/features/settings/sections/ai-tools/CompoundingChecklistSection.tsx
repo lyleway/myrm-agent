@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowUpRight, CheckCircle2, Circle, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import SkillsLearnPanel from '@/components/features/skills/SkillsLearnPanel';

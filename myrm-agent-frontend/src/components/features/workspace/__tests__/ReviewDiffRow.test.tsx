@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import ReviewDiffRow, { reviewRowKey, type ReviewFileDiff } from '../ReviewDiffRow';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/diff/DiffViewer', () => ({
   DiffViewer: ({ diff, filePath }: { diff: string; filePath: string }) => (
     <pre data-testid="diff" data-path={filePath}>

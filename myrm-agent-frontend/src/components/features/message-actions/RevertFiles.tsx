@@ -2,7 +2,7 @@
 
 import { Undo2, Check, AlertCircle, ChevronDown, ChevronRight } from 'lucide-react';
 import { useState, useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { createPatch } from 'diff';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { Button } from '@/components/primitives/button';

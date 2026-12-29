@@ -13,7 +13,7 @@
 import React, { useState, useMemo } from 'react';
 import { FileText, ImageOff, Download } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { File as FileType } from '@/store/chat/types';
 import { getDisplayUrl } from '@/lib/utils/fileUtils';

@@ -19,7 +19,7 @@
 
 import React, { useState, useMemo } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { Highlight } from 'prism-react-renderer';
 import { resolveLanguage } from '@/lib/syntax/prism';

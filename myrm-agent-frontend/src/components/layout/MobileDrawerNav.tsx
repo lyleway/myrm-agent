@@ -18,7 +18,7 @@
  */
 
 import { memo, type ComponentType, useSyncExternalStore } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import Link from 'next/link';
 import { Briefcase, FolderKanban, Plug, Settings, Sparkles as AiGenerativeIcon } from 'lucide-react';
 

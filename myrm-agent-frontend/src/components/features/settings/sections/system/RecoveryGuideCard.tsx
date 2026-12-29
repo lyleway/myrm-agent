@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { IconAlertCircle, IconWrench } from '@/components/features/icons/PremiumIcons';
 import { OFFICIAL_DOWNLOAD_URL } from '@/lib/constants/brand';

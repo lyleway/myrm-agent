@@ -5,7 +5,7 @@ import React from 'react';
 import { ExecutionPhaseStepper } from '../ExecutionPhaseStepper';
 import type { PhaseTransitionPayload } from '@/store/chat/types/agentStream/part1';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (key: string) => `${namespace || 'common'}.${key}`,
 }));
 

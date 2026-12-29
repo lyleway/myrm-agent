@@ -22,7 +22,7 @@ import type { KanbanTask } from '@/services/kanban';
 import { raceDecide, raceEstimate, raceLanes, raceStart, type RaceEstimate, type RaceLane } from '@/services/kanban';
 import useAgentStore from '@/store/useAgentStore';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import { STATUS_DOT } from './kanban-styles';
 import KanbanExecutorSelect from './KanbanExecutorSelect';
 import RaceLaneCompare from './RaceLaneCompare';

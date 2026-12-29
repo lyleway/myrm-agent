@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useId } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface TemperatureSliderProps {
   value: number;

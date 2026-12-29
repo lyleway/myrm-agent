@@ -18,7 +18,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/primitives/hover-card';
 import { isTouchDevice as checkTouchDevice } from '@/lib/utils/device';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import useBrowserInspectorStore from '@/store/useBrowserInspectorStore';
 import { activateOnKey } from '@/lib/utils/a11y';

@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 vi.mock('../openApp', () => ({ openApp: mocks.openApp }));
 vi.mock('@/services/artifactApps', () => ({ listInstalledApps: vi.fn() }));
 

@@ -6,7 +6,7 @@
  * [POS] 任务聚合视图；结果列按状态展示失败原因 / 产物校验结果 / 完成摘要，失败、已归档或产物缺失的任务可单独重试。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCircle2, Loader2, RotateCcw, XCircle } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/primitives/card';

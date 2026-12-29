@@ -3,7 +3,7 @@
 import { Clipboard as ClipboardText } from 'lucide-react';
 import * as React from 'react';
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isParkedPaste } from '@/lib/utils/spillover';
 

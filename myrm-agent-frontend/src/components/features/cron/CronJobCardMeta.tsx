@@ -7,7 +7,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import Link from 'next/link';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import {

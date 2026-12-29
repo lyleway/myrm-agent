@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { TokenUsage, TokenEconomicsSnapshot } from '@/store/chat/types';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isLocalMode } from '@/lib/deploy-mode';
 import useConfigStore from '@/store/useConfigStore';
 

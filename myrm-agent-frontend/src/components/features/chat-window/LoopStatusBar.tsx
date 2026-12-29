@@ -15,7 +15,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RefreshCw, Square, Timer, Clock, Target } from 'lucide-react';
 import { useLoopStatus } from '@/hooks/useLoopStatus';

@@ -14,7 +14,7 @@
 'use client';
 
 import { CheckCircle2, Copy, ExternalLink, Globe, XCircle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useBrowserTakeoverActions } from '@/hooks/approval/useBrowserTakeoverActions';
 import useBrowserTakeoverStore from '@/store/useBrowserTakeoverStore';

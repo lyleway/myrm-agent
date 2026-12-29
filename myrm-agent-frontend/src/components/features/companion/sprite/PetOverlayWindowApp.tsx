@@ -6,7 +6,7 @@
 
 import { Mail, Mic, MicOff, SendHorizontal, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { cn } from '@/lib/utils/classnameUtils';
 import { applyThemePreinitFromLocalStorage, THEME_PREINIT_STORAGE_KEY } from '@/theme-engine/preinit';

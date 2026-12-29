@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Monitor, Bell, Link2, X, Code } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { EditorToggle } from './EditorToggle';

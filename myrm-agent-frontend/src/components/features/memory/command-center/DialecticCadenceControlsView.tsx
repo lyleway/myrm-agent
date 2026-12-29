@@ -12,7 +12,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Sliders, RotateCcw, Check, Sparkles, Layers, Cpu } from 'lucide-react';
 import type { DialecticCadenceConfigDTO } from '@/services/memory/twoLayerDialectic';
 import { FALLBACK_CADENCE_CONFIG } from './twoLayerDialecticFallbacks';

@@ -15,7 +15,7 @@
 
 import { FileArchive as FileZip } from 'lucide-react';
 import { memo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import { formatBackupDate, formatBytes } from '@/lib/instance-archive/format';
 import type { StoredBackup } from '@/services/instanceAutoBackup';

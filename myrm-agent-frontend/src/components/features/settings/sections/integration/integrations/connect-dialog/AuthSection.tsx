@@ -12,7 +12,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';
 import { IconExternalLink } from '../catalog-icons';

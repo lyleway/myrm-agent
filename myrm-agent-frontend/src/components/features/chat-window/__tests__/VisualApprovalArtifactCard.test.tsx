@@ -7,7 +7,7 @@ import VisualApprovalArtifactCard from '@/components/features/chat-window/approv
 import type { ToolApprovalRequest } from '@/store/chat/types';
 import type { InspectorViewSnapshot } from '@/lib/approval/visualApprovalContext';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string, values?: Record<string, string>) => {
     if (values) {
       return `${namespace}.${key}:${JSON.stringify(values)}`;

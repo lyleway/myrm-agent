@@ -13,7 +13,7 @@
  */
 
 import React, { memo, useEffect, useRef, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getStorageUrl } from '@/lib/api';
 import type { IDisposable } from '@univerjs/core';

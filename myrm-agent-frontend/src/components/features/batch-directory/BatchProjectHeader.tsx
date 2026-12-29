@@ -7,7 +7,7 @@
  */
 
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import type { BatchProjectDetail } from '@/services/batch-directory';

@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { listManagedProfiles } from '@/components/features/theme-studio/studio-profile';

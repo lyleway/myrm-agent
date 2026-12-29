@@ -2,7 +2,7 @@
 
 import { memo } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import AgentReadinessList from '@/components/agent/AgentReadinessList';
 import { IconAlertTriangle, IconCheckCircle, IconLoader } from '@/components/features/icons/PremiumIcons';

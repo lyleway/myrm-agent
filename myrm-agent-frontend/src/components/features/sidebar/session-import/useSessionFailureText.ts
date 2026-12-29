@@ -13,7 +13,7 @@
  * meant for logs, so a failure is told by its reason.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { SessionFailure } from '@/services/agentSessionTypes';
 
 export function useSessionFailureText(): (failure: SessionFailure) => string {

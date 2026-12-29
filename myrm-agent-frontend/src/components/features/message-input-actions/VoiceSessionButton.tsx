@@ -23,7 +23,7 @@ import { Headset as HeadsetIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useVoiceSession, type VoiceSessionMode } from '@/hooks/voice/useVoiceSession';
 import VoiceSessionOverlay from '@/components/features/voice/VoiceSessionOverlay';
 import VoiceBubble from '@/components/features/voice/VoiceBubble';

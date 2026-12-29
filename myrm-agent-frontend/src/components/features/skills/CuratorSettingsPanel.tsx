@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, useCallback, useId } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Play, Loader2, Combine, AlertTriangle, Video } from 'lucide-react';
 import { WorkflowRecorderModal } from './WorkflowRecorderModal';
 import CuratorNumberField from './CuratorNumberField';

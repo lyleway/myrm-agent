@@ -17,7 +17,7 @@
 
 import { useCallback, useState } from 'react';
 import { Bell, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { usePushSubscription } from '@/hooks/pwa/usePushSubscription';
 import { Button } from '@/components/primitives/button';

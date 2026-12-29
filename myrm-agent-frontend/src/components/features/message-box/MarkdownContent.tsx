@@ -25,7 +25,7 @@ import remarkGitHubAlerts from 'remark-github-markdown-alerts';
 import SourceChunkDrawer from './SourceChunkDrawer';
 import type { Artifact, Source, WikiSourceLevel } from '@/store/chat/types';
 import { recordEvidenceSurface } from '@/services/wiki/evidenceMetrics';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IncrementalStreamingMarkdownRenderer } from '@/components/features/chat-window/streaming-markdown';
 import { preprocessCitationMarkers } from '@/lib/citations/preprocessCitationMarkers';
 import { chatMathPlugins, normalizeMathDelimiters } from '@/lib/utils/markdownMath';

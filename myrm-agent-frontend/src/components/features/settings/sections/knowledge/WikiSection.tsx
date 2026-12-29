@@ -12,7 +12,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/primitives/tabs';
 import { WikiConceptsList } from './WikiConceptsList';
 import { WikiPendingEdits } from './WikiPendingEdits';

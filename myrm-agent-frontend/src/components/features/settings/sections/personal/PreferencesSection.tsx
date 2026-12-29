@@ -2,7 +2,7 @@
 
 import { Type as TextFontIcon, Lightbulb as BulbIcon, File as File01Icon, Coins as Coins01Icon, Circle as CircleIcon, Wifi as Wifi01Icon, AudioLines as VoiceIcon } from 'lucide-react';
 import { memo, useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/primitives/skeleton';
 
 import { IconAlertCircle, IconFlask } from '@/components/features/icons/PremiumIcons';

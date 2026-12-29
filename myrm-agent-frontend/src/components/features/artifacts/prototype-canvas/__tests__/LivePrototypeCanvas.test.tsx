@@ -6,7 +6,7 @@ import { usePrototypeCanvasStore } from '../usePrototypeCanvasStore';
 
 const mockTranslations = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => mockTranslations,
 }));
 

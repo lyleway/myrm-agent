@@ -35,7 +35,7 @@ const mocks = vi.hoisted(() => ({
 }));
 export { mocks };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => mocks.t,
 }));
 

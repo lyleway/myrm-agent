@@ -17,7 +17,7 @@ import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useProviderStore from '@/store/useProviderStore';
 import { useShallow } from 'zustand/react/shallow';
 import OpenCodeContributorNotice from '@/components/features/settings/model-service/OpenCodeContributorNotice';

@@ -7,7 +7,7 @@ import type { TraceLLMCall } from '@/services/statistics';
 const stableT = (key: string, values?: Record<string, unknown>) =>
   values ? `${key}:${Object.values(values).join('/')}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 vi.mock('@/components/features/memory/replay/ModelViewportView', () => ({

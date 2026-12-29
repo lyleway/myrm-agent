@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RuleOffer } from '@/lib/approval/externalAgentPermission';
 import { ExternalAgentRuleDialog } from '../ExternalAgentRuleDialog';
 
-vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
 
 afterEach(cleanup);
 

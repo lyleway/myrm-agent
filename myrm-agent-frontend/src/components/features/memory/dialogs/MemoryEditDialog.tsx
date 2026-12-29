@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, useCallback, type KeyboardEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2, Save, X } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import {

@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/',
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (key: string) => `${namespace || 'common'}.${key}`,
 }));
 

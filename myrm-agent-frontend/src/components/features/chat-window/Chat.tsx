@@ -60,7 +60,7 @@ import { useChatScroll } from './useChatScroll';
 import { useMessageInputWidth } from './useMessageInputWidth';
 import { collapseResumedToolSteps } from './resumedToolSteps';
 import { ListTree } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import HumanAttentionBar from './approval/HumanAttentionBar';
 import VisualApprovalOsOverlaySync from './approval/VisualApprovalOsOverlaySync';
 import { useRewindStore } from '@/store/chat/useRewindStore';

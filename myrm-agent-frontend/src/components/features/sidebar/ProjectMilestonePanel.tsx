@@ -26,7 +26,7 @@ import {
   type AssessmentImportMetricTrigger,
   type AssessmentImportValueSummary,
 } from '@/services/assessmentImportMetrics';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { MilestoneRow } from './MilestoneRow';
 
 export default function ProjectMilestonePanel() {

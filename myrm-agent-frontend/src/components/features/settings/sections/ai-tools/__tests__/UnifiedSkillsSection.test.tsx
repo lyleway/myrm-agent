@@ -5,7 +5,7 @@ import UnifiedSkillsSection from '../UnifiedSkillsSection';
 
 const mocks = vi.hoisted(() => ({ params: new URLSearchParams(), t: (key: string) => key }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.t }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => mocks.params }));
 vi.mock('@/hooks/settings/useSettingsSubTabUrl', () => ({
   useSettingsSubTabUrl: () => ({ handleTabChange: vi.fn() }),

@@ -7,7 +7,7 @@
  */
 
 import { memo, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { createPatch } from 'diff';
 import { cn } from '@/lib/utils/classnameUtils';
 import { DiffViewer, type DiffViewerProps } from '@/lib/diff/DiffViewer';

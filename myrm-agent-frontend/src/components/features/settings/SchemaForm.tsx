@@ -8,7 +8,7 @@
  * [POS] 设置页通用组件。实现 Schema-Driven UI 架构，解耦前后端配置定义。
  */
 import React, { useEffect, useId, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Switch } from '@/components/primitives/switch';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';

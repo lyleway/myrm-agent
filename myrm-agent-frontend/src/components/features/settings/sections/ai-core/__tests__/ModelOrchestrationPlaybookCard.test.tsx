@@ -70,7 +70,7 @@ const translations: Record<string, string> = {
   'chat.modelPlaybook.closeButton': 'Close',
 };
 const stableT = (key: string) => translations[key] ?? key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (ns?: string) => (key: string) => {
     if (ns) {
       const fullKey = ns + '.' + key;

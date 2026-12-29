@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import { getBatchProject, isBatchTerminalStatus, type BatchProjectDetail } from '@/services/batch-directory';
 

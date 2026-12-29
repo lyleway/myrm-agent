@@ -31,7 +31,7 @@ const mockGetSessionAnalytics = vi.hoisted(() => vi.fn());
 const mockGetContextPins = vi.hoisted(() => vi.fn());
 const mockSetContextPins = vi.hoisted(() => vi.fn());
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => translate,
 }));
 

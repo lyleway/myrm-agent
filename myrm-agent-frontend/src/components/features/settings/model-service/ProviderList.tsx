@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Plus, Trash2, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useDndAccessibility, useDndItemLabels } from '@/hooks/ui/useDndAccessibility';

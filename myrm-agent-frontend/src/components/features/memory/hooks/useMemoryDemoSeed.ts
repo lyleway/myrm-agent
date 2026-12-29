@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import { dryRunImportMemories, confirmImportMemories, rollbackMemoryImport } from '@/services/memory/archive';
 import { getConfigSyncManager } from '@/services/config';

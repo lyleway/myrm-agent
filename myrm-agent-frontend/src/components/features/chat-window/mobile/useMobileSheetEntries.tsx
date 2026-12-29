@@ -17,7 +17,7 @@
 
 import { useMemo, useCallback } from 'react';
 import { Brain, GitFork, Sparkles, Target, BookOpen } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import useProviderStore from '@/store/useProviderStore';
 import { useShallow } from 'zustand/react/shallow';

@@ -23,7 +23,7 @@ import {
   Send,
   CheckCircle2,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { usePrototypeCanvasStore } from './usePrototypeCanvasStore';
 
 interface SelectedElementPending {

@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Timer, Hash, CalendarClock, Archive, ShieldCheck } from 'lucide-react';
 import { EditorToggle } from './EditorToggle';
 import type { EditorProps } from './CronDeliveryEditors';

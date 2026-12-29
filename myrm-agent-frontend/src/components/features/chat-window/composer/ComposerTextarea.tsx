@@ -21,7 +21,7 @@
  * 否则点一下示例 prompt 卡片就会放掉空会话挂载时启动的预热，随后的发送变成冷启动。
  */
 import { type ChangeEventHandler, type ClipboardEventHandler, type RefObject, useEffect, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import TextareaAutosize from 'react-textarea-autosize';
 
 import { useChatTurnPrewarm } from '@/hooks/chat/useChatTurnPrewarm';

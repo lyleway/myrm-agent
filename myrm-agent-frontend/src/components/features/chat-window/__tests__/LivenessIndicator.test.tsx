@@ -5,7 +5,7 @@ import LivenessIndicator from '../LivenessIndicator';
 
 const hoisted = vi.hoisted(() => ({ state: 'idle' as string }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/hooks/shell/useLivenessState', () => ({ useLivenessState: () => ({ state: hoisted.state }) }));
 
 // Radix Tooltip positions itself with a ResizeObserver, which jsdom does not have.

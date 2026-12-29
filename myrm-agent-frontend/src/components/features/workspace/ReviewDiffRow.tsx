@@ -16,7 +16,7 @@
  */
 
 import { memo, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FileEdit, ChevronDown, ChevronRight, Copy, Check, ChevronUp } from 'lucide-react';
 import { createPatch } from 'diff';
 import { cn } from '@/lib/utils/classnameUtils';

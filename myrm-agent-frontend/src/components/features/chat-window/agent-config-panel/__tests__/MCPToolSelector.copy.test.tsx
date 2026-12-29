@@ -7,7 +7,7 @@ import { renderSelector, toolBox } from './mcpToolRender';
 const { intl } = vi.hoisted(() => ({ intl: { locale: 'en' as MockLocale } }));
 
 vi.mock('@/services/llm-config', async () => (await import('./mcpToolKit')).llmConfigMock());
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 beforeEach(() => {
   intl.locale = 'en';

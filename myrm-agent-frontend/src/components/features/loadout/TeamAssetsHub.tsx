@@ -19,7 +19,7 @@
 
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { ArrowRight, BookOpen, Brain, Loader2, ShieldAlert, Wand2 } from 'lucide-react';
 
 import SharedContextPanel from '@/components/features/memory/shared-context/SharedContextPanel';

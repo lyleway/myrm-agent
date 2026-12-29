@@ -2,7 +2,7 @@
 
 import { Network as AiNetworkIcon } from 'lucide-react';
 import { memo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';

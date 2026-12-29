@@ -6,7 +6,7 @@ import type { SessionAnalytics } from '@/services/statistics';
 
 import SessionAnalyticsDialog from '../SessionAnalyticsDialog';
 
-vi.mock('next-intl', () => {
+vi.mock('use-intl', () => {
   const modeKeys: Record<string, string> = {
     fast: 'Fast Search',
     agent: 'AI Agent',

@@ -8,7 +8,7 @@
  * 仅在 Tauri 桌面端生效。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { useWhatsNew } from '@/hooks/pwa/useWhatsNew';
 import {

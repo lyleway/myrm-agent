@@ -7,7 +7,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconChevronDown } from '@/components/features/icons/PremiumIcons';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/primitives/collapsible';
 import type { RuntimeFailureEvidence, SecurityScanFindingDetailDto } from '@/services/skill/growth';

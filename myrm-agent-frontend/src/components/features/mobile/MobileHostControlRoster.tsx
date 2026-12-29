@@ -15,7 +15,7 @@
  * cron endpoints, so there is nothing real to list.
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconActivity, IconUsers, IconCheckCircle } from '@/components/features/icons/PremiumIcons';
 import type { SpawnOptionAgent } from '@/services/remoteAccess';
 import type { ActiveSession } from '@/services/agentFleet';

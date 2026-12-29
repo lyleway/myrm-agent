@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { resolveApiErrorDetail, resolveArchiveSecurityErrorI18nKey } from '@/services/archiveSecurityErrorCore';
 import { toast } from '@/hooks/shared/useToast';

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SchemaForm } from '../SchemaForm';
 
 const stableT = Object.assign((key: string) => key, { has: () => false });
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));

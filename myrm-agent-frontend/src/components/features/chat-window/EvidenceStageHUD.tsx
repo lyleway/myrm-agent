@@ -17,7 +17,7 @@
  */
 
 import React, { memo, useState, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getDisplayStatus, getStatusLabelKey } from '@/components/features/message-box/progress-steps/utils';
 import type { ProgressItem } from '@/store/chat/types/progress';

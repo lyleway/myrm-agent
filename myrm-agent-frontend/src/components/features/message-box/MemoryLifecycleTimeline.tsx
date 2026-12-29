@@ -13,7 +13,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, Loader2, Minus, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils/classnameUtils';

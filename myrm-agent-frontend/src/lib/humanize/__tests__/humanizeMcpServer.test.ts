@@ -14,7 +14,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AbstractIntlMessages } from 'next-intl';
+import type { AbstractIntlMessages } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ProgressItem } from '@/store/chat/types/progress';
@@ -24,7 +24,7 @@ import { humanizeToolLine, mcpToolLabel } from '../humanizeToolLine';
 import type { McpServerNameResolver, TranslateFn } from '../types';
 
 // The global test setup replaces next-intl with an identity translator, which cannot tell a missing message from a present one.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const LOCALES = ['en', 'zh'] as const;
 type LocaleCode = (typeof LOCALES)[number];

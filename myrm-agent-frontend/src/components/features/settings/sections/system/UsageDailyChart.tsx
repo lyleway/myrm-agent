@@ -22,7 +22,7 @@ function getLabelIndices(len: number): Set<number> {
   return indices;
 }
 
-export const DailyChart = memo<{ data: DailyUsage[]; t: ReturnType<typeof import('next-intl').useTranslations> }>(
+export const DailyChart = memo<{ data: DailyUsage[]; t: ReturnType<typeof import('use-intl').useTranslations> }>(
   ({ data, t }) => {
     if (data.length === 0) {
       return <div className="flex items-center justify-center h-40 text-sm text-muted-foreground">{t('noData')}</div>;

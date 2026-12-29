@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { filterTasksByResponsibility, type ResponsibilityFilter } from '@/lib/kanban/kanbanDecisionFrame';

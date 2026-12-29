@@ -12,7 +12,7 @@
  * 被聊天拒绝的发送会结束生成态并撤回截图附件，输入保留以便重试。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/lib/utils/toast';
 import useChatStore from '@/store/useChatStore';
 import { useFlowPadStore, type FlowPadCapture, type FlowPadMode } from '@/store/useFlowPadStore';

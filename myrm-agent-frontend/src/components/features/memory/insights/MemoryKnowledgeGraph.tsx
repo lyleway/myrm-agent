@@ -13,7 +13,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Maximize2, Minimize2, Search, X } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import {

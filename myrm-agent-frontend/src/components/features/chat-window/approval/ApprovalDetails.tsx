@@ -18,7 +18,7 @@
  */
 
 import { Globe, ShieldAlert, Terminal } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { useMemo } from 'react';
 
 import ApprovalScopeNoteLine from '@/components/approval/ApprovalScopeNoteLine';

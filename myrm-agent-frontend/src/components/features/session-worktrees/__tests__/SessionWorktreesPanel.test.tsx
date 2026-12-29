@@ -16,7 +16,7 @@ const hoisted = vi.hoisted(() => ({
   isolate: vi.fn(),
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/hooks/session-worktrees/useSessionWorktrees', () => ({
   useSessionWorktrees: () => ({ state: hoisted.state, reload: hoisted.reload }),
 }));

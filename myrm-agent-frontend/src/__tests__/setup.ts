@@ -121,18 +121,18 @@ vi.mock('next/font/google', () => ({
 // 1. 本文件提供全局兜底：useTranslations 返回模块级单例 stableT（identity 实现，t(key)=key）。
 //    不覆盖 next-intl mock 的测试文件自动获得稳定引用。
 // 2. 测试文件需要自定义翻译时，【禁止】写成：
-//      vi.mock('next-intl', () => ({ useTranslations: () => (key) => key }))
+//      vi.mock('use-intl', () => ({ useTranslations: () => (key) => key }))
 //    （每次调用创建新函数 = 不稳定引用）
 //    必须先将逻辑提取为模块级 const，再在 mock 中返回该引用：
 //      const stableT = (key: string) => key;
-//      vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+//      vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 // 3. 自带的参数插值逻辑同样必须放进 stableT（参见测试文件中的自定义 stableT 模式）。
 // 4. `has` 也必须提供：组件用 t.has(code) 判断文案是否存在（未知码回退可读文本）。
 export const stableT: ((key: string) => string) & { has: (key: string) => boolean } = Object.assign(
   (key: string) => key,
   { has: (key: string) => key.trim().length > 0 },
 );
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

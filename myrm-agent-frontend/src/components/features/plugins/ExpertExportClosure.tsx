@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, type ComponentType, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import {
   IconBan,

@@ -29,7 +29,7 @@ vi.mock('@/lib/deploy-mode', () => ({
 
 const stableT = (key: string) => evictedOutputCopy[key as keyof typeof evictedOutputCopy] ?? key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

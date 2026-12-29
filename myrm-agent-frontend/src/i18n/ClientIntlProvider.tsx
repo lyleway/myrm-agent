@@ -4,14 +4,14 @@
  * - GET /api/i18n/deferred (channels + remaining settings sections)
  *
  * [OUTPUT]
- * NextIntlClientProvider wrapping the app with shell + deferred messages
+ * IntlProvider wrapping the app with shell + deferred messages
  *
  * [POS]
  * Client i18n root: starts with SSR shell, merges deferred namespaces after mount.
  */
 'use client';
 
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 
 import type { Locale } from '@/i18n/config';
@@ -130,9 +130,9 @@ export default function ClientIntlProvider({ locale, shellMessages, children }: 
 
   return (
     <DeferredLocaleProvider deferredLocaleReady={deferredLocaleReady}>
-      <NextIntlClientProvider locale={locale} messages={messages} timeZone={getDefaultTimezone()}>
+      <IntlProvider locale={locale} messages={messages} timeZone={getDefaultTimezone()}>
         {children}
-      </NextIntlClientProvider>
+      </IntlProvider>
     </DeferredLocaleProvider>
   );
 }

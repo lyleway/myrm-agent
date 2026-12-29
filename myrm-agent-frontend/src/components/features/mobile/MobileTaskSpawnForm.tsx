@@ -16,7 +16,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconChevronUp, IconPlus } from '@/components/features/icons/PremiumIcons';
 import { isImeComposing } from '@/lib/utils/imeUtils';
 import type { SpawnOptionAgent, SpawnOptionProject } from '@/services/remoteAccess';

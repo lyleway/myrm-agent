@@ -6,7 +6,7 @@
  * [POS] 问答结果里的证据来源; 没有片段时不渲染。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { buildWikiAssetUrl, type WikiSourceLevel, type WikiSourceSnippet } from '@/services/wikiService';
 import { resolveWikiSectionLabel } from '@/services/wiki/sectionLabels';
 import type { WikiSnippetDrawerState } from './types';

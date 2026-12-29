@@ -3,7 +3,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Check, Copy, Maximize2 } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';
 import useArtifactPortalStore from '@/store/useArtifactPortalStore';
 import type { Artifact, ArtifactType } from '@/store/chat/types';

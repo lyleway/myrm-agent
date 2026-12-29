@@ -7,7 +7,7 @@ import * as sessionLoopService from '@/services/sessionLoop';
 // 带参数回显：同时验证翻译键与插值参数
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

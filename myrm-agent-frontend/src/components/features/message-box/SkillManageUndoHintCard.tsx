@@ -13,7 +13,7 @@
 
 import { memo } from 'react';
 import { Undo2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { expandProgressStepsForMessage } from '@/lib/chat/progressStepsUi';
 

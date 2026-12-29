@@ -18,7 +18,7 @@
  */
 
 import { memo, useState, useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { MonitorCheck, CheckCircle2, XCircle, CircleDashed, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { apiRequest } from '@/lib/api';

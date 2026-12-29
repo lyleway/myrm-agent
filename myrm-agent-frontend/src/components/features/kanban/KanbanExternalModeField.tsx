@@ -19,7 +19,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import type { ExternalPermissionMode } from '@/services/kanban';
 import { COMPACT_FIELD_CLASS } from './kanban-styles';

@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Timer, CheckCircle2, Clock, Cpu, Calendar, Settings2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CronJobAuditPanel } from '@/components/features/cron/CronJobAuditPanel';
 
 export interface CronJobResult {

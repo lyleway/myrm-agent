@@ -32,7 +32,7 @@ const stableT = (key: string): string => {
   return TRANSLATIONS[`settings.skills.growth.${shortKey}`] ?? `__${key}__`;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => {
     if (namespace === 'growthDashboard.growthTypes') {
       return growthTypeT;

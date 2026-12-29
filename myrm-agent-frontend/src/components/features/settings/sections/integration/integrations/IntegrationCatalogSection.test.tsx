@@ -10,7 +10,7 @@ const mockApiRequest = vi.hoisted(() => vi.fn());
 const mockListAgents = vi.hoisted(() => vi.fn());
 const mockListWebhooks = vi.hoisted(() => vi.fn());
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) =>
     Object.assign((key: string, values?: { name: string }) => `${namespace}.${key}${values ? `:${values.name}` : ''}`, {
       has: (key: string) => !key.endsWith('.unlisted'),

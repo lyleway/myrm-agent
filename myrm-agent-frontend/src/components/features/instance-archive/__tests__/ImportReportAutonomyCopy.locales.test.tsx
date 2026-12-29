@@ -7,7 +7,7 @@ import type { ImportReport } from '@/services/instanceArchive';
 import { ImportReportView } from '../ImportReportView';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 const report = (autonomousTasksReset: number): ImportReport => ({
   session_id: 's1',

@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, X } from 'lucide-react';
 import { subscribeSchedulerHealth, type SchedulerHealth } from '@/lib/cron/schedulerHealth';
 import { cn } from '@/lib/utils/classnameUtils';

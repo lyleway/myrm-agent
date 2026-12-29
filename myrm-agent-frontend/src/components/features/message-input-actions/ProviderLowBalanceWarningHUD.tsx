@@ -16,7 +16,7 @@
  */
 
 import { memo, useState, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ArrowRight, X } from 'lucide-react';
 import useProviderBalanceStore from '@/store/useProviderBalanceStore';
 import useProviderStore from '@/store/useProviderStore';

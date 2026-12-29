@@ -9,7 +9,7 @@
 'use client';
 
 import { memo, useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconShield } from '@/components/features/icons/PremiumIcons';
 import { Switch } from '@/components/primitives/switch';
 import { getConfigSyncManager, type CaptchaSolverConfigValue } from '@/services/config';

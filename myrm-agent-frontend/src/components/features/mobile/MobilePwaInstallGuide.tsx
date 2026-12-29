@@ -15,7 +15,7 @@
  */
 
 import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { OFFER_SNOOZE_DAYS, dismissProactive, useProactiveDismissed } from '@/hooks/ui/useProactiveDismissal';
 import { IconArrowRight, IconCheck, IconSparkles, IconX } from '@/components/features/icons/PremiumIcons';
 

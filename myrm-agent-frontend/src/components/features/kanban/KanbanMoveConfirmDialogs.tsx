@@ -12,7 +12,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import type { DropConfirmState } from './useKanbanDnD';
 import type { ForcePromoteState } from './useKanbanMoveTask';

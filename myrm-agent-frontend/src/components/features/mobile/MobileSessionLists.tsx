@@ -16,7 +16,7 @@
  * Extracted subcomponent keeping MobileSessionHub strictly under the 400-line ceiling.
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import {
   IconActivity,
   IconArrowRight,

@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { OutboundDraftApprovalBody } from '@/components/approval/OutboundDraftApprovalBody';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 import { BatchCostApprovalContent } from './BatchCostApprovalContent';

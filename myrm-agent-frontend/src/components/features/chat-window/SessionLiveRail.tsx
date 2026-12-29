@@ -15,7 +15,7 @@
  */
 
 import { MonitorPlay } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { BrowserInspectorToggle } from '@/components/features/browser-inspector';
 import { BrowserRecordingToggle } from '@/components/features/browser-recording';
 import RunStatusChip from '@/components/features/copilot/RunStatusChip';

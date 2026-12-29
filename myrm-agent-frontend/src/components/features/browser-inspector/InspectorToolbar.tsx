@@ -16,7 +16,7 @@ import React, { useCallback } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { openVisualDesktop } from '@/lib/visualDesktopEvents';
 import { Eye, MousePointerClick, X, RefreshCw, ExternalLink, MonitorPlay } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 type InspectorMode = 'view' | 'inspect';
 

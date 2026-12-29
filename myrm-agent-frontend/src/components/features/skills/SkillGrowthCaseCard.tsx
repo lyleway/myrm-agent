@@ -7,7 +7,7 @@
 'use client';
 
 import { useMemo, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import Link from 'next/link';
 import { Check, ChevronDown, ChevronUp, Clock3, Edit3, ExternalLink, Loader2, X } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';

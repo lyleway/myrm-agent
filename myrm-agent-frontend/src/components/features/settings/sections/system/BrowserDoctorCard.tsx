@@ -16,7 +16,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   AlertDialog,
   AlertDialogAction,

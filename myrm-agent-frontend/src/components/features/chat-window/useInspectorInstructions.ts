@@ -12,7 +12,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 
 export type InspectorInstructionHandler = (instruction: string, refId: string | null) => void;

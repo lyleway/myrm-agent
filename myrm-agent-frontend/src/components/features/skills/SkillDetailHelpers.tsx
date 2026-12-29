@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Shield, ShieldCheck, ShieldAlert, ShieldX, ChevronDown, FileCheck2 } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useScanRiskText } from '@/components/features/skills/useScanRiskText';

@@ -16,7 +16,7 @@
 
 import { useEffect } from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import { refreshOpenChatTranscript } from '@/store/chat/chatTranscriptRefresh';
 import { useGoalStore } from '@/store/chat/goals/useGoalStore';

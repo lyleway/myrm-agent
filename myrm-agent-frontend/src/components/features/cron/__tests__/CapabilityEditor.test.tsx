@@ -23,7 +23,7 @@ const cronT = (key: string): string => {
 };
 const panelT = (key: string): string => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (namespace === 'cron' ? cronT : panelT),
 }));
 

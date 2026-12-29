@@ -5,7 +5,7 @@ import React from 'react';
 
 // Mock next-intl useTranslations
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

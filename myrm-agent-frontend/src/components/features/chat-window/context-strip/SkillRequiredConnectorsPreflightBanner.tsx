@@ -16,7 +16,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, Link2, SlidersHorizontal, CheckCircle2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils/classnameUtils';

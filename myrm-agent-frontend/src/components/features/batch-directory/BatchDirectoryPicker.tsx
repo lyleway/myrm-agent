@@ -6,7 +6,7 @@
  * [POS] 创建向导里选择批量目标目录的控件；整行点击切换勾选，行尾箭头进入子目录。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronLeft, ChevronRight, FolderOpen, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Checkbox } from '@/components/primitives/checkbox';

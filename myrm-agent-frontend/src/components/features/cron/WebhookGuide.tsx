@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Copy, ChevronDown, ChevronUp } from 'lucide-react';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 

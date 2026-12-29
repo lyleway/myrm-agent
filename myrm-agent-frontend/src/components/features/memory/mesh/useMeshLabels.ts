@@ -12,7 +12,7 @@
  * never reach the screen.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export interface MeshLabels {
   domain: (id: string) => string;

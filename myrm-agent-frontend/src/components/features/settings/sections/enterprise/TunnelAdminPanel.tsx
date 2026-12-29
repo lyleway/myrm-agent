@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { toast } from 'sonner';
 import { Copy, KeyRound, Plus, Shield, Trash2 } from 'lucide-react';

@@ -12,7 +12,7 @@
  * Settings Wiki compile visibility. Renders SSE compile_run phase with facet/fast-path hints.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { CompileRunStatus } from '@/services/wikiService';
 
 const COMPILE_PHASE_STEPS: NonNullable<CompileRunStatus['phase']>[] = [

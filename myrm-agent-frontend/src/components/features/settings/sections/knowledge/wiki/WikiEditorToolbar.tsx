@@ -7,7 +7,7 @@
  */
 import React, { memo } from 'react';
 import { Bold, Italic, Heading2, Code, Quote, List, ListTodo, Link2, Table } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 
 export type ToolbarAction = 'bold' | 'italic' | 'h2' | 'code' | 'quote' | 'bullet' | 'todo' | 'wikilink' | 'table';

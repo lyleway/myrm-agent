@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X, ChevronDown, ChevronUp } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { type FlowPadCapture } from '@/store/useFlowPadStore';
 import { cn } from '@/lib/utils/classnameUtils';
 import { REVEAL_ON_HOVER } from '@/lib/utils/a11y';

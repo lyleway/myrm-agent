@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Sparkles, GitCompare, CheckCircle2, ShieldCheck, Split, Clock, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { MemoryCommandConflictItem } from '@/services/memory/commandCenter';

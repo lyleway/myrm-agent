@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   warn: vi.fn(),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => mocks.locale }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => mocks.locale }));
 vi.mock('@/store/useAgentStore', () => ({
   default: (select: (state: { agents: AgentListItem[]; fetchAgents: () => void }) => unknown) =>
     select({ agents: mocks.agents, fetchAgents: mocks.fetchAgents }),

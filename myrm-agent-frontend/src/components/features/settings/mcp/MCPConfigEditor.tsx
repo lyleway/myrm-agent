@@ -6,7 +6,7 @@ import {
   IconShield,
   IconX,
 } from '@/components/features/icons/PremiumIcons';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getMcpFindingDescription, getMcpFindingRecommendation } from '@/lib/utils/mcp-config';
 import { Switch } from '@/components/primitives/switch';

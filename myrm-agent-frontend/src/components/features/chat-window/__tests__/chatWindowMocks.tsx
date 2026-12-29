@@ -36,7 +36,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 vi.mock('next/error', () => ({
   default: ({ statusCode }: { statusCode: number }) => <div data-testid="next-error">{statusCode}</div>,

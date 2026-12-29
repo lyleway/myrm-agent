@@ -7,7 +7,7 @@
 'use client';
 
 import React, { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Trash2, Columns2, Columns3, Clock, Check, Edit2, Square } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { HtmlPreview } from '@/components/features/artifacts/renderers/MediaPreview';

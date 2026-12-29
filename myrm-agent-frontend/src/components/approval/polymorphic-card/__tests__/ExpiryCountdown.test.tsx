@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExpiryCountdown } from '../ExpiryCountdown';
 import { BARE_DESTRUCTIVE_TEXT } from './approvalKit';
 
-vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
 const inMs = (ms: number) => new Date(NOW.getTime() + ms).toISOString();

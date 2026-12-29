@@ -6,7 +6,7 @@ import type { MockLocale } from '@/test-utils/realIntl';
 import { useMessageLabels } from '../useMessageLabels';
 
 const intl = vi.hoisted(() => ({ locale: 'zh' as MockLocale }));
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 describe('useMessageLabels', () => {
   it.each([

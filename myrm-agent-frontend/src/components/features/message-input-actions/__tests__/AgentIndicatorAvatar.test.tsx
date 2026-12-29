@@ -21,7 +21,7 @@ const resetIndicatorKit = () => {
   kit.locale = 'en';
 };
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => kit.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => kit.locale));
 vi.mock('@/components/agent/lucide-icon-resolver', () => ({
   findLucideIcon: (name?: string) =>
     name === 'Code' ? ({ className }: { className?: string }) => <span data-testid="icon-Code" className={className} /> : null,

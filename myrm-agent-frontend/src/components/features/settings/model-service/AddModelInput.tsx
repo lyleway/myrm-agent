@@ -1,5 +1,5 @@
 import { memo, useState, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Plus, X } from 'lucide-react';
 
 interface AddModelInputProps {

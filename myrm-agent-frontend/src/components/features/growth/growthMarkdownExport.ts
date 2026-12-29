@@ -11,7 +11,7 @@
  * [POS]
  * 成长进化中心报告导出。文案经 growthMarkdownLabels 注入，构建函数本身是纯函数，可脱离 React 测试。
  */
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import type { GrowthDashboardData } from '@/services/statistics';
 
 export interface GrowthMarkdownLabels {

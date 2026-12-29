@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => {
 });
 
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/lib/api', () => ({ getStorageUrl: (url: string) => `storage:${url}` }));
 vi.mock('@/lib/deploy-mode', () => ({ isTauriRuntime: mocks.isTauriRuntime }));

@@ -6,7 +6,7 @@
  * [POS] 总览页的统计卡, 只负责展示与转发动作; 原文树删除后静默刷新。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconDatabase } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

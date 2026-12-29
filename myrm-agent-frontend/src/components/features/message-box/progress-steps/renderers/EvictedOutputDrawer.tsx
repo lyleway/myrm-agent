@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X, Copy, Check, Search, ChevronUp, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getApiBaseUrl } from '@/lib/deploy-mode';

@@ -12,7 +12,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, Lock, ShieldCheck, Sparkles, Tag } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { Memory, PendingMemory } from '@/store/memory';

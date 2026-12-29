@@ -5,7 +5,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, X } from 'lucide-react';
 import type { DiffOnMount } from '@monaco-editor/react';
 import { LazyMonacoDiffEditor } from '@/components/features/app-shell/lazy-monaco-editor';

@@ -18,7 +18,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { BrainCircuit, ChevronDown, ChevronRight, Copy, Check, Square, Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { Message } from '@/store/useChatStore';
 import type { Source } from '@/store/chat/types';
 import type { ReasoningDisplayMode } from '@/services/config/types';

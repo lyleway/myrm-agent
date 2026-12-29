@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, Globe, Monitor, MousePointerClick } from 'lucide-react';
 import HighRiskEvidenceScreenshot from '@/components/approval/HighRiskEvidenceScreenshot';
 import type { ApprovalPayload } from '@/store/useApprovalStore';

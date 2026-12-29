@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     params ? `${key}|${Object.values(params).join(',')}` : key,
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.translate }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.translate }));
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 vi.mock('@/services/cron', () => ({ duplicateCronJob: vi.fn() }));
 vi.mock('@/store/useCronStore', () => ({

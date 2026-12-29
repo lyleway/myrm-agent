@@ -15,7 +15,7 @@
 'use client';
 
 import { memo, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconCheckCircle, IconTrash } from '@/components/features/icons/PremiumIcons';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import { Button } from '@/components/primitives/button';

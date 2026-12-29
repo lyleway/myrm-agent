@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, ChevronUp, Layers, Globe, Bot, Clock, MessageSquare } from 'lucide-react';
 import SettingsSection from '../SettingsSection';

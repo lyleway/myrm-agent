@@ -17,7 +17,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, AlertTriangle, X } from 'lucide-react';
 import { checkBackendReadyOnce, markLocalBackendUnreachable } from '@/lib/backend-health';
 import { waitForChromeE2eBackendBinding, isChromeE2eTab } from '@/lib/local-backend-e2e-probe';

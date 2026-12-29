@@ -7,7 +7,7 @@ import { Loader2, RefreshCw, ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-
 import { Button } from '@/components/primitives/button';
 import { getApiUrl } from '@/lib/api';
 import { buildWikiApiPath } from '@/services/wikiService';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { activateOnKey } from '@/lib/utils/a11y';
 
 const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), { ssr: false });

@@ -21,7 +21,7 @@ import {
   trigger,
 } from './batchTestKit';
 
-vi.mock('next-intl', () => import('./batchTestKit').then((m) => ({ useTranslations: () => m.t })));
+vi.mock('use-intl', () => import('./batchTestKit').then((m) => ({ useTranslations: () => m.t })));
 vi.mock('next/navigation', () => import('./batchTestKit').then((m) => ({ useRouter: () => m.router })));
 vi.mock('next/link', () => import('./batchTestKit').then((m) => ({ default: m.Link })));
 vi.mock('@/hooks/shared/useToast', () => import('./batchTestKit').then((m) => ({ toast: m.toast })));

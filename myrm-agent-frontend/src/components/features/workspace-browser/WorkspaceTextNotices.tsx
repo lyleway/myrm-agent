@@ -22,7 +22,7 @@
 import { History as ClockCounterClockwise, Lock as LockSimple, CircleAlert as WarningCircle } from 'lucide-react';
 import React from 'react';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { WorkspaceTextReadonlyReason } from '@/services/workspaceText';
 

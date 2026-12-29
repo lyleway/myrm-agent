@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import VisualApprovalHighlight from '@/components/features/chat-window/approval/VisualApprovalHighlight';
 import type { VisualApprovalContext } from '@/lib/approval/visualApprovalContext';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 

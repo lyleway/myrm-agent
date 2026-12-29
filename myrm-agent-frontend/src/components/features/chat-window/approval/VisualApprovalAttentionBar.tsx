@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, LocateFixed, MessageSquareX } from 'lucide-react';
 
 import { Button } from '@/components/primitives/button';

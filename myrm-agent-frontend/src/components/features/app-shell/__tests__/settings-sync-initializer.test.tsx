@@ -32,7 +32,7 @@ const translate = vi.hoisted(
       values ? `${key}(${Object.values(values).join(',')})` : key,
 );
 
-vi.mock('next-intl', () => ({ useTranslations: () => translate }));
+vi.mock('use-intl', () => ({ useTranslations: () => translate }));
 vi.mock('@/lib/diff/TextDiffViewer', () => ({
   TextDiffViewer: ({ oldValue, newValue }: { oldValue: string; newValue: string }) => (
     <div data-testid="diff">{`${oldValue}=>${newValue}`}</div>

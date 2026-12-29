@@ -15,7 +15,7 @@ const translate = Object.assign((key: string) => key, {
   has: (key: string) => !mocks.unknownReasons.has(key),
 });
 
-vi.mock('next-intl', () => ({ useTranslations: () => translate }));
+vi.mock('use-intl', () => ({ useTranslations: () => translate }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/lib/api', () => ({ apiRequest: mocks.apiRequest }));
 

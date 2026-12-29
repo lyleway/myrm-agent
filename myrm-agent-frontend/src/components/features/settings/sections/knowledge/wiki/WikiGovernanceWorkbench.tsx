@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useState, useTransition } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldCheck, Clock, Archive, RefreshCw, AlertTriangle, Undo2, Check } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

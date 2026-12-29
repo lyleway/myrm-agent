@@ -11,7 +11,7 @@ const listRecommendedMock = vi.hoisted(() => vi.fn());
 const uninstallMock = vi.hoisted(() => vi.fn());
 const { stableT } = vi.hoisted(() => ({ stableT: (key: string) => key }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/services/skill', () => ({
   searchDiscoverySkills: searchMock,
   listRecommendedSkills: listRecommendedMock,

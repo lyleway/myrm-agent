@@ -10,7 +10,7 @@ import { SkillManageBatchRollbackAction } from '../SkillManageBatchRollbackActio
 
 const locale = vi.hoisted(() => ({ current: 'en' as MockLocale }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale.current));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale.current));
 
 const mocks = vi.hoisted(() => ({
   rollback: vi.fn(),

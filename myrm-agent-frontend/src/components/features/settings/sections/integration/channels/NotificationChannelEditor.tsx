@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconBell } from '@/components/features/icons/PremiumIcons';
 
 import useConfigStore from '@/store/useConfigStore';

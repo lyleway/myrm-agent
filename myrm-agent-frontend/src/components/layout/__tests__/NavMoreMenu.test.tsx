@@ -10,7 +10,7 @@ import useConfigStore from '@/store/useConfigStore';
 
 const { preloadMonacoEditor } = vi.hoisted(() => ({ preloadMonacoEditor: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 // Like the real Link: the caller's onClick runs first, then the navigation takes over the default action.
 vi.mock('next/link', () => ({

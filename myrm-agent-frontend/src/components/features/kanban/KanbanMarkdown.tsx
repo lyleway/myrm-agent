@@ -20,7 +20,7 @@ import rehypeRaw from 'rehype-raw';
 import { cn } from '@/lib/utils/classnameUtils';
 import CodeBlock from '@/components/features/markdown-render-tools/CodeBlock';
 import { getChildrenAsText } from '@/lib/utils/reactUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface KanbanMarkdownProps {
   children: string;

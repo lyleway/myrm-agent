@@ -21,7 +21,7 @@
 
 import { CalendarCheck, LoaderCircle as CircleNotch, Zap as Lightning } from 'lucide-react';
 import { memo, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';

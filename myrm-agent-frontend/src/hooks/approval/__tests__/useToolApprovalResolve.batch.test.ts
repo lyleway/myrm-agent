@@ -14,7 +14,7 @@ vi.mock('@/lib/approval/resumeApprovalStream', async (importOriginal) => ({
 vi.mock('sonner', () => ({ toast: { info: hoisted.info, warning: hoisted.warning, error: hoisted.error } }));
 
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 import { useToolApprovalResolve } from '../useToolApprovalResolve';
 

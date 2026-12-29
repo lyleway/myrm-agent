@@ -12,7 +12,7 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, Loader2, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 

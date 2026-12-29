@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PolymorphicApprovalCard } from '../PolymorphicApprovalCard';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
   useLocale: () => 'en',
 }));

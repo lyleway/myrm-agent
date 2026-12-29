@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   toast: { custom: vi.fn(), dismiss: vi.fn() },
 }));
 
-vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 
 const RESOLVE = {

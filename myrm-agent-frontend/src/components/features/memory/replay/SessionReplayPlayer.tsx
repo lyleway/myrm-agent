@@ -17,7 +17,7 @@
  */
 
 import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { IconLoader, IconGitBranch } from '@/components/features/icons/PremiumIcons';
 import { forkConversation } from '@/services/fork-api';

@@ -16,7 +16,7 @@
 'use client';
 
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';

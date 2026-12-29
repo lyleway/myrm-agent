@@ -20,7 +20,7 @@
 import { Grid3x3 as DotsNine } from 'lucide-react';
 import { Fragment, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import {
   DropdownMenu,

@@ -13,7 +13,7 @@
  */
 
 import React, { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Users, CheckCircle2, AlertTriangle, ListOrdered, ChevronDown, ChevronUp, Bot } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { CouncilResultView } from '@/store/chat/types/messages';

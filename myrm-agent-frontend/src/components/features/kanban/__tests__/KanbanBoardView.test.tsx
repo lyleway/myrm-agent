@@ -19,8 +19,8 @@ import {
 } from '@/services/kanban';
 import KanbanBoardView from '../KanbanBoardView';
 
-vi.mock('next-intl', async () => {
-  const actual = await vi.importActual<typeof import('next-intl')>('next-intl');
+vi.mock('use-intl', async () => {
+  const actual = await vi.importActual<typeof import('use-intl')>('use-intl');
   const { default: messages } = await import('../../../../../locales/en.json');
   // The board reads `kanban`, and its drag-and-drop hook reads `common.dnd`; each namespace keeps one stable
   // translator so memoized consumers do not rebuild on every render.

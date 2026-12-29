@@ -10,7 +10,7 @@
  * Transcript line for a settled background task that did not wake the agent (the follow-up limit was reached, or the
  * chat had been stopped). It names no task and no internals: it says that the work is done and what to do next.
  */
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { WakeupNoticeKind } from '@/store/chat/types';
 
 interface WakeupNoticeRowProps {

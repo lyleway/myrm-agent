@@ -15,7 +15,7 @@
  * Shown under the status board's approvals, so a phone never looks like it has nothing pending when the computer does.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import type { MobileChatApprovalSync } from '@/hooks/approval/useMobileChatApprovals';

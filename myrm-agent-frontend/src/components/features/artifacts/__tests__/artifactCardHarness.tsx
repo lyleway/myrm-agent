@@ -56,7 +56,7 @@ const hoisted = vi.hoisted(() => {
 export const env = hoisted;
 
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 vi.mock('@/lib/api', () => ({
   apiRequest: vi.fn().mockResolvedValue({}),
   getApiUrl: (path: string) => `api:${path}`,

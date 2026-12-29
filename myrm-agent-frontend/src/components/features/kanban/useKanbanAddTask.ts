@@ -19,7 +19,7 @@
 
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ExternalPermissionMode, TaskStatus } from '@/services/kanban';
 import { createTask } from '@/services/kanban';
 import { isRiskHeldError } from '@/services/riskHeldToast';

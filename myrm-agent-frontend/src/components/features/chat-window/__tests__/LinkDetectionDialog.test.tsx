@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { LinkDetectionDialog } from '../LinkDetectionDialog';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 function renderDialog(props: Partial<React.ComponentProps<typeof LinkDetectionDialog>> = {}) {
   const handlers = { setDontRemindAgain: vi.fn(), onAddAtSymbol: vi.fn(), onSkip: vi.fn() };

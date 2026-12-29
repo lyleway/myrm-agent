@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Hand, CheckCircle2, X } from 'lucide-react';
 
 import { Button } from '@/components/primitives/button';

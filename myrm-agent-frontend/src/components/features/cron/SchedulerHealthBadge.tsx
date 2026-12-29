@@ -14,7 +14,7 @@
  */
 
 import { memo, useEffect, useState } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';
 import { getCachedSchedulerHealth, subscribeSchedulerHealth, type SchedulerHealth } from '@/lib/cron/schedulerHealth';
 import { formatTime } from './cron-utils';

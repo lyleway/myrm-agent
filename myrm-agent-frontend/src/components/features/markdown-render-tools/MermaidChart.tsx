@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { useTheme } from 'next-themes';
 import { useLazyMermaid } from '@/components/features/app-shell/lazy-mermaid';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { buildMermaidConfig, sanitizeMermaidSvg } from './mermaid-theme';
 import type { MermaidChartProps, LegendItem } from './mermaid-theme';

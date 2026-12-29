@@ -29,7 +29,7 @@ const { fetchMock, sendMessage, chatState, addInputHistory, sonnerToast, riskToa
   };
 });
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: sonnerToast }));
 vi.mock('@/lib/utils/toast', () => ({ toast: riskToast }));
 vi.mock('@/lib/api', () => ({ fetchWithTimeout: fetchMock }));

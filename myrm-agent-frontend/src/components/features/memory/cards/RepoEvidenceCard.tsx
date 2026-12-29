@@ -12,7 +12,7 @@
  */
 
 import { memo, useEffect, useEffectEvent, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { GitBranch, GitCommit, RefreshCw, FolderGit2, AlertCircle, FileCode } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getRepoEvidenceDigest, type MemoryRepoEvidenceResponse } from '@/services/memory/commandCenter';

@@ -15,7 +15,7 @@
  * workspace organize-plan editor. Stays mounted so a loaded plan survives closing.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { Artifact } from '@/store/chat/types';
 import useChatStore from '@/store/useChatStore';
 import { OrganizePlanPanel } from '../OrganizePlanPanel';

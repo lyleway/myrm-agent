@@ -16,7 +16,7 @@
  */
 
 import { Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useTerminalAvailability } from '@/hooks/terminal/useTerminalAvailability';
 import { CommandConsole } from './CommandConsole';
 import { ShellTerminalPanel } from './ShellTerminalPanel';

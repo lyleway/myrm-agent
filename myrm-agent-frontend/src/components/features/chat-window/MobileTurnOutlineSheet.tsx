@@ -20,7 +20,7 @@ import type { Message } from '@/store/chat/types';
 import type { TurnOutlineItem } from '@/services/chat';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/primitives/sheet';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   MIN_TURNS_FOR_RAIL,
   normalizeRailItems,

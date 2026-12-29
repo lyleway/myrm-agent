@@ -5,7 +5,7 @@ import { ApprovalContent } from '../ApprovalContent';
 import { makeApproval } from './approvalKit';
 import { propsOf } from './approvalStubs';
 
-vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
 vi.mock('../SkillApprovalContent', async () => (await import('./approvalStubs')).skillContentModule);
 vi.mock('../ToolClarificationContent', async () => (await import('./approvalStubs')).toolClarificationModule);
 vi.mock('../KnowledgePatchContent', async () => (await import('./approvalStubs')).knowledgePatchModule);

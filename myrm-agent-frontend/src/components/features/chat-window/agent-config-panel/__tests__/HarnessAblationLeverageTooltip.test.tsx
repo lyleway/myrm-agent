@@ -21,7 +21,7 @@ const translations: Record<string, string> = {
   cacheTip: 'Prefer configuring tools and middleware over endlessly expanding system prompts.',
 };
 const stableT = (key: string) => translations[key] || key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

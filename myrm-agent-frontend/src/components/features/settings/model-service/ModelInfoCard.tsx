@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Eye, Wrench, Brain, Headphones, Video, Save, HelpCircle, BarChart3 } from 'lucide-react';
 import JsonEditor from '@/components/features/settings/JsonEditor';
 import TemperatureSlider from '@/components/features/settings/default-model/TemperatureSlider';

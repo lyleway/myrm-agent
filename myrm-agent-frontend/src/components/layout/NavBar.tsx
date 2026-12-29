@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, type ComponentType, useSyncExternalStore } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import Link from 'next/link';
 import { Settings, Sidebar, Plug, Briefcase, FolderKanban, Sparkles as AiGenerativeIcon } from 'lucide-react';
 

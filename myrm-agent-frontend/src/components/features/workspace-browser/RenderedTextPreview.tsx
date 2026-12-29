@@ -20,7 +20,7 @@
 
 import React, { memo, useCallback } from 'react';
 import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { resolveWorkspaceUrl } from './resolveWorkspaceUrl';
 

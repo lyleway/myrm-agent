@@ -8,7 +8,7 @@ import type { ToolApprovalRequest } from '@/store/chat/types';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

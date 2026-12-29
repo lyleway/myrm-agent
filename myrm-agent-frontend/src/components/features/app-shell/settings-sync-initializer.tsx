@@ -13,7 +13,7 @@
  */
 
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ConfigConflictResolution } from '@/services/config/conflictResolution';
 import { hydrateChatPreferencesFromStorage } from '@/store/useChatStore';
 import ConfigConflictDialog from './ConfigConflictDialog';

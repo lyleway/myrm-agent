@@ -16,7 +16,7 @@ import * as React from 'react';
 import { FileText, Folder, FileCode, FileJson, Image, Lightbulb, Loader2, MessagesSquare } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { Popover, PopoverContent, PopoverAnchor } from '@/components/primitives/popover';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { ReferenceSuggestion } from '@/services/chat';
 

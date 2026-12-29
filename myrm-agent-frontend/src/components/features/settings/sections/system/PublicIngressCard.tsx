@@ -24,7 +24,7 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconGlobe } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { usePWAInstall } from '@/hooks/pwa/usePWAInstall';

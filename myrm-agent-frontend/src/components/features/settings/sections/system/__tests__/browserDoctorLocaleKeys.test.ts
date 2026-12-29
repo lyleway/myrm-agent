@@ -15,7 +15,7 @@ import zh from '../../../../../../../locales/zh.json';
 import { DOCTOR_HINT_KEYS } from '../browserDoctorView';
 
 // The global test setup replaces next-intl, so the real formatter is loaded explicitly.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const locales = { en, zh } as const;
 type LocaleName = keyof typeof locales;

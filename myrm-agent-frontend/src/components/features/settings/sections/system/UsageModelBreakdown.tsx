@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconChat, IconChart, IconChevronDown, IconChevronUp } from '@/components/features/icons/PremiumIcons';
 import { formatTokenCount, formatCost } from './RoutingAnalyticsPanel';
 import { getModelSessions, type UsageStats, type ModelSessionItem } from '@/services/statistics';
@@ -19,7 +19,7 @@ interface ModelBreakdownItemProps {
     calls: number;
   };
   totalTokens: number;
-  t: ReturnType<typeof import('next-intl').useTranslations>;
+  t: ReturnType<typeof import('use-intl').useTranslations>;
   timeRange: number;
   onSelectSession: (id: string) => void;
 }
@@ -189,7 +189,7 @@ ModelBreakdownItem.displayName = 'ModelBreakdownItem';
 
 interface ModelBreakdownProps {
   stats: UsageStats;
-  t: ReturnType<typeof import('next-intl').useTranslations>;
+  t: ReturnType<typeof import('use-intl').useTranslations>;
   timeRange: number;
   onSelectSession: (id: string) => void;
 }

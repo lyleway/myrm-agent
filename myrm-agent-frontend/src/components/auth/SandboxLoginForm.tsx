@@ -5,7 +5,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import OAuthButtons from '@/components/auth/OAuthButtons';
 
 interface SandboxLoginFormProps {

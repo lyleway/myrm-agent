@@ -67,7 +67,7 @@ vi.mock('@/store/chat/goals/useGoalStore', () => ({
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

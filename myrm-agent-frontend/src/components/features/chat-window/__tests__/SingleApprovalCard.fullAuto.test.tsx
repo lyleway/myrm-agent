@@ -14,7 +14,7 @@ import type { ToolApprovalRequest } from '@/store/chat/types';
 
 import { approvalRequest } from './approvalKit';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));

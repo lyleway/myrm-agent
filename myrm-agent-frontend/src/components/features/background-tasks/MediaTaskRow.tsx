@@ -13,7 +13,7 @@
  */
 
 import { Navigation } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { IconCheckCircle, IconLoader, IconStop, IconXCircle } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';

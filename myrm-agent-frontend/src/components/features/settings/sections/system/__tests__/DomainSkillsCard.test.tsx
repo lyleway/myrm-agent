@@ -7,7 +7,7 @@ import { toast } from '@/lib/utils/toast';
 import DomainSkillsCard from '../DomainSkillsCard';
 
 const stableT = (key: string, values?: { name?: string }) => (values?.name ? `${key}:${values.name}` : key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 vi.mock('@/lib/utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/utils/apiConfig', () => ({ getBackendUrl: () => 'http://api.test' }));

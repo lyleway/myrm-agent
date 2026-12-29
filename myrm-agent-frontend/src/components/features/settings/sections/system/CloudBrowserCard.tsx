@@ -9,7 +9,7 @@
 'use client';
 
 import { memo, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconGlobe, IconCheck, IconLoader, IconAlertTriangle } from '@/components/features/icons/PremiumIcons';
 import { Switch } from '@/components/primitives/switch';
 import { Input } from '@/components/primitives/input';

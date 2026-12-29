@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import {
   Dialog,
   DialogContent,

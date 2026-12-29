@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 /**
  * Unit tests for ChatHistoryRow external IDE handoff submenu.
  */

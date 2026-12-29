@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconCpu } from '@/components/features/icons/PremiumIcons';
 import { getProviderCategory } from '@/store/config/providerTypes';
 import SettingsSection from '../sections/SettingsSection';

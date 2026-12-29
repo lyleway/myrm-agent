@@ -34,7 +34,7 @@ const stableT = (namespace?: string) => (key: string) => {
   return translations[fullKey] || translations[key] || key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => stableT(namespace),
   useLocale: () => 'en',
 }));

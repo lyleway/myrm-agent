@@ -13,7 +13,7 @@ import {
   Trash2,
   Lock,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { RecordedStep } from '@/store/useBrowserRecordingStore';
 import { REVEAL_ON_HOVER } from '@/lib/utils/a11y';
 

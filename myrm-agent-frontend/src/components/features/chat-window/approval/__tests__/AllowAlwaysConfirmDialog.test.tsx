@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import AllowAlwaysConfirmDialog from '../AllowAlwaysConfirmDialog';
 import type { AllowAlwaysDuration, AllowAlwaysScope } from '@/lib/approval/allowAlwaysScope';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => {
     const messages: Record<string, string> = {
       'allowAlwaysConfirm.title': 'Confirm Always Allow?',

@@ -12,7 +12,7 @@
 'use client';
 
 import type { ComponentProps } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { KanbanTask } from '@/services/kanban';
 import KanbanInlineAddForm from './KanbanInlineAddForm';

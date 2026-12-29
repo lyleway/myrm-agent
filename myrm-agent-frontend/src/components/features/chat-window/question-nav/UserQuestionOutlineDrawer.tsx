@@ -15,7 +15,7 @@
 
 import React, { useCallback, useEffect } from 'react';
 import { ListOrdered, X, ArrowRight, MessageSquare } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useUserQuestionNavStore } from './useUserQuestionNavStore';
 
 interface UserQuestionOutlineDrawerProps {

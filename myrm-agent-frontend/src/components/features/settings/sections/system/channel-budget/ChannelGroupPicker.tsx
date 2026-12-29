@@ -15,7 +15,7 @@
  * is narrower, so two groups never look alike.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 
 interface ChannelGroupPickerProps {

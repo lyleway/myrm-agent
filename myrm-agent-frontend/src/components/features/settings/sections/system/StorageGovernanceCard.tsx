@@ -16,7 +16,7 @@
  */
 
 import React, { memo, useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import SettingsSection from '../SettingsSection';
 import { Alert, AlertDescription, AlertTitle } from '@/components/primitives/alert';
 import { Button } from '@/components/primitives/button';

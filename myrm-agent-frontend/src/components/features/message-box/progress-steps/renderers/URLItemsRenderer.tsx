@@ -12,7 +12,7 @@ import {
 } from '@/components/primitives/carousel';
 import useChatStore from '@/store/useChatStore';
 import useBrowserInspectorStore from '@/store/useBrowserInspectorStore';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { activateOnKey, REVEAL_ON_HOVER } from '@/lib/utils/a11y';
 
 /** What a card shows for one item: a web address as host and path, any other text verbatim with nothing to browse. */

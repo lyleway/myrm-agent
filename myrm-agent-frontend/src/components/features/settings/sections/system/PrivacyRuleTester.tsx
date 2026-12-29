@@ -14,7 +14,7 @@
  */
 
 import { memo, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconAlertTriangle, IconBan, IconFlask, IconLoader } from '@/components/features/icons/PremiumIcons';
 import { Input } from '@/components/primitives/input';
 import { fetchWithTimeout } from '@/lib/api';

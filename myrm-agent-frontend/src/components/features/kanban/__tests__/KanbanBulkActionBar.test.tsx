@@ -7,8 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { bulkAction, type TaskStatus } from '@/services/kanban';
 import KanbanBulkActionBar from '../KanbanBulkActionBar';
 
-vi.mock('next-intl', async () => {
-  const actual = await vi.importActual<typeof import('next-intl')>('next-intl');
+vi.mock('use-intl', async () => {
+  const actual = await vi.importActual<typeof import('use-intl')>('use-intl');
   const { default: messages } = await import('../../../../../locales/en.json');
   const translate = actual.createTranslator({ locale: 'en', messages, namespace: 'kanban' });
   return { useTranslations: () => translate };

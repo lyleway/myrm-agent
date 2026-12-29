@@ -15,7 +15,7 @@ import {
 
 const stableT = (key: string, options?: { default?: string }) => options?.default ?? key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

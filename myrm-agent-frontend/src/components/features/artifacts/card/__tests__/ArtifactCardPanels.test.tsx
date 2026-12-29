@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/store/useChatStore', () => ({
   default: (selector: (state: typeof mocks.chat) => unknown) => selector(mocks.chat),
 }));

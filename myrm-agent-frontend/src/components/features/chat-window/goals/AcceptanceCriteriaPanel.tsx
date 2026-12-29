@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { CheckCircleIcon, XCircleIcon } from './goal-icons';
 import type { AcceptanceResultItem, AcceptanceHistoryEntry } from './goalStatusTypes';
 

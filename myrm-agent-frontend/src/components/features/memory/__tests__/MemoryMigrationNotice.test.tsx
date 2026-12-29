@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../locales/en.json';
@@ -10,7 +10,7 @@ const executeReindex = vi.hoisted(() => vi.fn());
 const checkOrphanCollections = vi.hoisted(() => vi.fn());
 
 // The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/services/memory/reindex', () => ({
   getMemoryOrphanEstimate: vi.fn(),
@@ -23,9 +23,9 @@ import MemoryMigrationNotice from '../settings/MemoryMigrationNotice';
 
 function renderNotice(locale: 'en' | 'zh' = 'en', className?: string) {
   return render(
-    <NextIntlClientProvider locale={locale} messages={locale === 'en' ? en : zh}>
+    <IntlProvider locale={locale} messages={locale === 'en' ? en : zh}>
       <MemoryMigrationNotice className={className} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

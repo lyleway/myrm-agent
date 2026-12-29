@@ -17,7 +17,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldCheck, AlertTriangle, RotateCcw, FileEdit, FilePlus, FileMinus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/primitives/dialog';
 import { AirbagStatusResponse, rollbackAirbag, dismissAirbag } from '@/services/airbag';

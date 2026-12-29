@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Quote, Copy, MessageCircleQuestion } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import useQuoteStore from '@/store/useQuoteStore';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';

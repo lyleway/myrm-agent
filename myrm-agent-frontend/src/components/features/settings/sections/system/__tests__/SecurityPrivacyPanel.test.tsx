@@ -11,7 +11,7 @@ const { mockFetch, mockSetLocalApiKey, secretState, stableT } = vi.hoisted(() =>
   secretState: { value: '' },
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { IconDatabase } from '@/components/features/icons/PremiumIcons';
 import MemoryMigrationNotice from '@/components/features/memory/settings/MemoryMigrationNotice';

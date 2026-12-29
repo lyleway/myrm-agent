@@ -17,7 +17,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { GitFork, Search, ShieldCheck, Feather, Sparkles, Layers } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -28,7 +28,7 @@
  */
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import { IconAlertCircle, IconPlus } from '@/components/features/icons/PremiumIcons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/primitives/alert';

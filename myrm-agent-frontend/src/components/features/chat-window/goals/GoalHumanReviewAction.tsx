@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { readSendOrigin, sendGoalReviewFeedback } from '@/components/features/message-box/userMessageResend';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';

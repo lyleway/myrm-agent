@@ -70,7 +70,7 @@ const defaultProps = {
       return `${key}:${params.count}`;
     }
     return key;
-  }) as ReturnType<typeof import('next-intl').useTranslations>,
+  }) as ReturnType<typeof import('use-intl').useTranslations>,
 };
 
 describe('BatchOperationBar', () => {

@@ -15,7 +15,7 @@
  * across messages and changes cost, reach or privacy belongs here.
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 
 import useChatStore from '@/store/useChatStore';

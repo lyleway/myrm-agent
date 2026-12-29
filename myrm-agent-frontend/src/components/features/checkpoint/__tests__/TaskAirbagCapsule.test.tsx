@@ -39,7 +39,7 @@ const stableT = (key: string, values?: Record<string, string | number>): string 
 };
 stableT.has = (key: string): boolean => key in messages;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

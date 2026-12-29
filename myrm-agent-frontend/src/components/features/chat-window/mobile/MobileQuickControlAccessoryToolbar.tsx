@@ -16,7 +16,7 @@
 
 import { useCallback, useState } from 'react';
 import { History, Clipboard, Sparkles, X, Check } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/classnameUtils';
 

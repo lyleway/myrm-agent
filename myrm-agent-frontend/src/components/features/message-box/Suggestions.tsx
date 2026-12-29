@@ -1,7 +1,7 @@
 import React from 'react';
 import { Layers3, Plus } from 'lucide-react';
 import useChatStore, { Message } from '@/store/useChatStore';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 const Suggestions = React.memo(({ message, loading }: { message: Message; loading: boolean }) => {
   const sendMessage = useChatStore((state) => state.sendMessage);

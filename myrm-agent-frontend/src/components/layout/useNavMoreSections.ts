@@ -15,7 +15,7 @@
  */
 
 import type { ComponentType } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Activity, FlaskConical, FolderTree, PanelRightOpen, Plug, Shield, Telescope, TrendingUp, Wand2, Search as InvestigationIcon, Puzzle as PuzzlePiece, Network as TreeStructure } from 'lucide-react';
 
 

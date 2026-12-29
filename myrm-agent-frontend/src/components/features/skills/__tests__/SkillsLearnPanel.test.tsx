@@ -34,7 +34,7 @@ vi.mock('@/store/useWorkspaceStore', () => ({
   },
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 

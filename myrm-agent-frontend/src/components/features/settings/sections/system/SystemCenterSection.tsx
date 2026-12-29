@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, type ComponentProps } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useSearchParams } from 'next/navigation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/primitives/tabs';
 import { Settings, Info } from 'lucide-react';

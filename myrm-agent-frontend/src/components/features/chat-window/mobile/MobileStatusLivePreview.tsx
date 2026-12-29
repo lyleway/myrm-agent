@@ -1,7 +1,7 @@
 'use client';
 
 import { Globe, Monitor, ChevronDown, Maximize2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { InspectorViewSnapshot } from '@/lib/approval/visualApprovalContext';
 
 interface MobileStatusLivePreviewProps {

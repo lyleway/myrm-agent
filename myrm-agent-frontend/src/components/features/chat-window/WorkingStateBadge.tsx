@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { getWorkingState, type WorkingStateResponse } from '@/services/memory';
 import useChatStore from '@/store/useChatStore';

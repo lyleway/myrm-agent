@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Zap } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { getConfigSyncManager } from '@/services/config';
 import { useManagedPolicyEffective } from '@/hooks/useManagedPolicyEffective';

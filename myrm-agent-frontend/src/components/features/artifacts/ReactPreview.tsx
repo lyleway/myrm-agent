@@ -15,7 +15,7 @@
  */
 
 import React, { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { SandpackProvider, SandpackPreview, SandpackLayout, SandpackStack } from '@codesandbox/sandpack-react';
 import { nightOwl, githubLight } from '@codesandbox/sandpack-themes';
 import { Code } from 'lucide-react';

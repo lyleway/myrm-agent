@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Clock, RotateCcw, ShieldCheck, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Video, Square, CheckCircle2, AlertTriangle, FileCode, ArrowRight, Loader2, X } from 'lucide-react';
 import {
   WorkflowIntentPlan,

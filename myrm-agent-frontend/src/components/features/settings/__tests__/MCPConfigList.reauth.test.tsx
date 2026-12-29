@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/store/useConfigStore', () => ({ default: () => ({}) }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/lib/api', () => ({ getBackendOrigin: () => 'http://localhost:3000' }));

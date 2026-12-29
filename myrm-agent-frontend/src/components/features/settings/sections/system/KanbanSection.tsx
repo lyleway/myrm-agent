@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import type { KanbanBoard, BoardSummary } from '@/services/kanban';
 import { listBoards, createBoard, deleteBoard, updateBoard, getBoardSummary } from '@/services/kanban';

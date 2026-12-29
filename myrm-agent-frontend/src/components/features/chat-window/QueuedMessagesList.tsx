@@ -14,7 +14,7 @@
 
 import { RotateCw as ArrowClockwise, ChevronDown as CaretDown, ChevronUp as CaretUp, Timer as ClockCountdown, Trash2 as Trash, CirclePause as PauseCircle } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   DndContext,
   closestCenter,

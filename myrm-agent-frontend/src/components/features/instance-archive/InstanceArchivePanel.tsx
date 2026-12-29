@@ -19,7 +19,7 @@
 
 import { ShieldCheck } from 'lucide-react';
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { AutoBackupCard } from './auto-backup/AutoBackupCard';
 import { ExportCard } from './ExportCard';

@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   catalog: [] as unknown[],
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

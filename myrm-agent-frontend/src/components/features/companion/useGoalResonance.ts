@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { useGoalStore } from '@/store/chat/goals/useGoalStore';
 import useCompanionStore from '@/store/useCompanionStore';

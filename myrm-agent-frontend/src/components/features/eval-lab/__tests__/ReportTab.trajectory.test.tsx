@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import ReportTab from '../tabs/ReportTab';
 import type { ReportItem } from '../hooks/useCasesEval';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 

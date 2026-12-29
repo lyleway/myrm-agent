@@ -15,7 +15,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowRight, BookOpen, Brain, Loader2, ShieldCheck, Users, Wand2 } from 'lucide-react';
 
 import { cn } from '@/lib/utils/classnameUtils';

@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 /**
  * Unit tests for ChatHistoryRow and useChatActions artifact reveal.
  */

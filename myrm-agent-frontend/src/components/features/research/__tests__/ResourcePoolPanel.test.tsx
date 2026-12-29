@@ -8,7 +8,7 @@ import ResourcePoolPanel from '../ResourcePoolPanel';
 // Resolves to "key" or "key:name" so assertions can read which message and which resource a label is built from.
 const stableT = (key: string, values?: { name?: string }) => (values?.name ? `${key}:${values.name}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));

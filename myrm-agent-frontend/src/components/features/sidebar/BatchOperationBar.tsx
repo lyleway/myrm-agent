@@ -3,7 +3,7 @@
 import { memo, useCallback, useRef, useState } from 'react';
 import { Trash2, X, CheckSquare, FolderInput, FolderX, Loader2, Download } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { useProjectStore } from '@/store/useProjectStore';
 import { batchMoveChats } from '@/services/projects';
 import useChatStore from '@/store/useChatStore';

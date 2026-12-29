@@ -18,7 +18,7 @@
  * 超出的键入与粘贴被浏览器截断。
  */
 import { ListChecks, ListFilter, Loader2, Search, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import ChannelIcon from '@/components/features/settings/sections/integration/channels/ChannelIcon';
 import { HISTORY_SEARCH_MAX_LENGTH } from '@/lib/constants/chat-history-search';
 import { cn } from '@/lib/utils/classnameUtils';

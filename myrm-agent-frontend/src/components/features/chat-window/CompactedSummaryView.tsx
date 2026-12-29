@@ -17,7 +17,7 @@
 import { FileText, Pencil as PencilSimple, Save as FloppyDisk, X, History as ClockCounterClockwise, Bookmark as BookmarkSimple } from 'lucide-react';
 import React, { useEffect, useMemo, useRef } from 'react';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';

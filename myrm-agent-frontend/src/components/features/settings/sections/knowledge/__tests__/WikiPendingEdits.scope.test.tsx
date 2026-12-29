@@ -14,7 +14,7 @@ const stableT = Object.assign(
   { has: (key: string) => KNOWN_KEYS.has(key) },
 );
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

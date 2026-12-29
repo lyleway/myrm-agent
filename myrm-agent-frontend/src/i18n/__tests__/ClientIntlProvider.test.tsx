@@ -4,9 +4,9 @@ import type { ReactNode } from 'react';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
-  NextIntlClientProvider: ({ children, messages }: { children: ReactNode; messages: unknown }) => (
+  IntlProvider: ({ children, messages }: { children: ReactNode; messages: unknown }) => (
     <>
       <output data-testid="provider-messages">{JSON.stringify(messages)}</output>
       {children}

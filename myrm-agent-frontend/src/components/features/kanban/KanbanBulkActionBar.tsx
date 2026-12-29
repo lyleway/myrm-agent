@@ -16,7 +16,7 @@
 'use client';
 
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X, Archive, ArrowRight, UserRound, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,

@@ -7,7 +7,7 @@ import {
   IconPlus,
   IconTrash,
 } from '@/components/features/icons/PremiumIcons';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { MCPServiceConfig } from '@/store/useConfigStore';
 

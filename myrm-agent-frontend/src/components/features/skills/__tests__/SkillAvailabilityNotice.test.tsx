@@ -10,7 +10,7 @@ import type { Skill, SkillRequires } from '@/store/skill/types';
 const translate = (key: string): string => key;
 const stableT = Object.assign(translate, { has: () => true });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

@@ -18,7 +18,7 @@
 
 import { RefreshCw as ArrowsClockwise, LoaderCircle as CircleNotch, Download as DownloadSimple, Trash2 as Trash, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import {
   AlertDialog,

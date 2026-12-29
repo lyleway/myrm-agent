@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { WikiGovernanceWorkbench } from '../WikiGovernanceWorkbench';
 import { wikiService } from '@/services/wikiService';
 import en from '../../../../../../../../locales/en.json';
 import zh from '../../../../../../../../locales/zh.json';
 
 // The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/services/wikiService', () => ({
   wikiService: {
@@ -57,9 +57,9 @@ function actionResult(overrides: Partial<{ success: boolean; undo_token: string 
 
 function renderWorkbench(locale: LocaleCode = 'en', props: { onOpenPendingEdits?: () => void } = {}) {
   return render(
-    <NextIntlClientProvider locale={locale} messages={{ settings: { wiki: LOCALES[locale].settings.wiki } }}>
+    <IntlProvider locale={locale} messages={{ settings: { wiki: LOCALES[locale].settings.wiki } }}>
       <WikiGovernanceWorkbench agentId="agent-1" onRefreshParent={() => {}} {...props} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-vi.mock('next-intl', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next-intl')>();
+vi.mock('use-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('use-intl')>();
   return {
     ...actual,
     useLocale: () => 'zh',
@@ -9,7 +9,7 @@ vi.mock('next-intl', async (importOriginal) => {
 });
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { promptCacheZhMessages } from './promptCacheTestMessages';
@@ -45,9 +45,9 @@ vi.mock('@/services/memory/twoLayerDialectic', () => ({
 
 function renderCard() {
   return render(
-    <NextIntlClientProvider locale="zh" messages={promptCacheZhMessages}>
+    <IntlProvider locale="zh" messages={promptCacheZhMessages}>
       <TwoLayerDialecticStudioCard />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

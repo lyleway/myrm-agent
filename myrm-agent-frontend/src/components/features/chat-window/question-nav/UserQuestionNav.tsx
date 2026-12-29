@@ -16,7 +16,7 @@
 
 import React from 'react';
 import { ChevronUp, ChevronDown, ListOrdered } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { useUserQuestionNavStore } from './useUserQuestionNavStore';
 import type { UserQuestionAnchor } from './userQuestionNavTypes';

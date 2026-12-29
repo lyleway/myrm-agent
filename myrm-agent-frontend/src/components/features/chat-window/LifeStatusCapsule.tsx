@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconCheckCircle, IconX } from '@/components/features/icons/PremiumIcons';
 
 type IdleStatus = 'working' | 'completed' | 'notification' | 'error' | 'idle';

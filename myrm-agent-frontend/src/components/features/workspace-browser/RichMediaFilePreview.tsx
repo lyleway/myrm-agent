@@ -20,7 +20,7 @@
  */
 
 import React, { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import dynamic from 'next/dynamic';
 import { Download, FileQuestion } from 'lucide-react';
 import { getWorkspaceFileContentUrl } from '@/services/chat';

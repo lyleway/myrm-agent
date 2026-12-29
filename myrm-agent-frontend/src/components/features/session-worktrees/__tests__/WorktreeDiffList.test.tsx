@@ -8,7 +8,7 @@ import { WorktreeDiffList } from '../WorktreeDiffList';
 
 const hoisted = vi.hoisted(() => ({ diff: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/diff/DiffViewer', () => ({
   DiffViewer: ({ diff }: { diff: string }) => <pre data-testid="diff">{diff}</pre>,
 }));

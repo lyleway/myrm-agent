@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { RefreshCw, Trash, Filter, Plus } from 'lucide-react';
 import FileSnapshotCard from './FileSnapshotCard';
 import FileDiffViewer from './FileDiffViewer';

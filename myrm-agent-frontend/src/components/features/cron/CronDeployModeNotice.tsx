@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Cloud, Laptop, MoonStar } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useDeployMode } from '@/hooks/shared/useDeployMode';

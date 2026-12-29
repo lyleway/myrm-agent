@@ -10,7 +10,7 @@
 
 import { ArrowRight as ArrowRight01Icon, X as Cancel01Icon } from 'lucide-react';
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PickedElement } from '../renderers/MediaPreview';
 

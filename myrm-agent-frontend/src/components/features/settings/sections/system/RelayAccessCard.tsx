@@ -18,7 +18,7 @@
  */
 
 import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconCheck, IconCopy, IconRefresh, IconServer } from '@/components/features/icons/PremiumIcons';
 import {
   AlertDialog,

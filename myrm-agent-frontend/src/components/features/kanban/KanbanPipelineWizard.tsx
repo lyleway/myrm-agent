@@ -13,7 +13,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Layers, ChevronRight, ChevronLeft, Loader2, X, Zap, Sparkles, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

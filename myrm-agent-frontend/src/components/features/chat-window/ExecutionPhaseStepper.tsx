@@ -16,7 +16,7 @@
  */
 
 import React, { memo, useState, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PhaseTransitionPayload } from '@/store/chat/types/agentStream/part1';
 import {

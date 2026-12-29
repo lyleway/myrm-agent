@@ -15,7 +15,7 @@
  */
 
 import { useState, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ProjectCluster, SessionNode, AgentState } from '@/services/sessionMap';
 
 export interface SessionMapGraphProps {

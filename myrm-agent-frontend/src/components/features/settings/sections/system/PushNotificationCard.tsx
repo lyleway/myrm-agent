@@ -15,7 +15,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { IconBell } from '@/components/features/icons/PremiumIcons';
 import Toggle from '@/components/features/settings/common/Toggle';

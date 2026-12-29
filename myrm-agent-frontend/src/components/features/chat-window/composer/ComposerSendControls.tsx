@@ -15,7 +15,7 @@
  * 不带 `loading`，空闲分支仍要能 Stop 到它。
  */
 import { ArrowRight, CornerDownLeft, ListPlus, Navigation, Square } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { useTurnStoppable } from '@/hooks/chat/useTurnStoppable';
 import { selectChatGenerating } from '@/store/chat/serverTurn';

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
 import { useGoalStore } from '@/store/chat/goals/useGoalStore';

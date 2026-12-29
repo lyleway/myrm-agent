@@ -8,7 +8,7 @@ import { toast } from '@/lib/utils/toast';
 import SecurityProfileSelector from '../SecurityProfileSelector';
 
 const stableT = (key: string, values?: { name?: string }) => (values?.name ? `${key}:${values.name}` : key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/utils/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/api', () => ({ fetchWithTimeout: vi.fn() }));
 

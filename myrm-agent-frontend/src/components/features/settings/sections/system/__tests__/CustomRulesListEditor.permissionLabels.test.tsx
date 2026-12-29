@@ -2,7 +2,7 @@
 'use client';
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../../locales/en.json';
@@ -11,7 +11,7 @@ import { CustomRulesListEditor } from '../CustomRulesListEditor';
 import { KNOWN_PERMISSIONS } from '../securityPolicyUtils';
 
 // The label lookup is the behaviour under test, so the real next-intl runs instead of the global mock.
-vi.mock('next-intl', async (importOriginal) => await importOriginal());
+vi.mock('use-intl', async (importOriginal) => await importOriginal());
 
 const LOCALES = { en, zh };
 
@@ -19,14 +19,14 @@ describe.each(Object.entries(LOCALES))('CustomRulesListEditor permission dropdow
   it('offers every known permission under its translated name', async () => {
     const onError = vi.fn();
     render(
-      <NextIntlClientProvider locale={locale} messages={messages} onError={onError}>
+      <IntlProvider locale={locale} messages={messages} onError={onError}>
         <CustomRulesListEditor
           rules={[{ permission: '', pattern: '', action: 'ask' }]}
           onAddRule={vi.fn()}
           onRemoveRule={vi.fn()}
           onRuleChange={vi.fn()}
         />
-      </NextIntlClientProvider>,
+      </IntlProvider>,
     );
 
     fireEvent.click(screen.getAllByRole('combobox')[0]);

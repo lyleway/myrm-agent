@@ -17,7 +17,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Layers, Copy, Check, Calendar, Tag, Loader2, Route as Path } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';

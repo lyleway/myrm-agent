@@ -30,7 +30,7 @@ const stableT = (key: string, options?: Record<string, string | number>) => {
   return template.replace(/\{(\w+)\}/g, (_, name: string) => String(options?.[name] ?? ''));
 };
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 const basePending: PendingMemory = {
   id: 'pending-1',

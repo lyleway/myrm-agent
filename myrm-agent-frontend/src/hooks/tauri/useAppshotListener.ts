@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { toast } from '@/lib/utils/toast';
 import { useFlowPadStore } from '@/store/useFlowPadStore';

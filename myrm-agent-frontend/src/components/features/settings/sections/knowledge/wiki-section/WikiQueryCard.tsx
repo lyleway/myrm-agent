@@ -6,7 +6,7 @@
  * [POS] 总览页的问答卡; 问题为空时不可提交, 提交中禁用按钮。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconBook } from '@/components/features/icons/PremiumIcons';
 import SourceChunkDrawer from '@/components/features/message-box/SourceChunkDrawer';
 import { Button } from '@/components/primitives/button';

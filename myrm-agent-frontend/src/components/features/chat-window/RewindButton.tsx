@@ -11,7 +11,7 @@
 
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Undo2 } from 'lucide-react';
 import { useRewindStore } from '@/store/chat/useRewindStore';
 

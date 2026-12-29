@@ -22,7 +22,7 @@ import { isTauriRuntime } from '@/lib/deploy-mode';
 import { Dialog, DialogContent, DialogTitle } from '@/components/primitives/dialog';
 import { useFlowPadStore } from '@/store/useFlowPadStore';
 import useChatStore from '@/store/useChatStore';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/lib/utils/toast';
 import { isImeComposing } from '@/lib/utils/imeUtils';
 import { X, Monitor, ClipboardPaste } from 'lucide-react';

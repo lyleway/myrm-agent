@@ -15,7 +15,7 @@ import zh from '../../../../../../locales/zh.json';
 import AgentConfigCards, { type ConfigCardType } from '../AgentConfigCards';
 import { mcp, skill } from './editDialogKit';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const CARD_TYPES: ConfigCardType[] = ['skills', 'mcp', 'builtin_tools', 'subagents', 'instruction'];
 

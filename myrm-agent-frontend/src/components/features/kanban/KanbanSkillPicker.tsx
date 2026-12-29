@@ -12,7 +12,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, ChevronsUpDown, X } from 'lucide-react';
 import { useSkillStore } from '@/store/skill';
 import { cn } from '@/lib/utils/classnameUtils';

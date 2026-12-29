@@ -21,7 +21,7 @@ vi.mock('@/store/useAgentStore', () => ({
   __esModule: true,
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => mockUseLocale(),
 }));

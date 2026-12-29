@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Trash2 } from 'lucide-react';
 import { toast } from '@/hooks/shared/useToast';
 import { ApiError } from '@/lib/api';

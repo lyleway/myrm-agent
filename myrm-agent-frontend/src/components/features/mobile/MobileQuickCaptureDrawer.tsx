@@ -17,7 +17,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Mic, MicOff, Lock, Wifi, WifiOff, Send, X, RefreshCw, Tag, PenLine, Inbox, CheckCircle2 } from 'lucide-react';
 import { offlineStagingStore, type StagingRecord } from '@/store/offline/offlineStagingStore';
 import { showI18nToast } from '@/services/i18nToastService';

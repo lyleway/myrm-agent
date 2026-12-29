@@ -14,7 +14,7 @@
  */
 
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { IconActivity, IconShieldCheck } from '@/components/features/icons/PremiumIcons';
 import { scheduleMobilePairRefresh, storeMobilePairToken } from '@/lib/mobileRemote';

@@ -15,7 +15,7 @@
  */
 import { memo, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import Image from 'next/image';
 import Link from 'next/link';
 import { BookOpen, Crown, CreditCard, FlaskConical, LogOut, Settings, User, Zap } from 'lucide-react';

@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconCheck, IconAlertCircle, IconShield } from '@/components/features/icons/PremiumIcons';
 import { OFFICIAL_DOWNLOAD_URL, OFFICIAL_SITE_URL } from '@/lib/constants/brand';
 import { isTauriRuntime } from '@/lib/deploy-mode';

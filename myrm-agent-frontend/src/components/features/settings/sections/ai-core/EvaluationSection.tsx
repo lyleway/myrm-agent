@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useEffectEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   IconPlay,
   IconFileText,

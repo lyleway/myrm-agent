@@ -18,7 +18,7 @@
 import React, { useState, useCallback, type KeyboardEvent } from 'react';
 import { motion } from 'framer-motion';
 import { AlertTriangle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import type { FileEntry } from '@/services/chat';
 import { moveInWorkspace } from '@/services/chat';

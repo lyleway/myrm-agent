@@ -2,7 +2,7 @@
 
 import React, { useState, useCallback, useEffect, lazy, Suspense } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronLeft, ChevronRight, Download, Monitor, Pencil, X, ZoomIn } from 'lucide-react';
 import type { ToolImageOutput } from '@/store/chat/types';
 import { uploadAnnotatedImage } from '@/components/features/image-editor/uploadAnnotated';

@@ -2,7 +2,7 @@
 
 import { Network as AiNetworkIcon } from 'lucide-react';
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import {

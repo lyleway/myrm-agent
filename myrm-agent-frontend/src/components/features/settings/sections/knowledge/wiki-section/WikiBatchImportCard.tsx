@@ -6,7 +6,7 @@
  * [POS] 总览页的批量导入卡; 桌面端用系统对话框选文件夹, 网页端用 webkitdirectory 选择器。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconBook, IconDatabase, IconExplore, IconGlow, IconVideo } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/primitives/tabs';
 import AuditLogTable from './components/AuditLogTable';
 import StatsDashboard from './components/StatsDashboard';

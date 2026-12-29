@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useState, useTransition, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowUpRight, CornerDownLeft, Network, FileText, AlertCircle, RefreshCw, type LucideIcon } from 'lucide-react';
 import { wikiService, type ConceptLinksResponse } from '@/services/wikiService';
 import { Button } from '@/components/primitives/button';

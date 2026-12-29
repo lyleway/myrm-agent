@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isSandbox, showsLocalIntegrationTabs } from '@/lib/deploy-mode';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';

@@ -13,7 +13,7 @@ const fetchMock = vi.hoisted(() => vi.fn());
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: toasts.sonner }));
 vi.mock('@/lib/utils/toast', () => ({ toast: toasts.held }));
 vi.mock('@/lib/api', () => ({ fetchWithTimeout: fetchMock }));

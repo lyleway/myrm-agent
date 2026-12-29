@@ -8,7 +8,7 @@
 
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PickerModelSelection, SlotMode } from './model-picker-catalog';
 

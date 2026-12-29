@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { INLINE_CODE_CHIP } from '@/lib/constants/codeblock-theme';
 import type { DeliverableReference } from '@/lib/deliverable-link/parseDeliverableReference';

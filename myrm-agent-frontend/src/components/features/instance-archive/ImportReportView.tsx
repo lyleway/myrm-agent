@@ -16,7 +16,7 @@
 
 import { CircleCheck as CheckCircle, Info, Terminal, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, useMemo, type ReactNode } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import { Checkbox } from '@/components/primitives/checkbox';
 import { COUNT_KEYS, losesHistory } from '@/lib/instance-archive/counts';

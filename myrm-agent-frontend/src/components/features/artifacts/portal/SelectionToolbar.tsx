@@ -10,7 +10,7 @@
 
 import { Pencil as Edit04Icon, Info as InformationCircleIcon, Sparkles as SparklesIcon, MessageSquarePlus as MessageAdd01Icon, Copy as Copy01Icon, ArrowRight as ArrowRight01Icon } from 'lucide-react';
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { editor } from 'monaco-editor';
 import { cn } from '@/lib/utils/classnameUtils';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';

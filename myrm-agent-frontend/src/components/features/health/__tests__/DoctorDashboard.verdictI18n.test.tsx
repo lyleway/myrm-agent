@@ -2,7 +2,7 @@
 'use client';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../locales/en.json';
@@ -17,7 +17,7 @@ const BACKEND_MESSAGE = 'Backend verdict for a code that has no locale entry.';
 const mockGetRuntimeDoctor = vi.fn<() => Promise<DoctorResponse>>();
 
 // The verdict lookup is the behaviour under test, so the real next-intl runs instead of the global mock.
-vi.mock('next-intl', async (importOriginal) => await importOriginal());
+vi.mock('use-intl', async (importOriginal) => await importOriginal());
 
 vi.mock('sonner', () => ({
   toast: { error: vi.fn() },
@@ -62,9 +62,9 @@ const doctorResponse: DoctorResponse = {
 const renderDoctor = (locale: string, messages: typeof en) => {
   const intlErrors: string[] = [];
   render(
-    <NextIntlClientProvider locale={locale} messages={messages} onError={(error) => intlErrors.push(error.code)}>
+    <IntlProvider locale={locale} messages={messages} onError={(error) => intlErrors.push(error.code)}>
       <DoctorDashboard />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
   return intlErrors;
 };

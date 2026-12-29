@@ -18,7 +18,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { redactErrorMessage } from '@/lib/utils/error-handling';
 import { fetchMediaTask, getMediaTaskChatId, getMediaTaskPrompt, isMediaTaskType } from '@/services/mediaTasks';

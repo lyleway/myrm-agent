@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { listAgents, type AgentListItem } from '@/services/agent';
 

@@ -52,7 +52,7 @@ const { mockAddItem, mockSyncQueue, mockSubscribe, mockShowI18nToast, triggerSub
   };
 });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

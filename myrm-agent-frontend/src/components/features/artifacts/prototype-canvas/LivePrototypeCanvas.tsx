@@ -25,7 +25,7 @@ import {
   FileCode,
   Check,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { usePrototypeCanvasStore } from './usePrototypeCanvasStore';
 import { LivePrototypeSandbox } from './LivePrototypeSandbox';
 import { PrototypeAnnotationOverlay } from './PrototypeAnnotationOverlay';

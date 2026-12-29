@@ -12,7 +12,7 @@ const { listSkillsMock } = vi.hoisted(() => ({ listSkillsMock: vi.fn() }));
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/services/skill', () => ({ listSkills: listSkillsMock }));
 
 import { CommandBindingsEditor } from '../CommandBindingsEditor';

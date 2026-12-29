@@ -18,7 +18,7 @@
  * that replaced it.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { useAppDialogStore, type AppDialogVariant } from '@/store/useAppDialogStore';
 

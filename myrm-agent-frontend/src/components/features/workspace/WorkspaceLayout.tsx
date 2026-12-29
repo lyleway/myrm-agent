@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import { Plus, Layout, FileDiff, X, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -14,7 +14,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, Download, FolderOpen, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { invokeTauriCommand, tauriBackend } from '@/lib/tauri';

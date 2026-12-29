@@ -15,7 +15,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldCheck, History } from 'lucide-react';
 import { getAirbagStatus, AirbagStatusResponse } from '@/services/airbag';
 import { TimeTravelRollbackModal } from './TimeTravelRollbackModal';

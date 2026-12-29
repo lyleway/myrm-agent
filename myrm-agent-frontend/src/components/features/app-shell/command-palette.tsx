@@ -16,7 +16,7 @@ import {
   CommandSeparator,
 } from '@/components/primitives/command';
 import { Popover, PopoverContent, PopoverAnchor } from '@/components/primitives/popover';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useRouter } from 'next/navigation';
 import type { SlashAction, SlashCommand, SlashItem } from '@/types/command';
 import { useCommandStore } from '@/store/useCommandStore';

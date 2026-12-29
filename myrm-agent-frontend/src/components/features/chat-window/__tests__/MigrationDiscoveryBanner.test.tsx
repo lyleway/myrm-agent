@@ -15,7 +15,7 @@ const mockDiscover = vi.fn<() => Promise<DiscoveryResponse>>();
 const mockIsLocalMode = vi.fn(() => true);
 const mockCanDeepLink = vi.fn(() => true);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

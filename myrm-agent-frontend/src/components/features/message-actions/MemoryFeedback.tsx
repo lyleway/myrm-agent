@@ -2,7 +2,7 @@
 
 import { ThumbsUp, ThumbsDown, Loader2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { rateMemory } from '@/services/memory';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 

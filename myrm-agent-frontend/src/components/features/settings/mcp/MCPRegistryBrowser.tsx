@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef, memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconSearch, IconLoader } from '@/components/features/icons/PremiumIcons';
 import { searchMCPRegistry, type MCPRegistryServer } from '@/services/mcpRegistry';
 import { MCPRegistryCard } from './MCPRegistryCard';

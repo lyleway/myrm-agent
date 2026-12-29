@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { IntentMessages } from '@/lib/intent-dispatcher';
 
 export function useIntentMessages(): IntentMessages {

@@ -12,7 +12,7 @@ import useChatStore from '@/store/useChatStore';
 import useConfigStore from '@/store/useConfigStore';
 import { useShallow } from 'zustand/react/shallow';
 import { usePendingMemoryToast } from '@/hooks/shared/usePendingMemoryToast';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import ToolApprovalDialog from './ToolApprovalDialog';
 import ToolApprovalExpiryWatcher from './ToolApprovalExpiryWatcher';
 import YoloModeBanner from './YoloModeBanner';

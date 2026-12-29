@@ -5,7 +5,7 @@ import CronSchedulerHealthBanner, {
   getCronSchedulerBannerDismissedStatus,
 } from '../cron-scheduler-health-banner';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => {
     const t = (key: string): string => {
       if (namespace === 'common') {

@@ -5,7 +5,7 @@ import HealthRadar from '../HealthRadar';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

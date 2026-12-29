@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useState, useMemo, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   ReactFlow,
   Controls,

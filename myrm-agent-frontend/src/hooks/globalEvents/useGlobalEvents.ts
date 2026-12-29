@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast as appToast } from '@/lib/utils/toast';
 import { createUuid } from '@/lib/utils/uuid';
 import { getNotificationStreamUrl } from '@/lib/deploy-mode';

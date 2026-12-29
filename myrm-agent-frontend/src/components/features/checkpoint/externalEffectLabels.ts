@@ -1,4 +1,4 @@
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 
 /**
  * Plain-language labels for the external-effect categories the server records.

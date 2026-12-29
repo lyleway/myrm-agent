@@ -1,7 +1,7 @@
 'use client';
 
 import { useDeferredValue, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { IconEdit, IconEye } from '@/components/features/icons/PremiumIcons';
 import MarkdownContent from '@/components/features/message-box/MarkdownContent';

@@ -6,7 +6,7 @@ import type { UnavailableReason, WorktreeState } from '@/services/sessionWorktre
 import { WorktreeCard } from '../WorktreeCard';
 import { changed, worktree, worktreeState } from './fixtures';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 vi.mock('../CommitDialog', async () => (await import('./dialogStub')).dialogStub('CommitDialog', 'commit'));
 vi.mock('../PushDialog', async () => (await import('./dialogStub')).dialogStub('PushDialog', 'push'));

@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { PenLine } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export interface MobileQuickCaptureFabProps {
   onClick: () => void;

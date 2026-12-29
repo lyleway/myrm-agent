@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   lifecycleAction: vi.fn(),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.t, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.t, useLocale: () => 'en' }));
 
 vi.mock('@/components/features/icons/PremiumIcons', async (importOriginal) => {
   // Keep the real icon components: the section renders several, and stubbing one list of

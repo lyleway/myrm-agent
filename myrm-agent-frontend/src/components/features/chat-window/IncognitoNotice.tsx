@@ -13,7 +13,7 @@
  * on phones, so once it is on nothing on the page says what it does. This states the terms in place.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import useChatStore from '@/store/useChatStore';
 import IncognitoIcon from '../message-input-actions/IncognitoIcon';

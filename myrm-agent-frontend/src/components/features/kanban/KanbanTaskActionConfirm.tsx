@@ -16,7 +16,7 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';
 import { resolveMoveIntent } from './kanban-transitions';

@@ -15,7 +15,7 @@ import {
 import { cn } from '@/lib/utils/classnameUtils';
 import { getMcpFindingDescription, getMcpFindingRecommendation } from '@/lib/utils/mcp-config';
 import type { MCPScanFinding } from '@/store/config/types';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface MCPScanAckDialogProps {
   open: boolean;

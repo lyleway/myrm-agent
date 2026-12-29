@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { type OpenAPIServiceConfig, type OpenAPIAuthType } from '@/services/agent';
 import { getSaaSPresets, type SaaSPreset } from '@/services/agentOpenApi';

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/utils/classnameUtils', () => ({ cn: (...args: string[]) => args.filter(Boolean).join(' ') }));
 vi.mock('@/lib/utils/toast', () => ({
   toast: { info: vi.fn(), success: mocks.toastSuccess, error: mocks.toastError },

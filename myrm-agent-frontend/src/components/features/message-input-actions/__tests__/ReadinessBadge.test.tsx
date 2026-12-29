@@ -18,7 +18,7 @@ const MESSAGES: Record<string, string> = {
 const push = vi.fn();
 let report: AgentReadinessReport;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) =>
     Object.assign(
       (key: string, values?: Record<string, unknown>) =>

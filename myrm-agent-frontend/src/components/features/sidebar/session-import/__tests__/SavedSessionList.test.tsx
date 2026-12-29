@@ -6,7 +6,7 @@ import type { SavedSession } from '@/services/agentSessionTypes';
 
 import { SavedSessionList, type SavedSessionListProps } from '../SavedSessionList';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const threeHoursAgo = () => Math.floor(Date.now() / 1000) - 3 * 3600;
 

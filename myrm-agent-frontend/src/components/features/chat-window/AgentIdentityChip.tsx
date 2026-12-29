@@ -16,7 +16,7 @@
 
 import { useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import { BookOpen, Check, ChevronDown, RotateCcw, Settings, SlidersHorizontal, Network as AiNetworkIcon, Bot as BotIcon } from 'lucide-react';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';

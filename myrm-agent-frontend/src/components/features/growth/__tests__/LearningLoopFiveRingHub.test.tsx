@@ -7,7 +7,7 @@ import { LearningLoopFiveRingHub } from '../LearningLoopFiveRingHub';
 // Echoes the key together with its interpolation values so tests can assert which counter fills which label.
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}|${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

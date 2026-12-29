@@ -5,7 +5,7 @@
  * 状态与持久化留在 SystemSection，本组件只负责呈现与回调。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconSettings, IconStop, IconRefresh } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { SystemConfig } from '@/types/system';

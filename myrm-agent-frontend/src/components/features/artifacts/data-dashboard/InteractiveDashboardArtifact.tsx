@@ -28,7 +28,7 @@ import {
   BarChart2,
   LineChart,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { InteractiveDashboardArtifactProps } from './dataDashboardTypes';
 import { parseDashboardSpec, generateStandaloneDashboardHtml } from './dataDashboardUtils';
 

@@ -6,7 +6,7 @@
  * [POS] Empty-state UI for inline visual approvals
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2, ShieldAlert } from 'lucide-react';
 
 import { Badge } from '@/components/primitives/badge';

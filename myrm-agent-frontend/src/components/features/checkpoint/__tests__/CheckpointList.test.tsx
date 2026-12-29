@@ -9,7 +9,7 @@ import CheckpointList from '../CheckpointList';
 
 const stableT = (key: string, values?: { deleted?: number }) =>
   values?.deleted === undefined ? key : `${key}:${values.deleted}`;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: { success: vi.fn() } }));
 vi.mock('@/services/checkpoint', () => ({

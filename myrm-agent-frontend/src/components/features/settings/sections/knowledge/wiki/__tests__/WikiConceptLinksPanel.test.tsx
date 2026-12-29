@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { WikiConceptLinksPanel } from '../WikiConceptLinksPanel';
 import {
   wikiService,
@@ -15,7 +15,7 @@ import en from '../../../../../../../../locales/en.json';
 import zh from '../../../../../../../../locales/zh.json';
 
 // The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/services/wikiService', () => ({
   wikiService: {
@@ -29,12 +29,12 @@ const panelTree = (
   props: ComponentProps<typeof WikiConceptLinksPanel>,
   locale: keyof typeof LOCALE_MESSAGES = 'en',
 ) => (
-  <NextIntlClientProvider
+  <IntlProvider
     locale={locale}
     messages={{ settings: { wiki: { concepts: { links: LOCALE_MESSAGES[locale].settings.wiki.concepts.links } } } }}
   >
     <WikiConceptLinksPanel {...props} />
-  </NextIntlClientProvider>
+  </IntlProvider>
 );
 
 const renderPanel = (

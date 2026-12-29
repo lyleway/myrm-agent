@@ -20,7 +20,7 @@ import { ApiError } from '@/lib/api';
 import { performRestart } from '@/lib/instance-archive/restart';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

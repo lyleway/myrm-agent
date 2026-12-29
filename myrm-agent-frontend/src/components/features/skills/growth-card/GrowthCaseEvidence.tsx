@@ -7,7 +7,7 @@
  */
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldCheck } from 'lucide-react';
 import { useScanRiskText } from '@/components/features/skills/useScanRiskText';
 import { GrowthTechnicalDetails } from '@/components/features/skills/growth-card/GrowthTechnicalDetails';

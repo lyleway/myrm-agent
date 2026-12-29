@@ -6,7 +6,7 @@
  * [POS] UsageStatisticsSection 的活跃度区块，选中的时间范围与指标由父级持有并驱动重新加载。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { motion } from 'framer-motion';
 import SettingsSection from '../SettingsSection';
 import { IconChat, IconChart, IconClock, IconTarget } from '@/components/features/icons/PremiumIcons';

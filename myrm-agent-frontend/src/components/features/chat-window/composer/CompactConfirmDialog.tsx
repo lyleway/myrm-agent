@@ -12,7 +12,7 @@
  * 勾选「不再提醒」后由 useMessageInput 写入本机并在之后跳过本对话框。
  */
 import { AlertTriangle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import {
   AlertDialog,

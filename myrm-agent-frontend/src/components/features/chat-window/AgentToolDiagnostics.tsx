@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { fetchWithTimeout } from '@/lib/api';
 import { Button } from '@/components/primitives/button';
 import { Activity, AlertTriangle, CheckCircle2, XCircle, Clock } from 'lucide-react';

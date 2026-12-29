@@ -13,7 +13,7 @@
  * Row of `AppPermissionsDialog`. The scope shown is the exact list that is stored with the decision.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Bell, BrainCircuit, Globe, Keyboard, PanelTop, PictureInPicture2 } from 'lucide-react';
 import { Switch } from '@/components/primitives/switch';
 import type { BridgeCapability } from '@/lib/app-bridge/protocol';

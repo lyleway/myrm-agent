@@ -13,7 +13,7 @@
 
 import { ArrowUp, Check, Timer as ClockCountdown, GripVertical as DotsSixVertical, Paperclip, Pencil as PencilSimple, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import TextareaAutosize from 'react-textarea-autosize';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';

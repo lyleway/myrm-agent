@@ -7,7 +7,7 @@ import { toast } from '@/hooks/shared/useToast';
 // Echo the interpolation values too, so counts and paths are asserted along with the keys.
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

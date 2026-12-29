@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.t }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/services/workflowTemplates', () => ({
   fetchWorkflowTemplates: vi.fn(async () => ({ templates: [mocks.template] })),

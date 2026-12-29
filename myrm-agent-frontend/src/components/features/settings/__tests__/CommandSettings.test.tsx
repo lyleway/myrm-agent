@@ -29,7 +29,7 @@ const translatorFor = (namespace: string) => {
   }
   return translate;
 };
-vi.mock('next-intl', () => ({ useTranslations: (namespace: string) => translatorFor(namespace) }));
+vi.mock('use-intl', () => ({ useTranslations: (namespace: string) => translatorFor(namespace) }));
 vi.mock('@/store/useCommandStore', () => ({ useCommandStore: () => ({ commands, deleteCommand }) }));
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 vi.mock('@/lib/utils/toast', () => ({ toast: { success: vi.fn() } }));

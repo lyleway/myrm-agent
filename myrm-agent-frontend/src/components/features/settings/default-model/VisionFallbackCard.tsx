@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { IconImage } from '@/components/features/icons/PremiumIcons';

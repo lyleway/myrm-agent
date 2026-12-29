@@ -16,7 +16,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { CheckCircle2, Loader2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';

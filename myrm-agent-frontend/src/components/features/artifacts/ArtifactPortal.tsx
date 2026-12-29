@@ -10,7 +10,7 @@
  */
 
 import React, { useEffect, useCallback, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 
 import { Info, GripVertical as DragDropVerticalIcon } from 'lucide-react';

@@ -16,7 +16,7 @@
  */
 
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import SystemSection from '../SystemSection';
 import { ApiError, apiRequest } from '@/lib/api';
@@ -25,7 +25,7 @@ import en from '../../../../../../../locales/en.json';
 import zh from '../../../../../../../locales/zh.json';
 
 // The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
@@ -74,9 +74,9 @@ type LocaleCode = keyof typeof LOCALES;
 
 const renderCloudSystemTab = (locale: LocaleCode) =>
   render(
-    <NextIntlClientProvider locale={locale} messages={{ settings: { system: LOCALES[locale].settings.system } }}>
+    <IntlProvider locale={locale} messages={{ settings: { system: LOCALES[locale].settings.system } }}>
       <SystemSection />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 
 describe.each(Object.keys(LOCALES) as LocaleCode[])('cloud System tab (%s)', (locale) => {

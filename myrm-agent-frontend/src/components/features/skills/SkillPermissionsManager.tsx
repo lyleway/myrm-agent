@@ -8,7 +8,7 @@
  * 入口：设置 → AI 工具 → 技能 → 「权限管理」Tab。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Shield,

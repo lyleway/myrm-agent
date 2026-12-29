@@ -15,7 +15,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AppWindow } from 'lucide-react';
 import { toast } from 'sonner';
 import { openApp } from '@/components/features/app-host/openApp';

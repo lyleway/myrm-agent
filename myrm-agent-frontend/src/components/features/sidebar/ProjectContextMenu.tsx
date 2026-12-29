@@ -15,7 +15,7 @@
  */
 import type { CSSProperties, Ref } from 'react';
 import { Bot, FolderCog, Pencil, Trash2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { Project } from '@/services/projects';
 

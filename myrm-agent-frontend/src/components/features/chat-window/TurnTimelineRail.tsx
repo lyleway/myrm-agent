@@ -24,7 +24,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import type { Message } from '@/store/chat/types';
 import type { TurnOutlineItem } from '@/services/chat';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2 } from 'lucide-react';
 import {
   MIN_TURNS_FOR_RAIL,

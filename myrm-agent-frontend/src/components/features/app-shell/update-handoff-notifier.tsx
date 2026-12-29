@@ -9,7 +9,7 @@
  */
 
 import { useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 
 import { isTauriRuntime } from '@/lib/deploy-mode';

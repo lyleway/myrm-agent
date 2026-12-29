@@ -15,7 +15,7 @@
  */
 
 import { useId } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconX, IconSparkles, IconFolder, IconActivity, IconCheck } from '@/components/features/icons/PremiumIcons';
 import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import type { SessionNode, ProjectCluster } from '@/services/sessionMap';

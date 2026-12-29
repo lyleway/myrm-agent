@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Terminal } from 'lucide-react';
 import { IconSearch, IconX } from '@/components/features/icons/PremiumIcons';
 import { Input } from '@/components/primitives/input';

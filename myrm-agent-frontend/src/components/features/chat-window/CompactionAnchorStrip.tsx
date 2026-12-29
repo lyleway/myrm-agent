@@ -15,7 +15,7 @@
  */
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { GitCommit, FileCode, Code2, Network, AlertTriangle, ChevronDown, ChevronUp, Copy, Check } from 'lucide-react';
 
 export interface ExactAnchorData {

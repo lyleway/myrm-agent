@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
   router: { push: vi.fn<(href: string) => void>() },
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.t }));
 vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 vi.mock('@/services/agentTemplates', () => ({ getTemplates: mocks.getTemplates }));

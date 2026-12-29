@@ -15,7 +15,7 @@
  * Research 右栏输出面板。复用 ArtifactRenderer 展示生成的工件，支持下载和存入 Wiki（chat agentConfig.agentId scoped ingest）。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FileText, Download, BookmarkPlus } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { ScrollArea } from '@/components/primitives/scroll-area';

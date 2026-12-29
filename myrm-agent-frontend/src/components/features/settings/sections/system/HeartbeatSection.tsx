@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { ConfigLoadError } from '@/components/features/app-shell/config-load-error';
 import { Skeleton } from '@/components/primitives/skeleton';
 import {

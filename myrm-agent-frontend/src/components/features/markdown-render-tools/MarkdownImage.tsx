@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Dialog, DialogContent, DialogTitle } from '@/components/primitives/dialog';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ExternalLink, X, ImageOff } from 'lucide-react';
 
 interface MarkdownImageProps {

@@ -6,7 +6,7 @@
  * [POS] 列表页顶部的聚合统计行；创建向导展开时由页面隐藏。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Card, CardContent } from '@/components/primitives/card';
 import type { BatchProjectsSummary } from './useBatchProjects';
 

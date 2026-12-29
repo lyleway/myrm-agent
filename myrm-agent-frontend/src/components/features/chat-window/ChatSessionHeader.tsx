@@ -19,7 +19,7 @@
 
 import type { ReactNode } from 'react';
 import { Activity, MessageSquare } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useScrollEdgeFade } from '@/hooks/ui/useScrollEdgeFade';
 import SessionRevertButton from '../message-actions/SessionRevertButton';
 import { AgentIdentityChip } from './AgentIdentityChip';
