@@ -20,6 +20,7 @@ interface ModelInfoCardProps {
   providerType?: CustomProviderType;
   apiUrl?: string;
   apiKey?: string;
+  discoveryTimeoutSeconds?: number;
   onClose?: () => void;
 }
 
@@ -83,7 +84,8 @@ const EditableField = memo<{
 ));
 EditableField.displayName = 'EditableField';
 
-const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerType, apiUrl, apiKey, onClose }) => {
+const ModelInfoCard = memo<ModelInfoCardProps>(
+  ({ providerId, model, providerType, apiUrl, apiKey, discoveryTimeoutSeconds, onClose }) => {
   const t = useTranslations('settings.modelService.modelInfo');
   const getUserModelOverride = useProviderStore((state) => state.getUserModelOverride);
   const getDiscoveredModelInfo = useProviderStore((state) => state.getDiscoveredModelInfo);
@@ -108,7 +110,13 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
   useEffect(() => {
     let cancelled = false;
     setIsRefreshing(true);
-    getModelsForProvider(providerId, { providerType, apiUrl, apiKey, probeModels: [model] })
+    getModelsForProvider(providerId, {
+      providerType,
+      apiUrl,
+      apiKey,
+      probeModels: [model],
+      timeoutSeconds: discoveryTimeoutSeconds,
+    })
       .then(({ models, discoveredByModel }) => {
         if (cancelled) {
           return;
@@ -135,7 +143,7 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     return () => {
       cancelled = true;
     };
-  }, [providerId, providerType, apiUrl, apiKey, model, mergeDiscoveredModelInfo]);
+  }, [providerId, providerType, apiUrl, apiKey, discoveryTimeoutSeconds, model, mergeDiscoveredModelInfo]);
 
   const effectiveDisplay = useMemo<Partial<CustomModelInfo>>(() => {
     const discoveredWindow = discoveredInfo?.max_input_tokens ?? discoveredInfo?.total_context_tokens;
@@ -409,7 +417,8 @@ export const ModelInfoDialog = memo<{
   providerType?: CustomProviderType;
   apiUrl?: string;
   apiKey?: string;
-}>(({ open, onOpenChange, providerId, model, providerType, apiUrl, apiKey }) => {
+  discoveryTimeoutSeconds?: number;
+}>(({ open, onOpenChange, providerId, model, providerType, apiUrl, apiKey, discoveryTimeoutSeconds }) => {
   const t = useTranslations('settings.modelService.modelInfo');
 
   return (
@@ -427,6 +436,7 @@ export const ModelInfoDialog = memo<{
           providerType={providerType}
           apiUrl={apiUrl}
           apiKey={apiKey}
+          discoveryTimeoutSeconds={discoveryTimeoutSeconds}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>

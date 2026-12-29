@@ -39,6 +39,7 @@ interface ModelCheckboxProps {
   providerType?: CustomProviderType;
   apiUrl?: string;
   apiKey?: string;
+  discoveryTimeoutSeconds?: number;
   models: ModelInfoItem[];
   onAddModel: (modelName: string | string[]) => void;
   onRemoveModel: (modelName: string) => void;
@@ -51,7 +52,17 @@ interface ModelCheckboxProps {
  * 支持从 API 或 models.dev 获取模型列表
  */
 const ModelCheckbox = memo<ModelCheckboxProps>(
-  ({ providerId, providerType, apiUrl, apiKey, models, onAddModel, onRemoveModel, onToggleModel }) => {
+  ({
+    providerId,
+    providerType,
+    apiUrl,
+    apiKey,
+    discoveryTimeoutSeconds,
+    models,
+    onAddModel,
+    onRemoveModel,
+    onToggleModel,
+  }) => {
     const t = useTranslations('settings.modelService');
 
     const {
@@ -199,6 +210,7 @@ const ModelCheckbox = memo<ModelCheckboxProps>(
           providerType={providerType}
           apiUrl={apiUrl}
           apiKey={apiKey}
+          discoveryTimeoutSeconds={discoveryTimeoutSeconds}
           existingModels={models.map((m) => m.name)}
           onImportModels={handleImportModels}
         />
@@ -213,6 +225,7 @@ const ModelCheckbox = memo<ModelCheckboxProps>(
             providerType={providerType}
             apiUrl={apiUrl}
             apiKey={apiKey}
+            discoveryTimeoutSeconds={discoveryTimeoutSeconds}
           />
         )}
       </div>

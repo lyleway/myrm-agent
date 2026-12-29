@@ -102,6 +102,7 @@ export async function fetchModelsFromApi(
     probeModels?: string[];
     previousModels?: readonly string[];
     forceRefresh?: boolean;
+    timeoutSeconds?: number;
   },
 ): Promise<FetchModelsFromApiResult> {
   const previousModels = options?.previousModels ? [...options.previousModels] : [];
@@ -178,6 +179,7 @@ export async function getModelsForProvider(
     probeModels?: string[];
     previousModels?: readonly string[];
     forceRefresh?: boolean;
+    timeoutSeconds?: number;
   },
 ): Promise<GetModelsResult> {
   const [data, apiResult] = await Promise.all([
@@ -188,6 +190,7 @@ export async function getModelsForProvider(
           probeModels: options.probeModels,
           previousModels: options.previousModels,
           forceRefresh: options.forceRefresh,
+          timeoutSeconds: options.timeoutSeconds,
         })
       : Promise.resolve<FetchModelsFromApiResult>({ success: false, models: [], error: 'No API URL' }),
   ]);

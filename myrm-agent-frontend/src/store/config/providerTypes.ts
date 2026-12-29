@@ -196,6 +196,8 @@ export interface ProviderConfig {
   credentialPoolStrategy?: CredentialPoolStrategy;
   oauthConnected?: boolean;
   egressProxy?: string;
+  /** Optional model-discovery wall-clock timeout in seconds (clamped to [3, 60]; defaults to 8s). */
+  discoveryTimeoutSeconds?: number;
 }
 
 export const LOCAL_NO_AUTH_API_KEY_MARKER = '__myrm_local_no_auth__';

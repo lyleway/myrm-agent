@@ -44,6 +44,7 @@ interface ModelImportDialogProps {
   providerType?: CustomProviderType;
   apiUrl?: string;
   apiKey?: string; // 用于调用提供商 /models API
+  discoveryTimeoutSeconds?: number;
   existingModels: string[];
   onImportModels: (models: string[]) => void;
 }
@@ -168,7 +169,17 @@ const ModelRow = memo<{
 ModelRow.displayName = 'ModelRow';
 
 const ModelImportDialog = memo<ModelImportDialogProps>(
-  ({ open, onOpenChange, providerId, providerType, apiUrl, apiKey, existingModels, onImportModels }) => {
+  ({
+    open,
+    onOpenChange,
+    providerId,
+    providerType,
+    apiUrl,
+    apiKey,
+    discoveryTimeoutSeconds,
+    existingModels,
+    onImportModels,
+  }) => {
     const t = useTranslations('settings.modelService.modelImport');
     const [searchQuery, setSearchQuery] = useState('');
     const [loading, setLoading] = useState(false);
@@ -202,6 +213,7 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
         apiUrl,
         apiKey,
         previousModels: existingModels,
+        timeoutSeconds: discoveryTimeoutSeconds,
       })
         .then(({ models: providerModels, discoveredByModel: discovered, apiError, source, apiModels, stale }) => {
           if (cancelled) {
@@ -246,6 +258,7 @@ const ModelImportDialog = memo<ModelImportDialogProps>(
       providerType,
       apiUrl,
       apiKey,
+      discoveryTimeoutSeconds,
       existingModels,
       recordProviderDiscoveryFailure,
       recordProviderDiscoverySuccess,
