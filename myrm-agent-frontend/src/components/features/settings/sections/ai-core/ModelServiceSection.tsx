@@ -17,9 +17,10 @@ import {
 import ProviderList from '../../model-service/ProviderList';
 import ProviderConfig from '../../model-service/ProviderConfig';
 import AddProviderDialog from '../../model-service/AddProviderDialog';
-import { DeleteProviderDialog } from '../../model-service/DeleteProviderDialog';
+import { DeleteProviderDialog, type ProviderRemovalMode } from '../../model-service/DeleteProviderDialog';
 import SpeedTestDialog from '../../model-service/SpeedTestDialog';
-import { clearProviderUsage } from '@/services/provider';
+import { clearProviderUsage, getProviderUsage } from '@/services/provider';
+import { listDefaultConfigBindings } from '@/store/config/defaultModelSlots';
 import SettingsSection from '../SettingsSection';
 import { validateLLM, type ModelConfig } from '@/services/llm-config';
 import { Activity } from 'lucide-react';
@@ -66,10 +67,16 @@ const ModelServiceSection = memo(() => {
   });
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isSpeedTestOpen, setIsSpeedTestOpen] = useState(false);
-  const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; id: string; name: string }>({
+  const [deleteDialogState, setDeleteDialogState] = useState<{
+    open: boolean;
+    id: string;
+    name: string;
+    mode: ProviderRemovalMode;
+  }>({
     open: false,
     id: '',
     name: '',
+    mode: 'delete',
   });
 
   // 标记是否已处理过 URL 参数，避免重复处理
@@ -136,7 +143,7 @@ const ModelServiceSection = memo(() => {
     (id: string) => {
       const provider = providers.find((p) => p.id === id);
       if (provider) {
-        setDeleteDialogState({ open: true, id, name: provider.name });
+        setDeleteDialogState({ open: true, id, name: provider.name, mode: 'delete' });
       }
     },
     [providers],
@@ -144,7 +151,7 @@ const ModelServiceSection = memo(() => {
 
   const handleConfirmDelete = useCallback(
     async (force: boolean) => {
-      const { id } = deleteDialogState;
+      const { id, mode } = deleteDialogState;
       if (!id) {
         return;
       }
@@ -153,13 +160,18 @@ const ModelServiceSection = memo(() => {
         await clearProviderUsage(id);
       }
 
+      if (mode === 'disable') {
+        setProviderEnabled(id, false);
+        return;
+      }
+
       removeProvider(id);
       if (selectedProviderId === id && providers.length > 1) {
         const remaining = providers.filter((p) => p.id !== id);
         handleSelectProvider(remaining[0]?.id || '');
       }
     },
-    [deleteDialogState, removeProvider, selectedProviderId, providers, handleSelectProvider],
+    [deleteDialogState, removeProvider, setProviderEnabled, selectedProviderId, providers, handleSelectProvider],
   );
 
   // 验证单个模型 - 实时从 store 获取 provider 数据，避免闭包捕获过时的 apiKey
@@ -209,10 +221,33 @@ const ModelServiceSection = memo(() => {
       if (!selectedProviderId) {
         return false;
       }
+      if (!enabled) {
+        const localBindings = listDefaultConfigBindings(
+          useProviderStore.getState().defaultModelConfig,
+          selectedProviderId,
+        );
+        let serverHasUsage = false;
+        try {
+          const usage = await getProviderUsage(selectedProviderId);
+          serverHasUsage = usage.has_usage;
+        } catch {
+          serverHasUsage = false;
+        }
+        if (localBindings.length > 0 || serverHasUsage) {
+          const provider = providers.find((p) => p.id === selectedProviderId);
+          setDeleteDialogState({
+            open: true,
+            id: selectedProviderId,
+            name: provider?.name || selectedProviderId,
+            mode: 'disable',
+          });
+          return false;
+        }
+      }
       setProviderEnabled(selectedProviderId, enabled);
       return true;
     },
-    [selectedProviderId, setProviderEnabled],
+    [selectedProviderId, providers, setProviderEnabled],
   );
 
   const speedTestModels = useMemo(() => {
@@ -333,6 +368,7 @@ const ModelServiceSection = memo(() => {
         onOpenChange={(open) => setDeleteDialogState((prev) => ({ ...prev, open }))}
         providerId={deleteDialogState.id}
         providerName={deleteDialogState.name}
+        mode={deleteDialogState.mode}
         onConfirm={handleConfirmDelete}
       />
 

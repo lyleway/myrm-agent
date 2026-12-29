@@ -4,7 +4,7 @@
 
 | 文件                                | 职责                                                                                                                          |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `modelSlots.ts`                     | 全部模型槽位（18 个）与 config 字段、store 写入动作的唯一绑定表；`useModelSlot` 读写单个槽位                                  |
+| `modelSlots.ts`                     | 全部模型槽位（18 个）通过 `defaultModelSlots.ts` 单一定义与 store 写入动作的唯一绑定表；`useModelSlot` 读写单个槽位 |
 | `ModelSelectRow.tsx`                | 绑定单个槽位的模型选择行（含「配置该模型」快捷入口）；`ModelSelectEnvProvider` 提供可选模型、provider、组织策略与模型详情弹窗 |
 | `ModelCardParts.tsx`                | 卡片共用件：图标标题、预警条（`caution` / `missingFallback`）、备用模型卡                                                     |
 | `BaseModelCard.tsx`                 | 主模型 + 备用；本地模型预警、无备用预警；内含视觉与视频备用卡                                                                 |

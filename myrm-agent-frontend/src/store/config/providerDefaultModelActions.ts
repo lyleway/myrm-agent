@@ -12,6 +12,7 @@
  * focused and within the 400-line maintainability target.
  */
 
+import { clearMatchingFromDefaultConfig } from './defaultModelSlots';
 import type { DefaultModelConfig, ModelSlot, RoutingConfig, SingleModelSelection } from './providerTypes';
 
 const EMPTY_SLOT: ModelSlot = { primary: null, fallback: null };
@@ -36,67 +37,18 @@ function updateOptionalSlotFallback(
   return null;
 }
 
-function clearMatchingFromSlot(
-  slot: ModelSlot,
-  matches: (selection: SingleModelSelection | null | undefined) => boolean,
-): ModelSlot {
-  const clearPrimary = matches(slot.primary);
-  const clearFallback = matches(slot.fallback);
-  if (!clearPrimary && !clearFallback) {
-    return slot;
-  }
-  return {
-    ...slot,
-    primary: clearPrimary ? null : slot.primary,
-    fallback: clearFallback ? null : slot.fallback,
-  };
-}
-
-function clearMatchingFromOptionalSlot(
-  slot: ModelSlot | null | undefined,
-  matches: (selection: SingleModelSelection | null | undefined) => boolean,
-): ModelSlot | null | undefined {
-  if (!slot) {
-    return slot;
-  }
-  return clearMatchingFromSlot(slot, matches);
-}
-
-/** Clear all slots referencing `providerId` when a provider is disabled or deleted. */
+/** Clear all slots (including routing sub-slots and fallbacks[]) referencing `providerId`. */
 export function clearProviderFromDefaultConfig(config: DefaultModelConfig, providerId: string): DefaultModelConfig {
-  const matches = (s: SingleModelSelection | null | undefined) => s?.providerId === providerId;
-  return {
-    ...config,
-    baseModel: clearMatchingFromSlot(config.baseModel, matches),
-    liteModel: clearMatchingFromSlot(config.liteModel, matches),
-    visionFallbackModel: clearMatchingFromOptionalSlot(config.visionFallbackModel, matches),
-  };
+  return clearMatchingFromDefaultConfig(config, (s) => s?.providerId === providerId);
 }
 
-/** Clear all slots referencing `(providerId, model)` when a model entry is removed. */
+/** Clear all slots (including routing sub-slots and fallbacks[]) referencing `(providerId, model)`. */
 export function clearModelFromDefaultConfig(
   config: DefaultModelConfig,
   providerId: string,
   model: string,
 ): DefaultModelConfig {
-  const matches = (s: SingleModelSelection | null | undefined) => s?.providerId === providerId && s?.model === model;
-  let routingConfig = config.routingConfig;
-  if (routingConfig) {
-    const nextLight = clearMatchingFromSlot(routingConfig.lightModel, matches);
-    const nextReasoning = clearMatchingFromSlot(routingConfig.reasoningModel, matches);
-    if (nextLight !== routingConfig.lightModel || nextReasoning !== routingConfig.reasoningModel) {
-      routingConfig = { ...routingConfig, lightModel: nextLight, reasoningModel: nextReasoning };
-    }
-  }
-  return {
-    ...config,
-    baseModel: clearMatchingFromSlot(config.baseModel, matches),
-    liteModel: clearMatchingFromSlot(config.liteModel, matches),
-    visionFallbackModel: clearMatchingFromOptionalSlot(config.visionFallbackModel, matches),
-    codeModel: clearMatchingFromOptionalSlot(config.codeModel, matches),
-    longDocModel: clearMatchingFromOptionalSlot(config.longDocModel, matches),
-    routingConfig,
-  };
+  return clearMatchingFromDefaultConfig(config, (s) => s?.providerId === providerId && s?.model === model);
 }
 
 function updateRoutingConfig(
