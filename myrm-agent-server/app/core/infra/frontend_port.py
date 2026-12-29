@@ -8,6 +8,7 @@
 - DESKTOP_FRONTEND_PORT_ENV: the name of that variable
 - desktop_frontend_port: the desktop shell's port, or None when it is absent or malformed
 - register_frontend_port: record the port this process serves the SPA on
+- find_available_port: prefer the requested port, else let the OS choose a free one for server startup
 - frontend_port: the port a browser reaches the frontend on, or None when this process does not know it
 
 [POS]
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import os
+import socket
 
 logger = logging.getLogger(__name__)
 
@@ -64,9 +66,25 @@ def frontend_port() -> int | None:
     return desktop_frontend_port()
 
 
+def find_available_port(preferred: int, host: str = "127.0.0.1") -> int:
+    """Find an available port, preferring the given one."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind((host, preferred))
+            return preferred
+    except OSError:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind((host, 0))
+            addr = s.getsockname()
+            return int(addr[1])
+
+
 __all__ = [
     "DESKTOP_FRONTEND_PORT_ENV",
     "desktop_frontend_port",
+    "find_available_port",
     "frontend_port",
     "register_frontend_port",
 ]
