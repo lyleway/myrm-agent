@@ -3,7 +3,13 @@
 import React, { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import useApprovalStore from '@/store/useApprovalStore';
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/primitives/drawer';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/primitives/sheet';
 import { PolymorphicApprovalCard } from './PolymorphicApprovalCard';
 import { BatchHighRiskConfirmDialog } from './BatchHighRiskConfirmDialog';
 import { Button } from '@/components/primitives/button';
@@ -178,23 +184,23 @@ export function ApprovalDrawer() {
   }
 
   return (
-    <Drawer open={isOpen} onOpenChange={(open) => !open && hideDrawer()}>
-      <DrawerContent className="max-h-[85vh]">
+    <Sheet open={isOpen} onOpenChange={(open) => !open && hideDrawer()}>
+      <SheetContent side="bottom" hideCloseButton className="max-h-[85vh] p-0">
         <div className="mx-auto w-full max-w-2xl px-4 pb-8 pt-4 flex flex-col gap-4 overflow-y-auto">
-          <DrawerHeader className="px-0 flex flex-row items-center justify-between">
+          <SheetHeader className="px-0 flex flex-row items-center justify-between">
             <div>
-              <DrawerTitle>
+              <SheetTitle>
                 {queue.length > 1
                   ? tToolApproval('batchTitle', { count: queue.length })
                   : queue[0]?.action_type === 'external_agent_permission'
                     ? tToolApproval('externalAgentPermission.drawerTitle')
                     : tNotifications('approvalRequired', { actionType: queue[0]?.action_type || '' })}
-              </DrawerTitle>
-              <DrawerDescription>
+              </SheetTitle>
+              <SheetDescription>
                 {queue.length > 1
                   ? tNotifications('multipleApprovalsDescription')
                   : queue[0]?.reason || tNotifications('goToApproval')}
-              </DrawerDescription>
+              </SheetDescription>
             </div>
             {queue.length > 1 && !onPhone && (
               <div className="flex gap-2">
@@ -206,7 +212,7 @@ export function ApprovalDrawer() {
                 </Button>
               </div>
             )}
-          </DrawerHeader>
+          </SheetHeader>
 
           <div className="flex flex-col gap-4">
             {queue.map((approval) => (
@@ -222,7 +228,7 @@ export function ApprovalDrawer() {
             ))}
           </div>
         </div>
-      </DrawerContent>
+      </SheetContent>
 
       <BatchHighRiskConfirmDialog
         open={isHighRiskDialogOpen}
@@ -237,6 +243,6 @@ export function ApprovalDrawer() {
           })
         }
       />
-    </Drawer>
+    </Sheet>
   );
 }
