@@ -11,6 +11,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import vectors from '../../../../shared/config/app_manifest_vectors.json';
 import { appManifestHref, buildAppManifest, isAppManifestPath } from '../app-manifest';
 
 describe('buildAppManifest', () => {
@@ -65,6 +66,12 @@ describe('buildAppManifest', () => {
     const json = JSON.stringify(buildAppManifest('a', '"}</script><img src=x onerror=1>'));
 
     expect(JSON.parse(json).name).toBe('"}</script><img src=x onerror=1>');
+  });
+});
+
+describe('shared manifest vectors', () => {
+  it.each(vectors.cases)('matches the vector for $artifactId', ({ artifactId, rawName, expected }) => {
+    expect(buildAppManifest(artifactId, rawName)).toEqual(expected);
   });
 });
 

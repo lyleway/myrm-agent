@@ -27,6 +27,7 @@ import logging
 
 from fastapi import FastAPI
 
+from app.api.apps.manifest import router as apps_manifest_router
 from app.api.channels.channel_ingress import router as channel_ingress_router
 from app.api.internal.agent_audit import router as internal_agent_audit_router
 from app.api.internal.agent_interrupt import router as internal_agent_interrupt_router
@@ -111,6 +112,7 @@ app.include_router(internal_skills_killswitch_router)
 app.include_router(openai_compat_router)
 app.include_router(mem0_compat_router)
 app.include_router(webui_router)
+app.include_router(apps_manifest_router)
 
 register_database_operational_handlers(app)
 register_exception_handlers(app)

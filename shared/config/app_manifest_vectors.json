@@ -1,0 +1,192 @@
+{
+  "cases": [
+    {
+      "artifactId": "art-1",
+      "rawName": "My Calendar",
+      "expected": {
+        "id": "/apps/art-1/",
+        "name": "My Calendar",
+        "short_name": "My Calendar",
+        "start_url": "/apps/art-1/?mode=focused",
+        "scope": "/apps/art-1/",
+        "display": "standalone",
+        "background_color": "#0a0a0a",
+        "theme_color": "#0a0a0a",
+        "icons": [
+          {
+            "src": "/icons/icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+          },
+          {
+            "src": "/icons/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    },
+    {
+      "artifactId": "art-2",
+      "rawName": null,
+      "expected": {
+        "id": "/apps/art-2/",
+        "name": "MyrmAgent",
+        "short_name": "MyrmAgent",
+        "start_url": "/apps/art-2/?mode=focused",
+        "scope": "/apps/art-2/",
+        "display": "standalone",
+        "background_color": "#0a0a0a",
+        "theme_color": "#0a0a0a",
+        "icons": [
+          {
+            "src": "/icons/icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+          },
+          {
+            "src": "/icons/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    },
+    {
+      "artifactId": "art-3",
+      "rawName": "   ",
+      "expected": {
+        "id": "/apps/art-3/",
+        "name": "MyrmAgent",
+        "short_name": "MyrmAgent",
+        "start_url": "/apps/art-3/?mode=focused",
+        "scope": "/apps/art-3/",
+        "display": "standalone",
+        "background_color": "#0a0a0a",
+        "theme_color": "#0a0a0a",
+        "icons": [
+          {
+            "src": "/icons/icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+          },
+          {
+            "src": "/icons/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    },
+    {
+      "artifactId": "art-4",
+      "rawName": "  Foo\u0000\n\tBar  ",
+      "expected": {
+        "id": "/apps/art-4/",
+        "name": "Foo Bar",
+        "short_name": "Foo Bar",
+        "start_url": "/apps/art-4/?mode=focused",
+        "scope": "/apps/art-4/",
+        "display": "standalone",
+        "background_color": "#0a0a0a",
+        "theme_color": "#0a0a0a",
+        "icons": [
+          {
+            "src": "/icons/icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+          },
+          {
+            "src": "/icons/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    },
+    {
+      "artifactId": "art-5",
+      "rawName": "A‍B‮C",
+      "expected": {
+        "id": "/apps/art-5/",
+        "name": "A B C",
+        "short_name": "A B C",
+        "start_url": "/apps/art-5/?mode=focused",
+        "scope": "/apps/art-5/",
+        "display": "standalone",
+        "background_color": "#0a0a0a",
+        "theme_color": "#0a0a0a",
+        "icons": [
+          {
+            "src": "/icons/icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+          },
+          {
+            "src": "/icons/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    },
+    {
+      "artifactId": "art-6",
+      "rawName": "12345678901234567890123456789012345678901234567890",
+      "expected": {
+        "id": "/apps/art-6/",
+        "name": "123456789012345678901234567890123456789012345",
+        "short_name": "123456789012",
+        "start_url": "/apps/art-6/?mode=focused",
+        "scope": "/apps/art-6/",
+        "display": "standalone",
+        "background_color": "#0a0a0a",
+        "theme_color": "#0a0a0a",
+        "icons": [
+          {
+            "src": "/icons/icon-192x192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+          },
+          {
+            "src": "/icons/icon-512x512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+          }
+        ]
+      }
+    },
+    {
+      "artifactId": "bad/id",
+      "rawName": "X",
+      "expected": null
+    },
+    {
+      "artifactId": "bad.id",
+      "rawName": "X",
+      "expected": null
+    },
+    {
+      "artifactId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "rawName": "X",
+      "expected": null
+    },
+    {
+      "artifactId": "",
+      "rawName": "X",
+      "expected": null
+    }
+  ]
+}
