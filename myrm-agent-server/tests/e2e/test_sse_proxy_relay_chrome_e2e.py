@@ -1,7 +1,7 @@
-"""Chrome-lane E2E: a server-sent event stream reaches a browser through the Next.js server that relays ``/api/v1``.
+"""Chrome-lane E2E: a server-sent event stream reaches a browser through the UI proxy that relays ``/api/v1``.
 
-A browser asks for ``Accept-Encoding: gzip`` and, in local mode, reaches the backend through the Next.js server's ``/api/v1``
-rewrite. That server compresses what it may; a stream it compresses is held back until the compressor's buffer fills, so a quiet
+A browser asks for ``Accept-Encoding: gzip`` and, in local mode, reaches the backend through the UI proxy's ``/api/v1``
+route. That server compresses what it may; a stream it compresses is held back until the compressor's buffer fills, so a quiet
 stream (the attach a reloaded page opens on a run parked behind its approval card) delivers nothing until the page's idle timeout
 cuts it. The backend's ``Cache-Control: no-transform`` is what keeps the relay from compressing an event stream.
 
@@ -11,7 +11,7 @@ goes through this relay, so only a request made like a browser's reaches it.
 Formal run::
 
     ./myrm-dev test -m chrome_e2e \\
-      myrm-agent/myrm-agent-server/tests/e2e/test_sse_next_relay_chrome_e2e.py
+      myrm-agent/myrm-agent-server/tests/e2e/test_sse_proxy_relay_chrome_e2e.py
 """
 
 from __future__ import annotations

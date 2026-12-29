@@ -1,12 +1,12 @@
 /**
  * [INPUT]
  * - `@/lib/backend-health` (`fetchBackendHealth`, `BackendHealthPayload`)
- * - `#locales/en.json` / `zh.json` (`common.configLoadError` — api 层 SSOT；非中文浏览器语言用 en，Banner 仍走 next-intl)
+ * - `#locales/en.json` / `zh.json` (`common.configLoadError` — api 层 SSOT；非中文浏览器语言用 en，Banner 仍走 use-intl)
  *
  * [OUTPUT]
  * - `BOOT_SCREEN_STORAGE_KEY` / `isBootProfileCompleted`: Boot profile SSOT (localStorage)
  * - `formatLocalBackendSetupHint` / `resolveLocalBackendSetupHint`: health-aware local setup hints
- * - `BACKEND_UNREACHABLE_CODE` / `resolveBackendUnreachableMessage`: api 层不可达错误指引（无 next-intl hook）
+ * - `BACKEND_UNREACHABLE_CODE` / `resolveBackendUnreachableMessage`: api 层不可达错误指引（无 use-intl hook）
  *
  * [POS]
  * Local/Tauri WebUI 开发连接体验 SSOT：Boot 复访判定与后端 setup 指引（与 Settings ConfigLoadError 一致）。
@@ -98,7 +98,7 @@ function createLocaleHintTranslator(locale: string): LocalBackendSetupHintTransl
   };
 }
 
-/** Health-aware setup hint without next-intl hooks (api layer / toasts). */
+/** Health-aware setup hint without use-intl hooks (api layer / toasts). */
 export async function resolveBackendUnreachableMessage(): Promise<string> {
   const health = await fetchBackendHealth();
   return formatLocalBackendSetupHint(createLocaleHintTranslator(resolveHintLocale()), health);

@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 前端国际化)
+ * - use-intl::useTranslations (POS: 前端国际化)
  * - lucide-react::Loader2 (POS: 加载图标组件)
  *
  * [OUTPUT]

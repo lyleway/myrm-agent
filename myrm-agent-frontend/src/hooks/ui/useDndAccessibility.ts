@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: common.dnd 本地化文案)
+ * - use-intl::useTranslations (POS: common.dnd 本地化文案)
  * - @dnd-kit/core::Announcements, ScreenReaderInstructions, UniqueIdentifier (POS: 拖拽无障碍配置类型)
  *
  * [OUTPUT]

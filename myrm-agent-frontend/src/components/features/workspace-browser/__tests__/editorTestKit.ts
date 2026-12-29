@@ -2,7 +2,7 @@
  * Shared set-up of the `useWorkspaceTextEditor` test files: file snapshots, handles on the mocked service calls and
  * a driver that opens the editor on one file.
  *
- * Each test file still registers `vi.mock` for `next-intl`, `sonner` and `@/services/workspaceText` itself (vitest
+ * Each test file still registers `vi.mock` for `use-intl`, `sonner` and `@/services/workspaceText` itself (vitest
  * hoists those per file); the handles below are the mocked functions.
  */
 import { act, renderHook, waitFor } from '@testing-library/react';

@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/services/sessionWorktrees::getWorktreeSetup, saveWorktreeSetup (POS: how a new copy is prepared)
  * - @/hooks/session-worktrees/useWorktreeAction (POS: one request at a time, a failure said in the user's language)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - WorktreeSetupForm: The files to copy, the folders to link and the command to run in every new copy

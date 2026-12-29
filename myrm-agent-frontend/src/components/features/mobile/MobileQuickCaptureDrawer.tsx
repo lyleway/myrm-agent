@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - store/offline/offlineStagingStore::offlineStagingStore, StagingRecord (POS: Offline staging queue)
- * - next-intl::useTranslations (POS: Internationalization)
+ * - use-intl::useTranslations (POS: Internationalization)
  * - services/i18nToastService::showI18nToast (POS: Localised toast for a failed save or an unsupported microphone)
  * - lucide-react::Mic, MicOff, Lock, Wifi, WifiOff, Send, X, RefreshCw, Tag, PenLine, Inbox, CheckCircle2 (POS: Icons)
  *

@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { HarnessAblationLeverageTooltip } from '../HarnessAblationLeverageTooltip';
 
-// Mock next-intl
+// Mock use-intl
 const translations: Record<string, string> = {
   title: 'Harness Leverage Guide',
   badge: 'AHE Empirical Finding',

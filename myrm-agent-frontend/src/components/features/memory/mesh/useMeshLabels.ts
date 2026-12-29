@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * next-intl::useTranslations (memory.mesh.domains, memory.mesh.categories, memory.types)
+ * use-intl::useTranslations (memory.mesh.domains, memory.mesh.categories, memory.types)
  *
  * [OUTPUT]
  * useMeshLabels: Localized names for the domain, category and memory-type identifiers the mesh API returns.

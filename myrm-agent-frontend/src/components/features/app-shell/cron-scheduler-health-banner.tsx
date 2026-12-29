@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - `@/lib/cron/schedulerHealth` (`subscribeSchedulerHealth`)
- * - `next-intl` (`cron.schedulerBanner`, `common.close`)
+ * - `use-intl` (`cron.schedulerBanner`, `common.close`)
  *
  * [OUTPUT]
  * - `CronSchedulerHealthBanner`: AppLayout top alert when scheduler is degraded/stopped

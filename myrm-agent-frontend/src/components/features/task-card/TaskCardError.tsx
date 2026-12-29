@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * next-intl::useTranslations (POS: Locale string resolver for task-card copy)
+ * use-intl::useTranslations (POS: Locale string resolver for task-card copy)
  * @/components/primitives/button::Button (POS: Shared clickable action primitive)
  * @/store/tasks/types::TaskError (POS: Task error shape from task subscription state)
  *

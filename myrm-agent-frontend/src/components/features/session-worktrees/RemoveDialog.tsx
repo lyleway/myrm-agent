@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/services/sessionWorktrees::removeWorktree, undeliveredFileCount (POS: remove a copy; how many files a refusal would have lost)
  * - @/hooks/session-worktrees/useWorktreeAction (POS: one request at a time, a failure said in the user's language)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - RemoveDialog: Removes a copy; losing uncommitted files needs the person's explicit say

@@ -116,7 +116,7 @@ export const isCodeItems = (items: unknown): items is CodeItem[] => {
   return Array.isArray(items) && items.length > 0 && typeof items[0]?.code === 'string';
 };
 
-// 翻译函数类型 - 兼容 next-intl 的 Translator 类型
+// 翻译函数类型 - 兼容 use-intl 的 Translator 类型
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type TranslateFn = (key: string, values?: any) => string;
 

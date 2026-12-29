@@ -1,5 +1,5 @@
 /**
- * [INPUT] LazyMonacoDiffEditor; next-intl `settings.skills.growth.actions`
+ * [INPUT] LazyMonacoDiffEditor; use-intl `settings.skills.growth.actions`
  * [OUTPUT] GrowthRevisionEditor: 提案就地修订面板（Monaco DiffEditor + 取消/保存）
  * [POS] features/skills/growth-card 卡片的修订编辑区；内容与提交由父卡片持有
  */

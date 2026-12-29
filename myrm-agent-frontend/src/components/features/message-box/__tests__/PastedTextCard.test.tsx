@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PastedTextCard } from '../PastedTextCard';
 
-// The global next-intl stub renders every translation key as itself.
+// The global use-intl stub renders every translation key as itself.
 const FULL_TEXT = 'line one\nline two';
 
 describe('PastedTextCard', () => {

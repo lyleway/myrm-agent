@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/services/system::systemService (POS: Storage governance APIs)
  * - @/components/features/icons/PremiumIcons (POS: Standard premium UI icons)
  *

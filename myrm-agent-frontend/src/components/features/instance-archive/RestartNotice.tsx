@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/lib/instance-archive/restart: planRestart, performRestart
  * - @/lib/api: ApiError (409 = the sandbox refuses while tasks are still running)
- * - next-intl::useTranslations('instanceArchive.restart')
+ * - use-intl::useTranslations('instanceArchive.restart')
  *
  * [OUTPUT]
  * - RestartNotice: "restart to finish" banner with a restart action where one exists

@@ -4,7 +4,7 @@
  * [INPUT]
  * @/services/memory/domainMesh::DomainBucketOverview, ProgressiveHighlight
  * ./useMeshLabels::useMeshLabels
- * next-intl::useTranslations (memory.mesh.card)
+ * use-intl::useTranslations (memory.mesh.card)
  * lucide-react::User, Bot, CheckSquare, ChevronRight, Layers
  *
  * [OUTPUT]

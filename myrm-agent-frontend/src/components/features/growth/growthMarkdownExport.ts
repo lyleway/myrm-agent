@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 前端国际化 Hook，仅用其类型)
+ * - use-intl::useTranslations (POS: 前端国际化 Hook，仅用其类型)
  * - @/services/statistics::GrowthDashboardData (POS: 成长看板数据契约)
  *
  * [OUTPUT]

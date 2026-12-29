@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/store/chat/types::ProgressItem (POS: Progress step with tool execution metadata)
  * - @/components/features/icons/PremiumIcons (POS: Premium status icons)
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - message-box/progress-steps/utils::getDisplayStatus, getStatusLabelKey (POS: How a step's outcome is named and toned)
  *
  * [OUTPUT]

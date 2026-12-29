@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/services/sessionWorktreeTypes::Isolation, SkippedRoot (type only)
  * - ./folderName (POS: the name a repository is known by)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - IsolationNotice: What giving the chat copies left for the person to know, or nothing when it was uneventful

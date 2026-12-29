@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - next/navigation (POS: 清除筛选时改写 URL 查询参数)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanFilterBanners (default): 看板顶部的「来源会话 / 状态」筛选提示条，带一键清除

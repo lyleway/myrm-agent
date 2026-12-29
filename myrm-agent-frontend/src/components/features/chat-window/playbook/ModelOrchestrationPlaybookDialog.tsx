@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 多语言国际化)
+ * - use-intl::useTranslations (POS: 多语言国际化)
  * - next/navigation::useRouter (POS: 页面路由跳转)
  * - lucide-react::Icons (POS: 现代矢量图标)
  * - sonner::toast (POS: 全局通知提示)

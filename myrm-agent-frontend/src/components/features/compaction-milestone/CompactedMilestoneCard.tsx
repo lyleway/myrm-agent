@@ -4,7 +4,7 @@
  * [INPUT]
  * - CompactionEntry from ./compactionTypes
  * - ReadOnlyTimeMachineDrawer from ./ReadOnlyTimeMachineDrawer
- * - useTranslations from next-intl (namespace: 'compaction')
+ * - useTranslations from use-intl (namespace: 'compaction')
  *
  * [OUTPUT]
  * - CompactedMilestoneCard: 5-section structured summary capsule card with token savings & time machine

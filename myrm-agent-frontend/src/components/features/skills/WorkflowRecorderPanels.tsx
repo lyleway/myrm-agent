@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * next-intl::useTranslations (POS: i18n, 文案取自 `skills.workflowRecorder`)
+ * use-intl::useTranslations (POS: i18n, 文案取自 `skills.workflowRecorder`)
  * @/services/skill/recorder::WorkflowIntentPlan,WorkflowPlanStep (POS: 桌面录制意图计划 DTO)
  *
  * [OUTPUT]

@@ -6,7 +6,7 @@
  * - services/config/types::ReasoningDisplayMode (POS: Reasoning display mode setting.)
  * - components/features/message-box/MarkdownContent (POS: Markdown renderer for reasoning body.)
  * - lucide-react::BrainCircuit, ChevronDown, ChevronRight, Copy, Check (POS: Visual indicators.)
- * - next-intl::useTranslations (POS: Internationalization.)
+ * - use-intl::useTranslations (POS: Internationalization.)
  *
  * [OUTPUT]
  * - ReasoningProcessAccordion: dedicated collapsible inspector component for streaming & completed reasoning processes.

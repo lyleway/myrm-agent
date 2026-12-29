@@ -6,7 +6,7 @@ import { IntlProvider, type AbstractIntlMessages } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EvolutionStrategyConfig } from '../EvolutionStrategyConfig';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
 vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const storeState = vi.hoisted(() => ({ evolutionStrategy: 'balanced', updateEvolutionStrategy: vi.fn() }));

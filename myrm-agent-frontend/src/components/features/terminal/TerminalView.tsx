@@ -7,7 +7,7 @@
  * - @/lib/untrusted-link::requestUntrustedLink (POS: terminal output is untrusted, so a link in it asks like any other)
  * - @/services/terminal::TerminalSize (type only)
  * - ./terminalTheme, ./terminalKeys, ./TerminalHelperKeys, ./TerminalStatusBanner
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - TerminalView: A terminal emulator attached to one server-side terminal

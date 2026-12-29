@@ -9,7 +9,7 @@ import { BROWSER_SESSION_ACTIONS } from '@/lib/approval/browserSession';
 
 import BrowserSessionView from '../BrowserSessionView';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
 vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const LOCALES = { en, zh } as const;

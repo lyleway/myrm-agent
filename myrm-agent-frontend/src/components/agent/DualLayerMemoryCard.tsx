@@ -4,7 +4,7 @@
  * - @/services/memory/profileNotes: LayerWatermarkResponse, WatermarkLevel, ProfileNotesIntakeResponse
  * - ./WatermarkBar: WatermarkBar, levelForRatio
  * - @/components/primitives: Card, Button, Textarea, Input
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - DualLayerMemoryCard: React component rendering User Profile & Agent Notes dual HUD with watermark gauges and intake filter probe.

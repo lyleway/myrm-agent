@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * next-intl useTranslations (POS: i18n)
+ * use-intl useTranslations (POS: i18n)
  *
  * [OUTPUT]
  * MemoryLayerGuide: Ultra-light four-layer memory guide rendered inside the Memory Types panel.

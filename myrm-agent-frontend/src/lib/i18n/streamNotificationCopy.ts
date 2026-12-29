@@ -6,7 +6,7 @@
  * resolveStreamLocale, getClarificationNotificationTitle, preloadNotificationCopy
  *
  * [POS]
- * Locale strings for stream handlers that cannot use next-intl hooks.
+ * Locale strings for stream handlers that cannot use use-intl hooks.
  * Loads notification slices on idle to avoid bundling all locale JSON upfront.
  */
 

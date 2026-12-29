@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * @/store/chat/types::CompletionStatus (POS: How the reply of the model ended)
- * next-intl::useTranslations (POS: Localized banner text)
+ * use-intl::useTranslations (POS: Localized banner text)
  * lucide-react::{AlertTriangle,Ban,ShieldAlert} (POS: Banner icons)
  *
  * [OUTPUT]

@@ -8,7 +8,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ComponentAblationImpactRankingChip } from '../components/ComponentAblationImpactRankingChip';
 import type { AblationRecommendationItem } from '../hooks/useCasesEval';
 
-// Mock next-intl
+// Mock use-intl
 const stableT = (key: string, params?: Record<string, unknown>) => {
   const translations: Record<string, string> = {
     title: 'Component Ablation Impact & Harness Edit Recommendations',

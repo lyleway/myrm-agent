@@ -9,7 +9,7 @@
  * - 对象形式的 `title` / `description`、选项里的 `description` 与 `action` / `cancel` 的 `label`，
  *   以及 `toast.promise` 的 `loading` / `success` / `error`；
  * - 消息里的字面量分支：`err.message || 'x'`、三元、`??`，以及模板字符串里 `${}` 内的同类分支；
- *   翻译函数后面的兜底（`t('key') || 'x'`）也在其中——next-intl 的 `t` 缺键时返回键路径、从不返回空值，
+ *   翻译函数后面的兜底（`t('key') || 'x'`）也在其中——use-intl 的 `t` 缺键时返回键路径、从不返回空值，
  *   兜底永远不会执行，只会让人误以为缺键时有保护。
  *
  * toast 里出现的任何文字都面向用户，所以含一个字母（含 CJK）即判为文案，`'Copied'` 这类单词也不放过。

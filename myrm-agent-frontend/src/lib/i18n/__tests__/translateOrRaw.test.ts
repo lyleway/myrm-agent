@@ -4,7 +4,7 @@ import en from '../../../../locales/en.json';
 import zh from '../../../../locales/zh.json';
 import { type KeyedTranslator, translateOrRaw } from '../translateOrRaw';
 
-// The global test setup replaces next-intl; the real translator over the shipped messages is what shows how a missing
+// The global test setup replaces use-intl; the real translator over the shipped messages is what shows how a missing
 // key behaves.
 const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 

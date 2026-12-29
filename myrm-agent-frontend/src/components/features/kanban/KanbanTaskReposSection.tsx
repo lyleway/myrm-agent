@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/services/kanban::KanbanTask (POS: 任务的工作目录、分支与其余仓库)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanTaskReposSection: 任务抽屉里「横跨的仓库」区块；任务只在一个仓库里工作时不渲染

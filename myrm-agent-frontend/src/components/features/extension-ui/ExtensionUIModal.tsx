@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - useExtensionUIStore from '@/store/useExtensionUIStore'
- * - useTranslations from next-intl (namespace: 'extensionUI')
+ * - useTranslations from use-intl (namespace: 'extensionUI')
  * - Lucide icons from 'lucide-react'
  *
  * [OUTPUT]

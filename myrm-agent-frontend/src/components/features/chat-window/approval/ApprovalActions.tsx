@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: toolApproval 文案)
+ * - use-intl::useTranslations (POS: toolApproval 文案)
  * - @/store/chat/types::ToolApprovalRequest (POS: 决定哪些按钮出现)
  *
  * [OUTPUT]

@@ -2,7 +2,7 @@
 
 /*
  * [INPUT]
- * - next-intl::useTranslations (POS: bilingual UI copy)
+ * - use-intl::useTranslations (POS: bilingual UI copy)
  * - React memo/useState (POS: local copy/send button state)
  * - services/contextHealth archive restore health DTOs
  *

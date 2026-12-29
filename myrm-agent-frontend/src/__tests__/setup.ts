@@ -107,13 +107,13 @@ afterEach(() => {
   }
 });
 
-// ===== next-intl Mock 强制规范（全员必须遵守，违反会导致 Vitest OOM） =====
+// ===== use-intl Mock 强制规范（全员必须遵守，违反会导致 Vitest OOM） =====
 // 根因：useTranslations() 若每次调用都返回一个新函数引用，
 // 依赖它的 useCallback/useEffect（dep 数组含 t）会在每次渲染时重建 → 组件无限重渲染 → 堆溢出 OOM。
 //
 // 规则：
 // 1. 本文件提供全局兜底：useTranslations 返回模块级单例 stableT（identity 实现，t(key)=key）。
-//    不覆盖 next-intl mock 的测试文件自动获得稳定引用。
+//    不覆盖 use-intl mock 的测试文件自动获得稳定引用。
 // 2. 测试文件需要自定义翻译时，【禁止】写成：
 //      vi.mock('use-intl', () => ({ useTranslations: () => (key) => key }))
 //    （每次调用创建新函数 = 不稳定引用）

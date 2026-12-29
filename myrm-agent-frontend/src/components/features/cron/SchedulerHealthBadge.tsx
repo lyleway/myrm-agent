@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - `@/lib/cron/schedulerHealth` (`subscribeSchedulerHealth`, `getCachedSchedulerHealth`)
- * - `next-intl` (`cron.schedulerStatus`)
+ * - `use-intl` (`cron.schedulerStatus`)
  * - `./cron-utils` (`formatTime`)
  *
  * [OUTPUT]

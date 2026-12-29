@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/services/terminal::TerminalRequestFailure (type only)
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - useTerminalFailureText: The sentence, in the user's language, for why a terminal could not be opened

@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/hooks/approval/useStagedCredentials::StagedCredentials (POS: 审批卡上已暂存凭据的状态)
  * - @/lib/approval/oneTimeCredentials::BLOCKED_CREDENTIAL_KEYS, OneTimeCredentialError, CredentialToStage (POS: 变量名预检、服务端拒绝的状态、暂存请求形状)
- * - next-intl::useTranslations (POS: toolApproval.maskedCredentials 文案)
+ * - use-intl::useTranslations (POS: toolApproval.maskedCredentials 文案)
  *
  * [OUTPUT]
  * - MaskedCredentialInputCard: 为审批卡所示的那一条命令录入一次性密码/密钥，显示倒计时、可撤回

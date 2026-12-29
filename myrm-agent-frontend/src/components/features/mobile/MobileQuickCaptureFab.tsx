@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - lucide-react::PenLine (POS: Icons)
- * - next-intl::useTranslations (POS: Internationalization)
+ * - use-intl::useTranslations (POS: Internationalization)
  *
  * [OUTPUT]
  * - MobileQuickCaptureFab: One-handed thumb-reachable floating action button on mobile hub.

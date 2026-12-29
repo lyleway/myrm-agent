@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 前端国际化)
+ * - use-intl::useTranslations (POS: 前端国际化)
  * - qrcode.react::QRCodeSVG (POS: 纯 SVG 二维码渲染)
  * - @/components/primitives/* (POS: UI 基础原子组件)
  *

@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: toolApproval 文案)
+ * - use-intl::useTranslations (POS: toolApproval 文案)
  * - @/lib/approval/browserSession::BrowserSessionAction (POS: 浏览器会话审批的动作)
  *
  * [OUTPUT]

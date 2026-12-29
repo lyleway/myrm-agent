@@ -6,7 +6,7 @@
  * - @/services/sessionWorktrees::isolateChat (POS: gives the chat copies of the repositories it works in)
  * - @/store/useChatStore (POS: whether a reply is running)
  * - ./WorktreeCard, ./IsolationNotice, ./WorktreeSetupForm (POS: one copy; what isolating left to know; how a new copy is prepared)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - SessionWorktreesPanel: The workbench tab for the chat's separate copies of its repositories

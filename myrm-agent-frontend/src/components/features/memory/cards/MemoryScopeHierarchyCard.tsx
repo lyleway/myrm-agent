@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * @/store/memory::MemoryType (POS: memory types)
- * next-intl::useTranslations (POS: i18n)
+ * use-intl::useTranslations (POS: i18n)
  *
  * [OUTPUT]
  * MemoryScopeHierarchyCard: Interactive visual card showcasing the 4 memory scopes (Task, Conversation, Agent, Global)

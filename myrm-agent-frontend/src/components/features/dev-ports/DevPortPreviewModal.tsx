@@ -2,7 +2,7 @@
  * [INPUT]
  * @/services/devPorts::DevPortInfo, closeDevPort, createDevPortTunnel
  * @/components/features/icons/PremiumIcons (IconGlobe, IconExternalLink, IconRefresh, IconMonitor, IconCopy, IconCheck, IconTrash, IconX)
- * next-intl::useTranslations (POS: Internationalization hook)
+ * use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - DevPortPreviewModal: Semantic dialog modal for sandbox web service live preview with viewport switching & tunneling

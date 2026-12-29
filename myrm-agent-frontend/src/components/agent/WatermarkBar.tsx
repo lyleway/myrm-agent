@@ -2,7 +2,7 @@
  * [INPUT]
  * - @/services/memory/profileNotes: LayerWatermarkResponse, WatermarkLevel
  * - @/components/primitives: Badge
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - WatermarkBar: capacity gauge of one memory layer (used / limit characters, level badge, server warning)

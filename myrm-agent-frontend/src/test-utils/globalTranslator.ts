@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - locales/{en,zh}.json (POS: 真实语言包)
- * - next-intl::createTranslator (POS: 真实的 ICU 翻译器)
+ * - use-intl::createTranslator (POS: 真实的 ICU 翻译器)
  * - @/services/i18nToastService::setGlobalTranslator (POS: store / 工具函数经 translateI18nKey 取文案的全局翻译器)
  *
  * [OUTPUT]
@@ -27,9 +27,9 @@ const BUNDLES: Record<TestLocale, AbstractIntlMessages> = { en, zh };
 
 /** Make `translateI18nKey` speak `locale`; the next call switches the language again. */
 export async function installGlobalTranslator(locale: TestLocale): Promise<void> {
-  // The global test setup replaces next-intl, so the real translator is loaded explicitly.
+  // The global test setup replaces use-intl, so the real translator is loaded explicitly.
   const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
-  // next-intl types the keys of a translator by its bundle, which an `AbstractIntlMessages` bundle leaves empty; the
+  // use-intl types the keys of a translator by its bundle, which an `AbstractIntlMessages` bundle leaves empty; the
   // global translator takes any key string and the bundle decides at runtime, as the app's own `useTranslations()` does.
   setGlobalTranslator(createTranslator({ locale, messages: BUNDLES[locale] }) as unknown as GlobalTranslator);
 }

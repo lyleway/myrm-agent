@@ -4,7 +4,7 @@
  * [INPUT]
  * @/services/chat::switchSibling, getSiblings (POS: Chat API service layer)
  * @/store/useChatStore (POS: Chat state store and message state façade)
- * next-intl::useTranslations (POS: Localized accessible labels of the arrows)
+ * use-intl::useTranslations (POS: Localized accessible labels of the arrows)
  *
  * [OUTPUT]
  * SiblingNav: Renders "1/3 ← →" navigation for sibling message groups.

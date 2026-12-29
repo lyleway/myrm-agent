@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * next-intl (POS: Settings Wiki i18n)
+ * use-intl (POS: Settings Wiki i18n)
  *
  * [OUTPUT]
  * WikiScopeChip: scoped vault label badge for destructive HITL actions

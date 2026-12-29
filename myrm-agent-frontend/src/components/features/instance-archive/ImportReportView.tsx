@@ -4,7 +4,7 @@
  * [INPUT]
  * - @/services/instanceArchive: ImportReport
  * - @/lib/instance-archive/{counts,format,reentry}: count keys, history-loss check, date label, credential groups
- * - next-intl::useLocale (POS: app language for dates and numbers)
+ * - use-intl::useLocale (POS: app language for dates and numbers)
  *
  * [OUTPUT]
  * - ImportReportView: what a verified backup contains next to what the app holds now

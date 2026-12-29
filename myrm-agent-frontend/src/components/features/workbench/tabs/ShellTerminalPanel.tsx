@@ -8,7 +8,7 @@
  * - @/hooks/terminal/useTerminalFailureText (POS: the user-language sentence for a failure)
  * - useChatStore from @/store/useChatStore (POS: the composer a selection is handed to)
  * - ./terminalOutput (POS: snippet building)
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - ShellTerminalPanel: The workbench's real terminal: the chat's own shell, in its workspace

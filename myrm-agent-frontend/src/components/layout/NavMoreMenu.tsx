@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - ./useNavMoreSections::useNavMoreSections (POS: grouped destinations and tools)
- * - Radix DropdownMenu/Tooltip primitives, next-intl nav namespace
+ * - Radix DropdownMenu/Tooltip primitives, use-intl nav namespace
  * - lib/utils/componentPreloader::preloadMonacoEditor (POS: warm the editor chunk before a page that needs it)
  *
  * [OUTPUT]

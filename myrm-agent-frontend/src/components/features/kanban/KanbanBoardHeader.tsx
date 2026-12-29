@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanBoardHeader (default): 看板标题行（返回 / 名称 / 模板创建 / 批量规范化 / 重规划 / 泳道开关 / 刷新）

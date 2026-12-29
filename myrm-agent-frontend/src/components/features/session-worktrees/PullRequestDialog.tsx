@@ -5,7 +5,7 @@
  * - @/services/sessionWorktrees::openPullRequest (POS: opens a pull request of the pushed branch)
  * - @/services/sessionWorktreeTypes::PullRequest, WorktreeState (type only)
  * - @/hooks/session-worktrees/useWorktreeAction, useWorktreeFailureText (POS: one request at a time, failures in the user's language)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - PullRequestDialog: Asks for a title and opens a pull request; says where to open it by hand when this computer cannot

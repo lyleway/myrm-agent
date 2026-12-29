@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl messages (nav, settings.menu, growthDashboard and each tool panel's own namespace)
+ * - use-intl messages (nav, settings.menu, growthDashboard and each tool panel's own namespace)
  * - useConfigStore::enableEvalLab (POS: whether the eval lab is offered)
  * - useWorkbenchStore (POS: workbench visibility)
  * - lib/utilityPanelEvents::UTILITY_PANEL_EVENTS (POS: open events of the globally mounted panels)

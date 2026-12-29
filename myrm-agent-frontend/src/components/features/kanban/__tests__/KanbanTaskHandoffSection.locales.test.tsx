@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 /**
  * [INPUT]
- * - ../KanbanTaskHandoffSection (real, with the real next-intl translator of the `kanban` namespace)
+ * - ../KanbanTaskHandoffSection (real, with the real use-intl translator of the `kanban` namespace)
  * - locales/{zh,en}.json (real copy)
  *
  * [OUTPUT]
@@ -21,7 +21,7 @@ import { KanbanTaskHandoffSection } from '../KanbanTaskHandoffSection';
 import en from '../../../../../locales/en.json';
 import zh from '../../../../../locales/zh.json';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
 vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const mockMoveTask = vi.fn();

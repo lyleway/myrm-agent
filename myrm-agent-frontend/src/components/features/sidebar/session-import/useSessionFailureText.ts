@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/services/agentSessionTypes::SessionFailure (type only)
- * - useTranslations from next-intl (namespace: 'chat.import')
+ * - useTranslations from use-intl (namespace: 'chat.import')
  *
  * [OUTPUT]
  * - useSessionFailureText: the sentence, in the user's language, for why a request about saved conversations did not complete

@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { ConflictResolutionCard } from '../cards/ConflictResolutionCard';
 import type { MemoryCommandConflictItem } from '@/services/memory/commandCenter';
 
-// The global test setup mocks next-intl so `t(key) === key`.
+// The global test setup mocks use-intl so `t(key) === key`.
 describe('ConflictResolutionCard', () => {
   const mockItem: MemoryCommandConflictItem = {
     id: 'conflict:conf-123',

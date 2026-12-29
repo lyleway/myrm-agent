@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 本地化文案读取)
+ * - use-intl::useTranslations (POS: 本地化文案读取)
  * - @/lib/utils::cn (POS: Tailwind 类名合并)
  * - @/components/primitives/progress::Progress (POS: 进度条原子组件)
  *

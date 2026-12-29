@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: the mobile command strings)
+ * - use-intl::useTranslations (POS: the mobile command strings)
  * - @/components/primitives/button::Button (POS: the control that brings the drawer back)
  * - @/hooks/approval/useMobileChatApprovals::MobileChatApprovalSync (POS: what the phone cannot decide itself, and what
  *   waits behind a hidden drawer)

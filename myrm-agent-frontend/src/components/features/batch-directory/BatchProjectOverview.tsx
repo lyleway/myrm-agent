@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * [INPUT] ./batchProjectModel (POS: 进度与时间格式化), @/lib/utils/timeUtils::formatDuration (POS: 起止时间耗时), next-intl (POS: batchDirectory 文案)
+ * [INPUT] ./batchProjectModel (POS: 进度与时间格式化), @/lib/utils/timeUtils::formatDuration (POS: 起止时间耗时), use-intl (POS: batchDirectory 文案)
  * [OUTPUT] BatchProjectOverview: 详情页的「进度概览」与「运行配置」两张并排卡片
  * [POS] 详情页的只读摘要区：任务总数 / 完成 / 失败计数、整体进度条，以及看板、并发、Agent、通知、创建 / 结束时间与耗时。
  */

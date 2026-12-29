@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/store/chat/types/agentStream/part1::PhaseTransitionPayload (POS: Stream phase & lane payload)
- * - next-intl::useTranslations (POS: Dual-language i18n support)
+ * - use-intl::useTranslations (POS: Dual-language i18n support)
  * - @/components/features/icons/PremiumIcons (POS: Premium status icons)
  *
  * [OUTPUT]

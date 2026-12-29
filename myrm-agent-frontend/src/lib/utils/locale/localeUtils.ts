@@ -3,7 +3,7 @@
  * - @/i18n/config (POS: 支持 locale 列表与 defaultLocale)
  *
  * [OUTPUT]
- * - NEXT_LOCALE_COOKIE_NAME: next-intl locale cookie 名称常量
+ * - NEXT_LOCALE_COOKIE_NAME: use-intl locale cookie 名称常量
  * - getClientLocale(): 客户端从 document.cookie 读取当前 locale
  * - normalizeLocaleForBackend(): 前端 locale → 后端格式映射（应用未提供的语言映射为 undefined）
  * - resolveBackendLocale(): 后端回复语言 — 已保存偏好受支持时用偏好，否则用界面语言 cookie
@@ -16,7 +16,7 @@
  */
 import { type Locale, locales } from '@/i18n/config';
 
-/** next-intl locale cookie — shared by middleware relay and `i18n/index.ts`. */
+/** use-intl locale cookie — shared by middleware relay and `i18n/index.ts`. */
 export const NEXT_LOCALE_COOKIE_NAME = 'NEXT_LOCALE';
 
 /**
@@ -28,7 +28,7 @@ export function getClientLocale(): string | null {
     return null;
   }
 
-  // Read NEXT_LOCALE cookie (set by next-intl)
+  // Read NEXT_LOCALE cookie (set by use-intl)
   const cookies = document.cookie.split(';');
   for (const cookie of cookies) {
     const [name, value] = cookie.trim().split('=');

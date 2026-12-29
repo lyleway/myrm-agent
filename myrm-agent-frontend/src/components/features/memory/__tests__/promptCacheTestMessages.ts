@@ -1,4 +1,4 @@
-/** Minimal next-intl messages for prompt-cache command-center unit tests. */
+/** Minimal use-intl messages for prompt-cache command-center unit tests. */
 
 export const promptCacheEnMessages = {
   memory: {

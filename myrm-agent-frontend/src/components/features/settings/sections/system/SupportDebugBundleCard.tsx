@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/services/system::systemService (POS: Debug bundle export URL generator)
  * - @/components/features/icons/PremiumIcons (POS: Standard premium UI icons)
  *

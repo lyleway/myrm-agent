@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: Settings lifecycle webhook localized copy)
+ * - use-intl::useTranslations (POS: Settings lifecycle webhook localized copy)
  * - @/components/primitives/* (POS: shared Settings form controls)
  *
  * [OUTPUT]

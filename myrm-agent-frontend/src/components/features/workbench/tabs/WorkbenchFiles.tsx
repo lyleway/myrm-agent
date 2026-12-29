@@ -7,7 +7,7 @@
  * - useWorkspaceFiles, WorkspaceFileBrowser, WorkspaceFilePreview from @/components/features/workspace-browser
  *   (POS: the file tree, live refresh and preview shared with the sidebar workspace view)
  * - useWorkspaceFileSearch from ./useWorkspaceFileSearch (POS: file-name search over the whole workspace)
- * - useTranslations from next-intl (namespace: 'workbench.files')
+ * - useTranslations from use-intl (namespace: 'workbench.files')
  *
  * [OUTPUT]
  * - WorkbenchFiles: Files tab of the auxiliary workbench — the shared workspace browser, a name search laid

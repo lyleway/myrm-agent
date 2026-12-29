@@ -4,7 +4,7 @@
  * - `@/lib/deploy-mode` (`isLocalMode`, `isRemoteGatewayActive`, `setRemoteGatewayConfig`, `getRemoteGatewayConfig`, `isTauriRuntime`)
  * - `@/lib/remote-follow-switch` (`switchRemoteFollow`, 切回本地显式重启后端)
  * - `@/lib/local-backend-e2e-probe` (`isChromeE2eTab`, `waitForChromeE2eBackendBinding`；POS: 非生产构建里等 E2E 私有后端绑定，抑制误报)
- * - `next-intl` (`common.configLoadError`, `common.close`, `common.remoteGateway`)
+ * - `use-intl` (`common.configLoadError`, `common.close`, `common.remoteGateway`)
  *
  * [OUTPUT]
  * - `LocalBackendUnavailableBanner`: local 模式主内容区顶部告警条

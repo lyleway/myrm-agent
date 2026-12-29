@@ -12,7 +12,7 @@ import type { DoctorResponse } from '@/services/runtime-health';
 
 const mockGetRuntimeDoctor = vi.fn<() => Promise<DoctorResponse>>();
 
-// What the user reads is the behaviour under test, so the real next-intl runs instead of the global mock.
+// What the user reads is the behaviour under test, so the real use-intl runs instead of the global mock.
 vi.mock('use-intl', async (importOriginal) => await importOriginal());
 
 vi.mock('sonner', () => ({

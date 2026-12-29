@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - ./terminalKeys (POS: the key table)
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - TerminalHelperKeys: The row of keys a touch keyboard lacks (Esc, Tab, Ctrl+C, Ctrl+D, arrows)

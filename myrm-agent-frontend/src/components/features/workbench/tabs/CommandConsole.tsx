@@ -6,7 +6,7 @@
  * - useWorkbenchStore from @/store/useWorkbenchStore
  * - useChatStore from @/store/useChatStore (POS: the composer a command's output is handed to)
  * - ./terminalOutput (POS: snippet building and failure classification)
- * - useTranslations from next-intl (namespace: 'workbench.terminal')
+ * - useTranslations from use-intl (namespace: 'workbench.terminal')
  *
  * [OUTPUT]
  * - CommandConsole: Command console of one chat's workspace with command history & chat injection

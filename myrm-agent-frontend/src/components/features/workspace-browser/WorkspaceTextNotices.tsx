@@ -7,7 +7,7 @@
  * [INPUT]
  * - reason: why the editor cannot change the file (not for binary files, which have no text to show)
  * - busy / onSaveCopy / onReload / onOverwrite: the choices once the file is found to have changed under the text
- * - useTranslations from next-intl (namespace: 'workspace')
+ * - useTranslations from use-intl (namespace: 'workspace')
  *
  * [OUTPUT]
  * - ReadonlyNotice: quiet banner stating the file is shown view-only and why

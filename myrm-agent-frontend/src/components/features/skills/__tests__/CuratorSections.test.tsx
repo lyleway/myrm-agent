@@ -8,7 +8,7 @@ import CuratorDiagnosticsSection from '../CuratorDiagnosticsSection';
 import CuratorHistorySection from '../CuratorHistorySection';
 import type { CuratorHistoryEntry, SkillDoctorDiagnosticsResponse } from '@/services/skill';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
 vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const LOCALES = ['en', 'zh'] as const;

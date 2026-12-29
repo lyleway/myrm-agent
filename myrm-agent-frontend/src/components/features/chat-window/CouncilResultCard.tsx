@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - @/store/chat/types/messages::CouncilResultView (POS: 多专家 Council 编排结构化会商结果数据模型)
- * - next-intl::useTranslations
+ * - use-intl::useTranslations
  *
  * [OUTPUT]
  * - CouncilResultCard: 结构化多专家交叉质询与首席仲裁折叠渲染卡片

@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - CompactedMessageSnapshot from ./compactionTypes
- * - useTranslations from next-intl (namespace: 'compaction.timeMachine')
+ * - useTranslations from use-intl (namespace: 'compaction.timeMachine')
  *
  * [OUTPUT]
  * - ReadOnlyTimeMachineDrawer: In-place expandable time-machine sheet showing raw archived messages

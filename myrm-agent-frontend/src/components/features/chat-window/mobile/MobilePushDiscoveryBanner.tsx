@@ -5,7 +5,7 @@
  *
  * [INPUT]
  * - hooks/pwa/usePushSubscription::usePushSubscription
- * - next-intl::useTranslations
+ * - use-intl::useTranslations
  *
  * [OUTPUT]
  * - MobilePushDiscoveryBanner component

@@ -11,7 +11,7 @@ import type { Skill } from '@/store/skill/types';
 import en from '../../../../../../locales/en.json';
 import zh from '../../../../../../locales/zh.json';
 
-// The global setup stubs next-intl with an identity translator; the copy test below needs the real one.
+// The global setup stubs use-intl with an identity translator; the copy test below needs the real one.
 const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;

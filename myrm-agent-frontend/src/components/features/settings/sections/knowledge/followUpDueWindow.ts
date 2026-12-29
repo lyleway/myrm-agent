@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: Internationalization hook; only its translator type is used)
+ * - use-intl::useTranslations (POS: Internationalization hook; only its translator type is used)
  *
  * [OUTPUT]
  * - formatDueWindow: how far the earliest due time of a follow-up is from now, in the user's language

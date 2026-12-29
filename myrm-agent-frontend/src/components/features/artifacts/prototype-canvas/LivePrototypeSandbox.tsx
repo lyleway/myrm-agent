@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl: useTranslations
+ * - use-intl: useTranslations
  * - prototypeCanvasTypes: PrototypeViewport
  *
  * [OUTPUT]

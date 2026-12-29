@@ -5,7 +5,7 @@
  * @/services/memory/domainMesh::getMemoryDrillDown, DrillDownResponse
  * @/components/primitives/dialog::Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription
  * ./useMeshLabels::useMeshLabels
- * next-intl::useTranslations (memory.mesh.drillDown), useLocale
+ * use-intl::useTranslations (memory.mesh.drillDown), useLocale
  * lucide-react::Layers, Copy, Check, Calendar, Tag, Loader2
  * lucide-react::Route
  *

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 /**
  * [INPUT]
- * - ../CronRunBlockedActions (real, with the real next-intl translator of the `cron` and `humanize` namespaces)
+ * - ../CronRunBlockedActions (real, with the real use-intl translator of the `cron` and `humanize` namespaces)
  * - locales/{zh,en}.json (real copy)
  *
  * [OUTPUT]
@@ -24,7 +24,7 @@ import CronRunBlockedActions from '../CronRunBlockedActions';
 import en from '../../../../../locales/en.json';
 import zh from '../../../../../locales/zh.json';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
 vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const LOCALES = { en, zh } as const;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * next-intl mock 稳定性验证脚本（测试质量门禁，防 OOM 复发）。
+ * use-intl mock 稳定性验证脚本（测试质量门禁，防 OOM 复发）。
  *
  * 背景：useTranslations() 若每次调用都返回一个新函数引用，依赖它的
  * useCallback/useEffect（dep 数组含 t）会在每次渲染时重建 → 组件无限重渲染 →
@@ -8,7 +8,7 @@
  * 正确写法是把翻译函数提升为模块级稳定引用：
  *
  *   const stableT = (key: string) => key;
- *   vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+ *   vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
  *
  * 本脚本扫描全部测试文件，硬拦截「不稳定 mock」两种形态：
  *   1. useTranslations: () => (key) => ...        （箭头简写直接返回箭头函数）
@@ -61,7 +61,7 @@ function findViolations(source) {
 let hasErrors = false;
 let scanned = 0;
 
-console.log('🔍 验证 next-intl mock 稳定性（防 OOM 硬门禁）...');
+console.log('🔍 验证 use-intl mock 稳定性（防 OOM 硬门禁）...');
 
 for (const filePath of collectTestFiles(srcDir)) {
   scanned += 1;
@@ -69,10 +69,10 @@ for (const filePath of collectTestFiles(srcDir)) {
   for (const line of findViolations(source)) {
     hasErrors = true;
     console.error(
-      `  ❌ ${relative(rootDir, filePath)}:${line} 存在不稳定 next-intl mock（每次渲染新建函数 → 无限重渲染 → OOM）。`,
+      `  ❌ ${relative(rootDir, filePath)}:${line} 存在不稳定 use-intl mock（每次渲染新建函数 → 无限重渲染 → OOM）。`,
     );
     console.error(
-      '     └ 请改为模块级稳定引用：const stableT = (key) => key; vi.mock(\'next-intl\', () => ({ useTranslations: () => stableT }));',
+      '     └ 请改为模块级稳定引用：const stableT = (key) => key; vi.mock(\'use-intl\', () => ({ useTranslations: () => stableT }));',
     );
   }
 }
@@ -81,6 +81,6 @@ if (hasErrors) {
   console.error(`\n❌ 验证失败！请修复上述文件中的不稳定 mock 后重试。`);
   process.exit(1);
 } else {
-  console.log(`  ✅ 验证通过（扫描 ${scanned} 个测试文件，无不稳定 next-intl mock）。`);
+  console.log(`  ✅ 验证通过（扫描 ${scanned} 个测试文件，无不稳定 use-intl mock）。`);
   process.exit(0);
 }

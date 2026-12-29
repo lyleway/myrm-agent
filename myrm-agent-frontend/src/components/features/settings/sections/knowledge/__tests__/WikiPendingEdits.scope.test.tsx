@@ -7,7 +7,7 @@ const getPendingEditsMock = vi.fn();
 const approveEditMock = vi.fn();
 const rejectEditMock = vi.fn();
 
-// next-intl's `t.has` tells known keys from keys the language pack lacks; only the provenance key below exists here.
+// use-intl's `t.has` tells known keys from keys the language pack lacks; only the provenance key below exists here.
 const KNOWN_KEYS = new Set(['pendingEdits.provenance.chat-compound']);
 const stableT = Object.assign(
   (key: string, values?: Record<string, string>) => (values?.scope ? `${key}:${values.scope}` : key),

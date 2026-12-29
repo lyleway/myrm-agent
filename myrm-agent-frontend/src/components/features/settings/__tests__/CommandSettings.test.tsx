@@ -20,7 +20,7 @@ const commands: SlashCommand[] = [
 ];
 
 const translators = new Map<string, (key: string, values?: { name?: string }) => string>();
-/** One stable translator per namespace, like next-intl's: components list it in effect dependencies. */
+/** One stable translator per namespace, like use-intl's: components list it in effect dependencies. */
 const translatorFor = (namespace: string) => {
   let translate = translators.get(namespace);
   if (!translate) {

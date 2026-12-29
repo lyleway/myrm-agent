@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: interface translations)
+ * - use-intl::useTranslations (POS: interface translations)
  * - chat-export::MessageLabels (POS: the labelled parts of a copied or exported message, type-only)
  * - wiki/sectionLabels::wikiSectionLabeler (POS: how a wiki section is worded)
  *

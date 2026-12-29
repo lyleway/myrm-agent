@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/kanban/kanbanRepos::parseRepoLines (POS: 一行一个文件夹的文本拆成列表)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanRepoFields (default): 新增任务时的工作目录、分支与其余仓库输入

@@ -13,7 +13,7 @@
  * - resetThinkingIntensityKit: 每个用例前的归位：补上 ResizeObserver、清空存储、选择回到自动、默认模型为推理模型
  *
  * [POS]
- * ThinkingIntensityButton 界面测试的共享底座。各测试文件自己登记 next-intl 的真实英文文案；
+ * ThinkingIntensityButton 界面测试的共享底座。各测试文件自己登记 use-intl 的真实英文文案；
  * 选择的保存与恢复、弹层与输入框都是真实的，只有提示箭头用到的 ResizeObserver 和被拒绝的浏览器存储是替身。
  */
 import { render, screen, within } from '@testing-library/react';

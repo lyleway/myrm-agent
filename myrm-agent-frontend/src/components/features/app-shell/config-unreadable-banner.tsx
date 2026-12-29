@@ -2,7 +2,7 @@
  * [INPUT]
  * - `@/services/config/ConfigSyncManager` (`getConfigSyncManager`: `initialize`, `getUnreadableKeys`, `subscribe`)
  * - `@/services/config/types` (`ALL_CONFIG_KEYS`: every key the banner re-checks when its config arrives or is saved)
- * - `next-intl` (`common.configUnreadable`, `common.close`)
+ * - `use-intl` (`common.configUnreadable`, `common.close`)
  *
  * [OUTPUT]
  * - `ConfigUnreadableBanner`: AppLayout top alert while a saved config is sealed under a key this device no longer has

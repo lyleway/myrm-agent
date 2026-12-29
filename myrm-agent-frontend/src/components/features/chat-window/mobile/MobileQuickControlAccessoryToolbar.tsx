@@ -3,7 +3,7 @@
 /**
  * [INPUT]
  * - lucide-react (POS: Consistent SVG icons)
- * - next-intl::useTranslations (POS: Internationalization)
+ * - use-intl::useTranslations (POS: Internationalization)
  * - @/lib/utils/classnameUtils::cn (POS: Tailwind class merger)
  *
  * [OUTPUT]

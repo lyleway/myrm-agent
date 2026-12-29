@@ -22,7 +22,7 @@ import en from '../../../../locales/en.json';
 import zh from '../../../../locales/zh.json';
 import { readFromClipboard, writeToClipboard } from '../clipboardUtils';
 
-// The global test setup replaces next-intl, so the real translator is loaded explicitly: shipped copy, real ICU.
+// The global test setup replaces use-intl, so the real translator is loaded explicitly: shipped copy, real ICU.
 const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 const locales = { en, zh } as const;
 const PERMISSION_KEY = 'myrm_clipboard_read_permission';
