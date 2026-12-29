@@ -15,7 +15,7 @@
  */
 
 import { memo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { CheckCircle2, LayoutGrid } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { useTranslations } from 'use-intl';

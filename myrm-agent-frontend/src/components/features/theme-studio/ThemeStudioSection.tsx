@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { flushSync } from 'react-dom';
 import { useTranslations } from 'use-intl';
 import { ArrowLeft, ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';

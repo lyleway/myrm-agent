@@ -2,7 +2,7 @@
 
 import { memo, useState, useEffect } from 'react';
 import { useTranslations } from 'use-intl';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/primitives/tabs';
 import { Clock3, Layers3, ShieldAlert, Workflow } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';

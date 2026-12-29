@@ -40,7 +40,7 @@ vi.mock('@/services/memory/migratedConfigReload', () => ({
   reloadMigratedConfigs: (...args: unknown[]) => reloadMigratedConfigs(...args),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => router,
 }));
 

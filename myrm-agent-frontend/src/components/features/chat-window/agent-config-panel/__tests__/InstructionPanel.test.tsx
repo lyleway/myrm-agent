@@ -20,7 +20,7 @@ type EditorProps = ComponentProps<typeof SmartPromptEditor>;
 const editor = vi.hoisted(() => ({ props: undefined as EditorProps | undefined }));
 
 vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: () =>
     function EditorStub(props: EditorProps) {
       editor.props = props;

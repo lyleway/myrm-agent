@@ -13,7 +13,7 @@ const { preloadMonacoEditor } = vi.hoisted(() => ({ preloadMonacoEditor: vi.fn()
 vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 // Like the real Link: the caller's onClick runs first, then the navigation takes over the default action.
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href, onClick, ...rest }: React.ComponentProps<'a'>) => (
     <a
       href={href}

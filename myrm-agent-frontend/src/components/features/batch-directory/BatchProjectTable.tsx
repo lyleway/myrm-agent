@@ -6,7 +6,7 @@
  * [POS] 列表页的项目表；运行中的项目只能取消，其余项目只能删除，两种操作都需二次确认。
  */
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { ArrowRight, Loader2, XCircle } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

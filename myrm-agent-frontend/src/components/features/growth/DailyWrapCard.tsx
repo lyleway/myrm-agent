@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { RefreshCw, Settings, Sparkles, Tag } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

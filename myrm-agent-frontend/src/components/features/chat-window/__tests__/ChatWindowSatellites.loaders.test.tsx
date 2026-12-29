@@ -18,7 +18,7 @@ interface LoadedModule {
 
 const registered = vi.hoisted(() => ({ loaders: [] as Array<() => Promise<LoadedModule>> }));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<LoadedModule>) => {
     registered.loaders.push(loader);
     return () => null;

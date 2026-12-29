@@ -12,7 +12,7 @@
 'use client';
 
 import { useCallback } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import type { TaskStatus } from '@/services/kanban';
 

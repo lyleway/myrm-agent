@@ -14,10 +14,10 @@
  * 左侧导航栏的账号入口。头像是稳定的组件：导航栏任何更新都不会重建图片；头像地址变了会重新尝试加载。
  */
 import { memo, useCallback, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useLocale, useTranslations } from 'use-intl';
-import Image from 'next/image';
-import Link from 'next/link';
+import Image from '@/lib/image';
+import Link from '@/lib/router-link';
 import { BookOpen, Crown, CreditCard, FlaskConical, LogOut, Settings, User, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';

@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import Link from '@/lib/router-link';
+import { useRouter } from '@/lib/router';
 import { useLocale, useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { getDocsUrl } from '@/lib/deploy-mode';

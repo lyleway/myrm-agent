@@ -7,7 +7,7 @@
  */
 
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';
 import { Progress } from '@/components/primitives/progress';

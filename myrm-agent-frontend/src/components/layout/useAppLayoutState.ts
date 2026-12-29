@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/lib/router';
 import { checkIsMobile } from '@/lib/utils/device';
 import { requestManager } from '@/lib/utils/requestManager';
 import { isMobileRemotePath } from '@/lib/mobileRemote';

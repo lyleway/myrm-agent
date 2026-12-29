@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { ImageIcon, Loader2, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

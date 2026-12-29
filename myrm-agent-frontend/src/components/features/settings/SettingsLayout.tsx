@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState, useEffect, useCallback, useRef, ComponentType } from 'react';
-import dynamic from 'next/dynamic';
-import { useParams, useRouter } from 'next/navigation';
+import dynamic from '@/lib/dynamic';
+import { useParams, useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { useDeferredLocaleReady } from '@/i18n/deferred-locale-context';
 import useAuthStore from '@/store/useAuthStore';

@@ -15,7 +15,7 @@ vi.mock('@/services/chatExportPack', () => ({ exportSessionZipPack: services.exp
 vi.mock('@/services/projects', () => ({ moveChatToProject: services.moveChatToProject }));
 vi.mock('@/lib/utils/toast', () => ({ toast: { error: services.toastError } }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
 vi.mock('lucide-react', async (importOriginal) => ({

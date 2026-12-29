@@ -14,7 +14,7 @@
  */
 
 import { useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { BarChart3, Shield, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

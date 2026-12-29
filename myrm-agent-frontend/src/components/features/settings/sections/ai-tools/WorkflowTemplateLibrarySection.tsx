@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { Download, Loader2, Play, RefreshCw, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

@@ -35,7 +35,7 @@ vi.mock('@/components/features/desktop-inspector/DesktopControlApprovalOverlay',
 
 type InstructionHandler = (instruction: string, refId: string | null) => void;
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     const source = String(loader);
     if (source.includes('BrowserLiveView')) {

@@ -138,7 +138,7 @@ vi.mock('use-intl', () => ({
 }));
 
 // Mock next/navigation
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),

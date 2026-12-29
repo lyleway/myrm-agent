@@ -5,7 +5,7 @@ import MemoryCard from '../MemoryCard';
 import { TooltipProvider } from '@/components/primitives/tooltip';
 import type { Memory, PendingMemory } from '@/services/memory/core';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 

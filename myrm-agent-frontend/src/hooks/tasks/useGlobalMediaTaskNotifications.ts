@@ -17,7 +17,7 @@
  */
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { redactErrorMessage } from '@/lib/utils/error-handling';

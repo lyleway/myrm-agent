@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { Terminal } from 'lucide-react';
 import { IconSearch, IconX } from '@/components/features/icons/PremiumIcons';

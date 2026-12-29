@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { useTranslations } from 'use-intl';
 import { Plug, Search } from 'lucide-react';
 import { Input } from '@/components/primitives/input';

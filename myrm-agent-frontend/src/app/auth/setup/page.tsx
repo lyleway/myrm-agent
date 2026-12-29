@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { Lock, Eye, EyeOff, Shield, CheckCircle2, XCircle, User } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

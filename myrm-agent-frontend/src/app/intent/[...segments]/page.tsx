@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useIntentMessages } from '@/hooks/shell/useIntentMessages';
 import { IntentDispatcher } from '@/lib/intent-dispatcher';
 import { parseIntentUrl } from '@/lib/intent-dispatcher/schema';

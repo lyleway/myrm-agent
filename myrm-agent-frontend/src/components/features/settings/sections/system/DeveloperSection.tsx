@@ -6,7 +6,7 @@ import { Label } from '@/components/primitives/label';
 import { IconCode, IconAlertCircle } from '@/components/features/icons/PremiumIcons';
 import { setShowSystemMessages, useShowSystemMessages } from '@/components/features/message-box/useShowSystemMessages';
 
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { EvaluationSection } from '../ai-core/EvaluationSection';
 import SystemHealthPanel from './SystemHealthPanel';
 import TelemetryPostureCard from './TelemetryPostureCard';

@@ -1,4 +1,4 @@
-import { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import type { Router } from '@/lib/router';
 import { parseIntentUrl, redactIntentUrl, UIPIntent } from './schema';
 import { consumeDesktopOAuth } from '@/lib/desktop-oauth';
 import { toast } from 'sonner';
@@ -22,11 +22,11 @@ function inDesktopShell(): boolean {
 }
 
 export class IntentDispatcher {
-  private router: AppRouterInstance;
+  private router: Router;
   private openFlowPad: (text: string) => void;
   private messages: IntentMessages;
 
-  constructor(router: AppRouterInstance, openFlowPad: (text: string) => void, messages: IntentMessages) {
+  constructor(router: Router, openFlowPad: (text: string) => void, messages: IntentMessages) {
     this.router = router;
     this.openFlowPad = openFlowPad;
     this.messages = messages;

@@ -6,7 +6,7 @@ import useThemeStudioDomPreviewStore from '@/store/useThemeStudioDomPreviewStore
 import { getDefaultThemeProfile, buildArtOverlayProfile } from '@/theme-engine';
 import { DEFAULT_PERSONAL_SETTINGS } from '@/services/config/types';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   usePathname: () => '/chat',
 }));
 

@@ -1,6 +1,6 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { useId, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
 import {

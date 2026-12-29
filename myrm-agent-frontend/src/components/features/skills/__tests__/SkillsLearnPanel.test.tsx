@@ -15,7 +15,7 @@ const mockToast = vi.hoisted(() => ({
 
 vi.mock('sonner', () => ({ toast: mockToast }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 

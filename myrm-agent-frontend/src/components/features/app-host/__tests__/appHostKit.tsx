@@ -42,7 +42,7 @@ const hoisted = vi.hoisted(() => ({
 
 export const mocks = hoisted;
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: hoisted.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: hoisted.push }) }));
 const stableT = vi.hoisted(
   () => (key: string, values?: Record<string, string>) => (values?.name ? `${key}:${values.name}` : key),
 );

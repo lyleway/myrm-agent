@@ -53,7 +53,7 @@ vi.mock('@/lib/api', () => ({
   getStorageUrl: (url: string) => url,
 }));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   __esModule: true,
   default: (loader: () => Promise<unknown>) => {
     const DynamicComponent = (props: Record<string, unknown>) => {

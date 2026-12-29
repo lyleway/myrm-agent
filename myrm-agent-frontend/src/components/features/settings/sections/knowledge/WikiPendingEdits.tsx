@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';

@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { IconCheck, IconAlertCircle } from '@/components/features/icons/PremiumIcons';
 import { checkBackendReadyOnce } from '@/lib/backend-health';

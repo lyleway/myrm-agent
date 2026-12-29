@@ -63,7 +63,7 @@ vi.mock('@/hooks/shared/useToast', () => ({
   toast: toastMock,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => '/settings/skills',

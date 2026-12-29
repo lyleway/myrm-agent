@@ -40,7 +40,7 @@ const renderEntries = (entries: FileEntry[], onFileClick?: (file: FileEntry) => 
     </div>
   ));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     if (String(loader).includes('WorkspaceFilePreview')) {
       return ({ file, workspace, onClose }: PreviewStubProps) => (

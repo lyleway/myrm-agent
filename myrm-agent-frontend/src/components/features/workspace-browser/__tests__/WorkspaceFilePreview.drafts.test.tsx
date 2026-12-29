@@ -53,7 +53,7 @@ vi.mock('@/lib/api', () => ({
 }));
 
 // The rich-media renderers are loaded on demand and are not what these tests are about.
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: () => () => null,
 }));
 

@@ -8,7 +8,7 @@
 
 import { memo } from 'react';
 import { useTranslations, useLocale } from 'use-intl';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import {
   Clock,

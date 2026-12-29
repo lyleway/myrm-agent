@@ -12,7 +12,7 @@ vi.mock('@/services/chat', () => ({
 vi.mock('@/store/useChatStore', () => ({
   default: (selector: (state: typeof chatState) => unknown) => selector(chatState),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push }) }));
 vi.mock('use-intl', async (importOriginal) => {
   const actual = await importOriginal<typeof import('use-intl')>();
   return { ...actual, useLocale: () => 'en' };

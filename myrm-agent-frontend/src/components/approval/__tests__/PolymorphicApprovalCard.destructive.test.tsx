@@ -33,7 +33,7 @@ vi.mock('use-intl', () => ({
   useLocale: () => 'zh',
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 

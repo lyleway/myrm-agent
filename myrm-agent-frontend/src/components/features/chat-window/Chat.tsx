@@ -35,7 +35,7 @@
 
 import React, { Fragment, useEffect, useMemo } from 'react';
 
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import MessageInput from './MessageInput';
 import CompanionWidget from '../companion/CompanionWidget';
 import MessageBox from '../message-box/MessageBox';

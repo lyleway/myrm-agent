@@ -24,7 +24,7 @@ const h = vi.hoisted(() => ({
   providerState: { defaultModelConfig: null as { baseModel?: { primary?: unknown } } | null },
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => h.router,
   useSearchParams: () => h.searchParams,
 }));

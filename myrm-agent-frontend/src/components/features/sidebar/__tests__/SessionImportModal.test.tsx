@@ -13,7 +13,7 @@ import SessionImportModal, { SessionImportModal as NamedSessionImportModal } fro
 const state = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh', push: vi.fn() }));
 
 vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => state.locale));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: state.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: state.push }) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/services/sessionImport', () => ({ importTranscriptFile: vi.fn(), importTranscriptJson: vi.fn() }));
 vi.mock('@/services/agentSessions', async (importOriginal) => ({

@@ -8,7 +8,7 @@ import { elapse, settle, startFakeClock, stopFakeClock } from '@/test-utils/fake
 import ResourcePressureBanner from '../ResourcePressureBanner';
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/lib/router', () => ({ useRouter: () => router }));
 
 const DISMISS_KEY = 'resource_pressure_dismissed';
 const POLL_INTERVAL_MS = 60_000;

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { Plus, Layout, FileDiff, X, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import useWorkspaceStore from '@/store/useWorkspaceStore';

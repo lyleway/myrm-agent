@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from '@/lib/router';
 import { Activity, ArrowLeft, CheckCircle2, ExternalLink, Maximize2, XCircle } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 

@@ -17,7 +17,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { BookOpen, Search, ExternalLink, Loader2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { Switch } from '@/components/primitives/switch';

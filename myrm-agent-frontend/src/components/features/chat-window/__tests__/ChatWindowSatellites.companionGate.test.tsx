@@ -19,7 +19,7 @@ vi.mock('@/components/features/desktop-inspector/DesktopControlApprovalOverlay',
 const petOverlayRenderMock = vi.fn(() => <div data-testid="pet-overlay" />);
 const petPaletteRenderMock = vi.fn(() => <div data-testid="pet-palette" />);
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<{ default: React.ComponentType }>) => {
     const loaderStr = String(loader);
     if (loaderStr.includes('PetOverlay')) {

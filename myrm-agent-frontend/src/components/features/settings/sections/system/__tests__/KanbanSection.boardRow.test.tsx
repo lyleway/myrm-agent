@@ -6,7 +6,7 @@ vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 

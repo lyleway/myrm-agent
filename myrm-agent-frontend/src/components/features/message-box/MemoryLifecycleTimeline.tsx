@@ -12,7 +12,7 @@
  */
 
 import { useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { Check, Loader2, Minus, X } from 'lucide-react';
 

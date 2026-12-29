@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useEffect, useState } from 'react';
 import { AlertCircle, KanbanSquare } from 'lucide-react';
 import { Label } from '@/components/primitives/label';

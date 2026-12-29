@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { Timer, CheckCircle2, Clock, Cpu, Calendar, Settings2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { useTranslations } from 'use-intl';

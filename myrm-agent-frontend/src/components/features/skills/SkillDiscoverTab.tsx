@@ -18,7 +18,7 @@ import { launchSkillTrialRun } from '@/services/skillTrialRunner';
 import { isWorkBuddyMigrationSkill } from '@/services/skillsMigrationMap';
 import useChatStore from '@/store/useChatStore';
 
-import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import { useSearchParams, useRouter, usePathname } from '@/lib/router';
 import { SkillResultCard, TagButton, TranslatedTag } from './SkillDiscoverResultCard';
 import { SkillUninstallDialogs, useSkillUninstall } from './SkillUninstallFlow';
 

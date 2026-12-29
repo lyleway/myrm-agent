@@ -11,7 +11,7 @@ vi.mock('use-intl', () => ({
 }));
 
 // The chat and the output panel load through next/dynamic; stubs keep this suite about the layout alone.
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     const testId = String(loader).includes('ChatWindow') ? 'chat-window' : 'output-panel';
     return () => <div data-testid={testId} />;

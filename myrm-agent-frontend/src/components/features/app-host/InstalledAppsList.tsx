@@ -15,7 +15,7 @@
  */
 
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useLocale, useTranslations } from 'use-intl';
 import { AppWindow } from 'lucide-react';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';

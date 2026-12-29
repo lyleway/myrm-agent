@@ -58,7 +58,7 @@ const realLoadThroughTurn = useChatStore.getState().loadThroughTurn;
 
 const stableT = (key: string) => key;
 vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => probes.searchParams }));
+vi.mock('@/lib/router', () => ({ useSearchParams: () => probes.searchParams }));
 vi.mock('@/lib/utils/domUtils', () => ({ isNearBottom: () => probes.nearBottom.value }));
 vi.mock('@/hooks/settings/useConfigErrorDetector', () => ({
   useConfigErrorDetector: () => ({

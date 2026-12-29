@@ -14,7 +14,7 @@
  * failed to start is tried again.
  */
 
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 

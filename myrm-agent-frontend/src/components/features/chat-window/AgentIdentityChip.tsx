@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useLocale, useTranslations } from 'use-intl';
 
 import { BookOpen, Check, ChevronDown, RotateCcw, Settings, SlidersHorizontal, Network as AiNetworkIcon, Bot as BotIcon } from 'lucide-react';

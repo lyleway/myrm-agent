@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import type { KanbanBoard, BoardSummary } from '@/services/kanban';

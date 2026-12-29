@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChatItem } from '@/services/chat';
 import { ChatHistoryRow, type ChatHistoryRowProps } from '../ChatHistoryRow';
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
 vi.mock('lucide-react', async (importOriginal) => ({

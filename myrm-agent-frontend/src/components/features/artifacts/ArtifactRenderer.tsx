@@ -2,7 +2,7 @@
 
 import React, { memo } from 'react';
 import { useTranslations } from 'use-intl';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { Artifact, ArtifactVersion } from '@/store/chat/types';
 import { ArtifactDisplayMode } from '@/store/useArtifactPortalStore';
 import { isSvgType, isMermaidType, isArchitectureType, isDataDashboardType } from './artifactUtils';

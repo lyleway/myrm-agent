@@ -7,7 +7,7 @@ import IncognitoModeToggle from '../IncognitoModeToggle';
 const mockPush = vi.hoisted(() => vi.fn());
 const mockPathname = vi.hoisted(() => ({ value: '/' }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush, replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => mockPathname.value,
 }));

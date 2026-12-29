@@ -27,7 +27,7 @@ vi.mock('use-intl', async () => {
   };
   return { useTranslations: () => translate };
 });
-vi.mock('next/navigation', () => ({ useSearchParams: () => searchParams.current }));
+vi.mock('@/lib/router', () => ({ useSearchParams: () => searchParams.current }));
 vi.mock('@/store/useCronStore', () => ({ default: () => cronStore }));
 vi.mock('@/services/cron', () => cronApi);
 vi.mock('sonner', () => ({ toast }));

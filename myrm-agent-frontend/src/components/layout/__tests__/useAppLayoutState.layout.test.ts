@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   resizeReset: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
+vi.mock('@/lib/router', () => ({ usePathname: () => mocks.pathname }));
 vi.mock('@/lib/utils/device', () => ({ checkIsMobile: mocks.checkIsMobile }));
 vi.mock('@/lib/utils/requestManager', () => ({ requestManager: { cancelAllRequests: mocks.cancelAllRequests } }));
 vi.mock('@/lib/mobileRemote', () => ({ isMobileRemotePath: mocks.isMobileRemotePath }));

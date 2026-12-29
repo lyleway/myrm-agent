@@ -5,7 +5,7 @@ import type { ApprovalPayload, ApprovalPayloadData } from '@/store/useApprovalSt
 import { makeApproval } from './approvalKit';
 
 vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: { custom: vi.fn(), dismiss: vi.fn(), error: vi.fn() } }));
 vi.mock('@/store/useApprovalStore', () => ({
   default: (select: (state: { hideDrawer: () => void }) => unknown) => select({ hideDrawer: vi.fn() }),

@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   known: undefined as Promise<boolean> | undefined,
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock('@/hooks/billing/useFeatureEntitlements', () => ({

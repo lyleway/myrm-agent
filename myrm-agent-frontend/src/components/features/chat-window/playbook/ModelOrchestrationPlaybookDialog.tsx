@@ -19,7 +19,7 @@
 
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';
 import {

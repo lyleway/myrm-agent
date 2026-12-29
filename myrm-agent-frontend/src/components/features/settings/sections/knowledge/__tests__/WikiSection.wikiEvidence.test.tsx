@@ -32,7 +32,7 @@ vi.mock('use-intl', () => ({
   useLocale: () => 'en',
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useSearchParams: () => new URLSearchParams(''),
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => '/settings/wiki',

@@ -2,7 +2,7 @@
 
 import { memo, useState, useEffect, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { IconAlertCircle, IconWrench } from '@/components/features/icons/PremiumIcons';
 import { OFFICIAL_DOWNLOAD_URL } from '@/lib/constants/brand';
 import { isTauriRuntime } from '@/lib/deploy-mode';

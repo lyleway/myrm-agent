@@ -12,7 +12,7 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { AlertTriangle, X } from 'lucide-react';
 

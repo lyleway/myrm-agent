@@ -55,7 +55,7 @@ vi.mock('@/lib/cron/schedulerHealth', () => ({
   },
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   usePathname: vi.fn(() => '/chat'),
 }));
 
@@ -78,7 +78,7 @@ describe('CronSchedulerHealthBanner', () => {
   beforeEach(async () => {
     sessionStorage.clear();
     subscribeMock.mockClear();
-    const { usePathname } = await import('next/navigation');
+    const { usePathname } = await import('@/lib/router');
     vi.mocked(usePathname).mockReturnValue('/chat');
   });
 
@@ -118,7 +118,7 @@ describe('CronSchedulerHealthBanner', () => {
   });
 
   it('hides banner on cron settings page', async () => {
-    const { usePathname } = await import('next/navigation');
+    const { usePathname } = await import('@/lib/router');
     vi.mocked(usePathname).mockReturnValue('/settings/cron');
 
     render(<CronSchedulerHealthBanner />);

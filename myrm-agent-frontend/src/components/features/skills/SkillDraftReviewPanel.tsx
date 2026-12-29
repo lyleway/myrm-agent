@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { Check, X, ChevronDown, FileText, Clock, Copy } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';

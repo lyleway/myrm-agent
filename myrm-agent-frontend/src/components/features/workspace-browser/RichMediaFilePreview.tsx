@@ -21,7 +21,7 @@
 
 import React, { memo } from 'react';
 import { useTranslations } from 'use-intl';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { Download, FileQuestion } from 'lucide-react';
 import { getWorkspaceFileContentUrl } from '@/services/chat';
 import { getStorageUrl } from '@/lib/api';

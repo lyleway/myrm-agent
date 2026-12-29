@@ -18,7 +18,7 @@
  */
 
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useLocale, useTranslations } from 'use-intl';
 import { ArrowRight, BookOpen, Brain, Loader2, ShieldAlert, Wand2 } from 'lucide-react';
 

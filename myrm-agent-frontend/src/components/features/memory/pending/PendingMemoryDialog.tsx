@@ -2,7 +2,7 @@
 
 import { memo, useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import {
   Check,
   X,

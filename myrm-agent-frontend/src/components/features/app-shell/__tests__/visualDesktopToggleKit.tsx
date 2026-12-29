@@ -39,7 +39,7 @@ vi.mock('use-intl', () => ({
   useTranslations: () => mocks.t,
 }));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (load: () => Promise<{ default: unknown }>, options: unknown) => {
     mocks.lazyViews.push({ load, options });
     return (props: { wsUrl: string; viewOnly?: boolean; onReconnect?: () => void }) => (

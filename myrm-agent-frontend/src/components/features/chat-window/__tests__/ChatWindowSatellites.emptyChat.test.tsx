@@ -24,7 +24,7 @@ vi.mock('@/components/features/desktop-inspector/DesktopControlApprovalOverlay',
   default: () => null,
 }));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     const source = String(loader);
     if (source.includes('VisualDesktopToggle')) {

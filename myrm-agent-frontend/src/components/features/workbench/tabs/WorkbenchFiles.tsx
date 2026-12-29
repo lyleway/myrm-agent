@@ -22,7 +22,7 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { useTranslations } from 'use-intl';
 import { FolderTree, Search } from 'lucide-react';
 import { FileTypeIcon } from '@/components/features/files/FileTypeIcon';

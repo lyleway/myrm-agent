@@ -17,7 +17,7 @@
 
 import { useCallback, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { BookOpen, MessageSquare, FileText, type LucideIcon } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/primitives/tabs';
 import { cn } from '@/lib/utils/classnameUtils';

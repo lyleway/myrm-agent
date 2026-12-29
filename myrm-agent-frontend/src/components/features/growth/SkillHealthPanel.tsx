@@ -14,7 +14,7 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, CircleDashed, Clock, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';

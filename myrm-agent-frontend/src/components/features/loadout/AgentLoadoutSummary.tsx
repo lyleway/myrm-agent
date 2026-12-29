@@ -14,7 +14,7 @@
  */
 
 import { useEffect } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { ArrowRight, BookOpen, Brain, Loader2, ShieldCheck, Users, Wand2 } from 'lucide-react';
 

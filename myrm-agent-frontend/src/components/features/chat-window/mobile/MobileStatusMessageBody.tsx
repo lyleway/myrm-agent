@@ -3,7 +3,7 @@
 import { useCallback } from 'react';
 import { Activity, BrainCircuit, ShieldCheck, Check, X, Download, ExternalLink, FileText } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { Button } from '@/components/primitives/button';
 import ProgressSteps from '@/components/features/message-box/progress-steps/ProgressSteps';
 import { GoalPlanStepsList } from '@/components/features/chat-window/goals/GoalPlanStepsList';

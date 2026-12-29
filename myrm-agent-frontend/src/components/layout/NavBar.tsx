@@ -2,7 +2,7 @@
 
 import { memo, type ComponentType, useSyncExternalStore } from 'react';
 import { useTranslations } from 'use-intl';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { Settings, Sidebar, Plug, Briefcase, FolderKanban, Sparkles as AiGenerativeIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils/classnameUtils';

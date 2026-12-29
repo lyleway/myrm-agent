@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { AlertCircle, ExternalLink, RefreshCw } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import useConfigStore from '@/store/useConfigStore';

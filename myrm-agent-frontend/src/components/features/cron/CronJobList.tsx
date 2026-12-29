@@ -20,7 +20,7 @@ import BlueprintCatalog from './BlueprintCatalog';
 import BlueprintFillDialog from './BlueprintFillDialog';
 import SchedulerHealthBadge from './SchedulerHealthBadge';
 import type { CronBlueprint } from './cron-blueprints';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 
 interface CronJobListProps {
   onSelectJob: (job: CronJob) => void;

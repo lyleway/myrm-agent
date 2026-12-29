@@ -15,7 +15,7 @@
  */
 
 import { memo, useId, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { Archive, Check, ExternalLink, Edit3, Lock, MessageCircle, RotateCcw, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

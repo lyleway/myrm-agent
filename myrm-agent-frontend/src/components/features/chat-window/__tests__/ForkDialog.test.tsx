@@ -12,7 +12,7 @@ import { ForkDialog } from '../ForkDialog';
 const hoisted = vi.hoisted(() => ({ push: vi.fn(), toast: vi.fn(), fork: vi.fn(), list: vi.fn() }));
 
 vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: hoisted.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: hoisted.push }) }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: hoisted.toast }) }));
 vi.mock('@/services/fork-api', () => ({ forkConversation: (...args: unknown[]) => hoisted.fork(...args) }));
 vi.mock('@/services/sessionWorktrees', async (importOriginal) => ({

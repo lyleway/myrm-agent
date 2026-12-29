@@ -2,7 +2,7 @@
 
 import { memo, useState, useCallback, useRef, useEffect } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { AlertCircle, Zap, Cpu, ExternalLink, Copy, Check, Loader2, X, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { useCopyFeedback } from '@/hooks/shared/useCopyFeedback';

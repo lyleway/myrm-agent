@@ -21,7 +21,7 @@ const state = vi.hoisted(() => ({
 }));
 
 const stableT = (key: string) => key;
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: state.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: state.push }) }));
 vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',

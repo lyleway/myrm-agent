@@ -13,7 +13,7 @@ vi.mock('use-intl', () => ({
 
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@/lib/router', () => ({ useRouter: () => router }));
 
 const statistics = vi.hoisted(() => ({ getLearningLoopStatus: vi.fn() }));
 

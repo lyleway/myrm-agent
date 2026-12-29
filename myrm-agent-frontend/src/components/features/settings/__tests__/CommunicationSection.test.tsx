@@ -8,7 +8,7 @@ vi.mock('use-intl', () => ({
 
 const searchParams = new URLSearchParams();
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useSearchParams: () => searchParams,
 }));
 

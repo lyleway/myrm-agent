@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 let mockPathname = '/';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   usePathname: () => mockPathname,
 }));
 

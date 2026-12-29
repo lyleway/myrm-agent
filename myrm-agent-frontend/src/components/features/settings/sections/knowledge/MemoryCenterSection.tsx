@@ -2,9 +2,9 @@
 
 import { memo, useState, useEffect } from 'react';
 import { useTranslations } from 'use-intl';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/primitives/tabs';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { Brain, Database, Cloud, ArrowRightLeft, MessageCircle, Users } from 'lucide-react';
 import { defaultSubTabResolver, useSettingsSubTabUrl } from '@/hooks/settings/useSettingsSubTabUrl';
 import { OFFICIAL_DOWNLOAD_URL } from '@/lib/constants/brand';

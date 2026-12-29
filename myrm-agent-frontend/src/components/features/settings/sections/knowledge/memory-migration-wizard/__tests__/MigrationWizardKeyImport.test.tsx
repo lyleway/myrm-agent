@@ -22,7 +22,7 @@ import zh from '../../../../../../../../locales/zh.json';
 const intl = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 
 vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
     <a href={href} {...rest}>
       {children}

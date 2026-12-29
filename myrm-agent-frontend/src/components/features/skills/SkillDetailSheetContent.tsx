@@ -41,7 +41,7 @@ import remarkGfm from 'remark-gfm';
 import CodeBlock from '@/components/features/markdown-render-tools/CodeBlock';
 import { getChildrenAsText } from '@/lib/utils/reactUtils';
 import type { Skill, SkillLifecycleAction } from '@/store/skill/types';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import {
   getSkillUnavailableDisplayMessage,
   getIntegrationSkillSettingsLinkLabel,

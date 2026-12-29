@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import {
   IconZap,
   IconChat,

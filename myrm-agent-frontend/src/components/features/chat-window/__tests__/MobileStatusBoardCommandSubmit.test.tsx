@@ -6,7 +6,7 @@ const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 const mockSendMessage = vi.fn<(text: string) => Promise<boolean>>();
 const mockSteerMessage = vi.fn<(text: string) => Promise<boolean>>();
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
 }));
 

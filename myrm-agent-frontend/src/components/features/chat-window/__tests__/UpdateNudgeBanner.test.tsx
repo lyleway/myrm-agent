@@ -14,7 +14,7 @@ function OtherNotice({ shown }: { shown: boolean }) {
   return null;
 }
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     push: mockPush,
   }),

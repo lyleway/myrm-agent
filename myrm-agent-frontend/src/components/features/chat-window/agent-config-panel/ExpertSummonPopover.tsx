@@ -21,7 +21,7 @@ import { useTranslations } from 'use-intl';
 import { Users, Bot, Search, Plus, Loader2, X, Lightbulb, Users as UsersThree } from 'lucide-react';
 
 import { toast } from 'sonner';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { getTemplates, type TemplateListItem } from '@/services/agentTemplates';

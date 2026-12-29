@@ -3,8 +3,8 @@
 import { Network as AiNetworkIcon } from 'lucide-react';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslations, useLocale } from 'use-intl';
-import { useRouter, useSearchParams } from 'next/navigation';
-import Image from 'next/image';
+import { useRouter, useSearchParams } from '@/lib/router';
+import Image from '@/lib/image';
 import {
   IconArrowRight,
   IconChat,

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { useFeatureEntitlements } from '@/hooks/billing/useFeatureEntitlements';
 import { useUpgradeNudgeStore } from '@/store/useUpgradeNudgeStore';

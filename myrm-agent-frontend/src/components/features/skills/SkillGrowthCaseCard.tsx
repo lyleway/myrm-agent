@@ -8,7 +8,7 @@
 
 import { useMemo, useState, useCallback, useRef } from 'react';
 import { useTranslations } from 'use-intl';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { Check, ChevronDown, ChevronUp, Clock3, Edit3, ExternalLink, Loader2, X } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { GrowthCaseEvidence } from '@/components/features/skills/growth-card/GrowthCaseEvidence';

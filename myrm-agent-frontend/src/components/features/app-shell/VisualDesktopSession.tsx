@@ -13,7 +13,7 @@
 
 'use client';
 
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { buildVncWebSocketUrl, fetchSandboxVncUrl, fetchUserSandbox } from '@/lib/cp-sandbox';

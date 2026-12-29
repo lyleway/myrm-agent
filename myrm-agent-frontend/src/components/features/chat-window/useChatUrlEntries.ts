@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { fetchPendingApprovals } from '@/hooks/approval/usePendingApprovalsRecovery';

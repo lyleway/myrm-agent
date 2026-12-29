@@ -5,7 +5,7 @@ import { ApprovalMetaBar } from '../ApprovalMetaBar';
 const mocks = vi.hoisted(() => ({ push: vi.fn(), hideDrawer: vi.fn() }));
 
 vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/store/useApprovalStore', () => ({
   default: (select: (state: { hideDrawer: () => void }) => unknown) => select({ hideDrawer: mocks.hideDrawer }),
 }));

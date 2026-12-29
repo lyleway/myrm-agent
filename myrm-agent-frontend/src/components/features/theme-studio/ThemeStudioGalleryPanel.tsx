@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { Loader2, Search, Store } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import Link from '@/lib/router-link';
+import { useSearchParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { Suspense } from 'react';
 import { Button } from '@/components/primitives/button';

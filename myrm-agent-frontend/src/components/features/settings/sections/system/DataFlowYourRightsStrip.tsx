@@ -14,7 +14,7 @@
 'use client';
 
 import { memo, useCallback, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { IconDownload, IconArrowRight } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';

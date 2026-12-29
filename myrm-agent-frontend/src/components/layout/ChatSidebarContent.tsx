@@ -20,8 +20,8 @@
  */
 
 import { memo, useState, useCallback, useEffect, useRef, Suspense } from 'react';
-import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import dynamic from '@/lib/dynamic';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import BrandLogo from '@/components/features/app-shell/BrandLogo';
 import { Trash2, UploadCloud } from 'lucide-react';

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import type { Router } from '@/lib/router';
 import { IntentDispatcher } from '@/lib/intent-dispatcher';
 
 const mocks = vi.hoisted(() => ({ toastError: vi.fn(), openAppWindow: vi.fn<(id: string, title: string) => Promise<boolean>>() }));
@@ -24,7 +24,7 @@ describe('dispatcher navigation intents', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     pushed = [];
     openFlowPad = vi.fn<(text: string) => void>();
-    const router = { push: (url: string) => pushed.push(url) } as unknown as AppRouterInstance;
+    const router = { push: (url: string) => pushed.push(url) } as unknown as Router;
     dispatcher = new IntentDispatcher(router, openFlowPad, messages);
     mocks.toastError.mockClear();
   });

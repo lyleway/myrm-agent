@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Bell, RefreshCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { apiRequest } from '@/lib/api';
 import useAuthStore from '@/store/useAuthStore';

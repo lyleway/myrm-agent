@@ -19,7 +19,7 @@ vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 

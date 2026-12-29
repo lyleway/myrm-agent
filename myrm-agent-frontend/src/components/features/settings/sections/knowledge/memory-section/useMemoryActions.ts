@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import { restoreMemory as apiRestoreMemory, updateMemory, updateMemoryStatus } from '@/services/memory';

@@ -16,9 +16,9 @@
 'use client';
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { useLocale, useTranslations } from 'use-intl';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { toast } from 'sonner';
 import { filterTasksByResponsibility, type ResponsibilityFilter } from '@/lib/kanban/kanbanDecisionFrame';
 import { DndContext, DragOverlay, closestCenter } from '@dnd-kit/core';

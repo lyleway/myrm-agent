@@ -8,7 +8,7 @@ import React from 'react';
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push }),
 }));
 

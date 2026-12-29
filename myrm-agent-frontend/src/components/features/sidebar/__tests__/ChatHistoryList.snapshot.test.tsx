@@ -22,7 +22,7 @@ vi.mock('@/services/chat', async (importOriginal) => ({
   getChatHistory: kit.getChatHistory,
 }));
 vi.mock('@/store/first-screen/gate', () => ({ isFirstScreenSnapshotEnabled: () => kit.snapshotEnabled }));
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
 vi.mock('../ProjectBar', () => ({ default: () => null }));

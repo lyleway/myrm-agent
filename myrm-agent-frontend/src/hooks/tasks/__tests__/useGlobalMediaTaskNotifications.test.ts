@@ -6,7 +6,7 @@ const mockPush = vi.fn();
 const mockGetState = vi.fn(() => ({ enableWebNotifications: true }));
 const mockFetchMediaTask = vi.fn();
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 

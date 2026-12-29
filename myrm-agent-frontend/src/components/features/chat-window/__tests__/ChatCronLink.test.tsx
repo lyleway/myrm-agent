@@ -10,7 +10,7 @@ import { ChatCronLink } from '../ChatCronLink';
 const hoisted = vi.hoisted(() => ({ count: vi.fn() }));
 
 vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
     <a href={href} {...rest}>
       {children}

@@ -6,7 +6,7 @@
  * [POS] Settings 多 Tab 容器的 URL 同步 Hook，防止 hidden Section 误触发 router.replace
  */
 import { useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import useSettingsDirtyStore from '@/store/useSettingsDirtyStore';
 import { toast } from 'sonner';

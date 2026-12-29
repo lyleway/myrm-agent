@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/primitives/dialog';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 
 interface ConfigError {
   error_type: string;

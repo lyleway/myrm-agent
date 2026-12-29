@@ -8,7 +8,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import type { ChatItem } from '@/services/chat';
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href, className, onClick }: React.ComponentProps<'a'>) => (
     <a href={href} className={className} onClick={onClick}>
       {children}

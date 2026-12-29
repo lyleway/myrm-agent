@@ -5,7 +5,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const mockRouterPush = vi.fn();
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ back: vi.fn(), push: mockRouterPush }),
 }));
 

@@ -13,7 +13,7 @@
  * Mobile PWA thin-client primary landing hub with dual-zone sessions, quick capture, and shell perception.
  */
 
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { useCallback, useEffect, useState } from 'react';
 import { IconActivity, IconShieldCheck } from '@/components/features/icons/PremiumIcons';

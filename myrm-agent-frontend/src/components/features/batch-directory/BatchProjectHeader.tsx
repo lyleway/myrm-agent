@@ -6,7 +6,7 @@
  * [POS] 详情页标题区；窄屏下标题与动作栏上下堆叠。
  */
 
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

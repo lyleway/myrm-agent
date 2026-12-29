@@ -54,7 +54,7 @@ const state = vi.hoisted((): MockState => {
 
 // Resolves against the real catalog and throws on a missing path, so a mistyped namespace or key fails the render.
 vi.mock('use-intl', () => ({ useTranslations: (namespace?: string) => state.translator(namespace) }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => state.params }));
+vi.mock('@/lib/router', () => ({ useSearchParams: () => state.params }));
 vi.mock('@/hooks/settings/useSettingsSubTabUrl', () => ({
   useSettingsSubTabUrl: () => ({ handleTabChange: vi.fn() }),
   defaultSubTabResolver: () => () => null,

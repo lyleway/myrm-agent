@@ -29,7 +29,7 @@ vi.mock('use-intl', () => ({
       { has: (key: string) => `${namespace}.${key}` in MESSAGES },
     ),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/hooks/agent/useAgentReadiness', () => ({
   useAgentReadiness: () => ({
     report,

@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/lib/router';
 import useAuthStore from '@/store/useAuthStore';
 import AuthCallback from './auth-callback';
 import {

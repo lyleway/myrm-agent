@@ -19,7 +19,7 @@
 
 import { Grid3x3 as DotsNine } from 'lucide-react';
 import { Fragment, useRef, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 
 import {

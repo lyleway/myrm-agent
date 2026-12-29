@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, redirect } from '@/lib/router';
 import SettingsLayout from '@/components/features/settings/SettingsLayout';
 import { getSettingsTabRedirectPath, isSettingsTab } from '@/components/features/settings/settingsRoutes';
 import RouteSegmentLoading from '@/components/layout/RouteSegmentLoading';

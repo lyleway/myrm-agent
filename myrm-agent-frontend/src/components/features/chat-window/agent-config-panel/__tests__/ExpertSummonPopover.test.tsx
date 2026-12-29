@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('use-intl', () => ({ useTranslations: () => mocks.t }));
-vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
+vi.mock('@/lib/router', () => ({ useRouter: () => mocks.router }));
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));
 vi.mock('@/services/agentTemplates', () => ({ getTemplates: mocks.getTemplates }));
 vi.mock('@/services/expertSummonMetrics', () => ({

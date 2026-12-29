@@ -10,7 +10,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { GitFork, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

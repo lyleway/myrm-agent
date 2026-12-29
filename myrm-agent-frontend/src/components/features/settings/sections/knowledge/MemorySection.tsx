@@ -7,7 +7,7 @@
  */
 
 import { memo, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import LoginPrompt from '@/components/features/app-shell/login-prompt';
 import MemoryCommandCenter from '@/components/features/memory/command-center/MemoryCommandCenter';

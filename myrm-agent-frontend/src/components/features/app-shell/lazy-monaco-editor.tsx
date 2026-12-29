@@ -14,7 +14,7 @@
  * loader，避免 `@monaco-editor/react` 回退到 CDN。
  */
 
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { useTheme } from 'next-themes';
 import { Loader2 } from 'lucide-react';
 import type { EditorProps, DiffEditorProps } from '@monaco-editor/react';

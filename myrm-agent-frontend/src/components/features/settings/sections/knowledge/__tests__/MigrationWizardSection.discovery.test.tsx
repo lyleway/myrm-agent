@@ -18,7 +18,7 @@ import MigrationWizardSection from '../MigrationWizardSection';
 const stableT = (key: string) => key;
 vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 const searchParams = new URLSearchParams();
-vi.mock('next/navigation', () => ({ useSearchParams: () => searchParams }));
+vi.mock('@/lib/router', () => ({ useSearchParams: () => searchParams }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 vi.mock('@/lib/app-dialog', () => ({ chooseAction: vi.fn() }));
 vi.mock('@/lib/migrationChatHandoff', () => ({ clearMigrationReadinessAnchor: vi.fn() }));

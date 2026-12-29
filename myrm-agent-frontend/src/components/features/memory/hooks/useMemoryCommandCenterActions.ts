@@ -19,7 +19,7 @@
 
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { toast } from '@/hooks/shared/useToast';
 import {
   dryRunRollbackMemoryImport,

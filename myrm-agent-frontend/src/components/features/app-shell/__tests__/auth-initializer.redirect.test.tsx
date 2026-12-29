@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthInitializer from '../auth-initializer';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   usePathname: () => '/chat',
 }));
 vi.mock('@/store/useAuthStore', () => ({

@@ -29,12 +29,12 @@ vi.mock('use-intl', async () => {
   return { useTranslations: (namespace?: string) => (namespace === 'common.dnd' ? dnd : board), useLocale: () => 'en' };
 });
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => '/kanban',
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('@/lib/dynamic', () => ({ default: () => () => null }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 vi.mock('@/hooks/agent/useAgentName', () => ({
   useAgentNameMap: () => new Map<string, string>(),

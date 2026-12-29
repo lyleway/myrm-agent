@@ -14,7 +14,7 @@
  * parent is told "unknown", until they are known: an early look would report "no backend configured" for agents that exist.
  */
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useEffect, useState } from 'react';
 import { AlertCircle, Terminal } from 'lucide-react';
 import { useStoredConfig } from '@/hooks/settings/useStoredConfig';

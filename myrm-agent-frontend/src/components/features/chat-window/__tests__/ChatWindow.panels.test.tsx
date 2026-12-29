@@ -55,7 +55,7 @@ describe('ChatWindow error views', () => {
     openChatInStore(OPEN_CHAT, { notFound: true });
     render(<ChatWindow id={OPEN_CHAT} />);
 
-    expect(screen.getByTestId('next-error').textContent).toBe('404');
+    expect(screen.getByTestId('chat-not-found').textContent).toContain('404');
     expect(screen.queryByTestId('chat')).toBeNull();
   });
 
@@ -72,7 +72,7 @@ describe('ChatWindow error views', () => {
     openChatInStore(OPEN_CHAT, { notFound: true, loadError: true });
     render(<ChatWindow id={OPEN_CHAT} />);
 
-    expect(screen.getByTestId('next-error')).toBeTruthy();
+    expect(screen.getByTestId('chat-not-found')).toBeTruthy();
     expect(screen.queryByText('connectionFailed')).toBeNull();
   });
 });

@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import dynamic from 'next/dynamic';
-import Link from 'next/link';
+import dynamic from '@/lib/dynamic';
+import Link from '@/lib/router-link';
 import { Loader2, RefreshCw, ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { getApiUrl } from '@/lib/api';

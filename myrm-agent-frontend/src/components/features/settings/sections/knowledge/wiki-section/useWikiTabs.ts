@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from '@/lib/router';
 import { resolveHealthIssueNavigationTarget } from '../wiki/wikiSectionUtils';
 
 const WIKI_TABS = ['overview', 'concepts', 'pendingEdits', 'duplicateReview', 'queue'] as const;

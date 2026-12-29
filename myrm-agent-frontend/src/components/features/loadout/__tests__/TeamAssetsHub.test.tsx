@@ -58,7 +58,7 @@ vi.mock('@/components/features/memory/shared-context/SharedContextPanel', () => 
   default: () => <div data-testid="shared-context-panel" />,
 }));
 
-vi.mock('next/link', () => {
+vi.mock('@/lib/router-link', () => {
   return {
     default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
       <a href={href} {...rest}>

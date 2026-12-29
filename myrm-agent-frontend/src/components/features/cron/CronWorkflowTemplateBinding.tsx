@@ -12,7 +12,7 @@
  * Cron list cards and compact surfaces. Links to Settings workflow template library.
  */
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';
 import { Route } from 'lucide-react';
 

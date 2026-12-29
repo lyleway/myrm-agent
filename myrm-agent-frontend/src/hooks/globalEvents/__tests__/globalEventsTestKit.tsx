@@ -42,7 +42,7 @@ const hoisted = vi.hoisted(() => ({
 
 export const mocks = hoisted;
 
-vi.mock('next/navigation', () => ({ useRouter: () => hoisted.router }));
+vi.mock('@/lib/router', () => ({ useRouter: () => hoisted.router }));
 vi.mock('swr', () => ({ mutate: hoisted.mutateSwr }));
 vi.mock('@/lib/utils/toast', () => ({ toast: hoisted.toast }));
 vi.mock('@/lib/deploy-mode', async (importOriginal) => ({

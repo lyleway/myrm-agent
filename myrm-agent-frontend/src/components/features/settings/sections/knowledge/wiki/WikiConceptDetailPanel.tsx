@@ -18,7 +18,7 @@
  */
 
 import { useMemo } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useLocale, useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

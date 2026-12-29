@@ -2,7 +2,7 @@
 
 import { memo, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useTranslations } from 'use-intl';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { useShallow } from 'zustand/react/shallow';
 import { Skeleton } from '@/components/primitives/skeleton';
 import { ConfigLoadError } from '@/components/features/app-shell/config-load-error';

@@ -2,8 +2,8 @@
 
 import { memo, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { useRouter } from '@/lib/router';
+import Image from '@/lib/image';
 import {
   IconActivity,
   IconCalendar,

@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: mocks.push }) }));
 const stableT = vi.hoisted(() => (key: string) => key);
 vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 vi.mock('../openApp', () => ({ openApp: mocks.openApp }));

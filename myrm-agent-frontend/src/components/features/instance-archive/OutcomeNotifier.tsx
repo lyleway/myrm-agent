@@ -16,7 +16,7 @@
 
 import { RotateCcw as ArrowCounterClockwise, CircleCheck as CheckCircle, LoaderCircle as CircleNotch, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useLocale, useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';

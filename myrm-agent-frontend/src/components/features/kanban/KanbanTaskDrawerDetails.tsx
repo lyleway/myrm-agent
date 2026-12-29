@@ -36,7 +36,7 @@ import { KanbanTaskBlockedNotice } from './KanbanTaskBlockedNotice';
 import { KanbanTaskExecutorRow } from './KanbanTaskExecutorRow';
 import type { KanbanModelOption } from './KanbanExecutorFields';
 import { ExternalLink } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import type { AgentListItem } from '@/services/agent';
 import { buildKanbanBoardDeepLink } from '@/lib/kanban/kanbanChatBoard';
 import { ReviewCommentThread } from './ReviewCommentThread';

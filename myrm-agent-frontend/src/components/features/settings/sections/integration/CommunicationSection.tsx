@@ -2,7 +2,7 @@
 
 import { memo, useState, useEffect } from 'react';
 import { useTranslations } from 'use-intl';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/primitives/tabs';
 import { MessageSquare, Waypoints, Mic } from 'lucide-react';
 import { defaultSubTabResolver, useSettingsSubTabUrl } from '@/hooks/settings/useSettingsSubTabUrl';

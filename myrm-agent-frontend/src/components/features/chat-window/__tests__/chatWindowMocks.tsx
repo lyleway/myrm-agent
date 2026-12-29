@@ -29,7 +29,7 @@ export const navigation = routing;
 // One object for every render, as Next's router is: a fresh one per render would re-run every effect that lists it.
 const stableRouter = { replace: routing.replace, push: routing.push, prefetch: routing.prefetch };
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => stableRouter,
   useSearchParams: () => routing.searchParams,
   usePathname: () => '/',

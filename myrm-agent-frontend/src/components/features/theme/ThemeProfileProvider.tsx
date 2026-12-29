@@ -4,7 +4,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/lib/router';
 import { useTheme } from 'next-themes';
 import useConfigStore from '@/store/useConfigStore';
 import useThemeStudioDomPreviewStore from '@/store/useThemeStudioDomPreviewStore';

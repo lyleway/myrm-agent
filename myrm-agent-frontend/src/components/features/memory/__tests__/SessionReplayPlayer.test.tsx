@@ -12,7 +12,7 @@ vi.mock('use-intl', () => ({
 }));
 
 const mockPush = vi.fn();
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 

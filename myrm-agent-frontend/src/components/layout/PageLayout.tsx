@@ -1,7 +1,7 @@
 'use client';
 
 import React, { memo, useState, useEffect, useCallback, lazy, Suspense } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/lib/router';
 import { MotionConfig } from 'framer-motion';
 import AppLayout from './AppLayout';
 import { isStandalonePath } from '@/lib/marketing-paths';

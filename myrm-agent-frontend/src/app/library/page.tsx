@@ -1,8 +1,8 @@
 'use client';
 
 import { lazy, Suspense, useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useSearchParams, useRouter } from 'next/navigation';
+import dynamic from '@/lib/dynamic';
+import { useSearchParams, useRouter } from '@/lib/router';
 import { Loader2 } from 'lucide-react';
 import LibraryTabs, { type LibraryTab } from './components/LibraryTabs';
 import MediaGallery from './components/MediaGallery';

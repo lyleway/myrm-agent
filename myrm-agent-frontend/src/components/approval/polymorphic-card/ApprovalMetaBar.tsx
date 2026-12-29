@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import useApprovalStore from '@/store/useApprovalStore';

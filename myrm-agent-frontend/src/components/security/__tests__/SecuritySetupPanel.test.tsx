@@ -19,7 +19,7 @@ vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 

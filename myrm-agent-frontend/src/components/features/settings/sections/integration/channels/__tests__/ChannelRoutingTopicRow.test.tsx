@@ -17,7 +17,7 @@ vi.mock('use-intl', () => ({
   useLocale: () => 'en',
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a>,
 }));
 

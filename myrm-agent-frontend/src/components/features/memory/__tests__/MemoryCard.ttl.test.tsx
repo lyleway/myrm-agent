@@ -9,7 +9,7 @@ vi.mock('use-intl', () => ({
   useLocale: () => 'en',
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 

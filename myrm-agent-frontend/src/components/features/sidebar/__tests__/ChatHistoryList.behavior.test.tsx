@@ -18,7 +18,7 @@ const captured = vi.hoisted(() => ({
 }));
 const lastOf = (list: Record<string, unknown>[]) => list[list.length - 1];
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
 vi.mock('lucide-react', async (importOriginal) => ({

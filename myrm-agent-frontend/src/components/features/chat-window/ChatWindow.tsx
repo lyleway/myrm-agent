@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useLayoutEffect, memo, useCallback, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import dynamic from '@/lib/dynamic';
+import { useRouter } from '@/lib/router';
 import EmptyChat from './EmptyChat';
 import MessageListSkeleton from './MessageListSkeleton';
 import { Settings } from 'lucide-react';
-import Link from 'next/link';
-import NextError from 'next/error';
+import Link from '@/lib/router-link';
+
 import useChatStore from '@/store/useChatStore';
 import useConfigStore from '@/store/useConfigStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -144,7 +144,12 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
   }, [conflictCount, pendingMemories, openConfirmDialog, router]);
 
   if (notFound) {
-    return <NextError statusCode={404} />;
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen gap-2" data-testid="chat-not-found">
+        <p className="text-4xl font-semibold text-foreground">404</p>
+        <p className="text-sm text-muted-foreground">{commonT('notFoundTitle')}</p>
+      </div>
+    );
   }
 
   if (loadError) {

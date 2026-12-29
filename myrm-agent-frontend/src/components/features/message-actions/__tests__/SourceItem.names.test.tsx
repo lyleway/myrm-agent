@@ -7,7 +7,7 @@ import type { Source } from '@/store/chat/types';
 
 const intl = vi.hoisted(() => ({ locale: 'zh' as MockLocale }));
 vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 import { SourceItem } from '../SourceItem';
 

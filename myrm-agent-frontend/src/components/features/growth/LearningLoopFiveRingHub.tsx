@@ -16,7 +16,7 @@
 
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { Brain, Zap, ShieldCheck, RotateCcw, Search, Activity, ArrowRight, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/primitives/card';

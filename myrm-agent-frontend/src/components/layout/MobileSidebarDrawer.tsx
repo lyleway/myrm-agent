@@ -13,7 +13,7 @@
  * Replaces the side-by-side NavBar + ContentSidebar split on narrow screens so history rows use the full drawer width.
  */
 
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import BrandLogo from '@/components/features/app-shell/BrandLogo';
