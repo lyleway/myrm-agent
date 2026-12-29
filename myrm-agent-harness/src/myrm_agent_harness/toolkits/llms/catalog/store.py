@@ -37,6 +37,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
+from myrm_agent_harness.agent.config.provider_routing import catalog_provider_matches_owner
+
 ModelInfo = Mapping[str, object]
 
 _SNAPSHOT: Final = Path(__file__).parent / "data" / "model_catalog.json"
@@ -113,20 +115,27 @@ def strip_openrouter_routing_variant(model: str, provider: str | None = None) ->
 
 def _resolve(model: str, provider: str | None, entry: Callable[[str], ModelInfo | None]) -> ModelInfo | None:
     segment, sep, bare = model.partition("/")
-    owner = (segment if sep else (provider or "")).lower() or None
+    owner = (segment if sep else (provider or "")).strip().lower() or None
     bare = bare if sep else model
     # When both an explicit provider hint and a leading segment are present and disagree, do not cross owners.
     if sep and provider is not None:
         hint = provider.strip().lower()
-        if hint and segment.lower() != hint:
+        if hint and not catalog_provider_matches_owner(segment, hint):
             # Still allow exact key match if registered under that exact provider (e.g. nested org/model under provider).
             qualified_exact = entry(f"{hint}/{model}")
             if qualified_exact is not None:
                 return qualified_exact
             exact = entry(model)
-            if exact is not None and str(exact.get("provider", "")).lower() == hint:
+            if exact is not None and catalog_provider_matches_owner(str(exact.get("provider", "")), hint):
                 return exact
             return None
+    if not sep and owner is not None:
+        if (qualified := entry(f"{owner}/{bare}")) is not None:
+            return qualified
+        unqualified = entry(bare)
+        if unqualified is not None and catalog_provider_matches_owner(str(unqualified.get("provider", "")), owner):
+            return unqualified
+        return None
     if (exact := entry(model)) is not None:
         return exact
     if owner is None:
@@ -134,7 +143,7 @@ def _resolve(model: str, provider: str | None, entry: Callable[[str], ModelInfo 
     if (qualified := entry(f"{owner}/{bare}")) is not None:
         return qualified
     unqualified = entry(bare)
-    if unqualified is not None and str(unqualified.get("provider", "")).lower() == owner:
+    if unqualified is not None and catalog_provider_matches_owner(str(unqualified.get("provider", "")), owner):
         return unqualified
     return None
 

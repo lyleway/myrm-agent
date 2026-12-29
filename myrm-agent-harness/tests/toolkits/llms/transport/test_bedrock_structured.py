@@ -104,7 +104,7 @@ class TestNativeFormat:
     def test_a_model_the_catalog_registers_with_the_flag_gets_it(self) -> None:
         model = "custom.model-v1:0"
         assert "outputConfig" not in _body(model, response_format=_format())
-        register_model(model, {"supports_native_structured_output": True})
+        register_model(model, {"provider": "bedrock_converse", "supports_native_structured_output": True})
         assert "outputConfig" in _body(model, response_format=_format())
 
     @pytest.mark.parametrize(
