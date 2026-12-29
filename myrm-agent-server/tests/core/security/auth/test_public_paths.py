@@ -78,6 +78,18 @@ def test_regular_api_routes_are_not_public() -> None:
     assert not is_public_path("/api/v1/chats", "GET")
 
 
+@pytest.mark.parametrize("path", ["/settings/account", "/chat/abc12345", "/assets/app-123.js", "/sw.js"])
+def test_spa_shell_and_static_files_are_public_for_reads(path: str) -> None:
+    assert is_public_path(path, "GET")
+    assert is_public_path(path, "HEAD")
+    assert not is_public_path(path, "POST")
+
+
+@pytest.mark.parametrize("path", ["/api/v1/chats", "/v1/models", "/mem0/v3/memories/", "/ws/voice"])
+def test_backend_namespaces_never_become_public_through_the_spa_rule(path: str) -> None:
+    assert not is_public_path(path, "GET")
+
+
 @pytest.mark.parametrize(
     ("path", "expected"),
     [

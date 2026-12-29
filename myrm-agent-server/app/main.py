@@ -69,6 +69,7 @@ from app.middleware.trailing_slash_alias import register_trailing_slash_aliases
 from app.server.exceptions import general_exception_handler, not_found_handler
 from app.server.lifespan import optimized_lifespan
 from app.server.middlewares import register_middlewares
+from app.server.spa_static import register_spa_static
 from app.server.openapi_security import OPENAPI_API_DESCRIPTION, install_custom_openapi
 
 logger = logging.getLogger(__name__)
@@ -118,6 +119,7 @@ app.add_exception_handler(Exception, general_exception_handler)
 # 必须在全部 include_router 之后：以已注册路由表为准，为以斜杠结尾的集合端点补齐「去斜杠」别名，
 # 避免经 Next 代理（尾斜杠被吃掉）后触发跨源 307，导致桌面端会话/项目列表加载失败。
 register_trailing_slash_aliases(app)
+register_spa_static(app)
 
 
 if __name__ == "__main__":

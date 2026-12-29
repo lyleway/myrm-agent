@@ -15,4 +15,5 @@ FastAPI 服务器配置层。管理应用 lifespan（启动三阶段 + 优雅关
 | `exceptions.py` | 辅助 | 全局异常处理器（未捕获异常→HTTP 响应映射）：500 的错误信封与 `X-Trace-Id` 响应头用同一个请求 trace id（取自 `request.state`，该处理器运行在 `TracingMiddleware` 之外），日志同带该 id，用户拿到的 id 能直接在后端检索；404 处理器对结构化 `HTTPException.detail` 透传，避免丢失业务错误细节 | ✅ |
 | `middlewares.py` | 核心 | FastAPI 中间件注册：TextSanitizer → Auth → Cache → MaxBodySize → CORS → PublicIngress → RevocationGuard（最后注册、最外层：撤销凭据时断开该类已建立的 WebSocket 与事件流；其外只允许不碰 `send` 的尾斜杠别名，登记点由 `tests/architecture/test_credential_revocation_single_exit.py` 固定） | ✅ |
 | `runtime_dev_info.py` | 辅助 | 运行时监听端口与 dev 模式标记；health 暴露 `backend_port` + `webui_dev_port`（split_dev 固定 3000） | ✅ |
+| `spa_static.py` | 核心 | Vite SPA 静态托管：`MYRM_FRONTEND_DIST_DIR` 或兄弟 `dist/` 目录；`assets/*` immutable、`index.html`/`sw.js` no-cache、客户端路由回退 index、后端命名空间返回标准 404；在全部 API 路由与尾斜杠别名之后挂载 `/` | ✅ |
 | `stack_epoch.py` | 辅助 | 读取 `MYRM_STACK_EPOCH_FILE` 指向的 `stack-epoch.json`（含 `source_fingerprint`；变量未设置即无 epoch，打包客户端不会沿用开发栈的 epoch）；`GET /api/v1/health` 暴露 `stack_epoch`（Verification Plane epoch 探测） | ✅ |
