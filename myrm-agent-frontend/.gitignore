@@ -16,10 +16,10 @@
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
-# next.js
-/.next/
-# Any custom dist dir set via MYRM_NEXT_DIST_DIR (isolated lanes `.n-*`, probes, variant builds).
-/.next-*/
+# Vite build output and isolated dev lock dirs
+/dist/
+/.vite-dev/
+/.vite-isolated-*/
 /out/
 
 # production
@@ -55,7 +55,6 @@ frontend*.log
 # typescript
 *.tsbuildinfo
 tsconfig.tsbuildinfo
-next-env.d.ts
 
 .cursor
 .kiro
