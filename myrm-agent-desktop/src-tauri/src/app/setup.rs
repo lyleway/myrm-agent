@@ -11,8 +11,8 @@ use super::{lifecycle, menu, quit_gate, tray};
 use crate::commands::app_surface::{app_has_tray, on_app_window_destroyed, AppSurfaceRegistry};
 use crate::config::{BackendConfig, ConfigManager, FrontendConfig};
 use crate::runtime::{
-    start_backend_with_config, start_frontend, NextJSFrontend, ProductOrigin, PythonBackend,
-    SetupTokenState, APPSHOT_SHORTCUT_STR, INLINE_INPUT_SHORTCUT_STR, VOICE_PTT_SHORTCUT_STR,
+    start_backend_with_config, start_static_frontend, ProductOrigin, PythonBackend, SetupTokenState, StaticFrontend,
+    APPSHOT_SHORTCUT_STR, INLINE_INPUT_SHORTCUT_STR, VOICE_PTT_SHORTCUT_STR,
 };
 use crate::{commands, ipc_security, runtime, utils};
 
@@ -107,8 +107,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     app.manage(process_registry);
 
     app.manage(PythonBackend::new());
-    app.manage(NextJSFrontend::new());
-    app.manage(runtime::FrontendMonitor::default());
+    app.manage(StaticFrontend::new());
 
     // 工位防窥帷幕 watcher：锁屏触发自动拉起帷幕（独立于后端生命周期的隐私层）。
     commands::privacy_curtain_watcher::spawn_privacy_curtain_watcher(app.handle().clone());
@@ -184,26 +183,24 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     });
 
     tauri::async_runtime::spawn(async move {
-        // Release WebView loads frontend-shell first; once Next answers, Rust navigates the
-        // main window to it. Next always starts: enable_webui_mode only affects backend
-        // bind/port (see BackendConfig), not UI startup.
-        println!("🌐 Starting Next.js Server...");
+        // Dev builds load the Vite dev server through devUrl (:3000); release builds start the in-process static
+        // server on the fixed loopback port and navigate the WebView there once it answers.
+        if cfg!(debug_assertions) {
+            println!("🛠️  Debug build: keeping devUrl as the WebView host, static server not started");
+            return;
+        }
+        println!("🌐 Starting in-process static frontend...");
 
-        let frontend_state = app_handle.state::<NextJSFrontend>();
-
+        let frontend_state = app_handle.state::<StaticFrontend>();
         let frontend_port = frontend_config.port;
-        let monitor_config = frontend_config.clone();
-        match start_frontend(app_handle.clone(), frontend_state, frontend_config).await {
+        match start_static_frontend(app_handle.clone(), frontend_state, frontend_config).await {
             Ok(msg) => {
                 println!("✅ {}", msg);
-                runtime::spawn_frontend_monitor(&app_handle, monitor_config);
-                // A fast failure (port owned by a foreign process) must keep the shell's
-                // error modal; a normal cold start is still "starting" after 2s and
-                // navigates without waiting for the backend.
+                // A fast failure (foreign process owns the port) must keep the shell's error modal; a normal
+                // cold start is still "starting" after 2s and navigates without waiting for the backend.
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
                 loop {
-                    match backend_start_state_for_frontend.load(std::sync::atomic::Ordering::SeqCst)
-                    {
+                    match backend_start_state_for_frontend.load(std::sync::atomic::Ordering::SeqCst) {
                         2 => {
                             eprintln!("❌ Skip WebUI navigation: backend failed to start.");
                             return;
@@ -220,8 +217,8 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                 }
             }
             Err(e) => {
-                eprintln!("❌ Failed to auto-start frontend: {}", e);
-                let tooltip = "MyrmAgent - UI failed to start. Restart the app or change the WebUI port in Settings.".to_string();
+                eprintln!("❌ Failed to start static frontend: {}", e);
+                let tooltip = "MyrmAgent - UI failed to start. Restart the app.".to_string();
                 tray::update_native_tray_status(&app_handle, "error", &tooltip);
                 let _ = app_handle.emit("frontend-start-failed", e.clone());
             }

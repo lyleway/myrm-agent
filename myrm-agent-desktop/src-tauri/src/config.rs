@@ -13,7 +13,7 @@
 //! [OUTPUT]
 //! - SystemConfig（端口、托盘、快捷键、WebUI 远程接入等）
 //! - BackendConfig（Python FastAPI 启动参数；Desktop 固定 :8080）
-//! - FrontendConfig（Next.js Server 启动参数；api_port 与 BackendConfig.port 对齐）
+//! - FrontendConfig（进程内 Rust 静态前端服务：固定回环 :13000）
 //!
 //! [POS]
 //! 配置管理的唯一入口。负责 Sidecar 进程配置的加载、保存与默认值生成。
@@ -181,7 +181,7 @@ impl BackendConfig {
             crate::utils::data_dir::override_dir(config.custom_data_dir.as_deref());
         Self {
             port,
-            host: if config.enable_webui_mode && config.enable_remote_access {
+            host: if config.enable_remote_access {
                 "0.0.0.0".to_string()
             } else {
                 "127.0.0.1".to_string()
@@ -193,34 +193,19 @@ impl BackendConfig {
     }
 }
 
-/// 前端启动配置
+/// 桌面内置静态前端使用的固定回环配置。
 #[derive(Clone, Debug)]
 pub struct FrontendConfig {
     pub port: u16,
     pub host: String,
-    pub api_port: u16,
 }
 
 impl FrontendConfig {
-    /// 从系统配置创建前端配置。
-    ///
-    /// 桌面内置的 Next 使用**独立端口**（默认 13000），避免和本机开发栈的 3000 抢端口——
-    /// 抢到时 WebView 会加载到别人的半成品页面，表现为「只有按钮、界面是乱的」。
-    /// 只有 WebUI 模式（要用浏览器访问）才使用配置里的 `webui_port`。
-    pub fn from_system_config(config: &SystemConfig) -> Self {
-        let backend = BackendConfig::from_system_config(config);
+    /// 桌面 WebView 始终从 127.0.0.1:13000 加载 Rust 托管的静态 SPA，与本机开发栈 3000 隔离。
+    pub fn from_system_config(_config: &SystemConfig) -> Self {
         Self {
-            port: if config.enable_webui_mode {
-                config.webui_port
-            } else {
-                DESKTOP_FRONTEND_PORT
-            },
-            host: if config.enable_remote_access {
-                "0.0.0.0".to_string()
-            } else {
-                "127.0.0.1".to_string()
-            },
-            api_port: backend.port,
+            port: DESKTOP_FRONTEND_PORT,
+            host: "127.0.0.1".to_string(),
         }
     }
 }
@@ -381,7 +366,6 @@ mod tests {
         let frontend = FrontendConfig::from_system_config(&sys);
         assert_eq!(frontend.port, DESKTOP_FRONTEND_PORT);
         assert_eq!(frontend.host, "127.0.0.1");
-        assert_eq!(frontend.api_port, 8080);
     }
 
     #[test]
@@ -394,7 +378,7 @@ mod tests {
         };
 
         let frontend = FrontendConfig::from_system_config(&sys);
-        assert_eq!(frontend.port, 4000);
-        assert_eq!(frontend.api_port, 8888);
+        assert_eq!(frontend.port, DESKTOP_FRONTEND_PORT);
+        assert_eq!(frontend.host, "127.0.0.1");
     }
 }

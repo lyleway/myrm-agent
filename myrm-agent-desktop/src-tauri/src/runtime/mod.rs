@@ -16,10 +16,7 @@
 
 mod appshot;
 pub mod child_reaper;
-mod frontend_watchdog;
 mod inline_input;
-pub mod nextjs_frontend;
-pub mod node_runtime;
 pub mod port;
 pub mod process_registry;
 mod product_origin;
@@ -28,6 +25,7 @@ pub mod python_backend_stop;
 pub mod remote_follow;
 pub mod setup_token;
 pub mod sidecar_path;
+pub mod static_server;
 pub mod survivor_diag;
 mod theme_package_open;
 pub mod update_safety;
@@ -39,7 +37,6 @@ pub use appshot::{
     handle_voice_ptt_stop, APPSHOT_SHORTCUT_STR, VOICE_PTT_SHORTCUT_STR,
 };
 pub use inline_input::{handle_inline_input_shortcut, paste_back, INLINE_INPUT_SHORTCUT_STR};
-pub use nextjs_frontend::{start_frontend, stop_frontend, NextJSFrontend};
 #[allow(unused_imports)]
 pub use process_registry::{ManagedProcessEntry, ProcessRegistry, ProcessRole, ProcessStatus};
 pub use product_origin::ProductOrigin;
@@ -47,6 +44,7 @@ pub use python_backend::{start_backend_with_config, stop_backend, PythonBackend}
 pub use python_backend_stop::graceful_stop_backend;
 pub use remote_follow::is_remote_follow_deferred;
 pub use setup_token::SetupTokenState;
+pub use static_server::{start_static_frontend, stop_static_frontend, StaticFrontend};
 #[cfg(target_os = "macos")]
 pub use theme_package_open::handle_open_urls;
 #[allow(unused_imports)]
@@ -80,31 +78,6 @@ pub fn stop_backend_monitors(app: &AppHandle) {
     }
     if let Some(handle) = app.try_state::<wake::WakeDetectorHandle>() {
         handle.cancel();
-    }
-}
-
-/// Managed slot for the frontend watchdog. A slot (instead of managing the handle
-/// directly) keeps `spawn_frontend_monitor` idempotent: replacing the handle cancels
-/// the previous task without a second `manage`, which would panic on a duplicate type.
-#[derive(Default)]
-pub struct FrontendMonitor(pub std::sync::Mutex<Option<frontend_watchdog::FrontendWatchdogHandle>>);
-
-/// Start (or replace) the frontend watchdog for the given port.
-pub fn spawn_frontend_monitor(app: &AppHandle, config: crate::config::FrontendConfig) {
-    let state = app.state::<FrontendMonitor>();
-    if let Some(previous) = state.0.lock().unwrap().take() {
-        previous.cancel();
-    }
-    let handle = frontend_watchdog::spawn_frontend_watchdog(app, config);
-    *state.0.lock().unwrap() = Some(handle);
-}
-
-/// Cancel the frontend watchdog before an intentional stop, so it does not restart it.
-pub fn stop_frontend_monitor(app: &AppHandle) {
-    if let Some(state) = app.try_state::<FrontendMonitor>() {
-        if let Some(handle) = state.0.lock().unwrap().take() {
-            handle.cancel();
-        }
     }
 }
 

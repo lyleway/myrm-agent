@@ -375,9 +375,6 @@ export function getApiBaseUrl(): string {
     return `${remote.url}/api/v1`;
   }
   if (isTauriRuntime()) {
-    if (isLoopbackDevHost()) {
-      return '/api/v1';
-    }
     return `http://127.0.0.1:${getTauriBackendPort()}/api/v1`;
   }
   if (isLocalMode()) {
@@ -399,9 +396,6 @@ export function getBackendBaseUrl(): string {
     return remote.url;
   }
   if (isTauriRuntime()) {
-    if (isLoopbackDevHost()) {
-      return '';
-    }
     return `http://127.0.0.1:${getTauriBackendPort()}`;
   }
   if (isLocalMode()) {

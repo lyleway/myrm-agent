@@ -98,7 +98,7 @@ describe('deploy-mode base url resolution', () => {
     expect(getDocsUrl('guides/tunnel', 'zh')).toBe('https://docs.example.com/zh/guides/tunnel');
   });
 
-  it('uses Next proxy for tauri runtime on loopback dev host', () => {
+  it('connects the Tauri webview directly to the loopback backend', () => {
     const originalWindow = globalThis.window;
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
@@ -113,8 +113,8 @@ describe('deploy-mode base url resolution', () => {
       },
     });
 
-    expect(getApiBaseUrl()).toBe('/api/v1');
-    expect(getBackendBaseUrl()).toBe('');
+    expect(getApiBaseUrl()).toBe('http://127.0.0.1:8080/api/v1');
+    expect(getBackendBaseUrl()).toBe('http://127.0.0.1:8080');
 
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
@@ -149,16 +149,18 @@ describe('deploy-mode base url resolution', () => {
   it('resolves relative notification stream url for LAN host in local mode', () => {
     delete process.env.NEXT_PUBLIC_DEPLOY_MODE;
     const originalWindow = globalThis.window;
+    const browserWindow = {
+      ...originalWindow,
+      location: { hostname: '192.168.1.50' },
+      localStorage: {
+        getItem: () => null,
+        setItem: () => undefined,
+      },
+    };
+    delete (browserWindow as { __TAURI__?: unknown }).__TAURI__;
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
-      value: {
-        ...originalWindow,
-        location: { hostname: '192.168.1.50' },
-        localStorage: {
-          getItem: () => null,
-          setItem: () => undefined,
-        },
-      },
+      value: browserWindow,
     });
 
     expect(getNotificationStreamUrl()).toBe('/api/v1/notifications/stream');

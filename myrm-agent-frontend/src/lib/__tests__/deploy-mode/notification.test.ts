@@ -44,11 +44,11 @@ describe('getNotificationStreamUrl', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the Tauri webview same-origin even when a backend base is configured', () => {
+  it('connects the Tauri webview directly to the loopback backend', () => {
     process.env.NEXT_PUBLIC_BACKEND_BASE_URL = 'http://127.0.0.1:8080';
     (window as unknown as Record<string, unknown>).__TAURI__ = {};
 
-    expect(getNotificationStreamUrl()).toBe('/api/v1/notifications/stream');
+    expect(getNotificationStreamUrl()).toBe('http://127.0.0.1:8080/api/v1/notifications/stream');
   });
 
   it('keeps a loopback WebUI same-origin', () => {
