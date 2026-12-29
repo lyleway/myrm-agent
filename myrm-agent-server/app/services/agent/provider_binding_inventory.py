@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - ProviderBindingItem: immutable binding record `(binding_type, binding_id, label, provider_id, model, deep_link, slot_key)`
-- BindingCollector: extension protocol reserved for Cron bindings (`topic_10 #61`)
+- BindingCollector: extension protocol reserved for scheduled-task (Cron) bindings
 - DEFAULT_MODEL_SLOT_SPECS: canonical 10-slot iterable SSOT for `defaultModelConfig`
 - collect_provider_bindings / collect_default_model_bindings: read-only binding inventory aggregator
 - clear_provider_from_agent / clear_provider_from_default_model_config / clear_provider_from_user_configs: zero-residual cleanup helpers
