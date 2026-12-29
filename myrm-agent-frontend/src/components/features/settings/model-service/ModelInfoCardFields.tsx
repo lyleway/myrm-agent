@@ -109,10 +109,9 @@ export const VisionTriStateControl = memo<VisionTriStateControlProps>(
             </Tooltip>
           </TooltipProvider>
         </div>
-        <div
-          role="group"
+        <fieldset
           aria-label={label}
-          className="inline-flex rounded-lg border border-border/60 bg-background p-0.5 shrink-0"
+          className="inline-flex rounded-lg border border-border/60 bg-background p-0.5 shrink-0 m-0"
         >
           {VISION_MODES.map((mode) => {
             const selected = value === mode.value;
@@ -133,7 +132,7 @@ export const VisionTriStateControl = memo<VisionTriStateControlProps>(
               </button>
             );
           })}
-        </div>
+        </fieldset>
       </div>
     );
   },
