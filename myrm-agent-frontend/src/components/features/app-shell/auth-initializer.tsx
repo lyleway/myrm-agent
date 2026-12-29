@@ -59,7 +59,7 @@ function installFetchInterceptor(): () => void {
       !isAuthPage()
     ) {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes('/api/') && !url.includes('/api/proxy-models')) {
+      if (url.includes('/api/')) {
         redirecting = true;
         clearAuthToken();
         window.location.href = buildAuthLoginPathForPage(window.location);
