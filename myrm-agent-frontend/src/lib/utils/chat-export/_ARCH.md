@@ -16,7 +16,7 @@
 - `katexExportStyle.ts`：导出文件里的 KaTeX 样式 — 自己 `import 'katex/dist/katex.min.css'`（样式表随这个懒加载块一起装载，在没有聊天内容的页面上导出也取得到），运行时从 `document.styleSheets` 取 `.katex` 规则与 `KaTeX_*` 的 `@font-face`，把 woff2 抓成 data URI 内联，导出文件离线打开也能排版公式；取不到的字体被丢弃（回退系统字体）而不是让导出失败，只缓存完整结果，并发导出共享一次抓取；没有 `document` 或没有可读的 KaTeX 样式表时返回空串；包内私有。
 - `printHtmlDocument.ts`：打印导出文档 — 隐藏 iframe 写入文档，等 `load`（上限 1.5 s）与 `document.fonts.ready`（上限 3 s；内嵌字体的解码晚于 `load`）之后调起 `print()`，iframe 3 s 后移除；包内私有，由 `chatExport.ts::printChat` 调用。
 - `exportUrlPolicy.ts`：导出文件里的链接目标策略 — `isSafeLinkUrl` 只放行 `http` / `https` / `mailto` / `tel` 与无协议的相对地址（用浏览器同一套 URL 解析判定，tab、换行与前导控制字符的写法也不例外），`rehypeSafeLinks` 把被拒绝的链接变成不带 `href` 的纯文字，文字保留；导出文件在应用之外打开，能执行脚本的链接不能进入文件；包内私有。
-- `chatExportHtmlTemplates.ts`：导出 HTML 组件与样式模板库 — 深浅双主题 CSS 变量（文字颜色一律取自变量，含成功色 `--ok`、失败色 `--danger`、徽标字色 `--on-accent`，两套主题下每组文字与底色的对比度 ≥ 4.5）、页面字号以 `rem` 为根（em 链若从浏览器默认字号起头，Chrome 会把低于最小逻辑字号的相对字号抬高，公式的上下标就被撑大；`rem` 根属于绝对字号，不受这项调整，仍跟随读者的默认字号）、Highlight.js 语法主题、离线响应式自适应布局、打印态样式隔离与暗黑模式白底强制反转、复制/主题切换交互脚本、多语言元数据统计标签；包内私有，外部消费经 `chatExportHtml.ts` 间接触达。
+- `chatExportHtmlTemplates.ts`：导出 HTML 组件与样式模板库 — 深浅双主题 CSS 变量（文字颜色一律取自变量，含成功色 `--ok`、失败色 `--danger`、徽标字色 `--on-accent`，两套主题下每组文字与底色的对比度 ≥ 4.5）、页面字号以 `rem` 为根（em 链若从浏览器默认字号起头，Chrome 会把低于最小逻辑字号的相对字号抬高，公式的上下标就被撑大；`rem` 根属于绝对字号，不受这项调整，仍跟随读者的默认字号）、Prism token 语法主题（`.token.*`，与站内 `src/lib/syntax/prism.ts` 同一实例）、离线响应式自适应布局、打印态样式隔离与暗黑模式白底强制反转、复制/主题切换交互脚本、多语言元数据统计标签；包内私有，外部消费经 `chatExportHtml.ts` 间接触达。
 
 ## 依赖
 
