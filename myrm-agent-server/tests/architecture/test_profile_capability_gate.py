@@ -155,10 +155,29 @@ def test_the_script_exits_with_failure_and_names_the_violation(
 
 
 def test_the_script_runs_standalone_from_any_directory(tmp_path: Path) -> None:
-    # Called by path the way run_architecture_gates.sh does: its own interpreter path starts at scripts/ci, and the
-    # server is not an installed package, so the import of `app` depends on the script itself, not on the working
-    # directory or a PYTHONPATH.
+    # Called by path the way run_architecture_gates.sh does: its own interpreter path starts at scripts/ci, and neither
+    # the server nor the harness is taken from the working directory or a PYTHONPATH; the script adds its own checkout.
     env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    done = subprocess.run(
+        [sys.executable, str(_GATE)],
+        cwd=tmp_path,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "PASSED" in done.stdout
+
+
+def test_the_script_imports_the_harness_of_its_own_checkout_not_a_stale_one_on_the_path(tmp_path: Path) -> None:
+    # A harness on the path that fails to import, as a stale install does: the script must import its checkout's instead.
+    stale = tmp_path / "stale" / "myrm_agent_harness"
+    stale.mkdir(parents=True)
+    (stale / "__init__.py").write_text("raise ImportError('a stale harness is on the path')\n", encoding="utf-8")
+    env = {**os.environ, "PYTHONPATH": str(stale.parent)}
     done = subprocess.run(
         [sys.executable, str(_GATE)],
         cwd=tmp_path,
