@@ -2,7 +2,7 @@
  * Prism with the grammars the product relies on, shared by every syntax-highlighted surface.
  *
  * [INPUT]
- * - prism-react-renderer::Prism (POS: the highlighter's own Prism instance, which ships 28 grammars)
+ * - ./prismGlobal::Prism (POS: the highlighter's Prism instance, already set as the global the grammars register on)
  * - prismjs/components/prism-*: (POS: grammar definitions, each a script that registers itself on the global `Prism`)
  *
  * [OUTPUT]
@@ -16,26 +16,24 @@
  * and `resolveLanguage` from here instead of from prism-react-renderer, which makes the registration a dependency they
  * cannot forget.
  */
-import { Prism } from 'prism-react-renderer';
+import { Prism } from './prismGlobal';
 
-// The grammar files read a global `Prism`, so it has to exist before the first of them runs. They are required here, in
-// statement order, rather than imported: package.json lists only CSS under "sideEffects", so a module that exists just
-// to set the global is dropped from a production build, and then the grammars register nothing without any error.
-(globalThis as { Prism?: typeof Prism }).Prism = Prism;
-
+// Each grammar registers on the global `Prism` that prismGlobal sets. It is imported first, and imports evaluate in
+// statement order, so every grammar below runs after the global exists.
+//
 // scss is left out on purpose: its grammar needs 11 s for a 50,000-character data URI where css, which it extends,
 // needs 1 ms, so every stylesheet with an inline image would freeze the page.
-require('prismjs/components/prism-bash');
-require('prismjs/components/prism-diff');
-require('prismjs/components/prism-java');
-require('prismjs/components/prism-ruby');
-require('prismjs/components/prism-csharp');
-require('prismjs/components/prism-toml');
-require('prismjs/components/prism-lua');
-require('prismjs/components/prism-r');
-require('prismjs/components/prism-markup-templating');
-require('prismjs/components/prism-php');
-require('prismjs/components/prism-dart');
+import 'prismjs/components/prism-bash';
+import 'prismjs/components/prism-diff';
+import 'prismjs/components/prism-java';
+import 'prismjs/components/prism-ruby';
+import 'prismjs/components/prism-csharp';
+import 'prismjs/components/prism-toml';
+import 'prismjs/components/prism-lua';
+import 'prismjs/components/prism-r';
+import 'prismjs/components/prism-markup-templating';
+import 'prismjs/components/prism-php';
+import 'prismjs/components/prism-dart';
 
 // prism-bash names itself bash, sh and shell; zsh is the one shell people fence that it leaves out.
 Prism.languages.zsh = Prism.languages.bash;
