@@ -34,7 +34,7 @@ from __future__ import annotations
 
 from fnmatch import fnmatch, fnmatchcase
 
-from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode, CodedReason
+from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode, CodedReason, credential_fill_reason
 from myrm_agent_harness.agent.security.command_rules import (
     COMMAND_BEARING_PERMISSIONS,
     check_command_denylist,
@@ -380,12 +380,7 @@ def evaluate_tool_call(
             return PermissionAction.ALLOW, "Safe read-only command auto-allow"
 
     if result_action == PermissionAction.ASK and permission == "browser_credential":
-        # The subject is the credential's label, which the card names; the secret itself never leaves the vault.
-        return result_action, CodedReason(
-            "Filling a saved credential requires approval",
-            ApprovalReasonCode.CREDENTIAL_FILL,
-            str(tool_input.get("text") or ""),
-        )
+        return result_action, credential_fill_reason(str(tool_input.get("text") or ""))
     return result_action, ""
 
 

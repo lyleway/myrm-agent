@@ -8,6 +8,7 @@
 - CodedReason: the English reason text (for the model and the audit trail) that remembers its code and subject
 - HUMAN_ONLY_CODES / is_human_only: the asks no automatic approver may settle
 - is_protected_instruction_write: whether an ask is the one for a write to a protected instruction file
+- credential_fill_reason: the ask for filling a saved login, subject the credential's label
 
 [POS]
 The seam between the engine, which writes a reason once in English, and the cards (web, channel), which word the
@@ -86,3 +87,11 @@ def is_protected_instruction_write(reason: str) -> TypeGuard[CodedReason]:
     ask's subject, the file name.
     """
     return isinstance(reason, CodedReason) and reason.code is ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE
+
+
+def credential_fill_reason(label: str) -> CodedReason:
+    """The ask for filling a saved login; its subject is the credential's label, which the card names.
+
+    The secret never reaches the reason: it stays in the vault until the fill is approved.
+    """
+    return CodedReason("Filling a saved credential requires approval", ApprovalReasonCode.CREDENTIAL_FILL, label)

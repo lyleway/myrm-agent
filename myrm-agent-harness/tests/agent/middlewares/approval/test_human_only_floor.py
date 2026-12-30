@@ -2,11 +2,10 @@
 
 The engine asks for a write to a protected instruction file, for a write to a repository's git hooks or config, and
 for a fill of a saved login, under a stable code, and no standing approval (rule, allowlist entry, scheduled job)
-lifts any of these asks. An MCP tool that
-names such a file is asked about the same way, whatever argument carries the path. Three approvers
-act without a person: YOLO mode, auto mode's security reviewer, and an approval expiry set to allow. Each must treat
-these asks the way it treats a payment. Verifies, with the real engine, the real decision stages and the real
-interrupt payload:
+lifts any of these asks. An MCP tool that names such a file is asked about the same way, whatever argument carries
+the path. Three approvers act without a person: YOLO mode, auto mode's security reviewer, and an approval expiry set
+to allow. Each must treat these asks the way it treats a payment. Verifies, with the real engine, the real decision
+stages and the real interrupt payload:
 1. YOLO holds such an ask for a person, on the card shown without YOLO, and still releases the other asks it always
    released.
 2. Auto mode's reviewer is not asked about such an ask, and is still asked about the other asks.
