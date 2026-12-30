@@ -99,7 +99,7 @@ Extension Bridge 与 SessionVault 让 Agent 复用已登录会话，且无需读
 - **零拷贝页面复用**：通过 CDP 命令快速重置页面（~50ms），避免关闭重建（~300ms）
 - **重置策略**（`PagePool.preserve_session`，由 `_make_page_pool` 依据 `BrowserInstance.is_managed` 与是否带属主键 `owner_scoped` 决定）：
   - **Managed 无属主键**（调用方未给 `context_key`，进程内所有这类调用共用一个上下文）：全量 CDP 清理（cookies、storage、cache），让调用方之间互不可见
-  - **属主上下文**（调用方显式给出 `context_key`，如 `agent_<id>`、`chat_<id>`）与 **External**（CDP 连接用户 Chrome，`is_managed=False`）：仅 `Page.resetNavigationHistory` + 标签页 `about:blank`，**不**调用 `Network.clearBrowserCookies` / `Storage.clearDataForOrigin`，保留登录态。属主上下文的状态随最后一个会话销毁（`BrowserSession.close()` 的 `destroy_context(only_if_idle=True)`），同一属主的其他在用页面不因复用一个空闲页而丢登录态
+  - **属主上下文**（调用方显式给出 `context_key`，如 `agent_<id>`、`chat_<id>`）与 **External**（CDP 连接用户 Chrome，`is_managed=False`）：仅 `Page.resetNavigationHistory` + 标签页 `about:blank`，**不**调用 `Network.clearBrowserCookies` / `Storage.clearDataForOrigin`，保留登录态。属主上下文的状态随最后一个会话销毁（`BrowserSession.close()` 的 `destroy_context(only_if_idle=True)`），同一属主的其他在用页面不因复用一个空闲页而丢登录态。属主键之间的隔离依赖部署是单租户的（服务端 `myrm-agent-server/app/config/deploy_identity.py`）：同一部署内的所有会话属于同一个属主；若将来一个部署服务多个用户，属主上下文必须改为按用户分键
 - **DevToolsActivePort 自动发现**：AUTO 模式通过 `chrome_discovery.py` 扫描 Chrome/Edge/Chromium/Brave/Canary 的 DevToolsActivePort 文件，自动发现用户本地浏览器的动态 CDP 端口。4 阶段策略：文件扫描 → HTTP probe（完整 CDP API）→ inspect WebSocket path + TCP（`chrome://inspect` 模式）→ 固定端口 9222 HTTP 兜底。
 - **Local 可见 fallback**：server 层 `get_browser_launch_options()` 在 Local 模式设 `headless=False`（SaaS 仍默认 headless）
 - **多租户隔离**：不同 ContextType（CRAWL / AGENT / STEALTH）使用独立 BrowserContext
