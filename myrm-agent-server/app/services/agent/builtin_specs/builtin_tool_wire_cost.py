@@ -27,7 +27,7 @@ from typing import Final
 from myrm_agent_harness.utils.locale import is_chinese
 
 BUILTIN_TOOL_TOKENS: Final[Mapping[str, Mapping[str, int]]] = {
-    "web_search": {"en": 1361, "zh": 1503},
+    "web_search": {"en": 1359, "zh": 1501},
     "memory": {"en": 1822, "zh": 1922},
     "wiki": {"en": 890, "zh": 978},
     "browser": {"en": 3840, "zh": 3840},
