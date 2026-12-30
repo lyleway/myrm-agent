@@ -9,11 +9,11 @@
 
 [OUTPUT]
 - SessionPersistence: encrypted session persistence helper
-  - save(context, domain, origin, *, origin_loaded) -> str: save the domain's cookies and the localStorage of ``origin``, the page the login was made on; the live localStorage when ``origin_loaded``, else the stored copy; an ``Error:`` message, with the vault untouched, when the origin is missing or not part of the domain, or when nothing matches
+  - save(context, domain, origin, *, origin_loaded, unless_deleted=False) -> str: save the domain's cookies and the localStorage of ``origin``, the page the login was made on; the live localStorage when ``origin_loaded``, else the stored copy; with ``unless_deleted`` (a write-back) a domain deleted since is not written again; an ``Error:`` message, with the vault untouched, when the origin is missing or not part of the domain, when nothing matches, or when the domain is deleted
   - restore(context, domain) -> str: restore the cookies (matched by hostname) and the localStorage bound to the saved origin
   - load_entry(domain) -> SessionEntry | None: the readable, unexpired session of the domain, or None
   - list_domains() -> str: list all sessions
-  - delete(domain) -> str: delete session
+  - delete(domain) -> str: delete the session and leave a deletion record
   - cleanup_expired() -> int: clean up expired sessions
 - install_local_storage(context, origin, items) -> int: deliver stored localStorage items of one origin into a context
 
@@ -65,7 +65,15 @@ class SessionPersistence:
         """
         self._vault = vault
 
-    async def save(self, context: BrowserContext, domain: str, origin: str | None, *, origin_loaded: bool) -> str:
+    async def save(
+        self,
+        context: BrowserContext,
+        domain: str,
+        origin: str | None,
+        *,
+        origin_loaded: bool,
+        unless_deleted: bool = False,
+    ) -> str:
         """Save the session of *domain*, bound to *origin*.
 
         Cookies are the domain's, matched by hostname. localStorage is the entries of *origin* only, so another site's
@@ -80,6 +88,8 @@ class SessionPersistence:
             origin: Web origin the session is bound to, or None when the page has no web origin.
             origin_loaded: Whether a document of *origin* has loaded in *context* since the stored copy was installed.
                 The caller passes True when its page is on *origin*.
+            unless_deleted: A write-back of a live session: a domain deleted since is not written again until an
+                explicit save re-adds it.
 
         Returns:
             Operation result description; an ``Error:`` message when nothing was saved.
@@ -129,10 +139,20 @@ class SessionPersistence:
             )
 
         try:
-            await self._vault.save(domain=domain, storage_state={"cookies": cookies, "origins": origins}, origin=origin)
+            written = await self._vault.save(
+                domain=domain,
+                storage_state={"cookies": cookies, "origins": origins},
+                origin=origin,
+                unless_deleted=unless_deleted,
+            )
         except Exception as exc:
             logger.error("Failed to save session for %s: %s", domain, exc)
             return "Error: Failed to save session"
+        if not written:
+            return (
+                f"Error: {domain!r} was deleted, so its live login was not written back; "
+                "save_session saves the domain again"
+            )
 
         elapsed_ms = (time.time() - start_time) * 1000
         logger.info(

@@ -2,7 +2,7 @@
 
 [INPUT]
   PermissionRuleset, SecurityConfig (its restrictions: the layers judged beside the ruleset)
-  approval_reason::ApprovalReasonCode, CodedReason (POS: the unlisted-domain ASK carries a stable code)
+  approval_reason::ApprovalReasonCode, CodedReason (POS: the unlisted-domain and credential-fill asks carry a stable code)
   core.security.domain_match::host_matches (POS: one reading of the domain entries of a network list)
   judged_paths::judged_file_paths, contained_read_paths (POS: every file a file tool may open: the typed ones and the respelling of a read; the files a tool of another permission opens)
   path_rules::ACTION_SEVERITY, PATH_CHECKED_PERMISSIONS, canonical_forms, check_tool_path_policy (POS: the zone verdict and the canonical places of a call's files)
@@ -379,6 +379,13 @@ def evaluate_tool_call(
         if command and classify_command_risk(command) == CommandRiskLevel.SAFE:
             return PermissionAction.ALLOW, "Safe read-only command auto-allow"
 
+    if result_action == PermissionAction.ASK and permission == "browser_credential":
+        # The subject is the credential's label, which the card names; the secret itself never leaves the vault.
+        return result_action, CodedReason(
+            "Filling a saved credential requires approval",
+            ApprovalReasonCode.CREDENTIAL_FILL,
+            str(tool_input.get("text") or ""),
+        )
     return result_action, ""
 
 

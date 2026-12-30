@@ -38,6 +38,7 @@ _CALLS: dict[str, tuple[str, dict[str, object]]] = {
     "mcp_write": ("mcp__notion__create_page", {}),
     "web_search": ("web_search_tool", {"query": "x"}),
     "browser_fill": ("browser_interact_tool", {"action": "fill"}),
+    "browser_credential": ("browser_interact_tool", {"action": "fill_credential", "ref": "e1", "text": "github"}),
     "browser_upload": ("browser_interact_tool", {"action": "upload_file"}),
     "browser_download": ("browser_manage_tool", {"action": "download_url"}),
     "memory_save": ("memory_save_tool", {}),
@@ -81,6 +82,7 @@ _DENIED_BY_READ_ONLY = (
     "desktop",
     "notify",
     "browser_fill",
+    "browser_credential",
     "browser_upload",
     "browser_download",
     "memory_save",
@@ -93,6 +95,7 @@ _DENIED_BY_REMOTE = (
     "external_agent",
     "desktop",
     "browser_fill",
+    "browser_credential",
     "browser_upload",
     "browser_download",
 )
@@ -103,6 +106,7 @@ _NEVER_ALLOWED_BY_ACCEPT_EDITS = (
     "external_agent",
     "mcp_write",
     "browser_fill",
+    "browser_credential",
     "browser_upload",
     "browser_download",
 )

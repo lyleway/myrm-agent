@@ -1,15 +1,16 @@
-"""A write that only a person may answer is released by no automatic approver.
+"""An ask that only a person may answer is released by no automatic approver.
 
-The engine asks for a write to a protected instruction file, and for a write to a repository's git hooks or config,
-under a stable code, and no standing approval (rule, allowlist entry, scheduled job) lifts either ask. An MCP tool that
+The engine asks for a write to a protected instruction file, for a write to a repository's git hooks or config, and
+for a fill of a saved login, under a stable code, and no standing approval (rule, allowlist entry, scheduled job)
+lifts any of these asks. An MCP tool that
 names such a file is asked about the same way, whatever argument carries the path. Three approvers
 act without a person: YOLO mode, auto mode's security reviewer, and an approval expiry set to allow. Each must treat
 these asks the way it treats a payment. Verifies, with the real engine, the real decision stages and the real
 interrupt payload:
-1. YOLO holds such a write for a person, on the card shown without YOLO, and still releases the other asks it always
+1. YOLO holds such an ask for a person, on the card shown without YOLO, and still releases the other asks it always
    released.
-2. Auto mode's reviewer is not asked about such a write, and is still asked about the other asks.
-3. An expiry set to allow becomes deny for a batch that holds such a write, a socially irreversible call or an
+2. Auto mode's reviewer is not asked about such an ask, and is still asked about the other asks.
+3. An expiry set to allow becomes deny for a batch that holds such an ask, a socially irreversible call or an
    irreversible destructive call; a payment (its digest already refuses an answer the timer sends), an ordinary ask
    and an expiry that was set to deny are unchanged.
 4. No allowlist entry, however broad, releases a git hook or config write, and its card offers no "Allow Always",
@@ -77,7 +78,13 @@ def _charge() -> ToolCall:
     return ToolCall(type="tool_call", name="stripe_create_charge", args=args, id="c1")
 
 
-# Each write only a person may answer: its id, the call that makes it in a workspace, and the code the engine asks under.
+def _fill_credential() -> ToolCall:
+    """A saved login typed into a page element: the engine asks for it under the credential permission."""
+    args: dict[str, object] = {"action": "fill_credential", "ref": "e1", "text": "github"}
+    return ToolCall(type="tool_call", name="browser_interact_tool", args=args, id="c1")
+
+
+# Each ask only a person may answer: its id, the call that makes it in a workspace, and the code the engine asks under.
 _HUMAN_ONLY_CASES = (
     ("instruction-file", lambda ws: _file_write(ws / "AGENTS.md"), ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE),
     ("shell-write", lambda _ws: _shell("echo x > AGENTS.md"), ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE),
@@ -85,6 +92,7 @@ _HUMAN_ONLY_CASES = (
     ("git-config", lambda ws: _file_write(ws / ".git" / "config"), ApprovalReasonCode.GIT_METADATA_WRITE),
     ("mcp-instruction-file", lambda ws: _mcp_call(ws / "AGENTS.md"), ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE),
     ("mcp-git-hook", lambda ws: _mcp_call(ws / ".git" / "hooks" / "pre-commit"), ApprovalReasonCode.GIT_METADATA_WRITE),
+    ("credential-fill", lambda _ws: _fill_credential(), ApprovalReasonCode.CREDENTIAL_FILL),
 )
 _HUMAN_ONLY = pytest.mark.parametrize(
     ("make", "code"), [pytest.param(make, code, id=name) for name, make, code in _HUMAN_ONLY_CASES]
@@ -92,7 +100,7 @@ _HUMAN_ONLY = pytest.mark.parametrize(
 _HUMAN_ONLY_CALLS = pytest.mark.parametrize(
     "make", [pytest.param(make, id=name) for name, make, _code in _HUMAN_ONLY_CASES]
 )
-# Every call no timer, reviewer or client may answer for the user: the human-only writes and the irreversible calls.
+# Every call no timer, reviewer or client may answer for the user: the human-only asks and the irreversible calls.
 _HELD_CALLS = pytest.mark.parametrize(
     "make",
     [pytest.param(make, id=name) for name, make, _code in _HUMAN_ONLY_CASES]
@@ -102,7 +110,9 @@ _HELD_CALLS = pytest.mark.parametrize(
     ],
 )
 # A scheduled job that declares everything the calls below need: only the write itself can stop it.
-_CRON = build_channel_security_config("cron", declared_capabilities=("file_write", "code_interpreter", "mcp_invoke"))
+_CRON = build_channel_security_config(
+    "cron", declared_capabilities=("file_write", "code_interpreter", "mcp_invoke", "browser_credential")
+)
 # Asks the automatic approvers have always settled themselves.
 _OTHER_ASKS = pytest.mark.parametrize(
     "make",
@@ -193,7 +203,7 @@ class TestYoloHoldsTheWrite:
         assert extra_ctx is not None
         assert (extra_ctx["high_risk"], extra_ctx["hide_allow_always"]) == (True, True)
         decisions = [entry.decision for entry in get_audit_entries()]
-        assert "YOLO_PROTECTED_WRITE_BLOCKED" in decisions
+        assert "YOLO_HUMAN_ONLY_BLOCKED" in decisions
         assert "YOLO_AUTO_APPROVE" not in decisions
 
     @_HUMAN_ONLY

@@ -9881,6 +9881,7 @@
       "git_metadata_write": "这一步操作要修改 Git 设置，这些设置之后可能自动执行命令：{subject}",
       "sensitive_file": "该文件可能包含隐私信息：{subject}",
       "domain_requires_approval": "该域名不在已允许的名单中：{subject}",
+      "credential_fill": "这一步会把已保存的登录凭据填入页面：{subject}",
       "shell_threat": "这条命令需要你确认后才会运行：{subject}"
     },
     "highRiskIntercepted": {
@@ -15465,6 +15466,7 @@
           "fileWrite": "文件写入",
           "browserNavigate": "浏览器导航",
           "browserFill": "表单填充",
+          "browserCredential": "已保存登录填充",
           "browserSession": "会话管理"
         },
         "notice": {
@@ -15772,6 +15774,7 @@
         "code_interpreter": "命令与代码",
         "browser_navigate": "浏览器导航",
         "browser_fill": "浏览器填写表单",
+        "browser_credential": "已保存登录填充",
         "browser_upload": "浏览器上传",
         "browser_download": "浏览器下载",
         "browser_session": "浏览器会话",

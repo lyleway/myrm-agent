@@ -6,7 +6,7 @@ import logging
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -20,8 +20,7 @@ from myrm_agent_harness.toolkits.browser.session.origin_visits import origin_vis
 from myrm_agent_harness.toolkits.browser.session.session_persistence import SessionPersistence
 from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVaultBackend
-
-from ..test_browser_session import _FakePool
+from tests.toolkits.browser._browser_session_fakes import _FakePool
 
 _SAVED = "Saved encrypted session for example.com (2 cookies, 1 localStorage items)"
 _DELETED = "Deleted encrypted session for example.com"
@@ -45,6 +44,18 @@ async def _open(*, context_key: str | None = None, vault: bool = False) -> tuple
     )
     await session.new_tab()
     return session, pool
+
+
+def _video(path: str) -> SimpleNamespace:
+    """A page video whose file is at *path*."""
+    return SimpleNamespace(path=AsyncMock(return_value=path))
+
+
+def _recording_observability() -> MagicMock:
+    """An observability manager with recording on, whose cleanup the test observes."""
+    observability = MagicMock(spec=BrowserObservability)
+    observability.recording_enabled = True
+    return observability
 
 
 async def _vault_session(
@@ -154,32 +165,72 @@ class TestClose:
         assert "Trace recording was still active during session close" in caplog.text
         assert "HAR recording was still active during session close" in caplog.text
 
-    async def test_the_video_of_the_page_is_handed_to_the_recording_cleanup(self) -> None:
-        session, _ = await _open()
-        session._tab_controller.get_active_page().video = SimpleNamespace(
-            path=AsyncMock(return_value="/tmp/rec/v.webm")
-        )
-        observability = MagicMock(spec=BrowserObservability)
-        observability.recording_enabled = True
+    async def test_the_video_of_the_active_page_is_the_reported_one(self) -> None:
+        pool = _Pool()
+        pool._pages[0].video = _video("/tmp/rec/v.webm")
+        session = BrowserSession(pool, ContextType.AGENT, allow_private_networks=True)
+        await session.new_tab()
+        observability = _recording_observability()
         session._observability = observability
 
         await session.close()
 
-        observability.cleanup_recording.assert_called_once_with(Path("/tmp/rec/v.webm"))
+        observability.cleanup_recording.assert_called_once_with(Path("/tmp/rec/v.webm"), [])
 
-    async def test_a_page_without_a_video_is_logged_and_the_cleanup_runs_without_a_path(
+    async def test_the_video_of_the_last_tab_closed_before_the_end_is_still_the_reported_one(self) -> None:
+        pool = _Pool()
+        pool._pages[0].video = _video("/tmp/rec/last.webm")
+        session = BrowserSession(pool, ContextType.AGENT, allow_private_networks=True)
+        await session.new_tab()
+        await session._tab_controller.close_tab("tab0")
+        observability = _recording_observability()
+        session._observability = observability
+
+        await session.close()
+
+        observability.cleanup_recording.assert_called_once_with(Path("/tmp/rec/last.webm"), [])
+
+    async def test_the_videos_of_the_pages_that_are_not_active_are_handed_over_as_discarded(self) -> None:
+        pool = _Pool()
+        pool._pages[0].video = _video("/tmp/rec/closed.webm")
+        session = BrowserSession(pool, ContextType.AGENT, allow_private_networks=True)
+        await session.new_tab()
+        pool._pages[0].video = _video("/tmp/rec/active.webm")
+        await session.new_tab()
+        await session._tab_controller.close_tab("tab0")
+        observability = _recording_observability()
+        session._observability = observability
+
+        await session.close()
+
+        observability.cleanup_recording.assert_called_once_with(
+            Path("/tmp/rec/active.webm"), [Path("/tmp/rec/closed.webm")]
+        )
+
+    async def test_a_session_whose_active_page_has_no_video_cleans_up_without_a_reported_path(self) -> None:
+        session, _ = await _open()
+        observability = _recording_observability()
+        session._observability = observability
+
+        await session.close()
+
+        observability.cleanup_recording.assert_called_once_with(None, [])
+
+    async def test_a_video_whose_path_cannot_be_read_is_logged_and_left_out(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        session, _ = await _open()
-        observability = MagicMock(spec=BrowserObservability)
-        observability.recording_enabled = True
+        pool = _Pool()
+        pool._pages[0].video = SimpleNamespace(path=AsyncMock(side_effect=RuntimeError("artifact lost")))
+        session = BrowserSession(pool, ContextType.AGENT, allow_private_networks=True)
+        await session.new_tab()
+        observability = _recording_observability()
         session._observability = observability
 
         with caplog.at_level(logging.WARNING, logger=lifecycle.logger.name):
             await session.close()
 
         assert "Failed to get video path" in caplog.text
-        observability.cleanup_recording.assert_called_once_with(None)
+        observability.cleanup_recording.assert_called_once_with(None, [])
 
     async def test_the_sessions_to_keep_are_saved_while_the_tabs_are_still_open(self) -> None:
         session, persistence = await _vault_session(["example.com"], "example.com")
@@ -234,7 +285,7 @@ class TestAutoSaveOnClose:
 
         context = session._tab_controller.get_active_page().context
         assert [call_.args for call_ in save.await_args_list] == [(context, "example.com", "https://app.example.com")]
-        assert save.await_args.kwargs == {"origin_loaded": False}
+        assert save.await_args.kwargs == {"origin_loaded": False, "unless_deleted": True}
 
     async def test_a_bound_origin_the_context_has_loaded_is_written_back_live(self) -> None:
         """Once a document of the bound origin has loaded in the context, its live localStorage is the session's truth."""
@@ -249,7 +300,7 @@ class TestAutoSaveOnClose:
             await session._auto_save_sessions_before_close()
 
         assert save.await_args.args == (context, "example.com", "https://app.example.com")
-        assert save.await_args.kwargs == {"origin_loaded": True}
+        assert save.await_args.kwargs == {"origin_loaded": True, "unless_deleted": True}
 
     async def test_a_page_already_open_on_the_bound_origin_does_not_count_as_loaded(self) -> None:
         """A page open on the bound origin before the stored copy reached it holds other storage, so it is no proof."""
@@ -261,7 +312,7 @@ class TestAutoSaveOnClose:
         with patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save:
             await session._auto_save_sessions_before_close()
 
-        assert save.await_args.kwargs == {"origin_loaded": False}
+        assert save.await_args.kwargs == {"origin_loaded": False, "unless_deleted": True}
 
     async def test_a_session_the_vault_dropped_is_not_written_back_on_close(self) -> None:
         session, persistence = await _vault_session(["example.com"], "example.com")
@@ -322,106 +373,6 @@ class TestAutoSaveOnClose:
 
         save.assert_not_awaited()
         assert "Auto-save skipped (cannot access browser context): context closed" in caplog.text
-
-
-class TestVaultMarks:
-    """Which saved sessions this browser session has seen, and what a delete does to the live login."""
-
-    async def test_only_the_domains_the_vault_holds_are_marked_as_seen(self) -> None:
-        session, _ = await _vault_session([], held=("example.com",))
-
-        await session._note_vault_session("example.com")
-        await session._note_vault_session("gone.test")
-
-        assert session._seen_vault_domains == {"example.com"}
-
-    async def test_a_delete_clears_the_live_cookies_of_the_domain_only(self) -> None:
-        session, persistence = await _vault_session(["example.com"], "example.com")
-        context = session._tab_controller.get_active_page().context
-        context.cookies = AsyncMock(
-            return_value=[
-                {"name": "sid", "value": "1", "domain": ".example.com", "path": "/"},
-                {"name": "lang", "value": "en", "domain": "example.com", "path": "/"},
-                {"name": "sid", "value": "2", "domain": "other.test", "path": "/"},
-            ]
-        )
-        context.clear_cookies = AsyncMock()
-
-        with patch.object(persistence, "delete", AsyncMock(return_value=_DELETED)):
-            result = await session.delete_session("example.com")
-
-        assert result == _DELETED
-        assert context.clear_cookies.await_args_list == [
-            call(name="sid", domain=".example.com", path="/"),
-            call(name="lang", domain="example.com", path="/"),
-        ]
-
-    async def test_a_deleted_login_is_not_written_back_on_close(self, tmp_path: Path) -> None:
-        session, vault = await _vault_on_disk(tmp_path, ["example.com"])
-        assert (await session.save_session("example.com")).startswith("Saved")
-
-        await session.delete_session("example.com")
-        await session._auto_save_sessions_before_close()
-
-        assert await vault.load("example.com") is None
-
-    async def test_a_domain_deleted_before_it_was_ever_saved_is_not_written_back_on_close(self, tmp_path: Path) -> None:
-        session, vault = await _vault_on_disk(tmp_path, ["example.com"])
-
-        assert (await session.delete_session("example.com")).startswith("No saved session")
-        await session._auto_save_sessions_before_close()
-
-        assert await vault.load("example.com") is None
-
-    async def test_a_login_made_after_a_delete_is_saved_on_close_only_once_saved_explicitly(
-        self, tmp_path: Path
-    ) -> None:
-        session, vault = await _vault_on_disk(tmp_path, ["example.com"])
-        await session.delete_session("example.com")
-        _set_live_login(session, "2")
-        await session._auto_save_sessions_before_close()
-        assert await vault.load("example.com") is None
-
-        assert (await session.save_session("example.com")).startswith("Saved")
-        _set_live_login(session, "3")
-        await session._auto_save_sessions_before_close()
-
-        entry = await vault.load("example.com")
-        assert entry is not None
-        assert entry.storage_state["cookies"][0]["value"] == "3"
-
-    async def test_a_delete_without_an_open_page_keeps_the_close_save_out(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        vault = MagicMock()
-        vault.list_domains = AsyncMock(return_value=[])
-        vault.delete = AsyncMock(return_value=True)
-        vault.load = AsyncMock(return_value=None)
-        session = BrowserSession(
-            _Pool(),
-            ContextType.AGENT,
-            session_vault=vault,
-            auto_restore_domains=["example.com"],
-            allow_private_networks=True,
-        )
-        session._auto_restored = True
-
-        with caplog.at_level(logging.WARNING):
-            result = await session.delete_session("example.com")
-        assert "Failed to clear live cookies for example.com" in caplog.text
-        assert result.startswith(_DELETED)
-        assert "Its live cookies could not be cleared" in result
-
-        await session.new_tab(f"{_ORIGIN}/")
-        _set_live_login(session, "1")
-        persistence = session._persistence
-        assert persistence is not None
-
-        with patch.object(persistence, "save", AsyncMock(return_value=_SAVED)) as save:
-            await session._auto_save_sessions_before_close()
-
-        save.assert_not_awaited()
-        assert session._seen_vault_domains == {"example.com"}
 
 
 class TestComponents:

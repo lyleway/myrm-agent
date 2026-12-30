@@ -55,6 +55,7 @@ _PERMISSION_TYPE_TO_SKILL_PERMISSION: dict[str, SkillPermission] = {
     "browser_read": SkillPermission.NETWORK_ACCESS,
     "browser_click": SkillPermission.NETWORK_ACCESS,
     "browser_fill": SkillPermission.NETWORK_ACCESS,
+    "browser_credential": SkillPermission.NETWORK_ACCESS,
     "browser_scroll": SkillPermission.NETWORK_ACCESS,
     "browser_upload": SkillPermission.NETWORK_ACCESS,
     "browser_download": SkillPermission.NETWORK_ACCESS,

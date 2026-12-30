@@ -40,7 +40,9 @@ class SessionVaultMaintenanceMixin:
 
         def _decrypt(self, data: bytes) -> bytes: ...
 
-        async def _backup_and_delete_corrupted(self, domain: str, data: bytes) -> None: ...
+        async def _remove_if_unchanged(
+            self, domain: str, data: bytes, *, backup_as_corrupted: bool = False
+        ) -> bool: ...
 
     async def list_summaries(self) -> list[SessionSummary]:
         """Return lightweight metadata for all saved sessions.
@@ -95,12 +97,10 @@ class SessionVaultMaintenanceMixin:
             expired = raw.get("expires_at") is not None and time.time() > raw["expires_at"]
         except (DecryptionError, ValueError, TypeError, AttributeError) as exc:
             logger.warning("Session for %s is unreadable, setting it aside: %s", domain, exc)
-            await self._backup_and_delete_corrupted(domain, data)
-            return True
+            return await self._remove_if_unchanged(domain, data, backup_as_corrupted=True)
 
         if expired:
-            await self._backend.delete(domain)
-            return True
+            return await self._remove_if_unchanged(domain, data)
         return False
 
     async def cleanup_expired(self) -> int:

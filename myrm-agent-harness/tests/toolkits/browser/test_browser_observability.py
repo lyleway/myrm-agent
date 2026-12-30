@@ -190,6 +190,43 @@ class TestBrowserObservability:
         assert video_file.exists()
         assert obs.video_path == video_file
 
+    def test_cleanup_recording_deletes_the_discarded_videos_and_keeps_the_reported_one(self, tmp_path: Path) -> None:
+        """Videos of pages the session does not report are deleted, while the reported one follows the task status."""
+        reported = tmp_path / "reported.webm"
+        reported.write_text("reported")
+        discarded = tmp_path / "discarded.webm"
+        discarded.write_text("discarded")
+        config = RecordingConfig(enabled=True, output_dir=str(tmp_path), save_on_success=False, save_on_failure=True)
+        obs = BrowserObservability(recording_config=config)
+        obs.mark_task_status(success=False)
+
+        obs.cleanup_recording(reported, [discarded])
+
+        assert reported.exists()
+        assert not discarded.exists()
+        assert obs.video_path == reported
+
+    def test_cleanup_recording_deletes_discarded_videos_when_no_video_is_reported(self, tmp_path: Path) -> None:
+        discarded = tmp_path / "discarded.webm"
+        discarded.write_text("discarded")
+        config = RecordingConfig(enabled=True, output_dir=str(tmp_path), save_on_failure=True)
+        obs = BrowserObservability(recording_config=config)
+        obs.mark_task_status(success=False)
+
+        obs.cleanup_recording(None, [discarded])
+
+        assert not discarded.exists()
+        assert obs.video_path is None
+
+    def test_cleanup_recording_ignores_a_discarded_video_that_is_already_gone(self, tmp_path: Path) -> None:
+        config = RecordingConfig(enabled=True, output_dir=str(tmp_path))
+        obs = BrowserObservability(recording_config=config)
+        obs.mark_task_status(success=True)
+
+        obs.cleanup_recording(None, [tmp_path / "already-gone.webm"])
+
+        assert obs.video_path is None
+
     def test_cleanup_recording_delete_on_success(self, tmp_path: Path) -> None:
         """Test cleanup_recording deletes recording on success."""
         output_dir = tmp_path / "videos"

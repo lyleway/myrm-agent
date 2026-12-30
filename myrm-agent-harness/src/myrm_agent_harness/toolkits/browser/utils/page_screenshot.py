@@ -21,10 +21,11 @@ queueing. A call the driver ends at its own timeout leaves nothing unanswered, s
 
 Password fields are masked in the page's document and in every frame of it: the driver resolves a mask only in the
 document its locator was made for, and the overlay of a frame in another process reaches the image only when the top
-document is redrawn by the same call, so a page with frames has its ``head``, which paints nothing, masked as well. A
-frame that goes away between listing the frames and the driver resolving their masks (it detaches, or the process of a
-cross-site frame closes) fails the whole call, so the call is repeated over a fresh listing until it gets through or
-the budget is spent.
+document is redrawn by the same call, so a page with frames has its ``head``, which paints nothing, masked as well. When
+a frame holds a password field, the boxes of the page's iframes are masked too: the overlay of a cross-site frame does
+not reliably reach the image, whereas an overlay in the top document always covers the frame's box. A frame that goes
+away between listing the frames and the driver resolving their masks (it detaches, or the process of a cross-site frame
+closes) fails the whole call, so the call is repeated over a fresh listing until it gets through or the budget is spent.
 """
 
 from __future__ import annotations
@@ -41,9 +42,14 @@ from .selectors import PASSWORD_FIELD_SELECTOR
 from .timeout import is_timeout_error
 
 if TYPE_CHECKING:
-    from patchright.async_api import Locator, Page
+    from collections.abc import Sequence
+
+    from patchright.async_api import Frame, Locator, Page
 
 logger = logging.getLogger(__name__)
+
+# The iframes and framesets of the top document: the boxes a frame's content is seen through.
+_EMBEDDED_FRAMES_SELECTOR = "iframe, frame"
 
 type _ImageType = Literal["png", "jpeg"]
 
@@ -95,8 +101,8 @@ async def capture_page_screenshot(
         budget_s: Seconds the caller may be kept waiting, a request that waits for an earlier one on the page included.
         image_type: Image format.
         quality: JPEG quality. Only with ``image_type="jpeg"``: the driver rejects it for PNG.
-        mask_passwords: Paint over the password fields of the page's document and of every frame in it. ``False`` only
-            for an image shown solely to the person operating the page.
+        mask_passwords: Paint over the password fields of the page's document and of every frame in it, and the iframes
+            of the page when a frame holds one. ``False`` only for an image shown solely to the person operating the page.
 
     Raises:
         ScreenshotUnavailableError: No image within the budget, or an earlier request on the page is stalled.
@@ -154,11 +160,12 @@ async def _take(
     loop = asyncio.get_running_loop()
     while True:
         try:
+            masks = await _password_masks(page) if mask_passwords else None
             return await page.screenshot(
                 type=image_type,
                 quality=quality,
                 full_page=False,
-                mask=_password_masks(page) if mask_passwords else None,
+                mask=masks,
                 # Frees a slow but alive page; a stalled one mostly ignores it, which is what the bounded wait is for.
                 timeout=max(_MIN_TIMEOUT_MS, (deadline - loop.time()) * 1000),
             )
@@ -170,18 +177,31 @@ async def _take(
         await asyncio.sleep(_RETRY_PAUSE_S)
 
 
-def _password_masks(page: Page) -> list[Locator]:
-    """One password-field locator per frame of the page, the main frame included.
+async def _password_masks(page: Page) -> list[Locator]:
+    """One password-field locator per frame of the page, the main frame included, plus the page's iframe boxes.
 
     The overlay of a frame in another process reaches the image only when the document embedding it is redrawn by the
     same call. A page without password fields of its own would leave that to chance, so when it has frames, its
     ``head``, which has no box and paints nothing, is masked as well: the mask entry alone redraws the top document.
+    When a child frame holds a password field, the boxes of the top document's iframes are masked too, which hides a
+    cross-site frame's pixels the same way the top document's own overlays do.
     """
     frames = page.frames
     masks = [frame.locator(PASSWORD_FIELD_SELECTOR) for frame in frames]
     if len(frames) > 1:
         masks.append(page.locator("head"))
+        if await _holds_password_field(frames[1:]):
+            masks.append(page.locator(_EMBEDDED_FRAMES_SELECTOR))
     return masks
+
+
+async def _holds_password_field(frames: Sequence[Frame]) -> bool:
+    """Whether any of *frames* holds a password field. A frame that cannot answer is taken to hold one."""
+    counts = await asyncio.gather(
+        *(frame.locator(PASSWORD_FIELD_SELECTOR).count() for frame in frames),
+        return_exceptions=True,
+    )
+    return any(not isinstance(count, int) or count > 0 for count in counts)
 
 
 def _frame_vanished(error: Exception, page: Page) -> bool:

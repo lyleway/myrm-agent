@@ -196,9 +196,10 @@ async def wait_smart(
 
     Strategy:
     1. Fast path: SPA stable, then networkidle; each probe waits at most min(max_ms × 0.3, 500ms)
-    2. Only a confirmed SPA-stable page is ``both``; a networkidle answer alone is ``network_only``
+    2. Only a confirmed SPA-stable page is ``both`` from the fast path; a networkidle answer alone is ``network_only``
     3. A probe that cannot judge (no tracker, timeout) hands the decision to the next step
-    4. Nothing confirmed in the fast path → hybrid with the remaining budget
+    4. Nothing confirmed in the fast path → hybrid with the remaining budget; its answer is returned as it is, so
+       ``both``, ``quiet``, ``network_only`` or ``capped`` all reach the caller with the reason that was confirmed
     """
     fast_timeout_ms = min(int(max_ms * 0.3), 500)
 

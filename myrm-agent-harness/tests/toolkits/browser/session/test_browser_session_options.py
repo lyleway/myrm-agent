@@ -15,8 +15,7 @@ from myrm_agent_harness.toolkits.browser.session import browser_session as brows
 from myrm_agent_harness.toolkits.browser.session.dialog_manager import DialogPolicy
 from myrm_agent_harness.toolkits.browser.session.snapshot_result import SnapshotResult
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo, SnapshotMeta
-
-from ..test_browser_session import _FakePool
+from tests.toolkits.browser._browser_session_fakes import _FakePool
 
 _BUTTON = RefInfo(role="button", name="Go")
 

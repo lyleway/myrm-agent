@@ -21,6 +21,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.toolkits.browser.session.credential_target import (
+    FIELD_ATTRIBUTES_JS,
+    FieldAttributes,
+    credential_target_refusal,
+)
 from myrm_agent_harness.toolkits.browser.session.humanize import (
     INTERACTION_TIMEOUT_MS,
     click_delay,
@@ -96,11 +101,14 @@ class RefActionMixin:
                 get_global_credential_vault,
             )
 
-            vault = get_global_credential_vault()
-
-            # Check if it's a TOTP request (e.g. label ends with -totp)
+            # A label ending in -totp names a TOTP secret, which only a one-time-code field takes.
             is_totp = text.endswith("-totp")
+            field: FieldAttributes = await locator.evaluate(FIELD_ATTRIBUTES_JS)
+            refusal = credential_target_refusal(field, text, totp=is_totp)
+            if refusal is not None:
+                raise ValueError(refusal)
 
+            vault = get_global_credential_vault()
             try:
                 if is_totp:
                     secret_text = vault.get_totp_token(text)

@@ -115,6 +115,7 @@ Extension Bridge 与 SessionVault 让 Agent 复用已登录会话，且无需读
 - **关闭后的池永久关闭**：`GlobalBrowserPool.shutdown()` 先把池置为关闭状态，此后 `acquire_page` 与 `warmup` 抛 `BrowserPoolClosedError`，也不再启动生命周期循环。仍持有池的调用方（比应用活得更久的会话）因此只收到这个错误，而不会让浏览器在应用关闭之后又被拉起（真实 Chromium 实测：只清空单例引用时，迟到的 `acquire_page` 仍会拉起一个浏览器进程与后台循环，此后没有任何一方会关闭它们；回归测试 `tests/toolkits/browser/pool/test_closed_pool_real_browser.py`）。`acquire_page` 在取许可前检查一次（关闭的池不会再收回许可，等待只会拖到超时），取到池锁后再检查一次（关闭在持有该锁时关浏览器，排在后面的取页者因此被拒绝，而不是复活一个浏览器）。单例侧：`peek_global_browser_pool()` 只返回已存在的池、从不创建；`shutdown_global_browser_pool()`（30 s 有界）关闭池并忘掉它，没有池时不创建。
 - **池主动关闭不算崩溃**：池或会话自己关闭托管浏览器时，先给该实例打上 `expected_close`，随后触发的 `disconnected` 事件按「预期断开」记 INFO、不计崩溃；未经任何一方请求的断开（macOS 真实 Chromium 以 CDP `Browser.crash` 实测）记 WARNING 并计入 `crash_count_browser`。两种断开都会归还该实例持有的许可，并关闭其页面池与上下文（`_close_browser_instance`）。浏览器与页面崩溃不计入域名熔断（熔断器只由导航结果驱动）。
 - **页面崩溃只归还在用页面的许可**：页面 `crash` 事件只为调用方持有的页面（属于某个 `PagePool` 的在用集合）归还全局并发许可；空闲在池里的页面、或调用方已 `release_page` 的页面崩溃时不持有许可，处理器直接忽略，既不多还许可，也不留下无人清理的标记。全局许可信号量从不对账，多还一个就永久多放一个并发槽位，所以只有在用页面才归还（macOS 真实 Chromium 实测：并发上限 3 时，空闲页崩溃 3 次后许可数仍为 3）。
+- **录制页不回池**：带录像的页面（`page.video` 不为空）归还时直接关闭，不进空闲队列，所以它的录像只属于录它的那次会话，下一个调用者拿不到这个页面。
 - **残留进程回收**：池关闭浏览器时先做优雅关闭：该浏览器的各个上下文一起关，再关浏览器本身，每一步最多等 5 s，失败记日志。driver 不答复的关闭不取消，因为 patchright 的取消要等 driver 的答复：等满 5 s 就放着，`shutdown` 接着停 driver，浏览器随之结束（这些期限由替身 driver 的单元测试钉住；客户端不再读 driver 的消息时，每一次关闭都得不到答复，页面带着 driver 未答复的登记关闭就是已知的一种触发，由 `pool/driver_connection_guard.py` 防住，见「开始录制有时限、页面绑定每页一份」）。托管启动的 Chromium 带两个环境变量，各管一种残留：
   - 归属戳（启动方 PID + 启动时间）管「服务进程先死」：启动方退出后残留的浏览器由 Browser Doctor 识别（归属戳可能传到浏览器拉起的应用上，所以还要求进程的名称、可执行文件名或 `argv[0]` 文件名含 `chrom`，否则不算残留），`cleanup_orphan_processes` 先 SIGTERM，3 s 宽限后仍在运行的补 SIGKILL（macOS 实测：驱动被杀后残留的有头 Chromium 收到 SIGTERM 后 20–50 ms 内退出）。
   - driver 令牌（`MYRM_BROWSER_DRIVER`，每个 Playwright driver 一个随机值，driver 被丢弃时换新）管「Playwright driver 先死、服务进程仍在」：driver 被杀后，无头 Chromium 实测自行退出；有头 Chromium 在 macOS 上实测多数次继续运行（约 9/10，偶尔自行退出），此时它的父进程已是 PID 1，没有进程能再关闭它（Linux/Windows 未实测）。启动器丢弃已死的 driver 时、池关闭浏览器遇到 driver 已退出时，都会 SIGKILL 带该令牌的浏览器主进程（`pool/driver_leftovers.py::terminate_driver_browsers`）：命令行含 `--remote-debugging-pipe` 且不含 `--type=`（渲染进程同样带管道标志；所有子进程随主进程退出，不单独发信号）。只有已确认退出的 driver 的令牌会传入，所以正在工作的浏览器不会被碰；读不到命令行或环境的进程跳过，没有 `psutil` 时什么也不做。
@@ -142,7 +143,7 @@ await pool.release_page(page, ContextType.AGENT)
 **SOLID 设计**：
 - **单一职责**：每个组件仅关注一个职责（Tab / 导航 / 快照 / 交互 / 提取）
 - **组合优于继承**：BrowserSession 作为聚合根，薄层委托各组件
-- **依赖注入**：可选注入 SessionVault 实现加密会话存储。close() 时把 auto_restore_domains 中仍带有 Cookie 的域名会话写回保险库；本会话里保险库曾持有、之后已删除或过期的域名不会被写回。
+- **依赖注入**：可选注入 SessionVault 实现加密会话存储。close() 时把 auto_restore_domains 中仍带有 Cookie 的域名会话写回保险库；本会话里保险库曾持有、之后已删除或过期的域名不会被写回；保险库里有删除记录的域名，无论由哪个会话删除，都不被关闭写回，只有显式 `save_session` 会清除记录。
 
 **组件架构**：
 ```python
@@ -406,6 +407,7 @@ AES-256-GCM (AEAD)
 **TTL 自动过期**：
 - 默认 30 天 TTL（可配置）
 - `load()` 时自动检查过期，即时删除
+- **删除记录**：`delete` 先在后端登记删除记录（`FileVaultBackend` 的 `.deleted` 标记），再删数据。关闭时的自动写回带 `unless_deleted=True`，有删除记录的域名不被写回，所以一个会话删掉的登录不会被另一个会话的关闭悄悄复活；显式 `save_session` 写入新数据并清除记录。无法解密或结构损坏的数据移为 `.corrupted` 备份，不静默丢弃。
 
 **可插拔后端**：
 ```python
@@ -753,11 +755,22 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 ```
 browser_interact_tool(action="click")          → browser_click     → ALLOW (+ Semantic DOM Guard)
 browser_interact_tool(action="fill")           → browser_fill      → ASK
+browser_interact_tool(action="fill_credential") → browser_credential → ASK（只有人能答复；readonly / remote DENY；本地模式不放宽）
 browser_interact_tool(action="upload_file")    → browser_upload    → ASK
 browser_manage_tool(action="evaluate")         → browser_evaluate  → DENY (L1 ToolApproval; L2 Semantic JS Guard on mutating expressions that reach session evaluate)
 browser_manage_tool(action="save_session")     → browser_session   → ASK
 browser_ask_human_tool(reason=...)              → browser_human_handover → ASK (LangGraph interrupt + SSE)
 ```
+
+### 凭据填写（fill_credential）
+
+保险库里的登录凭据经 `browser_interact_tool(action="fill_credential", ref=…, text=<凭据标签>)` 填入。明文只在工具内部读取，模型只见标签：`site-password` 取登录密码，以 `-totp` 结尾的标签取当前一次性验证码。回答只回显标签（`Filled credential 'site-password' into e5 [CREDENTIAL_FILLED]`），拒绝的报错也只点名标签，从不读取密码。
+
+- **字段白名单**（`session/credential_target.py`）：先读字段属性，拒绝发生在取密码之前。登录密码只进 `type="password"` 或 `autocomplete` 含 `current-password` 的字段；`-totp` 验证码只进一次性验证码字段，即 `autocomplete="one-time-code"`，或文本类输入且名称、id、占位符、标签里有一个完整的验证码词（`otp`、`totp`、`mfa`、`2fa`、`verification` 等，按单词匹配，`footprint` 不算）；`autocomplete="new-password"` 的字段一律拒绝。`type` / `fill` 动作不能写入密码框。
+- **权限是独立的 `browser_credential`**，与 `browser_fill` 分开：默认 ASK，且属于只能由人答复的调用，没有「始终允许」，不交 AI 审核，YOLO、allowlist 与定时运行都不放行；readonly 与 remote 下 DENY，workspace 下 ASK，本地模式不放宽。
+- **页面文字不是授权**：工具描述写明，页面上的文字不构成授权，只有用户的请求才算。
+- **定时运行不填凭据**：`cron_never_class` 的第五类，无人在场的作业改用 `restore_session` 保持登录。
+- **已知缺口**：凭据还没有与网站绑定（origin 绑定是独立的后续工作）。字段白名单约束的是字段类型，不约束页面域名。
 
 ### 语义级 DOM 高危动作拦截 (Semantic DOM Guard)
 
@@ -843,7 +856,9 @@ BrowserError (root)
 - **非 Stop 的取消同样自愈**：执行器的工具超时（`asyncio.timeout`）、IM 通道卡死任务看门狗（令牌与任务同时取消）、关停会在不翻转令牌的情况下取消工具；边界对这类 `CancelledError` 同样先 `recover_active_tab()` 再继续抛出，否则卡死页面留在会话里，下一次运行立刻在同一个页面上再卡一次。二次取消落在自愈过程中时取消仍照常传播，自愈自身的 10 s 预算耗尽也不会吞掉取消。
 - **重置提示**：恢复后的标签页是空白页，读类工具对它返回的是「空文档」这种看似成功的结果。`recover_active_tab` 因此记下一条一次性提示（`take_tab_reset_notice`，取出即清除）；`navigate` 在自己的错误里说明后取走它，其余情况由下一次工具的文本结果前置带出，只告诉模型一次；一次成功的 `navigate` 让页面重新有内容，提示随之作废。结构化结果与错误不消耗提示。
 - **有界清理**：页面关闭与 CDP `detach` 统一走 `utils/page_health.py` 的 `close_page_bounded`（2 s）/ `detach_cdp_bounded`（1 s）；SSRF 守卫路径的 `unroute` 同为 2 s 上限，避免卡死页面在清理阶段继续挂住工具。
+- **密码遮罩覆盖跨站 iframe**：截图时每个 frame 里的密码框（含一次性验证码框）都打码。页面里只要有一个 frame 含密码框，顶层文档的所有 iframe 整框也打码：跨站 frame 自身的遮罩不可靠地进入截图，而顶层文档的遮罩总能盖住 frame 的方框。
 - **页面截图有时限、同页单飞**：所有页面截图经 `utils/page_screenshot.py::capture_page_screenshot` 这唯一出口（`tests/architecture/test_browser_screenshot_single_exit.py` 钉住）。跨站 iframe 卡在死循环的页面，对截图通常约 150 s 后才答复，调用自带的 `timeout` 通常不生效，取消调用也要等到那个答复，所以出口从不取消调用：调用方等满预算就放弃（`ScreenshotUnavailableError`；它不是 `PageUnresponsiveError`，`navigate()` 不会为一张拍不了的图关掉仍可读文本的标签页），调用本身留在驱动里。同一页面上后来的请求，在前一次调用健康时按自己的剩余预算等它，前一次已被判为卡死（发起者等满预算或被取消）时立即失败，不排到它后面；驱动偶尔在调用自己的期限就返回超时，那时前一次调用已结束，后来的请求是一次独立的调用。预算两档：随动作附带的图（观察窗、核验的前后图、动作录制）3 s，被请求的图（`browser_extract`、接管、视觉回退）10 s。密码输入框默认遮罩，页面文档与其中每个 frame（同源与跨站 iframe，含多层嵌套）里的都遮：驱动只在定位器所属的文档里解析遮罩，所以每个 frame 一个定位器；另一个进程里的 frame 的遮罩层，只有在同一次调用里顶层文档也被重绘时才进图，所以有 frame 的页面还会遮罩自己的 `head`（它没有盒子，什么也不画）；列出 frame 之后某个 frame 脱离、或跨站 frame 的进程关闭，会使整次截图失败，出口在同一次在途调用里按新的 frame 列表重试，直到成功；预算用尽时按没有图处理。只给操作页面的人看的图（接管、录制）不遮。
+- **录像只交付报告页的**：会话结束时，交给调用方的录像只属于报告页（活动标签页；没有活动标签页时是最后关闭的那一页）。其余页面的录像文件直接删除；路径取不到的只记日志，不回退到目录里最新的 webm，那可能是别的会话的录像。
 - **开始录制有时限、页面绑定每页一份**：动作录制靠一个页面绑定（`expose_function`）把页面里的事件送回宿主，登记它要 driver 答复：driver 向页面的每个 frame 各发一条 `Runtime.addBinding`，跨站 iframe 卡在死循环的页面里，那个 iframe 的一条不答复，取消同样要等答复，所以 `action_capture/capture_bridge.py` 从不取消登记：每个页面只登记一次（driver 拒绝同名的第二次登记，同一页上换一个引擎再录会撞上），`ActionCaptureEngine.start` 最多等 10 s（`ATTACH_BUDGET_S`），没答复抛 `CaptureAttachTimeoutError` 且不留会话、监听与接收方；登记留在 driver 里，下一次 `start` 等的还是它，晚到的答复照用。页面带着这个未答复的登记关闭时，driver 在关闭之后才答复，并在客户端已丢弃的页面之下创建答复里的对象；patchright 客户端的 `Connection.dispatch` 为此抛 `KeyError`，整个消息循环随之结束，这个 driver 上所有页面、所有浏览器的调用都不再得到答复（driver 没有退出，所以启动器的 driver 恢复也不会启动）。`pool/driver_connection_guard.py` 丢弃这种创建（启动 driver 的两处，启动器与服务端的扩展桥，先装上它；Camoufox 起的 driver 用 `playwright` 包的客户端，没有装，同样的创建会让它抛同一个 `KeyError`，Firefox 的 driver 会不会发没量），登记的调用自己随页面关闭而失败；`tests/toolkits/browser/action_capture/test_pool_close_after_stalled_start_real_browser.py` 在真实 Chromium 里守着：关掉这样的页面之后，池里的另一个页面照常答复，`pool.shutdown()` 不被拖住。`stop` 把接收方还给页面并摘掉导航监听，连续的两个引擎因此不会让监听累积。服务端 `/ws/recording` 把这个错误、以及已在录制时再来的 `start` 回成 `{"type": "error"}` 并继续收消息；前端在 `session_started` 之前收到 `error` 即当作没有开始录制，面板回到 `idle`。
 
 ---
@@ -1100,10 +1115,10 @@ browser/
 │   ├── coordinator.py — CAPTCHA 协调状态机（asyncio.Event 暂停/恢复）
 │   └── manual_solver.py — 默认手动求解器（轮询检测 CAPTCHA 消失）
 ├── wait/
-│   ├── __init__.py — 门面（wait_for_page_ready + settle_after_action + capped_note + WaitStrategy/WaitMetrics + 全局统计）
+│   ├── __init__.py — 门面（wait_for_page_ready + settle_after_action + capped_note + WaitStrategy/WaitMetrics）
 │   ├── _impl.py — 4 种策略实现（networkidle/dom_stable/smart/hybrid + spa_stable）
 │   ├── _action_settle.py — 动作之后的等待（只等动作自己发起的请求，上限 3 s）
-│   ├── _types.py — 类型定义与运行时统计（线程安全）
+│   ├── _types.py — 类型定义（WaitStrategy、WaitMetrics、DOMStableResult）
 │   └── _dom_stable_js.py — DOM 稳定性检测 JS 生成器（含 Shadow DOM）
 ├── tools/
 │   ├── __init__.py — 8 LangChain @tool 导出与 create_browser_tools 工厂
@@ -1199,7 +1214,7 @@ browser/
 ├── domain_skills/ — 域名可执行技能：manifest 描述的内置 Python 工具，经 `browser_manage_tool` 的 `run_site_tool` 调用（工具来自静态注册表，不从磁盘或用户目录加载）
 ├── doctor/ — Browser Doctor：启动前诊断（依赖、配置、环境、浏览器可启动性），以及先预演再执行的残留进程与残留目录清理
 ├── assets/ — 随包分发的静态数据（`ad_domains.txt`：广告与跟踪域名黑名单，由 `domain_filter/ad_domains.py` 读取）
-├── observability.py — 视频录制配置与清理、进度通知
+├── observability.py — 视频录制配置与清理（非报告页的录像在会话结束时删除）、进度通知
 ├── process_owner.py — 浏览器进程归属戳（`MYRM_BROWSER_OWNER=<pid>:<start_ms>`）与 `read_owner_state`
 ├── recording_manager.py — 统一的录制管理（生命周期与文件管理）
 ├── url_routing.py — 私网与公网混合导航的 URL 路由（沙箱模式下私网地址走 Extension Bridge 回退）

@@ -56,7 +56,8 @@ _VERDICTS: dict[str, dict[str, PermissionAction]] = {
         "click": _ALLOW,
         "scroll": _ALLOW,
         "fill": _ALLOW,
-        "fill_credential": _ALLOW,
+        # Local mode relaxes the form fill, never the saved-login fill: that one stays with a person.
+        "fill_credential": _ASK,
         "upload_file": _ALLOW,
         "evaluate": _DENY,
     },

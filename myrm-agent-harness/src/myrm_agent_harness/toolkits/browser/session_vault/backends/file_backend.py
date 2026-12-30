@@ -189,3 +189,16 @@ class FileVaultBackend:
             logger.info("Backed up corrupted session to %s", corrupted_path)
         except Exception as exc:
             logger.warning("Failed to backup corrupted session: %s", exc)
+
+    async def mark_deleted(self, domain: str) -> None:
+        """Create the deletion record of *domain* as an empty ``.deleted`` file next to its session file."""
+        self._deleted_marker(domain).touch()
+
+    async def is_deleted(self, domain: str) -> bool:
+        return self._deleted_marker(domain).exists()
+
+    async def clear_deleted(self, domain: str) -> None:
+        self._deleted_marker(domain).unlink(missing_ok=True)
+
+    def _deleted_marker(self, domain: str) -> Path:
+        return self._path(domain).with_suffix(".deleted")

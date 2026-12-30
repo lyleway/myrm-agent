@@ -16,8 +16,7 @@ from myrm_agent_harness.toolkits.browser.session.browser_session_navigation_mixi
     _camoufox_launch_tool_error,
 )
 from myrm_agent_harness.utils.errors import ToolError
-
-from ..test_browser_session import _FakePool
+from tests.toolkits.browser._browser_session_fakes import _FakePool
 
 
 @pytest.fixture()

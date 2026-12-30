@@ -19,8 +19,7 @@ from myrm_agent_harness.toolkits.browser.pool.extension_bridge import ExtensionT
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.session import browser_session_navigation_mixin as navigation
 from myrm_agent_harness.utils.errors import ToolError
-
-from ..test_browser_session import _FakePool
+from tests.toolkits.browser._browser_session_fakes import _FakePool
 
 _URL = "https://example.com/cart"
 

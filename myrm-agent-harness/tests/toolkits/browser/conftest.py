@@ -6,13 +6,16 @@ import atexit
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser.pool import GlobalBrowserPool
+from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
+from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVaultBackend
 from myrm_agent_harness.toolkits.browser.session_vault.backends.file_backend import load_or_create_key
+from tests.toolkits.browser._browser_session_fakes import _FakePool
 from tests.toolkits.browser._session_persistence_support import loopback_server
 
 if TYPE_CHECKING:
@@ -57,6 +60,39 @@ def vault_key(tmp_path: Path) -> bytes:
 @pytest.fixture
 def session_vault(vault_dir: Path, vault_key: bytes) -> SessionVault:
     return SessionVault(FileVaultBackend(vault_dir), vault_key)
+
+
+@pytest.fixture
+def mock_pool() -> _FakePool:
+    return _FakePool()
+
+
+@pytest.fixture
+def mock_session_vault() -> MagicMock:
+    """Mock SessionVault for session persistence tests."""
+    vault = MagicMock()
+    vault.save = AsyncMock(return_value=True)
+    vault.load = AsyncMock(return_value=None)
+    vault.delete = AsyncMock(return_value=True)
+    vault.list_domains = AsyncMock(return_value=[])
+    return vault
+
+
+@pytest.fixture
+def browser_session(mock_pool: _FakePool) -> BrowserSession:
+    """BrowserSession without tabs — tests call new_tab() as needed."""
+    return BrowserSession(mock_pool, ContextType.AGENT, allow_private_networks=True)
+
+
+@pytest.fixture
+def browser_session_with_vault(mock_pool: _FakePool, mock_session_vault: MagicMock) -> BrowserSession:
+    """BrowserSession with SessionVault for session persistence tests."""
+    return BrowserSession(
+        mock_pool,
+        ContextType.AGENT,
+        session_vault=mock_session_vault,
+        allow_private_networks=True,
+    )
 
 
 def _cleanup_browser_child_processes() -> None:

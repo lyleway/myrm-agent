@@ -9881,6 +9881,7 @@
       "git_metadata_write": "This action would change Git settings that can run commands later: {subject}",
       "sensitive_file": "This file may contain private information: {subject}",
       "domain_requires_approval": "This domain is not on the allowed list: {subject}",
+      "credential_fill": "This would fill a saved login into the page: {subject}",
       "shell_threat": "This command needs your confirmation before it runs: {subject}"
     },
     "highRiskIntercepted": {
@@ -15465,6 +15466,7 @@
           "fileWrite": "File Write",
           "browserNavigate": "Browser Navigate",
           "browserFill": "Form Fill",
+          "browserCredential": "Saved Login Fill",
           "browserSession": "Session Mgmt"
         },
         "notice": {
@@ -15772,6 +15774,7 @@
         "code_interpreter": "Commands & Code",
         "browser_navigate": "Browser Navigate",
         "browser_fill": "Browser Fill Form",
+        "browser_credential": "Saved Login Fill",
         "browser_upload": "Browser Upload",
         "browser_download": "Browser Download",
         "browser_session": "Browser Session",

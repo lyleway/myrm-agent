@@ -12,8 +12,7 @@ from myrm_agent_harness.toolkits.browser.pool import ContextType
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.session import browser_session_lifecycle_mixin as lifecycle
 from myrm_agent_harness.toolkits.browser.session.origin_visits import track_origin_visits
-
-from ..test_browser_session import _FakePage, _FakePool
+from tests.toolkits.browser._browser_session_fakes import _FakePage, _FakePool
 
 _ORIGIN = "https://example.com"
 _COOKIE = {"name": "sid", "value": "1", "domain": "example.com", "path": "/"}

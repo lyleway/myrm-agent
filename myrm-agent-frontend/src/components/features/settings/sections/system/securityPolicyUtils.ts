@@ -19,6 +19,7 @@ export const KNOWN_PERMISSIONS = [
   'code_interpreter',
   'browser_navigate',
   'browser_fill',
+  'browser_credential',
   'browser_upload',
   'browser_download',
   'browser_session',

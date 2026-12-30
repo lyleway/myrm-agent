@@ -19,6 +19,7 @@ export const APPROVAL_REASON_CODES = [
   'sensitive_file',
   'domain_requires_approval',
   'shell_threat',
+  'credential_fill',
 ] as const;
 
 export type ApprovalReasonCode = (typeof APPROVAL_REASON_CODES)[number];

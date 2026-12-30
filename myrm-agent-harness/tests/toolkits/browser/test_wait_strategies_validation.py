@@ -107,37 +107,6 @@ async def test_task_cancellation_cleanup():
 
 
 @pytest.mark.asyncio
-async def test_stats_precision_with_float():
-    """验证统计精度（使用float存储）."""
-    from myrm_agent_harness.toolkits.browser.wait import (
-        _global_stats,
-        reset_wait_strategy_stats,
-    )
-
-    reset_wait_strategy_stats()
-
-    # 记录一些小数时间
-    _global_stats.record_call(WaitStrategy.SMART, "network_only", 10)
-    _global_stats.record_call(WaitStrategy.SMART, "network_only", 11)
-    _global_stats.record_call(WaitStrategy.SMART, "network_only", 12)
-
-    stats = _global_stats.get_stats()
-
-    # 平均应该是 (10+11+12)/3 = 11.0（精确）
-    assert stats["avg_elapsed_ms"] == 11.0
-    assert stats["total_calls"] == 3
-
-    # 继续累加
-    _global_stats.record_call(WaitStrategy.SMART, "network_only", 13)
-
-    stats = _global_stats.get_stats()
-
-    # 平均应该是 (10+11+12+13)/4 = 11.5（精确）
-    assert stats["avg_elapsed_ms"] == 11.5
-    assert stats["total_calls"] == 4
-
-
-@pytest.mark.asyncio
 async def test_extreme_timeout_values():
     """验证极端超时值的处理."""
     mock_page = MagicMock()
@@ -166,34 +135,3 @@ async def test_page_closed_scenario():
     assert metrics.strategy == WaitStrategy.NETWORKIDLE
     assert metrics.reason == "capped"
     assert metrics.elapsed_ms >= 0
-
-
-@pytest.mark.asyncio
-async def test_concurrent_stats_updates():
-    """验证并发统计更新的正确性."""
-    import concurrent.futures
-
-    from myrm_agent_harness.toolkits.browser.wait import (
-        _global_stats,
-        reset_wait_strategy_stats,
-    )
-
-    reset_wait_strategy_stats()
-
-    def record_batch(count: int):
-        for i in range(count):
-            _global_stats.record_call(WaitStrategy.SMART, "network_only", i % 100)
-
-    # 10个线程，每个记录100次
-    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
-        futures = [executor.submit(record_batch, 100) for _ in range(10)]
-        concurrent.futures.wait(futures)
-
-    stats = _global_stats.get_stats()
-
-    # 验证：应该正好1000次调用
-    assert stats["total_calls"] == 1000
-    assert stats["smart_fast_path_hits"] == 1000
-
-    # 验证平均值合理
-    assert 0 <= stats["avg_elapsed_ms"] <= 100

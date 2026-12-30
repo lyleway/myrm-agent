@@ -292,7 +292,7 @@ PARENT_BOUND_WRITER_TOOLS: frozenset[str] = frozenset(
 _INTERACT_ACTION_MAP: dict[str, str] = {
     "fill": "browser_fill",
     "type": "browser_fill",
-    "fill_credential": "browser_fill",
+    "fill_credential": "browser_credential",
     "upload_file": "browser_upload",
     "scroll": "browser_scroll",
 }

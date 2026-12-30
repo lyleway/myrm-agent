@@ -52,6 +52,7 @@ _READONLY_MUST_DENY = (
     "code_interpreter",
     "browser_evaluate",
     "browser_fill",
+    "browser_credential",
     "browser_upload",
     "browser_download",
 )

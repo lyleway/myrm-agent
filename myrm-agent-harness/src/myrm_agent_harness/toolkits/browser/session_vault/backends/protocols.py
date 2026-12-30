@@ -70,3 +70,19 @@ class SessionVaultBackend(Protocol):
             data: Corrupted encrypted bytes
         """
         ...
+
+    async def mark_deleted(self, domain: str) -> None:
+        """Record that *domain* was deleted, until an explicit save clears the record.
+
+        Raises:
+            OSError: If the record cannot be written
+        """
+        ...
+
+    async def is_deleted(self, domain: str) -> bool:
+        """Whether *domain* carries a deletion record."""
+        ...
+
+    async def clear_deleted(self, domain: str) -> None:
+        """Remove the deletion record of *domain*, if there is one."""
+        ...

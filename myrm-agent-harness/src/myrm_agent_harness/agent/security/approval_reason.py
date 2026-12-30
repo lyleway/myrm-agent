@@ -32,14 +32,19 @@ class ApprovalReasonCode(StrEnum):
     SENSITIVE_FILE = "sensitive_file"
     DOMAIN_REQUIRES_APPROVAL = "domain_requires_approval"
     SHELL_THREAT = "shell_threat"
+    CREDENTIAL_FILL = "credential_fill"
 
 
 # The writes that decide what runs for the user later without their further say: the instruction files every session
-# obeys, and the hooks and settings git runs by itself. The automatic approvers judge a call by what the model says
-# about it, a page the agent just read can have written that text, and an allowlist entry answers for a call the
-# user saw earlier, so a person alone answers these.
+# obeys, and the hooks and settings git runs by itself; and a fill of a saved login, which hands a secret to the page
+# the agent is on. The automatic approvers judge a call by what the model says about it, a page the agent just read can
+# have written that text, and an allowlist entry answers for a call the user saw earlier, so a person alone answers these.
 HUMAN_ONLY_CODES: frozenset[ApprovalReasonCode] = frozenset(
-    {ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE, ApprovalReasonCode.GIT_METADATA_WRITE}
+    {
+        ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE,
+        ApprovalReasonCode.GIT_METADATA_WRITE,
+        ApprovalReasonCode.CREDENTIAL_FILL,
+    }
 )
 
 

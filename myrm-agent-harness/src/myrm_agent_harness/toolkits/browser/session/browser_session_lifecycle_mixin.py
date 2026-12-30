@@ -178,14 +178,7 @@ class BrowserSessionLifecycleMixin(SessionHost):
             if self._recording_manager.har_active:
                 logger.warning("HAR recording was still active during session close, cleaning up state")
 
-        video_path = None
-        if self._observability and self._observability.recording_enabled:
-            try:
-                page = self._tab_controller.get_active_page()
-                if page.video:
-                    video_path = Path(await page.video.path())
-            except Exception as e:
-                logger.warning("Failed to get video path: %s", e)
+        reported_video, discarded_videos = await self._recording_files()
 
         if self._download_manager is not None:
             await self._download_manager.cleanup()
@@ -211,9 +204,35 @@ class BrowserSessionLifecycleMixin(SessionHost):
                 logger.warning(f"Failed to destroy context during session close: {e}")
 
         if self._observability:
-            self._observability.cleanup_recording(video_path)
+            self._observability.cleanup_recording(reported_video, discarded_videos)
 
         logger.info("BrowserSession: closed session")
+
+    async def _recording_files(self) -> tuple[Path | None, list[Path]]:
+        """The video of the reported page, and the videos of the session's other pages, which are not reported.
+
+        Resolved before the tabs close. A closed page names its file just the same, so the reported page's video is
+        read even when that page closed before the session ended.
+        """
+        if self._observability is None or not self._observability.recording_enabled:
+            return None, []
+        reported_page = self._tab_controller.reported_page()
+        reported: Path | None = None
+        discarded: list[Path] = []
+        for page in self._tab_controller.recording_pages():
+            video = page.video
+            if video is None:
+                continue
+            try:
+                path = Path(await video.path())
+            except Exception as exc:
+                logger.warning("Failed to get video path: %s", exc)
+                continue
+            if page is reported_page:
+                reported = path
+            else:
+                discarded.append(path)
+        return reported, discarded
 
     async def _auto_save_sessions_before_close(self) -> None:
         """Save the live login of each auto_restore domain before the context is released.
@@ -221,9 +240,9 @@ class BrowserSessionLifecycleMixin(SessionHost):
         A session is written back under the origin the vault bound it to; a domain the vault has never held is
         bound to the origin of the active page. That origin's localStorage is taken live only once a document of it has
         loaded in this context since the stored copy reached it; before that the stored copy stands, so an origin this
-        session never opened keeps its saved login. A domain this session has seen in the vault, or deleted here, that
-        the vault no longer holds was deleted or expired on purpose: its live cookies are stale and are not written back
-        until save_session saves it again.
+        session never opened keeps its saved login. A domain the vault no longer holds is not written back when it was
+        deleted (its deletion record stands in any session) or when this session saw it expire: its live cookies are
+        stale until save_session saves it again.
         """
         persistence = self._persistence
         if persistence is None:
@@ -250,7 +269,9 @@ class BrowserSessionLifecycleMixin(SessionHost):
                 bound_origin = entry.origin if entry is not None else None
                 origin = bound_origin or active_origin
                 origin_loaded = origin in origin_visit_log(context)
-                result = await persistence.save(context, domain, origin, origin_loaded=origin_loaded)
+                result = await persistence.save(
+                    context, domain, origin, origin_loaded=origin_loaded, unless_deleted=True
+                )
                 if result.startswith("Error:"):
                     logger.warning("Auto-save skipped for %s: %s", domain, result)
                     continue
