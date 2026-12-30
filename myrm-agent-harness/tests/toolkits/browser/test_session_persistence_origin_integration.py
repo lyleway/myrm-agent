@@ -16,7 +16,6 @@ Run with: pytest -m integration tests/toolkits/browser/test_session_persistence_
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -24,43 +23,8 @@ import pytest
 from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
-from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVaultBackend
-from myrm_agent_harness.toolkits.browser.session_vault.backends.file_backend import (
-    load_or_create_key,
-)
 from myrm_agent_harness.toolkits.browser.utils.private_origins import private_origin_grants
-from tests.toolkits.browser._session_persistence_support import loopback_server, plant_state, read_state
-
-
-@pytest.fixture(scope="module")
-def http_origin() -> Iterator[str]:
-    """Threaded loopback HTTP server serving a minimal HTML page."""
-    with loopback_server() as origin:
-        yield origin
-
-
-@pytest.fixture(scope="module")
-async def browser_pool() -> GlobalBrowserPool:
-    """Real browser pool — one Chromium, warmed up once for the whole module."""
-    pool = GlobalBrowserPool(max_browsers=1)
-    await pool.warmup(browsers=1, pages_per_context=2)
-    yield pool
-    await pool.shutdown()
-
-
-@pytest.fixture
-def vault_dir(tmp_path: Path) -> Path:
-    return tmp_path / "session_vault"
-
-
-@pytest.fixture
-def vault_key(tmp_path: Path) -> bytes:
-    return load_or_create_key(tmp_path / "vault.key")
-
-
-@pytest.fixture
-def session_vault(vault_dir: Path, vault_key: bytes) -> SessionVault:
-    return SessionVault(FileVaultBackend(vault_dir), vault_key)
+from tests.toolkits.browser._session_persistence_support import loopback_server, plant_state, read_state, save_login
 
 
 @pytest.mark.integration
@@ -207,27 +171,6 @@ async def test_close_writes_back_under_the_bound_origin_when_another_origin_is_o
     ]
 
 
-async def _save_login(
-    browser_pool: GlobalBrowserPool,
-    session_vault: SessionVault,
-    origin: str,
-    context_key: str,
-) -> None:
-    """Plant the login on *origin* in a browser context of its own and save it to the vault."""
-    planter = BrowserSession(
-        browser_pool,
-        ContextType.AGENT,
-        context_key=context_key,
-        session_vault=session_vault,
-        allow_private_networks=True,
-    )
-    try:
-        await plant_state(planter, origin)
-        assert "Saved encrypted session" in await planter.save_session("127.0.0.1")
-    finally:
-        await planter.close()
-
-
 @pytest.mark.integration
 @pytest.mark.slow
 @pytest.mark.asyncio
@@ -241,7 +184,7 @@ async def test_close_keeps_the_stored_login_of_a_bound_origin_the_session_never_
     context holds for that origin came from the login itself.
     """
     with loopback_server() as origin, loopback_server() as sibling:
-        await _save_login(browser_pool, session_vault, origin, "integ-never-opened-planter")
+        await save_login(browser_pool, session_vault, origin, "integ-never-opened-planter")
         restorer = BrowserSession(
             browser_pool,
             ContextType.AGENT,
@@ -271,7 +214,7 @@ async def test_close_clears_the_stored_login_when_the_session_logged_out_of_its_
 ) -> None:
     """A login the session cleared on its own origin is not restored again: the close writes the cleared origin back."""
     with loopback_server() as origin:
-        await _save_login(browser_pool, session_vault, origin, "integ-logout-planter")
+        await save_login(browser_pool, session_vault, origin, "integ-logout-planter")
         restorer = BrowserSession(
             browser_pool,
             ContextType.AGENT,
@@ -305,7 +248,7 @@ async def test_close_keeps_the_stored_login_when_its_origin_was_visited_before_t
     """
     shared_key = "integ-visit-before-restore"
     with loopback_server() as origin, loopback_server() as sibling:
-        await _save_login(browser_pool, session_vault, origin, "integ-visit-planter")
+        await save_login(browser_pool, session_vault, origin, "integ-visit-planter")
         holder = BrowserSession(browser_pool, ContextType.AGENT, context_key=shared_key, allow_private_networks=True)
         try:
             await holder.new_tab("about:blank")
@@ -353,7 +296,7 @@ async def test_close_keeps_a_login_made_in_a_popup_opened_straight_at_its_origin
     from the committed URL; without that the close would keep the stored login.
     """
     with loopback_server() as origin, loopback_server() as opener:
-        await _save_login(browser_pool, session_vault, origin, "integ-popup-planter")
+        await save_login(browser_pool, session_vault, origin, "integ-popup-planter")
         restorer = BrowserSession(
             browser_pool,
             ContextType.AGENT,

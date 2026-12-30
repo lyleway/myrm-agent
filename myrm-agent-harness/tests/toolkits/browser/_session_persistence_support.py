@@ -13,8 +13,10 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import AsyncMock, MagicMock
 
+from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.session.origin_visits import track_origin_visits
+from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 
 EXAMPLE_ORIGIN = "https://example.com"
 
@@ -87,3 +89,21 @@ async def read_state(session: BrowserSession, origin: str) -> tuple[str, str]:
     cookie = await session.evaluate("document.cookie")
     local = await session.evaluate("localStorage.getItem('integ_key')")
     return str(cookie), str(local)
+
+
+async def save_login(
+    browser_pool: GlobalBrowserPool, session_vault: SessionVault, origin: str, context_key: str
+) -> None:
+    """Plant the login on *origin* in a browser context of its own and save it to the vault."""
+    planter = BrowserSession(
+        browser_pool,
+        ContextType.AGENT,
+        context_key=context_key,
+        session_vault=session_vault,
+        allow_private_networks=True,
+    )
+    try:
+        await plant_state(planter, origin)
+        assert "Saved encrypted session" in await planter.save_session("127.0.0.1")
+    finally:
+        await planter.close()
