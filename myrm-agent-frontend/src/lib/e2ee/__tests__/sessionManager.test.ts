@@ -1,4 +1,4 @@
-import nacl from 'tweetnacl';
+import { randomBytes as nobleRandomBytes, x25519PublicKey, x25519SharedSecret } from '@/lib/e2ee/curve';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeUrlBase64 } from '../base64';
 import { FakeDaemon } from './fakeDaemon';
@@ -144,7 +144,7 @@ describe('ensureE2EESession', () => {
     const second = await ensureE2EESession(BASE);
 
     expect(second).not.toBe(first);
-    expect(second?.serverPublicKey).toEqual(nacl.scalarMult.base(other.staticSecret));
+    expect(second?.serverPublicKey).toEqual(x25519PublicKey(other.staticSecret));
   });
 });
 

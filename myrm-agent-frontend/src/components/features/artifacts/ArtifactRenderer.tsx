@@ -91,11 +91,6 @@ const ArchitecturePreviewDynamic = dynamic(() => import('./renderers/architectur
   loading: () => rendererLoading,
 });
 
-const SpreadsheetEditorDynamic = dynamic(() => import('./renderers/SpreadsheetEditor'), {
-  ssr: false,
-  loading: () => rendererLoading,
-});
-
 const CanvasViewerDynamic = dynamic(() => import('../canvas/CanvasViewer'), {
   ssr: false,
   loading: () => rendererLoading,
@@ -238,16 +233,6 @@ const InnerRenderer: React.FC<ArtifactRendererProps> = ({
 
   // 表格/电子表格预览
   if (isSpreadsheet) {
-    if (displayMode === ArtifactDisplayMode.Edit && preview_url && /\.(xlsx|xls)$/i.test(filename)) {
-      return (
-        <SpreadsheetEditorDynamic
-          previewUrl={preview_url}
-          filename={filename}
-          onSave={onEditSave ?? noopAsync}
-          onDirty={onEditDirty ?? noop}
-        />
-      );
-    }
     if (displayMode === ArtifactDisplayMode.Code && content) {
       return <CodePreview content={content} language="csv" artifactId={artifact.id} />;
     }

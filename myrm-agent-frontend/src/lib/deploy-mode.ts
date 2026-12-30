@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - process.env.VITE_DEPLOY_MODE / VITE_API_BASE_URL / VITE_BACKEND_BASE_URL (POS: 前端运行时配置)
+ * - window.MYRM_RUNTIME_CONFIG 与 process.env.VITE_DEPLOY_MODE / VITE_API_BASE_URL / VITE_BACKEND_BASE_URL (POS: 前端运行时配置；运行时覆盖优先)
  * - constants/brand::OFFICIAL_DOCS_URL (POS: 官方文档站根地址，`getDocsUrl` 未配置 `VITE_DOCS_URL` 时的默认基地址)
  *
  * [OUTPUT]
@@ -65,6 +65,32 @@ export type DeployMode = 'tauri' | 'local' | 'sandbox';
 const LOCAL_MODES: ReadonlySet<DeployMode> = new Set(['tauri', 'local']);
 const FALLBACK_API_BASE_URL = 'http://127.0.0.1:8080/api/v1';
 const FALLBACK_BACKEND_BASE_URL = 'http://127.0.0.1:8080';
+
+export interface RuntimeConfig {
+  deployMode?: string;
+  apiBaseUrl?: string;
+  backendBaseUrl?: string;
+  docsUrl?: string;
+}
+
+declare global {
+  interface Window {
+    MYRM_RUNTIME_CONFIG?: RuntimeConfig;
+  }
+}
+
+function readRuntimeConfig(): RuntimeConfig {
+  if (typeof window === 'undefined') {
+    return {};
+  }
+  const config = window.MYRM_RUNTIME_CONFIG;
+  return config && typeof config === 'object' ? config : {};
+}
+
+function readRuntimeValue(key: keyof RuntimeConfig): string | undefined {
+  const value = readRuntimeConfig()[key];
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
 
 // ── Remote Gateway (Tauri Desktop → Remote Server) ──────────────────────────
 const LOCAL_TOKEN_BACKUP_KEY = 'myrm-local-auth-token-backup';
@@ -182,6 +208,10 @@ function isValidDeployMode(value: string): value is DeployMode {
  * 从环境变量获取部署模式
  */
 function getDeployModeFromEnv(): DeployMode | null {
+  const runtimeMode = readRuntimeValue('deployMode');
+  if (runtimeMode && isValidDeployMode(runtimeMode)) {
+    return runtimeMode;
+  }
   const envMode = process.env.VITE_DEPLOY_MODE;
   if (envMode && isValidDeployMode(envMode)) {
     return envMode;
@@ -247,10 +277,10 @@ export function isSandbox(): boolean {
 }
 
 /**
- * SaaS/sandbox CP auth UI for this build (compile-time env only).
+ * SaaS/sandbox CP auth UI for the active deploy mode (runtime config overrides compile-time env).
  */
 export function isSandboxAuthBuild(): boolean {
-  return process.env.VITE_DEPLOY_MODE === 'sandbox';
+  return getDeployMode() === 'sandbox';
 }
 
 /** What the server said: the request carries no valid sign-in (401), or refuses what the signed-in visitor may do (403). */
@@ -386,7 +416,7 @@ export function getApiBaseUrl(): string {
   if (isLocalMode()) {
     return '/api/v1';
   }
-  const configuredApiBase = process.env.VITE_API_BASE_URL;
+  const configuredApiBase = readRuntimeValue('apiBaseUrl') ?? process.env.VITE_API_BASE_URL;
   if (!configuredApiBase) {
     return '/proxy/me/api/v1';
   }
@@ -411,7 +441,7 @@ export function getBackendBaseUrl(): string {
   if (isLocalMode()) {
     return '';
   }
-  const configuredBackendBase = process.env.VITE_BACKEND_BASE_URL;
+  const configuredBackendBase = readRuntimeValue('backendBaseUrl') ?? process.env.VITE_BACKEND_BASE_URL;
   if (!configuredBackendBase) {
     return '/proxy/me';
   }
@@ -437,7 +467,7 @@ export function getAgentApiBaseUrl(): string {
   if (isLocalMode()) {
     return `${FALLBACK_BACKEND_BASE_URL}/v1`;
   }
-  return `${normalizeConfiguredBaseUrl(process.env.VITE_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL)}/v1`;
+  return `${normalizeConfiguredBaseUrl(readRuntimeValue('backendBaseUrl') ?? process.env.VITE_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL)}/v1`;
 }
 
 /**
@@ -465,7 +495,7 @@ export function getNotificationStreamUrl(): string {
 
 /** URL of a documentation page, in Chinese when the interface language is `zh` and in English otherwise. */
 export function getDocsUrl(path: string, locale: string): string {
-  const base = normalizeConfiguredBaseUrl(process.env.VITE_DOCS_URL, OFFICIAL_DOCS_URL);
+  const base = normalizeConfiguredBaseUrl(readRuntimeValue('docsUrl') ?? process.env.VITE_DOCS_URL, OFFICIAL_DOCS_URL);
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${base}${locale === 'zh' ? '/zh' : ''}${normalizedPath}`;
 }

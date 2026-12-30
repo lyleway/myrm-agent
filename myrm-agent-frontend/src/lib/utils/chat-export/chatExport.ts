@@ -370,21 +370,22 @@ export async function downloadMessageAsDocx(
   await triggerDownload(await buildDocxBlob(markdown), buildFilename(extractMessageTitle(message, redact), 'docx'));
 }
 
+function redactClonedText(node: Node): void {
+  if (node.nodeType === Node.TEXT_NODE && node.nodeValue) {
+    node.nodeValue = redactSensitiveClientText(node.nodeValue);
+    return;
+  }
+  node.childNodes.forEach(redactClonedText);
+}
+
 export async function downloadMessageAsImage(element: HTMLElement, message: Message, redact = true): Promise<void> {
-  const { default: html2canvas } = await import('html2canvas');
-  const canvas = await html2canvas(element, {
-    useCORS: true,
+  const { domToCanvas } = await import('modern-screenshot');
+  const canvas = await domToCanvas(element, {
     backgroundColor: null,
     scale: 2,
-    onclone: (clonedDoc: Document, clonedEl: HTMLElement) => {
+    onCloneNode: (cloned) => {
       if (redact) {
-        const walker = clonedDoc.createTreeWalker(clonedEl, NodeFilter.SHOW_TEXT);
-        let node: Node | null;
-        while ((node = walker.nextNode())) {
-          if (node.nodeValue) {
-            node.nodeValue = redactSensitiveClientText(node.nodeValue);
-          }
-        }
+        redactClonedText(cloned);
       }
     },
   });

@@ -1,4 +1,4 @@
-import { fetchEventSource } from '@microsoft/fetch-event-source';
+import { fetchEventSource } from '@/lib/sse';
 import useChatStore from '@/store/useChatStore';
 import { getApiUrl, apiRequest } from '@/lib/api';
 import { getApiBaseUrl, resolveE2eApiBase } from '@/lib/deploy-mode';
