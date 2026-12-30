@@ -898,7 +898,7 @@ Scanner（编排器）
 
 2. **L2 外围技能 (Peripheral Skills)**：
    - **机制**：将技能的 `name + description` 注入首条用户消息的 ``<bound_skills>`` 块，按 `L1_CATALOG_MAX_TOKENS = 2,000` token 预算截断；超出部分只列名字（`<hidden_skill_names>`，有独立的 token 上限），按名字 `skill_select_tool`，或能力已知、名字未知时 `skill_search_tool`。``skill_select_tool.description`` 保持字节稳定。
-   - **注意**：不再按 20 个技能硬截断；预算外的技能以 `<hidden_skill_names>` 一行列出名字（不含描述）。
+   - **注意**：按 token 预算截断，不按技能个数截断；预算外的技能以 `<hidden_skill_names>` 一行列出名字（不含描述）。
    - **特点**：极低 Token 消耗，0 认知负担。LLM 知道其存在，需要时通过 `skill_select_tool` 渐进式加载完整 SOP。
    - **适用场景**：低频使用、长尾技能。
 

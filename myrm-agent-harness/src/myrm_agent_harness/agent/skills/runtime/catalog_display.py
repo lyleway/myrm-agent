@@ -137,7 +137,7 @@ def should_mount_skill_search_tool(
     available_tool_names: frozenset[str] | None = None,
     available_tool_groups: frozenset[str] | None = None,
 ) -> bool:
-    """Return True when token-budgeted catalog leaves hidden bound skills."""
+    """Return True when the token-budgeted catalog leaves hidden bound skills and a searchable one exists."""
     if not skills:
         return False
     resolution = resolve_catalog_display_skills(
