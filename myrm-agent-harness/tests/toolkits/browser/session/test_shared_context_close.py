@@ -1,8 +1,8 @@
-"""Real-Chromium proof that closing or restarting one session leaves a shared context alone.
+"""Real-Chromium proof that closing, restarting or reusing a page leaves a shared context alone.
 
 A custom agent's chats share one browser context (`agent_<id>`), so one chat's session teardown
-(idle eviction, chat deletion) or restart (engine switch) runs while another chat still has tabs open
-in it. Every scenario has a control group (a session that owns its context alone) so a pass cannot be
+(idle eviction, chat deletion), restart (engine switch) or page reuse (a tab closed and another opened
+from the released page) runs while another chat still has tabs open in it. Every scenario has a control group (a session that owns its context alone) so a pass cannot be
 an artifact of the setup. Run with:
 `pytest -m integration tests/toolkits/browser/session/test_shared_context_close.py`.
 """
@@ -124,3 +124,34 @@ class TestRestart:
         assert _context_alive(pool, _SHARED_KEY)
         await session.close()
         assert not _context_alive(pool, _SHARED_KEY)
+
+
+class TestReuse:
+    async def test_opening_a_tab_from_a_released_page_keeps_the_login_of_the_live_tab(
+        self, pool: GlobalBrowserPool
+    ) -> None:
+        """Reusing a released page must not clear the shared context the live tab is logged in with."""
+        session = await _open(pool)
+        await _log_in(session)
+        live_page = _page(session)
+        released = await session.new_tab()
+        released_page = _page(session)
+        await session.close_tab(released)
+
+        await session.new_tab()
+
+        assert _page(session) is released_page
+        assert await _survives(live_page)
+
+    async def test_control_a_keyless_context_is_still_cleared_on_reuse(self, pool: GlobalBrowserPool) -> None:
+        """Control: a context no owner names is shared by every caller, so reusing its page still clears it."""
+        session = BrowserSession(pool, ContextType.AGENT, allow_private_networks=True)
+        await session.new_tab()
+        await _log_in(session)
+        live_page = _page(session)
+        released = await session.new_tab()
+        await session.close_tab(released)
+
+        await session.new_tab()
+
+        assert not await _survives(live_page)

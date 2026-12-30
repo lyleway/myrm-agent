@@ -97,10 +97,10 @@ class SecurityConfig:
         allowed_roots: tuple[str, ...] = (),
         workspace_label: str | None = None,
     ) -> SecurityConfig:
-        """Read-only profile: no file writes, no shell, no browser mutations.
+        """Read-only profile: no file writes, no shell, no typing, uploads, downloads or page script evaluation.
 
-        Suitable for data-analysis or research agents that only need to read
-        files and browse the web without side effects.
+        Browsing stays allowed: clicks, navigation and scrolling pass, so a click can still submit a form.
+        Suitable for research agents that read files and browse the web.
         """
         read_only_rules: PermissionRuleset = (
             PermissionRule("*", "*", PermissionAction.ALLOW),
