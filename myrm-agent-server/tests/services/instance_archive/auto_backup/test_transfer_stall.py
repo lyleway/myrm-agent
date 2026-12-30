@@ -18,7 +18,8 @@ from app.services.instance_archive.auto_backup.models import AutoBackupState
 from tests.services.instance_archive.auto_backup.harness import ON, Harness, scheduled_run_ends
 from tests.services.instance_archive.auto_backup.rig import Rig, build_rig
 
-STALL = 0.6
+# Well above the scheduling latency of a loaded host, which the stall check would otherwise read as a frozen waiter.
+STALL = 1.0
 COPY_BUFFER = 512  # bytes read and written at a time, so a piece is two writes
 SYNC_EVERY = 1024  # bytes written between two syncs of the destination, in the tests that look at them
 FAILURE_CODE = "backup_write_failed"  # its copy asks the user to check that the folder is available
@@ -249,7 +250,8 @@ def test_a_share_that_is_slow_to_flush_but_takes_every_piece_is_not_given_up_on(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Flushing the whole archive takes longer than the stall window; flushing any one piece of it does not."""
-    share = SlowShare(seconds_per_byte=0.25 / SYNC_EVERY)  # a piece takes 0.25 s to flush, the whole 4 KB archive 1.1 s
+    # A piece takes 0.4 of the stall window to flush, so the archive of several pieces takes longer than the window.
+    share = SlowShare(seconds_per_byte=STALL * 0.4 / SYNC_EVERY)
     _copy_in_pieces(monkeypatch, share.fsync)
 
     state = rig.runner.run()

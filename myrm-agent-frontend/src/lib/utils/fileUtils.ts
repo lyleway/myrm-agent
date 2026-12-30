@@ -3,6 +3,7 @@
  * - @/store/chat/types::File (POS: @/store/chat/types 稳定入口；实现位于 types/)
  * - @/lib/deploy-mode::isTauriRuntime (POS: 前端部署模式与基础地址解析层)
  * - @noble/hashes/sha2.js::sha256 (POS: 纯 JS SHA-256，页面没有 crypto.subtle 时使用)
+ * - @tauri-apps/api/core::convertFileSrc (POS: Tauri 本地路径转资源 URL，仅 Tauri 运行时调用)
  *
  * [OUTPUT]
  * - getDisplayUrl: Web/Tauri 文件展示 URL 解析。
@@ -16,6 +17,7 @@
  * 通用文件工具集。提供扩展名分类、MIME 推断、哈希计算、zip 打包与 Blob 下载等纯函数能力。
  */
 import { sha256 } from '@noble/hashes/sha2.js';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import type { File } from '@/store/chat/types';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 
@@ -83,12 +85,7 @@ export const getDisplayUrl = (file: File): string => {
     return file.fileUrl;
   }
   if (isTauriRuntime() && file.localPath) {
-    try {
-      const { convertFileSrc } = require('@tauri-apps/api/core');
-      return convertFileSrc(file.localPath) as string;
-    } catch {
-      return '';
-    }
+    return convertFileSrc(file.localPath);
   }
   return '';
 };

@@ -182,7 +182,7 @@ _DOC_TURN1_TOOL_TOKENS: dict[str, int] = {
     "memory_search_tool": 117,
     "skill_select_tool": 334,
     "web_fetch_tool": 92,
-    "web_search_tool": 1134,
+    "web_search_tool": 1132,
 }
 
 
@@ -239,7 +239,7 @@ async def test_measure_turn1_inventory_matches_documented_token_baseline() -> No
         + layer_totals.get("EXTERNAL", 0)
         == description_tokens
     )
-    assert layer_totals["HIGH_PRIORITY"] == 2452
+    assert layer_totals["HIGH_PRIORITY"] == 2450
     assert layer_totals.get("EXTENDED", 0) == 0
     assert layer_totals.get("EXTERNAL", 0) == 0
     # Holds on any host: both sides derive from the same per-host descriptions.

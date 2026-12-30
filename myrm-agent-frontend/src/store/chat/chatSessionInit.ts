@@ -14,7 +14,7 @@
  * messageManagement (which reads useChatStore), so history loading is deferred via dynamic import.
  */
 
-import crypto from 'crypto';
+import { randomHex } from '@/lib/utils/randomHex';
 import type { Message, ChatState } from '@/store/chat/types';
 import type { ChatActionsMethods } from './messageRequest';
 import type { LoadMessagesOptions } from './messageManagement';
@@ -76,9 +76,9 @@ export const initializeChat = (
       state.securityPreset = normalizeSecurityPreset(state.agentConfig?.defaultSecurityPreset);
       const timestamp = Date.now().toString(36);
       const microTime = (performance.now() * 1000).toString(36).replace('.', '');
-      const randomBytes = crypto.randomBytes(8).toString('hex');
+      const random = randomHex(8);
       const counter = ((Math.random() * 0xffff) | 0).toString(36);
-      state.chatId = `c-${timestamp}-${microTime}-${randomBytes}-${counter}`;
+      state.chatId = `c-${timestamp}-${microTime}-${random}-${counter}`;
     });
     actions.clearCurrentSessionMessageId();
   }
