@@ -11,23 +11,40 @@
 [POS]
 Local file system backend for SessionVault. Uses URL encoding for bijective
 domain-to-filename mapping. Defense in depth: validates domains at backend layer.
-Atomic writes via temp file + rename, preventing data corruption.
+Atomic writes via temp file + rename, preventing data corruption. ``locked()`` serializes changes
+across processes that share the vault directory.
 """
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 import os
 import re
+import time
+from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import quote, unquote
 
 from ..exceptions import InvalidDomainError
 
+# POSIX flock makes the directory lock hold across processes; without it only the in-process lock applies.
+try:
+    import fcntl
+
+    _HAS_FLOCK = True
+except ImportError:
+    _HAS_FLOCK = False
+
 logger = logging.getLogger(__name__)
 
 _MAX_DOMAIN_LENGTH = 255
+_LOCK_FILE = ".vault.lock"
+# A waiter polls the non-blocking lock instead of blocking a thread: it stays cancellable and never stalls the loop.
+_LOCK_POLL_S = 0.01
+# Changes hold the lock for a few milliseconds, so a wait this long means a holder is stuck.
+_LOCK_TIMEOUT_S = 10.0
 _DOMAIN_PATTERN = re.compile(r"^(?=.*[a-zA-Z0-9])[a-zA-Z0-9._:-]+$")
 
 
@@ -90,6 +107,19 @@ def load_or_create_key(key_path: Path) -> bytes:
     return key
 
 
+async def _acquire_flock(fd: int) -> None:
+    """Wait until *fd* holds the exclusive flock, polling so the wait stays cancellable and never blocks the loop."""
+    deadline = time.monotonic() + _LOCK_TIMEOUT_S
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Timed out after {_LOCK_TIMEOUT_S:g}s waiting for the session vault lock") from None
+            await asyncio.sleep(_LOCK_POLL_S)
+
+
 class FileVaultBackend:
     """Local filesystem backend — one .enc file per domain.
 
@@ -103,6 +133,10 @@ class FileVaultBackend:
     def __init__(self, vault_dir: Path) -> None:
         self._dir = vault_dir
         self._dir.mkdir(parents=True, exist_ok=True)
+        if not _HAS_FLOCK:
+            logger.warning(
+                "Session vault has no cross-process lock on this platform; concurrent processes may interleave"
+            )
 
     def _path(self, domain: str) -> Path:
         """Get file path for domain using URL encoding.
@@ -199,6 +233,25 @@ class FileVaultBackend:
 
     async def clear_deleted(self, domain: str) -> None:
         self._deleted_marker(domain).unlink(missing_ok=True)
+
+    @contextlib.asynccontextmanager
+    async def locked(self) -> AsyncIterator[None]:
+        """Hold the vault directory's lock, excluding holders in every process.
+
+        The lock belongs to the file descriptor, so closing it releases the lock even when the waiter is cancelled.
+        """
+        if not _HAS_FLOCK:
+            yield
+            return
+        fd = os.open(self._dir / _LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            await _acquire_flock(fd)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
     def _deleted_marker(self, domain: str) -> Path:
         return self._path(domain).with_suffix(".deleted")

@@ -13,6 +13,7 @@ inversion via Protocol, supporting local file, database, and other backends.
 
 from __future__ import annotations
 
+from contextlib import AbstractAsyncContextManager
 from typing import Protocol, runtime_checkable
 
 
@@ -85,4 +86,8 @@ class SessionVaultBackend(Protocol):
 
     async def clear_deleted(self, domain: str) -> None:
         """Remove the deletion record of *domain*, if there is one."""
+        ...
+
+    def locked(self) -> AbstractAsyncContextManager[None]:
+        """Hold the store's lock across processes: while held, no other holder, in any process, makes a change."""
         ...

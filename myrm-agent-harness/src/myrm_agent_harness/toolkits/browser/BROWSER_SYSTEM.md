@@ -407,7 +407,7 @@ AES-256-GCM (AEAD)
 **TTL 自动过期**：
 - 默认 30 天 TTL（可配置）
 - `load()` 时自动检查过期，即时删除
-- **删除记录**：`delete` 先在后端登记删除记录（`FileVaultBackend` 的 `.deleted` 标记），再删数据。关闭时的自动写回带 `unless_deleted=True`，有删除记录的域名不被写回，所以一个会话删掉的登录不会被另一个会话的关闭悄悄复活；显式 `save_session` 写入新数据并清除记录。无法解密或结构损坏的数据移为 `.corrupted` 备份，不静默丢弃。
+- **删除记录**：`delete` 先在后端登记删除记录（`FileVaultBackend` 的 `.deleted` 标记），再删数据。关闭时的自动写回带 `unless_deleted=True`，有删除记录的域名不被写回，所以一个会话删掉的登录不会被另一个会话的关闭悄悄复活；显式 `save_session` 写入新数据并清除记录。保存、删除与写回的判定在进程内锁与目录上的跨进程锁（POSIX `flock`，`.vault.lock`）下串行，多个 worker 进程共享同一目录时同样成立。无法解密或结构损坏的数据移为 `.corrupted` 备份，不静默丢弃。
 
 **可插拔后端**：
 ```python

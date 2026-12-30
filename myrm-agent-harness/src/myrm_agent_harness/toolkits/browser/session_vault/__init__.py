@@ -83,8 +83,9 @@ class SessionVault(SessionVaultMaintenanceMixin):
         self._key = encryption_key
         self._cipher: AESGCM | None = None
         self._metrics = VaultMetrics()
-        # Every change to a stored session and to the deletion records goes through this lock, so a write-back, a
-        # deletion and an explicit save of one domain never interleave.
+        # Every change to a stored session and to the deletion records runs under this lock among the coroutines of
+        # this process, and under the backend's lock across processes, so a write-back, a deletion and an explicit
+        # save of one domain never interleave.
         self._lock = asyncio.Lock()
 
     def _get_cipher(self) -> AESGCM:
@@ -140,7 +141,7 @@ class SessionVault(SessionVaultMaintenanceMixin):
         save re-adds a domain deleted before. A write-back of a live session passes ``unless_deleted=True``: a domain
         deleted since stays deleted until an explicit save.
         """
-        async with self._lock:
+        async with self._lock, self._backend.locked():
             if unless_deleted and await self._backend.is_deleted(domain):
                 return False
             await self._write(domain, storage_state, origin=origin, ttl_days=ttl_days)
@@ -218,7 +219,7 @@ class SessionVault(SessionVaultMaintenanceMixin):
 
         A save may have replaced the file since it was read: the replacement is not the one that was judged, so it stays.
         """
-        async with self._lock:
+        async with self._lock, self._backend.locked():
             if await self._backend.read(domain) != data:
                 return False
             if backup_as_corrupted:
@@ -231,7 +232,7 @@ class SessionVault(SessionVaultMaintenanceMixin):
 
         The record is what keeps a live session that still holds the login from writing it back on close.
         """
-        async with self._lock:
+        async with self._lock, self._backend.locked():
             await self._backend.mark_deleted(domain)
             return await self._backend.delete(domain)
 
