@@ -147,7 +147,7 @@ Only **LLM tools** (`_TOOL_LAYERS` + ToolRegistry) appear here. Orchestration si
 | `kanban_unblock` | EXTENDED | user_capability | kanban | enabled_builtin_tools: kanban |
 | `skill_manage_tool` | EXTENDED | user_capability | — | enabled_builtin_tools: skill_manage or /learn force_skill_manage (server Turn1) |
 | `skill_market_tool` | EXTENDED | user_capability | — | enabled_builtin_tools: skill_market (server ToolSetupMixin Turn1) |
-| `skill_search_tool` | EXTENDED | user_capability | — | Turn1 when the inline skill catalog leaves bound skills out (hidden_count > 0); a thread told about it keeps it |
+| `skill_search_tool` | EXTENDED | user_capability | — | Turn1 or first overflow of a continued thread's inline catalog (hidden_count > 0) with searchable model-invocable bound skills; a thread told about it keeps it |
 | `subagent_control_tool` | EXTENDED | user_capability | — | SubagentManagementExtension + entitlements |
 | `todo_write` | EXTENDED | user_capability | planning | planning, or existing workspace todos for a top-level agent (not a delegated child) |
 | `wiki_apply_tool` | EXTENDED | user_capability | wiki | enabled_builtin_tools: wiki |
@@ -206,7 +206,7 @@ python scripts/validate_tool_registry.py --generate-docs  # 刷新 TOOL_COUNT + 
 - 所有 LLM Action Tool → `TURN1`（按 profile 条件装配；MCP 超标整服降级 **MCP PTC**）
 - 名称带 `_` 前缀的内部工具 → `RUNTIME_ONLY`（自动推断；默认装配没有此类工具，CompletionGuard 通过模型请求而非工具调用向模型传话）
 
-**Profile 装配**：EXTENDED 层工具通过 `enabled_builtin_tools` 与运行时 gate 在 Agent 构建时决定是否 Turn1 绑定；MCP 超预算时整服降级为 **MCP PTC**；保留 direct 的 MCP 工具会做 description compaction 以降低 Turn1 token 噪音；存在可搜索技能时挂载 `skill_search_tool`。
+**Profile 装配**：EXTENDED 层工具通过 `enabled_builtin_tools` 与运行时 gate 在 Agent 构建时决定是否 Turn1 绑定；MCP 超预算时整服降级为 **MCP PTC**；保留 direct 的 MCP 工具会做 description compaction 以降低 Turn1 token 噪音；内联技能目录存在隐藏条目（`hidden_skill_count > 0`）且存在可搜索的 model_invocable 已绑定技能时挂载 `skill_search_tool`，续接线程首次越过内联预算时挂载并重编译 agent graph，线程已被目录引向它后只增不卸。
 
 **命名约束**：不得使用 `deferred_tools`、`discoverable_tools`、`get_deferred_tools()` 等废弃 API 名（CI 门禁见 `validate_tool_registry.py`）。
 

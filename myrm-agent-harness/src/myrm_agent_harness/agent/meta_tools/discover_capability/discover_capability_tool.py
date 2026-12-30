@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - create_discover_capability_tool: 创建统一能力发现工具的工厂函数
-- sync_discover_capability_tool: 条件注册 skill_search_tool（hidden_skill_count > 0 时；会话已把模型指向它时 `retain` 保持注册）
+- sync_discover_capability_tool: 条件注册 skill_search_tool（hidden_skill_count > 0 且存在可搜索的 model_invocable available 已绑定技能时；会话已把模型指向它时 `retain` 保持注册）
 - 运行时命中结果以 `<BoundSkills>` XML 包裹；零命中时回复里带已绑定技能的摘要
 
 [POS]
@@ -205,7 +205,7 @@ def sync_discover_capability_tool(
     locale: str | None = None,
     retain: bool = False,
 ) -> BaseTool | None:
-    """Register skill_search_tool when inline catalog has hidden bound skills.
+    """Register skill_search_tool when inline catalog has hidden bound skills and a searchable one.
 
     Must run after all tools (framework + server) are registered.
     Uses the same catalog resolution as ``ensure_skill_catalog_in_messages``.

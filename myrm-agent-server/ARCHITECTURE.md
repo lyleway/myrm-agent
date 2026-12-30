@@ -268,7 +268,7 @@ Checkpointer 由 harness `create_checkpointer()` 创建（`memory` 仅 dev/test�
 为了不让海量工具拖垮提示前缀缓存与上下文预算，系统跨三层做了架构级收束：
 
 - **Server 层的上下文占用展示**：配置面板不估算工具成本。`app/services/agent/builtin_specs/builtin_tool_wire_cost.py` 的实测表给出每个内置工具开关挂载的真实工具定义每轮占用的 token（英 / 中描述分别计量，由 `tests/services/agent/test_builtin_tool_wire_cost.py` 钉住）；`POST /user-agents/evaluate-action-space` 返回已开启开关的占用、MCP 服务个数（工具定义连上服务才知道，只计个数）与技能目录预览，不对工具多少下准确度结论。
-- **Harness 层的前缀缓存硬核保护**：动态外部工具（特别是不可控的 MCP 工具库）绝不能污染高频前缀。通过 `tool_layers.py` 严格的层级分发，所有 MCP 和 server vendor 集成被分配到 `ToolLayer.EXTERNAL`（Tools 数组尾部）。CORE 层 file/bash 工具与 frozen System Prompt 构成稳定前缀（API 序列化顺序：`Tools → System → Messages`），使 Prefix Cache 在 EXTERNAL 工具增减时仍命中 harness 段。
+- **Harness 层的前缀缓存硬核保护**：动态外部工具（特别是不可控的 MCP 工具库）排在 `ToolLayer.EXTERNAL`（`tool_layers.py`，Tools 数组尾部），CORE/HIGH_PRIORITY/EXTENDED 位于其前；EXTERNAL 工具增减时其前的前缀在支持分段命中的供应商上仍可命中，System 位于 Tools 之后须随之重算。运行期 MCP `tools/list_changed` 只刷新执行层 `_tools`，模型可见的 `_proxy_tools` 在 Actor 首次启动时冻结，工具表字节不变、不打断前缀；配置变化重建执行单元时才更新 MCP 工具表（见 harness `toolkits/mcp/_ARCH.md`、`PROMPT_CACHE_PRACTICE.md` §2.1.1）。
 - **Tool loading dual-track**：General（Web 非 fast、Channel/IM）CORE file/bash 始终加载；Search/Fast 仅 Web `action_mode=fast`，无 bash 与文件写入类工具，只留只读 `file_read_tool`。详见 `app/services/agent/_ARCH.md` 与 harness `tool_management/_ARCH.md`。
 - **Server 工具可见性**：运行时由 harness `attenuator`（执行层）与 `SkillAttenuationMiddleware`（`tool_choice.allowed_tools` 模型层）约束；Server `app/tasks/` 不含闲置工具驱逐后台任务。
 

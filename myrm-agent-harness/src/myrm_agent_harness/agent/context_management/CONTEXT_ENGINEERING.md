@@ -610,7 +610,7 @@ LLM provider 将请求体序列化为 prompt 时，各部分的**确定性顺序
 - 修改 tools 定义（增删/改 schema/排序）→ 从变化点起 **Tools 段及之后全部重算**，**含 System Prompt**（Tools 在 System 上游，System 不能独立于 Tools 变化而命中）
 - 修改 system prompt → Tools 前缀不变时可命中；System 从变化 token 起重算，之后全部失效
 - 修改 messages → Tools + System 前缀均可保留（仅 Messages 尾部新增）
-- **ToolLayer 收益**：EXTENDED 尾部变化时，**CORE+HIGH_PRIORITY 的 Tools 前缀**仍可命中；System 仍须重算
+- **ToolLayer 收益**：EXTENDED/EXTERNAL 尾部变化时，**变化点之前的 Tools 前缀**（CORE/HIGH_PRIORITY 等）仍可命中；System 仍须重算
 - **Skill attenuation**：信任衰减通过 `tool_choice.allowed_tools`（OpenAI 模式）收窄当轮可调用工具，**不** mutate `request.tools`；`tool_choice` 变化不破坏 Tools/System 前缀（Anthropic 表：`tool_choice` 变化 → Tools ✅ System ✅）。非 OpenAI 或 provider 不支持 `allowed_tools` 时，执行层 `check_trust_attenuation` 仍拦截越权调用；`TransportChatModel.bind_tools` 透传 dict 型 `tool_choice`
 - **动态内容（如时间戳）应放在 messages 中**，而非 system prompt 或 tools 中
 
@@ -718,16 +718,18 @@ Logits Masking（解码阶段）:
 |------|--------|---------|---------|---------|
 | **CORE** | 极高 | 几乎不变 | 最高 | `web_fetch_tool`, `bash_code_execute_tool`, `file_*`, `glob_tool`, `grep_tool` |
 | **HIGH_PRIORITY** | 高 | 很少变 | 高 | `web_search_tool`, `memory_*`, `skill_select_tool` |
-| **EXTENDED** | 中 | 偶尔变 | 中 | `todo_write`, 浏览器/MCP 动态工具 |
+| **EXTENDED** | 中 | 偶尔变 | 中 | `todo_write`, 浏览器/看板等可选能力 |
+| **EXTERNAL** | 中低 | 随外部配置 | 位于 Tools 尾部 | MCP direct、OpenAPI、server vendor 工具 |
 
 #### 分层结构示例
 
-API 序列化顺序为 `Tools → System → Messages`（Tools 段内按 CORE → HIGH_PRIORITY → EXTENDED 排序）：
+API 序列化顺序为 `Tools → System → Messages`（Tools 段内按 CORE → HIGH_PRIORITY → EXTENDED → EXTERNAL 排序）：
 
 ```text
 [Layer 1: CORE 工具定义]          ← web_fetch + file/bash + glob/grep
 [Layer 2: HIGH_PRIORITY 工具定义]  ← web_search + memory×3 + skill_select
-[Layer 3: EXTENDED 工具]          ← todo_write / browser / MCP 等
+[Layer 3: EXTENDED 工具]          ← todo_write / browser / 看板等
+[Layer 4: EXTERNAL 工具]          ← MCP direct / OpenAPI / server vendor
 [System Prompt 链]                ← 冻结的 system + workspace/memory stable（user_instructions 位于用户消息之后，见 PROMPT_CACHE_PRACTICE §2.4）
 [对话历史]                        ← 增量增长
 ```
@@ -735,24 +737,24 @@ API 序列化顺序为 `Tools → System → Messages`（Tools 段内按 CORE �
 #### 效果
 
 ```text
-第 1 轮: [CORE: web_fetch,bash,file_*,glob,grep][HIGH_PRIORITY: web_search,memory_*,skill_select][EXTENDED: 无][System…][History 1]
-第 2 轮: [CORE: web_fetch,bash,file_*,glob,grep][HIGH_PRIORITY: web_search,memory_*,skill_select][EXTENDED: +browser…][System…][History 1-2]
-         |<─────────────── Tools 前缀中 CORE+HIGH_PRIORITY 仍可缓存 ───────────────>|
+第 1 轮: [CORE][HIGH_PRIORITY][EXTENDED: 无][EXTERNAL: 无][System…][History 1]
+第 2 轮: [CORE][HIGH_PRIORITY][EXTENDED: +browser…][EXTERNAL: 无][System…][History 1-2]
+         |<─────── Tools 前缀中 CORE+HIGH_PRIORITY 仍可缓存 ───────>| |EXTENDED/EXTERNAL 变化点之后重算|
 ```
 
-虽然 EXTENDED 工具变了，CORE + HIGH_PRIORITY 的 Tools 前缀段仍然命中缓存；System 链因排在 Tools 之后，需随 Tools 变化重算。System 链与 Messages 独立在其后。
+EXTENDED 或 EXTERNAL 工具变化时，变化点之前的 Tools 前缀（如 CORE + HIGH_PRIORITY）仍可命中；System 链排在 Tools 之后，需随 Tools 变化重算。运行期 MCP `tools/list_changed` 只刷新执行层，模型可见的代理工具保持冻结，不改工具数组（见 PROMPT_CACHE_PRACTICE §2.1.1）。
 
 ### 4.4 避免 Prompt 顺序陷阱
 
 ```python
-# ❌ 错误：动态内容放在前面
-[RAG Context] + [System Prompt] + [User Question]
+# ❌ 错误：动态内容放在前部
+[RAG Context] + [Tool Definitions] + [System Prompt] + [User Question]
 # 后果：即使 System Prompt 一个字没改，也无法命中缓存！
 # 原因：前缀缓存要求"从头开始的连续一致性"
 
-# ✅ 正确：静态内容放在前面
-[System Prompt] + [Tool Definitions] + [RAG Context] + [User Question]
-# 效果：System Prompt + Tools 部分命中缓存
+# ✅ 正确：静态内容在前，动态内容放 messages 尾部
+[Tool Definitions] + [System Prompt] + [History] + [RAG Context + User Question]
+# 效果：Tools + System 静态前缀可复用
 ```
 
 ### 4.5 Manus 三个关键实践
@@ -1092,7 +1094,7 @@ tools = [
 
 > **推荐做法**：日期、git status、打开的文件内容等动态信息，一律通过 `<system-reminder>` 标签放在 user message 中，**绝不修改 system prompt**。这是缓存策略的核心。
 
-**注意**：即使把动态内容放在 system_prompt 的**末尾**，前缀匹配是 token 级别的，system_prompt 中变化点**之前**的内容仍能缓存命中（见 §4.1 精确语义）。但这与放在 messages 中的缓存效果差异极小（仅差动态内容本身的 tokens 数），且违反了 system_prompt 冻结的架构原则。
+**注意**：把动态内容放在 system_prompt 的**末尾**仍会改动 System 内容，实际缓存命中粒度受供应商分段与断点策略影响，不能依赖末行追加保住缓存（见 §4.1 与 PROMPT_CACHE_PRACTICE §2.1），且违反 system_prompt 冻结的架构原则。
 
 ```python
 # ❌ 不推荐：System Prompt 中放动态内容
