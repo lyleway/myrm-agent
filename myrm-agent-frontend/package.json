@@ -83,7 +83,6 @@
     "katex": "^0.16.47",
     "lucide-react": "^1.70.0",
     "mdast-util-math": "^3.0.0",
-    "mermaid": "^12.3.0",
     "micromark-extension-math": "3.1.0",
     "modern-screenshot": "^4.7.0",
     "monaco-editor": "^0.57.0",

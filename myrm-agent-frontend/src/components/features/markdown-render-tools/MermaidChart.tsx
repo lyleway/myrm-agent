@@ -9,11 +9,11 @@ import { ZoomIn as ZoomInAreaIcon, ZoomOut as ZoomOutAreaIcon, RefreshCw as Refr
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useTheme } from '@/lib/theme';
-import { useLazyMermaid } from '@/components/features/app-shell/lazy-mermaid';
+import { useLazyPele } from '@/components/features/app-shell/lazy-mermaid';
 
 import { useTranslations } from 'use-intl';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
-import { buildMermaidConfig, sanitizeMermaidSvg } from './mermaid-theme';
+import { buildPeleThemeStyle, sanitizeMermaidSvg } from './mermaid-theme';
 import type { MermaidChartProps, LegendItem } from './mermaid-theme';
 import MermaidLegendPanel from './MermaidLegendPanel';
 import { globalMermaidRenderQueue, MermaidRenderTimeoutError } from './mermaidRenderQueue';
@@ -28,7 +28,7 @@ const getTouchDistance = (touches: React.TouchList) => {
 
 const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
   const t = useTranslations('mermaidChart');
-  const { mermaidLib } = useLazyMermaid();
+  const { renderer: peleRenderer } = useLazyPele();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
 
@@ -39,7 +39,6 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
   const lastChartRef = useRef<string>('');
   const pinchRef = useRef<{ dist: number; scale: number } | null>(null);
 
-  const [isInitialized, setIsInitialized] = useState(false);
   const [lastValidSvg, setLastValidSvg] = useState<string>('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
@@ -247,7 +246,7 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
   // 防抖渲染函数
   const debouncedRender = useCallback(
     async (chartContent: string) => {
-      if (!isInitialized || !chartContent?.trim()) {
+      if (!peleRenderer || !chartContent?.trim()) {
         return;
       }
 
@@ -256,23 +255,19 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
       setIsTimeoutError(false);
       clearErrorTimeout();
 
-      const chartId = id || `mermaid-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
+      const chartId = id || `pele-${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
 
       try {
         const trimmedChart = chartContent.trim();
-        if (!mermaidLib) {
+        if (!peleRenderer) {
           return;
         }
 
-        const isValid = await mermaidLib.parse(trimmedChart);
-
-        if (!isValid) {
-          setErrorWithDelay();
-          return;
-        }
-
+        const adapter = {
+          render: async (_engineId: string, code: string) => ({ svg: (await peleRenderer(code)).svg }),
+        };
         // 经由全局串行渲染队列调度，附带 10s 看门狗监控与一次自愈重试
-        const { svg } = await globalMermaidRenderQueue.render(mermaidLib, chartId, trimmedChart, 10_000);
+        const { svg } = await globalMermaidRenderQueue.render(adapter, chartId, trimmedChart, 10_000);
         const sanitizedSvg = sanitizeMermaidSvg(svg);
 
         if (!sanitizedSvg) {
@@ -293,7 +288,7 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
         setIsRendering(false);
       }
     },
-    [isInitialized, id, mermaidLib, clearErrorTimeout, setErrorWithDelay],
+    [id, peleRenderer, clearErrorTimeout, setErrorWithDelay],
   );
 
   // SVG 样式优化与节点过滤
@@ -343,7 +338,7 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
     const isFiltering = activeLegends.size > 0;
 
     // 过滤节点
-    const nodes = svg.querySelectorAll('.node');
+    const nodes = svg.querySelectorAll('.pele-node');
     nodes.forEach((node) => {
       let isActive = false;
       if (isFiltering) {
@@ -362,7 +357,7 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
     });
 
     // 过滤连线 (如果正在过滤，降低所有连线的透明度以减少视觉噪音)
-    const edges = svg.querySelectorAll('.edgePaths .edgePath, .edgeLabel');
+    const edges = svg.querySelectorAll('.pele-edge, .pele-edge-labels, .pele-edge-label');
     edges.forEach((edge) => {
       const el = edge as HTMLElement;
       el.style.opacity = isFiltering ? '0.15' : '1';
@@ -370,22 +365,11 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
     });
   }, [activeLegends, lastValidSvg]);
 
-  // Initialize mermaid and re-initialize on theme change; handle chart rendering with debounce
-  const prevIsDarkRef = useRef(isDark);
+  // Load Pele lazily and render charts with debounce; theme colors are inherited from CSS variables.
   useEffect(() => {
-    if (!mermaidLib) {
+    if (!peleRenderer) {
       return;
     }
-
-    const themeChanged = prevIsDarkRef.current !== isDark;
-    prevIsDarkRef.current = isDark;
-
-    if (!isInitialized || themeChanged) {
-      const config = buildMermaidConfig(isDark);
-      mermaidLib.initialize(config);
-      setIsInitialized(true);
-    }
-
     if (!chart) {
       return;
     }
@@ -419,7 +403,12 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
         clearTimeout(gestureTimerRef.current);
       }
     };
-  }, [chart, isDark, mermaidLib, isInitialized, debouncedRender, clearErrorTimeout]);
+  }, [chart, peleRenderer, debouncedRender, clearErrorTimeout]);
+  useEffect(() => {
+    if (chart) {
+      setShowError(false);
+    }
+  }, [isDark, chart]);
 
   // SVG 渲染
   useEffect(() => {
@@ -595,6 +584,7 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
             transformOrigin: 'center',
             maxWidth: '100%',
             width: '100%',
+            ...buildPeleThemeStyle(isDark),
           }}
         >
           {renderPlaceholder()}
@@ -626,6 +616,7 @@ const MermaidChart: React.FC<MermaidChartProps> = ({ chart, id }) => {
             transformOrigin: 'center',
             maxWidth: 'none',
             width: 'auto',
+            ...buildPeleThemeStyle(isDark),
           }}
         >
           <div ref={isFullscreen ? elementRef : undefined}>

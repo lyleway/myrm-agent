@@ -3,7 +3,7 @@
  * [OUTPUT] 零依赖 SVG 面积图与折线图（多系列、堆叠、defs 渐变、图例与悬停 Tooltip）
  * [POS] recharts 轻量替代实现；调用方仍从 lazy-recharts 引入。
  */
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { Area, CartesianGrid, Legend, Line, Tooltip, XAxis, YAxis, childrenOf, findChild, findAll, numeric, plotSize, text, tooltipLabel, valueOf, TooltipCard } from './shared';
 import type { ChartProps, SeriesProps, AxisProps, TooltipProps, Datum } from './shared';
@@ -89,11 +89,7 @@ function AreaOrLineChart({
   const minValue = typeof domain?.[0] === 'number' ? domain[0] : 0;
   const x = (index: number) => left + (data.length <= 1 ? plotW / 2 : (index / (data.length - 1)) * plotW);
   const y = (value: number) => top + plotH - ((value - minValue) / Math.max(maxValue - minValue, 1)) * plotH;
-  const series = useMemo(
-    () => buildPlotSeries(seriesEls, kind, data, x, y, top + plotH),
-    // Geometry is recomputed each render from current props; this keeps memo dependencies explicit.
-    [seriesEls, kind, data, x, y, top, plotH],
-  );
+  const series = buildPlotSeries(seriesEls, kind, data, x, y, top + plotH);
   const [active, setActive] = useState<number | null>(null);
   const activeDatum = active === null ? null : data[active];
   const defs = childrenOf(children).filter((child) => typeof child.type === 'string');
