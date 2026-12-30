@@ -22,6 +22,7 @@ import logging
 import time
 
 from fastapi import APIRouter
+from myrm_agent_harness.api.hooks import count_running_background_shell_jobs
 from myrm_agent_harness.observability.diagnostics.gateway_health import GatewayRedactedHealthDTO
 
 from app.core.agent.run_activity import active_background_agent_runs
@@ -61,6 +62,7 @@ async def agent_liveness() -> dict[str, object]:
     active_sessions = gateway.get_active_sessions()
     active_count = gateway.active_count
     background_run_count = active_background_agent_runs()
+    background_shell_job_count = count_running_background_shell_jobs()
     max_concurrent = gateway.config.max_per_user
     available_slots = gateway.get_available_slots()
 
@@ -97,6 +99,7 @@ async def agent_liveness() -> dict[str, object]:
         "memory": memory,
         "gatewayRuntime": gateway_runtime,
         "pendingOutboundCount": pending_outbound,
+        "backgroundShellJobCount": background_shell_job_count,
         "uptimeSeconds": round(time.monotonic() - _BOOT_MONOTONIC, 1),
     }
 

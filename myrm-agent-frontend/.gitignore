@@ -37,6 +37,9 @@
 # generated Web Push service worker (SSOT: src/app/sw.ts; run bun run build:sw)
 /public/sw.js
 
+# generated offline preview runtime assets (run bun run build:preview-runtime)
+/public/preview-runtime/
+
 *.pem
 
 # debug

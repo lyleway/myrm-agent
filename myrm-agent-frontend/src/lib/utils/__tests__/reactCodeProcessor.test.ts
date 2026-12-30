@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   isValidReactCode,
   extractUsedHooks,
-  detectOptionalDependencies,
   removeReactImport,
   generateReactImport,
   wrapCodeAsApp,
@@ -90,46 +89,6 @@ describe('extractUsedHooks', () => {
     const hooks = extractUsedHooks(code);
     expect(hooks).toContain('useId');
     expect(hooks).toContain('useTransition');
-  });
-});
-
-describe('detectOptionalDependencies', () => {
-  it('detects Radix UI imports', () => {
-    const code = `import { Dialog } from '@radix-ui/react-dialog';\nimport { Tabs } from '@radix-ui/react-tabs';`;
-    const deps = detectOptionalDependencies(code);
-    expect(deps).toHaveProperty('@radix-ui/react-dialog');
-    expect(deps).toHaveProperty('@radix-ui/react-tabs');
-  });
-
-  it('detects axios import', () => {
-    const code = `import axios from 'axios';\naxios.get('/api/data');`;
-    const deps = detectOptionalDependencies(code);
-    expect(deps).toHaveProperty('axios');
-  });
-
-  it('returns empty for code with no optional deps', () => {
-    const code = `import React from 'react';\nfunction App() { return <div>Hello</div>; }`;
-    const deps = detectOptionalDependencies(code);
-    expect(Object.keys(deps)).toHaveLength(0);
-  });
-
-  it('detects nanoid import', () => {
-    const code = `import { nanoid } from 'nanoid';\nconst id = nanoid();`;
-    const deps = detectOptionalDependencies(code);
-    expect(deps).toHaveProperty('nanoid');
-  });
-
-  it('detects multiple Radix primitives in a complex component', () => {
-    const code = `
-      import { Select } from '@radix-ui/react-select';
-      import { Popover } from '@radix-ui/react-popover';
-      import { Tooltip } from '@radix-ui/react-tooltip';
-    `;
-    const deps = detectOptionalDependencies(code);
-    expect(Object.keys(deps)).toHaveLength(3);
-    expect(deps).toHaveProperty('@radix-ui/react-select');
-    expect(deps).toHaveProperty('@radix-ui/react-popover');
-    expect(deps).toHaveProperty('@radix-ui/react-tooltip');
   });
 });
 

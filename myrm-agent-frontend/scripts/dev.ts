@@ -32,9 +32,20 @@ const ENV_LOCAL = path.join(process.cwd(), '.env.local');
 /** Lock dirs of isolated runtimes (lanes) that run side by side from this directory. */
 const ISOLATED_DEV_PREFIX = '.vite-isolated-';
 const SPLIT_LOCALE_SCRIPT = path.join(__dirname, 'split-locale-namespaces.mjs');
+const BUILD_PREVIEW_RUNTIME_SCRIPT = path.join(__dirname, 'build-preview-runtime.mjs');
 
 function ensureLocaleNamespaces(): void {
   const result = spawnSync(process.execPath, [SPLIT_LOCALE_SCRIPT], {
+    cwd: path.join(__dirname, '..'),
+    stdio: 'inherit',
+  });
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1);
+  }
+}
+
+function ensurePreviewRuntime(): void {
+  const result = spawnSync(process.execPath, [BUILD_PREVIEW_RUNTIME_SCRIPT], {
     cwd: path.join(__dirname, '..'),
     stdio: 'inherit',
   });
@@ -67,6 +78,7 @@ const devDir = process.env.MYRM_FRONTEND_DEV_DIR?.trim() || '.vite-dev';
 const STALE_ISOLATED_DEV_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 ensureLocaleNamespaces();
+ensurePreviewRuntime();
 watchLocaleSources();
 const devEnvNote = syncDevEnvLocal(
   ENV_LOCAL,

@@ -29,6 +29,7 @@ use tauri::{
 
 use crate::runtime::ProductOrigin;
 use crate::utils::window_reveal::reveal_window;
+use tauri::Url;
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const SAVE_DRAFTS_EVENT: &str = "app:save-drafts-and-release";
@@ -49,6 +50,8 @@ pub struct MainWindowLifecycleState {
     main_released: AtomicBool,
     draft_ack: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     pending_events: Mutex<Vec<PendingDesktopEvent>>,
+    /// Path + query + fragment of the page that was open when the window was released.
+    last_route: Mutex<Option<String>>,
 }
 
 impl MainWindowLifecycleState {
@@ -66,6 +69,19 @@ impl MainWindowLifecycleState {
             return false;
         };
         sender.send(()).is_ok()
+    }
+
+    fn remember_route(&self, route: Option<String>) {
+        if let Ok(mut guard) = self.last_route.lock() {
+            *guard = route;
+        }
+    }
+
+    fn take_route(&self) -> Option<String> {
+        self.last_route
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take())
     }
 
     fn drain_pending(&self, events: &[String]) -> Vec<PendingDesktopEvent> {
@@ -94,11 +110,51 @@ fn activate_window<R: Runtime>(app: &AppHandle<R>) {
     let _ = app;
 }
 
-fn product_root<R: Runtime>(app: &AppHandle<R>) -> Result<tauri::Url, String> {
-    let origin = app
-        .try_state::<ProductOrigin>()
-        .ok_or_else(|| "Product origin is not available".to_string())?;
-    Ok(origin.page_url(&[], &[]))
+/// Captures the product-relative route (`path[?query][#fragment]`) if the window is on the managed origin.
+fn capture_route_url(current: &Url, origin: &ProductOrigin) -> Option<String> {
+    if current.origin().ascii_serialization() != origin.exact_origin() {
+        return None;
+    }
+    let mut route = current.path().to_owned();
+    if route.is_empty() {
+        route.push('/');
+    }
+    if let Some(query) = current.query() {
+        route.push('?');
+        route.push_str(query);
+    }
+    if let Some(fragment) = current.fragment() {
+        route.push('#');
+        route.push_str(fragment);
+    }
+    Some(route)
+}
+
+/// Rebuilds a same-origin product URL from a captured route, rejecting protocol-relative or foreign paths.
+fn restored_route_url(origin: &ProductOrigin, route: &str) -> Option<Url> {
+    if !route.starts_with('/') || route.starts_with("//") {
+        return None;
+    }
+    let base = origin.page_url(&[], &[]);
+    let url = base.join(route).ok()?;
+    if url.origin().ascii_serialization() != origin.exact_origin() {
+        return None;
+    }
+    Some(url)
+}
+
+fn remember_window_route<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
+    let Some(origin) = app.try_state::<ProductOrigin>() else {
+        return;
+    };
+    let Some(state) = app.try_state::<MainWindowLifecycleState>() else {
+        return;
+    };
+    let route = window
+        .url()
+        .ok()
+        .and_then(|current| capture_route_url(&current, &origin));
+    state.remember_route(route);
 }
 
 /// 按 tauri.conf.json 主窗口配置重建主窗口；直接加载产品来源，不经过壳页。
@@ -128,8 +184,17 @@ pub fn ensure_main_window<R: Runtime>(app: &AppHandle<R>) -> Result<WebviewWindo
         reveal_window(&window)?;
         return Ok(window);
     }
-    let url = WebviewUrl::External(product_root(app)?);
-    let window = build_main_window(app, url)?;
+    let origin = app
+        .try_state::<ProductOrigin>()
+        .ok_or_else(|| "Product origin is not available".to_string())?;
+    let stored_route = app
+        .try_state::<MainWindowLifecycleState>()
+        .and_then(|state| state.take_route());
+    let url = stored_route
+        .as_deref()
+        .and_then(|route| restored_route_url(&origin, route))
+        .unwrap_or_else(|| origin.page_url(&[], &[]));
+    let window = build_main_window(app, WebviewUrl::External(url))?;
     if let Some(state) = app.try_state::<MainWindowLifecycleState>() {
         state.main_released.store(false, Ordering::SeqCst);
     }
@@ -163,7 +228,12 @@ pub fn show_main_window_with_event<R: Runtime>(
         return true;
     }
     let url = match app.try_state::<ProductOrigin>() {
-        Some(origin) => WebviewUrl::External(origin.page_url(route_segments, &[])),
+        Some(origin) => {
+            if let Some(state) = app.try_state::<MainWindowLifecycleState>() {
+                state.take_route();
+            }
+            WebviewUrl::External(origin.page_url(route_segments, &[]))
+        }
         None => return show_main_window(app),
     };
     match build_main_window(app, url) {
@@ -191,6 +261,7 @@ pub fn request_main_window_release<R: Runtime>(app: &AppHandle<R>) {
         });
         return;
     };
+    remember_window_route(app, &window);
     if state.release_in_progress.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -295,9 +366,9 @@ pub fn take_pending_window_events(
 #[cfg(test)]
 mod tests {
     use super::{
-        emit_to_main_or_queue, ensure_main_window, keeps_client_alive_for_window_release,
-        show_main_window_with_event, take_destroyed_release, MainWindowLifecycleState,
-        PendingDesktopEvent,
+        capture_route_url, emit_to_main_or_queue, ensure_main_window,
+        keeps_client_alive_for_window_release, restored_route_url, show_main_window_with_event,
+        take_destroyed_release, MainWindowLifecycleState, PendingDesktopEvent,
     };
     use crate::runtime::ProductOrigin;
     use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
@@ -374,6 +445,69 @@ mod tests {
 
         ensure_main_window(app.handle()).expect("recreated main window");
         assert!(!keeps_client_alive_for_window_release(app.handle()));
+    }
+
+    #[test]
+    fn route_capture_and_restore_round_trips_only_product_routes() {
+        let origin = ProductOrigin::new(3777);
+        let current: tauri::Url = "http://127.0.0.1:3777/settings/account?tab=security#top"
+            .parse()
+            .expect("url");
+        let route = capture_route_url(&current, &origin).expect("same origin route captured");
+        assert_eq!(route, "/settings/account?tab=security#top");
+        assert_eq!(
+            restored_route_url(&origin, &route)
+                .expect("route restored")
+                .as_str(),
+            current.as_str()
+        );
+        assert_eq!(
+            capture_route_url(
+                &"https://evil.example/settings".parse().expect("url"),
+                &origin
+            ),
+            None
+        );
+        assert_eq!(restored_route_url(&origin, "//evil.example/x"), None);
+        assert_eq!(restored_route_url(&origin, "relative"), None);
+    }
+
+    #[test]
+    fn released_route_is_restored_when_the_main_window_is_recreated() {
+        let app = mock_app();
+        app.state::<MainWindowLifecycleState>()
+            .remember_route(Some("/settings/account?tab=security".to_string()));
+
+        let window = ensure_main_window(app.handle()).expect("main window recreated");
+        assert_eq!(
+            window.url().expect("url").as_str(),
+            "http://127.0.0.1:3777/settings/account?tab=security"
+        );
+        assert!(app
+            .state::<MainWindowLifecycleState>()
+            .take_route()
+            .is_none());
+    }
+
+    #[test]
+    fn tray_route_clears_a_stale_released_route() {
+        let app = mock_app();
+        app.state::<MainWindowLifecycleState>()
+            .remember_route(Some("/settings/account".to_string()));
+        assert!(show_main_window_with_event(
+            app.handle(),
+            "tray:apps",
+            &["artifacts"]
+        ));
+        let window = app.get_webview_window("main").expect("window");
+        assert_eq!(
+            window.url().expect("url").as_str(),
+            "http://127.0.0.1:3777/artifacts"
+        );
+        assert!(app
+            .state::<MainWindowLifecycleState>()
+            .take_route()
+            .is_none());
     }
 
     #[test]

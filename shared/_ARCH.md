@@ -25,4 +25,4 @@
 | 目录 | 职责 | 文档 |
 |------|------|------|
 | `config/` | 跨端 JSON 配置 | [_ARCH.md](config/_ARCH.md) |
-| `client-core/` | 纯 TS 跨端契约（manifest、配对入口 URL、push channel），Vite SPA 与 Expo 手机壳共用 | `index.ts`（无运行时依赖） |
+| `client-core/` | 纯 TS 跨端契约（app manifest），Vite SPA 使用 | `app-manifest.ts`（无运行时依赖） |

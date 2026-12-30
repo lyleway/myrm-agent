@@ -1,6 +1,6 @@
 # MyrmAgent 开源产品仓架构
 
-> **许可**: MIT · **仓库**: `myrm-agent`（server + frontend + desktop + mobile + extension + shared + 根 `scripts/`）  
+> **许可**: MIT · **仓库**: `myrm-agent`（server + frontend + desktop + extension + shared + 根 `scripts/`）
 > **产品定位**: 通用 AI 工作伙伴（GUI），同类产品如 OpenClaw / Cowork / Hermes；**非**专业编码 IDE。  
 > **Agent 交互**: 对话与配置均在 WebUI；`myrm` 仅为安装/启动引导（`setup|start|searxng`），不是 Agent CLI 产品。
 
@@ -10,7 +10,7 @@
 
 | 仓库 | 路径（monorepo） | 许可 | 职责 |
 |------|------------------|------|------|
-| **myrm-agent** | `myrm-agent/` | MIT 开源 | 本仓：`myrm-agent-harness/`（Agent 执行引擎，类 LangChain，同时以 PyPI 包分发）+ 单机业务 server、Vite Web UI、Tauri 桌面、Expo 手机壳 |
+| **myrm-agent** | `myrm-agent/` | MIT 开源 | 本仓：`myrm-agent-harness/`（Agent 执行引擎，类 LangChain，同时以 PyPI 包分发）+ 单机业务 server、Vite Web UI、Tauri 桌面 |
 | **myrm-control-plane** | `myrm-control-plane/` | 闭源 | SaaS/企业：调度**每用户独立沙箱 + Volume**（非传统多租户 DB） |
 | **myrm-agent-brand** | `myrm-agent-brand/` | 闭源 | 官网 `myrm-website/`、文档 `myrm-docs/` |
 
@@ -31,7 +31,7 @@
 | **本地 WebUI** | `curl\|bash` / `irm\|iex` → `myrm start` 或 monorepo `./myrm-dev setup` + `./myrm-dev ready`（`./myrm-dev test` / `./myrm-dev restart`） | 本机 :8080（`./myrm-dev ready` 的共享 dev 栈为 :28080） | 否 |
 | **Tauri 桌面** | GitHub Releases 安装包 | 内嵌 Python sidecar（默认 :8080） | 否 |
 | **SaaS 云托管** | `app.myrmagent.ai` | CP 分配的**独立沙箱**内 server | 是（调度/Volume/ingress） |
-| **手机端** | Expo / React Native 壳内 `react-native-webview` 加载同一份 Vite SPA | 经局域网 / 隧道 / 自托管中继访问桌面或云端 server | 取决于目标地址 |
+| **手机浏览器 / PWA** | 直接打开同一份 Vite SPA 的 `/mobile` 配对页面（可安装为 PWA） | 经局域网 / 隧道 / 自托管中继访问桌面或云端 server | 取决于目标地址 |
 
 - 本地/桌面：单机或用户自有沙箱，数据在本地 SQLite + Qdrant + 文件系统。
 - SaaS：CP 注入 [S] 层环境变量（见 server `ARCHITECTURE.md` §0.06）；Vite 构建注入 `VITE_DEPLOY_MODE=sandbox`，前端经同源 `/proxy/me/*` 访问沙箱 API（`lib/deploy-mode.ts` / `lib/cp-base-url.ts`）。
@@ -50,12 +50,11 @@ myrm-agent/
 ├── CONTRIBUTING.md          ← 贡献指南
 ├── SECURITY.md              ← 漏洞报告策略
 ├── _ARCH.md                 ← 子目录职责表（分形 L3 入口）
-├── shared/                  ← 前后端共享静态配置与 client-core 纯 TS 契约 → shared/_ARCH.md
+├── shared/                  ← 前后端共享静态配置与 app-manifest 纯 TS 契约 → shared/_ARCH.md
 ├── myrm-agent-harness/      ← Agent 执行引擎框架（MIT，PyPI 同名包）→ myrm-agent-harness/_ARCH.md
 ├── myrm-agent-server/       ← FastAPI 业务层 → _ARCH.md + server/ARCHITECTURE.md
 ├── myrm-agent-frontend/     ← Vite + React 静态 SPA → frontend/_ARCH.md
 ├── myrm-agent-desktop/      ← Tauri + Python sidecar + 进程内静态 SPA 服务 → desktop/_ARCH.md
-├── myrm-agent-mobile/       ← Expo / React Native + WebView 手机壳（独立工程，复用 Vite SPA）
 ├── myrm-agent-extension/    ← Chrome MV3 浏览器 CDP 桥 → extension/_ARCH.md
 └── scripts/                 ← OSS 安装与 myrm CLI → scripts/_ARCH.md
 ```
@@ -71,7 +70,6 @@ myrm-agent/
 | Frontend 工具审批 UI | [myrm-agent-frontend/src/lib/approval/_ARCH.md](myrm-agent-frontend/src/lib/approval/_ARCH.md) · inline BBox · AttentionBar · Tauri OS overlay |
 | Desktop | [myrm-agent-desktop/ARCHITECTURE.md](myrm-agent-desktop/ARCHITECTURE.md) · [_ARCH.md](myrm-agent-desktop/_ARCH.md) |
 | Browser Extension | [myrm-agent-extension/_ARCH.md](myrm-agent-extension/_ARCH.md) |
-| Mobile shell | `myrm-agent-mobile/`（Expo 58 + React Native WebView + 共享 `shared/client-core`，本地 prebuild 与 EAS/push 渠道见 `app.config.ts` / `eas.json`） |
 | Security Center（供应链仪表盘） | WebUI [`/security`](myrm-agent-frontend/src/app/security/page.tsx) · API `myrm-agent-server/app/api/security/router.py` · SaaS 部署时告警由 Control Plane 聚合，Server 经 internal API 拉取 |
 
 **Git 与分发**：本文件即 OSS 仓库的 Git/仓库边界/三模式定稿。独立 clone 使用 `scripts/install.sh` 与 `myrm` CLI；发布与 CI 见 `.github/workflows/`。

@@ -3,6 +3,13 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LivePrototypeSandbox } from '../LivePrototypeSandbox';
 
+vi.mock('../../preview-runtime/previewRuntimeAssets', () => ({
+  loadPreviewRuntimeAssets: async () => ({
+    runtimeSource: '/* runtime */',
+    tailwindSource: '/* local tailwind browser */',
+  }),
+}));
+
 describe('LivePrototypeSandbox', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -116,5 +123,28 @@ describe('LivePrototypeSandbox', () => {
     });
 
     expect(onElementSelectMock).not.toHaveBeenCalled();
+  });
+
+  it('uses local Tailwind and strict CSP without external CDN or network access', async () => {
+    const { container } = render(
+      <LivePrototypeSandbox
+        content={'<div class="bg-indigo-500/20 grid-cols-5">Card</div>'}
+        viewport="desktop"
+        isAnnotating={false}
+      />
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const iframe = container.querySelector('iframe');
+    const srcDoc = iframe?.getAttribute('srcdoc') ?? '';
+    expect(srcDoc).toContain('/* local tailwind browser */');
+    expect(srcDoc).toContain('Content-Security-Policy');
+    expect(srcDoc).toContain("default-src 'none'");
+    expect(srcDoc).toContain("connect-src 'none'");
+    expect(srcDoc).toContain('no-referrer');
+    expect(srcDoc).not.toContain('cdn.tailwindcss.com');
+    expect(iframe?.getAttribute('referrerpolicy')).toBe('no-referrer');
   });
 });

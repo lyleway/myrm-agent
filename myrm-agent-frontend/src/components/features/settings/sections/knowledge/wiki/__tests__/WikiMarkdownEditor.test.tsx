@@ -150,7 +150,7 @@ describe('WikiMarkdownEditor Component Suite', () => {
     expect(editor?.addCommand).toHaveBeenCalledTimes(4);
   });
 
-  it('applies previewTransform when provided (MCP App / Sandpack artifact support)', () => {
+  it('applies previewTransform when provided (MCP App / artifact preview support)', () => {
     const transform = vi.fn((source: string) => `TRANSFORMED: ${source}`);
     render(<WikiMarkdownEditor value="raw input" onChange={vi.fn()} previewTransform={transform} />);
 

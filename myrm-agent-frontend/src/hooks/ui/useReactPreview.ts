@@ -1,18 +1,18 @@
 /**
  * [INPUT]
- * - reactCodeProcessor (POS: React 代码验证、包装、依赖检测工具)
- * - reactPreviewConstants (POS: Sandpack 预设依赖常量)
+ * - reactCodeProcessor (POS: React 代码合法性判断与 App 包装)
+ * - previewCompiler::compilePreviewCode (POS: 离线 TSX/JSX 编译与白名单依赖门禁)
  *
  * [OUTPUT]
- * - useReactPreview: React 预览核心逻辑 Hook（代码验证、包装、依赖检测、错误文案）。
+ * - useReactPreview: React 预览核心逻辑 Hook（代码校验、包装、编译结果与错误文案）。
  *
  * [POS]
  * React 预览 Hook。为 ReactPreview 组件提供纯计算逻辑，无 UI 状态。
  */
 
 import { useMemo } from 'react';
-import { isValidReactCode, wrapCodeAsApp, detectOptionalDependencies } from '@/lib/utils/reactCodeProcessor';
-import { PRESET_DEPENDENCIES } from '@/components/features/artifacts/constants/reactPreviewConstants';
+import { isValidReactCode, wrapCodeAsApp } from '@/lib/utils/reactCodeProcessor';
+import { compilePreviewCode } from '@/components/features/artifacts/preview-runtime/previewCompiler';
 
 interface UseReactPreviewParams {
   code: string;
@@ -32,22 +32,12 @@ export function useReactPreview({ code, filename, t }: UseReactPreviewParams) {
 
   const isValid = useMemo(() => isValidReactCode(code), [code]);
 
-  const wrappedCode = useMemo(() => {
+  const compileResult = useMemo(() => {
     if (!isValid) {
-      return code;
+      return null;
     }
-    return wrapCodeAsApp(code, filename);
+    return compilePreviewCode(wrapCodeAsApp(code, filename));
   }, [code, filename, isValid]);
 
-  const allDependencies = useMemo(() => {
-    const optionalDeps = detectOptionalDependencies(code);
-    return { ...PRESET_DEPENDENCIES, ...optionalDeps };
-  }, [code]);
-
-  return {
-    isValid,
-    wrappedCode,
-    allDependencies,
-    errorLabels,
-  };
+  return { isValid, compileResult, errorLabels };
 }

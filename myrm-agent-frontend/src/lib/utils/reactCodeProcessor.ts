@@ -1,8 +1,6 @@
 /**
- * React代码处理工具函数
+ * React 代码处理工具函数：合法性判断、hooks 提取与 App 包装（依赖白名单由 previewCompiler 负责）。
  */
-
-import { OPTIONAL_DEPENDENCIES } from '@/components/features/artifacts/constants/reactPreviewConstants';
 
 /** 判断代码是否为有效的 React 组件 */
 export function isValidReactCode(code: string): boolean {
@@ -33,21 +31,6 @@ export function extractUsedHooks(code: string): string[] {
     'useInsertionEffect',
   ];
   return hooks.filter((hook) => code.includes(hook));
-}
-
-/** 检测代码中使用的可选依赖 */
-export function detectOptionalDependencies(code: string): Record<string, string> {
-  const detected: Record<string, string> = {};
-
-  for (const [pkg, version] of Object.entries(OPTIONAL_DEPENDENCIES)) {
-    // 检测 import 语句
-    const importRegex = new RegExp(`from\\s+['"]${pkg.replace('/', '\\/')}['"]`);
-    if (importRegex.test(code)) {
-      detected[pkg] = version;
-    }
-  }
-
-  return detected;
 }
 
 /** 移除代码中已有的 React 导入，并返回清理后的代码 */
