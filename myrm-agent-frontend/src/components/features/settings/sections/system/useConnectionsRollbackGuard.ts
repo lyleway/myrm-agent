@@ -13,7 +13,7 @@
  * [POS]
  * 连接切换复验回滚单一职责 Hook。挂载于 ServerConnectionCard：reload 后对
  * pending 切换做目标可达性复验，不可达则按 last-good 回滚（roster id 精确
- * 恢复，本地回滚显式重启本地后端，remote 间回滚手动刷新页面）。
+ * 恢复，本地回滚经 switchRemoteFollow(false) 确保本地后端在跑，remote 间回滚手动刷新页面）。
  */
 
 
@@ -98,7 +98,7 @@ export function useConnectionsRollbackGuard({ onRestored }: ConnectionsRollbackG
       if (restoreId === null) {
         setRemoteGatewayConfig(null);
         rolledBackToLocal = true;
-        // 回滚到本地：显式重启本地后端（remote_follow flag 复位）。
+        // 回滚到本地：确保本地后端在跑（已运行保持）并复位 remote_follow flag。
         // 启动失败仍继续清理 pending：避免复验死循环，由 banner 兜底提示。
         try {
           await switchRemoteFollow(false);

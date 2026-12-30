@@ -14,17 +14,10 @@ interface SpreadsheetPreviewProps {
 
 const MAX_ROWS = 10_000;
 
-interface SheetData {
-  name: string;
-  headers: string[];
-  rows: string[][];
-  totalRows: number;
-}
-
 interface SheetPreview {
   headers: string[];
   rows: string[][];
-  totalRows: number;
+  truncated: boolean;
 }
 
 interface WorkerMessage {
@@ -34,7 +27,7 @@ interface WorkerMessage {
   names?: string[];
   headers?: string[];
   rows?: string[][];
-  totalRows?: number;
+  truncated?: boolean;
   error?: string;
 }
 
@@ -100,7 +93,7 @@ const XlsxViewer: React.FC<{ url: string; filename: string; artifactId?: string 
           const preview: SheetPreview = {
             headers: message.headers ?? [],
             rows: message.rows ?? [],
-            totalRows: message.totalRows ?? 0,
+            truncated: message.truncated === true,
           };
           cacheRef.current.set(pendingSheetRef.current, preview);
           setSheetData(preview);
@@ -208,10 +201,10 @@ const XlsxViewer: React.FC<{ url: string; filename: string; artifactId?: string 
           <DataGrid
             headers={sheetData.headers}
             rows={sheetData.rows}
-            totalRows={sheetData.totalRows}
             filename={filename}
             sheetName={currentName}
             artifactId={artifactId}
+            truncated={sheetData.truncated}
           />
         </div>
       </div>

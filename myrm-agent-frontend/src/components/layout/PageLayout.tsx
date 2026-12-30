@@ -11,6 +11,7 @@ import { getReadinessStatus, type ReadinessResponse } from '@/services/onboardin
 import { shouldShowBootScreen } from '@/components/features/app-shell/boot-screen-gate';
 import { startFirstScreenSnapshotWriter } from '@/store/first-screen/writer';
 import { useFocusedMode } from '@/hooks/ui/useFocusedMode';
+import { useDesktopWindowRelease } from '@/hooks/tauri/useDesktopWindowRelease';
 import AppShellSkeleton from '../features/app-shell/AppShellSkeleton';
 
 const READINESS_GATE_TIMEOUT_MS = 3_000;
@@ -63,6 +64,7 @@ const PageLayout = memo<PageLayoutProps>(({ children }) => {
   const pathname = usePathname();
   const isStandaloneRoute = isStandalonePath(pathname);
   const isFocusedMode = useFocusedMode();
+  useDesktopWindowRelease();
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [showNormalBoot, setShowNormalBoot] = useState(false);
   const [readinessDegraded, setReadinessDegraded] = useState(false);

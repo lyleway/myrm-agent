@@ -1,12 +1,13 @@
 //! Tauri `setup` 钩子：配置管理、快捷键注册、Sidecar 与静态 SPA 自启动；
-//! 以及应用级窗口事件（关闭到托盘、主窗口销毁即退出编排，策略见 `window_policy`）。
+//! 以及应用级窗口事件（关闭到托盘释放窗口、主窗口销毁保留客户端或退出客户端，策略见 `window_policy` / `main_window`）。
 
 use std::sync::Mutex;
 
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
-use super::window_policy::{self, AppWindows, CloseAction};
+use super::main_window;
+use super::window_policy::{self, AppWindows, CloseAction, DestroyedAction};
 use super::{lifecycle, menu, quit_gate, tray};
 use crate::commands::app_surface::{app_has_tray, on_app_window_destroyed, AppSurfaceRegistry};
 use crate::config::{BackendConfig, ConfigManager, FrontendConfig};
@@ -99,6 +100,8 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     }
 
     app.manage(config_manager);
+
+    app.manage(main_window::MainWindowLifecycleState::new());
 
     app.manage(SetupTokenState {
         token: Mutex::new(None),
@@ -333,12 +336,9 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             };
 
             match window_policy::on_close_requested(window.label(), close_to_tray, app_windows) {
-                CloseAction::HideToTray => {
-                    let _ = window.hide();
+                CloseAction::ReleaseToTray => {
                     api.prevent_close();
-
-                    #[cfg(target_os = "macos")]
-                    settle_dock_icon(app, window.label());
+                    main_window::request_main_window_release(app);
                 }
                 CloseAction::HideApp => {
                     let _ = window.hide();
@@ -354,19 +354,26 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 CloseAction::Proceed => {}
             }
         }
-        tauri::WindowEvent::Destroyed if window_policy::destroyed_stops_app(window.label()) => {
-            let app_handle = window.app_handle().clone();
-            tauri::async_runtime::spawn(async move {
-                lifecycle::graceful_shutdown(app_handle.clone()).await;
-                lifecycle::shutdown_and_exit(app_handle, 0).await;
-            });
-        }
         tauri::WindowEvent::Destroyed => {
-            on_app_window_destroyed(window.app_handle(), window.label());
+            let app_handle = window.app_handle().clone();
+            let released = main_window::take_destroyed_release(&app_handle, window.label());
+            match window_policy::on_window_destroyed(window.label(), released) {
+                DestroyedAction::StopApp => {
+                    tauri::async_runtime::spawn(async move {
+                        lifecycle::graceful_shutdown(app_handle.clone()).await;
+                        lifecycle::shutdown_and_exit(app_handle, 0).await;
+                    });
+                }
+                DestroyedAction::KeepRunning => {
+                    on_app_window_destroyed(&app_handle, window.label());
 
-            #[cfg(target_os = "macos")]
-            if window_policy::is_user_window(window.label()) {
-                settle_dock_icon(window.app_handle(), window.label());
+                    #[cfg(target_os = "macos")]
+                    if window.label() == main_window::MAIN_WINDOW_LABEL
+                        || window_policy::is_user_window(window.label())
+                    {
+                        settle_dock_icon(&app_handle, window.label());
+                    }
+                }
             }
         }
         _ => {}

@@ -106,11 +106,7 @@ pub fn pet_surface_set_focusable(app: AppHandle, focusable: bool) -> Result<(), 
 
 #[tauri::command]
 pub fn pet_surface_focus_main_window(app: AppHandle) -> Result<(), String> {
-    if let Some(main) = app.get_webview_window(MAIN_WEBVIEW_LABEL) {
-        main.show().map_err(|error| error.to_string())?;
-        main.set_focus().map_err(|error| error.to_string())?;
-    }
-    Ok(())
+    crate::app::main_window::ensure_main_window(&app).map(|_| ())
 }
 
 #[tauri::command]
@@ -119,12 +115,10 @@ pub fn pet_surface_toggle_main_window(app: AppHandle) -> Result<(), String> {
         let visible = main.is_visible().map_err(|error| error.to_string())?;
         if visible {
             main.hide().map_err(|error| error.to_string())?;
-        } else {
-            main.show().map_err(|error| error.to_string())?;
-            main.set_focus().map_err(|error| error.to_string())?;
+            return Ok(());
         }
     }
-    Ok(())
+    crate::app::main_window::ensure_main_window(&app).map(|_| ())
 }
 
 #[cfg(test)]

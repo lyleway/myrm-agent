@@ -8,13 +8,15 @@
  * - useWorkspaceDraftStore: the unsaved text kept for each workspace file, with `keep` / `drop` / `saved`
  * - keptDraft: the draft kept for one file
  * - latestDraftIn: the draft of a workspace that was edited last
+ * - exportWorkspaceDraftsForRelease / restoreWorkspaceDraftsFromRelease: save before releasing the desktop window, restore on recreation
  * - WorkspaceDraft: unsaved text together with the file version it started from
  *
  * [POS]
  * Memory of workspace-file edits that outlives the editor showing them, so leaving a file, closing the drawer or
- * switching chats never costs the user their text. Memory only: a draft lasts as long as the page, and while any
- * exists the browser asks before the page is closed or reloaded. A draft is kept exactly while its text differs from
- * the file; saving, discarding or typing the file's text back forgets it.
+ * switching chats never costs the user their text. A draft lives in memory during the page; only the explicit
+ * desktop window-release handshake snapshots it to local storage and the recreated main window restores it.
+ * While any draft exists the browser asks before the page is closed or reloaded. A draft is kept exactly while its
+ * text differs from the file; saving, discarding or typing the file's text back forgets it.
  */
 
 import { create } from 'zustand';
@@ -49,6 +51,8 @@ interface WorkspaceDraftState {
 }
 
 const draftKey = (workspace: string, path: string): string => `${workspace}\0${path}`;
+
+const RELEASE_DRAFT_KEY = 'myrm_workspace_drafts_release_v1';
 
 function withDraft(
   drafts: WorkspaceDraftState['drafts'],
@@ -97,6 +101,89 @@ export const useWorkspaceDraftStore = create<WorkspaceDraftState>((set) => ({
       return { drafts: withDraft(state.drafts, key, kept.text === text ? null : { ...kept, base }) };
     }),
 }));
+
+
+function isWorkspaceSnapshot(value: unknown): value is WorkspaceTextSnapshot {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const snapshot = value as Record<string, unknown>;
+  return (
+    typeof snapshot.path === 'string' &&
+    typeof snapshot.name === 'string' &&
+    typeof snapshot.content === 'string' &&
+    typeof snapshot.version === 'string' &&
+    typeof snapshot.size === 'number' &&
+    typeof snapshot.editable === 'boolean' &&
+    (snapshot.readonlyReason === null || typeof snapshot.readonlyReason === 'string') &&
+    typeof snapshot.truncated === 'boolean'
+  );
+}
+
+function isWorkspaceDraft(value: unknown): value is WorkspaceDraft {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const draft = value as Record<string, unknown>;
+  return (
+    typeof draft.workspace === 'string' &&
+    typeof draft.path === 'string' &&
+    typeof draft.text === 'string' &&
+    typeof draft.editedAt === 'number' &&
+    isWorkspaceSnapshot(draft.base)
+  );
+}
+
+/** Snapshot in-memory drafts before the desktop window is released to the tray. */
+export function exportWorkspaceDraftsForRelease(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  const drafts = Object.values(useWorkspaceDraftStore.getState().drafts);
+  try {
+    if (drafts.length === 0) {
+      window.localStorage.removeItem(RELEASE_DRAFT_KEY);
+    } else {
+      window.localStorage.setItem(RELEASE_DRAFT_KEY, JSON.stringify(drafts));
+    }
+  } catch {
+    // Storage unavailable or full: drafts stay in memory until the window is actually destroyed.
+  }
+}
+
+/** Restore drafts saved before the desktop window release; the snapshot is consumed once. */
+export function restoreWorkspaceDraftsFromRelease(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    const raw = window.localStorage.getItem(RELEASE_DRAFT_KEY);
+    if (!raw) {
+      return;
+    }
+    window.localStorage.removeItem(RELEASE_DRAFT_KEY);
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return;
+    }
+    const restored: Record<string, WorkspaceDraft> = {};
+    for (const item of parsed) {
+      if (isWorkspaceDraft(item)) {
+        restored[draftKey(item.workspace, item.path)] = item;
+      }
+    }
+    if (Object.keys(restored).length === 0) {
+      return;
+    }
+    useWorkspaceDraftStore.setState((state) => ({ drafts: { ...state.drafts, ...restored } }));
+  } catch {
+    try {
+      window.localStorage.removeItem(RELEASE_DRAFT_KEY);
+    } catch {
+      // ignore storage access denial
+    }
+  }
+}
 
 export function keptDraft(workspace: string, path: string): WorkspaceDraft | undefined {
   return useWorkspaceDraftStore.getState().drafts[draftKey(workspace, path)];

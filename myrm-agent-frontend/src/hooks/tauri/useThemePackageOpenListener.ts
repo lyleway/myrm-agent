@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useRouter } from '@/lib/router';
 import useThemePackagePendingStore from '@/store/useThemePackagePendingStore';
+import { takePendingWindowEvents } from '@/lib/desktop/windowLifecycle';
 
 interface ThemePackageOpenPayload {
   filename: string;
@@ -27,28 +28,44 @@ export function useThemePackageOpenListener(): void {
       return;
     }
 
-    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    const cleanup: { unlisten?: () => void } = {};
+
+    const handlePayload = async (payload: ThemePackageOpenPayload) => {
+      if (!payload?.dataBase64 || !payload.filename) {
+        return;
+      }
+      try {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        const appWindow = getCurrentWindow();
+        await appWindow.show();
+        await appWindow.unminimize();
+        await appWindow.setFocus();
+      } catch (error) {
+        console.error('[ThemePackageOpenListener] Failed to focus window:', error);
+      }
+      if (disposed) {
+        return;
+      }
+      setPendingFile(decodeThemePackageFile(payload));
+      router.push('/settings/preferences');
+    };
 
     const setup = async () => {
       try {
         const { listen } = await import('@tauri-apps/api/event');
-        unlisten = await listen<ThemePackageOpenPayload>('theme-package-open', async (event) => {
-          const payload = event.payload;
-          if (!payload?.dataBase64 || !payload.filename) {
-            return;
-          }
-          try {
-            const { getCurrentWindow } = await import('@tauri-apps/api/window');
-            const appWindow = getCurrentWindow();
-            await appWindow.show();
-            await appWindow.unminimize();
-            await appWindow.setFocus();
-          } catch (error) {
-            console.error('[ThemePackageOpenListener] Failed to focus window:', error);
-          }
-          setPendingFile(decodeThemePackageFile(payload));
-          router.push('/settings/preferences');
+        const dispose = await listen<ThemePackageOpenPayload>('theme-package-open', (event) => {
+          void handlePayload(event.payload);
         });
+        if (disposed) {
+          dispose();
+          return;
+        }
+        cleanup.unlisten = dispose;
+        const pending = await takePendingWindowEvents(['theme-package-open']);
+        for (const item of pending) {
+          await handlePayload(item.payload as ThemePackageOpenPayload);
+        }
       } catch (error) {
         console.error('[ThemePackageOpenListener] Failed to register handler:', error);
       }
@@ -57,9 +74,8 @@ export function useThemePackageOpenListener(): void {
     void setup();
 
     return () => {
-      if (unlisten) {
-        unlisten();
-      }
+      disposed = true;
+      cleanup.unlisten?.();
     };
   }, [router, setPendingFile]);
 }

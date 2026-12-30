@@ -6359,6 +6359,7 @@
       "loadError": "Failed to load",
       "saveChanges": "Save Changes",
       "truncated": "Showing first {count} of {total} rows",
+      "previewLimited": "Showing first {rows} rows and {columns} columns (preview limit reached)",
       "draftRecovered": "An unsaved draft was recovered. Your previous edits have been restored.",
       "discardDraft": "Discard draft",
       "fidelityWarning": "This file contains {features} that may not be fully preserved after editing. Download a backup before saving.",
@@ -19897,7 +19898,7 @@
       "config": {
         "title": "System Configuration",
         "closeToTray": "Close to Tray",
-        "closeToTrayDesc": "Keep application running in background when closing window",
+        "closeToTrayDesc": "Save drafts, release the window and keep the app running in the background when closing the main window",
         "autoLaunchAtLogin": "Launch at Login",
         "autoLaunchAtLoginDesc": "Start MyrmAgent automatically when you log in. Runs in tray — IM channels and scheduled tasks are ready instantly.",
         "globalShortcut": "Global Shortcut",
@@ -20005,7 +20006,7 @@
         "rollbackFailed": "Couldn't restore the last working connection. Please try again shortly.",
         "activeSessionsDialog": {
           "title": "Active sessions detected",
-          "description": "{count, plural, one {# session is} other {# sessions are}} still generating on the current connection. Switching may interrupt {count, plural, one {that session} other {those sessions}}; saved session history is kept.",
+          "description": "{count, plural, one {# session is} other {# sessions are}} still generating on the current connection. They keep running on their host after the switch; saved session history is kept.",
           "confirm": "Continue anyway",
           "cancel": "Cancel"
         }

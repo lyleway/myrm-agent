@@ -6359,6 +6359,7 @@
       "loadError": "加载失败",
       "saveChanges": "保存修改",
       "truncated": "显示前 {count} 行，共 {total} 行",
+      "previewLimited": "显示前 {rows} 行、{columns} 列（超出预览上限）",
       "draftRecovered": "已恢复未保存的草稿。您之前的编辑已被还原。",
       "discardDraft": "丢弃草稿",
       "fidelityWarning": "该文件包含{features}，编辑保存后可能无法完整保留。建议先下载备份。",
@@ -19897,7 +19898,7 @@
       "config": {
         "title": "系统配置",
         "closeToTray": "关闭时隐藏到托盘",
-        "closeToTrayDesc": "关闭主窗口时应用将在后台继续运行",
+        "closeToTrayDesc": "关闭主窗口时先保存草稿并释放窗口，应用在后台继续运行",
         "autoLaunchAtLogin": "开机自动启动",
         "autoLaunchAtLoginDesc": "登录系统时自动在后台启动，仅显示托盘图标——IM 渠道和定时任务开机即就绪",
         "globalShortcut": "全局唤醒快捷键",
@@ -20005,7 +20006,7 @@
         "rollbackFailed": "恢复上次可用连接未完成，请稍后重试。",
         "activeSessionsDialog": {
           "title": "存在活跃会话",
-          "description": "当前连接上有 {count, plural, other {# 个会话}}正在生成。切换连接可能会中断{count, plural, one {它} other {它们}}；已保存的会话记录仍会保留。",
+          "description": "当前连接上有 {count, plural, other {# 个会话}}正在生成。切换连接后它们会在原运行主机上继续；已保存的会话记录仍会保留。",
           "confirm": "仍然继续",
           "cancel": "取消"
         }

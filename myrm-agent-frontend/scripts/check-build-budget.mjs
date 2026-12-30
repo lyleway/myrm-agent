@@ -1,120 +1,300 @@
 #!/usr/bin/env node
 /**
- * 静态构建预算与首屏泄漏门禁（在 bun run build 之后运行）。
- * 校验 dist/index.html 的 modulepreload 集合：全部文件存在、总量与单文件受预算约束、不得出现重型渲染器；
- * 再沿入口脚本的静态 import 走一遍入口静态依赖图，确认没有重型依赖或超预算 chunk 混入首屏。
+ * 静态构建分层防回退门禁（在 `bun run build` 之后运行）。
+ *
+ * 预算（硬门禁，按当前实测留防回退余量，不放宽到失去拦截作用）：
+ * 1. 入口 + 静态依赖去重集合：≤ 2.5 MiB / ≤ 380 个 JS；
+ *    另计 modulepreload 但不在入口静态依赖里的资源（当前为 0，出现时仍验存在与单文件上限）。
+ * 2. 入口文件自身：≤ 416 KiB。
+ * 3. 其他单个静态 JS：≤ 320 KiB。
+ * 4. 全量 JS：≤ 18 MiB / ≤ 1,100 个。
+ * 5. 完整 dist（逻辑字节，不按磁盘块）：≤ 22 MiB / ≤ 1,200 个文件。
+ * 6. 普通聊天首屏禁入重库：按构建模块归属（chunk 内实际包含的 node_modules 模块）识别
+ *    PDF / Office / Pele / CodeMirror / Sandpack / 终端 / 远程桌面，绝不依赖 chunk 文件名正则。
+ *
+ * 构建模块归属由 vite.config.mts 的 build-budget-report 插件写入 node_modules/.cache/，不进入 dist。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = process.cwd();
-const distDir = path.join(root, 'dist');
-const indexHtml = path.join(distDir, 'index.html');
-if (!existsSync(indexHtml)) {
-  console.error('[build-budget] dist/index.html 不存在，请先执行 bun run build');
-  process.exit(1);
+const MiB = 1024 * 1024;
+export const BUDGET = {
+  firstScreenBytes: 2.5 * MiB,
+  firstScreenFiles: 380,
+  entryBytes: 416 * 1024,
+  staticFileBytes: 320 * 1024,
+  totalJsBytes: 18 * MiB,
+  totalJsFiles: 1100,
+  distBytes: 22 * MiB,
+  distFiles: 1200,
+};
+
+/** 每个重库的归属：node_modules 下的包目录（作用域包保留 @scope/name）。 */
+export const HEAVY_LIBRARIES = [
+  { label: 'PDF (pdfjs-dist)', packages: ['pdfjs-dist'] },
+  { label: 'Office (xlsx/docx/pptx)', packages: ['xlsx', 'docx', 'docx-preview', '@aiden0z/pptx-renderer'] },
+  { label: 'Pele', packages: ['pele'] },
+  { label: 'CodeMirror', packages: ['@codemirror', '@lezer'] },
+  { label: 'Sandpack', packages: ['@codesandbox'] },
+  { label: 'Terminal', packages: ['@xterm'] },
+  { label: 'Remote desktop', packages: ['@novnc', 'novnc'] },
+];
+
+export function normalizeModuleId(id) {
+  return id.replaceAll('\\', '/').split('?')[0];
 }
 
-const MAX_MODULEPRELOAD_BYTES = 3.5 * 1024 * 1024;
-const MAX_SINGLE_PRELOAD_BYTES = 320 * 1024;
-const MAX_TOTAL_JS_BYTES = 45 * 1024 * 1024;
-const MAX_JS_FILES = 1200;
-const HEAVY_CHUNK = /(univer|monaco|sandpack|mermaid|pdf|office|docx|xlsx|pptx|recharts|framer|spreadsheet|excel)/i;
-
-const html = readFileSync(indexHtml, 'utf8');
-const preloadHrefs = [...html.matchAll(/<link[^>]+rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
-const entryMatch = html.match(/<script[^>]+type="module"[^>]+src="([^"]+)"/);
-const failures = [];
-
-function assetPath(href) {
-  return path.join(distDir, href.replace(/^\//, ''));
-}
-
-function walkStaticImports(file, seen = new Set()) {
-  if (seen.has(file) || !existsSync(file)) {
-    return seen;
+export function heavyLibrariesInModules(modules) {
+  const normalized = modules.map(normalizeModuleId);
+  const hits = [];
+  for (const library of HEAVY_LIBRARIES) {
+    for (const pkg of library.packages) {
+      const marker = `/node_modules/${pkg}/`;
+      const rootMarker = `node_modules/${pkg}/`;
+      if (normalized.some((id) => id.includes(marker) || id.startsWith(rootMarker))) {
+        hits.push(library.label);
+        break;
+      }
+    }
   }
-  seen.add(file);
-  const code = readFileSync(file, 'utf8');
-  for (const match of code.matchAll(/(?:from|import)\s*["'](\.\/[^"']+\.js)["']/g)) {
-    walkStaticImports(path.resolve(path.dirname(file), match[1]), seen);
-  }
-  return seen;
+  return hits;
 }
 
-let preloadBytes = 0;
-let largest = { size: 0, href: '' };
-for (const href of preloadHrefs) {
-  const file = assetPath(href);
-  if (!existsSync(file)) {
-    failures.push(`modulepreload 文件不存在: ${href}`);
-    continue;
-  }
-  const size = statSync(file).size;
-  preloadBytes += size;
-  if (size > largest.size) largest = { size, href };
-  if (size > 16 * 1024 && HEAVY_CHUNK.test(path.basename(file))) {
-    failures.push(`重型渲染器进入 modulepreload 首屏: ${href}`);
-  }
-}
-if (preloadBytes > MAX_MODULEPRELOAD_BYTES) {
-  failures.push(`modulepreload 总量 ${preloadBytes} 超过预算 ${MAX_MODULEPRELOAD_BYTES}`);
-}
-if (largest.size > MAX_SINGLE_PRELOAD_BYTES) {
-  failures.push(`单个 modulepreload ${largest.href} 大小 ${largest.size} 超过预算 ${MAX_SINGLE_PRELOAD_BYTES}`);
+function assetPath(distDir, ref) {
+  return path.join(distDir, ref.replace(/^\/+/, ''));
 }
 
-if (!entryMatch) {
-  failures.push('index.html 缺少 module 入口脚本');
-} else {
-  const entryFile = assetPath(entryMatch[1]);
-  if (!existsSync(entryFile)) {
-    failures.push(`入口脚本不存在: ${entryMatch[1]}`);
-  } else {
-    for (const file of walkStaticImports(entryFile)) {
-      if (file === entryFile) {
+function readChunkReport(root, failures) {
+  const reportPath = path.join(root, 'node_modules/.cache/build-budget-report.json');
+  if (!existsSync(reportPath)) {
+    failures.push('缺少 chunk 模块归属报告，请先执行 bun run build（报告由 vite 构建插件写出）');
+    return null;
+  }
+  try {
+    const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+    if (!Array.isArray(report.chunks)) {
+      throw new Error('chunks 不是数组');
+    }
+    return new Map(report.chunks.map((chunk) => [String(chunk.fileName).replace(/^\/+/, ''), chunk]));
+  } catch (error) {
+    failures.push(`chunk 模块归属报告不可读: ${error instanceof Error ? error.message : String(error)}`);
+    return null;
+  }
+}
+
+function readEntryRef(html) {
+  const match =
+    html.match(/<script[^>]*\btype="module"[^>]*\bsrc="([^"]+)"/) ??
+    html.match(/<script[^>]*\bsrc="([^"]+)"[^>]*\btype="module"/);
+  return match?.[1] ?? null;
+}
+
+function resolveImportRef(fromFile, ref, distDir) {
+  const cleaned = ref.split(/[?#]/)[0].replace(/^\/+/, '');
+  if (existsSync(path.join(distDir, cleaned))) {
+    return cleaned;
+  }
+  return path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), cleaned));
+}
+
+export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, 'dist') } = {}) {
+  const failures = [];
+  const indexHtml = path.join(distDir, 'index.html');
+  if (!existsSync(indexHtml)) {
+    failures.push('dist/index.html 不存在，请先执行 bun run build');
+    return { failures, summary: null };
+  }
+  const html = readFileSync(indexHtml, 'utf8');
+  const preloadHrefs = [...html.matchAll(/<link[^>]+rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  const entryHref = readEntryRef(html);
+  const chunkReport = readChunkReport(root, failures);
+  if (!entryHref) {
+    failures.push('index.html 缺少 type="module" 入口脚本');
+  }
+
+  const entryFile = entryHref ? entryHref.replace(/^\/+/, '') : null;
+  const entryPath = entryFile ? path.join(distDir, entryFile) : null;
+  if (entryPath && !existsSync(entryPath)) {
+    failures.push(`入口脚本不存在: ${entryHref}`);
+  }
+
+  const staticClosure = new Set();
+  const preloadFiles = new Set();
+
+  if (entryFile && entryPath && existsSync(entryPath) && chunkReport) {
+    staticClosure.add(entryFile);
+    const queue = [entryFile];
+    while (queue.length > 0) {
+      const file = queue.shift();
+      const chunk = chunkReport.get(file);
+      if (!chunk) {
+        failures.push(`chunk 模块归属报告缺少入口静态依赖: ${file}`);
         continue;
       }
-      const size = statSync(file).size;
-      if (size > 16 * 1024 && HEAVY_CHUNK.test(path.basename(file))) {
-        failures.push(`入口静态依赖图包含重型模块: ${path.relative(distDir, file)}`);
-      }
-      if (size > MAX_SINGLE_PRELOAD_BYTES) {
-        failures.push(`入口静态依赖 ${path.relative(distDir, file)} 大小 ${size} 超过预算 ${MAX_SINGLE_PRELOAD_BYTES}`);
+      for (const ref of chunk.imports ?? []) {
+        const imported = resolveImportRef(file, ref, distDir);
+        if (!imported.endsWith('.js')) {
+          continue;
+        }
+        if (!existsSync(assetPath(distDir, imported))) {
+          failures.push(`入口静态依赖文件不存在: ${imported}`);
+          continue;
+        }
+        if (!staticClosure.has(imported)) {
+          staticClosure.add(imported);
+          queue.push(imported);
+        }
       }
     }
   }
-}
 
-let jsBytes = 0;
-let jsCount = 0;
-function sumJs(dir) {
-  for (const entry of readdirSync(dir)) {
-    const full = path.join(dir, entry);
-    const st = statSync(full);
-    if (st.isDirectory()) {
-      sumJs(full);
-    } else if (entry.endsWith('.js')) {
-      jsBytes += st.size;
-      jsCount += 1;
+  const preloadResolved = [];
+  for (const href of preloadHrefs) {
+    const file = href.replace(/^\/+/, '');
+    if (!file.endsWith('.js')) {
+      continue;
+    }
+    const target = assetPath(distDir, file);
+    if (!existsSync(target)) {
+      failures.push(`modulepreload 文件不存在: ${href}`);
+      continue;
+    }
+    preloadFiles.add(file);
+    preloadResolved.push(file);
+  }
+
+  for (const file of preloadResolved) {
+    if (!chunkReport?.has(file)) {
+      failures.push(`chunk 模块归属报告缺少 modulepreload 资源: ${file}`);
     }
   }
-}
-sumJs(distDir);
-if (jsBytes > MAX_TOTAL_JS_BYTES) {
-  failures.push(`dist JS 总量 ${jsBytes} 超过预算 ${MAX_TOTAL_JS_BYTES}`);
-}
-if (jsCount > MAX_JS_FILES) {
-  failures.push(`dist JS 文件数 ${jsCount} 超过预算 ${MAX_JS_FILES}`);
+
+  // 预算 1 & 2 & 3：入口 + 静态依赖去重集合、入口自身、其他单个静态 JS。
+  let firstScreenBytes = 0;
+  let largestStatic = { size: 0, file: '' };
+  for (const file of staticClosure) {
+    const target = path.join(distDir, file);
+    if (!existsSync(target)) {
+    continue;
+  }
+    const size = statSync(target).size;
+    firstScreenBytes += size;
+    if (file !== entryFile && size > largestStatic.size) {
+      largestStatic = { size, file };
+    }
+    if (file === entryFile) {
+      if (size > BUDGET.entryBytes) {
+        failures.push(`入口脚本 ${entryFile} 大小 ${size} 超过预算 ${BUDGET.entryBytes}`);
+      }
+    } else if (size > BUDGET.staticFileBytes) {
+      failures.push(`入口静态依赖 ${file} 大小 ${size} 超过单文件预算 ${BUDGET.staticFileBytes}`);
+    }
+  }
+  if (firstScreenBytes > BUDGET.firstScreenBytes) {
+    failures.push(`入口 + 静态依赖总量 ${firstScreenBytes} 超过预算 ${BUDGET.firstScreenBytes}`);
+  }
+  if (staticClosure.size > BUDGET.firstScreenFiles) {
+    failures.push(`入口 + 静态依赖 JS 数量 ${staticClosure.size} 超过预算 ${BUDGET.firstScreenFiles}`);
+  }
+
+  // 另计：modulepreload 但未被入口静态依赖引用的资源仍会随首屏加载，逐个验存在、大小与重库归属。
+  const preloadOnly = preloadResolved.filter((file) => !staticClosure.has(file));
+  let preloadOnlyBytes = 0;
+  for (const file of preloadOnly) {
+    const size = statSync(assetPath(distDir, file)).size;
+    preloadOnlyBytes += size;
+    if (size > BUDGET.staticFileBytes) {
+      failures.push(`modulepreload 资源 ${file} 大小 ${size} 超过首屏单文件预算 ${BUDGET.staticFileBytes}`);
+    }
+  }
+
+  // 预算 6：普通聊天首屏禁入重库（按 chunk 内实际模块归属判断）。
+  const firstScreenChunks = new Set([...staticClosure, ...preloadFiles]);
+  for (const file of firstScreenChunks) {
+    const chunk = chunkReport?.get(file);
+    if (!chunk) {
+      continue;
+    }
+    for (const library of heavyLibrariesInModules(chunk.modules ?? [])) {
+      failures.push(`重型模块 ${library} 进入普通聊天首屏: ${file}`);
+    }
+  }
+
+  // 预算 4：全量 JS 逻辑字节与文件数。
+  let jsBytes = 0;
+  let jsFiles = 0;
+  let totalBytes = 0;
+  let totalFiles = 0;
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir)) {
+      const full = path.join(dir, entry);
+      const st = statSync(full);
+      if (st.isDirectory()) {
+        walk(full);
+      } else {
+        totalBytes += st.size;
+        totalFiles += 1;
+        if (entry.endsWith('.js')) {
+          jsBytes += st.size;
+          jsFiles += 1;
+        }
+      }
+    }
+  };
+  walk(distDir);
+  if (jsBytes > BUDGET.totalJsBytes) {
+    failures.push(`dist JS 总量 ${jsBytes} B 超过预算 ${BUDGET.totalJsBytes} B`);
+  }
+  if (jsFiles > BUDGET.totalJsFiles) {
+    failures.push(`dist JS 文件数 ${jsFiles} 超过预算 ${BUDGET.totalJsFiles}`);
+  }
+
+  // 预算 5：完整 dist 逻辑字节与文件数。
+  if (totalBytes > BUDGET.distBytes) {
+    failures.push(`完整 dist 逻辑字节 ${totalBytes} B 超过预算 ${BUDGET.distBytes} B`);
+  }
+  if (totalFiles > BUDGET.distFiles) {
+    failures.push(`完整 dist 文件数 ${totalFiles} 超过预算 ${BUDGET.distFiles}`);
+  }
+
+  const entrySize = entryFile && existsSync(path.join(distDir, entryFile)) ? statSync(path.join(distDir, entryFile)).size : 0;
+  return {
+    failures,
+    summary: {
+      entryFile,
+      entrySize,
+      firstScreenFiles: staticClosure.size,
+      firstScreenBytes,
+      largestStatic,
+      preloadCount: preloadFiles.size,
+      preloadOnlyCount: preloadOnly.length,
+      preloadOnlyBytes,
+      jsFiles,
+      jsBytes,
+      totalFiles,
+      totalBytes,
+    },
+  };
 }
 
-if (failures.length > 0) {
-  console.error('[build-budget] 未通过:');
-  for (const failure of failures) {
-    console.error(`  - ${failure}`);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isMain) {
+  const { failures, summary } = analyzeBuild();
+  if (failures.length > 0) {
+    console.error('[build-budget] 未通过:');
+    for (const failure of failures) {
+      console.error(`  - ${failure}`);
+    }
+    process.exit(1);
   }
-  process.exit(1);
+  if (!summary) {
+    process.exit(1);
+  }
+  console.log(
+    `[build-budget] OK: 入口+静态依赖 ${summary.firstScreenFiles} 个 JS / ${summary.firstScreenBytes} B` +
+      `（入口自身 ${summary.entryFile} ${summary.entrySize} B，最大非入口 ${summary.largestStatic.file} ${summary.largestStatic.size} B）；` +
+      `另计 modulepreload ${summary.preloadCount} 个（未在静态闭包内 ${summary.preloadOnlyCount} 个 / ${summary.preloadOnlyBytes} B）；` +
+      `dist JS ${summary.jsFiles} 个 / ${summary.jsBytes} B；dist ${summary.totalFiles} 个 / ${summary.totalBytes} B；普通聊天首屏无重库`,
+  );
 }
-console.log(
-  `[build-budget] OK: modulepreload ${preloadHrefs.length} 个 / ${preloadBytes} B，最大 ${largest.href} (${largest.size} B)；dist JS ${jsCount} 个 / ${jsBytes} B`,
-);

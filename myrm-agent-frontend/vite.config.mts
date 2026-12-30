@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +59,27 @@ function e2eRuntimeBootstrapPlugin(): Plugin {
   };
 }
 
+/** Writes chunk-to-module attribution for the post-build budget gate without adding files to dist. */
+function buildBudgetReportPlugin(): Plugin {
+  return {
+    name: 'myrm-build-budget-report',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle)
+        .filter((item) => item.type === 'chunk')
+        .map((chunk) => ({
+          fileName: chunk.fileName,
+          imports: chunk.imports,
+          dynamicImports: chunk.dynamicImports,
+          modules: Array.from(new Set([...Object.keys(chunk.modules), ...chunk.moduleIds])),
+        }));
+      const reportPath = path.join(frontendRoot, 'node_modules/.cache/build-budget-report.json');
+      mkdirSync(path.dirname(reportPath), { recursive: true });
+      writeFileSync(reportPath, JSON.stringify({ chunks }));
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const isTest = mode === 'test' || Boolean(process.env.VITEST);
   const apiHost = process.env.API_HOST || '127.0.0.1';
@@ -65,7 +87,7 @@ export default defineConfig(({ mode }) => {
   const backend = `http://${apiHost}:${apiPort}`;
 
   return {
-    plugins: [react(), e2eRuntimeBootstrapPlugin()],
+    plugins: [react(), e2eRuntimeBootstrapPlugin(), buildBudgetReportPlugin()],
     resolve: {
       alias: {
         '@': path.join(frontendRoot, 'src'),

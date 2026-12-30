@@ -2,7 +2,7 @@
  * [INPUT]
  * - `@/lib/backend-health` (`checkBackendReadyOnce`)
  * - `@/lib/deploy-mode` (`isLocalMode`, `isRemoteGatewayActive`, `setRemoteGatewayConfig`, `getRemoteGatewayConfig`, `isTauriRuntime`)
- * - `@/lib/remote-follow-switch` (`switchRemoteFollow`, 切回本地显式重启后端)
+ * - `@/lib/remote-follow-switch` (`switchRemoteFollow`, 切回本地确保后端在跑)
  * - `@/lib/local-backend-e2e-probe` (`isChromeE2eTab`, `waitForChromeE2eBackendBinding`；POS: 非生产构建里等 E2E 私有后端绑定，抑制误报)
  * - `use-intl` (`common.configLoadError`, `common.close`, `common.remoteGateway`)
  *

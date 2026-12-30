@@ -40,7 +40,7 @@ pub struct SystemConfig {
     /// 是否需要密码（远程访问时强制开启）
     pub require_password: bool,
 
-    /// 关闭窗口时隐藏到托盘（而不是直接退出）
+    /// 关闭主窗口时保存草稿并释放窗口到托盘（而不是直接退出客户端）
     #[serde(default = "default_close_to_tray")]
     pub close_to_tray: bool,
 

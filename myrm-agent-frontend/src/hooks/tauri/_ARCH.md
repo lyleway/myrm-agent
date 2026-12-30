@@ -10,11 +10,13 @@ Tauri 桌面端集成：runtime invoke、tray、全局快捷键桥接、应用�
 | `useTrayStatus.ts`               | Tray 图标/tooltip/任务栏进度；合并 shell/agent + **media** 活跃任务计数；budget 离屏 notify；shell 完成 dock bounce                                                                                                                            |
 | `useTrayEvents.ts`               | Tray 菜单事件路由（含 `tray:apps` → `/artifacts`）                                                                                                                                                                                             |
 | `useIsAppWindow.ts`              | 当前页是否是已安装应用的独立桌面窗口（Tauri 内的 `/apps/<id>?mode=focused`）；按窗口创建时的地址读取，服务端渲染与水合期为 `false`；应用窗口只承载应用，`DeferredAppInitializers` 据此不挂载整应用级的监听与提示                               |
-| `useInlineInputListener.ts`      | 全局 Inline Input 快捷键 → FlowPad                                                                                                                                                                                                             |
-| `useAppshotListener.ts`          | Appshot 快捷键事件桥接                                                                                                                                                                                                                         |
+| `useInlineInputListener.ts`      | 全局 Inline Input 快捷键 → FlowPad；监听器注册后取回排队事件补发 |
+| `useAppshotListener.ts`          | Appshot 快捷键事件桥接；监听器注册后取回主窗口释放期间排队的 `appshot-captured` / `appshot-blocked` 事件补发 |
 | `useAppUpdate.ts`                | Tauri 应用更新检查/下载/安装                                                                                                                                                                                                                   |
 | `useUpdateHandoff.ts`            | 跨重启更新交接事务感知与原子判定（成功升级/未生效降级识别与防抖）                                                                                                                                                                              |
 | `useDesktopWakeRecovery.ts`      | 桌面端系统休眠/唤醒自动重连自愈 Hook（挂载于 AppLayout 根生命周期，开盖后毫秒级恢复会话状态与重连）                                                                                                                                            |
+| `useDesktopWindowRelease.ts`     | 主窗口（label `main`）挂载时恢复上次释放保存的工作区草稿，监听 `app:save-drafts-and-release`：同步保存工作区与输入框草稿后调用 `acknowledge_window_release`；非主窗口不注册 |
+| `useThemePackageOpenListener.ts` | 主题包打开事件 → 主题工作室；监听器注册后取回主窗口释放期间排队的 `theme-package-open` 补发。|
 | `useConnectionsChangedReload.ts` | 连接态变更全局 reload Hook（监听 Rust 端 `app:connections-changed`，连接档案切换完成后统一驱动当前窗口 reload；session windows 同源挂载实现全窗口一致；事件回调延迟一拍——事件先于发起方 invoke resolve 入队，让发起方先完成 apply 再统一刷新） |
 | `useCurtainTexts.ts`             | 帷幕看板文案注入（主文案、副文案、提示与回锁失败说明四段，按当前 locale 预注入 Rust 侧缓存；`curtain_set_texts`）                                                                                                                                                                      |
 

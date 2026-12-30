@@ -75,7 +75,7 @@ const ServerConnectionCard = memo(() => {
   // reload 后 pending 切换复验与回滚（不可达目标恢复 last-good）。
   useConnectionsRollbackGuard({ onRestored: refresh });
 
-  // 切断当前活跃连接前确认：后端有生成中会话时弹窗告知切换会中断它们；取消则复位进行中状态。
+  // 切换当前连接前确认：当前连接有生成中会话时弹窗告知切换后仍在原主机继续；取消则复位进行中状态。
   const clearSwitching = useCallback(() => setSwitchingKey(null), []);
   const { guard: guardActiveSessions, dialog: activeSessionsDialog } = useActiveSessionsGuard(clearSwitching);
 
