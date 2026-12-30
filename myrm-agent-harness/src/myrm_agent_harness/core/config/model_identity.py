@@ -162,6 +162,7 @@ class ResolvedModelMetadata:
 
     identity: ModelIdentity | None = None
     max_context_tokens: int | None = None
+    max_output_tokens: int | None = None
     window_source: WindowSource = "unknown"
     pricing: ModelPricing | None = None
 
@@ -172,11 +173,18 @@ class ResolvedModelMetadata:
             or self.max_context_tokens <= 0
         ):
             raise ValueError(f"max_context_tokens must be a positive int, got {self.max_context_tokens!r}")
+        if self.max_output_tokens is not None and (
+            isinstance(self.max_output_tokens, bool)
+            or not isinstance(self.max_output_tokens, int)
+            or self.max_output_tokens <= 0
+        ):
+            raise ValueError(f"max_output_tokens must be a positive int, got {self.max_output_tokens!r}")
 
     def is_empty(self) -> bool:
         return (
             self.identity is None
             and self.max_context_tokens is None
+            and self.max_output_tokens is None
             and self.pricing is None
             and self.window_source == "unknown"
         )
@@ -194,7 +202,7 @@ class ResolvedModelMetadata:
             if self.pricing is not None
             else None
         )
-        return (id_part, self.max_context_tokens, self.window_source, price_part)
+        return (id_part, self.max_context_tokens, self.max_output_tokens, self.window_source, price_part)
 
 
 @dataclass(frozen=True, slots=True)

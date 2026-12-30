@@ -15,7 +15,7 @@ from langchain_core.messages import BaseMessage, HumanMessage
 
 from myrm_agent_harness.toolkits.llms.adapters.chat_model import TransportChatModel
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.usage_recording import record_usage
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.utils.token_economics.tracker import (
     get_pending_token_events,
     get_token_tracker,
@@ -35,6 +35,13 @@ _SAVED = 0.0405
 _BILL = 0.02025
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 class _Ledger:
     """Stands in for the request-scoped audit ledger and keeps what was appended to it."""
 
@@ -48,8 +55,8 @@ class _Ledger:
 
 @pytest.fixture(autouse=True)
 def _request_scope(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Ledger]:
-    monkeypatch.setattr(store, "_REGISTERED", {})
-    register_model(
+    store.reset_catalog_snapshot()
+    _overlay_model(
         _PRICED,
         {
             "input_cost_per_token": 3e-06,
@@ -194,7 +201,7 @@ def test_usage_recording_prefers_bound_model_identity_over_rewritten_wire_name(_
     """Wire name ``openai/...`` must still bill under the bound ``opencode_go/...`` catalog entry."""
     from myrm_agent_harness.core.config.model_identity import ModelIdentity, ResolvedModelMetadata
 
-    register_model(
+    _overlay_model(
         "opencode_go/vendor-only-model",
         {
             "provider": "opencode_go",

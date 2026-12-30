@@ -123,10 +123,13 @@ class TransportChatModelSyncMixin:
                 result = self._create_chat_result(response, available_tools, tool_schemas)
 
                 duration_ms = (time.perf_counter() - started) * 1000
+                from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
                 self._record_non_stream_usage(
                     response,
                     model_name=self.model_name or self.model,
                     duration_ms=duration_ms,
+                    sent_estimated_tokens=estimate_messages_tokens(messages) if response.get("usage") else None,
                 )
 
                 # Update metrics: success after retry
@@ -265,6 +268,7 @@ class TransportChatModelSyncMixin:
         duration_ms: float | None = None,
         ttft_ms: float | None = None,
         finish_reason: str = "",
+        sent_estimated_tokens: int | None = None,
     ) -> None:
         """Record token usage, cost, and latency (see ``usage_recording.record_usage``)."""
         record_usage(
@@ -274,6 +278,7 @@ class TransportChatModelSyncMixin:
             duration_ms=duration_ms,
             ttft_ms=ttft_ms,
             finish_reason=finish_reason,
+            sent_estimated_tokens=sent_estimated_tokens,
         )
 
     def _record_non_stream_usage(
@@ -282,6 +287,7 @@ class TransportChatModelSyncMixin:
         *,
         model_name: str,
         duration_ms: float,
+        sent_estimated_tokens: int | None = None,
     ) -> None:
         """Record usage and finish reason for a non-streaming response."""
         record_non_stream_usage(
@@ -289,6 +295,7 @@ class TransportChatModelSyncMixin:
             response,
             model_name=model_name,
             duration_ms=duration_ms,
+            sent_estimated_tokens=sent_estimated_tokens,
         )
 
     def _stream(

@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.model import TransportChatModel
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.toolkits.llms.core.credential_pool import CredentialPool
 from myrm_agent_harness.toolkits.llms.core.key_pool_llm import KeyPoolLLM
 from myrm_agent_harness.toolkits.llms.fallback import ManagedLLM
@@ -20,11 +20,18 @@ _LARGE = 128_000
 _SMALL = 16_000
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _models(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
-    register_model("vendor/large", {"max_input_tokens": _LARGE})
-    register_model("vendor/small", {"max_input_tokens": _SMALL})
+    store.reset_catalog_snapshot()
+    _overlay_model("vendor/large", {"max_input_tokens": _LARGE})
+    _overlay_model("vendor/small", {"max_input_tokens": _SMALL})
 
 
 def _chat(model: str, **kwargs: object) -> TransportChatModel:
@@ -101,11 +108,11 @@ class TestNestedWrappers:
     def test_bound_identity_and_window_resolve_accurately_behind_rewritten_wire_name(self) -> None:
         from myrm_agent_harness.core.config.model_identity import ModelIdentity, ResolvedModelMetadata
 
-        register_model(
+        _overlay_model(
             "vercel_ai_gateway/anthropic/claude-opus-4.6",
             {"provider": "vercel_ai_gateway", "max_input_tokens": 200_000},
         )
-        register_model(
+        _overlay_model(
             "anthropic/claude-opus-4.6",
             {"provider": "anthropic", "max_input_tokens": 1_000_000},
         )

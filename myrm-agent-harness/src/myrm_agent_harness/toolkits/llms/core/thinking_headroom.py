@@ -44,10 +44,17 @@ def thinking_output_floor(
     return get_model_headroom_floor(model, llm_kwargs)
 
 
-def ensure_thinking_headroom(model: str, llm_kwargs: dict[str, object]) -> None:
+def ensure_thinking_headroom(
+    model: str,
+    llm_kwargs: dict[str, object],
+    *,
+    override_ceiling: int | None = None,
+    provider: str | None = None,
+) -> None:
     """Raise max_tokens to a safe floor for thinking models.
 
     An unset budget gets the floor; a configured cap below it is raised within the model's
-    documented output ceiling. The raised value is the one the provider receives.
+    documented output ceiling (or explicit ``override_ceiling`` when provided). The raised value
+    is the one the provider receives.
     """
-    apply_thinking_headroom(model, llm_kwargs)
+    apply_thinking_headroom(model, llm_kwargs, override_ceiling=override_ceiling, provider=provider)

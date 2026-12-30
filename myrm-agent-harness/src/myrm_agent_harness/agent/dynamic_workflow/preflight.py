@@ -165,17 +165,19 @@ def _estimate_llm_query_cost(
 ) -> tuple[float | None, str]:
     """Estimate the USD cost of llm_query call sites using the parent model's pricing."""
     from myrm_agent_harness.agent.meta_tools.spawn_subagent._delegate_budget import (
-        _resolve_model_name,
+        _resolve_model_pricing_context,
     )
     from myrm_agent_harness.utils.token_economics.cost_engine import (
         compute_cost_by_tokens,
     )
 
-    model_name = _resolve_model_name(parent_agent, None)
+    model_name, provider, pricing_override = _resolve_model_pricing_context(parent_agent, None, None)
     single_estimation = compute_cost_by_tokens(
         model=model_name,
         prompt_tokens=_LLM_QUERY_ESTIMATE_INPUT_TOKENS,
         completion_tokens=_LLM_QUERY_ESTIMATE_OUTPUT_TOKENS,
+        custom_llm_provider=provider,
+        pricing_override=pricing_override,
     )
     if not single_estimation.is_known:
         return None, "model_cost_unavailable"
@@ -185,6 +187,8 @@ def _estimate_llm_query_cost(
         model=model_name,
         prompt_tokens=_LLM_QUERY_ESTIMATE_INPUT_TOKENS * batched_items,
         completion_tokens=_LLM_QUERY_ESTIMATE_OUTPUT_TOKENS * batched_items,
+        custom_llm_provider=provider,
+        pricing_override=pricing_override,
     )
     total = (single_calls * single_estimation.usd) + batch_estimation.usd
     return total, single_estimation.status.value

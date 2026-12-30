@@ -26,10 +26,10 @@ from functools import lru_cache
 from typing import Final
 
 from myrm_agent_harness.core.config.model_identity import ResolvedContextWindow
-from myrm_agent_harness.toolkits.llms.catalog import store as _catalog_store
 from myrm_agent_harness.toolkits.llms.catalog.store import (
     ModelInfo,
-    _snapshot,
+    catalog_generation,
+    get_catalog_snapshot,
     is_deprecated,
     model_info,
     strip_openrouter_routing_variant,
@@ -116,11 +116,17 @@ def _is_fine_tuned_key(key_lower: str) -> bool:
     return key_lower.startswith("ft:") or "/ft:" in key_lower or ":ft-" in key_lower
 
 
-@lru_cache(maxsize=1)
-def _active_candidate_index() -> Mapping[str, tuple[ModelInfo, ...]]:
+@lru_cache(maxsize=2)
+def _active_candidate_index(generation: int) -> Mapping[str, tuple[ModelInfo, ...]]:
     """Index active, non-fine-tuned snapshot entries by canonical model tails for O(1) inference."""
+    snap = get_catalog_snapshot()
+    if snap.generation != generation:
+        # Fallback if generation raced a concurrent swap; index the snapshot in hand.
+        entries = snap.entries
+    else:
+        entries = snap.entries
     buckets: dict[str, list[ModelInfo]] = {}
-    for key, entry in _snapshot().items():
+    for key, entry in entries.items():
         key_lower = key.lower()
         if _is_fine_tuned_key(key_lower) or is_deprecated(entry):
             continue
@@ -176,33 +182,6 @@ def _candidate_lookup_keys(model: str, provider_id: str) -> tuple[str, ...]:
     return () if raw_lower in _GENERIC_TAIL_ALIASES else (raw_lower,)
 
 
-def _registered_candidates(lookup_keys: tuple[str, ...]) -> tuple[ModelInfo, ...]:
-    """Check runtime registrations (normally empty in production) matching ``lookup_keys``."""
-    with _catalog_store._LOCK:
-        if not _catalog_store._REGISTERED:
-            return ()
-        items = list(_catalog_store._REGISTERED.items())
-
-    target_set = set(lookup_keys)
-    matched: list[ModelInfo] = []
-    for key, entry in items:
-        key_lower = key.lower()
-        if _is_fine_tuned_key(key_lower) or is_deprecated(entry):
-            continue
-        segments = key_lower.split("/")
-        indexed = {key_lower}
-        if len(segments) >= 2:
-            indexed.add("/".join(segments[1:]))
-            indexed.add(segments[-1])
-        if indexed & target_set:
-            matched.append(entry)
-    return tuple(matched)
-
-
-def _lookup_candidates(index: Mapping[str, tuple[ModelInfo, ...]], lookup_key: str) -> tuple[ModelInfo, ...]:
-    return index.get(lookup_key) or _registered_candidates((lookup_key,))
-
-
 def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCatalogFacts | None:
     """Infer context window (``lower_median``) and unanimous capabilities for built-in cloud providers only.
 
@@ -216,8 +195,8 @@ def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCa
     lookup_keys = _candidate_lookup_keys(model, provider_id)
     if not lookup_keys:
         return None
-    index = _active_candidate_index()
-    buckets = tuple(bucket for key in lookup_keys if (bucket := _lookup_candidates(index, key)))
+    index = _active_candidate_index(catalog_generation())
+    buckets = tuple(bucket for key in lookup_keys if (bucket := index.get(key)))
     if not buckets:
         return None
 

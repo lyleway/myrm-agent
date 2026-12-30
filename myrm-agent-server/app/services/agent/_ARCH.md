@@ -63,6 +63,7 @@ Design notes:
 | `confidence_approval_flow.py` | ✅ 核心 | 多信号风控审批流 — 基于置信度 + 2 个客观确定性信号（diff 变化范围、历史成功率）的智能审批。高分且全部风控信号绿灯时静默自动合并，任何红灯或 runtime failure 修复即降级人工 Diff Review；引擎运行期间 SKILL.md 又被改动、因而基于已过期文本生成的提案直接丢弃。`ApprovalResult.risk_signals` 记录降级原因；risk_signals / runtime evidence 持久化为 `reason_code`、`remediation` 和审核证据供前端展示 |
 | `agent_service.py` | ✅ 核心 | Agent CRUD；分页列表排除产品面隐藏的内置智能体。WebUI mutable 变更前委托 `ProfileSnapshotService`；`update_agent` 返回 `AgentUpdateOutcome`（含 `snapshot_saved`）。MCP 变更后 POOLED 单元由 `compute_execution_fingerprint` 在下一 turn 重建。创建/更新/删除/回滚后经 `profile/profile_mutation.py::finalize_profile_mutation` 失效 `AgentProfileResolver` 缓存并热重载 CommandRegistry。 |
 | `mcp_runtime_prepare.py` | ✅ 核心 | MCP 配置 secret/OAuth 注入 SSOT；factory build 共用 | ✅ |
+| `provider_binding_inventory.py` | ✅ 核心 | 只读全绑定清单聚合器与零残留清理 SSOT（覆盖 Agent 主/备/安全备/路由槽、MoA 预设、子代理预设与 10 槽 `defaultModelConfig` 及 `fallbacks[]`，预留 Cron 收集器钩子） | ✅ |
 | `moa_preset_resolver.py` | ✅ 核心 | Agent Profile 顾问自动激活与会话级 MoA preset 解析：支持 manual/always/risk_triggered 声明式激活策略，结合显式请求、REASONING tier 与高危工具触发条件动态生效，presets.{default,review,fast} 独立 ref 池与参数模板 | ✅ |
 | `external_cli_gate.py` | ✅ 核心 | Local persist gate：`external_cli` ∈ `enabled_builtin_tools` 时要求 Settings CLI backend 或本地 auto-detect；与 runtime `_resolve_external_agent_cfgs` 同源 |
 | `builtin_agent_specs.py` | ✅ 门面 | 聚合 `_BUILTIN_AGENTS`（26 个内置智能体规格：core 5 + search 1 + extended 5 + vertical 15，分四段 tuple）+ re-export 类型/工具常量；实现位于 `builtin_specs/` |

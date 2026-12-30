@@ -37,6 +37,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import re
 import sys
@@ -46,7 +47,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from myrm_agent_harness.toolkits.llms.catalog.models_dev_overlay import (
+    MODELS_DEV_FALLBACK_PATH,
+    merge_models_dev_overlay,
+    models_dev_to_catalog_entries,
+    project_models_dev_catalog,
+)
+
 DEFAULT_SOURCE = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+DEFAULT_MODELS_DEV_SOURCE = "https://models.dev/api.json"
 OUTPUT = Path(__file__).resolve().parent.parent / "src/myrm_agent_harness/toolkits/llms/catalog/data/model_catalog.json"
 MODES = frozenset({"chat", "completion", "responses", "embedding", "image_generation", "image_edit"})
 FIELDS = re.compile(
@@ -93,7 +103,8 @@ class MergeResult:
 def _load(source: str) -> dict[str, object]:
     table: dict[str, object]
     if source.startswith(("http://", "https://")):
-        with urllib.request.urlopen(source, timeout=60) as response:  # noqa: S310  # fixed https maintainer source
+        req = urllib.request.Request(source, headers={"User-Agent": "myrm-catalog-sync/1.0"})  # noqa: S310
+        with urllib.request.urlopen(req, timeout=60) as response:  # noqa: S310  # fixed https maintainer source
             table = json.load(response)
     else:
         table = json.loads(Path(source).read_text(encoding="utf-8"))
@@ -167,26 +178,83 @@ def _report(result: MergeResult, unreadable: Mapping[str, int]) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--source", default=DEFAULT_SOURCE, help="URL or path of the upstream JSON table")
-    args = parser.parse_args()
-    raw = _load(args.source)
-    upstream = trim(raw)
-    snapshot: Table = json.loads(OUTPUT.read_text(encoding="utf-8")) if OUTPUT.exists() else {}
+def write_models_dev_fallback(raw_models_dev: Mapping[str, object], target: Path = MODELS_DEV_FALLBACK_PATH) -> int:
+    """Write the projected gzipped models.dev fallback snapshot used by offline cold-start."""
+    projected = project_models_dev_catalog(raw_models_dev)
+    payload = json.dumps(projected, separators=(",", ":"), sort_keys=True, ensure_ascii=False).encode("utf-8")
+    compressed = gzip.compress(payload, compresslevel=9, mtime=0)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(compressed)
+    return len(compressed)
+
+
+def sync_catalog(
+    raw_litellm: Mapping[str, object],
+    snapshot: Table,
+    *,
+    raw_models_dev: Mapping[str, object] | None = None,
+) -> tuple[MergeResult, dict[str, int]]:
+    """Trim LiteLLM, enforce the 50% shrink guard, merge with baseline, and overlay models.dev if given."""
+    upstream = trim(raw_litellm)
     kept_keys = len(upstream.keys() & snapshot.keys())
     if not upstream or kept_keys < MIN_KEPT_KEY_RATIO * len(snapshot):
-        print(
+        raise ValueError(
             f"Refusing to write: upstream lists {len(upstream)} models and keeps {kept_keys} of the snapshot's "
-            f"{len(snapshot)} keys (the table format has probably changed)",
-            file=sys.stderr,
+            f"{len(snapshot)} keys (the table format has probably changed)"
         )
+    merged_litellm = merge(snapshot, upstream)
+    final_table = merged_litellm.table
+    if raw_models_dev is not None:
+        overlay_entries = models_dev_to_catalog_entries(raw_models_dev)
+        final_table = merge_models_dev_overlay(final_table, overlay_entries)
+    added = sorted(final_table.keys() - snapshot.keys())
+    retained = sorted(snapshot.keys() - upstream.keys())
+    updated = sorted(key for key in final_table.keys() & snapshot.keys() if final_table[key] != snapshot[key])
+    return (
+        MergeResult(final_table, added, updated, retained, merged_litellm.lost_facts),
+        unreadable_prices(raw_litellm, upstream),
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--source", default=DEFAULT_SOURCE, help="URL or path of the upstream LiteLLM JSON table")
+    parser.add_argument(
+        "--models-dev",
+        default=None,
+        help="URL or path of models.dev api.json for additive multi-source overlay "
+        "(defaults to models.dev when --source is an HTTP(S) URL)",
+    )
+    parser.add_argument("--no-models-dev", action="store_true", help="Skip models.dev overlay and fallback output")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="Target model_catalog.json path")
+    parser.add_argument(
+        "--fallback-output",
+        type=Path,
+        default=MODELS_DEV_FALLBACK_PATH,
+        help="Target gzipped projected models.dev fallback snapshot path",
+    )
+    args = parser.parse_args(argv)
+    is_remote_source = args.source.startswith(("http://", "https://"))
+    models_dev_source = (
+        None
+        if args.no_models_dev
+        else (args.models_dev if args.models_dev is not None else (DEFAULT_MODELS_DEV_SOURCE if is_remote_source else None))
+    )
+    raw = _load(args.source)
+    raw_models_dev = _load(models_dev_source) if models_dev_source is not None else None
+    snapshot: Table = json.loads(args.output.read_text(encoding="utf-8")) if args.output.exists() else {}
+    try:
+        result, unreadable = sync_catalog(raw, snapshot, raw_models_dev=raw_models_dev)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
         return 1
-    result = merge(snapshot, upstream)
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT.write_text(json.dumps(result.table, separators=(",", ":"), sort_keys=True) + "\n", encoding="utf-8")
-    print(_report(result, unreadable_prices(raw, upstream)))
-    print(f"Wrote {len(result.table)} models to {OUTPUT} ({OUTPUT.stat().st_size // 1024} KiB)")
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(result.table, separators=(",", ":"), sort_keys=True) + "\n", encoding="utf-8")
+    print(_report(result, unreadable))
+    print(f"Wrote {len(result.table)} models to {args.output} ({args.output.stat().st_size // 1024} KiB)")
+    if raw_models_dev is not None:
+        gz_bytes = write_models_dev_fallback(raw_models_dev, args.fallback_output)
+        print(f"Wrote models.dev fallback projection to {args.fallback_output} ({gz_bytes // 1024} KiB gzip)")
     return 0
 
 

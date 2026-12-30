@@ -252,14 +252,11 @@ class OneshotRecoveryMixin:
     async def _handle_media_rejected(self, exc: Exception, attempted: bool) -> bool:
         """Try vision fallback first; strip media only when auxiliary vision is unavailable.
 
-        Triggered when the model rejects multimodal input entirely
-        (e.g., sending images to a text-only model). Records the
-        capability via ModelCapabilityLearner when stripping is required.
+        Triggered when the model rejects multimodal input entirely. Always learns an
+        endpoint-scoped ``rejects_media`` fact so subsequent turns proactively convert
+        via VisionFallbackProcessor (or strip if unconfigured) without another 400.
         """
-        if attempted:
-            return False
-        reason = classify_failover_reason(exc)
-        if reason != FailoverReason.MEDIA_REJECTED:
+        if attempted or classify_failover_reason(exc) != FailoverReason.MEDIA_REJECTED:
             return False
 
         ctx = self._ctx
@@ -274,7 +271,20 @@ class OneshotRecoveryMixin:
         vision_fallback_cfg = merged_ctx.get("vision_fallback_model_cfg") if isinstance(merged_ctx, dict) else None
         vision_fallback_cfgs = merged_ctx.get("vision_fallback_model_cfgs") if isinstance(merged_ctx, dict) else None
 
-        if (vision_fallback_cfg is not None or vision_fallback_cfgs is not None) and not supports_vision:
+        model_name = _resolve_model_name_from_ctx(ctx)
+        api_base = _resolve_api_base_from_ctx(ctx)
+
+        def _learn_rejects_media() -> None:
+            if not model_name:
+                return
+            from myrm_agent_harness.toolkits.llms.allowed_tools_capability import normalize_model_capability_key
+            from myrm_agent_harness.toolkits.llms.capability_learner import get_capability_learner
+
+            capability_key = normalize_model_capability_key(str(model_name), api_base=api_base)
+            get_capability_learner().learn(capability_key, "rejects_media", True)
+            logger.info("Learned: model %s rejects media — future turns will route around raw media", capability_key)
+
+        if vision_fallback_cfg is not None or vision_fallback_cfgs is not None:
             from myrm_agent_harness.agent.context_management.pipeline.processors.media_resolver import (
                 FileContentReader,
             )
@@ -287,11 +297,12 @@ class OneshotRecoveryMixin:
             converted = await apply_vision_fallback_to_messages(
                 messages,
                 (vision_fallback_cfg if vision_fallback_cfg is not None else vision_fallback_cfgs),
-                supports_vision=supports_vision,
+                supports_vision=False,
                 file_content_reader=file_content_reader,
                 vision_fallback_model_cfgs=vision_fallback_cfgs,
             )
             if converted > 0:
+                _learn_rejects_media()
                 logger.warning(
                     "Model rejected multimodal input — applied vision fallback to %d message(s), retrying",
                     converted,
@@ -304,27 +315,12 @@ class OneshotRecoveryMixin:
         if stripped == 0:
             return False
 
-        model_name = _resolve_model_name_from_ctx(ctx)
-        merged_ctx = getattr(ctx, "merged_context", None)
-        supports_vision = bool(merged_ctx.get("supports_vision", True)) if isinstance(merged_ctx, dict) else True
         if supports_vision:
             logger.warning(
-                "Model marked supports_vision but rejected multimodal input. "
-                "Capability flag may be inaccurate (model=%s).",
+                "Model marked supports_vision but rejected multimodal input (model=%s).",
                 model_name or "unknown",
             )
-
-        if model_name:
-            from myrm_agent_harness.toolkits.llms.capability_learner import (
-                get_capability_learner,
-            )
-
-            learner = get_capability_learner()
-            learner.learn(str(model_name), "rejects_media", True)
-            logger.info(
-                "Learned: model %s rejects media — future requests will proactively strip",
-                model_name,
-            )
+        _learn_rejects_media()
 
         logger.warning(
             " Model rejected multimodal input — stripped media from %d message(s), retrying",

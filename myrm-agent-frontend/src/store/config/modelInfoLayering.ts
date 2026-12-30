@@ -101,6 +101,9 @@ export function isLegacyEmptyApiShell(record: CustomModelInfo | undefined | null
   if (isPositiveFinite(record.max_input_tokens)) {
     return false;
   }
+  if (isPositiveFinite(record.max_output_tokens)) {
+    return false;
+  }
   for (const key of NUMERIC_COST_KEYS) {
     if (isNonNegativeFinite(record[key])) {
       return false;
@@ -274,6 +277,16 @@ export function resolveEffectiveModelInfo(params: {
   if (maxInputTokens !== undefined) {
     resolved.max_input_tokens = maxInputTokens;
   }
+  const maxOutputTokens = isPositiveFinite(userRecord?.max_output_tokens)
+    ? Math.trunc(userRecord.max_output_tokens)
+    : isPositiveFinite(discovered?.max_output_tokens)
+      ? Math.trunc(discovered.max_output_tokens)
+      : isPositiveFinite(legacyApi?.max_output_tokens)
+        ? Math.trunc(legacyApi.max_output_tokens)
+        : undefined;
+  if (maxOutputTokens !== undefined) {
+    resolved.max_output_tokens = maxOutputTokens;
+  }
   for (const key of NUMERIC_COST_KEYS) {
     const val = mergeCostField(key, userRecord, legacyApi);
     if (val !== undefined) {
@@ -315,6 +328,10 @@ export function sanitizeUserOverrideRecord(overrides: Partial<CustomModelInfo>):
 
   if (isPositiveFinite(overrides.max_input_tokens)) {
     cleaned.max_input_tokens = Math.trunc(overrides.max_input_tokens);
+    hasAnyField = true;
+  }
+  if (isPositiveFinite(overrides.max_output_tokens)) {
+    cleaned.max_output_tokens = Math.trunc(overrides.max_output_tokens);
     hasAnyField = true;
   }
   for (const key of NUMERIC_COST_KEYS) {

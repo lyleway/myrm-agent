@@ -40,7 +40,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Protocol
 
 from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
     apply_runtime_window_clamp,
@@ -99,16 +99,21 @@ def _parse_float(value: object) -> float | None:
 
 
 def _resolve_model_output_ceiling(llm: BaseChatModel | None) -> int | None:
-    """Best-effort documented output ceiling of *llm* for reserve sizing."""
+    """Best-effort output ceiling of *llm* for reserve sizing (explicit overrides beat static catalog)."""
     if llm is None:
         return None
     resolved_meta = getattr(llm, "resolved_metadata", None)
-    if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
-        for candidate in (resolved_meta.identity.qualified_id, resolved_meta.identity.raw_model):
-            if candidate and (ceiling := get_model_output_ceiling(candidate)) is not None:
-                return ceiling
+    if isinstance(resolved_meta, ResolvedModelMetadata) and (
+        meta_ceiling := _parse_int(resolved_meta.max_output_tokens)
+    ) is not None:
+        return meta_ceiling
     if (explicit := _parse_int(getattr(llm, "max_output_tokens", None))) is not None:
         return explicit
+    if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
+        provider = resolved_meta.identity.provider_id or None
+        for candidate in (resolved_meta.identity.qualified_id, resolved_meta.identity.raw_model):
+            if candidate and (ceiling := get_model_output_ceiling(candidate, provider)) is not None:
+                return ceiling
     for attr in ("model_name", "model"):
         name = getattr(llm, attr, None)
         if isinstance(name, str) and name and (ceiling := get_model_output_ceiling(name)) is not None:
@@ -153,7 +158,7 @@ def resolve_effective_config(
     """Merge explicit field overrides with model window, run-scoped clamp, and SSOT default."""
     mapping: Mapping[str, object] = {}
     if isinstance(raw, Mapping) and isinstance(raw.get("context_pressure_config"), Mapping):
-        mapping = raw["context_pressure_config"]  # type: ignore[assignment]
+        mapping = raw["context_pressure_config"]
 
     explicit_max_ctx = _parse_int(mapping.get("max_context_tokens"))
     model_window: int | None = None
@@ -304,6 +309,17 @@ def is_presumed_overflow(
     return request_tokens >= presumed_budget(config)
 
 
+class _PreflightStats(Protocol):
+    compression_exhausted: bool
+
+
+class _PreflightContext(Protocol):
+    agent_input: object
+    merged_context: object
+    llm: BaseChatModel | None
+    stats: _PreflightStats
+
+
 class PreflightGateMixin:
     """Pre-send gate + presumed-overflow recovery for StreamExecutor.
 
@@ -313,7 +329,7 @@ class PreflightGateMixin:
     Keeps the executor file from growing past its budget.
     """
 
-    _ctx: Any
+    _ctx: _PreflightContext
     streaming_final_answer: bool
     _preflight_streak: PreflightStreak
     _presumed_overflow_used: bool
@@ -334,11 +350,11 @@ class PreflightGateMixin:
         """
         from langgraph.types import Command
 
-        ctx: Any = self._ctx
-        if isinstance(ctx.agent_input, Command):
+        ctx = self._ctx
+        if isinstance(ctx.agent_input, Command) or not isinstance(ctx.agent_input, dict):
             return
-        messages_dict: Any = ctx.agent_input
-        messages: list[Any] = messages_dict.get("messages", [])
+        raw_messages = ctx.agent_input.get("messages", [])
+        messages: list[BaseMessage] = raw_messages if isinstance(raw_messages, list) else []
         if not messages:
             self._preflight_streak.streak = 0
             return
@@ -397,11 +413,11 @@ class PreflightGateMixin:
 
         if self._presumed_overflow_used:
             return False
-        ctx: Any = self._ctx
-        if isinstance(ctx.agent_input, Command):
+        ctx = self._ctx
+        if isinstance(ctx.agent_input, Command) or not isinstance(ctx.agent_input, dict):
             return False
-        messages_dict: Any = ctx.agent_input
-        messages: list[Any] = messages_dict.get("messages", [])
+        raw_messages = ctx.agent_input.get("messages", [])
+        messages: list[BaseMessage] = raw_messages if isinstance(raw_messages, list) else []
         if not messages:
             return False
         raw_merged = getattr(ctx, "merged_context", None)

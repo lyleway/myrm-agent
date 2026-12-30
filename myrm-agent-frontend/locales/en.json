@@ -10667,7 +10667,10 @@
         "tools_none_enabled": "No built-in tools are turned on.",
         "search_not_configured": "No search service is set up.",
         "computer_use_in_sandbox": "Computer Use may be limited in this environment.",
-        "local_skills_unavailable": "Local skills are not available in this environment."
+        "local_skills_unavailable": "Local skills are not available in this environment.",
+        "model_deprecated": "Bound model is deprecated ({names}). Please migrate to a supported model manually.",
+        "model_unavailable": "Bound model is currently unavailable ({names}). Please select another model.",
+        "model_probe_failed": "Unable to verify model availability right now ({names}). Your current binding is kept."
       },
       "fallback": {
         "ready": "Ready",
@@ -15952,13 +15955,45 @@
         "title": "Delete Provider {name}",
         "description": "Please review the usage of this provider before deleting.",
         "warningTitle": "Provider in Use",
-        "warningDescription": "This provider is being used by {count} agent(s). Force deleting will clear these references.",
+        "warningDescription": "This provider is referenced by {count} binding(s). Force deleting will clear all references without switching them to another provider.",
         "safeToDelete": "No agents are using this provider. Safe to delete.",
         "cancel": "Cancel",
         "delete": "Delete",
         "forceDelete": "Force Delete (Clear References)",
         "checkFailed": "Failed to check usage",
-        "deleteFailed": "Failed to delete"
+        "deleteFailed": "Failed to delete",
+        "disableTitle": "Disable Provider {name}",
+        "disableDescription": "Please review all active bindings before disabling this provider.",
+        "disableWarningDescription": "This provider is referenced by {count} binding(s). Disabling will clear all references without switching them to another provider.",
+        "safeToDisable": "No active bindings are using this provider. Safe to disable.",
+        "disable": "Disable",
+        "forceDisable": "Disable & Clear References",
+        "disableFailed": "Failed to disable",
+        "slotRoleFallback": "Fallback",
+        "slotRoleFallbacks": "Fallback Chain",
+        "bindingTypes": {
+          "agentPrimary": "Agent",
+          "agentFallback": "Agent Fallback",
+          "agentSafetyFallback": "Agent Safety Fallback",
+          "agentRoutingLight": "Agent Light Route",
+          "agentRoutingReasoning": "Agent Reasoning Route",
+          "agentMoaPreset": "Multi-Model Review",
+          "subagentPreset": "Sub-agent Preset",
+          "defaultModelSlot": "Default Model",
+          "cronJob": "Scheduled Task"
+        },
+        "slotLabels": {
+          "baseModel": "Primary Model",
+          "liteModel": "Quick Model",
+          "fastModeModel": "Fast Mode",
+          "visionFallbackModel": "Vision Fallback",
+          "videoFallbackModel": "Video Fallback",
+          "codeModel": "Coding Model",
+          "longDocModel": "Long Document Model",
+          "backgroundEvolutionModel": "Background Maintenance",
+          "routingLightModel": "Smart Routing (Light)",
+          "routingReasoningModel": "Smart Routing (Reasoning)"
+        }
       },
       "title": "Model Service",
       "opencodeContributor": {
@@ -16036,6 +16071,9 @@
       "egressProxy": "Egress Proxy",
       "egressProxyPlaceholder": "e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
       "egressProxyDescription": "Configure a dedicated egress proxy for this provider to achieve IP isolation and anti-ban defense.",
+      "discoveryTimeout": "Model Discovery Timeout",
+      "discoveryTimeoutDescription": "Maximum wait time when fetching the model list (default 8s, range 3–60s). Useful for cold-start or slow endpoints.",
+      "discoveryTimeoutUnit": "sec",
       "testProxy": "Test Proxy",
       "proxyConnected": "Proxy connected",
       "proxyFailed": "Proxy connection failed",
@@ -16093,6 +16131,10 @@
         "refreshNoDataDesc": "This model may not be in the model catalog. You can manually edit the info.",
         "saveSuccess": "Model info saved",
         "vision": "Vision",
+        "visionModeAuto": "Auto",
+        "visionModeEnabled": "On",
+        "visionModeDisabled": "Off",
+        "visionTriStateHint": "Auto follows the model catalog or server default and falls back automatically if images are rejected; On/Off overrides image support explicitly.",
         "functionCalling": "Tool Calling",
         "reasoning": "Reasoning",
         "audioInput": "Audio Input",
@@ -16101,6 +16143,10 @@
         "promptCaching": "Prompt Caching",
         "maxContextTokens": "Max Context Tokens",
         "contextTokensHint": "Used to display context usage",
+        "defaultContextFallbackHint": "Context window is not listed for this model; estimated at 128K by default. Enter the exact limit above if known.",
+        "contextExceedsHardLimitHint": "Entered value exceeds the server's active limit ({limit}); {limit} will be used at runtime. Lower it here or raise the local server limit.",
+        "maxOutputTokens": "Max Output Tokens",
+        "maxOutputTokensHint": "Maximum tokens per response; overrides the catalog default when set",
         "noInfoHint": "No info for this model. You can fill it in manually.",
         "contextLabel": "Context",
         "capabilities": "Capabilities",
@@ -16370,7 +16416,17 @@
         "reindexPartial": "{migrated} migrated, {failed} could not be migrated. Try again to retry them.",
         "reindexError": "Migration was interrupted. Try again to continue where it left off."
       },
-      "modelRestricted": "Restricted by organization policy"
+      "modelRestricted": "Restricted by organization policy",
+      "pinnedFallback": {
+        "triggerTooltip": "Pinned model {model} is unavailable; temporarily using the global default.",
+        "banner": "Pinned model {model} is unavailable ({reason}). Using the global default for now; your saved binding was not changed.",
+        "reasons": {
+          "provider_missing": "provider removed",
+          "provider_disabled": "provider disabled",
+          "provider_no_auth": "missing credentials",
+          "model_not_enabled": "model disabled"
+        }
+      }
     },
     "modelCapabilities": {
       "vision": "Vision",

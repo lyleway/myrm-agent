@@ -10,16 +10,23 @@ import json
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.toolkits.llms.transport import anthropic_messages
 from myrm_agent_harness.toolkits.llms.transport.profile import resolve_route
 
 Message = dict[str, object]
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 def _body(model: str, messages: list[Message] | None = None, **params: object) -> dict[str, object]:
@@ -145,7 +152,7 @@ class TestMaxTokens:
         assert _body(NEWEST, max_tokens=300)["max_tokens"] == 300
 
     def test_the_model_ceiling_answers_a_call_that_states_none(self) -> None:
-        register_model(NEWEST, {"provider": "anthropic", "max_output_tokens": 4321})
+        _overlay_model(NEWEST, {"provider": "anthropic", "max_output_tokens": 4321})
         assert _body(NEWEST)["max_tokens"] == 4321
 
     def test_a_model_without_a_ceiling_gets_the_wire_default(self) -> None:
@@ -153,7 +160,7 @@ class TestMaxTokens:
 
     @pytest.mark.parametrize("bad", [0, -5, 12.5, "100"])
     def test_a_value_the_api_refuses_falls_back_to_the_ceiling(self, bad: object) -> None:
-        register_model(NEWEST, {"provider": "anthropic", "max_output_tokens": 4321})
+        _overlay_model(NEWEST, {"provider": "anthropic", "max_output_tokens": 4321})
         assert _body(NEWEST, max_tokens=bad)["max_tokens"] == 4321
 
 

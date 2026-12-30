@@ -1,11 +1,11 @@
 """Tests for myrm_agent_harness.utils.token_economics.cost_engine (catalog-priced)."""
 
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.utils.token_economics.cost_engine import (
     CostResult,
     CostStatus,
@@ -13,9 +13,15 @@ from myrm_agent_harness.utils.token_economics.cost_engine import (
 )
 
 
+def _overlay_model(model: str, info: Mapping[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
     yield
 
 
@@ -47,13 +53,13 @@ class TestUnpriced:
         assert compute_cost_by_tokens("no-such-model-xyz", 100, 50) == CostResult()
 
     def test_zero_priced_entry_bills_actual_zero(self) -> None:
-        register_model("free-model", {"input_cost_per_token": 0.0, "output_cost_per_token": 0.0})
+        _overlay_model("free-model", {"input_cost_per_token": 0.0, "output_cost_per_token": 0.0})
         result = compute_cost_by_tokens("free-model", 100, 50)
         assert result == CostResult(usd=0.0, status=CostStatus.ACTUAL, cache_savings_usd=0.0)
         assert result.is_known is True
 
     def test_free_variant_without_pricing_returns_unknown_and_never_borrows_paid_price(self) -> None:
-        register_model(
+        _overlay_model(
             "openrouter/paid-base",
             {"provider": "openrouter", "input_cost_per_token": 1e-05, "output_cost_per_token": 2e-05},
         )
@@ -61,7 +67,7 @@ class TestUnpriced:
         assert compute_cost_by_tokens("openrouter/gpt-4o:free", 1000, 500) == CostResult()
 
     def test_free_variant_with_explicit_zero_catalog_entry_bills_actual_zero(self) -> None:
-        register_model(
+        _overlay_model(
             "openrouter/z-ai/glm-5.3:free",
             {"provider": "openrouter", "input_cost_per_token": 0.0, "output_cost_per_token": 0.0},
         )
@@ -124,7 +130,7 @@ class TestPriced:
         assert by_request.usd == pytest.approx(0.0045, abs=1e-6)
 
     def test_registered_price_beats_snapshot_and_bills_cache(self) -> None:
-        register_model(
+        _overlay_model(
             "custom_openai/mimo-test",
             {
                 "input_cost_per_token": 0.000002,
@@ -176,9 +182,9 @@ class TestCacheSavings:
 
     @pytest.fixture(autouse=True)
     def _models(self, _isolated_registrations: None) -> None:
-        register_model(_CACHING, _CACHING_RATES)
-        register_model(_TIERED_CACHING, _TIERED_RATES)
-        register_model(_NO_CACHE_PRICE, {"input_cost_per_token": 3e-06, "output_cost_per_token": 1.2e-05})
+        _overlay_model(_CACHING, _CACHING_RATES)
+        _overlay_model(_TIERED_CACHING, _TIERED_RATES)
+        _overlay_model(_NO_CACHE_PRICE, {"input_cost_per_token": 3e-06, "output_cost_per_token": 1.2e-05})
 
     def test_a_call_that_touches_no_cache_saves_nothing(self) -> None:
         assert compute_cost_by_tokens(_CACHING, 50_000, 1_000).cache_savings_usd == 0.0
@@ -206,7 +212,7 @@ class TestCacheSavings:
         assert result.cache_savings_usd == pytest.approx(without_cache.usd - result.usd, abs=1e-9)
 
     def test_a_provider_hint_prices_the_uncached_bill_with_the_same_entry(self) -> None:
-        register_model("vendor-a/hinted-model", _CACHING_RATES)
+        _overlay_model("vendor-a/hinted-model", _CACHING_RATES)
 
         result = compute_cost_by_tokens(
             "hinted-model", 50_000, 1_000, cache_read_tokens=40_000, custom_llm_provider="vendor-a"

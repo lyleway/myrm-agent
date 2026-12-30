@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import pytest
 from fastapi.testclient import TestClient
-from myrm_agent_harness.toolkits.llms.catalog import is_deprecated, model_facts, register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import is_deprecated, model_facts, store
 
 from app.api.config.pricing import DEFAULT_REPRESENTATIVE_MODELS
 from tests.support.minimal_app import build_minimal_app
@@ -30,14 +30,21 @@ client = TestClient(app)
 _URL = "/api/v1/config/model-pricing"
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
     """Registrations a test makes never outlive it."""
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 def _register_priced_model(name: str) -> None:
-    register_model(
+    _overlay_model(
         name,
         {
             "provider": "vendor",
@@ -122,5 +129,5 @@ def test_model_pricing_never_guesses_by_substring() -> None:
 
 def test_model_pricing_unpriced_model_is_not_shown_as_free() -> None:
     """目录收录但没有标价的模型不返回条目，避免把 $0.00 误读成免费。"""
-    register_model("vendor/unpriced-model", {"provider": "vendor", "max_input_tokens": 8192})
+    _overlay_model("vendor/unpriced-model", {"provider": "vendor", "max_input_tokens": 8192})
     assert client.get(f"{_URL}?model=vendor/unpriced-model").json()["models"] == {}

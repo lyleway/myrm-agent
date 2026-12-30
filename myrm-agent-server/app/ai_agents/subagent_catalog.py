@@ -113,13 +113,32 @@ class DatabaseSubagentCatalog:
             logger.warning("Failed to load YAML subagent configs: %s", e)
             self._yaml_configs = {}
 
+    async def _attach_pricing_override(self, cfg: SubagentConfig) -> SubagentConfig:
+        """Pre-resolve call-scoped pricing for a subagent that names its own model."""
+        if not cfg.model or cfg.pricing_override is not None:
+            return cfg
+        try:
+            from app.core.channel_bridge.config_loader import load_user_configs
+            from app.core.channel_bridge.model_resolver import resolve_model_config
+
+            configs = await load_user_configs()
+            providers_dict = configs.providers_dict if configs else None
+            if not providers_dict:
+                return cfg
+            model_cfg = resolve_model_config(providers_dict, model_override=cfg.model)
+            if model_cfg.model_pricing is not None:
+                return replace(cfg, pricing_override=model_cfg.model_pricing)
+        except Exception as exc:
+            logger.debug("Subagent pricing_override pre-resolution skipped for model=%s: %s", cfg.model, exc)
+        return cfg
+
     async def resolve(self, type_id: str) -> SubagentConfig | None:
         """Resolve a subagent configuration by type_id or agent_id."""
         if type_id in self._jit_configs:
             cfg = self._jit_configs[type_id]
             if cfg.model and cfg.model_resolver is None:
-                return replace(cfg, model_resolver=self._model_resolver)
-            return cfg
+                cfg = replace(cfg, model_resolver=self._model_resolver)
+            return await self._attach_pricing_override(cfg)
 
         if type_id in self._yaml_configs:
             if self._bound_agent_ids is not None and type_id not in self._bound_agent_ids:
@@ -127,8 +146,8 @@ class DatabaseSubagentCatalog:
                 return None
             cfg = self._yaml_configs[type_id]
             if cfg.model and cfg.model_resolver is None:
-                return replace(cfg, model_resolver=self._model_resolver)
-            return cfg
+                cfg = replace(cfg, model_resolver=self._model_resolver)
+            return await self._attach_pricing_override(cfg)
 
         if self._bound_agent_ids is not None and type_id not in self._bound_agent_ids:
             logger.warning("Agent '%s' not in bound_agent_ids, rejecting", type_id)
@@ -156,17 +175,19 @@ class DatabaseSubagentCatalog:
                     else WorkspacePolicy.INHERIT
                 )
 
-                return SubagentConfig(
-                    system_prompt=agent_profile.system_prompt or "",
-                    description=agent_profile.description or "",
-                    display_name=agent_profile.display_name or "",
-                    model=agent_profile.model,
-                    max_turns=max_turns,
-                    control_scope=ControlScope.LEAF,
-                    memory_isolation=self._db_agent_memory_isolation,
-                    max_spawn_depth=0,
-                    workspace_policy=workspace_policy,
-                    agent_factory=factory,
+                return await self._attach_pricing_override(
+                    SubagentConfig(
+                        system_prompt=agent_profile.system_prompt or "",
+                        description=agent_profile.description or "",
+                        display_name=agent_profile.display_name or "",
+                        model=agent_profile.model,
+                        max_turns=max_turns,
+                        control_scope=ControlScope.LEAF,
+                        memory_isolation=self._db_agent_memory_isolation,
+                        max_spawn_depth=0,
+                        workspace_policy=workspace_policy,
+                        agent_factory=factory,
+                    )
                 )
         except Exception as e:
             logger.error("Failed to resolve subagent from database for type_id=%s: %s", type_id, e)

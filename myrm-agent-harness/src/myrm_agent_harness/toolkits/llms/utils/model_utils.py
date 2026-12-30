@@ -104,7 +104,7 @@ def get_model_context_limit(llm: BaseChatModel) -> int | None:
     return resolve_model_context_window(llm).tokens
 
 
-def get_model_output_ceiling(model_name: str) -> int | None:
+def get_model_output_ceiling(model_name: str, provider: str | None = None) -> int | None:
     """Documented per-response output ceiling of *model_name*, or None when the catalog does not know it.
 
     Only ``max_output_tokens`` is trusted: for part of the catalog the legacy ``max_tokens``
@@ -112,18 +112,33 @@ def get_model_output_ceiling(model_name: str) -> int | None:
     """
     if not model_name:
         return None
-    return _positive_int((model_facts(model_name) or {}).get("max_output_tokens"))
+    return _positive_int((model_facts(model_name, provider) or {}).get("max_output_tokens"))
 
 
-def clamp_budget_to_model_ceiling(model_name: str, requested: int, *, accepted: int) -> int:
+def clamp_budget_to_model_ceiling(
+    model_name: str,
+    requested: int,
+    *,
+    accepted: int,
+    override_ceiling: int | None = None,
+    provider: str | None = None,
+) -> int:
     """Limit an upward output-budget adjustment to the model's known ceiling.
 
+    When ``override_ceiling`` is a positive int (user or endpoint override on ``ResolvedModelMetadata``),
+    it always takes precedence over static catalog lookups.
+
     ``accepted`` is a budget the provider already served: the caller's configured cap, or the
-    base budget of a call that just truncated. A table ceiling below it is a stale entry rather
-    than a limit, so the result never drops below ``accepted``; an unknown ceiling leaves
-    ``requested`` untouched.
+    base budget of a call that just truncated. A ceiling below it is never used to shrink below
+    ``accepted``; an unknown ceiling leaves ``requested`` untouched.
     """
-    ceiling = get_model_output_ceiling(model_name)
+    explicit = _positive_int(override_ceiling)
+    if explicit is not None:
+        ceiling: int | None = explicit
+    elif provider is not None:
+        ceiling = get_model_output_ceiling(model_name, provider)
+    else:
+        ceiling = get_model_output_ceiling(model_name)
     if ceiling is None:
         return requested
     return max(accepted, min(requested, ceiling))

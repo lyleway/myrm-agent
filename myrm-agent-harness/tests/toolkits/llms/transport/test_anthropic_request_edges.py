@@ -25,8 +25,8 @@ _TOOL = {"type": "function", "function": {"name": "get_weather", "parameters": {
 
 
 @pytest.fixture(autouse=True)
-def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+def _isolated_registrations() -> None:
+    store.reset_catalog_snapshot()
 
 
 def _prepare(messages: list[Message], **params: object) -> anthropic_messages.PreparedRequest:

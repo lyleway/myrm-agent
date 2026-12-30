@@ -172,6 +172,10 @@ export interface ApiKeyConfig {
   key: string;
   remark: string;
   isActive: boolean;
+  /** True when the server returned a write-only redacted credential whose secret value is omitted. */
+  redacted?: boolean;
+  /** True when the server confirms a stored non-empty secret even if `key` is redacted in the client view. */
+  hasKey?: boolean;
 }
 
 export type CredentialPoolStrategy = 'round_robin' | 'fill_first' | 'least_used' | 'random';
@@ -192,13 +196,19 @@ export interface ProviderConfig {
   credentialPoolStrategy?: CredentialPoolStrategy;
   oauthConnected?: boolean;
   egressProxy?: string;
+  /** Optional model-discovery wall-clock timeout in seconds (clamped to [3, 60]; defaults to 8s). */
+  discoveryTimeoutSeconds?: number;
 }
 
 export const LOCAL_NO_AUTH_API_KEY_MARKER = '__myrm_local_no_auth__';
 export const OAUTH_AUTH_API_KEY_MARKER = '__myrm_oauth_token__';
 
+export const isUsableApiKeyEntry = (entry: ApiKeyConfig): boolean => {
+  return Boolean(entry.isActive && (entry.key.trim().length > 0 || entry.redacted || entry.hasKey));
+};
+
 export const hasActiveApiKey = (provider: Pick<ProviderConfig, 'apiKeys'>): boolean => {
-  return provider.apiKeys?.some((k) => k.isActive && k.key) ?? false;
+  return provider.apiKeys?.some(isUsableApiKeyEntry) ?? false;
 };
 
 export const supportsProviderNoAuth = (provider: Pick<ProviderConfig, 'id' | 'providerType' | 'apiUrl'>): boolean => {
@@ -244,6 +254,7 @@ export interface CustomModelInfo {
   source: 'api' | 'user';
   lastUpdated: string;
   max_input_tokens?: number;
+  max_output_tokens?: number;
   /** Cost per million input tokens (USD). Matches models.dev convention. */
   input_cost_per_million?: number;
   /** Cost per million output tokens (USD). Matches models.dev convention. */
@@ -274,7 +285,7 @@ export interface DiscoveredModelInfo {
   apiUrl: string;
   model: string;
   observedAt: string;
-  source?: 'openai_models' | 'ollama_show';
+  source?: 'openai_models' | 'ollama_show' | 'llamacpp_props';
   /** Endpoint-reported total context length (e.g. OpenRouter context_length, vLLM max_model_len). */
   total_context_tokens?: number;
   /** Endpoint-reported confirmed input context limit (e.g. Ollama runtime num_ctx). */

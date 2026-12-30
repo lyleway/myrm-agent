@@ -295,6 +295,7 @@ const BaseModelSelector = () => {
         isSmartRoutingAvailable={triggerDisplay.canSelectSmartRouting}
         isSmartRoutingActive={triggerDisplay.isSmartRouting}
         onSelectSmartRouting={handleSelectSmartRouting}
+        pinnedFallbackNotice={triggerDisplay.pinnedFallbackNotice ?? null}
         estimatedTokens={estimatedTokens}
         compressStartRatio={compressStartRatio}
         turnCount={turnCount}
@@ -329,6 +330,15 @@ const BaseModelSelector = () => {
               <span className="inline text-xs font-medium text-black/60 dark:text-white/60 group-hover:text-black dark:group-hover:text-white transition-colors duration-300 truncate max-w-[120px] sm:max-w-none">
                 {currentModelName}
               </span>
+              {!triggerDisplay.isSmartRouting && triggerDisplay.pinnedFallbackNotice && (
+                <span
+                  data-testid="pinned-fallback-trigger-dot"
+                  title={defaultModelT('pinnedFallback.triggerTooltip', {
+                    model: triggerDisplay.pinnedFallbackNotice.pinnedSelection.model,
+                  })}
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                />
+              )}
               {currentSelection && !triggerDisplay.isSmartRouting && (
                 <ProviderBalanceIndicator providerId={currentSelection.providerId} />
               )}

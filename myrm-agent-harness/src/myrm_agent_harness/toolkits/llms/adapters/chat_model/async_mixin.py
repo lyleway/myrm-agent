@@ -216,10 +216,13 @@ class TransportChatModelAsyncMixin:
 
                 duration_ms = (time.perf_counter() - started) * 1000
                 if not memo_replayed:
+                    from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
                     self._record_non_stream_usage(
                         response,
                         model_name=model_name,
                         duration_ms=duration_ms,
+                        sent_estimated_tokens=estimate_messages_tokens(messages) if response.get("usage") else None,
                     )
                     call.finish(response)
 
