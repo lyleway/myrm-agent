@@ -7,7 +7,7 @@
  * - PdfPreview: 带页码导航、缩放、Canvas 与可选中文本层的本地离线 PDF 预览器。
  *
  * [POS]
- * PDF 预览不再依赖 react-pdf 与 ungpkg 外链 worker；pdfjs-dist 直接渲染当前页，
+ * PDF 预览不再依赖 react-pdf 与 unpkg 外链 worker；pdfjs-dist 直接渲染当前页，
  * worker 从同源构建产物加载，文本层由 pdfjs-dist TextLayer 在 Canvas 上叠加。
  */
 import React, { memo, useEffect, useRef, useState } from 'react';

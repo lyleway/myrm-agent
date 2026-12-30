@@ -43,6 +43,12 @@ jobs:
       # module-resolution gate need it present, exactly as `dev` and `pretest` generate it.
       - name: Generate locale namespaces
         run: bun run i18n:split
+      - name: Build static SPA
+        if: ${{ !cancelled() }}
+        run: bun run build
+      - name: Build budget and first-screen leak gate
+        if: ${{ !cancelled() }}
+        run: bun run verify:build-budget
       # The gates below are independent: one red gate must not hide the others, so a single
       # run lists every failing gate instead of exposing them one push at a time.
       # `lint` runs every static gate and lists all the red ones; the gate list lives in

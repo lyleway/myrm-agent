@@ -41,7 +41,8 @@
     "verify:e2e-channel": "bun scripts/check-e2e-channel.mjs",
     "verify:provider-icons": "vitest run src/components/features/settings/model-service/__tests__/",
     "pretest": "bun run i18n:split && bun run verify:i18n && bun run verify:stable-mocks && bun run verify:provider-icons",
-    "preview": "bun node_modules/vite/bin/vite.js preview"
+    "preview": "bun node_modules/vite/bin/vite.js preview",
+    "verify:build-budget": "node scripts/check-build-budget.mjs"
   },
   "dependencies": {
     "@aiden0z/pptx-renderer": "^1.4.0",
@@ -87,6 +88,7 @@
     "modern-screenshot": "^4.7.0",
     "monaco-editor": "^0.57.0",
     "pdfjs-dist": "5.4.296",
+    "pele": "^1.13.0",
     "prism-react-renderer": "^2.4.1",
     "prismjs": "1.30.0",
     "qrcode.react": "^4.2.0",
