@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { BarChart3, ChevronDown, ChevronRight } from 'lucide-react';
 import type { TreeNode } from '@/lib/utils/subagent/subagentTree';
 
@@ -13,7 +14,8 @@ const STATUS_BAR_COLOR: Record<string, string> = {
   checkpoint: 'bg-purple-500',
 };
 
-export const MiniGantt = ({ nodes, t }: { nodes: TreeNode[]; t: (key: string) => string }) => {
+export const MiniGantt = ({ nodes }: { nodes: TreeNode[] }) => {
+  const t = useTranslations('subagentDashboard');
   const [open, setOpen] = useState(false);
 
   const spans = useMemo(() => {

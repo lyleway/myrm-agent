@@ -13,7 +13,7 @@
  * process has no supervisor, so the user is asked to restart it themselves.
  */
 
-import { apiRequest } from '@/lib/api';
+import { ApiError, apiRequest } from '@/lib/api';
 import { isRemoteGatewayActive, isTauriRuntime } from '@/lib/deploy-mode';
 import { invokeTauriCommand } from '@/lib/tauri';
 import type { RestartMode } from '@/services/instanceArchive';
@@ -29,7 +29,15 @@ export function planRestart(mode: RestartMode): RestartPlan {
 
 export async function performRestart(plan: Exclude<RestartPlan, 'manual'>): Promise<void> {
   if (plan === 'desktop') {
-    await invokeTauriCommand('restart_app');
+    try {
+      await invokeTauriCommand('restart_app');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes('RESTART_BUSY')) {
+        throw new ApiError(message, 409);
+      }
+      throw error;
+    }
     return;
   }
   await apiRequest('/system/sandbox/recreate', { method: 'POST', silent: true });

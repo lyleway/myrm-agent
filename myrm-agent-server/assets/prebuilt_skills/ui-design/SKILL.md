@@ -297,31 +297,30 @@ After writing the HTML artifact, verify rendering accuracy before delivery:
 
 This step is optional — skip if browser tools are unavailable or the deliverable is a code component (not standalone HTML).
 
-## Sandpack Runtime Environment
+## Offline React Preview Runtime
 
-When generating React code for preview, the following packages are pre-installed in the runtime:
+React artifacts are previewed fully offline in a sandboxed iframe (no remote bundler and no external CDN). Only the following built-in whitelist libraries can be imported; importing anything else fails closed and asks for the Skill sandbox:
 
-### Always Available (Preloaded)
+### Always Available (Offline Whitelist)
 
+- `react` / `react-dom` / `react-dom/client` — React runtime and hooks
 - `clsx` — conditional className composition
 - `class-variance-authority` — component variant definitions (cva)
 - `tailwind-merge` — intelligent Tailwind class merging
-- `framer-motion` — animation and motion library
 - `lucide-react` — icon library
-- `recharts` — charting library
-- `date-fns` — date utilities
 - `zustand` — lightweight state management
-- `react-hook-form` — form handling
 
-### Available on Import (Auto-Detected)
+### Available via Unified Radix Mapping
 
-All Radix UI primitives are available — just `import` them and the runtime will install automatically:
+All of these packages are mapped to the bundled `radix-ui` primitives and work offline:
 
-`@radix-ui/react-accordion`, `alert-dialog`, `avatar`, `checkbox`, `collapsible`, `context-menu`, `dialog`, `dropdown-menu`, `hover-card`, `label`, `menubar`, `navigation-menu`, `popover`, `progress`, `radio-group`, `scroll-area`, `select`, `separator`, `slider`, `slot`, `switch`, `tabs`, `toast`, `toggle`, `toggle-group`, `tooltip`
+`@radix-ui/react-accordion`, `alert-dialog`, `aspect-ratio`, `avatar`, `checkbox`, `collapsible`, `context-menu`, `dialog`, `direction`, `dropdown-menu`, `form`, `hover-card`, `label`, `menubar`, `navigation-menu`, `popover`, `portal`, `progress`, `radio-group`, `scroll-area`, `select`, `separator`, `slider`, `slot`, `switch`, `tabs`, `toast`, `toggle`, `toggle-group`, `toolbar`, `tooltip`, `accessible-icon`, `visually-hidden`
+
+Tailwind CSS is compiled locally by `@tailwindcss/browser` (Tailwind v4, no network), so standard utilities and arbitrary dynamic values such as `bg-indigo-500/20` or `grid-cols-5` work without a CDN.
 
 ### Prebuilt Utility: `cn()`
 
-A `cn()` utility function is pre-installed at `/lib/utils.js` — the Shadcn UI standard pattern:
+A `cn()` utility function is pre-installed at `./lib/utils` (also `./utils` / `@/lib/utils`) — the Shadcn UI standard pattern:
 
 ```tsx
 import { cn } from './lib/utils';

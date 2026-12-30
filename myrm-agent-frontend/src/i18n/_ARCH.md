@@ -9,9 +9,9 @@ Vite SPA 国际化：`use-intl` 路由与 cookie locale 读写。翻译 SSOT 在
 | 文件                                    | 职责                                                                                              |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `config.ts`                             | 支持 locale 列表与 defaultLocale                                                                  |
-| `locale-manifest.ts`                    | SSR shell vs deferred namespace / settings 清单：chat 首屏可达的 namespace 与 18 个 chat-critical settings sections 进 shell；42 个非聊天 namespace（含 `channels`）与其余 settings sections 进 deferred |
-| `merge-messages.ts`                     | 浅合并 shell + deferred messages（settings 深合并）                                               |
-| `__tests__/locale-shell.test.ts`        | shell/deferred 分割（namespace 与 settings 两部分互斥且覆盖全量）与 merge 单测 |
+| `locale-manifest.ts`                    | SSR shell vs deferred 候选清单：18 个 chat-critical settings sections 与 shell namespace 由 `scripts/shell-keys.mjs` 按聊天源码逐 key 拆分；39 个非聊天 namespace（含 `channels`）与其余 settings sections 整段进 deferred |
+| `merge-messages.ts`                     | 递归深合并 shell + deferred messages（任意部分 namespace/settings 与 deferred 合并后还原完整语言包） |
+| `__tests__/locale-shell.test.ts`        | key 级 shell/deferred 分割（无重复 leaf、deep merge 还原完整 locale、聊天关键键在 shell 与非聊天键在 deferred）与 merge 单测 |
 | `__tests__/ClientIntlProvider.test.tsx` | deferred 按路由加载、聊天路由跳过、路由切换、失败回退 shell 与 shell 变更重载单测 |
 | `__tests__/get-locale.test.ts`          | cookie 为受支持值 / 非法值（如 `zh-CN`）/ 缺失时的 locale 解析单测                                |
 | `__tests__/dynamic-key-families.test.ts` | 运行时才算出的 key 族（权限 id、产物类型、上下文天气档位、桌面 Locked Use 诊断徽标、看板决策帧动作、思考强度选择器、Shell 后台任务退出类别、迁移向导预览分组与车道标题）的每个取值在中英两个语言文件里都有文案 |
@@ -46,7 +46,7 @@ Vite SPA 国际化：`use-intl` 路由与 cookie locale 读写。翻译 SSOT 在
 ## 首屏语言包契约
 
 - 聊天路由（`/` 与 `/:chatId`）启动只加载 `shell.json`；`deferred.json` 仅在非聊天路由加载，避免首屏加载非聊天语言包。
-- chat 可达组件（含聊天内动态面板）引用的全部 namespace 与 `settings.*` section 必须留在 shell；当前 `DEFERRED_NAMESPACES` 只列出确认不在聊天路由闭包内的 namespace（含 `channels`）。
+- chat 可达组件（含聊天内动态面板）引用的全部 key 必须留在 shell：`scripts/shell-keys.mjs` 从真实 import 图（入口 + `/` + `/:chatId` 及其 lazy panels）用 AST 提取 key 子集，`split-locale-namespaces.mjs` 生成 key 级 shell/deferred 拆分；39 个 `DEFERRED_NAMESPACES` 整段保留在 deferred。shell 中不再使用的非聊天页/设置页 key 下沉 deferred，deep merge 还原完整语言包。
 - shell/deferred 分割由 `__tests__/locale-shell.test.ts` 守卫；home-route `settings.*` 引用必须通过 `scripts/scan-home-i18n-shell.mjs`（CI 在 verify-i18n 内执行）；启动语言包体积与 deferred 路由隔离由 `scripts/check-build-budget.mjs` 守卫。
 i18n 质量门禁（`bun run verify:i18n`）：en 为唯一 SSOT，各语言必须与 en 键全集一致、叶子类型一致、ICU 占位符变量一致，且不得存在「与英文相同的翻译壳」（比较前剔除 emoji，加 emoji 装饰的英文值同样判壳；豁免清单 `scripts/i18n-shell-allowlist.json`；壳检测逻辑 SSOT 在 `scripts/i18n-shell-core.mjs`）。
 代码引用门禁（`scripts/verify-i18n-references.mjs`，随 `verify:i18n` 执行）：静态扫描 `src/**\/*.{ts,tsx}` 的 `t()` 引用，按最近前驱同名翻译绑定归因命名空间，逐一校验 en.json（SSOT）键存在；调用位于同名绑定声明之前（helper 前置定义、t 由组件体传入）时退化为「同名绑定命名空间并集」验证（任一候选存在即通过）；无同名绑定文件（props/参数传入 t）的盲区治理：解析真实 import 引用链 + 调用点实参推导（调用方把翻译绑定作为实参/JSX 属性传给当前模块时直接采用其命名空间），再沿 import 引用链 BFS 递归向上归因（seen 防环、无固定深度上限，兼容多级 helper 转发链），防漏检根 `t('error')`、`memory.enabled` 类真实缺失；动态命名空间绑定（`useTranslations(<变量>)`）运行时命名空间由调用方决定，无法静态归因，与动态 key 同理跳过（不得递归继承，避免误归因到调用方其他翻译绑定）；`showI18nToast` 的 `titleKey`/options 中 `descriptionKey`/`action.label` 为完整键引用，独立于命名空间归因直接校验（三元 descriptionKey/action.label 分支由专用正则提取）；所有 `t()` 调用一律纳入检查——`{ fallback: 'x' }` 是插值对象而非 use-intl 兜底（translateFn 第 4 位置参数才是 fallback），不得假跳过——补 locale 间 parity 门禁的测量盲区，杜绝「组件引用但 SSOT 缺失」导致的运行时原始 key（MISSING_MESSAGE）。

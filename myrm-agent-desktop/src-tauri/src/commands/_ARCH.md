@@ -12,7 +12,7 @@ Leaf IPC command modules invoked from the main webview, session webviews, instal
 
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
-| `config.rs` | 核心 | 系统配置读写与数据目录迁移协调入口；`save_system_config`/`reset_system_config` 先写 `desktop_runtime.json` 离席桥，配置落盘或 reset 失败则回滚 runtime（迁移/回滚路径重启后端后统一 `spawn_backend_monitors` 重挂健康监控）；保存与重置成功后经 `app::autostart::sync_login_item` 同步系统登录项（开发构建不碰）；迁移的源目录经 `utils::data_dir` 解析，目录由 `MYRM_DESKTOP_DATA_DIR` 或开发构建固定时 `migrate_data_dir` 直接拒绝 | ✅ |
+| `config.rs` | 核心 | 系统配置读写与数据目录迁移协调入口；`restart_app` 在有本地后端活跃任务（查询 `/api/v1/health/liveness` 的 busy/draining、活跃 agent/background run 或 background shell job）时拒绝并返回 `RESTART_BUSY`，避免重启杀任务；`save_system_config`/`reset_system_config` 先写 `desktop_runtime.json` 离席桥，配置落盘或 reset 失败则回滚 runtime（迁移/回滚路径重启后端后统一 `spawn_backend_monitors` 重挂健康监控）；保存与重置成功后经 `app::autostart::sync_login_item` 同步系统登录项（开发构建不碰）；迁移的源目录经 `utils::data_dir` 解析，目录由 `MYRM_DESKTOP_DATA_DIR` 或开发构建固定时 `migrate_data_dir` 直接拒绝 | ✅ |
 | `global_shortcut.rs` | 核心 | 全局快捷键更新命令：注销全部旧快捷键后重新注册 toggle / appshot / voice PTT / inline input，任一注册失败即回滚到旧配置，保证原子性；最后把已安装应用占用的组合补回去（整体注销时一并丢了） | ✅ |
 | `desktop_runtime_state.rs` | 核心 | 离席授权 runtime 桥：`desktop_runtime.json` 原子读写（`MYRM_DESKTOP_RUNTIME_FILE`）；server `locked_use_enabled()` 运行时读此文件，保存设置无需重启 Sidecar | ✅ |
 | `data_migration.rs` | 核心 | 数据目录迁移预检、流式同步（含逐条目进度回调与拷贝后体积对账）与自愈容灾引擎 | ✅ |

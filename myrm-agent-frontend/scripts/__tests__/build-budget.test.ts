@@ -158,7 +158,6 @@ describe('heavyLibrariesInModules', () => {
   it('maps vendored scoped and unscoped packages by their module path', () => {
     expect(heavyLibrariesInModules(['/repo/node_modules/@codemirror/state/dist/index.js'])).toEqual(['CodeMirror']);
     expect(heavyLibrariesInModules(['/repo/node_modules/pdfjs-dist/build/pdf.mjs'])).toEqual(['PDF (pdfjs-dist)']);
-    expect(heavyLibrariesInModules(['/repo/node_modules/@codesandbox/sandpack-client/a.js'])).toEqual(['Sandpack']);
     expect(heavyLibrariesInModules(['/repo/node_modules/@xterm/xterm/lib/xterm.js'])).toEqual(['Terminal']);
     expect(heavyLibrariesInModules(['/repo/node_modules/@novnc/novnc/core/rfb.js'])).toEqual(['Remote desktop']);
     expect(heavyLibrariesInModules(['/repo/node_modules/katex/dist/katex.js'])).toEqual(['Math (KaTeX)']);

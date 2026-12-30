@@ -91,9 +91,8 @@ See [scripts/_ARCH.md](scripts/_ARCH.md) for CLI details.
 | Channels framework | `myrm-agent-server/app/channels/` | Provider bus, routing (see `CHANNELS_SYSTEM.md`) |
 | Web UI | `myrm-agent-frontend/src/` | Vite + React + React Router static SPA; product UI in `features/` by domain; shared cross-feature primitives in `components/agent/`, `auth/`, `billing/`, `security/`, `approval/`, `error-boundary/`, `layout/`, `primitives/` |
 | Desktop shell | `myrm-agent-desktop/` | Tauri v2 + Python sidecar; in-process Rust static server serves the Vite dist on `:13000` |
-| Mobile shell | `myrm-agent-mobile/` | Independent Expo / React Native WebView shell reusing the Vite SPA + shared pure-TS core |
 | Browser extension | `myrm-agent-extension/` | Chrome MV3 CDP bridge (WebSocket client) |
-| Shared static & pure-TS core | `shared/` | Cross-end JSON and `shared/client-core` (manifest, pairing URL, push-channel rules); server Docker copies to `/shared`; frontend and mobile import `@shared/*` |
+| Shared static & pure-TS core | `shared/` | Cross-end JSON and `shared/client-core/app-manifest` (PWA manifest rules); server Docker copies to `/shared`; frontend imports `@shared/*` |
 
 **Dependency direction:** `api → services → ai_agents → core`. Never import `app.api` from `services/`.
 

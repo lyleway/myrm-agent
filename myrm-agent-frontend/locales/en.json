@@ -6543,6 +6543,8 @@
       "notReactCodeHint": "This file is not a valid React component and cannot be previewed live",
       "renderError": "Component Render Failed",
       "renderErrorHint": "Please check if the code has syntax errors",
+      "unsupportedDependency": "Unsupported library: {dependency}",
+      "unsupportedDependencyHint": "Offline preview only supports built-in whitelisted libraries. Use the Skill sandbox for other packages.",
       "retry": "Retry",
       "loading": "Loading...",
       "compileError": "Compile Error",

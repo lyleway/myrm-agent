@@ -2,13 +2,13 @@
 
 ## 架构概述
 
-Vite 8 + React 19 + React Router 纯静态 SPA。与 `myrm-agent-server` 同处 monorepo，可引用根目录 `shared/` 静态配置与 `shared/client-core` 纯 TS 契约；构建与 dev 由 Bun 直接驱动 Vite。
+Vite 8 + React 19 + React Router 纯静态 SPA。与 `myrm-agent-server` 同处 monorepo，可引用根目录 `shared/` 静态配置与 `shared/client-core/app-manifest` 纯 TS 契约；构建与 dev 由 Bun 直接驱动 Vite。
 
 ## Monorepo 构建契约
 
 | 项 | 配置 | 说明 |
 |----|------|------|
-| `@shared/*` | `tsconfig.base.json` paths + `vite.config.mts` resolve.alias | 指向 `../shared/*`（含 `shared/client-core`；`tsconfig.json` 经 `extends` 继承） |
+| `@shared/*` | `tsconfig.base.json` paths + `vite.config.mts` resolve.alias | 指向 `../shared/*`（含 `shared/client-core/app-manifest`；`tsconfig.json` 经 `extends` 继承） |
 | `tsconfig` 分层（**不可合并**） | `tsconfig.json`（`extends` + `include`）· `tsconfig.base.json`（`compilerOptions`） | `compilerOptions` **必须**留在 base；entry 只保留 `include`（`locales/*.json`、`src/**`、`vite.config.mts`），Vite 不重写 tsconfig，隔离 lane 只使用 `MYRM_FRONTEND_DEV_DIR=.vite-isolated-*` 作为 lock 目录 |
 | `locales` include 范围（**必须是 `locales/*.json`**） | `tsconfig.json` `include` | 只纳入 2 个**被 git 追踪**的顶层 locale。**禁止**改回 `locales/**/*.json`：`locales/namespaces/` 是 .gitignore 忽略的生成目录（1100+ 文件，i18n 脚本持续写入），全量 glob 会让 `check_typescript_strict.py` 在生成中途命中 `TS6053 File not found`，被无差别计数当成真实类型错误，导致门禁随机假红。`src/**` 对所需 namespace JSON 的静态 import 仍会被 TS 自动纳入，故无覆盖面损失 |
 | Docker build | [Dockerfile](Dockerfile) · [Dockerfile.dockerignore](Dockerfile.dockerignore) · [Caddyfile](Caddyfile) | 静态镜像：Bun builder 在 `/app/frontend` 以 `bun run build` 生成 `dist/`，runner 为 `caddy:2-alpine`，内置 `/srv/frontend` 与 `:3000` Caddyfile；SaaS compose 复用该镜像作为 TLS Caddy（挂载自己的 Caddyfile）直接 `file_server` + `try_files {path} /index.html` |
@@ -25,8 +25,9 @@ Vite 8 + React 19 + React Router 纯静态 SPA。与 `myrm-agent-server` 同处 
 |------|------|
 | `src/app/sw.ts` | Web Push 专用 SW 源：`push` 显示通知、`notificationclick` 聚焦 / 导航 / 打开窗口（same-origin allowlist；open-tab pathname 匹配时 query 不同则 `client.navigate`）；没有 `fetch` 监听、不写 Cache Storage；`install` 即 `skipWaiting`，`activate` 清掉本源全部 Cache Storage 条目后 `clients.claim()` |
 | `public/sw.js` | `bun run build:sw`（Bun 打包 `src/app/sw.ts`）生成的产物，不入库（`.gitignore`）；生产由 `service-worker-registrar.tsx` 注册 `/sw.js`（默认 scope，推送订阅挂在这条注册上，URL 与 scope 固定）；dev 注销已有注册，Tauri 不注册 |
+| `public/preview-runtime/` | `bun run build:preview-runtime` 生成（Vite library IIFE 离线 React 预览运行时 + 固定版本 `@tailwindcss/browser` JIT），不入库（`.gitignore`）；`ReactPreview` / `LivePrototypeSandbox` 仅经同源 `/preview-runtime/*` 读取，无外网 CDN |
 
-构建：`bun run build` = i18n split → `build:sw` → `vite build`（Bun 直接运行 Vite，输出静态 `dist/`）；`build:tauri` 同构建，供桌面 Rust 静态服务与 server/Caddy 镜像共用。
+构建：`bun run build` = i18n split → `build:sw` → `build:preview-runtime` → `vite build`（Bun 直接运行 Vite，输出静态 `dist/`）；`build:tauri` 同构建，供桌面 Rust 静态服务与 server/Caddy 镜像共用。
 
 ## 子模块
 

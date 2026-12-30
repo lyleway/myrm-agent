@@ -8,7 +8,7 @@ export type SettingsSection = keyof Messages['settings'];
 /** Full locale messages shape (monolith-equivalent). */
 export type Messages = typeof import('#locales/zh.json');
 
-/** Namespaces omitted from SSR — loaded client-side after mount. */
+/** Namespaces kept wholly in the deferred bundle (never inlined into the chat shell). */
 /**
  * Namespaces that only non-chat pages or deferred panels need. They stay out of the chat boot shell and
  * are loaded with the deferred bundle on non-chat routes (vertical pages, settings, mobile, etc.).
@@ -93,7 +93,7 @@ export const DEFERRED_SETTINGS_SECTIONS = SETTINGS_SECTIONS.filter(
   (section): section is SettingsSection => !(SSR_SHELL_SETTINGS_SECTIONS as readonly string[]).includes(section),
 );
 
-/** Top-level namespaces inlined in SSR shell (everything except deferred). */
+/** Namespaces whose chat-reachable keys are candidates for the shell bundle; the rest live in deferred. */
 export const SSR_SHELL_NAMESPACES = LOCALE_NAMESPACES.filter(
   (namespace): namespace is LocaleNamespace => !(DEFERRED_NAMESPACES as readonly string[]).includes(namespace),
 );

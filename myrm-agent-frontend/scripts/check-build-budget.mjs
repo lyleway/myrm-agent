@@ -8,10 +8,10 @@
  * 2. 入口文件自身：≤ 416 KiB。
  * 3. 入口其他单个静态 JS：≤ 320 KiB。
  * 4. 首页 `/` 路由独立分层：静态闭包 ≤ 3.35 MiB；路由主块 ≤ 860 KiB；路由其他单块 ≤ 448 KiB。
- * 5. 启动语言包：每个语言首屏 shell ≤ 672 KiB；非聊天 deferred 包不得进入入口或 `/` 路由闭包。
+ * 5. 启动语言包：每个语言首屏 shell ≤ 480 KiB；非聊天 deferred 包不得进入入口或 `/` 路由闭包。
  * 6. 全量 JS：≤ 18 MiB / ≤ 1,100 个；完整 dist（逻辑字节）：≤ 22 MiB / ≤ 1,200 个文件。
  * 7. 入口与 `/` 路由闭包禁入重库：按 chunk 内实际包含的 node_modules 模块识别（PDF / Office / Pele /
- *    CodeMirror / Sandpack / 终端 / 远程桌面 / 数学 / Prism / 图布局 / DOMPurify / E2EE），绝不依赖文件名正则。
+ *    CodeMirror / 终端 / 远程桌面 / 数学 / Prism / 图布局 / DOMPurify / E2EE），绝不依赖文件名正则。
  *
  * 构建模块归属由 vite.config.mts 的 build-budget-report 插件写入 node_modules/.cache/，不进入 dist。
  */
@@ -29,7 +29,7 @@ export const BUDGET = {
   routeBytes: 3.35 * MiB,
   routeMainBytes: 860 * KiB,
   routeOtherBytes: 448 * KiB,
-  startupLocaleBytes: 672 * KiB,
+  startupLocaleBytes: 480 * KiB,
   totalJsBytes: 18 * MiB,
   totalJsFiles: 1100,
   distBytes: 22 * MiB,
@@ -42,7 +42,6 @@ export const HEAVY_LIBRARIES = [
   { label: 'Office (xlsx/docx/pptx)', packages: ['xlsx', 'docx', 'docx-preview', '@aiden0z/pptx-renderer'] },
   { label: 'Pele', packages: ['pele'] },
   { label: 'CodeMirror', packages: ['@codemirror', '@lezer'] },
-  { label: 'Sandpack', packages: ['@codesandbox'] },
   { label: 'Terminal', packages: ['@xterm'] },
   { label: 'Remote desktop', packages: ['@novnc', 'novnc'] },
   {

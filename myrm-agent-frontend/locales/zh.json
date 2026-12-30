@@ -6543,6 +6543,8 @@
       "notReactCodeHint": "该文件不是有效的 React 组件，无法实时预览",
       "renderError": "组件渲染失败",
       "renderErrorHint": "请检查代码是否有语法错误",
+      "unsupportedDependency": "不支持的依赖库：{dependency}",
+      "unsupportedDependencyHint": "离线预览仅支持内置白名单依赖库；其他依赖请使用 Skill 沙箱。",
       "retry": "重试",
       "loading": "加载中...",
       "compileError": "编译错误",
