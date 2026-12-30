@@ -125,28 +125,20 @@ class BrowserObservability:
         self._task_succeeded = success
 
     def cleanup_recording(self, video_path: Path | None = None) -> None:
-        """Clean up recording based on task status.
+        """Keep or delete the recording of this session, according to the task status.
 
         Args:
-            video_path: Explicit path to the recorded video file (recommended).
-                       If None, attempts to find the most recent .webm file (deprecated, not safe for concurrent sessions).
+            video_path: The video this session recorded. None when the page has no video: nothing is kept or deleted,
+                because another session's video may sit in the same output directory.
 
-        Should be called after the browser context is closed (when video file is written).
+        Should be called after the browser context is closed (when the video file is written).
         """
         if not self._config.enabled:
             return
 
         if video_path is None:
-            # Fallback: find most recent file (not safe for concurrent sessions)
-            output_dir = Path(self._config.output_dir)
-            if not output_dir.exists():
-                return
-
-            video_files = sorted(output_dir.glob("*.webm"), key=lambda p: p.stat().st_mtime, reverse=True)
-            if not video_files:
-                logger.warning("Recording was enabled but no video file found in %s", output_dir)
-                return
-            video_path = video_files[0]
+            logger.warning("Recording was enabled but the page has no video path; no recording was kept or deleted")
+            return
 
         self._video_path = video_path
 

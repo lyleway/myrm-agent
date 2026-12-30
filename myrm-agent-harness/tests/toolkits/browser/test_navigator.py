@@ -369,12 +369,3 @@ class TestNavigatorWaitLogging:
             navigator._log_wait_metrics(metrics)
 
         assert any(record.levelno == level and fragment in record.getMessage() for record in caplog.records)
-
-    def test_other_wait_outcomes_are_only_debug_logged(self, caplog: pytest.LogCaptureFixture):
-        navigator = Navigator(create_mock_page())
-        metrics = WaitMetrics(strategy=WaitStrategy.SMART, reason="first_completed", elapsed_ms=80)
-
-        with caplog.at_level(logging.DEBUG, logger=navigation_logger.name):
-            navigator._log_wait_metrics(metrics)
-
-        assert [record.levelno for record in caplog.records] == [logging.DEBUG]

@@ -9,6 +9,9 @@ Exercises the FULL login-state roundtrip against a real Chromium instance
 4. Navigate again → both cookie and localStorage are back
 5. A deleted or vault-dropped session is not written back when the browser session closes
 
+The origin binding of localStorage and the close-time write-back by origin are covered by
+``test_session_persistence_origin_integration.py``.
+
 No mocking of the browser, vault, or persistence path — only the HTTP origin is
 synthetic (loopback) so the suite is fully offline.
 
@@ -17,8 +20,7 @@ Run with: pytest -m integration tests/toolkits/browser/test_session_persistence_
 
 from __future__ import annotations
 
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -30,43 +32,14 @@ from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVault
 from myrm_agent_harness.toolkits.browser.session_vault.backends.file_backend import (
     load_or_create_key,
 )
-
-_PAGE_HTML = b"""<!DOCTYPE html>
-<html>
-<body>
-    <h1>Session Persistence Integration</h1>
-</body>
-</html>
-"""
-
-
-class _QuietHandler(BaseHTTPRequestHandler):
-    """Minimal handler that never writes access logs to keep output clean."""
-
-    def log_message(self, _format: str, *_args: object) -> None:
-        pass
-
-    def do_GET(self) -> None:
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(_PAGE_HTML)))
-        self.end_headers()
-        self.wfile.write(_PAGE_HTML)
+from tests.toolkits.browser._session_persistence_support import loopback_server, plant_state, read_state
 
 
 @pytest.fixture(scope="module")
-def http_origin() -> str:
+def http_origin() -> Iterator[str]:
     """Threaded loopback HTTP server serving a minimal HTML page."""
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _QuietHandler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        host, port = server.server_address
-        yield f"http://{host}:{port}"
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
+    with loopback_server() as origin:
+        yield origin
 
 
 @pytest.fixture(scope="module")
@@ -93,21 +66,6 @@ def session_vault(vault_dir: Path, vault_key: bytes) -> SessionVault:
     return SessionVault(FileVaultBackend(vault_dir), vault_key)
 
 
-async def _plant_state(session: BrowserSession, origin: str) -> None:
-    """Navigate and plant a cookie + localStorage entry on the page."""
-    await session.new_tab(origin)
-    await session.evaluate("document.cookie = 'integ_cookie=hello; path=/'")
-    await session.evaluate("localStorage.setItem('integ_key', 'world')")
-
-
-async def _read_state(session: BrowserSession, origin: str) -> tuple[str, str]:
-    """Navigate and read back cookie + localStorage from the page."""
-    await session.navigate(origin)
-    cookie = await session.evaluate("document.cookie")
-    local = await session.evaluate("localStorage.getItem('integ_key')")
-    return str(cookie), str(local)
-
-
 @pytest.mark.integration
 @pytest.mark.slow
 @pytest.mark.asyncio
@@ -125,7 +83,7 @@ async def test_encrypted_save_restore_roundtrip(
         allow_private_networks=True,
     )
     try:
-        await _plant_state(first, http_origin)
+        await plant_state(first, http_origin)
         result = await first.save_session("127.0.0.1")
         assert "Saved encrypted session" in result
         assert "1 cookies" in result
@@ -151,7 +109,7 @@ async def test_encrypted_save_restore_roundtrip(
         await second.new_tab("about:blank")
         restored = await second.restore_session("127.0.0.1")
         assert "Restored encrypted session" in restored
-        cookie, local = await _read_state(second, http_origin)
+        cookie, local = await read_state(second, http_origin)
         assert "integ_cookie=hello" in cookie
         assert local == "world"
     finally:
@@ -175,7 +133,7 @@ async def test_save_invalid_domain_rejected(
         allow_private_networks=True,
     )
     try:
-        await _plant_state(session, http_origin)
+        await plant_state(session, http_origin)
         result = await session.save_session("../../etc/passwd")
         assert result.startswith("Error: Invalid domain name")
         assert list(vault_dir.glob("*.enc")) == []
@@ -200,7 +158,7 @@ async def test_list_and_delete_sessions(
         allow_private_networks=True,
     )
     try:
-        await _plant_state(session, http_origin)
+        await plant_state(session, http_origin)
         await session.save_session("127.0.0.1")
 
         listing = await session.list_sessions()
@@ -234,10 +192,10 @@ async def test_deleted_session_is_not_written_back_on_close(
         allow_private_networks=True,
     )
     try:
-        await _plant_state(session, http_origin)
+        await plant_state(session, http_origin)
         await session.save_session("127.0.0.1")
         await session.delete_session("127.0.0.1")
-        live_cookie, _ = await _read_state(session, http_origin)
+        live_cookie, _ = await read_state(session, http_origin)
         assert "integ_cookie" not in live_cookie
     finally:
         await session.close()
@@ -263,7 +221,7 @@ async def test_session_dropped_by_the_vault_is_not_written_back_on_close(
         allow_private_networks=True,
     )
     try:
-        await _plant_state(session, http_origin)
+        await plant_state(session, http_origin)
         await session.save_session("127.0.0.1")
         await session_vault.delete("127.0.0.1")
     finally:

@@ -1,5 +1,7 @@
 """Unit tests for wait subpackage."""
 
+from typing import get_args
+
 import pytest
 
 from myrm_agent_harness.toolkits.browser.wait import (
@@ -9,6 +11,7 @@ from myrm_agent_harness.toolkits.browser.wait import (
 from myrm_agent_harness.toolkits.browser.wait._dom_stable_js import (
     generate_dom_stable_js,
 )
+from myrm_agent_harness.toolkits.browser.wait._types import ReasonType
 
 
 def test_wait_strategy_enum():
@@ -112,14 +115,6 @@ def test_wait_metrics_defaults():
     assert metrics.dom_reset_count == 0
 
 
-def test_wait_metrics_all_reasons():
-    """Test all possible reason values."""
-    reasons = ["quiet", "capped", "network_only", "dom_only", "both", "first_completed"]
-
-    for reason in reasons:
-        metrics = WaitMetrics(
-            strategy=WaitStrategy.HYBRID,
-            reason=reason,  # type: ignore
-            elapsed_ms=1000,
-        )
-        assert metrics.reason == reason
+def test_reason_vocabulary_names_only_what_a_wait_confirms():
+    """A reason is a confirmed signal or the lack of one; no reason names a probe that never answered."""
+    assert get_args(ReasonType) == ("both", "quiet", "network_only", "capped")

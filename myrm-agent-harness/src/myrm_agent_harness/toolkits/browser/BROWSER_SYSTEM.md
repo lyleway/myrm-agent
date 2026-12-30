@@ -400,7 +400,8 @@ AES-256-GCM (AEAD)
 
 **域名隔离**：
 - Cookie domain 匹配（支持 leading dot：`.github.com` → `github.com` 及子域名）
-- localStorage 按 origin 过滤
+- localStorage 绑定保存时所在页面的 origin（精确匹配）：只有该 origin 的 localStorage 进入会话；缺少绑定的旧会话只恢复 cookie。Cookie 仍按主机名（含子域）匹配。
+- 关闭时回写的 localStorage 按绑定的 origin 取值：该 origin 的文档在本上下文中加载过（自恢复注入之后）则取实时值，退出登录后清空也照实回写为空；从未加载过的 origin 保留金库中的副本，不会因为会话只打开了同域的另一个 origin 而被清掉。
 
 **TTL 自动过期**：
 - 默认 30 天 TTL（可配置）
@@ -610,7 +611,7 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 | `browser_interact_tool` | 15 种交互 + 可选 `steps[]` 批量 | click, dblclick, type, fill, fill_credential, press, hover, focus, select, scroll, scroll_to_bottom, upload_file, drag, check, uncheck；或 `steps[]` 一次调用多步 |
 | `browser_extract_tool` | 文本 + 截图 + 媒体URL + 结构化提取 + diff | text / screenshot / media / diff_fast / diff_accurate + extraction_schema |
 | `browser_manage_tool` | Tab + JS + 历史 + 对话框 + Session + 录制（trace / HAR）+ Network + Web Vitals + 移动设备仿真 + 下载 + 站点工具 | 32 种 action（含 network_detail/network_replay/web_vitals/emulate、save/restore/list/delete_session、trace/har 录制、download_url/list_downloads、run_site_tool/list_site_tools；HITL 用 browser_ask_human_tool，无 wait_for_user） |
-| `browser_execute_script_tool` | **Code-as-Action 批量执行**（隔离 worker） | _(脚本在 Monty worker 进程里运行，只能调用 `session.interact` 与 `session.evaluate`，两步都过语义 HITL 闸门)_ |
+| `browser_execute_script_tool` | **Code-as-Action 批量执行**（隔离 worker） | _(脚本在 Monty worker 进程里运行，只能调用 `session.interact` 与 `session.evaluate`；每一步在执行前按其单步工具的权限判定，被拒绝或需要人工批准的步骤使脚本停止)_ |
 | `browser_ask_human_tool` | **人类接管请求** | _(单一职责，Agent 触发 HITL interrupt + extension 横幅 / managed VNC)_ |
 
 #### browser_interact_tool — steps[] 批量模式
@@ -920,7 +921,7 @@ ToolError(
 - **有界**：墙钟 60 s（`asyncio.wait_for`）、worker CPU 时间 5 s（Monty 的 CPU 时钟在等浏览器步骤时暂停，慢页面不占额度）、worker 内存 64 MB、输出 20000 字符（超出截断并注明）。脚本因超时、出错或被止步而结束时，仍在进行的步骤被取消，不会在脚本结束后继续操作页面。
 - **流式输出**：`print` 的输出在脚本的下一步之前经 `session.notify_progress` 推送到前端控制台，最终输出也作为工具结果返回。
 - **ARIA 映射**：脚本中直接使用 `await session.interact("click", "e1")`，引用就是浏览器给元素的句柄，底层按 `aria-ref=e1` 定位；`refs` 是 ref ID 到 `{role, name}` 的映射。
-- **模型可见契约**：工具描述 `_TOOL_DESCRIPTION` 写明脚本是 `async def (session, refs)` 的函数体、`session.interact` 与 `browser_interact_tool` 同一动作集、`refs` 是 ref ID 到 `{role, name}` 的映射、`print()` 输出即返回值、不可 import 也没有 `open`，以及超时秒数；超时秒数取自常量 `_SCRIPT_TIMEOUT_S`，描述与 `asyncio.wait_for` 共用同一个值。模型只看得到这段描述，`args_schema` 的类文档不会发送，因此不写；`tests/toolkits/browser/tools/test_execute_script_description.py` 同时守住这条描述与「浏览器工具的 `args_schema` 类不带文档」。
+- **模型可见契约**：工具描述 `_TOOL_DESCRIPTION` 写明脚本是 `async def (session, refs)` 的函数体、`session.interact` 与 `browser_interact_tool` 同一动作集、`refs` 是 ref ID 到 `{role, name}` 的映射、`print()` 输出即返回值、不可 import 也没有 `open`，以及超时秒数；超时秒数取自常量 `_SCRIPT_TIMEOUT_S`，描述与 `asyncio.wait_for` 共用同一个值。模型只看得到这段描述，`args_schema` 的类文档不会发送，因此不写；`tests/toolkits/browser/tools/test_execute_script_description.py` 同时守住这条描述与「浏览器工具的 `args_schema` 类不带文档」。描述还写明：每一步按其单步工具的权限判定，被拒绝或需要人工批准的步骤使脚本停止。
 - **运行时缺失**：`browser` extra 里的 `pydantic-monty` 没装，或平台没有它的 worker（Windows ARM64），或 worker 起不来时，工具照常注册，每次调用返回「运行时不可用」并建议改用 `browser_interact_tool` 的 `steps[]`，绝不退回进程内执行；其余浏览器工具不受影响。桌面安装包随带 worker（见桌面端 `DESKTOP_RELEASE_SYSTEM.md`）。
 
 **核心优势**：
@@ -1002,7 +1003,7 @@ Frontend → POST /agents/agent-stream { resume_value: { action: "completed" } }
 
 - **围栏在工具层**（`tools/user_control_gate.py`，位于取消边界之内）：人占用期间，除 `browser_ask_human_tool` 外所有浏览器工具等待（含只读工具——此时截图会带出用户正在输入的内容）；等待超过 600s 抛 `UserTakeoverTimeoutError`，宁可锁住也不在人背后动手。Stop 结束一切对人的等待：等待原语 `UserControl.wait_released` 自身与运行的取消令牌赛跑（浏览器工具另有取消边界，桌面工具由围栏的 `cancelled_result` 返回「未执行」提示，见 `computer_use/_ARCH.md` §14）。
 - **交还后先看再动**：`browser_interact_tool` / `browser_execute_script_tool` 在模型成功执行 `browser_snapshot_tool` 之前返回固定提示（请重新 snapshot，并按页面现状决定，对方可能已完成其中一部分），不执行；在接管期间就已排队的动作一律不执行（模型没看到过新页面）。只有 snapshot 算「重新看过」：它是唯一会交回新 ref 的调用，`browser_inspect_tool` / `browser_extract_tool` / `browser_navigate_tool` / `browser_manage_tool` 只等待——读完文本后用旧 ref 点击，ref 仍会按角色加名称命中人换过的页面（实测：购物车页取 ref，人跳到支付页，extract 后旧 ref 点中了支付页的同名按钮）。`snapshot()` 在观察过期期间强制整树（`diff=False`），diff 会掩盖用户的改动。
-- **脚本跨越接管**：`browser_execute_script_tool` 一次调用内含多步 `session.interact`，工具围栏只在启动前把关一次。脚本以启动时模型已观察的交还代数为基准运行（`planned_against`），之后任一会话级步骤在等待结束后发现代数已变（人用过页面），即抛 `UserTakeoverDuringScriptError` 停止脚本，输出注明此前步骤已执行；脚本里只有 `interact` 与 `evaluate` 两步、没有 `snapshot`，不存在脚本内自行续期，需模型重新观察后重跑。脚本总预算 60s，更长的接管会因超时终止而不是续跑。
+- **脚本跨越接管**：`browser_execute_script_tool` 一次调用内含多步 `session.interact`，工具围栏只在启动前把关一次。脚本以启动时模型已观察的交还代数为基准运行（`planned_against`），之后任一会话级步骤在等待结束后发现代数已变（人用过页面），即抛 `UserTakeoverDuringScriptError` 停止脚本，输出注明此前步骤已执行；脚本里只有 `interact` 与 `evaluate` 两步、没有 `snapshot`，不存在脚本内自行续期，需模型重新观察后重跑。脚本总预算 60s，更长的接管会因超时终止而不是续跑。每一步在执行前还按其单步工具的权限判定（`ScriptStepPolicy`，服务端按会话的安全配置构造；未提供时拒绝每一步）：拒绝抛 `ScriptStepDeniedError`，需要人工批准抛 `ScriptApprovalRequiredError`，两者都在该步之前停止脚本；输出注明已完成的步骤（只列动作与序号，不含文本与脚本源）。
 - **`browser_ask_human_tool` 豁免**：它是模型把浏览器交给人的入口，且 LangGraph `interrupt()` 恢复时会重跑该工具。
 - **围栏边界**：只拦模型能调用的工具，不拦 Agent 自己用 bash 起的进程；`UserControl` 是进程内状态，不支持多进程部署。
 - **谁置位**：由宿主调用 `get_user_control().acquire()/release()`（Server 的 `/webui/vnc/takeover`、`/resume` 经 `TakeoverCoordinator`，用户端 30s 心跳续租，300s 无心跳自动交还）。Harness 不含任何路由。
@@ -1112,7 +1113,7 @@ browser/
 │   ├── extract.py — browser_extract_tool
 │   ├── manage.py — browser_manage_tool
 │   ├── download_actions.py — download_url / list_downloads 的结果、点击（元素或坐标）与导航到文件之后的下载汇总、动作应答之后才落定的下载提示（文件名与原因按不可信内容包装）
-│   ├── execute_script.py — browser_execute_script_tool（模型可见的脚本契约、`planned_against` 基准、`verify_goal`；脚本交给 script_runtime）
+│   ├── execute_script.py — browser_execute_script_tool（模型可见的脚本契约、`planned_against` 基准、每一步的 `step_policy` 判定、`verify_goal`；脚本交给 script_runtime）
 │   ├── script_runtime.py — 脚本运行时（Monty worker 桥：只暴露 interact / evaluate 两步，墙钟 / CPU / 内存 / 输出上限，取消在途步骤，接管与审批止步）
 │   ├── takeover.py — browser_ask_human_tool（人类接管，LangGraph interrupt + extension 横幅 / managed VNC）
 │   ├── user_control_gate.py — 用户接管围栏（人占用期间工具等待，交还后动作须先重新观察）

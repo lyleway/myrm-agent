@@ -402,7 +402,7 @@ async def test_dialog_manager_attached(browser_session: BrowserSession) -> None:
 
 @pytest.mark.asyncio
 async def test_save_session(browser_session_with_vault: BrowserSession) -> None:
-    await browser_session_with_vault.new_tab()
+    await browser_session_with_vault.new_tab("https://example.com/")
     page = browser_session_with_vault._tab_controller.get_active_page()
     page.context.storage_state = AsyncMock(
         return_value={"cookies": [{"name": "sid", "value": "a", "domain": "example.com", "path": "/"}], "origins": []}
@@ -417,9 +417,31 @@ async def test_save_session_with_nothing_to_save_is_an_error(
     browser_session_with_vault: BrowserSession, mock_session_vault: MagicMock
 ) -> None:
     """A page that holds no state for the domain must not be reported as a saved login."""
+    await browser_session_with_vault.new_tab("https://example.com/")
+    result = await browser_session_with_vault.save_session("example.com")
+    assert result.startswith("Error:")
+    mock_session_vault.save.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_save_session_refuses_a_page_outside_the_domain(
+    browser_session_with_vault: BrowserSession, mock_session_vault: MagicMock
+) -> None:
+    """A login is bound to the page it was saved from, so a page of another site cannot save the domain."""
+    await browser_session_with_vault.new_tab("https://other.test/")
+    result = await browser_session_with_vault.save_session("example.com")
+    assert result.startswith("Error:")
+    mock_session_vault.save.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_save_session_refuses_a_blank_page(
+    browser_session_with_vault: BrowserSession, mock_session_vault: MagicMock
+) -> None:
     await browser_session_with_vault.new_tab()
     result = await browser_session_with_vault.save_session("example.com")
     assert result.startswith("Error:")
+    assert "no web address" in result
     mock_session_vault.save.assert_not_called()
 
 
@@ -437,6 +459,7 @@ async def test_restore_session(browser_session_with_vault: BrowserSession, mock_
     @dataclass
     class MockSessionEntry:
         storage_state: dict
+        origin: str | None = None
 
     await browser_session_with_vault.new_tab()
 

@@ -184,7 +184,7 @@ class TestBrowserObservability:
         obs = BrowserObservability(recording_config=config)
         obs.mark_task_status(success=False)
 
-        obs.cleanup_recording()
+        obs.cleanup_recording(video_file)
 
         # Video should be kept
         assert video_file.exists()
@@ -208,7 +208,7 @@ class TestBrowserObservability:
         obs = BrowserObservability(recording_config=config)
         obs.mark_task_status(success=True)
 
-        obs.cleanup_recording()
+        obs.cleanup_recording(video_file)
 
         # Video should be deleted
         assert not video_file.exists()

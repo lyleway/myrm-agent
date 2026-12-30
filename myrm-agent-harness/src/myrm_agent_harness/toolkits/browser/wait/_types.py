@@ -8,9 +8,9 @@
 - typing::Literal, TypedDict (POS: type definitions)
 
 [OUTPUT]
-- ReasonType: completion reason type alias
+- ReasonType: what a wait confirmed
 - DOMStableResult: DOM stability detection JavaScript return result
-- WaitStrategy: wait strategy enum (4 types)
+- WaitStrategy: wait strategy enum (5 types)
 - WaitMetrics: wait metrics (frozen dataclass, full observability)
 - WaitStrategyStats: runtime statistics class (thread-safe)
 - get_wait_strategy_stats: retrieve global statistics
@@ -28,8 +28,8 @@ from enum import StrEnum
 from threading import Lock
 from typing import Literal, TypedDict
 
-# Reason type alias
-ReasonType = Literal["quiet", "capped", "network_only", "dom_only", "both", "first_completed"]
+# A reason names only what a probe confirmed; a probe that timed out or was never answered confirms nothing.
+ReasonType = Literal["both", "quiet", "network_only", "capped"]
 
 
 class DOMStableResult(TypedDict):
@@ -58,16 +58,14 @@ class WaitMetrics:
 
     Attributes:
         strategy: Wait strategy used
-        reason: Completion reason
-            - quiet: DOM became stable normally
-            - capped: Timed out
-            - network_only: Only network idle completed
-            - dom_only: Only DOM stability completed
-            - both: Both DOM and network completed
-            - first_completed: Returned as soon as either completed
+        reason: What the wait confirmed
+            - both: DOM stability and network idle were both confirmed
+            - quiet: DOM stability was confirmed, network idle was not
+            - network_only: network idle was confirmed, DOM stability was not
+            - capped: nothing was confirmed before the budget ran out
         elapsed_ms: Actual wait duration (ms)
-        network_idle_ms: Network idle duration (None if not completed or not used)
-        dom_stable_ms: DOM stability duration (None if not completed or not used)
+        network_idle_ms: Network idle duration (None if not confirmed or not used)
+        dom_stable_ms: DOM stability duration (None if not confirmed or not used)
         dom_mutation_count: Total DOM mutations
         dom_reset_count: Number of quiet-window resets
         shadow_dom_count: Number of observed Shadow DOM roots
@@ -97,16 +95,6 @@ class WaitMetrics:
 
 
 @dataclass
-class _HybridTaskResult:
-    """Intermediate result for hybrid detection (internal use)."""
-
-    dom_result: dict[str, object] | None = None
-    dom_elapsed_ms: int | None = None
-    network_elapsed_ms: int | None = None
-    reason: ReasonType = "first_completed"
-
-
-@dataclass
 class WaitStrategyStats:
     """Runtime statistics for wait strategies (thread-safe).
 
@@ -116,13 +104,14 @@ class WaitStrategyStats:
     # Strategy usage counts
     strategy_counts: dict[str, int] = field(default_factory=dict)
 
-    # SMART strategy statistics
-    smart_fast_path_hits: int = 0  # Fast path succeeded (networkidle)
-    smart_fast_path_misses: int = 0  # Fast path failed, fell back to hybrid
+    # SMART strategy statistics. A ``both`` answer comes from the SPA probe or from the hybrid fallback alike,
+    # so it is counted as a miss; only the networkidle fast path is counted as a hit.
+    smart_fast_path_hits: int = 0
+    smart_fast_path_misses: int = 0
 
     # HYBRID strategy statistics
-    hybrid_both_completed: int = 0  # Both detections completed
-    hybrid_first_completed: int = 0  # Only one completed
+    hybrid_both_completed: int = 0  # Both probes confirmed the page
+    hybrid_partial: int = 0  # Only one probe confirmed the page
 
     # Overall statistics
     total_calls: int = 0
@@ -147,14 +136,14 @@ class WaitStrategyStats:
             if strategy == WaitStrategy.SMART:
                 if reason == "network_only":
                     self.smart_fast_path_hits += 1
-                elif reason in ("both", "first_completed", "dom_only"):
+                elif reason in ("both", "quiet"):
                     self.smart_fast_path_misses += 1
 
             elif strategy == WaitStrategy.HYBRID:
                 if reason == "both":
                     self.hybrid_both_completed += 1
-                elif reason == "first_completed":
-                    self.hybrid_first_completed += 1
+                elif reason in ("quiet", "network_only"):
+                    self.hybrid_partial += 1
 
     def get_stats(self) -> dict[str, object]:
         """Get statistics data (thread-safe)."""
@@ -171,11 +160,11 @@ class WaitStrategyStats:
                 stats["smart_fast_path_hits"] = self.smart_fast_path_hits
                 stats["smart_fast_path_misses"] = self.smart_fast_path_misses
 
-            hybrid_total = self.hybrid_both_completed + self.hybrid_first_completed
+            hybrid_total = self.hybrid_both_completed + self.hybrid_partial
             if hybrid_total > 0:
                 stats["hybrid_both_rate"] = self.hybrid_both_completed / hybrid_total
                 stats["hybrid_both_completed"] = self.hybrid_both_completed
-                stats["hybrid_first_completed"] = self.hybrid_first_completed
+                stats["hybrid_partial"] = self.hybrid_partial
 
             return stats
 
@@ -186,7 +175,7 @@ class WaitStrategyStats:
             self.smart_fast_path_hits = 0
             self.smart_fast_path_misses = 0
             self.hybrid_both_completed = 0
-            self.hybrid_first_completed = 0
+            self.hybrid_partial = 0
             self.total_calls = 0
             self.total_elapsed_ms = 0
 
@@ -204,7 +193,7 @@ def get_wait_strategy_stats() -> dict[str, object]:
         - avg_elapsed_ms: Average wait duration
         - strategy_usage: Per-strategy usage count
         - smart_fast_path_hit_rate: SMART strategy fast path hit rate
-        - hybrid_both_rate: HYBRID strategy both-completed rate
+        - hybrid_both_rate: HYBRID strategy both-confirmed rate
 
     Examples:
         >>> stats = get_wait_strategy_stats()

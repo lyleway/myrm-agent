@@ -89,14 +89,14 @@ def test_stats_hybrid_both_rate():
     for _ in range(6):
         _global_stats.record_call(WaitStrategy.HYBRID, "both", 100)
 
-    # 4次单完成
+    # 4次单方确认
     for _ in range(4):
-        _global_stats.record_call(WaitStrategy.HYBRID, "first_completed", 150)
+        _global_stats.record_call(WaitStrategy.HYBRID, "quiet", 150)
 
     stats = get_wait_strategy_stats()
 
     assert stats["hybrid_both_completed"] == 6
-    assert stats["hybrid_first_completed"] == 4
+    assert stats["hybrid_partial"] == 4
     assert stats["hybrid_both_rate"] == 0.6  # 6/10
 
 

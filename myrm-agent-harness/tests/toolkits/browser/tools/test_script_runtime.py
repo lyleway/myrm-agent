@@ -9,15 +9,22 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.core.security.types import PermissionAction
 from myrm_agent_harness.toolkits.browser.session.takeover import UserTakeoverDuringScriptError
 from myrm_agent_harness.toolkits.browser.snapshot.aria_types import RefInfo
 from myrm_agent_harness.toolkits.browser.tools import script_runtime
-from myrm_agent_harness.toolkits.browser.tools.script_runtime import ScriptRejectedError, run_script, vet_script
+from myrm_agent_harness.toolkits.browser.tools.script_runtime import (
+    ScriptRejectedError,
+    ScriptStepPolicy,
+    run_script,
+    vet_script,
+)
 from myrm_agent_harness.toolkits.browser.tools.semantic_dom_hitl import (
     ScriptApprovalRequiredError,
     enforce_semantic_interaction_guard,
 )
 from myrm_agent_harness.utils.runtime.user_control import planned_against
+from tests.toolkits.browser._script_steps import allow_every_step
 
 _REFS: dict[str, dict[str, str]] = {"e1": {"role": "button", "name": "OK"}}
 _CANARY = "canary-value-do-not-leak"
@@ -57,7 +64,13 @@ class _Steps:
         return f"value of {expression}"
 
 
-async def _run(script: str, steps: _Steps | None = None, *, timeout_s: float = 30.0) -> tuple[str, list[str]]:
+async def _run(
+    script: str,
+    steps: _Steps | None = None,
+    *,
+    timeout_s: float = 30.0,
+    step_policy: ScriptStepPolicy = allow_every_step,
+) -> tuple[str, list[str]]:
     """What the script returned and the progress messages it produced."""
     progress: list[str] = []
 
@@ -65,8 +78,23 @@ async def _run(script: str, steps: _Steps | None = None, *, timeout_s: float = 3
         progress.append(message)
 
     return await run_script(
-        steps or _Steps(), vet_script(script), _REFS, timeout_s=timeout_s, progress=report
+        steps or _Steps(),
+        vet_script(script),
+        _REFS,
+        timeout_s=timeout_s,
+        progress=report,
+        step_policy=step_policy,
     ), progress
+
+
+def _judging(verdicts: dict[str, PermissionAction], seen: list[tuple[str, dict[str, object]]]) -> ScriptStepPolicy:
+    """A policy that records each call it judges and answers by the step's action (ALLOW for any other)."""
+
+    def judge(tool_name: str, tool_input: dict[str, object]) -> PermissionAction:
+        seen.append((tool_name, tool_input))
+        return verdicts.get(str(tool_input["action"]), PermissionAction.ALLOW)
+
+    return judge
 
 
 class TestTheScriptContract:
@@ -286,6 +314,85 @@ class TestAScriptThatMustStop:
         assert "a step needs a person's approval" in result
         assert "Delete account" in result
         assert "unreachable" not in result
+
+
+class TestEachStepFollowsItsStandalonePermission:
+    @pytest.mark.asyncio
+    async def test_each_step_is_judged_as_the_standalone_call_it_stands_for(self) -> None:
+        seen: list[tuple[str, dict[str, object]]] = []
+        steps = _Steps()
+        script = "await session.interact('fill', 'e1', 'hunter2')\nprint(await session.evaluate('document.title'))"
+
+        result, _ = await _run(script, steps, step_policy=_judging({}, seen))
+
+        assert seen == [
+            ("browser_interact_tool", {"action": "fill", "ref": "e1", "value": "hunter2"}),
+            ("browser_manage_tool", {"action": "evaluate", "value": "document.title"}),
+        ]
+        assert steps.calls == [("interact", "e1"), ("evaluate", "document.title")]
+        assert result == "value of document.title\n"
+
+    @pytest.mark.asyncio
+    async def test_a_refused_step_stops_the_script_before_it_runs_and_its_text_is_not_reported(self) -> None:
+        steps = _Steps()
+        policy = _judging({"fill": PermissionAction.DENY}, [])
+        script = (
+            "await session.interact('click', 'e1')\n"
+            "await session.interact('fill', 'e2', 'secret-typed-text')\n"
+            "await session.interact('click', 'e3')"
+        )
+
+        result, _ = await _run(script, steps, step_policy=policy)
+
+        assert steps.calls == [("interact", "e1")], "the refused fill and the steps after it must not reach the page"
+        assert "step 2 (fill) is not permitted under the current permissions" in result
+        assert "Completed steps: click (step 1)." in result
+        assert "secret-typed-text" not in result
+
+    @pytest.mark.asyncio
+    async def test_a_step_that_needs_approval_stops_before_it_runs_and_names_the_step(self) -> None:
+        steps = _Steps()
+        policy = _judging({"evaluate": PermissionAction.ASK}, [])
+        script = (
+            "await session.interact('click', 'e1')\n"
+            "await session.evaluate('window.x')\n"
+            "await session.interact('click', 'e2')"
+        )
+
+        result, _ = await _run(script, steps, step_policy=policy)
+
+        assert steps.calls == [("interact", "e1")]
+        assert (
+            "a step needs a person's approval (step 2, evaluate, is set to ask under the current permissions)" in result
+        )
+        assert "already ran" in result
+        assert "Completed steps: click (step 1)." in result
+
+    @pytest.mark.asyncio
+    async def test_a_refusal_the_script_swallows_still_stops_every_later_step(self) -> None:
+        steps = _Steps()
+        policy = _judging({"fill": PermissionAction.DENY}, [])
+        script = (
+            "for ref in ['a', 'b', 'c']:\n"
+            "    try:\n"
+            "        await session.interact('fill', ref, 'x')\n"
+            "    except Exception:\n"
+            "        print('swallowed', ref)\n"
+        )
+
+        result, _ = await _run(script, steps, step_policy=policy)
+
+        assert steps.calls == []
+        assert result.startswith("swallowed a\nswallowed b\nswallowed c\n")
+        assert "step 1 (fill) is not permitted" in result
+
+    @pytest.mark.asyncio
+    async def test_without_a_policy_every_step_runs(self) -> None:
+        steps = _Steps()
+
+        await _run("await session.interact('fill', 'e1', 'x')\nawait session.evaluate('1')", steps)
+
+        assert steps.calls == [("interact", "e1"), ("evaluate", "1")]
 
 
 _ESCAPES = {

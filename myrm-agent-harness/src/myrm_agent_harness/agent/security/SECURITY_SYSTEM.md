@@ -1341,7 +1341,7 @@ LangChain 工具有具体名称（如 `bash_code_execute_tool`），而安全策
 
 | 工具名 | 保留 ASK 的理由 |
 |--------|-----------------|
-| `browser_execute_script_tool` | 运行模型编写的脚本（在隔离 worker 里，只能调用两个由闸门把守的会话步骤）——保持 ASK |
+| `browser_execute_script_tool` | 运行模型编写的脚本（在隔离 worker 里，只能调用两个会话步骤，每一步按其单步工具的权限判定，拒绝或需要批准的步骤使脚本停止）——保持 ASK |
 
 门禁将本集合视为合法的第三治理状态，不会把它们标记为未覆盖。
 
@@ -1361,7 +1361,7 @@ LangChain 工具有具体名称（如 `bash_code_execute_tool`），而安全策
 
 | 工具 | action | 权限类型 |
 |------|--------|---------|
-| `browser_interact_tool` | `fill` / `type` | `browser_fill` |
+| `browser_interact_tool` | `fill` / `type` / `fill_credential` | `browser_fill` |
 | `browser_interact_tool` | `upload_file` | `browser_upload` |
 | `browser_interact_tool` | `scroll` | `browser_scroll` |
 | `browser_interact_tool` | 其他 | `browser_click` |
