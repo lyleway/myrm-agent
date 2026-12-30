@@ -29,7 +29,6 @@ export const SSR_SHELL_SETTINGS_SECTIONS = [
   'providerBalance',
   'workingState',
   'sessionAnalytics',
-  'common',
   'language',
   'languageChannelSyncDesc',
   'languageOptions',

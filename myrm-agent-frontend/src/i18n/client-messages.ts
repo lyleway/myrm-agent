@@ -1,15 +1,15 @@
 /**
  * [INPUT]
- * - locales/namespaces/{locale}/<namespace>.json and settings/<section>.json (POS: split locale bundles)
- * - ./locale-manifest (POS: shell/deferred namespace and settings section lists)
+ * - locales/namespaces/{locale}/shell.json and deferred.json (POS: aggregated locale bundles)
+ * - scripts/split-locale-namespaces.mjs (POS: 生成聚合的 shell/deferred 每语言两包)
  *
  * [OUTPUT]
- * - loadClientShellMessages, loadClientDeferredMessages: lazy client bundle loaders keyed by locale
+ * - loadClientShellMessages, loadClientDeferredMessages: 每语言 shell/deferred 两个懒加载客户端包
  * - resolveInitialLocale: cookie/query/navigator locale bootstrap for the SPA entry
  *
  * [POS]
- * Loads messages with Vite's import.meta.glob instead of a server-only message loader and /api/i18n/deferred endpoint: each
- * namespace file as a lazy chunk and the manifest still decides which namespaces belong to first paint.
+ * Loads the two aggregated JSON bundles per locale: shell for first paint and deferred for post-mount, so the
+ * build emits two chunks per locale instead of one chunk per namespace file.
  */
 
 import { defaultLocale, locales, type Locale } from './config';
@@ -30,14 +30,12 @@ import {
 
 type JsonModule = { default: Record<string, unknown> };
 
-const namespaceModules = import.meta.glob<JsonModule>('../../locales/namespaces/*/*.json');
-const settingsModules = import.meta.glob<JsonModule>('../../locales/namespaces/*/settings/*.json');
+const shellModules = import.meta.glob<JsonModule>('../../locales/namespaces/*/shell.json');
+const deferredModules = import.meta.glob<JsonModule>('../../locales/namespaces/*/deferred.json');
 
-function namespaceFile(namespace: string): string {
-  return namespace !== namespace.toLowerCase() ? `@${namespace}` : namespace;
-}
-
-async function readModule(path: string, modules: Record<string, () => Promise<JsonModule>>): Promise<Record<string, unknown>> {
+async function readBundle(locale: Locale, bundle: 'shell' | 'deferred'): Promise<Record<string, unknown>> {
+  const path = `../../locales/namespaces/${locale}/${bundle}.json`;
+  const modules = bundle === 'shell' ? shellModules : deferredModules;
   const loader = modules[path];
   if (!loader) {
     throw new Error(`Missing locale bundle: ${path}`);
@@ -46,40 +44,12 @@ async function readModule(path: string, modules: Record<string, () => Promise<Js
   return module.default;
 }
 
-async function loadNamespaces(locale: Locale, namespaces: readonly string[]): Promise<Record<string, unknown>> {
-  const entries = await Promise.all(
-    namespaces.map(async (namespace) => {
-      const value = await readModule(`../../locales/namespaces/${locale}/${namespaceFile(namespace)}.json`, namespaceModules);
-      return [namespace, value] as const;
-    }),
-  );
-  return Object.fromEntries(entries);
-}
-
-async function loadSettings(locale: Locale, sections: readonly SettingsSection[]): Promise<Record<string, unknown>> {
-  const entries = await Promise.all(
-    sections.map(async (section) => {
-      const value = await readModule(`../../locales/namespaces/${locale}/settings/${section}.json`, settingsModules);
-      return [section, value] as const;
-    }),
-  );
-  return Object.fromEntries(entries);
-}
-
 export async function loadClientShellMessages(locale: Locale): Promise<Messages> {
-  const [namespaces, settings] = await Promise.all([
-    loadNamespaces(locale, SSR_SHELL_NAMESPACES),
-    loadSettings(locale, SSR_SHELL_SETTINGS_SECTIONS),
-  ]);
-  return { ...namespaces, settings } as Messages;
+  return (await readBundle(locale, 'shell')) as Messages;
 }
 
 export async function loadClientDeferredMessages(locale: Locale): Promise<Partial<Messages>> {
-  const [namespaces, settings] = await Promise.all([
-    loadNamespaces(locale, DEFERRED_NAMESPACES),
-    loadSettings(locale, DEFERRED_SETTINGS_SECTIONS),
-  ]);
-  return { ...namespaces, settings } as Partial<Messages>;
+  return (await readBundle(locale, 'deferred')) as Partial<Messages>;
 }
 
 const LOCALE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;

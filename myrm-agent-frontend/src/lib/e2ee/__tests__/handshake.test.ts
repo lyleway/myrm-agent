@@ -1,4 +1,4 @@
-import nacl from 'tweetnacl';
+import { randomBytes as nobleRandomBytes, x25519PublicKey, x25519SharedSecret } from '@/lib/e2ee/curve';
 import { describe, expect, it, vi } from 'vitest';
 import { decodeUrlBase64, encodeUrlBase64 } from '../base64';
 import { E2EEHandshakeError, type E2EEHandshakeFailure } from '../errors';
@@ -93,13 +93,13 @@ describe('performHandshake', () => {
 
   it('fails when the desktop holds another key than the link names', async () => {
     const daemon = new FakeDaemon();
-    const other = encodeUrlBase64(nacl.scalarMult.base(nacl.randomBytes(32)));
+    const other = encodeUrlBase64(x25519PublicKey(nobleRandomBytes(32)));
 
     expect(await failureOf(performHandshake(BASE, other, { send: daemon.fetch }))).toBe('failed');
   });
 
   it('refuses a reply that was not sealed by the key of the link, however well formed', async () => {
-    const forged = encodeUrlBase64(nacl.randomBytes(32 + 16 + 12));
+    const forged = encodeUrlBase64(nobleRandomBytes(32 + 16 + 12));
     const send = vi.fn(() => jsonAnswer({ data: { type: 'e2ee_ready', version: 2, msg: forged } }));
 
     expect(await failureOf(performHandshake(BASE, new FakeDaemon().publicKeyB64, { send }))).toBe('failed');

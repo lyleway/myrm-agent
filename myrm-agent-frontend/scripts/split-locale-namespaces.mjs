@@ -14,6 +14,7 @@ const rootDir = resolve(__dirname, '..');
 const languages = ['zh', 'en'];
 const namespacesRoot = resolve(rootDir, 'locales/namespaces');
 const manifestPath = resolve(namespacesRoot, 'manifest.json');
+const localeManifestPath = resolve(rootDir, 'src/i18n/locale-manifest.ts');
 
 /**
  * Concurrent readers (dev server, vitest, other sessions) must never observe a missing or
@@ -126,7 +127,31 @@ function splitLocale(lang, canonicalNamespaces, canonicalSettingsSections) {
     writeJson(targetFile, settings[section] ?? {});
   }
 
-  pruneStale(localeDir, new Set([...namespaceFiles, 'settings']));
+  const manifestSource = readFileSync(localeManifestPath, 'utf-8');
+  const deferredMatch = manifestSource.match(/DEFERRED_NAMESPACES\s*=\s*\[([\s\S]*?)\]\s*as const/);
+  const settingsMatch = manifestSource.match(/SSR_SHELL_SETTINGS_SECTIONS\s*=\s*\[([\s\S]*?)\] as const/);
+  if (!deferredMatch || !settingsMatch) {
+    throw new Error('Could not parse shell bundle configuration from src/i18n/locale-manifest.ts');
+  }
+  const parseQuoted = (block) => [...block.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  const deferredNamespaces = new Set(parseQuoted(deferredMatch[1]));
+  const shellSettingsSections = new Set(parseQuoted(settingsMatch[1]));
+  const shellPayload = {};
+  const deferredPayload = {};
+  for (const namespace of canonicalNamespaces) {
+    const target = deferredNamespaces.has(namespace) ? deferredPayload : shellPayload;
+    target[namespace] = messages[namespace] ?? {};
+  }
+  shellPayload.settings = {};
+  deferredPayload.settings = {};
+  for (const section of canonicalSettingsSections) {
+    const target = shellSettingsSections.has(section) ? shellPayload.settings : deferredPayload.settings;
+    target[section] = settings[section] ?? {};
+  }
+  writeJson(resolve(localeDir, 'shell.json'), shellPayload);
+  writeJson(resolve(localeDir, 'deferred.json'), deferredPayload);
+
+  pruneStale(localeDir, new Set([...namespaceFiles, 'shell.json', 'deferred.json', 'settings']));
   pruneStale(settingsDir, new Set(canonicalSettingsSections.map((section) => `${section}.json`)));
 }
 

@@ -23,10 +23,7 @@ RUN bun install --frozen-lockfile
 COPY myrm-agent-frontend/ ./
 COPY shared /app/shared
 
-# The control-plane image uses same-origin /proxy/me paths resolved from the deploy mode.
-ARG VITE_DEPLOY_MODE=sandbox
-ENV VITE_DEPLOY_MODE=${VITE_DEPLOY_MODE}
-
+# One image serves every deploy mode: the deploy mode and public URLs are injected at container start via runtime-config.js.
 RUN bun run build
 
 # ============================================================================
@@ -36,7 +33,10 @@ FROM caddy:2-alpine
 
 COPY --from=builder /app/frontend/dist /srv/frontend
 COPY myrm-agent-frontend/Caddyfile /etc/caddy/Caddyfile
+COPY myrm-agent-frontend/docker-entrypoint.sh /usr/bin/docker-entrypoint.sh
+
+ENV MYRM_DEPLOY_MODE=sandbox
 
 EXPOSE 3000
 
-CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+CMD ["/usr/bin/docker-entrypoint.sh"]

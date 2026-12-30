@@ -7,7 +7,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
-import type { TreeApi } from 'react-arborist';
+import type { WikiTreeApi } from './wikiTreeModel';
 import { wikiService, Concept, TreeNode } from '@/services/wikiService';
 import {
   countDescendantItems,
@@ -98,7 +98,7 @@ export function useWikiConceptsList(options?: {
   const [createParentFolder, setCreateParentFolder] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
-  const treeRef = useRef<TreeApi<TreeNode> | null>(null);
+  const treeRef = useRef<WikiTreeApi | null>(null);
   const lastHighlightedConceptRef = useRef<string | null>(null);
   // 词条选择只认最后一次发起的请求：快速连点或切换 Agent 范围时，较早发起的响应（含失败）一律丢弃
   const selectRequestRef = useRef(0);

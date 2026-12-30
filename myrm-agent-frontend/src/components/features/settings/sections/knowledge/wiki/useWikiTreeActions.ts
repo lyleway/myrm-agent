@@ -8,11 +8,11 @@ import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { wikiService } from '@/services/wikiService';
 import { getWikiOperationErrorMessage, resolveCreateParentFolder } from './wikiTreeUtils';
-import type { TreeApi } from 'react-arborist';
+import type { WikiTreeApi } from './wikiTreeModel';
 import type { TreeNode } from '@/services/wikiService';
 
 export interface UseWikiTreeActionsProps {
-  treeRef: React.RefObject<TreeApi<TreeNode> | null>;
+  treeRef: React.RefObject<WikiTreeApi | null>;
   agentScopeId?: string | null;
   fetchTree: () => Promise<void>;
   createParentFolder: string | null;

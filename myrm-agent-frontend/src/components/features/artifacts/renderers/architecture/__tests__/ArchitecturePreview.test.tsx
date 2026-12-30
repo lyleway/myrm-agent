@@ -39,7 +39,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
   };
 });
 vi.mock('@xyflow/react/dist/style.css', () => ({}));
-vi.mock('html2canvas', () => ({ default: vi.fn() }));
+vi.mock('modern-screenshot', () => ({ domToCanvas: vi.fn() }));
 vi.mock('../../MermaidPreview', () => ({ default: () => <div>mermaid-fallback</div> }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: vi.fn() }));
 
