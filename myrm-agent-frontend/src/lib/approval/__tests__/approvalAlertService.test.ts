@@ -17,6 +17,7 @@ import { notifyIdleApproval, closeNotification, clearAllNotifications } from '..
 import { isTauriEnvironment } from '@/lib/tauri';
 import { getConfigSyncManager } from '@/services/config';
 import type { ToolApprovalRequest } from '@/store/chat/types';
+import { MYRM_LOCALE_COOKIE_NAME } from '@/lib/utils/locale';
 import useToolApprovalStore from '@/store/useToolApprovalStore';
 
 function makeRequest(overrides: Partial<ToolApprovalRequest> = {}): ToolApprovalRequest {
@@ -263,6 +264,33 @@ describe('approvalAlertService', () => {
     it('a coded reason is left out so the notification stays in the viewer language', () => {
       notifyIdleApproval([makeRequest({ reason: 'Sensitive file: .env', reasonCode: 'sensitive_file' })]);
       expect(mockNotificationInstances[0].body).toMatch(/^remaining \d+s$/);
+    });
+
+    it('a call summary replaces the English harness reason', () => {
+      notifyIdleApproval([
+        makeRequest({
+          reason: 'Delete scheduled task "Daily report"',
+          callSummary: {
+            en: 'Delete scheduled task "Daily report", with its run records',
+            zh: '删除定时任务「Daily report」，连带删除其运行记录',
+          },
+        }),
+      ]);
+      expect(mockNotificationInstances[0].body).toMatch(
+        /^Delete scheduled task "Daily report", with its run records, remaining \d+s$/,
+      );
+    });
+
+    it('a call summary follows the locale cookie', () => {
+      document.cookie = `${MYRM_LOCALE_COOKIE_NAME}=zh`;
+      try {
+        notifyIdleApproval([
+          makeRequest({ reason: 'Delete task', callSummary: { en: 'Delete task', zh: '删除定时任务' } }),
+        ]);
+        expect(mockNotificationInstances[0].body).toMatch(/^删除定时任务, 剩余 \d+ 秒$/);
+      } finally {
+        document.cookie = `${MYRM_LOCALE_COOKIE_NAME}=; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+      }
     });
 
     it('a request without a reason shows only the time left', () => {
