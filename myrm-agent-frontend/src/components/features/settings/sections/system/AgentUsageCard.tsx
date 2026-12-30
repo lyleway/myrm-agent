@@ -1,7 +1,7 @@
 
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'use-intl';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { ChevronDown, ChevronUp, Layers, Globe, Bot, Clock, MessageSquare } from 'lucide-react';
 import SettingsSection from '../SettingsSection';
 import { getAgentUsage, type AgentUsageItem } from '@/services/statistics';

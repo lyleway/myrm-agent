@@ -25,7 +25,7 @@
 
 import React, { memo, useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'use-intl';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { X, Copy, Check, SplitSquareHorizontal, AlignJustify, FileEdit, Plus, Minus } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Highlight } from 'prism-react-renderer';

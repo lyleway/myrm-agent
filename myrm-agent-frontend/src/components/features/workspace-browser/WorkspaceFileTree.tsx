@@ -17,7 +17,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { motion, AnimatePresence, type Variants } from 'framer-motion';
+import { motion, AnimatePresence, type Variants } from '@/lib/motion';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';

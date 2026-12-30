@@ -1,7 +1,7 @@
 
 import React, { memo, useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { usePathname } from '@/lib/router';
-import { MotionConfig } from 'framer-motion';
+import { MotionConfig } from '@/lib/motion';
 import AppLayout from './AppLayout';
 import { isStandalonePath } from '@/lib/marketing-paths';
 import { ensureLocalBackendReady } from '@/lib/backend-health';
@@ -149,7 +149,7 @@ const PageLayout = memo<PageLayoutProps>(({ children }) => {
       </>
     );
 
-  // framer-motion drives transform and opacity through the Web Animations API, so the global
+  // Local motion-lite drives transform and opacity through CSS transitions, so the global
   // `prefers-reduced-motion` CSS block cannot reach it. `reducedMotion="user"` makes framer follow
   // the same OS setting: positional animation collapses to instant while opacity fades stay, so a
   // state change remains legible instead of the element simply jumping.

@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { X, FileCode, FileSpreadsheet, FileText, Layers } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { useTranslations } from 'use-intl';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';
 

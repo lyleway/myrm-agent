@@ -1,7 +1,7 @@
 
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import {
   IconBrain,
   IconCheckCircle,

@@ -21,7 +21,7 @@
  */
 
 import React, { useRef, useState, useCallback, useEffect, type DragEvent, type KeyboardEvent } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from '@/lib/motion';
 import { Upload, FolderPlus } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';

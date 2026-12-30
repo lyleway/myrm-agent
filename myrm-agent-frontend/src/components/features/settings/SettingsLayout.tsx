@@ -6,7 +6,7 @@ import { useTranslations } from 'use-intl';
 import { useDeferredLocaleReady } from '@/i18n/deferred-locale-context';
 import useAuthStore from '@/store/useAuthStore';
 import { ArrowLeft, X } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/classnameUtils';
 import { showsLocalIntegrationTabs } from '@/lib/deploy-mode';

@@ -1,6 +1,15 @@
-import React, { useEffect, useCallback, useState, useMemo, useRef } from 'react';
-import { motion, AnimatePresence, useMotionValue, useSpring, useMotionValueEvent } from 'framer-motion';
-import type { PanInfo } from 'framer-motion';
+/**
+ * [INPUT]
+ * - React pointer/wheel/keyboard events (POS: 原生图片查看器交互)
+ *
+ * [OUTPUT]
+ * - ImageLightbox: 无依赖的全屏图片查看器，支持滚轮/双击缩放、拖拽平移、下滑关闭、左右切换与键盘导航。
+ *
+ * [POS]
+ * 用 React state 与 Pointer Events 替代 framer-motion 的 motion value / spring / PanInfo；
+ * 缩放围绕指针位置计算，长图未放大时保留原生纵向滚动。
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { File as FileType } from '@/store/useChatStore';
 import { getDisplayUrl } from '@/lib/utils/fileUtils';
@@ -12,31 +21,41 @@ interface ImageLightboxProps {
   layoutIdPrefix?: string;
 }
 
+interface Transform {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 5;
+
 export const ImageLightbox: React.FC<ImageLightboxProps> = ({ images, initialIndex, onClose, layoutIdPrefix = '' }) => {
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isLongImage, setIsLongImage] = useState(false);
+  const [transform, setTransform] = useState<Transform>({ scale: 1, x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const transformRef = useRef(transform);
+  const dragRef = useRef<{ startX: number; startY: number; lastY: number; lastTime: number } | null>(null);
+  const movedRef = useRef(false);
 
-  const [isZoomed, setIsZoomed] = useState(false);
-  const scale = useMotionValue(1);
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
+  const isZoomed = transform.scale > 1.05;
+  const canDrag = isZoomed || !isLongImage;
 
-  const springConfig = { damping: 30, stiffness: 300 };
-  const scaleSpring = useSpring(scale, springConfig);
+  const updateTransform = useCallback((updater: (prev: Transform) => Transform) => {
+    setTransform((prev) => {
+      const next = updater(prev);
+      transformRef.current = next;
+      return next;
+    });
+  }, []);
 
-  useMotionValueEvent(scale, 'change', (latest) => {
-    setIsZoomed(latest > 1.05);
-  });
-
-  // Reset state when changing images
   const resetTransform = useCallback(() => {
-    scale.set(1);
-    x.set(0);
-    y.set(0);
+    updateTransform(() => ({ scale: 1, x: 0, y: 0 }));
     setIsLongImage(false);
-  }, [scale, x, y]);
+  }, [updateTransform]);
 
   const handlePrevious = useCallback(
     (e?: React.MouseEvent) => {
@@ -73,92 +92,107 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ images, initialInd
   }, [onClose, handlePrevious, handleNext]);
 
   const currentImage = images[currentIndex];
-
-  const src = useMemo(() => {
-    if (!currentImage) {
-      return '';
-    }
-    return getDisplayUrl(currentImage);
-  }, [currentImage]);
+  const src = useMemo(() => (currentImage ? getDisplayUrl(currentImage) : ''), [currentImage]);
 
   const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
     const img = e.currentTarget;
-    if (img.naturalHeight > img.naturalWidth * 2.5) {
-      setIsLongImage(true);
-    } else {
-      setIsLongImage(false);
-    }
+    setIsLongImage(img.naturalHeight > img.naturalWidth * 2.5);
   };
 
-  // Wheel to zoom
+  const zoomAtPointer = useCallback(
+    (newScale: number, clientX: number, clientY: number) => {
+      const current = transformRef.current;
+      const clamped = Math.max(MIN_SCALE, Math.min(newScale, MAX_SCALE));
+      const image = imgRef.current;
+      if (!image) {
+        updateTransform(() => ({ scale: clamped, x: current.x, y: current.y }));
+        return;
+      }
+      const rect = image.getBoundingClientRect();
+      const pointerX = clientX - rect.left - rect.width / 2;
+      const pointerY = clientY - rect.top - rect.height / 2;
+      const ratio = clamped / current.scale;
+      updateTransform(() => ({
+        scale: clamped,
+        x: current.x + pointerX * (1 - ratio),
+        y: current.y + pointerY * (1 - ratio),
+      }));
+    },
+    [updateTransform],
+  );
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) {
       return;
     }
-
-    const handleNativeWheel = (e: WheelEvent) => {
-      // If it's a long image and not zoomed, allow native vertical scrolling
-      if (isLongImage && scale.get() === 1) {
+    const handleNativeWheel = (event: WheelEvent) => {
+      if (isLongImage && transformRef.current.scale === 1) {
         return;
       }
-
-      e.preventDefault();
-      const zoomSensitivity = 0.005;
-      const currentScale = scale.get();
-      const newScale = Math.max(0.5, Math.min(currentScale - e.deltaY * zoomSensitivity, 5));
-
-      // Pointer-centric zoom math
-      if (imgRef.current) {
-        const rect = imgRef.current.getBoundingClientRect();
-        const pointerX = e.clientX - rect.left - rect.width / 2;
-        const pointerY = e.clientY - rect.top - rect.height / 2;
-
-        const scaleRatio = newScale / currentScale;
-        const dx = pointerX * (1 - scaleRatio);
-        const dy = pointerY * (1 - scaleRatio);
-
-        x.set(x.get() + dx);
-        y.set(y.get() + dy);
-      }
-
-      scale.set(newScale);
+      event.preventDefault();
+      const newScale = Math.max(MIN_SCALE, Math.min(transformRef.current.scale - event.deltaY * 0.005, MAX_SCALE));
+      zoomAtPointer(newScale, event.clientX, event.clientY);
     };
-
     container.addEventListener('wheel', handleNativeWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleNativeWheel);
-  }, [isLongImage, scale, x, y]);
+  }, [isLongImage, zoomAtPointer]);
 
-  // Double click to zoom
-  const handleDoubleClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    const currentScale = scale.get();
-    if (currentScale > 1) {
-      scale.set(1);
-      x.set(0);
-      y.set(0);
+  const handleDoubleClick = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (transformRef.current.scale > 1) {
+      resetTransform();
     } else {
-      const newScale = 2.5;
-      if (imgRef.current) {
-        const rect = imgRef.current.getBoundingClientRect();
-        const pointerX = e.clientX - rect.left - rect.width / 2;
-        const pointerY = e.clientY - rect.top - rect.height / 2;
-
-        const scaleRatio = newScale / currentScale;
-        const dx = pointerX * (1 - scaleRatio);
-        const dy = pointerY * (1 - scaleRatio);
-
-        x.set(x.get() + dx);
-        y.set(y.get() + dy);
-      }
-      scale.set(newScale);
+      zoomAtPointer(2.5, event.clientX, event.clientY);
     }
   };
 
-  // Swipe down to dismiss
-  const handleDragEnd = (_e: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (scale.get() <= 1 && info.offset.y > 100 && info.velocity.y > 200) {
+  const handlePointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    if (!canDrag || (event.pointerType === 'mouse' && event.button !== 0)) {
+      return;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { startX: event.clientX, startY: event.clientY, lastY: event.clientY, lastTime: performance.now() };
+    movedRef.current = false;
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag) {
+      return;
+    }
+    const now = performance.now();
+    drag.lastY = event.clientY;
+    drag.lastTime = now;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) {
+      movedRef.current = true;
+    }
+    updateTransform((prev) => ({ ...prev, x: prev.scale > 1 ? dx : 0, y: prev.scale > 1 ? dy : 0 }));
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setIsDragging(false);
+    if (!drag) {
+      return;
+    }
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    const current = transformRef.current;
+    const offsetY = event.clientY - drag.startY;
+    const elapsed = Math.max(performance.now() - drag.lastTime, 1);
+    const velocityY = (event.clientY - drag.lastY) / elapsed;
+    if (current.scale <= 1 && offsetY > 100 && velocityY > 0.2) {
       onClose();
+      return;
+    }
+    if (current.scale <= 1) {
+      updateTransform((prev) => ({ ...prev, x: 0, y: 0 }));
     }
   };
 
@@ -166,22 +200,33 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ images, initialInd
     return null;
   }
 
+  const imageStyle: React.CSSProperties = {
+    transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+    transition: isDragging ? 'none' : 'transform 0.15s ease-out',
+    touchAction: isZoomed || isLongImage ? 'none' : 'pan-y',
+  };
+
   return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.2 }}
-        className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/90 backdrop-blur-sm"
+    <dialog
+      open
+      className="fixed inset-0 z-[9999] m-0 h-full w-full max-w-none border-0 bg-transparent p-0 backdrop-blur-sm"
+      aria-label={currentImage.fileName}
+      data-layout-id={`image-${layoutIdPrefix}${currentImage.fileName}`}
+    >
+      <button
+        type="button"
+        aria-label={currentImage.fileName}
+        tabIndex={-1}
+        className="absolute inset-0 cursor-default bg-black/90"
         onClick={onClose}
-      >
+      />
+      <div className="pointer-events-none relative flex h-full w-full items-center justify-center">
         <button
           onClick={(e) => {
             e.stopPropagation();
             onClose();
           }}
-          className="absolute top-4 right-4 p-2 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 rounded-full transition-colors z-50"
+          className="pointer-events-auto absolute top-4 right-4 p-2 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 rounded-full transition-colors z-50"
         >
           <X size={24} />
         </button>
@@ -190,13 +235,13 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ images, initialInd
           <>
             <button
               onClick={handlePrevious}
-              className="absolute left-4 p-3 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 rounded-full transition-colors z-50"
+              className="pointer-events-auto absolute left-4 p-3 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 rounded-full transition-colors z-50"
             >
               <ChevronLeft size={32} />
             </button>
             <button
               onClick={handleNext}
-              className="absolute right-4 p-3 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 rounded-full transition-colors z-50"
+              className="pointer-events-auto absolute right-4 p-3 text-white/70 hover:text-white bg-black/40 hover:bg-black/60 rounded-full transition-colors z-50"
             >
               <ChevronRight size={32} />
             </button>
@@ -208,35 +253,33 @@ export const ImageLightbox: React.FC<ImageLightboxProps> = ({ images, initialInd
 
         <div
           ref={containerRef}
-          className={`relative w-full h-full flex ${isLongImage && !isZoomed ? 'items-start overflow-auto' : 'items-center overflow-hidden'} justify-center p-4 md:p-12`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) {
-              onClose();
-            }
-          }}
-          role="presentation"
+          className={`pointer-events-auto relative w-full h-full flex ${isLongImage && !isZoomed ? 'items-start overflow-auto' : 'items-center overflow-hidden'} justify-center p-4 md:p-12`}
         >
-          <motion.img
-            ref={imgRef}
-            layout
-            layoutId={`image-${layoutIdPrefix}${currentImage.fileName}`}
-            src={src}
-            alt={currentImage.fileName}
-            onLoad={handleImageLoad}
+          <button
+            type="button"
+            className="pointer-events-auto relative flex h-full w-full items-center justify-center border-0 bg-transparent p-0"
             onDoubleClick={handleDoubleClick}
-            style={{ x, y, scale: scaleSpring }}
-            drag={isZoomed || !isLongImage}
-            dragConstraints={containerRef}
-            dragElastic={0.2}
-            onDragEnd={handleDragEnd}
-            className={`
-              ${isZoomed || !isLongImage ? 'cursor-grab active:cursor-grabbing' : ''}
-              ${!isLongImage ? 'max-w-full max-h-full object-contain' : 'w-full max-w-4xl h-auto object-contain mt-8 mb-8'}
-              rounded-full shadow-2xl
-            `}
-          />
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+          >
+            <img
+              ref={imgRef}
+              src={src}
+              alt={currentImage.fileName}
+              onLoad={handleImageLoad}
+              draggable={false}
+              style={imageStyle}
+              className={`
+                ${isZoomed || !isLongImage ? 'cursor-grab active:cursor-grabbing' : ''}
+                ${!isLongImage ? 'max-w-full max-h-full object-contain' : 'w-full max-w-4xl h-auto object-contain mt-8 mb-8'}
+                rounded-full shadow-2xl
+              `}
+            />
+          </button>
         </div>
-      </motion.div>
-    </AnimatePresence>
+      </div>
+    </dialog>
   );
 };

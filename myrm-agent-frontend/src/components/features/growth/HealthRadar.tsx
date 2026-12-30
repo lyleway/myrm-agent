@@ -1,7 +1,7 @@
 
 /**
  * [INPUT]
- * - @/components/features/app-shell/lazy-recharts::PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer (POS: Recharts 懒加载统一入口)
+ * - @/components/features/app-shell/lazy-recharts::PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer (POS: 零依赖 SVG 图表统一入口)
  * - use-intl::useTranslations (POS: 前端国际化 Hook)
  *
  * [OUTPUT]
