@@ -18,7 +18,7 @@ const hoisted = vi.hoisted(() => ({
 }));
 export { hoisted as kit };
 
-export const nextIntlMock = () => ({ useTranslations: () => hoisted.t });
+export const intlMock = () => ({ useTranslations: () => hoisted.t });
 
 export const toastHookMock = () => ({ toast: hoisted.toast });
 

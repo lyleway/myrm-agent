@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] services/skill::listSkillDrafts, approveSkillDraft, rejectSkillDraft (POS: Skill drafts HTTP client)

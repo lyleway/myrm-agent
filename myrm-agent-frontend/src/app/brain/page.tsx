@@ -1,4 +1,3 @@
-'use client';
 
 import { useEffect } from 'react';
 import { useRouter, useSearchParams } from '@/lib/router';

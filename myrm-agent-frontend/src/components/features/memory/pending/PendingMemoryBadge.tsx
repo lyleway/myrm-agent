@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useEffect } from 'react';
 import { AlertTriangle, Brain } from 'lucide-react';

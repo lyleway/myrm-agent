@@ -1,4 +1,3 @@
-'use client';
 
 import { useLocale } from 'use-intl';
 import { ArrowRightLeft, Loader2, RefreshCw, Search } from 'lucide-react';

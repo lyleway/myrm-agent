@@ -2,7 +2,7 @@
 
 ## 架构定位
 
-本模块为开发服务器活跃端口嗅探、进程管理与即时预览中枢（DevPortsListeningBarAndServicePreviewHub）的后端服务接口层。负责管理沙箱或本地运行的 Web/API 服务（如 Vite、Next.js、FastAPI 等），提供活跃端口列表查询、端口注册感知、服务进程关闭与临时内网穿透/外网共享预览隧道 URL 生成。
+本模块为开发服务器活跃端口嗅探、进程管理与即时预览中枢（DevPortsListeningBarAndServicePreviewHub）的后端服务接口层。负责管理沙箱或本地运行的 Web/API 服务（如 Vite、Astro、FastAPI 等），提供活跃端口列表查询、端口注册感知、服务进程关闭与临时内网穿透/外网共享预览隧道 URL 生成。
 
 ## 模块清单
 

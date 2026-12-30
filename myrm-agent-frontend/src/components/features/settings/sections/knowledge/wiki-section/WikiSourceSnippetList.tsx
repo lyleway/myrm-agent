@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/wikiService (POS: 证据片段类型与资产缩略图地址), @/services/wiki/sectionLabels::resolveWikiSectionLabel (POS: 区块标题本地化), MessageSources 文案

@@ -34,7 +34,7 @@
 | **手机端** | Expo / React Native 壳内 `react-native-webview` 加载同一份 Vite SPA | 经局域网 / 隧道 / 自托管中继访问桌面或云端 server | 取决于目标地址 |
 
 - 本地/桌面：单机或用户自有沙箱，数据在本地 SQLite + Qdrant + 文件系统。
-- SaaS：CP 注入 [S] 层环境变量（见 server `ARCHITECTURE.md` §0.06）；Vite 构建注入 `NEXT_PUBLIC_DEPLOY_MODE=sandbox`，前端经同源 `/proxy/me/*` 访问沙箱 API（`lib/deploy-mode.ts` / `lib/cp-base-url.ts`）。
+- SaaS：CP 注入 [S] 层环境变量（见 server `ARCHITECTURE.md` §0.06）；Vite 构建注入 `VITE_DEPLOY_MODE=sandbox`，前端经同源 `/proxy/me/*` 访问沙箱 API（`lib/deploy-mode.ts` / `lib/cp-base-url.ts`）。
 - 三托管者服务同一份 Vite `dist/`：Tauri Rust axum `127.0.0.1:13000`、Python FastAPI StaticFiles 单端口、SaaS Caddy `file_server` + SPA fallback。
 
 `components/billing/` 与 entitlements gate：**沙箱 Work Unit / 功能门禁 UI**，不是「多租户共享数据库」意义上的传统 SaaS。

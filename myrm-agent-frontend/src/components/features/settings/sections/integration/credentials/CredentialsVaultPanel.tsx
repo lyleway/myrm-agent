@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { IconCheckCircle, IconTrash } from '@/components/features/icons/PremiumIcons';

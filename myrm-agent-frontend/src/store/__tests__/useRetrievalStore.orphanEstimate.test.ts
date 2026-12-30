@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
-  process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
+  process.env.VITE_DEPLOY_MODE = 'sandbox';
 });
 
 import { resetConfigSyncManager } from '@/services/config';

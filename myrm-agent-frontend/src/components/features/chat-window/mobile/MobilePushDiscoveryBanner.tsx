@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Mobile Push Discovery Banner

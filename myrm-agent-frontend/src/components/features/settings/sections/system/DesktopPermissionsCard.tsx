@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -387,7 +386,7 @@ DesktopPermissionsCardLocal.displayName = 'DesktopPermissionsCardLocal';
 
 const DesktopPermissionsCard = memo(() => {
   // Loopback Chrome E2E / local WebUI must see this card even if a sandbox
-  // NEXT_PUBLIC_DEPLOY_MODE leaked into the FE process env (showsLocalIntegrationTabs SSOT).
+  // VITE_DEPLOY_MODE leaked into the FE process env (showsLocalIntegrationTabs SSOT).
   if (!showsLocalIntegrationTabs()) {
     return null;
   }

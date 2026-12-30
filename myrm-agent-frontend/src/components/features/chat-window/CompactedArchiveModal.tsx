@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Context compaction history archive modal dialog.

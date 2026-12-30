@@ -1,4 +1,3 @@
-'use client';
 
 import { Maximize2 as Maximize01Icon, Minimize2 as Minimize01Icon } from 'lucide-react';
 import React, { useState, useCallback } from 'react';

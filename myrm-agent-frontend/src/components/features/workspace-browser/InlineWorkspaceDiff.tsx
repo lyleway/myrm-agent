@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * InlineWorkspaceDiff - 工作区代码即时 Diff 对比抽屉/面板

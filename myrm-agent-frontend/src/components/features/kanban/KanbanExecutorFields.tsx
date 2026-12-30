@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanExecutorFields — the "who runs this task" part of the create-task form: pick the built-in worker (an agent, a

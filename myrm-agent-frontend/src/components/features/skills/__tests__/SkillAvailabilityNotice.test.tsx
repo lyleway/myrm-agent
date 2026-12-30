@@ -28,7 +28,7 @@ vi.mock('@/lib/router-link', () => ({
       href={href}
       onClick={(event) => {
         onClick?.(event);
-        // Next's client-side navigation takes over the click, so the browser never follows the href itself.
+        // SPA client-side navigation takes over the click, so the browser never follows the href itself.
         event.preventDefault();
       }}
     >

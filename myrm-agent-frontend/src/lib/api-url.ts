@@ -25,7 +25,7 @@ export { BACKEND_BASE_URL };
 /**
  * 后端的绝对来源，可直接交给服务商、分享对象等外部系统。
  *
- * 本地部署里后端经 Next 代理同源访问，`BACKEND_BASE_URL` 为空串，此时回落到页面来源。
+ * 本地部署里后端经同源反向代理访问，`BACKEND_BASE_URL` 为空串，此时回落到页面来源。
  * `BACKEND_BASE_URL` 是伪装成字符串的对象，对象永远为真，所以必须先取字符串再判断。
  */
 export const getBackendOrigin = (): string => {
@@ -51,7 +51,7 @@ export const getApiUrl = (endpoint: string): string => {
 
 /**
  * WebUI 路由挂载在后端 `/webui`（非 `/api/v1`）。
- * 本地开发经 Next rewrites 代理；沙箱/远程使用 BACKEND_BASE_URL。
+ * 本地开发经 Vite dev proxy 同源代理；沙箱/远程使用 BACKEND_BASE_URL。
  */
 export const getWebuiUrl = (endpoint: string): string => {
   const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;

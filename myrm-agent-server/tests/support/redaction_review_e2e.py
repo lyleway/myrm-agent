@@ -12,7 +12,7 @@
 [POS]
 Shared by the expert-export, bulk-export and skill-export Chrome E2Es. All three dialogs render the same ``RedactionReview``, so
 the reading of the panel lives here once; only the way into each dialog differs. The locale is switched through the
-``NEXT_LOCALE`` cookie exactly as the language picker does, and restored afterwards so the shared E2E browser
+``MYRM_LOCALE`` cookie exactly as the language picker does, and restored afterwards so the shared E2E browser
 profile is left as it was found.
 """
 
@@ -34,7 +34,7 @@ ABSOLUTE_PATH = ("absolute_path", "本机文件路径", "Local file path")
 # Both export dialogs label the two decisions alike (locales/{zh,en}.json *.actions.exportRedacted).
 EXPORT_REDACTED = {"zh": "导出脱敏版 (安全)", "en": "Export Redacted (Safe)"}
 
-_COOKIE = "NEXT_LOCALE"
+_COOKIE = "MYRM_LOCALE"
 _LOCALES = (("zh", 1, 2), ("en", 2, 1))  # (locale, own sentence index, other language's index)
 
 DISMISS_MIGRATION_JS = """(() => {

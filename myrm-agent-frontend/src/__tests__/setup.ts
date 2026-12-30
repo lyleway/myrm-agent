@@ -131,7 +131,7 @@ vi.mock('use-intl', () => ({
   useLocale: () => 'en',
 }));
 
-// Mock next/navigation
+// Mock router facade for navigation calls
 vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     push: vi.fn(),
@@ -144,4 +144,4 @@ vi.mock('@/lib/router', () => ({
 }));
 
 // Mock环境变量
-process.env.NEXT_PUBLIC_API_BASE_URL = 'http://localhost:8000/api/v1';
+process.env.VITE_API_BASE_URL = 'http://localhost:8000/api/v1';

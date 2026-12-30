@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./BatchProjectToolbar (POS: 动作栏), ./BatchStatusBadges::BatchProjectStatusBadge (POS: 状态徽标)

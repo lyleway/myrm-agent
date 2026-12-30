@@ -1,4 +1,3 @@
-'use client';
 
 import { MessageSquarePlus as MessageAdd01Icon, Copy as Copy01Icon, X as Cancel01Icon } from 'lucide-react';
 import React, { useCallback } from 'react';

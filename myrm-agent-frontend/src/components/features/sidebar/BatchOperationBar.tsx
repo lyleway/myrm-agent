@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useCallback, useRef, useState } from 'react';
 import { Trash2, X, CheckSquare, FolderInput, FolderX, Loader2, Download } from 'lucide-react';

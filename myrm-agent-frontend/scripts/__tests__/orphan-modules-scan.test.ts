@@ -138,19 +138,19 @@ describe('findOrphanModules', () => {
   });
 
   describe('entries', () => {
-    it('treats src/app files, src/middleware.ts and ambient declarations as roots, never as candidates', () => {
+    it('treats src/app files, src/main.tsx and ambient declarations as roots, never as candidates', () => {
       const result = scan([
         file('src/app/api/route.ts', "import { r } from '@/lib/fromRoute';"),
-        file('src/middleware.ts', "import { m } from '@/lib/fromMiddleware';"),
+        file('src/main.tsx', "import { m } from '@/lib/fromEntry';"),
         file('src/types/env.d.ts'),
         file('src/lib/providerRouting.generated.ts'),
         file('src/lib/fromRoute.ts'),
-        file('src/lib/fromMiddleware.ts'),
+        file('src/lib/fromEntry.ts'),
       ]);
       expect(result).toEqual({ scanned: 2, orphans: [] });
     });
 
-    it('does not exempt non-entry files that merely share a Next.js convention name', () => {
+    it('does not exempt non-entry files that merely share a route convention name', () => {
       const result = scan([file('src/app/page.tsx'), file('src/lib/error.ts'), file('src/components/layout.ts')]);
       expect(result.orphans).toEqual(['src/components/layout.ts', 'src/lib/error.ts']);
     });
@@ -160,7 +160,7 @@ describe('findOrphanModules', () => {
     it('keeps modules alive that a build config references by path string', () => {
       const result = scan(
         [file('src/app/page.tsx'), file('src/i18n/request.ts')],
-        [file('next.config.ts', "const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');")],
+        [file('vite.config.mts', "const plugin = load('./src/i18n/request.ts');")],
       );
       expect(result.orphans).toEqual([]);
     });

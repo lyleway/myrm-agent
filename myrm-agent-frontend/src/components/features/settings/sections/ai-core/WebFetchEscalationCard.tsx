@@ -3,7 +3,6 @@
  * settings are known (`useStoredConfig`), so a first edit never saves defaults over them.
  */
 
-'use client';
 
 import { memo, useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslations } from 'use-intl';

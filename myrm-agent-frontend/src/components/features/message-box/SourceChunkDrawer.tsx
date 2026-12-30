@@ -9,7 +9,6 @@
  * 当用户点击 KB citation 时，以右侧 Sheet 展示原文 snippet、分层标签（L0/L1/L2）、
  * snapshot 三态与 claim_status badge（仅 contested/unsupported），以及 structured claim / evidence excerpt 分区。
  */
-'use client';
 
 import React, { useEffect, useMemo, useRef } from 'react';
 import { BookOpen, X } from 'lucide-react';

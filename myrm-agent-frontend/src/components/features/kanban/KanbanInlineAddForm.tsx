@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanInlineAddForm — Two variants of the create-task form embedded in a

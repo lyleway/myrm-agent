@@ -8,7 +8,6 @@
  * [POS]
  * 看板泳道的状态层。关闭泳道时同时清空折叠记录；分组与可见卡片的规则在 kanban-selection.ts。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
 

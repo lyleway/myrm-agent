@@ -1,4 +1,3 @@
-'use client';
 
 import MobileTakeoverBoard from '@/components/features/mobile/MobileTakeoverBoard';
 import { useParams } from '@/lib/router';

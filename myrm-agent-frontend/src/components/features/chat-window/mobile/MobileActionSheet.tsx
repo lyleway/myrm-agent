@@ -10,7 +10,6 @@
  * [POS]
  * 移动端工具选择交互层。以 ActionSheet 模式展示结构化操作列表，支持主菜单→子菜单的滑动导航。
  */
-'use client';
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';

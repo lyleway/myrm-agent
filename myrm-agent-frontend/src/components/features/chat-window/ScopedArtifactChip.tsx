@@ -1,4 +1,3 @@
-'use client';
 
 import React from 'react';
 import { X, FileCode, FileSpreadsheet, FileText, Layers } from 'lucide-react';

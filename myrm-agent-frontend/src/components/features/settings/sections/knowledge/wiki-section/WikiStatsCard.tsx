@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiOverviewData::WikiOverviewData (POS: 统计、健康报告与原文树), ./useWikiMaintenance + ./useWikiTabs (POS: 重新编译 / 修复页面类型动作与跨页签跳转), ../WikiHealthIssuesSection + ../wiki/WikiRawSourceTree (POS: 健康问题与原文树)

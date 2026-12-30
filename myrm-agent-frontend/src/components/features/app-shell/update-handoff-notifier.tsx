@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [POS] Tauri 桌面端版本更新结果反馈提示组件

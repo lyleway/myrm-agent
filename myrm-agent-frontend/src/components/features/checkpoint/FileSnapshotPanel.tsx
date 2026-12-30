@@ -1,4 +1,3 @@
-'use client';
 
 import React, { useState, useCallback } from 'react';
 import { History, X } from 'lucide-react';

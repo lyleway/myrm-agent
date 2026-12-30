@@ -13,7 +13,6 @@
  * `levelForRatio` re-derives the level locally while the user is still typing, so both agree on the thresholds.
  */
 
-'use client';
 
 import { AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'use-intl';

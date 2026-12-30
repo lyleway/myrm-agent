@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * CompanionPetDoctorPanel — GUI health check for companion sprite setup.

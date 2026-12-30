@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./types::WikiStats (POS: 知识库统计), ./wikiStatsFormat (POS: 时间与跳过原因的展示格式化), @/services/wikiService::WikiHealthReport (POS: 健康报告)

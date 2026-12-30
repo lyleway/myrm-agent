@@ -79,8 +79,8 @@ SERVER_DATA = (
 # Server data left out of the bundle on purpose, with the reason.
 SERVER_DATA_NOT_SHIPPED = {
     "app/channels/providers/whatsapp/bridge": (
-        "the bridge runs `npm install` inside its own directory and starts the Node.js found on PATH; an installed "
-        "app has neither a writable directory there nor a Node.js on a launcher's PATH"
+        "the bridge runs `npm install` inside its own directory and starts a JavaScript runtime found on PATH; an installed "
+        "app has neither a writable directory there nor a JavaScript runtime on a launcher's PATH"
     ),
     "app/startup/granian_log_config.json": (
         "the SERVER_MODE=granian launcher of run.py passes it to the granian command; an installed app starts through "

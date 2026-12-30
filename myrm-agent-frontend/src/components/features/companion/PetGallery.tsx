@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * PetGallery — Visual gallery for browsing and installing Petdex community pets.

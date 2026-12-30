@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Edit then approve on the real card: what the person did not touch goes back as it came, what they edited goes back

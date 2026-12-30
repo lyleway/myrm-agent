@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanSpecifyDialog — TRIAGE → spec preview / Apply / Regenerate UI.

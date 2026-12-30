@@ -37,7 +37,7 @@ FastAPI 全局 HTTP 中间件。提供文本清洗、认证、缓存控制和凭
 | `auth_alert.py` | ✅ 核心 | Auth 告警引擎（WebUI Remote / Sandbox） | ✅ |
 | `observability.py` | ✅ 核心 | 请求 Tracing 中间件：一次请求只有一个身份（`X-Trace-Id` 响应头 = 错误信封 `error.trace_id` = 日志 id = OpenTelemetry 根 span 的 trace id）。只采纳入站 `X-Trace-Id` / W3C `traceparent` 里合法的 32 位十六进制 trace id（统一小写；16/64 位、全零、含注入字符的一律弃用并换成新生成的 UUID4 hex）。从 URL 提取 session_id，注入 TracingContext（ContextVar），同时写入 `request.state.trace_id`：最外层的未捕获异常处理器运行在本中间件之外，ContextVar 已复位，只能从 `request.state` 取回（`request_trace_id`）。云托管场景下确保反代/APM 注入的 trace-id 在 Server 入口不断链。 |
 | `cache.py` | ✅ 辅助 | 缓存中间件（路径级 Cache-Control，仅 GET 请求，不覆盖响应已带的缓存头）。`/api/v1/user-agents*`（列表/详情/密钥/历史）与 `/api/v1/chats` 一律 `no-cache, no-store, must-revalidate`：写操作落在不同 URL 上，浏览器不会淘汰已缓存的读结果，缓存会让回读拿到旧值；技能存储路径保留短时 `private, max-age`。策略由 `tests/middleware/test_cache_control.py` 锁定。 |
-| `trailing_slash_alias.py` | ✅ 核心 | 去斜杠别名中间件：按已注册路由树采集 `/x/` 集合端点，在路由匹配前把 `/x` 原地改写为 `/x/`。桌面/WebUI 经 Next `rewrites` 时尾斜杠会被吃掉，否则 FastAPI 会回 `307` 到 `127.0.0.1:8080`，浏览器跨源跟随因缺 `Access-Control-Allow-Origin` 失败（会话/项目列表加载失败、输入框发送被锁）。 |
+| `trailing_slash_alias.py` | ✅ 核心 | 去斜杠别名中间件：按已注册路由树采集 `/x/` 集合端点，在路由匹配前把 `/x` 原地改写为 `/x/`。桌面/WebUI 经本地开发/静态代理时尾斜杠会被吃掉，否则 FastAPI 会回 `307` 到 `127.0.0.1:8080`，浏览器跨源跟随因缺 `Access-Control-Allow-Origin` 失败（会话/项目列表加载失败、输入框发送被锁）。 |
 
 ---
 

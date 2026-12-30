@@ -1,4 +1,3 @@
-'use client';
 
 import { Gauge, Info, Loader2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';

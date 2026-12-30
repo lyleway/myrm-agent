@@ -1,4 +1,3 @@
-'use client';
 
 import { useLocale, useTranslations } from 'use-intl';
 import { ChevronDown, ChevronUp } from 'lucide-react';

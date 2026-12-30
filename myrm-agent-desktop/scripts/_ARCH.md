@@ -23,7 +23,7 @@
 | `ci/fractal_docs_baseline.txt` | CI | 递归扫描 grandfather 清单（`--write-baseline` 维护） | — |
 | `ci/cargo-check.sh` | CI | 以 `TAURI_CONFIG` 清空 `bundle.resources`（不依赖 sidecar 目录与前端构建产物；`tauri-build` 对缺失的声明文件连 `cargo check` 也报错）→ `cargo check --locked` + 平台无关单测（`config::tests`、`runtime::product_origin`、`runtime::sidecar_path`、`app::chain`、`ipc_security::acl_tests`、`app::autostart`、`utils::data_dir`、`utils::screen_lock::tests` 等） | — |
 | `ci/verify-launch-contract.sh` | CI | 静态校验 Launch Contract（含 `frontend-start-failed` / `backend-start-failed` shell 处理、壳页 zh / en 文案键一致且全部被使用；壳页 `user-select` / `backdrop-filter` 紧跟同值的 `-webkit-` 孪生声明（macOS WebKit 的前缀要求）；前端桌面就绪预算 `DESKTOP_BACKEND_HEALTH_MAX_ATTEMPTS` × 轮询间隔必须大于壳的 `BACKEND_STARTUP_TIMEOUT`） | — |
-| `build-frontend.sh` | Unix | 从 desktop 根解析 monorepo 路径，在 `myrm-agent-frontend/` 执行 `bun run build`（或 `dev` 模式 `bun run dev`）；产物为静态 `dist/`，无 Node 运行时步骤 | ✅ |
+| `build-frontend.sh` | Unix | 从 desktop 根解析 monorepo 路径，在 `myrm-agent-frontend/` 执行 `bun run build`（或 `dev` 模式 `bun run dev`）；产物为静态 `dist/` | ✅ |
 | `verify-signing.sh` | Unix (macOS) | `.app` / `.dmg` 产物的签名验证，必须给 `--level`：`sealed`（ad-hoc 签名即可）查 `codesign --verify --deep --strict` 与 `codesign -dv`，`.dmg` 只读挂载后验里面的 `.app`，没有封印的包（Gatekeeper 报“已损坏”的那种）在这里失败；`notarized` 在 `.app` 上再加 `spctl --assess` 与 `xcrun stapler validate`，`.dmg` 只做后两项；失败计数作为 exit code。`desktop-release.yml` 的 `build-macos-arm` 在 `tauri-action` 之后、烟测之前调用：配置了 `APPLE_ID` 用 `notarized`，否则用 `sealed`；门禁 `test_desktop_macos_signing.py` | ✅ |
 | `verify-signing.ps1` | Windows | 已签名安装包的 Authenticode 验证（与 `verify-signing.sh` 对称）；尚无工作流调用，配置签名证书后再接入 | ✅ |
 | `inset-app-icon.py` | 双平台 | 从 `myrm-agent-frontend/public/brand` 源图生成 PWA/Tauri/tray 图标；托盘部分把前景层交给 `tray_status_icons.py`；维护者手动运行 | ✅ |

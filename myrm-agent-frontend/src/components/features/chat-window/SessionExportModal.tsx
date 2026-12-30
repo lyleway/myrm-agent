@@ -1,8 +1,7 @@
-'use client';
 
 import { useState, useCallback, useTransition } from 'react';
 import { useTranslations } from 'use-intl';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import {
   FileCode2,
   FileText,

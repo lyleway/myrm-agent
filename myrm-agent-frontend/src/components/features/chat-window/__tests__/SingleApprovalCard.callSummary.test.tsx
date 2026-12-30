@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * The call summary on an approval card: one line in the viewer's language, and gone once the person edits the call,

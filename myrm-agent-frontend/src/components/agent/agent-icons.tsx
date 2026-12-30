@@ -10,7 +10,6 @@
  * 内置智能体视觉标识系统。为每个内置智能体提供独一无二的 SVG 几何符号
  * 与渐变配色，取代通用 emoji/icon 库方案。
  */
-'use client';
 
 import React from 'react';
 import { cn } from '@/lib/utils';

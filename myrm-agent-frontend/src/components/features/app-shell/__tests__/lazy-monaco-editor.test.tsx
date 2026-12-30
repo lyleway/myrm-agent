@@ -14,7 +14,7 @@ interface StubProps {
 
 const { appTheme } = vi.hoisted(() => ({ appTheme: { resolved: 'light' as string | undefined } }));
 
-vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: appTheme.resolved }) }));
+vi.mock('@/lib/theme', () => ({ useTheme: () => ({ resolvedTheme: appTheme.resolved }) }));
 
 vi.mock('monaco-editor', () => ({ bundledMonaco: true }));
 

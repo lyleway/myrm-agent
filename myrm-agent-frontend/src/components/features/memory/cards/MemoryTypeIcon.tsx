@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import { User, Brain, Clock, Cog, MessageSquare, FileText, ClipboardList } from 'lucide-react';

@@ -5,7 +5,7 @@
 import { isSandbox } from '@/lib/deploy-mode';
 
 export function resolveCpBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_CP_BASE_URL;
+  const configured = process.env.VITE_CP_BASE_URL;
   if (configured && configured.trim()) {
     return configured.trim().replace(/\/+$/, '');
   }

@@ -6,7 +6,6 @@
  * [POS] 浏览器代理配置卡片。支持输入代理URL列表、测试连接、加密保存；已存配置读到后才渲染，读不到则不渲染。
  */
 
-'use client';
 
 import { memo, useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslations } from 'use-intl';

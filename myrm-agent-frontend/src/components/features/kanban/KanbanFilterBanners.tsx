@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next/navigation (POS: 清除筛选时改写 URL 查询参数)
+ * - @/lib/router (POS: 清除筛选时改写 URL 查询参数)
  * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
@@ -9,7 +9,6 @@
  * [POS]
  * 看板主视图由 URL 查询参数带入的筛选条件的提示与清除入口；没有筛选时不渲染任何内容。
  */
-'use client';
 
 import { useCallback } from 'react';
 import { usePathname, useRouter, useSearchParams } from '@/lib/router';

@@ -13,7 +13,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 const mockSetTheme = vi.fn();
 const mockUseTheme = vi.fn(() => ({ theme: 'system', setTheme: mockSetTheme }));
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => mockUseTheme(),
 }));
 

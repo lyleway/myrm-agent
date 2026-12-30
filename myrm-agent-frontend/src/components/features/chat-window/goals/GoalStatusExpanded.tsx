@@ -1,4 +1,3 @@
-'use client';
 
 import type { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';

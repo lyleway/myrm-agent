@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/features/cron/cron-utils::isFailedRunStatus, runStatusLabelKey (POS: 失败状态判定与运行状态标签), @/lib/utils/timeUtils::parseServerTimestamp (POS: 把服务端不带偏移的 UTC 时间戳按 UTC 解析), @/services/cron::RunStatus (POS: 运行状态类型)

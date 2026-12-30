@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { cleanup, render, screen } from '@testing-library/react';
 import { SWRConfig } from 'swr';

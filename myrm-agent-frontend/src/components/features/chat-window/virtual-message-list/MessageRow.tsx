@@ -21,7 +21,6 @@
  * 滚动时只有内容或高亮变化的行才会重渲染。
  */
 
-'use client';
 
 import { useRef, useEffect, memo } from 'react';
 import type { Message } from '@/store/chat/types';

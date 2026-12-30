@@ -11,7 +11,6 @@
  * DataFlow 面板「您的数据权利」条：client-side 合规导出与 Memory 设置深链。
  */
 
-'use client';
 
 import { memo, useCallback, useState } from 'react';
 import Link from '@/lib/router-link';

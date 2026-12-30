@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import GrowthDashboard from '@/components/features/growth/GrowthDashboard';

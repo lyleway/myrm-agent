@@ -1,4 +1,3 @@
-'use client';
 
 import { createContext, memo, useContext } from 'react';
 import { useTranslations } from 'use-intl';

@@ -4,16 +4,16 @@ import { getLocale, setLocale } from '../index';
 
 describe('getLocale', () => {
   beforeEach(() => {
-    document.cookie = 'NEXT_LOCALE=; path=/; max-age=0';
+    document.cookie = 'MYRM_LOCALE=; path=/; max-age=0';
   });
 
   it('returns a supported locale from the cookie', () => {
-    document.cookie = 'NEXT_LOCALE=en; path=/';
+    document.cookie = 'MYRM_LOCALE=en; path=/';
     expect(getLocale()).toBe('en');
   });
 
   it.each(['zh-CN', 'ja', 'ko', 'de', 'zh-TW'])('falls back to the default locale for the unsupported value %s', (value) => {
-    document.cookie = `NEXT_LOCALE=${value}; path=/`;
+    document.cookie = `MYRM_LOCALE=${value}; path=/`;
     expect(getLocale()).toBe('zh');
   });
 

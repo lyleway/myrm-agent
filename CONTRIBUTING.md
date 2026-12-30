@@ -220,7 +220,7 @@ CI enforces fractal docs, no-stub guards on `api/` and `channels/providers/`, an
 ## Code style
 
 - **Python:** Ruff + type hints (no `Any`). English for errors and logs.
-- **Frontend:** Bun, Vite, React, React Router, Tailwind, `use-intl`. `bun run dev` launches Vite through Bun (no Node.js binary needed); static `bun run build` emits `dist/`. User-facing copy must be bilingual (`locales/en.json` + `locales/zh.json`).
+- **Frontend:** Bun, Vite, React, React Router, Tailwind, `use-intl`. `bun run dev` launches Vite through Bun; static `bun run build` emits `dist/`. User-facing copy must be bilingual (`locales/en.json` + `locales/zh.json`).
 - **File size:** Prefer modules under ~400 lines; split when a file grows beyond ~500 lines.
 
 ## Questions

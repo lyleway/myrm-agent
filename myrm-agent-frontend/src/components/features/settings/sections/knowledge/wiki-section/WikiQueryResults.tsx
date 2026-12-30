@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiQuery::WikiQueryController (POS: 问答结果与抽屉状态), @/lib/wiki/claimStatusDisplay::formatClaimConfidence (POS: 置信度展示)

@@ -1,4 +1,3 @@
-'use client';
 
 import { ThumbsUp, ThumbsDown, Loader2 } from 'lucide-react';
 import { useCallback, useState } from 'react';

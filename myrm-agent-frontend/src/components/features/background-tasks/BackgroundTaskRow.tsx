@@ -1,4 +1,3 @@
-'use client';
 
 import { Navigation, FileText, Terminal } from 'lucide-react';
 import { useLocale, useTranslations } from 'use-intl';

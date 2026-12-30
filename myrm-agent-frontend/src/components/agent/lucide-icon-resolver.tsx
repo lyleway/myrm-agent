@@ -12,7 +12,6 @@
  * 禁止 `import * as` 整库引入——会把约 2000 个图标全部打进共享 chunk；
  * 这里每个图标只在首次渲染时才异步加载自己的 chunk。
  */
-'use client';
 
 import { Bot } from 'lucide-react';
 import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';

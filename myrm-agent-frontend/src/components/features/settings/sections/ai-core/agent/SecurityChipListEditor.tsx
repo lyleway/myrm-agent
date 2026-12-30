@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useSecurityListEditors::ListEditorBinding (POS: 列表项、输入框与增删动作)

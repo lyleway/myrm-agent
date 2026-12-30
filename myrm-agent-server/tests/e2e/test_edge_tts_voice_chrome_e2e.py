@@ -606,7 +606,7 @@ async def test_read_aloud_edge_api_from_browser_context(
     require_edge_tts_available: None,
     chrome_page: tuple[ChromeMcpClient, McpPage],
 ) -> None:
-    """Browser same-origin fetch to /tts/synthesize (ReadAloud API path via Next proxy)."""
+    """Browser same-origin fetch to /tts/synthesize (ReadAloud API path via the local proxy)."""
     _seed_voice_and_personal_settings()
 
     client, page = chrome_page

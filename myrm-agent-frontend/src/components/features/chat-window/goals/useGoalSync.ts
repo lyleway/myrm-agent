@@ -1,4 +1,3 @@
-'use client';
 
 import { useLayoutEffect } from 'react';
 import { useGoalStore } from '@/store/chat/goals/useGoalStore';

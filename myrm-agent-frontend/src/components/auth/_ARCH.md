@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-SaaS（`NEXT_PUBLIC_DEPLOY_MODE=sandbox`）与控制平面认证相关的 UI：分屏品牌区 + Google OAuth 登录。本机 WebUI 使用 `LocalLoginForm`（管理员密码，见 server `app/services/webui/`）。
+SaaS（`VITE_DEPLOY_MODE=sandbox`）与控制平面认证相关的 UI：分屏品牌区 + Google OAuth 登录。本机 WebUI 使用 `LocalLoginForm`（管理员密码，见 server `app/services/webui/`）。
 
 ## 文件清单
 

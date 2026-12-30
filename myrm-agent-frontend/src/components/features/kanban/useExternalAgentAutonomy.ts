@@ -15,7 +15,6 @@
  * still being read, and for a command-line agent until the catalog has said it is one it knows, so the choice is never
  * offered on a guess.
  */
-'use client';
 
 import { useMemo } from 'react';
 import {

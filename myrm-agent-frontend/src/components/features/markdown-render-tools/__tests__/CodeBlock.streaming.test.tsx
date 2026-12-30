@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/primitives/tooltip';
 import CodeBlock from '../CodeBlock';
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ theme: 'light', resolvedTheme: 'light' }),
 }));
 

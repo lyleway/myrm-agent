@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo } from 'react';
 import { useTranslations } from 'use-intl';

@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import { IconAlertCircle } from '@/components/features/icons/PremiumIcons';

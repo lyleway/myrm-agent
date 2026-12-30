@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import type { ApprovalPayload } from '@/store/useApprovalStore';

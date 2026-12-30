@@ -9,7 +9,6 @@
  * [POS]
  * 任务抽屉主体里的附件与结果区段；全部受控，状态由 useKanbanTaskDrawer 提供。
  */
-'use client';
 
 import type { RefObject } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';

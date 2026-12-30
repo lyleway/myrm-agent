@@ -16,7 +16,6 @@
  * 恢复，本地回滚显式重启本地后端，remote 间回滚手动刷新页面）。
  */
 
-'use client';
 
 import { useEffect } from 'react';
 import { useTranslations } from 'use-intl';

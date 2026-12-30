@@ -16,7 +16,6 @@
  * 服务端必拒的流转在落点就拦下并提示；批量拖拽只搬能直接流转的卡片，重试与归档由单卡片流程各自确认。
  * 屏幕阅读器播报念任务标题和本地化的列名，不念任务 id 与状态枚举。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';

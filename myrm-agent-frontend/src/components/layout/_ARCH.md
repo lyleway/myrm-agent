@@ -16,7 +16,7 @@
 
 - `src/app/router.tsx`：`createBrowserRouter` 路由表，34 个路由模块经 `lazyPage` 懒加载（React Router `lazy` + 内置 Suspense），重定向用 `<Navigate>`。
 - 根外壳为 `SandboxRouteGuard` → `LocalizedProviders` → `<Outlet />`；`NotFoundPage` 兜底未知路径。
-- `src/lib/router.tsx` / `router-link.tsx` 提供与历史 Next hooks 形状一致的路由适配（React Router 驱动同一份 history）。
+- `src/lib/router.tsx` / `router-link.tsx` 提供统一的客户端路由适配（React Router 驱动同一份 history）。
 - 会话 snapshot 读取：LRU 优先保留 agent/模式；Work pane 仅在 loading 或 messages 更多时 overlay 流式字段（见 `store/chat/messageManagement.ts`）。
 - 根 i18n 经 `LocalizedProviders` 读取已解析 locale 与 shell 文案，deferred namespace 由 `ClientIntlProvider` 懒加载。
 

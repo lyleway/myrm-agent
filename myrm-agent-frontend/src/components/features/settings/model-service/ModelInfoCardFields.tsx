@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, type ReactNode } from 'react';
 import { Eye, HelpCircle } from 'lucide-react';

@@ -12,7 +12,6 @@
  * [POS]
  * 看板任务的详情与编辑入口。状态与操作都在 useKanbanTaskDrawer，本组件只负责布局和区段顺序。
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';

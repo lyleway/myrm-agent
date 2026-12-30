@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/primitives/tooltip (POS: 状态徽标的悬浮说明)

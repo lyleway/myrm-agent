@@ -17,7 +17,6 @@
  * 任务在看板上的展示与快捷操作单元；展开详情在首次展开时才加载（`useKanbanTaskCardDetails`），
  * 完整编辑通过 onOpenTaskDrawer 交给任务抽屉。
  */
-'use client';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'use-intl';

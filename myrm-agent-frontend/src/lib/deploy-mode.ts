@@ -1,7 +1,7 @@
 /**
  * [INPUT]
- * - process.env.NEXT_PUBLIC_DEPLOY_MODE / NEXT_PUBLIC_API_BASE_URL / NEXT_PUBLIC_BACKEND_BASE_URL (POS: 前端运行时配置)
- * - constants/brand::OFFICIAL_DOCS_URL (POS: 官方文档站根地址，`getDocsUrl` 未配置 `NEXT_PUBLIC_DOCS_URL` 时的默认基地址)
+ * - process.env.VITE_DEPLOY_MODE / VITE_API_BASE_URL / VITE_BACKEND_BASE_URL (POS: 前端运行时配置)
+ * - constants/brand::OFFICIAL_DOCS_URL (POS: 官方文档站根地址，`getDocsUrl` 未配置 `VITE_DOCS_URL` 时的默认基地址)
  *
  * [OUTPUT]
  * - isTauriRuntime: Tauri 运行时判定。
@@ -37,16 +37,16 @@
  *
  * ## 配置方式
  *
- * 通过环境变量 `NEXT_PUBLIC_DEPLOY_MODE` 配置（推荐）：
- * - `.env.local`: `NEXT_PUBLIC_DEPLOY_MODE=sandbox` 或 `tauri` 或 `local`
- * - 构建时注入: `NEXT_PUBLIC_DEPLOY_MODE=tauri npm run build`
+ * 通过环境变量 `VITE_DEPLOY_MODE` 配置（推荐）：
+ * - `.env.local`: `VITE_DEPLOY_MODE=sandbox` 或 `tauri` 或 `local`
+ * - 构建时注入: `VITE_DEPLOY_MODE=tauri npm run build`
  *
  * ## 检测优先级（从高到低）
  *
- * 1. **环境变量**（`NEXT_PUBLIC_DEPLOY_MODE`）
+ * 1. **环境变量**（`VITE_DEPLOY_MODE`）
  *    - 构建时或运行时配置
  *    - 标准的 12-Factor App 配置方式
- *    - SaaS：`NEXT_PUBLIC_API_BASE_URL=https://<cp-host>/proxy/me/api/v1`
+ *    - SaaS：`VITE_API_BASE_URL=https://<cp-host>/proxy/me/api/v1`
  *
  * 2. **默认值**：tauri（Tauri 桌面客户端的 WebView 环境）
  */
@@ -182,7 +182,7 @@ function isValidDeployMode(value: string): value is DeployMode {
  * 从环境变量获取部署模式
  */
 function getDeployModeFromEnv(): DeployMode | null {
-  const envMode = process.env.NEXT_PUBLIC_DEPLOY_MODE;
+  const envMode = process.env.VITE_DEPLOY_MODE;
   if (envMode && isValidDeployMode(envMode)) {
     return envMode;
   }
@@ -250,7 +250,7 @@ export function isSandbox(): boolean {
  * SaaS/sandbox CP auth UI for this build (compile-time env only).
  */
 export function isSandboxAuthBuild(): boolean {
-  return process.env.NEXT_PUBLIC_DEPLOY_MODE === 'sandbox';
+  return process.env.VITE_DEPLOY_MODE === 'sandbox';
 }
 
 /** What the server said: the request carries no valid sign-in (401), or refuses what the signed-in visitor may do (403). */
@@ -386,7 +386,7 @@ export function getApiBaseUrl(): string {
   if (isLocalMode()) {
     return '/api/v1';
   }
-  const configuredApiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+  const configuredApiBase = process.env.VITE_API_BASE_URL;
   if (!configuredApiBase) {
     return '/proxy/me/api/v1';
   }
@@ -411,7 +411,7 @@ export function getBackendBaseUrl(): string {
   if (isLocalMode()) {
     return '';
   }
-  const configuredBackendBase = process.env.NEXT_PUBLIC_BACKEND_BASE_URL;
+  const configuredBackendBase = process.env.VITE_BACKEND_BASE_URL;
   if (!configuredBackendBase) {
     return '/proxy/me';
   }
@@ -437,7 +437,7 @@ export function getAgentApiBaseUrl(): string {
   if (isLocalMode()) {
     return `${FALLBACK_BACKEND_BASE_URL}/v1`;
   }
-  return `${normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL)}/v1`;
+  return `${normalizeConfiguredBaseUrl(process.env.VITE_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL)}/v1`;
 }
 
 /**
@@ -446,7 +446,7 @@ export function getAgentApiBaseUrl(): string {
  * 桌面/回环必须走同源代理：直连 `127.0.0.1:8080` 会被浏览器按跨源拦截
  * （后端只回 `Access-Control-Allow-Credentials`，没有 `Access-Control-Allow-Origin`），
  * 通知流一断，`useGlobalEvents` 的 `onopen` 重同步就永远不触发，界面停在旧状态。
- * Next 的 `/api/v1` 代理实测可以逐帧转发 SSE（不缓冲），因此这里优先同源。
+ * 同源 `/api/v1` 代理逐帧转发 SSE（不缓冲），因此这里优先同源。
  */
 export function getNotificationStreamUrl(): string {
   const e2eBase = resolveE2eApiBase();
@@ -465,7 +465,7 @@ export function getNotificationStreamUrl(): string {
 
 /** URL of a documentation page, in Chinese when the interface language is `zh` and in English otherwise. */
 export function getDocsUrl(path: string, locale: string): string {
-  const base = normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_DOCS_URL, OFFICIAL_DOCS_URL);
+  const base = normalizeConfiguredBaseUrl(process.env.VITE_DOCS_URL, OFFICIAL_DOCS_URL);
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${base}${locale === 'zh' ? '/zh' : ''}${normalizedPath}`;
 }

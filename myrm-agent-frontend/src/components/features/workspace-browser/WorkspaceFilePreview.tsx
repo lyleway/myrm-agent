@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Workspace file content preview and editor

@@ -82,7 +82,7 @@ vi.mock('use-intl', () => ({
   },
 }));
 
-// Mock next/navigation
+// Mock router facade
 const pushMock = vi.fn();
 vi.mock('@/lib/router', () => ({
   useRouter: () => ({

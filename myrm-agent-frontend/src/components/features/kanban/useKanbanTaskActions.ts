@@ -10,7 +10,6 @@
  * 看板任务操作的执行层。确认由 KanbanTaskActionConfirm 负责；这里只调 API、刷新列表、给出本地化提示，
  * 失败一律用本地化文案，不透出服务端原文。
  */
-'use client';
 
 import { useCallback } from 'react';
 import { useTranslations } from 'use-intl';

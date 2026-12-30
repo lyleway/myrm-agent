@@ -1,4 +1,3 @@
-'use client';
 
 import dynamic from '@/lib/dynamic';
 import DesktopControlApprovalOverlay from '@/components/features/desktop-inspector/DesktopControlApprovalOverlay';

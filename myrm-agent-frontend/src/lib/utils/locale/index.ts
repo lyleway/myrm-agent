@@ -9,7 +9,7 @@ export { localizeReactNode, selectLocalizedText } from './localeText';
 export {
   getClientLocale,
   negotiateLocale,
-  NEXT_LOCALE_COOKIE_NAME,
+  MYRM_LOCALE_COOKIE_NAME,
   normalizeLocaleForBackend,
   parseLocaleQueryParam,
   resolveBackendLocale,

@@ -1,4 +1,3 @@
-'use client';
 
 import { Navigate, useParams } from '@/lib/router';
 import { useTranslations } from 'use-intl';

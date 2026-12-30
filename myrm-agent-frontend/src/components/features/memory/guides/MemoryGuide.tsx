@@ -11,7 +11,6 @@
  * [POS]
  * 记忆类型参考弹窗。通过设置页入口手动打开，介绍 7 种记忆类型的含义和示例。
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import {

@@ -28,7 +28,7 @@ MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同�
 | `myrm-agent-harness/` | 核心 | Agent 执行引擎框架（MIT，PyPI 同名包）；不依赖 server · [\_ARCH.md](myrm-agent-harness/_ARCH.md) | `harness-v*` tag → PyPI |
 | `myrm-agent-server/` | 核心 | FastAPI 业务编排、API、渠道桥接 · [\_ARCH.md](myrm-agent-server/_ARCH.md) | Docker / sidecar / 本地 :8080 |
 | `myrm-agent-frontend/` | 核心 | Vite + React + React Router 纯静态 SPA、设置与对话界面 | Vite dev :3000 / 静态 `dist/`（Tauri、Python、Caddy 三托管） · [\_ARCH.md](myrm-agent-frontend/_ARCH.md) |
-| `myrm-agent-desktop/` | 核心 | Tauri 壳 + Python server sidecar + Rust axum 静态 SPA 服务（:13000，无随包 Node）· [\_ARCH.md](myrm-agent-desktop/_ARCH.md) | GitHub Releases |
+| `myrm-agent-desktop/` | 核心 | Tauri 壳 + Python server sidecar + Rust axum 静态 SPA 服务（:13000）· [\_ARCH.md](myrm-agent-desktop/_ARCH.md) | GitHub Releases |
 | `myrm-agent-mobile/` | 核心 | 独立 Expo / React Native + `react-native-webview` 手机壳，加载同一份 Vite SPA；本地 prebuild / push channel 配置 | App Store / Google Play（外部签名凭据） |
 | `myrm-agent-extension/` | 辅助 | Chrome MV3 浏览器 CDP 桥（WebSocket 客户端） | 开发者 unpacked / 未来商店 · [\_ARCH.md](myrm-agent-extension/_ARCH.md) |
 | `myrm-agent-relay/` | 辅助 | 自托管中继：桌面主动拨出的 WebSocket 与手机的 HTTP 请求在此对接，看不到 E2EE 正文 · [\_ARCH.md](myrm-agent-relay/_ARCH.md) | Docker（用户自备公网主机） |
@@ -36,7 +36,7 @@ MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同�
 ## 模块依赖
 
 - **Python / harness**：`myrm-agent-harness/` 与 server 同仓。`myrm-agent-server/pyproject.toml` 以 `[tool.uv.sources]` 把 harness 声明为 in-repo editable path source，`uv.lock` 解析到同一提交（`myrm setup` → `uv sync`）；`myrm start` 要求 venv 指向仓库内 harness 源码（否则 exit 1，见 [scripts/_ARCH.md](scripts/_ARCH.md)）。harness 发布到 PyPI 由 `harness-v*` tag 触发 `.github/workflows/harness-publish.yml`
-- **前端**：`myrm-agent-frontend/package.json` + `bun.lock`（Bun 直接驱动 Vite/构建，不依赖外部 Node 运行时）
+- **前端**：`myrm-agent-frontend/package.json` + `bun.lock`（Bun 直接驱动 Vite/构建）
 - **手机端**：`myrm-agent-mobile/package.json` + `bun.lock`（Expo 58；`@myrm/client-core` 经 `shared/client-core` 复用）
 
 子模块详述（架构文档优先于子包 README）：

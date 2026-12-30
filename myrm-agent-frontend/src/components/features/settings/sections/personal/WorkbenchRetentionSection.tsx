@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import Link from '@/lib/router-link';

@@ -42,7 +42,7 @@
  *
  * 排除项：
  * - __tests__ / *.test.* / *.spec.*：测试文件用 mock translator，不产生真实 UI 引用
- * - .next / node_modules / public / scripts：非运行时源码
+ * - node_modules / public / scripts：非运行时源码
  * - useTranslations(dynamicVar) / getTranslations({ namespace: dynamicVar })：无法静态归因
  * - useTranslations(<变量>) 动态命名空间绑定：运行时命名空间由调用方决定，无法静态归因，跳过
  * - showI18nToast 的 titleKey / descriptionKey / action.label：完整键引用，不走命名空间归因（由下方专用正则直接校验）
@@ -63,7 +63,7 @@ const rootDir = resolve(__dirname, '..');
 const SRC_DIR = resolve(rootDir, 'src');
 const EN_PATH = resolve(rootDir, 'locales/en.json');
 
-const EXCLUDED_DIRS = new Set(['__tests__', '.next', 'node_modules', 'public']);
+const EXCLUDED_DIRS = new Set(['__tests__', 'node_modules', 'public']);
 const EXCLUDED_FILE = /\.(test|spec)\.(ts|tsx|js|mjs)$/;
 const SOURCE_EXT = /\.(ts|tsx)$/;
 

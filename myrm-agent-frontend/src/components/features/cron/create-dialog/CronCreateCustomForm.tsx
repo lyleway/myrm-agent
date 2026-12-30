@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与提交), ./CronCreate{Content,Target,Schedule,Session,Policy}Fields (POS: 各字段区块), ../CronPrerequisiteCard (POS: 前置验证门禁卡)

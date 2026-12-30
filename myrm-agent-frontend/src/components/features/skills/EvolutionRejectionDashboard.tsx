@@ -3,7 +3,6 @@
  * [OUTPUT] EvolutionRejectionDashboard: 技能进化拒绝/失败审计面板
  * [POS] features/skills 技能进化负向结果审计入口
  */
-'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';

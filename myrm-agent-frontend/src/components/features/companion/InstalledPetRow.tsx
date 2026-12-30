@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * InstalledPetRow — local-first chip row for Volume-installed pets.

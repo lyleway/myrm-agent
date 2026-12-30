@@ -31,7 +31,6 @@
  * 虚拟滚动模式在长对话场景下提供更好的性能，滚动容器是列表内部的 div 而非 window。
  */
 
-'use client';
 
 import React, { Fragment, useEffect, useMemo } from 'react';
 

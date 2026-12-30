@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] services/wikiService::Concept (POS: 知识库核心词条实体模型)

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] Pending visual approval request without resolved screenshot context

@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo, useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { usePathname } from '@/lib/router';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiImport::WikiImportController (POS: 导入状态、选择器引用与动作)

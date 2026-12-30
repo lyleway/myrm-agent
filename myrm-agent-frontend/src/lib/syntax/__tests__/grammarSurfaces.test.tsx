@@ -9,7 +9,7 @@ import { DiffViewer } from '@/lib/diff/DiffViewer';
 import { MAX_HIGHLIGHT_LINE_CHARS } from '@/lib/syntax/prism';
 import { SYNTAX_THEME_LIGHT } from '@/lib/syntax/theme';
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ theme: 'light', resolvedTheme: 'light' }),
 }));
 

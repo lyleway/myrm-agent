@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useBatchProjectCreate::BatchProjectCreate (POS: 表单 / 看板 / 目录选择 / 提交状态), ./BatchDirectoryPicker (POS: 目录选择器)

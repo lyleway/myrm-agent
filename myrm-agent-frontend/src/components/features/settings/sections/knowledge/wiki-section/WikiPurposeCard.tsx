@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiPurpose::WikiPurposeController (POS: 目的文本的状态与保存动作), @/components/primitives (POS: 卡片、按钮与文本域)

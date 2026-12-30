@@ -10,7 +10,6 @@
  * [POS]
  * 根布局级副作用组件，与 DeepLinkListener 同级 eager 挂载；非 Tauri 环境不改动 window.open，浏览器保留自身的弹窗处理。
  */
-'use client';
 
 import { useEffect } from 'react';
 

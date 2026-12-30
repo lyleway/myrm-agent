@@ -1,4 +1,3 @@
-'use client';
 
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
@@ -11,7 +10,7 @@ function hasAuthSessionCookie(): boolean {
   return document.cookie.split('; ').some((part) => part === `${AUTH_SESSION_COOKIE}=1`);
 }
 
-/** Client-side replacement for the Next middleware's sandbox sign-in redirect. */
+/** Client-side guard enforcing the sandbox sign-in redirect. */
 export default function SandboxRouteGuard({ children }: { children: ReactNode }) {
   const location = useLocation();
 

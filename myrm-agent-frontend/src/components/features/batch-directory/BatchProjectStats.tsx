@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useBatchProjects::BatchProjectsSummary (POS: 聚合统计), use-intl (POS: batchDirectory 文案)

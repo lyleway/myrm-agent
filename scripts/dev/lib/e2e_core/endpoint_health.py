@@ -251,7 +251,7 @@ def frontend_tcp_html_probe_ok(ui_base: str, *, timeout_sec: float = 5.0) -> boo
     """W2 #4 dual probe: fresh TCP connect + first-HTML-packet on the shared UI.
 
     Guards against "probe before=ok but curl refused": a keep-alive
-    HTTP 200 can be served by a dying Next process while a fresh TCP connect is
+    HTTP 200 can be served by a dying frontend process while a fresh TCP connect is
     refused, and a listening socket can accept without ever speaking HTML.
     Requires a NEW socket connection whose first response packets carry an HTML
     document, so a cached ``urlopen`` 200 can never fake liveness.

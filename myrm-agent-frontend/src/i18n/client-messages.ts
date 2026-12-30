@@ -8,7 +8,7 @@
  * - resolveInitialLocale: cookie/query/navigator locale bootstrap for the SPA entry
  *
  * [POS]
- * Replaces Next's server-only message loader and /api/i18n/deferred endpoint: Vite's import.meta.glob keeps each
+ * Loads messages with Vite's import.meta.glob instead of a server-only message loader and /api/i18n/deferred endpoint: each
  * namespace file as a lazy chunk and the manifest still decides which namespaces belong to first paint.
  */
 
@@ -22,7 +22,7 @@ import {
   type SettingsSection,
 } from './locale-manifest';
 import {
-  NEXT_LOCALE_COOKIE_NAME,
+  MYRM_LOCALE_COOKIE_NAME,
   getClientLocale,
   negotiateLocale,
   parseLocaleQueryParam,
@@ -85,7 +85,7 @@ export async function loadClientDeferredMessages(locale: Locale): Promise<Partia
 const LOCALE_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
 
 function writeLocaleCookie(locale: Locale): void {
-  document.cookie = `${NEXT_LOCALE_COOKIE_NAME}=${locale}; path=/; max-age=${LOCALE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`;
+  document.cookie = `${MYRM_LOCALE_COOKIE_NAME}=${locale}; path=/; max-age=${LOCALE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`;
 }
 
 /**

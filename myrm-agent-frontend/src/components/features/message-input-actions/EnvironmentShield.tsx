@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';

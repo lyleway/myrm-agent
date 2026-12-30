@@ -2,7 +2,7 @@
  * [INPUT]
  * - window.localStorage (POS: per-origin storage of the desktop WebView; the shell serves the UI from a fixed port)
  * - @/lib/utils/typeUtils::isRecord (POS: guard for parsed JSON)
- * - process.env.NEXT_PUBLIC_APP_BUILD (POS: release tag the bundle was built for; `dev` outside release builds)
+ * - process.env.VITE_APP_BUILD (POS: release tag the bundle was built for; `dev` outside release builds)
  *
  * [OUTPUT]
  * - SnapshotSectionName: the whitelist of first-screen data that may be stored.
@@ -24,7 +24,7 @@ const SECTION_NAMES: readonly SnapshotSectionName[] = ['chatHistory', 'projects'
 const STORAGE_KEY = 'myrm-first-screen-snapshot';
 /** Bumped when the stored shape of any section changes. */
 const SCHEMA_VERSION = 1;
-const APP_BUILD = process.env.NEXT_PUBLIC_APP_BUILD ?? 'dev';
+const APP_BUILD = process.env.VITE_APP_BUILD ?? 'dev';
 /** Past this age a section no longer says anything about what the user has now. */
 export const SNAPSHOT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const PERSIST_WINDOW_MS = 1_000;

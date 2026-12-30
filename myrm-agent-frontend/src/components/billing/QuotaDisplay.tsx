@@ -5,7 +5,6 @@
  * [OUTPUT] QuotaDisplay: 账户设置页配额与用量卡片
  * [POS] billing 层配额可视化组件
  */
-'use client';
 
 import { useMemo } from 'react';
 import { useTranslations } from 'use-intl';

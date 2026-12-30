@@ -11,7 +11,6 @@
  * 浏览器 takeover 用户操作的共享 Hook。Extension 横幅与 VNC 面板共用，避免重复逻辑。
  */
 
-'use client';
 
 import { useCallback } from 'react';
 import { useTranslations } from 'use-intl';

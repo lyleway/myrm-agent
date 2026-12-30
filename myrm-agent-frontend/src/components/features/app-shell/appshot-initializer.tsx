@@ -1,4 +1,3 @@
-'use client';
 
 import { useAppshotListener } from '@/hooks/tauri/useAppshotListener';
 import { useInlineInputListener } from '@/hooks/tauri/useInlineInputListener';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useDirectoryBrowser::DirectoryBrowser (POS: 目录浏览与勾选状态), use-intl (POS: batchDirectory 文案)

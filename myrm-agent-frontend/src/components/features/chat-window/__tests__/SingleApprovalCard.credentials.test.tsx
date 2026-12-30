@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * A command approval can carry a one-time password or key. It is staged for the exact command on the card, goes

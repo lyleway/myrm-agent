@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { events } = vi.hoisted(() => ({ events: [] as string[] }));
 
-vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
+vi.mock('@/lib/theme', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 
 vi.mock('monaco-editor', () => ({ bundledMonaco: true }));
 

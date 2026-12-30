@@ -10,7 +10,7 @@ vi.mock('@/lib/router', () => ({
   usePathname: () => '/chat',
 }));
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
 

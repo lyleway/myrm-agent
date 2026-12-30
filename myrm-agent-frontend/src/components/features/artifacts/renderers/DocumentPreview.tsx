@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo, Suspense, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';

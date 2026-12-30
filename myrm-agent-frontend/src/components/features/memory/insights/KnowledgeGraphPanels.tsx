@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./knowledgeGraphModel (POS: 节点与关系的配色、节点显示名)

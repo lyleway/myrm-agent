@@ -22,7 +22,6 @@
  * 由 InlineDiffViewer 等表现层组件作为薄包装层引用。
  */
 
-'use client';
 
 import React, { memo, useState, useCallback, useMemo } from 'react';
 import { useTranslations } from 'use-intl';
@@ -32,7 +31,7 @@ import { cn } from '@/lib/utils/classnameUtils';
 import { Highlight } from 'prism-react-renderer';
 import { resolveLanguage } from '@/lib/syntax/prism';
 import { syntaxThemeFor, type SyntaxTheme } from '@/lib/syntax/theme';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { useDiffParser } from '@/hooks/shared/useDiffParser';
 import type { DiffLine, DiffHunk, SplitPair } from '@/lib/diff/parseUnifiedDiff';
 import { buildSplitPairs, inferLanguage } from '@/lib/diff/parseUnifiedDiff';

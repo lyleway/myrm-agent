@@ -1,4 +1,3 @@
-'use client';
 
 import { Network as AiNetworkIcon } from 'lucide-react';
 import { memo, useCallback } from 'react';

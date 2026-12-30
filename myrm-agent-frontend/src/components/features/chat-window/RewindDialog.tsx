@@ -23,7 +23,6 @@
  * request that settles after the dialog is gone does not close the target of a newer dialog.
  */
 
-'use client';
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';

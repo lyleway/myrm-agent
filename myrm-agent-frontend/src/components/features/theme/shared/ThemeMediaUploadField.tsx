@@ -1,4 +1,3 @@
-'use client';
 
 import { useCallback, useRef, useState } from 'react';
 import { ImageIcon, Loader2 } from 'lucide-react';

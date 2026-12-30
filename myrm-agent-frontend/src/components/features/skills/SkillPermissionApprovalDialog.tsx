@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Skill Permission Approval Dialog

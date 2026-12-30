@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo, useRef, useEffect, useState, useCallback } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';

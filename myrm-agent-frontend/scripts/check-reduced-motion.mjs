@@ -33,7 +33,6 @@ const SCAN_ROOTS = ['src', '../myrm-agent-extension', '../myrm-agent-desktop', '
  */
 const PRUNE_DIRS = new Set([
   'node_modules',
-  '.next',
   'dist',
   'target',
   'build',

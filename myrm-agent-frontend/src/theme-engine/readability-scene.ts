@@ -39,7 +39,7 @@ export const FUNCTIONAL_ROUTE_PREFIXES = [
   '/runs',
 ] as const;
 
-/** First URL segment names for static App Router pages (excludes dynamic `[chatId]`). */
+/** First URL segment names for static routes (excludes dynamic `[chatId]`). */
 export const STATIC_APP_SEGMENTS = new Set<string>([
   'audit',
   'artifacts',

@@ -36,7 +36,7 @@ _PAGE_FACTS = """
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     tail: bodyText.slice(-300),
     bodyLength: bodyText.length,
-    errorOverlay: !!doc.querySelector('nextjs-portal')?.shadowRoot?.querySelector('[data-nextjs-dialog]'),
+    errorOverlay: !!doc.querySelector('vite-error-overlay'),
   };
 """
 

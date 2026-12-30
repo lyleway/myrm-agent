@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/useRetrievalStore::embeddingApplied (POS: 向量模型是否已生效), @/components/primitives/tooltip (POS: 悬浮提示)

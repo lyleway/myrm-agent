@@ -10,7 +10,6 @@
  * [POS]
  * Surfaces scheduler engine health outside the Cron settings page (Chat-only users).
  */
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from '@/lib/router-link';

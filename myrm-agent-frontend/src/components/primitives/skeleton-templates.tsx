@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] skeleton::Skeleton (POS: 基础微光脉冲占位基元), classnameUtils::cn (POS: Tailwind 类名合并工具), use-intl::useTranslations (POS: 加载态无障碍文案)

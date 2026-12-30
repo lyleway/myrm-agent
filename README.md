@@ -73,7 +73,7 @@ myrm start
 
 Open **http://localhost:3000** and configure your LLM provider in the GUI.
 
-> `install.sh` sets up uv, Bun and Python 3.13 for you. The web UI is a Vite + React static SPA built with Bun and served by the Python backend (standalone WebUI) or the Vite dev server on `:3000` (`myrm start`); no Node.js runtime is required.
+> `install.sh` sets up uv, Bun and Python 3.13 for you. The web UI is a Vite + React static SPA built with Bun and served by the Python backend (standalone WebUI) or the Vite dev server on `:3000` (`myrm start`);.
 
 ### Desktop App
 

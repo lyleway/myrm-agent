@@ -14,7 +14,6 @@
  * and noise purging verification. Strict typing applied: No `any` types allowed.
  */
 
-'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';

@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { RefreshCw, Plus, Trash2 } from 'lucide-react';

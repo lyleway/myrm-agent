@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanExternalModeField — whether the external agent a new task is given asks before it acts or works on its own.

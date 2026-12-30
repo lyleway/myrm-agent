@@ -5,7 +5,6 @@
  * [POS] features/skills/growth-card 卡片的只读证据区；扫描类别、严重度、待审原因、应用失败原因与处置建议均以用户语言呈现，
  *       扫描器描述、运行时错误签名与应用失败原文只出现在默认收起的技术细节里
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { ShieldCheck } from 'lucide-react';

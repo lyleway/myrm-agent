@@ -31,7 +31,7 @@ import { MCPConfigList } from '../mcp/MCPConfigList';
 import { MCPOAuthSection } from '../mcp/MCPOAuthSection';
 
 const CALLBACK_PATH = '/api/v1/integrations/mcp/oauth/callback';
-const ENV_KEYS = ['NEXT_PUBLIC_DEPLOY_MODE', 'NEXT_PUBLIC_BACKEND_BASE_URL'] as const;
+const ENV_KEYS = ['VITE_DEPLOY_MODE', 'VITE_BACKEND_BASE_URL'] as const;
 const originalEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
 
 const oauthServer: MCPServiceConfig = {
@@ -104,8 +104,8 @@ describe('MCP OAuth 回调地址：授权请求与表单展示同源同值', () 
   });
 
   it('cloud deployment: the request carries the configured backend address', async () => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
-    process.env.NEXT_PUBLIC_BACKEND_BASE_URL = 'https://backend.example.com';
+    process.env.VITE_DEPLOY_MODE = 'sandbox';
+    process.env.VITE_BACKEND_BASE_URL = 'https://backend.example.com';
 
     expect(await requestedRedirectUri()).toBe(`https://backend.example.com${CALLBACK_PATH}`);
   });

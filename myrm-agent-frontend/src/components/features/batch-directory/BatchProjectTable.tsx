@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./batchProjectModel (POS: 进度与时间格式化), ./BatchStatusBadges::BatchListStatusBadge (POS: 状态徽标), ./BatchConfirmAlert (POS: 二次确认弹窗)

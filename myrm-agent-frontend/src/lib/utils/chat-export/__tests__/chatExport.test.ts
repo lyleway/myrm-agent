@@ -334,11 +334,11 @@ describe('chatExport', () => {
 
   describe('getExportLang', () => {
     const setLocaleCookie = (value: string) => {
-      document.cookie = `NEXT_LOCALE=${value}; path=/`;
+      document.cookie = `MYRM_LOCALE=${value}; path=/`;
     };
 
     afterEach(() => {
-      document.cookie = 'NEXT_LOCALE=; path=/; max-age=0';
+      document.cookie = 'MYRM_LOCALE=; path=/; max-age=0';
       vi.restoreAllMocks();
     });
 

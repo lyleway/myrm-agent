@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Tree rows of the workspace file browser

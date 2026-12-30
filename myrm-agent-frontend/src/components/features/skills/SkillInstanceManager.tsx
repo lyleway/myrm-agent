@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Skill Instance Manager Component

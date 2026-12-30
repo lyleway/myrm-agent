@@ -10,7 +10,7 @@ describe('buildTunnelDockerBuildCommand', () => {
 
 describe('buildTunnelDockerRunCommand', () => {
   it('builds docker run with relay url and tunnel params', () => {
-    vi.stubEnv('NEXT_PUBLIC_CP_BASE_URL', 'https://cp.example.com');
+    vi.stubEnv('VITE_CP_BASE_URL', 'https://cp.example.com');
 
     const cmd = buildTunnelDockerRunCommand({
       tunnelId: 'abc123',

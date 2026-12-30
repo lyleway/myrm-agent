@@ -1,4 +1,3 @@
-'use client';
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { Check, Copy, Maximize2 } from 'lucide-react';

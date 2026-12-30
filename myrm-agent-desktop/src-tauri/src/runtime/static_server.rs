@@ -10,8 +10,8 @@
 //! - `start_static_frontend` / `stop_static_frontend`
 //!
 //! [POS]
-//! Replaces the Node/Next third process: axum serves the same Vite dist on 127.0.0.1:13000 with immutable hashed
-//! assets, no-cache index/service worker, and SPA route fallback; no Node runtime ships in the installer.
+//! axum serves the Vite dist on 127.0.0.1:13000 with immutable hashed assets, no-cache index/service worker, and
+//! SPA route fallback.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

@@ -10,7 +10,6 @@
  * [POS]
  * Explains why saved credentials show up empty, so the user does not read it as "nothing configured" and overwrite it.
  */
-'use client';
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';

@@ -1,4 +1,3 @@
-'use client';
 
 import { IconShield } from '@/components/features/icons/PremiumIcons';
 import { Badge } from '@/components/primitives/badge';

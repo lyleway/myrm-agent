@@ -39,7 +39,7 @@ pub fn mark_shutdown_completed() {
 
 /// 统一的「停机 + 退出」入口：先给优雅流程一个有界预算，再确保没有子进程被遗留，最后退出。
 ///
-/// 顺序不可颠倒：壳一旦先退出，Python/Next 会被 reparent 到 init 继续占端口与 CPU
+/// 顺序不可颠倒：壳一旦先退出，Python Sidecar 会被 reparent 到 init 继续占端口与 CPU
 /// （用户看到的下一次启动失败、风扇狂转都源自这里）。
 pub async fn shutdown_and_exit(app: AppHandle, exit_code: i32) {
     let graceful = tokio::time::timeout(

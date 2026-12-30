@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @monaco-editor/react, monaco-editor (POS: 编辑器与随包的 Monaco 本体)
- * - next-themes::useTheme (POS: 应用明暗主题)
+ * - @/lib/theme::useTheme (POS: 应用明暗主题)
  *
  * [OUTPUT]
  * - LazyMonacoEditor / LazyMonacoDiffEditor: 懒加载的 Monaco 编辑器 / 对比编辑器，主题由本文件统一决定
@@ -15,7 +14,7 @@
  */
 
 import dynamic from '@/lib/dynamic';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { Loader2 } from 'lucide-react';
 import type { EditorProps, DiffEditorProps } from '@monaco-editor/react';
 

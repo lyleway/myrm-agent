@@ -107,7 +107,6 @@ app/core/cron/adapters/setup.py
 app/core/cron/adapters/sqlalchemy_aggregation.py
 app/core/errors/llm_errors.py
 app/core/infra/cors_validator.py
-app/core/infra/frontend_launcher.py
 app/core/integrations/catalog/models.py
 app/core/integrations/catalog/registry.py
 app/core/kanban/adapters/sqlalchemy_store.py

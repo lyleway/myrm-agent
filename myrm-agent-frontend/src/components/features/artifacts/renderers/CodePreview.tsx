@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useDebouncedValue } from '@/hooks/shared/useDebouncedValue';

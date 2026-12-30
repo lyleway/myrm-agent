@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory (POS: 记忆列表与分页), ./MemoryListFilters (POS: 筛选控件), ./useMemoryActions::MemoryActions (POS: 单条记忆操作), MemoryCard (POS: 记忆卡片)

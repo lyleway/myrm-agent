@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [POS] Tauri 桌面端自动更新提示组件

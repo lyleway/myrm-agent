@@ -10,7 +10,7 @@ vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-// The chat and the output panel load through next/dynamic; stubs keep this suite about the layout alone.
+// The chat and the output panel load through @/lib/dynamic; stubs keep this suite about the layout alone.
 vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     const testId = String(loader).includes('ChatWindow') ? 'chat-window' : 'output-panel';

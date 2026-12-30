@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * PetPalette — session-scoped Petdex picker.

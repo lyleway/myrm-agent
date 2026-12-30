@@ -1,4 +1,3 @@
-'use client';
 
 import { Globe, Monitor, ChevronDown, Maximize2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';

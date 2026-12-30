@@ -5,7 +5,7 @@ import { HighRiskDomActionContent } from '../HighRiskDomActionContent';
 import { BARE_DESTRUCTIVE_TEXT, makeApproval } from './approvalKit';
 import { propsOf } from './approvalStubs';
 
-vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).intlModule);
 vi.mock(
   '@/components/approval/HighRiskEvidenceScreenshot',
   async () => (await import('./approvalStubs')).evidenceScreenshotModule,

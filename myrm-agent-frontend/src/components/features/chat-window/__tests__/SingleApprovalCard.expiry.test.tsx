@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * The server resolves an approval itself when its timeout ends, whichever view the card is in: an answer typed into

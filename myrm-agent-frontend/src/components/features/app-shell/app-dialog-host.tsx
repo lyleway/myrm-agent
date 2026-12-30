@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Renders the dialogs requested through `@/lib/app-dialog`, one at a time.

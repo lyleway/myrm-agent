@@ -9,7 +9,6 @@
  * [POS]
  * Board 级事件活动流。聚合展示看板全部任务事件，支持 kind 过滤、自动跟踪新事件、点击跳转任务详情。
  */
-'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';

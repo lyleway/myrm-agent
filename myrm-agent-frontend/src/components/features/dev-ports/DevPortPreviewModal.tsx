@@ -12,7 +12,6 @@
  * Single file < 400 lines. Zero `any` types.
  */
 
-'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useTranslations } from 'use-intl';

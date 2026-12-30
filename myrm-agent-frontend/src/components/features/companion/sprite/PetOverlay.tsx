@@ -13,7 +13,6 @@
  * Top-level pet overlay container mounted from ChatWindowSatellites when companion_mode
  * is enabled. Web renders in-browser overlay; Tauri supports embedded + popped-out OS window.
  */
-'use client';
 
 import { useCallback, useEffect, useRef, useState, memo } from 'react';
 import { useTranslations } from 'use-intl';

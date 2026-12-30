@@ -12,7 +12,6 @@
  * 任务卡片的展开详情数据层。每次展开才取一次运行记录、事件与依赖，加载失败给出本地化提示，面板保持原有内容；
  * 依赖与评论的写入成功后更新本地列表，并通过 onRefresh 让看板重新取数。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';

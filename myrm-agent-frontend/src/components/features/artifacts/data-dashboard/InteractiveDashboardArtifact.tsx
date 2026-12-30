@@ -11,7 +11,6 @@
  * Strictly under 380 lines. Zero `any`.
  */
 
-'use client';
 
 import React, { memo, useState, useMemo, useCallback } from 'react';
 import {

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory (POS: 归档记忆与分页), MemoryTrashPanel (POS: 回收站面板)

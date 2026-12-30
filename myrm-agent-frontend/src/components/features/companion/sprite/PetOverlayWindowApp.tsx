@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Popped-out pet surface window — puppet UI driven by main-window SSOT events.

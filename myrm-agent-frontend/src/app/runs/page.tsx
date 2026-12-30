@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { RunsHub } from '@/components/features/runs/RunsHub';

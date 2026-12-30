@@ -6968,7 +6968,7 @@
         "oidc": "使用企业 SSO 登录"
       },
       "backToLogin": "返回登录",
-      "unavailableHint": "Google 登录暂不可用。请检查控制平面 Google OAuth 配置与 NEXT_PUBLIC_CP_BASE_URL。",
+      "unavailableHint": "Google 登录暂不可用。请检查控制平面 Google OAuth 配置与 VITE_CP_BASE_URL。",
       "desktopDescription": "登录完成，点击回到桌面端完成连接。",
       "openInDesktop": "回到桌面端"
     }
@@ -13167,7 +13167,7 @@
     "processLabel": "进程",
     "pidLabel": "PID",
     "noActivePorts": "当前无活跃监听端口",
-    "noActivePortsHint": "当本地或沙箱内启动 Vite、Next.js 或 FastAPI 时将自动被捕获",
+    "noActivePortsHint": "当本地或沙箱内启动 Vite、Astro 或 FastAPI 时将自动被捕获",
     "activeServicesCount": "{count} 个服务运行中",
     "viewportDesktop": "桌面视图 (100%)",
     "viewportTablet": "平板视图 (768px)",

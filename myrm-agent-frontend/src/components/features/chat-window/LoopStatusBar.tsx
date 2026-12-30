@@ -12,7 +12,6 @@
  * Responsive floating capsule showing loop cadence, countdown, backoff, and stop button.
  */
 
-'use client';
 
 import React, { useMemo } from 'react';
 import { useTranslations } from 'use-intl';

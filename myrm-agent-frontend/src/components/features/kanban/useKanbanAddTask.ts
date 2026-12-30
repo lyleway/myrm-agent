@@ -15,7 +15,6 @@
  * 该 Agent 无人询问地做事（完全自主）只在创建时随任务提交一次，且只对用户选定的那个 Agent 有效：换一个 Agent 就回到先询问。
  * 服务端拒绝某个文件夹时，提示直接说明原因（过宽、受保护、不存在、重复、太多、缺工作目录），表单内容保留。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';

@@ -1,4 +1,3 @@
-'use client';
 
 import { ShieldAlert as ShieldWarning } from 'lucide-react';
 import { memo } from 'react';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] wiki/useWikiConceptsList, wiki/WikiConceptTree, wiki/WikiConceptDetailPanel

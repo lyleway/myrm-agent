@@ -9,7 +9,6 @@
  * [POS]
  * 任务抽屉里的诊断区段；没有诊断时不渲染。动作只回调给抽屉（onMove / onFocusComment），自己不发请求。
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';

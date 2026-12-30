@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanReplanDialog — Board Plan Revision Review & Apply Modal.

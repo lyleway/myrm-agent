@@ -1,4 +1,3 @@
-'use client';
 
 import type { TreeApi } from 'react-arborist';
 import { Tree } from 'react-arborist';

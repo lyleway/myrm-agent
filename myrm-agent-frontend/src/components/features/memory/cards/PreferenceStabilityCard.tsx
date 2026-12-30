@@ -1,4 +1,3 @@
-'use client';
 
 import { LayoutDashboard as DashboardBrowsingIcon, Pin as PinIcon, Trash2 as Delete02Icon, Undo2 as UndoIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';

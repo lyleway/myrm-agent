@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { AlertTriangle, Globe, Monitor, MousePointerClick } from 'lucide-react';

@@ -1,4 +1,3 @@
-'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo, forwardRef } from 'react';
 import { createPortal } from 'react-dom';

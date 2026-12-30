@@ -1,4 +1,3 @@
-'use client';
 
 import useSWR from 'swr';
 import { fetchBillingCatalog, type BillingCatalogResponse } from '@/lib/cp-billing';

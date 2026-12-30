@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useState, useCallback, useRef } from 'react';
 import { getApiUrl } from '@/lib/api-url';

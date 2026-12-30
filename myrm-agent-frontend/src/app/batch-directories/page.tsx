@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Batch directory parallel prompt runner — list + create wizard.

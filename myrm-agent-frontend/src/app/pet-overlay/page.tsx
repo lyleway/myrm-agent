@@ -1,4 +1,3 @@
-'use client';
 
 import PetOverlayWindowApp from '@/components/features/companion/sprite/PetOverlayWindowApp';
 

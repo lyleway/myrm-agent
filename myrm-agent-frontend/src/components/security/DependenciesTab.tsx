@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { AlertTriangle, CheckCircle, ExternalLink, GitPullRequest } from 'lucide-react';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./AgentCapabilitiesTab::CapabilitiesSectionProps (POS: 能力 Tab 区段共用 props), @/components/features/app-shell/model-picker-popover (POS: 路由模型选择)

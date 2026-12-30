@@ -1,4 +1,3 @@
-'use client';
 
 import { useState } from 'react';
 import { IconPlus, IconLoader } from '@/components/features/icons/PremiumIcons';

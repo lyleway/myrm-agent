@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/extension::ExtensionStatus, ExtensionSetupHints (POS: 扩展状态与配置提示 DTO), ../extensionRelayCapabilityCore (POS: 中继能力矩阵规则)

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] Mermaid DSL chart string, id, theme context
@@ -9,7 +8,7 @@
 import { ZoomIn as ZoomInAreaIcon, ZoomOut as ZoomOutAreaIcon, RefreshCw as RefreshIcon, Maximize2 as Maximize01Icon, Minimize2 as Minimize01Icon, LoaderCircle as Loading01Icon, Copy as Copy01Icon, Check as Tick01Icon, Download as Download01Icon } from 'lucide-react';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { useLazyMermaid } from '@/components/features/app-shell/lazy-mermaid';
 
 import { useTranslations } from 'use-intl';

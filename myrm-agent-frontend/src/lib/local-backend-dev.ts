@@ -69,7 +69,7 @@ export async function resolveLocalBackendSetupHint(t: LocalBackendSetupHintTrans
   return formatLocalBackendSetupHint(t, health);
 }
 
-/** Structured business code when local backend is unreachable (Next proxy 500 / health probe fail). */
+/** Structured business code when local backend is unreachable (proxy 500 / health probe fail). */
 export const BACKEND_UNREACHABLE_CODE = 'BACKEND_UNREACHABLE';
 
 function resolveHintLocale(): string {

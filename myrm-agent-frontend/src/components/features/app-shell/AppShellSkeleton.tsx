@@ -1,4 +1,3 @@
-'use client';
 
 import BrandLogo from '@/components/features/app-shell/BrandLogo';
 import { cn } from '@/lib/utils/classnameUtils';

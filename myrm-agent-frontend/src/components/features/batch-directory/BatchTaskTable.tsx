@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./batchProjectModel::isTaskRetryable (POS: 任务可重试判定), ./BatchStatusBadges::BatchTaskStatusBadge (POS: 任务状态徽标), ./BatchConfirmAlert (POS: 二次确认弹窗)

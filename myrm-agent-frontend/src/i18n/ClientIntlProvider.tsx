@@ -9,7 +9,6 @@
  * [POS]
  * Client i18n root: starts with SSR shell, merges deferred namespaces after mount.
  */
-'use client';
 
 import { IntlProvider } from 'use-intl';
 import { useLayoutEffect, useState, type ReactNode } from 'react';

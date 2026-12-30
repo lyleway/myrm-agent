@@ -14,7 +14,6 @@
  * 任务抽屉里的赛马面板；只有 backlog / ready、已有分支且只在一个仓库里工作的任务能发起（赛马在一个仓库里比较各车道的改动）。
  * 有活跃车道时每 8 秒刷新，同时响应 kanban-task-updated 事件。
  */
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';

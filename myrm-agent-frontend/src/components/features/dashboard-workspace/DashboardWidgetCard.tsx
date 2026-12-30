@@ -4,7 +4,6 @@
  * [POS] Features -> Dashboard Workspace -> DashboardWidgetCard
  */
 
-'use client';
 
 import React, { useState, useCallback } from 'react';
 import { useTranslations } from 'use-intl';

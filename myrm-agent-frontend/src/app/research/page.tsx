@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import ResearchLayout from '@/components/features/research/ResearchLayout';

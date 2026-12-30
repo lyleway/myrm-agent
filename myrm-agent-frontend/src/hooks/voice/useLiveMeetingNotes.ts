@@ -18,7 +18,6 @@
  * upload is best-effort: a dropped line never breaks the voice session.
  */
 
-'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';

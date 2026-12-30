@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] store/useSettingsDirtyStore (POS: Settings 脏数据自动保存)

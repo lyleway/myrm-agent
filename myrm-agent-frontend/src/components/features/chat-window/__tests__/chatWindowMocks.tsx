@@ -4,7 +4,7 @@
  * - @/store/useChatStore, useConfigStore (POS: 被测窗口读写的真实 store)
  *
  * [OUTPUT]
- * - navigation: next/navigation 的路由方法与查询参数
+ * - navigation: router facade 的路由方法与查询参数
  * - openChatInStore: 把某个已加载的会话放进 store
  * - 副作用：把 ChatWindow 的子组件替换为探针（把收到的属性写进 DOM）或空组件
  *
@@ -26,7 +26,7 @@ const routing = vi.hoisted(() => ({
 }));
 export const navigation = routing;
 
-// One object for every render, as Next's router is: a fresh one per render would re-run every effect that lists it.
+// One stable object for every render: a fresh one per render would re-run every effect that lists it.
 const stableRouter = { replace: routing.replace, push: routing.push, prefetch: routing.prefetch };
 
 vi.mock('@/lib/router', () => ({

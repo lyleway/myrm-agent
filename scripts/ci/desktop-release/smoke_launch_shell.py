@@ -1,7 +1,7 @@
 """Launch a built desktop bundle the way a user does and prove the product comes up.
 
 The shell is started from its install location with the working directory and environment of a Finder,
-Start-menu or desktop launch: no Node.js on PATH and, on macOS and Linux, a fresh profile directory (the
+Start-menu or desktop launch: minimal launch PATH and, on macOS and Linux, a fresh profile directory (the
 slowest, first launch). It has to bring up the Python backend and the in-process static SPA server on their fixed
 ports, serve a page whose static assets resolve, serve the data the backend ships (skills, agent templates,
 integration catalog, search providers), create every channel type it offers (smoke_channels.py), stay up, and shut

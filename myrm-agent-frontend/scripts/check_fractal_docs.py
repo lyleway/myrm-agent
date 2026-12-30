@@ -40,7 +40,6 @@ _PRUNE_DIR_NAMES: frozenset[str] = frozenset(
     {
         "__tests__",
         "node_modules",
-        ".next",
         "dist",
         "build",
         "__pycache__",

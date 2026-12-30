@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/channels::ChannelIssue, installChannelDependencies (POS: 渠道问题与依赖安装接口), ./issueMessages (POS: 问题与修复提示的文案匹配)

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/features/cron/cron-utils::pauseReasonLabelKey (POS: 定时任务的标签 key 与纯函数), @/services/cron::PauseReason (POS: 调度器自行暂停的原因类型)

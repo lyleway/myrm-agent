@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Notices above the text of the workspace file preview: why a file is view-only, that unsaved text came back, and

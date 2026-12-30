@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Workspace file right-click menu

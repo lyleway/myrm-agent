@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { LazyMonacoEditor as Editor } from '@/components/features/app-shell/lazy-monaco-editor';

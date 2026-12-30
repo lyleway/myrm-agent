@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - react-router-dom createBrowserRouter / Navigate / Outlet (POS: SPA routing runtime)
- * - ./**\/page.tsx route modules (POS: page components migrated from the Next App Router)
+ * - ./**\/page.tsx route modules (POS: lazily loaded page components)
  * - @/i18n/LocalizedProviders (POS: shell-first i18n/provider tree)
  * - @/components/layout/NotFoundPage / SandboxRouteGuard / PetOverlayLayout
  *
@@ -9,7 +9,7 @@
  * - createAppRouter(locale, shellMessages): browser router with every application route and redirect
  *
  * [POS]
- * Single SPA route table replacing the Next App Router file conventions (pages, layouts, redirects, not-found).
+ * Single SPA route table mapping URL paths to lazily loaded page modules with redirects and a not-found fallback.
  */
 
 import type { ComponentType } from 'react';

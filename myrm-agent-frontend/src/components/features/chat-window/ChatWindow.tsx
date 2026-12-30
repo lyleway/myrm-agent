@@ -1,4 +1,3 @@
-'use client';
 
 import { useEffect, useLayoutEffect, memo, useCallback, useState } from 'react';
 import dynamic from '@/lib/dynamic';

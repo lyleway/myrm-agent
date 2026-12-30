@@ -4,7 +4,6 @@
  * 创建或编辑快捷指令
  */
 
-'use client';
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';

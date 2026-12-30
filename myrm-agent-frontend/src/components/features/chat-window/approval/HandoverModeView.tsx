@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { Hand, CheckCircle2, X } from 'lucide-react';

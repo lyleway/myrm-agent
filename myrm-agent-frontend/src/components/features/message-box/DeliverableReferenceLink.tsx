@@ -1,4 +1,3 @@
-'use client';
 
 import React, { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';

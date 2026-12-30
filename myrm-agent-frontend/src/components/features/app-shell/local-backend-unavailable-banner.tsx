@@ -14,7 +14,6 @@
  * [POS]
  * 补齐 Boot 屏被 session 跳过后仍无后端时的 setup 指引；后端恢复后自动隐藏。
  */
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';

@@ -4,7 +4,6 @@
  * [POS] Features -> Dashboard Workspace -> PinToDashboardButton
  */
 
-'use client';
 
 import React, { useCallback } from 'react';
 import { useTranslations } from 'use-intl';

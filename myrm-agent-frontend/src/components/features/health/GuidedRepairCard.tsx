@@ -1,4 +1,3 @@
-'use client';
 /**
  * [INPUT]
  * - src/services/runtime-health.ts::executeRepairAction (POS: 执行修复操作的 API 客户端)

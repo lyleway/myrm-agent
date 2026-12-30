@@ -490,7 +490,7 @@ def _ensure_react_bridge_on_home(
     *,
     ui_url: str,
 ) -> dict[str, object]:
-    """Compile + hydrate Turbopack client on `/` before deep-linking seeded chat routes."""
+    """Compile + hydrate the Vite client on `/` before deep-linking seeded chat routes."""
     home_url = f"{ui_url.rstrip('/')}/"
     dismiss_blocking_modals(client, page)  # type: ignore[arg-type]
     client.evaluate(page, _DISMISS_MIGRATION_JS, timeout_sec=15.0)  # type: ignore[attr-defined]

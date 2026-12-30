@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] './catalog-connection'::CatalogConnectionState (POS: 集成目录的连接状态判定)

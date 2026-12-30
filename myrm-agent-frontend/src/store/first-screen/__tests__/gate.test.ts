@@ -43,13 +43,13 @@ describe('isFirstScreenSnapshotEnabled', () => {
 
   it('is off everywhere when the flag says so', () => {
     runtime.tauri = true;
-    vi.stubEnv('NEXT_PUBLIC_FIRST_SCREEN_SNAPSHOT', 'off');
+    vi.stubEnv('VITE_FIRST_SCREEN_SNAPSHOT', 'off');
 
     expect(isFirstScreenSnapshotEnabled()).toBe(false);
   });
 
   it('extends to any local-mode origin when the flag says local, but never to a hosted build', () => {
-    vi.stubEnv('NEXT_PUBLIC_FIRST_SCREEN_SNAPSHOT', 'local');
+    vi.stubEnv('VITE_FIRST_SCREEN_SNAPSHOT', 'local');
     expect(isFirstScreenSnapshotEnabled()).toBe(true);
 
     runtime.local = false;
@@ -58,10 +58,10 @@ describe('isFirstScreenSnapshotEnabled', () => {
 
   it('reads the flag case-insensitively and falls back to the desktop default for anything else', () => {
     runtime.tauri = true;
-    vi.stubEnv('NEXT_PUBLIC_FIRST_SCREEN_SNAPSHOT', ' OFF ');
+    vi.stubEnv('VITE_FIRST_SCREEN_SNAPSHOT', ' OFF ');
     expect(isFirstScreenSnapshotEnabled()).toBe(false);
 
-    vi.stubEnv('NEXT_PUBLIC_FIRST_SCREEN_SNAPSHOT', 'maybe');
+    vi.stubEnv('VITE_FIRST_SCREEN_SNAPSHOT', 'maybe');
     expect(isFirstScreenSnapshotEnabled()).toBe(true);
   });
 

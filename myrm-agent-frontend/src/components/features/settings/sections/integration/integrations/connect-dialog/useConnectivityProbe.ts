@@ -10,7 +10,6 @@
  * [POS]
  * 连接对话框的探测层：只产出状态与本地化错误文案，阻断与否由调用方依据 runProbe 的返回值决定。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';

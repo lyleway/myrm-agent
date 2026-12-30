@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useState, useCallback, useEffect, useMemo } from 'react';
 import Link from '@/lib/router-link';

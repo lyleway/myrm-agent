@@ -9,7 +9,6 @@
  * [POS]
  * 创建任务表单与任务详情共用的技能选择器。值保持逗号分隔字符串，与持久化的任务数据一致。
  */
-'use client';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'use-intl';

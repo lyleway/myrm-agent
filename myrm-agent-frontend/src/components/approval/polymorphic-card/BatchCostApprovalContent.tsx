@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { DollarSign, Layers } from 'lucide-react';

@@ -17,7 +17,6 @@
  * 智能体模块的批量导出主对话框，负责调度选择、扫描与下载阶段。
  */
 
-'use client';
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'use-intl';

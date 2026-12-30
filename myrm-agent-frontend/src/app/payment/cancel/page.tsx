@@ -1,4 +1,3 @@
-'use client';
 
 import Link from '@/lib/router-link';
 import { useTranslations } from 'use-intl';

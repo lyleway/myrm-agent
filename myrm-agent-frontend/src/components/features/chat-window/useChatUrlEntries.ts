@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next/navigation (POS: 查询参数与地址替换)
+ * - @/lib/router (POS: 查询参数与地址替换)
  * - @/services/agent::getAgent (POS: 读取 URL 指定的智能体)
  * - @/hooks/approval/usePendingApprovalsRecovery::fetchPendingApprovals (POS: 待审批列表)
  * - @/store/useChatStore, useConfigStore, useSkillStore, useApprovalStore (POS: 应用结果的落点)

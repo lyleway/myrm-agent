@@ -1,4 +1,3 @@
-'use client';
 
 import { useCallback, useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { useRouter } from '@/lib/router';

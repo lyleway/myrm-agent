@@ -36,7 +36,7 @@ bash scripts/build-frontend.sh
 cd src-tauri && cargo tauri dev
 ```
 
-无随包 Node.js 运行时；静态前端由 Rust `axum` 在 `127.0.0.1:13000` 提供。
+静态前端由 Rust `axum` 在 `127.0.0.1:13000` 提供。
 
 开发构建（`cargo tauri dev`）的数据目录默认是 `~/.myrm-desktop-dev`，不会打开真实的 `~/.myrm`，也不会注册系统登录项；`MYRM_DESKTOP_DATA_DIR` 显式指定时以它为准，此时设置里的目录迁移不可用。
 

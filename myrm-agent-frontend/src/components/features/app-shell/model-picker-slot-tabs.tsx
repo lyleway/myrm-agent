@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./model-picker-catalog::PickerModelSelection, SlotMode (POS: 选择器数据类型)

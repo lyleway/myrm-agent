@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/agent::OpenAPIAuthConfig, OpenAPIAuthType (POS: OpenAPI 服务鉴权配置类型)

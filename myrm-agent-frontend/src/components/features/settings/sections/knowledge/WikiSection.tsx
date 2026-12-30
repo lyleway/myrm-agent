@@ -9,7 +9,6 @@
  * [POS]
  * Settings 知识库模块核心面板组件。编排 Wiki 知识库总览、原始文件、审核队列与统计；状态与动作在 wiki-section/ 的各层 hook，界面在其卡片组件。
  */
-'use client';
 
 import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';

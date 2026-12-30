@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./create-dialog/{useCronCreateForm, CronCreateCustomForm} (POS: 草稿状态与 Custom 表单), ./BlueprintCatalog + ./BlueprintInlineFill (POS: 模板创建流程), ./CronJobAuditPanel (POS: 创建后审计), @/lib/cron/cronCreateAuditGate::canDismissSettingsAuditFlow (POS: 审计门禁), WorkflowTemplateArgsDialog (POS: 工作流模板参数)

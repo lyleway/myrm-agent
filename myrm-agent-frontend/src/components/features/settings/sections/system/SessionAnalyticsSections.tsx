@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/statistics::SessionAnalytics (POS: 会话分析 DTO), ./RoutingAnalyticsPanel::formatCost, formatTokenCount

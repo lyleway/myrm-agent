@@ -1,4 +1,3 @@
-'use client';
 
 import { useLocale, useTranslations } from 'use-intl';
 import { AlertTriangle, CheckCircle2, Clock3, ShieldAlert, XCircle } from 'lucide-react';

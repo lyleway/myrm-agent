@@ -1,4 +1,3 @@
-'use client';
 
 import { RotateCcw, Check } from 'lucide-react';
 import { useState, useCallback } from 'react';

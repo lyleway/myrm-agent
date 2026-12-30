@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-Vite 8 + React 19 + React Router 纯静态 SPA。与 `myrm-agent-server` 同处 monorepo，可引用根目录 `shared/` 静态配置与 `shared/client-core` 纯 TS 契约；构建与 dev 由 Bun 直接驱动 Vite（不依赖全局 Node 运行时）。
+Vite 8 + React 19 + React Router 纯静态 SPA。与 `myrm-agent-server` 同处 monorepo，可引用根目录 `shared/` 静态配置与 `shared/client-core` 纯 TS 契约；构建与 dev 由 Bun 直接驱动 Vite。
 
 ## Monorepo 构建契约
 
@@ -11,7 +11,7 @@ Vite 8 + React 19 + React Router 纯静态 SPA。与 `myrm-agent-server` 同处 
 | `@shared/*` | `tsconfig.base.json` paths + `vite.config.mts` resolve.alias | 指向 `../shared/*`（含 `shared/client-core`；`tsconfig.json` 经 `extends` 继承） |
 | `tsconfig` 分层（**不可合并**） | `tsconfig.json`（`extends` + `include`）· `tsconfig.base.json`（`compilerOptions`） | `compilerOptions` **必须**留在 base；entry 只保留 `include`（`locales/*.json`、`src/**`、`vite.config.mts`），Vite 不重写 tsconfig，隔离 lane 只使用 `MYRM_FRONTEND_DEV_DIR=.vite-isolated-*` 作为 lock 目录 |
 | `locales` include 范围（**必须是 `locales/*.json`**） | `tsconfig.json` `include` | 只纳入 2 个**被 git 追踪**的顶层 locale。**禁止**改回 `locales/**/*.json`：`locales/namespaces/` 是 .gitignore 忽略的生成目录（1100+ 文件，i18n 脚本持续写入），全量 glob 会让 `check_typescript_strict.py` 在生成中途命中 `TS6053 File not found`，被无差别计数当成真实类型错误，导致门禁随机假红。`src/**` 对所需 namespace JSON 的静态 import 仍会被 TS 自动纳入，故无覆盖面损失 |
-| Docker build | [Dockerfile](Dockerfile) · [Dockerfile.dockerignore](Dockerfile.dockerignore) · [Caddyfile](Caddyfile) | 静态镜像：Bun builder 在 `/app/frontend` 以 `bun run build` 生成 `dist/`，runner 为 `caddy:2-alpine`，内置 `/srv/frontend` 与 `:3000` Caddyfile；SaaS compose 复用该镜像作为 TLS Caddy（挂载自己的 Caddyfile）直接 `file_server` + `try_files {path} /index.html`；无 Node 运行时 |
+| Docker build | [Dockerfile](Dockerfile) · [Dockerfile.dockerignore](Dockerfile.dockerignore) · [Caddyfile](Caddyfile) | 静态镜像：Bun builder 在 `/app/frontend` 以 `bun run build` 生成 `dist/`，runner 为 `caddy:2-alpine`，内置 `/srv/frontend` 与 `:3000` Caddyfile；SaaS compose 复用该镜像作为 TLS Caddy（挂载自己的 Caddyfile）直接 `file_server` + `try_files {path} /index.html` |
 | 依赖版本约束 | `package.json` `overrides` · `devDependencies.vite` | `overrides` 只收「第三方包用精确版本固定了带漏洞的版本，该包的最新发布仍未修复，且修复版本与被固定的版本同属一个大版本」的依赖：`monaco-editor` 固定 `dompurify`、`@tailwindcss/typography` 固定 `postcss-selector-parser`；覆盖后嵌套副本与直接依赖收敛到同一个已修复版本，上游发布修复后删掉对应条目。需要跨大版本才能修复的固定不加 override。`overrides` 不作用于 peer 依赖，所以 `vitest` 的 peer `vite`（范围含 8.x）显式声明在 `devDependencies`，固定在 7.x 的已修复版本。其余传递依赖的漏洞靠刷新 `bun.lock` 解决，不加 override |
 | CI | `frontend-build.yml` | `myrm-agent-frontend/**` / `shared/**` / `myrm-agent-server/docker-compose.yaml` 变更触发：`bun run i18n:split` 生成 `locales/namespaces/`，其后 lint 门禁、strict TS、fractal docs、孤儿模块、barrel policy、module resolution、verify:i18n、手挑契约 vitest 与 `bun run build` 独立执行；并行 `docker-image` 作业经 compose 构建 `backend` 镜像并轮询 `:25808/sw.js` 验证内嵌静态 SPA 与推送 Worker |
 

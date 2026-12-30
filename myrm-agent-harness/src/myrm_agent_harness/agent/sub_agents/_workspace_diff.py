@@ -33,7 +33,6 @@ _SNAPSHOT_IGNORE_DIRS: frozenset[str] = frozenset(
         ".tox",
         "dist",
         "build",
-        ".next",
     }
 )
 

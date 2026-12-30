@@ -1,4 +1,3 @@
-'use client';
 
 import { Clipboard as ClipboardText } from 'lucide-react';
 import * as React from 'react';

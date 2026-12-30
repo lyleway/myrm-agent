@@ -1,4 +1,3 @@
-'use client';
 /**
  * [INPUT]
  * - src/services/runtime-health.ts::getRuntimeDoctor (POS: 运行时健康API客户端)

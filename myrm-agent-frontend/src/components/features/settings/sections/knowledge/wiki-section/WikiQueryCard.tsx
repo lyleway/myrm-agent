@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiQuery::WikiQueryController (POS: 问答的输入、结果与抽屉状态), @/components/features/message-box/SourceChunkDrawer (POS: 证据片段抽屉)

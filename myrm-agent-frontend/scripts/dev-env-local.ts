@@ -20,7 +20,7 @@ export function syncDevEnvLocal(file: string, apiPort: string, isLane: boolean):
   const apiLine = `API_PORT=${apiPort}`;
   try {
     // 'wx': lanes starting together on a fresh checkout must not overwrite each other's file.
-    fs.writeFileSync(file, `${ENV_LOCAL_HEADER}${apiLine}\nNEXT_PUBLIC_DEPLOY_MODE=local\n`, {
+    fs.writeFileSync(file, `${ENV_LOCAL_HEADER}${apiLine}\nVITE_DEPLOY_MODE=local\n`, {
       encoding: 'utf8',
       flag: 'wx',
     });

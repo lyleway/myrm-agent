@@ -10,7 +10,6 @@
  * [POS]
  * 看板主视图的视图与筛选控件；受控组件，状态与持久化都在主视图。
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { UserCheck, Bot } from 'lucide-react';

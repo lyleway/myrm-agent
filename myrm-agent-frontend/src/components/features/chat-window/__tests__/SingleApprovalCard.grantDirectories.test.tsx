@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * A path approval offers the folders the harness planned; ticking the box sends exactly those with the approval,

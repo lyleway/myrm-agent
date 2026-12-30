@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 _DEFAULT_WHITELIST = Path(__file__).resolve().parent / "ci" / "barrel_whitelist.txt"
-_PRUNE = frozenset({"node_modules", ".next", "__tests__", "dist", "build"})
+_PRUNE = frozenset({"node_modules", "__tests__", "dist", "build"})
 _FEATURE_PREFIX = "src/components/features/"
 _ERROR_BOUNDARY = "src/components/error-boundary/index.ts"
 _I18N_EXCLUDE = "src/i18n/index.ts"

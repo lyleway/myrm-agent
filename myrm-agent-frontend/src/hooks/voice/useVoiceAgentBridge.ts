@@ -16,7 +16,6 @@
  * Provides state for UI rendering (agent thinking, response text, tool use).
  */
 
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getWsUrl } from '@/lib/api';

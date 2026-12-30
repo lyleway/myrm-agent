@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Gives focus back to whatever launched a modal that has no trigger element of its own.

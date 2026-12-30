@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

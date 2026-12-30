@@ -538,7 +538,7 @@ def _assert_search_cleared(api_base: str) -> None:
 async def _page_backend_base(chat: McpChatSession) -> str | None:
     """The backend this page actually reads config from.
 
-    An isolated runtime (SHPOIB) serves the turn through the Next.js rewrite, so the workspace stream's
+    An isolated runtime (SHPOIB) serves the turn through the local dev proxy, so the workspace stream's
     origin — not the injected base — is the backend that holds ``searchServices``.
     """
     probe = await chat.evaluate(
@@ -623,7 +623,7 @@ async def test_agent_web_search_config_gap_shows_single_sse_toast(
     if not wait_e2e_provider_ready(api_url=api_base):
         pytest.fail("Provider config not ready for web_search config-gap Chrome E2E")
 
-    # The page reaches its backend through the Next.js rewrite (RESOURCE_WRITE lanes skip the CDP API
+    # The page reaches its backend through the local dev proxy (RESOURCE_WRITE lanes skip the CDP API
     # inject), so the config this run must empty is the one the turn actually reads. Empty both the
     # shared base and the backend the browser is bound to, otherwise the agent still sees a search
     # config and runs web_search instead of emitting the config-gap preflight.

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/extension::ExtensionStatus, ExtensionTab (POS: 扩展状态 DTO)

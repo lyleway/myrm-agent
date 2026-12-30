@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { Cloud, Laptop, MoonStar } from 'lucide-react';

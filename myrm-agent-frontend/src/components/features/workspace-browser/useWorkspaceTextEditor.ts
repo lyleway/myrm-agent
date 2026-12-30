@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Editing state of one workspace text file: what was read, what is being typed, and how a save ended.

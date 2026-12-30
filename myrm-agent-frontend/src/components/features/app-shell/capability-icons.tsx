@@ -1,4 +1,3 @@
-'use client';
 
 import { Eye, Wrench, Brain, Headphones, Video } from 'lucide-react';
 import { useTranslations } from 'use-intl';

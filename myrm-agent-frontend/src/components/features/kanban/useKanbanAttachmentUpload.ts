@@ -13,7 +13,6 @@
  * 新增任务表单的附件通道。文件逐个上传，部分失败时成功的照常留下并提示失败；一次选多于剩余名额的文件时只收前面的，
  * 并提示上限。粘贴监听挂在表单容器上（`formRef`），所以在标题、描述等任一输入框里粘贴文件都生效。
  */
-'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslations } from 'use-intl';

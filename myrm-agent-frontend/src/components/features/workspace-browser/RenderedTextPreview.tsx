@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Rendered view of the text files that have one: markdown as a document, CSV as a table.

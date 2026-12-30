@@ -1,4 +1,3 @@
-'use client';
 
 import { Lightbulb as BulbIcon } from 'lucide-react';
 import { useId } from 'react';

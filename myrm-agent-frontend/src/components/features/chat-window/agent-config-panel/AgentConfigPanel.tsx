@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, lazy, Suspense, useEffect } from 'react';
 import { useTranslations } from 'use-intl';

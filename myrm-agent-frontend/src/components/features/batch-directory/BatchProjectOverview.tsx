@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./batchProjectModel (POS: 进度与时间格式化), @/lib/utils/timeUtils::formatDuration (POS: 起止时间耗时), use-intl (POS: batchDirectory 文案)

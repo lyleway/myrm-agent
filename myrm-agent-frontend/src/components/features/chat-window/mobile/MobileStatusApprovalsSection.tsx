@@ -1,4 +1,3 @@
-'use client';
 
 import { ShieldCheck, ShieldX } from 'lucide-react';
 import { useTranslations } from 'use-intl';

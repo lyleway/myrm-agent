@@ -1,4 +1,3 @@
-'use client';
 
 import React from 'react';
 import { TokenUsage, TokenEconomicsSnapshot } from '@/store/chat/types';

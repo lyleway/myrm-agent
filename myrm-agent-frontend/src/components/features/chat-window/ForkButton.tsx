@@ -5,7 +5,6 @@
  * O: renders ghost button with GitFork icon + ForkDialog
  */
 
-'use client';
 
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';

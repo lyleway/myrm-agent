@@ -13,7 +13,6 @@
  * still being set up releases whatever arrives afterwards (microphone, socket) and reports nothing.
  */
 
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';

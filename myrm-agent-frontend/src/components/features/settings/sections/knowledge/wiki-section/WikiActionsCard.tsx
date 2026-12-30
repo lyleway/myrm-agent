@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiMaintenance::WikiMaintenanceController (POS: 编译、维护、修复与重建索引的状态和动作), ./useWikiOverviewData::WikiOverviewData (POS: 编译运行与 ingest 快照), ../WikiCompilePhaseBar (POS: 编译阶段条)

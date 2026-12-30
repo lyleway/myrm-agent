@@ -73,7 +73,7 @@ myrm start
 
 打开 **http://localhost:3000**，在 GUI 中配置你的 LLM 提供商。
 
-> `install.sh` 会自动准备 uv、Bun 和 Python 3.13。Web 界面是 Vite + React 静态 SPA，由 Bun 构建，由 Python 后端（独立 WebUI 模式）或 Vite dev server（`myrm start` 的 `:3000`）托管；不需要单独安装 Node.js 运行时。
+> `install.sh` 会自动准备 uv、Bun 和 Python 3.13。Web 界面是 Vite + React 静态 SPA，由 Bun 构建，由 Python 后端（独立 WebUI 模式）或 Vite dev server（`myrm start` 的 `:3000`）托管。
 
 ### 桌面客户端
 

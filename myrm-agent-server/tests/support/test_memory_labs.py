@@ -9,7 +9,7 @@ from tests.support import memory_labs
 _API_URL = "http://127.0.0.1:18080"
 _LABS_PATH = f"/api/v1/memory{memory_labs.LABS_ONLY_ROUTE}"
 _NODE = "tests/e2e/test_memory_command_center_chrome_e2e.py::test_memory_economics_panel_chrome_e2e"
-_COMMAND = f"MYRM_MEMORY_LABS=1 NEXT_PUBLIC_MEMORY_LABS=1 ./myrm-dev test -m chrome_e2e myrm-agent/myrm-agent-server/{_NODE}"
+_COMMAND = f"MYRM_MEMORY_LABS=1 VITE_MEMORY_LABS=1 ./myrm-dev test -m chrome_e2e myrm-agent/myrm-agent-server/{_NODE}"
 _BACKEND_MISSING = "the backend does not mount the Labs routes"
 _FRONTEND_MISSING = "the frontend does not render the Labs panels"
 
@@ -21,9 +21,9 @@ def _runtime(monkeypatch: pytest.MonkeyPatch, *, backend: bool, frontend: bool, 
         paths[_LABS_PATH] = {"get": {}, "post": {}}
     monkeypatch.setattr(memory_labs, "http_json", lambda *_args, **_kwargs: {"paths": paths})
     if frontend:
-        monkeypatch.setenv("NEXT_PUBLIC_MEMORY_LABS", "1")
+        monkeypatch.setenv("VITE_MEMORY_LABS", "1")
     else:
-        monkeypatch.delenv("NEXT_PUBLIC_MEMORY_LABS", raising=False)
+        monkeypatch.delenv("VITE_MEMORY_LABS", raising=False)
     monkeypatch.setenv("PYTEST_CURRENT_TEST", f"{running} (call)")
 
 

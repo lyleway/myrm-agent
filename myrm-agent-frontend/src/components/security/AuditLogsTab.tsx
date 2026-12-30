@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { CheckCircle, FileText } from 'lucide-react';

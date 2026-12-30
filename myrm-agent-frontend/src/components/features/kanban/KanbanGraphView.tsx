@@ -11,7 +11,6 @@
  * [POS]
  * 看板「依赖图」标签页。节点点击回调给主视图打开详情抽屉；没有任务时显示空状态。
  */
-'use client';
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslations } from 'use-intl';

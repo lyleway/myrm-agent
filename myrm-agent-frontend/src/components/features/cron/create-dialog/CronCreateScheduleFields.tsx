@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与派生调度), ../cron-blueprints::{CRON_PRESETS, humanizeSchedule} (POS: 预设与调度文案 SSOT), @/lib/utils/cronEstimate (POS: 月度执行次数展示与频率风险), ../CronDeployModeNotice (POS: 部署感知提示)

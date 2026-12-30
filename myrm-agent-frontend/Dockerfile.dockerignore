@@ -12,6 +12,6 @@ myrm-agent-frontend/locales/namespaces
 myrm-agent-frontend/public/sw.js
 myrm-agent-frontend/*.tsbuildinfo
 
-# NEXT_PUBLIC_* values in env files are inlined into the client bundle at build time; the image
+# VITE_* values in env files are inlined into the client bundle at build time; the image
 # takes its settings from build args instead.
 myrm-agent-frontend/.env*

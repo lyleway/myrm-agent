@@ -10,7 +10,6 @@
  * 看板主视图的数据来源。拉取并持有任务、汇总、依赖边；用户刚拖动的任务在 5 秒内不被服务端旧数据覆盖，
  * kanban-task-updated / app_resync_required 事件合并成一次延迟刷新。
  */
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';

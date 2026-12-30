@@ -117,7 +117,7 @@ class VenvManager:
 
         Only call this while no process is using the venv: a live process keeps its cached
         interpreter path. A build still running for the removed venv is stopped, with what it started: left
-        running it would go on installing into the path the next build uses.
+        running it would go on installing into the path the following build uses.
 
         Returns:
             True if a venv existed and was removed.

@@ -50,7 +50,7 @@ def _bounded_settings_ui_wait_sec(base_wait_sec: float) -> float:
     if parallel and is_e2e_signoff_runtime():
         cap = max(cap, 180.0)
     elif parallel:
-        # Dev parallel: settings turbopack compile needs multiple reload heals.
+        # Dev parallel: settings Vite module compile needs multiple reload heals.
         cap = min(cap, 120.0)
     return min(_warm_ui_parallel_wait_sec(base_wait_sec), cap)
 

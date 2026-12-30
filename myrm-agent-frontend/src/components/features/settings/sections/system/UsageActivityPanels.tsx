@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/statistics::GlobalActivityPatterns, TopSession (POS: 活跃度与 Top 会话 DTO), ./UsageStatisticsCharts (POS: 分布图表)

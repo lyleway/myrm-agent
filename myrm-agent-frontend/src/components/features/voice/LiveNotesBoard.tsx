@@ -10,7 +10,6 @@
  * items produced during a live meeting with a responsive, dual-theme layout.
  */
 
-'use client';
 
 import { memo } from 'react';
 import { useTranslations } from 'use-intl';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * In the full-auto tier the card approves a call for the viewer after a short delay, except a call the harness holds

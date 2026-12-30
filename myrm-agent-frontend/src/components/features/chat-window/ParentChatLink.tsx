@@ -14,7 +14,6 @@
  * the link (or a late answer) of another chat.
  */
 
-'use client';
 
 import { useEffect, useState } from 'react';
 import Link from '@/lib/router-link';

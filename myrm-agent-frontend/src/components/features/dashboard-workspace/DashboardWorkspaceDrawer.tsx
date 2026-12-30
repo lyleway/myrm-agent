@@ -4,7 +4,6 @@
  * [POS] Features -> Dashboard Workspace -> DashboardWorkspaceDrawer
  */
 
-'use client';
 
 import React, { useMemo, useState } from 'react';
 import { useTranslations } from 'use-intl';

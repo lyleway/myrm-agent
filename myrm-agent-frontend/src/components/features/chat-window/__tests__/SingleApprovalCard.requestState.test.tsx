@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * What a card keeps while a person works on it (the text being edited, the folders ticked, the "always allow" scope)

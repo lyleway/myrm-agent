@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-共享 Vite dev server（共享 dev UI 端口）的**重启准入门**，并提供其进程树的**内存 footprint 读数**（`footprint`，供诊断与手动检查使用）。冷编译 `/` 的历史基线为 85–282s（来自已移除的 Next/Turbopack 前端，见 `dev_gate/contract/attach.py`；阈值作为保守上限保留），而各调用方的等待预算（60/90/120/180s）更短；任何「探针超时 → SIGTERM → 冷编译重来」的路径都会形成正反馈风暴。本包把「能否 SIGTERM 前端」收敛为单一决策点：慢不等于死，只有**停滞证据**才放行启发式重启。
+共享 Vite dev server（共享 dev UI 端口）的**重启准入门**，并提供其进程树的**内存 footprint 读数**（`footprint`，供诊断与手动检查使用）。冷编译 `/` 的历史基线为 85–282s（见 `dev_gate/contract/attach.py`；阈值作为保守上限保留），而各调用方的等待预算（60/90/120/180s）更短；任何「探针超时 → SIGTERM → 冷编译重来」的路径都会形成正反馈风暴。本包把「能否 SIGTERM 前端」收敛为单一决策点：慢不等于死，只有**停滞证据**才放行启发式重启。
 
 调用链：`dev-stack.sh` 的 kill 原语（`_kill_frontend_supervisor` / `_repair_orphan_frontend`）→ `python -m frontend_lifecycle admit`。所有决策与实际 kill 写入 `<state-dir>/frontend-restart-journal.jsonl`（含调用链 `ps` 祖先），用于归因。
 

@@ -120,7 +120,7 @@ fn shell_page_url() -> &'static str {
     }
 }
 
-/// 发布版产品页的地址：Next 回环页，Remote 来源。
+/// 发布版产品页的地址：静态 SPA 回环页，Remote 来源。
 fn product_page_url() -> String {
     ProductOrigin::new(PRODUCT_PORT)
         .page_url(&["chat-1"], &[("mode", "focused")])

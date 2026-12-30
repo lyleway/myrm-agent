@@ -12,7 +12,7 @@ import {
   resetConnectDialogMocks,
 } from './connectDialogTestKit';
 
-vi.mock('use-intl', async () => (await import('./connectDialogTestKit')).nextIntlMock);
+vi.mock('use-intl', async () => (await import('./connectDialogTestKit')).intlMock);
 vi.mock('@/hooks/shared/useToast', async () => (await import('./connectDialogTestKit')).toastMock);
 vi.mock('@/hooks/settings/useMcpSecurityGate', async () => (await import('./connectDialogTestKit')).securityGateMock);
 vi.mock('@/lib/utils/mcp-config', async () => (await import('./connectDialogTestKit')).mcpConfigUtilsMock);

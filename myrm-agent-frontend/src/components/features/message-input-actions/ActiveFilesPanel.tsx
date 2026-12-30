@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] useChatStore::messages/loading/workspaceDir (POS: 会话与工具进度状态);

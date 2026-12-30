@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] services/wikiService (POS: Wiki REST 客户端)

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Mobile Command Center - real-time task monitoring, approval, and control.

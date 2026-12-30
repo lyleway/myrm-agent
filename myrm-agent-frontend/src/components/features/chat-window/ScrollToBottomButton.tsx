@@ -16,7 +16,6 @@
  * 严格控制在 130 行以内。零 `any`。
  */
 
-'use client';
 
 import { memo } from 'react';
 import { ArrowDown } from 'lucide-react';

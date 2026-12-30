@@ -6,7 +6,6 @@
  * [POS] 云浏览器服务商配置卡片。支持选择 Provider、输入 API Key、测试连接；已存配置读到后才渲染，读不到则不渲染。
  */
 
-'use client';
 
 import { memo, useState, useCallback } from 'react';
 import { useTranslations } from 'use-intl';

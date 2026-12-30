@@ -1,4 +1,3 @@
-'use client';
 
 import { Check as Tick02Icon } from 'lucide-react';
 import { useState } from 'react';

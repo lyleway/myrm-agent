@@ -10,7 +10,6 @@
  * 横跨多个仓库的任务在抽屉里列出它写入的每个文件夹：工作目录排第一（没有自己的工作目录则标明用看板的默认目录），
  * 其余仓库依次在后；设了分支时说明每个仓库各自开一个以它命名的工作树。只读：仓库在创建任务时定下，运行中不改。
  */
-'use client';
 
 import { FolderGit2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';

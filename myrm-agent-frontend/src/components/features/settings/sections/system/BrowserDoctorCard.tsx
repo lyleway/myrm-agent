@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Browser diagnostics card: runs the doctor, shows a plain-language summary and cleans orphaned automation leftovers.

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/cron::PrerequisiteCheckResponse (POS: 前置验证查询结果 DTO)

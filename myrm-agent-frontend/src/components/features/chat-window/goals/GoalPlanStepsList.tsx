@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { ListTodo, Loader2, CheckCircle2, Circle, XCircle, AlertCircle } from 'lucide-react';

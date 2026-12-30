@@ -10,7 +10,6 @@
  * Strict typing applied: No `any` types allowed. Accessible markup. Single file < 160 lines.
  */
 
-'use client';
 
 import React from 'react';
 import { useTranslations } from 'use-intl';

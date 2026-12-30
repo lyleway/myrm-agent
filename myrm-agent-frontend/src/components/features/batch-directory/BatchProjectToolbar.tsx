@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useBatchProjectActions::BatchProjectActions (POS: 动作与忙碌标志), ./batchProjectModel::BatchProjectFlags (POS: 项目状态派生标志), ./BatchConfirmAlert (POS: 二次确认弹窗)

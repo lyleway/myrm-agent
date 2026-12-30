@@ -9,7 +9,6 @@
  * [POS]
  * 看板主视图的汇总展示；Running 计数带并发上限，Agent 分布只在出现多个负责人时显示。
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';

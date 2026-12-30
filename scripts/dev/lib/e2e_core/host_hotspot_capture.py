@@ -59,7 +59,7 @@ MAX_ANCESTOR_DEPTH: Final = 3
 MAX_PARENTS: Final = 40
 # Roles whose arguments identify the work (test targets, modules, ports); every other role
 # keeps only its program name.
-ARGUMENT_ROLES: Final = frozenset({"pytest", "python", "node", "next_server"})
+ARGUMENT_ROLES: Final = frozenset({"pytest", "python", "node", "vite_server"})
 
 _PS_ARGV: Final = ("/bin/ps", "-axo", "pid=,ppid=,%cpu=,rss=,etime=,command=")
 _PS_ROW: Final = re.compile(

@@ -10,7 +10,6 @@
  * 在 Windows、Linux 及纯 Web 端保持 0px，防止导航或侧边栏控件被遮挡。
  */
 
-'use client';
 
 import { useEffect, useState } from 'react';
 import { desktopBridge } from '@/lib/desktop-bridge';

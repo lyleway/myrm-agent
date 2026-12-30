@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanDecomposeDialog — TRIAGE → child task graph preview / Apply UI.

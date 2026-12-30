@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/agent::OpenAPIServiceConfig, @/services/agentOpenApi::parseOpenAPISpec (POS: OpenAPI 服务配置与规格解析), ./OpenAPIAuthEditor

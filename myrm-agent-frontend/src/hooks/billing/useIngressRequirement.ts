@@ -1,4 +1,3 @@
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import { systemService, type IngressRequirementSnapshot } from '@/services/system';

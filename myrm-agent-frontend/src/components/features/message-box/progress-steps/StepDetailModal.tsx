@@ -12,7 +12,6 @@
  * A call someone refused (declined, not answered in time) is named and drawn as a warning, like in the step list.
  */
 
-'use client';
 
 import React, { useState } from 'react';
 import { useTranslations } from 'use-intl';

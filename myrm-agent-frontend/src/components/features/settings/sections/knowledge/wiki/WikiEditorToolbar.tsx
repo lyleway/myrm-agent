@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] lucide-react 矢量图标, cn 样式拼接工具, use-intl::useTranslations (POS: Internationalization hook)

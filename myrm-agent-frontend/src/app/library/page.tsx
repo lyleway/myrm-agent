@@ -1,4 +1,3 @@
-'use client';
 
 import { lazy, Suspense, useEffect, useState } from 'react';
 import dynamic from '@/lib/dynamic';

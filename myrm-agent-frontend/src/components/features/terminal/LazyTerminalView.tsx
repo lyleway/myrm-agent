@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next/dynamic (POS: client-only code splitting)
+ * - @/lib/dynamic (POS: client-only code splitting)
  * - ./TerminalView (POS: the emulator view, large)
  *
  * [OUTPUT]

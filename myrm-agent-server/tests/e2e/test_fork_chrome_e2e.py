@@ -167,7 +167,7 @@ async def test_fork_sandbox_isolation_chrome_e2e(
     """Fork from sandbox parent via Chrome MCP verifies workspace isolation.
 
     Tests:
-    1. Fork API callable from real Chrome browser (via Next.js proxy)
+    1. Fork API callable from real Chrome browser (via the local dev proxy)
     2. Fork-info returns correct parent relationship
     3. Forked chat navigable in UI
     4. Parent shows child in fork-info

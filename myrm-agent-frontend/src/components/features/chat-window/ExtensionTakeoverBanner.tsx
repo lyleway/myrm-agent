@@ -11,7 +11,6 @@
  * managed 模式由 VisualDesktopToggle 处理，本组件不渲染。
  */
 
-'use client';
 
 import { CheckCircle2, Copy, ExternalLink, Globe, XCircle } from 'lucide-react';
 import { useTranslations } from 'use-intl';

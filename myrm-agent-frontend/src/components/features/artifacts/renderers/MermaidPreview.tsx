@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo, Suspense } from 'react';
 import MermaidChart from '../../markdown-render-tools/MermaidChart';

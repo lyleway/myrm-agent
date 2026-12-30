@@ -14,7 +14,6 @@
  * live in hooks/voice/tts/.
  */
 
-'use client';
 
 import { useCallback } from 'react';
 import { useApiTTS } from './tts/useApiTTS';

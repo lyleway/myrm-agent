@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与超时校验), ../CronTimeoutEditor::TimeoutInput (POS: 整数秒输入框), ./cronCreateModel (POS: 验收标准草稿与上限)

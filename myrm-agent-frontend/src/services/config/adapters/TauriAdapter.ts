@@ -7,11 +7,11 @@
  * - `../types` ConfigSyncError / record, change and sync-result shapes (POS: adapter contract)
  *
  * [OUTPUT]
- * - `TauriConfigAdapter`: local/Tauri 配置 HTTP 适配（含 Next 代理 5xx → offline 语义）
+ * - `TauriConfigAdapter`: local/Tauri 配置 HTTP 适配（含本地代理 5xx → offline 语义）
  *
  * [POS]
  * 本地模式配置同步适配器。WebUI 经 `/api/v1` 代理；Tauri 可直连 sidecar。与 `ConfigSyncManager` 离线队列配合。
- * 后端不可用（Next 代理 500/502/503/504、请求失败、超时、数据库未就绪、应答体迟迟读不完或读到一半断开）时：
+ * 后端不可用（本地代理 500/502/503/504、请求失败、超时、数据库未就绪、应答体迟迟读不完或读到一半断开）时：
  * `getAll` / `get` 抛错，不把「不知道」答成「没有这一行」；`sync` 返回 `backendUnavailableSyncResult()` 供同步层
  * 保留重试。请求失败只在 `fetch()` 调用处判定，应答体读不完只在读取处判定（`readBody`）；读到的应答体不是合法 JSON，
  * 或处理应答时出现 `TypeError`，都属于缺陷，照常抛出。

@@ -82,7 +82,7 @@ def e2e_runtime_binding_source(api_base: str | None = None) -> str | None:
 
 
 def e2e_page_binding_source(api_base: str | None = None) -> str | None:
-    """Page window.name runtime binding — disabled on isolated stacks (Next proxy SSOT)."""
+    """Page window.name runtime binding — disabled on isolated stacks (local dev proxy SSOT)."""
     if os.environ.get("MYRM_E2E_ISOLATED", "").strip() == "1":
         return None
     return e2e_runtime_binding_source(api_base)

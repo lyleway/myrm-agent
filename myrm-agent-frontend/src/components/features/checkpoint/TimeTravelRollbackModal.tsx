@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Dialog to review the file changes of an unattended goal run and undo them in one step.

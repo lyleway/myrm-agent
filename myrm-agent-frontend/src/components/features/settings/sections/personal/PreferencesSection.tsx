@@ -1,4 +1,3 @@
-'use client';
 
 import { Type as TextFontIcon, Lightbulb as BulbIcon, File as File01Icon, Coins as Coins01Icon, Circle as CircleIcon, Wifi as Wifi01Icon, AudioLines as VoiceIcon } from 'lucide-react';
 import { memo, useState, useEffect } from 'react';

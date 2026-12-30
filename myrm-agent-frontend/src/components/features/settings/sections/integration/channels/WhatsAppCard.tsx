@@ -1,4 +1,3 @@
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconLoader, IconRefresh, IconWifi, IconWifiOff } from '@/components/features/icons/PremiumIcons';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./cron-utils::HEARTBEAT_JOB_NAME (POS: 心跳任务的保留存储名), use-intl `heartbeat.title` (POS: 心跳的用户可读名称)

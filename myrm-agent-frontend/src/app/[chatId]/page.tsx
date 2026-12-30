@@ -1,4 +1,3 @@
-'use client';
 
 import ChatWindowNew from '@/components/features/chat-window/ChatWindow';
 import { useParams } from '@/lib/router';

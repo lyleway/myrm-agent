@@ -1,9 +1,8 @@
-'use client';
 
 import { RefObject, useCallback, useRef, useState } from 'react';
 import { ChevronDown, Download, FileText, FileImage, Globe, FileType } from 'lucide-react';
 import { useTranslations } from 'use-intl';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { toast } from 'sonner';
 import {
   DropdownMenu,

@@ -12,7 +12,6 @@
  * 仍有未保存改动的沙箱工作区会被服务端保留，结果里单独告知保留数量。
  */
 
-'use client';
 
 import { memo, useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';

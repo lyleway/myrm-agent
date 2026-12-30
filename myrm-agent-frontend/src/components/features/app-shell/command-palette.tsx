@@ -4,7 +4,6 @@
  * 在输入框上方显示可用的快捷指令
  */
 
-'use client';
 
 import * as React from 'react';
 import {

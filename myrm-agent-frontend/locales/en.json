@@ -6968,7 +6968,7 @@
         "oidc": "Continue with SSO"
       },
       "backToLogin": "Back to sign in",
-      "unavailableHint": "Google sign-in is unavailable. Verify control plane Google OAuth settings and NEXT_PUBLIC_CP_BASE_URL.",
+      "unavailableHint": "Google sign-in is unavailable. Verify control plane Google OAuth settings and VITE_CP_BASE_URL.",
       "desktopDescription": "Sign-in complete. Return to the desktop app to finish connecting.",
       "openInDesktop": "Open in desktop app"
     }
@@ -13167,7 +13167,7 @@
     "processLabel": "Process",
     "pidLabel": "PID",
     "noActivePorts": "No active dev ports listening",
-    "noActivePortsHint": "Processes like Vite, Next.js or FastAPI started in your workspace will automatically be captured here",
+    "noActivePortsHint": "Processes like Vite, Astro or FastAPI started in your workspace will automatically be captured here",
     "activeServicesCount": "{count} services running",
     "viewportDesktop": "Desktop View (100%)",
     "viewportTablet": "Tablet View (768px)",

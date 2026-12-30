@@ -160,7 +160,7 @@ def test_literal_targets_route_semantics(literal: tuple[str, ...], route: tuple[
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        # A Next route handler proxies to an absolute backend URL built from host and port expressions.
+        # A same-origin proxy targets an absolute backend URL built from host and port expressions.
         (
             "postJsonHttp(`http://${apiHost}:${apiPort}/api/v1/retrieval/embedding`, body)",
             [(("", "retrieval", "embedding"), True)],
@@ -168,7 +168,7 @@ def test_literal_targets_route_semantics(literal: tuple[str, ...], route: tuple[
         ("fetch(`https://${host}/api/v1/retrieval/embedding`)", [(("", "retrieval", "embedding"), True)]),
         ("fetch(`${API_BASE_URL}/api/v1/memory`)", [(("", "memory"), True)]),
         # A host expression that no path follows is a URL being assembled, not an API call.
-        ("const url = `http://${localIP}:${webuiPort}`", []),
+        ("const url = `http://${localIP}:${servicePort}`", []),
         ("const url = `http://${window.location.hostname}:8003`", []),
         ("const candidate = `http://${trimmed}`", []),
     ],

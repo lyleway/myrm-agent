@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/milestones::Milestone (POS: 里程碑数据契约), @/lib/utils/a11y (POS: 悬停显现与键盘激活)

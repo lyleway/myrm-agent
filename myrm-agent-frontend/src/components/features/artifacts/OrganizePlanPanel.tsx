@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Organize plan HITL review panel

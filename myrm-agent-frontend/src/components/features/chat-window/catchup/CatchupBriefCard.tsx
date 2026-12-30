@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * One chat's Catchup card.

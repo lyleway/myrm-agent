@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -9,7 +8,7 @@
  *
  * [POS]
  * Dev-only bridge for Wiki settings + migration wizard Chrome E2E.
- * Mounted from E2eBridgeLoader (root layout) so inject works before route chunks load.
+ * Mounted from E2eBridgeLoader at the SPA root so inject works before route chunks load.
  */
 import { useLayoutEffect, useState } from 'react';
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./*ConfigCard / ./WhatsAppCard (POS: 各渠道的配置卡片，按需动态加载), ../../../common/SettingsSkeleton::CardSkeleton (POS: 加载占位)

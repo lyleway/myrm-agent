@@ -52,7 +52,7 @@ _PROGRESS_STEPS_READY_JS = f"""(() => {{
   const msg = (store?.messages || []).find(
     (item) => item.role === 'assistant' && (item.content || '').includes(target),
   );
-  const errorOverlay = !!document.querySelector('nextjs-portal, nextjs-error-overlay');
+  const errorOverlay = !!document.querySelector('vite-error-overlay');
   if (!msg) return {{
     ready: false,
     count: store?.messages?.length ?? 0,
@@ -206,8 +206,8 @@ def test_failed_bash_dual_evicted_drawers_read_stdout_and_stderr() -> None:
                       hasStore: !!window.__myrmChatStore,
                       storeMsgs: (window.__myrmChatStore?.getState?.()?.messages || []).length,
                       storeChatId: window.__myrmChatStore?.getState?.()?.chatId ?? null,
-                      errorOverlay: !!document.querySelector('nextjs-portal, nextjs-error-overlay'),
-                      overlayText: (document.querySelector('nextjs-portal')?.innerText || document.querySelector('nextjs-error-overlay')?.innerText || '').slice(0, 800),
+                      errorOverlay: !!document.querySelector('vite-error-overlay'),
+                      overlayText: ((document.querySelector('vite-error-overlay')?.shadowRoot?.textContent || document.querySelector('vite-error-overlay')?.textContent || '')).slice(0, 800),
                       hasAppLayout: !!document.querySelector('[data-testid="app-layout"]'),
                       apiBase: window.__MYRM_E2E_API_BASE__ ?? null,
                       href: location.href,

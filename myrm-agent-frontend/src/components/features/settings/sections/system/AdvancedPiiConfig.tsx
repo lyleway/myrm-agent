@@ -8,7 +8,6 @@
  * [POS]
  *   PII 隐私策略的高级自定义配置 UI，允许用户自定义 S2/S3 关键词、正则模式和敏感工具列表
  */
-'use client';
 
 import { memo, useState, useCallback } from 'react';
 import { useTranslations } from 'use-intl';

@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import ChatWindowNew from '@/components/features/chat-window/ChatWindow';

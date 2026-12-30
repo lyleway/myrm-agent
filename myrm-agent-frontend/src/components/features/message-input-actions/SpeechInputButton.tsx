@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useCallback } from 'react';
 import { Mic, MicOff, Loader2 } from 'lucide-react';

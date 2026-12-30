@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils/classnameUtils';
 import { Highlight } from 'prism-react-renderer';
 import { resolveLanguage } from '@/lib/syntax/prism';
 import { syntaxThemeFor } from '@/lib/syntax/theme';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';
 import useArtifactPortalStore from '@/store/useArtifactPortalStore';

@@ -176,7 +176,7 @@ def _is_undeclared_relay(client_ip: str, headers: Mapping[str, str]) -> bool:
     return len(chain) >= 2 and chain[-1] == _normalize_client_ip(client_ip)
 
 
-def _is_nextjs_local_dev_proxy(headers: Mapping[str, str]) -> bool:
+def _is_local_dev_proxy(headers: Mapping[str, str]) -> bool:
     """Loopback requests with only local X-Forwarded-Host (same-origin dev proxy)."""
     forwarded_host_local = False
     external_tunnel_marker = False
@@ -232,7 +232,7 @@ def resolve_admission_path(
     if public_host or ingress_match:
         return AdmissionPath.PUBLIC_INGRESS
 
-    if loopback and tunnel_headers and not _is_nextjs_local_dev_proxy(headers):
+    if loopback and tunnel_headers and not _is_local_dev_proxy(headers):
         return AdmissionPath.PUBLIC_INGRESS
 
     # Tailscale Serve reverse proxy terminating at loopback with MagicDNS Host header

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/cron::CronJob (POS: Cron 任务 DTO)

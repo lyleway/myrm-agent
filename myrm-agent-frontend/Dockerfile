@@ -11,7 +11,7 @@
 # TLS/routing Caddy (mounting its own Caddyfile) because the static dist lives at /srv/frontend.
 
 # ============================================================================
-# Stage 1: Static build (Bun runs Vite; no Node runtime is needed)
+# Stage 1: Static build (Bun runs Vite)
 # ============================================================================
 FROM oven/bun:1-alpine AS builder
 
@@ -24,8 +24,8 @@ COPY myrm-agent-frontend/ ./
 COPY shared /app/shared
 
 # The control-plane image uses same-origin /proxy/me paths resolved from the deploy mode.
-ARG NEXT_PUBLIC_DEPLOY_MODE=sandbox
-ENV NEXT_PUBLIC_DEPLOY_MODE=${NEXT_PUBLIC_DEPLOY_MODE}
+ARG VITE_DEPLOY_MODE=sandbox
+ENV VITE_DEPLOY_MODE=${VITE_DEPLOY_MODE}
 
 RUN bun run build
 

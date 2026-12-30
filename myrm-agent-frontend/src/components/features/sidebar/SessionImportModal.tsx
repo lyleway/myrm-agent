@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Dialog that brings a conversation from another coding agent into a chat.

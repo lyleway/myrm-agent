@@ -9,7 +9,6 @@
  * [POS]
  * 受控的纯展示：选文件交给 `onFileChange`，移除交给 `onRemove`，上传本身由 `useKanbanAttachmentUpload` 负责。
  */
-'use client';
 
 import type { ChangeEvent } from 'react';
 import { Paperclip, X } from 'lucide-react';

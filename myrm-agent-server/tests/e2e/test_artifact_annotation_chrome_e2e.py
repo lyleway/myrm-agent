@@ -83,12 +83,12 @@ _PORTAL_WITH_TEXT_JS = r"""(() => {
   const reactMounted =
     typeof window.__REACT_DEVTOOLS_GLOBAL_HOOK__ !== 'undefined' &&
     (window.__REACT_DEVTOOLS_GLOBAL_HOOK__.renderers?.size ?? 0) > 0;
-  const nextRootKids = document.getElementById('__next')?.childElementCount ?? -1;
+  const rootKids = document.getElementById('root')?.childElementCount ?? -1;
   const failedChunks = performance
     .getEntriesByType('resource')
     .map((r) => r.name)
-    .filter((n) => n.includes('_next/static/chunks') && n.includes('ArtifactPortal'));
-  const buildErrors = Array.from(document.querySelectorAll('nextjs-portal')).map((el) =>
+    .filter((n) => n.includes('/assets/') && n.includes('ArtifactPortal'));
+  const buildErrors = Array.from(document.querySelectorAll('vite-error-overlay')).map((el) =>
     (((el.shadowRoot?.textContent || el.textContent) || '').replace(/\s+/g, ' ').slice(0, 1500)),
   );
   const anyPortalDialog = dialogs.length > 0;
@@ -112,7 +112,7 @@ _PORTAL_WITH_TEXT_JS = r"""(() => {
     viewport,
     href,
     reactMounted,
-    nextRootKids,
+    rootKids,
     failedChunks,
     buildErrors,
     tabCount: tabs.length,
@@ -220,7 +220,7 @@ _BODY_ALIVE_JS = """(() => ({ len: (document.body?.innerText || '').length }))()
 
 def _navigate_alive(client: object, page: object, url: str, *, attempts: int = 4) -> None:
     """Navigate until the document body is non-blank (dev HMR can serve an
-    empty shell while Turbopack recompiles under parallel edits)."""
+    empty shell while Vite recompiles under parallel edits)."""
     for _ in range(attempts):
         navigate_mcp_page(client, page, url, timeout_ms=90_000)
         deadline = time.monotonic() + 45.0

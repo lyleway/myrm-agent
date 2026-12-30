@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { AlertCircle, RefreshCw, ShieldAlert } from 'lucide-react';

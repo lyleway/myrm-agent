@@ -1,4 +1,3 @@
-'use client';
 
 import { GitCompareArrows } from 'lucide-react';
 import { sortKeys } from '@/services/config/configFingerprint';

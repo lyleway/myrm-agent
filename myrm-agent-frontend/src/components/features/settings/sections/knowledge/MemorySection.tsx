@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory + useConfigStore + useAuthStore (POS: 记忆数据 / 开关 / 登录态), ./memory-section/* (POS: 数据加载、导入导出、记忆操作与各区块组件), @/components/features/memory/* (POS: 记忆卡片、面板与对话框)

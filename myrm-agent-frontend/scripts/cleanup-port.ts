@@ -7,8 +7,8 @@
  *
  * [POS]
  * Kept apart from `cleanup-targets.ts`: this one reaches outside the frontend directory for the
- * port SSOT, while `cleanup-targets.ts` is loaded by `next.config.ts` through the pause gate and
- * must stay self-contained so a frontend-only production build never depends on dev tooling.
+ * port SSOT, while `cleanup-targets.ts` is loaded by the dev-server scripts and must stay
+ * self-contained so a frontend-only production build never depends on dev tooling.
  */
 import { sharedFrontendPort } from '../../scripts/dev/lib/dev-ports.mjs';
 

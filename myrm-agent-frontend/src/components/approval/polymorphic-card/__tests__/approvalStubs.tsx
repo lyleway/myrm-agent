@@ -23,7 +23,7 @@ const translatorFor = (namespace: string): Translator => {
   return translator;
 };
 
-export const nextIntlModule = { useTranslations: translatorFor, useLocale: () => 'en' };
+export const intlModule = { useTranslations: translatorFor, useLocale: () => 'en' };
 
 interface EditorStubProps {
   value?: string;

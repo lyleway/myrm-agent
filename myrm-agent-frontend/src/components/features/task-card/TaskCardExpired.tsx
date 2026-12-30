@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * use-intl::useTranslations (POS: Locale string resolver for task-card copy)
- * next/link::Link (POS: Client-side navigation)
+ * @/lib/router-link::Link (POS: Client-side navigation)
  * ./TaskCardNotice (POS: Neutral task state card shell)
  *
  * [OUTPUT]

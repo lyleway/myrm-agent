@@ -49,7 +49,7 @@ describe('URLItemsRenderer', () => {
     expect(openPanel).toHaveBeenCalledOnce();
   });
 
-  it.each(['nextjs.org/blog', "javascript:alert('https://example.com')", 'file:///tmp/a.txt'])(
+  it.each(['vite.dev/guide', "javascript:alert('https://example.com')", 'file:///tmp/a.txt'])(
     'shows %s verbatim, without a console warning and without offering to browse it',
     (value) => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

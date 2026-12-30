@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * @/services/cron::CronJob (POS: Cron job API types)
- * next/link (POS: client navigation to Settings workflow library)
+ * @/lib/router-link::Link (POS: client navigation to Settings workflow library)
  *
  * [OUTPUT]
  * CronWorkflowTemplateBadge, CronWorkflowTemplateDetail: read-only template binding display; invalid bindings use amber Badge.

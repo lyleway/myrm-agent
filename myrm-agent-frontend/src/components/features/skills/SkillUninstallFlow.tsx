@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/hooks/agent/useSkillDiscovery::uninstall (POS: 卸载请求), @/lib/api::ApiError (POS: 409 依赖冲突识别)

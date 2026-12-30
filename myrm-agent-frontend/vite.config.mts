@@ -10,25 +10,35 @@ const frontendRoot = path.dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = path.join(frontendRoot, '..');
 const sharedRoot = path.join(monorepoRoot, 'shared');
 
-function nextPublicEnvDefine(): Record<string, string> {
+function publicEnvDefine(): Record<string, string> {
   const values: Record<string, string | undefined> = {
     ...(process.env as Record<string, string | undefined>),
-    NEXT_PUBLIC_LOCALE_VERSION: computeLocaleContentVersion(path.join(frontendRoot, 'locales')),
-    NEXT_PUBLIC_APP_BUILD: process.env.RELEASE_TAG?.trim() || 'dev',
+    VITE_LOCALE_VERSION: computeLocaleContentVersion(path.join(frontendRoot, 'locales')),
+    VITE_APP_BUILD: process.env.RELEASE_TAG?.trim() || 'dev',
   };
   const define: Record<string, string> = {};
   for (const [key, value] of Object.entries(values)) {
-    if (key.startsWith('NEXT_PUBLIC_')) {
+    if (key.startsWith('VITE_')) {
       define[`process.env.${key}`] = value === undefined ? 'undefined' : JSON.stringify(value);
     }
   }
   return define;
 }
 
-/** Dev-only endpoint matching the former /e2e-runtime-bootstrap.js route handler. */
+/** Dev-only endpoint and head script for the E2E runtime bootstrap (absent from production builds). */
 function e2eRuntimeBootstrapPlugin(): Plugin {
   return {
     name: 'myrm-e2e-runtime-bootstrap',
+    apply: 'serve',
+    transformIndexHtml() {
+      return [
+        {
+          tag: 'script',
+          attrs: { id: 'e2e-runtime-bootstrap', src: '/e2e-runtime-bootstrap.js' },
+          injectTo: 'head-prepend',
+        },
+      ];
+    },
     configureServer(server) {
       server.middlewares.use('/e2e-runtime-bootstrap.js', (req, res, next) => {
         if (req.method !== 'GET') {
@@ -126,7 +136,7 @@ export default defineConfig(({ mode }) => {
         '@shared': sharedRoot,
       },
     },
-    define: isTest ? {} : nextPublicEnvDefine(),
+    define: isTest ? {} : publicEnvDefine(),
     server: {
       host: '127.0.0.1',
       port: Number(process.env.MYRM_FRONTEND_PORT || 3000),

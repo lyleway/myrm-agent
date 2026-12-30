@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessCard } from '../AccessCard';
 import { PORT, cardProps, doubles, requirement, resetDoubles, type CardOptions } from './accessCardTestKit';
 
-vi.mock('use-intl', async () => (await import('./accessCardTestKit')).nextIntlMock);
+vi.mock('use-intl', async () => (await import('./accessCardTestKit')).intlMock);
 vi.mock(import('@/lib/deploy-mode'), async (importOriginal) => ({
   ...(await importOriginal()),
   ...(await import('./accessCardTestKit')).deployModeOverrides,

@@ -11,7 +11,6 @@
  * Strictly under 200 lines. Zero `any`.
  */
 
-'use client';
 
 import React, { useCallback, useEffect } from 'react';
 import { ListOrdered, X, ArrowRight, MessageSquare } from 'lucide-react';

@@ -9,7 +9,6 @@
  * Per-message action button rendered in UserMessage toolbar. Sets target in useRewindStore.
  */
 
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { Undo2 } from 'lucide-react';

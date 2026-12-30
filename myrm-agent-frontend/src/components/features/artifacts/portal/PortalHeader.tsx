@@ -1,4 +1,3 @@
-'use client';
 
 import { X as Cancel01Icon, Download as Download01Icon, Copy as Copy01Icon, Check as Tick01Icon, ExternalLink as LinkSquare01Icon, Code as CodeIcon, Eye as ViewIcon, Maximize2 as Maximize01Icon, Minimize2 as Minimize01Icon, MousePointer2 as Cursor02Icon, MessageSquarePlus as CommentAdd02Icon, Quote as LeftToRightBlockQuoteIcon, CornerDownRight as SquareArrowMoveRightDownIcon, GitCompare as GitCompareIcon, PenLine as PencilEdit01Icon } from 'lucide-react';
 import React from 'react';

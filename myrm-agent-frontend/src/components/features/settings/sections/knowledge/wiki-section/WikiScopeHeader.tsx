@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/primitives/select (POS: 下拉选择), @/components/agent/builtin-agent-i18n::getBuiltinAgentName (POS: 内置智能体的本地化名称)

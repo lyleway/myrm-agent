@@ -8,7 +8,6 @@
  * [POS]
  * 看板主视图的标题与全局动作入口；只负责展示与触发回调，状态与副作用都在主视图。
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { Layers, Sparkles, Users, GitCompare } from 'lucide-react';

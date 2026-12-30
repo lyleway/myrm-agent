@@ -14,7 +14,6 @@
  * arrives afterwards (microphone, peer connection) and reports nothing.
  */
 
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';

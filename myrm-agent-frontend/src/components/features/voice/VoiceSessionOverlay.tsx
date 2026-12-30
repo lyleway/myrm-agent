@@ -10,7 +10,6 @@
  * interim transcripts, and interrupt controls for active voice conversations.
  */
 
-'use client';
 
 import { memo, useCallback, useEffect, useRef } from 'react';
 

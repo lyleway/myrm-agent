@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Workspace file browser component for Web/SaaS environments

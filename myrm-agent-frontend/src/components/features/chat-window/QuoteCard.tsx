@@ -1,4 +1,3 @@
-'use client';
 
 import { X, Quote } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';

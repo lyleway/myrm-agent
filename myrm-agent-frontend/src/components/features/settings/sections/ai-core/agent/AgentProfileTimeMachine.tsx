@@ -3,7 +3,6 @@
  * [OUTPUT] AgentProfileTimeMachine: Agent 配置快照历史与按版本回滚
  * [POS] AgentEditPanel 底部折叠面板，提供 WebUI 配置时光机能力
  */
-'use client';
 
 import { History as WorkHistoryIcon, Clock as Clock01Icon } from 'lucide-react';
 import React, { useCallback, useState } from 'react';

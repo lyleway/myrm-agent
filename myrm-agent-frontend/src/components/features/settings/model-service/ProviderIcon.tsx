@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] provider-brand-icon-loaders::loadProviderBrandIconUrl (POS: 内置 Provider 品牌 SVG 按需加载)

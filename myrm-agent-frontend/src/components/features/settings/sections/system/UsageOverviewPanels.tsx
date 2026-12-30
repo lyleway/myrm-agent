@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/statistics::UsageStats, PromptCacheRadarData (POS: 用量统计 DTO), @/services/wiki/evidenceMetrics::WikiEvidenceSummary (POS: Wiki 证据汇总 DTO), ./UsageStatisticsCharts::StatCard

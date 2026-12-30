@@ -4,7 +4,7 @@ import type { ApprovalPayloadData } from '@/store/useApprovalStore';
 import { ExternalAgentPermissionContent } from '../ExternalAgentPermissionContent';
 import { makeApproval } from './approvalKit';
 
-vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).intlModule);
 
 afterEach(cleanup);
 

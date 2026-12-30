@@ -105,7 +105,7 @@ export function resetSidebarKit(): void {
 
 /* ─── module mock factories (`vi.mock(path, async () => (await import('./sidebarKit')).xMock())`) ─── */
 
-/** One router for every call, like Next's, so effects and callbacks keyed on it stay put between renders. */
+/** One stable router object for every call, so effects and callbacks keyed on it stay put between renders. */
 const router = { push: kit.push };
 
 export const navigationMock = () => ({
@@ -302,8 +302,8 @@ const FilePreviewStub = (props: PreviewProps) => (
   </div>
 );
 
-/** `next/dynamic` that resolves the two workspace panels synchronously, picking the stub by the loader's import. */
-export const nextDynamicMock = () => ({
+/** `@/lib/dynamic` that resolves the two workspace panels synchronously, picking the stub by the loader's import. */
+export const dynamicMock = () => ({
   default: (loader: () => Promise<unknown>) => {
     const source = String(loader);
     if (source.includes('WorkspaceFileBrowser')) {

@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo } from 'react';
 import type { McpAppView } from '@/store/chat/types';

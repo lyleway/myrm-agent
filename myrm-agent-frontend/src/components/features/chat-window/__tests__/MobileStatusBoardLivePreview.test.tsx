@@ -1,4 +1,3 @@
-'use client';
 
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { expectNonNull } from '@/test-utils/expectDefined';

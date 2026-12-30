@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useEffect, useState, useCallback } from 'react';
 import { useRouter } from '@/lib/router';

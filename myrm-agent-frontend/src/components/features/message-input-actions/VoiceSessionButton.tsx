@@ -17,7 +17,6 @@
  * useVoiceSession alone: a second listener here would act on the same event twice.
  */
 
-'use client';
 
 import { Headset as HeadsetIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';

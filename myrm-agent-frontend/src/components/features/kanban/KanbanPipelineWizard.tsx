@@ -10,7 +10,6 @@
  * [POS]
  * 看板头部入口打开的弹层；创建中不响应 Esc。估算在沙盒版显示 WU 与创建后余额，其余部署显示 token 估算。
  */
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'use-intl';

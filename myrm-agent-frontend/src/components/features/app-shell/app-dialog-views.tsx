@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Prompt and choice dialogs of the app dialog host; confirmations reuse ConfirmDialog.

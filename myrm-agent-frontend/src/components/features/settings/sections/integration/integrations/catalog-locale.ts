@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] use-intl::useLocale (POS: 当前界面语言)

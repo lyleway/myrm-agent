@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Artifact inline annotations: anchor hashing, fuzzy relocation, review message

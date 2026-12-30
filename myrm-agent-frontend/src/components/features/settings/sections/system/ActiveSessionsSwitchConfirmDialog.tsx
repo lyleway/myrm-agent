@@ -11,7 +11,6 @@
  * （切换会中断进行中的轮次，已保存的会话记录保留）。父组件持有开关与回调，本组件无状态副作用。
  */
 
-'use client';
 
 import { useTranslations } from 'use-intl';
 import {

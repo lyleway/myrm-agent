@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/primitives/badge::Badge (POS: 状态徽标), use-intl (POS: batchDirectory 文案), @/services/batch-directory::BatchProjectStatus (POS: 项目状态)

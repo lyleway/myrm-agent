@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 // @bun-test-dom
-'use client';
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';

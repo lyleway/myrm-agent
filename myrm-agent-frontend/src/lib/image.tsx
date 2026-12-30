@@ -3,11 +3,11 @@
  * - native img element (POS: browser image decoding/layout)
  *
  * [OUTPUT]
- * - default Image: drop-in replacement for next/image using a plain img element
+ * - default Image: plain img wrapper translating fill/priority props into inline styles
  *
  * [POS]
- * Both the Tauri desktop build and this static SPA serve images without an optimizer, so Next's image loader is
- * removed; fill/layout props are translated to inline styles that keep the same box model.
+ * The Tauri desktop build and this static SPA serve images directly without an optimizer; fill/layout props are
+ * translated to inline styles that keep the same box model.
  */
 
 import type { CSSProperties, ImgHTMLAttributes } from 'react';

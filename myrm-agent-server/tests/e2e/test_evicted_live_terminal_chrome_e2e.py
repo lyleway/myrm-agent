@@ -53,7 +53,7 @@ _PROGRESS_STEPS_READY_JS = f"""(() => {{
   const msg = (store?.messages || []).find(
     (item) => item.role === 'assistant' && (item.content || '').includes(target),
   );
-  const errorOverlay = !!document.querySelector('nextjs-portal, nextjs-error-overlay');
+  const errorOverlay = !!document.querySelector('vite-error-overlay');
   if (!msg) return {{
     ready: false,
     count: store?.messages?.length ?? 0,
@@ -160,7 +160,7 @@ def _run_drawer_flow(
         """(() => {
           const drawer = document.querySelector('[data-testid="evicted-output-drawer"]');
           const viewBtns = [...document.querySelectorAll('[data-testid="evicted-view-full-output"]')].length;
-          const overlay = document.querySelector('nextjs-portal, nextjs-error-overlay');
+          const overlay = document.querySelector('vite-error-overlay');
           return {
             drawerMounted: !!drawer,
             viewBtnCount: viewBtns,

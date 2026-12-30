@@ -1,4 +1,3 @@
-'use client';
 
 import { useState, useMemo } from 'react';
 import { Wrench, Search, ChevronDown, ChevronRight } from 'lucide-react';

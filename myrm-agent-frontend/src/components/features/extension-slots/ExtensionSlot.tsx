@@ -13,7 +13,6 @@
  * 依次进行渲染；若无匹配项则展示可选的 fallback。
  */
 
-'use client';
 
 import { memo, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';

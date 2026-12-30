@@ -61,7 +61,7 @@ DORMANT_FOR = timedelta(hours=3)
 RECENT_FOR = timedelta(minutes=2)
 
 _LOCALES_DIR = Path(__file__).resolve().parents[3] / "myrm-agent-frontend" / "locales"
-_LOCALE_COOKIE = "NEXT_LOCALE"
+_LOCALE_COOKIE = "MYRM_LOCALE"
 
 _AREAS = ("支付网关", "订单中心", "库存服务", "用户画像", "消息推送", "搜索索引", "风控引擎", "报表仓库")
 _RISKS = (

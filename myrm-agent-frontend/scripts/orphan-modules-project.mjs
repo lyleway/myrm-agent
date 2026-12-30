@@ -10,7 +10,7 @@ import { walkSourceFiles } from './source-files.mjs';
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx']);
 /** `src/` 之外会引用 `src/` 模块的文件扩展名。 */
-export const CONSUMER_EXTENSIONS = new Set(['.ts', '.mjs', '.cjs', '.js']);
+export const CONSUMER_EXTENSIONS = new Set(['.ts', '.mts', '.mjs', '.cjs', '.js']);
 
 function toSourceFile(root, file) {
   return { path: relative(root, file).split(sep).join('/'), source: readFileSync(file, 'utf8') };

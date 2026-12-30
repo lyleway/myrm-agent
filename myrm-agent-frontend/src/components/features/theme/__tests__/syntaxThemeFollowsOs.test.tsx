@@ -9,12 +9,12 @@ import CodeBlock from '@/components/features/markdown-render-tools/CodeBlock';
 import { EnhancedSyntaxHighlighter } from '@/components/features/message-box/progress-steps/renderers/EnhancedSyntaxHighlighter';
 import { DiffViewer } from '@/lib/diff/DiffViewer';
 
-/** What next-themes reports when the user picked "follow the system" and the OS is dark. */
+/** What the theme provider reports when the user picked "follow the system" and the OS is dark. */
 const mockThemes = vi.hoisted(() => ({
   current: { theme: 'system', resolvedTheme: 'dark' } as { theme: string; resolvedTheme: string },
 }));
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => mockThemes.current,
 }));
 

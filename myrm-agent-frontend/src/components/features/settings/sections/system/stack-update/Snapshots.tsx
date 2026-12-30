@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { QueuedRestartNotice } from '@/components/features/instance-archive/QueuedRestartNotice';

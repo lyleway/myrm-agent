@@ -1,4 +1,3 @@
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { DoctorDashboard } from '@/components/features/health/DoctorDashboard';

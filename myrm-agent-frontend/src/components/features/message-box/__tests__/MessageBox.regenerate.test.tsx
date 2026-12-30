@@ -1,4 +1,3 @@
-'use client';
 
 import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

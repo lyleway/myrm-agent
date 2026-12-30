@@ -14,7 +14,6 @@
  * Only one API instance speaks at a time: starting speech stops whichever instance (message row) was speaking.
  */
 
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';

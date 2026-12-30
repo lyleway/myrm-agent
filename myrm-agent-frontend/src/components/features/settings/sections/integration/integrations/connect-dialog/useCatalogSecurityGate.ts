@@ -11,7 +11,6 @@
  * [POS]
  * 连接对话框的启用层：连接前统一过安全闸门，通过后落库并通知调用方。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
 import { useTranslations } from 'use-intl';

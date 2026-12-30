@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Catchup inbox: the chats that moved on while the user was elsewhere.

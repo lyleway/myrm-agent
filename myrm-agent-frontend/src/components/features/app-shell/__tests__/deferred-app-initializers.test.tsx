@@ -8,7 +8,7 @@ import DeferredAppInitializers from '../deferred-app-initializers';
 const isAppWindow = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/tauri/useIsAppWindow', () => ({ useIsAppWindow: isAppWindow }));
 
-// next/dynamic resolves its loader on the client after mount; a lazy component makes the same load observable here.
+// @/lib/dynamic resolves its loader on the client after mount; a lazy component makes the same load observable here.
 vi.mock('@/lib/dynamic', async () => {
   const React = await import('react');
   return {

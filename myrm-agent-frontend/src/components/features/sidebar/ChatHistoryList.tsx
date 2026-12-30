@@ -1,4 +1,3 @@
-'use client';
 
 import type { ChatItem } from '@/services/chat';
 import useChatStore from '@/store/useChatStore';

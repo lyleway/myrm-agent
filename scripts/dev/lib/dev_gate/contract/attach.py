@@ -22,10 +22,8 @@ SHARED_ATTACH_RECOVERY_WAIT_SEC: Final[int] = 360
 # parallel attach fail before ui-heal could restore a cold-compiling frontend
 # (regression vs"≥ heal+120"; dogpile is solved by flock, not by cap).
 # attach UI heal must cover frontend cold compile + post-ensure warm streak (not 72s).
-# Measured 2026-09-17 with the Turbopack disk cache off: dev cold compile of `/` takes 85s–282s.
-# `next.config.ts` enables the cache by default, but a first start, a poisoned-cache recovery and
-# MYRM_DISABLE_TURBOPACK_DISK_CACHE=1 still pay the full cold compile, so the ensure subprocess budget
-# must exceed the coldest observed compile or the heal leader SIGTERMs its own child mid-compile.
+# Historical cold-compile baseline: a full cold compile of `/` took 85s–282s. The ensure subprocess budget
+# must stay above the coldest observed compile or the heal leader SIGTERMs its own child mid-compile.
 # This stays SSOT: no caller may hardcode a smaller subprocess_timeout_sec.
 E2E_ATTACH_UI_HEAL_POST_ENSURE_FLOOR_SEC: Final[int] = 120
 E2E_ATTACH_UI_HEAL_TIMEOUT_FLOOR_SEC: Final[int] = 300
@@ -81,7 +79,7 @@ def attach_ui_heal_timeout_sec(active_leases: int = 0) -> int:
 def attach_ui_heal_ensure_subprocess_sec(active_leases: int = 0) -> int:
     """Budget for the ``dev-stack.sh frontend-only ensure`` child inside the heal leader.
 
-    Must exceed the coldest Turbopack dev compile plus the inner ensure wait, otherwise
+    Must exceed the coldest dev compile plus the inner ensure wait, otherwise
     the leader kills a healthy in-flight compile (observed 282s compile vs a 90s budget)
     and enters a restart loop that never reaches HTTP 200. The outer wall is always at
     least as large as this budget, so bounding it cannot exceed the attach contract.

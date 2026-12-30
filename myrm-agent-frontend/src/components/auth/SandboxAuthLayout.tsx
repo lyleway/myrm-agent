@@ -3,7 +3,6 @@
  * [OUTPUT] SandboxAuthLayout: SaaS 认证页分屏壳层（品牌区 + 玻璃表单区）
  * [POS] SaaS 登录/邮箱验证页共享布局，响应式 lg 分屏
  */
-'use client';
 
 import type { ReactNode } from 'react';
 import { useTranslations } from 'use-intl';

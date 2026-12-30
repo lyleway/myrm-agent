@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./BatchStatusBadges::BATCH_TONE (POS: 危险色调), use-intl (POS: batchDirectory 文案)

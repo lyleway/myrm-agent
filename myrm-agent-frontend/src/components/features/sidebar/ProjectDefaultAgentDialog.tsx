@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/useAgentStore, @/store/useProjectStore

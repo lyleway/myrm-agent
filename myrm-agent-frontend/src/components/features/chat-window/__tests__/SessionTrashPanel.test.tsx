@@ -8,7 +8,7 @@ import { deferred } from '@/test-utils/deferred';
 import SessionTrashPanel from '../SessionTrashPanel';
 import { kit, serveTrash, trashed, trashedChats } from './trashKit';
 
-vi.mock('use-intl', async () => (await import('./trashKit')).nextIntlMock());
+vi.mock('use-intl', async () => (await import('./trashKit')).intlMock());
 vi.mock('@/services/chatTrash', async () => (await import('./trashKit')).chatTrashServiceMock());
 vi.mock('@/hooks/shared/useToast', async () => (await import('./trashKit')).toastHookMock());
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] diff::createPatch (POS: 文本 diff 生成，带耗时上限); lib/diff/DiffViewer (POS: unified diff 可视化)

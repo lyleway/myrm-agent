@@ -1,4 +1,3 @@
-'use client';
 
 import { IconRefresh } from '@/components/features/icons/PremiumIcons';
 import {

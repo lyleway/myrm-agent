@@ -43,7 +43,6 @@ _SCAN_SKIP_DIRS: frozenset[str] = frozenset(
         ".ruff_cache",
         "dist",
         "build",
-        ".next",
         ".nuxt",
         "target",
         "out",

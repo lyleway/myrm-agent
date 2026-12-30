@@ -16,7 +16,6 @@
  * exists the browser asks before the page is closed or reloaded. A draft is kept exactly while its text differs from
  * the file; saving, discarding or typing the file's text back forgets it.
  */
-'use client';
 
 import { create } from 'zustand';
 import type { WorkspaceTextSnapshot, WorkspaceTextWritten } from '@/services/workspaceText';

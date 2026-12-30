@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [POS] 版本更新后"What's New"弹窗

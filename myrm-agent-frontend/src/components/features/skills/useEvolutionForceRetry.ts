@@ -3,7 +3,6 @@
  * [OUTPUT] useEvolutionForceRetry: 审计行「强制重试」的进行中状态与提交动作；canForceRetry: 审计行是否还有可重试的技能
  * [POS] features/skills 进化审计面板的重试逻辑；技能被防自动修改保护锁定时服务端返回 409，给出解锁指引而非泛化失败
  */
-'use client';
 
 import { useState } from 'react';
 import { toast } from 'sonner';

@@ -24,7 +24,7 @@ const prefixed: Record<string, (key: string) => string> = {
 vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => prefixed[namespace] ?? stableT,
 }));
-vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
+vi.mock('@/lib/theme', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 vi.mock('@/lib/utils/chat-export', () => ({

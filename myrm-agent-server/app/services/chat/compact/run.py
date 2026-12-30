@@ -14,7 +14,7 @@
 
 [POS]
 A compaction has a model summarise a whole history and takes tens of seconds to minutes, longer than a proxy between the
-page and this server lets one request wait (Next's rewrite 30 s, a customer's nginx or load balancer 60 s). The request
+page and this server lets one request wait (a local proxy may cut at 30 s, a customer nginx or load balancer at 60 s). The request
 therefore only starts the run and names it, and the page asks for that run by its id until it ends.
 Runs are kept by id, the newest ``COMPACT_RUN_HISTORY`` of them: a page reads the run it started even after another
 request for the same chat started a later one, and what is kept does not grow with the compactions callers start. A

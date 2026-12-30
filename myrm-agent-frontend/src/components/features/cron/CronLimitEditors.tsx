@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./CronDeliveryEditors::EditorProps (POS: 任务详情编辑器共用 props), @/services/cron::updateCronJob (POS: 任务字段更新), @/lib/utils/timeUtils::parseServerTimestamp, toDatetimeLocalValue (POS: 服务端 UTC 时间戳与本地时间输入框文本互转)

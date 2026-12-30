@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态), @/store/useChatStore (POS: 可绑定的会话列表), @/store/useProviderStore (POS: 默认模型)

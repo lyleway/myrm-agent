@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与已连接渠道), ../CronDeliveryEditors::{IM_CHANNELS, needsDeliveryTarget} (POS: 渠道文案与收件人判定), @/store/useAgentStore (POS: 可绑定的 Agent), ../cron-utils::PILL_TOGGLE_CLASS (POS: 胶囊切换样式)

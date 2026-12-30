@@ -87,7 +87,6 @@ _IGNORED_PATH_PREFIXES: tuple[str, ...] = (
     "dist/",
     "build/",
     "__pycache__/",
-    ".next/",
     ".cache/",
 )
 

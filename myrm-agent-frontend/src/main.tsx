@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router-dom';
 import './app/globals.css';
 import './app/fonts.css';
 import { createAppRouter } from '@/app/router';
+import E2eBridgeLoader from '@/components/dev/E2eBridgeLoader';
 import { loadClientShellMessages, resolveInitialLocale } from '@/i18n/client-messages';
 
 async function bootstrap(): Promise<void> {
@@ -12,7 +13,12 @@ async function bootstrap(): Promise<void> {
   if (!root) {
     throw new Error('Root element #root is missing from index.html');
   }
-  createRoot(root).render(<RouterProvider router={createAppRouter(locale, shellMessages)} />);
+  createRoot(root).render(
+    <>
+      {process.env.NODE_ENV !== 'production' && <E2eBridgeLoader />}
+      <RouterProvider router={createAppRouter(locale, shellMessages)} />
+    </>,
+  );
 }
 
 void bootstrap();

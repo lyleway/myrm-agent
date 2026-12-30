@@ -10,7 +10,6 @@
  * [POS]
  * 任务卡片的展开详情视图，只渲染 `useKanbanTaskCardDetails` 交来的数据，自身不持有状态。
  */
-'use client';
 
 import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';

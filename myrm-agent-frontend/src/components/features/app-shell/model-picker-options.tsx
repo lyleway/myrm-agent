@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/config/providerTypes::getRoutedModelName (POS: 路由名), ./model-picker-catalog (POS: 选择器数据类型)

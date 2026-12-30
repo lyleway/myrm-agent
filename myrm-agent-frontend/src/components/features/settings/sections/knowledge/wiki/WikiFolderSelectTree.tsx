@@ -1,4 +1,3 @@
-'use client';
 
 import { Folder } from 'lucide-react';
 import { Tree } from 'react-arborist';

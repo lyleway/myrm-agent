@@ -12,7 +12,6 @@
  * Strictly under 220 lines. Zero `any`.
  */
 
-'use client';
 
 import React from 'react';
 import { ChevronUp, ChevronDown, ListOrdered } from 'lucide-react';

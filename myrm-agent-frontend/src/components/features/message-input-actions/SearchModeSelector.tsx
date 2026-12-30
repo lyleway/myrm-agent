@@ -10,7 +10,6 @@
  * [POS]
  * Action mode picker. Renders a segmented control that lets a user into the fast mode only through the search-service gate.
  */
-'use client';
 
 import { Network as AiNetworkIcon } from 'lucide-react';
 import { useRef } from 'react';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Context compaction branch bookmarks list and quick fork controls.

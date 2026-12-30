@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * 全局快捷键录制输入框：聚焦即录制，Esc 取消，Backspace/Delete 清空。

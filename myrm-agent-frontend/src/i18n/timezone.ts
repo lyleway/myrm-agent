@@ -9,7 +9,7 @@
  * deployments).
  */
 export function getDefaultTimezone(): string {
-  const override = process.env.NEXT_PUBLIC_DEFAULT_TIMEZONE?.trim();
+  const override = process.env.VITE_DEFAULT_TIMEZONE?.trim();
   if (override) {
     return override;
   }

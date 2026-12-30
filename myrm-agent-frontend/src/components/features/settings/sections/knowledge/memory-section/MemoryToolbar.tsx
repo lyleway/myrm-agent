@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useMemoryImportExport::MemoryImportExport (POS: 导入导出状态与动作), @/components/primitives/tooltip (POS: 悬浮提示)

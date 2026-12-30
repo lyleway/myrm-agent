@@ -4,7 +4,6 @@
  * 用户管理自定义命令
  */
 
-'use client';
 
 import { useState } from 'react';
 import { useTranslations } from 'use-intl';

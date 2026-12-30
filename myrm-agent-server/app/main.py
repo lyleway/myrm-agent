@@ -119,7 +119,7 @@ register_exception_handlers(app)
 app.add_exception_handler(404, not_found_handler)
 app.add_exception_handler(Exception, general_exception_handler)
 # 必须在全部 include_router 之后：以已注册路由表为准，为以斜杠结尾的集合端点补齐「去斜杠」别名，
-# 避免经 Next 代理（尾斜杠被吃掉）后触发跨源 307，导致桌面端会话/项目列表加载失败。
+# 避免经本地代理（尾斜杠被吃掉）后触发跨源 307，导致桌面端会话/项目列表加载失败。
 register_trailing_slash_aliases(app)
 register_spa_static(app)
 

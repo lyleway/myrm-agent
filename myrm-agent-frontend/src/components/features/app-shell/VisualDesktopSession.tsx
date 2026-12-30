@@ -11,7 +11,6 @@
  * 被放弃的会话迟到的回复不会落到新会话上。
  */
 
-'use client';
 
 import dynamic from '@/lib/dynamic';
 import { useEffect, useState } from 'react';

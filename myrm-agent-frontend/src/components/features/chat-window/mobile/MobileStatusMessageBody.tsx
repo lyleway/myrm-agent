@@ -1,4 +1,3 @@
-'use client';
 
 import { useCallback } from 'react';
 import { Activity, BrainCircuit, ShieldCheck, Check, X, Download, ExternalLink, FileText } from 'lucide-react';

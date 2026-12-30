@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/eval, @/components/primitives/dialog, @/hooks/shared/useToast

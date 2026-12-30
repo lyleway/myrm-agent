@@ -10,7 +10,7 @@ the same extension-substitution + index rules the bundler uses.
 
 Scope notes:
 
-- Bare specifiers (``react``, ``next/server``, ``katex/dist/katex.min.css``) are
+- Bare specifiers (``react``, ``react-router-dom``, ``katex/dist/katex.min.css``) are
   resolved by Node/bundler and intentionally skipped.
 - Test doubles (``vi.mock``/``jest.mock``) are skipped: a mock may name a module
   that is absent without affecting the shipped app.
@@ -29,7 +29,7 @@ import re
 import sys
 from pathlib import Path
 
-_PRUNE_DIRS = frozenset({"node_modules", ".next", "dist", "build", ".turbo"})
+_PRUNE_DIRS = frozenset({"node_modules", "dist", "build"})
 _SOURCE_SUFFIXES = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
 _SUBSTITUTIONS = ("", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", ".cjs", ".json", ".css", ".scss")
 _INDEX_NAMES = ("index.ts", "index.tsx", "index.mts", "index.js", "index.jsx", "index.mjs", "index.json")

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * The code editor of the workspace file preview (Monaco): syntax colours, find and replace, multiple cursors, a

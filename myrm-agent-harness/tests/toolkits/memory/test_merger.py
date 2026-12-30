@@ -273,11 +273,11 @@ def test_supplement_content_merging() -> None:
         content="用户是全栈工程师",
         confidence=0.85,
     )
-    candidate = "用户是全栈工程师，擅长 FastAPI 与 Next.js"
+    candidate = "用户是全栈工程师，擅长 FastAPI 与 Vue"
 
     decision = merger.evaluate(existing_mem, candidate)
     assert decision.state == MergeState.SUPPLEMENT
-    assert decision.merged_content == "用户是全栈工程师，擅长 FastAPI 与 Next.js"
+    assert decision.merged_content == "用户是全栈工程师，擅长 FastAPI 与 Vue"
     assert decision.updated_confidence == 0.85
 
 

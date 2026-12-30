@@ -4,7 +4,7 @@ import { PolymorphicApprovalCard } from '@/components/approval/PolymorphicApprov
 import type { ApprovalPayload, ApprovalPayloadData } from '@/store/useApprovalStore';
 import { makeApproval } from './approvalKit';
 
-vi.mock('use-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).intlModule);
 vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('sonner', () => ({ toast: { custom: vi.fn(), dismiss: vi.fn(), error: vi.fn() } }));
 vi.mock('@/store/useApprovalStore', () => ({

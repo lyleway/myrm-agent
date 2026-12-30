@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import { ShieldCheck, ShieldX } from 'lucide-react';

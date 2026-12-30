@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [POS] Tauri 桌面端更新交接结果感知 Hook

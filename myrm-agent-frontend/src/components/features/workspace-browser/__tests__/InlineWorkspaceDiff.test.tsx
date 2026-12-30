@@ -11,7 +11,7 @@ vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ theme: 'light', resolvedTheme: 'light' }),
 }));
 

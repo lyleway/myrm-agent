@@ -11,7 +11,6 @@
  * 成长进化中心技能健康度组件。解决盲目过滤与死特性问题，直观呈现 Harness 纯规则健康分与治理处置建议。
  * 只展示近 7 天有运行的技能；沉睡与归档由技能库（SkillCard）的 Curator 生命周期徽章呈现。
  */
-'use client';
 
 import { useState } from 'react';
 import Link from '@/lib/router-link';

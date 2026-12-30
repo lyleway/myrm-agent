@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与选项), ../cron-utils::PILL_TOGGLE_CLASS (POS: 胶囊切换样式), ./cronCreateModel (POS: 任务类型与哨兵值)

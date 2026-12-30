@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory (POS: 筛选 / 排序状态), @/services/memory::TagStatsItem (POS: 标签统计), MemoryTypeIcon (POS: 类型图标)

@@ -10,7 +10,6 @@
  * keyboard focus and never blocks pointer events outside its own pill.
  */
 
-'use client';
 
 import { memo } from 'react';
 import { ChevronUp } from 'lucide-react';

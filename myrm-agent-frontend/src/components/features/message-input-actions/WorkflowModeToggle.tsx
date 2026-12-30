@@ -1,4 +1,3 @@
-'use client';
 
 import { cn } from '@/lib/utils/classnameUtils';
 import { useTranslations } from 'use-intl';

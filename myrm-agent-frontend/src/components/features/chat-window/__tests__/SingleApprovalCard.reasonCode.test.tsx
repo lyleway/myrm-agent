@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * The reason line of an approval card is worded from the harness's stable reason code in the viewer's language;

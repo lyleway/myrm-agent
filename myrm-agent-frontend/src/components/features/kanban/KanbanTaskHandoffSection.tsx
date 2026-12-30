@@ -11,7 +11,6 @@
  * target agent delegation, and timeline visualization of handoff history.
  */
 
-'use client';
 
 import { useState, useMemo } from 'react';
 import { toast } from 'sonner';

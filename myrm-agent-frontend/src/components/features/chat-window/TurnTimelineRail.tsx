@@ -18,7 +18,6 @@
  * In-Flight 流式轮次动态合成、视口阅读进度实时罗盘联动，悬浮或键盘聚焦刻度时显示轮次预览。
  */
 
-'use client';
 
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '@/store/chat/types';

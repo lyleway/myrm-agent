@@ -49,7 +49,7 @@ Do **not** equate “stable layout” with “100% cache hit”. Observe provide
 | Chat `ContextUsageIndicator` | All GUI users | **Yes** — `health.cache.cache_hit_rate` from provider usage |
 | Session trace / OTLP | Ops, analytics | **Yes** — `prompt_cache_hit_ratio` / `cache_read_*` |
 | Memory command center ephemeral metrics | Advanced / session overrides | **No** — layout & in-flight delta count only; do not show fake percentages |
-| Memory command center **Two-layer studio** | Lab / API preview only (`NEXT_PUBLIC_MEMORY_LABS=1`) | **No** — cadence/dialectic experiments; its output is never injected into agent turns. |
+| Memory command center **Two-layer studio** | Lab / API preview only (`VITE_MEMORY_LABS=1`) | **No** — cadence/dialectic experiments; its output is never injected into agent turns. |
 | Settings → Runtime snapshot | Local / desktop ops | **N/A** — liveness & memory pressure (`GET /api/v1/ops/snapshot`); not cache hit rate |
 
 ## Product copy

@@ -1,4 +1,3 @@
-'use client';
 
 import { Undo2, Check, AlertCircle, ChevronDown, ChevronRight } from 'lucide-react';
 import { useState, useCallback, useEffect } from 'react';

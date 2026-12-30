@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/wikiService::WikiRetrievalTrace (POS: 问答的检索轨迹)

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/primitives/alert-dialog (POS: Radix AlertDialog 封装), use-intl (POS: 取消按钮文案)

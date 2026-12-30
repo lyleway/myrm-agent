@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Undo capsule for the file changes an unattended goal run has made.

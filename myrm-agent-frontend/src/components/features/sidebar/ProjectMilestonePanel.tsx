@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/useMilestoneStore (POS: 里程碑状态管理), @/store/useProjectStore, ./assessmentImportError::resolveAssessmentImportErrorMessage

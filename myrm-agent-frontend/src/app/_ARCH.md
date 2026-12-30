@@ -21,7 +21,7 @@
 | `/journey`                                  | 学习旅程统一页（成长仪表盘 + 知识图谱 + 技能趋势）                                                                                                                                                                                                                                                                                  | 全模式          |
 | `/growth`                                   | 301 重定向 → `/journey`                                                                                                                                                                                                                                                                                                             | 全模式          |
 | `/pricing`, `/subscription`, `/payment/*`   | 计费与订阅                                                                                                                                                                                                                                                                                                                          | SaaS 为主       |
-| `/e2e-runtime-bootstrap.js`                 | 开发期由 `vite.config.mts` 的 dev middleware 提供 `components/dev/e2e-runtime-bootstrap.js`（E2E 运行时绑定脚本，`Cache-Control: no-store`）；生产构建不提供该端点，脚本不放 `public/` | 非生产构建      |
+| `/e2e-runtime-bootstrap.js`                 | 开发期由 `vite.config.mts` 的 dev middleware 提供并由 dev-only 插件注入 `components/dev/e2e-runtime-bootstrap.js`（E2E 运行时绑定脚本，`Cache-Control: no-store`）；生产构建不包含该端点与引用，脚本不放 `public/` | 非生产构建      |
 
 ## Service Worker（Web PWA）
 
@@ -55,7 +55,7 @@
 
 ## 全局样式
 
-`globals.css` 只做入口（由 `layout.tsx` 引入），自身不含规则：依次引入 `tailwindcss`、`@tailwindcss/typography` 插件与各分片。Tailwind 按引入顺序把分片内联成一份样式表，所以引入顺序就是层叠顺序（同优先级规则后者胜出），新分片放在它所依赖的规则之后。前五个分片（`mermaid.css`、`focus-ring.css`、`numbered-code.css`、`workspace-code-editor.css`、`narrow-layout.css`）见上文「约束」，其后的分片依次为：
+`globals.css` 只做入口（由 `main.tsx` 引入），自身不含规则：依次引入 `tailwindcss`、`@tailwindcss/typography` 插件与各分片。Tailwind 按引入顺序把分片内联成一份样式表，所以引入顺序就是层叠顺序（同优先级规则后者胜出），新分片放在它所依赖的规则之后。前五个分片（`mermaid.css`、`focus-ring.css`、`numbered-code.css`、`workspace-code-editor.css`、`narrow-layout.css`）见上文「约束」，其后的分片依次为：
 
 | 文件                        | 地位 | 职责                                                                                                                                                                                                                                                | I/O/P |
 | --------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |

@@ -77,10 +77,10 @@ Always save the output as a `.arch.json` file (e.g. `system-architecture.arch.js
   "nodes": [
     {
       "id": "web-app",
-      "label": "Web Client (Next.js)",
+      "label": "Web Client (React + Vite)",
       "type": "frontend",
       "group_id": "client-tier",
-      "tech_stack": "Next.js / React 19",
+      "tech_stack": "React 19 / Vite",
       "description": "Responsive SPA delivering desktop and mobile UX",
       "status": "normal"
     },

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/useProjectStore, @/services/projects, ./ProjectChip, ./ProjectContextMenu,

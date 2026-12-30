@@ -1,5 +1,5 @@
 /**
- * [INPUT] next/navigation (POS: ?agentId= 范围参数与路由), @/services/agent::listAgents (POS: 智能体列表), @/components/agent/builtin-agent-i18n (POS: 内置智能体的本地化名称)
+ * [INPUT] @/lib/router (POS: ?agentId= 范围参数与路由), @/services/agent::listAgents (POS: 智能体列表), @/components/agent/builtin-agent-i18n (POS: 内置智能体的本地化名称)
  * [OUTPUT] useWikiScope: 当前智能体范围 (agentScopeId / 证据上下文键 / 范围名称)、可选智能体列表、范围修订号, 以及切换范围与前往知识图谱的动作
  * [POS] Wiki 面板的范围层: 范围只由 URL 的 agentId 决定, 每次范围变化修订号加一, 让按范围缓存的子面板重新挂载。
  */
