@@ -49,8 +49,18 @@ _ONE_TIME_CODE: Final = "one-time-code"
 _CODE_INPUT_TYPES: Final = frozenset({"", "text", "tel", "number"})
 # A code field that does not declare autocomplete="one-time-code" names itself by a whole word of its name, id,
 # placeholder or aria-label. Words, not substrings: "footprint" contains "otp" and names no code.
-_CODE_WORDS: Final = frozenset({"otp", "totp", "mfa", "2fa", "passcode", "authenticator", "verification", "verify"})
-_CODE_PHRASES: Final = ("onetime", "twofa")
+_CODE_WORDS: Final = frozenset({"otp", "totp", "mfa", "2fa", "passcode", "authenticator"})
+# Compound names of a code, matched inside the joined words. A word alone ("verify", "one time") names an address or
+# a purchase as readily as a code, so only the compound form counts.
+_CODE_PHRASES: Final = (
+    "onetimecode",
+    "onetimepassword",
+    "onetimepasscode",
+    "onetimepin",
+    "verificationcode",
+    "verifycode",
+    "twofa",
+)
 _CAMEL_BOUNDARY: Final = re.compile(r"(?<=[a-z])(?=[A-Z])")
 _WORD: Final = re.compile(r"[a-z0-9]+")
 

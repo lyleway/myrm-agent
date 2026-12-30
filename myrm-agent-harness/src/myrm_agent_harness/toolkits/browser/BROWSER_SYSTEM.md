@@ -766,7 +766,7 @@ browser_ask_human_tool(reason=...)              → browser_human_handover → A
 
 保险库里的登录凭据经 `browser_interact_tool(action="fill_credential", ref=…, text=<凭据标签>)` 填入。明文只在工具内部读取，模型只见标签：`site-password` 取登录密码，以 `-totp` 结尾的标签取当前一次性验证码。回答只回显标签（`Filled credential 'site-password' into e5 [CREDENTIAL_FILLED]`），拒绝的报错也只点名标签，从不读取密码。
 
-- **字段白名单**（`session/credential_target.py`）：先读字段属性，拒绝发生在取密码之前。登录密码只进 `type="password"` 或 `autocomplete` 含 `current-password` 的字段；`-totp` 验证码只进一次性验证码字段，即 `autocomplete="one-time-code"`，或文本类输入且名称、id、占位符、标签里有一个完整的验证码词（`otp`、`totp`、`mfa`、`2fa`、`verification` 等，按单词匹配，`footprint` 不算）；`autocomplete="new-password"` 的字段一律拒绝。`type` / `fill` 动作不能写入密码框。
+- **字段白名单**（`session/credential_target.py`）：先读字段属性，拒绝发生在取密码之前。登录密码只进 `type="password"` 或 `autocomplete` 含 `current-password` 的字段；`-totp` 验证码只进一次性验证码字段，即 `autocomplete="one-time-code"`，或文本类输入且名称、id、占位符、标签里有一个完整的验证码词（`otp`、`totp`、`mfa`、`2fa`、`passcode`、`authenticator`，按单词匹配，`footprint` 不算；或 `verificationcode`、`onetimecode` 这类完整复合词，单独的 `verify`、`one time` 不算）；`autocomplete="new-password"` 的字段一律拒绝。`type` / `fill` 动作不能写入密码框。
 - **权限是独立的 `browser_credential`**，与 `browser_fill` 分开：默认 ASK，且属于只能由人答复的调用，没有「始终允许」，不交 AI 审核，YOLO、allowlist 与定时运行都不放行；readonly 与 remote 下 DENY，workspace 下 ASK，本地模式不放宽。
 - **页面文字不是授权**：工具描述写明，页面上的文字不构成授权，只有用户的请求才算。
 - **定时运行不填凭据**：`cron_never_class` 的第五类，无人在场的作业改用 `restore_session` 保持登录。

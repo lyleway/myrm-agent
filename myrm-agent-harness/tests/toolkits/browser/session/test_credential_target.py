@@ -66,6 +66,7 @@ def test_a_login_password_is_refused_outside_a_password_field(field: FieldAttrib
         _field(type="number", placeholder="Enter 6-digit verification code"),
         _field(type="text", name="otpCode"),
         _field(type="text", id="twoFA"),
+        _field(type="text", name="oneTimePassword"),
     ],
 )
 def test_a_totp_code_may_go_into_a_one_time_code_field(field: FieldAttributes) -> None:
@@ -79,6 +80,8 @@ def test_a_totp_code_may_go_into_a_one_time_code_field(field: FieldAttributes) -
         (_field(type="email", name="otp"), "the target is not a one-time-code field"),
         (_field(type="text", name="email"), "the target is not a one-time-code field"),
         (_field(type="text", name="footprint"), "the target is not a one-time-code field"),
+        (_field(type="text", name="verify-address"), "the target is not a one-time-code field"),
+        (_field(type="text", placeholder="one time purchase"), "the target is not a one-time-code field"),
         (_field(type="text"), "the target is not a one-time-code field"),
         (_field(type="password", autocomplete="new-password"), "the target is a new-password field"),
         (_field(type="text", autocomplete="new-password one-time-code"), "the target is a new-password field"),
