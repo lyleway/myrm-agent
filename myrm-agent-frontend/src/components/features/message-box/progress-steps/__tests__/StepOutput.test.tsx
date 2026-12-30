@@ -6,6 +6,12 @@ import { StepItemsView, StepTerminal } from '../StepOutput';
 import { makeStep, searchItems } from './progressStepsKit';
 
 vi.mock('../renderers', async () => (await import('./progressStepsStubs')).rendererModule);
+vi.mock('../renderers/CodeRenderer', async () => ({
+  default: (await import('./progressStepsStubs')).rendererModule.CodeRenderer,
+}));
+vi.mock('../renderers/FilePathRenderer', async () => ({
+  default: (await import('./progressStepsStubs')).rendererModule.FilePathRenderer,
+}));
 
 // Source items also carry a url; kept out of a fresh literal so they type as url items, which is what they overlap with.
 const sourceItems = [{ index: 1, type: 'web', url: 'https://example.com/a' }];
@@ -40,14 +46,14 @@ describe('StepItemsView', () => {
     ['queries', [{ query: 'what is new' }], 'QueryItemsRenderer'],
     ['sources, which win over urls', sourceItems, 'SourcesRenderer'],
     ['urls', [{ url: 'https://example.com/a' }], 'URLItemsRenderer'],
-  ])('draws %s with %s only, at the step position of the message', (_name, items, renderer) => {
+  ])('draws %s with %s only, at the step position of the message', async (_name, items, renderer) => {
     renderItems(makeStep({ items }));
 
-    const drawn = screen.getAllByTestId(/.+/);
-    expect(drawn).toHaveLength(1);
-    expect(drawn[0]).toHaveAttribute('data-testid', renderer);
-    expect(drawn[0]).toHaveAttribute('data-message-id', 'msg-1');
-    expect(drawn[0]).toHaveAttribute('data-step-index', '3');
+    const drawn = await screen.findByTestId(renderer);
+    expect(screen.getAllByTestId(/.+/)).toHaveLength(1);
+    expect(drawn).toHaveAttribute('data-testid', renderer);
+    expect(drawn).toHaveAttribute('data-message-id', 'msg-1');
+    expect(drawn).toHaveAttribute('data-step-index', '3');
   });
 
   it('draws a plain text with the text renderer only', () => {

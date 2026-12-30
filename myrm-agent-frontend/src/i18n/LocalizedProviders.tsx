@@ -10,6 +10,7 @@
  * Root i18n provider assembly. The entry resolves the locale and loads shell namespaces before mounting the router.
  */
 import type { ReactNode } from 'react';
+import { useMatches } from 'react-router-dom';
 
 import type { Locale } from '@/i18n/config';
 import ClientIntlProvider from '@/i18n/ClientIntlProvider';
@@ -47,6 +48,10 @@ interface LocalizedProvidersProps {
 }
 
 export function LocalizedProviders({ locale, shellMessages, children }: LocalizedProvidersProps) {
+  const matches = useMatches();
+  const needsDeferred = !matches.some(
+    (match) => (match.handle as { localeChat?: boolean } | undefined)?.localeChat === true,
+  );
   // 开发者工具（UI 检查器、端口面板）只在本地开发模式渲染，生产包对终端用户不可见
   const isDev = process.env.NODE_ENV !== 'production';
 
@@ -57,7 +62,7 @@ export function LocalizedProviders({ locale, shellMessages, children }: Localize
         <ThemeProvider>
           <ThemeProfileProvider>
             <TooltipProvider delayDuration={300} skipDelayDuration={100}>
-              <ClientIntlProvider locale={locale} shellMessages={shellMessages}>
+              <ClientIntlProvider locale={locale} shellMessages={shellMessages} needsDeferred={needsDeferred}>
                 <ToastServiceInitializer />
                 <AuthInitializer />
                 <SettingsSyncInitializer />

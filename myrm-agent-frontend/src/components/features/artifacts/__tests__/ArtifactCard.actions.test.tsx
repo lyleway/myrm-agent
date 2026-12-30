@@ -39,7 +39,7 @@ describe('ArtifactCard publishing', () => {
     fireEvent.click(await screen.findByTitle('h'));
 
     expect(env.toast.error).toHaveBeenCalledWith('m', { description: 'h' });
-    expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-open', 'false');
+    expect(screen.queryByTestId('publish-modal')).toBeNull();
   });
 
   it('opens the publish dialog when the artifact can be published', async () => {
@@ -48,7 +48,7 @@ describe('ArtifactCard publishing', () => {
 
     fireEvent.click(await screen.findByTitle('publish.openModal'));
 
-    expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-open', 'true');
+    expect(await screen.findByTestId('publish-modal')).toHaveAttribute('data-open', 'true');
     expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-target', '');
   });
 
@@ -67,7 +67,7 @@ describe('ArtifactCard publishing', () => {
       expect(deploy).toHaveClass('opacity-60');
       fireEvent.click(deploy);
 
-      expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-open', 'true');
+      expect(await screen.findByTestId('publish-modal')).toHaveAttribute('data-open', 'true');
       expect(env.toast.error).not.toHaveBeenCalled();
       expect(unhandled).not.toHaveBeenCalled();
     } finally {
@@ -75,16 +75,18 @@ describe('ArtifactCard publishing', () => {
     }
   });
 
-  it('opens the dialog on a given target to republish, and forgets the target when closed', () => {
+  it('opens the dialog on a given target to republish, and forgets the target when closed', async () => {
     render(<ArtifactCard artifact={artifactOf()} />);
 
     fireEvent.click(screen.getByText('redeploy'));
-    expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-open', 'true');
+    expect(await screen.findByTestId('publish-modal')).toHaveAttribute('data-open', 'true');
     expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-target', 't1');
     fireEvent.click(screen.getByText('close-modal'));
 
-    expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-open', 'false');
-    expect(screen.getByTestId('publish-modal')).toHaveAttribute('data-target', '');
+    await waitFor(() => expect(screen.queryByTestId('publish-modal')).toBeNull());
+
+    fireEvent.click(screen.getByText('redeploy'));
+    expect(await screen.findByTestId('publish-modal')).toHaveAttribute('data-target', 't1');
   });
 
   it('shows the live link of a published artifact and opens it', async () => {
@@ -118,8 +120,11 @@ describe('ArtifactCard publishing', () => {
   });
 
   it('records a publication made in the dialog', async () => {
+    deployable(true);
     render(<ArtifactCard artifact={artifactOf()} />);
 
+    fireEvent.click(await screen.findByTitle('publish.openModal'));
+    await screen.findByTestId('publish-modal');
     fireEvent.click(screen.getByText('publish-done'));
 
     expect(screen.getByTestId('banners')).toHaveAttribute('data-count', '1');

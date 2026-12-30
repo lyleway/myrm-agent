@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, waitFor, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeMessages, openChat, probes, setUpChatTest, tearDownChatTest, type BrowserStubs } from './chatMocks';
 import Chat from '../Chat';
@@ -78,15 +78,17 @@ describe.each(MODES)('Chat shell around the %s list', (mode, count) => {
       expect(probes.clearConfigError).toHaveBeenCalledTimes(1);
     });
 
-    it('opens the session analytics dialog only for an active id and resets both ids on close', () => {
+    it('opens the session analytics dialog only for an active id and resets both ids on close', async () => {
       openChat('chat-1', makeMessages(count));
       renderChat();
       expect(screen.queryByTestId('analytics')).toBeNull();
 
       act(() => useChatStore.setState({ activeSessionAnalyticsId: 'chat-1', activeSessionAnalyticsMessageId: 'm2' }));
+      await act(async () => {});
       expect(screen.getByTestId('analytics')).toHaveAttribute('data-session', 'chat-1');
 
       click('close analytics');
+      await act(async () => {});
       expect(useChatStore.getState().activeSessionAnalyticsId).toBeNull();
       expect(useChatStore.getState().activeSessionAnalyticsMessageId).toBeNull();
       expect(screen.queryByTestId('analytics')).toBeNull();

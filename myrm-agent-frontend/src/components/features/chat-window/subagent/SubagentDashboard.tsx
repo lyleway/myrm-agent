@@ -4,7 +4,7 @@
  * lib/utils/stageTaskCount::deriveStageTaskCounts (POS: 阶段级任务计数派生引擎)
  * store/chat/useSubagentStore::useSubagentStore (POS: 子智能体状态管理 Zustand Store)
  * store/useChatStore::useChatStore (POS: 主聊天全局状态 Store)
- * components/features/chat-window/subagent/AgentWorkMap::AgentWorkMap (POS: 子智能体拓扑画布组件)
+ * components/features/chat-window/subagent/AgentWorkMap::AgentWorkMap (POS: 子智能体拓扑画布组件，仅 canvas tab 动态加载)
  * components/features/chat-window/subagent/SubagentTree::SubagentTreeNode (POS: 子智能体树节点渲染组件)
  * components/features/chat-window/subagent/SubagentGantt::MiniGantt (POS: 迷你甘特图并行时间线组件)
  *
@@ -16,6 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from '@/lib/dynamic';
 import { useTranslations } from 'use-intl';
 import {
   ArrowUpDown,
@@ -56,13 +57,21 @@ import { deriveStageTaskCounts } from '@/lib/utils/subagent/stageTaskCount';
 import { useSubagentStore, type SubagentNode } from '@/store/chat/useSubagentStore';
 import useChatStore from '@/store/useChatStore';
 import { AgentToolDiagnostics } from '../AgentToolDiagnostics';
-import AgentWorkMap from './AgentWorkMap';
 import { MiniGantt } from './SubagentGantt';
 import { SubagentTreeNode } from './SubagentTree';
 import { StageTaskCountStrip } from './StageTaskCountStrip';
 import { SubagentDetailDrawer } from './SubagentDetailDrawer';
 import { SubagentInsightsView } from './SubagentInsightsView';
 import { SubagentRoleChainPresetChips } from './SubagentRoleChainPresetChips';
+
+const AgentWorkMap = dynamic(() => import('./AgentWorkMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center">
+      <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" />
+    </div>
+  ),
+});
 
 // ── Sort/Filter Controls ─────────────────────────────────────────────
 

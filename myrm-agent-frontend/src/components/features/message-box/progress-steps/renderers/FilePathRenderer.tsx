@@ -1,9 +1,14 @@
+import dynamic from '@/lib/dynamic';
 import React, { useState, useCallback } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { File, ChevronDown, ChevronRight } from 'lucide-react';
-import { DiffViewer } from '@/lib/diff/DiffViewer';
 import type { FilePathItem } from '../utils';
 import { activateOnKey } from '@/lib/utils/a11y';
+
+const DiffViewer = dynamic(
+  () => import('@/lib/diff/DiffViewer').then((module) => ({ default: module.DiffViewer })),
+  { ssr: false },
+);
 
 interface FilePathRendererProps {
   items: FilePathItem[];

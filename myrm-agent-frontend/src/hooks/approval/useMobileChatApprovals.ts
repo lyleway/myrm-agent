@@ -19,7 +19,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { MobileApiError } from '@/lib/mobileRemote';
+import { MobileApiError } from '@/lib/mobileRemoteError';
 import { listChatPendingApprovals, MOBILE_DECIDABLE_ACTION_TYPES } from '@/services/approvals';
 import useApprovalStore, { type ApprovalPayload } from '@/store/useApprovalStore';
 

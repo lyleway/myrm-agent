@@ -22,9 +22,7 @@ import WorkspaceTrustBanner from '@/components/features/project-workspace/Worksp
 import { useProjectStore } from '@/store/useProjectStore';
 import ChatWindowSatellites, { GoalControlPlane, GoalStatusCard } from './ChatWindowSatellites';
 import { LoopStatusBar } from './LoopStatusBar';
-import SessionAdvisorPanel from '@/components/features/copilot/SessionAdvisorPanel';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
-import PendingMemoryDialog from '@/components/features/memory/pending/PendingMemoryDialog';
 import MemoryConflictChatBanner from '@/components/features/memory/pending/MemoryConflictChatBanner';
 import { useMemoryStore } from '@/store/memory';
 import Chat from './Chat';
@@ -35,9 +33,25 @@ import { useAsyncAgentStream } from './useAsyncAgentStream';
 import { useChatSystemNotifications } from './useChatSystemNotifications';
 import { useSessionAdvisor } from './useSessionAdvisor';
 import { useInspectorInstructions } from './useInspectorInstructions';
-import { ExtensionUIModal } from '../extension-ui';
 import { useExtensionUIStore } from '@/store/useExtensionUIStore';
-import ExecutionTraceTimeline from '@/components/features/settings/sections/system/ExecutionTraceTimeline';
+
+const PendingMemoryDialog = dynamic(() => import('@/components/features/memory/pending/PendingMemoryDialog'), {
+  ssr: false,
+});
+
+const SessionAdvisorPanel = dynamic(() => import('@/components/features/copilot/SessionAdvisorPanel'), {
+  ssr: false,
+});
+
+const ExtensionUIModal = dynamic(
+  () => import('../extension-ui').then((module) => ({ default: module.ExtensionUIModal })),
+  { ssr: false },
+);
+
+const ExecutionTraceTimeline = dynamic(
+  () => import('@/components/features/settings/sections/system/ExecutionTraceTimeline'),
+  { ssr: false },
+);
 
 const ArtifactPortal = dynamic(() => import('../artifacts/ArtifactPortal'), {
   ssr: false,
@@ -131,6 +145,8 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
   const pendingMemories = useMemoryStore((s) => s.pendingMemories);
   const conflictCount = useMemoryStore((s) => s.conflictCount);
   const openConfirmDialog = useMemoryStore((s) => s.openConfirmDialog);
+  const pendingMemoryDialogOpen = useMemoryStore((s) => s.isConfirmDialogOpen && s.currentPendingMemory !== null);
+  const extensionUIRequested = useExtensionUIStore((s) => s.activeRequest !== null);
   usePendingMemoryToast();
 
   const handlePendingMemoryClick = useCallback(() => {
@@ -164,7 +180,7 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
       <>
         <ToolApprovalDialog />
         <ToolApprovalExpiryWatcher />
-        <PendingMemoryDialog />
+        {pendingMemoryDialogOpen ? <PendingMemoryDialog /> : null}
 
         <div className="flex h-full w-full">
           <div className="flex-1 min-w-0 flex flex-col">
@@ -223,16 +239,16 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
           onDesktopInspectorInstruction={handleDesktopInspectorInstruction}
         />
         {isGoalsEnabled ? <GoalStatusCard /> : null}
-        {id ? (
+        {id && advisor.open ? (
           <SessionAdvisorPanel
             chatId={id}
-            open={advisor.open}
+            open
             onOpenChange={advisor.onOpenChange}
             initialQuestion={advisor.question}
             selectionSnippet={advisor.selection}
           />
         ) : null}
-        <ExtensionUIModal />
+        {extensionUIRequested ? <ExtensionUIModal /> : null}
       </>
     );
   }
@@ -264,7 +280,7 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
         onDesktopInspectorInstruction={handleDesktopInspectorInstruction}
       />
       {isGoalsEnabled ? <GoalStatusCard /> : null}
-      <ExtensionUIModal />
+      {extensionUIRequested ? <ExtensionUIModal /> : null}
     </>
   );
 };

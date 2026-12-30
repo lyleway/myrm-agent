@@ -31,7 +31,7 @@ import { getWebuiUrl } from '@/lib/api-url';
 import { getDocsUrl, isTauriRuntime } from '@/lib/deploy-mode';
 import { E2EE_ALGORITHM } from '@/lib/e2ee/protocol';
 import { computeE2EEFingerprintFromB64 } from '@/lib/e2ee/fingerprint';
-import { buildMobileHubUrl } from '@/lib/mobileRemote';
+import { buildMobileHubUrl } from '@/lib/mobileRemotePath';
 import { fragmentParamOf } from '@/lib/urlFragment';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';

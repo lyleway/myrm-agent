@@ -19,7 +19,6 @@ import useConfigStore from '@/store/useConfigStore';
 import ReactMarkdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeHeadingIds from '../markdown-render-tools/rehypeHeadingIds';
-import 'katex/dist/katex.min.css';
 import remarkGfm from 'remark-gfm';
 import remarkGitHubAlerts from 'remark-github-markdown-alerts';
 import SourceChunkDrawer from './SourceChunkDrawer';
@@ -28,8 +27,10 @@ import { recordEvidenceSurface } from '@/services/wiki/evidenceMetrics';
 import { useTranslations } from 'use-intl';
 import { IncrementalStreamingMarkdownRenderer } from '@/components/features/chat-window/streaming-markdown';
 import { preprocessCitationMarkers } from '@/lib/citations/preprocessCitationMarkers';
-import { chatMathPlugins, normalizeMathDelimiters } from '@/lib/utils/markdownMath';
+import { rehypeUnwrapRawVector } from '@/lib/utils/markdownVectorSafety';
 import { createMarkdownComponents, type OpenKbDrawer } from './markdownComponents';
+
+type MarkdownMathModule = typeof import('@/lib/utils/markdownMath');
 
 const preprocessVaultLinks = (text: string) => {
   return text.replace(/vault:\/\/([a-f0-9A-F-]+)/gi, '<vault id="$1"></vault>');
@@ -59,6 +60,7 @@ const MarkdownContent = React.memo(
     const { addChunk, displayedContent, flush, reset } = useSmoothStream();
     const prevContentRef = React.useRef('');
     const tSources = useTranslations('MessageSources');
+    const [mathModule, setMathModule] = useState<MarkdownMathModule | null>(null);
 
     const [drawerState, setDrawerState] = useState<{
       open: boolean;
@@ -162,13 +164,32 @@ const MarkdownContent = React.memo(
       recordEvidenceSurface('chat', 1, `chat:${_messageId}`);
     }, [_messageId, hasKbEvidence]);
 
+    const needsMath = useMemo(
+      () => /\$\$|\\[()[\]]|\$[^$\n]+\$/.test(displayContent),
+      [displayContent],
+    );
+    useEffect(() => {
+      if (!needsMath || mathModule) {
+        return;
+      }
+      let cancelled = false;
+      void import('@/lib/utils/markdownMath').then((module) => {
+        if (!cancelled) {
+          setMathModule(module);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [needsMath, mathModule]);
+
     const processedContent = useMemo(() => {
-      let text = normalizeMathDelimiters(displayContent, isStreaming);
+      let text = mathModule ? mathModule.normalizeMathDelimiters(displayContent, isStreaming) : displayContent;
       if (sources.length > 0) {
         text = preprocessCitationMarkers(text, sources);
       }
       return preprocessVaultLinks(text);
-    }, [displayContent, isStreaming, sources]);
+    }, [displayContent, isStreaming, sources, mathModule]);
     const components = useMemo(
       () =>
         createMarkdownComponents({
@@ -230,9 +251,14 @@ const MarkdownContent = React.memo(
           contextKey={`chat:${_messageId}`}
         />
         <ReactMarkdown
-          remarkPlugins={[...chatMathPlugins.remark, remarkGfm, [remarkGitHubAlerts, { mode: 'component' }]]}
-          // rehypeRaw 排在公式插件之前：消息里的原始 HTML 先解析成元素，chatMathPlugins 才能展开其中模型自己写的矢量标签
-          rehypePlugins={[rehypeRaw, ...chatMathPlugins.rehype, [rehypeHeadingIds, { prefix: `toc-${_messageId}` }]]} // 将 AST 转换为最终的 HTML 结构
+          remarkPlugins={[...(mathModule?.chatMathPlugins.remark ?? []), remarkGfm, [remarkGitHubAlerts, { mode: 'component' }]]}
+          // rehypeRaw 排在矢量安全插件与数学插件之前：模型自己写的 svg/path/line 始终被展开，不依赖数学模块是否加载
+          rehypePlugins={[
+            rehypeRaw,
+            rehypeUnwrapRawVector,
+            ...(mathModule?.chatMathPlugins.rehype ?? []),
+            [rehypeHeadingIds, { prefix: `toc-${_messageId}` }],
+          ]}
           components={components}
           allowedElements={[
             // 允许渲染的元素

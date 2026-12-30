@@ -20,8 +20,8 @@ import {
   baseExtensions,
   createEditorCompartments,
   editorTheme,
-  languageExtension,
   languageName,
+  loadLanguageExtension,
   sizeStyle,
 } from './editor-extensions';
 
@@ -41,6 +41,7 @@ export function CodeEditorImpl(props: EditorProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const suppressedRef = useRef(false);
+  const languageLoadRef = useRef(0);
   const compartments = useRef(createEditorCompartments());
 
   useEffect(() => {
@@ -105,8 +106,16 @@ export function CodeEditorImpl(props: EditorProps) {
     if (!view) {
       return;
     }
-    view.dispatch({
-      effects: compartments.current.language.reconfigure(languageExtension(languageName(props.language ?? props.defaultLanguage, props.path))),
+    const requestId = ++languageLoadRef.current;
+    const name = languageName(props.language ?? props.defaultLanguage, props.path);
+    void loadLanguageExtension(name).then((extension) => {
+      const currentView = viewRef.current;
+      if (requestId !== languageLoadRef.current || !currentView || currentView !== view) {
+        return;
+      }
+      currentView.dispatch({
+        effects: compartments.current.language.reconfigure(extension),
+      });
     });
   }, [props.language, props.defaultLanguage, props.path]);
 

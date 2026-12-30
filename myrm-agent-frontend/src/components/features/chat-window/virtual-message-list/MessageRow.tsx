@@ -22,10 +22,15 @@
  */
 
 
+import dynamic from '@/lib/dynamic';
 import { useRef, useEffect, memo } from 'react';
 import type { Message } from '@/store/chat/types';
 import MessageBox from '../../message-box/MessageBox';
-import { CompactedSummaryView } from '../CompactedSummaryView';
+
+const CompactedSummaryView = dynamic(
+  () => import('../CompactedSummaryView').then((module) => ({ default: module.CompactedSummaryView })),
+  { ssr: false },
+);
 
 /** 单条消息行属性 */
 interface MessageRowProps {

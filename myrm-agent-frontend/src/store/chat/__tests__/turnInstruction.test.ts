@@ -7,11 +7,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchWithTimeout } from '@/lib/api';
-import { isMobileRemoteSurface, mobileRemotePost } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
+import { mobileRemotePost } from '@/lib/mobileRemote';
 import { postTurnInstruction } from '../turnInstruction';
 
 vi.mock('@/lib/api', () => ({ fetchWithTimeout: vi.fn() }));
-vi.mock('@/lib/mobileRemote', () => ({ isMobileRemoteSurface: vi.fn(), mobileRemotePost: vi.fn() }));
+vi.mock('@/lib/mobileRemotePath', () => ({ isMobileRemoteSurface: vi.fn() }));
+vi.mock('@/lib/mobileRemote', () => ({ mobileRemotePost: vi.fn() }));
 
 const mockFetch = vi.mocked(fetchWithTimeout);
 const mockMobilePost = vi.mocked(mobileRemotePost);

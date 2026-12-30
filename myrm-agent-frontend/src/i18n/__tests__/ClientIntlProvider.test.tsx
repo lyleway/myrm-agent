@@ -49,7 +49,7 @@ describe('ClientIntlProvider deferred locale', () => {
     loadDeferredMock.mockResolvedValue({ settings: { account: { title: 'Account' } } });
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -65,7 +65,7 @@ describe('ClientIntlProvider deferred locale', () => {
     loadDeferredMock.mockResolvedValue({});
 
     render(
-      <ClientIntlProvider locale="zh" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="zh" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -80,7 +80,7 @@ describe('ClientIntlProvider deferred locale', () => {
     loadDeferredMock.mockRejectedValue(new Error('chunk failed'));
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -95,7 +95,7 @@ describe('ClientIntlProvider deferred locale', () => {
     sessionStorage.setItem('e2e_skip_deferred_locale', 'true');
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -112,7 +112,7 @@ describe('ClientIntlProvider deferred locale', () => {
     loadDeferredMock.mockResolvedValue({});
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -127,7 +127,7 @@ describe('ClientIntlProvider deferred locale', () => {
     loadDeferredMock.mockResolvedValueOnce({ settings: { account: { title: 'Account' } } });
 
     const { rerender } = render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -144,7 +144,7 @@ describe('ClientIntlProvider deferred locale', () => {
         }),
     );
     rerender(
-      <ClientIntlProvider locale="zh" shellMessages={{ chat: { title: '对话' } } as unknown as Messages}>
+      <ClientIntlProvider locale="zh" shellMessages={{ chat: { title: '对话' } } as unknown as Messages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -159,5 +159,58 @@ describe('ClientIntlProvider deferred locale', () => {
     });
     expect(screen.getByTestId('provider-messages')).toHaveTextContent('账户');
     expect(loadDeferredMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not load the deferred bundle on chat routes', async () => {
+    render(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred={false}>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    });
+    expect(loadDeferredMock).not.toHaveBeenCalled();
+  });
+
+  it('loads deferred messages when navigating from a chat route to a deferred route', async () => {
+    loadDeferredMock.mockResolvedValue({ settings: { account: { title: 'Account' } } });
+
+    const { rerender } = render(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred={false}>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    expect(loadDeferredMock).not.toHaveBeenCalled();
+
+    rerender(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('no');
+    await waitFor(() => {
+      expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    });
+    expect(screen.getByTestId('provider-messages')).toHaveTextContent('Account');
+    expect(loadDeferredMock).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred={false}>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    expect(screen.getByTestId('provider-messages')).not.toHaveTextContent('Account');
+
+    rerender(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    expect(loadDeferredMock).toHaveBeenCalledTimes(1);
   });
 });

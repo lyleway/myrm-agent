@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { usePathname } from '@/lib/router';
 import { checkIsMobile } from '@/lib/utils/device';
 import { requestManager } from '@/lib/utils/requestManager';
-import { isMobileRemotePath } from '@/lib/mobileRemote';
+import { isMobileRemotePath } from '@/lib/mobileRemotePath';
 import { useResizableSidebar } from '@/hooks/ui/useResizableSidebar';
 import type { NavTab } from './NavBar';
 

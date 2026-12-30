@@ -48,7 +48,7 @@ export function createAppRouter(locale: Locale, shellMessages: Messages) {
         </SandboxRouteGuard>
       ),
       children: [
-        { index: true, ...lazyPage(() => import('./page')) },
+        { index: true, handle: { localeChat: true }, ...lazyPage(() => import('./page')) },
         { path: 'apps/:artifactId', ...lazyPage(() => import('./apps/[artifactId]/page')) },
         { path: 'artifacts', ...lazyPage(() => import('./artifacts/page')) },
         { path: 'audit', ...lazyPage(() => import('./audit/page')) },
@@ -88,7 +88,7 @@ export function createAppRouter(locale: Locale, shellMessages: Messages) {
         { path: 'subscription', ...lazyPage(() => import('./subscription/page')) },
         { path: 'work', ...lazyPage(() => import('./work/page')) },
         { path: 'workspace', element: <Navigate to="/work" replace /> },
-        { path: ':chatId', ...lazyPage(() => import('./[chatId]/page')) },
+        { path: ':chatId', handle: { localeChat: true }, ...lazyPage(() => import('./[chatId]/page')) },
         { path: '*', element: <NotFoundPage /> },
       ],
     },

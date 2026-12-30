@@ -3,14 +3,15 @@
  * 静态构建分层防回退门禁（在 `bun run build` 之后运行）。
  *
  * 预算（硬门禁，按当前实测留防回退余量，不放宽到失去拦截作用）：
- * 1. 入口 + 静态依赖去重集合：≤ 2.5 MiB / ≤ 380 个 JS；
- *    另计 modulepreload 但不在入口静态依赖里的资源（当前为 0，出现时仍验存在与单文件上限）。
+ * 1. 入口 + 静态依赖去重集合：≤ 2.2 MiB / ≤ 370 个 JS；
+ *    另计 modulepreload 但不在入口静态依赖里的资源（出现时仍验存在与单文件上限）。
  * 2. 入口文件自身：≤ 416 KiB。
- * 3. 其他单个静态 JS：≤ 320 KiB。
- * 4. 全量 JS：≤ 18 MiB / ≤ 1,100 个。
- * 5. 完整 dist（逻辑字节，不按磁盘块）：≤ 22 MiB / ≤ 1,200 个文件。
- * 6. 普通聊天首屏禁入重库：按构建模块归属（chunk 内实际包含的 node_modules 模块）识别
- *    PDF / Office / Pele / CodeMirror / Sandpack / 终端 / 远程桌面，绝不依赖 chunk 文件名正则。
+ * 3. 入口其他单个静态 JS：≤ 320 KiB。
+ * 4. 首页 `/` 路由独立分层：静态闭包 ≤ 3.35 MiB；路由主块 ≤ 860 KiB；路由其他单块 ≤ 448 KiB。
+ * 5. 启动语言包：每个语言首屏 shell ≤ 672 KiB；非聊天 deferred 包不得进入入口或 `/` 路由闭包。
+ * 6. 全量 JS：≤ 18 MiB / ≤ 1,100 个；完整 dist（逻辑字节）：≤ 22 MiB / ≤ 1,200 个文件。
+ * 7. 入口与 `/` 路由闭包禁入重库：按 chunk 内实际包含的 node_modules 模块识别（PDF / Office / Pele /
+ *    CodeMirror / Sandpack / 终端 / 远程桌面 / 数学 / Prism / 图布局 / DOMPurify / E2EE），绝不依赖文件名正则。
  *
  * 构建模块归属由 vite.config.mts 的 build-budget-report 插件写入 node_modules/.cache/，不进入 dist。
  */
@@ -19,11 +20,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MiB = 1024 * 1024;
+const KiB = 1024;
 export const BUDGET = {
-  firstScreenBytes: 2.5 * MiB,
-  firstScreenFiles: 380,
-  entryBytes: 416 * 1024,
-  staticFileBytes: 320 * 1024,
+  firstScreenBytes: 2.2 * MiB,
+  firstScreenFiles: 370,
+  entryBytes: 416 * KiB,
+  staticFileBytes: 320 * KiB,
+  routeBytes: 3.35 * MiB,
+  routeMainBytes: 860 * KiB,
+  routeOtherBytes: 448 * KiB,
+  startupLocaleBytes: 672 * KiB,
   totalJsBytes: 18 * MiB,
   totalJsFiles: 1100,
   distBytes: 22 * MiB,
@@ -39,6 +45,31 @@ export const HEAVY_LIBRARIES = [
   { label: 'Sandpack', packages: ['@codesandbox'] },
   { label: 'Terminal', packages: ['@xterm'] },
   { label: 'Remote desktop', packages: ['@novnc', 'novnc'] },
+  {
+    label: 'Math (KaTeX)',
+    packages: ['katex', 'rehype-katex', 'remark-math', 'micromark-extension-math', 'mdast-util-math'],
+  },
+  { label: 'Syntax highlighting (Prism)', packages: ['prismjs', 'prism-react-renderer'] },
+  {
+    label: 'Graph layout (xyflow/dagre/d3)',
+    packages: [
+      '@xyflow/react',
+      '@dagrejs/dagre',
+      'd3-force',
+      'd3-dispatch',
+      'd3-quadtree',
+      'd3-timer',
+      'd3-selection',
+      'd3-zoom',
+      'd3-drag',
+      'd3-transition',
+      'd3-interpolate',
+      'd3-color',
+      'd3-ease',
+    ],
+  },
+  { label: 'Media preview sanitizer (DOMPurify)', packages: ['dompurify'] },
+  { label: 'E2EE crypto (@noble)', packages: ['@noble/hashes', '@noble/ciphers', '@noble/curves', 'tweetnacl'] },
 ];
 
 export function normalizeModuleId(id) {
@@ -98,6 +129,89 @@ function resolveImportRef(fromFile, ref, distDir) {
   return path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), cleaned));
 }
 
+function collectClosure(startFile, label, chunkReport, distDir) {
+  const failures = [];
+  const closure = new Set([startFile]);
+  const queue = [startFile];
+  while (queue.length > 0) {
+    const file = queue.shift();
+    const chunk = chunkReport.get(file);
+    if (!chunk) {
+      failures.push(`chunk 模块归属报告缺少${label}: ${file}`);
+      continue;
+    }
+    for (const ref of chunk.imports ?? []) {
+      const imported = resolveImportRef(file, ref, distDir);
+      if (!imported.endsWith('.js')) {
+        continue;
+      }
+      if (!existsSync(assetPath(distDir, imported))) {
+        failures.push(`${label}文件不存在: ${imported}`);
+        continue;
+      }
+      if (!closure.has(imported)) {
+        closure.add(imported);
+        queue.push(imported);
+      }
+    }
+  }
+  return { closure, failures };
+}
+
+function fileSize(distDir, file) {
+  const target = path.join(distDir, file);
+  return existsSync(target) ? statSync(target).size : 0;
+}
+
+function largestChunks(files, distDir) {
+  const sizes = [...files].map((file) => ({ file, size: fileSize(distDir, file) }));
+  sizes.sort((a, b) => b.size - a.size || a.file.localeCompare(b.file));
+  return sizes;
+}
+
+function findRouteChunk(chunkReport, failures) {
+  const matches = [...chunkReport.values()].filter(
+    (chunk) =>
+      typeof chunk.facadeModuleId === 'string' &&
+      normalizeModuleId(chunk.facadeModuleId).endsWith('/src/app/page.tsx'),
+  );
+  if (matches.length !== 1) {
+    failures.push(`首页路由 chunk 识别失败（facadeModuleId 匹配 /src/app/page.tsx 的数量为 ${matches.length}）`);
+    return null;
+  }
+  const routeChunk = matches[0];
+  if (routeChunk.isDynamicEntry !== true) {
+    failures.push(`首页路由 chunk 不是动态入口: ${routeChunk.fileName}`);
+  }
+  return routeChunk;
+}
+
+function readLocaleLanguages(root, failures) {
+  const manifestPath = path.join(root, 'locales/namespaces/manifest.json');
+  if (!existsSync(manifestPath)) {
+    failures.push('缺少 locales/namespaces/manifest.json，无法核验启动语言包');
+    return [];
+  }
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    if (!Array.isArray(manifest.languages) || manifest.languages.length === 0) {
+      throw new Error('languages 不是非空数组');
+    }
+    return manifest.languages.filter((language) => typeof language === 'string');
+  } catch (error) {
+    failures.push(`语言包 manifest 不可读: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
+  }
+}
+
+function findLocaleChunk(chunkReport, locale, kind) {
+  const suffix = `/locales/namespaces/${locale}/${kind}.json`;
+  const matches = [...chunkReport.values()].filter((chunk) =>
+    (chunk.modules ?? []).some((moduleId) => normalizeModuleId(moduleId).endsWith(suffix)),
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
 export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, 'dist') } = {}) {
   const failures = [];
   const indexHtml = path.join(distDir, 'index.html');
@@ -119,34 +233,13 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
     failures.push(`入口脚本不存在: ${entryHref}`);
   }
 
-  const staticClosure = new Set();
+  let staticClosure = new Set();
   const preloadFiles = new Set();
 
   if (entryFile && entryPath && existsSync(entryPath) && chunkReport) {
-    staticClosure.add(entryFile);
-    const queue = [entryFile];
-    while (queue.length > 0) {
-      const file = queue.shift();
-      const chunk = chunkReport.get(file);
-      if (!chunk) {
-        failures.push(`chunk 模块归属报告缺少入口静态依赖: ${file}`);
-        continue;
-      }
-      for (const ref of chunk.imports ?? []) {
-        const imported = resolveImportRef(file, ref, distDir);
-        if (!imported.endsWith('.js')) {
-          continue;
-        }
-        if (!existsSync(assetPath(distDir, imported))) {
-          failures.push(`入口静态依赖文件不存在: ${imported}`);
-          continue;
-        }
-        if (!staticClosure.has(imported)) {
-          staticClosure.add(imported);
-          queue.push(imported);
-        }
-      }
-    }
+    const result = collectClosure(entryFile, '入口静态依赖', chunkReport, distDir);
+    staticClosure = result.closure;
+    failures.push(...result.failures);
   }
 
   const preloadResolved = [];
@@ -176,8 +269,8 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
   for (const file of staticClosure) {
     const target = path.join(distDir, file);
     if (!existsSync(target)) {
-    continue;
-  }
+      continue;
+    }
     const size = statSync(target).size;
     firstScreenBytes += size;
     if (file !== entryFile && size > largestStatic.size) {
@@ -209,7 +302,81 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
     }
   }
 
-  // 预算 6：普通聊天首屏禁入重库（按 chunk 内实际模块归属判断）。
+  // 预算 4：首页 `/` 路由独立分层（按 facadeModuleId/isDynamicEntry 识别路由，不猜文件名）。
+  let routeClosure = new Set();
+  let routeFile = null;
+  let routeFacade = null;
+  if (chunkReport) {
+    const routeChunk = findRouteChunk(chunkReport, failures);
+    if (routeChunk) {
+      routeFile = routeChunk.fileName;
+      routeFacade = routeChunk.facadeModuleId;
+      if (!existsSync(assetPath(distDir, routeFile))) {
+        failures.push(`首页路由 chunk 文件不存在: ${routeFile}`);
+      } else {
+        const result = collectClosure(routeFile, '首页路由静态依赖', chunkReport, distDir);
+        routeClosure = result.closure;
+        failures.push(...result.failures);
+      }
+    }
+  }
+  const routeSizes = largestChunks(routeClosure, distDir);
+  const routeBytes = routeSizes.reduce((total, item) => total + item.size, 0);
+  const routeMain = routeSizes[0] ?? { file: '', size: 0 };
+  const routeOther = routeSizes[1] ?? { file: '', size: 0 };
+  if (routeClosure.size > 0) {
+    if (routeBytes > BUDGET.routeBytes) {
+      failures.push(`首页路由闭包总量 ${routeBytes} 超过预算 ${BUDGET.routeBytes}`);
+    }
+    if (routeMain.size > BUDGET.routeMainBytes) {
+      failures.push(`首页路由主块 ${routeMain.file} 大小 ${routeMain.size} 超过预算 ${BUDGET.routeMainBytes}`);
+    }
+    if (routeOther.size > BUDGET.routeOtherBytes) {
+      failures.push(
+        `首页路由其他单块 ${routeOther.file} 大小 ${routeOther.size} 超过预算 ${BUDGET.routeOtherBytes}`,
+      );
+    }
+  }
+
+  // 预算 5：启动语言包预算与路由隔离（按 chunk 内实际包含的语言包模块归属识别）。
+  const languages = chunkReport ? readLocaleLanguages(root, failures) : [];
+  const startupLocaleShells = [];
+  const deferredLocaleChunks = [];
+  for (const locale of languages) {
+    const shellChunk = chunkReport ? findLocaleChunk(chunkReport, locale, 'shell') : null;
+    if (!shellChunk) {
+      failures.push(`缺少语言包 shell chunk 或归属不唯一: ${locale}/shell.json`);
+    } else {
+      const shellFile = shellChunk.fileName;
+      const shellSize = fileSize(distDir, shellFile);
+      startupLocaleShells.push({ locale, file: shellFile, size: shellSize });
+      if (shellSize > BUDGET.startupLocaleBytes) {
+        failures.push(`启动语言包 ${locale} shell ${shellFile} 大小 ${shellSize} 超过预算 ${BUDGET.startupLocaleBytes}`);
+      }
+      if (preloadFiles.has(shellFile)) {
+        failures.push(`启动语言包 shell 不应通过 modulepreload 预加载: ${shellFile}`);
+      }
+    }
+    const deferredChunk = chunkReport ? findLocaleChunk(chunkReport, locale, 'deferred') : null;
+    if (!deferredChunk) {
+      failures.push(`缺少语言包 deferred chunk 或归属不唯一: ${locale}/deferred.json`);
+    } else {
+      const deferredFile = deferredChunk.fileName;
+      deferredLocaleChunks.push(deferredFile);
+      if (staticClosure.has(deferredFile)) {
+        failures.push(`非聊天语言包 deferred 进入入口静态闭包: ${deferredFile}`);
+      }
+      if (preloadFiles.has(deferredFile)) {
+        failures.push(`非聊天语言包 deferred 被 preload 到首页: ${deferredFile}`);
+      }
+      if (routeClosure.has(deferredFile)) {
+        failures.push(`非聊天语言包 deferred 进入首页路由闭包: ${deferredFile}`);
+      }
+    }
+  }
+  const startupLocaleMaxBytes = startupLocaleShells.reduce((max, item) => Math.max(max, item.size), 0);
+
+  // 预算 7：入口首屏与首页路由禁入重库（按 chunk 内实际模块归属判断）。
   const firstScreenChunks = new Set([...staticClosure, ...preloadFiles]);
   for (const file of firstScreenChunks) {
     const chunk = chunkReport?.get(file);
@@ -220,8 +387,17 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
       failures.push(`重型模块 ${library} 进入普通聊天首屏: ${file}`);
     }
   }
+  for (const file of routeClosure) {
+    const chunk = chunkReport?.get(file);
+    if (!chunk) {
+      continue;
+    }
+    for (const library of heavyLibrariesInModules(chunk.modules ?? [])) {
+      failures.push(`重型模块 ${library} 进入首页路由闭包: ${file}`);
+    }
+  }
 
-  // 预算 4：全量 JS 逻辑字节与文件数。
+  // 预算 6：全量 JS 与完整 dist 逻辑字节 / 文件数。
   let jsBytes = 0;
   let jsFiles = 0;
   let totalBytes = 0;
@@ -249,8 +425,6 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
   if (jsFiles > BUDGET.totalJsFiles) {
     failures.push(`dist JS 文件数 ${jsFiles} 超过预算 ${BUDGET.totalJsFiles}`);
   }
-
-  // 预算 5：完整 dist 逻辑字节与文件数。
   if (totalBytes > BUDGET.distBytes) {
     failures.push(`完整 dist 逻辑字节 ${totalBytes} B 超过预算 ${BUDGET.distBytes} B`);
   }
@@ -258,7 +432,7 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
     failures.push(`完整 dist 文件数 ${totalFiles} 超过预算 ${BUDGET.distFiles}`);
   }
 
-  const entrySize = entryFile && existsSync(path.join(distDir, entryFile)) ? statSync(path.join(distDir, entryFile)).size : 0;
+  const entrySize = entryFile ? fileSize(distDir, entryFile) : 0;
   return {
     failures,
     summary: {
@@ -270,6 +444,15 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
       preloadCount: preloadFiles.size,
       preloadOnlyCount: preloadOnly.length,
       preloadOnlyBytes,
+      routeFile,
+      routeFacade,
+      routeFiles: routeClosure.size,
+      routeBytes,
+      routeMain,
+      routeOther,
+      startupLocaleMaxBytes,
+      startupLocaleShells,
+      deferredLocaleChunks,
       jsFiles,
       jsBytes,
       totalFiles,
@@ -291,10 +474,16 @@ if (isMain) {
   if (!summary) {
     process.exit(1);
   }
+  const routeLabel = `${summary.routeFile} 闭包 ${summary.routeFiles} 个 JS / ${summary.routeBytes} B` +
+    `（主块 ${summary.routeMain.file} ${summary.routeMain.size} B，其他最大 ${summary.routeOther.file} ${summary.routeOther.size} B）`;
+  const localeLabel = `${summary.startupLocaleMaxBytes} B` +
+    `（${summary.startupLocaleShells.map((item) => `${item.locale} shell ${item.size} B`).join('，')}）`;
   console.log(
     `[build-budget] OK: 入口+静态依赖 ${summary.firstScreenFiles} 个 JS / ${summary.firstScreenBytes} B` +
       `（入口自身 ${summary.entryFile} ${summary.entrySize} B，最大非入口 ${summary.largestStatic.file} ${summary.largestStatic.size} B）；` +
+      `首页路由 ${routeLabel}；启动语言包 ${localeLabel}；` +
       `另计 modulepreload ${summary.preloadCount} 个（未在静态闭包内 ${summary.preloadOnlyCount} 个 / ${summary.preloadOnlyBytes} B）；` +
-      `dist JS ${summary.jsFiles} 个 / ${summary.jsBytes} B；dist ${summary.totalFiles} 个 / ${summary.totalBytes} B；普通聊天首屏无重库`,
+      `dist JS ${summary.jsFiles} 个 / ${summary.jsBytes} B；dist ${summary.totalFiles} 个 / ${summary.totalBytes} B；` +
+      `入口与首页路由重库检查通过`,
   );
 }

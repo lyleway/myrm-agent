@@ -17,7 +17,7 @@ import { EditorView } from '@codemirror/view';
 import { useTheme } from '@/lib/theme';
 import type { DiffEditorProps, IStandaloneDiffEditor } from '@/lib/code-editor-types';
 import { EditorFacade, monacoFacade } from './code-editor-facade';
-import { baseExtensions, createEditorCompartments, languageName, sizeStyle } from './editor-extensions';
+import { baseExtensions, createEditorCompartments, languageName, loadLanguageExtension, sizeStyle } from './editor-extensions';
 
 type DiffEditorWithTheme = DiffEditorProps & { isDark: boolean };
 
@@ -27,6 +27,8 @@ function SideBySideDiffEditor(props: DiffEditorWithTheme) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const viewsRef = useRef<{ a: EditorView; b: EditorView } | null>(null);
+  const mergeCompartmentsRef = useRef<{ a: ReturnType<typeof createEditorCompartments>; b: ReturnType<typeof createEditorCompartments> } | null>(null);
+  const languageLoadRef = useRef(0);
   const suppressRef = useRef(false);
   const options = props.options ?? {};
   const readOnly = Boolean(options.readOnly);
@@ -72,6 +74,7 @@ function SideBySideDiffEditor(props: DiffEditorWithTheme) {
     const originalFacade = new EditorFacade(merge.a);
     facadeRef.current = modifiedFacade;
     viewsRef.current = { a: merge.a, b: merge.b };
+    mergeCompartmentsRef.current = { a: aCompartments, b: bCompartments };
     const diffFacade: IStandaloneDiffEditor = {
       getModifiedEditor: () => modifiedFacade,
       getOriginalEditor: () => originalFacade,
@@ -80,10 +83,24 @@ function SideBySideDiffEditor(props: DiffEditorWithTheme) {
     propsRef.current.onMount?.(diffFacade, monacoFacade);
     return () => {
       viewsRef.current = null;
+      mergeCompartmentsRef.current = null;
       facadeRef.current = null;
       diffFacade.dispose();
     };
   }, [isDark, language, readOnly]);
+
+  useEffect(() => {
+    const requestId = ++languageLoadRef.current;
+    void loadLanguageExtension(language).then((extension) => {
+      const views = viewsRef.current;
+      const activeCompartments = mergeCompartmentsRef.current;
+      if (requestId !== languageLoadRef.current || !views || !activeCompartments) {
+        return;
+      }
+      views.a.dispatch({ effects: activeCompartments.a.language.reconfigure(extension) });
+      views.b.dispatch({ effects: activeCompartments.b.language.reconfigure(extension) });
+    });
+  }, [language, isDark, readOnly]);
 
   useEffect(() => {
     const views = viewsRef.current;
@@ -118,6 +135,8 @@ function UnifiedDiffEditor(props: DiffEditorWithTheme) {
   propsRef.current = props;
   const viewRef = useRef<EditorView | null>(null);
   const facadeRef = useRef<EditorFacade | null>(null);
+  const compartmentsRef = useRef<ReturnType<typeof createEditorCompartments> | null>(null);
+  const languageLoadRef = useRef(0);
   const suppressRef = useRef(false);
   const options = props.options ?? {};
   const readOnly = Boolean(options.readOnly);
@@ -157,6 +176,7 @@ function UnifiedDiffEditor(props: DiffEditorWithTheme) {
     const facade = new EditorFacade(view);
     viewRef.current = view;
     facadeRef.current = facade;
+    compartmentsRef.current = compartments;
     const diffFacade: IStandaloneDiffEditor = {
       getModifiedEditor: () => facade,
       getOriginalEditor: () => facade,
@@ -165,10 +185,27 @@ function UnifiedDiffEditor(props: DiffEditorWithTheme) {
     current.onMount?.(diffFacade, monacoFacade);
     return () => {
       facadeRef.current = null;
+      compartmentsRef.current = null;
       viewRef.current = null;
       diffFacade.dispose();
     };
   }, [isDark, language, readOnly, props.original]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    const requestId = ++languageLoadRef.current;
+    void loadLanguageExtension(language).then((extension) => {
+      const currentView = viewRef.current;
+      const activeCompartments = compartmentsRef.current;
+      if (requestId !== languageLoadRef.current || !currentView || currentView !== view || !activeCompartments) {
+        return;
+      }
+      currentView.dispatch({ effects: activeCompartments.language.reconfigure(extension) });
+    });
+  }, [language, isDark, readOnly]);
 
   useEffect(() => {
     const view = viewRef.current;

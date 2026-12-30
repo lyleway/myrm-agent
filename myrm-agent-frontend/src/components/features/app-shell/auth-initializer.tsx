@@ -28,7 +28,7 @@ import {
 } from '@/lib/deploy-mode';
 import { buildAuthLoginPathForPage } from '@/lib/auth-redirect';
 import { clearAuthToken, onAuthTokenChangedElsewhere } from '@/lib/guest';
-import { isMobileRemoteSurface } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 
 const AUTH_PATHS = ['/auth/login', '/auth/setup', '/auth/oauth/callback'];
 

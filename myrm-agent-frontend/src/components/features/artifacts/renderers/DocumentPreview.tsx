@@ -2,7 +2,6 @@
 import React, { memo, Suspense, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import 'katex/dist/katex.min.css';
 import { cn } from '@/lib/utils/classnameUtils';
 import { stripYamlFrontmatter } from '@/lib/utils/frontmatter';
 import { mathPlugins, normalizeMathDelimiters } from '@/lib/utils/markdownMath';

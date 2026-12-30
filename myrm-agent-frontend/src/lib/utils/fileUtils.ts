@@ -2,7 +2,6 @@
  * [INPUT]
  * - @/store/chat/types::File (POS: @/store/chat/types 稳定入口；实现位于 types/)
  * - @/lib/deploy-mode::isTauriRuntime (POS: 前端部署模式与基础地址解析层)
- * - @noble/hashes/sha2.js::sha256 (POS: 纯 JS SHA-256，页面没有 crypto.subtle 时使用)
  * - @tauri-apps/api/core::convertFileSrc (POS: Tauri 本地路径转资源 URL，仅 Tauri 运行时调用)
  *
  * [OUTPUT]
@@ -16,7 +15,6 @@
  * [POS]
  * 通用文件工具集。提供扩展名分类、MIME 推断、哈希计算、zip 打包与 Blob 下载等纯函数能力。
  */
-import { sha256 } from '@noble/hashes/sha2.js';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import type { File } from '@/store/chat/types';
 import { isTauriRuntime } from '@/lib/deploy-mode';
@@ -139,11 +137,16 @@ export const getMimeType = (extension: string): string => {
  * `crypto.subtle` exists only in secure contexts, so a page a phone opens over plain http at the desktop's LAN
  * address has none; it hashes in JS there instead of failing every attachment.
  */
+const sha256InJs = async (bytes: Uint8Array): Promise<Uint8Array> => {
+  const { sha256 } = await import('@noble/hashes/sha2.js');
+  return sha256(bytes);
+};
+
 export const computeFileHash = async (file: globalThis.File | Blob): Promise<string> => {
   const buffer = await file.arrayBuffer();
   const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : new Uint8Array();
   const subtle: SubtleCrypto | undefined = globalThis.crypto?.subtle;
-  const digest = subtle ? new Uint8Array(await subtle.digest('SHA-256', bytes)) : sha256(bytes);
+  const digest = subtle ? new Uint8Array(await subtle.digest('SHA-256', bytes)) : await sha256InJs(bytes);
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 };
 

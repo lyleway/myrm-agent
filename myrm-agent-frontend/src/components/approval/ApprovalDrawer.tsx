@@ -14,7 +14,7 @@ import { BatchHighRiskConfirmDialog } from './BatchHighRiskConfirmDialog';
 import { Button } from '@/components/primitives/button';
 import { toast } from '@/lib/utils/toast';
 import { API_BASE_URL } from '@/lib/api';
-import { isMobileRemoteSurface } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 import type { ToolApprovalResolveExtra } from '@/lib/approval/approvalDecision';
 import { shouldResumeDrawerApproval } from '@/lib/approval/buildDrawerResumeValue';
 import { resumeDrawerApprovalStream } from '@/lib/approval/resumeDrawerApprovalStream';

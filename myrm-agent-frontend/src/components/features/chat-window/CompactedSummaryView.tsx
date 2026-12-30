@@ -20,7 +20,6 @@ import { useTranslations } from 'use-intl';
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import 'katex/dist/katex.min.css';
 import { CompactionAnchorStrip } from './CompactionAnchorStrip';
 import { parseExactAnchors } from './parseExactAnchors';
 import { CompactedArchiveModal } from './CompactedArchiveModal';

@@ -1,5 +1,6 @@
 
 import Link from '@/lib/router-link';
+import dynamic from '@/lib/dynamic';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';
@@ -10,7 +11,6 @@ import { Artifact } from '@/store/chat/types';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
-import { PublishShareCard } from './PublishShareCard';
 import { PublishLogsViewer } from './PublishLogsViewer';
 import {
   buildPublishStatusWsUrl,
@@ -40,6 +40,10 @@ interface PublishModalProps {
   onPublished?: (update: PublishedArtifactUpdate) => void;
   initialTargetId?: string;
 }
+
+const PublishShareCard = dynamic(() => import('./PublishShareCard').then((module) => ({ default: module.PublishShareCard })), {
+  ssr: false,
+});
 
 export const PublishModal: React.FC<PublishModalProps> = ({
   artifact,

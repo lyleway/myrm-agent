@@ -3,7 +3,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { DEFERRED_SETTINGS_SECTIONS, SSR_SHELL_SETTINGS_SECTIONS } from '@/i18n/locale-manifest';
+import {
+  DEFERRED_NAMESPACES,
+  DEFERRED_SETTINGS_SECTIONS,
+  LOCALE_NAMESPACES,
+  SSR_SHELL_NAMESPACES,
+  SSR_SHELL_SETTINGS_SECTIONS,
+} from '@/i18n/locale-manifest';
 import { mergeMessages } from '@/i18n/merge-messages';
 import type { Messages } from '@/i18n/locale-manifest';
 
@@ -40,6 +46,19 @@ describe('locale shell settings', () => {
     for (const section of SSR_SHELL_SETTINGS_SECTIONS) {
       expect(DEFERRED_SETTINGS_SECTIONS).not.toContain(section);
     }
+  });
+
+  it('splits shell and deferred bundles into disjoint namespace and settings sets', () => {
+    const shell = JSON.parse(readFileSync(join(localesRoot, 'en', 'shell.json'), 'utf-8')) as Record<string, unknown>;
+    const deferred = JSON.parse(readFileSync(join(localesRoot, 'en', 'deferred.json'), 'utf-8')) as Record<string, unknown>;
+    const shellSettings = shell.settings as Record<string, unknown>;
+    const deferredSettings = deferred.settings as Record<string, unknown>;
+
+    expect(Object.keys(shell).filter((key) => key !== 'settings').sort()).toEqual([...SSR_SHELL_NAMESPACES].sort());
+    expect(Object.keys(deferred).filter((key) => key !== 'settings').sort()).toEqual([...DEFERRED_NAMESPACES].sort());
+    expect(new Set([...SSR_SHELL_NAMESPACES, ...DEFERRED_NAMESPACES]).size).toBe(LOCALE_NAMESPACES.length);
+    expect(Object.keys(shellSettings).sort()).toEqual([...SSR_SHELL_SETTINGS_SECTIONS].sort());
+    expect(Object.keys(deferredSettings).sort()).toEqual([...DEFERRED_SETTINGS_SECTIONS].sort());
   });
 
   it('merges deferred settings alongside shell settings', () => {

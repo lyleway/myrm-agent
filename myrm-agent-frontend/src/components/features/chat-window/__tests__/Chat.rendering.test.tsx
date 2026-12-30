@@ -126,9 +126,11 @@ describe('Chat rendering', () => {
       expect(boxes()).toHaveLength(2);
     });
 
-    it('puts the compacted summary row in front of the messages and numbers the messages after it', () => {
+    it('puts the compacted summary row in front of the messages and numbers the messages after it', async () => {
       openChat('chat-1', makeMessages(2), { compactedSummary: 'earlier turns, condensed' });
       const { container } = renderChat();
+      await act(async () => {});
+      expect(screen.getByTestId('compacted-summary-view')).toBeInTheDocument();
 
       expect(container.querySelector('[data-message-id]')?.getAttribute('data-message-id')).toBe(
         'compacted-summary-view',

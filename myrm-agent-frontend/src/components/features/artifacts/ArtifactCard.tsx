@@ -16,6 +16,7 @@
  */
 
 import React, { useCallback, useState } from 'react';
+import dynamic from '@/lib/dynamic';
 import { LARGE_FILE_THRESHOLD } from '@/lib/constants/artifact';
 import { cn } from '@/lib/utils/classnameUtils';
 import { activateOnKey } from '@/lib/utils/a11y';
@@ -31,7 +32,10 @@ import { useArtifactContent } from './card/useArtifactContent';
 import { useArtifactPublishing } from './card/useArtifactPublishing';
 import { useLazyText } from './card/useLazyText';
 import { isOrganizePlanArtifact } from './organizePlanUtils';
-import { PublishModal } from './PublishModal';
+
+const PublishModal = dynamic(() => import('./PublishModal').then((module) => ({ default: module.PublishModal })), {
+  ssr: false,
+});
 
 interface ArtifactCardProps {
   artifact: Artifact;
@@ -118,13 +122,15 @@ const ArtifactCard: React.FC<ArtifactCardProps> = ({ artifact, onPreview, onDown
           onWeChatDone={closeWeChat}
         />
       </div>
-      <PublishModal
-        artifact={current}
-        open={publishing.modalOpen}
-        onClose={publishing.closeModal}
-        onPublished={publishing.handlePublished}
-        initialTargetId={publishing.modalTargetId}
-      />
+      {publishing.modalOpen ? (
+        <PublishModal
+          artifact={current}
+          open
+          onClose={publishing.closeModal}
+          onPublished={publishing.handlePublished}
+          initialTargetId={publishing.modalTargetId}
+        />
+      ) : null}
     </>
   );
 };

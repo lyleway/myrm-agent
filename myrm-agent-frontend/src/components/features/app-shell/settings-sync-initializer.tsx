@@ -12,11 +12,13 @@
  */
 
 import { useEffect, useLayoutEffect, useState } from 'react';
+import dynamic from '@/lib/dynamic';
 import { useTranslations } from 'use-intl';
 import type { ConfigConflictResolution } from '@/services/config/conflictResolution';
 import { hydrateChatPreferencesFromStorage } from '@/store/useChatStore';
-import ConfigConflictDialog from './ConfigConflictDialog';
 import { bootstrapSettingsSync } from './settings-sync-bootstrap';
+
+const ConfigConflictDialog = dynamic(() => import('./ConfigConflictDialog'), { ssr: false });
 
 /** 正在询问用户的冲突，以及把决定交还给提问的同步流程的方式。 */
 interface OpenQuestion {

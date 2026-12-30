@@ -26,11 +26,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from '@/lib/dynamic';
 import { useRouter } from '@/lib/router';
 import { useTranslations } from 'use-intl';
 import { MoreHorizontal, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
-import { HtmlPreview } from '@/components/features/artifacts/renderers/MediaPreview';
 import { Button } from '@/components/primitives/button';
 import {
   DropdownMenu,
@@ -55,6 +55,18 @@ import { useAppBridge } from './useAppBridge';
 import { useAppHostData } from './useAppHostData';
 import { useAppLauncher } from './useAppLauncher';
 import { useAppManifest } from './useAppManifest';
+
+const HtmlPreview = dynamic(
+  () => import('@/components/features/artifacts/renderers/MediaPreview').then((module) => ({ default: module.HtmlPreview })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full w-full flex items-center justify-center">
+        <div className="animate-spin w-6 h-6 border-2 border-muted-foreground/30 border-t-primary rounded-full" />
+      </div>
+    ),
+  },
+);
 
 export function AppHostView({ artifactId }: { artifactId: string }) {
   const t = useTranslations('artifacts.apps');

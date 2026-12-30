@@ -1,7 +1,7 @@
 import React from 'react';
+import dynamic from '@/lib/dynamic';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isUrl, extractDomainFromUrl, isWebpageUrl } from '@/lib/utils/urlUtils';
-import { EnhancedSyntaxHighlighter } from './EnhancedSyntaxHighlighter';
 import { activateOnKey } from '@/lib/utils/a11y';
 
 interface TextItemsRendererProps {
@@ -10,6 +10,11 @@ interface TextItemsRendererProps {
   stepIndex: number;
   handleLinkClick: (text: string) => void;
 }
+
+const EnhancedSyntaxHighlighter = dynamic(
+  () => import('./EnhancedSyntaxHighlighter').then((module) => ({ default: module.EnhancedSyntaxHighlighter })),
+  { ssr: false },
+);
 
 const isJsonString = (str: string): { isJson: boolean; formatted: string; language: string } => {
   if (str.length < 20) {

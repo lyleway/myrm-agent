@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { isMobileRemoteSurface } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 import { clearDurableMobilePair, enableDurableMobilePair } from '@/lib/mobilePairStore';
 import { setMobilePushSurface } from '@/lib/web-push/surfaceFlag';
 import {

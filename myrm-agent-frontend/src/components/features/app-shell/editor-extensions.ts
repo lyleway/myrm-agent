@@ -1,20 +1,11 @@
 /**
  * [INPUT] CodeMirror 语言包与主题/命令扩展
- * [OUTPUT] languageName / languageExtension / baseExtensions / editorTheme
+ * [OUTPUT] languageName / loadLanguageExtension / baseExtensions / editorTheme
  * [POS] CodeMirror 编辑器的共享扩展组装；单栏与 diff 编辑器共用同一主题、快捷键、补全与只读语义。
  */
 import type React from 'react';
 import { autocompletion } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
-import { css } from '@codemirror/lang-css';
-import { html } from '@codemirror/lang-html';
-import { javascript } from '@codemirror/lang-javascript';
-import { json } from '@codemirror/lang-json';
-import { markdown } from '@codemirror/lang-markdown';
-import { python } from '@codemirror/lang-python';
-import { sql } from '@codemirror/lang-sql';
-import { xml } from '@codemirror/lang-xml';
-import { yaml } from '@codemirror/lang-yaml';
 import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, Prec } from '@codemirror/state';
@@ -63,30 +54,51 @@ export function languageName(language?: string, path?: string): string {
   return byExtension[extension] ?? 'plaintext';
 }
 
-export function languageExtension(name: string): Extension {
+/** Loads only the grammar package needed by the selected language. */
+export async function loadLanguageExtension(name: string): Promise<Extension> {
   switch (name) {
     case 'javascript':
-    case 'jsx':
+    case 'jsx': {
+      const { javascript } = await import('@codemirror/lang-javascript');
       return javascript({ jsx: true });
+    }
     case 'typescript':
-    case 'tsx':
+    case 'tsx': {
+      const { javascript } = await import('@codemirror/lang-javascript');
       return javascript({ jsx: true, typescript: true });
-    case 'python':
+    }
+    case 'python': {
+      const { python } = await import('@codemirror/lang-python');
       return python();
-    case 'json':
+    }
+    case 'json': {
+      const { json } = await import('@codemirror/lang-json');
       return json();
-    case 'markdown':
+    }
+    case 'markdown': {
+      const { markdown } = await import('@codemirror/lang-markdown');
       return markdown();
-    case 'html':
+    }
+    case 'html': {
+      const { html } = await import('@codemirror/lang-html');
       return html();
-    case 'css':
+    }
+    case 'css': {
+      const { css } = await import('@codemirror/lang-css');
       return css();
-    case 'sql':
+    }
+    case 'sql': {
+      const { sql } = await import('@codemirror/lang-sql');
       return sql();
-    case 'yaml':
+    }
+    case 'yaml': {
+      const { yaml } = await import('@codemirror/lang-yaml');
       return yaml();
-    case 'xml':
+    }
+    case 'xml': {
+      const { xml } = await import('@codemirror/lang-xml');
       return xml();
+    }
     default:
       return [];
   }
@@ -154,7 +166,7 @@ export function baseExtensions(options: CodeEditorOptions, isDark: boolean, lang
       EditorView.editable.of(!options.readOnly),
     ]),
     compartments.theme.of(editorTheme(options, isDark)),
-    compartments.language.of(languageExtension(languageId)),
+    compartments.language.of([]),
     EditorState.tabSize.of(options.tabSize ?? 2),
     EditorView.contentAttributes.of(options.ariaLabel ? { 'aria-label': options.ariaLabel } : {}),
     autocompletion({ override: [completionSourceForLanguage(languageId)] }),

@@ -25,7 +25,7 @@ vi.mock('@/lib/deploy-mode', () => ({
   shouldRedirectToLoginOnAuthFailure: () => false,
   isRemoteGatewayActive: () => false,
 }));
-vi.mock('@/lib/mobileRemote', () => ({
+vi.mock('@/lib/mobileRemotePath', () => ({
   isMobileRemoteSurface: () => false,
 }));
 

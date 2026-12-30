@@ -3,7 +3,7 @@
  * 公式在 MarkdownContent 里的整条链路：文本预处理、解析层规则、归一化与 KaTeX 渲染按正确的顺序接在 react-markdown 上。
  * 规则本身的细节（边界用例、代码保护）在 lib/utils/__tests__/markdownMath.test.ts，这里只证明接线。
  */
-import { render } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const stableT = (key: string) => key;
@@ -36,9 +36,11 @@ function renderMarkdown(content: string, isStreaming = false): HTMLElement {
 const formulaCount = (container: HTMLElement) => container.querySelectorAll('.katex').length;
 
 describe('MarkdownContent math', () => {
-  it('renders every formula notation with KaTeX', () => {
+  it('renders every formula notation with KaTeX', async () => {
     const container = renderMarkdown('Inline $a+b$ and \\(c+d\\).\n\n$$\ne^{i\\pi}=-1\n$$\n\nThen \\[f(x)\\].');
-    expect(formulaCount(container)).toBe(4);
+    await waitFor(() => {
+      expect(formulaCount(container)).toBe(4);
+    });
     expect(container.querySelectorAll('.katex-display')).toHaveLength(1);
     expect(container.querySelectorAll('.katex-error')).toHaveLength(0);
   });
@@ -49,9 +51,11 @@ describe('MarkdownContent math', () => {
     expect(container.textContent).toContain('Plans cost $5 and $10; set $JAVA_HOME and $PATH. Run echo $5 $6.');
   });
 
-  it('keeps a real formula next to prices', () => {
+  it('keeps a real formula next to prices', async () => {
     const container = renderMarkdown('It costs $5 and the area is $\\pi r^2$, or $7.');
-    expect(formulaCount(container)).toBe(1);
+    await waitFor(() => {
+      expect(formulaCount(container)).toBe(1);
+    });
     expect(container.textContent).toContain('It costs $5 and the area is ');
     expect(container.textContent).toContain(', or $7.');
   });
@@ -63,16 +67,20 @@ describe('MarkdownContent math', () => {
     expect(container.textContent).toContain('The solution is $$\\frac{1}{');
   });
 
-  it('escapes the percent sign inside a formula but not in prose', () => {
+  it('escapes the percent sign inside a formula but not in prose', async () => {
     const container = renderMarkdown('Up 100% overall, then $$50% \\text{done}$$');
-    expect(formulaCount(container)).toBe(1);
+    await waitFor(() => {
+      expect(formulaCount(container)).toBe(1);
+    });
     expect(container.textContent).toContain('Up 100% overall');
     expect(container.textContent).toContain('done');
   });
 
-  it('lets the SVG KaTeX draws for roots and vectors through the element whitelist', () => {
+  it('lets the SVG KaTeX draws for roots and vectors through the element whitelist', async () => {
     const container = renderMarkdown('The root $\\sqrt{x}$ and the vector $\\vec{v}$.');
-    expect(container.querySelectorAll('.katex svg path').length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(container.querySelectorAll('.katex svg path').length).toBeGreaterThan(0);
+    });
   });
 
   it('unwraps SVG the model writes itself and keeps its text', () => {

@@ -20,7 +20,6 @@ import React from 'react';
 import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import 'katex/dist/katex.min.css';
 import { mathPlugins, normalizeMathDelimiters } from '@/lib/utils/markdownMath';
 import type { ArchivedChatMessage } from '@/services/chat';
 

@@ -9,14 +9,7 @@ import ArtifactErrorBoundary from './ArtifactErrorBoundary';
 import { getStorageUrl } from '@/lib/api';
 import SkeletonLoader from './renderers/SkeletonLoader';
 import NoPreview from './renderers/NoPreview';
-import {
-  HtmlPreview,
-  ImagePreview,
-  VideoPreview,
-  SvgPreview,
-  AudioPreview,
-  type PickedElement,
-} from './renderers/MediaPreview';
+import type { PickedElement } from './renderers/MediaPreview';
 
 const noopAsync = async () => {};
 const noop = () => {};
@@ -25,6 +18,29 @@ const rendererLoading = (
   <div className="h-full w-full flex items-center justify-center">
     <div className="animate-spin w-8 h-8 border-2 border-muted-foreground/30 border-t-primary rounded-full" />
   </div>
+);
+
+const PreviewLoading = () => rendererLoading;
+
+const HtmlPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.HtmlPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const ImagePreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.ImagePreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const VideoPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.VideoPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const SvgPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.SvgPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const AudioPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.AudioPreview })),
+  { ssr: false, loading: PreviewLoading },
 );
 
 const CodePreview = dynamic(() => import('./renderers/CodePreview'), {

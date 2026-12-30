@@ -91,18 +91,18 @@ describe('ReviewDiffRow header', () => {
 });
 
 describe('ReviewDiffRow expanded', () => {
-  it('shows what a deleted file used to hold as removed lines', () => {
+  it('shows what a deleted file used to hold as removed lines', async () => {
     renderRow(change({ operation: 'delete', original: 'gone line\n', current: null }), { expanded: true });
 
-    const patch = screen.getByTestId('diff').textContent ?? '';
+    const patch = (await screen.findByTestId('diff')).textContent ?? '';
     expect(patch).toContain('-gone line');
     expect(patch).not.toMatch(/^\+gone line/m);
   });
 
-  it('shows what a new file holds as added lines', () => {
+  it('shows what a new file holds as added lines', async () => {
     renderRow(change({ operation: 'create', original: null, current: 'fresh line\n' }), { expanded: true });
 
-    expect(screen.getByTestId('diff').textContent).toContain('+fresh line');
+    expect((await screen.findByTestId('diff')).textContent).toContain('+fresh line');
   });
 
   it('copies the patch it shows', () => {

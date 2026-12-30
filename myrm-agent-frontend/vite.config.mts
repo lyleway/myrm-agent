@@ -69,6 +69,10 @@ function buildBudgetReportPlugin(): Plugin {
         .filter((item) => item.type === 'chunk')
         .map((chunk) => ({
           fileName: chunk.fileName,
+          name: chunk.name,
+          isEntry: chunk.isEntry,
+          isDynamicEntry: chunk.isDynamicEntry,
+          facadeModuleId: chunk.facadeModuleId,
           imports: chunk.imports,
           dynamicImports: chunk.dynamicImports,
           modules: Array.from(new Set([...Object.keys(chunk.modules), ...chunk.moduleIds])),

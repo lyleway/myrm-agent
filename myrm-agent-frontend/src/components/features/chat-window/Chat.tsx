@@ -32,6 +32,7 @@
  */
 
 
+import dynamic from '@/lib/dynamic';
 import React, { Fragment, useEffect, useMemo } from 'react';
 
 import { useSearchParams } from '@/lib/router';
@@ -48,9 +49,7 @@ import AgentConfigPanel from './agent-config-panel/AgentConfigPanel';
 import { VirtualMessageList } from './virtual-message-list';
 import { useConfigErrorDetector } from '@/hooks/settings/useConfigErrorDetector';
 import ProviderConfigErrorDialog from '@/components/error-boundary/ProviderConfigErrorDialog';
-import { CompactedSummaryView } from './CompactedSummaryView';
 import { GoalControlPlane } from './goals/GoalControlPlane';
-import SessionAnalyticsDialog from '@/components/features/settings/sections/system/SessionAnalyticsDialog';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 import { TurnTimelineRail, MobileTurnOutlineSheet } from './TurnTimelineRail';
 import { useComposerFastFocus } from './useComposerFastFocus';
@@ -67,6 +66,17 @@ import { RewindDialog } from './RewindDialog';
 import ScrollToBottomButton from './ScrollToBottomButton';
 import { UserQuestionNav, UserQuestionOutlineDrawer, useUserQuestionNavStore } from './question-nav';
 import type { Message } from '@/store/chat/types/messages';
+
+const CompactedSummaryView = dynamic(
+  () => import('./CompactedSummaryView').then((module) => ({ default: module.CompactedSummaryView })),
+  { ssr: false },
+);
+
+const SessionAnalyticsDialog = dynamic(
+  () => import('@/components/features/settings/sections/system/SessionAnalyticsDialog'),
+  { ssr: false },
+);
+
 
 const EMPTY_MESSAGES: Message[] = [];
 
