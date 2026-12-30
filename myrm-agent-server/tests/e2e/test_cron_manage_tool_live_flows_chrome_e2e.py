@@ -53,7 +53,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.timeout(600), pytest.mark.asy
 
 _ACTION = re.compile(r"action: (\w+)")
 _WRITES = ("add", "update", "pause", "resume")
-_LIFECYCLE = ("add", "list", "remove")
+_REMOVED_JOB = re.compile(r"action: remove \| job_id: ([\w-]+)")
 # 2031-03-14 09:30 and 2031-03-15 18:45 in ZONE (UTC+05:30, no daylight saving).
 _FIRST_UTC = datetime(2031, 3, 14, 4, 0, tzinfo=UTC)
 _MOVED_TO_UTC = datetime(2031, 3, 15, 13, 15, tzinfo=UTC)
@@ -264,9 +264,15 @@ async def test_real_model_finds_a_task_by_listing_and_removes_it_live(e2e_resour
         created = as_dict(turn.result)
         assert created.get("action") == "add" and created.get("name") == name, f"result of the creating call: {turn.result}"
         assert tasks_named(api_base, token) == [], f"the task is still stored; steps={turn.steps}; answer={turn.answer!r}"
-        assert [action for action in _actions(turn) if action in _LIFECYCLE] == list(_LIFECYCLE), (
+        # The id is looked up by a list before the removal and the removal is made once. Reading the list again after the
+        # removal is the model checking its own work, not a second removal, so it is allowed.
+        actions = _actions(turn)
+        assert [action for action in actions if action in ("add", "remove")] == ["add", "remove"], (
             f"calls of the model: {turn.steps}"
         )
+        assert "list" in actions[: actions.index("remove")], f"no list before the removal: {turn.steps}"
+        removed = [found.group(1) for step in turn.steps if (found := _REMOVED_JOB.search(step))]
+        assert removed == [created.get("job_id")], f"removed {removed}, created {created.get('job_id')}; steps={turn.steps}"
         assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
     finally:
         delete_tasks_named(api_base, token)
