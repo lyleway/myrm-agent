@@ -6,7 +6,7 @@
  */
 
 import { useLocale, useTranslations } from 'use-intl';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import SettingsSection from '../SettingsSection';
 import { IconChat, IconChart, IconClock, IconTarget } from '@/components/features/icons/PremiumIcons';
 import { formatTokenCount } from './RoutingAnalyticsPanel';

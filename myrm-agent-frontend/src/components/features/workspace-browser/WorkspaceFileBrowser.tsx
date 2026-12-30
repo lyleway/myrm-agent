@@ -26,7 +26,7 @@
  */
 
 import React, { memo, useState, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { RefreshCw, FolderOpen, AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';

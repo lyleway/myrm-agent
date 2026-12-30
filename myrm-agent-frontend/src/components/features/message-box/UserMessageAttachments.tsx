@@ -12,7 +12,7 @@
  */
 import React, { useState, useMemo } from 'react';
 import { FileText, ImageOff, Download } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { File as FileType } from '@/store/chat/types';

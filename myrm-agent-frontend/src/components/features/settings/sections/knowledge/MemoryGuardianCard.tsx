@@ -1,7 +1,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import { IconAlertTriangle, IconRefresh } from '@/components/features/icons/PremiumIcons';
 import { toast } from 'sonner';
 import SettingsSection from '../SettingsSection';

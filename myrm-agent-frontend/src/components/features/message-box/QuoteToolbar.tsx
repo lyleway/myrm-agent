@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { Quote, Copy, MessageCircleQuestion } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';

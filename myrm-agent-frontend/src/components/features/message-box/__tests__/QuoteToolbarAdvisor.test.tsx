@@ -22,7 +22,7 @@ vi.mock('@/lib/utils/clipboardUtils', () => ({
   writeToClipboard: vi.fn(),
 }));
 
-vi.mock('framer-motion', () => ({
+vi.mock('@/lib/motion', () => ({
   motion: {
     div: ({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) => <div {...props}>{children}</div>,
   },

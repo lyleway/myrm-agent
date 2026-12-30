@@ -14,7 +14,7 @@ import { File as FileType } from '@/store/useChatStore';
 import { isImageFile, isVideoFile, isAudioFile, isPdfFile, getDisplayUrl } from '@/lib/utils/fileUtils';
 import { useMemo, useRef, useState, useEffect, lazy, Suspense, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import { toast } from '@/hooks/shared/useToast';
 import { ImageLightbox } from './ImageLightbox';
 import { blobToDataUrl } from '@/components/features/image-editor/uploadAnnotated';

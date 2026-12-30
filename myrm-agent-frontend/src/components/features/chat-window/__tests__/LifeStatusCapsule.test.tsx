@@ -10,7 +10,7 @@ vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('framer-motion', () => ({
+vi.mock('@/lib/motion', () => ({
   motion: {
     output: ({ children, className }: { children: React.ReactNode; className?: string }) => (
       <output className={className}>{children}</output>

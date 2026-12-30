@@ -25,7 +25,7 @@ import { resolveLanguage } from '@/lib/syntax/prism';
 import { syntaxThemeFor } from '@/lib/syntax/theme';
 import { useTheme } from '@/lib/theme';
 import { IconChevronDown, IconChevronUp, IconCopy, IconCheck } from '@/components/features/icons/PremiumIcons';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { PremiumTooltip } from '@/components/features/app-shell/PremiumTooltip';
 
 interface EnhancedSyntaxHighlighterProps {

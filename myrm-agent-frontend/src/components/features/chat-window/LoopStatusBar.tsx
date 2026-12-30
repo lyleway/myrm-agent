@@ -15,7 +15,7 @@
 
 import React, { useMemo } from 'react';
 import { useTranslations } from 'use-intl';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { RefreshCw, Square, Timer, Clock, Target } from 'lucide-react';
 import { useLoopStatus } from '@/hooks/useLoopStatus';
 
