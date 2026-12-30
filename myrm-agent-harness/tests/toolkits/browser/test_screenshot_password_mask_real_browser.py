@@ -5,8 +5,9 @@ secret fields of every iframe in the image. A field sits in the top document, in
 iframe (a renderer of its own) and two cross-site iframes deep; a password input, a one-time-code input and a text input
 named like a password are each photographed there, and the image is masked unless the caller asks for an unmasked one.
 A frame that goes away while the driver resolves the masks costs a retry, not the image: a detached one is forced with a
-stale listing of frames, and the closing of the process of a cross-site frame is met by iframes that come and go under
-the captures. The pages are those of ``_cross_site_iframes``. Run with:
+stale listing of frames, the closing of the process of a cross-site frame is met by iframes that come and go under the
+captures, and the retry still hides the secret fields of the frames that stay. The pages are those of
+``_cross_site_iframes``. Run with:
 `pytest -m integration tests/toolkits/browser/test_screenshot_password_mask_real_browser.py`.
 """
 
@@ -69,6 +70,14 @@ _CHURN = """
 _CHURN_CAPTURES = 60
 
 
+async def _shown_field_in_frame(page: Page, url: str, kind: str) -> Locator:
+    """The field of the kind in the frame of this URL, once it is shown. A frame locator enters only iframes, so this
+    searches the frames. Loading a frame returns at its commit, before the document paints its field."""
+    field = next(frame for frame in page.frames if frame.url == url).locator(FIELD_KINDS[kind].selector)
+    await field.wait_for()
+    return field
+
+
 async def _show_field(session: BrowserSession, page: Page, url: str | None, depth: int, kind: str) -> Locator:
     selector = FIELD_KINDS[kind].selector
     if url is None:
@@ -84,6 +93,11 @@ async def _show_field(session: BrowserSession, page: Page, url: str | None, dept
 async def _field_region(page: Page, box: dict[str, float], *, mask_passwords: bool) -> Image.Image:
     """The part of a capture of the page where the field sits."""
     data = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S, mask_passwords=mask_passwords)
+    return await _region_of(page, data, box)
+
+
+async def _region_of(page: Page, data: bytes, box: dict[str, float]) -> Image.Image:
+    """The part of an image of the page where the box sits."""
     image = Image.open(BytesIO(data)).convert("RGB")
     scale = image.width / await page.evaluate("window.innerWidth")
     left, top = round(box["x"] * scale), round(box["y"] * scale)
@@ -121,6 +135,23 @@ async def test_a_secret_field_is_masked_wherever_it_sits_unless_asked_not_to(pla
             assert mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
 
 
+@pytest.mark.parametrize("tag", ["object", "embed"])
+@pytest.mark.parametrize("kind", _MASKED_KINDS)
+async def test_a_secret_field_of_a_cross_site_object_or_embed_is_masked(tag: str, kind: str) -> None:
+    """An object or embed holds a cross-site document in its own frame: the masks must cover it as an iframe's."""
+    url = f"http://first.example/login?field={kind}"
+    async with iframe_session() as (_, page):
+        await load_iframe(page, "framed", url, tag=tag)
+        field = await _shown_field_in_frame(page, url, kind)
+        box = await field.bounding_box()
+        assert box is not None
+
+        assert mask_share(await _unmasked_region_once_drawn(page, box)) == 0
+        for _ in range(_CAPTURES):
+            await asyncio.sleep(0.1)
+            assert mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
+
+
 async def test_a_frame_that_detaches_before_the_driver_resolves_its_mask_costs_a_retry_not_the_image() -> None:
     """The race is forced by handing the exit one stale listing of frames, with a frame that is gone in it."""
     async with iframe_session() as (session, page):
@@ -145,8 +176,41 @@ async def test_a_frame_that_detaches_before_the_driver_resolves_its_mask_costs_a
             image = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S)
 
         assert image.startswith(_PNG_SIGNATURE)
-        assert len(listings) == 2
-        assert len(listings[1]) == 1
+        assert len(listings) == 1  # the repeat masks the page's own document and lists no frame
+
+
+@pytest.mark.parametrize("tag", ["iframe", "object", "embed"])
+async def test_a_repeat_after_a_frame_went_away_still_masks_the_password_of_a_frame_that_stays(tag: str) -> None:
+    """The repeat names no frame, so the box of the element of the frame that stays must hide its field."""
+    kept_url = "http://first.example/login?field=password"
+    async with iframe_session() as (_, page):
+        await load_iframe(page, "gone", "http://first.example/login")
+        gone = next(frame for frame in page.frames if frame.url == "http://first.example/login")
+        await load_iframe(page, "kept", kept_url, tag=tag)
+        await page.evaluate("document.getElementById('gone').remove()")
+        async with asyncio.timeout(_WAIT_S):
+            while not gone.is_detached():
+                await asyncio.sleep(0.05)
+        # The field sits below the removed frame in the flow, so it has moved up: measure it after the removal.
+        field = await _shown_field_in_frame(page, kept_url, "password")
+        box = await field.bounding_box()
+        assert box is not None
+        assert mask_share(await _unmasked_region_once_drawn(page, box)) == 0
+        fresh_listing = page_screenshot._password_masks
+        listings: list[list[Locator]] = []
+
+        async def stale_then_fresh(listed_page: Page) -> list[Locator]:
+            listing = await fresh_listing(listed_page)
+            if not listings:
+                listing = [*listing, gone.locator(PASSWORD_FIELD_SELECTOR)]
+            listings.append(listing)
+            return listing
+
+        with patch.object(page_screenshot, "_password_masks", stale_then_fresh):
+            data = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S)
+
+        assert len(listings) == 1
+        assert mask_share(await _region_of(page, data, box)) > _MASKED_SHARE
 
 
 async def test_cross_site_iframes_that_come_and_go_cost_retries_not_images() -> None:
@@ -158,3 +222,27 @@ async def test_cross_site_iframes_that_come_and_go_cost_retries_not_images() -> 
         for _ in range(_CHURN_CAPTURES):
             image = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S)
             assert image.startswith(_PNG_SIGNATURE)
+
+
+# The first attempt's listing outlasts the churn's period, so a frame of it is gone before the driver resolves its mask:
+# that attempt fails, and the repeat, which names no frame, gets the image through. The slow listing stands in for a
+# loaded runner's, so the outcome does not depend on the machine running the test.
+_SLOW_ATTEMPT_S = 0.5
+_SLOW_CAPTURES = 10
+
+
+async def test_cross_site_iframes_that_come_and_go_cost_retries_not_images_when_each_attempt_is_slow() -> None:
+    async with iframe_session() as (session, page):
+        await session.navigate("http://main.example/login")
+        await page.evaluate(_CHURN, "http://first.example/login")
+        await asyncio.sleep(0.5)
+        resolve_masks = page_screenshot._password_masks
+
+        async def slow_masks(listed_page: Page) -> list[Locator]:
+            await asyncio.sleep(_SLOW_ATTEMPT_S)
+            return await resolve_masks(listed_page)
+
+        with patch.object(page_screenshot, "_password_masks", slow_masks):
+            for _ in range(_SLOW_CAPTURES):
+                image = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S)
+                assert image.startswith(_PNG_SIGNATURE)

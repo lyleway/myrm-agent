@@ -1,4 +1,5 @@
-"""Unit tests of the masks of the single screenshot exit: one per frame and the page's head, repeated when a frame goes."""
+"""Unit tests of the masks of the single screenshot exit: one per frame and the page's head; when a frame goes away,
+a repeat over the page's own document only."""
 
 from __future__ import annotations
 
@@ -10,7 +11,14 @@ from patchright.async_api import Error as PlaywrightError
 
 from myrm_agent_harness.toolkits.browser.utils.page_screenshot import ScreenshotUnavailableError
 from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
-from tests.toolkits.browser.utils._screenshot_doubles import IMAGE, SHORT_S, Frame, ScreenshotPage, capture
+from tests.toolkits.browser.utils._screenshot_doubles import (
+    IMAGE,
+    SHORT_S,
+    ChurningFramesPage,
+    Frame,
+    ScreenshotPage,
+    capture,
+)
 
 _DETACHED = "Page.screenshot: Frame was detached"
 # The driver's words for the process of a cross-site frame closing under the masks (patchright's target-closed error).
@@ -18,6 +26,7 @@ _TARGET_CLOSED = "Page.screenshot: Target page, context or browser has been clos
 _FRAME_GONE = [_DETACHED, _TARGET_CLOSED]
 
 _HEAD = "page:head"  # the mask of the page's own head, which redraws the top document
+_PAGE_PASSWORD = f"page:{PASSWORD_FIELD_SELECTOR}"  # the password fields of the page's own document, all a repeat masks
 _BUDGET_S = 0.2  # a handful of retries, so a loaded machine cannot turn it into a single call
 _MAX_ATTEMPTS = 25  # retries without a pause between them would be thousands in the budget
 _SETTLE_S = 0.1  # longer than the pause between retries, so a loop that outlived its budget has shown itself
@@ -61,7 +70,7 @@ class TestFrameMasks:
         assert page.calls[0]["mask"] == [_password("main"), _password("child"), _password("nested"), _HEAD]
 
     @pytest.mark.parametrize("message", _FRAME_GONE)
-    async def test_a_frame_that_goes_away_under_the_masks_costs_one_retry_over_a_fresh_listing(
+    async def test_a_frame_that_goes_away_under_the_masks_costs_one_retry_over_the_page_document(
         self, message: str
     ) -> None:
         page = _GoneFramePage(frames=[Frame("main"), Frame("ad")], message=message)
@@ -70,8 +79,9 @@ class TestFrameMasks:
 
         first, second = (call["mask"] for call in page.calls)
         assert first == [_password("main"), _password("ad"), _HEAD]
-        assert second == [_password("main")]  # a page without frames has no other process to redraw for
-        assert page.listings == 2
+        # The repeat names no frame, and boxes the embedded frames even though the page has none left: a child frame may
+        # attach before the driver resolves the masks, and the driver resolves the boxes at that moment.
+        assert second == [_PAGE_PASSWORD, _HEAD, _EMBEDDED_BOXES]
 
     async def test_frames_going_away_in_a_row_are_retried_until_the_call_gets_through(self) -> None:
         frames = [Frame("main"), Frame("a"), Frame("b"), Frame("c")]
@@ -79,9 +89,8 @@ class TestFrameMasks:
 
         assert await capture(page, budget_s=2.0) == IMAGE
 
-        assert page.calls[-1]["mask"] == [_password("main")]
+        assert page.calls[-1]["mask"] == [_PAGE_PASSWORD, _HEAD, _EMBEDDED_BOXES]
         assert len(page.calls) == 4
-        assert page.listings == 4
 
     @pytest.mark.parametrize("message", _FRAME_GONE)
     async def test_frames_that_keep_going_away_give_up_with_the_budget_and_free_the_page(self, message: str) -> None:
@@ -117,9 +126,8 @@ class TestFrameMasks:
         assert len(page.calls) == 1
 
 
-_EMBEDDED_BOXES = (
-    "page:iframe, frame"  # the iframe boxes of the top document, masked when a child frame holds a password
-)
+# The boxes of the top document's embedded frames, masked when a child frame holds a password.
+_EMBEDDED_BOXES = "page:iframe, frame, object, embed"
 
 
 class TestIframeBoxes:
@@ -161,3 +169,14 @@ class TestOnlyAFrameThatWentAwayIsRetried:
 
         assert raised.value is failure
         assert len(page.calls) == 1
+
+
+class TestChurningChildFramesCannotFailTheRepeat:
+    async def test_child_frames_that_keep_arriving_and_going_away_cannot_fail_the_repeat(self) -> None:
+        # Churn that outlasts any listing: a repeat that lists the frames again meets a new child, and fails as well.
+        page = ChurningFramesPage(frames=[Frame("main"), Frame("ad")])
+
+        assert await capture(page, budget_s=2.0) == IMAGE
+
+        assert len(page.calls) == 2
+        assert page.calls[1]["mask"] == [_PAGE_PASSWORD, _HEAD, _EMBEDDED_BOXES]

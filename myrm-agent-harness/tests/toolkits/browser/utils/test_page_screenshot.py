@@ -67,7 +67,7 @@ class TestCaptureOptions:
         await capture(page, mask_passwords=False)
 
         assert page.calls[0]["mask"] is None
-        assert page.listings == 0
+        assert page.frame_reads == 0
 
     async def test_a_call_that_starts_after_its_budget_ran_out_still_asks_for_a_timeout(self) -> None:
         page = SlowListingPage(held=True)

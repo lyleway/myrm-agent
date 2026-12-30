@@ -8,7 +8,7 @@
 - iframe_session: async context manager yielding a session and its page, on the host page
 - iframe_pool_page: async context manager yielding a pool and a page it handed out, on the host page, that the pool still owns
 - iframe_pool_pages: async context manager yielding a pool and one such page on each of its browsers
-- load_iframe: add an iframe to the page and return once its document is committed
+- load_iframe: add a frame element (iframe, object or embed) and return once its document is committed
 - IFRAME_SITES: the fake public hostnames the pages are served under, with their addresses
 - FIELD_KINDS: the login field kinds a login page offers (markup, selector, accessible name), by kind name
 
@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from patchright.async_api import Page, Route
@@ -154,11 +154,16 @@ async def iframe_pool_pages(browsers: int) -> AsyncIterator[tuple[GlobalBrowserP
         await pool.shutdown()
 
 
-async def load_iframe(page: Page, frame_id: str, url: str) -> None:
-    """Add an iframe and return once its document is committed."""
+async def load_iframe(
+    page: Page, frame_id: str, url: str, *, tag: Literal["iframe", "object", "embed"] = "iframe"
+) -> None:
+    """Add a frame element of the given kind and return once its document is committed.
+
+    An object or an embed holds a document of its own as well, from its ``data`` or ``src``.
+    """
     async with page.expect_event("framenavigated", lambda frame: frame.url == url, timeout=5_000):
         await page.evaluate(
-            "([id, url]) => { const frame = document.createElement('iframe'); frame.id = id; frame.src = url;"
-            " document.body.appendChild(frame); }",
-            [frame_id, url],
+            "([tag, id, url]) => { const element = document.createElement(tag); element.id = id;"
+            " if (tag === 'object') element.data = url; else element.src = url; document.body.appendChild(element); }",
+            [tag, frame_id, url],
         )
