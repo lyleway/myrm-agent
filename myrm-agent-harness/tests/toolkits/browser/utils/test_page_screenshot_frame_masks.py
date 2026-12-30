@@ -117,6 +117,27 @@ class TestFrameMasks:
         assert len(page.calls) == 1
 
 
+_EMBEDDED_BOXES = (
+    "page:iframe, frame"  # the iframe boxes of the top document, masked when a child frame holds a password
+)
+
+
+class TestIframeBoxes:
+    async def test_a_child_frame_with_a_password_field_masks_the_iframe_boxes_of_the_top_document(self) -> None:
+        page = ScreenshotPage(frames=[Frame("main"), Frame("child", password_fields=1)])
+
+        await capture(page)
+
+        assert page.calls[0]["mask"] == [_password("main"), _password("child"), _HEAD, _EMBEDDED_BOXES]
+
+    async def test_a_child_frame_that_cannot_answer_is_taken_to_hold_a_password_field(self) -> None:
+        page = ScreenshotPage(frames=[Frame("main"), Frame("ad", password_fields=PlaywrightError(_DETACHED))])
+
+        assert await capture(page) == IMAGE
+
+        assert page.calls[0]["mask"] == [_password("main"), _password("ad"), _HEAD, _EMBEDDED_BOXES]
+
+
 class TestOnlyAFrameThatWentAwayIsRetried:
     @pytest.mark.parametrize(
         ("message", "page_closed", "masked"),
