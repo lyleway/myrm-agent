@@ -1,13 +1,11 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_PROVIDERS } from '@/store/config/providerCatalog';
 import { BUILT_IN_PROVIDER_ICON_LOADERS, BUILT_IN_PROVIDER_SVG_SLUGS } from '../provider-brand-icon-loaders';
 
-const require = createRequire(import.meta.url);
-
-const iconsDir = path.join(path.dirname(require.resolve('@lobehub/icons-static-svg/package.json')), 'icons');
+const iconsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'icons');
 
 describe('provider brand icon loaders', () => {
   it('covers every built-in provider id with a loader and svg slug', () => {
@@ -19,7 +17,7 @@ describe('provider brand icon loaders', () => {
     expect(Object.keys(BUILT_IN_PROVIDER_SVG_SLUGS)).toHaveLength(BUILT_IN_PROVIDERS.length);
   });
 
-  it('maps each slug to an existing svg file in @lobehub/icons-static-svg', () => {
+  it('maps each slug to an existing local svg file', () => {
     for (const slug of Object.values(BUILT_IN_PROVIDER_SVG_SLUGS)) {
       expect(existsSync(path.join(iconsDir, `${slug}.svg`))).toBe(true);
     }

@@ -1,7 +1,7 @@
 
 /**
  * [INPUT]
- * - react-textarea-autosize (POS: 随内容增高的文本框)
+ * - @/components/primitives/autosize-textarea (POS: 随内容增高的文本框)
  * - @/hooks/chat/useChatTurnPrewarm::useChatTurnPrewarm (POS: 聚焦时预热下一轮的执行单元)
  * - @/hooks/message-input/messageInputKeyRouter::{resolveBusySubmitMode, resolveBusyPlaceholderKey} (POS: 运行中提交的落点与提示文案)
  * - @/lib/utils/textEntry::isTextEntry (POS: 用户是否正在别的输入控件里打字)
@@ -21,7 +21,7 @@
  */
 import { type ChangeEventHandler, type ClipboardEventHandler, type RefObject, useEffect, useRef } from 'react';
 import { useTranslations } from 'use-intl';
-import TextareaAutosize from 'react-textarea-autosize';
+import TextareaAutosize from '@/components/primitives/autosize-textarea';
 
 import { useChatTurnPrewarm } from '@/hooks/chat/useChatTurnPrewarm';
 import { resolveBusyPlaceholderKey, resolveBusySubmitMode } from '@/hooks/message-input/messageInputKeyRouter';
