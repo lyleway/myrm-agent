@@ -99,8 +99,8 @@ async def test_task_cancellation_cleanup():
         grace_period_ms=50,
     )
 
-    # 验证：应该返回first_completed（因为dom task被取消）
-    assert metrics.reason in ("first_completed", "network_only")
+    # 验证：DOM 探针被取消、未确认稳定，只能报告网络空闲
+    assert metrics.reason == "network_only"
 
     # 等待所有task完成（确保没有ResourceWarning）
     await asyncio.sleep(0.1)

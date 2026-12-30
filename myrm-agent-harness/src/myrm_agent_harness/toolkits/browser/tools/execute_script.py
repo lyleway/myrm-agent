@@ -8,7 +8,7 @@
 - utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots; masks password fields)
 
 [OUTPUT]
-- create_execute_script_tool: Create browser_execute_script tool bound to session.
+- create_execute_script_tool: Create browser_execute_script tool bound to session, judging each step with `step_policy`.
 
 [POS]
 Allows the agent to write and run a Python script that performs batch browser actions, bypassing the
@@ -17,7 +17,8 @@ this module builds the tool the model sees, whose description is the whole scrip
 `session._hitl_caller_tool` for semantic HITL audit attribution while the script runs. The tool gate vets the
 call once, before it starts, so the script runs pinned to the hand-over the model last observed
 (`planned_against`): when a person used the page meanwhile, its next session step stops the script and the
-output says the earlier steps already ran. `verify_goal` checks the visual outcome afterwards.
+output says the earlier steps already ran. The gate judges the call, not its steps, so each step is judged again
+under the permission of its standalone tool (`step_policy`). `verify_goal` checks the visual outcome afterwards.
 """
 
 from __future__ import annotations
@@ -33,10 +34,11 @@ from myrm_agent_harness.utils.runtime.user_control import planned_against
 
 from ..utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
 from .common import mark_untrusted
-from .script_runtime import ScriptRejectedError, run_script, vet_script
+from .script_runtime import ScriptRejectedError, refuse_every_step, run_script, vet_script
 
 if TYPE_CHECKING:
     from ..session import BrowserSession
+    from .script_runtime import ScriptStepPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -52,13 +54,17 @@ _TOOL_DESCRIPTION = (
     "The script is the body of `async def (session, refs)`: "
     "`await session.interact(action, ref, text)` takes the same actions as browser_interact_tool, "
     "and `refs` maps ref ID -> {role, name}. "
+    "Each step follows the permission of its standalone tool: a step that is refused or needs a person's approval "
+    "stops the script there. "
     "`print()` output is returned as the result. "
     f"Imports and `open` are unavailable; the script times out after {_SCRIPT_TIMEOUT_S:.0f} s."
 )
 
 
-def create_execute_script_tool(session: BrowserSession) -> BaseTool:
-    """Create browser_execute_script tool bound to session."""
+def create_execute_script_tool(
+    session: BrowserSession, *, step_policy: ScriptStepPolicy = refuse_every_step
+) -> BaseTool:
+    """Create browser_execute_script tool bound to session; `step_policy` judges each step the script takes."""
 
     class ExecuteScriptInput(BaseModel):
         script: str = Field(
@@ -94,7 +100,12 @@ def create_execute_script_tool(session: BrowserSession) -> BaseTool:
             # Every step stays pinned to what the model had observed when the script began
             with planned_against(session.observed_generation):
                 output = await run_script(
-                    session, code, refs, timeout_s=_SCRIPT_TIMEOUT_S, progress=session.notify_progress
+                    session,
+                    code,
+                    refs,
+                    timeout_s=_SCRIPT_TIMEOUT_S,
+                    progress=session.notify_progress,
+                    step_policy=step_policy,
                 )
         finally:
             session._hitl_caller_tool = None

@@ -9,8 +9,8 @@
 
 [POS]
 Encrypted session save/restore API for BrowserSession. Records the domains the vault held during this
-session (``_seen_vault_domains``), so the save on close can tell a session that another path deleted or
-expired from a new login. Delete also clears the live cookies of the domain.
+session and the domains deleted here (``_seen_vault_domains``): the save on close skips such a domain until
+save_session saves it again. Delete also clears the live cookies of the domain.
 """
 
 from __future__ import annotations
@@ -20,7 +20,9 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
+from .session_host import SessionHost
 from .session_persistence import SessionPersistence
+from .storage_state import origin_of
 
 if TYPE_CHECKING:
     from .tab_controller import TabController
@@ -39,7 +41,7 @@ def require_persistence[**P](func: Callable[P, Awaitable[str]]) -> Callable[P, A
     return wrapper
 
 
-class BrowserSessionPersistenceMixin:
+class BrowserSessionPersistenceMixin(SessionHost):
     """save_session / restore_session / list / delete when SessionVault is configured."""
 
     _persistence: SessionPersistence | None
@@ -60,7 +62,8 @@ class BrowserSessionPersistenceMixin:
         context = page.context
 
         assert self._persistence is not None  # require_persistence guards this
-        result = await self._persistence.save(context, domain)
+        # The page is on the origin it saves from, so that origin's live localStorage is the session's truth.
+        result = await self._persistence.save(context, domain, origin_of(page.url), origin_loaded=True)
         if not result.startswith("Error:"):
             self._seen_vault_domains.add(domain)
         return result
@@ -98,18 +101,17 @@ class BrowserSessionPersistenceMixin:
 
         assert self._persistence is not None  # require_persistence guards this
         result = await self._persistence.delete(domain)
-        # Without the live cookies, the close-time save has nothing to write back. When they cannot be
-        # cleared (no open page), the domain stays marked so that save still skips it.
+        # The domain is marked even when it was never held: a login the user deleted is not written back on close,
+        # and only an explicit save_session makes the domain saveable on close again.
+        self._seen_vault_domains.add(domain)
         if await self._clear_live_cookies(domain):
-            self._seen_vault_domains.discard(domain)
-        else:
-            self._seen_vault_domains.add(domain)
-        return result
+            return result
+        return f"{result}. Its live cookies could not be cleared, so this browser session may still be logged in there"
 
     async def _note_vault_session(self, domain: str) -> None:
         """Record that the vault holds *domain*. A session the vault later drops is then not written back on close."""
         assert self._persistence is not None  # callers run only when persistence is configured
-        if await self._persistence.exists(domain):
+        if await self._persistence.load_entry(domain) is not None:
             self._seen_vault_domains.add(domain)
 
     async def _clear_live_cookies(self, domain: str) -> bool:

@@ -156,11 +156,10 @@ class TestBrowserToolMapping:
     def test_interact_click_resolves(self) -> None:
         assert resolve_permission_type("browser_interact_tool", {"action": "click"}) == "browser_click"
 
-    def test_interact_fill_resolves(self) -> None:
-        assert resolve_permission_type("browser_interact_tool", {"action": "fill"}) == "browser_fill"
-
-    def test_interact_type_resolves_to_fill(self) -> None:
-        assert resolve_permission_type("browser_interact_tool", {"action": "type"}) == "browser_fill"
+    @pytest.mark.parametrize("action", ["fill", "type", "fill_credential"])
+    def test_interact_text_entry_resolves_to_fill(self, action: str) -> None:
+        """fill_credential types a vault secret, so it is judged as a fill, like fill and type."""
+        assert resolve_permission_type("browser_interact_tool", {"action": action}) == "browser_fill"
 
     def test_interact_upload_resolves(self) -> None:
         assert resolve_permission_type("browser_interact_tool", {"action": "upload_file"}) == "browser_upload"

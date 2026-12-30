@@ -234,6 +234,11 @@ class ContextFactory:
                 raise
         context.set_default_timeout(_DEFAULT_TIMEOUT_MS)
 
+        # The origin log starts before the context opens a page, so it records every navigation of the context
+        from myrm_agent_harness.toolkits.browser.session.origin_visits import track_origin_visits
+
+        track_origin_visits(context)
+
         # The tracker goes into EVERY context: the post-action settle and the SPA-stable probe read its state
         from myrm_agent_harness.toolkits.browser.spa_tracker import get_spa_tracker_script
 

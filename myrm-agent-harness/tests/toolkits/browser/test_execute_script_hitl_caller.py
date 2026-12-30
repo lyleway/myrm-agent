@@ -13,6 +13,7 @@ from myrm_agent_harness.toolkits.browser.snapshot.aria_types import RefInfo
 from myrm_agent_harness.toolkits.browser.tools import execute_script
 from myrm_agent_harness.toolkits.browser.tools.execute_script import create_execute_script_tool
 from myrm_agent_harness.utils.runtime.user_control import UserControl, in_plan, plan_is_stale
+from tests.toolkits.browser._script_steps import allow_every_step
 
 
 @pytest.fixture
@@ -37,7 +38,7 @@ async def test_hitl_caller_is_the_script_tool_while_it_runs_and_cleared_after(mo
         return "clicked"
 
     mock_session.interact = interact
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     await tool.ainvoke({"script": "await session.interact('click', 'e1')"})
 
@@ -53,7 +54,7 @@ async def test_hitl_caller_cleared_after_timeout(mock_session: MagicMock, monkey
 
     mock_session.interact = never_finishes
     monkeypatch.setattr(execute_script, "_SCRIPT_TIMEOUT_S", 0.3)
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke({"script": "await session.interact('click', 'e1')"})
 
@@ -63,7 +64,7 @@ async def test_hitl_caller_cleared_after_timeout(mock_session: MagicMock, monkey
 
 @pytest.mark.asyncio
 async def test_hitl_caller_cleared_after_runtime_error(mock_session: MagicMock) -> None:
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke({"script": "raise RuntimeError('boom')"})
 
@@ -74,7 +75,7 @@ async def test_hitl_caller_cleared_after_runtime_error(mock_session: MagicMock) 
 
 @pytest.mark.asyncio
 async def test_a_rejected_script_never_touches_the_session(mock_session: MagicMock) -> None:
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     syntax = await tool.ainvoke({"script": "def foo(:"})
     imports = await tool.ainvoke({"script": "import os"})
@@ -88,7 +89,7 @@ async def test_a_rejected_script_never_touches_the_session(mock_session: MagicMo
 
 @pytest.mark.asyncio
 async def test_the_steps_a_script_takes_reach_the_session(mock_session: MagicMock) -> None:
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke(
         {"script": "print(await session.interact('type', 'e2', 'hello'))\nprint(await session.evaluate('1 + 41'))"}
@@ -103,7 +104,7 @@ async def test_the_steps_a_script_takes_reach_the_session(mock_session: MagicMoc
 @pytest.mark.asyncio
 async def test_refs_reach_the_script_as_role_and_name(mock_session: MagicMock) -> None:
     mock_session.get_all_refs.return_value = {"e1": RefInfo(role="button", name="Save")}
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke({"script": "print(refs['e1'])"})
 
@@ -123,7 +124,7 @@ async def test_every_step_is_pinned_to_the_hand_over_the_model_last_observed(moc
         return "clicked"
 
     mock_session.interact = interact
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     await tool.ainvoke({"script": "await session.interact('click', 'e1')"})
 
@@ -133,7 +134,7 @@ async def test_every_step_is_pinned_to_the_hand_over_the_model_last_observed(moc
 
 @pytest.mark.asyncio
 async def test_successful_print_output_is_marked_untrusted(mock_session: MagicMock) -> None:
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke({"script": "print('hello from script')"})
 
@@ -143,7 +144,7 @@ async def test_successful_print_output_is_marked_untrusted(mock_session: MagicMo
 
 @pytest.mark.asyncio
 async def test_no_output_returns_success_message(mock_session: MagicMock) -> None:
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke({"script": "x = 1"})
 
@@ -152,7 +153,7 @@ async def test_no_output_returns_success_message(mock_session: MagicMock) -> Non
 
 @pytest.mark.asyncio
 async def test_progress_brackets_the_run(mock_session: MagicMock) -> None:
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     await tool.ainvoke({"script": "print('before')\nawait session.interact('click', 'e1')"})
 
@@ -172,7 +173,7 @@ async def test_verify_goal_with_mock_page(mock_session: MagicMock) -> None:
     mock_session._tab_controller.get_active_page.return_value = mock_page
     mock_session._vision_verifier = MagicMock()
     mock_session._vision_verifier.verify_action = AsyncMock(return_value=(True, "[PASS] Goal met"))
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke({"script": "print('done')", "verify_goal": "Page loaded"})
 
@@ -182,7 +183,7 @@ async def test_verify_goal_with_mock_page(mock_session: MagicMock) -> None:
 @pytest.mark.asyncio
 async def test_verify_goal_screenshot_failure_graceful(mock_session: MagicMock) -> None:
     mock_session._tab_controller.get_active_page.side_effect = Exception("No page")
-    tool = create_execute_script_tool(mock_session)
+    tool = create_execute_script_tool(mock_session, step_policy=allow_every_step)
 
     result = await tool.ainvoke({"script": "print('ok')", "verify_goal": "Something"})
 

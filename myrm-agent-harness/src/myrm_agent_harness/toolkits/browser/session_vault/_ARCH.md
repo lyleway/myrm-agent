@@ -2,7 +2,7 @@
 
 ## Overview
 
-Encrypted session vault for browser authentication persistence. Stores Playwright storageState (cookies + localStorage) encrypted with AES-256-GCM. Never stores plaintext credentials — only post-login session state. Every load reads and decrypts the backend, so the stored file is the only copy of a session; metrics count encryptions and decryptions.
+Encrypted session vault for browser authentication persistence. Stores Playwright storageState (cookies + the localStorage of one origin, recorded as `SessionEntry.origin`) encrypted with AES-256-GCM. Never stores plaintext credentials — only post-login session state. Every load reads and decrypts the backend, so the stored file is the only copy of a session; metrics count encryptions and decryptions.
 
 ## File & Submodule Index
 

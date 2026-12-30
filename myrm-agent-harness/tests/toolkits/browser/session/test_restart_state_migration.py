@@ -11,6 +11,7 @@ import pytest
 from myrm_agent_harness.toolkits.browser.pool import ContextType
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.session import browser_session_lifecycle_mixin as lifecycle
+from myrm_agent_harness.toolkits.browser.session.origin_visits import track_origin_visits
 
 from ..test_browser_session import _FakePage, _FakePool
 
@@ -100,6 +101,7 @@ class TestStateMigration:
         destroyed = _OpenPage(f"{_ORIGIN}/broken", evaluate_error=RuntimeError("context destroyed"))
         elsewhere = _OpenPage("https://other.test/")
         new_page = _FakePage()
+        track_origin_visits(new_page.context)
         new_page.context.pages = [open_here, destroyed, elsewhere]
         new_page.context.add_cookies = AsyncMock()
         new_page.context.add_init_script = AsyncMock()
@@ -116,7 +118,25 @@ class TestStateMigration:
         new_page.context.add_init_script.assert_awaited_once_with(script)
         assert "Successfully migrated 1 cookies to new engine." in caplog.text
         assert "localStorage evaluate failed for https://example.com: context destroyed" in caplog.text
-        assert "Successfully migrated 2 localStorage items to new engine." in caplog.text
+        assert "Successfully migrated 1 localStorage items to new engine." in caplog.text
+
+    async def test_a_migration_that_fails_is_logged_and_the_restart_still_completes(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        pool = _BrowserPool()
+        session = await _open(pool)
+        session._tab_controller.get_active_page().context.storage_state = AsyncMock(
+            return_value={"cookies": [_COOKIE], "origins": []}
+        )
+        new_page = _FakePage()
+        new_page.context.add_cookies = AsyncMock(side_effect=RuntimeError("cookie store closed"))
+        pool._pages = [new_page]
+
+        with caplog.at_level(logging.WARNING, logger=lifecycle.logger.name):
+            message = await session.restart(restore_url=False)
+
+        assert message == "Successfully restarted browser session with engine 'default'."
+        assert "Failed to migrate session state to the new engine: cookie store closed" in caplog.text
 
 
 class TestRestoredUrl:

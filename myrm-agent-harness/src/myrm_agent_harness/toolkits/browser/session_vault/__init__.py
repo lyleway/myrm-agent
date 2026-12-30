@@ -126,9 +126,13 @@ class SessionVault(SessionVaultMaintenanceMixin):
         domain: str,
         storage_state: Any,
         *,
+        origin: str | None = None,
         ttl_days: int | None = _DEFAULT_TTL_DAYS,
     ) -> None:
-        """Encrypt and persist a session for *domain*."""
+        """Encrypt and persist a session for *domain*.
+
+        *origin* is the web origin the session's localStorage belongs to; None stores a session without one.
+        """
         now = time.time()
         expires_at = (now + ttl_days * 86400) if ttl_days is not None else None
 
@@ -136,6 +140,7 @@ class SessionVault(SessionVaultMaintenanceMixin):
             payload = orjson.dumps(
                 {
                     "domain": domain,
+                    "origin": origin,
                     "storage_state": storage_state,
                     "created_at": now,
                     "expires_at": expires_at,
@@ -176,6 +181,7 @@ class SessionVault(SessionVaultMaintenanceMixin):
             raw = orjson.loads(plaintext)
             entry = SessionEntry(
                 domain=raw["domain"],
+                origin=raw.get("origin"),
                 storage_state=raw["storage_state"],
                 created_at=raw["created_at"],
                 expires_at=raw.get("expires_at"),

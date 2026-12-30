@@ -2,13 +2,15 @@
 
 
 [INPUT]
-- _types::WaitStrategy, WaitMetrics, ReasonType, _HybridTaskResult (POS: type definitions)
+- _types::WaitStrategy, WaitMetrics, ReasonType (POS: type definitions)
 - _dom_stable_js::generate_dom_stable_js (POS: JS generator)
 - patchright.async_api::Page (POS: Patchright page instance)
 
 [OUTPUT]
+- is_navigation_interrupt: whether an exception means a navigation replaced the probed document
 - wait_networkidle_only: network idle detection only
 - wait_dom_stable_only: DOM stability detection only
+- wait_spa_stable: SPA stability, read from the page's main world
 - wait_smart: adaptive detection
 - wait_hybrid: hybrid detection
 
@@ -20,14 +22,14 @@ Dispatched by wait_for_page_ready in wait/__init__.py.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import time
+from dataclasses import replace
 from functools import cache
 from typing import TYPE_CHECKING
 
 from ._dom_stable_js import generate_dom_stable_js
-from ._types import ReasonType, WaitMetrics, WaitStrategy, _HybridTaskResult
+from ._types import ReasonType, WaitMetrics, WaitStrategy
 
 if TYPE_CHECKING:
     from patchright.async_api import Page
@@ -48,6 +50,12 @@ def _timeout_errors() -> tuple[type[BaseException], ...]:
     except ImportError:
         return (TimeoutError,)
     return (TimeoutError, PlaywrightTimeoutError)
+
+
+@cache
+def _probe_errors() -> tuple[type[BaseException], ...]:
+    """What a probe can fail with on a page that is still usable: a timeout, a driver error or an OS error."""
+    return (*_timeout_errors(), RuntimeError, OSError)
 
 
 _NAVIGATION_INTERRUPT_TEXT = "Execution context was destroyed"
@@ -78,6 +86,20 @@ def _elapsed_ms_since(start_time: float) -> int:
     return int((time.perf_counter() - start_time) * 1000)
 
 
+# The tracker is installed in the main world, and an evaluate defaults to an isolated world that cannot see it.
+_SPA_STABLE_JS = """() => new Promise((resolve) => {
+    if (!window.__myrm_spa_state) {
+        resolve({ reason: "unsupported" });
+        return;
+    }
+    if (window.__myrm_spa_state.stable) {
+        resolve({ reason: "spa_stable" });
+        return;
+    }
+    window.__myrm_spa_stable_resolve = () => resolve({ reason: "spa_stable" });
+})"""
+
+
 async def wait_networkidle_only(page: Page, max_ms: int, start_time: float) -> WaitMetrics:
     """Network idle detection only."""
     try:
@@ -90,7 +112,7 @@ async def wait_networkidle_only(page: Page, max_ms: int, start_time: float) -> W
             elapsed_ms=elapsed_ms,
             network_idle_ms=elapsed_ms,
         )
-    except (*_timeout_errors(), RuntimeError, OSError):
+    except _probe_errors():
         elapsed_ms = _elapsed_ms_since(start_time)
         logger.debug(f"Wait: networkidle timeout or error after {elapsed_ms}ms")
         return WaitMetrics(
@@ -104,14 +126,10 @@ async def wait_dom_stable_only(page: Page, max_ms: int, quiet_ms: int, start_tim
     """DOM stability detection only."""
     try:
         result = await page.evaluate(generate_dom_stable_js(max_ms, quiet_ms))
-    except (*_timeout_errors(), RuntimeError, OSError):
+    except _probe_errors():
         elapsed_ms = _elapsed_ms_since(start_time)
         logger.debug(f"Wait: DOM stable evaluate error after {elapsed_ms}ms")
-        return WaitMetrics(
-            strategy=WaitStrategy.DOM_STABLE,
-            reason="capped",
-            elapsed_ms=elapsed_ms,
-        )
+        return WaitMetrics(strategy=WaitStrategy.DOM_STABLE, reason="capped", elapsed_ms=elapsed_ms)
 
     elapsed_ms = _elapsed_ms_since(start_time)
 
@@ -132,34 +150,29 @@ async def wait_dom_stable_only(page: Page, max_ms: int, quiet_ms: int, start_tim
             dom_reset_count=result.get("reset_count", 0),
             shadow_dom_count=result.get("shadow_count", 0),
         )
-    else:
-        return WaitMetrics(
-            strategy=WaitStrategy.DOM_STABLE,
-            reason="capped",
-            elapsed_ms=elapsed_ms,
-        )
+    return WaitMetrics(strategy=WaitStrategy.DOM_STABLE, reason="capped", elapsed_ms=elapsed_ms)
 
 
 async def wait_spa_stable(page: Page, max_ms: int, start_time: float) -> WaitMetrics:
-    """SPA stability detection."""
-    js_wait = """() => new Promise((resolve) => {
-        if (!window.__myrm_spa_state) {
-            // Not a supported environment or script not injected yet
-            resolve({ reason: "unsupported", elapsed_ms: 0 });
-            return;
-        }
-        if (window.__myrm_spa_state.stable) {
-            resolve({ reason: "spa_stable", elapsed_ms: 0 });
-            return;
-        }
-        window.__myrm_spa_stable_resolve = () => resolve({ reason: "spa_stable", elapsed_ms: 0 });
-    })"""
+    """SPA stability: the tracker reports no tracked request and no DOM or route change for a while.
 
+    Only ``spa_stable`` is a confirmation. A page without the tracker, or one that does not settle in time, is
+    ``capped``: nothing was confirmed, so the caller must not report the page ready.
+    """
     try:
         # page.evaluate() has no timeout kwarg; bound it via asyncio.wait_for so a
         # never-resolving SPA promise is capped at max_ms instead of hanging forever.
-        await asyncio.wait_for(page.evaluate(js_wait), timeout=max_ms / 1000)
+        result = await asyncio.wait_for(
+            page.evaluate(_SPA_STABLE_JS, isolated_context=False),
+            timeout=max_ms / 1000,
+        )
+    except _probe_errors():
         elapsed_ms = _elapsed_ms_since(start_time)
+        logger.debug(f"Wait: SPA stable timeout or error after {elapsed_ms}ms")
+        return WaitMetrics(strategy=WaitStrategy.SPA_STABLE, reason="capped", elapsed_ms=elapsed_ms)
+
+    elapsed_ms = _elapsed_ms_since(start_time)
+    if isinstance(result, dict) and result.get("reason") == "spa_stable":
         logger.debug(f"Wait: SPA stable after {elapsed_ms}ms")
         return WaitMetrics(
             strategy=WaitStrategy.SPA_STABLE,
@@ -168,14 +181,8 @@ async def wait_spa_stable(page: Page, max_ms: int, start_time: float) -> WaitMet
             dom_stable_ms=elapsed_ms,
             network_idle_ms=elapsed_ms,
         )
-    except (*_timeout_errors(), RuntimeError, OSError):
-        elapsed_ms = _elapsed_ms_since(start_time)
-        logger.debug(f"Wait: SPA stable timeout or error after {elapsed_ms}ms")
-        return WaitMetrics(
-            strategy=WaitStrategy.SPA_STABLE,
-            reason="capped",
-            elapsed_ms=elapsed_ms,
-        )
+    logger.debug(f"Wait: SPA stable not confirmed after {elapsed_ms}ms: {result}")
+    return WaitMetrics(strategy=WaitStrategy.SPA_STABLE, reason="capped", elapsed_ms=elapsed_ms)
 
 
 async def wait_smart(
@@ -189,36 +196,26 @@ async def wait_smart(
 
     Strategy:
     1. Fast path: SPA stable, then networkidle; each probe waits at most min(max_ms × 0.3, 500ms)
-    2. Success → return immediately
-    3. Timeout → fall back to hybrid with remaining time
+    2. Only a confirmed SPA-stable page is ``both``; a networkidle answer alone is ``network_only``
+    3. A probe that cannot judge (no tracker, timeout) hands the decision to the next step
+    4. Nothing confirmed in the fast path → hybrid with the remaining budget
     """
     fast_timeout_ms = min(int(max_ms * 0.3), 500)
 
-    try:
-        # SPA stable is the first probe of the SMART fast path
-        hybrid_metrics = await wait_spa_stable(page, fast_timeout_ms, start_time)
-        if hybrid_metrics.reason != "capped":
-            elapsed_ms = _elapsed_ms_since(start_time)
-            logger.debug(f"Wait: SMART strategy - SPA stable succeeded in {elapsed_ms}ms")
-            return WaitMetrics(
-                strategy=WaitStrategy.SMART,
-                reason="both",
-                elapsed_ms=elapsed_ms,
-                network_idle_ms=elapsed_ms,
-                dom_stable_ms=elapsed_ms,
-            )
-
-        await page.wait_for_load_state("networkidle", timeout=fast_timeout_ms)
+    spa = await wait_spa_stable(page, fast_timeout_ms, start_time)
+    if spa.reason == "both":
         elapsed_ms = _elapsed_ms_since(start_time)
-        logger.debug(f"Wait: SMART strategy - networkidle succeeded in {elapsed_ms}ms")
-
+        logger.debug(f"Wait: SMART strategy - SPA stable confirmed in {elapsed_ms}ms")
         return WaitMetrics(
             strategy=WaitStrategy.SMART,
-            reason="network_only",
+            reason="both",
             elapsed_ms=elapsed_ms,
             network_idle_ms=elapsed_ms,
+            dom_stable_ms=elapsed_ms,
         )
 
+    try:
+        await page.wait_for_load_state("networkidle", timeout=fast_timeout_ms)
     except _timeout_errors():
         elapsed_fast = _elapsed_ms_since(start_time)
         remaining_ms = max(0, max_ms - elapsed_fast)
@@ -234,171 +231,103 @@ async def wait_smart(
             f"Wait: SMART strategy - networkidle timeout after {elapsed_fast}ms, "
             f"switching to hybrid (remaining={remaining_ms}ms)"
         )
-
         hybrid_metrics = await wait_hybrid(page, remaining_ms, quiet_ms, grace_period_ms, start_time)
-        return WaitMetrics(
-            strategy=WaitStrategy.SMART,
-            reason=hybrid_metrics.reason,
-            elapsed_ms=hybrid_metrics.elapsed_ms,
-            network_idle_ms=hybrid_metrics.network_idle_ms,
-            dom_stable_ms=hybrid_metrics.dom_stable_ms,
-            dom_mutation_count=hybrid_metrics.dom_mutation_count,
-            dom_reset_count=hybrid_metrics.dom_reset_count,
-            shadow_dom_count=hybrid_metrics.shadow_dom_count,
-        )
+        return replace(hybrid_metrics, strategy=WaitStrategy.SMART)
 
-
-def _handle_first_completed(
-    dom_task: asyncio.Task[object],
-    network_task: asyncio.Task[None],
-    done: set[asyncio.Task[object]],
-    first_elapsed_ms: int,
-) -> _HybridTaskResult:
-    """Collect results from whichever hybrid task completed first."""
-    result = _HybridTaskResult()
-
-    if dom_task in done:
-        try:
-            task_result = dom_task.result()
-            if isinstance(task_result, dict):
-                result.dom_result = task_result
-                result.dom_elapsed_ms = first_elapsed_ms
-        except (*_timeout_errors(), RuntimeError) as e:
-            logger.warning(f"Wait: DOM detection failed: {e}")
-
-    if network_task in done:
-        try:
-            network_task.result()
-            result.network_elapsed_ms = first_elapsed_ms
-        except (*_timeout_errors(), RuntimeError) as e:
-            logger.warning(f"Wait: Network idle detection failed: {e}")
-
-    return result
-
-
-async def _apply_grace_period(
-    result: _HybridTaskResult,
-    dom_task: asyncio.Task[object],
-    network_task: asyncio.Task[None],
-    pending: set[asyncio.Task[object]],
-    grace_ms: int,
-    start_time: float,
-) -> _HybridTaskResult:
-    """Wait a grace period for the second hybrid task to complete."""
-    if not pending:
-        result.reason = "both"
-        return result
-
-    remaining_task = pending.pop()
-
-    if grace_ms <= 0:
-        remaining_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await remaining_task
-        return result
-
-    try:
-        await asyncio.wait_for(remaining_task, timeout=grace_ms / 1000)
-
-        second_elapsed_ms = _elapsed_ms_since(start_time)
-
-        if remaining_task is dom_task:
-            task_result = dom_task.result()
-            if isinstance(task_result, dict):
-                result.dom_result = task_result
-                result.dom_elapsed_ms = second_elapsed_ms
-        else:
-            network_task.result()
-            result.network_elapsed_ms = second_elapsed_ms
-
-        result.reason = "both"
-
-    except _timeout_errors():
-        remaining_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await remaining_task
-    except (RuntimeError, OSError) as e:
-        logger.warning(f"Wait: Second task failed during grace period: {e}")
-        remaining_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await remaining_task
-
-    return result
-
-
-async def _cleanup_hybrid_tasks(
-    dom_task: asyncio.Task[object],
-    network_task: asyncio.Task[None],
-) -> None:
-    """Cancel and await both hybrid tasks, suppressing CancelledError."""
-    dom_task.cancel()
-    network_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await asyncio.gather(dom_task, network_task, return_exceptions=True)
-
-
-def _build_hybrid_metrics(
-    result: _HybridTaskResult,
-    start_time: float,
-) -> WaitMetrics:
-    """Build WaitMetrics from the hybrid task result."""
     elapsed_ms = _elapsed_ms_since(start_time)
-
-    mutation_count = 0
-    reset_count = 0
-    shadow_count = 0
-    if result.dom_result:
-        mutation_count = int(result.dom_result.get("mutation_count", 0))
-        reset_count = int(result.dom_result.get("reset_count", 0))
-        shadow_count = int(result.dom_result.get("shadow_count", 0))
-
+    logger.debug(f"Wait: SMART strategy - networkidle confirmed in {elapsed_ms}ms")
     return WaitMetrics(
-        strategy=WaitStrategy.HYBRID,
-        reason=result.reason,
+        strategy=WaitStrategy.SMART,
+        reason="network_only",
         elapsed_ms=elapsed_ms,
-        network_idle_ms=result.network_elapsed_ms,
-        dom_stable_ms=result.dom_elapsed_ms,
-        dom_mutation_count=mutation_count,
-        dom_reset_count=reset_count,
-        shadow_dom_count=shadow_count,
+        network_idle_ms=elapsed_ms,
     )
 
 
+async def _cancel_and_settle[T, U](first: asyncio.Task[T], second: asyncio.Task[U]) -> None:
+    """Cancel both hybrid probes and wait until neither outlives the call.
+
+    Not suppressing CancelledError here: gather with return_exceptions reports the probes' own cancellations
+    as values, so a CancelledError that reaches this point belongs to the caller and must keep propagating.
+    """
+    first.cancel()
+    second.cancel()
+    await asyncio.gather(first, second, return_exceptions=True)
+
+
+def _succeeded[T](task: asyncio.Task[T]) -> bool:
+    """Whether a probe finished without failing; a timeout or a driver error means it confirmed nothing.
+
+    A navigation that destroyed the probed document and any other unexpected error are raised, so the
+    caller can re-arm the wait or surface the failure.
+    """
+    if not task.done() or task.cancelled():
+        return False
+    error = task.exception()
+    if error is None:
+        return True
+    if is_navigation_interrupt(error):
+        raise error
+    if isinstance(error, _timeout_errors()):
+        logger.debug(f"Wait: hybrid probe timed out: {error}")
+        return False
+    if isinstance(error, RuntimeError | OSError):
+        logger.warning(f"Wait: hybrid probe failed: {error}")
+        return False
+    raise error
+
+
+def _hybrid_reason(dom_quiet: bool, network_idle: bool) -> ReasonType:
+    if dom_quiet and network_idle:
+        return "both"
+    if dom_quiet:
+        return "quiet"
+    if network_idle:
+        return "network_only"
+    return "capped"
+
+
+def _count(report: dict[str, object] | None, key: str) -> int:
+    """A counter the DOM probe reported; 0 when the probe reported none or reported it as something other than a number."""
+    value = report.get(key) if report is not None else None
+    return int(value) if isinstance(value, int | float) else 0
+
+
 async def wait_hybrid(page: Page, max_ms: int, quiet_ms: int, grace_period_ms: int, start_time: float) -> WaitMetrics:
-    """Hybrid detection (first-to-finish + grace period validation).
+    """Hybrid detection: DOM stability and network idle, each counted only when it confirmed the page.
 
     Strategy:
-    1. Run DOM detection and network detection in parallel
-    2. Wait for either task (FIRST_COMPLETED)
-    3. Give the second task a grace period
-    4. Second task finishes within grace → reason="both"
-    5. Otherwise return immediately → reason="first_completed"
+    1. Run the DOM probe and the network probe in parallel, both bounded by max_ms from now
+    2. When the first one finishes, the other gets grace_period_ms, never past that same max_ms
+    3. A probe counts when it finished without failing; the DOM probe counts only when it saw quiet
     """
+    probes_started = time.perf_counter()
     dom_task = asyncio.create_task(page.evaluate(generate_dom_stable_js(max_ms, quiet_ms)))
     network_task = asyncio.create_task(page.wait_for_load_state("networkidle", timeout=max_ms))
-
     try:
-        done, pending = await asyncio.wait([dom_task, network_task], return_when=asyncio.FIRST_COMPLETED)
+        done, pending = await asyncio.wait({dom_task, network_task}, return_when=asyncio.FIRST_COMPLETED)
+        first_ms = _elapsed_ms_since(start_time)
+        last_ms = first_ms
+        if pending:
+            # The probes' own timers started at probes_started; start_time may be older (SMART's fallback).
+            budget_left_ms = max(0, max_ms - _elapsed_ms_since(probes_started))
+            await asyncio.wait(pending, timeout=min(grace_period_ms, budget_left_ms) / 1000)
+            last_ms = _elapsed_ms_since(start_time)
+    finally:
+        await _cancel_and_settle(dom_task, network_task)
 
-        first_elapsed_ms = _elapsed_ms_since(start_time)
-        result = _handle_first_completed(dom_task, network_task, done, first_elapsed_ms)
-
-        remaining_ms = max(0, max_ms - first_elapsed_ms)
-        grace_ms = min(grace_period_ms, remaining_ms)
-
-        result = await _apply_grace_period(result, dom_task, network_task, pending, grace_ms, start_time)
-
-    except _timeout_errors():
-        await _cleanup_hybrid_tasks(dom_task, network_task)
-        result = _HybridTaskResult(reason="capped")
-    except (RuntimeError, OSError) as e:
-        logger.warning(f"Wait: hybrid detection error: {e}")
-        await _cleanup_hybrid_tasks(dom_task, network_task)
-        result = _HybridTaskResult(reason="capped")
-    except BaseException:
-        # A navigation interrupting the probe, a closed page or a cancellation still leaves two live tasks
-        # behind; the caller decides what the error means, but nothing may outlive this call.
-        await _cleanup_hybrid_tasks(dom_task, network_task)
-        raise
-
-    return _build_hybrid_metrics(result, start_time)
+    dom_ok = _succeeded(dom_task)
+    network_ok = _succeeded(network_task)
+    dom_result = dom_task.result() if dom_ok else None
+    counts = dom_result if isinstance(dom_result, dict) else None
+    dom_quiet = counts is not None and counts.get("reason") == "quiet"
+    return WaitMetrics(
+        strategy=WaitStrategy.HYBRID,
+        reason=_hybrid_reason(dom_quiet, network_ok),
+        elapsed_ms=_elapsed_ms_since(start_time),
+        network_idle_ms=(first_ms if network_task in done else last_ms) if network_ok else None,
+        dom_stable_ms=(first_ms if dom_task in done else last_ms) if dom_quiet else None,
+        dom_mutation_count=_count(counts, "mutation_count"),
+        dom_reset_count=_count(counts, "reset_count"),
+        shadow_dom_count=_count(counts, "shadow_count"),
+    )

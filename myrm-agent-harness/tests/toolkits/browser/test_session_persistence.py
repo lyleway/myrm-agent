@@ -1,7 +1,6 @@
 """Unit tests for SessionPersistence"""
 
 import os
-from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -10,13 +9,7 @@ import pytest
 from myrm_agent_harness.toolkits.browser.session.session_persistence import SessionPersistence
 from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVaultBackend
-
-
-@dataclass
-class MockSessionEntry:
-    """Mock SessionVault Entry"""
-
-    storage_state: dict
+from tests.toolkits.browser._session_persistence_support import EXAMPLE_ORIGIN, MockSessionEntry, make_context
 
 
 class TestSessionPersistence:
@@ -40,7 +33,7 @@ class TestSessionPersistence:
         )
 
         persistence = SessionPersistence(mock_vault)
-        result = await persistence.save(mock_context, "example.com")
+        result = await persistence.save(mock_context, "example.com", EXAMPLE_ORIGIN, origin_loaded=True)
 
         assert "Saved encrypted session" in result
         assert "1 cookies" in result
@@ -48,6 +41,7 @@ class TestSessionPersistence:
         mock_vault.save.assert_called_once()
         call_args = mock_vault.save.call_args[1]
         assert call_args["domain"] == "example.com"
+        assert call_args["origin"] == EXAMPLE_ORIGIN
         assert len(call_args["storage_state"]["cookies"]) == 1
         assert call_args["storage_state"]["cookies"][0]["domain"] == "example.com"
 
@@ -65,7 +59,9 @@ class TestSessionPersistence:
             }
         )
 
-        result = await SessionPersistence(mock_vault).save(mock_context, "example.com")
+        result = await SessionPersistence(mock_vault).save(
+            mock_context, "example.com", EXAMPLE_ORIGIN, origin_loaded=True
+        )
 
         assert result.startswith("Error:")
         assert "'example.com'" in result
@@ -86,7 +82,9 @@ class TestSessionPersistence:
             }
         )
 
-        result = await SessionPersistence(mock_vault).save(mock_context, "example.com")
+        result = await SessionPersistence(mock_vault).save(
+            mock_context, "example.com", EXAMPLE_ORIGIN, origin_loaded=True
+        )
 
         assert result.startswith("Error:")
         mock_vault.save.assert_not_called()
@@ -109,7 +107,9 @@ class TestSessionPersistence:
             }
         )
 
-        result = await SessionPersistence(mock_vault).save(mock_context, "www.example.com")
+        result = await SessionPersistence(mock_vault).save(
+            mock_context, "www.example.com", "https://www.example.com", origin_loaded=True
+        )
 
         assert "Saved encrypted session" in result
         assert "2 cookies" in result
@@ -126,11 +126,13 @@ class TestSessionPersistence:
         mock_context.storage_state = AsyncMock(
             return_value={
                 "cookies": [],
-                "origins": [{"origin": "https://example.com", "localStorage": [{"name": "token", "value": "t"}]}],
+                "origins": [{"origin": EXAMPLE_ORIGIN, "localStorage": [{"name": "token", "value": "t"}]}],
             }
         )
 
-        result = await SessionPersistence(mock_vault).save(mock_context, "example.com")
+        result = await SessionPersistence(mock_vault).save(
+            mock_context, "example.com", EXAMPLE_ORIGIN, origin_loaded=True
+        )
 
         assert "Saved encrypted session" in result
         assert "0 cookies, 1 localStorage items" in result
@@ -145,18 +147,16 @@ class TestSessionPersistence:
                 "cookies": [{"domain": "example.com", "name": "token", "value": "abc"}],
                 "origins": [
                     {
-                        "origin": "https://example.com",
+                        "origin": EXAMPLE_ORIGIN,
                         "localStorage": [{"name": "key", "value": "val"}],
                     }
                 ],
-            }
+            },
+            origin=EXAMPLE_ORIGIN,
         )
         mock_vault.load = AsyncMock(return_value=mock_entry)
 
-        mock_context = MagicMock()
-        mock_context.add_cookies = AsyncMock()
-
-        mock_context.add_init_script = AsyncMock()
+        mock_context = make_context({})
 
         persistence = SessionPersistence(mock_vault)
         result = await persistence.restore(mock_context, "example.com")
@@ -248,27 +248,27 @@ class TestSessionPersistence:
         assert removed == 0
 
     @pytest.mark.asyncio
-    async def test_exists_follows_what_load_returns(self):
-        """exists reads through load, so a domain load refuses (absent or unreadable) does not count as held"""
+    async def test_load_entry_follows_what_load_returns(self):
+        """load_entry reads through load, so a domain load refuses (absent or unreadable) does not count as held"""
         mock_vault = MagicMock()
         mock_vault.load = AsyncMock(side_effect=[MockSessionEntry(storage_state={}), None])
 
         persistence = SessionPersistence(mock_vault)
 
-        assert await persistence.exists("example.com") is True
-        assert await persistence.exists("other.test") is False
+        assert await persistence.load_entry("example.com") is not None
+        assert await persistence.load_entry("other.test") is None
 
     @pytest.mark.asyncio
-    async def test_exists_reports_an_unreadable_session_as_absent(self):
+    async def test_load_entry_reports_an_unreadable_session_as_absent(self):
         mock_vault = MagicMock()
         mock_vault.load = AsyncMock(side_effect=OSError("disk unreadable"))
 
         persistence = SessionPersistence(mock_vault)
 
-        assert await persistence.exists("example.com") is False
+        assert await persistence.load_entry("example.com") is None
 
     @pytest.mark.asyncio
-    async def test_exists_treats_an_expired_session_as_absent_on_a_real_vault(self, tmp_path: Path) -> None:
+    async def test_load_entry_treats_an_expired_session_as_absent_on_a_real_vault(self, tmp_path: Path) -> None:
         """An expired file is removed as load reads it, so a session that expired is not reported as held."""
         vault = SessionVault(FileVaultBackend(tmp_path), os.urandom(32))
         await vault.save("expired.test", {"cookies": []}, ttl_days=-1)
@@ -276,8 +276,8 @@ class TestSessionPersistence:
 
         persistence = SessionPersistence(vault)
 
-        assert await persistence.exists("expired.test") is False
-        assert await persistence.exists("fresh.test") is True
+        assert await persistence.load_entry("expired.test") is None
+        assert await persistence.load_entry("fresh.test") is not None
         assert await vault.list_domains() == ["fresh.test"]
 
     @pytest.mark.asyncio
@@ -289,11 +289,12 @@ class TestSessionPersistence:
                 "cookies": [{"domain": "example.com", "name": "token", "value": "abc"}],
                 "origins": [
                     {
-                        "origin": "https://example.com",
+                        "origin": EXAMPLE_ORIGIN,
                         "localStorage": [{"name": "key", "value": "val"}],
                     }
                 ],
-            }
+            },
+            origin=EXAMPLE_ORIGIN,
         )
         mock_vault.load = AsyncMock(return_value=mock_entry)
 
