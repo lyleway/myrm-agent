@@ -9,8 +9,8 @@ import { WikiEditorToolbar, type ToolbarAction } from './WikiEditorToolbar';
 import { buildToolbarEdit } from './markdownToolbarEdit';
 import { useIsMobile } from '@/hooks/ui/useMediaQuery';
 import { cn } from '@/lib/utils/classnameUtils';
-import type { editor, IDisposable } from 'monaco-editor';
-import type { Monaco } from '@monaco-editor/react';
+import type { editor, IDisposable } from '@/lib/code-editor-types';
+import type { Monaco } from '@/lib/code-editor-types';
 
 interface WikiMarkdownEditorProps {
   value: string;

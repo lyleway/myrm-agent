@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from 'react';
-import type { OnMount } from '@monaco-editor/react';
+import type { OnMount } from '@/lib/code-editor-types';
 import { Loader2, History } from 'lucide-react';
 import { LazyMonacoEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
@@ -15,9 +15,9 @@ import {
 } from '@/components/primitives/dropdown-menu';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 
-import type { editor } from 'monaco-editor';
+import type { editor, Monaco } from '@/lib/code-editor-types';
 
-type MonacoNamespace = typeof import('monaco-editor');
+type MonacoNamespace = Monaco;
 
 export interface ProfileHistory {
   id: string;

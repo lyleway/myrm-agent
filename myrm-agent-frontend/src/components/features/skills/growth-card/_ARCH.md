@@ -11,7 +11,7 @@
 | `GrowthCaseTitleRow.tsx` | 组件 | 标题行：提案类型、状态、来源、验证与安全徽章（信任等级走封闭词表，词表外不着色） | ✅ |
 | `GrowthCaseEvidence.tsx` | 组件 | 证据区：验证证明、安全扫描发现（类别/严重度本地化）、运行时失败事实、待审原因（风险信号 + 处置建议；扫描未过 / 进化锁按原因码本地化）、应用失败结论（按原因码区分：技能在提案后被改动、提案内容不是有效技能文件、其余通用），原文统一收进 `GrowthTechnicalDetails` | ✅ |
 | `GrowthTechnicalDetails.tsx` | 组件 | 默认收起的「技术细节」：扫描器描述、运行时错误签名/循环类型、应用失败原文与服务端建议（不随界面语言本地化，只在排查时展开） | ✅ |
-| `GrowthRevisionEditor.tsx` | 组件 | 提案就地修订面板：Monaco DiffEditor + 取消/保存，内容与提交由父卡片持有 | ✅ |
+| `GrowthRevisionEditor.tsx` | 组件 | 提案就地修订面板：CodeMirror diff 编辑器 + 取消/保存，内容与提交由父卡片持有 | ✅ |
 
 ## 设计原则
 

@@ -2,7 +2,7 @@
 import React, { memo, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useDebouncedValue } from '@/hooks/shared/useDebouncedValue';
 import { useTranslations } from 'use-intl';
-import type { editor } from 'monaco-editor';
+import type { editor, Monaco } from '@/lib/code-editor-types';
 import { LazyMonacoEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import useArtifactPortalStore, { useIsGenerating } from '@/store/useArtifactPortalStore';
 import SelectionToolbar from '../portal/SelectionToolbar';
@@ -13,7 +13,7 @@ interface CodePreviewProps {
   artifactId?: string;
 }
 
-type MonacoNamespace = typeof import('monaco-editor');
+type MonacoNamespace = Monaco;
 
 /** 可编辑的代码预览组件 (基于 Monaco Editor)，集成 SelectionToolbar 选中精准编辑。 */
 const CodePreview: React.FC<CodePreviewProps> = memo(({ content, language, artifactId }) => {

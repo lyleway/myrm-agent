@@ -2,7 +2,7 @@
 
 ## Overview
 
-Settings Wiki 词条管理 UI：目录树 CRUD、拖拽排序、Markdown 预览；**四标签窄写编辑**（Compiled Truth / Timeline / Metadata / Advanced）；**分屏实时预览编辑器**（Monaco 源码 + MarkdownContent 渲染）；SaveToWiki 复用文件夹选择树。
+Settings Wiki 词条管理 UI：目录树 CRUD、拖拽排序、Markdown 预览；**四标签窄写编辑**（Compiled Truth / Timeline / Metadata / Advanced）；**分屏实时预览编辑器**（CodeMirror 源码 + MarkdownContent 渲染）；SaveToWiki 复用文件夹选择树。
 
 ## File Index
 
@@ -19,7 +19,7 @@ Settings Wiki 词条管理 UI：目录树 CRUD、拖拽排序、Markdown 预览�
 | WikiConceptClaimsSection.tsx                         | UI   | 词条结构化声明（Claims）列表、证据链凭证下钻及治愈/验证治理操作组件                                                                                                                                                                                                   | ✅    |
 | markdownToolbarEdit.ts                               | Core | 工具栏动作的纯文本规则：选区包裹或插入占位词，并按占位词本身的长度算出插入后要选中的区间，任何语言的占位词都能直接覆盖输入 | ✅ |
 | WikiEditorToolbar.tsx                                | UI   | **Wiki Markdown 格式工具栏**：加粗/斜体/二级标题/代码块/引用/无序列表/待办任务/Wiki双链（`[[]]`）/表格模板；矢量图标；深浅主题自适应；按钮与工具栏标签取自 `settings.wiki.toolbar.*`，按钮 id 即键名                                                                                                                                  | ✅    |
-| WikiMarkdownEditor.tsx                               | UI   | **分屏实时预览编辑器**：Monaco 源码（懒加载）+ MarkdownContent 实时渲染；WikiEditorToolbar 挂载与原生 executeEdits 执行（占位词取自 `settings.wiki.editor.snippets`）；Cmd/Ctrl+B/I/K 原生快捷键绑定与空选区智能占位高亮；onDidScrollChange 平滑滚动比例同步；unmount 内存释放清理；Cmd/Ctrl+S、移动端编辑/预览 Tab | ✅    |
+| WikiMarkdownEditor.tsx                               | UI   | **分屏实时预览编辑器**：CodeMirror 源码（懒加载）+ MarkdownContent 实时渲染；WikiEditorToolbar 挂载与原生 executeEdits 执行（占位词取自 `settings.wiki.editor.snippets`）；Cmd/Ctrl+B/I/K 原生快捷键绑定与空选区智能占位高亮；onDidScrollChange 平滑滚动比例同步；unmount 内存释放清理；Cmd/Ctrl+S、移动端编辑/预览 Tab | ✅    |
 | WikiRawSourceTree.tsx                                | UI   | Overview raw 目录树；三色 ingest 点；Settings 侧 forget raw（reason dialog）                                                                                                                                                                                          | ✅    |
 | WikiFolderSelectTree.tsx                             | UI   | 仅文件夹的选择树（Create/SaveToWiki 复用；每行是原生按钮，扁平虚拟滚动）                                                                                                                                                                                                                            | ✅    |
 | ../WikiHealthIssuesSection.tsx                       | UI   | Overview 健康报告：lint issues + duplicate/synthesis 快捷入口                                                                                                                                                                                                         | ✅    |

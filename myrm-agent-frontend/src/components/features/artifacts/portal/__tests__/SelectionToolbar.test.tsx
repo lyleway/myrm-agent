@@ -64,7 +64,7 @@ vi.mock('lucide-react', async (importOriginal) => ({
 }));
 
 import SelectionToolbar from '../SelectionToolbar';
-import type { editor } from 'monaco-editor';
+import type { editor } from '@/lib/code-editor-types';
 
 type Callback = () => void;
 

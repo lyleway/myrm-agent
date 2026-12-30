@@ -25,8 +25,8 @@
 
 import React, { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import type { EditorProps, Monaco, OnMount } from '@monaco-editor/react';
-import type { editor } from 'monaco-editor';
+import type { EditorProps, Monaco, OnMount } from '@/lib/code-editor-types';
+import type { editor } from '@/lib/code-editor-types';
 import { LazyMonacoEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 
 interface WorkspaceCodeEditorProps {

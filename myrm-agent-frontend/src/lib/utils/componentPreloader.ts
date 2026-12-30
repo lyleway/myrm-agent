@@ -1,25 +1,23 @@
 /**
  * Component Preloader Utility
  *
- * 用于在用户 hover 相关入口时预加载重型编辑器组件，提升首次交互体验。
+ * 用于在用户 hover 相关入口时预加载代码编辑器 chunk，提升首次交互体验。
  */
 
-let monacoPreloadPromise: Promise<void> | null = null;
+let editorPreloadPromise: Promise<void> | null = null;
 
-/**
- * 预加载 Monaco 编辑器
- * 在用户 hover 到工作台或代码入口时提前拉取资源。
- */
+/** 预加载 CodeMirror 代码编辑器与 diff 编辑器 chunk。 */
 export function preloadMonacoEditor(): Promise<void> | null {
-  if (!monacoPreloadPromise) {
-    monacoPreloadPromise = Promise.all([import('@monaco-editor/react'), import('monaco-editor')])
-      .then(([reactMod, monacoMod]) => {
-        reactMod.loader.config({ monaco: monacoMod });
-      })
+  if (!editorPreloadPromise) {
+    editorPreloadPromise = Promise.all([
+      import('@/components/features/app-shell/code-editor-impl'),
+      import('@/components/features/app-shell/diff-editor-impl'),
+    ])
+      .then(() => undefined)
       .catch((error: unknown) => {
-        console.error('[Preload] Failed to load Monaco editor:', error);
-        monacoPreloadPromise = null;
+        console.error('[Preload] Failed to load code editor:', error);
+        editorPreloadPromise = null;
       });
   }
-  return monacoPreloadPromise;
+  return editorPreloadPromise;
 }

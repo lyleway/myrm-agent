@@ -22,7 +22,7 @@ import {
   type SkillGrowthCaseDetail,
   type SkillGrowthCaseSummary,
 } from '@/services/skill/growth';
-import type { DiffOnMount } from '@monaco-editor/react';
+import type { DiffOnMount } from '@/lib/code-editor-types';
 import { useIsMobile } from '@/hooks/ui/useMediaQuery';
 
 export type SkillGrowthViewMode = 'simple' | 'detailed';

@@ -6,7 +6,7 @@
 
 import { useTranslations } from 'use-intl';
 import { Check, X } from 'lucide-react';
-import type { DiffOnMount } from '@monaco-editor/react';
+import type { DiffOnMount } from '@/lib/code-editor-types';
 import { LazyMonacoDiffEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import { Button } from '@/components/primitives/button';
 
