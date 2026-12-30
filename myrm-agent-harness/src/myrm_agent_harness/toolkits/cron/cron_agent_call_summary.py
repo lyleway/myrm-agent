@@ -26,19 +26,27 @@ if TYPE_CHECKING:
 
 # A longer name is cut, so the card stays one line.
 JOB_NAME_MAX_CHARS: Final = 60
-# A quote mark in the name would end the quoted name early, so every one becomes an apostrophe.
-_QUOTE_MARKS: Final = str.maketrans({'"': "'", "“": "'", "”": "'", "「": "'", "」": "'", "『": "'", "』": "'"})
+# A quote mark in the name would end the quoted name early, and a character that a chat card reads as syntax would restyle
+# the card or ping people. Each one becomes a full-width look-alike, which a reader sees as the same character. A name can
+# come from a model or from a page it read, so it is never trusted as plain text.
+_SENTENCE_SAFE: Final = str.maketrans(
+    {
+        **dict.fromkeys('"“”「」『』', "'"),
+        **dict(zip("\\*_`~[]<>|@", "＼＊＿｀～［］＜＞｜＠", strict=True)),
+    }
+)
 
 
 def display_job_name(name: str, job_id: str) -> str:
-    """The name as it reads inside a sentence: whitespace folded, control characters dropped, quotes replaced, length capped.
+    """The name as it reads inside a sentence: whitespace folded, control characters dropped, quotes and chat markup replaced,
+    length capped.
 
     Invisible format characters (bidirectional controls and the like) stay: the card escapes them, so a reviewer sees them.
     A name that is empty once cleaned reads as the task's id.
     """
     folded = " ".join(name.split())
     printable = "".join(ch for ch in folded if unicodedata.category(ch) != "Cc")
-    cleaned = printable.translate(_QUOTE_MARKS)
+    cleaned = printable.translate(_SENTENCE_SAFE)
     if not cleaned:
         return job_id
     if len(cleaned) > JOB_NAME_MAX_CHARS:
