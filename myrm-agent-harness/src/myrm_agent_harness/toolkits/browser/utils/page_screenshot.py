@@ -21,14 +21,15 @@ queueing. A call the driver ends at its own timeout leaves nothing unanswered, s
 
 Password fields are masked in the page's document and in every frame of it: the driver resolves a mask only in the
 document its locator was made for, and the overlay of a frame in another process reaches the image only when the top
-document is redrawn by the same call, so a page with frames has its ``head``, which paints nothing, masked as well. When
-a frame holds a password field, the boxes of the page's embedded frames (iframe, frame, object, embed) are masked too:
-the overlay of a cross-site frame does not reliably reach the image, whereas an overlay in the top document always
-covers the frame's box. A frame that goes away between listing the frames and the driver resolving their masks (it
-detaches, or the process of a cross-site frame closes) fails the whole call. A repeat therefore masks only the page's
-own document, which names no frame that can go away: a fresh listing would be failed by the next frame to go away, so
-churn that outlasts an attempt would never let one through. The repeats go on until the call gets through or the budget
-is spent.
+document is redrawn by the same call, so the page's ``head``, which paints nothing, is masked as well. The boxes of the
+page's embedded frames (iframe, frame, object, embed, fencedframe) are masked too, whatever they show: an overlay in the
+top document always covers a frame's box, whereas a cross-site frame's own overlay does not reliably reach the image.
+The driver resolves a box when it takes the image, so a frame attached after the listing is covered by its box. A frame
+that goes away between listing the frames and the driver resolving their masks (it detaches, or the process of a
+cross-site frame closes) fails the whole call. A repeat therefore names no frame: its masks are the page's own password
+fields, its head and the boxes, which no frame going away can fail. A fresh listing would be failed by the next frame to
+go away, so a churn that outlasts an attempt would never let one through. The repeats go on until the call gets through
+or the budget is spent.
 """
 
 from __future__ import annotations
@@ -45,15 +46,14 @@ from .selectors import PASSWORD_FIELD_SELECTOR
 from .timeout import is_timeout_error
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from patchright.async_api import Frame, Locator, Page
+    from patchright.async_api import Locator, Page
 
 logger = logging.getLogger(__name__)
 
 # The elements of the top document that host a nested browsing context: the boxes a frame's content is seen through.
 # An object or an embed holds a document of its own just as an iframe does, so its box hides a cross-site frame too.
-_EMBEDDED_FRAMES_SELECTOR = "iframe, frame, object, embed"
+# A fencedframe hosts a document the same way, so it is boxed as well.
+_EMBEDDED_FRAMES_SELECTOR = "iframe, frame, object, embed, fencedframe"
 
 type _ImageType = Literal["png", "jpeg"]
 
@@ -105,9 +105,8 @@ async def capture_page_screenshot(
         budget_s: Seconds the caller may be kept waiting, a request that waits for an earlier one on the page included.
         image_type: Image format.
         quality: JPEG quality. Only with ``image_type="jpeg"``: the driver rejects it for PNG.
-        mask_passwords: Paint over the password fields of the page's document and of every frame in it, and the embedded
-            frames of the page when a frame holds one. ``False`` only for an image shown solely to the person operating
-            the page.
+        mask_passwords: Paint over the password fields of the page's document and of every frame in it, and over every
+            embedded frame of the page. ``False`` only for an image shown solely to the person operating the page.
 
     Raises:
         ScreenshotUnavailableError: No image within the budget, or an earlier request on the page is stalled.
@@ -157,8 +156,9 @@ async def _take(
     """Ask the driver for the image, masking the password fields of the page and of the frames it has.
 
     The first attempt masks every frame of a fresh listing. A frame that goes away under those masks fails the whole
-    call, so the repeats mask only the page's own document, which no frame going away can fail. Frames still going away
-    when the deadline passes count as a timeout, which the caller reports like any other missing image.
+    call, so the repeats name no frame: the page's own document, its head and the boxes, which no frame going away can
+    fail. Frames still going away when the deadline passes count as a timeout, which the caller reports like any other
+    missing image.
     """
     from patchright.async_api import Error as PlaywrightError
 
@@ -168,7 +168,7 @@ async def _take(
         try:
             masks = None
             if mask_passwords:
-                masks = _page_document_masks(page) if repeating else await _password_masks(page)
+                masks = _page_document_masks(page) if repeating else _password_masks(page)
             return await page.screenshot(
                 type=image_type,
                 quality=quality,
@@ -186,42 +186,26 @@ async def _take(
         await asyncio.sleep(_RETRY_PAUSE_S)
 
 
-async def _password_masks(page: Page) -> list[Locator]:
-    """One password-field locator per frame of the page, the main frame included, plus the boxes of its embedded frames.
+def _password_masks(page: Page) -> list[Locator]:
+    """The masks of a first attempt: the password fields of every frame listed now, the head and the embedded boxes.
 
-    The overlay of a frame in another process reaches the image only when the document embedding it is redrawn by the
-    same call. A page without password fields of its own would leave that to chance, so when it has frames, its
-    ``head``, which has no box and paints nothing, is masked as well: the mask entry alone redraws the top document.
-    When a child frame holds a password field, the boxes of the top document's embedded frames are masked too, which
-    hides a cross-site frame's pixels the same way the top document's own overlays do.
+    The head is masked because the overlay of a frame in another process reaches the image only when the document
+    embedding it is redrawn by the same call, and a mask on the head alone redraws the top document. The boxes are
+    resolved when the driver takes the image, so they also cover a frame attached after the listing.
     """
-    frames = page.frames
-    masks = [frame.locator(PASSWORD_FIELD_SELECTOR) for frame in frames]
-    if len(frames) > 1:
-        masks.append(page.locator("head"))
-        if await _holds_password_field(frames[1:]):
-            masks.append(page.locator(_EMBEDDED_FRAMES_SELECTOR))
+    masks = [frame.locator(PASSWORD_FIELD_SELECTOR) for frame in page.frames]
+    masks.append(page.locator("head"))
+    masks.append(page.locator(_EMBEDDED_FRAMES_SELECTOR))
     return masks
 
 
 def _page_document_masks(page: Page) -> list[Locator]:
     """The masks of a repeat: the page's own password fields, its head and the boxes of its embedded frames.
 
-    No locator names a frame, so no frame going away fails the call. The boxes are not gated on a count of the frames:
-    the driver resolves them when it takes the image, so a child frame attached after an earlier count is boxed too. The
-    boxes hide whatever their frames show, at the price of blanking every embedded frame of the page for as long as the
-    repeats last.
+    No locator names a frame, so no frame going away fails the call. The boxes hide whatever their frames show, so every
+    embedded frame of the page is blank in the image.
     """
     return [page.locator(PASSWORD_FIELD_SELECTOR), page.locator("head"), page.locator(_EMBEDDED_FRAMES_SELECTOR)]
-
-
-async def _holds_password_field(frames: Sequence[Frame]) -> bool:
-    """Whether any of *frames* holds a password field. A frame that cannot answer is taken to hold one."""
-    counts = await asyncio.gather(
-        *(frame.locator(PASSWORD_FIELD_SELECTOR).count() for frame in frames),
-        return_exceptions=True,
-    )
-    return any(not isinstance(count, int) or count > 0 for count in counts)
 
 
 def _frame_vanished(error: Exception, page: Page) -> bool:

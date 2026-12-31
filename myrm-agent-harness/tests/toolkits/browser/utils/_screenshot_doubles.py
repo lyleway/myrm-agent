@@ -6,7 +6,7 @@
 [OUTPUT]
 - IMAGE, SHORT_S, LONG_S, WAIT_S: the image the doubles answer with and the time scales of the tests
 - Frame, ScreenshotPage, SlowListingPage, ChurningFramesPage: the doubles
-- MaskLocator: the locator double a mask is built from, with the ``count`` a password-field check asks
+- MaskLocator: the locator double a mask is built from; its text is the mask the tests compare
 - capture: start a capture of a double
 - until: let the loop run until a condition holds
 
@@ -36,31 +36,17 @@ WAIT_S = 5.0  # wall-clock ceiling for events that must happen at once, generous
 
 
 class MaskLocator(str):
-    """Locator double: its text is the mask the tests compare, and ``count`` answers like a Playwright locator's.
-
-    ``answer`` is what ``count`` gives: a number of matching elements, or an error it raises.
-    """
-
-    def __new__(cls, text: str, answer: int | BaseException = 0) -> MaskLocator:
-        locator = super().__new__(cls, text)
-        locator.answer = answer
-        return locator
-
-    async def count(self) -> int:
-        if isinstance(self.answer, BaseException):
-            raise self.answer
-        return self.answer
+    """Locator double: its text is the mask the tests compare."""
 
 
 class Frame:
-    """Frame double: its mask reads ``<name>:<selector>``; its password-field count is ``password_fields``."""
+    """Frame double: its mask reads ``<name>:<selector>``."""
 
-    def __init__(self, name: str, *, password_fields: int | BaseException = 0) -> None:
+    def __init__(self, name: str) -> None:
         self.name = name
-        self._password_fields = password_fields
 
     def locator(self, selector: str) -> MaskLocator:
-        return MaskLocator(f"{self.name}:{selector}", self._password_fields)
+        return MaskLocator(f"{self.name}:{selector}")
 
 
 class ScreenshotPage:

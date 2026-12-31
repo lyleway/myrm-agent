@@ -57,7 +57,11 @@ class TestCaptureOptions:
         assert options["type"] == image_type
         assert options["quality"] == quality
         assert options["full_page"] is False
-        assert options["mask"] == [f"main:{PASSWORD_FIELD_SELECTOR}"]
+        assert options["mask"] == [
+            f"main:{PASSWORD_FIELD_SELECTOR}",
+            "page:head",
+            "page:iframe, frame, object, embed, fencedframe",
+        ]
         timeout_ms = cast("float", options["timeout"])
         assert 0 < timeout_ms <= 2000  # the driver's own timeout frees a slow but alive page
 
@@ -188,7 +192,7 @@ class TestHealthyConcurrency:
         assert len(page.calls) == 1  # the second request queued instead of overlapping the first
         page.release()
 
-        assert await asyncio.gather(first, second) == [IMAGE, IMAGE]
+        assert list(await asyncio.gather(first, second)) == [IMAGE, IMAGE]
         assert len(page.calls) == 2
         assert page.max_in_flight == 1
 

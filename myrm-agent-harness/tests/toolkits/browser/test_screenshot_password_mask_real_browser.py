@@ -14,11 +14,13 @@ captures, and the retry still hides the secret fields of the frames that stay. T
 from __future__ import annotations
 
 import asyncio
+import time
 from io import BytesIO
+from typing import Literal
 from unittest.mock import patch
 
 import pytest
-from patchright.async_api import Locator, Page
+from patchright.async_api import FloatRect, Locator, Page
 from PIL import Image
 
 from myrm_agent_harness.toolkits.browser import BrowserSession
@@ -98,13 +100,13 @@ async def _show_field(session: BrowserSession, page: Page, url: str | None, dept
     return scope.locator(selector)
 
 
-async def _field_region(page: Page, box: dict[str, float], *, mask_passwords: bool) -> Image.Image:
+async def _field_region(page: Page, box: FloatRect, *, mask_passwords: bool) -> Image.Image:
     """The part of a capture of the page where the field sits."""
     data = await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S, mask_passwords=mask_passwords)
     return await _region_of(page, data, box)
 
 
-async def _region_of(page: Page, data: bytes, box: dict[str, float]) -> Image.Image:
+async def _region_of(page: Page, data: bytes, box: FloatRect) -> Image.Image:
     """The part of an image of the page where the box sits."""
     image = Image.open(BytesIO(data)).convert("RGB")
     scale = image.width / await page.evaluate("window.innerWidth")
@@ -112,7 +114,7 @@ async def _region_of(page: Page, data: bytes, box: dict[str, float]) -> Image.Im
     return image.crop((left, top, left + round(box["width"] * scale), top + round(box["height"] * scale)))
 
 
-async def _unmasked_region_once_drawn(page: Page, box: dict[str, float]) -> Image.Image:
+async def _unmasked_region_once_drawn(page: Page, box: FloatRect) -> Image.Image:
     """An unmasked capture of the field's place once it shows something.
 
     A framed document is committed before it is painted, and a capture in between shows nothing of it.
@@ -145,7 +147,9 @@ async def test_a_secret_field_is_masked_wherever_it_sits_unless_asked_not_to(pla
 
 @pytest.mark.parametrize("tag", ["object", "embed"])
 @pytest.mark.parametrize("kind", _MASKED_KINDS)
-async def test_a_secret_field_of_a_cross_site_object_or_embed_is_masked(tag: str, kind: str) -> None:
+async def test_a_secret_field_of_a_cross_site_object_or_embed_is_masked(
+    tag: Literal["object", "embed"], kind: str
+) -> None:
     """An object or embed holds a cross-site document in its own frame: the masks must cover it as an iframe's."""
     url = f"http://first.example/login?field={kind}"
     async with iframe_session() as (_, page):
@@ -173,8 +177,8 @@ async def test_a_frame_that_detaches_before_the_driver_resolves_its_mask_costs_a
         fresh_listing = page_screenshot._password_masks
         listings: list[list[Locator]] = []
 
-        async def stale_then_fresh(listed_page: Page) -> list[Locator]:
-            listing = await fresh_listing(listed_page)
+        def stale_then_fresh(listed_page: Page) -> list[Locator]:
+            listing = fresh_listing(listed_page)
             if not listings:
                 listing = [*listing, gone.locator(PASSWORD_FIELD_SELECTOR)]
             listings.append(listing)
@@ -188,7 +192,9 @@ async def test_a_frame_that_detaches_before_the_driver_resolves_its_mask_costs_a
 
 
 @pytest.mark.parametrize("tag", ["iframe", "object", "embed"])
-async def test_a_repeat_after_a_frame_went_away_still_masks_the_password_of_a_frame_that_stays(tag: str) -> None:
+async def test_a_repeat_after_a_frame_went_away_still_masks_the_password_of_a_frame_that_stays(
+    tag: Literal["iframe", "object", "embed"],
+) -> None:
     """The repeat names no frame, so the box of the element of the frame that stays must hide its field."""
     kept_url = "http://first.example/login?field=password"
     async with iframe_session() as (_, page):
@@ -207,8 +213,8 @@ async def test_a_repeat_after_a_frame_went_away_still_masks_the_password_of_a_fr
         fresh_listing = page_screenshot._password_masks
         listings: list[list[Locator]] = []
 
-        async def stale_then_fresh(listed_page: Page) -> list[Locator]:
-            listing = await fresh_listing(listed_page)
+        def stale_then_fresh(listed_page: Page) -> list[Locator]:
+            listing = fresh_listing(listed_page)
             if not listings:
                 listing = [*listing, gone.locator(PASSWORD_FIELD_SELECTOR)]
             listings.append(listing)
@@ -223,7 +229,7 @@ async def test_a_repeat_after_a_frame_went_away_still_masks_the_password_of_a_fr
 
 _CLOSED_ROOT_URL = "http://first.example/login?field=password"
 _GONE_URL = "http://first.example/login"
-# A password in a closed shadow root of a cross-site frame: the root in the frame itself, and a root inside another root.
+# A password in a closed shadow root of a cross-site frame: one root in the frame, or a root inside another root.
 _FRAME_IN_CLOSED_ROOT_URLS = (
     "http://first.example/shadow?field=password",
     "http://first.example/deep?field=password",
@@ -242,8 +248,8 @@ async def _capture_repeat_after_a_frame_went_away(page: Page) -> bytes:
     document_masks = page_screenshot._page_document_masks
     repeats: list[Page] = []
 
-    async def stale_then_fresh(listed_page: Page) -> list[Locator]:
-        return [*await fresh_listing(listed_page), gone.locator(PASSWORD_FIELD_SELECTOR)]
+    def stale_then_fresh(listed_page: Page) -> list[Locator]:
+        return [*fresh_listing(listed_page), gone.locator(PASSWORD_FIELD_SELECTOR)]
 
     def counted_document_masks(listed_page: Page) -> list[Locator]:
         repeats.append(listed_page)
@@ -272,7 +278,7 @@ async def _assert_password_masked(page: Page, field: Locator, *, repeat: bool) -
         assert mask_share(await _field_region(page, box, mask_passwords=True)) > _MASKED_SHARE
 
 
-# Locators reach into closed shadow roots (measured with patchright 1.64.4), so these passwords are masked like any other.
+# Locators reach into closed shadow roots (measured with patchright 1.64.4), so these passwords are masked too.
 @pytest.mark.parametrize("repeat", [False, True], ids=["first_attempt", "repeat"])
 async def test_a_password_in_a_closed_shadow_root_of_the_page_is_masked(repeat: bool) -> None:
     async with iframe_session() as (_, page):
@@ -310,6 +316,34 @@ async def test_a_repeat_with_a_frame_in_a_closed_shadow_root_that_holds_no_passw
         assert (await _capture_repeat_after_a_frame_went_away(page)).startswith(_PNG_SIGNATURE)
 
 
+_LATE_FRAME_URL = "http://first.example/login?field=password"
+
+
+async def _painted_once(page: Page, box: FloatRect) -> None:
+    """Return once an unmasked screenshot shows something in the box: a frame is committed before it paints."""
+    async with asyncio.timeout(_WAIT_S):
+        while True:
+            if any(colour != WHITE for _, colour in colours(await _region_of(page, await page.screenshot(), box))):
+                return
+            await asyncio.sleep(0.05)
+
+
+async def test_a_password_frame_mounted_after_the_listing_is_masked_by_the_first_attempt() -> None:
+    """The first attempt's listing holds no late frame: the driver resolves the boxes only when it takes the image."""
+    async with iframe_session() as (session, page):
+        await session.navigate("http://main.example/login")
+        listing = page_screenshot._password_masks(page)
+        await load_iframe(page, "late", _LATE_FRAME_URL)
+        field = await _shown_field_in_frame(page, _LATE_FRAME_URL, "password")
+        box = await field.bounding_box()
+        assert box is not None
+        await _painted_once(page, box)
+
+        image = await page.screenshot(type="png", full_page=False, mask=listing)
+
+        assert mask_share(await _region_of(page, image, box)) > _MASKED_SHARE
+
+
 async def test_cross_site_iframes_that_come_and_go_cost_retries_not_images() -> None:
     async with iframe_session() as (session, page):
         await session.navigate("http://main.example/login")
@@ -335,9 +369,9 @@ async def test_cross_site_iframes_that_come_and_go_cost_retries_not_images_when_
         await asyncio.sleep(0.5)
         resolve_masks = page_screenshot._password_masks
 
-        async def slow_masks(listed_page: Page) -> list[Locator]:
-            await asyncio.sleep(_SLOW_ATTEMPT_S)
-            return await resolve_masks(listed_page)
+        def slow_masks(listed_page: Page) -> list[Locator]:
+            time.sleep(_SLOW_ATTEMPT_S)  # a listing that holds the loop, as a busy process's does
+            return resolve_masks(listed_page)
 
         with patch.object(page_screenshot, "_password_masks", slow_masks):
             for _ in range(_SLOW_CAPTURES):

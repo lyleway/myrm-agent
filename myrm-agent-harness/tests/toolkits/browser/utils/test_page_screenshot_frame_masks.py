@@ -1,5 +1,5 @@
-"""Unit tests of the masks of the single screenshot exit: one per frame and the page's head; when a frame goes away,
-a repeat over the page's own document only."""
+"""Unit tests of the masks of the single screenshot exit: one per frame, the page's head and the boxes of its embedded
+frames; when a frame goes away, a repeat that names no frame."""
 
 from __future__ import annotations
 
@@ -27,6 +27,8 @@ _FRAME_GONE = [_DETACHED, _TARGET_CLOSED]
 
 _HEAD = "page:head"  # the mask of the page's own head, which redraws the top document
 _PAGE_PASSWORD = f"page:{PASSWORD_FIELD_SELECTOR}"  # the password fields of the page's own document, all a repeat masks
+# The boxes of the top document's embedded frames: the driver resolves them when it takes the image, whatever they hold.
+_EMBEDDED_BOXES = "page:iframe, frame, object, embed, fencedframe"
 _BUDGET_S = 0.2  # a handful of retries, so a loaded machine cannot turn it into a single call
 _MAX_ATTEMPTS = 25  # retries without a pause between them would be thousands in the budget
 _SETTLE_S = 0.1  # longer than the pause between retries, so a loop that outlived its budget has shown itself
@@ -67,7 +69,13 @@ class TestFrameMasks:
 
         await capture(page)
 
-        assert page.calls[0]["mask"] == [_password("main"), _password("child"), _password("nested"), _HEAD]
+        assert page.calls[0]["mask"] == [
+            _password("main"),
+            _password("child"),
+            _password("nested"),
+            _HEAD,
+            _EMBEDDED_BOXES,
+        ]
 
     @pytest.mark.parametrize("message", _FRAME_GONE)
     async def test_a_frame_that_goes_away_under_the_masks_costs_one_retry_over_the_page_document(
@@ -78,9 +86,8 @@ class TestFrameMasks:
         assert await capture(page, budget_s=2.0) == IMAGE
 
         first, second = (call["mask"] for call in page.calls)
-        assert first == [_password("main"), _password("ad"), _HEAD]
-        # The repeat names no frame, and boxes the embedded frames even though the page has none left: a child frame may
-        # attach before the driver resolves the masks, and the driver resolves the boxes at that moment.
+        assert first == [_password("main"), _password("ad"), _HEAD, _EMBEDDED_BOXES]
+        # The repeat names no frame. Its boxes cover the embedded frames the driver finds when it takes the image.
         assert second == [_PAGE_PASSWORD, _HEAD, _EMBEDDED_BOXES]
 
     async def test_frames_going_away_in_a_row_are_retried_until_the_call_gets_through(self) -> None:
@@ -126,24 +133,22 @@ class TestFrameMasks:
         assert len(page.calls) == 1
 
 
-# The boxes of the top document's embedded frames, masked when a child frame holds a password.
-_EMBEDDED_BOXES = "page:iframe, frame, object, embed"
-
-
 class TestIframeBoxes:
-    async def test_a_child_frame_with_a_password_field_masks_the_iframe_boxes_of_the_top_document(self) -> None:
-        page = ScreenshotPage(frames=[Frame("main"), Frame("child", password_fields=1)])
+    async def test_the_boxes_of_the_embedded_frames_are_masked_whatever_the_frames_hold(self) -> None:
+        page = ScreenshotPage(frames=[Frame("main"), Frame("child")])
 
         await capture(page)
 
         assert page.calls[0]["mask"] == [_password("main"), _password("child"), _HEAD, _EMBEDDED_BOXES]
 
-    async def test_a_child_frame_that_cannot_answer_is_taken_to_hold_a_password_field(self) -> None:
-        page = ScreenshotPage(frames=[Frame("main"), Frame("ad", password_fields=PlaywrightError(_DETACHED))])
+    async def test_a_page_that_lists_no_child_frame_still_gets_the_embedded_boxes(self) -> None:
+        # The driver resolves the boxes when it takes the image, so a cross-site password frame attached after the
+        # listing is covered as well: the listing cannot decide which frames are there.
+        page = ScreenshotPage(frames=[Frame("main")])
 
-        assert await capture(page) == IMAGE
+        await capture(page)
 
-        assert page.calls[0]["mask"] == [_password("main"), _password("ad"), _HEAD, _EMBEDDED_BOXES]
+        assert page.calls[0]["mask"] == [_password("main"), _HEAD, _EMBEDDED_BOXES]
 
 
 class TestOnlyAFrameThatWentAwayIsRetried:
