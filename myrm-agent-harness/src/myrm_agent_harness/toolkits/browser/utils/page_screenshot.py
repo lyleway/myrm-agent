@@ -203,7 +203,7 @@ def _page_document_masks(page: Page) -> list[Locator]:
     """The masks of a repeat: the page's own password fields, its head and the boxes of its embedded frames.
 
     No locator names a frame, so no frame going away fails the call. The boxes hide whatever their frames show, so every
-    embedded frame of the page is blank in the image.
+    embedded frame of the page is covered by a mask box in the image.
     """
     return [page.locator(PASSWORD_FIELD_SELECTOR), page.locator("head"), page.locator(_EMBEDDED_FRAMES_SELECTOR)]
 
