@@ -16,7 +16,9 @@ export default function App() {
 }`;
     const result = compilePreviewCode(wrapCodeAsApp(source, 'App.tsx'));
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
+    if (!result.ok) {
+      return;
+    }
     expect(result.specifiers).toEqual(expect.arrayContaining(['react', 'lucide-react', '@radix-ui/react-dialog']));
     expect(result.code).toContain('require(\'react\')');
     expect(result.code).not.toContain('import React');
@@ -29,7 +31,9 @@ import './styles.css';
 export default function App() { return <div className={cn('p-4', 'text-sm')}>ok</div>; }`;
     const result = compilePreviewCode(wrapCodeAsApp(source, 'App.tsx'));
     expect(result.ok).toBe(true);
-    if (!result.ok) return;
+    if (!result.ok) {
+      return;
+    }
     expect(result.specifiers).toEqual(expect.arrayContaining(['./lib/utils', './styles.css']));
   });
 
@@ -39,7 +43,9 @@ import axios from 'axios';
 export default function App() { return <div>{String(axios)}</div>; }`;
     const result = compilePreviewCode(wrapCodeAsApp(source, 'App.tsx'));
     expect(result.ok).toBe(false);
-    if (result.ok) return;
+    if (result.ok) {
+      return;
+    }
     expect(result.kind).toBe('dependency');
     expect(result.dependency).toBe('axios');
   });
@@ -49,7 +55,9 @@ export default function App() { return <div>{String(axios)}</div>; }`;
 export default function App() { void import('lodash'); return <div />; }`;
     const result = compilePreviewCode(wrapCodeAsApp(source, 'App.tsx'));
     expect(result.ok).toBe(false);
-    if (result.ok) return;
+    if (result.ok) {
+      return;
+    }
     expect(result.kind).toBe('dependency');
     expect(result.dependency).toBe('lodash');
   });
@@ -57,7 +65,9 @@ export default function App() { void import('lodash'); return <div />; }`;
   it('reports syntax errors as compile failures', () => {
     const result = compilePreviewCode('export default function App( { return <div>;');
     expect(result.ok).toBe(false);
-    if (result.ok) return;
+    if (result.ok) {
+      return;
+    }
     expect(result.kind).toBe('compile');
     expect(result.error.length).toBeGreaterThan(0);
   });
