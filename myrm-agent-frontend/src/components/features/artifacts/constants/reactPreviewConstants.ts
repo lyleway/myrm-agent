@@ -23,6 +23,7 @@ export function isPreviewModuleAllowed(specifier: string): boolean {
 
 /** Tailwind v4 browser JIT 的主题入口（无外网、无配置文件，只声明 shadcn 语义色与圆角）。 */
 export const PREVIEW_TAILWIND_CSS = `@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --color-background: hsl(0 0% 100%);
@@ -55,8 +56,8 @@ html, body, #root { height: 100%; }
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  background: #ffffff;
-  color: #0f172a;
+  background: var(--preview-bg, #ffffff);
+  color: var(--preview-fg, #0f172a);
 }
 .animate-in { animation: fadeIn 0.2s ease-out; }
 @keyframes fadeIn {
@@ -67,4 +68,32 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(155, 155, 155, 0.5); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(155, 155, 155, 0.7); }
+`;
+
+/** 暗色主题覆盖：html.dark 由 ReactPreview 传入的 isDarkMode 控制。 */
+export const PREVIEW_DARK_BASE_CSS = `
+html.dark {
+  color-scheme: dark;
+  --preview-bg: #0f172a;
+  --preview-fg: #f8fafc;
+  --color-background: hsl(222.2 84% 4.9%);
+  --color-foreground: hsl(210 40% 98%);
+  --color-card: hsl(222.2 84% 4.9%);
+  --color-card-foreground: hsl(210 40% 98%);
+  --color-popover: hsl(222.2 84% 4.9%);
+  --color-popover-foreground: hsl(210 40% 98%);
+  --color-primary: hsl(210 40% 98%);
+  --color-primary-foreground: hsl(222.2 47.4% 11.2%);
+  --color-secondary: hsl(217.2 32.6% 17.5%);
+  --color-secondary-foreground: hsl(210 40% 98%);
+  --color-muted: hsl(217.2 32.6% 17.5%);
+  --color-muted-foreground: hsl(215 20.2% 65.1%);
+  --color-accent: hsl(217.2 32.6% 17.5%);
+  --color-accent-foreground: hsl(210 40% 98%);
+  --color-destructive: hsl(0 62.8% 30.6%);
+  --color-destructive-foreground: hsl(210 40% 98%);
+  --color-border: hsl(217.2 32.6% 17.5%);
+  --color-input: hsl(217.2 32.6% 17.5%);
+  --color-ring: hsl(212.7 26.8% 83.9%);
+}
 `;

@@ -70,6 +70,46 @@ describe('ReactPreview offline runtime', () => {
     expect(srcDoc).toContain('/* offline tailwind */');
     expect(srcDoc).toContain('lucide-react');
     expect(srcDoc).not.toContain('cdn.tailwindcss.com');
-    expect(fetchMock).toHaveBeenCalledWith('/preview-runtime/react-preview-runtime.js', { cache: 'force-cache' });
+    expect(fetchMock).toHaveBeenCalledWith('/preview-runtime/react-preview-runtime.js', { cache: 'no-cache' });
+  });
+
+  it('clears a previous runtime error when the code or filename changes', async () => {
+    stubRuntimeFetch();
+    const badCode = `import React from 'react';\nexport default function App() { throw new Error('boom'); }`;
+    const goodCode = `import React from 'react';\nexport default function App() { return <div>Recovered</div>; }`;
+    const { rerender } = render(<ReactPreview code={badCode} filename="App.tsx" />);
+    const iframe = (await screen.findByTestId('react-preview-iframe')) as HTMLIFrameElement;
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        source: iframe.contentWindow,
+        data: { type: 'myrm-preview-error', message: 'boom from preview' },
+      }),
+    );
+
+    expect(await screen.findByText('boom from preview')).toBeInTheDocument();
+
+    rerender(<ReactPreview code={goodCode} filename="App.tsx" />);
+    expect(await screen.findByTestId('react-preview-iframe')).toBeInTheDocument();
+    expect(screen.queryByText('boom from preview')).toBeNull();
+
+    rerender(<ReactPreview code={badCode} filename="App.tsx" />);
+    expect(await screen.findByTestId('react-preview-iframe')).toBeInTheDocument();
+    expect(screen.queryByText('boom from preview')).toBeNull();
+  });
+
+  it('passes dark mode into the preview document', async () => {
+    stubRuntimeFetch();
+    render(
+      <ReactPreview
+        code={`import React from 'react';\nexport default function App() { return <div>Dark</div>; }`}
+        filename="App.tsx"
+        isDarkMode
+      />,
+    );
+
+    const iframe = await screen.findByTestId('react-preview-iframe');
+    const srcDoc = iframe.getAttribute('srcdoc') ?? '';
+    expect(srcDoc).toContain('<html class="dark">');
+    expect(iframe.className).toContain('bg-slate-950');
   });
 });

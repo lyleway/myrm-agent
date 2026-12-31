@@ -4,6 +4,7 @@
     "react-dom",
     "react-dom/client",
     "lucide-react",
+    "radix-ui",
     "clsx",
     "tailwind-merge",
     "class-variance-authority",

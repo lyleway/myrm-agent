@@ -50,6 +50,7 @@ const builtinModules: ModuleMap = {
   'react-dom': asModule(ReactDOM),
   'react-dom/client': asModule(ReactDOMClient),
   'lucide-react': asModule(Lucide),
+  'radix-ui': asModule(Radix),
   clsx: asModule({ default: clsx }, clsx),
   'tailwind-merge': asModule({ default: twMerge, twMerge }),
   'class-variance-authority': asModule({ default: cva, cva }),

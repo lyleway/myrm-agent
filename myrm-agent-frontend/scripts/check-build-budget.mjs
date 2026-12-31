@@ -9,9 +9,10 @@
  * 3. 入口其他单个静态 JS：≤ 320 KiB。
  * 4. 首页 `/` 路由独立分层：静态闭包 ≤ 3.35 MiB；路由主块 ≤ 860 KiB；路由其他单块 ≤ 448 KiB。
  * 5. 启动语言包：每个语言首屏 shell ≤ 480 KiB；非聊天 deferred 包不得进入入口或 `/` 路由闭包。
- * 6. 全量 JS：≤ 18 MiB / ≤ 1,100 个；完整 dist（逻辑字节）：≤ 22 MiB / ≤ 1,200 个文件。
+ * 6. 全量业务 JS（不含 preview-runtime 按需静态资产）：≤ 18 MiB / ≤ 1,100 个；完整 dist（逻辑字节）：≤ 22 MiB / ≤ 1,200 个文件。
  * 7. 入口与 `/` 路由闭包禁入重库：按 chunk 内实际包含的 node_modules 模块识别（PDF / Office / Pele /
- *    CodeMirror / 终端 / 远程桌面 / 数学 / Prism / 图布局 / DOMPurify / E2EE），绝不依赖文件名正则。
+ *    CodeMirror / 终端 / 远程桌面 / 数学 / Prism / 图布局 / DOMPurify / E2EE / sucrase），绝不依赖文件名正则。
+ * 8. 离线预览静态资产：`dist/preview-runtime/` ≤ 2.2 MiB，单独计量不与业务 JS 共享 18 MiB 预算。
  *
  * 构建模块归属由 vite.config.mts 的 build-budget-report 插件写入 node_modules/.cache/，不进入 dist。
  */
@@ -32,6 +33,7 @@ export const BUDGET = {
   startupLocaleBytes: 480 * KiB,
   totalJsBytes: 18 * MiB,
   totalJsFiles: 1100,
+  previewRuntimeBytes: 2.2 * MiB,
   distBytes: 22 * MiB,
   distFiles: 1200,
 };
@@ -69,6 +71,7 @@ export const HEAVY_LIBRARIES = [
   },
   { label: 'Media preview sanitizer (DOMPurify)', packages: ['dompurify'] },
   { label: 'E2EE crypto (@noble)', packages: ['@noble/hashes', '@noble/ciphers', '@noble/curves', 'tweetnacl'] },
+  { label: 'Preview compiler (sucrase)', packages: ['sucrase'] },
 ];
 
 export function normalizeModuleId(id) {
@@ -396,9 +399,10 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
     }
   }
 
-  // 预算 6：全量 JS 与完整 dist 逻辑字节 / 文件数。
+  // 预算 6 & 8：全量业务 JS、preview-runtime 按需静态资产与完整 dist 逻辑字节 / 文件数。
   let jsBytes = 0;
   let jsFiles = 0;
+  let previewRuntimeBytes = 0;
   let totalBytes = 0;
   let totalFiles = 0;
   const walk = (dir) => {
@@ -411,8 +415,12 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
         totalBytes += st.size;
         totalFiles += 1;
         if (entry.endsWith('.js')) {
-          jsBytes += st.size;
-          jsFiles += 1;
+          if (path.relative(distDir, full).replaceAll('\\', '/').startsWith('preview-runtime/')) {
+            previewRuntimeBytes += st.size;
+          } else {
+            jsBytes += st.size;
+            jsFiles += 1;
+          }
         }
       }
     }
@@ -423,6 +431,9 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
   }
   if (jsFiles > BUDGET.totalJsFiles) {
     failures.push(`dist JS 文件数 ${jsFiles} 超过预算 ${BUDGET.totalJsFiles}`);
+  }
+  if (previewRuntimeBytes > BUDGET.previewRuntimeBytes) {
+    failures.push(`preview-runtime 静态资产 ${previewRuntimeBytes} B 超过预算 ${BUDGET.previewRuntimeBytes} B`);
   }
   if (totalBytes > BUDGET.distBytes) {
     failures.push(`完整 dist 逻辑字节 ${totalBytes} B 超过预算 ${BUDGET.distBytes} B`);
@@ -454,6 +465,7 @@ export function analyzeBuild({ root = process.cwd(), distDir = path.join(root, '
       deferredLocaleChunks,
       jsFiles,
       jsBytes,
+      previewRuntimeBytes,
       totalFiles,
       totalBytes,
     },
@@ -482,7 +494,7 @@ if (isMain) {
       `（入口自身 ${summary.entryFile} ${summary.entrySize} B，最大非入口 ${summary.largestStatic.file} ${summary.largestStatic.size} B）；` +
       `首页路由 ${routeLabel}；启动语言包 ${localeLabel}；` +
       `另计 modulepreload ${summary.preloadCount} 个（未在静态闭包内 ${summary.preloadOnlyCount} 个 / ${summary.preloadOnlyBytes} B）；` +
-      `dist JS ${summary.jsFiles} 个 / ${summary.jsBytes} B；dist ${summary.totalFiles} 个 / ${summary.totalBytes} B；` +
-      `入口与首页路由重库检查通过`,
+      `dist 业务 JS ${summary.jsFiles} 个 / ${summary.jsBytes} B；preview-runtime ${summary.previewRuntimeBytes} B；` +
+      `dist ${summary.totalFiles} 个 / ${summary.totalBytes} B；入口与首页路由重库检查通过`,
   );
 }

@@ -44,37 +44,51 @@ describe('buildReactPreviewSrcdoc', () => {
     expect(srcdoc).toContain('type="application/json"');
     expect(srcdoc).toContain('URL.createObjectURL(new Blob');
   });
+
+  it('applies the dark theme when isDarkMode is enabled', () => {
+    const darkSrcdoc = buildReactPreviewSrcdoc({
+      runtimeSource: 'window.myrmPreviewRuntime = {};',
+      tailwindSource: '/* local tailwind browser */',
+      compiledCode: 'exports.default = function(){ return null; };',
+      nonce,
+      isDarkMode: true,
+    });
+    expect(darkSrcdoc).toContain('<html class="dark">');
+    expect(darkSrcdoc).toContain('--preview-bg: #0f172a');
+    expect(darkSrcdoc).toContain('@custom-variant dark');
+  });
 });
 
 describe('buildLivePrototypeSrcdoc', () => {
-  const nonce = 'nonce-live-1';
-
-  it('wraps fragments with local Tailwind, strict CSP and nonce-annotated inspector', () => {
+  it('wraps fragments with local Tailwind, strict CSP and inline-safe inspector', () => {
     const doc = buildLivePrototypeSrcdoc({
       content: '<div class="bg-indigo-500/20 grid-cols-5">Card</div>',
       isAnnotating: true,
       tailwindSource: '/* local tailwind */',
-      nonce,
     });
     expect(doc).toContain("default-src 'none'");
     expect(doc).toContain("connect-src 'none'");
-    expect(doc).toContain("script-src 'nonce-${nonce}' blob:".replace('${nonce}', nonce));
+    expect(doc).toContain("script-src 'unsafe-inline' blob:");
+    expect(doc).not.toContain('unsafe-eval');
     expect(doc).toContain('/* local tailwind */');
     expect(doc).not.toContain('cdn.tailwindcss.com');
-    expect(doc).toContain(`<script nonce="${nonce}">`);
+    expect(doc).toContain('.myrm-pick-hover { outline: 2px dashed #3b82f6 !important;');
+    expect(doc).toContain('<script>');
     expect(doc).toContain('var isAnnotating = true;');
   });
 
-  it('injects CSP, local Tailwind and inspector into full HTML and annotates inline scripts', () => {
+  it('injects CSP, pick styles, local Tailwind and inspector into full HTML without rewriting scripts', () => {
     const doc = buildLivePrototypeSrcdoc({
       content: '<html><head><title>x</title></head><body><button onclick="window.x=1">Go</button><script>window.y=2;</script></body></html>',
       isAnnotating: false,
       tailwindSource: '/* local tailwind */',
-      nonce,
     });
     expect(doc).toContain("default-src 'none'");
+    expect(doc).toContain("script-src 'unsafe-inline' blob:");
     expect(doc).toContain('/* local tailwind */');
-    expect(doc).toContain(`<script nonce="${nonce}">window.y=2;</script>`);
+    expect(doc).toContain('<button onclick="window.x=1">Go</button>');
+    expect(doc).toContain('<script>window.y=2;</script>');
+    expect(doc).toContain('.myrm-pick-hover { outline: 2px dashed #3b82f6 !important;');
     expect(doc).not.toContain('cdn.tailwindcss.com');
   });
 });

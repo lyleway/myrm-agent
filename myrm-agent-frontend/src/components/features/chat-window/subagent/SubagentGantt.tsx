@@ -19,11 +19,6 @@ export const MiniGantt = ({ nodes }: { nodes: TreeNode[] }) => {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const spans = useMemo(() => {
     return nodes
       .flatMap((n) => {
@@ -38,6 +33,26 @@ export const MiniGantt = ({ nodes }: { nodes: TreeNode[] }) => {
       .filter((s) => s.end >= s.start);
   }, [nodes, now]);
 
+  const hasLiveNode = useMemo(
+    () =>
+      nodes.some(
+        (n) =>
+          n.startedAt !== undefined &&
+          n.startedAt !== null &&
+          (n.status === 'running' || n.duration_seconds === undefined || n.duration_seconds === null),
+      ),
+    [nodes],
+  );
+  const isTicking = open && spans.length >= 2 && hasLiveNode;
+
+  useEffect(() => {
+    if (!isTicking) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isTicking]);
+
   if (spans.length < 2) {
     return null;
   }
@@ -51,7 +66,12 @@ export const MiniGantt = ({ nodes }: { nodes: TreeNode[] }) => {
     <div className="mb-2" data-testid="subagent-gantt">
       <button
         data-testid="subagent-gantt-toggle"
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) {
+            setNow(Date.now());
+          }
+          setOpen(!open);
+        }}
         className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
       >
         <BarChart3 className="w-3.5 h-3.5" />

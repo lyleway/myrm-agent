@@ -171,6 +171,9 @@ describe('heavyLibrariesInModules', () => {
       'Media preview sanitizer (DOMPurify)',
     ]);
     expect(heavyLibrariesInModules(['/repo/node_modules/@noble/hashes/sha2.js'])).toEqual(['E2EE crypto (@noble)']);
+    expect(heavyLibrariesInModules(['/repo/node_modules/sucrase/dist/index.js'])).toEqual([
+      'Preview compiler (sucrase)',
+    ]);
     expect(heavyLibrariesInModules(['/repo/node_modules/react/index.js'])).toEqual([]);
   });
 });
@@ -345,6 +348,25 @@ describe('analyzeBuild budgets', () => {
     rmSync(path.join(root, 'node_modules/.cache/build-budget-report.json'));
     const { failures } = analyzeBuild({ root });
     expect(failures.some((failure) => failure.includes('缺少 chunk 模块归属报告'))).toBe(true);
+  });
+
+  it('budgets preview-runtime static assets separately from business JS', () => {
+    const { root } = fixtureBuild({
+      files: { 'preview-runtime/react.js': Buffer.alloc(1024, 120) },
+    });
+    const accepted = analyzeBuild({ root });
+    expect(accepted.failures).toEqual([]);
+    expect(accepted.summary?.previewRuntimeBytes).toBe(1024);
+    expect(accepted.summary?.jsFiles).toBe(4);
+    expect(accepted.summary?.totalFiles).toBe(6);
+
+    const oversized = fixtureBuild({
+      files: { 'preview-runtime/react.js': Buffer.alloc(BUDGET.previewRuntimeBytes + 1, 120) },
+    });
+    const { failures } = analyzeBuild({ root: oversized.root });
+    expect(
+      failures.some((failure) => failure.includes('preview-runtime 静态资产') && failure.includes('超过预算')),
+    ).toBe(true);
   });
 
   it('enforces dist file count', () => {

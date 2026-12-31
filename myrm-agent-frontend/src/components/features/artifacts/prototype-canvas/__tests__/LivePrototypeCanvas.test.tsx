@@ -10,9 +10,18 @@ vi.mock('use-intl', () => ({
   useTranslations: () => mockTranslations,
 }));
 
+const { loadPreviewTailwindAssetMock } = vi.hoisted(() => ({
+  loadPreviewTailwindAssetMock: vi.fn(),
+}));
+
+vi.mock('../../preview-runtime/previewRuntimeAssets', () => ({
+  loadPreviewTailwindAsset: loadPreviewTailwindAssetMock,
+}));
+
 describe('LivePrototypeCanvas', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    loadPreviewTailwindAssetMock.mockResolvedValue('/* local tailwind browser */');
     usePrototypeCanvasStore.getState().reset();
   });
 
@@ -87,9 +96,11 @@ describe('LivePrototypeCanvas', () => {
     expect(usePrototypeCanvasStore.getState().isAnnotating).toBe(true);
 
     // Simulate clicking an element inside the iframe sandbox
+    const iframe = screen.getByTestId('prototype-sandboxed-iframe') as HTMLIFrameElement;
     await act(async () => {
       window.dispatchEvent(
         new MessageEvent('message', {
+          source: iframe.contentWindow,
           data: {
             type: 'MYRM_PROTOTYPE_PICK',
             tag: 'button',

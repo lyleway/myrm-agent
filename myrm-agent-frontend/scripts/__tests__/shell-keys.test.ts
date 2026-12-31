@@ -37,9 +37,22 @@ describe('chat shell key extraction', () => {
       'subagentDashboard.sortSpawn',
       'settings.wiki.title',
       'settings.skills.history.rollback',
+      'humanize.progress.shell',
+      'humanize.progress.mcp',
+      'humanize.ask.browser_generic',
+      'notifications.messageDeadLettered',
+      'notifications.mcpAuthRequired',
+      'notifications.oauthReauthRequired',
+      'settings.securityPolicy.riskRules.blockedTitle',
+      'settings.securityPolicy.riskRules.blockedDescription',
+      'settings.securityPolicy.riskRules.rules.email_address.name',
     ]) {
       expect(used.has(key), key).toBe(true);
     }
+    const humanizeLeaves = [...leaves].filter((leaf) => leaf.startsWith('humanize.'));
+    expect(humanizeLeaves.filter((leaf) => !used.has(leaf))).toEqual([]);
+    expect(used.has('evalLab.report.blockedTitle')).toBe(false);
+    expect(used.has('settings.wiki.import.zip')).toBe(false);
     expect(used.size).toBeGreaterThan(1000);
     expect(used.size).toBeLessThan(leaves.size);
   });

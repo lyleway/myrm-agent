@@ -76,6 +76,7 @@ describe('locale shell settings', () => {
       const deferredLeaves = new Set(collectLeafPaths(deferred));
       expect([...shellLeaves].filter((path) => deferredLeaves.has(path))).toEqual([]);
       expect(shellLeaves.size + deferredLeaves.size).toBe(collectLeafPaths(full).length);
+      expect((shell as Record<string, unknown>).humanize).toEqual((full as Record<string, unknown>).humanize);
 
       for (const namespace of DEFERRED_NAMESPACES) {
         expect(shell[namespace], `${locale} shell should not inline deferred namespace ${namespace}`).toBeUndefined();
@@ -103,6 +104,15 @@ describe('locale shell settings', () => {
       'memory.types.profile',
       'subagentDashboard.sortSpawn',
       'settings.wiki.title',
+      'humanize.progress.shell',
+      'humanize.approval.mcp',
+      'humanize.ask.browser_generic',
+      'notifications.messageDeadLettered',
+      'notifications.mcpAuthRequired',
+      'notifications.oauthReauthRequired',
+      'settings.securityPolicy.riskRules.blockedTitle',
+      'settings.securityPolicy.riskRules.blockedDescription',
+      'settings.securityPolicy.riskRules.rules.email_address.name',
     ]) {
       expect(shellLeaves.has(key), key).toBe(true);
       expect(deferredLeaves.has(key), key).toBe(false);

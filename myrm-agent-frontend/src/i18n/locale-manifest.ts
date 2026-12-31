@@ -86,6 +86,8 @@ export const SSR_SHELL_SETTINGS_SECTIONS = [
   'plugins',
   'skillOptimization',
   'skills',
+  // Chat risk-held refusals render localized rule names and the blocked notice without deferred messages.
+  'securityPolicy',
 ] as const satisfies readonly SettingsSection[];
 
 /** Remaining settings/* sections loaded via /api/i18n/deferred after mount. */

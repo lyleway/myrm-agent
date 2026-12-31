@@ -131,6 +131,16 @@ pub(crate) fn restart_busy_reason(liveness: &serde_json::Value) -> Option<String
     None
 }
 
+fn liveness_http_block_reason(status: u16) -> Option<String> {
+    if matches!(status, 429 | 503) {
+        Some(format!(
+            "backend liveness probe returned HTTP {status}; tasks may still be running"
+        ))
+    } else {
+        None
+    }
+}
+
 async fn active_task_block_reason(app: &tauri::AppHandle) -> Option<String> {
     use tauri::Manager;
 
@@ -140,7 +150,10 @@ async fn active_task_block_reason(app: &tauri::AppHandle) -> Option<String> {
             backend
                 .process
                 .lock()
-                .map(|guard| guard.is_some())
+                .map(|mut guard| match guard.as_mut() {
+                    None => false,
+                    Some(child) => !matches!(child.try_wait(), Ok(Some(_))),
+                })
                 .unwrap_or(false)
         });
     if !local_backend_running {
@@ -149,11 +162,24 @@ async fn active_task_block_reason(app: &tauri::AppHandle) -> Option<String> {
     let config = app.try_state::<ConfigManager>()?.load();
     let port = BackendConfig::from_system_config(&config).port;
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_millis(1200))
+        .timeout(Duration::from_millis(2500))
         .build()
         .ok()?;
     let url = format!("http://127.0.0.1:{port}/api/v1/health/liveness");
-    let response = client.get(url).send().await.ok()?;
+    let response = match client.get(url).send().await {
+        Ok(response) => response,
+        Err(error) if error.is_timeout() => {
+            return Some(
+                "backend liveness probe timed out; tasks may still be running".to_string(),
+            );
+        }
+        // Port not listening (crashed backend) must stay restartable through recovery entry points.
+        Err(error) if error.is_connect() => return None,
+        Err(_) => return None,
+    };
+    if let Some(reason) = liveness_http_block_reason(response.status().as_u16()) {
+        return Some(reason);
+    }
     if !response.status().is_success() {
         return None;
     }
@@ -177,7 +203,7 @@ pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg(test)]
 mod restart_guard_tests {
-    use super::restart_busy_reason;
+    use super::{liveness_http_block_reason, restart_busy_reason};
     use serde_json::json;
 
     #[test]
@@ -218,6 +244,14 @@ mod restart_guard_tests {
         }))
         .is_none());
         assert!(restart_busy_reason(&json!({})).is_none());
+    }
+
+    #[test]
+    fn overloaded_liveness_status_blocks_restart_but_other_failures_allow_recovery() {
+        assert!(liveness_http_block_reason(503).is_some());
+        assert!(liveness_http_block_reason(429).is_some());
+        assert!(liveness_http_block_reason(500).is_none());
+        assert!(liveness_http_block_reason(404).is_none());
     }
 }
 
