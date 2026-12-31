@@ -268,6 +268,39 @@ jobs:
           tests/core/security/path/test_canonical_subpath.py::TestWindowsSpellings
           tests/agent/meta_tools/bash/test_preflight_sensitive_paths.py::TestWindowsSpellings
 
+  windows-file-lock:
+    name: Windows file lock (real msvcrt byte-range lock)
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      # The session vault and its test import orjson, which only the browser extra installs.
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra browser --group dev
+
+      # Every cross-process writer takes its lock through utils/file_lock, which on Windows is msvcrt's byte-range
+      # lock. The Linux and macOS jobs never run that branch, so this job runs the lock contract and the writers that
+      # depend on it on the real host: the event log's concurrent appends, the session vault's directory lock and the
+      # rotation of the log files.
+      - name: Run file lock tests
+        run: >-
+          uv run --no-sync pytest -n0 -q --tb=short
+          tests/utils/test_file_lock.py
+          tests/utils/test_log_rotation.py
+          tests/agent/event_log/test_event_log_torn_tail_and_durability.py
+          tests/toolkits/browser/test_session_vault_cross_process_lock.py
+
   windows-acp:
     name: Windows delegation (real Win32 path rules)
     runs-on: windows-latest

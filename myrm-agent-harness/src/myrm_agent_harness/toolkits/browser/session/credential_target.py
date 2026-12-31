@@ -1,7 +1,7 @@
 """Which form fields a vault credential may be typed into.
 
 [INPUT]
-- (none)
+- core.security.credential_fields::names_a_code (POS: the names that tell a one-time-code field)
 
 [OUTPUT]
 - FieldAttributes: the attributes of a field that decide whether a vault credential may be typed into it
@@ -16,8 +16,9 @@ the secret is fetched from the vault.
 
 from __future__ import annotations
 
-import re
 from typing import Final, TypedDict
+
+from myrm_agent_harness.core.security.credential_fields import names_a_code
 
 
 class FieldAttributes(TypedDict):
@@ -47,22 +48,6 @@ _CURRENT_PASSWORD: Final = "current-password"
 _ONE_TIME_CODE: Final = "one-time-code"
 # A code is typed into a text-like input only: a password-type field is a login password's place, never a code's.
 _CODE_INPUT_TYPES: Final = frozenset({"", "text", "tel", "number"})
-# A code field that does not declare autocomplete="one-time-code" names itself by a whole word of its name, id,
-# placeholder or aria-label. Words, not substrings: "footprint" contains "otp" and names no code.
-_CODE_WORDS: Final = frozenset({"otp", "totp", "mfa", "2fa", "passcode", "authenticator"})
-# Compound names of a code, matched inside the joined words. A word alone ("verify", "one time") names an address or
-# a purchase as readily as a code, so only the compound form counts.
-_CODE_PHRASES: Final = (
-    "onetimecode",
-    "onetimepassword",
-    "onetimepasscode",
-    "onetimepin",
-    "verificationcode",
-    "verifycode",
-    "twofa",
-)
-_CAMEL_BOUNDARY: Final = re.compile(r"(?<=[a-z])(?=[A-Z])")
-_WORD: Final = re.compile(r"[a-z0-9]+")
 
 
 def credential_target_refusal(field: FieldAttributes, label: str, *, totp: bool) -> str | None:
@@ -75,7 +60,10 @@ def credential_target_refusal(field: FieldAttributes, label: str, *, totp: bool)
             f"Refused to fill credential {label!r}: the target is a new-password field, which never takes a saved login"
         )
     if totp:
-        if _ONE_TIME_CODE in tokens or (field["type"] in _CODE_INPUT_TYPES and _names_a_code(field)):
+        if _ONE_TIME_CODE in tokens or (
+            field["type"] in _CODE_INPUT_TYPES
+            and names_a_code(field["name"], field["id"], field["placeholder"], field["ariaLabel"])
+        ):
             return None
         return f"Refused to fill credential {label!r}: the target is not a one-time-code field"
     if _ONE_TIME_CODE in tokens:
@@ -83,11 +71,3 @@ def credential_target_refusal(field: FieldAttributes, label: str, *, totp: bool)
     if field["type"] == "password" or _CURRENT_PASSWORD in tokens:
         return None
     return f"Refused to fill credential {label!r}: the target is not a password field"
-
-
-def _names_a_code(field: FieldAttributes) -> bool:
-    for key in ("name", "id", "placeholder", "ariaLabel"):
-        words = _WORD.findall(_CAMEL_BOUNDARY.sub(" ", field[key]).lower())
-        if _CODE_WORDS.intersection(words) or any(phrase in "".join(words) for phrase in _CODE_PHRASES):
-            return True
-    return False

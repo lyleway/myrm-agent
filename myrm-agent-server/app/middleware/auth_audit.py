@@ -5,6 +5,7 @@ Only active in WebUI Remote and Sandbox modes (no value for local loopback).
 
 [INPUT]
 - myrm_agent_harness.utils.log_rotation::FileLogRotator (POS: File log rotation utility)
+- myrm_agent_harness.api::exclusive_lock (POS: serializes the appends and rotations of the audit file)
 - app.config.settings::get_settings (POS: Application settings)
 
 [OUTPUT]
@@ -26,6 +27,7 @@ import time
 from enum import Enum
 from pathlib import Path
 
+from myrm_agent_harness.api import exclusive_lock
 from myrm_agent_harness.utils.log_rotation import FileLogRotator, LogRotationConfig
 
 logger = logging.getLogger(__name__)
@@ -92,10 +94,13 @@ def log_auth_event(
     try:
         AUDIT_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         rotator = _get_rotator()
-        if rotator.should_rotate(AUDIT_LOG_FILE):
-            rotator.rotate(AUDIT_LOG_FILE)
-        with AUDIT_LOG_FILE.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(event, ensure_ascii=False) + "\n")
+        # Every process checks, rotates and appends under one lock: a rotation never moves a file another writer is
+        # appending to, and an append never lands in an archive.
+        with exclusive_lock(AUDIT_LOG_FILE.with_name(f"{AUDIT_LOG_FILE.name}.lock")):
+            if rotator.should_rotate(AUDIT_LOG_FILE):
+                rotator.rotate(AUDIT_LOG_FILE)
+            with AUDIT_LOG_FILE.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(event, ensure_ascii=False) + "\n")
     except Exception as e:
         logger.error("Failed to write auth audit log: %s", e, exc_info=True)
 

@@ -18,19 +18,14 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+from collections.abc import Iterator
 from pathlib import Path
-from typing import IO
+
+from myrm_agent_harness.utils.file_lock import lock_exclusive, unlock
 
 from .torn_tail_repairer import repair_torn_tail
 
 logger = logging.getLogger(__name__)
-
-# Try importing fcntl for POSIX file locking
-try:
-    import fcntl
-    _HAS_FCNTL = True
-except ImportError:
-    _HAS_FCNTL = False
 
 
 def loop_write_all(fd: int, payload: bytes) -> int:
@@ -69,7 +64,7 @@ class DurableLogWriter:
     1. Tail self-repair before every append batch to eliminate torn tails.
     2. Short-write loop to guarantee all bytes are written.
     3. Flushes and executes fsync when durable=True.
-    4. Advisory file locking across processes when lock_file=True.
+    4. Exclusive advisory lock across processes when use_file_lock=True (POSIX flock, Windows byte-range lock).
     """
 
     def __init__(
@@ -81,23 +76,23 @@ class DurableLogWriter:
     ) -> None:
         self._file_path = file_path
         self._durable = durable
-        self._use_file_lock = use_file_lock and _HAS_FCNTL
+        self._use_file_lock = use_file_lock
 
     @property
     def file_path(self) -> Path:
         return self._file_path
 
     @contextlib.contextmanager
-    def _advisory_lock(self, fd: int) -> None:
-        if self._use_file_lock and _HAS_FCNTL:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX)
-                yield
-            finally:
-                with contextlib.suppress(OSError):
-                    fcntl.flock(fd, fcntl.LOCK_UN)
-        else:
+    def _advisory_lock(self, fd: int) -> Iterator[None]:
+        if not self._use_file_lock:
             yield
+            return
+        lock_exclusive(fd)
+        try:
+            yield
+        finally:
+            with contextlib.suppress(OSError):
+                unlock(fd)
 
     def append_payload(self, payload: bytes) -> int:
         """Atomically repair any torn tail and append the binary payload.

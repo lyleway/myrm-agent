@@ -8,6 +8,7 @@ Covers:
 - fill_credential success message contains [CREDENTIAL_FILLED] marker
 - fill_credential does NOT appear in invoke_element args (converted to 'fill')
 - the vault secret reaches backend.type_text through the real bbox fallback
+- a password is refused in an element that is not secure, and a TOTP code in one not named as a code, before the vault is read
 """
 
 from __future__ import annotations
@@ -38,13 +39,17 @@ def mock_config():
     return config
 
 
-def _setup_session_with_ref(session: DesktopSession, bbox: BBox | None = None) -> tuple[str, ElementRef]:
-    """Give the session a fresh snapshot holding one text field; returns the field's @dref id and element."""
+def _setup_session_with_ref(
+    session: DesktopSession,
+    bbox: BBox | None = None,
+    *,
+    role: str = "PasswordBox",
+    name: str = "Password",
+) -> tuple[str, ElementRef]:
+    """Give the session a fresh snapshot holding one field (a password input by default); returns its @dref id and element."""
     session._last_snapshot_time = time.time()
     meta = SnapshotMeta(ref_count=1, app_name="Login", window_title="Sign in", scope="foreground")
-    field = ElementRef(
-        ref_id="c0", role="textField", name="Username", bbox=bbox or BBox(0, 0, 100, 30), backend_key="key0"
-    )
+    field = ElementRef(ref_id="c0", role=role, name=name, bbox=bbox or BBox(0, 0, 100, 30), backend_key="key0")
     (ref_id,) = session._refs.adopt({"c0": field}, meta)
     return ref_id, session._refs.resolve(ref_id).element
 
@@ -79,7 +84,7 @@ async def test_fill_credential_resolves_password(mock_backend, mock_config):
 async def test_fill_credential_resolves_totp(mock_backend, mock_config):
     """Label ending with '-totp' should resolve via get_totp_token."""
     session = DesktopSession(backend=mock_backend, config=mock_config)
-    ref_id, elem = _setup_session_with_ref(session)
+    ref_id, elem = _setup_session_with_ref(session, role="textField", name="Verification code")
 
     with (
         patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.invoke_element") as mock_invoke,
@@ -231,3 +236,30 @@ async def test_fill_credential_both_ax_and_bbox_fail(mock_backend, mock_config):
     assert "desktop_interact failed" in result
     assert "AX failed" in result
     assert "no bbox" in result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("role", "name", "text", "refusal"),
+    [
+        ("textField", "Username", "my-login", "the target is not a password field"),
+        ("textField", "Username", "my-login-totp", "the target is not a one-time-code field"),
+        ("PasswordBox", "Password", "my-login-totp", "the target is not a one-time-code field"),
+    ],
+)
+async def test_fill_credential_refuses_a_target_the_credential_does_not_belong_in(
+    mock_backend, mock_config, role: str, name: str, text: str, refusal: str
+):
+    """The refusal comes before the vault is read, so a refused target never sees the secret."""
+    session = DesktopSession(backend=mock_backend, config=mock_config)
+    ref_id, _ = _setup_session_with_ref(session, role=role, name=name)
+
+    with (
+        patch("myrm_agent_harness.toolkits.computer_use.desktop_session.interact.invoke_element") as mock_invoke,
+        patch("myrm_agent_harness.core.security.credential_vault.get_global_credential_vault") as mock_get_vault,
+    ):
+        result = await session.desktop_interact(ref=ref_id, action="fill_credential", text=text)
+
+    assert result == f"Refused to fill credential {text!r}: {refusal}"
+    mock_get_vault.assert_not_called()
+    mock_invoke.assert_not_called()

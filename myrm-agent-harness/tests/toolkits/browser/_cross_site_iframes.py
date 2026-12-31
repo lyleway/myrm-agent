@@ -9,6 +9,7 @@
 - iframe_pool_page: async context manager yielding a pool and a page it handed out, on the host page, that the pool still owns
 - iframe_pool_pages: async context manager yielding a pool and one such page on each of its browsers
 - load_iframe: add a frame element (iframe, object or embed) and return once its document is committed
+- load_iframe_in_closed_root: add an iframe inside a closed shadow root of the host page, same return
 - IFRAME_SITES: the fake public hostnames the pages are served under, with their addresses
 - FIELD_KINDS: the login field kinds a login page offers (markup, selector, accessible name), by kind name
 
@@ -80,6 +81,13 @@ def _body(url: str) -> str | None:
         return f"{FIELD_KINDS[kind].markup}<button>Sign in</button>"
     if parts.path == "/nest" and kind in FIELD_KINDS:
         return f'<iframe src="http://second.example/login?field={kind}"></iframe>'
+    if parts.path == "/shadow" and kind in FIELD_KINDS:
+        return f'<div><template shadowrootmode="closed">{FIELD_KINDS[kind].markup}</template></div>'
+    if parts.path == "/deep" and kind in FIELD_KINDS:
+        return (
+            '<div><template shadowrootmode="closed"><div><template shadowrootmode="closed">'
+            f"{FIELD_KINDS[kind].markup}</template></div></template></div>"
+        )
     return _PAGES.get(parts.path)
 
 
@@ -166,4 +174,18 @@ async def load_iframe(
             "([tag, id, url]) => { const element = document.createElement(tag); element.id = id;"
             " if (tag === 'object') element.data = url; else element.src = url; document.body.appendChild(element); }",
             [tag, frame_id, url],
+        )
+
+
+async def load_iframe_in_closed_root(page: Page, frame_id: str, url: str) -> None:
+    """Add an iframe inside a closed shadow root of the host page and return once its document is committed.
+
+    Locators reach into closed roots (measured with patchright 1.64.4), so the frame is masked like any other.
+    """
+    async with page.expect_event("framenavigated", lambda frame: frame.url == url, timeout=5_000):
+        await page.evaluate(
+            "([id, url]) => { const host = document.createElement('div'); document.body.appendChild(host);"
+            " const root = host.attachShadow({ mode: 'closed' }); const element = document.createElement('iframe');"
+            " element.id = id; element.src = url; root.appendChild(element); }",
+            [frame_id, url],
         )

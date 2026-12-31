@@ -7,6 +7,7 @@
 - perception.ax_result::AxFailure (POS: what a failed native action proves about delivery)
 - execution.healer::try_bbox_click (POS: coordinate fallback for an action the native route cannot perform)
 - semantic_gate, safety, core.security.credential_vault (POS: destructive-action gate, hard blocks, credential fill)
+- credential_target::desktop_credential_refusal (POS: the elements a vault credential may be typed into)
 - types::DESKTOP_TEXT_ACTIONS (POS: the verbs that only enter text; the others reach the element as an activation)
 - action_log::InteractOutcome, InteractTrace (POS: the one structured log line of a call: verb, outcome, fallback, re-read, duration)
 
@@ -37,6 +38,7 @@ from myrm_agent_harness.toolkits.computer_use.perception.ax_result import AxFail
 from myrm_agent_harness.toolkits.computer_use.types import DESKTOP_TEXT_ACTIONS, DesktopInteractAction, ModifierKey
 
 from .action_log import InteractOutcome, InteractTrace
+from .credential_target import desktop_credential_refusal
 from .host import DesktopSessionHost
 
 logger = logging.getLogger(__name__)
@@ -178,8 +180,12 @@ class DesktopInteractMixin(DesktopSessionHost):
                         get_global_credential_vault,
                     )
 
-                    vault = get_global_credential_vault()
+                    # A label ending in -totp names a TOTP secret, which only a one-time-code element takes.
                     is_totp = text.endswith("-totp")
+                    refusal = desktop_credential_refusal(role=element.role, name=element.name, label=text, totp=is_totp)
+                    if refusal is not None:
+                        return refusal
+                    vault = get_global_credential_vault()
                     try:
                         if is_totp:
                             effective_text = vault.get_totp_token(text)

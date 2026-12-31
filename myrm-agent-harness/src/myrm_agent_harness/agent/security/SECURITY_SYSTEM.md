@@ -1364,6 +1364,7 @@ LangChain 工具有具体名称（如 `bash_code_execute_tool`），而安全策
 |------|--------|---------|
 | `browser_interact_tool` | `fill` / `type` | `browser_fill` |
 | `browser_interact_tool` | `fill_credential` | `browser_credential` |
+| `desktop_interact_tool` | `fill_credential` | `browser_credential` |
 | `browser_interact_tool` | `upload_file` | `browser_upload` |
 | `browser_interact_tool` | `scroll` | `browser_scroll` |
 | `browser_interact_tool` | 其他 | `browser_click` |

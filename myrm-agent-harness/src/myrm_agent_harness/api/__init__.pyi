@@ -373,6 +373,11 @@ from myrm_agent_harness.toolkits.wiki.retrieval.tokenizer import (
 from myrm_agent_harness.utils.db.fts5 import (
     CjkFtsQueryPlanner as CjkFtsQueryPlanner,
 )
+from myrm_agent_harness.utils.file_lock import (
+    exclusive_lock as exclusive_lock,
+    lock_exclusive as lock_exclusive,
+    unlock as unlock,
+)
 from myrm_agent_harness.utils.runtime.cancel_hook import (
     on_token_cancelled as on_token_cancelled,
 )

@@ -138,6 +138,7 @@ class TestResolvePermissionType:
         assert resolve_permission_type("desktop_vision_tool", {"action": "capture"}) == "desktop_capture"
         assert resolve_permission_type("desktop_vision_tool", {"action": "unknown"}) == "desktop_control"
         assert resolve_permission_type("desktop_interact_tool", {"action": "click"}) == "desktop_control"
+        assert resolve_permission_type("desktop_interact_tool", {"action": "fill_credential"}) == "browser_credential"
         assert resolve_permission_type("desktop_snapshot_tool", {"action": "capture"}) == "desktop_capture"
 
 

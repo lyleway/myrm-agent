@@ -83,6 +83,12 @@ def _fill_credential() -> ToolCall:
     return ToolCall(type="tool_call", name="browser_interact_tool", args=args, id="c1")
 
 
+def _desktop_fill_credential() -> ToolCall:
+    """A saved login typed into a desktop element: the same credential permission as a page's."""
+    args: dict[str, object] = {"action": "fill_credential", "ref": "d1", "text": "github"}
+    return ToolCall(type="tool_call", name="desktop_interact_tool", args=args, id="c1")
+
+
 # Each ask only a person may answer: its id, the call that makes it in a workspace, and the code the engine asks under.
 _HUMAN_ONLY_CASES = (
     ("instruction-file", lambda ws: _file_write(ws / "AGENTS.md"), ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE),
@@ -92,6 +98,7 @@ _HUMAN_ONLY_CASES = (
     ("mcp-instruction-file", lambda ws: _mcp_call(ws / "AGENTS.md"), ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE),
     ("mcp-git-hook", lambda ws: _mcp_call(ws / ".git" / "hooks" / "pre-commit"), ApprovalReasonCode.GIT_METADATA_WRITE),
     ("credential-fill", lambda _ws: _fill_credential(), ApprovalReasonCode.CREDENTIAL_FILL),
+    ("desktop-credential-fill", lambda _ws: _desktop_fill_credential(), ApprovalReasonCode.CREDENTIAL_FILL),
 )
 _HUMAN_ONLY = pytest.mark.parametrize(
     ("make", "code"), [pytest.param(make, code, id=name) for name, make, code in _HUMAN_ONLY_CASES]

@@ -2,6 +2,7 @@
 
 [INPUT]
 - ..exceptions::InvalidDomainError (POS: Exception type definitions for SessionVault. Provides fine-grained error classification for targeted error handling by callers.)
+- myrm_agent_harness.utils.file_lock::try_lock_exclusive, unlock (POS: the exclusive lock across processes, POSIX flock and Windows byte-range lock)
 
 [OUTPUT]
 - FileVaultBackend: Local filesystem backend implementation
@@ -27,15 +28,9 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from urllib.parse import quote, unquote
 
+from myrm_agent_harness.utils.file_lock import try_lock_exclusive, unlock
+
 from ..exceptions import InvalidDomainError
-
-# POSIX flock makes the directory lock hold across processes; without it only the in-process lock applies.
-try:
-    import fcntl
-
-    _HAS_FLOCK = True
-except ImportError:
-    _HAS_FLOCK = False
 
 logger = logging.getLogger(__name__)
 
@@ -107,17 +102,13 @@ def load_or_create_key(key_path: Path) -> bytes:
     return key
 
 
-async def _acquire_flock(fd: int) -> None:
-    """Wait until *fd* holds the exclusive flock, polling so the wait stays cancellable and never blocks the loop."""
+async def _acquire_lock(fd: int) -> None:
+    """Wait until *fd* holds the exclusive lock, polling so the wait stays cancellable and never blocks the loop."""
     deadline = time.monotonic() + _LOCK_TIMEOUT_S
-    while True:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return
-        except BlockingIOError:
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"Timed out after {_LOCK_TIMEOUT_S:g}s waiting for the session vault lock") from None
-            await asyncio.sleep(_LOCK_POLL_S)
+    while not try_lock_exclusive(fd):
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Timed out after {_LOCK_TIMEOUT_S:g}s waiting for the session vault lock")
+        await asyncio.sleep(_LOCK_POLL_S)
 
 
 class FileVaultBackend:
@@ -133,10 +124,6 @@ class FileVaultBackend:
     def __init__(self, vault_dir: Path) -> None:
         self._dir = vault_dir
         self._dir.mkdir(parents=True, exist_ok=True)
-        if not _HAS_FLOCK:
-            logger.warning(
-                "Session vault has no cross-process lock on this platform; concurrent processes may interleave"
-            )
 
     def _path(self, domain: str) -> Path:
         """Get file path for domain using URL encoding.
@@ -240,16 +227,13 @@ class FileVaultBackend:
 
         The lock belongs to the file descriptor, so closing it releases the lock even when the waiter is cancelled.
         """
-        if not _HAS_FLOCK:
-            yield
-            return
         fd = os.open(self._dir / _LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            await _acquire_flock(fd)
+            await _acquire_lock(fd)
             try:
                 yield
             finally:
-                fcntl.flock(fd, fcntl.LOCK_UN)
+                unlock(fd)
         finally:
             os.close(fd)
 

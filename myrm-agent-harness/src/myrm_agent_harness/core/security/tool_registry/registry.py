@@ -297,6 +297,12 @@ _INTERACT_ACTION_MAP: dict[str, str] = {
     "scroll": "browser_scroll",
 }
 
+# A saved login typed through the desktop is the same human-only credential ask as a browser one: no automatic approver
+# settles it, and no "always allow" is offered for it, so a standing rule on desktop control cannot fill it.
+_DESKTOP_INTERACT_ACTION_MAP: dict[str, str] = {
+    "fill_credential": "browser_credential",
+}
+
 # Permission of every builtin domain tool (``skill_id:tool_name``). A tool missing here fails closed to file_write,
 # and a test pins these keys to the runnable registry, so a new domain tool cannot be classified by omission.
 _DOMAIN_TOOL_PERMISSIONS: dict[str, str] = {
@@ -425,6 +431,9 @@ def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None
                 return "desktop_capture"
         return "desktop_control"
     if tool_name == "desktop_interact_tool":
+        if tool_input:
+            action = str(tool_input.get("action", ""))
+            return _DESKTOP_INTERACT_ACTION_MAP.get(action, "desktop_control")
         return "desktop_control"
     if tool_name == "desktop_snapshot_tool":
         return "desktop_capture"

@@ -30,6 +30,7 @@ _SECURE_ROLE_ALIASES: frozenset[str] = frozenset(
         "PasswordBox",
         "password",
         "passwordbox",
+        "password text",
         "secure_text_field",
     }
 )

@@ -9,15 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import os
-import sys
 from pathlib import Path
 
 import pytest
 
 from myrm_agent_harness.toolkits.browser.session_vault import SessionVault
 from myrm_agent_harness.toolkits.browser.session_vault.backends import FileVaultBackend, file_backend
-
-pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the cross-process vault lock uses POSIX flock")
 
 _DOMAIN = "example.com"
 _LIVE = {"cookies": [{"name": "sid", "value": "live", "domain": _DOMAIN, "path": "/"}], "origins": []}

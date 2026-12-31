@@ -690,27 +690,35 @@ def test_record_drop_persists_dropped_state_file(tmp_path) -> None:
     assert payload == {"dropped_aggregates": [{"dropped_phase": "stream", "incoming_phase": "persist", "count": 2}]}
 
 
+def _record_dropped_store_locks(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record each acquisition and release of the dropped-state lock; the real file lock still runs underneath."""
+    calls: list[str] = []
+    real_lock = dropped_store_module.lock_exclusive
+    real_unlock = dropped_store_module.unlock
+
+    def lock(fd: int) -> None:
+        calls.append("lock")
+        real_lock(fd)
+
+    def unlock(fd: int) -> None:
+        calls.append("unlock")
+        real_unlock(fd)
+
+    monkeypatch.setattr(dropped_store_module, "lock_exclusive", lock)
+    monkeypatch.setattr(dropped_store_module, "unlock", unlock)
+    return calls
+
+
 def test_dropped_state_load_uses_inter_process_file_lock(
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class _FakeFcntl:
-        LOCK_EX = 1
-        LOCK_UN = 2
-
-        def __init__(self) -> None:
-            self.ops: list[int] = []
-
-        def flock(self, _fd: int, op: int) -> None:
-            self.ops.append(op)
-
     dropped_state_path = tmp_path / "memory_brief_status_dropped_aggregates.json"
     dropped_state_path.write_text(
         json.dumps({"dropped_aggregates": [{"dropped_phase": "stream", "incoming_phase": "persist", "count": 3}]}),
         encoding="utf-8",
     )
-    fake_fcntl = _FakeFcntl()
-    monkeypatch.setattr(dropped_store_module, "_fcntl", fake_fcntl)
+    calls = _record_dropped_store_locks(monkeypatch)
     config = MemoryBriefStatusTelemetryConfig(
         control_plane_url="http://control-plane:8001",
         telemetry_token="secret-token",
@@ -725,27 +733,16 @@ def test_dropped_state_load_uses_inter_process_file_lock(
     dispatcher = MemoryBriefStatusTelemetryDispatcher(config)
 
     assert dispatcher._dropped_store.counts == {("stream", "persist"): 3}
-    assert fake_fcntl.ops.count(fake_fcntl.LOCK_EX) >= 1
-    assert fake_fcntl.ops.count(fake_fcntl.LOCK_UN) >= 1
+    assert calls.count("lock") >= 1
+    assert calls.count("lock") == calls.count("unlock")
 
 
 def test_dropped_state_persist_and_clear_use_inter_process_file_lock(
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class _FakeFcntl:
-        LOCK_EX = 1
-        LOCK_UN = 2
-
-        def __init__(self) -> None:
-            self.ops: list[int] = []
-
-        def flock(self, _fd: int, op: int) -> None:
-            self.ops.append(op)
-
     dropped_state_path = tmp_path / "memory_brief_status_dropped_aggregates.json"
-    fake_fcntl = _FakeFcntl()
-    monkeypatch.setattr(dropped_store_module, "_fcntl", fake_fcntl)
+    calls = _record_dropped_store_locks(monkeypatch)
     config = MemoryBriefStatusTelemetryConfig(
         control_plane_url="http://control-plane:8001",
         telemetry_token="secret-token",
@@ -763,8 +760,8 @@ def test_dropped_state_persist_and_clear_use_inter_process_file_lock(
 
     lock_path = dropped_state_path.with_name(f"{dropped_state_path.name}.lock")
     assert lock_path.exists()
-    assert fake_fcntl.ops.count(fake_fcntl.LOCK_EX) >= 2
-    assert fake_fcntl.ops.count(fake_fcntl.LOCK_UN) >= 2
+    assert calls.count("lock") >= 2
+    assert calls.count("lock") == calls.count("unlock")
 
 
 def test_record_drop_throttles_persist_writes(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
