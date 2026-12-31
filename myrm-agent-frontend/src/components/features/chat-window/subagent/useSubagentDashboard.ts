@@ -194,7 +194,10 @@ export function useSubagentDashboard(chatIdProp?: string) {
     if (!chatId) {
       return;
     }
-    void fetchDelegationPauseStatus();
+    // Keep the synchronous effect body free of state updates; the network refresh runs off it.
+    queueMicrotask(() => {
+      void fetchDelegationPauseStatus();
+    });
   }, [chatId, open, fetchDelegationPauseStatus]);
 
   useEffect(() => {
