@@ -9,6 +9,14 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'oxc-parser';
+import {
+  literalString,
+  resolveTemplateLiteral,
+  templatePattern,
+  templatePrefix,
+  templateSuffix,
+  walkAst,
+} from './shell-keys-ast.mjs';
 
 const IMPORT_RE = /(?:from\s+|import\s*\(\s*|import\s+)['"]([^'"]+)['"]/g;
 const TRANSLATION_HOOKS = new Set(['useTranslations', 'getTranslations']);
@@ -91,49 +99,6 @@ export function collectLocaleLeafPaths(messages) {
   return paths;
 }
 
-function walkAst(node, visit) {
-  if (!node || typeof node !== 'object') {
-    return;
-  }
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      walkAst(item, visit);
-    }
-    return;
-  }
-  if (typeof node.type === 'string') {
-    visit(node);
-  }
-  for (const [key, value] of Object.entries(node)) {
-    if (key === 'parent') {
-      continue;
-    }
-    if (value && typeof value === 'object') {
-      walkAst(value, visit);
-    }
-  }
-}
-
-function literalString(node) {
-  if (!node) {
-    return null;
-  }
-  if ((node.type === 'Literal' || node.type === 'StringLiteral') && typeof node.value === 'string') {
-    return node.value;
-  }
-  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) {
-    return node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join('');
-  }
-  return null;
-}
-
-function templatePrefix(node) {
-  if (node?.type !== 'TemplateLiteral' || node.expressions.length === 0) {
-    return null;
-  }
-  return node.quasis[0]?.value.cooked ?? node.quasis[0]?.value.raw ?? '';
-}
-
 function translatorCallee(node, bindings) {
   if (node.callee?.type === 'Identifier' && bindings.has(node.callee.name)) {
     return node.callee.name;
@@ -185,16 +150,17 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
       }
     }
   };
-  const addSuffixMatch = (literal) => {
+  const addSuffixMatch = (literal, namespace) => {
     if (!literal) {
       return;
     }
-    if (leafPaths.has(literal)) {
+    const namespacePrefix = namespace ? `${namespace}.` : null;
+    if (leafPaths.has(literal) && (!namespacePrefix || literal.startsWith(namespacePrefix))) {
       used.add(literal);
     }
     const suffix = `.${literal}`;
     for (const leaf of leafPaths) {
-      if (leaf.endsWith(suffix)) {
+      if (leaf.endsWith(suffix) && (!namespacePrefix || leaf.startsWith(namespacePrefix))) {
         used.add(leaf);
       }
     }
@@ -226,7 +192,51 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
     const bindings = new Map();
     const stringLiterals = new Set();
     const templatePrefixes = new Set();
+    const templatePatterns = [];
+    const stringConstants = new Map();
     let needsSuffixFallback = false;
+
+    walkAst(program, (node) => {
+      if (node.type === 'VariableDeclarator' && node.id?.type === 'Identifier') {
+        const value = literalString(node.init);
+        if (value !== null) {
+          stringConstants.set(node.id.name, value);
+        }
+      }
+    });
+
+    const isKeyArg = (arg) =>
+      arg?.type === 'TemplateLiteral' ||
+      ((arg?.type === 'Literal' || arg?.type === 'StringLiteral') && typeof arg.value === 'string');
+
+    const addTranslatedArg = (namespace, arg) => {
+      const key = literalString(arg) ?? resolveTemplateLiteral(arg, stringConstants);
+      if (key !== null) {
+        if (namespace) {
+          addPathOrDescendants(`${namespace}.${key}`);
+        } else {
+          addSuffixMatch(key);
+        }
+        return;
+      }
+      const prefix = templatePrefix(arg);
+      if (prefix) {
+        if (namespace) {
+          addPathOrDescendants(`${namespace}.${prefix}`);
+        } else {
+          addRelativePrefix(prefix);
+        }
+        return;
+      }
+      const suffix = templateSuffix(arg);
+      if (suffix !== null) {
+        addSuffixMatch(suffix, namespace || undefined);
+      } else if (namespace) {
+        addPrefix(`${namespace}.`);
+      } else {
+        needsSuffixFallback = true;
+      }
+    };
 
     walkAst(program, (node) => {
       if (node.type === 'ImportDeclaration' && node.source?.value === 'use-intl') {
@@ -244,13 +254,17 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
       if ((node.type === 'Literal' || node.type === 'StringLiteral') && typeof node.value === 'string') {
         stringLiterals.add(node.value);
       } else if (node.type === 'TemplateLiteral') {
-        const literal = literalString(node);
+        const literal = literalString(node) ?? resolveTemplateLiteral(node, stringConstants);
         if (literal !== null) {
           stringLiterals.add(literal);
         } else {
           const prefix = templatePrefix(node);
           if (prefix) {
             templatePrefixes.add(prefix);
+          }
+          const pattern = templatePattern(node, stringConstants);
+          if (pattern) {
+            templatePatterns.push(pattern);
           }
         }
       }
@@ -275,11 +289,13 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
       }
       const boundName = translatorCallee(node, bindings);
       const passedTranslators = (node.arguments ?? []).filter(
-        (arg) => arg?.type === 'Identifier' && bindings.has(arg.name),
+        (arg) => arg?.type === 'Identifier' && (bindings.has(arg.name) || looksLikeTranslatorIdentifier(arg.name)),
       );
       if (!boundName && passedTranslators.length > 0 && node.callee?.type === 'Identifier') {
         for (const translatorArg of passedTranslators) {
-          for (const namespace of bindings.get(translatorArg.name)) {
+          const namespaces = bindings.get(translatorArg.name);
+          const namespaceList = namespaces ? [...namespaces] : [null];
+          for (const namespace of namespaceList) {
             if (namespace === '*') {
               for (const leaf of leafPaths) {
                 used.add(leaf);
@@ -287,21 +303,8 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
               continue;
             }
             for (const arg of node.arguments ?? []) {
-              if (arg === translatorArg) {
-                continue;
-              }
-              const key = literalString(arg);
-              if (key !== null) {
-                addPathOrDescendants(namespace ? `${namespace}.${key}` : key);
-                continue;
-              }
-              const prefix = templatePrefix(arg);
-              if (prefix !== null) {
-                if (namespace) {
-                  addPathOrDescendants(`${namespace}.${prefix}`);
-                } else {
-                  addRelativePrefix(prefix);
-                }
+              if (arg !== translatorArg && isKeyArg(arg)) {
+                addTranslatedArg(namespace, arg);
               }
             }
           }
@@ -310,8 +313,6 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
       }
       if (boundName) {
         const arg = node.arguments?.[0];
-        const key = literalString(arg);
-        const prefix = templatePrefix(arg);
         for (const namespace of bindings.get(boundName)) {
           if (namespace === '*') {
             used.clear();
@@ -320,31 +321,27 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
             }
             continue;
           }
-          if (key !== null) {
-            addPathOrDescendants(namespace ? `${namespace}.${key}` : key);
-          } else if (prefix !== null) {
-            addPathOrDescendants(namespace ? `${namespace}.${prefix}` : prefix);
-          } else if (namespace) {
-            addPrefix(`${namespace}.`);
-          } else {
-            needsSuffixFallback = true;
-          }
+          addTranslatedArg(namespace, arg);
         }
         return;
       }
-      if (node.callee?.type === 'Identifier' && looksLikeTranslatorIdentifier(node.callee.name)) {
-        if (bindings.has(node.callee.name)) {
+      if (node.callee?.type === 'MemberExpression') {
+        const prop = node.callee.property?.type === 'Identifier' ? node.callee.property.name : null;
+        const object = node.callee.object;
+        const isMemberTranslator =
+          prop !== null &&
+          (looksLikeTranslatorIdentifier(prop) ||
+            (TRANSLATOR_METHODS.has(prop) &&
+              object?.type === 'Identifier' &&
+              looksLikeTranslatorIdentifier(object.name)));
+        if (isMemberTranslator) {
+          addTranslatedArg(null, node.arguments?.[0]);
           return;
         }
-        const arg = node.arguments?.[0];
-        const key = literalString(arg);
-        const prefix = templatePrefix(arg);
-        if (key !== null) {
-          addSuffixMatch(key);
-        } else if (prefix !== null) {
-          addRelativePrefix(prefix);
-        } else {
-          needsSuffixFallback = true;
+      }
+      if (node.callee?.type === 'Identifier' && looksLikeTranslatorIdentifier(node.callee.name)) {
+        if (!bindings.has(node.callee.name)) {
+          addTranslatedArg(null, node.arguments?.[0]);
         }
       }
     });
@@ -363,6 +360,13 @@ export function collectChatUsedLocaleKeys(frontendRoot, leafPaths) {
       }
       if (needsSuffixFallback) {
         addRelativePrefix(prefix);
+      }
+    }
+    for (const { prefix, suffix } of templatePatterns) {
+      for (const leaf of leafPaths) {
+        if (leaf.startsWith(prefix) && leaf.endsWith(suffix) && leaf.length > prefix.length + suffix.length) {
+          used.add(leaf);
+        }
       }
     }
   }

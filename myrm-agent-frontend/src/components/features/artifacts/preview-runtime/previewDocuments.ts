@@ -1,15 +1,20 @@
 /**
  * [INPUT]
- * - ../constants/reactPreviewConstants::{PREVIEW_BASE_CSS, PREVIEW_TAILWIND_CSS} (POS: 离线预览样式)
+ * - ../constants/reactPreviewConstants::{PREVIEW_BASE_CSS, PREVIEW_DARK_BASE_CSS, PREVIEW_TAILWIND_CSS} (POS: 离线预览样式)
  *
  * [OUTPUT]
  * - createPreviewNonce / buildReactPreviewSrcdoc / buildLivePrototypeSrcdoc
  *
  * [POS]
  * 离线预览的 sandbox srcdoc 文档构造：严格 CSP（default-src 'none'、connect-src 'none'、无 unsafe-eval）、
- * no-referrer、仅本地嵌入的运行时与 Tailwind JIT 源码；所有脚本通过 nonce（用户代码经 JSON 数据块 + 本地 Blob）执行。
+ * no-referrer、仅本地嵌入的运行时与 Tailwind JIT 源码；ReactPreview 脚本通过 nonce（用户代码经 JSON 数据块 +
+ * 本地 Blob）执行，LivePrototype 允许内联原型脚本但保持无外网、无 same-origin 与无 unsafe-eval。
  */
-import { PREVIEW_BASE_CSS, PREVIEW_TAILWIND_CSS } from '../constants/reactPreviewConstants';
+import {
+  PREVIEW_BASE_CSS,
+  PREVIEW_DARK_BASE_CSS,
+  PREVIEW_TAILWIND_CSS,
+} from '../constants/reactPreviewConstants';
 
 function randomHex(bytes: Uint8Array<ArrayBuffer>): string {
   if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
@@ -42,6 +47,24 @@ function previewCsp(nonce: string): string {
   ].join('; ');
 }
 
+function livePrototypeCsp(): string {
+  return [
+    "default-src 'none'",
+    "script-src 'unsafe-inline' blob:",
+    "style-src 'unsafe-inline'",
+    'img-src data: blob:',
+    'font-src data:',
+    "connect-src 'none'",
+    'media-src data: blob:',
+    "object-src 'none'",
+    "frame-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+}
+
+const PICK_HOVER_CSS = '.myrm-pick-hover { outline: 2px dashed #3b82f6 !important; outline-offset: 2px; cursor: crosshair !important; }';
+
 function escapeJsonForScript(value: string): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
@@ -49,12 +72,13 @@ function escapeJsonForScript(value: string): string {
     .replace(/\u2029/g, '\\u2029');
 }
 
-function previewHead(nonce: string): string {
+function previewHead(csp: string, isDarkMode = false, extraStyles = ''): string {
+  const themeStyles = `${PREVIEW_BASE_CSS}${isDarkMode ? PREVIEW_DARK_BASE_CSS : ''}${extraStyles}`;
   return `<meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="${previewCsp(nonce)}" />
+<meta http-equiv="Content-Security-Policy" content="${csp}" />
 <meta name="referrer" content="no-referrer" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<style>${PREVIEW_BASE_CSS}</style>
+<style>${themeStyles}</style>
 <style type="text/tailwindcss">${PREVIEW_TAILWIND_CSS}</style>`;
 }
 
@@ -63,6 +87,7 @@ export interface ReactPreviewDocumentOptions {
   tailwindSource: string;
   compiledCode: string;
   nonce: string;
+  isDarkMode?: boolean;
 }
 
 export function buildReactPreviewSrcdoc({
@@ -70,6 +95,7 @@ export function buildReactPreviewSrcdoc({
   tailwindSource,
   compiledCode,
   nonce,
+  isDarkMode = false,
 }: ReactPreviewDocumentOptions): string {
   const encodedCode = escapeJsonForScript(compiledCode);
   const bootstrap = `
@@ -101,9 +127,9 @@ export function buildReactPreviewSrcdoc({
 })();
 `;
   return `<!DOCTYPE html>
-<html>
+<html${isDarkMode ? ' class="dark"' : ''}>
 <head>
-${previewHead(nonce)}
+${previewHead(previewCsp(nonce), isDarkMode)}
 </head>
 <body>
 <div id="root"></div>
@@ -113,18 +139,6 @@ ${previewHead(nonce)}
 <script nonce="${nonce}">${bootstrap}</script>
 </body>
 </html>`;
-}
-
-function annotateInlineScripts(html: string, nonce: string): string {
-  return html.replace(/<script\b([^>]*)>/gi, (match, attrs: string) => {
-    if (/\bsrc\s*=/i.test(attrs)) {
-      return match;
-    }
-    if (/\bnonce\s*=/i.test(attrs)) {
-      return match;
-    }
-    return `<script${attrs} nonce="${nonce}">`;
-  });
 }
 
 function injectIntoHead(html: string, addition: string): string {
@@ -148,11 +162,10 @@ export interface LivePrototypeDocumentOptions {
   content: string;
   isAnnotating: boolean;
   tailwindSource: string;
-  nonce: string;
 }
 
-function buildInspectorScript(isAnnotating: boolean, nonce: string): string {
-  return `<script nonce="${nonce}">
+function buildInspectorScript(isAnnotating: boolean): string {
+  return `<script>
   (function() {
     var isAnnotating = ${isAnnotating ? 'true' : 'false'};
     var lastHovered = null;
@@ -223,15 +236,13 @@ export function buildLivePrototypeSrcdoc({
   content,
   isAnnotating,
   tailwindSource,
-  nonce,
 }: LivePrototypeDocumentOptions): string {
-  const headAddition = `${previewHead(nonce)}
-<script nonce="${nonce}">${tailwindSource}</script>`;
-  const inspector = buildInspectorScript(isAnnotating, nonce);
+  const headAddition = `${previewHead(livePrototypeCsp(), false, PICK_HOVER_CSS)}
+<script>${tailwindSource}</script>`;
+  const inspector = buildInspectorScript(isAnnotating);
   const raw = content.trim();
   if (/<html[\s\S]*>/i.test(raw)) {
-    const withScripts = annotateInlineScripts(raw, nonce);
-    const withHead = injectIntoHead(withScripts, headAddition);
+    const withHead = injectIntoHead(raw, headAddition);
     return injectBeforeBodyEnd(withHead, inspector);
   }
   const body = raw || '<div class="p-8 text-center text-slate-400"><p class="text-sm">（暂无交互原型内容，请等待 Agent 生成）</p></div>';
@@ -241,11 +252,10 @@ export function buildLivePrototypeSrcdoc({
 ${headAddition}
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 16px; background-color: #ffffff; color: #1e293b; }
-  .myrm-pick-hover { outline: 2px dashed #3b82f6 !important; outline-offset: 2px; cursor: crosshair !important; }
 </style>
 </head>
 <body>
-${annotateInlineScripts(body, nonce)}
+${body}
 ${inspector}
 </body>
 </html>`;

@@ -21,6 +21,7 @@ import { CompileErrorDisplay } from './components/CompileErrorDisplay';
 import { useReactPreview } from '@/hooks/ui/useReactPreview';
 import { loadPreviewRuntimeAssets, type PreviewRuntimeAssets } from './preview-runtime/previewRuntimeAssets';
 import { buildReactPreviewSrcdoc, createPreviewNonce } from './preview-runtime/previewDocuments';
+import type { PreviewCompileResult } from './preview-runtime/previewCompiler';
 
 interface ReactPreviewProps {
   code: string;
@@ -28,12 +29,15 @@ interface ReactPreviewProps {
   isDarkMode?: boolean;
 }
 
-const ReactPreview = memo<ReactPreviewProps>(({ code, filename }) => {
+const ReactPreview = memo<ReactPreviewProps>(({ code, filename, isDarkMode = false }) => {
   const t = useTranslations('artifacts');
   const { isValid, compileResult, errorLabels } = useReactPreview({ code, filename, t });
   const [assets, setAssets] = useState<PreviewRuntimeAssets | null>(null);
   const [assetError, setAssetError] = useState<string | null>(null);
-  const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [runtimeFailure, setRuntimeFailure] = useState<{
+    compileResult: PreviewCompileResult | null;
+    message: string;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -66,15 +70,15 @@ const ReactPreview = memo<ReactPreviewProps>(({ code, filename }) => {
       }
       const data = event.data as { type?: unknown; message?: unknown } | null;
       if (data?.type === 'myrm-preview-error' && typeof data.message === 'string') {
-        setRuntimeError(data.message);
+        setRuntimeFailure({ compileResult, message: data.message });
       }
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, []);
+  }, [compileResult]);
 
   const retry = useCallback(() => {
-    setRuntimeError(null);
+    setRuntimeFailure(null);
     setAssetError(null);
     setAttempt((value) => value + 1);
   }, []);
@@ -88,8 +92,9 @@ const ReactPreview = memo<ReactPreviewProps>(({ code, filename }) => {
       tailwindSource: assets.tailwindSource,
       compiledCode: compileResult.code,
       nonce: createPreviewNonce(),
+      isDarkMode,
     });
-  }, [assets, compileResult]);
+  }, [assets, compileResult, isDarkMode]);
 
   if (!isValid) {
     return (
@@ -123,6 +128,7 @@ const ReactPreview = memo<ReactPreviewProps>(({ code, filename }) => {
     );
   }
 
+  const runtimeError = runtimeFailure?.compileResult === compileResult ? runtimeFailure.message : null;
   const displayError = runtimeError ?? assetError;
   if (displayError) {
     return (
@@ -162,7 +168,7 @@ const ReactPreview = memo<ReactPreviewProps>(({ code, filename }) => {
         srcDoc={srcdoc}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        className="w-full flex-1 border-none bg-white"
+        className={`w-full flex-1 border-none ${isDarkMode ? 'bg-slate-950' : 'bg-white'}`}
       />
     </div>
   );

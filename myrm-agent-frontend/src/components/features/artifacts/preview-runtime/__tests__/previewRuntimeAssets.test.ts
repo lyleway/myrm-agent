@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   clearPreviewRuntimeAssetsCache,
   loadPreviewRuntimeAssets,
+  loadPreviewTailwindAsset,
 } from '../previewRuntimeAssets';
 
 afterEach(() => {
@@ -28,6 +29,29 @@ describe('loadPreviewRuntimeAssets', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       '/preview-runtime/react-preview-runtime.js',
       '/preview-runtime/tailwind-browser.js',
+    ]);
+    expect(fetchMock).toHaveBeenCalledWith('/preview-runtime/react-preview-runtime.js', { cache: 'no-cache' });
+    expect(fetchMock).toHaveBeenCalledWith('/preview-runtime/tailwind-browser.js', { cache: 'no-cache' });
+  });
+
+  it('loads only Tailwind for prototypes and reuses it for the full runtime bundle', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('react-preview-runtime.js')) {
+        return new Response('/* runtime */', { status: 200 });
+      }
+      return new Response('/* tailwind */', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await loadPreviewTailwindAsset()).toBe('/* tailwind */');
+    expect(await loadPreviewTailwindAsset()).toBe('/* tailwind */');
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/preview-runtime/tailwind-browser.js']);
+
+    const assets = await loadPreviewRuntimeAssets();
+    expect(assets).toEqual({ runtimeSource: '/* runtime */', tailwindSource: '/* tailwind */' });
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/preview-runtime/tailwind-browser.js',
+      '/preview-runtime/react-preview-runtime.js',
     ]);
   });
 

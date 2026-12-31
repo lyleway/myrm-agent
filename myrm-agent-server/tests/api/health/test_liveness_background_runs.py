@@ -63,4 +63,5 @@ def test_liveness_reports_running_background_shell_jobs() -> None:
     ):
         body = _get_liveness(gateway_active_count=0)
 
+    assert body["state"] == "busy"
     assert body["backgroundShellJobCount"] == 2

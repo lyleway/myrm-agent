@@ -24,6 +24,35 @@ export default function App() {
     expect(result.code).not.toContain('import React');
   });
 
+  it('allows the unified radix-ui package namespace', () => {
+    const source = `import { Dialog } from 'radix-ui';
+export default function App() { return <Dialog.Root open={false} />; }`;
+    const result = compilePreviewCode(wrapCodeAsApp(source, 'App.tsx'));
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.specifiers).toContain('radix-ui');
+  });
+
+  it('ignores require-like text in comments, strings, templates and regex literals', () => {
+    const source = `import React from 'react';
+// require('axios')
+/* require("lodash") */
+export default function App() {
+  const text = "require('axios')";
+  const template = \`require("lodash")\`;
+  const pattern = /require\\("axios"\\)/;
+  return <div>{text}{template}{String(pattern)}{String({}.require?.('axios'))}</div>;
+}`;
+    const result = compilePreviewCode(wrapCodeAsApp(source, 'App.tsx'));
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.specifiers).toEqual(['react']);
+  });
+
   it('allows the local cn helper and CSS imports', () => {
     const source = `import React from 'react';
 import { cn } from './lib/utils';
@@ -77,5 +106,20 @@ describe('extractPreviewModuleSpecifiers', () => {
   it('deduplicates require specifiers', () => {
     const specs = extractPreviewModuleSpecifiers(`require('react'); require("react"); require('./lib/utils');`);
     expect(specs).toEqual(['react', './lib/utils']);
+  });
+
+  it('skips comments, quoted strings, template literals, regex literals and member calls', () => {
+    const specs = extractPreviewModuleSpecifiers(`
+      // require('axios')
+      /* require("lodash") */
+      const a = "require('axios')";
+      const b = 'require("lodash")';
+      const c = \`require('axios')\`;
+      const d = /require\\("axios"\\)/;
+      const e = obj.require('axios');
+      const f = obj . require('axios');
+      require ( "react" );
+    `);
+    expect(specs).toEqual(['react']);
   });
 });

@@ -2,8 +2,8 @@
  * [INPUT]
  * - use-intl: useTranslations
  * - prototypeCanvasTypes: PrototypeViewport
- * - ../preview-runtime/previewRuntimeAssets::loadPreviewRuntimeAssets (POS: 本地离线 Tailwind JIT 源码)
- * - ../preview-runtime/previewDocuments::{buildLivePrototypeSrcdoc, createPreviewNonce} (POS: 严格 CSP srcdoc)
+ * - ../preview-runtime/previewRuntimeAssets::loadPreviewTailwindAsset (POS: 本地离线 Tailwind JIT 源码)
+ * - ../preview-runtime/previewDocuments::buildLivePrototypeSrcdoc (POS: 严格 CSP srcdoc)
  *
  * [OUTPUT]
  * - LivePrototypeSandbox: Sandboxed interactive previewer for UI prototypes with click-and-comment element picking
@@ -16,8 +16,8 @@
 import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import { useTranslations } from 'use-intl';
 import type { PrototypeViewport } from './prototypeCanvasTypes';
-import { loadPreviewRuntimeAssets } from '../preview-runtime/previewRuntimeAssets';
-import { buildLivePrototypeSrcdoc, createPreviewNonce } from '../preview-runtime/previewDocuments';
+import { loadPreviewTailwindAsset } from '../preview-runtime/previewRuntimeAssets';
+import { buildLivePrototypeSrcdoc } from '../preview-runtime/previewDocuments';
 
 interface SelectedElementPayload {
   tag: string;
@@ -53,19 +53,21 @@ export const LivePrototypeSandbox: React.FC<LivePrototypeSandboxProps> = memo(({
 }) => {
   const t = useTranslations('prototypeCanvas');
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [tailwindSource, setTailwindSource] = useState('');
-  const nonce = useMemo(() => createPreviewNonce(), []);
+  const [tailwindSource, setTailwindSource] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void loadPreviewRuntimeAssets()
-      .then((assets) => {
+    void loadPreviewTailwindAsset()
+      .then((source) => {
         if (!cancelled) {
-          setTailwindSource(assets.tailwindSource);
+          setTailwindSource(source);
         }
       })
       .catch(() => {
         // Keep the strict CSP document usable even if the local asset cannot be read.
+        if (!cancelled) {
+          setTailwindSource('');
+        }
       });
     return () => {
       cancelled = true;
@@ -73,12 +75,18 @@ export const LivePrototypeSandbox: React.FC<LivePrototypeSandboxProps> = memo(({
   }, []);
 
   const compiledSrcDoc = useMemo(
-    () => buildLivePrototypeSrcdoc({ content, isAnnotating, tailwindSource, nonce }),
-    [content, isAnnotating, tailwindSource, nonce],
+    () =>
+      tailwindSource === null
+        ? ''
+        : buildLivePrototypeSrcdoc({ content, isAnnotating, tailwindSource }),
+    [content, isAnnotating, tailwindSource],
   );
 
   // Handle postMessage events from the sandboxed iframe
   const handleWindowMessage = useCallback((event: MessageEvent) => {
+    if (event.source !== iframeRef.current?.contentWindow) {
+      return;
+    }
     if (!event.data || event.data.type !== 'MYRM_PROTOTYPE_PICK') {
       return;
     }
@@ -140,15 +148,19 @@ export const LivePrototypeSandbox: React.FC<LivePrototypeSandboxProps> = memo(({
         </div>
 
         {/* Sandboxed Iframe Container */}
-        <iframe
-          ref={iframeRef}
-          data-testid="prototype-sandboxed-iframe"
-          title={t('sandboxIframeTitle')}
-          srcDoc={compiledSrcDoc}
-          sandbox="allow-scripts allow-forms"
-          referrerPolicy="no-referrer"
-          className="w-full flex-1 border-none bg-white select-text"
-        />
+        {tailwindSource === null ? (
+          <div className="w-full flex-1 bg-white" aria-hidden="true" />
+        ) : (
+          <iframe
+            ref={iframeRef}
+            data-testid="prototype-sandboxed-iframe"
+            title={t('sandboxIframeTitle')}
+            srcDoc={compiledSrcDoc}
+            sandbox="allow-scripts allow-forms"
+            referrerPolicy="no-referrer"
+            className="w-full flex-1 border-none bg-white select-text"
+          />
+        )}
       </div>
     </div>
   );
