@@ -97,7 +97,7 @@ class TestCatalog:
     def test_the_catalog_says_whether_each_agent_asks_before_it_acts(self, client):
         body = client.get("/api/v1/external-agents/catalog").json()
 
-        # Pi is the one agent whose contract shows that it never asks: its permission prompt says so (R11).
+        # Pi's contract gives no proof that it asks before acting (acp_no_ask_proof), so only Pi reports false.
         assert {a["backend"]: a["asksBeforeActing"] for a in body["agents"]} == {name: name != "pi" for name in _KNOWN_AGENTS}
 
 
