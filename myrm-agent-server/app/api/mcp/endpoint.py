@@ -127,9 +127,11 @@ class _MCPTokenAuthMiddleware:
         return self.app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
         if scope["type"] != "http":
             # Never build the lazy MCP backend for an unauthenticated non-HTTP scope.
-            await self.app(scope, receive, send)
             return
 
         request = Request(scope)

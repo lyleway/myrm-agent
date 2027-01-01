@@ -204,7 +204,7 @@ async def toggle_channel(
         await channel_gateway.disable_channel(channel_name)
 
     ch = channel_gateway.bus.get_channel(channel_name)
-    status_val = ch.status.value if ch else "unknown"
+    status_val = ch.status.value if ch else ("disabled" if not body.enabled else "unknown")
     connected = False
     if ch and ch.status == ChannelStatus.RUNNING:
         from app.core.channel_bridge import check_channel_connected

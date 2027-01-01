@@ -139,12 +139,23 @@ async def test_shutdown_is_idempotent_and_drops_the_cached_backend() -> None:
 @pytest.mark.asyncio
 async def test_non_http_scope_never_resolves_the_lazy_backend() -> None:
     resolver = AsyncMock(side_effect=AssertionError("non-http must not build the backend"))
-    pending = AsyncMock(side_effect=RuntimeError("pending"))
+    pending = AsyncMock(side_effect=AssertionError("pending app must not be served"))
     middleware = endpoint_module._MCPTokenAuthMiddleware(pending, resolve_app=resolver)
+    sent: list[dict[str, object]] = []
 
-    with pytest.raises(RuntimeError, match="pending"):
-        await middleware({"type": "websocket"}, AsyncMock(), AsyncMock())
+    async def send(message: dict[str, object]) -> None:
+        sent.append(message)
 
+    await middleware({"type": "websocket"}, AsyncMock(), send)
+
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+    pending.assert_not_awaited()
+    resolver.assert_not_awaited()
+
+    other_send = AsyncMock()
+    await middleware({"type": "lifespan"}, AsyncMock(), other_send)
+    other_send.assert_not_awaited()
+    pending.assert_not_awaited()
     resolver.assert_not_awaited()
 
 
