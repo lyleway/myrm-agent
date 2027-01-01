@@ -9,7 +9,9 @@
  * [POS]
  * 把“整本工作簿一次读完再转 JSON 截断”拆成目录读取与单表有界解析：
  * 目录阶段用 bookSheets 只取 SheetNames；点哪张表才用 sheets 只解析那张表，并以 sheetRows 限制解析行数。
- * 返回单元格总数有硬上限（行 × 列），超出只给前若干行/列并标 truncated；截断靠多解析一行实测，不读取 !fullref。
+ * 返回单元格总数有硬上限（行 × 列），超出只给前若干行/列并标 truncated；
+ * 稠密大表在首次有界读取即可判定截断，稀疏表/起始行偏移表在 !fullref 超出 sheetRows 时按需探测真实非空单元格，
+ * 既不把膨胀的空 <dimension> 误报为截断，也不漏报被 sheetRows 截掉的真实后续数据。
  */
 import * as XLSX from 'xlsx';
 
@@ -30,6 +32,77 @@ function clampRowBudget(requested: number): number {
   return Math.min(Math.floor(requested), MAX_XLSX_ROWS);
 }
 
+function isNonEmptyCell(cell: XLSX.CellObject | undefined): boolean {
+  if (!cell || cell.t === 'z') {
+    return false;
+  }
+  return cell.v !== undefined && cell.v !== null && cell.v !== '';
+}
+
+function hasPopulatedCell(sheet: XLSX.WorkSheet): boolean {
+  for (const key of Object.keys(sheet)) {
+    if (key.startsWith('!')) {
+      continue;
+    }
+    if (isNonEmptyCell(sheet[key] as XLSX.CellObject | undefined)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function readSingleSheet(bytes: Uint8Array, sheetName: string, sheetRows: number): XLSX.WorkSheet {
+  const workbook = XLSX.read(bytes, {
+    type: 'array',
+    sheets: [sheetName],
+    sheetRows,
+  });
+  const sheet = workbook.Sheets[sheetName];
+  if (!sheet) {
+    throw new Error(`Sheet not found: ${sheetName}`);
+  }
+  return sheet;
+}
+
+/**
+ * 仅在首次有界读取未触发行截断、但 !fullref 声明范围超出 sheetRows 时调用：
+ * 用轻量 dense 模式只扫目标表的实际单元格（跳过公式/样式/空 stub），
+ * 返回 sheetRows 之后是否存在至少一个真实非空单元格，区分“膨胀空维度”与“稀疏真实数据”。
+ */
+function findFirstPopulatedRowAtOrAfter(
+  bytes: Uint8Array,
+  sheetName: string,
+  minRowIndex: number,
+): number | null {
+  const workbook = XLSX.read(bytes, {
+    type: 'array',
+    sheets: [sheetName],
+    dense: true,
+    cellFormula: false,
+    cellHTML: false,
+    cellNF: false,
+    cellStyles: false,
+    sheetStubs: false,
+  });
+  const denseSheet = workbook.Sheets[sheetName];
+  const data = denseSheet?.['!data'] as Array<Array<XLSX.CellObject | undefined> | undefined> | undefined;
+  if (!Array.isArray(data) || data.length <= minRowIndex) {
+    return null;
+  }
+  for (let r = minRowIndex; r < data.length; r += 1) {
+    const row = data[r];
+    if (!row) {
+      continue;
+    }
+    for (let c = 0; c < row.length; c += 1) {
+      if (isNonEmptyCell(row[c])) {
+        return r;
+      }
+    }
+  }
+  return null;
+}
+
 /** 只读工作簿目录：bookSheets 不解析工作表内容，返回全部工作表名。 */
 export function readWorkbookCatalog(buffer: ArrayBuffer): string[] {
   const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array', bookSheets: true });
@@ -38,17 +111,40 @@ export function readWorkbookCatalog(buffer: ArrayBuffer): string[] {
 
 /** 只解析指定工作表：sheetRows 先限行，range 再限列并约束返回单元格总数。 */
 export function readSheetPreview(buffer: ArrayBuffer, sheetName: string, requestedRows: number): SheetPreviewResult {
+  const bytes = new Uint8Array(buffer);
   const maxRows = clampRowBudget(requestedRows);
   // 多读两行（表头 + maxRows 数据行 + 1 行探测）识别“后面还有数据”，只读当前表。
-  const workbook = XLSX.read(new Uint8Array(buffer), {
-    type: 'array',
-    sheets: [sheetName],
-    sheetRows: maxRows + 2,
-  });
-  const sheet = workbook.Sheets[sheetName];
-  if (!sheet) {
-    throw new Error(`Sheet not found: ${sheetName}`);
+  let readRowLimit = maxRows + 2;
+  let sheet = readSingleSheet(bytes, sheetName, readRowLimit);
+
+  const fullRange = sheet['!fullref'] ? XLSX.utils.decode_range(sheet['!fullref']) : null;
+  const initialHasCells = hasPopulatedCell(sheet);
+  const effectiveStartRow =
+    initialHasCells && sheet['!ref']
+      ? XLSX.utils.decode_range(sheet['!ref']).s.r
+      : (fullRange?.s.r ?? 0);
+  // sheetRows 从第 1 行起算：若有效数据从更靠下的行开始且声明范围超出初始上限，把上限平移到真实起始行再有界读取一次。
+  if (effectiveStartRow > 0 && fullRange && fullRange.e.r >= readRowLimit) {
+    readRowLimit = effectiveStartRow + maxRows + 2;
+    sheet = readSingleSheet(bytes, sheetName, readRowLimit);
   }
+
+  // 若前 readRowLimit 行没有任何真实单元格，但 !fullref 声明后面还有行，探测首个真实数据行并从那里有界读取。
+  if (!hasPopulatedCell(sheet)) {
+    if (!fullRange || fullRange.e.r < readRowLimit) {
+      return { headers: [], rows: [], truncated: false };
+    }
+    const firstLateRow = findFirstPopulatedRowAtOrAfter(bytes, sheetName, readRowLimit);
+    if (firstLateRow === null) {
+      return { headers: [], rows: [], truncated: false };
+    }
+    readRowLimit = firstLateRow + maxRows + 2;
+    sheet = readSingleSheet(bytes, sheetName, readRowLimit);
+    if (!hasPopulatedCell(sheet)) {
+      return { headers: [], rows: [], truncated: false };
+    }
+  }
+
   if (!sheet['!ref']) {
     return { headers: [], rows: [], truncated: false };
   }
@@ -76,8 +172,11 @@ export function readSheetPreview(buffer: ArrayBuffer, sheetName: string, request
   const dataRows = json.slice(1);
   const rows = dataRows.slice(0, rowBudget).map((row) => row.map(String));
 
-  // 截断靠实测解析出的数据行是否超出本次行预算，不把任何范围尺寸当成“非空行数”。
-  const truncatedByRows = parsedDataRows > rowBudget;
+  let truncatedByRows = parsedDataRows > rowBudget;
+  // 稀疏表可能在 sheetRows 之前只有少量行、空隔多行后仍有真实数据；仅在 !fullref 超出上限时探测一次。
+  if (!truncatedByRows && fullRange && fullRange.e.r >= readRowLimit) {
+    truncatedByRows = findFirstPopulatedRowAtOrAfter(bytes, sheetName, readRowLimit) !== null;
+  }
   const truncatedByColumns = totalColumns > columns;
   return {
     headers,
