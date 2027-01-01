@@ -72,6 +72,15 @@ def _briefed_prompts(api: ScriptedModelApi, since: int = 0) -> list[str]:
     return [text for text in texts if text.lstrip().startswith(_RECORD_OPENING)]
 
 
+def _record_count(texts: list[str]) -> int:
+    return sum(text.count(_RECORD_OPENING) for text in texts)
+
+
+def _words_alone(texts: list[str]) -> bool:
+    """Whether the new words are the whole of one block, the way a prompt the agent was sent is held."""
+    return [text.strip() for text in texts if _SECOND_WORDS in text] == [_SECOND_WORDS]
+
+
 def _relayed(events: list[RuntimeEvent]) -> int:
     return sum(1 for event in events if event.data.get("status") == HISTORY_RELAYED_STATUS)
 
@@ -106,19 +115,25 @@ async def test_a_session_that_continues_is_given_nothing_and_the_provider_is_not
         try:
             await run_turn(pool, [], workspace=workspace, prompt=_PROMPT, agent=agent, history=earlier)
             await pool.release_resident()
+            earlier_requests = len(api.requests)
             _, events = await run_turn(
                 pool, [], workspace=workspace, prompt=_SECOND_WORDS, agent=agent, history=earlier
             )
         finally:
             await pool.close_all()
 
-    last_request = list(_strings(api.requests[-1]))
+    # An agent asks the model more than once after a turn: Qwen also asks for a memory note and a suggestion, and each of
+    # those replays the conversation with the new words in it. So every request of this run that carries the words holds
+    # the record at most once, and one of them holds it once with the words alone in a block: the agent's own session
+    # replays the first turn, and the host adds nothing in front of the new prompt.
+    run_requests = [list(_strings(request)) for request in api.requests[earlier_requests:]]
+    requests_with_words = [texts for texts in run_requests if any(_SECOND_WORDS in text for text in texts)]
+    assert requests_with_words, f"no request of this run carries {_SECOND_WORDS!r}"
+    assert all(_record_count(texts) <= 1 for texts in requests_with_words)
+    assert any(_record_count(texts) == 1 and _words_alone(texts) for texts in requests_with_words)
     assert earlier.asked == 1
     assert _relayed(events) == 0
     assert continuity_notices(events) == []
-    # The agent's own session replays the first turn, record included; the new words reach the model alone.
-    assert sum(text.count(_RECORD_OPENING) for text in last_request) == 1
-    assert [text.strip() for text in last_request if _SECOND_WORDS in text] == [_SECOND_WORDS]
 
 
 @pytest.mark.parametrize("agent", _AGENT_NAMES)

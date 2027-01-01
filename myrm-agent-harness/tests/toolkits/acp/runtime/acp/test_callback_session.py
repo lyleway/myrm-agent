@@ -14,7 +14,7 @@ from acp.schema import (
     ToolCallStart,
 )
 
-from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler
+from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, StartupPrelude
 from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
 )
@@ -190,6 +190,62 @@ class TestMessagesAroundAToolCall:
         await handler.session_update("a", _said("fresh start"))
 
         assert _texts(handler) == ["fresh start"]
+
+
+_BANNER = "pi 1.12.0 - startup notes"
+
+
+class TestTheStartupTextOfANewSession:
+    async def test_the_startup_text_the_adapter_sent_is_not_the_turn_output(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("agent-session", _said(_BANNER))
+        await handler.session_update("agent-session", _said("reply"))
+
+        assert _texts(handler) == ["reply"]
+
+    async def test_a_startup_text_that_came_before_the_turn_is_dropped_with_the_rest_of_the_history(self) -> None:
+        handler = _handler()
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+        await handler.session_update("agent-session", _said("reply"))
+
+        assert _texts(handler) == ["reply"]
+
+    async def test_a_reply_that_repeats_the_startup_text_later_is_kept(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("agent-session", _said("hello"))
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        assert _texts(handler) == ["hello", _BANNER]
+
+    async def test_a_first_message_that_is_not_exactly_the_startup_text_is_kept(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("agent-session", _said(_BANNER + " "))
+
+        assert _texts(handler) == [_BANNER + " "]
+
+    async def test_the_first_message_of_another_session_does_not_use_up_the_startup_text(self) -> None:
+        handler = _handler()
+        handler.begin_turn(None, "chat-1", startup=StartupPrelude("agent-session", _BANNER))
+
+        await handler.session_update("other-session", _said(_BANNER))
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        assert _texts(handler) == [_BANNER]
+
+    async def test_a_turn_with_no_startup_text_keeps_every_message(self) -> None:
+        handler = _handler()
+
+        await handler.session_update("agent-session", _said(_BANNER))
+
+        assert _texts(handler) == [_BANNER]
 
 
 class TestAcpCallbackHelpers:
