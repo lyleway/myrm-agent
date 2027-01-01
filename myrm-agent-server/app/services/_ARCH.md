@@ -47,6 +47,7 @@
 | `features/` | ✅ 核心 | Feature Flags 服务（注册、用户覆盖配置持久化） | [_ARCH.md](features/_ARCH.md) |
 | `progression/` | ✅ 辅助 | 用户能力进度服务（里程碑追踪、等级计算、Feature Gate 联动） | — |
 | `repair/` | ✅ 核心 | 运行时修复动作契约与白名单执行服务 | [_ARCH.md](repair/_ARCH.md) |
+| `system_service/` | ✅ 核心 | 用户级 7×24 常驻服务（macOS LaunchAgent / Linux systemd user）：单元安装启停、固定回环端口与单数据目录、后端获锁绑定后自写自清的服务身份、永久错误止损与聚合主机体检（`myrm service` / `myrm doctor`） | [_ARCH.md](system_service/_ARCH.md) |
 | `approvals/` | ✅ 核心 | 审批注册表（Agent 操作审批流） | [_ARCH.md](approvals/_ARCH.md) |
 | `channels/` | ✅ 核心 | 渠道业务编排（实例配置、CP egress、配对绑定） | [_ARCH.md](channels/_ARCH.md) |
 | `checkpoint/` | ✅ 核心 | 会话检查点业务服务 | [_ARCH.md](checkpoint/_ARCH.md) |
