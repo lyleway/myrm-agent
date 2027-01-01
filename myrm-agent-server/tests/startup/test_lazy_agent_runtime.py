@@ -27,8 +27,18 @@ import pytest
 from app.ai_agents.general_agent.tools import ensure_tool_layer_bootstrap
 
 _SERVER_ROOT = Path(__file__).resolve().parents[2]
-# Heavy third-party stacks a model call may need later but the HTTP import path must not pay for.
-_DEFERRED_MODULES = ("openai", "anthropic", "boto3", "google.genai", "tiktoken", "tokenizers")
+# Heavy third-party stacks and channel SDKs a call may need later but the HTTP import path must not pay for.
+_DEFERRED_MODULES = (
+    "openai",
+    "anthropic",
+    "boto3",
+    "google.genai",
+    "tiktoken",
+    "tokenizers",
+    "discord",
+    "mautrix",
+    "lark_oapi",
+)
 
 
 def test_importing_app_main_keeps_heavy_agent_runtime_lazy() -> None:
@@ -37,7 +47,10 @@ def test_importing_app_main_keeps_heavy_agent_runtime_lazy() -> None:
             sys.executable,
             "-c",
             "import sys; import app.main; "
-            f"print(sorted(m for m in {_DEFERRED_MODULES!r} if m in sys.modules)); "
+            "print(sorted(m.split('.')[0] for m in sys.modules if m.split('.')[0] in "
+            f"{{n.split('.')[0] for n in {_DEFERRED_MODULES!r}}})); "
+            "print(sorted(m for m in sys.modules if m.startswith('app.channels.providers.') "
+            "and m not in ('app.channels.providers', 'app.channels.providers.registry'))); "
             "print('app.ai_agents.general_agent.tools._tool_layer_bootstrap' in sys.modules)",
         ],
         cwd=_SERVER_ROOT,
@@ -45,8 +58,9 @@ def test_importing_app_main_keeps_heavy_agent_runtime_lazy() -> None:
         text=True,
         check=True,
     )
-    deferred_loaded, bootstrap_loaded = result.stdout.strip().splitlines()
+    deferred_loaded, providers_loaded, bootstrap_loaded = result.stdout.strip().splitlines()
     assert deferred_loaded == "[]", result.stderr
+    assert providers_loaded == "[]", result.stderr
     assert bootstrap_loaded == "False", result.stderr
 
 

@@ -159,7 +159,7 @@ def test_a_bundle_of_another_platform_is_not_held_to_pywinpty(
 def test_the_bundle_check_runs_the_pywinpty_check_for_the_platform_it_is_given(
     verify: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(verify, "bundled_module_names", lambda _executable: set())
+    monkeypatch.setattr(verify, "bundled_module_names", lambda _executable: set(verify.LAZY_THIRD_PARTY_PACKAGES))
     monkeypatch.setattr(verify, "first_party_modules", lambda *_args: {})
     monkeypatch.setattr(verify, "domain_manifests", lambda _harness: [])
     monkeypatch.setattr(verify, "harness_data_files", lambda _harness: [])
