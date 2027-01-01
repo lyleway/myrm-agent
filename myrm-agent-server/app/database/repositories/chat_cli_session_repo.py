@@ -7,7 +7,7 @@ myrm_agent_harness.toolkits.acp.types::delegation_session_id (POS: the key an ag
 sqlalchemy.ext.asyncio::AsyncSession (POS: async database session)
 
 [OUTPUT]
-CliSessionEntry: one stored external CLI session, ``{"cli_session_id": ..., "cwd": ...}``.
+CliSessionEntry: one stored external CLI session, ``{"cli_session_id": ..., "cwd": ...}``, plus ``"account"`` when it names one.
 sessions_of: a stored sessions column as a mapping (shared with the task repository, whose column has the same shape).
 ChatCliSessionRepository: read and write the external CLI session entries of a chat, and ask whether its lineage holds one.
 

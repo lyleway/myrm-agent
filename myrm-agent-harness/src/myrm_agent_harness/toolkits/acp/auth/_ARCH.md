@@ -35,7 +35,7 @@ whether the deployment may keep a user's subscription login at all.
   agent, which `RuntimePool.register` checks when the agent is registered. No binding of a session to an account is stored:
   an agent moved to another account no longer finds the remembered session there, which the stale-resume retry turns into a
   new session with a notice. Measured against the real binaries (`tests/toolkits/acp/test_real_cli_account_home.py`): a turn
-  as an account writes everything inside the account's home while the process's own home stays empty, a conversation
+  as an account writes everything inside the account's home while the process's own home holds none of the CLIs' homes, a conversation
   continues in its own account only, and the login one account holds is the login the CLI reports for that account alone.
 - **Three answers, not two**: a login is `AUTHENTICATED` only when its credential file and, where the contract names a
   `login_marker`, the provider settings beside it are both there. A token without those settings is `NOT_AUTHENTICATED`

@@ -1,9 +1,9 @@
 """Each real CLI, run as a named account, keeps all it writes in the account's home and sees no other account's login.
 
 The model is scripted (``FakeAnthropicApi``, ``FakeResponsesApi``, ``FakeGeminiApi``, ``FakeOpenAiChatApi``) and the
-process's own home is an empty directory that must stay empty, so a release of a CLI that stops honouring the variable
-the harness relocates it with, or starts keeping its login somewhere the variable does not reach, fails here and not on
-a user's machine with two subscriptions.
+process's own home must hold none of the CLIs' homes (``_CLI_HOMES``), so a release of a CLI that stops honouring the
+variable the harness relocates it with, or starts keeping its login somewhere the variable does not reach, fails
+here and not on a user's machine with two subscriptions.
 
 Run with ``-m integration``. A CLI that is not installed skips its tests, unless ``MYRM_CONTRACT_REQUIRE_CLIS`` names it.
 No login and no real model are involved.

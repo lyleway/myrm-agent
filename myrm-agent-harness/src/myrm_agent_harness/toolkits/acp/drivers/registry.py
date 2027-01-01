@@ -209,6 +209,8 @@ _SPECS: tuple[DriverSpec, ...] = (
         acp_no_ask_proof=True,
         # The bridge is pinned to the release the contract was measured against; Pi itself installs its newest release.
         adapter=AcpAdapter(package="pi-acp", version="0.0.36", executable="pi-acp"),
+        # The adapter keeps its session index in the process's home, shared by every account (``bridge_state``).
+        bridge_state=True,
         # The oldest bridge the host speaks to: its ``initialize`` reply is the one the contract was checked against.
         minimum_version=(0, 0, 34),
         # Pi takes no approval flag: the host owns none of its arguments.

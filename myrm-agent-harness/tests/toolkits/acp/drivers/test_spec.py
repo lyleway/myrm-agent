@@ -118,6 +118,14 @@ class TestWhatAnAgentThatAsksTheHostIs:
         with pytest.raises(ValueError, match="only an ACP agent takes extra folders in its session"):
             replace(_spec(backend), roots_at_create_only=True)
 
+    @pytest.mark.parametrize("backend", ["claude", "gemini"])
+    def test_only_an_acp_agent_run_through_an_adapter_has_a_bridge_state(self, backend: str) -> None:
+        with pytest.raises(ValueError, match="only an ACP agent run through an adapter has bridge_state"):
+            replace(_spec(backend), bridge_state=True)
+
+    def test_the_adapter_of_pi_keeps_the_index_every_account_shares(self) -> None:
+        assert _spec("pi").bridge_state
+
     @pytest.mark.parametrize("backend", ["gemini", "qwen"])
     @pytest.mark.parametrize("floor", [None, (1, 2, 3)])
     def test_an_acp_agent_may_name_a_floor_or_none(self, backend: str, floor: tuple[int, int, int] | None) -> None:

@@ -33,7 +33,7 @@
 - **各处只问一个函数**：`deployment_policy.blocked_backend`。`/external-agents/install/{backend}` 在下载任何东西之前以 403 拒绝；运行时装配（`external_agents_runtime_config`）不注册这样的 Agent，也不把它计入池指纹，每建一个池记一次 WARNING（不记配置里的环境变量）；`/external-agents/auth/status` 的该行 `availableInDeployment` 为假，不启动该 CLI 去探测登录，只从文件读出遗留的登录，所以用户仍能看到并退出它。
 - **前端只照状态行办**：`availableInDeployment` 为假的 Agent 在设置里不能启用、不提供预设、不能保存，只显示「此部署不可用」与（有遗留登录时的）退出；对话配置面板里外部 CLI 的就绪度为 `blocked`。
 - **已知的边界**：匹配只看命令本身（可执行名，或带着 Agent 名字的名称），不扫描参数；改了名字的包装二进制无法被识别。规则表目前含 claude、codex、kimi 与 opencode，其余已知 Agent 的托管条款尚未逐家核对，没有列入不等于已获准许。
-- **换账号**：账号隔离的也是 CLI 的会话历史，同一聊天里把 Agent 换到另一个账号后，先前记下的 CLI 会话 id 在新账号里不存在，走既有的“会话失效”重试路径（改开新会话并给出一条提示），不需要另存会话与账号的绑定。
+- **换账号**：账号隔离的也是 CLI 的会话历史，同一聊天里把 Agent 换到另一个账号后，ACP 会话记录另存创建它的账号（`CliSessionRecord.account`，服务端 JSON 键 `account`）。换账号后记录的账号不符，不问 Agent，走既有的“会话失效”路径（改开新会话并给出一条提示）；没有账号的旧记录照常续接，桥接 Agent（Pi）则同样开新会话。
 
 ## 记忆随行（只读凭据）
 
