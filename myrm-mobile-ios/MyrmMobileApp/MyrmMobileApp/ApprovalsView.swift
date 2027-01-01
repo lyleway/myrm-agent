@@ -41,6 +41,23 @@ struct ApprovalsView: View {
                     }
                 }
 
+                if !model.externalApprovals.isEmpty {
+                    Section("External agent permissions") {
+                        ForEach(model.externalApprovals) { record in
+                            ExternalApprovalCard(
+                                record: record,
+                                disabled: scenePhase != .active || model.isBusy,
+                                onApprove: {
+                                    Task { _ = await model.resolveExternalApproval(record, decision: .approve) }
+                                },
+                                onDeny: {
+                                    Task { _ = await model.resolveExternalApproval(record, decision: .deny) }
+                                }
+                            )
+                        }
+                    }
+                }
+
                 ForEach(model.pendingApprovals) { batch in
                     Section {
                         if batch.items.isEmpty {
@@ -50,7 +67,7 @@ struct ApprovalsView: View {
                             ForEach(batch.items) { item in
                                 ApprovalItemCard(
                                     item: item,
-                                    chatID: batch.chatID,
+                                    selectedDecision: model.pendingToolDecisions[item.id],
                                     disabled: scenePhase != .active || model.isBusy,
                                     onEdit: { editingItem = item },
                                     onApprove: {
@@ -107,7 +124,7 @@ struct ApprovalsView: View {
 
 private struct ApprovalItemCard: View {
     let item: ApprovalItemView
-    let chatID: String?
+    let selectedDecision: ToolApprovalDecisionInput?
     let disabled: Bool
     let onEdit: () -> Void
     let onApprove: () -> Void
@@ -160,6 +177,11 @@ private struct ApprovalItemCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
+            if let selectedDecision {
+                Text("Selected: \(decisionLabel(selectedDecision.kind))")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
             HStack(spacing: 10) {
                 Button("Deny", role: .destructive, action: onDeny)
                     .buttonStyle(.bordered)
@@ -175,6 +197,17 @@ private struct ApprovalItemCard: View {
             .font(.footnote)
         }
         .padding(.vertical, 4)
+    }
+
+    private func decisionLabel(_ kind: ToolApprovalDecisionInput.Kind) -> String {
+        switch kind {
+        case .approve:
+            return "Approve"
+        case .edit:
+            return "Edit & Approve"
+        case .reject:
+            return "Deny"
+        }
     }
 }
 

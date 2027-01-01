@@ -17,11 +17,12 @@
 
 | 文件 | 职责 |
 |------|------|
-| `ApprovalModels.swift` | DTO 展示视图：风险标记、花费摘要、字段文本与多行判断、`editOutcome(changedTexts:)` 调用 Rust `buildApprovalEditPayload`；批量视图与聊天审批列表解码类型、决议枚举 |
-| `ApprovalCoordinator.swift` | 线程安全 pending 批次存储；`ingest(eventBlock:)` 解析 `tool_approval_request`；`loadChatApprovals`；`resolveApproval`/`approveWithEdits`；404 视为已处理；按项移除并保持多条目批次其余项可见 |
+| `ApprovalModels.swift` | DTO 展示视图：风险标记、花费摘要、字段文本与多行判断、`editOutcome(changedTexts:)` 调用 Rust `buildApprovalEditPayload`；批量视图携带 SSE `messageID`/`interruptID`；外部权限记录 `ChatApprovalRecord` 解码载荷并提取 agent/kind/command/paths/workspace/subject |
+| `ApprovalCoordinator.swift` | 线程安全 pending 工具批次与外部权限存储；`ingest(eventBlock:)` 解析 `tool_approval_request` 与顶层 `messageId`；`loadChatApprovals` 保存外部 Agent 待办列表；`resolveExternalApproval` 仅向聊天审批路由发送 `{"decision": ...}` |
+| `ToolApprovalDecisions.swift` | `ToolApprovalDecisionInput`、`AgentStreamRequestBuilder`（新回合/工具续跑/外部决议载荷构建）与 `resumeToolApproval`：工具审批按 `resumeApprovalStream.ts` 契约经 `POST /api/v1/agents/agent-stream` 发送 `resume_value`（`interruptId`、全部条目 `decisions`、`edit.args`、`extensions.allowAlways`、`action_digest`）并返回解密流 |
 
 ## 约束
 
 - 字段类型无法写回原 JSON 类型时在联网前失败关闭（`ApprovalEditError.invalidFields`）。
 - 锁定屏幕/非活跃场景由 App 与通知扩展禁用决策；协调器不提供任何自动批准路径。
-- 服务端手机路由只接受 decision；若编辑载荷被路由拒绝（422），错误按普通请求失败呈现。
+- 两条审批通道严格分离：外部 Agent 权限（`GET/POST /api/v1/chats/{chat}/approvals`）只发严格 `{"decision": "approve" | "deny"}`，不携带编辑或额外字段；LangGraph 工具审批批次（`tool_approval_request`）必须经 `POST /api/v1/agents/agent-stream` 的 `resume_value.decisions` 续跑（支持 edit 携带 `args` 与动作摘要），禁止发往聊天审批路由。

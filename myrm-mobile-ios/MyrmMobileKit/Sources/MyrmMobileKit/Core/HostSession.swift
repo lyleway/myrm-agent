@@ -133,6 +133,20 @@ public final class HostSession: @unchecked Sendable {
         }
     }
 
+    /// Opens a POST SSE stream (agent turns and approval resumes) through the sealed client.
+    public func postEventStream(
+        target: String,
+        jsonObject: [String: JSONValue]
+    ) async throws -> AsyncThrowingStream<DecodedEvent, Error> {
+        let body = try JSONEncoder().encode(jsonObject)
+        return try await http.openEventStream(
+            method: "POST",
+            target: target,
+            body: body,
+            extraHeaders: [HttpHeader(name: "Content-Type", value: "application/json")]
+        )
+    }
+
     public func refreshPairToken() async throws -> PairTokenClaimsDto? {
         guard isActive else { throw HostSessionError.closed }
         let response = try await http.send(

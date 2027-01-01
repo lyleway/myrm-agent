@@ -1,6 +1,6 @@
-// [INPUT] `HostSession` sealed HTTP/SSE APIs, spawn endpoints and chat stream events.
-// [OUTPUT] Hub loading, session spawn, chat stream lifecycle, turn steering/cancellation and SSE handling.
-// [POS] Chat/logic extension of `AppModel`; guards async results by host/chat identity and restores hub/chat tokens.
+// [INPUT] `HostSession` sealed HTTP APIs, spawn endpoints and chat stream events.
+// [OUTPUT] Hub loading, project sync, session spawn, chat entry, steering, turn state and approvals refresh.
+// [POS] Hub/chat extension of `AppModel`; guards async results by host/chat identity and restores hub/chat tokens.
 
 import Foundation
 import MyrmMobileKit
@@ -36,14 +36,28 @@ extension AppModel {
             guard isCurrentSession(session), !Task.isCancelled, response.isSuccess else { return }
             let envelope = try response.decodeJSON(SpawnOptionsEnvelope.self)
             guard isCurrentSession(session), !Task.isCancelled else { return }
+            let registered = envelope.data.projects.map {
+                RegisteredProject(id: $0.id, name: $0.name)
+            }
+            if (try? registry.updateProjects(
+                hostID: session.record.profileID,
+                projects: registered
+            )) != nil {
+                refreshHosts()
+            }
+            guard isCurrentSession(session), !Task.isCancelled else { return }
             spawnOptions = envelope.data
             if spawnAgentID.isEmpty {
                 spawnAgentID = envelope.data.defaultAgentId
                     ?? envelope.data.agents.first?.id
                     ?? ""
             }
+            if !spawnProjectID.isEmpty,
+               !activeHostProjects.contains(where: { $0.id == spawnProjectID }) {
+                spawnProjectID = ""
+            }
         } catch {
-            // Agent choices are optional; spawn errors surface on the action itself.
+            // Agent and project options are optional; spawn errors surface on the action itself.
         }
     }
 
@@ -71,7 +85,12 @@ extension AppModel {
             guard isCurrentSession(session) else { return }
             spawnMessage = ""
             selectedTab = .chat
-            await enterChat(chatID: spawned.chatID, session: session)
+            await enterChat(
+                chatID: spawned.chatID,
+                session: session,
+                initialMessage: message,
+                fallbackAgentID: agentID
+            )
         } catch {
             guard isCurrentSession(session) else { return }
             errorMessage = Self.describe(error)
@@ -84,7 +103,12 @@ extension AppModel {
         await enterChat(chatID: chatID, session: session)
     }
 
-    private func enterChat(chatID: String, session: HostSession) async {
+    private func enterChat(
+        chatID: String,
+        session: HostSession,
+        initialMessage: String? = nil,
+        fallbackAgentID: String? = nil
+    ) async {
         do {
             try await session.activateChatToken(for: chatID)
         } catch {
@@ -95,51 +119,33 @@ extension AppModel {
         guard isCurrentSession(session) else { return }
         closeChatStream()
         activeChatID = chatID
+        activeChatActionMode = "agent"
+        activeChatAgentID = fallbackAgentID
         chatLines = []
         pendingApprovals = []
+        pendingToolDecisions = [:]
+        externalApprovals = []
         desktopOnlyApprovals = 0
         turnState = nil
-        isStreaming = true
-        await loadChatApprovals()
-        await refreshTurnState(chatID: chatID)
+        isStreaming = false
+        await loadChatContext(chatID: chatID, session: session, fallbackAgentID: fallbackAgentID)
         guard isCurrentSession(session), activeChatID == chatID else { return }
-        startStream(chatID: chatID, session: session)
-    }
-
-    func startStream(chatID: String, session: HostSession) {
-        streamTask?.cancel()
-        let target = "/api/v1/agents/chat/\(SealedHTTPClient.encodePathComponent(chatID))/attach"
-        streamTask = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let stream = try await session.openEventStream(target: target)
-                guard self.isCurrentSession(session), self.activeChatID == chatID else { return }
-                for try await event in stream {
-                    guard !Task.isCancelled,
-                          self.isCurrentSession(session),
-                          self.activeChatID == chatID
-                    else { return }
-                    let block = String(decoding: event.plaintext, as: UTF8.self)
-                    self.handleStreamBlock(block, session: session)
-                }
-                if self.isCurrentSession(session), self.activeChatID == chatID {
-                    self.isStreaming = false
-                }
-            } catch {
-                guard !Task.isCancelled, !(error is CancellationError),
-                      self.isCurrentSession(session), self.activeChatID == chatID
-                else { return }
-                self.isStreaming = false
-                self.errorMessage = Self.describe(error)
-            }
+        if turnState?.running == true || turnState?.awaitingApproval == true {
+            isStreaming = true
+            startAttachStream(chatID: chatID, session: session)
+        }
+        if let initialMessage, !initialMessage.isEmpty {
+            await startAgentTurn(query: initialMessage, chatID: chatID, session: session)
         }
     }
 
     func handleStreamBlock(_ block: String, session: HostSession) {
         if let batch = try? session.approvals.ingest(eventBlock: block) {
-            pendingApprovals = session.approvals.pendingBatches()
             if activeChatID == nil, let chatID = batch.chatID {
                 activeChatID = chatID
+            }
+            if let activeChatID {
+                pendingApprovals = pendingBatches(for: activeChatID, session: session)
             }
             return
         }
@@ -160,11 +166,6 @@ extension AppModel {
         }
         if ["turn_complete", "done", "completed", "finish", "end"].contains(type) {
             isStreaming = false
-            if let chatID = activeChatID {
-                Task { [weak self] in
-                    await self?.refreshTurnState(chatID: chatID)
-                }
-            }
             return
         }
         if ["error", "turn_error"].contains(type) {
@@ -172,6 +173,10 @@ extension AppModel {
                 ?? payload["message"]?.stringValue
                 ?? "Turn error"
             chatLines.append(ChatLine(role: .error, text: detail))
+            return
+        }
+        if type == "approval_resolved" || type == "approval_timeout", let activeChatID {
+            pendingApprovals = pendingBatches(for: activeChatID, session: session)
         }
     }
 
@@ -189,6 +194,11 @@ extension AppModel {
         guard let session = currentSession, session.isActive, let chatID = activeChatID else { return }
         let text = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        let turnRunning = (turnState?.running ?? false) || isStreaming
+        if !turnRunning {
+            await startAgentTurn(query: text, chatID: chatID, session: session)
+            return
+        }
         do {
             try await session.activateChatToken(for: chatID)
         } catch {
@@ -197,8 +207,6 @@ extension AppModel {
             return
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
-        composerText = ""
-        chatLines.append(ChatLine(role: .user, text: text))
         let target = "/api/v1/agents/chats/\(SealedHTTPClient.encodePathComponent(chatID))/steer"
         do {
             let response = try await session.http.postJSON(
@@ -215,7 +223,8 @@ extension AppModel {
                     ?? "No active turn accepted the message."
                 return
             }
-            isStreaming = true
+            composerText = ""
+            chatLines.append(ChatLine(role: .user, text: text))
         } catch {
             guard isCurrentSession(session), activeChatID == chatID else { return }
             errorMessage = Self.describe(error)
@@ -233,9 +242,11 @@ extension AppModel {
         }
         guard isCurrentSession(session), activeChatID == chatID else { return }
         let target = "/api/v1/agents/chats/\(SealedHTTPClient.encodePathComponent(chatID))/cancel"
-        _ = try? await session.http.postJSON(target: target, jsonObject: [:])
+        let response = try? await session.http.postJSON(target: target, jsonObject: [:])
         guard isCurrentSession(session), activeChatID == chatID else { return }
-        isStreaming = false
+        if response?.isSuccess == true {
+            closeChatStream()
+        }
         await refreshTurnState(chatID: chatID)
     }
 
@@ -248,7 +259,13 @@ extension AppModel {
             guard isCurrentSession(session), activeChatID == chatID else { return }
             turnState = state
         } catch {
-            // Turn state is advisory; the stream remains authoritative.
+            // Turn state is advisory; the streams remain authoritative.
+        }
+    }
+
+    func pendingBatches(for chatID: String, session: HostSession) -> [ApprovalBatchView] {
+        session.approvals.pendingBatches().filter {
+            $0.chatID == nil || $0.chatID == chatID
         }
     }
 
@@ -264,8 +281,10 @@ extension AppModel {
             let list = try await session.approvals.loadChatApprovals(chatID: chatID)
             guard isCurrentSession(session), activeChatID == chatID else { return }
             desktopOnlyApprovals = list.desktopOnly
+            externalApprovals = session.approvals.externalApprovals(chatID: chatID)
+            pendingApprovals = pendingBatches(for: chatID, session: session)
         } catch {
-            // Approval refresh is best-effort; pending cards arrive on the stream.
+            // Approval refresh is best-effort; pending cards also arrive on the stream.
         }
     }
 }

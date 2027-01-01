@@ -34,8 +34,12 @@ final class AppModel: ObservableObject {
 
     // Chat and approvals
     @Published var activeChatID: String?
+    @Published var activeChatActionMode = "agent"
+    @Published var activeChatAgentID: String?
     @Published var chatLines: [ChatLine] = []
     @Published var pendingApprovals: [ApprovalBatchView] = []
+    @Published var pendingToolDecisions: [String: ToolApprovalDecisionInput] = [:]
+    @Published var externalApprovals: [ChatApprovalRecord] = []
     @Published var desktopOnlyApprovals = 0
     @Published var turnState: TurnStateDto?
     @Published var isStreaming = false
@@ -105,7 +109,7 @@ final class AppModel: ObservableObject {
         isBusy = true
         defer { isBusy = false }
         do {
-            let record = try registry.addHost(pairingLink: link)
+            let record = try await registry.addHostValidatingRelay(pairingLink: link)
             pairingLinkInput = ""
             let session = try registry.selectHost(id: record.profileID)
             apply(session: session, reload: true)
@@ -183,8 +187,12 @@ final class AppModel: ObservableObject {
         spawnProjectID = ""
         spawnMessage = ""
         activeChatID = nil
+        activeChatActionMode = "agent"
+        activeChatAgentID = nil
         chatLines = []
         pendingApprovals = []
+        pendingToolDecisions = [:]
+        externalApprovals = []
         desktopOnlyApprovals = 0
         turnState = nil
         isStreaming = false

@@ -16,8 +16,49 @@ struct SpawnOptions: Decodable, Sendable, Equatable {
         let avatar: String?
     }
 
+    struct Project: Decodable, Sendable, Equatable, Identifiable {
+        let id: String
+        let name: String
+        let color: String?
+    }
+
     let agents: [Agent]
+    let projects: [Project]
     let defaultAgentId: String?
+}
+
+struct ChatDetailEnvelope: Decodable, Sendable {
+    let data: ChatDetailData
+}
+
+struct ChatDetailData: Decodable, Sendable {
+    let chat: ChatDetailInfo
+}
+
+struct ChatDetailInfo: Decodable, Sendable {
+    let id: String
+    let actionMode: String?
+    let agentId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case actionMode
+        case agentId = "agent_id"
+    }
+}
+
+struct ChatMessagesEnvelope: Decodable, Sendable {
+    let data: ChatMessagesPage
+}
+
+struct ChatMessagesPage: Decodable, Sendable {
+    let messages: [ChatMessageRecord]
+}
+
+struct ChatMessageRecord: Decodable, Sendable {
+    let messageId: String?
+    let role: String
+    let content: String?
 }
 
 struct TaskListResponse: Decodable, Sendable {

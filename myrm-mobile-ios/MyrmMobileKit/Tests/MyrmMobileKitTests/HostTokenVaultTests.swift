@@ -68,6 +68,29 @@ final class HostTokenVaultTests: XCTestCase {
         XCTAssertEqual(client.pairTokenClaims()?.jti, "hub-jti")
     }
 
+    func testHubChatAHubChatBHubSequence() async throws {
+        let credentials = MemoryCredentialStore()
+        let hubToken = TestFixtures.pairToken(purpose: "mobile_hub_list", jti: "hub-seq")
+        let chatAToken = TestFixtures.pairToken(chatID: "chat-a", purpose: "mobile_hub", jti: "chat-a")
+        let chatBToken = TestFixtures.pairToken(chatID: "chat-b", purpose: "mobile_hub", jti: "chat-b")
+        let scoped = NamespacedCredentialStore(base: credentials, namespace: profileID)
+        let vault = HostTokenVault(store: scoped, profileID: profileID)
+        vault.rememberHubToken(hubToken)
+        vault.rememberChatToken(chatAToken, chatID: "chat-a")
+        vault.rememberChatToken(chatBToken, chatID: "chat-b")
+        let (session, client, _) = try makeSession(credentials: credentials, coreToken: hubToken)
+
+        try await session.activateChatToken(for: "chat-a")
+        XCTAssertEqual(client.pairTokenClaims()?.jti, "chat-a")
+        XCTAssertTrue(session.activateHubToken())
+        XCTAssertEqual(client.pairTokenClaims()?.jti, "hub-seq")
+        try await session.activateChatToken(for: "chat-b")
+        XCTAssertEqual(client.pairTokenClaims()?.jti, "chat-b")
+        XCTAssertTrue(session.activateHubToken())
+        XCTAssertEqual(client.pairTokenClaims()?.jti, "hub-seq")
+        XCTAssertEqual(vault.savedHubToken(), hubToken)
+    }
+
     func testRefreshedTokensReplaceVaultEntries() {
         let credentials = MemoryCredentialStore()
         let scoped = NamespacedCredentialStore(base: credentials, namespace: profileID)
