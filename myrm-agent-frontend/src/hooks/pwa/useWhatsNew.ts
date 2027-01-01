@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [POS] 版本变更感知 Hook

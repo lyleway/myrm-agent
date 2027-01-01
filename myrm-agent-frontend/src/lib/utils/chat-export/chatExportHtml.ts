@@ -1,5 +1,5 @@
 /**
- * [INPUT] ./chatExport.ts::ExportData, ExportFormatOptions, ExportMessage; ./chatExportHtmlTemplates.ts::esc, getStyles, getHljsTheme, getInteractiveJs, getLabels, renderUsageStats, renderToolActivityHtml, renderAgentCard, renderToolCallDetailsHtml; ./exportUrlPolicy.ts::isSafeLinkUrl, rehypeSafeLinks (POS: which link targets an exported file keeps); ./katexExportStyle.ts::getKatexExportStyle (POS: the KaTeX stylesheet and fonts an export with formulas embeds); ../markdownMath.ts::mathPlugins, normalizeMathDelimiters (POS: which `$` are formulas and how they render); @/lib/citations/sourceName::sourceName, NamedSource (POS: what a source is called).
+ * [INPUT] ./chatExport.ts::ExportData, ExportFormatOptions, ExportMessage; ./chatExportHtmlTemplates.ts::esc, getStyles, getSyntaxTheme, getInteractiveJs, getLabels, renderUsageStats, renderToolActivityHtml, renderAgentCard, renderToolCallDetailsHtml; ./exportUrlPolicy.ts::isSafeLinkUrl, rehypeSafeLinks (POS: which link targets an exported file keeps); ./katexExportStyle.ts::getKatexExportStyle (POS: the KaTeX stylesheet and fonts an export with formulas embeds); ../markdownMath.ts::mathPlugins, normalizeMathDelimiters (POS: which `$` are formulas and how they render); @/lib/syntax/prism::Prism, resolveLanguage (POS: the shared Prism instance and its safe-language gate); @/lib/citations/sourceName::sourceName, NamedSource (POS: what a source is called).
  * [OUTPUT] buildHtmlDocument.
  * [POS] Markdown-to-HTML export renderer for chat conversations.
  */
@@ -7,7 +7,7 @@ import type { ExportData, ExportFormatOptions, ExportMessage } from './chatExpor
 import {
   esc,
   getStyles,
-  getHljsTheme,
+  getSyntaxTheme,
   getInteractiveJs,
   getLabels,
   renderUsageStats,
@@ -114,9 +114,9 @@ async function getMarkdownEngine() {
       const { default: remarkParse } = await import('remark-parse');
       const { default: remarkGfm } = await import('remark-gfm');
       const { default: remarkRehype } = await import('remark-rehype');
-      const { default: rehypeHighlight } = await import('rehype-highlight');
       const { default: rehypeStringify } = await import('rehype-stringify');
       const { visit, SKIP } = await import('unist-util-visit');
+      const { Prism, resolveLanguage } = await import('@/lib/syntax/prism');
 
       const processor = unified()
         .use(remarkParse)
@@ -124,7 +124,6 @@ async function getMarkdownEngine() {
         .use(mathPlugins.remark)
         .use(remarkRehype, { allowDangerousHtml: false })
         .use(mathPlugins.rehype)
-        .use(rehypeHighlight)
         .use(() => (tree: Element) => {
           visit(tree, 'element', (node: Element) => {
             if (node.tagName === 'pre' && node.children?.[0]?.type === 'element') {
@@ -152,6 +151,21 @@ async function getMarkdownEngine() {
                   } as unknown as ElementContent,
                 ];
                 return SKIP;
+              }
+
+              const highlightLanguage = resolveLanguage(lang || undefined, codeText);
+              const grammar = highlightLanguage === 'text' ? undefined : Prism.languages[highlightLanguage];
+              if (grammar && codeText) {
+                codeNode.children = [
+                  {
+                    type: 'raw',
+                    value: Prism.highlight(codeText, grammar, highlightLanguage),
+                  } as unknown as ElementContent,
+                ];
+                codeNode.properties = {
+                  ...codeNode.properties,
+                  className: ['hljs', `language-${highlightLanguage}`],
+                };
               }
 
               const langSpan = lang
@@ -283,7 +297,7 @@ export async function buildHtmlDocument(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} - Myrm</title>
-<style>${getStyles()}${getHljsTheme()}${katexStyle}</style>
+<style>${getStyles()}${getSyntaxTheme()}${katexStyle}</style>
 </head>
 <body>
 <div class="export-header">

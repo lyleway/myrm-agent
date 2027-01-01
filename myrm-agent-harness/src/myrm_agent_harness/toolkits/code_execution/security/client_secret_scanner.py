@@ -2,7 +2,7 @@
 
 [POS]
 Detects hardcoded secrets, API tokens, and database connection strings in
-browser-facing code (React, Next.js, Vue, HTML, Svelte, JS/TS).
+browser-facing code (React, Vue, HTML, Svelte, JS/TS).
 Prevents catastrophic public exposure via browser developer tools (F12)
 and public build artifacts.
 """

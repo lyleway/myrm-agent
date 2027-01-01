@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -6,7 +5,7 @@
  * - @/services/sessionWorktrees::isolateChat (POS: gives the chat copies of the repositories it works in)
  * - @/store/useChatStore (POS: whether a reply is running)
  * - ./WorktreeCard, ./IsolationNotice, ./WorktreeSetupForm (POS: one copy; what isolating left to know; how a new copy is prepared)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - SessionWorktreesPanel: The workbench tab for the chat's separate copies of its repositories
@@ -19,7 +18,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderGit2, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { useSessionWorktrees } from '@/hooks/session-worktrees/useSessionWorktrees';

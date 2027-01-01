@@ -8,7 +8,7 @@ import * as devPortsService from '@/services/devPorts';
 const stableT = (key: string, values?: Record<string, unknown>) =>
   values ? `${key}:${Object.values(values).join('/')}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

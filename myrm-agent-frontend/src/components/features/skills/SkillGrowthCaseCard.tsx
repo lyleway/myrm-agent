@@ -4,11 +4,10 @@
  * [OUTPUT] SkillGrowthCaseCard: 技能进化提案卡片（Simple/Detailed 双视图、Monaco DiffEditor 就地修订、审批/拒绝；应用失败后只提供能改变结果的操作；根节点与批准/拒绝键带 data-testid 定位点供 Chrome E2E）; SkillGrowthViewMode type
  * [POS] features/skills 单个技能进化提案的展示与交互卡片；持有展开、详情加载、修订与拒绝的交互状态，状态随案例存在（调用方以案例 id 作 key）
  */
-'use client';
 
 import { useMemo, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
-import Link from 'next/link';
+import { useTranslations } from 'use-intl';
+import Link from '@/lib/router-link';
 import { Check, ChevronDown, ChevronUp, Clock3, Edit3, ExternalLink, Loader2, X } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { GrowthCaseEvidence } from '@/components/features/skills/growth-card/GrowthCaseEvidence';
@@ -23,7 +22,7 @@ import {
   type SkillGrowthCaseDetail,
   type SkillGrowthCaseSummary,
 } from '@/services/skill/growth';
-import type { DiffOnMount } from '@monaco-editor/react';
+import type { DiffOnMount } from '@/lib/code-editor-types';
 import { useIsMobile } from '@/hooks/ui/useMediaQuery';
 
 export type SkillGrowthViewMode = 'simple' | 'detailed';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态), @/store/useChatStore (POS: 可绑定的会话列表), @/store/useProviderStore (POS: 默认模型)
@@ -7,7 +6,7 @@
  */
 
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Cpu, MessageCircle } from 'lucide-react';
 import { Label } from '@/components/primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';

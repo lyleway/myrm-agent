@@ -1,7 +1,6 @@
 /**
- * lazy-recharts 契约：recharts 用子元素的 `type.displayName || type.name` 识别 `Cell`，
- * 懒加载包装必须保留 `Cell` 这个名字，否则 Pie 扇区 / Bar 柱子的逐项颜色会被整体丢弃。
- * 不 mock recharts，直接断言真实渲染出的 SVG 填充色。
+ * 零依赖 SVG 图表（lazy-recharts / lightweight-charts）契约：
+ * Cell 逐项颜色语义由 Pie 扇区与 Bar 柱子复用，直接断言真实渲染出的 SVG 填充色。
  */
 import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';

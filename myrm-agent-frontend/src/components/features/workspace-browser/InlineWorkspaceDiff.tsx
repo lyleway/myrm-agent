@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * InlineWorkspaceDiff - 工作区代码即时 Diff 对比抽屉/面板
@@ -18,7 +17,7 @@
  */
 
 import React, { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X, GitCommit } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { TextDiffViewer } from '@/lib/diff/TextDiffViewer';

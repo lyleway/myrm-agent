@@ -20,7 +20,7 @@ _SCAN_ROOTS = (
     _REPO_ROOT / "myrm-agent-extension",
     _REPO_ROOT / "scripts",
 )
-_SKIP_DIRNAMES = frozenset({"node_modules", ".venv", "__pycache__", ".next", "target", "dist", "build", ".git"})
+_SKIP_DIRNAMES = frozenset({"node_modules", ".venv", "__pycache__", "target", "dist", "build", ".git"})
 
 
 def _arch_files_under_roots() -> list[Path]:

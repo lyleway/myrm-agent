@@ -54,7 +54,7 @@ def wait_for_security_preset_trigger(
     *,
     timeout_sec: float = 30.0,
 ) -> dict[str, object]:
-    """Wait for SecurityPresetSelector trigger DOM under parallel turbopack load."""
+    """Wait for SecurityPresetSelector trigger DOM under parallel Vite module load."""
     if _parallel_chrome_e2e_active():
         timeout_sec = max(timeout_sec, 60.0)
     state = wait_for_state(client, page, _SECURITY_PRESET_TRIGGER_PROBE_JS, timeout_sec=timeout_sec)
@@ -119,7 +119,7 @@ _CHAT_HYDRATION_JS = """(() => ({
   hasInput: !!document.querySelector('[data-chat-input]'),
   msgs: (window.__myrmChatStore?.getState?.()?.messages || []).length,
   bodyLen: (document.body?.innerText || '').trim().length,
-  errorOverlay: !!document.querySelector('nextjs-portal, nextjs-error-overlay'),
+  errorOverlay: !!document.querySelector('vite-error-overlay'),
 }))()"""
 
 _CURRENT_HREF_JS = "location.href"
@@ -139,7 +139,7 @@ def ensure_chat_route(
     only). Once the target route is reached, the chat input must be present and
     free of a dev error overlay; otherwise the page is reloaded cache-bypassing
     (about:blank → target) so the full, freshly compiled client bundle mounts.
-    A plain ``window.location.href`` navigation keeps serving stale Turbopack
+    A plain ``window.location.href`` navigation keeps serving stale Vite
     chunks and re-triggers ``ChunkLoadError`` under shared dev hot reload.
     """
     target_suffix = target_url.rstrip("/")

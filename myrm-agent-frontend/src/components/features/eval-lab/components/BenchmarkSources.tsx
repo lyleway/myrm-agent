@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { getApiUrl } from '@/lib/api-url';
+import { useTranslations } from 'use-intl';
 import {
   Database,
   DownloadCloud,
@@ -127,7 +128,7 @@ export default function BenchmarkSources({
 
   const fetchSources = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/eval/benchmarks');
+      const res = await fetch(getApiUrl('/eval/benchmarks'));
       const data = await res.json();
       if (data.status === 'success' && Array.isArray(data.sources)) {
         setSources(data.sources);

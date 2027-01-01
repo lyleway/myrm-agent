@@ -80,7 +80,7 @@ asyncio.run(main())
 PY
 ok "CDP WebSocket ${ws_uri}"
 
-# 7. Client hydration warmup (Turbopack chunk graph — not covered by curl shell_hot)
+# 7. Client hydration warmup (Vite module graph — not covered by curl shell_hot)
 if ! _warmup_frontend_client; then
   fail "frontend client_hot warmup failed — see STACK_FAIL above"
 fi
@@ -114,7 +114,7 @@ fi
 if [[ "${MYRM_CHROME_E2E_ATTACH}" != "1" ]]; then
   _ensure_stack_epoch_file
 fi
-export_myrm_next_dist_dir
+export_myrm_frontend_dev_dir
 FRONTEND_LOCK="$(resolve_frontend_lock_path "${FRONTEND_DIR}")"
 
 # TAB-5: idle blank prune SSOT is coordinator IdleHygieneScheduler (reap/finish/teardown).

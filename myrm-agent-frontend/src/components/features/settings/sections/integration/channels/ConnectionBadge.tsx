@@ -1,4 +1,3 @@
-'use client';
 
 import { IconLoader, IconWifi, IconWifiOff, IconAlertCircle } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';

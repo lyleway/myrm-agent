@@ -15,9 +15,8 @@
 
 import type { ProgressItem } from '@/store/chat/types';
 import { isUrl } from '@/lib/utils/urlUtils';
+import dynamic from '@/lib/dynamic';
 import {
-  CodeRenderer,
-  FilePathRenderer,
   LiveTerminal,
   QueryItemsRenderer,
   SearchToolCard,
@@ -27,6 +26,9 @@ import {
   TextRenderer,
   URLItemsRenderer,
 } from './renderers';
+
+const CodeRenderer = dynamic(() => import('./renderers/CodeRenderer'), { ssr: false });
+const FilePathRenderer = dynamic(() => import('./renderers/FilePathRenderer'), { ssr: false });
 import {
   handleLinkClick,
   isCodeItems,

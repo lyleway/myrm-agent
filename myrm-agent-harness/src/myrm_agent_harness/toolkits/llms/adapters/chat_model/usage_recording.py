@@ -23,8 +23,75 @@ from the same instance that made the request.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Protocol
+
+logger = logging.getLogger(__name__)
+
+_TRUNCATION_MIN_SENT_TOKENS = 4096
+_TRUNCATION_RATIO_THRESHOLD = 0.60
+
+
+def _is_local_or_custom_endpoint(owner: object, model_name: str | None) -> bool:
+    """True for local/private-network endpoints or unmapped custom gateways (excludes standard built-in cloud URLs)."""
+    from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
+    from myrm_agent_harness.toolkits.llms.catalog import is_builtin_cloud_provider
+    from myrm_agent_harness.toolkits.llms.core.llm import _is_local_endpoint, _is_ollama_endpoint
+
+    api_base_raw = getattr(owner, "api_base", None) or getattr(owner, "base_url", None)
+    api_base = str(api_base_raw).strip() if isinstance(api_base_raw, str) else ""
+    if _is_local_endpoint(api_base) or _is_ollama_endpoint(api_base or None, model_name):
+        return True
+
+    meta = getattr(owner, "resolved_metadata", None)
+    provider_id: str | None = None
+    if isinstance(meta, ResolvedModelMetadata) and meta.identity is not None and meta.identity.provider_id:
+        provider_id = meta.identity.provider_id
+    else:
+        custom_provider = getattr(owner, "custom_llm_provider", None)
+        if isinstance(custom_provider, str) and custom_provider.strip():
+            provider_id = custom_provider.strip()
+        elif model_name and "/" in model_name:
+            provider_id = model_name.split("/", 1)[0].strip() or None
+
+    return bool(api_base and not is_builtin_cloud_provider(provider_id))
+
+
+def _maybe_log_same_turn_truncation(
+    owner: object,
+    *,
+    prompt_tokens: int,
+    sent_estimated_tokens: int | None,
+    model_name: str | None,
+) -> bool:
+    """Emit a structured backend diagnostic warning when a local/custom endpoint likely truncated the prompt silently.
+
+    Compares only same-turn ``sent_estimated_tokens`` against provider-reported ``prompt_tokens``.
+    Zero/missing ``prompt_tokens`` is treated as unknown (never triggers false positives on older Ollama versions).
+    Never emits user-facing UI alerts.
+    """
+    if sent_estimated_tokens is None or sent_estimated_tokens < _TRUNCATION_MIN_SENT_TOKENS:
+        return False
+    if prompt_tokens <= 0:
+        return False
+    if not _is_local_or_custom_endpoint(owner, model_name):
+        return False
+    ratio = prompt_tokens / sent_estimated_tokens
+    if ratio >= _TRUNCATION_RATIO_THRESHOLD:
+        return False
+
+    api_base = getattr(owner, "api_base", None) or getattr(owner, "base_url", None) or ""
+    logger.warning(
+        "Possible silent prompt truncation on local/custom endpoint "
+        "(model=%s, api_base=%s, sent_estimated_tokens=%d, returned_prompt_tokens=%d, ratio=%.2f)",
+        model_name or "unknown",
+        str(api_base),
+        sent_estimated_tokens,
+        prompt_tokens,
+        ratio,
+    )
+    return True
 
 
 class _ModelIdentity(Protocol):
@@ -42,6 +109,7 @@ def record_usage(
     duration_ms: float | None = None,
     ttft_ms: float | None = None,
     finish_reason: str = "",
+    sent_estimated_tokens: int | None = None,
 ) -> None:
     """Record token usage, cost, cache savings, and latency for an LLM response.
 
@@ -76,6 +144,13 @@ def record_usage(
         custom_provider = getattr(owner, "custom_llm_provider", None)
 
     prompt_tokens, completion_tokens, cached_tokens, cache_write_tokens = extract_cost_tokens(usage_dict)
+
+    _maybe_log_same_turn_truncation(
+        owner,
+        prompt_tokens=prompt_tokens,
+        sent_estimated_tokens=sent_estimated_tokens,
+        model_name=request_model or resolved_model,
+    )
 
     cost_result = compute_cost_by_tokens(
         resolved_model,
@@ -114,6 +189,7 @@ def record_non_stream_usage(
     *,
     model_name: str,
     duration_ms: float,
+    sent_estimated_tokens: int | None = None,
 ) -> None:
     """Record token usage and finish reason for a non-streaming response.
 
@@ -131,10 +207,12 @@ def record_non_stream_usage(
     if finish_reason:
         record_finish_reason(finish_reason)
 
+    raw_usage = response.get("usage")
     record_usage(
         owner,
-        response.get("usage"),
+        raw_usage,
         model_name=model_name,
         duration_ms=duration_ms,
         finish_reason=finish_reason,
+        sent_estimated_tokens=sent_estimated_tokens if raw_usage is not None else None,
     )

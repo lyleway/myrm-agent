@@ -12,17 +12,18 @@
 - myrm_agent_harness.agent.middlewares.approval.script_paths::script_path_denial (POS: what the path policy says about the paths a script's calls name as literals)
 - myrm_agent_harness.agent.middlewares.approval.script_card::script_card_context (POS: the card fields of a script, built once for every stage that holds one)
 - myrm_agent_harness.toolkits.code_execution.security.ast_parser::is_destructive_shell_tool_call (POS: Shell execution security: AST semantic parsing and capability boundary gating.)
+- myrm_agent_harness.toolkits.computer_use.keys::operator_rejection (POS: the platform-free refusal of a lone printable operator as a key name; imported inside the function, the desktop toolkit is heavy)
 - myrm_agent_harness.agent.middlewares.approval.denial_diagnostic_bridge::build_auto_review_denial_message (POS: Gives the model something to act on instead of a bare refusal. Used by batch_processor to word the refusals of the read-only lease, the permission engine, the shell-escalation check and the LLM security review.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor._workspace_snapshot::pre_destructive_snapshot_id (POS: 破坏性命令等待审批时的回滚点；决策循环与 YOLO 分支共用。)
 
 [OUTPUT]
 - operator_as_key_deny_message: Fail-closed before HITL: lone printable operators are never key names.
-- _evaluate_yolo_batch: one verdict per call of a watched run: approved, refused, or pending for the four kinds only a person may accept
+- _evaluate_yolo_batch: one verdict per call of a watched run: approved, refused, or pending for the five kinds only a person may accept
 
 [POS]
 batch_processor 的 YOLO 分支；由 core 在确认 YOLO 可用、且不是定时运行时调用。
 定时运行里没有人能为 YOLO 负责，一律按任务声明的能力结算。YOLO 之下，资金、社交不可逆、破坏性、受保护写入
-（指令文件、git 钩子与配置）四类调用仍交给人审批。
+（指令文件、git 钩子与配置）、填写已保存登录，共五类调用仍交给人审批。
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ import logging
 
 from langchain_core.messages import ToolCall
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.approval_reason import is_human_only
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.engine import (
@@ -48,7 +50,6 @@ from myrm_agent_harness.agent.security.types import (
     SecurityConfig,
 )
 from myrm_agent_harness.core.security.readonly_research_sandbox import get_readonly_research_sandbox_facade
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.core.security.spend_governance import (
     compute_action_digest,
     parse_spend_amount,
@@ -69,7 +70,7 @@ _VISION_KEY_TOOL_NAMES = frozenset({"desktop_vision_tool", "desktop_vision"})
 def operator_as_key_deny_message(tool_name: str, tool_input: dict[str, object]) -> str | None:
     """Fail-closed before HITL: lone printable operators are never key names.
 
-    Matches ``desktop_vision_action`` runtime Safety + REMEDY_HINT so the model
+    The refusal is the one ``desktop_vision_action`` returns at runtime (``keys.operator_rejection``), so the model
     receives the same remediation without an approval card or display I/O.
     """
     if tool_name not in _VISION_KEY_TOOL_NAMES:
@@ -79,17 +80,10 @@ def operator_as_key_deny_message(tool_name: str, tool_input: dict[str, object]) 
     text = tool_input.get("text")
     if not isinstance(text, str) or not text.strip():
         return None
-    from myrm_agent_harness.toolkits.computer_use import safety
+    from myrm_agent_harness.toolkits.computer_use.keys import operator_rejection
 
-    blocked = safety.is_operator_as_key_name(text)
-    if blocked is None:
-        return None
-    remedy = (
-        "[REMEDY_HINT: Printable operators are not keyboard key names. "
-        "Use action=type to enter the character, or desktop_interact_tool "
-        "to click the calculator/@dref button.]"
-    )
-    return f"Safety: {blocked}\n{remedy}"
+    rejection = operator_rejection(text)
+    return None if rejection is None else rejection.reply()
 
 
 logger = logging.getLogger(__name__)
@@ -162,7 +156,9 @@ async def _evaluate_yolo_batch(
                 session_key,
                 ro_reason,
             )
-            record_decision(tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason, tool_call_id=tool_call.get("id") or "")
+            record_decision(
+                tool_name, "READONLY_RESEARCH_LEASE_BLOCKED", ro_reason, tool_call_id=tool_call.get("id") or ""
+            )
             auto_denied.append((idx, tool_call, build_auto_review_denial_message(tool_name, ro_reason)))
             continue
 
@@ -278,16 +274,18 @@ async def _evaluate_yolo_batch(
                 )
             elif is_human_only(reason):
                 logger.warning(
-                    "[YOLO_PROTECTED_WRITE_GATE] Tool %s blocked from YOLO auto-approval: %s",
+                    "[YOLO_HUMAN_ONLY_GATE] Tool %s blocked from YOLO auto-approval: %s",
                     tool_name,
                     reason,
                 )
-                record_decision(tool_name, "YOLO_PROTECTED_WRITE_BLOCKED", reason, tool_call_id=tool_call.get("id") or "")
+                record_decision(tool_name, "YOLO_HUMAN_ONLY_BLOCKED", reason, tool_call_id=tool_call.get("id") or "")
                 # The engine's own reason goes on: the card words it by its code, as it does without YOLO.
                 pending_approval.append(
                     (idx, tool_call, permission_type, reason, {"high_risk": True, "hide_allow_always": True})
                 )
             else:
-                record_decision(tool_name, "YOLO_AUTO_APPROVE", "YOLO mode enabled", tool_call_id=tool_call.get("id") or "")
+                record_decision(
+                    tool_name, "YOLO_AUTO_APPROVE", "YOLO mode enabled", tool_call_id=tool_call.get("id") or ""
+                )
                 auto_approved.append((idx, tool_call))
     return auto_approved, auto_denied, pending_approval

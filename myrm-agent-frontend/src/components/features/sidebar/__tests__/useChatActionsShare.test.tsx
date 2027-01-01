@@ -23,7 +23,7 @@ vi.mock('@/hooks/shared/useToast', () => ({
   toast: vi.fn(),
 }));
 
-const t = ((key: string) => key) as ReturnType<typeof import('next-intl').useTranslations>;
+const t = ((key: string) => key) as ReturnType<typeof import('use-intl').useTranslations>;
 
 describe('useChatActions share lifecycle', () => {
   beforeEach(() => {

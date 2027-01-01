@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isArchiveRestoreActionInvalidError } from '@/lib/utils/networkResilience';
 import { toast } from '@/lib/utils/toast';
 import { resolveDrainDelayMs, selectDrainableHeadId, useMessageQueueStore } from '@/store/chat/useMessageQueueStore';

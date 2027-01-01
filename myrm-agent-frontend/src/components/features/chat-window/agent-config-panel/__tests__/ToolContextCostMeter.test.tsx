@@ -32,7 +32,7 @@ interface ContextCostMessages {
 }
 
 let currentLocale: 'en' | 'zh' = 'en';
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => currentLocale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => currentLocale));
 
 const preview = (overrides: Partial<Turn1CatalogPreview> = {}): Turn1CatalogPreview => ({
   inline_count: 10,

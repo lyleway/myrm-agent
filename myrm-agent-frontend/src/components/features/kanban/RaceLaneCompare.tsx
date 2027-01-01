@@ -9,7 +9,6 @@
  * [POS]
  * 赛马面板里比较车道产出的部分；展开时才请求改动清单，选中文件时才加载差异视图。
  */
-'use client';
 
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';

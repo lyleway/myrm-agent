@@ -1,7 +1,7 @@
-'use client';
 
 import { memo, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { getApiUrl } from '@/lib/api-url';
+import { useTranslations } from 'use-intl';
 import { Upload, File, Loader2, AlertCircle, CheckCircle2, DownloadCloud } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useDragDrop } from '@/hooks/ui/useDragDrop';
@@ -117,7 +117,7 @@ const SkillBatchImportDialog = memo(({ open, onOpenChange, onImportComplete }: S
         const formData = new FormData();
         formData.append('file', selected);
 
-        const res = await fetch('/api/v1/skills/batch-import/preview', {
+        const res = await fetch(getApiUrl('/skills/batch-import/preview'), {
           method: 'POST',
           body: formData,
         });
@@ -185,7 +185,7 @@ const SkillBatchImportDialog = memo(({ open, onOpenChange, onImportComplete }: S
         })),
       };
 
-      const res = await fetch('/api/v1/skills/batch-import/confirm', {
+      const res = await fetch(getApiUrl('/skills/batch-import/confirm'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

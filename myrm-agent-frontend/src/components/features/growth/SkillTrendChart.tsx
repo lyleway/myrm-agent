@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - @/components/features/app-shell/lazy-recharts::Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis (POS: Recharts 懒加载统一入口)
+ * - @/components/features/app-shell/lazy-recharts::Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis (POS: 零依赖 SVG 图表统一入口)
  * - ./skillTrendSeries::toBarData, formatBarValue (POS: 趋势图数据整形，纯函数)
  * - @/services/statistics::SkillTrendSeries (POS: 技能趋势序列契约)
  *
@@ -14,7 +13,7 @@
  */
 
 import { memo, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { TrendingUp, CheckCircle2 } from 'lucide-react';
 import {
   Bar,

@@ -6,7 +6,7 @@ import type { MCPRegistryInput, MCPRegistryInstallOption, MCPRegistryServer } fr
 
 const stableT = (key: string, values?: Record<string, string>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 import { MCPInstallWizard } from '../mcp/MCPInstallWizard';
 

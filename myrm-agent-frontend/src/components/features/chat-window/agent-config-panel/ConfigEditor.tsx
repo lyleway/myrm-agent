@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { DialogHeader, DialogTitle, DialogFooter } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';
 import { Wand2, Plug, FileText, Wrench, Globe } from 'lucide-react';

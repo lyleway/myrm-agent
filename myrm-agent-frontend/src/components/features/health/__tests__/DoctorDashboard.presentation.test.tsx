@@ -1,8 +1,7 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../locales/en.json';
@@ -12,8 +11,8 @@ import type { DoctorResponse } from '@/services/runtime-health';
 
 const mockGetRuntimeDoctor = vi.fn<() => Promise<DoctorResponse>>();
 
-// What the user reads is the behaviour under test, so the real next-intl runs instead of the global mock.
-vi.mock('next-intl', async (importOriginal) => await importOriginal());
+// What the user reads is the behaviour under test, so the real use-intl runs instead of the global mock.
+vi.mock('use-intl', async (importOriginal) => await importOriginal());
 
 vi.mock('sonner', () => ({
   toast: { error: vi.fn() },
@@ -71,9 +70,9 @@ type Messages = typeof en;
 const renderDoctor = (locale: string, messages: Messages) => {
   const intlErrors: string[] = [];
   render(
-    <NextIntlClientProvider locale={locale} messages={messages} onError={(error) => intlErrors.push(error.code)}>
+    <IntlProvider locale={locale} messages={messages} onError={(error) => intlErrors.push(error.code)}>
       <DoctorDashboard />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
   return intlErrors;
 };

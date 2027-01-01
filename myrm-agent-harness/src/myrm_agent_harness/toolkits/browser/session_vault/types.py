@@ -24,6 +24,7 @@ class SessionEntry:
     """Immutable record of a saved browser session."""
 
     domain: str
+    origin: str | None  # the web origin the localStorage belongs to; None for a session saved without one
     storage_state: Any
     created_at: float
     expires_at: float | None

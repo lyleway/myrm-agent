@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Tree rows of the workspace file browser
@@ -18,9 +17,9 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import { motion, AnimatePresence, type Variants } from 'framer-motion';
+import { motion, AnimatePresence, type Variants } from '@/lib/motion';
 import { ChevronRight, RefreshCw } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { FileTypeIcon } from '@/components/features/files/FileTypeIcon';
 import type { FileEntry } from '@/services/chat';

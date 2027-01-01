@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiPurpose::WikiPurposeController (POS: 目的文本的状态与保存动作), @/components/primitives (POS: 卡片、按钮与文本域)
@@ -6,7 +5,7 @@
  * [POS] 总览页的目的卡, 只负责展示与转发输入, 状态在 useWikiPurpose。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconExplore } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

@@ -25,20 +25,23 @@ import {
   hasUsableProviderAuth,
 } from './config/providerTypes';
 import {
-  findDiscoveredModelInfo,
-  isStrongUserOverride,
-  makeDiscoveredModelKey,
+  recordDiscoveryFailure,
+  recordDiscoverySuccess,
+  type ProviderDiscoveryStatus,
+} from './config/providerDiscoveryState';
+import {
   normalizeEndpointUrl,
   pruneDiscoveredForProvider,
-  resolveEffectiveModelInfo,
-  sanitizeUserOverrideRecord,
 } from './config/modelInfoLayering';
 import {
   buildDefaultModelConfigActions,
-  clearModelFromDefaultConfig,
   clearProviderFromDefaultConfig,
   type DefaultModelSlotActions,
 } from './config/providerDefaultModelActions';
+import {
+  buildProviderModelInfoActions,
+  type ProviderModelInfoActions,
+} from './config/providerModelInfoActions';
 import { normalizeProviders } from '@/services/config/configNormalizer';
 import { getConfigSyncManager, type ProvidersConfigValue } from '@/services/config';
 import { reconcileProviderOAuthFlags } from '@/services/provider-oauth-reconcile';
@@ -49,13 +52,15 @@ import { ensurePlatformReadiness } from '@/lib/platform-readiness';
 let isStoreInitialized = false;
 let providersSubscribeRegistered = false;
 
-interface ProviderState extends DefaultModelSlotActions {
+interface ProviderState extends DefaultModelSlotActions, ProviderModelInfoActions {
   providers: ProviderConfig[];
   defaultModelConfig: DefaultModelConfig;
   /** 用户显式覆盖的模型信息（key 格式：providerId/model）。 */
   customModelInfo: Record<string, CustomModelInfo>;
   /** 端点探测观测记录（key 格式：providerId::normalizedApiUrl::model，不含密钥）。 */
   discoveredModelInfo: Record<string, DiscoveredModelInfo>;
+  /** 运行期各 Provider 发现新鲜度状态（瞬时失败保旧标 stale，不落盘）。 */
+  discoveryStatus: Record<string, ProviderDiscoveryStatus>;
   isInitialized: boolean;
   initError: string | null;
 
@@ -75,20 +80,8 @@ interface ProviderState extends DefaultModelSlotActions {
 
   setEnabledModels: (providerId: string, models: string[]) => void;
   setAvailableModels: (providerId: string, models: string[]) => void;
-
-  /** 读取合并后的有效模型信息（用户覆盖 > 端点观测 > 非空历史 api；忽略旧全假空壳）。 */
-  getModelInfo: (providerId: string, model: string) => CustomModelInfo | undefined;
-  /** 仅读取用户显式覆盖记录（不含端点观测与旧空壳）。 */
-  getUserModelOverride: (providerId: string, model: string) => CustomModelInfo | undefined;
-  /** 读取当前端点下该模型的探测观测记录。 */
-  getDiscoveredModelInfo: (providerId: string, model: string, apiUrl?: string) => DiscoveredModelInfo | undefined;
-  /** 保存用户显式覆盖（全空时自动删除覆盖，恢复下层观测/目录值）。 */
-  setModelInfo: (providerId: string, model: string, info: CustomModelInfo | null) => void;
-  setCustomModelInfo: (info: Record<string, CustomModelInfo>) => void;
-  /** 按 `(providerId, normalizedBaseUrl, model)` 批量合并端点观测记录。 */
-  mergeDiscoveredModelInfo: (entries: Record<string, DiscoveredModelInfo>) => void;
-  setDiscoveredModelInfo: (info: Record<string, DiscoveredModelInfo>) => void;
-  removeModelInfo: (providerId: string, model: string) => void;
+  recordProviderDiscoverySuccess: (providerId: string, models: readonly string[]) => void;
+  recordProviderDiscoveryFailure: (providerId: string, error: string) => void;
 
   getEnabledModels: () => Array<{ providerId: string; providerName: string; model: string }>;
 }
@@ -141,6 +134,7 @@ const useProviderStore = create<ProviderState>((set, get) => ({
   defaultModelConfig: getInitialDefaultModelConfig(),
   customModelInfo: {},
   discoveredModelInfo: {},
+  discoveryStatus: {},
   isInitialized: false,
   initError: null,
 
@@ -213,7 +207,11 @@ const useProviderStore = create<ProviderState>((set, get) => ({
 
       isStoreInitialized = true;
       console.log('[ProviderStore] Initialized from ConfigSyncManager');
-      void reconcileProviderOAuthFlags(get().providers, get().updateProvider);
+      void reconcileProviderOAuthFlags(
+        get().providers,
+        get().updateProvider,
+        get().recordProviderDiscoveryFailure,
+      );
     } catch (error) {
       console.error('[ProviderStore] Initialization failed:', error);
       const message = error instanceof Error ? error.message : 'Unknown error';
@@ -374,6 +372,30 @@ const useProviderStore = create<ProviderState>((set, get) => ({
     set({ providers });
   },
 
+  recordProviderDiscoverySuccess: (providerId, models) => {
+    set((state) => ({
+      discoveryStatus: {
+        ...state.discoveryStatus,
+        [providerId]: recordDiscoverySuccess(models),
+      },
+    }));
+  },
+
+  recordProviderDiscoveryFailure: (providerId, error) => {
+    set((state) => {
+      const provider = state.providers.find((p) => p.id === providerId);
+      const fallbackModels = provider?.availableModels?.length
+        ? provider.availableModels
+        : (provider?.enabledModels ?? []);
+      return {
+        discoveryStatus: {
+          ...state.discoveryStatus,
+          [providerId]: recordDiscoveryFailure(state.discoveryStatus[providerId], fallbackModels, error),
+        },
+      };
+    });
+  },
+
   ...buildDefaultModelConfigActions(
     () => get().defaultModelConfig,
     (config) => {
@@ -383,91 +405,21 @@ const useProviderStore = create<ProviderState>((set, get) => ({
     },
   ),
 
-  getModelInfo: (providerId, model) => {
-    const { providers, customModelInfo, discoveredModelInfo } = get();
-    const provider = providers.find((p) => p.id === providerId);
-    return resolveEffectiveModelInfo({
-      providerId,
-      model,
-      apiUrl: provider?.apiUrl,
-      customModelInfo,
-      discoveredModelInfo,
-    });
-  },
-
-  getUserModelOverride: (providerId, model) => {
-    const raw = get().customModelInfo[`${providerId}/${model}`];
-    return isStrongUserOverride(raw) ? raw : undefined;
-  },
-
-  getDiscoveredModelInfo: (providerId, model, apiUrl) => {
-    const { providers, discoveredModelInfo } = get();
-    const effectiveUrl = apiUrl ?? providers.find((p) => p.id === providerId)?.apiUrl;
-    return findDiscoveredModelInfo(discoveredModelInfo, providerId, effectiveUrl, model);
-  },
-
-  setModelInfo: (providerId, model, info) => {
-    const key = `${providerId}/${model}`;
-    const customModelInfo = { ...get().customModelInfo };
-    if (info === null) {
-      delete customModelInfo[key];
-    } else if (info.source === 'user') {
-      const cleaned = sanitizeUserOverrideRecord(info);
-      if (cleaned) {
-        customModelInfo[key] = cleaned;
-      } else {
-        delete customModelInfo[key];
-      }
-    } else {
-      customModelInfo[key] = info;
-    }
-    const { providers, defaultModelConfig, discoveredModelInfo } = get();
-    syncToManager(providers, defaultModelConfig, customModelInfo, discoveredModelInfo);
-    set({ customModelInfo });
-  },
-
-  setCustomModelInfo: (info) => {
-    const { providers, defaultModelConfig, discoveredModelInfo } = get();
-    syncToManager(providers, defaultModelConfig, info, discoveredModelInfo);
-    set({ customModelInfo: info });
-  },
-
-  mergeDiscoveredModelInfo: (entries) => {
-    const discoveredModelInfo = { ...get().discoveredModelInfo };
-    for (const entry of Object.values(entries)) {
-      const normalizedUrl = normalizeEndpointUrl(entry.apiUrl);
-      if (!entry.providerId || !entry.model || !normalizedUrl) {
-        continue;
-      }
-      const key = makeDiscoveredModelKey(entry.providerId, normalizedUrl, entry.model);
-      discoveredModelInfo[key] = { ...entry, apiUrl: normalizedUrl };
-    }
-    const { providers, defaultModelConfig, customModelInfo } = get();
-    syncToManager(providers, defaultModelConfig, customModelInfo, discoveredModelInfo);
-    set({ discoveredModelInfo });
-  },
-
-  setDiscoveredModelInfo: (info) => {
-    const { providers, defaultModelConfig, customModelInfo } = get();
-    syncToManager(providers, defaultModelConfig, customModelInfo, info);
-    set({ discoveredModelInfo: info });
-  },
-
-  removeModelInfo: (providerId, model) => {
-    const key = `${providerId}/${model}`;
-    const customModelInfo = { ...get().customModelInfo };
-    delete customModelInfo[key];
-    const discoveredModelInfo = { ...get().discoveredModelInfo };
-    for (const [obsKey, obs] of Object.entries(discoveredModelInfo)) {
-      if (obs.providerId === providerId && obs.model === model) {
-        delete discoveredModelInfo[obsKey];
-      }
-    }
-    const defaultModelConfig = clearModelFromDefaultConfig(get().defaultModelConfig, providerId, model);
-    const { providers } = get();
-    syncToManager(providers, defaultModelConfig, customModelInfo, discoveredModelInfo);
-    set({ customModelInfo, discoveredModelInfo, defaultModelConfig });
-  },
+  ...buildProviderModelInfoActions(
+    () => {
+      const { providers, defaultModelConfig, customModelInfo, discoveredModelInfo } = get();
+      return { providers, defaultModelConfig, customModelInfo, discoveredModelInfo };
+    },
+    (next) => {
+      const current = get();
+      const providers = next.providers ?? current.providers;
+      const defaultModelConfig = next.defaultModelConfig ?? current.defaultModelConfig;
+      const customModelInfo = next.customModelInfo ?? current.customModelInfo;
+      const discoveredModelInfo = next.discoveredModelInfo ?? current.discoveredModelInfo;
+      syncToManager(providers, defaultModelConfig, customModelInfo, discoveredModelInfo);
+      set(next);
+    },
+  ),
 
   getEnabledModels: () => selectEnabledModels(get().providers),
 }));

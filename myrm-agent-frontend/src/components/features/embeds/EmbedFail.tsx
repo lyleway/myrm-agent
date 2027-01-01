@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export function EmbedFail({ label }: { label: string }) {
   const t = useTranslations('embeds');

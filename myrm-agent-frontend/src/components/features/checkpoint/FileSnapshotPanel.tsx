@@ -1,8 +1,7 @@
-'use client';
 
 import React, { useState, useCallback } from 'react';
 import { History, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import FileSnapshotList from './FileSnapshotList';

@@ -1,4 +1,3 @@
-'use client';
 
 import { ReactNode, useState } from 'react';
 import { Trash2, AlertTriangle, Info } from 'lucide-react';

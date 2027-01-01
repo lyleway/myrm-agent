@@ -97,9 +97,9 @@ Extension Bridge 与 SessionVault 让 Agent 复用已登录会话，且无需读
 
 **关键技术**：
 - **零拷贝页面复用**：通过 CDP 命令快速重置页面（~50ms），避免关闭重建（~300ms）
-- **Managed vs External 重置策略**（`PagePool.preserve_session`，由 `BrowserInstance.is_managed` 驱动）：
-  - **Managed**（`LAUNCH` / AUTO fallback 新启 Chromium）：全量 CDP 清理（cookies、storage、cache）
-  - **External**（CDP 连接用户 Chrome，`is_managed=False`）：仅 `Page.resetNavigationHistory` + 标签页 `about:blank`，**不**调用 `Network.clearBrowserCookies` / `Storage.clearDataForOrigin`，保留登录态
+- **重置策略**（`PagePool.preserve_session`，由 `_make_page_pool` 依据 `BrowserInstance.is_managed` 与是否带属主键 `owner_scoped` 决定）：
+  - **Managed 无属主键**（调用方未给 `context_key`，进程内所有这类调用共用一个上下文）：全量 CDP 清理（cookies、storage、cache），让调用方之间互不可见
+  - **属主上下文**（调用方显式给出 `context_key`，如 `agent_<id>`、`chat_<id>`）与 **External**（CDP 连接用户 Chrome，`is_managed=False`）：仅 `Page.resetNavigationHistory` + 标签页 `about:blank`，**不**调用 `Network.clearBrowserCookies` / `Storage.clearDataForOrigin`，保留登录态。属主上下文的状态随最后一个会话销毁（`BrowserSession.close()` 的 `destroy_context(only_if_idle=True)`），同一属主的其他在用页面不因复用一个空闲页而丢登录态。属主键之间的隔离依赖部署是单租户的（服务端 `myrm-agent-server/app/config/deploy_identity.py`）：同一部署内的所有会话属于同一个属主；若将来一个部署服务多个用户，属主上下文必须改为按用户分键
 - **DevToolsActivePort 自动发现**：AUTO 模式通过 `chrome_discovery.py` 扫描 Chrome/Edge/Chromium/Brave/Canary 的 DevToolsActivePort 文件，自动发现用户本地浏览器的动态 CDP 端口。4 阶段策略：文件扫描 → HTTP probe（完整 CDP API）→ inspect WebSocket path + TCP（`chrome://inspect` 模式）→ 固定端口 9222 HTTP 兜底。
 - **Local 可见 fallback**：server 层 `get_browser_launch_options()` 在 Local 模式设 `headless=False`（SaaS 仍默认 headless）
 - **多租户隔离**：不同 ContextType（CRAWL / AGENT / STEALTH）使用独立 BrowserContext
@@ -115,6 +115,7 @@ Extension Bridge 与 SessionVault 让 Agent 复用已登录会话，且无需读
 - **关闭后的池永久关闭**：`GlobalBrowserPool.shutdown()` 先把池置为关闭状态，此后 `acquire_page` 与 `warmup` 抛 `BrowserPoolClosedError`，也不再启动生命周期循环。仍持有池的调用方（比应用活得更久的会话）因此只收到这个错误，而不会让浏览器在应用关闭之后又被拉起（真实 Chromium 实测：只清空单例引用时，迟到的 `acquire_page` 仍会拉起一个浏览器进程与后台循环，此后没有任何一方会关闭它们；回归测试 `tests/toolkits/browser/pool/test_closed_pool_real_browser.py`）。`acquire_page` 在取许可前检查一次（关闭的池不会再收回许可，等待只会拖到超时），取到池锁后再检查一次（关闭在持有该锁时关浏览器，排在后面的取页者因此被拒绝，而不是复活一个浏览器）。单例侧：`peek_global_browser_pool()` 只返回已存在的池、从不创建；`shutdown_global_browser_pool()`（30 s 有界）关闭池并忘掉它，没有池时不创建。
 - **池主动关闭不算崩溃**：池或会话自己关闭托管浏览器时，先给该实例打上 `expected_close`，随后触发的 `disconnected` 事件按「预期断开」记 INFO、不计崩溃；未经任何一方请求的断开（macOS 真实 Chromium 以 CDP `Browser.crash` 实测）记 WARNING 并计入 `crash_count_browser`。两种断开都会归还该实例持有的许可，并关闭其页面池与上下文（`_close_browser_instance`）。浏览器与页面崩溃不计入域名熔断（熔断器只由导航结果驱动）。
 - **页面崩溃只归还在用页面的许可**：页面 `crash` 事件只为调用方持有的页面（属于某个 `PagePool` 的在用集合）归还全局并发许可；空闲在池里的页面、或调用方已 `release_page` 的页面崩溃时不持有许可，处理器直接忽略，既不多还许可，也不留下无人清理的标记。全局许可信号量从不对账，多还一个就永久多放一个并发槽位，所以只有在用页面才归还（macOS 真实 Chromium 实测：并发上限 3 时，空闲页崩溃 3 次后许可数仍为 3）。
+- **录制页不回池**：带录像的页面（`page.video` 不为空）归还时直接关闭，不进空闲队列，所以它的录像只属于录它的那次会话，下一个调用者拿不到这个页面。
 - **残留进程回收**：池关闭浏览器时先做优雅关闭：该浏览器的各个上下文一起关，再关浏览器本身，每一步最多等 5 s，失败记日志。driver 不答复的关闭不取消，因为 patchright 的取消要等 driver 的答复：等满 5 s 就放着，`shutdown` 接着停 driver，浏览器随之结束（这些期限由替身 driver 的单元测试钉住；客户端不再读 driver 的消息时，每一次关闭都得不到答复，页面带着 driver 未答复的登记关闭就是已知的一种触发，由 `pool/driver_connection_guard.py` 防住，见「开始录制有时限、页面绑定每页一份」）。托管启动的 Chromium 带两个环境变量，各管一种残留：
   - 归属戳（启动方 PID + 启动时间）管「服务进程先死」：启动方退出后残留的浏览器由 Browser Doctor 识别（归属戳可能传到浏览器拉起的应用上，所以还要求进程的名称、可执行文件名或 `argv[0]` 文件名含 `chrom`，否则不算残留），`cleanup_orphan_processes` 先 SIGTERM，3 s 宽限后仍在运行的补 SIGKILL（macOS 实测：驱动被杀后残留的有头 Chromium 收到 SIGTERM 后 20–50 ms 内退出）。
   - driver 令牌（`MYRM_BROWSER_DRIVER`，每个 Playwright driver 一个随机值，driver 被丢弃时换新）管「Playwright driver 先死、服务进程仍在」：driver 被杀后，无头 Chromium 实测自行退出；有头 Chromium 在 macOS 上实测多数次继续运行（约 9/10，偶尔自行退出），此时它的父进程已是 PID 1，没有进程能再关闭它（Linux/Windows 未实测）。启动器丢弃已死的 driver 时、池关闭浏览器遇到 driver 已退出时，都会 SIGKILL 带该令牌的浏览器主进程（`pool/driver_leftovers.py::terminate_driver_browsers`）：命令行含 `--remote-debugging-pipe` 且不含 `--type=`（渲染进程同样带管道标志；所有子进程随主进程退出，不单独发信号）。只有已确认退出的 driver 的令牌会传入，所以正在工作的浏览器不会被碰；读不到命令行或环境的进程跳过，没有 `psutil` 时什么也不做。
@@ -142,7 +143,7 @@ await pool.release_page(page, ContextType.AGENT)
 **SOLID 设计**：
 - **单一职责**：每个组件仅关注一个职责（Tab / 导航 / 快照 / 交互 / 提取）
 - **组合优于继承**：BrowserSession 作为聚合根，薄层委托各组件
-- **依赖注入**：可选注入 SessionVault 实现加密会话存储。close() 时把 auto_restore_domains 中仍带有 Cookie 的域名会话写回保险库；本会话里保险库曾持有、之后已删除或过期的域名不会被写回。
+- **依赖注入**：可选注入 SessionVault 实现加密会话存储。close() 时把 auto_restore_domains 中仍带有 Cookie 的域名会话写回保险库；本会话里保险库曾持有、之后已删除或过期的域名不会被写回；保险库里有删除记录的域名，无论由哪个会话删除，都不被关闭写回，只有显式 `save_session` 会清除记录。
 
 **组件架构**：
 ```python
@@ -400,11 +401,13 @@ AES-256-GCM (AEAD)
 
 **域名隔离**：
 - Cookie domain 匹配（支持 leading dot：`.github.com` → `github.com` 及子域名）
-- localStorage 按 origin 过滤
+- localStorage 绑定保存时所在页面的 origin（精确匹配）：只有该 origin 的 localStorage 进入会话；缺少绑定的旧会话只恢复 cookie。Cookie 仍按主机名（含子域）匹配。
+- 关闭时回写的 localStorage 按绑定的 origin 取值：该 origin 的文档在本上下文中加载过（自恢复注入之后）则取实时值，退出登录后清空也照实回写为空；从未加载过的 origin 保留金库中的副本，不会因为会话只打开了同域的另一个 origin 而被清掉。
 
 **TTL 自动过期**：
 - 默认 30 天 TTL（可配置）
 - `load()` 时自动检查过期，即时删除
+- **删除记录**：`delete` 先在后端登记删除记录（`FileVaultBackend` 的 `.deleted` 标记），再删数据。关闭时的自动写回带 `unless_deleted=True`，有删除记录的域名不被写回，所以一个会话删掉的登录不会被另一个会话的关闭悄悄复活；显式 `save_session` 写入新数据并清除记录。保存、删除与写回的判定在进程内锁与目录上的跨进程锁（POSIX `flock`，`.vault.lock`）下串行，多个 worker 进程共享同一目录时同样成立。无法解密或结构损坏的数据移为 `.corrupted` 备份，不静默丢弃。
 
 **可插拔后端**：
 ```python
@@ -610,7 +613,7 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 | `browser_interact_tool` | 15 种交互 + 可选 `steps[]` 批量 | click, dblclick, type, fill, fill_credential, press, hover, focus, select, scroll, scroll_to_bottom, upload_file, drag, check, uncheck；或 `steps[]` 一次调用多步 |
 | `browser_extract_tool` | 文本 + 截图 + 媒体URL + 结构化提取 + diff | text / screenshot / media / diff_fast / diff_accurate + extraction_schema |
 | `browser_manage_tool` | Tab + JS + 历史 + 对话框 + Session + 录制（trace / HAR）+ Network + Web Vitals + 移动设备仿真 + 下载 + 站点工具 | 32 种 action（含 network_detail/network_replay/web_vitals/emulate、save/restore/list/delete_session、trace/har 录制、download_url/list_downloads、run_site_tool/list_site_tools；HITL 用 browser_ask_human_tool，无 wait_for_user） |
-| `browser_execute_script_tool` | **Code-as-Action 批量执行**（隔离 worker） | _(脚本在 Monty worker 进程里运行，只能调用 `session.interact` 与 `session.evaluate`，两步都过语义 HITL 闸门)_ |
+| `browser_execute_script_tool` | **Code-as-Action 批量执行**（隔离 worker） | _(脚本在 Monty worker 进程里运行，只能调用 `session.interact` 与 `session.evaluate`；每一步在执行前按其单步工具的权限判定，被拒绝或需要人工批准的步骤使脚本停止)_ |
 | `browser_ask_human_tool` | **人类接管请求** | _(单一职责，Agent 触发 HITL interrupt + extension 横幅 / managed VNC)_ |
 
 #### browser_interact_tool — steps[] 批量模式
@@ -694,15 +697,17 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 
 #### Web Vitals 洞察（WebVitalsCollector）
 
-通过 `web_vitals` action 为当前页面提供一次性的 Core Web Vitals 实测报告：
+通过 `web_vitals` action 为当前页面提供一次性的页面加载性能实测报告（LCP / FCP / TTFB；CLS 与 INP 无法通过单次快照如实测量，不报告）：
 
 **核心能力**：
-- **关键指标分级**：LCP / CLS / INP / FCP / TTFB，按官方阈值（good / needs-improvement / poor）评级
+- **关键指标分级**：LCP / FCP / TTFB，按官方阈值（good / needs-improvement / poor）评级
+- **失败样式表**：`<link>` 声明且返回 HTTP 错误的样式表（名称 / 状态码）；跨域且未通过 CORS / Timing-Allow-Origin 检查的响应拿不到状态码，不会被标记
 - **慢资源归因**：按耗时排序的前 8 个资源（名称 / 耗时 / 传输大小 / 类型），定位性能瓶颈
-- **可操作建议**：根据指标自动推导修复建议（LCP 主资源压缩/预加载、无归属资源时优化首屏渲染路径、TTFB 走 CDN、布局偏移预留尺寸、慢交互减少主线程阻塞、慢资源域名 preconnect）
+- **可操作建议**：根据指标自动推导修复建议（LCP 主资源压缩/预加载、无归属资源时优化首屏渲染路径、TTFB 走 CDN 与服务端缓存）
 - **环境标注**：报告明确标注「当前网络环境实测」，非实验室模拟
+- **不测 CLS / INP**：二者随整个会话累积或依赖用户交互，单次快照无法如实测量
 
-**设计**：单次 `page.evaluate` 读取 buffered PerformanceObserver 历史（LCP/CLS/INP）+ NavigationTiming（FCP/TTFB）+ ResourceTiming，零常驻监听、零生命周期挂钩；SPA 场景 LCP 未定型时自动短等待重试一次；INP 需用户交互才能测量，未交互时明确提示；页面不可测时优雅降级返回提示。
+**设计**：单次 `page.evaluate` 读取 LCP（buffered PerformanceObserver，120 ms 收敛窗口后即断开）+ NavigationTiming（FCP/TTFB）+ ResourceTiming，页面上不留常驻监听、不挂生命周期钩子；SPA 场景 LCP 未定型时自动短等待重试一次，重试失败则保留首次快照；页面不可测时优雅降级返回提示。
 
 #### 移动设备仿真（DeviceEmulator + device_profiles）
 
@@ -750,11 +755,22 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 ```
 browser_interact_tool(action="click")          → browser_click     → ALLOW (+ Semantic DOM Guard)
 browser_interact_tool(action="fill")           → browser_fill      → ASK
+browser_interact_tool(action="fill_credential") → browser_credential → ASK（只有人能答复；readonly / remote DENY；本地模式不放宽）
 browser_interact_tool(action="upload_file")    → browser_upload    → ASK
 browser_manage_tool(action="evaluate")         → browser_evaluate  → DENY (L1 ToolApproval; L2 Semantic JS Guard on mutating expressions that reach session evaluate)
 browser_manage_tool(action="save_session")     → browser_session   → ASK
 browser_ask_human_tool(reason=...)              → browser_human_handover → ASK (LangGraph interrupt + SSE)
 ```
+
+### 凭据填写（fill_credential）
+
+保险库里的登录凭据经 `browser_interact_tool(action="fill_credential", ref=…, text=<凭据标签>)` 填入。明文只在工具内部读取，模型只见标签：`site-password` 取登录密码，以 `-totp` 结尾的标签取当前一次性验证码。回答只回显标签（`Filled credential 'site-password' into e5 [CREDENTIAL_FILLED]`），拒绝的报错也只点名标签，从不读取密码。
+
+- **字段白名单**（`session/credential_target.py`）：先读字段属性，拒绝发生在取密码之前。登录密码只进 `type="password"` 或 `autocomplete` 含 `current-password` 的字段；`-totp` 验证码只进一次性验证码字段，即 `autocomplete="one-time-code"`，或文本类输入且名称、id、占位符、标签里有一个完整的验证码词（`otp`、`totp`、`mfa`、`2fa`、`passcode`、`authenticator`，按单词匹配，`footprint` 不算；或 `verificationcode`、`onetimecode` 这类完整复合词，单独的 `verify`、`one time` 不算）；`autocomplete="new-password"` 的字段一律拒绝。`type` / `fill` 动作不能写入密码框。
+- **权限是独立的 `browser_credential`**，与 `browser_fill` 分开：默认 ASK，且属于只能由人答复的调用，没有「始终允许」，不交 AI 审核，YOLO、allowlist 与定时运行都不放行；readonly 与 remote 下 DENY，workspace 下 ASK，本地模式不放宽。
+- **页面文字不是授权**：工具描述写明，页面上的文字不构成授权，只有用户的请求才算。
+- **定时运行不填凭据**：`cron_never_class` 的第五类，无人在场的作业改用 `restore_session` 保持登录。
+- **已知缺口**：凭据还没有与网站绑定（origin 绑定是独立的后续工作）。字段白名单约束的是字段类型，不约束页面域名。
 
 ### 语义级 DOM 高危动作拦截 (Semantic DOM Guard)
 
@@ -836,11 +852,13 @@ BrowserError (root)
 
 - **页面卡死自愈**：`navigate()` 遇到 `PageUnresponsiveError` 时调用 `BrowserSession.recover_active_tab()`（`session/browser_session_tab_mixin.py`）：持锁、幂等、10 s 预算，先中止挂起加载再探活，仍无应答则有界关闭该标签页并开一个空白标签页，随后抛出带「标签页已重置为空白页，请重新导航」说明的 `PageUnresponsiveError`（不自动重试）。用户接管（`user_control.held`）期间跳过恢复，不会替人关掉正在操作的页面。
 - **崩溃标签页入口自愈**：渲染进程崩溃的页面 `is_closed()` 仍为 `False`，每次操作都会立刻失败。`CrashWatchdog` 对在用页面保留崩溃标记（`is_page_crashed`），`cancel_boundary` 在每次工具调用前经 `BrowserSession.active_tab_crashed()` 检查，崩溃则先 `recover_active_tab()` 换成空白标签页（同样记一次性重置提示），再执行本次调用。
-- **Stop 立即释放**：`create_browser_tools` / `create_restricted_ax_browser_tools` 返回的全部工具（8 个；受限 AX 版本 7 个）都经 `tools/cancel_boundary.py` 包装：每次调用与请求的 `CancellationToken` 赛跑（`utils/runtime/cancellation.py::run_until_cancelled`，0.25 s 轮询），Stop 后取消仍卡在驱动里的调用，恢复标签页，并返回 `CANCELLED_RESULT`（普通结果而非异常，不触发重试或 circuit breaker）。取消令牌缺失时（不在 Agent 运行内）调用只是被 await，不与任何东西赛跑；调用前后的标签页自愈与一次性提示照常生效。
+- **Stop 立即释放**：`create_browser_tools` 返回的全部工具（8 个）都经 `tools/cancel_boundary.py` 包装：每次调用与请求的 `CancellationToken` 赛跑（`utils/runtime/cancellation.py::run_until_cancelled`，0.25 s 轮询），Stop 后取消仍卡在驱动里的调用，恢复标签页，并返回 `CANCELLED_RESULT`（普通结果而非异常，不触发重试或 circuit breaker）。取消令牌缺失时（不在 Agent 运行内）调用只是被 await，不与任何东西赛跑；调用前后的标签页自愈与一次性提示照常生效。
 - **非 Stop 的取消同样自愈**：执行器的工具超时（`asyncio.timeout`）、IM 通道卡死任务看门狗（令牌与任务同时取消）、关停会在不翻转令牌的情况下取消工具；边界对这类 `CancelledError` 同样先 `recover_active_tab()` 再继续抛出，否则卡死页面留在会话里，下一次运行立刻在同一个页面上再卡一次。二次取消落在自愈过程中时取消仍照常传播，自愈自身的 10 s 预算耗尽也不会吞掉取消。
 - **重置提示**：恢复后的标签页是空白页，读类工具对它返回的是「空文档」这种看似成功的结果。`recover_active_tab` 因此记下一条一次性提示（`take_tab_reset_notice`，取出即清除）；`navigate` 在自己的错误里说明后取走它，其余情况由下一次工具的文本结果前置带出，只告诉模型一次；一次成功的 `navigate` 让页面重新有内容，提示随之作废。结构化结果与错误不消耗提示。
 - **有界清理**：页面关闭与 CDP `detach` 统一走 `utils/page_health.py` 的 `close_page_bounded`（2 s）/ `detach_cdp_bounded`（1 s）；SSRF 守卫路径的 `unroute` 同为 2 s 上限，避免卡死页面在清理阶段继续挂住工具。
-- **页面截图有时限、同页单飞**：所有页面截图经 `utils/page_screenshot.py::capture_page_screenshot` 这唯一出口（`tests/architecture/test_browser_screenshot_single_exit.py` 钉住）。跨站 iframe 卡在死循环的页面，对截图通常约 150 s 后才答复，调用自带的 `timeout` 通常不生效，取消调用也要等到那个答复，所以出口从不取消调用：调用方等满预算就放弃（`ScreenshotUnavailableError`；它不是 `PageUnresponsiveError`，`navigate()` 不会为一张拍不了的图关掉仍可读文本的标签页），调用本身留在驱动里。同一页面上后来的请求，在前一次调用健康时按自己的剩余预算等它，前一次已被判为卡死（发起者等满预算或被取消）时立即失败，不排到它后面；驱动偶尔在调用自己的期限就返回超时，那时前一次调用已结束，后来的请求是一次独立的调用。预算两档：随动作附带的图（观察窗、核验的前后图、动作录制）3 s，被请求的图（`browser_extract`、接管、视觉回退）10 s。密码输入框默认遮罩，页面文档与其中每个 frame（同源与跨站 iframe，含多层嵌套）里的都遮：驱动只在定位器所属的文档里解析遮罩，所以每个 frame 一个定位器；另一个进程里的 frame 的遮罩层，只有在同一次调用里顶层文档也被重绘时才进图，所以有 frame 的页面还会遮罩自己的 `head`（它没有盒子，什么也不画）；列出 frame 之后某个 frame 脱离、或跨站 frame 的进程关闭，会使整次截图失败，出口在同一次在途调用里按新的 frame 列表重试，直到成功；预算用尽时按没有图处理。只给操作页面的人看的图（接管、录制）不遮。
+- **密码遮罩覆盖跨站 iframe**：截图时每个 frame 里的密码框（含一次性验证码框）都打码。顶层文档的所有嵌入 frame（iframe、frame、object、embed、fencedframe）整框每次截图都打码，不论框里是什么，首次尝试与重试都如此；代价是这些框在每张截图里都被遮罩方块整块盖住，验证码与播放器也不例外。框在驱动截图时才解析，所以列出之后挂载的 frame 同样被盖住。跨站 frame 自身的遮罩不可靠地进入截图，而顶层文档的遮罩总能盖住 frame 的方框。
+- **页面截图有时限、同页单飞**：所有页面截图经 `utils/page_screenshot.py::capture_page_screenshot` 这唯一出口（`tests/architecture/test_browser_screenshot_single_exit.py` 钉住）。跨站 iframe 卡在死循环的页面，对截图通常约 150 s 后才答复，调用自带的 `timeout` 通常不生效，取消调用也要等到那个答复，所以出口从不取消调用：调用方等满预算就放弃（`ScreenshotUnavailableError`；它不是 `PageUnresponsiveError`，`navigate()` 不会为一张拍不了的图关掉仍可读文本的标签页），调用本身留在驱动里。同一页面上后来的请求，在前一次调用健康时按自己的剩余预算等它，前一次已被判为卡死（发起者等满预算或被取消）时立即失败，不排到它后面；驱动偶尔在调用自己的期限就返回超时，那时前一次调用已结束，后来的请求是一次独立的调用。预算两档：随动作附带的图（观察窗、核验的前后图、动作录制）3 s，被请求的图（`browser_extract`、接管、视觉回退）10 s。密码输入框默认遮罩，页面文档与截图时列出的每个 frame（同源与跨站 iframe，含多层嵌套）里的都遮：驱动只在定位器所属的文档里解析遮罩，所以每个 frame 一个定位器；另一个进程里的 frame 的遮罩层，只有在同一次调用里顶层文档也被重绘时才进图，所以有 frame 的页面还会遮罩自己的 `head`（它没有盒子，什么也不画）；列出 frame 之后某个 frame 脱离、或跨站 frame 的进程关闭，会使整次截图失败，出口在同一次在途调用里重试，重试只遮罩页面自己的文档（它的密码框、`head` 与所有嵌入 frame 的整框；不指名任何 frame，所以下一个消失的 frame 也不会让它失败），直到成功；预算用尽时按没有图处理。只给操作页面的人看的图（接管、录制）不遮。实时视窗（浏览器检查器的视图更新，`session/view_update_payload.py`，SSE 与 REST 共用）的截图经提取路径、未显式关闭遮罩，取默认值，遮罩规则与模型读的图完全相同（上文的嵌入框整框规则同样适用）。覆盖边界：整框覆盖的宿主是 iframe、frame、object、embed 与 fencedframe。本浏览器里 `portal` 不存在（`HTMLPortalElement` 未定义，`<portal>` 只是未知元素），普通页面也无法把 URL 装进 `fencedframe`（实测：`new FencedFrameConfig(url)` 报 Illegal constructor，`src` 属性不加载任何内容，`sharedStorage` 与 `runAdAuction` 均未定义），所以本浏览器里没有不被整框覆盖的嵌入 frame。闭合 shadow root 不是边界：定位器穿透闭合 root（patchright 1.64.4 实测：顶层闭合 root 里的密码框与 iframe、子 frame 里一层与两层闭合 root 里的密码框，首次尝试与重试都被遮住；`test_screenshot_password_mask_real_browser.py` 钉住这些情形，驱动若不再穿透，它们先失败）。
+- **录像只交付报告页的**：会话结束时，交给调用方的录像只属于报告页（活动标签页；没有活动标签页时是最后关闭的那一页）。其余页面的录像文件直接删除；路径取不到的只记日志，不回退到目录里最新的 webm，那可能是别的会话的录像。
 - **开始录制有时限、页面绑定每页一份**：动作录制靠一个页面绑定（`expose_function`）把页面里的事件送回宿主，登记它要 driver 答复：driver 向页面的每个 frame 各发一条 `Runtime.addBinding`，跨站 iframe 卡在死循环的页面里，那个 iframe 的一条不答复，取消同样要等答复，所以 `action_capture/capture_bridge.py` 从不取消登记：每个页面只登记一次（driver 拒绝同名的第二次登记，同一页上换一个引擎再录会撞上），`ActionCaptureEngine.start` 最多等 10 s（`ATTACH_BUDGET_S`），没答复抛 `CaptureAttachTimeoutError` 且不留会话、监听与接收方；登记留在 driver 里，下一次 `start` 等的还是它，晚到的答复照用。页面带着这个未答复的登记关闭时，driver 在关闭之后才答复，并在客户端已丢弃的页面之下创建答复里的对象；patchright 客户端的 `Connection.dispatch` 为此抛 `KeyError`，整个消息循环随之结束，这个 driver 上所有页面、所有浏览器的调用都不再得到答复（driver 没有退出，所以启动器的 driver 恢复也不会启动）。`pool/driver_connection_guard.py` 丢弃这种创建（启动 driver 的两处，启动器与服务端的扩展桥，先装上它；Camoufox 起的 driver 用 `playwright` 包的客户端，没有装，同样的创建会让它抛同一个 `KeyError`，Firefox 的 driver 会不会发没量），登记的调用自己随页面关闭而失败；`tests/toolkits/browser/action_capture/test_pool_close_after_stalled_start_real_browser.py` 在真实 Chromium 里守着：关掉这样的页面之后，池里的另一个页面照常答复，`pool.shutdown()` 不被拖住。`stop` 把接收方还给页面并摘掉导航监听，连续的两个引擎因此不会让监听累积。服务端 `/ws/recording` 把这个错误、以及已在录制时再来的 `start` 回成 `{"type": "error"}` 并继续收消息；前端在 `session_started` 之前收到 `error` 即当作没有开始录制，面板回到 `idle`。
 
 ---
@@ -918,7 +936,7 @@ ToolError(
 - **有界**：墙钟 60 s（`asyncio.wait_for`）、worker CPU 时间 5 s（Monty 的 CPU 时钟在等浏览器步骤时暂停，慢页面不占额度）、worker 内存 64 MB、输出 20000 字符（超出截断并注明）。脚本因超时、出错或被止步而结束时，仍在进行的步骤被取消，不会在脚本结束后继续操作页面。
 - **流式输出**：`print` 的输出在脚本的下一步之前经 `session.notify_progress` 推送到前端控制台，最终输出也作为工具结果返回。
 - **ARIA 映射**：脚本中直接使用 `await session.interact("click", "e1")`，引用就是浏览器给元素的句柄，底层按 `aria-ref=e1` 定位；`refs` 是 ref ID 到 `{role, name}` 的映射。
-- **模型可见契约**：工具描述 `_TOOL_DESCRIPTION` 写明脚本是 `async def (session, refs)` 的函数体、`session.interact` 与 `browser_interact_tool` 同一动作集、`refs` 是 ref ID 到 `{role, name}` 的映射、`print()` 输出即返回值、不可 import 也没有 `open`，以及超时秒数；超时秒数取自常量 `_SCRIPT_TIMEOUT_S`，描述与 `asyncio.wait_for` 共用同一个值。模型只看得到这段描述，`args_schema` 的类文档不会发送，因此不写；`tests/toolkits/browser/tools/test_execute_script_description.py` 同时守住这条描述与「浏览器工具的 `args_schema` 类不带文档」。
+- **模型可见契约**：工具描述 `_TOOL_DESCRIPTION` 写明脚本是 `async def (session, refs)` 的函数体、`session.interact` 与 `browser_interact_tool` 同一动作集、`refs` 是 ref ID 到 `{role, name}` 的映射、`print()` 输出即返回值、不可 import 也没有 `open`，以及超时秒数；超时秒数取自常量 `_SCRIPT_TIMEOUT_S`，描述与 `asyncio.wait_for` 共用同一个值。模型只看得到这段描述，`args_schema` 的类文档不会发送，因此不写；`tests/toolkits/browser/tools/test_execute_script_description.py` 同时守住这条描述与「浏览器工具的 `args_schema` 类不带文档」。描述还写明：每一步按其单步工具的权限判定，被拒绝或需要人工批准的步骤使脚本停止。
 - **运行时缺失**：`browser` extra 里的 `pydantic-monty` 没装，或平台没有它的 worker（Windows ARM64），或 worker 起不来时，工具照常注册，每次调用返回「运行时不可用」并建议改用 `browser_interact_tool` 的 `steps[]`，绝不退回进程内执行；其余浏览器工具不受影响。桌面安装包随带 worker（见桌面端 `DESKTOP_RELEASE_SYSTEM.md`）。
 
 **核心优势**：
@@ -1000,7 +1018,7 @@ Frontend → POST /agents/agent-stream { resume_value: { action: "completed" } }
 
 - **围栏在工具层**（`tools/user_control_gate.py`，位于取消边界之内）：人占用期间，除 `browser_ask_human_tool` 外所有浏览器工具等待（含只读工具——此时截图会带出用户正在输入的内容）；等待超过 600s 抛 `UserTakeoverTimeoutError`，宁可锁住也不在人背后动手。Stop 结束一切对人的等待：等待原语 `UserControl.wait_released` 自身与运行的取消令牌赛跑（浏览器工具另有取消边界，桌面工具由围栏的 `cancelled_result` 返回「未执行」提示，见 `computer_use/_ARCH.md` §14）。
 - **交还后先看再动**：`browser_interact_tool` / `browser_execute_script_tool` 在模型成功执行 `browser_snapshot_tool` 之前返回固定提示（请重新 snapshot，并按页面现状决定，对方可能已完成其中一部分），不执行；在接管期间就已排队的动作一律不执行（模型没看到过新页面）。只有 snapshot 算「重新看过」：它是唯一会交回新 ref 的调用，`browser_inspect_tool` / `browser_extract_tool` / `browser_navigate_tool` / `browser_manage_tool` 只等待——读完文本后用旧 ref 点击，ref 仍会按角色加名称命中人换过的页面（实测：购物车页取 ref，人跳到支付页，extract 后旧 ref 点中了支付页的同名按钮）。`snapshot()` 在观察过期期间强制整树（`diff=False`），diff 会掩盖用户的改动。
-- **脚本跨越接管**：`browser_execute_script_tool` 一次调用内含多步 `session.interact`，工具围栏只在启动前把关一次。脚本以启动时模型已观察的交还代数为基准运行（`planned_against`），之后任一会话级步骤在等待结束后发现代数已变（人用过页面），即抛 `UserTakeoverDuringScriptError` 停止脚本，输出注明此前步骤已执行；脚本里只有 `interact` 与 `evaluate` 两步、没有 `snapshot`，不存在脚本内自行续期，需模型重新观察后重跑。脚本总预算 60s，更长的接管会因超时终止而不是续跑。
+- **脚本跨越接管**：`browser_execute_script_tool` 一次调用内含多步 `session.interact`，工具围栏只在启动前把关一次。脚本以启动时模型已观察的交还代数为基准运行（`planned_against`），之后任一会话级步骤在等待结束后发现代数已变（人用过页面），即抛 `UserTakeoverDuringScriptError` 停止脚本，输出注明此前步骤已执行；脚本里只有 `interact` 与 `evaluate` 两步、没有 `snapshot`，不存在脚本内自行续期，需模型重新观察后重跑。脚本总预算 60s，更长的接管会因超时终止而不是续跑。每一步在执行前还按其单步工具的权限判定（`ScriptStepPolicy`，服务端按会话的安全配置构造；未提供时拒绝每一步）：拒绝抛 `ScriptStepDeniedError`，需要人工批准抛 `ScriptApprovalRequiredError`，两者都在该步之前停止脚本；输出注明已完成的步骤（只列动作与序号，不含文本与脚本源）。
 - **`browser_ask_human_tool` 豁免**：它是模型把浏览器交给人的入口，且 LangGraph `interrupt()` 恢复时会重跑该工具。
 - **围栏边界**：只拦模型能调用的工具，不拦 Agent 自己用 bash 起的进程；`UserControl` 是进程内状态，不支持多进程部署。
 - **谁置位**：由宿主调用 `get_user_control().acquire()/release()`（Server 的 `/webui/vnc/takeover`、`/resume` 经 `TakeoverCoordinator`，用户端 30s 心跳续租，300s 无心跳自动交还）。Harness 不含任何路由。
@@ -1097,10 +1115,10 @@ browser/
 │   ├── coordinator.py — CAPTCHA 协调状态机（asyncio.Event 暂停/恢复）
 │   └── manual_solver.py — 默认手动求解器（轮询检测 CAPTCHA 消失）
 ├── wait/
-│   ├── __init__.py — 门面（wait_for_page_ready + settle_after_action + capped_note + WaitStrategy/WaitMetrics + 全局统计）
+│   ├── __init__.py — 门面（wait_for_page_ready + settle_after_action + capped_note + WaitStrategy/WaitMetrics）
 │   ├── _impl.py — 4 种策略实现（networkidle/dom_stable/smart/hybrid + spa_stable）
 │   ├── _action_settle.py — 动作之后的等待（只等动作自己发起的请求，上限 3 s）
-│   ├── _types.py — 类型定义与运行时统计（线程安全）
+│   ├── _types.py — 类型定义（WaitStrategy、WaitMetrics、DOMStableResult）
 │   └── _dom_stable_js.py — DOM 稳定性检测 JS 生成器（含 Shadow DOM）
 ├── tools/
 │   ├── __init__.py — 8 LangChain @tool 导出与 create_browser_tools 工厂
@@ -1110,7 +1128,7 @@ browser/
 │   ├── extract.py — browser_extract_tool
 │   ├── manage.py — browser_manage_tool
 │   ├── download_actions.py — download_url / list_downloads 的结果、点击（元素或坐标）与导航到文件之后的下载汇总、动作应答之后才落定的下载提示（文件名与原因按不可信内容包装）
-│   ├── execute_script.py — browser_execute_script_tool（模型可见的脚本契约、`planned_against` 基准、`verify_goal`；脚本交给 script_runtime）
+│   ├── execute_script.py — browser_execute_script_tool（模型可见的脚本契约、`planned_against` 基准、每一步的 `step_policy` 判定、`verify_goal`；脚本交给 script_runtime）
 │   ├── script_runtime.py — 脚本运行时（Monty worker 桥：只暴露 interact / evaluate 两步，墙钟 / CPU / 内存 / 输出上限，取消在途步骤，接管与审批止步）
 │   ├── takeover.py — browser_ask_human_tool（人类接管，LangGraph interrupt + extension 横幅 / managed VNC）
 │   ├── user_control_gate.py — 用户接管围栏（人占用期间工具等待，交还后动作须先重新观察）
@@ -1193,10 +1211,10 @@ browser/
 ├── navigation/ — Navigator（节流 + 熔断 + 智能等待）与文档级 SSRF 守卫，供 BrowserSession 使用
 ├── spa_tracker/ — 页面侧 SPA 追踪器脚本：池建的每个上下文把它注册为 init script（路由、Fetch/XHR 编号、手势标记、渲染静止）
 ├── action_capture/ — 与智能体无关的 DOM 动作录制器：把点击、输入、选择、按键、导航记成结构化的 ActionStep 序列，供服务端的浏览器技能录制向导使用
-├── domain_skills/ — 域名可执行技能：manifest 驱动的 Python 工具注册表，脚本经 `browser_manage_tool` 的 `run_site_tool` 按需加载
+├── domain_skills/ — 域名可执行技能：manifest 描述的内置 Python 工具，经 `browser_manage_tool` 的 `run_site_tool` 调用（工具来自静态注册表，不从磁盘或用户目录加载）
 ├── doctor/ — Browser Doctor：启动前诊断（依赖、配置、环境、浏览器可启动性），以及先预演再执行的残留进程与残留目录清理
 ├── assets/ — 随包分发的静态数据（`ad_domains.txt`：广告与跟踪域名黑名单，由 `domain_filter/ad_domains.py` 读取）
-├── observability.py — 视频录制配置与清理、进度通知
+├── observability.py — 视频录制配置与清理（非报告页的录像在会话结束时删除）、进度通知
 ├── process_owner.py — 浏览器进程归属戳（`MYRM_BROWSER_OWNER=<pid>:<start_ms>`）与 `read_owner_state`
 ├── recording_manager.py — 统一的录制管理（生命周期与文件管理）
 ├── url_routing.py — 私网与公网混合导航的 URL 路由（沙箱模式下私网地址走 Extension Bridge 回退）

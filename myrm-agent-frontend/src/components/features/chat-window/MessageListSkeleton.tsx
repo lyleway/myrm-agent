@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 const ROWS = [
   { align: 'right' as const, widths: ['75%', '55%'] },

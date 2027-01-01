@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TurnTimelineRail } from '../TurnTimelineRail';
 import { jumpHandlers, LOADED_MESSAGES, OUTLINES, outline, userMessage } from './turnRailKit';
 
-vi.mock('next-intl', async () => (await import('./turnRailKit')).nextIntlMock());
+vi.mock('use-intl', async () => (await import('./turnRailKit')).intlMock());
 vi.mock('@/hooks/shared/useToast', async () => (await import('./turnRailKit')).toastHookMock());
 
 type RailProps = ComponentProps<typeof TurnTimelineRail>;

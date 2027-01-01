@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/sessionWorktrees::readPushTarget, pushWorktree, classifyWorktreeError (POS: where a push would go, and the push)
  * - @/hooks/session-worktrees/useWorktreeAction, useWorktreeFailureText (POS: one request at a time, failures in the user's language)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - PushDialog: Shows where the branch would be pushed and pushes it once the person agrees
@@ -15,7 +14,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import {

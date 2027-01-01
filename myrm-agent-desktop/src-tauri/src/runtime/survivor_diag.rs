@@ -39,25 +39,15 @@ pub fn is_self_process(process_name: &str, exe_or_cmd: &str) -> bool {
         return true;
     }
 
-    // 2. 匹配 python/node/next-server 运行时，且路径/命令行/工作目录包含 myrm 相关内容
-    let is_script_runtime = lower_name.contains("python")
-        || lower_name.contains("node")
-        || lower_name.contains("next-server")
+    // 2. 匹配 Python 解释器运行时，且路径/命令行/工作目录包含 myrm 相关内容
+    let is_python_runtime = lower_name.contains("python")
         || lower_name.ends_with("/python")
-        || lower_name.ends_with("/node");
-
-    if is_script_runtime
-        && (lower_path.contains("myrm")
-            || lower_path.contains("standalone")
-            || lower_path.contains("server.js")
-            || lower_path.contains("run.py")
-            || lower_path.contains("resources/frontend"))
-    {
+        || lower_name.ends_with("/python3");
+    if is_python_runtime && (lower_path.contains("myrm") || lower_path.contains("run.py")) {
         return true;
     }
 
-    // 3. Next.js 会把进程标题改写成 "next-server (...)"，argv 也被覆盖，
-    //    只能靠工作目录识别：桌面内置前端的 cwd 一定在 MyrmAgent.app 资源目录下。
+    // 3. 桌面应用包内进程：cwd / 路径位于 MyrmAgent.app 资源目录或项目前端目录。
     if lower_path.contains("myrmagent.app")
         || lower_path.contains("resources/frontend")
         || lower_path.contains("myrm-agent-frontend")
@@ -172,8 +162,7 @@ fn find_process_occupying_port(port: u16) -> Option<(u32, String, String)> {
         .ok()?;
     let full_args = String::from_utf8_lossy(&args_out.stdout).trim().to_string();
 
-    // Next.js 会重写进程标题与 argv，命令行里看不到 server.js；
-    // 工作目录（cwd）仍指向桌面内置前端资源目录，用它来识别「自己人」。
+    // 工作目录（cwd）指向应用资源目录，用它补充识别随包启动的自身进程。
     let cwd_out = Command::new(lsof_bin)
         .args(["-a", "-p", &pid.to_string(), "-d", "cwd", "-Fn"])
         .output()
@@ -249,14 +238,6 @@ mod tests {
         assert!(is_self_process(
             "python.exe",
             "C:\\Program Files\\MyrmAgent\\resources\\run.py"
-        ));
-        assert!(is_self_process(
-            "node.exe",
-            "node.exe C:\\Users\\app\\myrm\\standalone\\server.js"
-        ));
-        assert!(is_self_process(
-            "node",
-            "/usr/local/bin/node /repo/myrm-agent-frontend/.next/standalone/server.js"
         ));
         assert!(is_self_process(
             "python3",

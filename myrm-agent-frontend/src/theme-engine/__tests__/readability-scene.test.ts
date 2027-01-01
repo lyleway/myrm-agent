@@ -34,7 +34,7 @@ describe('readability-scene', () => {
     },
   );
 
-  it('classifies every top-level page of the app router, so none is mistaken for a chat session', () => {
+  it('classifies every top-level route, so none is mistaken for a chat session', () => {
     const appDir = resolve(process.cwd(), 'src/app');
     const pageSegments = readdirSync(appDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory() && !/^[[(_]/.test(entry.name))

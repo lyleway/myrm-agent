@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * @/services/wikiService::CompileRunStatus (POS: Wiki REST compile_run DTO)
- * next-intl::useTranslations (POS: settings.wiki.queue compilePhase strings)
+ * use-intl::useTranslations (POS: settings.wiki.queue compilePhase strings)
  *
  * [OUTPUT]
  * WikiCompilePhaseBar: Shared compile phase progress strip for Queue and Overview tabs
@@ -12,7 +11,7 @@
  * Settings Wiki compile visibility. Renders SSE compile_run phase with facet/fast-path hints.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { CompileRunStatus } from '@/services/wikiService';
 
 const COMPILE_PHASE_STEPS: NonNullable<CompileRunStatus['phase']>[] = [

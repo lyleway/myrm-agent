@@ -25,7 +25,7 @@ whenever the deployed shared epoch has drifted, and skip when that seed times ou
 The Command Center is a Memory Labs surface: the nodes need a runtime started with
 both Labs switches on and skip, naming the command, on one that was not. Formal run::
 
-    MYRM_MEMORY_LABS=1 NEXT_PUBLIC_MEMORY_LABS=1 ./myrm-dev test -m chrome_e2e \\
+    MYRM_MEMORY_LABS=1 VITE_MEMORY_LABS=1 ./myrm-dev test -m chrome_e2e \\
       myrm-agent/myrm-agent-server/tests/e2e/test_memory_command_center_chrome_e2e.py
 """
 

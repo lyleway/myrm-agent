@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,10 +17,11 @@
  */
 
 import { useEffect, useRef, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { toast } from '@/lib/utils/toast';
 import { useFlowPadStore } from '@/store/useFlowPadStore';
+import { takePendingWindowEvents } from '@/lib/desktop/windowLifecycle';
 
 interface AppshotPayload {
   screenshot: string;
@@ -119,21 +119,37 @@ export function useAppshotListener() {
       return;
     }
 
-    let unlistenCapture: (() => void) | undefined;
-    let unlistenBlocked: (() => void) | undefined;
+    let disposed = false;
+    const cleanup: { capture?: () => void; blocked?: () => void } = {};
 
     const setup = async () => {
       try {
         const { listen } = await import('@tauri-apps/api/event');
-        const fn1 = await listen<AppshotPayload>('appshot-captured', (event) => {
+        const captureDispose = await listen<AppshotPayload>('appshot-captured', (event) => {
           handleCapture(event.payload);
         });
-        unlistenCapture = fn1;
+        cleanup.capture = captureDispose;
 
-        const fn2 = await listen<AppshotBlockedPayload>('appshot-blocked', (event) => {
+        const blockedDispose = await listen<AppshotBlockedPayload>('appshot-blocked', (event) => {
           handleBlocked(event.payload);
         });
-        unlistenBlocked = fn2;
+        cleanup.blocked = blockedDispose;
+        if (disposed) {
+          captureDispose();
+          blockedDispose();
+          return;
+        }
+        const pending = await takePendingWindowEvents(['appshot-captured', 'appshot-blocked']);
+        if (disposed) {
+          return;
+        }
+        for (const item of pending) {
+          if (item.event === 'appshot-captured') {
+            handleCapture(item.payload as AppshotPayload);
+          } else if (item.event === 'appshot-blocked') {
+            handleBlocked(item.payload as AppshotBlockedPayload);
+          }
+        }
       } catch (err) {
         console.error('Failed to setup appshot listener:', err);
       }
@@ -142,10 +158,9 @@ export function useAppshotListener() {
     setup();
 
     return () => {
-      unlistenCapture?.();
-      unlistenBlocked?.();
+      disposed = true;
+      cleanup.capture?.();
+      cleanup.blocked?.();
     };
   }, [handleCapture, handleBlocked]);
-
-  return { needsPermission: needsPermissionRef.current };
 }

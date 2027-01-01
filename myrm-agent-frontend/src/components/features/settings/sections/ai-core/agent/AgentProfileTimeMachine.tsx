@@ -3,12 +3,12 @@
  * [OUTPUT] AgentProfileTimeMachine: Agent 配置快照历史与按版本回滚
  * [POS] AgentEditPanel 底部折叠面板，提供 WebUI 配置时光机能力
  */
-'use client';
 
+import { History as WorkHistoryIcon, Clock as Clock01Icon } from 'lucide-react';
 import React, { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { format } from 'date-fns';
-import { WorkHistoryIcon, Clock01Icon } from 'hugeicons-react';
+import { useTranslations } from 'use-intl';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
+
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
 import { ScrollArea } from '@/components/primitives/scroll-area';
@@ -221,7 +221,7 @@ export function AgentProfileTimeMachine({
                             <div className="min-w-0 space-y-1.5">
                               <div className="flex items-center gap-2 text-sm font-medium text-foreground">
                                 <Clock01Icon size={14} className="text-primary shrink-0" />
-                                {format(date, 'yyyy-MM-dd HH:mm:ss')}
+                                {formatLocalTimestamp(date, { seconds: true })}
                               </div>
                               {record.reason ? (
                                 <p className="text-xs text-muted-foreground truncate">

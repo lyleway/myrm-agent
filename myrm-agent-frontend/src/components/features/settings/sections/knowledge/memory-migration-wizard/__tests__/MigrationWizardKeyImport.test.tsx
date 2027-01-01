@@ -21,8 +21,8 @@ import zh from '../../../../../../../../locales/zh.json';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
-vi.mock('next/link', () => ({
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('@/lib/router-link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
     <a href={href} {...rest}>
       {children}
@@ -30,7 +30,7 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import type { MemoryImportDryRunResponse } from '@/services/memory/archive';
 import type { ExternalSource, SecretsImportResponse } from '@/services/migrationDiscovery';

@@ -1,4 +1,3 @@
-'use client';
 
 import React, { memo, useRef, useEffect, useState, useCallback } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
@@ -9,7 +8,7 @@ import { useMcpServerNameResolver } from '@/hooks/shared/useMcpServerNameResolve
 import { subscribeHostThemeVars } from '@/lib/widget-theme-bridge';
 import { fetchWithTimeout } from '@/lib/api';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { McpAppView } from '@/store/chat/types';
 
 const SANDBOX_POLICY = 'allow-scripts allow-forms';

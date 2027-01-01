@@ -80,7 +80,7 @@ function Get-MyrmProcesses {
         Where-Object {
             $_.CommandLine -and (
                 $_.CommandLine -match 'myrm-agent-server[\\/].*run\.py' -or
-                $_.CommandLine -match 'next dev' -or
+                $_.CommandLine -match 'vite/bin/vite' -or
                 $_.CommandLine -match 'bun run dev'
             )
         }

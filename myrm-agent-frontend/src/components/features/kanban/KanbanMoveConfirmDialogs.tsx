@@ -10,9 +10,8 @@
  * [POS]
  * 看板移动流程里需要用户二次确认的两个对话框；只渲染，状态与确认动作由调用方持有。
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import type { DropConfirmState } from './useKanbanDnD';
 import type { ForcePromoteState } from './useKanbanMoveTask';

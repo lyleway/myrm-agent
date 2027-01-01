@@ -1,6 +1,6 @@
 /* CSS 变量定义 */
 :root {
-  /* 字体：Inter 自托管（next/font/local）；CJK 回退系统字体，--font-inter 缺失时整串仍成立 */
+  /* 字体：Inter 自托管（@font-face）；CJK 回退系统字体，--font-inter 缺失时整串仍成立 */
   --font-sans:
     var(--font-inter, ui-sans-serif), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     'Helvetica Neue', 'Noto Sans', Arial, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', sans-serif, 'Apple Color Emoji',

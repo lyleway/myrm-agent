@@ -133,7 +133,7 @@
 - `@/components/features/app-shell/confirm-dialog` — 通用确认弹窗（含选择完全自主前的确认）
 - `@/components/features/settings/sections/integration/externalAgentModel::autonomyLimit` 与 `useExternalAgentCatalog` — 完全自主对一个外部 Agent 意味着什么，由服务端目录决定
 - `@/hooks/agent/useAgentName` — 智能体名称映射
-- `next-intl` — 国际化（`kanban` namespace；`status.runningWithLimit`、`status.verifying`、`staleRunningCount` 中英双语 en/zh）
+- `use-intl` — 国际化（`kanban` namespace；`status.runningWithLimit`、`status.verifying`、`staleRunningCount` 中英双语 en/zh）
 
 ## Blocked reason
 

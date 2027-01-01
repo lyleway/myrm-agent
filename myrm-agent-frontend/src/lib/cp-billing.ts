@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - process.env.NEXT_PUBLIC_CP_API_URL (POS: Control Plane 基础 URL)
+ * - process.env.VITE_CP_API_URL (POS: Control Plane 基础 URL)
  *
  * [OUTPUT]
  * - BillingPlanKey / PaidBillingPlanKey / isPaidBillingPlan: 套餐键 SSOT
@@ -81,7 +81,7 @@ export interface BillingCatalogResponse {
 }
 
 export function getCpApiBaseUrl(): string {
-  return (process.env.NEXT_PUBLIC_CP_API_URL || 'http://127.0.0.1:8003').replace(/\/+$/, '');
+  return (process.env.VITE_CP_API_URL || 'http://127.0.0.1:8003').replace(/\/+$/, '');
 }
 
 export async function fetchEntitlements(token: string): Promise<EntitlementSnapshot> {

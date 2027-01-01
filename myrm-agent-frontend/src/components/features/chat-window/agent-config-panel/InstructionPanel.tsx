@@ -1,10 +1,9 @@
-'use client';
 
 import { Loader2, Eye } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';
 import { HIDDEN_SYSTEM_PROMPT } from '@/services/agent';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import HarnessAblationLeverageTooltip from './HarnessAblationLeverageTooltip';
 import type { ProfileHistory } from './SmartPromptEditor';
 

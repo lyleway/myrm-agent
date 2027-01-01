@@ -2,13 +2,13 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TextDiffViewer } from '../TextDiffViewer';
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ theme: 'light', resolvedTheme: 'light' }),
 }));
 
 const stableT = (key: string, values?: Record<string, number>) => (values ? `${key} ${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

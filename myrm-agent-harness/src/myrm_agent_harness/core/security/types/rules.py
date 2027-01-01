@@ -121,6 +121,7 @@ DEFAULT_RULESET: PermissionRuleset = (
     PermissionRule("browser_upload", "*", PermissionAction.ASK),
     PermissionRule("browser_download", "*", PermissionAction.ASK),
     PermissionRule("browser_fill", "*", PermissionAction.ASK),
+    PermissionRule("browser_credential", "*", PermissionAction.ASK),
     PermissionRule("browser_session", "*", PermissionAction.ASK),
     PermissionRule("browser_human_handover", "*", PermissionAction.ASK),
     PermissionRule("browser_navigate", "127.0.0.1*", PermissionAction.DENY),

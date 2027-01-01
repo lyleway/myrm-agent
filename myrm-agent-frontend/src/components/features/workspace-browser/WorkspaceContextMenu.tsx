@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Workspace file right-click menu
@@ -18,9 +17,9 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import { AtSign, FolderOpen, Move, Pencil, Trash2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { FileEntry } from '@/services/chat';
 import { useEscapeDismiss } from './useEscapeDismiss';

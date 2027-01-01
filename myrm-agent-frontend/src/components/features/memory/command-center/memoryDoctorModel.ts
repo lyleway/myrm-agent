@@ -1,10 +1,10 @@
 /**
- * [INPUT] next-intl::useTranslations (POS: 翻译函数类型)
+ * [INPUT] use-intl::useTranslations (POS: 翻译函数类型)
  * [OUTPUT] DoctorExecutableAction / DoctorAction: 面板可派发的医生动作；MemoryTranslation 与就绪度、检查项、修复动作的取值守卫；formatTime / formatDuration / formatPercent: 展示格式化
  * [POS] Memory Doctor 面板各模块共用的类型、取值表与格式化函数，不含 React 渲染。
  */
 
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 
 export type MemoryTranslation = ReturnType<typeof useTranslations<'memory'>>;
 

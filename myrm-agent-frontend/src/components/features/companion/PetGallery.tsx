@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * PetGallery — Visual gallery for browsing and installing Petdex community pets.
@@ -19,7 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { InstalledPetRow } from '@/components/features/companion/InstalledPetRow';
 import { PetGalleryThumb } from '@/components/features/companion/PetGalleryThumb';

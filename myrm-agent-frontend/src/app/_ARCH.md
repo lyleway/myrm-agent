@@ -1,14 +1,14 @@
-# app/ (Next.js App Router)
+# app/ (Vite + React Router SPA)
 
 ## 架构概述
 
-路由薄壳：布局在 `layout.tsx`，业务 UI 在 `@/components/features/*`。动态段 `[chatId]`、`settings/[tab]` 等仅做参数传递与鉴权包装。
+路由薄壳：路由表在 `router.tsx`（`createBrowserRouter` + 懒加载 `page.tsx` 模块 + `LocalizedProviders` / `SandboxRouteGuard` 外壳），业务 UI 在 `@/components/features/*`。动态段 `:chatId`、`settings/:tab` 等仅做参数传递与鉴权包装。
 
 ## 路由分组
 
 | 路径                                        | 职责                                                                                                                                                                                                                                                                                                                                | 模式            |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `/`, `/chat`, `/[chatId]`, `/chat/[chatId]` | 主对话（`/chat/:chatId` 经 `next.config.ts` rewrite 指向 `/:chatId` 保证测试与深链兼容）                                                                                                                                                                                                                                            | 全模式          |
+| `/`, `/chat`, `/[chatId]`, `/chat/[chatId]` | 主对话（`/chat/:chatId` 由 `router.tsx` 的 `LegacyChatRedirect` 客户端重定向到 `/:chatId`，保证测试与深链兼容）                                                                                                                                                                                                                                            | 全模式          |
 | `/settings`, `/settings/[tab]`              | 设置页（`SETTINGS_TAB_REDIRECTS` 别名服务端重定向，如 `persona→personalization`）                                                                                                                                                                                                                                                   | 全模式          |
 | `/auth/login`, `/auth/setup`                | WebUI 本地管理员                                                                                                                                                                                                                                                                                                                    | local / desktop |
 | `/auth/oauth/callback`                      | CP OAuth；回跳的 `redirect` 值携带 `desktop=1&state` 时不在浏览器兑换，经深链把 exchange+state 交回桌面端                                                                                                                                                                                                                           | SaaS 构建+桌面  |
@@ -21,8 +21,7 @@
 | `/journey`                                  | 学习旅程统一页（成长仪表盘 + 知识图谱 + 技能趋势）                                                                                                                                                                                                                                                                                  | 全模式          |
 | `/growth`                                   | 301 重定向 → `/journey`                                                                                                                                                                                                                                                                                                             | 全模式          |
 | `/pricing`, `/subscription`, `/payment/*`   | 计费与订阅                                                                                                                                                                                                                                                                                                                          | SaaS 为主       |
-| `/api/*`                                    | Next Route Handlers（代理、checkout、`/api/i18n/deferred` 客户端 deferred locale）                                                                                                                                                                                                                                                  | 按路由          |
-| `/e2e-runtime-bootstrap.js`                 | 开发期路由：提供 `components/dev/e2e-runtime-bootstrap.js`（E2E 运行时绑定脚本，根布局以 `beforeInteractive` 脚本引入，`Cache-Control: no-store`）；生产构建里读文件的代码被打包器删掉，只回 404；脚本不放 `public/`，静态资源整份进入桌面安装包与 Docker 镜像；契约由 `src/app/__tests__/e2e-runtime-bootstrap-route.test.ts` 钉住 | 非生产构建      |
+| `/e2e-runtime-bootstrap.js`                 | 开发期由 `vite.config.mts` 的 dev middleware 提供并由 dev-only 插件注入 `components/dev/e2e-runtime-bootstrap.js`（E2E 运行时绑定脚本，`Cache-Control: no-store`）；生产构建不包含该端点与引用，脚本不放 `public/` | 非生产构建      |
 
 ## Service Worker（Web PWA）
 
@@ -39,24 +38,24 @@
 
 ## Locale 接力
 
-营销站 `?locale=` 由根目录 `middleware.ts` 写 `NEXT_LOCALE` cookie（非 `app/` 路由内处理）。
+营销站 `?locale=` 与首次语言协商由 `src/i18n/client-messages.ts` 在客户端解析并持久化 locale。
 
 ## 约束
 
 - 新页面优先复用 `features/` 组件，不在 `app/` 堆业务逻辑。
 - 单文件 page >600 行应下沉到 `features/`（如 `batch-directories/` 两个 page 只做装配，实现在 `features/batch-directory/`）。
-- `layout.tsx`：构建期静态 `metadata`（`lib/metadata/static-metadata.ts`）；`<body suppressHydrationWarning>` 压制浏览器扩展注入属性导致的 hydration warning；`LocalizedProviders` 仍在 Suspense 内（cookie locale）。
-- `mermaid.css`（由 `globals.css` 引入）：Mermaid 图表 `MermaidChart`（`features/markdown-render-tools/`）的布局样式：`.mermaid-container` 取 `user-select: none`，`.mermaid-chart` 声明 `will-change: transform`（图表随缩放 / 平移变换），窄屏（≤768px）下容器上下外边距收紧为 0.75rem。配色与字体都由 `mermaid-theme.ts` 的 `buildMermaidConfig`（`themeVariables`、`fontFamily`）决定，本文件不设色值。
+- `src/main.tsx` 为 `index.html` 的 SPA 入口；`LocalizedProviders` 在 `ClientIntlProvider` 内先渲染 shell 文案，再懒加载 deferred namespaces（`use-intl`）。
+- `mermaid.css`（由 `globals.css` 引入）：Mermaid 图表 `MermaidChart`（`features/markdown-render-tools/`）的布局样式：`.mermaid-container` 取 `user-select: none`，`.mermaid-chart` 声明 `will-change: transform`（图表随缩放 / 平移变换），窄屏（≤768px）下容器上下外边距收紧为 0.75rem。配色与字体由 `mermaid-theme.ts` 的 `buildPeleThemeStyle`（CSS 变量 `--pele-*` 与 `fontFamily`）决定，Pele 输出 SVG 直接继承容器变量，本文件不设色值。
 - `focus-ring.css`（由 `globals.css` 引入）：键盘焦点环基线，只作用于自身无 `focus`/`focus-visible` 样式的可交互元素（`@layer base`，任何 Tailwind utility 与组件样式都可覆盖；不匹配文本输入）；复用主题 token `--ring`，鼠标/触摸不触发。 组件若写 `outline-none` 就会覆盖它，须自带 `focus-visible:ring-*`，由 `scripts/check-a11y-ratchet.mjs`（`focus-visibility-scan.ts`）在 lint 阶段强制。
 - `numbered-code.css`（由 `globals.css` 引入）：只读代码视图 `LineNumberedCode`（`features/workspace-browser/WorkspaceTextViews.tsx`）的行号样式，`@layer components`。行号是每个块级行 `::before` 上的 CSS 计数器，不在 DOM 文本里，所以不会被选中复制，替代文本 `/ ''` 让读屏跳过它；字号与行高（`--numbered-code-line-height`）由本文件设置，行高、行号与槽宽都由它派生，元素上不能再叠 `text-xs`/`leading-*`（utilities 层优先于 components 层，会把行高改掉、行号随之错位）。`.numbered-code-lazy`（组件在超过 2,000 行时才加）用 `content-visibility: auto` 跳过屏外行，以滚动条长度在行被看过前是估算值为代价换面板缩放时的布局开销；契约由 `src/app/__tests__/numbered-code-css.test.ts` 钉住。
-- `workspace-code-editor.css`（由 `globals.css` 引入）：工作区代码编辑器 `WorkspaceCodeEditor`（`features/workspace-browser/`）的底色，让编辑区与行号槽取应用的 `--background`，两套主题下都与周围面板同色（不覆盖时深色主题下 Monaco 的 `#1e1e1e` 比面板亮一档，成了两块底色）。Monaco 的主题色是它注入的、不在任何 cascade layer 的样式写在 `.monaco-editor` 上的 `--vscode-*` 变量，`@layer` 里的覆盖规则无论选择器多具体都输给它，所以本文件刻意不放进 layer，也不写任何色值；代码本身的配色仍是 Monaco 主题的，与产品里其他 Monaco 编辑器一致。契约由 `src/app/__tests__/workspace-code-editor-css.test.ts` 钉住。
+- `workspace-code-editor.css`（由 `globals.css` 引入）：工作区代码编辑器 `WorkspaceCodeEditor`（`features/workspace-browser/`）的底色，让编辑区与行号槽取应用的 `--background`，两套主题下都与周围面板同色（不覆盖时深色主题下 Monaco 的 `#1e1e1e` 比面板亮一档，成了两块底色）。CodeMirror 的编辑区与行号槽由编辑器主题与全局 `workspace-code-editor.css` 指向 `--background`；代码配色由本地 CodeMirror 主题跟随应用明暗决定。契约由 `src/app/__tests__/workspace-code-editor-css.test.ts` 钉住。
 - `narrow-layout.css`（由 `globals.css` 引入）：窄屏兜底（`@media (max-width: 1023px)`）。布局是否进入移动形态要等客户端挂载后才判定，服务端与水合那一帧按宽屏渲染，所以这里去掉主内容区为侧栏留的左内边距（`.main-content-area`，边距来自内联 style，故用 `!important`），并隐藏宽屏专属的外壳（`.wide-layout-only`：导航栏、内容侧栏及其折叠按钮；抽屉里的形态不带这个类）。规则刻意不放进 layer：未分层样式天然高于 utilities，`display: none` 才压得住 `.fixed`、`.flex`。断点用 px 而不是 Tailwind 的 `lg`：`lg` 是 rem，媒体查询里的 rem 跟随浏览器默认字号，默认字号调大后会与 JS 判定错开，导航会整个消失。它与 `lib/utils/device/deviceDetection.ts` 的 1024 成对，由 `lib/utils/device/__tests__/deviceDetection.test.ts` 按宽度逐一比对。
-- `base.css` 的 `@media (prefers-reduced-motion: reduce)` 通用选择器块：全局兜底，把全站 CSS 动画与过渡压到瞬时（`0.01ms` + `animation-iteration-count: 1`，`scroll-behavior: auto`），组件层不需要逐个处理。刻意不用 `animation: none`——瞬时收尾仍会派发 `animationend`，依赖它决定卸载时机的浮层才能照常收场；`none` 会让浮层判断不到动画而提前卸载。framer-motion 走 Web Animations API、CSS 覆盖不到，由 `PageLayout.tsx` 的 `<MotionConfig reducedMotion="user">` 负责（位置类动画瞬时、透明度淡出保留）。两个守卫分别由 `src/app/__tests__/reduced-motion-safety-net.test.ts` 与 `src/components/layout/__tests__/PageLayout.test.tsx` 钉住。
+- `base.css` 的 `@media (prefers-reduced-motion: reduce)` 通用选择器块：全局兜底，把全站 CSS 动画与过渡压到瞬时（`0.01ms` + `animation-iteration-count: 1`，`scroll-behavior: auto`），组件层不需要逐个处理。刻意不用 `animation: none`——瞬时收尾仍会派发 `animationend`，依赖它决定卸载时机的浮层才能照常收场；`none` 会让浮层判断不到动画而提前卸载。本地 `src/lib/motion.tsx` 用 CSS transition 执行动画，由 `PageLayout.tsx` 的 `<MotionConfig reducedMotion="user">` 结合 `prefers-reduced-motion` 负责（位置类动画瞬时、透明度淡出保留）。两个守卫分别由 `src/app/__tests__/reduced-motion-safety-net.test.ts` 与 `src/components/layout/__tests__/PageLayout.test.tsx` 钉住。
 - `brand.css` 的品牌浮起按钮规则（`.btn-brand-elevation` 与 `button/a.bg-primary.text-primary-foreground|text-white`）：规则在 Tailwind layer 之外，优先级天然高于 `.fixed`、`.z-50` 等 utilities，所以写入 `position: relative` / `z-index` 的选择器都以零优先级的 `:where(:not([class*='fixed'], [class*='absolute'], [class*='sticky']))` 收尾，已自带定位的元素保留自己的定位与层级；否则悬浮按钮（实时桌面、桌面检查器展开态）会被拉回文档流、把空聊天页撑高。契约由 `src/app/__tests__/brand-elevation-positioning.test.ts` 钉住（对旧写法会失败）。
 
 ## 全局样式
 
-`globals.css` 只做入口（由 `layout.tsx` 引入），自身不含规则：依次引入 `tailwindcss`、`@tailwindcss/typography` 插件与各分片。Tailwind 按引入顺序把分片内联成一份样式表，所以引入顺序就是层叠顺序（同优先级规则后者胜出），新分片放在它所依赖的规则之后。前五个分片（`mermaid.css`、`focus-ring.css`、`numbered-code.css`、`workspace-code-editor.css`、`narrow-layout.css`）见上文「约束」，其后的分片依次为：
+`globals.css` 只做入口（由 `main.tsx` 引入），自身不含规则：依次引入 `tailwindcss`、`@tailwindcss/typography` 插件与各分片。Tailwind 按引入顺序把分片内联成一份样式表，所以引入顺序就是层叠顺序（同优先级规则后者胜出），新分片放在它所依赖的规则之后。前五个分片（`mermaid.css`、`focus-ring.css`、`numbered-code.css`、`workspace-code-editor.css`、`narrow-layout.css`）见上文「约束」，其后的分片依次为：
 
 | 文件                        | 地位 | 职责                                                                                                                                                                                                                                                | I/O/P |
 | --------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
@@ -79,4 +78,4 @@
 - 表面语义（`theme-variables.css`）：暗色 `--card` 由 `color-mix(background 94%, foreground 6%)` 派生、`--popover` 取 88%/12%，亮色两者取纯白；`--muted-foreground` 统一取 `foreground 60%`（暗色实测 7.08:1、亮色 5.22:1）。均由主题 token 派生，新增主题/art 组合无需逐个补色值；不要在组件里写死近黑/近白。
 - 危险红有两个令牌（定义在 `theme-variables.css`，`tailwind-theme.css` 把 `--destructive-text` 声明成 Tailwind 颜色）：`--destructive` 是实心填充色（按钮底、着色底），作文字浅色只有 3.8:1、深色在弹层上只有 1.5:1；文字与线性图标用 `--destructive-text`（`text-destructive-text`，浅色 `#b91c1c`、深色 `#f87171`），在页面底、卡片、弹层、`popover/95`、`secondary` / `muted` / `accent` 与 `destructive/5` 到 `/20` 的着色底上都 ≥4.5:1（悬停升到 `/30` 时浅色 4.3:1）。文字不要加透明度修饰符（浅色页面底上 `/80` 4.6:1、`/70` 3.8:1，落在着色底上更低）；只有「悬停才变全色」的图标按钮可用 `/60`、`/70` 作静止态（图标要求 3:1，`/60` 为 3.1:1）。契约由 `src/app/__tests__/destructive-text-contrast.test.ts` 钉住（把填充色当文字、或浅色红过浅的写法会失败）；组件里写 `text-destructive`（填充色作文字）会被 `verify:theme-colors` 门禁零容忍拦下。
 
-- 字体：`app/fonts.ts` 通过 `next/font/local` 自托管 `src/assets/fonts/InterVariable-latin.woff2`（OFL，400–600，47KB，预载）与 `AtkinsonVariable-latin.woff2`（OFL，400–700，33KB，按需）；`--font-sans`（`theme-variables.css`）以 `var(--font-inter, ui-sans-serif)` 开头，Atkinson 主题通过 `var(--font-atkinson)` 覆盖。构建、运行时与桌面打包都不依赖外网，CJK 按字形回退 PingFang/Noto。
+- 字体：`app/fonts.css` 以 `@font-face` 自托管 `src/assets/fonts/InterVariable-latin.woff2`（OFL，400–600，47KB）与 `AtkinsonVariable-latin.woff2`（OFL，400–700，33KB）；`--font-sans`（`theme-variables.css`）以 `var(--font-inter, ui-sans-serif)` 开头，Atkinson 主题通过 `var(--font-atkinson)` 覆盖。构建、运行时与桌面打包都不依赖外网，CJK 按字形回退 PingFang/Noto。

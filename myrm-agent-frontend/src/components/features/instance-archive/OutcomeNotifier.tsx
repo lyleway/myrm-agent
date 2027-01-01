@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/instanceArchive: one-time swap outcome, rollback, status
  * - @/lib/instance-archive/{counts,reentry}: count keys, credential groups
- * - next-intl::useTranslations('instanceArchive'), useLocale (number formatting)
+ * - use-intl::useTranslations('instanceArchive'), useLocale (number formatting)
  *
  * [OUTPUT]
  * - OutcomeNotifier: dialog shown once after a restore / import / undo was applied during boot
@@ -14,10 +13,11 @@
  * the result, the credentials to enter again and the undo action must meet them on return.
  */
 
+import { RotateCcw as ArrowCounterClockwise, CircleCheck as CheckCircle, LoaderCircle as CircleNotch, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useLocale, useTranslations } from 'next-intl';
-import { ArrowCounterClockwise, CheckCircle, CircleNotch, WarningCircle } from '@phosphor-icons/react';
+import Link from '@/lib/router-link';
+import { useLocale, useTranslations } from 'use-intl';
+
 import { Button } from '@/components/primitives/button';
 import {
   Dialog,
@@ -111,9 +111,9 @@ export const OutcomeNotifier = memo(function OutcomeNotifier() {
             className={restored ? 'flex items-center gap-2' : 'flex items-center gap-2 text-destructive-text'}
           >
             {restored ? (
-              <CheckCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400" weight="fill" />
+              <CheckCircle className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
             ) : (
-              <WarningCircle className="h-5 w-5" weight="fill" />
+              <WarningCircle className="h-5 w-5" />
             )}
             {restored ? t(TITLE_KEY[outcome.operation]) : t('failedTitle')}
           </DialogTitle>
@@ -168,7 +168,7 @@ export const OutcomeNotifier = memo(function OutcomeNotifier() {
               {undoing ? (
                 <CircleNotch className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <ArrowCounterClockwise className="h-3.5 w-3.5" weight="bold" />
+                <ArrowCounterClockwise className="h-3.5 w-3.5" />
               )}
               {t('undo')}
             </Button>

@@ -1,13 +1,11 @@
-import { Metadata } from 'next';
-import { getBuildTimeMetadataMessages } from '@/lib/metadata/static-metadata';
+
+import { useTranslations } from 'use-intl';
 import ResearchLayout from '@/components/features/research/ResearchLayout';
-
-const metadataMessages = getBuildTimeMetadataMessages();
-
-export const metadata: Metadata = {
-  title: `Research | ${metadataMessages.chatPageTitle}`,
-};
+import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 
 export default function ResearchPage() {
+  const t = useTranslations('metadata');
+  useDocumentTitle(`Research | ${t('chatPageTitle')}`);
+
   return <ResearchLayout />;
 }

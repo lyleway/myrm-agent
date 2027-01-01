@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 
-// Mock next-intl
+// Mock use-intl
 const deliverableTranslations: Record<string, string> = {
   verified: 'Verified Delivery',
   verifiedDesc: 'Passed automated tests or checks',
@@ -20,7 +20,7 @@ const deliverableTranslations: Record<string, string> = {
 
 const stableT = (key: string) => deliverableTranslations[key] || key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

@@ -2,8 +2,8 @@
 
 SQLite keeps no offset on a ``DateTime(timezone=True)`` column, so a row read back holds the UTC wall clock that was
 written, as a naive ``datetime``. ``.timestamp()`` takes a naive value for host-local time, so on a host that is not on
-UTC the epoch is off by the zone's offset (28,800 s on a UTC+8 host). ``as_utc`` pins a naive value to UTC and leaves an
-aware one as it is, so wrapping the read is safe on every backend.
+UTC the epoch is off by the zone's offset (28,800 s on a UTC+8 host). ``as_utc`` pins a naive value to UTC and converts an
+aware one to UTC without moving its instant, so wrapping the read is safe on every backend.
 
 The scan flags ``<expr>.<name>_at.timestamp()`` in ``app/``: a call whose receiver is an attribute named ``*_at``. The
 one exempt directory is ``channels/providers/``, where the time is an aware object that a third-party SDK hands over,
@@ -82,5 +82,6 @@ def test_no_time_column_is_read_as_an_epoch_before_it_is_normalized() -> None:
     assert sites == [], (
         f"{sites}: a time attribute is turned into an epoch as it is. SQLite returns it naive, UTC wall clock, and "
         "`.timestamp()` reads a naive value as host-local time, so the epoch is off by the host's UTC offset. Wrap the "
-        "receiver, `as_utc(row.created_at).timestamp()` (app.core.utils.time_utils); it leaves an aware value as it is."
+        "receiver, `as_utc(row.created_at).timestamp()` (myrm_agent_harness.api); it converts an aware value to UTC without "
+        "moving its instant."
     )

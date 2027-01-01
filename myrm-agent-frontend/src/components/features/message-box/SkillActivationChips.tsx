@@ -1,9 +1,8 @@
-'use client';
 
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { formatSkillChipLabel } from '@/lib/utils/messageUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export interface SkillActivationChipsProps {
   skillNames: string[];

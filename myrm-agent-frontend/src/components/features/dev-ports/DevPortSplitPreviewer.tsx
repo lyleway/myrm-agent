@@ -2,7 +2,7 @@
  * [INPUT]
  * @/services/devPorts::DevPortInfo, createDevPortTunnel
  * @/components/features/icons/PremiumIcons (IconGlobe, IconExternalLink, IconRefresh, IconMonitor, IconCopy, IconCheck, IconX, IconChevronDown, IconChevronUp)
- * next-intl::useTranslations
+ * use-intl::useTranslations
  *
  * [OUTPUT]
  * - DevPortSplitPreviewer: Slide-over split preview panel for sandbox web service with viewport controls & live hot reload
@@ -12,10 +12,9 @@
  * Single file < 350 lines. Zero `any` types.
  */
 
-'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { DevPortInfo } from '@/services/devPorts';
 import * as devPortsService from '@/services/devPorts';
 import {

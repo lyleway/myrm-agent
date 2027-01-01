@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../locales/en.json';
@@ -9,8 +9,8 @@ import { BROWSER_SESSION_ACTIONS } from '@/lib/approval/browserSession';
 
 import BrowserSessionView from '../BrowserSessionView';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const LOCALES = { en, zh } as const;
 
@@ -19,9 +19,9 @@ const TECHNICAL_DETAIL = /AES|GCM|~\/|\.myrm|cookie|localstorage/i;
 
 function renderIn(locale: keyof typeof LOCALES, action: (typeof BROWSER_SESSION_ACTIONS)[number], domain = '') {
   return render(
-    <NextIntlClientProvider locale={locale} messages={LOCALES[locale]}>
+    <IntlProvider locale={locale} messages={LOCALES[locale]}>
       <BrowserSessionView action={action} domain={domain} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

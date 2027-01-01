@@ -41,7 +41,7 @@ const stableT = (key: string, values?: Record<string, string>) => {
   return values ? template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '') : template;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

@@ -153,13 +153,27 @@ def test_a_reworded_reason_loses_the_code() -> None:
         assert not isinstance(reworded, CodedReason)
 
 
-def test_only_the_writes_that_change_what_runs_later_are_human_only() -> None:
+def test_the_writes_that_change_what_runs_later_and_the_credential_fills_are_human_only() -> None:
     assert set(HUMAN_ONLY_CODES) == {
         ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE,
         ApprovalReasonCode.GIT_METADATA_WRITE,
+        ApprovalReasonCode.CREDENTIAL_FILL,
     }
     for code in ApprovalReasonCode:
         assert is_human_only(CodedReason("The engine's words", code)) is (code in HUMAN_ONLY_CODES)
+
+
+def test_a_credential_fill_ask_carries_its_code_and_the_credential_label_as_subject() -> None:
+    config = SecurityConfig.workspace(allowed_roots=("/tmp",))
+
+    action, reason = evaluate_tool_call(
+        "browser_credential", {"action": "fill_credential", "ref": "e1", "text": "github"}, config
+    )
+
+    assert action is PermissionAction.ASK
+    assert isinstance(reason, CodedReason)
+    assert (reason.code, reason.subject) == (ApprovalReasonCode.CREDENTIAL_FILL, "github")
+    assert is_human_only(reason)
 
 
 def test_a_reworded_or_uncoded_reason_is_not_human_only() -> None:

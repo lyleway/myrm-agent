@@ -168,7 +168,13 @@ describe('fetchModelsDevData', () => {
     expect(apiRequest).toHaveBeenCalledTimes(1);
 
     await fetchModelsDevData(true);
-    expect(apiRequest).toHaveBeenCalledTimes(2);
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/integrations/models-dev/refresh', {
+      method: 'POST',
+      silent: true,
+      timeout: 15_000,
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/integrations/models-dev', { silent: true, timeout: 15_000 });
+    expect(apiRequest).toHaveBeenCalledTimes(3);
   });
 
   it('rejects an empty catalog and does not cache it', async () => {

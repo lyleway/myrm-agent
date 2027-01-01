@@ -1,5 +1,5 @@
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 import { useChatTurnPrewarm } from '@/hooks/chat/useChatTurnPrewarm';
 import CompanionWidget from '../companion/CompanionWidget';

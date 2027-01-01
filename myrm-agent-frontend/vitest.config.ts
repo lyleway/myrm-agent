@@ -14,14 +14,6 @@ export default defineConfig({
     pool: 'forks',
     maxWorkers: 4,
     exclude: ['**/node_modules/**', '**/dist/**'],
-    server: {
-      deps: {
-        // zod v4 的 ESM 入口以 `export { z }` 命名空间再导出，在 bun 运行时下
-        // Vite SSR transform 会丢失该绑定（zod#6018 / vitest#10359 / oven-sh/bun#21614）。
-        // inline 让 vitest 走 vite 解析编译后的入口，与生产构建一致。
-        inline: ['zod'],
-      },
-    },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

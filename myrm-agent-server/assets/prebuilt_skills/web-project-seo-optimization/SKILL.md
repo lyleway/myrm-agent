@@ -16,7 +16,7 @@ tags:
 allowed-tools: file_read_tool file_write_tool file_edit_tool glob_tool grep_tool bash_code_execute_tool web_fetch_tool web_search_tool browser_navigate_tool browser_snapshot_tool browser_extract_tool
 contract:
   steps:
-    - "Phase 1: Recon — detect framework architecture (Next.js/Astro/Vite/static), route structure, and target scope"
+    - "Phase 1: Recon — detect framework architecture (React/Vite/Astro/static), route structure, and target scope"
     - "Phase 2: Plan — generate SEO-OPTIMIZATION-ROADMAP.md artifact with prioritized P0–P3 checklist"
     - "Phase 3: Audit — scan meta tags, Open Graph, Twitter Cards, JSON-LD schemas, alternate hreflangs, and dead links"
     - "Phase 4: Remediate — in-place code edits, metadata export fixes, sitemap/robots generation, and link repairs"
@@ -26,7 +26,7 @@ contract:
       mitigation: "Strictly adhere to Google Search Central guidelines and natural readability"
       severity: high
     - description: "Overwriting framework-native dynamic metadata APIs with static HTML tags"
-      mitigation: "Detect framework (e.g. Next.js App Router generateMetadata) and export structured metadata objects"
+      mitigation: "Detect framework (e.g. Vite React Router) and export structured metadata objects"
       severity: high
     - description: "SPA soft-404 false negatives (HTTP 200 returning 'Page Not Found' DOM)"
       mitigation: "Combine HTTP status check with DOM heading/title inspection"
@@ -63,7 +63,7 @@ Web Project SEO Optimization transforms raw web projects into high-ranking, stan
 ## Phase 1: Reconnaissance (Architecture & Scope Detection)
 
 1. **Framework & Router Discovery**:
-   - Next.js (App Router `app/` vs Pages Router `pages/` vs Static Export)
+   - Vite/React (SPA vs Static Export)
    - Astro (`src/pages/`, `astro-seo`, content collections)
    - Nuxt / SvelteKit / Remix / Vite SPA / Pure HTML
 2. **Page & Route Cataloging**:
@@ -113,11 +113,11 @@ Generate `SEO-OPTIMIZATION-ROADMAP.md` in the workspace root with prioritized de
 ## Phase 4: Code Remediation
 
 1. **Native Framework Metadata Implementation**:
-   - In Next.js: Implement `export const metadata: Metadata` or `generateMetadata()`.
+   - In React/Vite: set document title and meta description per route.
    - In Astro: Utilize `<SEO ... />` component or standard `<head>` frontmatter bindings.
    - In HTML/SPA: Inject standardized meta template tags.
 2. **Dynamic Sitemap & Robots Generation**:
-   - In Next.js: Create `app/sitemap.ts` and `app/robots.ts`.
+   - In React/Vite: generate `sitemap.xml` and `robots.txt` at build time.
    - In Astro: Configure `@astrojs/sitemap`.
 3. **JSON-LD Schema Injection**:
    - Inject `<script type="application/ld+json">` with Schema.org compliant schema objects.

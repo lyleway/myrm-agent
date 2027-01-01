@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -96,7 +95,7 @@ const stableKnowledgePickerT = (key: string, values?: Record<string, unknown>) =
   return map[key] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'zh-CN',
   useTranslations: () => stableKnowledgePickerT,
 }));

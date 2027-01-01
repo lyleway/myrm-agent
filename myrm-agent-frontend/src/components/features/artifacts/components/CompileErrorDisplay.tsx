@@ -1,5 +1,5 @@
 /**
- * 编译错误显示组件
+ * 离线预览编译/依赖/运行错误展示组件。
  */
 
 import { AlertTriangle, RotateCcw, Info } from 'lucide-react';

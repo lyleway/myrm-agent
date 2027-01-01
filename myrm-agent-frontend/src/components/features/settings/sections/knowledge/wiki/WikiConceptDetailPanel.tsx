@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,8 +17,8 @@
  */
 
 import { useMemo } from 'react';
-import Link from 'next/link';
-import { useLocale, useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useLocale, useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
 import { Card, CardContent, CardHeader } from '@/components/primitives/card';

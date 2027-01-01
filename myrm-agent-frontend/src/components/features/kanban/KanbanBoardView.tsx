@@ -13,12 +13,11 @@
  * 只做组装：数据、移动、选择、泳道与新增表单分别由各自的 hook 持有，界面片段由独立组件渲染，
  * 本文件把它们接在一起并负责跨片段的联动（例如批量移动结束后让被拒的卡片保持选中）。
  */
-'use client';
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useLocale, useTranslations } from 'next-intl';
-import { useSearchParams } from 'next/navigation';
+import dynamic from '@/lib/dynamic';
+import { useLocale, useTranslations } from 'use-intl';
+import { useSearchParams } from '@/lib/router';
 import { toast } from 'sonner';
 import { filterTasksByResponsibility, type ResponsibilityFilter } from '@/lib/kanban/kanbanDecisionFrame';
 import { DndContext, DragOverlay, closestCenter } from '@dnd-kit/core';

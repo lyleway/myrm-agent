@@ -1,5 +1,6 @@
-import { redirect } from 'next/navigation';
+
+import { Navigate } from '@/lib/router';
 
 export default function GrowthRedirect() {
-  redirect('/journey');
+  return <Navigate to="/journey" replace />;
 }

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,8 +15,8 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useSearchParams } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useSearchParams } from '@/lib/router';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import { toast } from '@/hooks/shared/useToast';

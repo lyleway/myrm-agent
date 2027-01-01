@@ -4,13 +4,13 @@ import { render, screen } from '@testing-library/react';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
 const searchParams = new URLSearchParams();
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useSearchParams: () => searchParams,
 }));
 

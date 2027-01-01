@@ -13,7 +13,7 @@ start_myrm_server() {
   for arg in "$@"; do
     [[ "$arg" == "--webui" ]] && wants_webui=1
   done
-  # Default dev: API on 127.0.0.1:8080 — matches Next.js `bun run dev` proxy (API_PORT=8080).
+  # Default dev: API on 127.0.0.1:8080 — matches the Vite dev proxy target (API_PORT=8080).
   if [[ "${wants_webui}" -eq 0 ]]; then
     export HOST="${HOST:-127.0.0.1}"
     export PORT="${PORT:-8080}"

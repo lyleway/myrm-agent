@@ -11,8 +11,9 @@
  * 定价页展示层。USD/WU 数字来自 CP catalog，此处仅保留 UI 元数据。
  */
 
+import { WandSparkles as AiMagicIcon, Cloud as CloudIcon, Gem as Diamond02Icon, Rocket as Rocket01Icon, Layers as Layers01Icon } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { AiMagicIcon, CloudIcon, Diamond02Icon, Rocket01Icon, Layers01Icon } from 'hugeicons-react';
+
 import type { BillingCatalogPlan, BillingPlanKey } from '@/lib/cp-billing';
 
 export type { BillingPlanKey, PaidBillingPlanKey } from '@/lib/cp-billing';

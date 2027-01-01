@@ -18,7 +18,7 @@ import {
   showsLocalIntegrationTabs,
 } from '@/lib/deploy-mode';
 
-const ENV_KEYS = ['NEXT_PUBLIC_DEPLOY_MODE', 'NEXT_PUBLIC_API_BASE_URL', 'NEXT_PUBLIC_BACKEND_BASE_URL'] as const;
+const ENV_KEYS = ['VITE_DEPLOY_MODE', 'VITE_API_BASE_URL', 'VITE_BACKEND_BASE_URL'] as const;
 
 function snapshotEnv(): Record<string, string | undefined> {
   return Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -67,8 +67,8 @@ describe('getAgentApiBaseUrl', () => {
   });
 
   it('falls back to the configured backend in sandbox builds', () => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
-    process.env.NEXT_PUBLIC_BACKEND_BASE_URL = 'https://backend.example.com';
+    process.env.VITE_DEPLOY_MODE = 'sandbox';
+    process.env.VITE_BACKEND_BASE_URL = 'https://backend.example.com';
 
     expect(getAgentApiBaseUrl()).toBe('https://backend.example.com/v1');
   });
@@ -76,14 +76,14 @@ describe('getAgentApiBaseUrl', () => {
 
 describe('deploy mode resolution', () => {
   it('defaults to tauri when the env is absent', () => {
-    delete process.env.NEXT_PUBLIC_DEPLOY_MODE;
+    delete process.env.VITE_DEPLOY_MODE;
     expect(getDeployMode()).toBe('tauri');
     expect(isSandbox()).toBe(false);
     expect(isSandboxAuthBuild()).toBe(false);
   });
 
   it('reports sandbox builds and login redirects', () => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
+    process.env.VITE_DEPLOY_MODE = 'sandbox';
     expect(getDeployMode()).toBe('sandbox');
     expect(isSandbox()).toBe(true);
     expect(isSandboxAuthBuild()).toBe(true);

@@ -16,7 +16,7 @@ from myrm_agent_harness.toolkits.browser.snapshot.aria_types import RefInfo
 
 _TOOL_PATH = (
     Path(__file__).resolve().parents[4]
-    / "src/myrm_agent_harness/toolkits/browser/domain_skills/builtin/x-com/tools/get_timeline_posts.py"
+    / "src/myrm_agent_harness/toolkits/browser/domain_skills/builtin/x_com/tools/get_timeline_posts.py"
 )
 _MODULE_NAME = "myrm_agent_harness_x_com_get_timeline_posts"
 

@@ -27,7 +27,7 @@ const translators: Record<string, (key: string, values?: Record<string, string>)
   common: inEnglish('common'),
   workspace: (key, values) => (values ? `${key}:${values.name}` : key),
 };
-vi.mock('next-intl', () => ({ useTranslations: (namespace: string) => translators[namespace] }));
+vi.mock('use-intl', () => ({ useTranslations: (namespace: string) => translators[namespace] }));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -53,7 +53,7 @@ vi.mock('@/lib/api', () => ({
 }));
 
 // The rich-media renderers are loaded on demand and are not what these tests are about.
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: () => () => null,
 }));
 

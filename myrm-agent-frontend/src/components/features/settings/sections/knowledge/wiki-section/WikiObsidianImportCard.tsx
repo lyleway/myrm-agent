@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiImport::WikiImportController (POS: Obsidian 导入状态、选择器引用与动作)
@@ -6,7 +5,7 @@
  * [POS] 总览页的 Obsidian 导入卡; 迁移向导交接的 vault 路径会滚动到此卡并自动导入。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconBook, IconDatabase, IconExplore } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

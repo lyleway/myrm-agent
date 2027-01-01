@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * A path approval offers the folders the harness planned; ticking the box sends exactly those with the approval,
@@ -12,7 +11,7 @@ import type { ToolApprovalRequest } from '@/store/chat/types';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));

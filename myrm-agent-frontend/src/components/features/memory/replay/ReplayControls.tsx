@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  * Session replay control bar. Owns playback interaction chrome; parent player supplies time/playback state.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconAlertTriangle, IconPlay, IconStop } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { ReplayEventMarker } from '@/components/features/memory/replay/replayTimeline';

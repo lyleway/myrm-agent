@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: toolApproval.guidance 文案)
+ * - use-intl::useTranslations (POS: toolApproval.guidance 文案)
  *
  * [OUTPUT]
  * - GuidanceSection: 审批卡里「给 Agent 补充说明」的折叠输入；收起时有内容会显示提示徽标
@@ -12,7 +11,7 @@
  */
 
 import { ChevronDown, ChevronRight, MessageSquarePlus } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Badge } from '@/components/primitives/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/primitives/collapsible';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import { useState, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import useChatStore from '@/store/useChatStore';
 import useWorkspaceStore from '@/store/useWorkspaceStore';
 import { useShallow } from 'zustand/react/shallow';

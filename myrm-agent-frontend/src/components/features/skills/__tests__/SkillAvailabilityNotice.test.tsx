@@ -10,11 +10,11 @@ import type { Skill, SkillRequires } from '@/store/skill/types';
 const translate = (key: string): string => key;
 const stableT = Object.assign(translate, { has: () => true });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({
     href,
     children,
@@ -28,7 +28,7 @@ vi.mock('next/link', () => ({
       href={href}
       onClick={(event) => {
         onClick?.(event);
-        // Next's client-side navigation takes over the click, so the browser never follows the href itself.
+        // SPA client-side navigation takes over the click, so the browser never follows the href itself.
         event.preventDefault();
       }}
     >

@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X } from 'lucide-react';
 import { ADVISOR_QUESTION_MAX_LENGTH } from '@/lib/constants/advisor-question';
 import { askAdvisor, clearAdvisorMessages, fetchAdvisorMessages, type AdvisorMessage } from '@/services/copilot';

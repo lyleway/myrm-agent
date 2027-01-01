@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => h.router,
   useSearchParams: () => h.searchParams,
 }));

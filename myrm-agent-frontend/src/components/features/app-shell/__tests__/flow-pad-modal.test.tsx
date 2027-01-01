@@ -21,7 +21,7 @@ vi.mock('@/store/useAgentStore', () => ({
   __esModule: true,
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => mockUseLocale(),
 }));
@@ -53,10 +53,6 @@ vi.mock('@/lib/utils/toast', () => ({
 
 vi.mock('@/lib/utils/classnameUtils', () => ({
   cn: (...args: string[]) => args.filter(Boolean).join(' '),
-}));
-
-vi.mock('@radix-ui/react-visually-hidden', () => ({
-  VisuallyHidden: ({ children }: { children: React.ReactNode }) => <span style={{ display: 'none' }}>{children}</span>,
 }));
 
 import { FlowPadModal } from '../flow-pad-modal';

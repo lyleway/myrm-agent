@@ -6,7 +6,7 @@ import * as workspaceTrustService from '@/services/workspaceTrust';
 // Echo the interpolation values too, so counts are asserted along with the keys.
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

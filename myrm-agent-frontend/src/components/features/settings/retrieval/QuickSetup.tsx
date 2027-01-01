@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Label } from '@/components/primitives/label';
 import { QUICK_SETUP_PROVIDERS } from '@/lib/search/retrievalProviders';
 import OptionSelect from '../OptionSelect';

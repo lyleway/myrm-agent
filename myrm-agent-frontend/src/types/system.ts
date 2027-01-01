@@ -11,10 +11,7 @@ export interface SystemConfig {
   /** 是否允许远程访问 */
   enableRemoteAccess: boolean;
 
-  /** WebUI 前端服务端口（Next.js Server） */
-  webuiPort: number;
-
-  /** API 后端服务端口（Python FastAPI） */
+  /** WebUI 模式下 Python 服务（API + 静态 SPA）端口；Desktop 模式后端固定 8080 */
   apiPort: number;
 
   /** 是否需要密码（远程访问时强制开启） */
@@ -58,7 +55,6 @@ export interface SystemConfig {
 export const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   enableWebUIMode: false,
   enableRemoteAccess: false,
-  webuiPort: 3000,
   apiPort: 25808,
   requirePassword: true,
   closeToTray: true,

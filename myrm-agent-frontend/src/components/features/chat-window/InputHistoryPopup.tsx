@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - InputHistoryPopupState from useInputHistory
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - InputHistoryPopup: 输入框上方的历史条目弹窗。
@@ -13,7 +12,7 @@
  */
 
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import type { InputHistoryPopupState } from '@/hooks/message-input/useInputHistory';
 
 /** Up to a week back an entry reads as "5 minutes ago"; older ones as a date. */

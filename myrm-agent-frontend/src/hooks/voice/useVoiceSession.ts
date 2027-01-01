@@ -19,7 +19,6 @@
  * and window events live in hooks/voice/session/.
  */
 
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSpeechInput, type SpeechMode } from './useSpeechInput';

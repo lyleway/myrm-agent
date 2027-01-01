@@ -1,7 +1,7 @@
-'use client';
 
+import { LayoutDashboard as DashboardBrowsingIcon, Pin as PinIcon, Trash2 as Delete02Icon, Undo2 as UndoIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { toast } from '@/hooks/shared/useToast';
 import {
@@ -13,7 +13,7 @@ import {
   type PreferenceFacet,
   type PreferenceFacetListResponse,
 } from '@/services/memory/preferences';
-import { DashboardBrowsingIcon, PinIcon, Delete02Icon, UndoIcon } from 'hugeicons-react';
+
 import { REVEAL_ON_HOVER } from '@/lib/utils/a11y';
 
 const LIFECYCLE_CONFIG: Record<string, { color: string; dotColor: string }> = {

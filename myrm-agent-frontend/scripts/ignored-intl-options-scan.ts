@@ -1,7 +1,7 @@
 /**
- * next-intl 忽略的翻译选项静态扫描：找出 `t(key, { defaultValue })` / `t(key, { defaultMessage })` 这类调用。
+ * use-intl 忽略的翻译选项静态扫描：找出 `t(key, { defaultValue })` / `t(key, { defaultMessage })` 这类调用。
  *
- * next-intl 没有这两个选项（那是 i18next / react-intl 的写法）：键缺失时它返回 `命名空间.key` 路径，
+ * use-intl 没有这两个选项（那是 i18next / react-intl 的写法）：键缺失时它返回 `命名空间.key` 路径，
  * 不读兜底文案。写上它们只会制造「缺键也不会露馅」的错觉，兜底串从不显示，却一直留在代码里，
  * 还会让测试用本地 mock 伪造出用户从未见过的文案。需要兜底时用 `lib/i18n/translateOrRaw`。
  *
@@ -45,7 +45,7 @@ function ignoredOptionName(property: ObjectPropertyKind): IgnoredIntlOptionName 
   return name === 'defaultValue' || name === 'defaultMessage' ? name : null;
 }
 
-/** 返回源码里全部被 next-intl 忽略的翻译选项，按出现顺序。 */
+/** 返回源码里全部被 use-intl 忽略的翻译选项，按出现顺序。 */
 export function findIgnoredIntlOptions(source: string, fileName: string): IgnoredIntlOption[] {
   const found: IgnoredIntlOption[] = [];
 

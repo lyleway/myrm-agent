@@ -17,7 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import { suggestReferences, type ReferenceSuggestion } from '@/services/chat';
 import { searchCitableChats } from '@/services/chatHistorySearch';
 import useChatStore from '@/store/useChatStore';

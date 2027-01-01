@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/primitives/skeleton';
 import { IconLoader, IconGlobe } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';

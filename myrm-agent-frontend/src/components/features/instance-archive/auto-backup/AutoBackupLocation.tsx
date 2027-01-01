@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,9 +12,10 @@
  * the folder is usable, and the card shows its localized reason.
  */
 
+import { RotateCcw as ArrowCounterClockwise, FolderOpen } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { ArrowCounterClockwise, FolderOpen } from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
 import { desktopBridge } from '@/lib/desktopBridge';
@@ -80,7 +80,7 @@ export const AutoBackupLocation = memo(function AutoBackupLocation({
               disabled={disabled}
               onClick={() => void browse()}
             >
-              <FolderOpen className="h-3.5 w-3.5" weight="bold" />
+              <FolderOpen className="h-3.5 w-3.5" />
               {t('browse')}
             </Button>
           )}
@@ -102,7 +102,7 @@ export const AutoBackupLocation = memo(function AutoBackupLocation({
               disabled={disabled}
               onClick={() => void onChange(null)}
             >
-              <ArrowCounterClockwise className="h-3.5 w-3.5" weight="bold" />
+              <ArrowCounterClockwise className="h-3.5 w-3.5" />
               {t('useDefault')}
             </Button>
           )}

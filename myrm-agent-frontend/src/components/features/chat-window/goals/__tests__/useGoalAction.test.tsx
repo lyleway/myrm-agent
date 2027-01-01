@@ -16,7 +16,7 @@ const { postMock, sonnerToast, stableT, storeActions } = vi.hoisted(() => ({
   storeActions: { updateGoalStatus: vi.fn(), refreshActiveGoal: vi.fn() },
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: sonnerToast }));
 vi.mock('@/store/chat/goals/goalActionClient', () => ({ postGoalAction: postMock }));
 vi.mock('@/store/chat/goals/useGoalStore', () => ({ useGoalStore: { getState: () => storeActions } }));

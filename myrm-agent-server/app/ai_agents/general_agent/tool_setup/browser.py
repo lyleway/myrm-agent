@@ -1,6 +1,6 @@
 """[INPUT]
 - app.ai_agents.general_agent.tool_setup.base::ToolSetupBaseMixin (POS: 各工具族 mixin 共同继承，避免重复声明宿主属性。)
-- app.ai_agents.general_agent.tool_setup.common::_build_download_config (POS: 只放无 self 依赖的判断/构造工具，供各工具族 mixin 复用。)
+- app.ai_agents.general_agent.tool_setup.common::_build_download_config, _build_script_step_policy (POS: 只放无 self 依赖的判断/构造工具，供各工具族 mixin 复用。)
 - app.config.browser::ensure_browser_pool (POS: 唯一建池入口)
 - app.core.security.browser_vault::get_global_session_vault / get_agent_session_vault (POS: 全局与按 agent_id 物理隔离的浏览器会话保险库)
 
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .base import ToolSetupBaseMixin
-from .common import _build_download_config
+from .common import _build_download_config, _build_script_step_policy
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
@@ -132,7 +132,10 @@ class BrowserToolsMixin(ToolSetupBaseMixin):
 
             logger.warning(f"BrowserSession created: context_key={browser_context_key} (thread_id={thread_id})")
 
-            browser_tools = create_browser_tools(browser_session)
+            browser_tools = create_browser_tools(
+                browser_session,
+                step_policy=_build_script_step_policy(workspace_root, merged_security),
+            )
             # Browser tools are high frequency if enabled
             tools.extend(browser_tools)
             self._browser_session = browser_session

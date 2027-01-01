@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Check, ExternalLink, Link2Off, LinkIcon, Loader2, RefreshCw } from 'lucide-react';
 import {

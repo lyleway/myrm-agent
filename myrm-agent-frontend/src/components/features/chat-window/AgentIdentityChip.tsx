@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,10 +14,10 @@
  */
 
 import { useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
-import { AiNetworkIcon, BotIcon } from 'hugeicons-react';
-import { BookOpen, Check, ChevronDown, RotateCcw, Settings, SlidersHorizontal } from 'lucide-react';
+import { useRouter } from '@/lib/router';
+import { useLocale, useTranslations } from 'use-intl';
+
+import { BookOpen, Check, ChevronDown, RotateCcw, Settings, SlidersHorizontal, Network as AiNetworkIcon, Bot as BotIcon } from 'lucide-react';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { findLucideIcon } from '@/components/agent/lucide-icon-resolver';
 import { AgentIndicatorAvatar } from '@/components/features/message-input-actions/AgentIndicatorAvatar';

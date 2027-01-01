@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,8 +16,8 @@
  */
 
 import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { IconLoader, IconGitBranch } from '@/components/features/icons/PremiumIcons';
 import { forkConversation } from '@/services/fork-api';
 import { toast } from '@/lib/utils/toast';

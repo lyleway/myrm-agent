@@ -1,7 +1,6 @@
-'use client';
 
 import ChatWindowNew from '@/components/features/chat-window/ChatWindow';
-import { useParams } from 'next/navigation';
+import { useParams } from '@/lib/router';
 
 const Page = () => {
   const params = useParams();

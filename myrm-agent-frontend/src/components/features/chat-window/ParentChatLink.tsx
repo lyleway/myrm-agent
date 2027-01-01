@@ -14,12 +14,11 @@
  * the link (or a late answer) of another chat.
  */
 
-'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { ArrowLeft } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { getForkInfo } from '@/services/fork-api';
 
 interface ParentChatLinkProps {

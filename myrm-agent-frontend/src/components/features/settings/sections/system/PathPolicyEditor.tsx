@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconFolder } from '@/components/features/icons/PremiumIcons';
 import { IconLock, IconPlus, IconX } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';

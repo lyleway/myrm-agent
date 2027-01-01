@@ -13,7 +13,7 @@
  * 把它们接到 `composer/` 下各自负责展示或分流的单元上。桌面主行与选项区由 composer-options 承载，手机用「+」打开操作表。
  */
 import { useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { CommandPalette } from '@/components/features/app-shell/command-palette';
 import { useMessageInput } from '@/hooks/message-input/useMessageInput';

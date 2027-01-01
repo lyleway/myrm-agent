@@ -23,6 +23,7 @@ _PERMISSION_LABELS: dict[str, tuple[str, str]] = {
     "code_interpreter": ("代码执行", "Code execution"),
     "browser_navigate": ("网页浏览", "Web navigation"),
     "browser_fill": ("表单填写", "Form filling"),
+    "browser_credential": ("凭据填写", "Credential fill"),
     "browser_upload": ("文件上传", "File upload"),
     "browser_download": ("文件下载", "File download"),
     "browser_session": ("浏览器会话", "Browser session"),

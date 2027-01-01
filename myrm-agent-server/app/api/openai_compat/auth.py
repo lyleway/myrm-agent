@@ -11,6 +11,7 @@ import hashlib
 from datetime import UTC, datetime
 
 from fastapi import Header, HTTPException
+from myrm_agent_harness.api import as_utc
 from sqlalchemy import select, update
 
 from app.database.connection import get_session
@@ -74,8 +75,7 @@ async def _verify_strict(raw_key: str) -> str:
         if api_key.expires_at:
             expires = api_key.expires_at
             now = datetime.now(UTC)
-            if expires.tzinfo is None:
-                expires = expires.replace(tzinfo=UTC)
+            expires = as_utc(expires)
             if expires < now:
                 raise HTTPException(
                     status_code=403,

@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DndContext } from '@dnd-kit/core';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';
 import { expectNonNull } from '@/test-utils/expectDefined';
 import { KanbanDropColumn } from '../KanbanDndComponents';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

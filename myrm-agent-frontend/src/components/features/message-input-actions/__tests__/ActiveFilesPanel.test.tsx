@@ -17,7 +17,7 @@ const translatorFor = (namespace: string) => {
   return t;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => translatorFor(namespace),
 }));
 

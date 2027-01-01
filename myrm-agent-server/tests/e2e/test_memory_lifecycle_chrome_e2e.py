@@ -306,7 +306,7 @@ _MEMORY_LIFECYCLE_PROBE_JS = """(async () => {
   const retryBtn = timeline?.querySelector('button');
   const retryText = (retryBtn?.textContent || '').trim();
   // Must match a real rendered retry control — body.textContent also contains
-  // next-intl bundles ("Retry extraction") and causes false positives.
+  // i18n bundles ("Retry extraction") and causes false positives.
   const hasRetry =
     !!retryBtn
     && /Retry extraction|重试提取/i.test(

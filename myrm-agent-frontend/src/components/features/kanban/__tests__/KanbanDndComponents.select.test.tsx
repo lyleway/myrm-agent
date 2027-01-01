@@ -3,14 +3,14 @@ import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DndContext } from '@dnd-kit/core';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';
 import { KanbanDropColumn } from '../KanbanDndComponents';
 import { useKanbanDnD } from '../useKanbanDnD';
 
 const stableT = (key: string, values?: Record<string, string>) => (values?.title ? `${key}:${values.title}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

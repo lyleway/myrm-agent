@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,8 +14,8 @@
  */
 
 import { memo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { AlertTriangle, XCircle } from 'lucide-react';
 import { useReadinessText } from '@/components/agent/useReadinessText';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';

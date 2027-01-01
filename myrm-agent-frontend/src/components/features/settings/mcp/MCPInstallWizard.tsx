@@ -1,5 +1,5 @@
 import { memo, useId, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconAlertTriangle, IconExternalLink, IconGlobe, IconTerminal } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { McpRegistryInstallRequest } from '@/lib/utils/mcp-config';

@@ -1,10 +1,9 @@
-'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo, forwardRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X, Loader2, Calendar } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { HISTORY_SEARCH_MAX_LENGTH } from '@/lib/constants/chat-history-search';
 import { cn } from '@/lib/utils/classnameUtils';

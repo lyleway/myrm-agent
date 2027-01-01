@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,8 +14,8 @@
  */
 
 import { memo, useId, useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { Archive, Check, ExternalLink, Edit3, Lock, MessageCircle, RotateCcw, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent } from '@/components/primitives/card';

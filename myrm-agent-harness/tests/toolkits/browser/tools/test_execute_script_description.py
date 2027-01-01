@@ -13,6 +13,7 @@ from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.snapshot.aria_types import RefInfo
 from myrm_agent_harness.toolkits.browser.tools import create_browser_tools, script_runtime
 from myrm_agent_harness.toolkits.browser.tools.execute_script import _SCRIPT_TIMEOUT_S, create_execute_script_tool
+from tests.toolkits.browser._script_steps import allow_every_step
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def test_wire_description_states_the_script_contract(session: MagicMock) -> None
 
 @pytest.mark.asyncio
 async def test_runtime_honours_the_stated_contract(session: MagicMock, tmp_path: Path) -> None:
-    tool = create_execute_script_tool(session)
+    tool = create_execute_script_tool(session, step_policy=allow_every_step)
     script = "await session.interact('click', 'e1')\nprint(refs['e1']['role'], refs['e1']['name'])"
 
     result = await tool.ainvoke({"script": script})

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconWifi } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import { toast } from '@/lib/utils/toast';
@@ -41,7 +40,7 @@ import AgentCommerceBudgetSection from './AgentCommerceBudgetSection';
  * - Desktop 模式：仅显示系统信息
  * - Tauri 模式：
  *   - 配置 WebUI 服务（启用/禁用、远程访问、密码）
- *   - 配置端口（Next.js 前端端口、FastAPI 后端端口）
+ *   - 配置端口（WebUI 静态前端端口、FastAPI 后端端口）
  *   - 显示本地和远程访问地址
  *   - 提供重启应用功能
  */

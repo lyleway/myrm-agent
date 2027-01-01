@@ -19,7 +19,6 @@
  * 虚拟列表的滚动意图识别与翻页。输入框草稿等无关的 store 写入不会让列表重新渲染。
  */
 
-'use client';
 
 import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';

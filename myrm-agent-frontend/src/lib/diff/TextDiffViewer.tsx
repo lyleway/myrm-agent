@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] diff::createPatch (POS: 文本 diff 生成，带耗时上限); lib/diff/DiffViewer (POS: unified diff 可视化)
@@ -7,7 +6,7 @@
  */
 
 import { memo, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { createPatch } from 'diff';
 import { cn } from '@/lib/utils/classnameUtils';
 import { DiffViewer, type DiffViewerProps } from '@/lib/diff/DiffViewer';

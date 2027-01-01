@@ -5,7 +5,7 @@ import CronRunSteps from '../CronRunSteps';
 import type { CronRun } from '@/services/cron';
 
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,10 +14,10 @@
  */
 
 import { memo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { CheckCircle2, LayoutGrid } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { buildKanbanBoardDeepLink } from '@/lib/kanban/kanbanChatBoard';
 
 export interface KanbanTaskCreatedResult {

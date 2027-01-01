@@ -1,4 +1,5 @@
 import { apiRequest, fetchWithTimeout } from '@/lib/api';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 import type { ActionMode, ModelSelection } from '@/store/chat/types';
 import { requestManager } from '@/lib/utils/requestManager';
 import type { MentionReferencePayload } from './references';
@@ -136,8 +137,8 @@ export const cancelAgentRequest = async (messageId: string): Promise<{ cancelled
  * Cancel the active agent run for a chat (mobile remote / no workspace pane).
  */
 export const cancelActiveChatAgent = async (chatId: string): Promise<{ cancelled: boolean; chat_id: string }> => {
-  const { isMobileRemoteSurface, mobileRemotePost } = await import('@/lib/mobileRemote');
   if (isMobileRemoteSurface()) {
+    const { mobileRemotePost } = await import('@/lib/mobileRemote');
     return mobileRemotePost<{ cancelled: boolean; chat_id: string }>(`/api/v1/agents/chats/${chatId}/cancel`, {});
   }
   return apiRequest(`/agents/chats/${chatId}/cancel`, {
@@ -155,13 +156,13 @@ export const startChatTurnPrewarm = async (
   chatId: string,
   request: ChatTurnPrewarmRequest,
 ): Promise<{ started: boolean; chat_id: string }> => {
-  const { isMobileRemoteSurface, mobileRemotePost } = await import('@/lib/mobileRemote');
   const body = {
     agent_id: request.agentId ?? null,
     action_mode: request.actionMode ?? 'agent',
     incognito_mode: request.incognitoMode ?? false,
   };
   if (isMobileRemoteSurface()) {
+    const { mobileRemotePost } = await import('@/lib/mobileRemote');
     return mobileRemotePost<{ started: boolean; chat_id: string }>(`/api/v1/agents/chats/${chatId}/prewarm`, body);
   }
   return apiRequest(`/agents/chats/${chatId}/prewarm`, {
@@ -175,9 +176,9 @@ export const cancelChatTurnPrewarm = async (
   chatId: string,
   agentId?: string | null,
 ): Promise<{ cancelled: boolean; chat_id: string }> => {
-  const { isMobileRemoteSurface, mobileApiRequest } = await import('@/lib/mobileRemote');
   const query = agentId ? `?agent_id=${encodeURIComponent(agentId)}` : '';
   if (isMobileRemoteSurface()) {
+    const { mobileApiRequest } = await import('@/lib/mobileRemote');
     return mobileApiRequest<{ cancelled: boolean; chat_id: string }>(`/api/v1/agents/chats/${chatId}/prewarm${query}`, {
       method: 'DELETE',
     });

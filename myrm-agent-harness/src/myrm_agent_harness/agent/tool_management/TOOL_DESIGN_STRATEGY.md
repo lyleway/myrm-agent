@@ -89,7 +89,7 @@ class ToolLayer(IntEnum):
 
 | 三问 | 判据 | Myrm 现状 | 判定 |
 |------|------|-----------|------|
-| 目录够大吗 | Anthropic：工具 ≥10 个、定义 >10K token、选择准确率下降、聚合 200+ MCP 工具、工具库持续增长，任一成立即可考虑；Claude Code 的 auto 模式在可延迟定义达到上下文窗口 10% 时才启用 | 默认 profile 13 个工具；含 schema 的 Turn-1 工具块：规划口径 8,255（`scripts/measure_tool_schema_tokens.py`，含每工具 65 的 wrapper 估算常数），实际序列化载荷口径约 6.4K（6,392；门禁口径，不含 OS hint，门禁上限 6,540），两者均为实测，均低于 10K 线；约占 200K 窗口的 3.2%–4.1%（128K 窗口 5.0%–6.4%），未到 10%；32K 窗口则占 19.5%–25.2%，已超过 10%，而内置面不随窗口缩放：窗口 ≤32,768 时只有外部服务整体降级为脚本（`agent/_factory/direct_budget.py`）；web_fetch 自身：规划口径 274，实际序列化载荷 190–474（英文 / 中文 × 有无检索服务：英文无检索 190、中文无检索 195、英文带检索 439、中文带检索 474；默认英文无检索 190；路由提示只在浏览器工具一侧，不计入 web_fetch），约占 200K 窗口的 0.10%–0.24% | 满足可考虑条件 |
+| 目录够大吗 | Anthropic：工具 ≥10 个、定义 >10K token、选择准确率下降、聚合 200+ MCP 工具、工具库持续增长，任一成立即可考虑；Claude Code 的 auto 模式在可延迟定义达到上下文窗口 10% 时才启用 | 默认 profile 13 个工具；含 schema 的 Turn-1 工具块：规划口径 8,255（`scripts/measure_tool_schema_tokens.py`，含每工具 65 的 wrapper 估算常数），实际序列化载荷口径约 6.4K（6,390；门禁口径，不含 OS hint，门禁上限 6,540），两者均为实测，均低于 10K 线；约占 200K 窗口的 3.2%–4.1%（128K 窗口 5.0%–6.4%），未到 10%；32K 窗口则占 19.5%–25.2%，已超过 10%，而内置面不随窗口缩放：窗口 ≤32,768 时只有外部服务整体降级为脚本（`agent/_factory/direct_budget.py`）；web_fetch 自身：规划口径 274，实际序列化载荷 190–474（英文 / 中文 × 有无检索服务：英文无检索 190、中文无检索 195、英文带检索 439、中文带检索 474；默认英文无检索 190；路由提示只在浏览器工具一侧，不计入 web_fetch），约占 200K 窗口的 0.10%–0.24% | 满足可考虑条件 |
 | 是头部还是长尾 | Anthropic：最常用的 3–5 个工具保持非延迟 | 头部：Fast 搜索的深度流程是 web_search → web_fetch → 回答，且 Fast 面不挂 shell 与浏览器（`services/agent/params/conversion/tool_surface.py`）；完成守卫把它计为外部证据（`external_evidence.py` 的 `_EXTERNAL_EVIDENCE_TOOLS`）；130 个预置技能中 13 个在 allowed-tools 声明它；`file_read_tool` 的描述把读网页路由给它 | 头部，不应延迟 |
 | 发现机制保缓存、成本摊得薄吗 | Anthropic 原生延迟以 tool_reference 内联追加、前缀不动；tools 位于缓存层级最前，改动会使其后全部缓存失效。Claude Code：不支持的模型与部署回退为首轮全量加载；每次发现多一轮往返，压缩后需重新发现 | 多供应商、无原生机制；`PROMPT_CACHE_PRACTICE.md` §2.1.1 禁止追加非 Turn1 schema（§11.2）；自建发现桥的定义体量（实测数百 token）大于 web_fetch 本身，只有摊给大量冷门工具才赚 | 不成立，延迟净亏 |
 
@@ -134,7 +134,7 @@ class ToolLayer(IntEnum):
 
 | 子类 | 加载条件 | 典型工具 | Token 消耗 |
 |------|---------|---------|----------:|
-| 能力发现网关（**TURN1**，条件绑定） | `hidden_skill_count > 0` 且存在 model_invocable bound skills；线程里的技能目录已把模型引到它时由 `retain` 保持挂载（少一个工具会让整段前缀的缓存失效） | skill_search_tool | 277（条件绑定；未挂载 `skill_market_tool` 时 289） |
+| 能力发现网关（条件绑定） | `hidden_skill_count > 0` 且存在 model_invocable、available 的已绑定技能时挂载（Turn1 或续接线程越过内联预算；后者重编译 agent graph）；线程里的技能目录已把模型引到它时由 `retain` 保持挂载（少一个工具会让整段前缀的缓存失效） | skill_search_tool | 277（条件绑定；未挂载 `skill_market_tool` 时 289） |
 | 技能管理与市场 | 启用技能市场/管理 | skill_manage_tool, skill_market_tool | ~513 |
 | 会话搜索（opt-in） | `memoryEnableConversationSearch=true` 且非无痕 | `memory_search_tool`（corpus=sessions ACL；不新增独立工具） | 含于 memory×3；开启后 memory_search 的 description 约增 120、args schema 约增 60：未开启时 schema 不带 `corpus` 与 `expand_*` |
 | 浏览器工具 | `enabled_builtin_tools: browser` | browser_navigate_tool, browser_snapshot_tool, ... (8个) | ~762 |
@@ -149,7 +149,7 @@ class ToolLayer(IntEnum):
 #### 2.2.4 EXTERNAL 层 (Layer 4) - 外部业务层
 
 - **特征**: 框架外集成 — server vendor、MCP direct、OpenAPI、未登记动态工具
-- **缓存**: 整段位于 harness 三层之后；MCP 增删不影响 CORE/HIGH_PRIORITY/EXTENDED 前缀
+- **缓存**: 整段位于 harness 三层之后；MCP 增删不影响 CORE/HIGH_PRIORITY/EXTENDED 前缀；System 位于 Tools 之后需随之重算；运行期 `tools/list_changed` 只刷新执行层，模型可见代理工具冻结（`PROMPT_CACHE_PRACTICE.md` §2.1.1）
 - **工具数量**: 登记 **5** EXTERNAL（server bootstrap；见 TOOL_COUNT 块）
 - **默认**: 未在 `_TOOL_LAYERS` 登记的工具名默认 EXTERNAL + WARNING
 
@@ -345,7 +345,7 @@ const staleCoreSkills = useMemo(
 |------|------:|---------|
 | System Prompt 层 | ~1,937 | `messages[0]` 1,164（跨用户共享缓存）+ widget 能力声明 348 + 跟随用户输入的 canary ≈53、安全边界 299 与可访问目录 ≈73 |
 | CORE 工具层 | ~1,536 | 始终缓存 |
-| HIGH_PRIORITY 工具层 | ~2,452 | 默认缓存 |
+| HIGH_PRIORITY 工具层 | ~2,450 | 默认缓存 |
 | EXTENDED 工具层 | ~0 | 默认 profile 无附加 |
 | schema wrapper 包装 | ~845 | 13 工具 × 65（仅 API 包装，**不含**参数 schema；参数 schema 约 3,422，`measure_tool_schema_tokens.py` 实测） |
 | 动态注入 | ~1,200 | 同用户会话内稳定 |
@@ -363,8 +363,8 @@ Turn1 默认 bind 的 13 个工具分层（数量以 `tool_layers.py` 注册表�
 | 层级 | 数量 | 描述 Token | 工具 |
 |------|-----:|----------:|------|
 | CORE | 8 | 1,536 | `web_fetch` + `bash_code_execute` + `bash_process` + `file_edit/read/write` + `glob` + `grep` |
-| HIGH_PRIORITY | 5 | 2,452 | `web_search` + `memory_search/save/manage` + `skill_select` |
-| **合计** | **13** | **3,988** | 另计 schema wrapper 845（13 × 65，仅 API 包装）→ **合计 4,833**；参数 schema 另计约 3,422（`measure_tool_schema_tokens.py` 实测） |
+| HIGH_PRIORITY | 5 | 2,450 | `web_search` + `memory_search/save/manage` + `skill_select` |
+| **合计** | **13** | **3,986** | 另计 schema wrapper 845（13 × 65，仅 API 包装）→ **合计 4,831**；参数 schema 另计约 3,422（`measure_tool_schema_tokens.py` 实测） |
 
 ### 7.2 条件加载 (Conditional Load)
 
@@ -455,13 +455,13 @@ MCP 工具的定义要连上服务才知道真实 token，配置面板只数服�
 
 ### 10.2 工具级延迟加载
 
-Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_tool`（`hidden_skill_count > 0` 时挂载；线程里的技能目录已把模型引到它之后，整个线程保持挂载）；MCP 与 OpenAPI 的工具走 Direct FC 或 PTC（§2.5）。准确表述是：只有「技能级检索 + PTC」，没有「工具级延迟加载」。
+Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_tool`（`hidden_skill_count > 0` 且存在可搜索的 model_invocable 已绑定技能时挂载；续接线程越过内联预算时首次挂载并重编译 agent graph；线程里的技能目录已把模型引到它之后，整个线程保持挂载）；MCP 与 OpenAPI 的工具走 Direct FC 或 PTC（§2.5）。准确表述是：只有「技能级检索 + PTC」，没有「工具级延迟加载」。
 
 不提供盲调形态的网关：`catalog_invoke` / `capability_invoke` / RUNTIME proxy gateway 只给工具名与 `arguments: dict`，不把真实 schema 交给模型，准确性劣于 PTC；`invoke_deferred_tool`（入参就是 `arguments: dict`）同属此类。
 
 15K 共享池（`agent/_factory/direct_budget.py::AGGREGATE_DIRECT_TOKEN_BUDGET`）是经验预算（两到三个约 5K 的中型服务直挂），不是实测的盈亏平衡点；Anthropic 公开的 token 门槛是 >10K（工具数 ≥10 也是触发条件，见 §2.2.1）。标定入口是 `tests/performance/ptc_bench`。
 
-**内置工具为什么不做运行期延迟**：缓存不是理由。延迟是否伤缓存取决于投递方式（`PROMPT_CACHE_PRACTICE.md` §2.1.1）：往 `tools[]` 追加或替换定义的做法会使其后的 System 与消息前缀失效，不改 `tools[]` 的桥接工具、PTC 与供应商原生检索不会。真正的理由有两条：延迟省下的词元在支持缓存的供应商上多半已被命中折价（命中的输入价低于未命中，折扣随供应商而定；按全价省的只有新对话首轮、缓存过期与切换开关的轮次），而代价是发现的往返与选择准确率（见下一段的记忆工具实测）。首轮体积改由静态精简控制：默认 13 个工具的线上载荷由 `tests/architecture/test_tool_wire_budget_gate.py` 逐工具与合计锁定（宿主无关口径 6,392，合计上限 6,540）。
+**内置工具为什么不做运行期延迟**：缓存不是理由。延迟是否伤缓存取决于投递方式（`PROMPT_CACHE_PRACTICE.md` §2.1.1）：往 `tools[]` 追加或替换定义的做法会使其后的 System 与消息前缀失效，不改 `tools[]` 的桥接工具、PTC 与供应商原生检索不会。真正的理由有两条：延迟省下的词元在支持缓存的供应商上多半已被命中折价（命中的输入价低于未命中，折扣随供应商而定；按全价省的只有新对话首轮、缓存过期与切换开关的轮次），而代价是发现的往返与选择准确率（见下一段的记忆工具实测）。首轮体积改由静态精简控制：默认 13 个工具的线上载荷由 `tests/architecture/test_tool_wire_budget_gate.py` 逐工具与合计锁定（宿主无关口径 6,390，合计上限 6,540）。
 
 **现状的边界**（事实陈述，不是取舍结论）：内置面不随窗口缩放（§2.2.1 三问表，32K 窗口下默认面占 19.5%–25.2%）；没有透传供应商原生的 `tool_search` 与 `defer_loading`（harness 源码与服务端 `app` 的 Python 文件对这两个词零命中），Anthropic 列出的任一触发条件成立时推荐用它，默认面的 13 个工具已满足其中的数量条件，本仓没有在这类线路上测过；开关多开的配置没有运行期的缓解手段，只有逐开关的占用面板（§四）让用户自己取舍：全部开关同开时，工具定义合计远超 10K token（逐开关的数值见 `builtin_tool_wire_cost.py` 的 `BUILTIN_TOOL_TOKENS`）。
 
@@ -493,7 +493,7 @@ SSOT：`FRAMEWORK_DESIGN_PRINCIPLES.md` §7 · `TOOL_DESIGN_STRATEGY.md` §2.5 �
 **实现**: `skill_search_tool` (BM25 词法搜索) — indexes agent-bound searchable skills for unified search
 
 **效果**:
-- `hidden_skill_count == 0`（全部 bound skills 在 L1 token 预算内）→ `sync_discover_capability_tool` 不挂载 discover 网关（按需节省 schema token；tiktoken measured）；已被目录引到该工具的线程例外，`retain` 让它保持挂载
+- `hidden_skill_count == 0`（全部 bound skills 在 L1 token 预算内）或无可搜索的 model_invocable 已绑定技能 → `sync_discover_capability_tool` 不挂载 discover 网关（按需节省 schema token；tiktoken measured）；已被目录引到该工具的线程例外，`retain` 让它保持挂载。续接线程在绑定技能越过内联预算时首次挂载并重编译 agent graph，此后工具数组只增不减
 - Agent 通过 discover 命中已绑定技能 → `skill_select_tool` 加载 SOP 后执行
 - 严禁 append 非 Turn1 schema 到 bind_tools（prefix cache 底线，见 `PROMPT_CACHE_PRACTICE.md` §2.1.1）
 

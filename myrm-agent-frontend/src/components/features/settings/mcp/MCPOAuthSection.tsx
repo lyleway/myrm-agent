@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { IconChevronDown, IconChevronRight, IconCopy, IconShield } from '@/components/features/icons/PremiumIcons';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { InputField } from '../FormFields';
 import { MCPServiceConfig, MCPOAuthSettings } from '@/store/useConfigStore';

@@ -2,7 +2,7 @@
 
 [INPUT]
 - sidecar 目录树（POS: Python Backend，release 打包产物，PyInstaller `--onedir`，作为 Tauri 资源 `binaries/myrmagent-backend/` 随包）
-- myrm-agent-frontend standalone（POS: Next 静态资源 bundle）
+- myrm-agent-frontend/dist（POS: Vite 静态 SPA 产物，Tauri resource `frontend`）
 - Tauri 插件链（shell / updater / global-shortcut 等）
 
 [OUTPUT]
@@ -17,7 +17,7 @@ src-tauri/src/ Rust 源码根。入口 main.rs → app::run()。
 
 Tauri 桌面应用的 Rust 后端核心，负责：
 1. **Python Sidecar** 进程管理（FastAPI API 服务器，监听 `api_port`）
-2. **Next.js Sidecar** 进程管理（Standalone Server 前端服务器，监听 `webui_port`）
+2. **进程内静态 SPA 服务**（`axum` 托管 `dist/`，固定监听 `127.0.0.1:13000`）
 3. **配置管理**（`SystemConfig`，包括 WebUI 模式、全局快捷键、最小化托盘配置等）
 4. **系统 API 封装**（后台托盘动态状态、任务栏进度条、完成弹跳通知、系统级原生通知、文件对话框等）
 5. **热键管理**（全局快捷键的动态 IPC 注册与拦截，含 Appshot 截屏快捷键、Voice PTT 语音对讲快捷键）
@@ -38,14 +38,13 @@ Tauri 桌面应用的 Rust 后端核心，负责：
 | `runtime/` | ✅ 核心 | Sidecar 运行时（见下表） | ✅ |
 | `ipc_security/` | ✅ 核心 | IPC sender gate（main/session 来源校验）、命令风险分级（reject/drop）、高敏操作短时票据 + 原生确认（中英文案 + 主窗口 parent 绑定，防主窗注入静默执行），并内置确认执行自动化回归（通过/取消/超时/回传失败）与 `ipc-sensitive-confirmation` 运行时审计事件；`capability.rs` 把同一份 gate 推导成 Tauri ACL 能力（每个窗口面一份 capability，同时覆盖 Local 与精确来源 Remote），`acl_tests.rs` 用真实 ACL 清单在进程内证明两道闸门一致 | ✅ |
 | `runtime/python_backend.rs` | ✅ 核心 | Python 后端 Sidecar 启动/停止/健康检查 IPC；dev 用 venv，release 经 `runtime/sidecar_path.rs` 定位随包目录树里的入口可执行文件（缺失或 0 字节即报错）并在应用私有的可写工作目录里启动它；冷启动最多 120s `/health` 轮询 | ✅ |
+| `runtime/static_server.rs` | ✅ 核心 | 进程内 axum 静态服务：托管 Vite `dist/`（SPA 回退、缓存策略、路径安全、端口诊断与优雅停机） | ✅ |
 | `runtime/process_registry/` | ✅ 核心 | 桌面受管进程注册表与生命周期中心（多 Sidecar 全局登记、退出码捕获） | ✅ |
 | `runtime/watchdog.rs` | ✅ 核心 | 后端 Sidecar 健康监控与崩溃自动恢复（30s 周期检查、指数退避重启、循环崩溃保护） | ✅ |
-| `runtime/node_runtime.rs` | ✅ 核心 | 随包 Node.js 运行时（`externalBin` `myrm-node`）的定位：主程序同级，缺失即报错，不回退 PATH | ✅ |
-| `runtime/nextjs_frontend.rs` | ✅ 核心 | Next.js Standalone 前端进程（Tauri 启动时始终自启），用随包 Node.js 启动 | ✅ |
 | `runtime/appshot/` | ✅ 核心 | 全局快捷键：Appshot 截屏、Voice PTT、窗口 toggle（见 `runtime/appshot/_ARCH.md`） | ✅ |
 | `runtime/setup_token.rs` | ✅ 核心 | WebUI Remote Setup Token 状态与 IPC | ✅ |
 | `runtime/port.rs` | ✅ 工具 | 端口占用检测 | ✅ |
-| `runtime/product_origin.rs` | ✅ 核心 | 产品页来源（发布版 `http://127.0.0.1:<webui_port>`，开发版取 `build.devUrl`；启动期固定）：给 ACL 的 Remote 能力提供精确来源串，并构造子窗口页面地址（路径段与查询值一律编码） | ✅ |
+| `runtime/product_origin.rs` | ✅ 核心 | 产品页来源（发布版 `http://127.0.0.1:13000`，开发版取 `build.devUrl`；启动期固定）：给 ACL 的 Remote 能力提供精确来源串，并构造子窗口页面地址（路径段与查询值一律编码） | ✅ |
 | `config.rs` | ✅ 核心 | 配置管理（`SystemConfig`, `BackendConfig`, `FrontendConfig`），端口管理，含 `appshot_shortcut`、`voice_ptt_shortcut` 和 `appshot_excluded_apps` 隐私黑名单字段；后端的数据目录经 `utils::data_dir` 解析 | ✅ |
 | `commands/` | ✅ 核心 | Tauri IPC 命令（config、overlay、recovery）→ 叶子清单见 [commands/_ARCH.md](commands/_ARCH.md) | — |
 | `utils/` | ✅ 工具 | 系统工具封装 → 见 [utils/_ARCH.md](utils/_ARCH.md) | — |
@@ -81,21 +80,21 @@ Tauri 桌面应用的 Rust 后端核心，负责：
 
 ---
 
-## 三进程架构
+## 双进程架构
 
 ```
 Tauri 主进程 (Rust)
-    ├─→ Python Backend Sidecar (FastAPI, Desktop :8080 / WebUI :api_port)
-    │   └── API 端点：/api/v1/*
+    ├─→ 进程内静态 SPA 服务 (axum, 固定 127.0.0.1:13000，始终自启)
+    │   └── 托管 Vite dist/（assets immutable、SPA 回退、后端命名空间 JSON 404）
     │
-    └─→ Next.js Frontend Sidecar (Standalone Server, :webui_port，始终自启)
-        ├── 提供静态前端资源
-        └── 反向代理：/api/v1/* → http://localhost:{backend.port}/api/v1/*
+    └─→ Python Backend Sidecar (FastAPI，Desktop :8080 / WebUI :api_port)
+        ├── API 端点：/api/v1/*
+        └── 同一端口托管 Vite dist/（MYRM_FRONTEND_DIST_DIR，供 LAN / 隧道 / 中继浏览器访问）
 ```
 
-Release 模式 WebView 先加载 `frontend-shell/`（`withGlobalTauri: true`）。壳页不轮询、不自行跳转：Rust 在 Next 应答后（若后端此时仍在启动，最多再等 2 s 看它是否快速失败）把主窗口导航到 `ProductOrigin::standalone_root`；后端启动失败则带 `startup_error` 把主窗口导航回壳页显示失败面板。
+Release 模式 WebView 先加载 `frontend-shell/`（`withGlobalTauri: true`）。壳页不轮询、不自行跳转：Rust 在静态 SPA 服务应答后（若后端此时仍在启动，最多再等 2 s 看它是否快速失败）把主窗口导航到 `ProductOrigin::standalone_root`；后端启动失败则带 `startup_error` 把主窗口导航回壳页显示失败面板。
 
-该导航只服务主窗口首屏：会话窗与宠物浮层不经壳页，直接以 `ProductOrigin`（`http://127.0.0.1:<webui_port>`）构造的完整地址开窗（`WebviewUrl::External`）——`WebviewUrl::App` 在发布版会回落到壳页，壳页不自行跳转、Rust 也只导航主窗口，所以路径与查询到不了产品页。产品页（含这些子窗口）在发布版属 Remote 来源，Tauri ACL 对它的授权由启动期注册的 capability 给出（见 [ipc_security/_ARCH.md](ipc_security/_ARCH.md)）。
+该导航只服务主窗口首屏：会话窗与宠物浮层不经壳页，直接以 `ProductOrigin`（`http://127.0.0.1:13000`）构造的完整地址开窗（`WebviewUrl::External`）——`WebviewUrl::App` 在发布版会回落到壳页，壳页不自行跳转、Rust 也只导航主窗口，所以路径与查询到不了产品页。产品页（含这些子窗口）在发布版属 Remote 来源，Tauri ACL 对它的授权由启动期注册的 capability 给出（见 [ipc_security/_ARCH.md](ipc_security/_ARCH.md)）。
 
 ---
 
@@ -103,10 +102,9 @@ Release 模式 WebView 先加载 `frontend-shell/`（`withGlobalTauri: true`）�
 
 | 配置项 | 类型 | 默认值 | 说明 |
 |--------|------|--------|------|
-| `enable_webui_mode` | `bool` | `false` | WebUI 服务器模式：切换 Python 后端端口/绑定（Desktop 8080 vs WebUI 25808）；**不**控制 Next 自启 |
+| `enable_webui_mode` | `bool` | `false` | WebUI 服务器模式：切换 Python 后端端口/绑定（Desktop 8080 vs WebUI 25808）；**不**控制静态 SPA 自启 |
 | `enable_remote_access` | `bool` | `false` | 允许远程访问（`0.0.0.0` vs `127.0.0.1`），同时生成 Setup Token |
-| `webui_port` | `u16` | `3000` | Next.js 前端服务器监听端口 |
-| `api_port` | `u16` | `25808` | WebUI 模式下 Python FastAPI 端口（Desktop 模式 Backend 固定 8080，忽略此字段） |
+| `api_port` | `u16` | `25808` | WebUI 模式下 Python 服务（API + 静态 SPA）端口（Desktop 模式固定 8080，忽略此字段；桌面 WebView 由 Rust 静态服务固定托管于 13000） |
 
 当 `enable_remote_access=true` 时，Rust 端生成 UUID setup token：
 - 通过 `WEBUI_SETUP_TOKEN` 环境变量传给 Python 后端

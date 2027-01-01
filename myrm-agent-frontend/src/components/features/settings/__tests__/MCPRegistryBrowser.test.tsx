@@ -9,7 +9,7 @@ const search = vi.hoisted(() => vi.fn());
 const stableT = (key: string, values?: Record<string, string | number>) =>
   values ? `${key}:${JSON.stringify(values)}` : key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/services/mcpRegistry', () => ({ searchMCPRegistry: search }));
 
 import { MCPRegistryBrowser } from '../mcp/MCPRegistryBrowser';

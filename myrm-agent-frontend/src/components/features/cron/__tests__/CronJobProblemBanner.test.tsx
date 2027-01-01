@@ -7,7 +7,7 @@ import type { CronJob, PauseReason } from '@/services/cron.types';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as MockLocale }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 import CronJobProblemBanner from '../CronJobProblemBanner';
 

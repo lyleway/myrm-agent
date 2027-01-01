@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Workspace file write-operation UI primitives
@@ -22,9 +21,9 @@
  */
 
 import React, { useRef, useState, useCallback, useEffect, type DragEvent, type KeyboardEvent } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from '@/lib/motion';
 import { Upload, FolderPlus } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { FileEntry } from '@/services/chat';

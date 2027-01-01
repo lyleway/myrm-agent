@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { IconLoader, IconWifi } from '@/components/features/icons/PremiumIcons';
 import { Label } from '@/components/primitives/label';

@@ -161,7 +161,7 @@ _REVIEW_PROMPT_TEMPLATE = """You are an expert software architect reviewing an A
    - Anti-fluff & Anti-fragmentation (must be generalizable).
    - Sandbox & Multi-Agent Compatibility (must not break sandbox bounds or pollute other agents).
 3. **DO NOT CAPTURE** transient environment failures (e.g., "apt-get is missing", "network timed out") as permanent rules unless they represent a consistent fallback pattern (e.g., "always use pnpm instead of npm").
-4. **NAMING CONSTRAINT**: For `skill_draft`, the name MUST be class-level, generalized, and lowercase with hyphens (e.g. `nextjs-pnpm-resilient-install`).
+4. **NAMING CONSTRAINT**: For `skill_draft`, the name MUST be class-level, generalized, and lowercase with hyphens (e.g. `vite-bun-resilient-install`).
 5. **PRIORITY ORDER**:
    a. **skill_patch** to a currently-loaded skill.
    b. **skill_patch** to an existing umbrella skill.

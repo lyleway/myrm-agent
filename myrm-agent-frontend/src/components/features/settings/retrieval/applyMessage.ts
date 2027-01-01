@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 /** Localises the English validation outcomes that `useRetrievalStore` records after an apply. */
 export function useApplyMessage(): (message: string | undefined) => string | undefined {

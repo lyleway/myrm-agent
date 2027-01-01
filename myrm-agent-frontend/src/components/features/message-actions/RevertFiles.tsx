@@ -1,17 +1,21 @@
-'use client';
 
+import dynamic from '@/lib/dynamic';
 import { Undo2, Check, AlertCircle, ChevronDown, ChevronRight } from 'lucide-react';
 import { useState, useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { createPatch } from 'diff';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { Button } from '@/components/primitives/button';
 import { IconTrash, IconUndo } from '@/components/features/icons/PremiumIcons';
-import { DiffViewer } from '@/lib/diff/DiffViewer';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getAuthHeaders } from '@/lib/utils/authHeaders';
 import { getBackendUrl } from '@/lib/utils/apiConfig';
 import { toast } from '@/hooks/shared/useToast';
+
+const DiffViewer = dynamic(
+  () => import('@/lib/diff/DiffViewer').then((module) => ({ default: module.DiffViewer })),
+  { ssr: false },
+);
 
 interface FileChange {
   path: string;

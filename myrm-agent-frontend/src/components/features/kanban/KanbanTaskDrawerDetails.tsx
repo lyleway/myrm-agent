@@ -14,7 +14,6 @@
  * [POS]
  * 任务抽屉的详情区段；全部受控，状态由 useKanbanTaskDrawer 提供。
  */
-'use client';
 
 import { cn } from '@/lib/utils/classnameUtils';
 import type { KanbanTask } from '@/services/kanban';
@@ -36,7 +35,7 @@ import { KanbanTaskBlockedNotice } from './KanbanTaskBlockedNotice';
 import { KanbanTaskExecutorRow } from './KanbanTaskExecutorRow';
 import type { KanbanModelOption } from './KanbanExecutorFields';
 import { ExternalLink } from 'lucide-react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import type { AgentListItem } from '@/services/agent';
 import { buildKanbanBoardDeepLink } from '@/lib/kanban/kanbanChatBoard';
 import { ReviewCommentThread } from './ReviewCommentThread';
@@ -459,7 +458,6 @@ export function TaskDetailsSection({
         <div className="flex items-center gap-2 mt-1.5">
           <span className="text-[10px] text-muted-foreground font-medium shrink-0">{t('assignedAgent')}:</span>
           {assignedAgent?.avatar_url ? (
-            // oxlint-disable-next-line next/no-img-element -- agent avatars are user-supplied URLs that next/image cannot optimize
             <img
               src={assignedAgent.avatar_url}
               alt={assignedAgent.name}

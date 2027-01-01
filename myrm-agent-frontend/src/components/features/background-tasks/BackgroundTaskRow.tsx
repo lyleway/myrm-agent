@@ -1,7 +1,6 @@
-'use client';
 
 import { Navigation, FileText, Terminal } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { translateOrRaw } from '@/lib/i18n/translateOrRaw';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { IconStop } from '@/components/features/icons/PremiumIcons';

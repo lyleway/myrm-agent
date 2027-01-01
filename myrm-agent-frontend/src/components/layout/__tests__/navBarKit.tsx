@@ -40,10 +40,10 @@ const kit = vi.hoisted(() => ({
 }));
 export { kit };
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => kit.locale));
-vi.mock('next/navigation', () => ({ useRouter: () => kit.router }));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => kit.locale));
+vi.mock('@/lib/router', () => ({ useRouter: () => kit.router }));
 // Like the real Link, a click is handled in-app instead of loading another document.
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href, onClick, ...rest }: ComponentProps<'a'>) => (
     <a
       href={href}

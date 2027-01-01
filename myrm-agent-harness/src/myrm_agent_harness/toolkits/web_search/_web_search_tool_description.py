@@ -66,7 +66,7 @@ Generate queries in the following order:
 
 - Fix obvious spelling, grammar, or terminology errors using standard names and expressions that search engines recognize easily.
 - Correct only confirmed errors; do not use correction to change user intent, entities, or constraints.
-- Example: when the contextual entity is Next.js 15, "Why is it so slow?" → `Next.js 15 performance issues causes`.
+- Example: when the contextual entity is React 19, "Why is it so slow?" → `React 19 performance issues causes`.
 
 4. Disambiguation and recency
 
@@ -133,7 +133,7 @@ _QUERY_REWRITE_ZH = """
 
 - 修正明显的拼写、语法或术语错误，使用搜索引擎容易识别的标准名称和表达。
 - 仅修正确认无误的错误；不得借纠错改变用户意图、实体或约束。
-- 示例：上下文实体为 Next.js 15 时，「为什么这么慢？」→ `Next.js 15 性能问题原因`。
+- 示例：上下文实体为 React 19 时，「为什么这么慢？」→ `React 19 性能问题原因`。
 
 4. 消歧与时效性
 

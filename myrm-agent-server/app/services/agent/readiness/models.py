@@ -19,6 +19,9 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum
+from typing import Literal
+
+BoundModelAvailability = Literal["available", "unavailable", "probe_failed"]
 
 
 class ReadinessLevel(str, Enum):
@@ -31,6 +34,9 @@ class ReadinessCode(StrEnum):
     """What a finding is about. Clients map it to localized copy."""
 
     MODEL_NOT_READY = "model_not_ready"
+    MODEL_DEPRECATED = "model_deprecated"
+    MODEL_UNAVAILABLE = "model_unavailable"
+    MODEL_PROBE_FAILED = "model_probe_failed"
     AGENT_NOT_FOUND = "agent_not_found"
     MCP_NOT_ENABLED = "mcp_not_enabled"
     MCP_NOT_FOUND = "mcp_not_found"
@@ -59,6 +65,7 @@ class AgentReadinessItem:
     settings_path: str
     names: tuple[str, ...] = ()
     count: int = 0
+    availability: BoundModelAvailability | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +90,7 @@ class AgentReadinessReport:
                     "settings_path": item.settings_path,
                     "names": list(item.names),
                     "count": item.count,
+                    **({"availability": item.availability} if item.availability is not None else {}),
                 }
                 for item in self.items
             ],

@@ -1,12 +1,12 @@
 # theme/
 
-Theme Engine v2 runtime: light/dark via next-themes + ThemeProfileProvider (Recipe compiler + Art Layer).
+Theme Engine v2 runtime: light/dark via @/lib/theme ThemeProvider + ThemeProfileProvider (Recipe compiler + Art Layer).
 
 ## Files
 
 | File                                                    | Role                                                                                                                                                                                                                                                                                     | I/O/P |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| `ThemeProvider.tsx`                                     | next-themes wrapper + theme-color meta                                                                                                                                                                                                                                                   | ✅    |
+| `ThemeProvider.tsx`                                     | theme provider wrapper + theme-color meta                                                                                                                                                                                                                                                   | ✅    |
 | `ThemeProfileProvider.tsx`                              | ConfigSync profile → compiler → DOM + Art Layer + preinit; skips Art Layer and asset load on `/pet-overlay`; reads reduced-motion + md breakpoint through the reactive `useMediaQuery` hooks, so a mid-session OS flip or resize re-compiles and swaps a video background for its poster | ✅    |
 | `ThemeAssetMissingBanner.tsx`                           | Non-blocking banner when synced `file:` assets are missing on this device                                                                                                                                                                                                                | ✅    |
 | `WorkspaceArtLayer.tsx`                                 | Full-window poster/video layer                                                                                                                                                                                                                                                           | ✅    |

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,7 +17,7 @@
  */
 
 import { memo, useState, useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { MonitorCheck, CheckCircle2, XCircle, CircleDashed, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { apiRequest } from '@/lib/api';
@@ -387,7 +386,7 @@ DesktopPermissionsCardLocal.displayName = 'DesktopPermissionsCardLocal';
 
 const DesktopPermissionsCard = memo(() => {
   // Loopback Chrome E2E / local WebUI must see this card even if a sandbox
-  // NEXT_PUBLIC_DEPLOY_MODE leaked into the FE process env (showsLocalIntegrationTabs SSOT).
+  // VITE_DEPLOY_MODE leaked into the FE process env (showsLocalIntegrationTabs SSOT).
   if (!showsLocalIntegrationTabs()) {
     return null;
   }

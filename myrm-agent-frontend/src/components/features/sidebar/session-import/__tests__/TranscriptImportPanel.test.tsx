@@ -8,7 +8,7 @@ import { deferred } from '@/test-utils/deferred';
 
 import { TranscriptImportPanel } from '../TranscriptImportPanel';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/services/sessionImport', () => ({ importTranscriptFile: vi.fn(), importTranscriptJson: vi.fn() }));
 

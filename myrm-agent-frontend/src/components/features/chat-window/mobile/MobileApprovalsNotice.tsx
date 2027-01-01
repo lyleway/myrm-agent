@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: the mobile command strings)
+ * - use-intl::useTranslations (POS: the mobile command strings)
  * - @/components/primitives/button::Button (POS: the control that brings the drawer back)
  * - @/hooks/approval/useMobileChatApprovals::MobileChatApprovalSync (POS: what the phone cannot decide itself, and what
  *   waits behind a hidden drawer)
@@ -15,7 +14,7 @@
  * Shown under the status board's approvals, so a phone never looks like it has nothing pending when the computer does.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import type { MobileChatApprovalSync } from '@/hooks/approval/useMobileChatApprovals';

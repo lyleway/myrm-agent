@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] services/wikiService (POS: Wiki REST 客户端)
@@ -6,7 +5,7 @@
  * [POS] Settings Wiki 词条声明与证据链交互 Hook
  */
 import type { RefObject } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { wikiService, Concept } from '@/services/wikiService';
 import { getWikiOperationErrorMessage } from './wikiTreeUtils';

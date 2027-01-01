@@ -1,5 +1,5 @@
 /**
- * 文案 ICU 语法有效性扫描：用 next-intl 运行时同款解析器（`icu-minify` 编译时调用的
+ * 文案 ICU 语法有效性扫描：用 use-intl 运行时同款解析器（`icu-minify` 编译时调用的
  * `@formatjs/icu-messageformat-parser`，默认选项）逐条解析 locale 树里的字符串叶子（数组逐元素），
  * 返回解析失败的文案。
  *

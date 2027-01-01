@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconTrash, IconAlertTriangle, IconRefresh } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
@@ -143,6 +142,7 @@ const AllowlistSection = memo(() => {
       file_write: t('permissions.fileWrite'),
       browser_navigate: t('permissions.browserNavigate'),
       browser_fill: t('permissions.browserFill'),
+      browser_credential: t('permissions.browserCredential'),
       browser_session: t('permissions.browserSession'),
     };
     return labels[permission] || permission;

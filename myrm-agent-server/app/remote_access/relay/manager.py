@@ -1,7 +1,7 @@
 """Owner of this machine's relay link: the saved settings, the connector task and the status the settings page shows.
 
 [INPUT]
-- app.config.settings (POS: local WebUI port)
+- app.server.runtime_dev_info (POS: the backend port this process actually listens on)
 - app.config.deploy_mode (POS: managed-sandbox detection)
 - app.remote_access.relay.config (POS: validated settings and their persistence)
 - app.remote_access.relay.connector (POS: the outbound connection)
@@ -27,7 +27,6 @@ import logging
 from dataclasses import dataclass
 
 from app.config.deploy_mode import is_sandbox
-from app.config.settings import settings
 from app.remote_access.relay.config import (
     RelayConfigError,
     RelaySettings,
@@ -40,6 +39,7 @@ from app.remote_access.relay.config import (
 )
 from app.remote_access.relay.connector import Backoff, Connector, LinkState
 from app.remote_access.relay.upstream import Upstream
+from app.server.runtime_dev_info import get_runtime_dev_info
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +142,8 @@ class RelayManager:
         self._error = error
 
     def _start(self, current: RelaySettings) -> None:
-        self._upstream = Upstream(f"http://127.0.0.1:{settings.webui.port}")
+        backend_port = get_runtime_dev_info()["backend_port"]
+        self._upstream = Upstream(f"http://127.0.0.1:{backend_port}")
         connector = Connector(current, self._upstream, self._report, backoff=self._backoff)
         self._state = LinkState.CONNECTING
         self._error = ""

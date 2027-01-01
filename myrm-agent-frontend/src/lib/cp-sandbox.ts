@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - process.env.NEXT_PUBLIC_CP_API_URL (POS: Control Plane 基础 URL)
+ * - process.env.VITE_CP_API_URL (POS: Control Plane 基础 URL)
  * - localStorage auth_token (POS: CP HMAC API token)
  *
  * [OUTPUT]

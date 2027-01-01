@@ -18,7 +18,7 @@ def mock_context() -> MagicMock:
 @pytest.fixture
 def mock_page() -> MagicMock:
     """Create mock Page that stays open and answers the post-reset liveness probe."""
-    page = MagicMock()
+    page = MagicMock(video=None)
     page.close = AsyncMock()
     page.goto = AsyncMock()
     page.evaluate = AsyncMock(return_value=1)
@@ -68,7 +68,7 @@ async def test_acquire_reuses_idle_page(mock_context: MagicMock, mock_page: Magi
 @pytest.mark.asyncio
 async def test_release_exceeds_max_size_closes_page(mock_context: MagicMock, mock_page: MagicMock) -> None:
     """Test release closes page when pool exceeds max_size."""
-    pages = [MagicMock() for _ in range(3)]
+    pages = [MagicMock(video=None) for _ in range(3)]
     for p in pages:
         p.close = AsyncMock()
         p.is_closed = MagicMock(return_value=False)
@@ -94,7 +94,7 @@ async def test_release_max_size_close_exception() -> None:
     """Test release handles close exception when pool is full."""
     mock_context = MagicMock()
 
-    pages = [MagicMock() for _ in range(3)]
+    pages = [MagicMock(video=None) for _ in range(3)]
     for page in pages:
         page.is_closed = MagicMock(return_value=False)
     pages[0].close = AsyncMock()
@@ -226,7 +226,7 @@ async def test_fallback_reset_exception(mock_context: MagicMock, mock_page: Magi
 @pytest.mark.asyncio
 async def test_shutdown_closes_all_pages(mock_context: MagicMock) -> None:
     """Test shutdown closes all idle and busy pages."""
-    pages = [MagicMock() for _ in range(5)]
+    pages = [MagicMock(video=None) for _ in range(5)]
     for p in pages:
         p.close = AsyncMock()
 
@@ -250,11 +250,11 @@ async def test_shutdown_closes_all_pages(mock_context: MagicMock) -> None:
 @pytest.mark.asyncio
 async def test_shutdown_page_close_exception(mock_context: MagicMock) -> None:
     """Test shutdown handles page.close exception gracefully."""
-    mock_page1 = MagicMock()
+    mock_page1 = MagicMock(video=None)
     mock_page1.close = AsyncMock(side_effect=RuntimeError("Close failed"))
     mock_page1.is_closed = MagicMock(return_value=False)
 
-    mock_page2 = MagicMock()
+    mock_page2 = MagicMock(video=None)
     mock_page2.close = AsyncMock()
     mock_page2.is_closed = MagicMock(return_value=False)
 

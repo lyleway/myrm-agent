@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/hooks/agent/useSkillDiscovery::uninstall (POS: 卸载请求), @/lib/api::ApiError (POS: 409 依赖冲突识别)
@@ -7,7 +6,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Trash2 } from 'lucide-react';
 import { toast } from '@/hooks/shared/useToast';
 import { ApiError } from '@/lib/api';

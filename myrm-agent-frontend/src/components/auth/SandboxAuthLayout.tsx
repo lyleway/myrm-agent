@@ -1,12 +1,11 @@
 /**
- * [INPUT] next-intl::useTranslations (POS: i18n), BrandLogo (POS: 产品品牌标识)
+ * [INPUT] use-intl::useTranslations (POS: i18n), BrandLogo (POS: 产品品牌标识)
  * [OUTPUT] SandboxAuthLayout: SaaS 认证页分屏壳层（品牌区 + 玻璃表单区）
  * [POS] SaaS 登录/邮箱验证页共享布局，响应式 lg 分屏
  */
-'use client';
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import BrandLogo from '@/components/features/app-shell/BrandLogo';
 import { cn } from '@/lib/utils';
 

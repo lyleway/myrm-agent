@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
 import pytest
@@ -173,6 +173,30 @@ def test_resolve_guardian_digest_window_for_overnight_quiet_window() -> None:
     assert mode == "quiet_window"
     assert start == datetime(2026, 1, 1, 22, 0, tzinfo=UTC)
     assert end == datetime(2026, 1, 2, 6, 0, tzinfo=UTC)
+
+
+def test_the_quiet_window_of_an_instant_does_not_depend_on_the_zone_its_now_is_labelled_with() -> None:
+    policy = MemoryGuardianPolicy(
+        quiet_window_enabled=True,
+        quiet_window_start_hour=22,
+        quiet_window_end_hour=6,
+        timezone_offset_minutes=480,
+    )
+    now_utc = datetime(2026, 1, 2, 19, 0, tzinfo=UTC)  # 03:00 on 2026-01-03 at UTC+8, inside the night's window
+
+    start, end, mode = resolve_guardian_digest_window(policy=policy, now_utc=now_utc)
+    start_east, end_east, mode_east = resolve_guardian_digest_window(
+        policy=policy,
+        now_utc=now_utc.astimezone(timezone(timedelta(hours=8))),
+    )
+
+    assert mode == mode_east == "quiet_window"
+    assert (
+        (start, end)
+        == (start_east, end_east)
+        == (datetime(2026, 1, 1, 14, 0, tzinfo=UTC), datetime(2026, 1, 1, 22, 0, tzinfo=UTC))
+    )
+    assert start.utcoffset() == end.utcoffset() == timedelta(0)
 
 
 def test_resolve_guardian_digest_window_for_regular_quiet_window() -> None:

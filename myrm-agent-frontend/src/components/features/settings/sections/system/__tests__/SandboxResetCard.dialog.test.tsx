@@ -21,7 +21,7 @@ import { apiRequest } from '@/lib/api';
 import { toast } from '@/lib/utils/toast';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

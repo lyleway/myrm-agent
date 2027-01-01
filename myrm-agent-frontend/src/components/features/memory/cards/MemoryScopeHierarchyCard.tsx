@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * @/store/memory::MemoryType (POS: memory types)
- * next-intl::useTranslations (POS: i18n)
+ * use-intl::useTranslations (POS: i18n)
  *
  * [OUTPUT]
  * MemoryScopeHierarchyCard: Interactive visual card showcasing the 4 memory scopes (Task, Conversation, Agent, Global)
@@ -14,7 +13,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import {
   IconCheck,

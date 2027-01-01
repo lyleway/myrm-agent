@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Skill Instance Manager Component
@@ -15,7 +14,8 @@
  */
 
 import { memo, useState, useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { getApiUrl } from '@/lib/api-url';
+import { useTranslations } from 'use-intl';
 import { Plus, Edit, Trash2, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Button } from '@/components/primitives/button';
@@ -99,7 +99,7 @@ export const SkillInstanceManager = memo<SkillInstanceManagerProps>(({ skillName
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch(`/api/v1/skills/${skillName}`);
+        const res = await fetch(getApiUrl(`/skills/${skillName}`));
         if (res.ok) {
           const data = await res.json();
           if (data.config_schema) {
@@ -116,7 +116,7 @@ export const SkillInstanceManager = memo<SkillInstanceManagerProps>(({ skillName
   const fetchInstances = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/v1/skills/${skillName}/instances`);
+      const response = await fetch(getApiUrl(`/skills/${skillName}/instances`));
       if (!response.ok) {
         throw new Error('Failed to fetch instances');
       }
@@ -150,7 +150,7 @@ export const SkillInstanceManager = memo<SkillInstanceManagerProps>(({ skillName
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/v1/skills/${skillName}/instances`, {
+      const response = await fetch(getApiUrl(`/skills/${skillName}/instances`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -193,7 +193,7 @@ export const SkillInstanceManager = memo<SkillInstanceManagerProps>(({ skillName
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/v1/skills/${skillName}/instances/${selectedInstance.instance_name}`, {
+      const response = await fetch(getApiUrl(`/skills/${skillName}/instances/${selectedInstance.instance_name}`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -235,7 +235,7 @@ export const SkillInstanceManager = memo<SkillInstanceManagerProps>(({ skillName
 
     setLoading(true);
     try {
-      const response = await fetch(`/api/v1/skills/${skillName}/instances/${selectedInstance.instance_name}`, {
+      const response = await fetch(getApiUrl(`/skills/${skillName}/instances/${selectedInstance.instance_name}`), {
         method: 'DELETE',
       });
 
@@ -267,7 +267,7 @@ export const SkillInstanceManager = memo<SkillInstanceManagerProps>(({ skillName
     async (instanceName: string) => {
       setLoading(true);
       try {
-        const response = await fetch(`/api/v1/skills/${skillName}/instances/${instanceName}`);
+        const response = await fetch(getApiUrl(`/skills/${skillName}/instances/${instanceName}`));
         if (!response.ok) {
           throw new Error('Failed to fetch instance details');
         }
@@ -295,7 +295,7 @@ export const SkillInstanceManager = memo<SkillInstanceManagerProps>(({ skillName
     async (instanceName: string) => {
       setLoading(true);
       try {
-        const response = await fetch(`/api/v1/skills/${skillName}/instances/${instanceName}`);
+        const response = await fetch(getApiUrl(`/skills/${skillName}/instances/${instanceName}`));
         if (!response.ok) {
           throw new Error('Failed to fetch instance details');
         }

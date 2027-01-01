@@ -43,7 +43,7 @@ const stableTranslate = (key: string, options?: { defaultMessage?: string; [k: s
   return conflictFallbacks[key] ?? options?.defaultMessage ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableTranslate,
 }));
 

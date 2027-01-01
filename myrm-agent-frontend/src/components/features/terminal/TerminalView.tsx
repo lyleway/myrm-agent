@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -7,7 +6,7 @@
  * - @/lib/untrusted-link::requestUntrustedLink (POS: terminal output is untrusted, so a link in it asks like any other)
  * - @/services/terminal::TerminalSize (type only)
  * - ./terminalTheme, ./terminalKeys, ./TerminalHelperKeys, ./TerminalStatusBanner
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - TerminalView: A terminal emulator attached to one server-side terminal
@@ -24,7 +23,7 @@ import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal, type ITerminalOptions } from '@xterm/xterm';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, type Ref } from 'react';
 import { useTerminalConnection, type TerminalConnectionState } from '@/hooks/terminal/useTerminalConnection';
 import { requestUntrustedLink } from '@/lib/untrusted-link';

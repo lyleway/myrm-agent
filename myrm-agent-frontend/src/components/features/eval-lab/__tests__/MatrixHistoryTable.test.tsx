@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 
 import MatrixHistoryTable, { type MatrixHistoryItem } from '../components/MatrixHistoryTable';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 

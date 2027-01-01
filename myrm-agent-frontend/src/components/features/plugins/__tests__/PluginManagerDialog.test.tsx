@@ -29,7 +29,7 @@ const stableT = (key: string, params?: Record<string, string | number>): string 
   return (map[key] ?? key).replace(/\{(\w+)\}/g, (placeholder, name: string) => String(params?.[name] ?? placeholder));
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

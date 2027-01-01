@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * @/services/memory/commandCenter::MemoryCommandConflictItem (POS: 冲突数据契约)
  * lucide-react (POS: 矢量图标库，替代原生 emoji)
- * next-intl::useTranslations (POS: 双语 i18n 取词)
+ * use-intl::useTranslations (POS: 双语 i18n 取词)
  *
  * [OUTPUT]
  * ConflictResolutionCard: 响应式双主题流光偏好仲裁卡片
@@ -14,7 +13,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Sparkles, GitCompare, CheckCircle2, ShieldCheck, Split, Clock, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { MemoryCommandConflictItem } from '@/services/memory/commandCenter';

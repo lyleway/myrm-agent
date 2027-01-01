@@ -23,7 +23,7 @@ const { translate } = vi.hoisted(() => ({
     params ? `${key}|${Object.values(params).join(',')}` : key,
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => translate }));
+vi.mock('use-intl', () => ({ useTranslations: () => translate }));
 
 vi.mock('@/hooks/shared/useToast', () => ({ toast: vi.fn() }));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: vi.fn() }));

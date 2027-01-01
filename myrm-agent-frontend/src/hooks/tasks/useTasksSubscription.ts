@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Task } from '@/store/tasks/types';
 import { isTaskUpdateEventStreamOpen, subscribeTaskUpdateEvents } from '@/services/taskEventStream';
+import { getApiUrl } from '@/lib/api-url';
 
 function useTaskSnapshots(task_ids: string[]): { tasks: Map<string, Task>; missing: ReadonlySet<string> } {
   const [tasks, setTasks] = useState<Map<string, Task>>(new Map());
@@ -50,7 +51,7 @@ function useTaskSnapshots(task_ids: string[]): { tasks: Map<string, Task>; missi
 
     const fetchTaskById = async (taskId: string): Promise<Task | null> => {
       try {
-        const response = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}`);
+        const response = await fetch(getApiUrl(`/tasks/${encodeURIComponent(taskId)}`));
         if (!response.ok) {
           return null;
         }
@@ -63,7 +64,7 @@ function useTaskSnapshots(task_ids: string[]): { tasks: Map<string, Task>; missi
 
     const syncSubscribedTasks = async () => {
       try {
-        const response = await fetch(`/api/v1/tasks?ids=${encodeURIComponent(stableIds)}&detail=true`);
+        const response = await fetch(getApiUrl(`/tasks?ids=${encodeURIComponent(stableIds)}&detail=true`));
         if (!response.ok) {
           return;
         }

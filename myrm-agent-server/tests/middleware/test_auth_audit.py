@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import IO
 from unittest.mock import patch
 
 import pytest
+from myrm_agent_harness.utils.log_rotation import FileLogRotator, LogRotationConfig
 
 from app.middleware.auth_audit import AuthEventType, log_auth_event
 
@@ -121,3 +123,28 @@ class TestLogAuthEvent:
             log_auth_event(AuthEventType.AUTH_FAILURE, "1.1.1.1")
 
         assert "Failed to write auth audit log" in caplog.text
+
+
+class TestConcurrentWriters:
+    def test_threads_appending_across_rotations_keep_every_event(self, tmp_audit_file: Path) -> None:
+        """Every rotation runs under the lock of the file, so no event is lost to a rotation or an archive name clash."""
+        writers, events_each = 8, 25
+
+        def write(thread: int) -> None:
+            for n in range(events_each):
+                log_auth_event(AuthEventType.AUTH_FAILURE, "10.0.0.1", metadata={"thread": thread, "n": n})
+
+        # A size limit of zero rotates before every append, the densest rotation the audit file can see.
+        with patch("app.middleware.auth_audit._rotator", FileLogRotator(LogRotationConfig(max_size_mb=0, compress=False))):
+            threads = [threading.Thread(target=write, args=(thread,)) for thread in range(writers)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+        archive_dir = tmp_audit_file.parent / "archive"
+        files = [*sorted(archive_dir.glob("*")), tmp_audit_file]
+        events = [json.loads(line) for path in files if path.exists() for line in path.read_text().splitlines()]
+        written = {(event["meta"]["thread"], event["meta"]["n"]) for event in events}
+        assert len(events) == writers * events_each
+        assert written == {(thread, n) for thread in range(writers) for n in range(events_each)}

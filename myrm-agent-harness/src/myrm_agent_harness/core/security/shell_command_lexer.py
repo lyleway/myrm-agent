@@ -232,7 +232,8 @@ def read_commands(command: str) -> tuple[ShellCommand, ...]:
         for piece, piece_words in pieces:
             program = _program_index(piece_words)
             if program is not None:
-                found.append(ShellCommand(piece, tuple(piece_words[program:])))
+                # A subshell opened right before its program (``then (rm x)``) is not part of the program's name.
+                found.append(ShellCommand(piece, (piece_words[program].lstrip("("), *piece_words[program + 1 :])))
     return tuple(found)
 
 

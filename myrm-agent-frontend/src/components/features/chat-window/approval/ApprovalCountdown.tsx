@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: toolApproval 文案)
+ * - use-intl::useTranslations (POS: toolApproval 文案)
  * - useApprovalCountdown 的计时结果（POS: 剩余秒数、是否过期/紧迫、进度）
  *
  * [OUTPUT]
@@ -13,7 +12,7 @@
  */
 
 import { Clock } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Progress } from '@/components/primitives/progress';
 

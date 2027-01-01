@@ -6,7 +6,7 @@ import { TooltipProvider } from '@/components/primitives/tooltip';
 import type { ProviderConfig as ProviderConfigType } from '@/store/config/providerTypes';
 import ProviderConfig from '../ProviderConfig';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 const checkModelReachability = vi.fn();
 

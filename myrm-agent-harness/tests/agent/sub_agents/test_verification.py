@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.agent.orchestration.signals.catalog import SUBMIT_VERDICT_SIGNAL
 from myrm_agent_harness.agent.sub_agents._orchestrator_verification import (
     VerificationVerdict,
     _append_verification_block,
@@ -307,6 +308,44 @@ class TestRunWithVerification:
         assert result.success
         assert "PASS" in result.result
         assert len(calls) == 2  # 1 worker + 1 verifier
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("verifier_ran_code")
+    @pytest.mark.parametrize(
+        ("verifier_tools", "expected_tools"),
+        [
+            pytest.param(None, None, id="unset-inherits"),
+            pytest.param((), (SUBMIT_VERDICT_SIGNAL,), id="explicit-empty-keeps-verdict"),
+            pytest.param(("file_read_tool",), ("file_read_tool", SUBMIT_VERDICT_SIGNAL), id="allowlist-keeps-verdict"),
+        ],
+    )
+    async def test_verdict_channel_survives_every_verifier_allowlist(
+        self, verifier_tools: tuple[str, ...] | None, expected_tools: tuple[str, ...] | None
+    ):
+        mgr = MagicMock()
+        verifier_configs: list[SubagentConfig] = []
+
+        async def _spawn(**kwargs):
+            if "worker" in kwargs["task_id"]:
+                return _ok(kwargs["task_id"], kwargs["agent_type"], "work output")
+            verifier_configs.append(kwargs["config"])
+            return _ok(kwargs["task_id"], kwargs["agent_type"], _verdict_json("PASS", "All good", "HIGH"))
+
+        mgr.spawn_child = _spawn
+        result = await run_with_verification(
+            mgr,
+            worker_type="w",
+            worker_config=SubagentConfig(system_prompt="worker"),
+            worker_task="do work",
+            verifier_type="v",
+            verifier_config=SubagentConfig(system_prompt="verifier", tools=verifier_tools),
+            context={},
+            tool_registry_getter=lambda: [],
+            max_rounds=2,
+        )
+
+        assert result.success
+        assert [config.tools for config in verifier_configs] == [expected_tools]
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("verifier_ran_code")

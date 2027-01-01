@@ -50,7 +50,6 @@ _REACHED_AT_STOP = (
     "wake_reporter",
     "gateway_drain",
     "tunnel",
-    "frontend",
     "context_cleanup",
     "branch_watcher",
     "curator",
@@ -73,7 +72,6 @@ _PHASES = {
     "gateway_drain": 1,
     "safe_drain_compact_runs": 1,
     "tunnel": 2,
-    "frontend": 2,
     "context_cleanup": 2,
     "branch_watcher": 2,
     "curator": 2,
@@ -126,9 +124,7 @@ class _World:
             raise RuntimeError("database is locked")
 
     def application(self) -> FastAPI:
-        application = FastAPI()
-        application.state.frontend_launcher = SimpleNamespace(stop=self.noted("frontend"))
-        return application
+        return FastAPI()
 
 
 @pytest.fixture
@@ -236,7 +232,6 @@ async def test_a_gateway_that_is_already_draining_is_not_asked_again(world: _Wor
         ("wake_reporter", "Wake schedule reporter stop failed"),
         ("gateway_drain", "Agent gateway drain failed"),
         ("tunnel", "Tunnel shutdown failed"),
-        ("frontend", "Frontend stop failed"),
         ("context_cleanup", "Context cleanup task stop failed"),
         ("branch_watcher", "Branch watcher stop failed"),
         ("curator", "Curator background task stop failed"),

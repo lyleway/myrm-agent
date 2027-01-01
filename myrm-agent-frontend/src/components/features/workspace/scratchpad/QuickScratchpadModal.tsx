@@ -1,7 +1,6 @@
-'use client';
 
 import React, { useState, useId, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   Zap,
   X,

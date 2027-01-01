@@ -36,7 +36,7 @@ _ENV = ("AWS_REGION_NAME", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_BEARER_TOKEN
 def _isolated(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in _ENV:
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 def _request(

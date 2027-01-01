@@ -1,7 +1,7 @@
 """[INPUT]
 - .layering::lookup_layered_model_info (POS: physically separated user/discovered/legacy model metadata lookup)
 - myrm_agent_harness.api.config::ModelIdentity, ResolvedContextWindow (POS: canonical identity & three-state window)
-- myrm_agent_harness.toolkits.llms.catalog::infer_builtin_cloud_facts, model_info, resolve_catalog_window (POS: strict catalog & isolated built-in cloud inference)
+- myrm_agent_harness.toolkits.llms.catalog::infer_builtin_cloud_facts, is_builtin_cloud_provider, model_info, resolve_catalog_window (POS: strict catalog & isolated built-in cloud inference)
 
 [OUTPUT]
 - resolve_model_context_window, _resolve_model_max_input_tokens, _lookup_custom_model_info, _resolve_supports_vision_from_catalog, enrich_model_capabilities, enrich_model_context_window
@@ -14,11 +14,14 @@ endpoint observations bound to normalized base URL, strict catalog entries, and 
 from __future__ import annotations
 
 import logging
+import threading
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.api.config import ModelIdentity, ResolvedContextWindow
 from myrm_agent_harness.toolkits.llms.catalog import (
+    catalog_generation,
     infer_builtin_cloud_facts,
+    is_builtin_cloud_provider,
     model_info,
     resolve_catalog_window,
 )
@@ -30,6 +33,28 @@ if TYPE_CHECKING:
 
 
 logger = logging.getLogger(__name__)
+
+_FALLBACK_WARN_LOCK = threading.Lock()
+_FALLBACK_WARN_GENERATION = -1
+_FALLBACK_WARNED_ROUTES: set[tuple[str | None, str]] = set()
+_MAX_FALLBACK_WARNED_ROUTES = 4096
+
+
+def _should_log_default_fallback(provider_hint: str | None, model: str) -> bool:
+    """Emit at most one ``source=default_fallback`` warning per ``(provider_hint, model)`` per catalog generation."""
+    global _FALLBACK_WARN_GENERATION
+    generation = catalog_generation()
+    route = (provider_hint, model)
+    with _FALLBACK_WARN_LOCK:
+        if generation != _FALLBACK_WARN_GENERATION:
+            _FALLBACK_WARNED_ROUTES.clear()
+            _FALLBACK_WARN_GENERATION = generation
+        if route in _FALLBACK_WARNED_ROUTES:
+            return False
+        if len(_FALLBACK_WARNED_ROUTES) >= _MAX_FALLBACK_WARNED_ROUTES:
+            _FALLBACK_WARNED_ROUTES.clear()
+        _FALLBACK_WARNED_ROUTES.add(route)
+        return True
 
 
 def _catalog_query_parts(
@@ -162,18 +187,47 @@ def enrich_model_capabilities(
     return cfg
 
 
+def resolve_model_max_output_tokens(
+    model: str,
+    providers_dict: dict[str, object] | None,
+    *,
+    identity: ModelIdentity | None = None,
+    base_url: str | None = None,
+) -> int | None:
+    """Resolve a user or endpoint-observed max_output_tokens override (None when unset)."""
+    layers = lookup_layered_model_info(
+        model,
+        providers_dict,
+        identity=identity,
+        base_url=base_url,
+    )
+    local_out = layers.effective_max_output_tokens()
+    if local_out is not None:
+        return local_out
+    return layers.legacy_api_max_output_tokens()
+
+
 def enrich_model_context_window(
     cfg: "ModelConfig",
     providers_dict: dict[str, object] | None,
 ) -> "ModelConfig":
-    """Enrich a ModelConfig with resolved max_context_tokens and window_source.
+    """Enrich a ModelConfig with resolved max_context_tokens, window_source, and max_output_tokens.
 
-    If max_context_tokens is already set, returns the config unchanged.
-    Otherwise resolves the window across user overrides, endpoint observations, strict catalog,
-    built-in cloud inference, and weak non-empty legacy api records.
+    If max_context_tokens is already set, still fills max_output_tokens when missing and overridden.
     """
+    updates: dict[str, object] = {}
+    if cfg.max_output_tokens is None:
+        resolved_out = resolve_model_max_output_tokens(
+            cfg.model,
+            providers_dict,
+            identity=cfg.model_identity,
+            base_url=cfg.base_url,
+        )
+        if resolved_out is not None:
+            updates["max_output_tokens"] = resolved_out
+
     if cfg.max_context_tokens is not None:
-        return cfg
+        return cfg.model_copy(update=updates) if updates else cfg
 
     resolved = resolve_model_context_window(
         cfg.model,
@@ -182,13 +236,20 @@ def enrich_model_context_window(
         base_url=cfg.base_url,
     )
     if resolved.tokens is not None:
-        return cfg.model_copy(
-            update={
-                "max_context_tokens": resolved.tokens,
-                "window_source": resolved.source,
-            }
-        )
+        updates["max_context_tokens"] = resolved.tokens
+        updates["window_source"] = resolved.source
+        return cfg.model_copy(update=updates)
 
     if cfg.window_source == "unknown":
-        return cfg
-    return cfg.model_copy(update={"window_source": "unknown"})
+        return cfg.model_copy(update=updates) if updates else cfg
+
+    _, provider_hint = _catalog_query_parts(cfg.model, cfg.model_identity)
+    if is_builtin_cloud_provider(provider_hint) and _should_log_default_fallback(provider_hint, cfg.model):
+        logger.warning(
+            "Context window unresolved for built-in cloud model=%s (provider=%s); "
+            "downstream will fall back to default_max_context_tokens (source=default_fallback)",
+            cfg.model,
+            provider_hint,
+        )
+    updates["window_source"] = "unknown"
+    return cfg.model_copy(update=updates)

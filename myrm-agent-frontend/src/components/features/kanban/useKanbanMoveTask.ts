@@ -13,10 +13,9 @@
  * 单卡走单任务接口；多卡走批量接口：一次请求、逐条结果，被拒的卡片回滚后交给 `onBulkSettled` 保持选中。
  * 强制晋升确认只属于单卡流程：它只有一个确认槽，容纳不了一次移动多张卡。
  */
-'use client';
 
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';

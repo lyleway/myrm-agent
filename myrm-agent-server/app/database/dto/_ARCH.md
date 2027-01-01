@@ -22,5 +22,5 @@
 
 ## 依赖关系
 
-- 上游：`pydantic`、`app.core.utils.time_utils`、`app.services.agent.builtin_specs.builtin_tool_validation`、harness `toolkits.memory.config`
+- 上游：`pydantic`、harness `api::as_utc`、`app.services.agent.builtin_specs.builtin_tool_validation`、harness `toolkits.memory.config`
 - 下游：`app/api/**`、`app/services/**`、`app/database/repositories/**`

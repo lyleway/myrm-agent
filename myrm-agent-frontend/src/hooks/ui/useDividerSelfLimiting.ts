@@ -12,7 +12,6 @@
  * to at most 3 iterations before locking safe fallback dimensions.
  */
 
-'use client';
 
 import { useCallback, useRef, useState } from 'react';
 

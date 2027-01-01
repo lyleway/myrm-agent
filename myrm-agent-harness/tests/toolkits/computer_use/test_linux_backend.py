@@ -6,6 +6,7 @@ from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import (
     LinuxBackend,
     _parse_display_num,
 )
+from myrm_agent_harness.toolkits.computer_use.keys import KeyCombo
 
 
 @pytest.fixture
@@ -82,9 +83,10 @@ async def test_type_text_reports_a_failing_text_bridge(backend):
 
 @pytest.mark.asyncio
 async def test_key(backend):
-    with patch.object(backend, "_run_cmd", return_value=("", "", 0)):
-        res = await backend.key("ctrl+c")
+    with patch.object(backend, "_run_cmd", return_value=("", "", 0)) as run_cmd:
+        res = await backend.key(KeyCombo(frozenset({"ctrl"}), "c"))
         assert res.success is True
+        run_cmd.assert_called_once_with("xdotool key -- ctrl+c", None, capture=True)
 
 
 @pytest.mark.asyncio

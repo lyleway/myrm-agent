@@ -1,10 +1,10 @@
-'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Clock, RotateCcw, ShieldCheck, Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
+import { getApiUrl } from '@/lib/api-url';
 
 interface DestructiveUndoCardProps {
   approvalId: string;
@@ -48,7 +48,7 @@ export function DestructiveUndoCard({
 
     setIsRollingBack(true);
     try {
-      const res = await fetch(`/api/v1/approvals/${encodeURIComponent(approvalId)}/rollback`, {
+      const res = await fetch(getApiUrl(`/approvals/${encodeURIComponent(approvalId)}/rollback`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

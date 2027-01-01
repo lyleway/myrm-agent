@@ -2,7 +2,7 @@
  * [INPUT]
  * - window.__TAURI__ (POS: withGlobalTauri 全局桥，用于环境探测与事件监听)
  * - @tauri-apps/api/core::invoke (POS: Tauri v2 命令通道，动态 import 避免 SSR 求值)
- * - process.env.NEXT_PUBLIC_API_URL (POS: 桌面端后端地址配置)
+ * - process.env.VITE_API_URL (POS: 桌面端后端地址配置)
  *
  * [OUTPUT]
  * - isTauriEnvironment: 判断是否运行在 Tauri 环境。
@@ -137,5 +137,5 @@ export function getBackendBaseUrl(): string {
     return 'http://127.0.0.1:8080';
   }
 
-  return normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_API_URL, DEFAULT_TAURI_BACKEND_BASE_URL);
+  return normalizeConfiguredBaseUrl(process.env.VITE_API_URL, DEFAULT_TAURI_BACKEND_BASE_URL);
 }

@@ -2,8 +2,8 @@
 
 Covers the full chain without mocks:
 - WebVitalsCollector.collect(): the injected JS actually runs in a real page
-  (page.evaluate is the key path — buffered PerformanceObserver snapshots,
-  NavigationTiming TTFB/FCP, ResourceTiming slow-resource attribution).
+  (page.evaluate is the key path — buffered LCP entries, NavigationTiming
+  TTFB/FCP, ResourceTiming and the stylesheets that failed to load).
 - BrowserSession.get_web_vitals(): agent-facing chain (new_tab → wait_for_load
   → report text) as invoked by the browser_manage_tool ``web_vitals`` action.
 
@@ -32,6 +32,7 @@ _PAGE_HTML = """<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
+  <link rel="stylesheet" href="/missing.css">
   <style>
     body { font-family: sans-serif; margin: 0; padding: 24px; }
     .hero { font-size: 3rem; font-weight: bold; color: #1a1a1a; }
@@ -41,7 +42,7 @@ _PAGE_HTML = """<!DOCTYPE html>
 <body>
   <div class="hero">Core Web Vitals Integration Test</div>
   <p>Real Chromium measures this page. The image below is served with a
-     deliberate delay so it shows up in the slow-resource attribution.</p>
+     deliberate delay so it shows up in the resource attribution.</p>
   <img src="/slow.png" width="800" height="400" alt="slow image">
 </body>
 </html>
@@ -73,6 +74,11 @@ _PNG_BYTES = base64.b64decode(
 
 class _PageHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if self.path == "/missing.css":
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.path == "/slow.png":
             time.sleep(0.4)
             self.send_response(200)
@@ -140,16 +146,19 @@ async def test_collect_real_page_full_metrics(page_server: str) -> None:
     assert report.fcp_ms is not None and report.fcp_ms > 0
     # The page paints visible text, so LCP must have been finalized.
     assert report.lcp_ms is not None and report.lcp_ms > 0
-    # No interaction happened, so INP stays unmeasured (graceful degradation).
-    assert report.inp_ms is None
-    # The delayed image lands in the slow-resource attribution.
-    assert any("slow.png" in str(res.get("name", "")) for res in report.slow_resources)
+    # The delayed image lands in the resource attribution.
+    assert any("slow.png" in str(res.get("name", "")) for res in report.resources)
+    # The stylesheet answered 404, so it is reported as a failed stylesheet.
+    assert any(
+        sheet.get("status") == 404 and "missing.css" in str(sheet.get("name", ""))
+        for sheet in report.failed_stylesheets
+    )
     # Ratings and suggestions are derived, and the text is renderable.
     assert isinstance(report.suggestions, list)
     text = report.to_text()
     assert "Web Vitals for" in text
     assert "LCP" in text and "TTFB" in text and "FCP" in text
-    assert "not measurable yet" in text
+    assert "Failed stylesheets:" in text and "missing.css — HTTP 404" in text
 
 
 @pytest.mark.integration

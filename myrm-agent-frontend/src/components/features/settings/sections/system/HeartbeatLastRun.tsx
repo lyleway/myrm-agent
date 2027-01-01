@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/features/cron/cron-utils::isFailedRunStatus, runStatusLabelKey (POS: 失败状态判定与运行状态标签), @/lib/utils/timeUtils::parseServerTimestamp (POS: 把服务端不带偏移的 UTC 时间戳按 UTC 解析), @/services/cron::RunStatus (POS: 运行状态类型)
@@ -6,7 +5,7 @@
  * [POS] 心跳设置里的「上次运行」一行：结果用定时任务的运行状态词；无内容的健康巡检以 skipped 结束，不是警示，所以只有失败着色。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { isFailedRunStatus, runStatusLabelKey } from '@/components/features/cron/cron-utils';
 import { cn } from '@/lib/utils/classnameUtils';
 import { parseServerTimestamp } from '@/lib/utils/timeUtils';

@@ -6,7 +6,6 @@ Exports extracted social media feeds, notes, and comments to Excel (.xlsx) or UT
 - records: Sequence[dict[str, Any]] | str (JSON-encoded array of records)
 - filename: Optional[str]
 - format: "xlsx" | "csv" (default: "xlsx")
-- output_dir: Optional[str | Path]
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
 
 [OUTPUT]
@@ -32,13 +31,8 @@ from myrm_agent_harness.infra.data_dir import resolve_data_dir
 logger = logging.getLogger(__name__)
 
 
-def _resolve_export_dir(output_dir: str | Path | None = None) -> Path:
-    """Resolve a safe, writable export directory."""
-    if output_dir:
-        p = Path(output_dir)
-        p.mkdir(parents=True, exist_ok=True)
-        return p
-
+def _resolve_export_dir() -> Path:
+    """Return the server-chosen export directory; the agent never picks where files land."""
     if os.path.exists("/workspace"):
         p = Path("/workspace/exports")
     else:
@@ -48,14 +42,32 @@ def _resolve_export_dir(output_dir: str | Path | None = None) -> Path:
     return p
 
 
-def _sanitize_filename(name: str, default_ext: str = "xlsx") -> str:
-    """Sanitize filename and ensure valid extension."""
+_EXPORT_EXTENSIONS = (".xlsx", ".csv")
+
+
+def _sanitize_stem(name: str) -> str:
+    """Reduce a model-supplied name to a plain file stem; the writer appends the extension."""
     clean = "".join(c for c in name if c.isalnum() or c in ("-", "_", ".")).strip()
-    if not clean:
-        clean = f"social_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    if not clean.lower().endswith(f".{default_ext}"):
-        clean = f"{clean}.{default_ext}"
-    return clean
+    for ext in _EXPORT_EXTENSIONS:
+        if clean.lower().endswith(ext):
+            clean = clean[: -len(ext)]
+    return clean or f"social_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+
+def _claim_export_path(export_dir: Path, stem: str, ext: str) -> Path:
+    """Create a new empty file for this export and return it.
+
+    Exclusive creation claims the name atomically, so a later export with the same stem gets a numeric
+    suffix rather than replacing the earlier file.
+    """
+    index = 0
+    while True:
+        path = export_dir / (f"{stem}.{ext}" if index == 0 else f"{stem}_{index}.{ext}")
+        try:
+            with path.open("x"):
+                return path
+        except FileExistsError:
+            index += 1
 
 
 def export_records(
@@ -63,7 +75,6 @@ def export_records(
     *,
     filename: str | None = None,
     export_format: str = "xlsx",
-    output_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Export list of dictionaries to Excel (.xlsx) or CSV.
 
@@ -71,7 +82,6 @@ def export_records(
         records: List of dictionaries or JSON string.
         filename: Optional target file name.
         export_format: "xlsx" or "csv".
-        output_dir: Optional destination directory.
 
     Returns:
         Summary dict with filepath, row_count, file_size_bytes, etc.
@@ -89,7 +99,7 @@ def export_records(
             records = []
 
     normalized_records: list[dict[str, Any]] = [r for r in records if isinstance(r, dict)]
-    export_dir = _resolve_export_dir(output_dir)
+    export_dir = _resolve_export_dir()
     fmt = export_format.lower().strip()
     if fmt not in ("xlsx", "csv"):
         fmt = "xlsx"
@@ -108,17 +118,19 @@ def export_records(
         if not normalized_records:
             normalized_records = [{"message": "No records extracted"}]
 
-    target_name = _sanitize_filename(filename or f"export_{datetime.now().strftime('%Y%m%d_%H%M%S')}", fmt)
-    target_path = export_dir / target_name
+    stem = _sanitize_stem(filename or f"export_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
 
     # Try Excel export first if requested
     if fmt == "xlsx":
         try:
             import openpyxl
             from openpyxl.styles import Alignment, Font, PatternFill
+            from openpyxl.worksheet.worksheet import Worksheet
 
             wb = openpyxl.Workbook()
             ws = wb.active
+            if not isinstance(ws, Worksheet):
+                raise RuntimeError("openpyxl Workbook() returned no worksheet")
             ws.title = "Social Data"
 
             # Header row
@@ -157,11 +169,12 @@ def export_records(
                         max_len = cell_len
                 ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 60)
 
+            target_path = _claim_export_path(export_dir, stem, "xlsx")
             wb.save(target_path)
             return {
                 "status": "success",
                 "filepath": str(target_path.resolve()),
-                "filename": target_name,
+                "filename": target_path.name,
                 "format": "xlsx",
                 "row_count": len(normalized_records),
                 "columns": fieldnames,
@@ -169,11 +182,9 @@ def export_records(
             }
         except ImportError:
             logger.warning("openpyxl not available, falling back to UTF-8-SIG CSV export.")
-            fmt = "csv"
-            target_name = _sanitize_filename(target_name.rsplit(".", 1)[0], "csv")
-            target_path = export_dir / target_name
 
     # CSV export with UTF-8 BOM
+    target_path = _claim_export_path(export_dir, stem, "csv")
     with open(target_path, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
@@ -190,7 +201,7 @@ def export_records(
     return {
         "status": "success",
         "filepath": str(target_path.resolve()),
-        "filename": target_name,
+        "filename": target_path.name,
         "format": "csv",
         "row_count": len(normalized_records),
         "columns": fieldnames,

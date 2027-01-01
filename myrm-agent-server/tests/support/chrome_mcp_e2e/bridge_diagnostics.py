@@ -39,7 +39,7 @@ _REACT_E2E_BRIDGE_PROBE_JS = """(() => ({
   scriptsDone: performance.getEntriesByType('resource')
     .filter((e) => /\\.js(\\?|$)/.test(e.name) && e.responseEnd > 0).length,
   domScripts: document.scripts.length,
-  // Everything still in flight, not just scripts: a pending RSC/messages request is what a booting
+  // Everything still in flight, not just scripts: a pending messages request is what a booting
   // page waits for, and the .js-only counter cannot see it.
   pendingAny: performance.getEntriesByType('resource')
     .filter((e) => e.responseEnd === 0)
@@ -69,13 +69,11 @@ _BRIDGE_DIAG_SNAPSHOT_JS = """(() => {
       .map((e) => `${Math.round(e.duration)}ms ${e.name.split('/').slice(-2).join('/').slice(0, 80)}`),
     navTtfbMs: nav ? Math.round(nav.responseStart) : null,
     navDomContentLoadedMs: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
-    rscChunks: Array.isArray(self.__next_f) ? self.__next_f.length : null,
     bodyChildren: document.body?.children.length ?? null,
-    nextErrorDialog: (() => {
-      const portal = document.querySelector('nextjs-portal');
-      const dialog = document.querySelector('[data-nextjs-dialog]')
-        || portal?.shadowRoot?.querySelector('[data-nextjs-dialog]');
-      return dialog ? (dialog.textContent || '').slice(0, 300) : null;
+    devErrorOverlay: (() => {
+      const overlay = document.querySelector('vite-error-overlay');
+      const text = overlay?.shadowRoot?.textContent || overlay?.textContent || '';
+      return text ? text.replace(/\s+/g, ' ').slice(0, 300) : null;
     })(),
     bodyHead: (document.body?.innerHTML || '').slice(0, 200),
     scriptSrcs: Array.from(document.scripts).map((s) => s.src).filter(Boolean).slice(0, 10),

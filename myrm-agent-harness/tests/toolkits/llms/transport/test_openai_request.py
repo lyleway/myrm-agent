@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.toolkits.llms.transport import openai_chat, openai_responses
 from myrm_agent_harness.toolkits.llms.transport.http import PreparedRequest
 from myrm_agent_harness.toolkits.llms.transport.params import split_params
@@ -18,11 +18,18 @@ CAN_STOP = "gpt-5-test-can-stop"
 ALWAYS_REASONS = "gpt-5-test-always"
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _models(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
-    register_model(CAN_STOP, {"provider": "openai", "supports_none_reasoning_effort": True})
-    register_model(ALWAYS_REASONS, {"provider": "openai", "supports_none_reasoning_effort": False})
+    store.reset_catalog_snapshot()
+    _overlay_model(CAN_STOP, {"provider": "openai", "supports_none_reasoning_effort": True})
+    _overlay_model(ALWAYS_REASONS, {"provider": "openai", "supports_none_reasoning_effort": False})
 
 
 def _chat(model: str, **params: object) -> dict[str, object]:

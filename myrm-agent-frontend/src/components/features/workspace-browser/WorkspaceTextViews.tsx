@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Text views of the workspace file preview: the read-only code view and the editor, both with line numbers.
@@ -21,7 +20,7 @@
  * Presentation pieces of WorkspaceFilePreview, kept apart from the editing state in useWorkspaceTextEditor.
  */
 
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { Highlight } from 'prism-react-renderer';
 import React, { memo, useCallback, useMemo, useRef } from 'react';
 import { resolveLanguage } from '@/lib/syntax/prism';

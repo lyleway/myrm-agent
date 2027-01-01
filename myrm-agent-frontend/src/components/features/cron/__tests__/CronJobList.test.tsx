@@ -14,7 +14,7 @@ const cronApi = vi.hoisted(() => ({ listCronJobs: vi.fn(), getCronJob: vi.fn() }
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const searchParams = vi.hoisted(() => ({ current: new URLSearchParams() }));
 
-vi.mock('next-intl', async () => {
+vi.mock('use-intl', async () => {
   const { default: en } = await import('../../../../../locales/en.json');
   const translate = (key: string, values?: Record<string, string>): string => {
     const raw = key
@@ -27,7 +27,7 @@ vi.mock('next-intl', async () => {
   };
   return { useTranslations: () => translate };
 });
-vi.mock('next/navigation', () => ({ useSearchParams: () => searchParams.current }));
+vi.mock('@/lib/router', () => ({ useSearchParams: () => searchParams.current }));
 vi.mock('@/store/useCronStore', () => ({ default: () => cronStore }));
 vi.mock('@/services/cron', () => cronApi);
 vi.mock('sonner', () => ({ toast }));

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,7 +16,7 @@ import React, { memo, useMemo, useRef, useEffect, useState, useCallback, lazy, S
 import DOMPurify from 'dompurify';
 import { cn } from '@/lib/utils/classnameUtils';
 import { requestUntrustedLink } from '@/lib/untrusted-link';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IMAGE_LAZY_LOAD_MARGIN, LARGE_FILE_THRESHOLD } from '@/lib/constants/artifact';
 import { buildWidgetSrcdoc, subscribeHostThemeVars } from '@/lib/widget-theme-bridge';
 import { useWidgetStorage } from '@/hooks/workspace/useWidgetStorage';
@@ -290,7 +289,6 @@ export const ImagePreview: React.FC<{
         </div>
       )}
 
-      {/* oxlint-disable-next-line next/no-img-element -- src is assigned lazily from arbitrary artifact URLs (blob, data, backend), which next/image cannot optimize */}
       <img
         ref={imgRef}
         alt={filename}
@@ -436,7 +434,6 @@ export const SvgPreview: React.FC<{ content: string }> = memo(({ content }) => {
     }
     return (
       <div className="h-full w-full flex items-center justify-center bg-muted/30 p-4 overflow-auto">
-        {/* oxlint-disable-next-line next/no-img-element -- the source is an in-memory blob URL rasterized from an oversized SVG, which next/image cannot optimize */}
         <img
           src={rasterUrl}
           alt={t('types.svg')}

@@ -10,7 +10,7 @@ import { changed, worktreeState } from './fixtures';
 
 const hoisted = vi.hoisted(() => ({ commit: vi.fn(), success: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/utils/toast', () => ({ toast: { success: (...args: unknown[]) => hoisted.success(...args) } }));
 vi.mock('@/services/sessionWorktrees', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/sessionWorktrees')>()),

@@ -17,7 +17,7 @@ import {
   resetThinkingIntensityKit,
 } from './thinkingIntensityKit';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 describe('ThinkingIntensityButton', () => {
   beforeEach(resetThinkingIntensityKit);

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] Pending inline visual approval requests

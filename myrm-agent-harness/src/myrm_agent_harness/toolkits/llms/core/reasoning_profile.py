@@ -320,11 +320,18 @@ def get_model_headroom_floor(
     return _DEFAULT_HEADROOM_FLOOR
 
 
-def apply_thinking_headroom(model: str, llm_kwargs: dict[str, object]) -> None:
+def apply_thinking_headroom(
+    model: str,
+    llm_kwargs: dict[str, object],
+    *,
+    override_ceiling: int | None = None,
+    provider: str | None = None,
+) -> None:
     """Raise max_tokens to a safe floor for thinking models using max() semantics.
 
     An unset budget gets the floor as is. A configured cap below the floor is raised, but never
-    past the model's known output ceiling: the cap was accepted by the provider, the floor may not be.
+    past the model's known output ceiling (user/endpoint ``override_ceiling`` takes precedence over
+    static catalog entries): the cap was accepted by the provider, the floor may not be.
     """
     floor = get_model_headroom_floor(model, llm_kwargs)
     if floor is None:
@@ -343,7 +350,13 @@ def apply_thinking_headroom(model: str, llm_kwargs: dict[str, object]) -> None:
         )
         return
 
-    raised = clamp_budget_to_model_ceiling(model, floor, accepted=current)
+    raised = clamp_budget_to_model_ceiling(
+        model,
+        floor,
+        accepted=current,
+        override_ceiling=override_ceiling,
+        provider=provider,
+    )
     if raised > current:
         llm_kwargs["max_tokens"] = raised
         logger.info(

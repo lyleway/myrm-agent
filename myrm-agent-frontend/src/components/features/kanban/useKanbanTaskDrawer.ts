@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import type { KanbanTask, TaskRun, TaskEvent, TaskDiagnostic, TaskStatus } from '@/services/kanban';
 import {
   listRuns,

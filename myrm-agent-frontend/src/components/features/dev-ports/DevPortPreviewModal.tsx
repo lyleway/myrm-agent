@@ -2,7 +2,7 @@
  * [INPUT]
  * @/services/devPorts::DevPortInfo, closeDevPort, createDevPortTunnel
  * @/components/features/icons/PremiumIcons (IconGlobe, IconExternalLink, IconRefresh, IconMonitor, IconCopy, IconCheck, IconTrash, IconX)
- * next-intl::useTranslations (POS: Internationalization hook)
+ * use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - DevPortPreviewModal: Semantic dialog modal for sandbox web service live preview with viewport switching & tunneling
@@ -12,10 +12,9 @@
  * Single file < 400 lines. Zero `any` types.
  */
 
-'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { DevPortInfo } from '@/services/devPorts';
 import { closeDevPort, createDevPortTunnel } from '@/services/devPorts';
 import {

@@ -1,14 +1,13 @@
-'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Shield, ShieldCheck, ShieldAlert, ShieldX, ChevronDown, FileCheck2 } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useScanRiskText } from '@/components/features/skills/useScanRiskText';
 import { Badge } from '@/components/primitives/badge';
 import type { SkillEvalCase, SecurityScanSummary } from '@/store/skill/types';
 
-/** next-intl translator compatible with useTranslations('settings.skills'). */
+/** use-intl translator compatible with useTranslations('settings.skills'). */
 export type SkillSectionTranslator = ReturnType<typeof useTranslations<'settings.skills'>>;
 
 /* ─── RequirementRow ─── */

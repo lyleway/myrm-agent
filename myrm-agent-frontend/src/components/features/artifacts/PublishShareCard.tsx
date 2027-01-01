@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 前端国际化)
+ * - use-intl::useTranslations (POS: 前端国际化)
  * - qrcode.react::QRCodeSVG (POS: 纯 SVG 二维码渲染)
  * - @/components/primitives/* (POS: UI 基础原子组件)
  *
@@ -18,7 +17,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { CheckCircle2, Copy, ExternalLink, QrCode, Lock, KeyRound, Share2, Check } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export interface PublishShareCardProps {
   publishUrl: string;

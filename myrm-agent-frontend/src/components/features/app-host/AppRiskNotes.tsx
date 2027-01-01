@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
  * and scripts from other sites are outside the version the user approved.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { TriangleAlert } from 'lucide-react';
 import type { ExternalScript } from '@/lib/app-bridge/externalScripts';
 

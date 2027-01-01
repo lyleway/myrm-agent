@@ -1,8 +1,7 @@
-'use client';
 
 import React, { memo, useState, useEffect, useCallback, lazy, Suspense } from 'react';
-import { usePathname } from 'next/navigation';
-import { MotionConfig } from 'framer-motion';
+import { usePathname } from '@/lib/router';
+import { MotionConfig } from '@/lib/motion';
 import AppLayout from './AppLayout';
 import { isStandalonePath } from '@/lib/marketing-paths';
 import { ensureLocalBackendReady } from '@/lib/backend-health';
@@ -12,6 +11,7 @@ import { getReadinessStatus, type ReadinessResponse } from '@/services/onboardin
 import { shouldShowBootScreen } from '@/components/features/app-shell/boot-screen-gate';
 import { startFirstScreenSnapshotWriter } from '@/store/first-screen/writer';
 import { useFocusedMode } from '@/hooks/ui/useFocusedMode';
+import { useDesktopWindowRelease } from '@/hooks/tauri/useDesktopWindowRelease';
 import AppShellSkeleton from '../features/app-shell/AppShellSkeleton';
 
 const READINESS_GATE_TIMEOUT_MS = 3_000;
@@ -64,6 +64,7 @@ const PageLayout = memo<PageLayoutProps>(({ children }) => {
   const pathname = usePathname();
   const isStandaloneRoute = isStandalonePath(pathname);
   const isFocusedMode = useFocusedMode();
+  useDesktopWindowRelease();
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [showNormalBoot, setShowNormalBoot] = useState(false);
   const [readinessDegraded, setReadinessDegraded] = useState(false);
@@ -150,7 +151,7 @@ const PageLayout = memo<PageLayoutProps>(({ children }) => {
       </>
     );
 
-  // framer-motion drives transform and opacity through the Web Animations API, so the global
+  // Local motion-lite drives transform and opacity through CSS transitions, so the global
   // `prefers-reduced-motion` CSS block cannot reach it. `reducedMotion="user"` makes framer follow
   // the same OS setting: positional animation collapses to instant while opacity fades stay, so a
   // state change remains legible instead of the element simply jumping.

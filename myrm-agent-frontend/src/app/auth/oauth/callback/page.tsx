@@ -1,9 +1,8 @@
-'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useRouter, useSearchParams } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { Loader2, Shield } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

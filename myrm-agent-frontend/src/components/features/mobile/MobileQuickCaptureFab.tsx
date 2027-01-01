@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - lucide-react::PenLine (POS: Icons)
- * - next-intl::useTranslations (POS: Internationalization)
+ * - use-intl::useTranslations (POS: Internationalization)
  *
  * [OUTPUT]
  * - MobileQuickCaptureFab: One-handed thumb-reachable floating action button on mobile hub.
@@ -14,7 +13,7 @@
 
 import React from 'react';
 import { PenLine } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export interface MobileQuickCaptureFabProps {
   onClick: () => void;

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -7,7 +6,7 @@
  * - ./SessionLiveRail (POS: 运行态与实时检查内联轨)
  * - ../message-actions/SessionRevertButton (POS: 会话文件回退)
  * - ./SessionActionsMenu (POS: 溢出菜单：导出 / 实时桌面 / 桌面检视)
- * - next-intl recovery.dualTab* (POS: 标签文案)
+ * - use-intl recovery.dualTab* (POS: 标签文案)
  *
  * [OUTPUT]
  * - ChatSessionHeader: 唯一 48px 通透单行活跃会话顶栏
@@ -19,7 +18,7 @@
 
 import type { ReactNode } from 'react';
 import { Activity, MessageSquare } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useScrollEdgeFade } from '@/hooks/ui/useScrollEdgeFade';
 import SessionRevertButton from '../message-actions/SessionRevertButton';
 import { AgentIdentityChip } from './AgentIdentityChip';

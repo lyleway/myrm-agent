@@ -1,8 +1,8 @@
-'use client';
 
+import { Clipboard as ClipboardText } from 'lucide-react';
 import * as React from 'react';
-import { ClipboardText } from '@phosphor-icons/react';
-import { useLocale, useTranslations } from 'next-intl';
+
+import { useLocale, useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isParkedPaste } from '@/lib/utils/spillover';
 
@@ -29,7 +29,7 @@ export const ContextSpilloverBadge: React.FC<ContextSpilloverBadgeProps> = ({ te
         className,
       )}
     >
-      <ClipboardText size={16} weight="duotone" aria-hidden className="shrink-0 text-primary" />
+      <ClipboardText size={16} aria-hidden className="shrink-0 text-primary" />
       <span className="font-medium">
         {t('spillover.notice', { chars: new Intl.NumberFormat(locale).format(text.length) })}
       </span>

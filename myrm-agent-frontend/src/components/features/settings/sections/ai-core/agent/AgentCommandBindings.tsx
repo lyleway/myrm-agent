@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  * 保存由面板统一的保存按钮触发，卡片内不放独立保存入口。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { AgentCommandBindingsState } from '@/hooks/agent/useAgentCommandBindings';
 import { CommandBindingsEditor } from './CommandBindingsEditor';
 

@@ -19,9 +19,10 @@ Conversation Recall 类型转换层。集中维护索引仓储返回值 DTO 和�
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Mapping, TypeAlias
 
+from myrm_agent_harness.api import as_utc
 from sqlalchemy.engine import RowMapping
 
 from app.database.repositories.conversation_recall.sql import HIGHLIGHT_CLOSE, HIGHLIGHT_OPEN
@@ -141,7 +142,7 @@ def optional_datetime(row: RecallMapping, key: str) -> datetime | None:
             value = datetime.fromisoformat(value)
         if not isinstance(value, datetime):
             return None
-        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+        return as_utc(value)
     except (ValueError, OverflowError):
         return None
 

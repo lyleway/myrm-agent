@@ -9,7 +9,6 @@
  * Names the message-list row that is voicing its message, so the virtual list keeps that row mounted: read-aloud
  * belongs to the row that started it, and unmounting the row cuts the speech off.
  */
-'use client';
 
 import { create } from 'zustand';
 

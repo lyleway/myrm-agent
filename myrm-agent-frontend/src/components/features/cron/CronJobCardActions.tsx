@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/cron::CronJob (POS: Cron 任务 DTO)
@@ -7,7 +6,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Pause, Play, Trash2, RotateCw, Copy } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';

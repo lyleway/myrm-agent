@@ -24,7 +24,7 @@ import { PreviewStep } from '../PreviewStep';
 import { COVERAGE_LABEL_KEYS } from '../wizardShared';
 import { dryRun, t } from './wizardTestKit';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 describe('migration wizard preview copy', () => {
   afterEach(cleanup);

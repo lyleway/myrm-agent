@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与超时校验), ../CronTimeoutEditor::TimeoutInput (POS: 整数秒输入框), ./cronCreateModel (POS: 验收标准草稿与上限)
@@ -6,7 +5,7 @@
  * [POS] 自定义创建流程的“怎样算跑完”区块：提醒没有时间上限可设；验收标准仅 Agent 类型可编辑，最多 MAX_ACCEPTANCE_CRITERIA 条，空描述的条目不会提交。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Hourglass, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';

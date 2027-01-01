@@ -23,10 +23,9 @@
  * request that settles after the dialog is gone does not close the target of a newer dialog.
  */
 
-'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Undo2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import {

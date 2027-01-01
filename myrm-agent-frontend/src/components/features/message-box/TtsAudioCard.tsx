@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
  */
 
 import { memo, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconHeadphones } from '@/components/features/icons/PremiumIcons';
 import { getStorageUrl } from '@/lib/api-url';
 

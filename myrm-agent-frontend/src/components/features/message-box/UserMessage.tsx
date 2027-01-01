@@ -31,7 +31,7 @@ import { openWorkspaceDeliverable } from '@/services/deliverable/openWorkspaceDe
 import { PastedTextCard } from './PastedTextCard';
 import { File as FileType, MessageSpillover } from '@/store/chat/types';
 import { isImageFile } from '@/lib/utils/fileUtils';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { localizeReactNode } from '@/lib/utils/locale';
 import { QuoteToolbar, useQuoteSelection } from './QuoteToolbar';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';

@@ -1,7 +1,6 @@
-'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, Webhook, MessageSquare, BellOff, Send } from 'lucide-react';
 import ConnectorHealthBadge from './ConnectorHealthBadge';
 import { WebhookGuide } from './WebhookGuide';

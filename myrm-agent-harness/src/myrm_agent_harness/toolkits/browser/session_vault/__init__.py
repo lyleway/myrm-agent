@@ -37,6 +37,7 @@ Protects data at rest via AES-256-GCM; Backend Protocol supports local file and 
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import time
@@ -82,6 +83,10 @@ class SessionVault(SessionVaultMaintenanceMixin):
         self._key = encryption_key
         self._cipher: AESGCM | None = None
         self._metrics = VaultMetrics()
+        # Every change to a stored session and to the deletion records runs under this lock among the coroutines of
+        # this process, and under the backend's lock across processes, so a write-back, a deletion and an explicit
+        # save of one domain never interleave.
+        self._lock = asyncio.Lock()
 
     def _get_cipher(self) -> AESGCM:
         """Get cached AESGCM instance (lazy initialization)."""
@@ -126,9 +131,24 @@ class SessionVault(SessionVaultMaintenanceMixin):
         domain: str,
         storage_state: Any,
         *,
+        origin: str | None = None,
         ttl_days: int | None = _DEFAULT_TTL_DAYS,
-    ) -> None:
-        """Encrypt and persist a session for *domain*."""
+        unless_deleted: bool = False,
+    ) -> bool:
+        """Encrypt and persist a session for *domain*; returns False when nothing was written.
+
+        *origin* is the web origin the session's localStorage belongs to; None stores a session without one. An explicit
+        save re-adds a domain deleted before. A write-back of a live session passes ``unless_deleted=True``: a domain
+        deleted since stays deleted until an explicit save.
+        """
+        async with self._lock, self._backend.locked():
+            if unless_deleted and await self._backend.is_deleted(domain):
+                return False
+            await self._write(domain, storage_state, origin=origin, ttl_days=ttl_days)
+            await self._backend.clear_deleted(domain)
+            return True
+
+    async def _write(self, domain: str, storage_state: Any, *, origin: str | None, ttl_days: int | None) -> None:
         now = time.time()
         expires_at = (now + ttl_days * 86400) if ttl_days is not None else None
 
@@ -136,6 +156,7 @@ class SessionVault(SessionVaultMaintenanceMixin):
             payload = orjson.dumps(
                 {
                     "domain": domain,
+                    "origin": origin,
                     "storage_state": storage_state,
                     "created_at": now,
                     "expires_at": expires_at,
@@ -169,37 +190,51 @@ class SessionVault(SessionVaultMaintenanceMixin):
             plaintext = self._decrypt(data)
         except DecryptionError as exc:
             logger.error("Decryption failed for %s: %s", domain, exc)
-            await self._backup_and_delete_corrupted(domain, data)
+            await self._remove_if_unchanged(domain, data, backup_as_corrupted=True)
             return None
 
         try:
             raw = orjson.loads(plaintext)
             entry = SessionEntry(
                 domain=raw["domain"],
+                origin=raw.get("origin"),
                 storage_state=raw["storage_state"],
                 created_at=raw["created_at"],
                 expires_at=raw.get("expires_at"),
             )
         except (KeyError, ValueError, TypeError) as exc:
             logger.error("Invalid session data for %s: %s", domain, exc)
-            await self._backup_and_delete_corrupted(domain, data)
+            await self._remove_if_unchanged(domain, data, backup_as_corrupted=True)
             raise CorruptedSessionError(f"Session data for {domain} is corrupted") from exc
 
         if entry.is_expired:
-            await self._backend.delete(domain)
+            await self._remove_if_unchanged(domain, data)
             logger.warning("Session for %s expired, removed", domain)
             return None
 
         return entry
 
-    async def _backup_and_delete_corrupted(self, domain: str, data: bytes) -> None:
-        """Backup corrupted session file and delete it."""
-        await self._backend.backup_corrupted(domain, data)
-        await self._backend.delete(domain)
+    async def _remove_if_unchanged(self, domain: str, data: bytes, *, backup_as_corrupted: bool = False) -> bool:
+        """Delete the stored session of *domain* if it still holds *data*, the bytes that were judged; True if removed.
+
+        A save may have replaced the file since it was read: the replacement is not the one that was judged, so it stays.
+        """
+        async with self._lock, self._backend.locked():
+            if await self._backend.read(domain) != data:
+                return False
+            if backup_as_corrupted:
+                await self._backend.backup_corrupted(domain, data)
+            await self._backend.delete(domain)
+            return True
 
     async def delete(self, domain: str) -> bool:
-        """Delete the session for *domain*.  Returns whether it existed."""
-        return await self._backend.delete(domain)
+        """Delete the session for *domain* and leave a deletion record. Returns whether a session existed.
+
+        The record is what keeps a live session that still holds the login from writing it back on close.
+        """
+        async with self._lock, self._backend.locked():
+            await self._backend.mark_deleted(domain)
+            return await self._backend.delete(domain)
 
     @property
     def metrics(self) -> VaultMetrics:

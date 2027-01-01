@@ -78,8 +78,8 @@ _PYTEST: Final = re.compile(
     r"(?:^|\s)-m\s+pytest(?:\s|$)|run_pytest_safe\.py|/bin/pytest(?:\s|$)"
     rf"|(?:^|\s)-c\s+{_EXECNET_BOOTSTRAP}(?:\s|$)"
 )
-_NEXT: Final = re.compile(
-    r"next-server|/next/dist/bin/next|(?:^|\s)next\s+(?:dev|start|build)(?:\s|$)"
+_VITE: Final = re.compile(
+    r"myrm-agent-frontend/node_modules/(?:vite/bin/vite(?:\.js)?|\.bin/vite)(?:\s|$)"
 )
 # Electron rewrites its helpers' process titles to bare names without an app path
 # ("Cursor Helper (Plugin): extension-host ..."), so the title itself must match too.
@@ -205,8 +205,8 @@ def classify_role(command: str) -> str:
         return "chrome_e2e" if "/Myrm/ChromeE2E" in command else "chrome_other"
     if _PYTEST.search(command):
         return "pytest"
-    if _NEXT.search(command):
-        return "next_server"
+    if _VITE.search(command):
+        return "vite_server"
     if _CURSOR.search(command):
         return "cursor"
     tokens = command.split(None, 1)

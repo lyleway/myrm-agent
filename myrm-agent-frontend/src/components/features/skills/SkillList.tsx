@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useRef, useEffect, useState } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';

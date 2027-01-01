@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FileCode2, ChevronDown, ChevronRight, FolderCheck } from 'lucide-react';
 import type { StagedArtifactView } from '@/store/chat/types';
 

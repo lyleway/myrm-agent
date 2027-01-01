@@ -13,7 +13,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import type { ArchiveRestoreAction, ArchiveRestoreBlockPayload, ArchiveRestoreRangeHint } from '@/store/chat/types';
 import { focusMessageInput } from '@/lib/chat/focusMessageInput';

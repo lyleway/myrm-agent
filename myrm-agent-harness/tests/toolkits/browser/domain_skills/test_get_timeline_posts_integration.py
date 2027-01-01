@@ -174,7 +174,7 @@ async def test_run_site_tool_missing_tool_in_skill_returns_error(
     )
 
     assert result.startswith("Error:")
-    assert "not found in 'x-com'" in result
+    assert "domain tool 'x-com:nonexistent_tool' not found" in result
 
 
 @pytest.mark.integration

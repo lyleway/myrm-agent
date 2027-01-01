@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - URL redirect query from middleware or marketing deep links
+ * - URL redirect query from route guards or marketing deep links
  *
  * [OUTPUT]
  * - sanitizeAuthRedirectPath: safe internal path for post-login navigation

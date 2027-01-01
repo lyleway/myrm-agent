@@ -5,7 +5,7 @@
  * 子组件换成会把收到的 props 摊成 data-* 属性的桩，把「哪个元素交给了哪个组件、传了哪些参数」
  * 固定成可读的 HTML 快照；以后改动这张映射表时，靠这份快照证明行为没变。
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -36,7 +36,7 @@ function stub(mock: string, tag: StubTag = 'div', contentProp = 'children') {
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/hooks/message-input/useSmoothStream', () => ({
   useSmoothStream: () => ({ addChunk: vi.fn(), displayedContent: '', flush: vi.fn(), reset: vi.fn() }),
 }));
@@ -190,8 +190,13 @@ const CITATIONS = [
 ].join(' ');
 
 describe('MarkdownContent element mapping', () => {
-  it('maps fenced code by language', () => {
-    expect(renderBody(FENCES)).toMatchInlineSnapshot(`
+  it('maps fenced code by language', async () => {
+    const { container } = renderContent(FENCES);
+    await waitFor(() => {
+      expect(container.querySelector('[data-mock="code-block"]')).not.toBeNull();
+      expect(container.querySelector('[data-mock="diff"]')).not.toBeNull();
+    });
+    expect(bodyMarkup(container)).toMatchInlineSnapshot(`
       "<pre>
       <pre data-mock="code-block" data-language="ts" data-is-streaming="false">const answer = 42;</pre>
       </pre>

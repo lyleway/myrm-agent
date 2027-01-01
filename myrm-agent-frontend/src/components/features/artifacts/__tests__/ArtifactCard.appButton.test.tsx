@@ -15,7 +15,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 vi.mock('@/lib/api', () => ({
   apiRequest: vi.fn().mockResolvedValue({}),
   getApiUrl: () => 'http://localhost',

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Toast Hook - 使用兼容包装器

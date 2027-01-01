@@ -14,7 +14,7 @@ import { desktopBridge } from '@/lib/desktopBridge';
 import { buildIdeDeepLink, type IdeHandoffTarget } from '@/lib/ide-handoff';
 import useChatStore from '@/store/useChatStore';
 import { toast } from '@/hooks/shared/useToast';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { useChatShareActions } from './useChatShareActions';
 
 /** Applies `update` to the history as it is now, not as it was when the action started: requests take time. */

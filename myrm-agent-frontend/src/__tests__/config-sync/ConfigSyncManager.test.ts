@@ -128,7 +128,7 @@ describe('ConfigSyncManager', () => {
       expect(mockFetch).toHaveBeenCalledTimes(3);
     });
 
-    it('sync 收到 Next 代理 500 时应进入 offline 而非 error', async () => {
+    it('sync 收到本地代理 500 时应进入 offline 而非 error', async () => {
       vi.useFakeTimers();
 
       mockFetch.mockResolvedValueOnce({

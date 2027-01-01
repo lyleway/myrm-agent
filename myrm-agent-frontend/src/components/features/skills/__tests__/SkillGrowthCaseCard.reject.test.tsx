@@ -26,12 +26,12 @@ const growthTypeT = Object.assign((key: string) => growthTypeNames[key] ?? key, 
   has: (key: string) => key in growthTypeNames,
 });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (namespace === 'growthDashboard.growthTypes' ? growthTypeT : growthT),
   useLocale: () => 'en',
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 

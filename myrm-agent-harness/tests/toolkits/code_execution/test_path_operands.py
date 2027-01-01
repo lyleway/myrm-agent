@@ -1,8 +1,9 @@
 """The paths a bash command names, as the path whitelist and the read-only classifier read them.
 
-The whitelist judges where a word lands, not how it was typed, so the locations come from the words the shell hands to
-its programs (quotes resolved, home directory and braces expanded, scripts handed to a shell read too) and, beside
-them, from path-shaped text of the command as written.
+The whitelist judges where a word lands, not how it was typed, so every word the shell hands to its programs is a
+candidate location: quotes resolved, home directory and braces expanded, scripts handed to a shell read too. Beside
+them come the path-shaped words of the text as written. A relative candidate is placed under the workspace by the
+validator, so a name that reaches outside through a symlink is refused as an absolute one is.
 """
 
 from __future__ import annotations
@@ -50,35 +51,35 @@ class TestPathOperands:
         ("command", "paths"),
         [
             # Where a word lands, whatever its spelling.
-            ("cat<~/x", ("/h/x",)),
-            ("cat {~,/tmp}/x", ("/h/x", "/tmp/x")),
-            ("cat '/tmp/x'", ("/tmp/x",)),
-            ('cat "$HOME"/x', ("/h/x",)),
-            ("cat x{,}", ()),
-            ("cd", ("/h",)),
-            ("cd src && ls ..", ("..",)),
-            ("cat src/../../x", ("src/../../x",)),
-            # The value of ``option=path`` is a location; a list of directories is not one.
-            ("dd of=/x if=/y", ("/x", "/y")),
-            ("cat --file=/etc/x", ("/etc/x",)),
-            ("PATH=/a:/b ls", ()),
+            ("cat<~/x", ("cat", "/h/x")),
+            ("cat {~,/tmp}/x", ("cat", "/h/x", "/tmp/x")),
+            ("cat '/tmp/x'", ("cat", "/tmp/x")),
+            ('cat "$HOME"/x', ("cat", "/h/x")),
+            ("cat x{,}", ("cat", "x")),
+            ("cd", ("cd", "/h")),
+            ("cd src && ls ..", ("..", "cd", "src", "ls")),
+            ("cat src/../../x", ("src/../../x", "cat")),
+            # The value of ``option=path`` is a candidate of its own; a list of directories stays one word.
+            ("dd of=/x if=/y", ("dd", "of=/x", "/x", "if=/y", "/y")),
+            ("cat --file=/etc/x", ("cat", "--file=/etc/x", "/etc/x")),
+            ("PATH=/a:/b ls", ("PATH=/a:/b", "ls")),
             # A script handed to a shell is read with the line itself.
-            ("bash -c 'cat ~/x'", ("~/x", "/h/x")),
-            ("eval cat ~/x", ("~/x", "/h/x")),
-            ("bash <<EOF\ncat ~/x\nEOF\n", ("~/x", "/h/x")),
+            ("bash -c 'cat ~/x'", ("~/x", "bash", "-c", "cat ~/x", "cat", "/h/x")),
+            ("eval cat ~/x", ("~/x", "eval", "cat", "/h/x")),
+            ("bash <<EOF\ncat ~/x\nEOF\n", ("~/x", "bash", "EOF", "cat", "/h/x")),
             # Text a command only reads names no file of its own, but is found as written, as it always was.
-            ("cat <<EOF\n~/x\nEOF\n", ("~/x",)),
-            ("echo 'a ~/x b'", ("~/x",)),
-            ("echo hello", ()),
+            ("cat <<EOF\n~/x\nEOF\n", ("~/x", "cat", "EOF")),
+            ("echo 'a ~/x b'", ("~/x", "echo", "a ~/x b")),
+            ("echo hello", ("echo", "hello")),
         ],
     )
-    def test_the_locations_a_command_names(self, command: str, paths: tuple[str, ...]) -> None:
+    def test_the_candidate_locations_a_command_names(self, command: str, paths: tuple[str, ...]) -> None:
         operands = path_operands(command)
         assert operands.paths == paths
         assert operands.complete
 
     def test_a_location_named_twice_is_listed_once_in_order_of_appearance(self) -> None:
-        assert path_operands("cat /a ~/x /a ~/x").paths == ("/a", "~/x", "/h/x")
+        assert path_operands("cat /a ~/x /a ~/x").paths == ("/a", "~/x", "cat", "/h/x")
 
     def test_a_word_with_too_many_brace_results_makes_the_reading_incomplete(self) -> None:
         assert not path_operands("cat " + "{,}" * 8 + "~/x").complete

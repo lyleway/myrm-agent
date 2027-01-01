@@ -24,7 +24,7 @@ vi.mock('@/services/statistics', () => ({
   getSessionExecutionTrace: vi.fn(),
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 

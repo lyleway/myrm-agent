@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Badge } from '@/components/primitives/badge';
 import { resolveImportWarning } from '@/lib/memory/importWarnings';

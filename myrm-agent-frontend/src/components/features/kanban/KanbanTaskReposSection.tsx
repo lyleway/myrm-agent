@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/services/kanban::KanbanTask (POS: 任务的工作目录、分支与其余仓库)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanTaskReposSection: 任务抽屉里「横跨的仓库」区块；任务只在一个仓库里工作时不渲染
@@ -10,10 +10,9 @@
  * 横跨多个仓库的任务在抽屉里列出它写入的每个文件夹：工作目录排第一（没有自己的工作目录则标明用看板的默认目录），
  * 其余仓库依次在后；设了分支时说明每个仓库各自开一个以它命名的工作树。只读：仓库在创建任务时定下，运行中不改。
  */
-'use client';
 
 import { FolderGit2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { KanbanTask } from '@/services/kanban';
 
 interface KanbanTaskReposSectionProps {

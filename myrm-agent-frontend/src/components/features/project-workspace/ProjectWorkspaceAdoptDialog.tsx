@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderOpen, FolderClosed, ChevronRight, ArrowLeft, Check, X, Clock, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Button } from '@/components/primitives/button';

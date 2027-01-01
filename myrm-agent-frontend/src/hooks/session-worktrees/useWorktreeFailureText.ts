@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/sessionWorktreeTypes::WorktreeFailure (type only)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - useWorktreeFailureText: The sentence, in the user's language, for why a request about the copies did not complete
@@ -13,7 +12,7 @@
  * English and meant for logs, so a failure is told by its reason.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { WorktreeFailure } from '@/services/sessionWorktreeTypes';
 
 export function useWorktreeFailureText(): (failure: WorktreeFailure) => string {

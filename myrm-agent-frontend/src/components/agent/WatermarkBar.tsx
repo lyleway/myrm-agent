@@ -2,7 +2,7 @@
  * [INPUT]
  * - @/services/memory/profileNotes: LayerWatermarkResponse, WatermarkLevel
  * - @/components/primitives: Badge
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - WatermarkBar: capacity gauge of one memory layer (used / limit characters, level badge, server warning)
@@ -13,10 +13,9 @@
  * `levelForRatio` re-derives the level locally while the user is still typing, so both agree on the thresholds.
  */
 
-'use client';
 
 import { AlertTriangle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Badge } from '@/components/primitives/badge';
 import { cn } from '@/lib/utils/classnameUtils';

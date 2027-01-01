@@ -1,7 +1,6 @@
-'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Clock } from 'lucide-react';
 
 function formatRemaining(remainingMs: number, t: ReturnType<typeof useTranslations>): string {

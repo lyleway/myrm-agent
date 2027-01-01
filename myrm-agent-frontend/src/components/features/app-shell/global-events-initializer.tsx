@@ -1,4 +1,3 @@
-'use client';
 
 import { useGlobalEvents } from '@/hooks/globalEvents/useGlobalEvents';
 import { usePendingApprovalsRecovery } from '@/hooks/approval/usePendingApprovalsRecovery';

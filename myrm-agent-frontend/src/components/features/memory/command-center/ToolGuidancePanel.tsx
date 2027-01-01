@@ -5,7 +5,6 @@
  * Enables users to inspect golden guidelines, toggle pinned rules, and prune obsolete experiences.
  */
 
-'use client';
 
 import React, { useCallback, useEffect, useState, useTransition } from 'react';
 

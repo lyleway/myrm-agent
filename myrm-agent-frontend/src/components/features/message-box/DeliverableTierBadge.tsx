@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/primitives/hover-card';
 import { Badge } from '@/components/primitives/badge';
 import { IconCheck, IconFolder, IconExplore, IconAsk } from '@/components/features/icons/PremiumIcons';

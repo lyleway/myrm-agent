@@ -91,13 +91,10 @@ pub fn handle_toggle_window(app: &AppHandle) {
                 let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
         } else {
-            #[cfg(target_os = "macos")]
-            {
-                let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-            }
-            let _ = window.show();
-            let _ = window.set_focus();
+            let _ = crate::app::main_window::show_main_window(app);
         }
+    } else {
+        let _ = crate::app::main_window::show_main_window(app);
     }
 }
 
@@ -114,8 +111,8 @@ pub fn handle_appshot_shortcut(app: &AppHandle) {
                 "blockedApp": front_app_name,
                 "timestamp": timestamp,
             });
-            let _ = app_handle.emit("appshot-blocked", payload);
-            show_main_window(&app_handle);
+            crate::app::main_window::emit_to_main_or_queue(&app_handle, "appshot-blocked", payload);
+            let _ = crate::app::main_window::show_main_window(&app_handle);
             return;
         }
 
@@ -159,21 +156,6 @@ fn do_capture_and_emit(app: &AppHandle) {
         "timestamp": timestamp,
     });
 
-    if let Err(e) = app.emit("appshot-captured", payload) {
-        eprintln!("Failed to emit appshot event: {}", e);
-    }
-
-    show_main_window(app);
-}
-
-fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        #[cfg(target_os = "macos")]
-        {
-            let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-        }
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
+    crate::app::main_window::emit_to_main_or_queue(app, "appshot-captured", payload);
+    let _ = crate::app::main_window::show_main_window(app);
 }

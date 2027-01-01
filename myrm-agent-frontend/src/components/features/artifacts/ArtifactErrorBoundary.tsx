@@ -1,7 +1,6 @@
-'use client';
 
 import React, { Component, ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { redactErrorMessage } from '@/lib/utils/error-handling';

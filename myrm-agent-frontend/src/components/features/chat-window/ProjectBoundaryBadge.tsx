@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/store/useChatStore (POS: current chatId & chatHistoryItems to resolve assigned projectId)
  * - @/store/useProjectStore (POS: project list & activeFilter fallback)
  * - lucide-react::FolderLock (POS: secure boundary indicator icon)
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - ProjectBoundaryBadge: Subtle indicator displaying current project isolation status
@@ -16,7 +15,7 @@
  */
 
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderLock } from 'lucide-react';
 import useChatStore from '@/store/useChatStore';
 import { useProjectStore } from '@/store/useProjectStore';

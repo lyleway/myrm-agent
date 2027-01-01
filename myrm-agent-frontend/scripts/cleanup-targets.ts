@@ -9,9 +9,9 @@
  *
  * [POS]
  * Decides what `bun run cleanup` and `bun run dev` may touch: processes this runtime's dev
- * stack started, and un-stamped leftovers of this frontend's own `next dev` — never the user's
+ * stack started, and un-stamped leftovers of this frontend's own Vite dev server — never the user's
  * `myrm start` stack, the desktop client or another runtime. Self-contained on purpose: the pause
- * gate that `next.config.ts` loads reaches it, so it may import nothing outside this directory.
+ * gate loaded by dev.ts reaches it, so it may import nothing outside this directory.
  */
 import { execFileSync, spawnSync } from 'child_process';
 import path from 'path';
@@ -29,11 +29,11 @@ const DEV_OWNERSHIP_PY = path.join(
 
 export const FRONTEND_MARKER = 'myrm-agent-frontend';
 /**
- * The `next dev` this frontend starts, or the `scripts/dev.ts` supervisor in front of it: a node or
+ * The Vite dev server this frontend starts, or the `scripts/dev.ts` supervisor in front of it: a node or
  * bun process running those files. A shell whose command line merely mentions them is not one.
  */
 const FRONTEND_DEV_COMMAND = new RegExp(
-  `^(?:\\S*/)?(?:node|bun)\\s.*${FRONTEND_MARKER}/(?:node_modules/(?:\\.bin|next/dist/bin)/next dev\\b|scripts/dev\\.ts)`,
+  `^(?:\\S*/)?(?:node|bun)\\s.*${FRONTEND_MARKER}/(?:node_modules/(?:\\.bin|vite/bin)/vite(?:\\.js)?\\b|scripts/dev\\.ts)`,
 );
 const MAX_ANCESTOR_DEPTH = 6;
 
@@ -78,7 +78,7 @@ export function ancestorHasFrontendMarker(pid: string): boolean {
   return processChainCommands(pid).some((command) => command.includes(FRONTEND_MARKER));
 }
 
-/** A `next dev` of this frontend (or a child of one): what an earlier bare `bun run dev` leaves behind. */
+/** A Vite dev server of this frontend (or a child of one): what an earlier bare `bun run dev` leaves behind. */
 function isFrontendDevProcess(pid: string): boolean {
   return processChainCommands(pid).some(
     (command) => FRONTEND_DEV_COMMAND.test(command),
@@ -134,7 +134,7 @@ function partitionPids(pids: readonly string[], runtimeId: string): Map<string, 
 
 /**
  * The listeners `bun run dev` may signal on its own port: this runtime's stamped processes and
- * un-stamped `next dev` leftovers of this frontend. A process stamped by another runtime (the
+ * un-stamped Vite dev leftovers of this frontend. A process stamped by another runtime (the
  * `user` stack), the desktop client or any unrelated program holding the port is left alone.
  */
 export function filterReclaimablePids(

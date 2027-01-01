@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/store/chat/types/agentStream/part1::PhaseTransitionPayload (POS: Stream phase & lane payload)
- * - next-intl::useTranslations (POS: Dual-language i18n support)
+ * - use-intl::useTranslations (POS: Dual-language i18n support)
  * - @/components/features/icons/PremiumIcons (POS: Premium status icons)
  *
  * [OUTPUT]
@@ -16,7 +15,7 @@
  */
 
 import React, { memo, useState, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PhaseTransitionPayload } from '@/store/chat/types/agentStream/part1';
 import {

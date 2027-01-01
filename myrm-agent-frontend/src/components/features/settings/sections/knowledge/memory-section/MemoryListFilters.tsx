@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory (POS: 筛选 / 排序状态), @/services/memory::TagStatsItem (POS: 标签统计), MemoryTypeIcon (POS: 类型图标)
@@ -7,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconArrowDown, IconArrowUp, IconArrowUpDown, IconSearch } from '@/components/features/icons/PremiumIcons';
 import MemoryTypeIcon from '@/components/features/memory/cards/MemoryTypeIcon';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';

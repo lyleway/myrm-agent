@@ -6,7 +6,7 @@ import type { ExecutionTrace } from '@/services/statistics';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));
@@ -159,7 +159,7 @@ describe('ExecutionTraceTimeline tool call security labels', () => {
           status: 'success',
           timestamp: 1000.2,
           title: 'Project Architecture Preferences',
-          summary: 'Injected Next.js App Router rules into prompt',
+          summary: 'Injected Vite SPA router rules into prompt',
           target_kind: 'system_memory',
           target_id: 'tgt-1',
           influence_count: 3,
@@ -169,7 +169,7 @@ describe('ExecutionTraceTimeline tool call security labels', () => {
     await renderTrace(trace);
 
     expect(screen.getByText('Project Architecture Preferences')).toBeInTheDocument();
-    expect(screen.getByText('Injected Next.js App Router rules into prompt')).toBeInTheDocument();
+    expect(screen.getByText('Injected Vite SPA router rules into prompt')).toBeInTheDocument();
     expect(screen.getByText('influenceCount')).toBeInTheDocument();
   });
 

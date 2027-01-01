@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiOverviewData::WikiOverviewData (POS: 统计、健康报告与原文树), ./useWikiMaintenance + ./useWikiTabs (POS: 重新编译 / 修复页面类型动作与跨页签跳转), ../WikiHealthIssuesSection + ../wiki/WikiRawSourceTree (POS: 健康问题与原文树)
@@ -6,7 +5,7 @@
  * [POS] 总览页的统计卡, 只负责展示与转发动作; 原文树删除后静默刷新。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconDatabase } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

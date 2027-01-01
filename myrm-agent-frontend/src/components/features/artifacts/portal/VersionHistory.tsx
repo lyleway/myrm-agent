@@ -1,7 +1,6 @@
-'use client';
 
 import React, { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { History, ChevronDown, ChevronUp, RotateCcw, Check, Clock, AlertTriangle } from 'lucide-react';
 import {

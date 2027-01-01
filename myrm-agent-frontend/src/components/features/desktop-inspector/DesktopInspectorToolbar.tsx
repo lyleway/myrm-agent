@@ -1,9 +1,8 @@
-'use client';
 
 import React, { useState } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Eye, MousePointerClick, RefreshCw, Search, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 type InspectorMode = 'view' | 'inspect';
 

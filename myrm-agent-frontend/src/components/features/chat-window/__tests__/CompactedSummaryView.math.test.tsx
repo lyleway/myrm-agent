@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 const summary = vi.hoisted(() => ({ text: '' }));
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('../useCompactedSummaryState', () => ({
   bookmarkDisplayLabel: () => '',
   useCompactedSummaryState: () => ({

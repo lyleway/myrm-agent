@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/statistics::GlobalActivityPatterns, TopSession (POS: 活跃度与 Top 会话 DTO), ./UsageStatisticsCharts (POS: 分布图表)
@@ -6,8 +5,8 @@
  * [POS] UsageStatisticsSection 的活跃度区块，选中的时间范围与指标由父级持有并驱动重新加载。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
-import { motion } from 'framer-motion';
+import { useLocale, useTranslations } from 'use-intl';
+import { motion } from '@/lib/motion';
 import SettingsSection from '../SettingsSection';
 import { IconChat, IconChart, IconClock, IconTarget } from '@/components/features/icons/PremiumIcons';
 import { formatTokenCount } from './RoutingAnalyticsPanel';

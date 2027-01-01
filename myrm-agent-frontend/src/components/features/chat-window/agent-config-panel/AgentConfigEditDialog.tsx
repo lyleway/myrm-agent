@@ -1,8 +1,7 @@
-'use client';
 
 import { useCallback, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import dynamic from '@/lib/dynamic';
+import { useTranslations } from 'use-intl';
 import { X } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/primitives/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/primitives/sheet';

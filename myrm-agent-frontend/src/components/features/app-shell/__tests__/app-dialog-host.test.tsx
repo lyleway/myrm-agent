@@ -17,7 +17,7 @@ const translators = Object.fromEntries(
     (key: string) => (typeof bundle[key] === 'string' ? (bundle[key] as string) : `MISSING ${namespace}.${key}`),
   ]),
 );
-vi.mock('next-intl', () => ({ useTranslations: (namespace: string) => translators[namespace] }));
+vi.mock('use-intl', () => ({ useTranslations: (namespace: string) => translators[namespace] }));
 
 /** Starts a request the way application code does, outside any React event. */
 function ask<T>(start: () => Promise<T>): Promise<T> {

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,9 +15,10 @@
  * undone; each dialog says so before it asks.
  */
 
+import { RefreshCw as ArrowsClockwise, LoaderCircle as CircleNotch, Download as DownloadSimple, Trash2 as Trash, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
-import { ArrowsClockwise, CircleNotch, DownloadSimple, Trash, WarningCircle } from '@phosphor-icons/react';
+import { useLocale, useTranslations } from 'use-intl';
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -123,7 +123,7 @@ export const RemoteFileList = memo(function RemoteFileList({
           className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300 sm:flex-row sm:items-center sm:justify-between"
         >
           <span className="flex items-start gap-2">
-            <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
+            <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span className="leading-relaxed">{t('listError')}</span>
           </span>
           <Button size="sm" variant="outline" className="self-start rounded-xl sm:self-auto" onClick={onRefresh}>

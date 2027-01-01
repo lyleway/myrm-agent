@@ -1,8 +1,8 @@
-'use client';
 
+import { Maximize2 as Maximize01Icon, Minimize2 as Minimize01Icon } from 'lucide-react';
 import React, { useState, useCallback } from 'react';
-import { Maximize01Icon, Minimize01Icon } from 'hugeicons-react';
-import { useTranslations } from 'next-intl';
+
+import { useTranslations } from 'use-intl';
 import type { LegendItem } from './mermaid-theme';
 import { activateOnKey } from '@/lib/utils/a11y';
 

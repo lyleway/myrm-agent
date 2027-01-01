@@ -1,7 +1,6 @@
-'use client';
 
 import React, { memo, useState, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconCheck, IconCopy, IconX } from '@/components/features/icons/PremiumIcons';
 import { Download, FileText, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

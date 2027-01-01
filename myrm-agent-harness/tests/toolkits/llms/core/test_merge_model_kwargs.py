@@ -272,20 +272,18 @@ class TestCreateChatModel:
         assert call_kwargs["web_search_options"] == {}
 
     @patch("myrm_agent_harness.toolkits.llms.core.llm.TransportChatModel")
-    def test_local_endpoint_injects_num_ctx_64000(self, mock_cls: MagicMock) -> None:
-        """Local endpoint (e.g. localhost:11434) should inject num_ctx=64000 into extra_body.options."""
-        create_chat_model("ollama/qwen2.5:14b", base_url="http://localhost:11434/v1")
+    def test_native_ollama_does_not_blindly_inject_num_ctx_64000(self, mock_cls: MagicMock) -> None:
+        """Native Ollama without explicit resolved context window must not blindly inject num_ctx=64000."""
+        create_chat_model("ollama/qwen2.5:14b", base_url="http://localhost:11434")
         call_kwargs = mock_cls.call_args[1]
-        assert "extra_body" in call_kwargs
-        assert "options" in call_kwargs["extra_body"]
-        assert call_kwargs["extra_body"]["options"]["num_ctx"] == 64000
+        assert "options" not in call_kwargs.get("extra_body", {})
 
     @patch("myrm_agent_harness.toolkits.llms.core.llm.TransportChatModel")
     def test_local_endpoint_preserves_custom_num_ctx(self, mock_cls: MagicMock) -> None:
         """If caller explicitly provides num_ctx in extra_body.options, do not overwrite it."""
         create_chat_model(
             "ollama/qwen2.5:14b",
-            base_url="http://127.0.0.1:11434/v1",
+            base_url="http://127.0.0.1:11434",
             extra_body={"options": {"num_ctx": 32768}},
         )
         call_kwargs = mock_cls.call_args[1]

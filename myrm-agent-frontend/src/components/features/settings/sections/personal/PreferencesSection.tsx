@@ -1,9 +1,9 @@
-'use client';
 
+import { Type as TextFontIcon, Lightbulb as BulbIcon, File as File01Icon, Coins as Coins01Icon, Circle as CircleIcon, Wifi as Wifi01Icon, AudioLines as VoiceIcon } from 'lucide-react';
 import { memo, useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/primitives/skeleton';
-import { TextFontIcon, BulbIcon, File01Icon, Coins01Icon, CircleIcon, Wifi01Icon, VoiceIcon } from 'hugeicons-react';
+
 import { IconAlertCircle, IconFlask } from '@/components/features/icons/PremiumIcons';
 import useConfigStore from '@/store/useConfigStore';
 import ThemeSwitcher from '../../Switcher';

@@ -4,56 +4,64 @@
  * ./types::AgentStreamEvent (POS: 全部 SSE 事件的 discriminated union)
  *
  * [OUTPUT]
- * SSEEnvelopeSchema, parseSseEnvelope, SseEnvelope
+ * SseEnvelope / parseSseEnvelope：SSE 行 JSON 校验层，拒绝未知 type，规范化 harness 别名后交给 reducer。
  *
  * [POS]
- * SSE 行 JSON 校验层：拒绝未知 type，规范化 harness 别名后再交给 reducer。
+ * 手写严格校验替代运行时 schema 库：只在入口处校验必须的 type/messageId/error/error_type/compression_exhausted
+ * 与 data，未知字段原样保留（原 catchall 语义），通过后再规范化 harness 的 cancelled 别名。
  */
-
-import * as z from 'zod';
-import { isKnownSseEventType, normalizeSseEventType, KNOWN_SSE_EVENT_TYPE_VALUES } from './knownSseEventTypes';
+import { isKnownSseEventType, normalizeSseEventType } from './knownSseEventTypes';
 import type { AgentStreamEvent } from './types';
 
-const sseEventTypeSchema = z.enum(KNOWN_SSE_EVENT_TYPE_VALUES);
+export interface SseEnvelope {
+  type: string;
+  messageId?: string;
+  error?: string;
+  error_type?: string;
+  compression_exhausted?: boolean;
+  data?: unknown;
+  [key: string]: unknown;
+}
 
-const sseEnvelopeBaseSchema = z
-  .object({
-    type: z.string(),
-    messageId: z.string().optional(),
-    error: z.string().optional(),
-    error_type: z.string().optional(),
-    compression_exhausted: z.boolean().optional(),
-    data: z.unknown().optional(),
-  })
-  .catchall(z.unknown());
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
-export type SseEnvelope = z.infer<typeof sseEnvelopeBaseSchema> & { type: string };
+function isOptionalString(value: unknown): value is string | undefined {
+  return value === undefined || typeof value === 'string';
+}
 
-/** @deprecated Use parseSseEnvelope; kept for imports that only need loose shape. */
-export const BaseAgentEventSchema = sseEnvelopeBaseSchema;
-
-export const SSEEnvelopeSchema = sseEnvelopeBaseSchema;
+function isOptionalBoolean(value: unknown): value is boolean | undefined {
+  return value === undefined || typeof value === 'boolean';
+}
 
 /**
- * Validates SSE payload and returns a normalized envelope for the stream reducer.
- * Returns null when JSON is invalid or event type is not in the known set.
+ * Validates an SSE payload and returns a normalized envelope for the stream reducer.
+ * Returns null when the payload is not an object, a checked field has the wrong type,
+ * or the event type is not in the known set.
  */
 export function parseSseEnvelope(raw: unknown): AgentStreamEvent | null {
-  const parsed = sseEnvelopeBaseSchema.safeParse(raw);
-  if (!parsed.success) {
+  if (!isRecord(raw)) {
     return null;
   }
-  const envelope = parsed.data;
-  if (!isKnownSseEventType(envelope.type)) {
+  if (
+    typeof raw.type !== 'string' ||
+    !isOptionalString(raw.messageId) ||
+    !isOptionalString(raw.error) ||
+    !isOptionalString(raw.error_type) ||
+    !isOptionalBoolean(raw.compression_exhausted)
+  ) {
     return null;
   }
-  const normalizedType = normalizeSseEventType(envelope.type);
-  const typeCheck = sseEventTypeSchema.safeParse(normalizedType);
-  if (!typeCheck.success) {
+  if (!isKnownSseEventType(raw.type)) {
+    return null;
+  }
+  const normalizedType = normalizeSseEventType(raw.type);
+  if (!isKnownSseEventType(normalizedType)) {
     return null;
   }
   return {
-    ...envelope,
+    ...raw,
     type: normalizedType,
   } as AgentStreamEvent;
 }

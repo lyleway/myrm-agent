@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * 开发者模式开关的写端（设置页）与读端（聊天里的 system 行）共用同一个存储键和同一个通知事件：
@@ -13,11 +12,11 @@ import type { Message } from '@/store/chat/types';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('@/lib/dynamic', () => ({ default: () => () => null }));
 vi.mock('@/components/features/settings/sections/ai-core/EvaluationSection', () => ({ EvaluationSection: () => null }));
 vi.mock('@/components/features/settings/sections/system/SystemHealthPanel', () => ({ default: () => null }));
 vi.mock('@/components/features/settings/sections/system/TelemetryPostureCard', () => ({ default: () => null }));

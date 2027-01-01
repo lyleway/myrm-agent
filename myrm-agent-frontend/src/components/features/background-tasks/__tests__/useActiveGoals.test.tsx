@@ -16,7 +16,7 @@ const { fetchMock, postMock, toastMock, stableT } = vi.hoisted(() => ({
   toastMock: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/utils/toast', () => ({ toast: toastMock }));
 vi.mock('@/lib/api', () => ({ fetchWithTimeout: fetchMock }));
 vi.mock('@/store/chat/goals/goalActionClient', () => ({ postGoalAction: postMock }));

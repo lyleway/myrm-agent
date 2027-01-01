@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Stamps the user's presence in the open chat.

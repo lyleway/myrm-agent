@@ -14,7 +14,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   Scale,
   TrendingUp,

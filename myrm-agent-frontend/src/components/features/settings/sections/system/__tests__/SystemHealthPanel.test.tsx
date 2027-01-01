@@ -46,7 +46,7 @@ const stableT = (key: string, values?: Record<string, string>) =>
     translations[key] ?? key,
   );
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

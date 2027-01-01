@@ -5,7 +5,7 @@ import ContextBreakdownCard from '../ContextBreakdownCard';
 import type { ContextBreakdown } from '@/services/statistics';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

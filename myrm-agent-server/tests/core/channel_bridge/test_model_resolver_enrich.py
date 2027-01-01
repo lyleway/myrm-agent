@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import patch
 
 import pytest
-from myrm_agent_harness.toolkits.llms.catalog import known_models, register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import known_models, store
 
 from app.core.brand import CLIENT_ATTRIBUTION
 from app.core.channel_bridge.model_resolver import (
@@ -21,10 +22,17 @@ from app.core.types import ModelConfig
 _MOD = "app.core.channel_bridge.model_resolver.enrich"
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated_catalog_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
     """Registrations a test makes never outlive it."""
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 class TestResolveModelMaxInputTokens:
@@ -67,12 +75,12 @@ class TestResolveModelMaxInputTokens:
         assert result is None or result > 0
 
     def test_catalog_fallback(self) -> None:
-        register_model("vendor/windowed-model", {"max_input_tokens": 200_000})
+        _overlay_model("vendor/windowed-model", {"max_input_tokens": 200_000})
         assert _resolve_model_max_input_tokens("vendor/windowed-model", None) == 200_000
 
     def test_a_legacy_max_tokens_entry_has_no_window(self) -> None:
         """``max_tokens`` is the output budget for part of the catalog, so it is never read as a context window."""
-        register_model("vendor/legacy-model", {"max_tokens": 16_384})
+        _overlay_model("vendor/legacy-model", {"max_tokens": 16_384})
         assert _resolve_model_max_input_tokens("vendor/legacy-model", None) is None
 
     def test_a_mixed_case_catalog_key_resolves_from_any_spelling(self) -> None:
@@ -85,7 +93,7 @@ class TestResolveModelMaxInputTokens:
         assert _resolve_model_max_input_tokens(key.lower(), None) == entry["max_input_tokens"]
 
     def test_unmapped_custom_gateway_does_not_guess_bare_model_window(self) -> None:
-        register_model("routed-windowed-model", {"provider": "vendor", "max_input_tokens": 96_000})
+        _overlay_model("routed-windowed-model", {"provider": "vendor", "max_input_tokens": 96_000})
         assert _resolve_model_max_input_tokens("my-gateway/routed-windowed-model", None) is None
         # Built-in cloud providers may use isolated catalog_inferred fallback.
         assert _resolve_model_max_input_tokens("siliconflow/routed-windowed-model", None) == 96_000
@@ -128,6 +136,47 @@ class TestEnrichModelContextWindow:
             result = enrich_model_context_window(cfg, None)
         assert result.max_context_tokens is None
         assert result.window_source == "unknown"
+
+    @pytest.mark.parametrize(
+        ("model_id", "expected_tokens"),
+        [
+            ("minimax/MiniMax-M3.1-Flash-Preview", 1_000_000),
+            ("minimax/MiniMax-M3.1-Flash", 1_000_000),
+            ("opencode_go/hy4-flash", 983_040),
+        ],
+    )
+    def test_enriches_newly_cataloged_cloud_models_without_default_fallback(
+        self, model_id: str, expected_tokens: int, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        cfg = ModelConfig(model=model_id, api_key="sk-test")
+        with caplog.at_level(logging.WARNING, logger=_MOD):
+            result = enrich_model_context_window(cfg, None)
+        assert result.max_context_tokens == expected_tokens
+        assert result.window_source == "declared"
+        assert "source=default_fallback" not in caplog.text
+
+    def test_unknown_builtin_cloud_model_logs_default_fallback_once_on_transition(self, caplog: pytest.LogCaptureFixture) -> None:
+        cfg = ModelConfig(model="minimax/MiniMax-Unlisted-Preview", api_key="sk-test")
+        with caplog.at_level(logging.WARNING, logger=_MOD):
+            first = enrich_model_context_window(cfg, None)
+            second = enrich_model_context_window(first, None)
+        assert first.max_context_tokens is None
+        assert first.window_source == "unknown"
+        assert second is first
+        warnings = [r for r in caplog.records if "source=default_fallback" in r.getMessage()]
+        assert len(warnings) == 1
+        assert "minimax/MiniMax-Unlisted-Preview" in warnings[0].getMessage()
+
+    @pytest.mark.parametrize("model_id", ["ollama/local-unlisted", "custom_proxy/unlisted-model"])
+    def test_unknown_local_or_custom_model_does_not_emit_cloud_fallback_warning(
+        self, model_id: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        cfg = ModelConfig(model=model_id, api_key="sk-test")
+        with caplog.at_level(logging.WARNING, logger=_MOD):
+            result = enrich_model_context_window(cfg, None)
+        assert result.max_context_tokens is None
+        assert result.window_source == "unknown"
+        assert "source=default_fallback" not in caplog.text
 
     def test_preserves_other_fields(self) -> None:
         from myrm_agent_harness.api.config import ResolvedContextWindow

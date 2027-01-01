@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,9 +14,10 @@
  * 未选择时是灰色底加灰色图标；预设的渐变由预设 id 稳定决定，同一个预设永远是同一种颜色。
  */
 
+import { Network as AiNetworkIcon, Bot as BotIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { useTranslations } from 'next-intl';
-import { AiNetworkIcon, BotIcon } from 'hugeicons-react';
+import { useTranslations } from 'use-intl';
+
 import { AgentIcon } from '@/components/agent/agent-icons';
 import { findLucideIcon } from '@/components/agent/lucide-icon-resolver';
 import { parseAvatarUrl } from '@/lib/utils/avatarUtils';
@@ -90,7 +90,6 @@ export function AgentIndicatorAvatar({ agentConfig, hasSelectedAgent }: AgentInd
   }
   if (parsed?.type === 'image') {
     return (
-      // oxlint-disable-next-line next/no-img-element -- the avatar is a user-supplied arbitrary address (remote or data URL), which next/image cannot optimize
       <img
         src={parsed.src}
         alt={agentConfig?.agentName || t('default')}

@@ -3,8 +3,8 @@
  *
  * 孤儿 = 从产品入口出发沿生产 import 边不可达的 `src/` 模块。单元测试 import 被测文件，所以孤儿的测试照样绿，
  * 测试绿不等于代码活着。口径：
- * - 入口（根）：`src/app/**`（路由与 layout/page/route/sw 等约定文件）、`src/middleware.ts` 等根约定文件、`.d.ts` 与生成物，
- *   以及被 `src/` 之外的构建配置与脚本引用的模块（`next.config.ts` 的插件路径、脚本的相对 import 等）；
+ * - 入口（根）：`src/app/**`（React Router 路由与页面）、`src/main.tsx`（`index.html` 装载的 SPA 入口）、`.d.ts` 与生成物，
+ *   以及被 `src/` 之外的构建配置与脚本引用的模块（`vite.config.mts` 的配置路径、脚本的相对 import 等）；
  * - 沿根的生产 import 边求可达闭包：只被孤儿引用的模块同样是孤儿，一次报全，不会删一层又冒出一层；
  * - 测试文件与 `src/test-utils/` 既不是候选也不是消费者——测试 import 不能让被测代码“活着”；
  * - barrel（纯再导出的 `index.ts`）只是绑定、不是消费者：没人 import 的 barrel 不会让它再导出的模块变活，它自己也算孤儿；
@@ -37,13 +37,8 @@ export interface OrphanScanResult {
   readonly orphans: readonly string[];
 }
 
-/** Next.js 在 `src/` 根按文件名约定装载的入口；`src/app/**` 下的约定文件由前缀规则覆盖。 */
-const ROOT_CONVENTION_ENTRIES: ReadonlySet<string> = new Set([
-  'src/middleware.ts',
-  'src/middleware.tsx',
-  'src/instrumentation.ts',
-  'src/instrumentation-client.ts',
-]);
+/** 根入口文件：Vite 从 `index.html` 装载的 `src/main.tsx` 与 `src/app/**` 的路由入口。 */
+const ROOT_CONVENTION_ENTRIES: ReadonlySet<string> = new Set(['src/main.tsx']);
 
 const GENERATED_ENTRY = /(?:^|\/)providerRouting\.generated\.ts$/;
 const TEST_FILE = /(?:^|\/)(?:__tests__|__mocks__)\/|\.(?:test|spec)\.tsx?$/;

@@ -1,8 +1,7 @@
-'use client';
 
 /*
  * [INPUT]
- * - next-intl::useTranslations (POS: bilingual UI copy)
+ * - use-intl::useTranslations (POS: bilingual UI copy)
  * - React memo/useState (POS: local copy/send button state)
  * - services/contextHealth archive restore health DTOs
  *
@@ -15,8 +14,8 @@
  */
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import { formatTokenCount } from './RoutingAnalyticsPanel';

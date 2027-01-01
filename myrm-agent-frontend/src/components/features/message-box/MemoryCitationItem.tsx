@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,7 +15,7 @@
  * Memory card of the evidence sheet in MemoryCitationsButton.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { MessageSquare } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import { IconFolder } from '@/components/features/icons/PremiumIcons';

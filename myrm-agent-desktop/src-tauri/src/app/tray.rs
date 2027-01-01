@@ -18,38 +18,24 @@
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::AppHandle;
 
 static ENGINE_VER_ITEM: std::sync::Mutex<Option<MenuItem<tauri::Wry>>> =
     std::sync::Mutex::new(None);
 
 fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        #[cfg(target_os = "macos")]
-        {
-            let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-        }
-        if window.is_minimized().unwrap_or(false) {
-            let _ = window.unminimize();
-        }
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    let _ = super::main_window::show_main_window(app);
 }
 
 fn show_and_navigate(app: &AppHandle, event_name: &str) {
-    if let Some(window) = app.get_webview_window("main") {
-        #[cfg(target_os = "macos")]
-        {
-            let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-        }
-        if window.is_minimized().unwrap_or(false) {
-            let _ = window.unminimize();
-        }
-        let _ = window.show();
-        let _ = window.set_focus();
-        let _ = window.emit(event_name, ());
-    }
+    let route: &[&str] = match event_name {
+        "tray:new_chat" => &[],
+        "tray:settings" => &["settings"],
+        "tray:workspace" => &["work"],
+        "tray:apps" => &["artifacts"],
+        _ => &[],
+    };
+    let _ = super::main_window::show_main_window_with_event(app, event_name, route);
 }
 
 fn load_tray_icon() -> Result<Image<'static>, Box<dyn std::error::Error>> {

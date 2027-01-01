@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/wikiService::WikiRetrievalTrace (POS: 问答的检索轨迹)
@@ -6,7 +5,7 @@
  * [POS] 问答结果里解释“答案从哪些页面检索而来”的折叠信息。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { WikiRetrievalTrace } from '@/services/wikiService';
 
 interface WikiRetrievalTracePanelProps {

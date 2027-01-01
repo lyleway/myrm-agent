@@ -24,7 +24,7 @@ const echoT = (key: string, values?: Record<string, string | number>): string =>
   return values === undefined ? key : `${key}:${JSON.stringify(values)}`;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => echoT,
   useLocale: () => 'en',
 }));

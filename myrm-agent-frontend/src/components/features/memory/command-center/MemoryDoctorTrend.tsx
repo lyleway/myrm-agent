@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/memory/commandCenter::MemoryCommandDiagnosticHistoryItem (POS: 诊断历史), ./memoryDoctorModel (POS: 格式化函数)

@@ -102,7 +102,7 @@ def cors_origins(*ui_ports: int) -> str:
     """``CORS_ORIGINS`` value: the product origins plus the loopback origin of every UI port.
 
     The backend only accepts a control-plane request whose ``Origin`` is allow-listed, and the
-    Next dev server forwards the browser's origin, so a UI on a non-product port must be listed.
+    A dev proxy forwards the browser's origin, so a UI on a non-product port must be listed.
     """
     origins = list(PRODUCT_CORS_ORIGINS)
     for port in ui_ports:

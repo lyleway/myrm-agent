@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useMemo, useState, type SetStateAction } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Navigation } from 'lucide-react';
 import SettingsSection from '../../SettingsSection';
 import { PolicySelector } from './DmPolicySelector';

@@ -9,7 +9,7 @@
  * Vitest: 空会话不挂出会盖住首屏内容的悬浮入口，会话有消息后恢复。
  *
  * [POS]
- * next/dynamic 按加载器路径替身，只探测悬浮入口收到的属性与挂载情况。
+ * @/lib/dynamic 按加载器路径替身，只探测悬浮入口收到的属性与挂载情况。
  */
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,7 +24,7 @@ vi.mock('@/components/features/desktop-inspector/DesktopControlApprovalOverlay',
   default: () => null,
 }));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     const source = String(loader);
     if (source.includes('VisualDesktopToggle')) {

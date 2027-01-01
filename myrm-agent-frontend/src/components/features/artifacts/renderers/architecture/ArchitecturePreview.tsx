@@ -1,7 +1,6 @@
-'use client';
 
 import React, { memo, useState, useMemo, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   ReactFlow,
   Controls,
@@ -43,7 +42,7 @@ import {
 import { computeArchitectureDiff } from './diff';
 import { ArchitectureCustomNode } from './ArchitectureCustomNode';
 import type { ArtifactVersion } from '@/store/chat/types';
-import html2canvas from 'html2canvas';
+import { domToCanvas } from 'modern-screenshot';
 import MermaidPreview from '../MermaidPreview';
 
 const nodeTypes = {
@@ -316,17 +315,18 @@ export const ArchitecturePreview: React.FC<ArchitecturePreviewProps> = memo(
         const viewportEl = containerRef.current.querySelector('.react-flow__viewport') as HTMLElement | null;
         const targetEl = viewportEl || containerRef.current;
 
-        const canvas = await html2canvas(targetEl, {
+        const canvas = await domToCanvas(targetEl, {
           backgroundColor: isDark ? '#020617' : '#ffffff',
           scale: 2,
-          useCORS: true,
-          logging: false,
-          ignoreElements: (el) => {
-            // Exclude controls, minimap, overlays from the diagram export
+          filter: (el) => {
+            if (el.nodeType !== 1) {
+              return true;
+            }
+            const element = el as Element;
             return (
-              el.classList.contains('react-flow__controls') ||
-              el.classList.contains('react-flow__minimap') ||
-              el.classList.contains('react-flow__background')
+              !element.classList.contains('react-flow__controls') &&
+              !element.classList.contains('react-flow__minimap') &&
+              !element.classList.contains('react-flow__background')
             );
           },
         });

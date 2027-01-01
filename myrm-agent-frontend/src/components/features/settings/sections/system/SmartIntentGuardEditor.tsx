@@ -1,7 +1,6 @@
-'use client';
 
 import React, { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconShieldCheck } from '@/components/features/icons/PremiumIcons';
 import { Switch } from '@/components/primitives/switch';
 import EnabledModelSelect, { type EnabledModel } from '../../default-model/EnabledModelSelect';

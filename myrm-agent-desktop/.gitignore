@@ -1,15 +1,14 @@
 # Rust / Cargo
 src-tauri/target/
 
-# Generated, not committed: the sidecar one-folder tree (sidecar/build.py) and the Node.js runtime
-# (scripts/fetch_node_runtime.py)
+# Generated, not committed: the sidecar one-folder tree (sidecar/build.py)
 src-tauri/binaries/
 
 # Tauri generated bundles
 src-tauri/gen/schemas/
 
 
-# Node.js
+# Dependencies and build output
 node_modules/
 dist/
 *.tsbuildinfo

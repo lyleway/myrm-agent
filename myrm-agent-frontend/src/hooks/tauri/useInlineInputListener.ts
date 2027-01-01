@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,6 +15,7 @@
 import { useEffect, useCallback } from 'react';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { useFlowPadStore } from '@/store/useFlowPadStore';
+import { takePendingWindowEvents } from '@/lib/desktop/windowLifecycle';
 
 interface InlineInputPayload {
   screenshot: string;
@@ -51,7 +51,7 @@ export function useInlineInputListener() {
     }
 
     let disposed = false;
-    let unlisten: (() => void) | undefined;
+    const cleanup: { unlisten?: () => void } = {};
 
     const setup = async () => {
       try {
@@ -63,7 +63,16 @@ export function useInlineInputListener() {
           listenerDispose();
           return;
         }
-        unlisten = listenerDispose;
+        cleanup.unlisten = listenerDispose;
+        const pending = await takePendingWindowEvents(['inline-input-activated']);
+        if (disposed) {
+          return;
+        }
+        for (const item of pending) {
+          if (item.event === 'inline-input-activated') {
+            handleActivated(item.payload as InlineInputPayload);
+          }
+        }
       } catch (err) {
         console.error('Failed to setup inline input listener:', err);
       }
@@ -73,8 +82,7 @@ export function useInlineInputListener() {
 
     return () => {
       disposed = true;
-      unlisten?.();
-      unlisten = undefined;
+      cleanup.unlisten?.();
     };
   }, [handleActivated]);
 }

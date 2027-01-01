@@ -1,6 +1,7 @@
 import { apiRequest } from '@/lib/api';
 
 export type ReadinessLevel = 'ready' | 'warning' | 'blocked';
+export type BoundModelAvailability = 'available' | 'unavailable' | 'probe_failed';
 
 export interface AgentReadinessItem {
   dimension: string;
@@ -14,6 +15,8 @@ export interface AgentReadinessItem {
   names: string[];
   /** How many things are affected (skills are counted, not named). */
   count: number;
+  /** Optional strict three-state availability for model dimension findings. */
+  availability?: BoundModelAvailability;
 }
 
 export interface AgentReadinessReport {

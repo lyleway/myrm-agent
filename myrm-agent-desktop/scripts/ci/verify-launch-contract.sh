@@ -16,16 +16,20 @@ fail() {
   exit 1
 }
 
-grep -q 'start_frontend(app_handle.clone(), frontend_state, frontend_config)' "$SETUP" \
-  || fail "setup.rs must always call start_frontend"
+grep -q 'start_static_frontend(app_handle.clone(), frontend_state, frontend_config)' "$SETUP" \
+  || fail "setup.rs must start the in-process static SPA server in release builds"
 
 if grep -q 'if system_config_clone.enable_webui_mode' "$SETUP" \
-  && grep -A20 'if system_config_clone.enable_webui_mode' "$SETUP" | grep -q 'start_frontend'; then
-  fail "start_frontend must not be gated by enable_webui_mode"
+  && grep -A20 'if system_config_clone.enable_webui_mode' "$SETUP" | grep -q 'start_static_frontend'; then
+  fail "start_static_frontend must not be gated by enable_webui_mode"
 fi
 
-grep -q 'api_port: backend.port' "$CONFIG" \
-  || fail "FrontendConfig.api_port must follow BackendConfig.port"
+grep -q 'port: DESKTOP_FRONTEND_PORT' "$CONFIG" \
+  || fail "FrontendConfig.port must stay on the fixed desktop frontend port"
+grep -q 'host: "127.0.0.1".to_string()' "$CONFIG" \
+  || fail "FrontendConfig.host must stay loopback-only"
+grep -q 'cmd.env("MYRM_FRONTEND_DIST_DIR", dist_dir)' "$PYTHON_BACKEND" \
+  || fail "python_backend.rs must pass the bundled SPA directory to the Python sidecar"
 
 grep -q 'frontend-start-failed' "$SHELL_HTML" \
   || fail "frontend-shell must handle frontend-start-failed"

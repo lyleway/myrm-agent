@@ -24,6 +24,8 @@ Tab lifecycle manager. Responsibilities:
 9. Optional async lifecycle callbacks so owners keep per-page state consistent on
    every path: `on_tab_closed` fires per closed page (explicit close, LRU eviction,
    popup close); `on_tab_created` fires per popup page captured outside create_tab.
+10. Keeps every page that records video until teardown, closed ones included, so the owner can name
+   and clean up each recording after its page has closed.
 
 Single responsibility: only manages tab lifecycle and tab-level metadata; does not handle navigation, snapshot, interaction, or other business logic.
 """
@@ -108,6 +110,8 @@ class TabController:
         self._tab_counter = 0
         self._popup_attached_pages: set[int] = set()
         self._popup_close_tasks: set[asyncio.Task[None]] = set()
+        self._recording_pages: list[Page] = []
+        self._last_active_page: Page | None = None
 
     async def create_tab(
         self,
@@ -135,6 +139,7 @@ class TabController:
             engine_preference=engine_preference,
             launch_mode_preference=launch_mode_preference,
         )
+        self._retain_if_recording(page)
 
         tab_id = f"tab{self._tab_counter}"
         self._tab_counter += 1
@@ -167,6 +172,7 @@ class TabController:
         await self._notify_tab_closed(handle.page)
 
         if self._active_tab_id == tab_id:
+            self._last_active_page = handle.page
             if handle.parent_tab_id and handle.parent_tab_id in self._tabs:
                 self._active_tab_id = handle.parent_tab_id
             else:
@@ -342,6 +348,7 @@ class TabController:
         if len(self._tabs) >= _MAX_TABS:
             await self._evict_lru()
 
+        self._retain_if_recording(popup_page)
         parent_tab_id = self._active_tab_id
 
         tab_id = f"tab{self._tab_counter}"
@@ -392,6 +399,7 @@ class TabController:
             task.add_done_callback(self._popup_close_tasks.discard)
 
         if self._active_tab_id == tab_id:
+            self._last_active_page = handle.page
             if handle.parent_tab_id and handle.parent_tab_id in self._tabs:
                 self._active_tab_id = handle.parent_tab_id
             else:
@@ -428,12 +436,35 @@ class TabController:
         logger.info(f"TabController: evicted LRU tab {lru_tab_id}")
 
     async def close_all(self) -> None:
-        """Close all tabs (called on session teardown)."""
+        """Close all tabs and forget their recording pages (called on session teardown)."""
         tab_ids = list(self._tabs.keys())
         for tab_id in tab_ids:
             await self.close_tab(tab_id)
+        self._recording_pages.clear()
+        self._last_active_page = None
 
         logger.info("TabController: closed all tabs")
+
+    def recording_pages(self) -> list[Page]:
+        """The pages that recorded video since the last teardown, closed ones included, in the order they opened.
+
+        A closed page keeps its video, and the video names its file: the owner reads the paths after the pages close.
+        """
+        return list(self._recording_pages)
+
+    def reported_page(self) -> Page | None:
+        """The page the session ends on: the active tab's, or once no tab is open, the page of the tab that closed last.
+
+        None when no tab was ever opened. The last active page stands in for a session that closed its final tab, so
+        that page's recording is still the one the session reports.
+        """
+        if self._active_tab_id is not None:
+            return self._tabs[self._active_tab_id].page
+        return self._last_active_page
+
+    def _retain_if_recording(self, page: Page) -> None:
+        if page.video is not None:
+            self._recording_pages.append(page)
 
     @property
     def stats(self) -> dict[str, object]:

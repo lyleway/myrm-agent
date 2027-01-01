@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,9 +12,10 @@
  * Export half of the instance backup panel.
  */
 
+import { Archive, CircleCheck as CheckCircle, LoaderCircle as CircleNotch, Download as DownloadSimple, LockKeyhole as LockKey, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { Archive, CheckCircle, CircleNotch, DownloadSimple, LockKey, WarningCircle } from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
 import { Progress } from '@/components/primitives/progress';
@@ -61,7 +61,7 @@ export const ExportCard = memo(function ExportCard({ canProtectSecrets }: Export
     <div className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-background/60 p-5 backdrop-blur-xl dark:bg-card/40 sm:p-6">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-          <Archive className="h-5 w-5" weight="duotone" />
+          <Archive className="h-5 w-5" />
         </span>
         <div className="space-y-1">
           <h3 className="text-sm font-bold text-foreground">{t('title')}</h3>
@@ -76,7 +76,7 @@ export const ExportCard = memo(function ExportCard({ canProtectSecrets }: Export
               <label className="flex cursor-pointer items-start justify-between gap-3">
                 <span className="space-y-0.5">
                   <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                    <LockKey className="h-3.5 w-3.5" weight="bold" />
+                    <LockKey className="h-3.5 w-3.5" />
                     {t('includeKeys')}
                   </span>
                   <span className="block text-xs leading-relaxed text-muted-foreground">{t('includeKeysHint')}</span>
@@ -126,7 +126,7 @@ export const ExportCard = memo(function ExportCard({ canProtectSecrets }: Export
               void start(secret);
             }}
           >
-            <Archive className="h-3.5 w-3.5" weight="bold" />
+            <Archive className="h-3.5 w-3.5" />
             {t('start')}
           </Button>
         </div>
@@ -154,9 +154,9 @@ export const ExportCard = memo(function ExportCard({ canProtectSecrets }: Export
             )}
           >
             {incomplete ? (
-              <WarningCircle className="h-4 w-4 shrink-0" weight="fill" />
+              <WarningCircle className="h-4 w-4 shrink-0" />
             ) : (
-              <CheckCircle className="h-4 w-4 shrink-0" weight="fill" />
+              <CheckCircle className="h-4 w-4 shrink-0" />
             )}
             {phase.kind === 'saved' ? t('saved') : t('ready', { size: formatBytes(job.size_bytes ?? 0) })}
           </div>
@@ -189,7 +189,7 @@ export const ExportCard = memo(function ExportCard({ canProtectSecrets }: Export
                 {phase.kind === 'downloading' ? (
                   <CircleNotch className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <DownloadSimple className="h-3.5 w-3.5" weight="bold" />
+                  <DownloadSimple className="h-3.5 w-3.5" />
                 )}
                 {phase.kind === 'downloading' ? t('saving', { size: formatBytes(phase.received) }) : t('save')}
               </Button>

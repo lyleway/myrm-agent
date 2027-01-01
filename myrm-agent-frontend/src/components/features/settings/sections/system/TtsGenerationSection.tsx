@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -24,7 +23,7 @@
  */
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfigLoadError } from '@/components/features/app-shell/config-load-error';
 import { IconCheckCircle, IconLoader, IconXCircle } from '@/components/features/icons/PremiumIcons';
 import { Skeleton } from '@/components/primitives/skeleton';

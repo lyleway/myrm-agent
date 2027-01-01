@@ -51,7 +51,7 @@ def _wait_for_shpoib_runtime_ready(
 
 
 def _is_isolated_stack() -> bool:
-    """Isolated stacks reach their private API through Next rewrites, so a page needs no SHPOIB rebind (TAB-6b)."""
+    """Isolated stacks reach their private API through the local dev proxy, so a page needs no SHPOIB rebind (TAB-6b)."""
     return os.environ.get("MYRM_E2E_ISOLATED", "").strip() == "1"
 
 
@@ -187,7 +187,7 @@ def reload_mcp_page(
 ) -> None:
     """Full page reload with SHPOIB runtime rebind when private backend is active.
 
-    ``ignore_cache=True`` forces a cache-bypassing reload: stale Turbopack chunks
+    ``ignore_cache=True`` forces a cache-bypassing reload: stale Vite chunks
     on long-lived warm-shell pages can mount an outdated ``__MYRM_E2E_CHAT__``
     bridge (missing attachToChat/syncSearchServicesFromE2eApi), stranding the
     shared-UI contract.
@@ -219,7 +219,7 @@ def navigate_mcp_page(
 ) -> None:
     """Navigate preserving SHPOIB private API binding (full reload clears window globals).
 
-    An isolated stack reaches its API through Next rewrites, so it navigates directly.
+    An isolated stack reaches its API through the local dev proxy, so it navigates directly.
     """
     if _is_isolated_stack():
         client.navigate(page, url, timeout_ms=timeout_ms)

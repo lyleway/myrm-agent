@@ -6,7 +6,7 @@ import { VoiceSttSettings } from '../VoiceSttSettings';
 import { DEFAULT_VOICE_FORM, type VoiceFormState } from '../voiceFormState';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

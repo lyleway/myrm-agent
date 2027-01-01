@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { RefreshCw } from 'lucide-react';
 
 import { formatMib } from '../components/format';

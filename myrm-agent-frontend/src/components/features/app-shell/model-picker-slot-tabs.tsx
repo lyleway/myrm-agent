@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./model-picker-catalog::PickerModelSelection, SlotMode (POS: 选择器数据类型)
@@ -8,7 +7,7 @@
 
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PickerModelSelection, SlotMode } from './model-picker-catalog';
 

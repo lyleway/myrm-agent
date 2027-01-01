@@ -9,7 +9,7 @@ import type { MockLocale } from '@/test-utils/realIntl';
 import Copy from '../Copy';
 
 const intl = vi.hoisted(() => ({ locale: 'zh' as MockLocale }));
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: vi.fn(), writeRichToClipboard: vi.fn() }));
 // The menu's items are plain buttons here: opening a Radix menu is not what is under test.
 vi.mock('@/components/primitives/dropdown-menu', () => ({

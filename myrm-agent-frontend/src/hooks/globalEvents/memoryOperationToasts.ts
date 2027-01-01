@@ -1,4 +1,4 @@
-import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import type { Router } from '@/lib/router';
 
 import { toast } from '@/lib/utils/toast';
 
@@ -6,7 +6,7 @@ export type MemoryOperationToastTranslator = (key: string, values?: Record<strin
 
 export interface MemoryOperationToastDeps {
   t: MemoryOperationToastTranslator;
-  router: Pick<AppRouterInstance, 'push'>;
+  router: Pick<Router, 'push'>;
 }
 
 const MEMORY_SHARED_TAB_PATH = '/settings/memory?tab=shared';

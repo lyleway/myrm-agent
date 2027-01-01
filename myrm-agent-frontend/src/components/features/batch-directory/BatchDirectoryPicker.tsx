@@ -1,12 +1,11 @@
-'use client';
 
 /**
- * [INPUT] ./useDirectoryBrowser::DirectoryBrowser (POS: 目录浏览与勾选状态), next-intl (POS: batchDirectory 文案)
+ * [INPUT] ./useDirectoryBrowser::DirectoryBrowser (POS: 目录浏览与勾选状态), use-intl (POS: batchDirectory 文案)
  * [OUTPUT] BatchDirectoryPicker: 目录选择器（当前路径条 + 上一级 / 刷新 + 可勾选的子目录列表 + 已选数量）
  * [POS] 创建向导里选择批量目标目录的控件；整行点击切换勾选，行尾箭头进入子目录。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronLeft, ChevronRight, FolderOpen, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Checkbox } from '@/components/primitives/checkbox';

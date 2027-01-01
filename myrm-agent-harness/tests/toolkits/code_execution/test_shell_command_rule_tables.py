@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from myrm_agent_harness.toolkits.code_execution.security.awk_program_escape import AWK_PROGRAM_ESCAPE
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     _strip_quoted_content,
     analyze_command,
@@ -351,10 +352,13 @@ class TestInterpreterInlineExecution:
     def test_lua_e(self):
         assert has_block_threat("lua -e 'os.execute(\"ls\")'")
 
-    def test_awk_begin_single_quoted_stripped(self):
-        """AWK inline program in single quotes: content is stripped by _strip_quoted_content,
-        so the regex `awk\\s+'BEGIN\\s*\\{` no longer matches on the normalized string."""
-        assert has_block_threat("awk 'BEGIN {system(\"id\")}'") is None
+    def test_awk_program_in_single_quotes_that_runs_a_command_is_refused(self):
+        """The program is a quoted word, which the stripped text the rule tables read has masked. The awk reader
+        reads the program's words, so its escape is refused."""
+        threat = has_block_threat("awk 'BEGIN {system(\"id\")}'")
+
+        assert threat is not None
+        assert threat.detail == AWK_PROGRAM_ESCAPE
 
 
 class TestConfigProtection:

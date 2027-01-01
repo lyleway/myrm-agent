@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * (pure types and static provider/domain lookup tables)
+ * @/store/config/providerRouting.generated::APP_TO_MODELS_DEV_PROVIDER_MAP (POS: harness-synced models.dev provider SSOT)
  *
  * [OUTPUT]
  * ModelsDevCost / ModelsDevLimit / ModelsDevModalities / ModelsDevModel / ModelsDevProvider / ModelsDevApiResponse
@@ -9,6 +9,10 @@
  * [POS]
  * Type definitions and provider/URL mapping helpers for `models-dev.ts`.
  */
+
+import { APP_TO_MODELS_DEV_PROVIDER_MAP } from '@/store/config/providerRouting.generated';
+
+export { APP_TO_MODELS_DEV_PROVIDER_MAP };
 
 export interface ModelsDevCost {
   input: number;
@@ -19,6 +23,7 @@ export interface ModelsDevCost {
 
 export interface ModelsDevLimit {
   context?: number;
+  input?: number;
   output?: number;
 }
 
@@ -58,27 +63,6 @@ export interface ModelsDevProvider {
 
 export type ModelsDevApiResponse = Record<string, ModelsDevProvider>;
 
-const MODELS_DEV_TO_APP_PROVIDER_MAP: Record<string, string> = {
-  openai: 'openai',
-  anthropic: 'anthropic',
-  google: 'gemini',
-  deepseek: 'deepseek',
-  openrouter: 'openrouter',
-  xai: 'xai',
-  groq: 'groq',
-  'moonshotai-cn': 'moonshot',
-  'alibaba-cn': 'dashscope',
-  zai: 'zai',
-  'minimax-coding-plan': 'minimax',
-  together: 'together_ai',
-  fireworks: 'fireworks_ai',
-  jina: 'jina_ai',
-  nvidia: 'nvidia',
-  '302ai': 'ai302',
-  'opencode-go': 'opencode_go',
-  vercel: 'vercel_ai_gateway',
-};
-
 const CUSTOM_TYPE_TO_MODELS_DEV_MAP: Record<string, string> = {
   openai: 'openai',
   gemini: 'google',
@@ -103,8 +87,8 @@ const URL_DOMAIN_TO_PROVIDER_MAP: Record<string, string> = {
   'api.cohere.ai': 'cohere',
   'api.cohere.com': 'cohere',
   'api.perplexity.ai': 'perplexity',
-  'api.together.xyz': 'together',
-  'api.fireworks.ai': 'fireworks',
+  'api.together.xyz': 'togetherai',
+  'api.fireworks.ai': 'fireworks-ai',
   'api.minimax.io': 'minimax-coding-plan',
   'api.minimaxi.com': 'minimax-coding-plan',
   'integrate.api.nvidia.com': 'nvidia',
@@ -112,16 +96,6 @@ const URL_DOMAIN_TO_PROVIDER_MAP: Record<string, string> = {
   'opencode.ai': 'opencode-go',
   'ai-gateway.vercel.sh': 'vercel',
 };
-
-export const APP_TO_MODELS_DEV_PROVIDER_MAP: Record<string, string> = Object.entries(
-  MODELS_DEV_TO_APP_PROVIDER_MAP,
-).reduce(
-  (acc, [modelsDevId, appId]) => {
-    acc[appId] = modelsDevId;
-    return acc;
-  },
-  {} as Record<string, string>,
-);
 
 export function getProviderIdFromUrl(apiUrl: string): string | null {
   if (!apiUrl) {

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { type ContextBreakdown } from '@/services/statistics';
 import { formatTokenCount } from './RoutingAnalyticsPanel';
 import { cn } from '@/lib/utils/classnameUtils';

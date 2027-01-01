@@ -7,7 +7,7 @@ import type { CheckpointInfo } from '@/services/checkpoint';
 import CheckpointCard from '../CheckpointCard';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 
 const checkpoint: CheckpointInfo = {

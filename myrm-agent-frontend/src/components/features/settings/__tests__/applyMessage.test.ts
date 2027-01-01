@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { useApplyMessage } from '../retrieval/applyMessage';
 
-// The global next-intl double answers with the bare key; this one also shows the values a text is filled with.
+// The global use-intl double answers with the bare key; this one also shows the values a text is filled with.
 // One module-level function, because a translator that changes on every render re-runs the effects that depend on it.
 const stableT = vi.hoisted(() =>
   Object.assign((key: string, values?: Record<string, string>) => (values ? `${key} ${JSON.stringify(values)}` : key), {
     has: (key: string) => key.trim().length > 0,
   }),
 );
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 const localize = (message: string | undefined) => renderHook(() => useApplyMessage()).result.current(message);
 

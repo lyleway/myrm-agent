@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const stableT = vi.hoisted(
   () => (key: string, values?: Record<string, string>) => (values ? `${key}|${Object.values(values).join('|')}` : key),
 );
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/store/useChatStore', () => ({ default: { getState: () => ({}) } }));
 
 import { ArtifactPublicationBanners } from '../ArtifactPublicationBanners';

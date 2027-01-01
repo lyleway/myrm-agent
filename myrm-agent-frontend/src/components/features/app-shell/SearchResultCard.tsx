@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/chatHistorySearch::SearchResult (POS: 历史消息搜索命中项契约)
  * - @/lib/utils/classnameUtils::cn (POS: className 合并)
- * - next-intl::useTranslations (POS: 卡片文案)
+ * - use-intl::useTranslations (POS: 卡片文案)
  *
  * [OUTPUT]
  * - SearchResultCard: Cmd+K 的一条搜索结果：点击打开会话并定位到命中消息，旁边的按钮把该会话引用进输入框；命中消息的发言方按当前语言标为「你 / 助手」。
@@ -16,7 +15,7 @@
 
 import { useId } from 'react';
 import { Calendar, MessageSquare } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { SearchResult } from '@/services/chatHistorySearch';
 

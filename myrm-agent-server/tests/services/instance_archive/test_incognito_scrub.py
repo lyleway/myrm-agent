@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import Session
 
 from app.database import migrations
-from app.database.models import Base, Chat, Message, WidgetKVEntry
+from app.database.models import Base, Chat, ChatParkedOverlay, Message, WidgetKVEntry
 from app.services.instance_archive import export_service
 from app.services.instance_archive.checkpoint_scrub import scrub_checkpoint_threads
 from app.services.instance_archive.export_service import DataDbScrubber, build_export
@@ -81,6 +81,8 @@ async def _seed_instance_db(path: Path) -> None:
                     # A table that names its chat without a foreign key: the cascade never reaches it.
                     WidgetKVEntry(namespace="ns", key="incognito", value=INCOGNITO_SECRET, chat_id="incognito"),
                     WidgetKVEntry(namespace="ns", key="kept", value=KEPT_TEXT, chat_id="kept"),
+                    ChatParkedOverlay(chat_id="incognito", security_overlay={"preset": "explore"}),
+                    ChatParkedOverlay(chat_id="kept", security_overlay={"preset": "explore"}),
                 ]
             )
             session.commit()
@@ -141,6 +143,8 @@ async def test_web_incognito_chats_and_everything_derived_from_them_are_dropped(
     assert indexed == 0
     assert _scalar(scrubbed, "SELECT COUNT(*) FROM widget_kv WHERE chat_id = ?", "incognito") == 0
     assert _scalar(scrubbed, "SELECT COUNT(*) FROM widget_kv WHERE chat_id = ?", "kept") == 1
+    assert _scalar(scrubbed, "SELECT COUNT(*) FROM chat_parked_overlays WHERE chat_id = ?", "incognito") == 0
+    assert _scalar(scrubbed, "SELECT COUNT(*) FROM chat_parked_overlays WHERE chat_id = ?", "kept") == 1
 
 
 async def test_the_removed_text_does_not_survive_in_the_file_and_no_wal_is_left(scrubbed: Path) -> None:

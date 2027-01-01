@@ -383,18 +383,18 @@ class TestGroupRbacAndExemptCommands:
         assert "20" in sent_outbound.content
         assert "█" in sent_outbound.content
 
-    def test_ascii_progress_and_countdown_functions(self) -> None:
-        """Verify ASCII progress bar formatting and countdown calculation."""
+    def test_progress_bar_and_countdown_functions(self) -> None:
+        """Verify progress bar formatting and countdown calculation."""
         from app.channels.routing.commands.router_commands.quota import (
             calculate_quota_countdown,
-            render_ascii_progress,
+            render_progress_bar,
         )
 
-        assert render_ascii_progress(5, 10, width=10) == "[█████░░░░░] 50%"
-        assert render_ascii_progress(10, 10, width=10) == "[██████████] 100%"
-        assert render_ascii_progress(0, 10, width=10) == "[░░░░░░░░░░] 0%"
-        assert render_ascii_progress(12, 10, width=10) == "[██████████] 100%"
-        assert render_ascii_progress(5, 0) == ""
+        assert render_progress_bar(5, 10, width=10) == "[█████░░░░░] 50%"
+        assert render_progress_bar(10, 10, width=10) == "[██████████] 100%"
+        assert render_progress_bar(0, 10, width=10) == "[░░░░░░░░░░] 0%"
+        assert render_progress_bar(12, 10, width=10) == "[██████████] 100%"
+        assert render_progress_bar(5, 0) == ""
 
         hours, minutes = calculate_quota_countdown()
         assert 0 <= hours <= 24

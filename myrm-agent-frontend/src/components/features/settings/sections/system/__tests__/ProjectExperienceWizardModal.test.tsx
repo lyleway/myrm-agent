@@ -10,7 +10,7 @@ const { intl, writeToClipboard, triggerDownload } = vi.hoisted(() => ({
   triggerDownload: vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard }));
 vi.mock('@/lib/utils/fileUtils', async () => ({
   ...(await vi.importActual<typeof import('@/lib/utils/fileUtils')>('@/lib/utils/fileUtils')),

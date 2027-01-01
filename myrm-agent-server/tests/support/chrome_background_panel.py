@@ -116,7 +116,7 @@ DRAWER_SHOWS_JS = """(() => {
 })()"""
 
 # Contrast of the hint text and the stop button label against what is painted behind them, per WCAG: the theme is
-# switched the way next-themes does it (the class on <html>), colors are normalised through a canvas so any CSS color
+# switched by the theme provider (the class on <html>), colors are normalised through a canvas so any CSS color
 # syntax (color-mix, oklab) reads back as sRGB.
 THEME_CONTRAST_JS = """(async () => {
   const theme = '__THEME__';

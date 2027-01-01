@@ -10,12 +10,12 @@
  * [POS]
  * Action mode picker. Renders a segmented control that lets a user into the fast mode only through the search-service gate.
  */
-'use client';
 
+import { Network as AiNetworkIcon } from 'lucide-react';
 import { useRef } from 'react';
-import { AiNetworkIcon } from 'hugeicons-react';
+
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ToggleGroup, ToggleGroupItem } from '@/components/primitives/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { checkSearchServiceReady } from '@/store/config/searchServiceReady';

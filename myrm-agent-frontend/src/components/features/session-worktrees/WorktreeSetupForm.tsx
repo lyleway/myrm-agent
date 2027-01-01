@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/sessionWorktrees::getWorktreeSetup, saveWorktreeSetup (POS: how a new copy is prepared)
  * - @/hooks/session-worktrees/useWorktreeAction (POS: one request at a time, a failure said in the user's language)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - WorktreeSetupForm: The files to copy, the folders to link and the command to run in every new copy
@@ -16,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';

@@ -41,7 +41,7 @@ const translate = (key: string, values?: Record<string, string | number>): strin
 };
 const stableT = Object.assign(translate, { has: () => true });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

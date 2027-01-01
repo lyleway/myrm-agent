@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,7 +15,7 @@
  * Sources section of MemoryCitationsButton.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { SourceItem } from '@/components/features/message-actions/SourceItem';
 import type { EvidenceRow } from '@/lib/citations/groupEvidenceSources';
 import { sourceMarkdown } from '@/lib/citations/sourceMarkdown';

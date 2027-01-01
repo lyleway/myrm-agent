@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { IconWifi, IconWifiOff, IconLoader, IconTrash, IconPencil } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
@@ -265,7 +264,6 @@ export function WeChatAccountCard({
         <div className="rounded-lg border bg-card p-3 text-center space-y-2">
           <p className="text-xs text-muted-foreground">{t('wechatScanQR')}</p>
           <div className="inline-block bg-white p-3 rounded-lg">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={cardStatus.qr_code} alt={t('wechatQrAlt')} className="w-48 h-48" />
           </div>
           <p className="text-xs text-muted-foreground">{t('wechatQRExpiry')}</p>

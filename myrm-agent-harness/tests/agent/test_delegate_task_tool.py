@@ -129,7 +129,6 @@ class TestBuildDynamicDescription:
                 system_prompt="I write code",
                 display_name="",
                 description="Code writer",
-                tools=(),
             )
         )
 

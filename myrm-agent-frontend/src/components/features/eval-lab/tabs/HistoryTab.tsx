@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import {
   CartesianGrid,

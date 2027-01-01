@@ -8,6 +8,8 @@
 
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import type { UploadOptions } from '@/services/file';
+import { sandboxFileService } from './sandbox';
+import { tauriFileService } from './tauri';
 import { FileService, FileReference, toStoreFile, fromStoreFile } from './types';
 import { uploadPickedImages as uploadImagesOf } from './uploadPickedImages';
 
@@ -26,17 +28,8 @@ export function getFileService(): FileService {
     return _fileService;
   }
 
-  let service: FileService;
-  if (isTauriRuntime()) {
-    // Tauri 桌面端：动态导入本地文件服务
-    const { tauriFileService } = require('./tauri');
-    service = tauriFileService;
-  } else {
-    // Sandbox 模式：使用云端文件服务
-    const { sandboxFileService } = require('./sandbox');
-    service = sandboxFileService;
-  }
-
+  // Tauri 桌面端使用本地文件系统，其他环境使用云端文件服务。两个实现都静态导入：调用方要求同步拿到服务
+  const service: FileService = isTauriRuntime() ? tauriFileService : sandboxFileService;
   _fileService = service;
   return service;
 }

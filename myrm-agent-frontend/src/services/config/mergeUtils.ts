@@ -1,4 +1,4 @@
-import { cloneDeep, isEqual, isPlainObject } from 'lodash-es';
+import { deepClone, deepEqual, isPlainObject } from '@/lib/utils/objectUtils';
 
 export interface MergeResult<T> {
   merged: T;
@@ -19,15 +19,15 @@ export function threeWayMerge(
   server: Record<string, unknown>,
 ): MergeResult<Record<string, unknown>> {
   if (!base) {
-    const merged = cloneDeep(local) as Record<string, unknown>;
+    const merged = deepClone(local) as Record<string, unknown>;
     let hasConflict = false;
 
     for (const key of Object.keys(server)) {
       if (!(key in local)) {
-        merged[key] = cloneDeep(server[key]);
+        merged[key] = deepClone(server[key]);
         continue;
       }
-      if (!isEqual(local[key], server[key])) {
+      if (!deepEqual(local[key], server[key])) {
         hasConflict = true;
       }
     }
@@ -35,7 +35,7 @@ export function threeWayMerge(
     return { merged, hasConflict };
   }
 
-  const merged = cloneDeep(local) as Record<string, unknown>;
+  const merged = deepClone(local) as Record<string, unknown>;
   let hasConflict = false;
 
   const allKeys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(server)]);
@@ -45,24 +45,24 @@ export function threeWayMerge(
     const localVal = local[key];
     const serverVal = server[key];
 
-    if (isEqual(baseVal, serverVal)) {
+    if (deepEqual(baseVal, serverVal)) {
       continue;
     }
 
-    if (isEqual(baseVal, localVal)) {
+    if (deepEqual(baseVal, localVal)) {
       if (serverVal === undefined) {
         delete merged[key];
       } else {
-        merged[key] = cloneDeep(serverVal);
+        merged[key] = deepClone(serverVal);
       }
       continue;
     }
 
-    if (isEqual(localVal, serverVal)) {
+    if (deepEqual(localVal, serverVal)) {
       if (serverVal === undefined) {
         delete merged[key];
       } else {
-        merged[key] = cloneDeep(serverVal);
+        merged[key] = deepClone(serverVal);
       }
       continue;
     }

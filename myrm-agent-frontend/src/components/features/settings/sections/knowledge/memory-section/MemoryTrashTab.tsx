@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory (POS: 归档记忆与分页), MemoryTrashPanel (POS: 回收站面板)
@@ -6,7 +5,7 @@
  * [POS] 已删记忆的恢复入口：还原与彻底删除各自成功 / 失败都有提示；仅在还有下一页时才请求更多归档记忆。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import MemoryTrashPanel from '@/components/features/memory/settings/MemoryTrashPanel';
 import { toast } from '@/hooks/shared/useToast';
 import { useMemoryStore } from '@/store/memory';

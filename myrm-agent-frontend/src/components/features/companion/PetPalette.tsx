@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * PetPalette — session-scoped Petdex picker.
@@ -16,7 +15,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import PetGallery from '@/components/features/companion/PetGallery';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/primitives/dialog';

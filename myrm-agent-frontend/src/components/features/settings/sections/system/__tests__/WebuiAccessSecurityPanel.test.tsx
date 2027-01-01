@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.t }));
 vi.mock('@/services/webui-auth', () => ({
   fetchWebuiProtection: mocks.fetchWebuiProtection,
   generateWebuiSetupToken: mocks.generateWebuiSetupToken,

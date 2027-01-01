@@ -1,7 +1,6 @@
-'use client';
 
 import { type ElementType, memo, useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import {
   Cable,
   Copy,

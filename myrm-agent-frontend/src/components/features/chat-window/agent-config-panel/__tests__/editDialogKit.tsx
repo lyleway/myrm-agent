@@ -62,7 +62,7 @@ export function resetKit(): void {
 
 /* ─── module mock factories ─── */
 
-export const nextDynamicMock = () => ({
+export const dynamicMock = () => ({
   default: (loader: () => Promise<unknown>) => {
     const source = String(loader);
     if (source.includes('MCPToolSelector')) {

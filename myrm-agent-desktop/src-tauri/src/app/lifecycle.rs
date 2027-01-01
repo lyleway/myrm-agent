@@ -2,7 +2,7 @@
 //!
 //! [INPUT]
 //! - config::ConfigManager (POS: 配置管理)
-//! - runtime::{PythonBackend, NextJSFrontend, graceful_stop_backend, stop_frontend} (POS: Sidecar 进程管理)
+//! - runtime::{PythonBackend, StaticFrontend, graceful_stop_backend, stop_static_frontend} (POS: Sidecar 进程管理)
 //! - commands::privacy_curtain::relock_outstanding_lease (POS: 帷幕随进程消失前的租约兜底回锁)
 //!
 //! [OUTPUT]
@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
 
 use crate::commands::privacy_curtain::relock_outstanding_lease;
-use crate::runtime::{graceful_stop_backend, stop_frontend, NextJSFrontend, PythonBackend};
+use crate::runtime::{graceful_stop_backend, stop_static_frontend, PythonBackend, StaticFrontend};
 
 static SHUTDOWN_INITIATED: AtomicBool = AtomicBool::new(false);
 static SHUTDOWN_COMPLETED: AtomicBool = AtomicBool::new(false);
@@ -39,7 +39,7 @@ pub fn mark_shutdown_completed() {
 
 /// 统一的「停机 + 退出」入口：先给优雅流程一个有界预算，再确保没有子进程被遗留，最后退出。
 ///
-/// 顺序不可颠倒：壳一旦先退出，Python/Next 会被 reparent 到 init 继续占端口与 CPU
+/// 顺序不可颠倒：壳一旦先退出，Python Sidecar 会被 reparent 到 init 继续占端口与 CPU
 /// （用户看到的下一次启动失败、风扇狂转都源自这里）。
 pub async fn shutdown_and_exit(app: AppHandle, exit_code: i32) {
     let graceful = tokio::time::timeout(
@@ -82,11 +82,9 @@ pub async fn graceful_shutdown(app: AppHandle) {
         let _ = window.hide();
     }
 
-    let frontend_state = app.state::<NextJSFrontend>();
-    // Cancel first: the watchdog must not treat the intentional stop below as a crash
-    // and resurrect the frontend while the shell is shutting down.
-    crate::runtime::stop_frontend_monitor(&app);
-    let _ = stop_frontend(app.clone(), frontend_state);
+    if let Some(frontend_state) = app.try_state::<StaticFrontend>() {
+        stop_static_frontend(&frontend_state);
+    }
 
     let backend_state = app.state::<PythonBackend>();
     match graceful_stop_backend(&app, &backend_state).await {

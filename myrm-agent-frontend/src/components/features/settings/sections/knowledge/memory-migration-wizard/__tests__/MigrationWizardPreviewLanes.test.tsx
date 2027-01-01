@@ -15,7 +15,7 @@
  * 未知碎片回退为服务端原文；历史会话车道可由用户跳过，关闭时不展示会话预览。
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../../../locales/en.json';
@@ -24,7 +24,7 @@ import { LANE_DETAIL_CODES } from '../PreviewCards';
 import { PreviewStep } from '../PreviewStep';
 import { dryRun, t } from './wizardTestKit';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 function RealIntlPreviewStep(props: Omit<Parameters<typeof PreviewStep>[0], 't'>) {
   const t = useTranslations('memory.migrationWizard');

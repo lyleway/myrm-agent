@@ -21,7 +21,7 @@ type PushSubscriptionHook = ReturnType<typeof usePushSubscription>;
 
 const subscription = vi.hoisted(() => ({ current: null as PushSubscriptionHook | null }));
 
-vi.mock('next-intl', () => {
+vi.mock('use-intl', () => {
   const t = (key: string) => key;
   return { useTranslations: () => t };
 });

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -8,20 +7,14 @@
  * [POS] Portal 内 Monaco Editor 的选中精准编辑 UX 增强。
  */
 
+import { Pencil as Edit04Icon, Info as InformationCircleIcon, Sparkles as SparklesIcon, MessageSquarePlus as MessageAdd01Icon, Copy as Copy01Icon, ArrowRight as ArrowRight01Icon } from 'lucide-react';
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
-import type { editor } from 'monaco-editor';
+import { useTranslations } from 'use-intl';
+import type { editor } from '@/lib/code-editor-types';
 import { cn } from '@/lib/utils/classnameUtils';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { MOBILE_BREAKPOINT } from '@/lib/constants/artifact';
-import {
-  Edit04Icon,
-  InformationCircleIcon,
-  SparklesIcon,
-  MessageAdd01Icon,
-  Copy01Icon,
-  ArrowRight01Icon,
-} from 'hugeicons-react';
+
 import { useSelectionAction } from './useSelectionAction';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';
 import useArtifactPortalStore from '@/store/useArtifactPortalStore';

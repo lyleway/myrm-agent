@@ -10,7 +10,6 @@
  * to isolate from pixel-level alpha sampling and prevent mouse event interception.
  */
 
-'use client';
 
 import { memo } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -21,7 +21,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronUp, ClipboardList } from 'lucide-react';
 import type { ProgressItem } from '@/store/chat/types';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useMcpServerNameResolver } from '@/hooks/shared/useMcpServerNameResolver';
 import { StepDetailModal } from './StepDetailModal';
 
@@ -149,7 +149,7 @@ const ProgressSteps: React.FC<ProgressStepsProps> = React.memo(({ messageId, ste
         role="presentation"
       >
         {/* The child components use these animation classes, so they are global rather than scoped to this file. */}
-        <style jsx>{`
+        <style>{`
           @keyframes progressFlow {
             0% {
               transform: translateY(-100%);

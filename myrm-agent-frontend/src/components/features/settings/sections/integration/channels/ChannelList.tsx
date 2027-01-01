@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { IconChevronDown, IconChevronUp } from '@/components/features/icons/PremiumIcons';

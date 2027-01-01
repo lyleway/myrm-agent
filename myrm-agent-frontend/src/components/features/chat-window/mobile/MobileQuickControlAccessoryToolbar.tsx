@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - lucide-react (POS: Consistent SVG icons)
- * - next-intl::useTranslations (POS: Internationalization)
+ * - use-intl::useTranslations (POS: Internationalization)
  * - @/lib/utils/classnameUtils::cn (POS: Tailwind class merger)
  *
  * [OUTPUT]
@@ -16,7 +15,7 @@
 
 import { useCallback, useState } from 'react';
 import { History, Clipboard, Sparkles, X, Check } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/classnameUtils';
 

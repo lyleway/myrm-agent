@@ -1,3 +1,4 @@
+import { getApiUrl } from '@/lib/api-url';
 /**
  * [INPUT]
  * - (browser EventSource) `/api/v1/tasks/stream` (POS: server task lifecycle SSE hub)
@@ -36,7 +37,7 @@ function ensureEventSource(): void {
     return;
   }
 
-  eventSource = new EventSource('/api/v1/tasks/stream');
+  eventSource = new EventSource(getApiUrl('/tasks/stream'));
   eventSource.addEventListener('task_update', (rawEvent) => {
     try {
       const parsed = JSON.parse(rawEvent.data) as unknown;

@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ShieldCheck } from 'lucide-react';
 import type { SpendConfig } from './approvalFlags';
 

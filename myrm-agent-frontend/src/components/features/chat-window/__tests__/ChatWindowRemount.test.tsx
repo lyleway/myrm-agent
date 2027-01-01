@@ -14,7 +14,7 @@ const navigationMock = vi.hoisted(() => ({
 }));
 const chatView = vi.hoisted(() => ({ mounts: 0 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     replace: navigationMock.replace,
     push: navigationMock.push,
@@ -26,7 +26,7 @@ vi.mock('next/navigation', () => ({
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

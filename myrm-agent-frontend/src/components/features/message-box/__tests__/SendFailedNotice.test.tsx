@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { SendFailedNotice } from '../SendFailedNotice';
 
-// The global next-intl stub renders every translation key as itself.
+// The global use-intl stub renders every translation key as itself.
 const HINT = 'messageFailed.networkError';
 const RETRY = 'retry';
 

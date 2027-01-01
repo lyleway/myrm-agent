@@ -5,8 +5,6 @@
   "python_tools": {
     "get_video_feed": {
       "description": "Extract structured video entries from Douyin feed, search results, or user profile. Supports JSON and Excel-compatible CSV export.",
-      "path": "tools/get_video_feed.py",
-      "callable": "get_video_feed",
       "args": {
         "max_items": {
           "type": "integer",

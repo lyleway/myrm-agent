@@ -5,7 +5,7 @@ import useChatStore, { File as FileType } from '@/store/useChatStore';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

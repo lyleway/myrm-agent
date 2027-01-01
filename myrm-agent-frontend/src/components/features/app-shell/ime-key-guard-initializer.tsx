@@ -10,7 +10,6 @@
  * 使中文 / 日文 / 韩文用户在任何输入框里按 Enter 选字上屏、按 Escape 取消拼音都不会触发提交、重命名、确认、
  * 关闭弹窗或中止运行中的任务。
  */
-'use client';
 
 import { useLayoutEffect } from 'react';
 

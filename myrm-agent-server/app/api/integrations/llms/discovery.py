@@ -24,8 +24,10 @@ may probe without a key, while blocking cloud metadata. A scheme-less address is
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
+import math
 from urllib.parse import urlparse, urlunparse
 
 import httpx
@@ -46,10 +48,20 @@ from app.schemas.responses import StandardSuccessResponse
 
 from .common import _LOCAL_NO_AUTH_KEY_MARKER, router
 from .discovery_metadata import DiscoveredModelMetadata, extract_models_metadata
+from .llamacpp_probe import probe_llamacpp_props
 
 _MODELS_DISCOVERY_TIMEOUT_S = 8.0
+_MIN_DISCOVERY_TIMEOUT_S = 3.0
+_MAX_DISCOVERY_TIMEOUT_S = 60.0
 _MAX_DISCOVERY_RESPONSE_BYTES = 4 * 1024 * 1024  # 4 MiB body guard
 _MAX_OLLAMA_METADATA_PROBES = 8
+
+
+def _resolve_discovery_timeout_s(raw_timeout: float | None) -> float:
+    """Resolve effective discovery wall-clock budget in seconds, clamped to ``[3.0, 60.0]``."""
+    if raw_timeout is None or isinstance(raw_timeout, bool) or not math.isfinite(raw_timeout):
+        return _MODELS_DISCOVERY_TIMEOUT_S
+    return min(max(float(raw_timeout), _MIN_DISCOVERY_TIMEOUT_S), _MAX_DISCOVERY_TIMEOUT_S)
 
 
 _OPENAI_COMPATIBLE = ProviderProfile(id="openai_compatible")
@@ -95,12 +107,24 @@ def _extract_model_ids(payload: object) -> list[str]:
     if isinstance(payload, dict):
         raw_data = payload.get("data")
         if isinstance(raw_data, list):
-            return [str(item.get("id")) for item in raw_data if isinstance(item, dict) and item.get("id")]
+            return [
+                str(item.get("id") or item.get("key"))
+                for item in raw_data
+                if isinstance(item, dict) and (item.get("id") or item.get("key"))
+            ]
         raw_models = payload.get("models")
         if isinstance(raw_models, list):
-            return [str(item.get("id")) for item in raw_models if isinstance(item, dict) and item.get("id")]
+            return [
+                str(item.get("id") or item.get("key"))
+                for item in raw_models
+                if isinstance(item, dict) and (item.get("id") or item.get("key"))
+            ]
     if isinstance(payload, list):
-        return [str(item.get("id")) for item in payload if isinstance(item, dict) and item.get("id")]
+        return [
+            str(item.get("id") or item.get("key"))
+            for item in payload
+            if isinstance(item, dict) and (item.get("id") or item.get("key"))
+        ]
     return []
 
 
@@ -172,6 +196,10 @@ class ModelDiscoveryRequest(BaseModel):
         default=None,
         description="Optional bounded model subset to prioritize during Ollama /api/show probing",
     )
+    timeout_seconds: float | None = Field(
+        default=None,
+        description="Optional overall wall-clock discovery timeout in seconds (defaults to 8s, clamped to [3, 60])",
+    )
 
 
 class ModelDiscoveryResult(BaseModel):
@@ -235,6 +263,32 @@ def _merge_ollama_metadata(
     return merged
 
 
+def _merge_llamacpp_metadata(
+    existing: dict[str, DiscoveredModelMetadata],
+    llamacpp_ctx: dict[str, int],
+) -> dict[str, DiscoveredModelMetadata]:
+    merged = dict(existing)
+    for model_name, n_ctx in llamacpp_ctx.items():
+        prev = merged.get(model_name)
+        if prev is not None and prev.is_hard_limit:
+            continue
+        merged[model_name] = DiscoveredModelMetadata(
+            source="llamacpp_props",
+            total_context_tokens=n_ctx,
+            max_input_tokens=n_ctx,
+            max_output_tokens=prev.max_output_tokens if prev else None,
+            theoretical_context_tokens=prev.theoretical_context_tokens if prev else None,
+            is_hard_limit=True,
+            input_modalities=prev.input_modalities if prev else None,
+            supports_vision=prev.supports_vision if prev else None,
+            supports_function_calling=prev.supports_function_calling if prev else None,
+            supports_reasoning=prev.supports_reasoning if prev else None,
+            supports_audio_input=prev.supports_audio_input if prev else None,
+            supports_video_input=prev.supports_video_input if prev else None,
+        )
+    return merged
+
+
 @router.post("/discover-models", response_model=StandardSuccessResponse)
 async def discover_models(request: ModelDiscoveryRequest) -> JSONResponse:
     """Discover model IDs from an OpenAI-compatible endpoint.
@@ -284,73 +338,105 @@ async def discover_models(request: ModelDiscoveryRequest) -> JSONResponse:
     last_error: str | None = None
     hostname = parsed.hostname
     allowed_hosts = [hostname] if hostname and is_split_stack and is_local_mode() else None
+    effective_timeout_s = _resolve_discovery_timeout_s(request.timeout_seconds)
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + effective_timeout_s
 
-    async with create_httpx_client(timeout=_MODELS_DISCOVERY_TIMEOUT_S, follow_redirects=False) as client:
-        for models_url in candidates:
-            response: httpx.Response | None = None
-            try:
-                response = await secure_request(
-                    client,
-                    "GET",
-                    models_url,
-                    headers=headers,
-                    params=dict(endpoint.query) or None,
-                    timeout=_MODELS_DISCOVERY_TIMEOUT_S,
-                    allowed_internal_hosts=allowed_hosts,
-                )
-                raw_bytes = await _read_bounded_response(response)
-                text_payload = raw_bytes.decode("utf-8", errors="replace")
-                if response.status_code >= 400:
-                    last_error = f"Provider returned {response.status_code}: {text_payload[:200]}"
-                    continue
-
-                payload = json.loads(text_payload)
-                model_ids = _extract_model_ids(payload)
-                model_metadata = extract_models_metadata(payload)
-
-                if (
-                    (request.provider_id or "").strip().lower() == "ollama"
-                    and is_split_stack
-                    and is_local_mode()
-                    and model_ids
-                ):
-                    probe_targets = (
-                        [m for m in request.probe_models if m in model_ids]
-                        if request.probe_models
-                        else model_ids
-                    )
-                    ollama_probed = await probe_ollama_models_metadata(
+    try:
+        async with (
+            asyncio.timeout(effective_timeout_s),
+            create_httpx_client(timeout=effective_timeout_s, follow_redirects=False) as client,
+        ):
+            for models_url in candidates:
+                remaining_s = deadline - loop.time()
+                if remaining_s <= 0:
+                    raise TimeoutError
+                response: httpx.Response | None = None
+                try:
+                    response = await secure_request(
                         client,
-                        normalized_api_url,
-                        probe_targets or model_ids,
-                        max_probes=_MAX_OLLAMA_METADATA_PROBES,
+                        "GET",
+                        models_url,
+                        headers=headers,
+                        params=dict(endpoint.query) or None,
+                        timeout=remaining_s,
+                        allowed_internal_hosts=allowed_hosts,
                     )
-                    if ollama_probed:
-                        model_metadata = _merge_ollama_metadata(model_metadata, ollama_probed)
+                    raw_bytes = await _read_bounded_response(response)
+                    text_payload = raw_bytes.decode("utf-8", errors="replace")
+                    if response.status_code >= 400:
+                        last_error = f"Provider returned {response.status_code}: {text_payload[:200]}"
+                        continue
 
-                result = ModelDiscoveryResult(
-                    success=True,
-                    normalized_api_url=normalized_api_url,
-                    models_url=models_url,
-                    models=model_ids,
-                    model_metadata=model_metadata,
-                    no_auth_local=use_no_auth_local,
-                )
-                return success_response(data=result.model_dump())
-            except SSRFSecurityError as exc:
-                result = ModelDiscoveryResult(
-                    success=False,
-                    normalized_api_url=normalized_api_url,
-                    error=f"SSRF blocked: {exc}",
-                )
-                return success_response(data=result.model_dump())
-            except json.JSONDecodeError:
-                last_error = f"Provider returned invalid JSON from {models_url}"
-            except Exception as exc:
-                last_error = f"{type(exc).__name__}: {exc}"
-            finally:
-                if response is not None:
-                    await response.aclose()
+                    payload = json.loads(text_payload)
+                    model_ids = _extract_model_ids(payload)
+                    model_metadata = extract_models_metadata(payload)
+
+                    if (
+                        (request.provider_id or "").strip().lower() == "ollama"
+                        and is_split_stack
+                        and is_local_mode()
+                        and model_ids
+                    ):
+                        probe_targets = (
+                            [m for m in request.probe_models if m in model_ids]
+                            if request.probe_models
+                            else model_ids
+                        )
+                        ollama_probed = await probe_ollama_models_metadata(
+                            client,
+                            normalized_api_url,
+                            probe_targets or model_ids,
+                            max_probes=_MAX_OLLAMA_METADATA_PROBES,
+                        )
+                        if ollama_probed:
+                            model_metadata = _merge_ollama_metadata(model_metadata, ollama_probed)
+                    elif is_split_stack and is_local_mode() and model_ids:
+                        unconfirmed_models = [
+                            m
+                            for m in (request.probe_models or model_ids)
+                            if m in model_ids and not (model_metadata.get(m) and model_metadata[m].is_hard_limit)
+                        ]
+                        if unconfirmed_models:
+                            probe_remaining = max(0.5, min(3.0, deadline - loop.time()))
+                            llamacpp_probed = await probe_llamacpp_props(
+                                client,
+                                normalized_api_url,
+                                unconfirmed_models,
+                                headers=headers,
+                                allowed_internal_hosts=allowed_hosts,
+                                timeout_s=probe_remaining,
+                            )
+                            if llamacpp_probed:
+                                model_metadata = _merge_llamacpp_metadata(model_metadata, llamacpp_probed)
+
+                    result = ModelDiscoveryResult(
+                        success=True,
+                        normalized_api_url=normalized_api_url,
+                        models_url=models_url,
+                        models=model_ids,
+                        model_metadata=model_metadata,
+                        no_auth_local=use_no_auth_local,
+                    )
+                    return success_response(data=result.model_dump())
+                except SSRFSecurityError as exc:
+                    result = ModelDiscoveryResult(
+                        success=False,
+                        normalized_api_url=normalized_api_url,
+                        error=f"SSRF blocked: {exc}",
+                    )
+                    return success_response(data=result.model_dump())
+                except TimeoutError:
+                    raise
+                except json.JSONDecodeError:
+                    last_error = f"Provider returned invalid JSON from {models_url}"
+                except Exception as exc:
+                    last_error = f"{type(exc).__name__}: {exc}"
+                finally:
+                    if response is not None:
+                        await response.aclose()
+    except TimeoutError:
+        last_error = f"Model discovery timed out after {effective_timeout_s:.1f}s"
 
     result = ModelDiscoveryResult(
         success=False,

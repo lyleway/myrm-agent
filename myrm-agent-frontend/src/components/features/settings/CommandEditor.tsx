@@ -4,10 +4,9 @@
  * 创建或编辑快捷指令
  */
 
-'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCommandStore } from '@/store/useCommandStore';
 import {
   Dialog,

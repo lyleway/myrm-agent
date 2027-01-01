@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,10 +16,9 @@
  * conversation-history source without mixing it into memory feedback.
  */
 
-/* eslint-disable @next/next/no-img-element */
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { cn } from '@/lib/utils/classnameUtils';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import { deleteChat } from '@/services/chat';

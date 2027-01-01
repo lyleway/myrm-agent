@@ -1,8 +1,7 @@
-'use client';
 
 import React from 'react';
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import CheckpointList from '../../../checkpoint/CheckpointList';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';
 import useChatStore from '@/store/useChatStore';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useBatchProjectCreate::BatchProjectCreate (POS: 表单 / 看板 / 目录选择 / 提交状态), ./BatchDirectoryPicker (POS: 目录选择器)
@@ -6,7 +5,7 @@
  * [POS] 列表页的创建向导视图；状态全部来自 useBatchProjectCreate，本组件只负责渲染与回调。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2, Play } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

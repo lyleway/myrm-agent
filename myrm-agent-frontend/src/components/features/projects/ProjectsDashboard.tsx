@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,8 +12,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { FolderKanban, Clock, FileText, Brain, ArrowRight } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/primitives/card';
 import { cn } from '@/lib/utils/classnameUtils';

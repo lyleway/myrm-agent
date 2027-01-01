@@ -7,7 +7,7 @@ import useChatStore from '@/store/useChatStore';
 import { useActiveComposerOptions } from '../useActiveComposerOptions';
 
 let locale: MockLocale = 'zh';
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale));
 
 const NOTHING_ON = {
   actionMode: 'agent',

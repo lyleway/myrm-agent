@@ -14,7 +14,7 @@ export { hoisted as kit };
 
 export const llmConfigMock = () => ({ fetchMCPTools: hoisted.fetchMCPTools });
 
-export const nextIntlMock = () => ({ useTranslations: () => hoisted.t });
+export const intlMock = () => ({ useTranslations: () => hoisted.t });
 
 /** A tool its server declares read-only and repeatable. */
 export const readOnlyTool = (name: string, overrides: Partial<MCPToolDetail> = {}): MCPToolDetail => ({

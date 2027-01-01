@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconClock, IconChevronDown, IconChevronRight } from '@/components/features/icons/PremiumIcons';
 import type { TraceLLMCall } from '@/services/statistics';
 import { cn } from '@/lib/utils/classnameUtils';

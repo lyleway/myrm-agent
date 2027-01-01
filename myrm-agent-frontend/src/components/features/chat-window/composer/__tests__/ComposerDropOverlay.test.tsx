@@ -8,7 +8,7 @@ const stableT = vi.hoisted(
   () => (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key),
 );
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 import { ComposerDropOverlay } from '../ComposerDropOverlay';
 

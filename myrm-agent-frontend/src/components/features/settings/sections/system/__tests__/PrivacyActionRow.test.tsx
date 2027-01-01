@@ -5,7 +5,7 @@ import type { PIIAction } from '@/services/config/types';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

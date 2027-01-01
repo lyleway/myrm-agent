@@ -14,11 +14,10 @@
  * [POS]
  * 看板 DnD 渲染组件层。提供列级 drop target、卡片级 drag source 的 UI 封装，以及 Running 列按 Agent 分泳道渲染。
  */
-'use client';
 
 import { useCallback, useMemo } from 'react';
 import { useDroppable, useDraggable } from '@dnd-kit/core';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Checkbox } from '@/components/primitives/checkbox';
 import { useDndItemLabels } from '@/hooks/ui/useDndAccessibility';

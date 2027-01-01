@@ -21,7 +21,6 @@ beforeAll(() => {
     'nested/c.test.tsx',
     '__tests__/d.tsx',
     'node_modules/pkg/e.tsx',
-    '.next/f.tsx',
     'dist/g.tsx',
   ];
   for (const file of files) {
@@ -51,6 +50,6 @@ describe('walkSourceFiles', () => {
 
   it('never descends into dependency or build output directories', () => {
     const all = collect(['.tsx'], { includeTests: true });
-    expect(all.some((file) => /node_modules|\.next|dist/.test(file))).toBe(false);
+    expect(all.some((file) => /node_modules|dist/.test(file))).toBe(false);
   });
 });

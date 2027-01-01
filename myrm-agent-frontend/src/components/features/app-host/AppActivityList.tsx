@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { fetchAppActivity, type AppActivity } from '@/services/artifactApps';
 

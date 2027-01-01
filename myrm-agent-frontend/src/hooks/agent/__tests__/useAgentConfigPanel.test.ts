@@ -45,11 +45,11 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: (namespace: string) => mocks.translator(namespace),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => mocks.router }));
+vi.mock('@/lib/router', () => ({ useRouter: () => mocks.router }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: mocks.toast }));
 vi.mock('@/hooks/agent/useDefaultAgentBootstrap', () => ({ useDefaultAgentBootstrap: mocks.bootstrap }));
 vi.mock('@/services/agent', async (importOriginal) => ({

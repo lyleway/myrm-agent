@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Workspace file browser component for Web/SaaS environments
@@ -27,9 +26,9 @@
  */
 
 import React, { memo, useState, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { RefreshCw, FolderOpen, AlertTriangle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils/classnameUtils';
 import { workspaceRelativePath } from '@/lib/utils/pathValidation';

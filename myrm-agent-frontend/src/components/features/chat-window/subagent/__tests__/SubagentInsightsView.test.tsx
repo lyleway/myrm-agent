@@ -7,7 +7,7 @@ import type { SubagentNode } from '@/store/chat/useSubagentStore';
 // 带参数回显：既验证走了翻译键，也验证传入的插值参数正确
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

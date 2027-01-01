@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { DOMAIN_PATTERN } from '../../system/securityPolicyUtils';
 import { normalizeDomainInput, type SecurityOverridesData } from './agentSecurityOverrides';
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./*ConfigCard / ./WhatsAppCard (POS: 各渠道的配置卡片，按需动态加载), ../../../common/SettingsSkeleton::CardSkeleton (POS: 加载占位)
@@ -6,17 +5,20 @@
  * [POS] 渠道设置页右侧的配置面板，所有渠道卡片都在这里 dynamic import，避免首屏加载整组渠道代码。
  */
 
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import type { WhatsAppCardProps } from './WhatsAppCard';
 import { CardSkeleton } from '../../../common/SettingsSkeleton';
+
+import type { WeChatConfigCardProps } from './WeChatConfigCard';
 
 // 动态加载渠道卡片
 const WhatsAppCard = dynamic(() => import('./WhatsAppCard').then((mod) => mod.WhatsAppCard), {
   loading: () => <CardSkeleton />,
 });
-const WeChatConfigCard = dynamic(() => import('./WeChatConfigCard').then((mod) => mod.WeChatConfigCard), {
-  loading: () => <CardSkeleton />,
-});
+const WeChatConfigCard = dynamic<WeChatConfigCardProps>(
+  () => import('./WeChatConfigCard').then((mod) => mod.WeChatConfigCard),
+  { loading: () => <CardSkeleton /> },
+);
 const FeishuConfigCard = dynamic(() => import('./FeishuConfigCard').then((mod) => mod.FeishuConfigCard), {
   loading: () => <CardSkeleton />,
 });

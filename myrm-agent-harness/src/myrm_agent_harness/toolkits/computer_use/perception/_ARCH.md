@@ -42,9 +42,9 @@ Every platform resolver identifies a password field from the platform's own mark
 
 - macOS: role is `AXTextField`; only the **subrole** (`AXSecureTextField`) distinguishes it, so the AppleScript resolves the subrole before the `value` read.
 - Windows: UIA exposes `IsPassword` on the edit control; the `ValuePattern` read is skipped.
-- Linux: `_INTERACTIVE_ROLES` contains no password role (AT-SPI's password role is absent from the set), so the field is excluded from the snapshot; the collector reads no widget content for any role either.
+- Linux: AT-SPI's `password text` role is in `_INTERACTIVE_ROLES` and is reported under that name; the collector reads no widget value for any role.
 
-The resolved role is reported as `AXSecureTextField` / `PasswordBox`, which `dref.types.is_secure_role` recognises. This matters twice over: it keeps the secret out of the model context (the renderer prints `value`), and it closes the `ElementRef.name or value` fallback, which would otherwise leak the secret through the element name.
+The resolved role is reported as `AXSecureTextField` / `PasswordBox` (Linux: `password text`), which `dref.types.is_secure_role` recognises. This matters twice over: it keeps the secret out of the model context (the renderer prints `value`), and it closes the `ElementRef.name or value` fallback, which would otherwise leak the secret through the element name.
 
 ## Key Design: Failure Classes of a Native Action
 

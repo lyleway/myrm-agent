@@ -19,7 +19,9 @@ the stack, not with the zone of the host that runs it:
 - tests.support.chrome_mcp_e2e (POS: the real Chrome session, the zone pin, the loopback API helpers and the settings page opener)
 - tests.support.cron_time_wire_probes (POS: the page-side scripts that read the card and the heartbeat panel, open the panel, set
   the expiry and press Save)
-- tests.support.cron_page_copy::cron_messages, heartbeat_messages, relative_time_messages (POS: the copy the page must show, so
+- tests.support.cron_heartbeat_time_wire (POS: the heartbeat half of this scenario: enabling it, waiting for its run and
+  checking its panel)
+- tests.support.cron_page_copy::cron_messages, relative_time_messages (POS: the copy the page must show, so
   the test follows it instead of restating it)
 - POST /api/v1/cron/, POST /api/v1/cron/{id}/trigger, GET /api/v1/cron/{id}[/runs], PATCH /api/v1/cron/{id} (POS: the real
   executor, run records and job routes that the page reads)
@@ -54,6 +56,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
+from myrm_agent_harness.api import as_utc
 
 from tests.support.chrome_mcp_e2e import (
     emulated_time_zone,
@@ -67,8 +70,14 @@ from tests.support.chrome_mcp_e2e import (
     wait_for_state,
     warm_ui_route,
 )
-from tests.support.cron_page_copy import cron_messages, heartbeat_messages, relative_time_messages
-from tests.support.cron_time_wire_probes import CARD, HEARTBEAT, HOST_PRELUDE, OPEN_PANEL, SET_EXPIRY_AND_SAVE, probe
+from tests.support.cron_heartbeat_time_wire import (
+    PAGE_TIMEOUT_SEC,
+    check_heartbeat_times_on_the_viewers_clock,
+    epoch_ms,
+    heartbeat_that_has_run,
+)
+from tests.support.cron_page_copy import cron_messages, relative_time_messages
+from tests.support.cron_time_wire_probes import CARD, HOST_PRELUDE, OPEN_PANEL, SET_EXPIRY_AND_SAVE, probe
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(600)]
 
@@ -82,20 +91,10 @@ _EXPIRY_AHEAD = timedelta(hours=5)
 _RUN_TIMEOUT_SEC = 90.0
 # The card's age of the last run is rounded down to whole minutes, and the page reads it a little after the test does.
 _LAST_RUN_SLACK_MINUTES = 2
-# A cold dev server compiles the settings page on first use, and a host under load takes far longer than an idle one.
-_PAGE_TIMEOUT_SEC = 120.0
-# The heartbeat is set to fire at the minute two ahead of the enabling; its first run is waited for this long.
-_HEARTBEAT_RUN_TIMEOUT_SEC = 240.0
 
 
 def _utc_text(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _as_utc(text: str) -> datetime:
-    """A time the server sends as an instant; a text without an offset is taken as UTC."""
-    parsed = datetime.fromisoformat(text)
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -139,7 +138,7 @@ def _reminder(api_url: str) -> Iterator[_Reminder]:
 def _stored_expiry(api_url: str, job_id: str) -> datetime:
     job = http_json("GET", f"{api_url}/api/v1/cron/{job_id}")
     assert isinstance(job, dict) and job.get("expires_at"), job
-    return _as_utc(str(job["expires_at"]))
+    return as_utc(datetime.fromisoformat(str(job["expires_at"])))
 
 
 def _start_of_a_run(api_url: str, job_id: str) -> datetime:
@@ -150,13 +149,9 @@ def _start_of_a_run(api_url: str, job_id: str) -> datetime:
         runs = http_json("GET", f"{api_url}/api/v1/cron/{job_id}/runs?limit=1&offset=0")
         items = runs.get("items") if isinstance(runs, dict) else None
         if isinstance(items, list) and items and isinstance(items[0], dict) and items[0].get("finished_at"):
-            return _as_utc(str(items[0]["started_at"]))
+            return as_utc(datetime.fromisoformat(str(items[0]["started_at"])))
         time.sleep(1.0)
     raise AssertionError(f"no finished run within {_RUN_TIMEOUT_SEC:.0f}s of triggering job {job_id}")
-
-
-def _epoch_ms(moment: datetime) -> int:
-    return int(moment.timestamp() * 1000)
 
 
 def _last_run_lines(locale: str, started_at: datetime) -> set[str]:
@@ -166,73 +161,6 @@ def _last_run_lines(locale: str, started_at: datetime) -> set[str]:
     minutes = int((datetime.now(UTC) - started_at).total_seconds() // 60) + _LAST_RUN_SLACK_MINUTES
     phrases = [relative["justNow"], *(relative["minutesAgo"].replace("{count}", str(count)) for count in range(1, minutes + 1))]
     return {f"{label}: {phrase}" for phrase in phrases}
-
-
-@dataclass(frozen=True)
-class _Heartbeat:
-    """The heartbeat's last and next check as the status route sends them: texts that name UTC."""
-
-    last_run_at: str
-    next_run_at: str
-
-
-def _next_heartbeat_run(api_url: str, previous_run_at: object) -> _Heartbeat:
-    """The heartbeat's checks once it has run after ``previous_run_at``, the last run of an earlier enabling if there was one."""
-    deadline = time.monotonic() + _HEARTBEAT_RUN_TIMEOUT_SEC
-    while time.monotonic() < deadline:
-        status = http_json("GET", f"{api_url}/api/v1/cron/heartbeat/status")
-        if isinstance(status, dict) and status.get("last_run_at") not in (None, previous_run_at):
-            return _Heartbeat(str(status["last_run_at"]), str(status["next_run_at"]))
-        time.sleep(5.0)
-    raise AssertionError(f"the heartbeat did not run within {_HEARTBEAT_RUN_TIMEOUT_SEC:.0f}s of being enabled")
-
-
-@contextmanager
-def _heartbeat_that_has_run(api_url: str) -> Iterator[_Heartbeat]:
-    """Enable the heartbeat to fire at a minute shortly ahead, wait until it has run, and disable it again on exit.
-
-    There is one heartbeat per instance and enabling it replaces the user's settings, so a heartbeat that is already on is
-    left alone: a Chrome E2E runs on an isolated runtime, where there is none. The run needs no model to be recorded.
-    """
-    before = http_json("GET", f"{api_url}/api/v1/cron/heartbeat/status")
-    assert isinstance(before, dict) and before.get("enabled") is False, f"the heartbeat is in use, so it is left alone: {before}"
-    minute = (datetime.now(UTC) + timedelta(minutes=2)).minute
-    schedule: dict[str, object] = {"schedule_kind": "cron", "cron_expr": f"{minute} * * * *", "timezone": "UTC"}
-    http_json("POST", f"{api_url}/api/v1/cron/heartbeat/enable", schedule)
-    try:
-        yield _next_heartbeat_run(api_url, before.get("last_run_at"))
-    finally:
-        http_json("POST", f"{api_url}/api/v1/cron/heartbeat/disable")
-
-
-def _check_heartbeat_times_on_the_viewers_clock(time_zone: str, beat: _Heartbeat) -> None:
-    api_url = get_e2e_api_url()
-    prepare_e2e_ui_session(api_url)
-    warm_ui_route("/settings/cron")
-    page_url = f"{get_e2e_ui_url().rstrip('/')}/settings/cron"
-    with open_settings_subroute("/settings/cron", timeout_ms=90_000) as (client, page):
-        with emulated_time_zone(client, page, time_zone):
-            reload_mcp_page(client, page, target_url=page_url, timeout_ms=90_000)
-            # The labels belong to the page's language, which the page itself reports, so both are handed to it.
-            labels = {
-                locale: {"last": heartbeat_messages(locale)["lastRun"], "next": heartbeat_messages(locale)["nextRun"]}
-                for locale in ("en", "zh")
-            }
-            spec = {
-                "labels": labels,
-                "lastMs": _epoch_ms(_as_utc(beat.last_run_at)),
-                "nextMs": _epoch_ms(_as_utc(beat.next_run_at)),
-                "nextText": beat.next_run_at,
-            }
-            shown = wait_for_state(
-                client, page, probe(HOST_PRELUDE, HEARTBEAT, spec=spec), timeout_sec=_PAGE_TIMEOUT_SEC, page_url=page_url
-            )
-            assert shown["zone"] == time_zone, shown
-            # The last check is followed by the result of the run in the same line.
-            assert str(shown["last"]).startswith(str(shown["expectedLast"])), shown
-            assert shown["next"] == shown["expectedNext"], shown
-            # The viewer's clock must differ from the one a misread server text gives, or a misreading panel would pass.
-            assert shown["expectedNext"] != shown["misreadNext"], shown
 
 
 def _check_times_on_the_viewers_clock(time_zone: str) -> None:
@@ -248,7 +176,7 @@ def _check_times_on_the_viewers_clock(time_zone: str) -> None:
                 # started in.
                 reload_mcp_page(client, page, target_url=page_url, timeout_ms=90_000)
                 card = wait_for_state(
-                    client, page, probe(HOST_PRELUDE, CARD, name=job.name), timeout_sec=_PAGE_TIMEOUT_SEC, page_url=page_url
+                    client, page, probe(HOST_PRELUDE, CARD, name=job.name), timeout_sec=PAGE_TIMEOUT_SEC, page_url=page_url
                 )
                 assert card["zone"] == time_zone, card
                 locale = str(card["lang"])
@@ -262,8 +190,8 @@ def _check_times_on_the_viewers_clock(time_zone: str) -> None:
                 assert len(last_runs) == 1 and last_runs[0] in _last_run_lines(locale, started_at), card
 
                 spec = {
-                    "expiresMs": _epoch_ms(job.expires_at),
-                    "startedMs": _epoch_ms(started_at),
+                    "expiresMs": epoch_ms(job.expires_at),
+                    "startedMs": epoch_ms(started_at),
                     "expiresLabel": messages["expiresAtLabel"],
                     "requireStart": False,
                 }
@@ -271,7 +199,7 @@ def _check_times_on_the_viewers_clock(time_zone: str) -> None:
                     client,
                     page,
                     probe(HOST_PRELUDE, OPEN_PANEL, name=job.name, spec=spec),
-                    timeout_sec=_PAGE_TIMEOUT_SEC,
+                    timeout_sec=PAGE_TIMEOUT_SEC,
                     page_url=page_url,
                 )
                 assert panel["value"] == panel["expected"], panel
@@ -281,7 +209,7 @@ def _check_times_on_the_viewers_clock(time_zone: str) -> None:
                     client,
                     page,
                     probe(HOST_PRELUDE, OPEN_PANEL, name=job.name, spec={**spec, "requireStart": True}),
-                    timeout_sec=_PAGE_TIMEOUT_SEC,
+                    timeout_sec=PAGE_TIMEOUT_SEC,
                     page_url=page_url,
                 )
 
@@ -298,11 +226,11 @@ def _save_expiry(time_zone: str, job: _Reminder, shown: datetime, text: str | No
             # A fresh load: the save's confirmation is told apart by a mark on the document, which a reload clears.
             reload_mcp_page(client, page, target_url=page_url, timeout_ms=90_000)
             card = wait_for_state(
-                client, page, probe(HOST_PRELUDE, CARD, name=job.name), timeout_sec=_PAGE_TIMEOUT_SEC, page_url=page_url
+                client, page, probe(HOST_PRELUDE, CARD, name=job.name), timeout_sec=PAGE_TIMEOUT_SEC, page_url=page_url
             )
             messages = cron_messages(str(card["lang"]))
             spec = {
-                "expiresMs": _epoch_ms(shown),
+                "expiresMs": epoch_ms(shown),
                 "startedMs": 0,
                 "expiresLabel": messages["expiresAtLabel"],
                 "requireStart": False,
@@ -311,7 +239,7 @@ def _save_expiry(time_zone: str, job: _Reminder, shown: datetime, text: str | No
                 client,
                 page,
                 probe(HOST_PRELUDE, OPEN_PANEL, name=job.name, spec=spec),
-                timeout_sec=_PAGE_TIMEOUT_SEC,
+                timeout_sec=PAGE_TIMEOUT_SEC,
                 page_url=page_url,
             )
             assert card["zone"] == time_zone and panel["value"] == panel["expected"], (card, panel)
@@ -320,7 +248,7 @@ def _save_expiry(time_zone: str, job: _Reminder, shown: datetime, text: str | No
                 client,
                 page,
                 probe(HOST_PRELUDE, SET_EXPIRY_AND_SAVE, spec=save),
-                timeout_sec=_PAGE_TIMEOUT_SEC,
+                timeout_sec=PAGE_TIMEOUT_SEC,
                 page_url=page_url,
             )
 
@@ -342,9 +270,9 @@ def test_cron_page_shows_server_times_on_the_viewers_clock_west_of_utc() -> None
 
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
 def test_heartbeat_panel_shows_its_checks_on_the_viewers_clock_east_and_west_of_utc() -> None:
-    with _heartbeat_that_has_run(get_e2e_api_url()) as beat:
+    with heartbeat_that_has_run(get_e2e_api_url()) as beat:
         for time_zone in (_EAST, _WEST):
-            _check_heartbeat_times_on_the_viewers_clock(time_zone, beat)
+            check_heartbeat_times_on_the_viewers_clock(time_zone, beat)
 
 
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
@@ -376,15 +304,15 @@ def test_a_past_expiry_is_refused_by_the_api_and_by_the_page() -> None:
         page_url = f"{get_e2e_ui_url().rstrip('/')}/settings/cron"
         with open_settings_subroute("/settings/cron", timeout_ms=90_000) as (client, page):
             card = wait_for_state(
-                client, page, probe(HOST_PRELUDE, CARD, name=job.name), timeout_sec=_PAGE_TIMEOUT_SEC, page_url=page_url
+                client, page, probe(HOST_PRELUDE, CARD, name=job.name), timeout_sec=PAGE_TIMEOUT_SEC, page_url=page_url
             )
             messages = cron_messages(str(card["lang"]))
-            spec = {"expiresMs": _epoch_ms(job.expires_at), "startedMs": 0, "expiresLabel": messages["expiresAtLabel"]}
+            spec = {"expiresMs": epoch_ms(job.expires_at), "startedMs": 0, "expiresLabel": messages["expiresAtLabel"]}
             wait_for_state(
                 client,
                 page,
                 probe(HOST_PRELUDE, OPEN_PANEL, name=job.name, spec={**spec, "requireStart": False}),
-                timeout_sec=_PAGE_TIMEOUT_SEC,
+                timeout_sec=PAGE_TIMEOUT_SEC,
                 page_url=page_url,
             )
             save = {"daysAgo": 1, "saveLabel": messages["save"], "message": messages["expiresAtPast"]}
@@ -392,7 +320,7 @@ def test_a_past_expiry_is_refused_by_the_api_and_by_the_page() -> None:
                 client,
                 page,
                 probe(HOST_PRELUDE, SET_EXPIRY_AND_SAVE, spec=save),
-                timeout_sec=_PAGE_TIMEOUT_SEC,
+                timeout_sec=PAGE_TIMEOUT_SEC,
                 page_url=page_url,
             )
             assert _stored_expiry(api_url, job.job_id) == job.expires_at

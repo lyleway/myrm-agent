@@ -2,12 +2,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
+import { IntlProvider, type AbstractIntlMessages } from 'use-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EvolutionStrategyConfig } from '../EvolutionStrategyConfig';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const storeState = vi.hoisted(() => ({ evolutionStrategy: 'balanced', updateEvolutionStrategy: vi.fn() }));
 vi.mock('@/store/skill', () => ({ useSkillStore: () => storeState }));
@@ -24,9 +24,9 @@ function renderIn(locale: Locale, evolutionStrategy: string) {
   storeState.evolutionStrategy = evolutionStrategy;
   const messages: AbstractIntlMessages = { skills: { evolution_strategy: copyFor(locale) } };
   return render(
-    <NextIntlClientProvider locale={locale} messages={messages}>
+    <IntlProvider locale={locale} messages={messages}>
       <EvolutionStrategyConfig />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

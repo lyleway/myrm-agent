@@ -15,7 +15,7 @@ const mockToast = vi.hoisted(() => ({
 
 vi.mock('sonner', () => ({ toast: mockToast }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
@@ -34,7 +34,7 @@ vi.mock('@/store/useWorkspaceStore', () => ({
   },
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 

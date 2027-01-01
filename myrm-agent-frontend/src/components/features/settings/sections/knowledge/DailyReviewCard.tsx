@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -20,9 +19,9 @@
  * text holds credentials, so only editing the text, which is kept, can make a retry succeed.
  */
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { NotebookPen, Loader2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';

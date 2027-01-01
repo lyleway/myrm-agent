@@ -2,7 +2,7 @@
  * [INPUT]
  * - @/hooks/tauri/useCurtainTexts
  * - @/lib/deploy-mode::isTauriRuntime
- * - next-intl::useTranslations
+ * - use-intl::useTranslations
  *
  * [OUTPUT]
  * - Unit test suite for the privacy curtain board text injection hook
@@ -25,7 +25,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 const stableT = (key: string) => `text:${key}`;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

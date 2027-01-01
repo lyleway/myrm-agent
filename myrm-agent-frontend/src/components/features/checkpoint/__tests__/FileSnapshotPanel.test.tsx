@@ -6,7 +6,7 @@ import FileSnapshotPanel from '../FileSnapshotPanel';
 
 const stableT = (key: string): string => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

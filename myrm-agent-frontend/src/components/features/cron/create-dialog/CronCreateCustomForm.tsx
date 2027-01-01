@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与提交), ./CronCreate{Content,Target,Schedule,Session,Policy}Fields (POS: 各字段区块), ../CronPrerequisiteCard (POS: 前置验证门禁卡)
@@ -6,7 +5,7 @@
  * [POS] 创建弹窗 Custom 页签的装配层：只组合，不持有状态；门禁卡在已填内容后才出现，创建按钮在内容 / 调度 / 会话 / 时间上限任一不合法或提交中时禁用。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -161,7 +161,7 @@ def test_the_bundle_check_runs_the_pywinpty_check_for_the_platform_it_is_given(
 ) -> None:
     monkeypatch.setattr(verify, "bundled_module_names", lambda _executable: set())
     monkeypatch.setattr(verify, "first_party_modules", lambda *_args: {})
-    monkeypatch.setattr(verify, "domain_tool_scripts", lambda _harness: [])
+    monkeypatch.setattr(verify, "domain_manifests", lambda _harness: [])
     monkeypatch.setattr(verify, "harness_data_files", lambda _harness: [])
     monkeypatch.setattr(verify, "monty_problems", lambda _internal, _bundled: [])
     monkeypatch.setattr(verify, "winpty_problems", lambda _internal, _bundled, platform: [f"checked on {platform}"])

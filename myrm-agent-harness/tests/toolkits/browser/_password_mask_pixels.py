@@ -22,8 +22,8 @@ MASK_COLOUR = (255, 0, 255)
 WHITE = (255, 255, 255)
 
 
-def colours(region: Image.Image) -> list[tuple[int, int | tuple[int, ...]]]:
-    return region.getcolors(maxcolors=region.width * region.height) or []
+def colours(region: Image.Image) -> list[tuple[int, float | tuple[int, ...]]]:
+    return list(region.getcolors(maxcolors=region.width * region.height) or [])
 
 
 def mask_share(region: Image.Image, *, tolerance: int = 0) -> float:

@@ -104,13 +104,17 @@ class PagePool:
         return await probe_alive(page)
 
     async def release(self, page: Page) -> None:
-        """Return a page to the idle pool, close it when the pool is full, drop it when already closed."""
+        """Return a page to the idle pool, close it when the pool is full or it records video, drop it when closed.
+
+        A recording page is never pooled: its video belongs to the session that made it, and a page handed to another
+        session would carry that session's recording on.
+        """
         async with self._lock:
             self._busy.discard(page)
 
             if page.is_closed():
                 return
-            if len(self._idle) < self._max_size:
+            if page.video is None and len(self._idle) < self._max_size:
                 self._idle.append(page)
             else:
                 await close_page_bounded(page)

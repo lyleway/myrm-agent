@@ -11,7 +11,7 @@ describe('marketing-paths auth routes', () => {
     expect(isStandalonePath('/pet-overlay')).toBe(true);
   });
 
-  it('allows OAuth callback without session cookie in SaaS middleware', () => {
+  it('allows OAuth callback without session cookie in SaaS auth flow', () => {
     expect(isSaasPublicPath('/auth/oauth/callback')).toBe(true);
     expect(isSaasPublicPath('/chat')).toBe(false);
   });

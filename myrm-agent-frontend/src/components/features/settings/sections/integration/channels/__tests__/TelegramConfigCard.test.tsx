@@ -5,7 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 const KNOWN_REASON_KEYS = new Set(['testReasons.TELEGRAM_TOKEN_REJECTED', 'testReasons.TELEGRAM_UNREACHABLE']);
 const stableT = Object.assign((key: string) => key, { has: (key: string) => KNOWN_REASON_KEYS.has(key) });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

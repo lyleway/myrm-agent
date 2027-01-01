@@ -46,7 +46,6 @@ EXCLUDED_DIRS: frozenset[str] = frozenset(
         "build",
         "target",
         "out",
-        ".next",
         ".nuxt",
         "__pycache__",
         # Caches

@@ -1,8 +1,7 @@
-'use client';
 
 import { memo } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import {
   Brain,
   BookOpen,

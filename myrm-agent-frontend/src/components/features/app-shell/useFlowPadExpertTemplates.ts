@@ -12,7 +12,7 @@
  * 按搜索词过滤，召唤成功后刷新名单并把路由切到新专家，同时上报召唤漏斗各阶段。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/lib/utils/toast';
 import useAgentStore from '@/store/useAgentStore';
 import type { FlowPadMode } from '@/store/useFlowPadStore';

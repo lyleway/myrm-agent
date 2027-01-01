@@ -48,3 +48,6 @@ myrm-agent-desktop/agent-sidecar/
 
 # Local-only bug ledgers: <module>_<start>_<end>_BUGFIX_LOG.md next to the module they describe
 *_BUGFIX_LOG.md
+
+# Desktop prebuilt sidecar/tool binaries
+myrm-agent-desktop/src-tauri/binaries

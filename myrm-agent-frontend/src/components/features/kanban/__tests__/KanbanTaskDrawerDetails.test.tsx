@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import type { AbstractIntlMessages } from 'next-intl';
+import type { AbstractIntlMessages } from 'use-intl';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';
@@ -176,7 +176,7 @@ describe('TaskDetailsSection blocked reason', () => {
   });
 
   it('shows a scheduled usage-limit wait in Chinese, with neither the English sentence nor the raw kind', async () => {
-    const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+    const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
     const t = createTranslator({ locale: 'zh', messages: zh as AbstractIntlMessages, namespace: 'kanban' });
     renderSection(
       makeTask({ status: 'blocked', block_kind: 'scheduled', blocked_reason: blockedReasons.usageLimit }),

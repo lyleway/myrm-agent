@@ -123,6 +123,7 @@ from .safety_table import (
 from .safety_table import (
     SafetyMetadata as SafetyMetadata,
 )
+from .third_party_visible import overlay_third_party_visible
 
 TOOL_PERMISSION_MAP: dict[str, str] = {
     "bash_code_execute_tool": "code_interpreter",
@@ -291,8 +292,26 @@ PARENT_BOUND_WRITER_TOOLS: frozenset[str] = frozenset(
 _INTERACT_ACTION_MAP: dict[str, str] = {
     "fill": "browser_fill",
     "type": "browser_fill",
+    "fill_credential": "browser_credential",
     "upload_file": "browser_upload",
     "scroll": "browser_scroll",
+}
+
+# A saved login typed through the desktop is the same human-only credential ask as a browser one: no automatic approver
+# settles it, and no "always allow" is offered for it, so a standing rule on desktop control cannot fill it.
+_DESKTOP_INTERACT_ACTION_MAP: dict[str, str] = {
+    "fill_credential": "browser_credential",
+}
+
+# Permission of every builtin domain tool (``skill_id:tool_name``). A tool missing here fails closed to file_write,
+# and a test pins these keys to the runnable registry, so a new domain tool cannot be classified by omission.
+_DOMAIN_TOOL_PERMISSIONS: dict[str, str] = {
+    "bilibili:get_video_feed": "browser_manage",
+    "bilibili:get_video_comments": "browser_manage",
+    "bilibili:export_data": "file_write",
+    "douyin:get_video_feed": "browser_manage",
+    "x-com:get_timeline_posts": "browser_manage",
+    "xiaohongshu:get_note_feed": "browser_manage",
 }
 
 _MANAGE_ACTION_MAP: dict[str, str] = {
@@ -376,6 +395,13 @@ def compute_canonical_args_hash(tool_name: str, tool_args: dict[str, object] | N
     return hashlib.sha256(sorted_json.encode()).hexdigest()[:16]
 
 
+def _domain_tool_permission(value: str) -> str:
+    """Permission of a ``run_site_tool`` value ``skill_id:tool_name[:json_args]``."""
+    skill_id, _, rest = value.partition(":")
+    target = f"{skill_id.strip()}:{rest.partition(':')[0].strip()}"
+    return _DOMAIN_TOOL_PERMISSIONS.get(target, "file_write")
+
+
 def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None = None) -> str:
     """Resolve a concrete tool name to its abstract permission type.
 
@@ -390,6 +416,8 @@ def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None
         return _INTERACT_ACTION_MAP.get(action, "browser_click")
     if tool_input and tool_name == "browser_manage_tool":
         action = str(tool_input.get("action", ""))
+        if action == "run_site_tool":
+            return _domain_tool_permission(str(tool_input.get("value", "")))
         return _MANAGE_ACTION_MAP.get(action, "browser_manage")
     if tool_input and tool_name == "bash_process_tool":
         action = str(tool_input.get("action", ""))
@@ -403,6 +431,9 @@ def resolve_permission_type(tool_name: str, tool_input: dict[str, object] | None
                 return "desktop_capture"
         return "desktop_control"
     if tool_name == "desktop_interact_tool":
+        if tool_input:
+            action = str(tool_input.get("action", ""))
+            return _DESKTOP_INTERACT_ACTION_MAP.get(action, "desktop_control")
         return "desktop_control"
     if tool_name == "desktop_snapshot_tool":
         return "desktop_capture"
@@ -433,13 +464,6 @@ def resolve_safety_metadata(tool_name: str) -> SafetyMetadata:
 
 
 from .safety import check_safety_coverage  # noqa: E402
-from .third_party_visible import (  # noqa: E402
-    is_registered_third_party_visible,
-    overlay_third_party_visible,
-    register_third_party_visible_tools,
-    registered_third_party_visible_tools,
-    reset_third_party_visible_registry,
-)
 
 _check_safety_coverage = check_safety_coverage
 check_safety_coverage()

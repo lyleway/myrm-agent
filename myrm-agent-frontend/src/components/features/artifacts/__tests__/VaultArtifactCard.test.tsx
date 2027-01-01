@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { apiRequest } = vi.hoisted(() => ({ apiRequest: vi.fn() }));
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/api', () => ({
   apiRequest,
   getApiUrl: (endpoint: string) => `http://api.test/api/v1${endpoint}`,

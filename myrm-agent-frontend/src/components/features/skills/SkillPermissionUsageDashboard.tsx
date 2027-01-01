@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Skill Permission Usage Dashboard
@@ -7,7 +6,7 @@
  * 入口：技能详情侧边栏 → 「权限使用审计」区块。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { useState, useEffect } from 'react';
 import {
   BarChart3,
@@ -31,6 +30,7 @@ import { Card } from '@/components/primitives/card';
 import { Badge } from '@/components/primitives/badge';
 import { toast } from '@/hooks/shared/useToast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
+import { getApiUrl } from '@/lib/api-url';
 
 interface PermissionUsageEntry {
   permission: string;
@@ -184,7 +184,7 @@ export function SkillPermissionUsageDashboard({ skillId }: SkillPermissionUsageD
     const loadUsageStats = async () => {
       setLoading(true);
       try {
-        const response = await fetch(`/api/v1/skills/${skillId}/permissions/usage?days=${days}`);
+        const response = await fetch(getApiUrl(`/skills/${skillId}/permissions/usage?days=${days}`));
         if (!response.ok) {
           throw new Error('Failed to load usage stats');
         }

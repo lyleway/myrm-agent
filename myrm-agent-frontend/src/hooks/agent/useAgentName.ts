@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import useAgentStore from '@/store/useAgentStore';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 

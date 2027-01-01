@@ -17,7 +17,6 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from app.config.settings import settings
 from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
     MOBILE_HUB_CONTROL_PURPOSE,
@@ -101,11 +100,19 @@ def test_tunnel_status_reports_what_the_daemon_says(desktop: TestClient, daemon:
     }
 
 
-def test_tunnel_start_opens_the_port_the_webui_listens_on_unless_told_otherwise(desktop: TestClient, daemon: _Tunnel) -> None:
+def test_tunnel_start_opens_the_backend_port_unless_told_otherwise(
+    desktop: TestClient, daemon: _Tunnel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.server.runtime_dev_info import get_runtime_dev_info
+
+    monkeypatch.setattr(
+        "app.api.remote_access.router.get_runtime_dev_info",
+        lambda: {**get_runtime_dev_info(), "backend_port": 18080},
+    )
     assert _data(desktop.post(f"{_BASE}/tunnel/start", json={}).json())["state"] == "running"
     assert desktop.post(f"{_BASE}/tunnel/start", json={"local_port": 4321}).status_code == 200
 
-    assert daemon.started_on == [settings.webui.port, 4321]
+    assert daemon.started_on == [18080, 4321]
 
 
 def test_a_tunnel_that_fails_to_start_is_a_503_that_names_the_cause(desktop: TestClient, daemon: _Tunnel) -> None:

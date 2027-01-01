@@ -207,9 +207,13 @@ export function mapToCustomModelInfo(model: ModelsDevModel): CustomModelInfo {
     lastUpdated: new Date().toISOString(),
   };
 
-  const context = positiveInt(model.limit?.context);
+  const context = positiveInt(model.limit?.input) ?? positiveInt(model.limit?.context);
   if (context !== undefined) {
     result.max_input_tokens = context;
+  }
+  const outputLimit = positiveInt(model.limit?.output);
+  if (outputLimit !== undefined) {
+    result.max_output_tokens = outputLimit;
   }
   const inputCost = nonNegativeNumber(model.cost?.input);
   if (inputCost !== undefined) {

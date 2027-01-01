@@ -19,7 +19,7 @@
 
 import { isHiddenBuiltinAgent } from '@/lib/product-surface';
 import { useMemo, useCallback, useEffect } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import type { PresetAgent } from '@/types/presetAgent';
 import type { AgentListItem } from '@/services/agent';

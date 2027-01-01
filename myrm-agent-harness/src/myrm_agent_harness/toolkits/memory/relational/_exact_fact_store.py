@@ -36,6 +36,7 @@ from myrm_agent_harness.toolkits.memory.types import (
     SemanticMemory,
 )
 from myrm_agent_harness.utils.db.fts5 import sanitize_fts5_query
+from myrm_agent_harness.utils.time_utils import as_utc
 
 logger = logging.getLogger(__name__)
 
@@ -170,9 +171,7 @@ def _utc_bound_iso(value: datetime | None) -> str | None:
     """
     if value is None:
         return None
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    return value.astimezone(UTC).isoformat()
+    return as_utc(value).isoformat()
 
 
 async def search_exact_facts(

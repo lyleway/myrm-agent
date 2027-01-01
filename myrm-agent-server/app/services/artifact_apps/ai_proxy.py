@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Final, Protocol
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from myrm_agent_harness.api.config import ModelPricing, ResolvedModelMetadata
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
 from myrm_agent_harness.utils.token_economics.budget_guard import BudgetStatus
 from myrm_agent_harness.utils.token_economics.cost_engine import compute_cost_by_tokens
@@ -76,18 +77,32 @@ class AiResult:
     cost_usd: float
 
 
-def _model_identity(llm: object) -> tuple[str, str | None]:
+def _model_identity_and_pricing(llm: object) -> tuple[str, str | None, ModelPricing | None]:
+    resolved_meta = getattr(llm, "resolved_metadata", None)
+    pricing: ModelPricing | None = None
+    provider: str | None = getattr(llm, "custom_llm_provider", None)
+    if isinstance(resolved_meta, ResolvedModelMetadata):
+        pricing = resolved_meta.pricing
+        if resolved_meta.identity is not None:
+            meta_provider = resolved_meta.identity.provider_id or provider
+            return resolved_meta.identity.qualified_id, meta_provider, pricing
     name = getattr(llm, "model_name", None) or getattr(llm, "model", None) or ""
-    return str(name), getattr(llm, "custom_llm_provider", None)
+    return str(name), provider, pricing
 
 
 def _upper_bound_cost(llm: object, request: AiRequest) -> float:
     """Price of the largest call this request can make; a model without a price is refused."""
-    model, provider = _model_identity(llm)
+    model, provider, pricing_override = _model_identity_and_pricing(llm)
     # Bytes, not characters: a token never covers less than a byte of the text it was cut from.
     prompt_tokens = len(request.prompt.encode()) + len((request.system or "").encode()) + _FRAMING_TOKENS
-    cost = compute_cost_by_tokens(model, prompt_tokens, request.max_tokens, custom_llm_provider=provider)
-    if cost.usd <= 0:
+    cost = compute_cost_by_tokens(
+        model,
+        prompt_tokens,
+        request.max_tokens,
+        custom_llm_provider=provider,
+        pricing_override=pricing_override,
+    )
+    if not cost.is_known:
         raise AiRejected("unavailable", "The current model has no known price, so its cost cannot be limited")
     return cost.usd
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,8 +12,9 @@
  * mode is on inside the closed region, so nothing that changes the next message stays out of sight.
  */
 
-import { Plus } from '@phosphor-icons/react';
-import { useTranslations } from 'next-intl';
+
+import { Plus } from 'lucide-react';
+import { useTranslations } from 'use-intl';
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { cn } from '@/lib/utils/classnameUtils';
@@ -55,7 +55,6 @@ export function ComposerOptionsToggle({ expanded, onToggle, controlsId }: Compos
           >
             <Plus
               size={16}
-              weight="bold"
               aria-hidden="true"
               className={cn('transition-transform duration-200 motion-reduce:transition-none', expanded && 'rotate-45')}
             />

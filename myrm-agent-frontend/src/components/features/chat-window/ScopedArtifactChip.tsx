@@ -1,9 +1,8 @@
-'use client';
 
 import React from 'react';
 import { X, FileCode, FileSpreadsheet, FileText, Layers } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useTranslations } from 'next-intl';
+import { motion, AnimatePresence } from '@/lib/motion';
+import { useTranslations } from 'use-intl';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';
 
 const PREVIEW_MAX_LEN = 100;

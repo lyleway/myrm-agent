@@ -15,6 +15,7 @@ pub(crate) mod autostart;
 pub(crate) mod chain;
 pub(crate) mod lifecycle;
 mod linux_gpu;
+pub(crate) mod main_window;
 mod menu;
 mod quit_gate;
 mod setup;
@@ -54,12 +55,7 @@ pub fn run() {
         // 必须先于 deep-link 插件注册：Windows/Linux 热启动时深链以新进程 argv 到达，
         // single-instance 的 `deep-link` 特性负责把它转交给已运行实例的 deep-link 插件。
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            use tauri::Manager;
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
-            }
+            crate::app::main_window::show_main_window(app);
         }))
         .plugin(tauri_plugin_window_state::Builder::new().build());
 
@@ -103,6 +99,13 @@ pub fn run() {
                     return;
                 }
                 if lifecycle::is_shutdown_initiated() {
+                    api.prevent_exit();
+                    return;
+                }
+                if main_window::keeps_client_alive_for_window_release(app_handle) {
+                    println!(
+                        "🪟 Main window released to tray; keeping client and local hosting alive"
+                    );
                     api.prevent_exit();
                     return;
                 }

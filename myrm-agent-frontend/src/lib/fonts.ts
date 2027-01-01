@@ -1,9 +1,9 @@
 /**
- * [INPUT] Theme font ids and platform fallbacks (self-hosted Inter lives in src/app/fonts.ts)
+ * [INPUT] Theme font ids and platform fallbacks (self-hosted @font-face lives in src/app/fonts.css)
  * [OUTPUT] FONT_STORAGE_KEY, FontId, FONT_CHOICES, getFontStack.
  * [POS] 全局字体栈 SSOT：theme-engine 写入 --font-override 时使用的字体栈。
  *       AppearancePanel / ThemeProfileProvider 导入 FONT_CHOICES 实现运行时切换；
- *       实际字体文件由 src/app/fonts.ts 通过 next/font/local 自托管。
+ *       实际字体文件由 src/app/fonts.css 自托管。
  */
 
 export const FONT_STORAGE_KEY = 'myrm-font';

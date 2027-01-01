@@ -4,14 +4,25 @@
  * [POS] Features -> Dashboard Workspace -> DashboardWidgetCard
  */
 
-'use client';
 
 import React, { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
+import dynamic from '@/lib/dynamic';
 import { Trash2, Columns2, Columns3, Clock, Check, Edit2, Square } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { HtmlPreview } from '@/components/features/artifacts/renderers/MediaPreview';
 import type { PinnedDashboardWidget, WidgetColSpan } from './dashboardWorkspaceTypes';
+
+const HtmlPreview = dynamic(
+  () => import('@/components/features/artifacts/renderers/MediaPreview').then((module) => ({ default: module.HtmlPreview })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full w-full min-h-[120px] flex items-center justify-center">
+        <div className="animate-spin w-5 h-5 border-2 border-muted-foreground/30 border-t-primary rounded-full" />
+      </div>
+    ),
+  },
+);
 
 export interface DashboardWidgetCardProps {
   widget: PinnedDashboardWidget;

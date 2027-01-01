@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 
 import {

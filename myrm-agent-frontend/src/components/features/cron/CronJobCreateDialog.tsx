@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./create-dialog/{useCronCreateForm, CronCreateCustomForm} (POS: 草稿状态与 Custom 表单), ./BlueprintCatalog + ./BlueprintInlineFill (POS: 模板创建流程), ./CronJobAuditPanel (POS: 创建后审计), @/lib/cron/cronCreateAuditGate::canDismissSettingsAuditFlow (POS: 审计门禁), WorkflowTemplateArgsDialog (POS: 工作流模板参数)
@@ -7,7 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Plus, Sparkles } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';

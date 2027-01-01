@@ -21,6 +21,7 @@ from myrm_agent_harness.toolkits.browser.wait._impl import is_navigation_interru
 _NAVIGATED_AWAY = "Page.evaluate: Execution context was destroyed, most likely because of a navigation."
 _TARGET_CLOSED = "Page.evaluate: Target page, context or browser has been closed"
 _QUIET = {"reason": "quiet", "elapsed_ms": 5, "mutation_count": 0, "reset_count": 0, "shadow_count": 0}
+_SPA_STABLE = {"reason": "spa_stable"}
 
 
 class _Probe:
@@ -36,11 +37,11 @@ class _Probe:
         self.page.evaluate = self._evaluate
         self.page.wait_for_load_state = self._wait_for_load_state
 
-    async def _evaluate(self, _expression: str) -> dict[str, object]:
+    async def _evaluate(self, expression: str, **_options: object) -> dict[str, object]:
         self.evaluations += 1
         if self.evaluations <= self.interrupted_calls:
             raise BrowserDriverError(_NAVIGATED_AWAY)
-        return dict(_QUIET)
+        return dict(_SPA_STABLE if "__myrm_spa_state" in expression else _QUIET)
 
     async def _wait_for_load_state(self, _state: str, timeout: float) -> None:
         self.network_started += 1
@@ -88,7 +89,7 @@ async def test_a_hybrid_probe_interrupted_midway_leaves_no_task_behind() -> None
     )
 
     assert probe.evaluations == 2
-    assert metrics.reason == "first_completed"
+    assert metrics.reason == "quiet"
     assert probe.network_started == probe.network_cancelled == 2
 
 

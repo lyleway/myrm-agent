@@ -17,11 +17,12 @@ next, in UTC and on the clock of the zone its times were read in, so add, update
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import datetime
 
 from myrm_agent_harness.toolkits.cron.cron_agent_timezone import zone_fields
 from myrm_agent_harness.toolkits.cron.engine.parser import describe_schedule
 from myrm_agent_harness.toolkits.cron.types import CronJob, JobType
+from myrm_agent_harness.utils.time_utils import as_utc
 
 _TYPE_LABELS = {JobType.SHELL: "Shell", JobType.REMINDER: "Reminder", JobType.ROUTER: "Router"}
 
@@ -29,8 +30,7 @@ JsonValue = str | int | list[str] | None
 
 
 def _utc_text(moment: datetime) -> str:
-    aware = moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-    return aware.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    return as_utc(moment).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _next_run_fields(job: CronJob, zone: str | None) -> dict[str, JsonValue]:

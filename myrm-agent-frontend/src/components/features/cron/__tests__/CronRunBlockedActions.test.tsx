@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 /**
  * [INPUT]
- * - ../CronRunBlockedActions (real, with the real next-intl translator of the `cron` and `humanize` namespaces)
+ * - ../CronRunBlockedActions (real, with the real use-intl translator of the `cron` and `humanize` namespaces)
  * - locales/{zh,en}.json (real copy)
  *
  * [OUTPUT]
@@ -15,7 +15,7 @@
  */
 
 import { act, render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CronBlockedAction } from '@/services/cron';
 import type { MCPServiceConfig } from '@/store/config/types';
@@ -24,8 +24,8 @@ import CronRunBlockedActions from '../CronRunBlockedActions';
 import en from '../../../../../locales/en.json';
 import zh from '../../../../../locales/zh.json';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const LOCALES = { en, zh } as const;
 type LocaleCode = keyof typeof LOCALES;
@@ -39,12 +39,12 @@ const LISTED_COUNT = 4;
 
 const renderCard = (locale: LocaleCode, count: number, actions: CronBlockedAction[] = ACTIONS) =>
   render(
-    <NextIntlClientProvider
+    <IntlProvider
       locale={locale}
       messages={{ cron: LOCALES[locale].cron, humanize: LOCALES[locale].humanize }}
     >
       <CronRunBlockedActions count={count} actions={actions} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 
 describe('CronRunBlockedActions', () => {

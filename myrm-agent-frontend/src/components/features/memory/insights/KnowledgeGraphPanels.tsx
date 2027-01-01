@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./knowledgeGraphModel (POS: 节点与关系的配色、节点显示名)
@@ -7,7 +6,7 @@
  */
 
 import { memo, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import {

@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Skill } from '@/store/skill/types';
 import { MCPServiceConfig } from '@/store/config/types';

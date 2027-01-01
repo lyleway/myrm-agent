@@ -39,7 +39,7 @@ function pass(msg) {
 
 async function fetchText(path, cookie) {
   const res = await fetch(`${baseUrl}${path}`, {
-    headers: cookie ? { Cookie: `NEXT_LOCALE=${cookie}` } : {},
+    headers: cookie ? { Cookie: `MYRM_LOCALE=${cookie}` } : {},
   });
   if (!res.ok) {
     throw new Error(`${path} returned ${res.status}`);

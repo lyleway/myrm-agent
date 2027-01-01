@@ -115,14 +115,6 @@ async def _shutdown(app_instance: FastAPI) -> None:
     except Exception as e:
         logger.error("[Shutdown] Relay shutdown failed: %s", e)
 
-    frontend_launcher = getattr(app_instance.state, "frontend_launcher", None)
-    if frontend_launcher is not None:
-        try:
-            frontend_launcher.stop()
-            logger.info("[Shutdown] Frontend server stopped")
-        except Exception as e:
-            logger.error("[Shutdown] Frontend stop failed: %s", e)
-
     if state._context_cleanup_scheduler_instance is not None:
         try:
             await state._context_cleanup_scheduler_instance.stop()

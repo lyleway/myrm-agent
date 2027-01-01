@@ -1,4 +1,3 @@
-'use client';
 
 import { useEntitlements } from '@/hooks/billing/useEntitlements';
 import { isSandbox } from '@/lib/deploy-mode';

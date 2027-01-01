@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - store/offline/offlineStagingStore::offlineStagingStore, StagingRecord (POS: Offline staging queue)
- * - next-intl::useTranslations (POS: Internationalization)
+ * - use-intl::useTranslations (POS: Internationalization)
  * - services/i18nToastService::showI18nToast (POS: Localised toast for a failed save or an unsupported microphone)
  * - lucide-react::Mic, MicOff, Lock, Wifi, WifiOff, Send, X, RefreshCw, Tag, PenLine, Inbox, CheckCircle2 (POS: Icons)
  *
@@ -17,7 +16,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Mic, MicOff, Lock, Wifi, WifiOff, Send, X, RefreshCw, Tag, PenLine, Inbox, CheckCircle2 } from 'lucide-react';
 import { offlineStagingStore, type StagingRecord } from '@/store/offline/offlineStagingStore';
 import { showI18nToast } from '@/services/i18nToastService';

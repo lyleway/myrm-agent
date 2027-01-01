@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 const stableT = (key: string, params?: Record<string, unknown>) =>
   params ? `${key}:${JSON.stringify(params)}` : key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 vi.mock('@/services/budget', () => ({ getBudgetStatus: () => mocks.getBudgetStatus() }));

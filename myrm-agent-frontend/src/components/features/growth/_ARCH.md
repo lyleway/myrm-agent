@@ -29,7 +29,7 @@
 ## 依赖
 
 - `@/services/statistics` — GrowthDashboardData、SkillTrendSeries DTO
-- `@/components/features/app-shell/lazy-recharts` — 图表组件的统一懒加载入口（SkillTrendChart、HealthRadar）
+- `@/components/features/app-shell/lazy-recharts` — 零依赖 SVG 图表入口（SkillTrendChart、HealthRadar）
 - `@/components/features/memory/insights/MemoryKnowledgeGraph` — 知识图谱（lazy loaded）
 - `@/lib/api` — apiRequest、showApiError（PatternDigestPanel 直接调用 guardian API）
 - `@/components/primitives/*` — Card、Tabs、Button

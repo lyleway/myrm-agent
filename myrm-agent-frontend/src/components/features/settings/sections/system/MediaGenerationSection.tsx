@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,7 +17,7 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { IconLoader, IconCheckCircle, IconXCircle } from '@/components/features/icons/PremiumIcons';
 import { getBackendUrl } from '@/lib/utils/apiConfig';

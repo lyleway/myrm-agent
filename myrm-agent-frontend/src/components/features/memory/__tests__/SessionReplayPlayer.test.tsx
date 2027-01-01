@@ -6,13 +6,13 @@ import type { Message } from '@/store/chat/types';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));
 
 const mockPush = vi.fn();
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 

@@ -16,7 +16,7 @@ import { WorkspaceFilePreview } from '../WorkspaceFilePreview';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -44,7 +44,7 @@ vi.mock('@/lib/api', () => ({
 }));
 
 // The rich-media renderers are loaded on demand and are not what these tests are about.
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: () => () => null,
 }));
 

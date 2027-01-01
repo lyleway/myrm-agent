@@ -1,7 +1,7 @@
 """A background command takes the path and host verdict the foreground takes, under the same workspace and grants.
 
-A foreground command that names a path outside the session workspace is refused before it runs; a background job
-used to start it anyway. Both now ask ``LocalExecutor.validate_bash_command``, so the two answers cannot diverge.
+A foreground command that names a path outside the session workspace is refused before it runs, and a background job
+is refused the same way. Both ask ``LocalExecutor.validate_bash_command``, so the two answers cannot diverge.
 """
 
 from __future__ import annotations
@@ -19,6 +19,8 @@ from myrm_agent_harness.toolkits.code_execution.config import ExecutionConfig
 from myrm_agent_harness.toolkits.code_execution.executors.base import ExecutionContext
 from myrm_agent_harness.toolkits.code_execution.executors.local.executor import LocalExecutor
 from myrm_agent_harness.toolkits.code_execution.executors.middleware import CodeExecutorMiddleware
+from myrm_agent_harness.toolkits.code_execution.security import validator
+from myrm_agent_harness.toolkits.code_execution.security.validator import ValidationResult
 
 _PATH_REFUSED = ("cat ~/.ssh/config", "ls /etc", "tail -f /var/log/system.log", "cd ~/Downloads && ls")
 _STARTS = ("npm run build", "sleep 1", "pytest -q", "cat ./README.md")
@@ -103,3 +105,29 @@ def test_a_middleware_wrapped_executor_gives_the_verdict_of_the_executor_it_wrap
     wrapped = CodeExecutorMiddleware(executor)
 
     assert not wrapped.validate_bash_command(_context("cat ~/.ssh/config", tmp_path)).is_safe
+
+
+def test_without_a_resolvable_work_directory_the_command_is_judged_from_tmp(
+    executor: LocalExecutor, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A foreground shell and a background job both start in /tmp when no work directory resolves, so the path
+    verdict places relative words there rather than skipping them."""
+    starts: list[Path | None] = []
+    real_validate_command = validator.validate_command
+
+    def record_start(
+        command: str,
+        workspace_path: Path | None = None,
+        additional_paths: list[Path] | None = None,
+        check_paths: bool = True,
+        allowed_hosts: frozenset[str] | None = None,
+    ) -> ValidationResult:
+        starts.append(workspace_path)
+        return real_validate_command(command, workspace_path, additional_paths, check_paths, allowed_hosts)
+
+    monkeypatch.setattr(executor, "_resolve_work_dir", lambda work_dir, workspace_root: None)
+    monkeypatch.setattr(validator, "validate_command", record_start)
+
+    executor.validate_bash_command(_context("cat ./README.md", tmp_path))
+
+    assert starts == [Path("/tmp")]

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  */
 
 import { memo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import SettingsSection from '../../SettingsSection';
 import { localizeReactNode } from '@/lib/utils/locale';
 import { CredentialsDialogs } from './CredentialsDialogs';

@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => ({
   onNavigateCaptured: undefined as (() => void) | undefined,
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
-vi.mock('next/link', () => ({
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href, onClick, ...rest }: React.ComponentProps<'a'>) => (
     <a
       href={href}

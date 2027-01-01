@@ -183,17 +183,36 @@ class TestIsOllamaEndpoint:
 
 
 class TestOllamaNumCtxInjection:
-    """Test options.num_ctx is injected only for real Ollama endpoints."""
+    """Test options.num_ctx is injected only for native Ollama /api/chat with explicit resolved context."""
 
     @patch("myrm_agent_harness.toolkits.llms.core.llm.TransportChatModel")
     @patch(
         "myrm_agent_harness.toolkits.llms.core.llm.clean_model_kwargs",
         side_effect=lambda kwargs, model: kwargs,
     )
-    def test_ollama_endpoint_gets_num_ctx(self, _mock_clean: MagicMock, mock_llm: MagicMock) -> None:
-        create_chat_model("llama-3.1-70b", base_url="http://localhost:11434", streaming=True)
+    def test_ollama_openai_v1_route_never_injects_num_ctx(self, _mock_clean: MagicMock, mock_llm: MagicMock) -> None:
+        create_chat_model("llama-3.1-70b", base_url="http://localhost:11434/v1", streaming=True)
         kwargs = mock_llm.call_args[1]
-        assert kwargs["extra_body"]["options"]["num_ctx"] == 64000
+        assert "options" not in kwargs.get("extra_body", {})
+
+    @patch("myrm_agent_harness.toolkits.llms.core.llm.TransportChatModel")
+    @patch(
+        "myrm_agent_harness.toolkits.llms.core.llm.clean_model_kwargs",
+        side_effect=lambda kwargs, model: kwargs,
+    )
+    def test_native_ollama_with_resolved_metadata_injects_actual_num_ctx(
+        self, _mock_clean: MagicMock, mock_llm: MagicMock
+    ) -> None:
+        from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
+
+        create_chat_model(
+            "ollama/llama-3.1-70b",
+            base_url="http://localhost:11434",
+            streaming=True,
+            resolved_metadata=ResolvedModelMetadata(max_context_tokens=16_384, window_source="declared"),
+        )
+        kwargs = mock_llm.call_args[1]
+        assert kwargs["extra_body"]["options"]["num_ctx"] == 16_384
 
     @patch("myrm_agent_harness.toolkits.llms.core.llm.TransportChatModel")
     @patch(

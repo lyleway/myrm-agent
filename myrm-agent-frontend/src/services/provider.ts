@@ -1,6 +1,27 @@
 import { getBackendUrl } from '@/lib/utils/apiConfig';
 import { getAuthHeaders } from '@/lib/utils/authHeaders';
 
+export type ProviderBindingType =
+  | 'agent_primary'
+  | 'agent_fallback'
+  | 'agent_safety_fallback'
+  | 'agent_routing_light'
+  | 'agent_routing_reasoning'
+  | 'agent_moa_preset'
+  | 'subagent_preset'
+  | 'default_model_slot'
+  | 'cron_job';
+
+export interface ProviderBindingSummary {
+  binding_type: ProviderBindingType;
+  binding_id: string;
+  label: string;
+  provider_id: string;
+  model: string;
+  deep_link: string;
+  slot_key?: string | null;
+}
+
 export interface AgentSummary {
   id: string;
   name: string;
@@ -11,12 +32,14 @@ export interface ProviderUsageResponse {
   has_usage: boolean;
   count: number;
   agents: AgentSummary[];
+  bindings?: ProviderBindingSummary[];
 }
 
 export interface BatchMigrateRequest {
   from_provider_id: string;
   to_provider_id: string;
   to_model: string;
+  from_model?: string;
   preview?: boolean;
 }
 

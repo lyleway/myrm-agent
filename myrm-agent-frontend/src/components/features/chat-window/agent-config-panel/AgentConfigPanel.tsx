@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, lazy, Suspense, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Save } from 'lucide-react';
 import AgentConfigCards from './AgentConfigCards';

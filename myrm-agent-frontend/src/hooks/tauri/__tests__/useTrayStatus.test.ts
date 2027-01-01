@@ -9,6 +9,8 @@ let mockBgTasks: { status: string }[] = [];
 
 vi.mock('@/lib/deploy-mode', () => ({
   isTauriRuntime: () => mockIsTauri,
+  getApiBaseUrl: () => '/api/v1',
+  getBackendBaseUrl: () => '',
 }));
 
 const stableT = (key: string, values?: { count?: number; usage?: string }) => {
@@ -21,7 +23,7 @@ const stableT = (key: string, values?: { count?: number; usage?: string }) => {
   return key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

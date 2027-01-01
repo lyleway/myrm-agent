@@ -13,7 +13,6 @@
  * Strictly under 320 lines. Zero `any`.
  */
 
-'use client';
 
 import React, { memo, useState, useCallback } from 'react';
 import {
@@ -25,7 +24,7 @@ import {
   FileCode,
   Check,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { usePrototypeCanvasStore } from './usePrototypeCanvasStore';
 import { LivePrototypeSandbox } from './LivePrototypeSandbox';
 import { PrototypeAnnotationOverlay } from './PrototypeAnnotationOverlay';

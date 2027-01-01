@@ -3,7 +3,7 @@
  * locales/{zh,en}.json — `settings.browserDoctor` strings.
  * [OUTPUT]
  * Vitest: the diagnostics card block has identical keys and placeholders in every locale, and
- * every message the card can render formats with the real next-intl ICU formatter.
+ * every message the card can render formats with the real use-intl ICU formatter.
  * [POS]
  * Regression guard against raw i18n keys and broken ICU syntax on the browser diagnostics card.
  */
@@ -14,8 +14,8 @@ import en from '../../../../../../../locales/en.json';
 import zh from '../../../../../../../locales/zh.json';
 import { DOCTOR_HINT_KEYS } from '../browserDoctorView';
 
-// The global test setup replaces next-intl, so the real formatter is loaded explicitly.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+// The global test setup replaces use-intl, so the real formatter is loaded explicitly.
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const locales = { en, zh } as const;
 type LocaleName = keyof typeof locales;

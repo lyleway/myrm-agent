@@ -15,7 +15,7 @@
 - settle_denied: refuse a DENY verdict with the wording the model reads
 - settle_cron_ask: answer an ASK of a run with no approver from the job's declaration
 - settle_runtime_domain: approve a browser call whose domains a person already approved in this session
-- review_before_asking: let auto mode's security reviewer settle an ASK (never a payment, a socially irreversible call or a write only a person may answer), or mark it high risk when auto mode is suspended
+- review_before_asking: let auto mode's security reviewer settle an ASK (never a payment, a socially irreversible call or an ask only a person may answer), or mark it high risk when auto mode is suspended
 
 [POS]
 Last settling stages of the decision loop, for a call that is not approved: a DENY is refused, an ASK of a scheduled
@@ -28,12 +28,12 @@ from __future__ import annotations
 import json
 import logging
 
+from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 from myrm_agent_harness.agent.security.approval_reason import is_human_only
 from myrm_agent_harness.agent.security.audit import record_decision
 from myrm_agent_harness.agent.security.command_rules import COMMAND_BEARING_PERMISSIONS, command_text
 from myrm_agent_harness.agent.security.engine import extract_url_domains
 from myrm_agent_harness.agent.security.types import ReviewDecision
-from myrm_agent_harness.agent.middlewares.approval.batch_processor.social_gate import social_irreversible
 
 from ... import _batch_review
 from ..._batch_review import (
@@ -110,8 +110,8 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
     """Let auto mode's security reviewer judge an ASK; True when it approved the call or refused it.
 
     An uncertain verdict, and a reviewer that gave none, leave the ASK in place and mark it high risk. A call the
-    taint stage already put to the reviewer is not put to it again. A payment, a socially irreversible call and a
-    write only a person may answer are never put to the reviewer: it reads what the model says about the call, and
+    taint stage already put to the reviewer is not put to it again. A payment, a socially irreversible call and an
+    ask only a person may answer are never put to the reviewer: it reads what the model says about the call, and
     for these a person alone answers. While a denial threshold is breached, auto mode is suspended: the ASK is not
     reviewed and goes to a person marked high risk.
     """
@@ -151,7 +151,9 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
+                record_decision(
+                    tool_name, "LLM_REVIEW_ALLOW", review_result.reason, tool_call_id=call.tool_call.get("id") or ""
+                )
                 verdicts.approve(call)
                 record_approval(ctx.session_key)
                 return True
@@ -161,7 +163,9 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     tool_name,
                     review_result.reason,
                 )
-                record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
+                record_decision(
+                    tool_name, "LLM_REVIEW_DENY", review_result.reason, tool_call_id=call.tool_call.get("id") or ""
+                )
                 if ctx.is_interactive:
                     extra_ctx = call.context()
                     extra_ctx["smart_denied"] = True
@@ -173,7 +177,9 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                     denial_reason = f"Denied by security review: {review_result.reason}"
                     verdicts.deny(call, build_auto_review_denial_message(tool_name, denial_reason, hint))
                 return True
-            record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason, tool_call_id=call.tool_call.get("id") or "")
+            record_decision(
+                tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason, tool_call_id=call.tool_call.get("id") or ""
+            )
             call.reason = f"{call.reason}\n\nAI Security Reviewer: {review_result.reason}"
             call.context()["high_risk"] = True
 
@@ -186,7 +192,12 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
             tool_name,
             ctx.session_key,
         )
-        record_decision(tool_name, "AUTO_MODE_SUSPENDED", f"denial threshold: {breach.value}", tool_call_id=call.tool_call.get("id") or "")
+        record_decision(
+            tool_name,
+            "AUTO_MODE_SUSPENDED",
+            f"denial threshold: {breach.value}",
+            tool_call_id=call.tool_call.get("id") or "",
+        )
         extra_ctx = call.context()
         extra_ctx["high_risk"] = True
         extra_ctx["auto_mode_suspended"] = breach.value

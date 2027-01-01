@@ -1,7 +1,6 @@
-'use client';
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowUpRight, Cpu, Layers, ShieldAlert, Sparkles, Terminal, Wrench } from 'lucide-react';
 import type { AblationRecommendationItem } from '../hooks/useCasesEval';
 

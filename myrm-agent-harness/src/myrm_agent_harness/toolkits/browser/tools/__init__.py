@@ -25,6 +25,7 @@ Screenshot Diff Features:
 
 [OUTPUT]
 - create_browser_tools: factory function, binds BrowserSession and returns 8 cancel-aware, user-control-gated LangChain tools
+- ScriptStepPolicy: the permission each step of a browser script is judged under, as its standalone tool would be judged
 
 [POS]
 API layer of the browser toolkit. Maps BrowserSession capabilities to 8 LangChain @tool functions,
@@ -45,6 +46,7 @@ from .inspect import create_inspect_tool
 from .interact import create_interact_tool
 from .manage import create_manage_tool
 from .navigate import create_navigate_tool
+from .script_runtime import ScriptStepPolicy, refuse_every_step
 from .snapshot import create_snapshot_tool
 from .takeover import create_takeover_tool
 from .user_control_gate import apply_browser_user_control_gate
@@ -54,14 +56,17 @@ if TYPE_CHECKING:
 
     from ..session import BrowserSession
 
-__all__ = ["create_browser_tools", "mark_untrusted"]
+__all__ = ["ScriptStepPolicy", "create_browser_tools", "mark_untrusted"]
 
 
-def create_browser_tools(session: BrowserSession) -> list[BaseTool]:
+def create_browser_tools(
+    session: BrowserSession, *, step_policy: ScriptStepPolicy = refuse_every_step
+) -> list[BaseTool]:
     """Create the 8 browser tools bound to *session*.
 
     Args:
         session: BrowserSession instance
+        step_policy: judges each step a browser script takes; by default every step is refused
 
     Returns:
         List of 8 LangChain tools
@@ -73,7 +78,7 @@ def create_browser_tools(session: BrowserSession) -> list[BaseTool]:
         create_interact_tool(session),
         create_extract_tool(session),
         create_manage_tool(session),
-        create_execute_script_tool(session),
+        create_execute_script_tool(session, step_policy=step_policy),
         create_takeover_tool(session),
     ]
     # The gate sits inside the cancel boundary so that stopping a run also ends a tool waiting for the person.

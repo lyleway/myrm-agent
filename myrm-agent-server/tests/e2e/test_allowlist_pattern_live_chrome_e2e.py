@@ -372,7 +372,7 @@ async def _wait_agent_applied(chat: McpChatSession, *, timeout_sec: float = 90.0
 
 
 async def _assert_stream_api_binding(chat: McpChatSession, *, expected_api: str) -> None:
-    """Fail fast when chat stream would hit Next /api/v1 proxy (shared-backend YOLO drift)."""
+    """Fail fast when chat stream would hit the /api/v1 proxy (shared-backend YOLO drift)."""
     expected_origin = _api_origin(expected_api)
     raw = await chat.evaluate(STREAM_API_BINDING_JS, intent=EvaluateIntent.SYNC_PROBE)
     binding = raw if isinstance(raw, dict) else {}

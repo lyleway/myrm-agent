@@ -70,12 +70,9 @@ class LayerExemption:
 # entry here is a debt acknowledgement with an expiry date, not a permanent escape hatch.
 LAYER_EXEMPT_TOOLS: Mapping[str, LayerExemption] = {}
 
-ORPHAN_FACTORY_WHITELIST: frozenset[str] = frozenset(
-    {
-        # Public embedder API (exported from myrm_agent_harness.api, unit-tested); hosts mount it themselves.
-        "create_restricted_ax_browser_tools",
-    }
-)
+# Empty by design: every factory must have a call site or be deleted. An entry is a debt acknowledgement with a reason,
+# not an escape hatch.
+ORPHAN_FACTORY_WHITELIST: frozenset[str] = frozenset()
 
 BOOTSTRAP_FILES: frozenset[str] = frozenset(
     {

@@ -1,7 +1,6 @@
-'use client';
 
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { useFeatureEntitlements } from '@/hooks/billing/useFeatureEntitlements';
 import { useUpgradeNudgeStore } from '@/store/useUpgradeNudgeStore';
 import { isSandbox } from '@/lib/deploy-mode';

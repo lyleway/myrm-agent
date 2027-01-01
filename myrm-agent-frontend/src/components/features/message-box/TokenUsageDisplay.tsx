@@ -1,4 +1,3 @@
-'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import {
@@ -8,7 +7,7 @@ import {
   type CostStatus,
   type SensitivityLevel,
 } from '@/store/chat/types';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import useConfigStore from '@/store/useConfigStore';
 import { isLocalMode } from '@/lib/deploy-mode';

@@ -4,7 +4,7 @@ import React from 'react';
 import { SpreadsheetSelectionToolbar } from '../SpreadsheetSelectionToolbar';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 describe('SpreadsheetSelectionToolbar', () => {
   beforeEach(() => {

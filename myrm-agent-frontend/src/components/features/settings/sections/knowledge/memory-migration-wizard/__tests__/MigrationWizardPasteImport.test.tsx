@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScanStep } from '../ScanStep';
 import { t } from './wizardTestKit';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const renderScan = (overrides: Partial<Parameters<typeof ScanStep>[0]> = {}) => {
   const props: Parameters<typeof ScanStep>[0] = {

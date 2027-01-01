@@ -6,7 +6,7 @@ import type { QueuedMessage } from '@/store/chat/useMessageQueueStore';
 import { expectDefined } from '@/test-utils/expectDefined';
 import { QueuedMessagesList } from '../QueuedMessagesList';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 const queue: QueuedMessage[] = [
   { id: 'q-7a1f', text: '先整理需求', files: [], timestamp: 1000 },

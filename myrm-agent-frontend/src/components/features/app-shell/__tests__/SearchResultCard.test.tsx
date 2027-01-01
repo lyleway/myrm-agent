@@ -7,7 +7,7 @@ import type { SearchResult } from '@/services/chatHistorySearch';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as MockLocale }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 const hit = (role: string, snippet = 'the <mark>matched</mark> part'): SearchResult => ({
   id: 'm1',

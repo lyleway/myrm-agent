@@ -1,13 +1,12 @@
-'use client';
 
 /**
- * [INPUT] lucide-react 矢量图标, cn 样式拼接工具, next-intl::useTranslations (POS: Internationalization hook)
+ * [INPUT] lucide-react 矢量图标, cn 样式拼接工具, use-intl::useTranslations (POS: Internationalization hook)
  * [OUTPUT] WikiEditorToolbar: Wiki Markdown 格式快捷工具栏组件, ToolbarAction: 工具栏动作枚举
  * [POS] Wiki 编辑器子组件层。提供紧凑精巧的 Markdown 语法与 Wiki 双链快捷插入操作面板。
  */
 import React, { memo } from 'react';
 import { Bold, Italic, Heading2, Code, Quote, List, ListTodo, Link2, Table } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 
 export type ToolbarAction = 'bold' | 'italic' | 'h2' | 'code' | 'quote' | 'bullet' | 'todo' | 'wikilink' | 'table';

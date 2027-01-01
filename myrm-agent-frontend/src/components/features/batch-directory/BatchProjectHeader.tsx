@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./BatchProjectToolbar (POS: 动作栏), ./BatchStatusBadges::BatchProjectStatusBadge (POS: 状态徽标)
@@ -6,8 +5,8 @@
  * [POS] 详情页标题区；窄屏下标题与动作栏上下堆叠。
  */
 
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import type { BatchProjectDetail } from '@/services/batch-directory';

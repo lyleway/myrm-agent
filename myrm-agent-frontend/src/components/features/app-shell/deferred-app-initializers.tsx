@@ -1,6 +1,5 @@
-'use client';
 
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 
 import { useIsAppWindow } from '@/hooks/tauri/useIsAppWindow';
 

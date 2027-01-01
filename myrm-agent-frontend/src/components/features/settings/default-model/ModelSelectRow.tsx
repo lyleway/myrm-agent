@@ -1,7 +1,6 @@
-'use client';
 
 import { createContext, memo, useContext } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconSliders } from '@/components/features/icons/PremiumIcons';
 import type { ProviderConfig } from '@/store/config/providerTypes';
 import EnabledModelSelect, { type EnabledModel } from './EnabledModelSelect';

@@ -11,7 +11,7 @@ const remediateSkillFindingMock = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => vi.fn());
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: toastMock }));
 vi.mock('@/services/skill', () => ({
   getSkillDiagnostics: getSkillDiagnosticsMock,

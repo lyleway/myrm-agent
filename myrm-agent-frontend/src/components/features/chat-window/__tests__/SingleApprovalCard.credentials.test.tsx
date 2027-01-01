@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * A command approval can carry a one-time password or key. It is staged for the exact command on the card, goes
@@ -12,7 +11,7 @@ import type { ToolApprovalRequest } from '@/store/chat/types';
 
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ICU 语法门禁：`locales/*.json` 里每条文案都必须是 next-intl 能解析的 ICU 消息，零容忍。
+ * ICU 语法门禁：`locales/*.json` 里每条文案都必须是 use-intl 能解析的 ICU 消息，零容忍。
  *
  * 扫描规则见 `icu-syntax-scan.ts`。无效文案（`{{count}}`、裸 `<token>`、裸 JSON 花括号）在运行时的表现随构建而变：
  * 开发构建抛 `INVALID_MESSAGE`，生产构建带插值参数时同样失败并把键路径显示给用户，不带参数时又碰巧原样显示，

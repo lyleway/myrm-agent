@@ -7,14 +7,14 @@ const getPendingEditsMock = vi.fn();
 const approveEditMock = vi.fn();
 const rejectEditMock = vi.fn();
 
-// next-intl's `t.has` tells known keys from keys the language pack lacks; only the provenance key below exists here.
+// use-intl's `t.has` tells known keys from keys the language pack lacks; only the provenance key below exists here.
 const KNOWN_KEYS = new Set(['pendingEdits.provenance.chat-compound']);
 const stableT = Object.assign(
   (key: string, values?: Record<string, string>) => (values?.scope ? `${key}:${values.scope}` : key),
   { has: (key: string) => KNOWN_KEYS.has(key) },
 );
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -35,7 +35,7 @@ vi.mock('@/lib/api', () => ({
   ApiError: class ApiError extends Error {},
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
     <a href={href} {...rest}>
       {children}

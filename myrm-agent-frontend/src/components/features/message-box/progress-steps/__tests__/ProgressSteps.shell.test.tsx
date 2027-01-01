@@ -5,7 +5,7 @@ import type { ProgressItem } from '@/store/chat/types';
 import ProgressSteps from '../ProgressSteps';
 import { BARE_DESTRUCTIVE_TEXT, makeStep } from './progressStepsKit';
 
-vi.mock('next-intl', async () => {
+vi.mock('use-intl', async () => {
   const { translate } = await import('./progressStepsKit');
   return { useTranslations: () => translate, useLocale: () => 'en' };
 });

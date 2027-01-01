@@ -38,11 +38,24 @@ Subagent subsystem core type definitions. Defines all subagent-related data type
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import ClassVar, Literal, Protocol
 
-from myrm_agent_harness.agent.sub_agents.budget_scaling.types import DEFAULT_MAX_CHILDREN_PER_AGENT
+from myrm_agent_harness.agent.sub_agents._config_types import (
+    AgentFactory as AgentFactory,
+)
+from myrm_agent_harness.agent.sub_agents._config_types import (
+    ModelResolver as ModelResolver,
+)
+from myrm_agent_harness.agent.sub_agents._config_types import (
+    ProgressCalculator as ProgressCalculator,
+)
+from myrm_agent_harness.agent.sub_agents._config_types import (
+    SubagentCatalog as SubagentCatalog,
+)
+from myrm_agent_harness.agent.sub_agents._config_types import (
+    SubagentConfig as SubagentConfig,
+)
 from myrm_agent_harness.agent.sub_agents.handover import (
     AgentHandoverState as AgentHandoverState,
 )
@@ -314,213 +327,3 @@ class SubAgentResult:
         if self.verification:
             data["verification"] = self.verification.to_dict()
         return data
-
-
-class ProgressCalculator(Protocol):
-    """Protocol for custom progress calculation in subagents.
-
-    Allows business layer to inject custom progress calculation logic.
-    """
-
-    def calculate_progress(
-        self,
-        current_tokens: int,
-        budget_tokens: int | None,
-        tool_count: int,
-        elapsed_seconds: float,
-    ) -> dict[str, object]:
-        """Calculate custom progress data.
-
-        Args:
-            current_tokens: Cumulative tokens consumed
-            budget_tokens: Token budget (None if unlimited)
-            tool_count: Number of tools completed
-            elapsed_seconds: Elapsed time since start
-
-        Returns:
-            Dict with at least 'progress' key (0.0-1.0), plus any custom fields
-        """
-        ...
-
-
-class ModelResolver(Protocol):
-    """Protocol for resolving a model name string to a BaseChatModel instance.
-
-    Enables the business layer to inject model resolution logic into the
-    framework's bare BaseAgent path (YAML presets / dynamic subagents).
-    Without this, config.model is logged but silently falls back to parent LLM.
-
-    Usage:
-        Set SubagentConfig.model_resolver or inject via SubagentManager.
-    """
-
-    async def resolve(
-        self,
-        model_name: str,
-        complexity_tier: str | None = None,
-        task_description: str | None = None,
-    ) -> object:
-        """Resolve a model name to a BaseChatModel instance.
-
-        Args:
-            model_name: The model identifier (e.g., 'gpt-4o-mini').
-            complexity_tier: Optional explicit complexity tier ('simple', 'standard', 'reasoning').
-            task_description: Optional task description to aid in auto-routing.
-
-        Returns:
-            A BaseChatModel instance ready for use.
-
-        Raises:
-            ValueError: If the model cannot be resolved.
-        """
-        ...
-
-
-class AgentFactory(Protocol):
-    """Protocol for building fully-configured child agents.
-
-    When SubagentConfig.agent_factory is set, build_child_agent() delegates
-    construction to this factory instead of creating a bare BaseAgent.
-
-    This enables the business layer to inject rich agent construction logic
-    (e.g., SkillAgent with memory, skills, MCP) without
-    leaking business concepts into the framework layer.
-
-    The framework layer only knows: "I get back a BaseAgent" — it does not
-    care whether it is a SkillAgent, a custom subclass, or a plain BaseAgent.
-    """
-
-    async def build(
-        self,
-        config: SubagentConfig,
-        tools: list[object],
-        task_description: str,
-        parent_agent: object,
-        current_depth: int,
-        complexity_tier: str | None = None,
-    ) -> object:
-        """Build a fully-configured agent instance.
-
-        Args:
-            config: The SubagentConfig that triggered this build.
-            tools: Pre-filtered tools (L1-L3 already applied).
-            task_description: The task delegated to the child agent.
-            parent_agent: The parent BaseAgent instance.
-            current_depth: Current spawn depth.
-            complexity_tier: Optional model routing tier.
-
-        Returns:
-            A BaseAgent (or subclass) instance, ready to run().
-        """
-        ...
-
-
-@dataclass(frozen=True, slots=True)
-class SubagentConfig:
-    """Declarative subagent configuration.
-
-    Tool safety: 4-layer isolation
-      Layer 0 (type admission): allowed_types on create_delegate_task_tool restricts spawnable agent types
-      Layer 1 (global blacklist): _SUBAGENT_DEFAULT_BLACKLIST — orchestrator delegation tools + legacy aliases + skill management + persistent side effects (cron, memory writes) + parent-bound writers (todo, goal, kanban)
-      Layer 2 (per-config): tools (allowlist) + disallowed_tools (blocklist) from this config
-      Layer 3 (parent constraint): child ⊆ parent intersection (enforced by SubagentManager._filter_tools)
-
-    Model resolution (3-level chain):
-      1. llm (pre-built instance, highest priority)
-      2. model (string name, resolved via LLMManager by business layer)
-      3. parent LLM (inherited from parent agent, default)
-
-    Agent construction:
-      When agent_factory is set, build_child_agent() delegates full agent construction
-      to the factory (e.g., creating a SkillAgent with memory, skills, MCP).
-      When agent_factory is None, build_child_agent() creates a bare BaseAgent (default).
-    """
-
-    system_prompt: str
-    tools: tuple[str, ...] = field(default_factory=tuple)
-    disallowed_tools: frozenset[str] = field(default_factory=frozenset)
-    description: str = ""
-    display_name: str = ""
-    theme_color: str = ""
-    model: str | None = None
-    llm: object | None = field(default=None, repr=False)
-    timeout_seconds: int | None = None
-    """Wall-clock timeout for the subagent. None (default) disables the hard
-    timeout — the subagent runs until max_turns, staleness detection, or
-    budget limits stop it. Set to a positive int to enforce a hard cap."""
-    max_turns: int = 250
-    max_retries: int = 3
-    retry_backoff_seconds: float = 2.0
-    max_spawn_depth: int = 0
-    budget_tokens: int | None = None
-    max_cost_usd: float | None = None
-    max_result_tokens: int | None = None
-    max_children_per_agent: int = DEFAULT_MAX_CHILDREN_PER_AGENT
-    max_descendants_per_run: int = 50
-    max_batch_size: int = 10
-    auto_vault_threshold: int | None = 8000
-    """Auto-vault threshold in characters. When subagent output exceeds this,
-    the result is stored in ArtifactVault and a summary + vault:// pointer
-    is returned instead of truncating. Set to None to disable. Default 8000 chars ≈ 2000 tokens."""
-    max_error_chars: int = 2000
-    """Maximum characters for error messages returned to the parent agent.
-    Longer errors are compacted to head + truncation marker + tail to prevent
-    context pollution. Set to 0 to disable compaction."""
-    progress_calculator: ProgressCalculator | None = None
-    cancellation_strategy: CancellationStrategy = CancellationStrategy.GRACEFUL
-    graceful_cancel_timeout_seconds: float = 5.0
-    memory_isolation: MemoryIsolationPolicy = MemoryIsolationPolicy.EPHEMERAL_SESSION
-    control_scope: ControlScope = ControlScope.LEAF
-    delegation_role: DelegateRole = DelegateRole.LEAF
-    workspace_policy: WorkspacePolicy = WorkspacePolicy.INHERIT
-    context_mode: Literal["isolated", "fork"] = "isolated"
-    max_fork_tokens: int | None = None
-    model_resolver: ModelResolver | None = field(default=None, repr=False)
-    agent_factory: AgentFactory | None = field(default=None, repr=False)
-    stale_after_seconds: int = 300
-    """Seconds without token/tool progress before emitting SUBAGENT_STALE.
-    Only checked when TOKEN_USAGE events arrive; fully-hung agents (zero events)
-    are caught by the hard timeout instead."""
-    in_tool_stale_multiplier: int = 4
-    """Multiplier applied to stale_after_seconds while a tool call is active,
-    to avoid false positives on legitimately slow tools (e.g. web scraping)."""
-    stale_auto_cancel: bool = False
-    """If True, automatically cancel the subagent when staleness is detected.
-    Defaults to False (warn only) to avoid killing tasks that are slow but alive."""
-    delegation_catalog: SubagentCatalog | None = field(default=None, repr=False)
-    delegation_allowed_types: frozenset[str] | None = field(default=None, repr=False)
-    is_advisory: bool = False
-    advisory_schema: dict[str, object] | None = field(default=None, repr=False)
-
-    _MIN_TIMEOUT_SECONDS: ClassVar[int] = 30
-
-    def __post_init__(self) -> None:
-        ts = self.timeout_seconds
-        if ts is not None:
-            if ts <= 0:
-                object.__setattr__(self, "timeout_seconds", None)
-            else:
-                object.__setattr__(self, "timeout_seconds", max(self._MIN_TIMEOUT_SECONDS, ts))
-
-
-class SubagentCatalog(Protocol):
-    """Protocol for resolving subagent configurations.
-
-    Lets the business layer resolve subagents from databases (e.g., custom saved agents)
-    or YAML presets.
-    """
-
-    async def resolve(self, type_id: str) -> SubagentConfig | None:
-        """Resolve a subagent configuration by its type ID or agent ID.
-
-        Args:
-            type_id: The identifier for the subagent (e.g., 'coder' or a UUID).
-
-        Returns:
-            The resolved SubagentConfig, or None if not found.
-        """
-        ...
-
-    async def list_available(self) -> list[str]:
-        """List all available subagent type IDs."""
-        ...

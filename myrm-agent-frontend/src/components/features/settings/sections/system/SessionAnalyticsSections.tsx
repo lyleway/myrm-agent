@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/statistics::SessionAnalytics (POS: 会话分析 DTO), ./RoutingAnalyticsPanel::formatCost, formatTokenCount
@@ -7,7 +6,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { SessionAnalytics } from '@/services/statistics';
 import { IconClock, IconChat, IconChart, IconZap, IconShieldAlert } from '@/components/features/icons/PremiumIcons';
 import { formatCost, formatTokenCount } from './RoutingAnalyticsPanel';

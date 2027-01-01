@@ -117,6 +117,8 @@ fn policy_for_command(command: &str) -> Option<CommandPolicy> {
             | "hide_privacy_curtain"
             | "curtain_set_texts"
             | "curtain_report_physical_input"
+            | "acknowledge_window_release"
+            | "take_pending_window_events"
     );
 
     if !(read_only || critical || stateful) {
@@ -149,6 +151,8 @@ fn policy_for_command(command: &str) -> Option<CommandPolicy> {
             | "issue_sensitive_action_ticket"
             | "show_privacy_curtain"
             | "hide_privacy_curtain"
+            | "acknowledge_window_release"
+            | "take_pending_window_events"
     ) {
         SurfacePolicy::MainOnly
     } else if matches!(

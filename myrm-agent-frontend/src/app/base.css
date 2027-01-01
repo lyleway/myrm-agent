@@ -49,7 +49,7 @@ a[href] {
    （animate-pulse/spin/shimmer 这类持续重绘会让前庭敏感用户不适，也让低端机持续掉电）。
    刻意用 `0.01ms` 而不是 `animation: none`：瞬时收尾仍会正常派发 animationend，依赖该事件
    决定卸载时机的浮层组件才能照常收场；`none` 会让它们判断不到动画而提前卸载。
-   仅覆盖 CSS 动画与过渡；framer-motion 走 Web Animations API，由壳层的 MotionConfig 负责。 */
+   仅覆盖 CSS 动画与过渡；本地 motion 动效层也遵循壳层 MotionConfig 的 prefers-reduced-motion 设置。 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,14 +1,9 @@
 @import 'tailwindcss';
-@plugin "@tailwindcss/typography";
 @import './mermaid.css';
 @import './focus-ring.css';
 @import './numbered-code.css';
 @import './workspace-code-editor.css';
 @import './narrow-layout.css';
-
-/* Entry stylesheet. Tailwind inlines the partials in the order they are imported, which is also their cascade order
-   (of two rules with equal specificity the later one wins), so a new partial goes next to the rules it depends on.
-   Theme tokens: tailwind-theme.css (@theme) and theme-variables.css (:root / .dark). */
 @import './tailwind-theme.css';
 @import './animations.css';
 @import './theme-variables.css';
@@ -22,3 +17,8 @@
 @import './components-layer.css';
 @import './markdown-table.css';
 @import './backdrop-blur.css';
+@plugin "@tailwindcss/typography";
+
+/* Entry stylesheet. Tailwind inlines the partials in the order they are imported, which is also their cascade order
+   (of two rules with equal specificity the later one wins), so a new partial goes next to the rules it depends on.
+   Theme tokens: tailwind-theme.css (@theme) and theme-variables.css (:root / .dark). */

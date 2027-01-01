@@ -1,0 +1,16 @@
+:3000 {
+	encode zstd gzip
+
+	handle /assets/* {
+		root * /srv/frontend
+		file_server
+		header Cache-Control "public, max-age=31536000, immutable"
+	}
+
+	handle {
+		root * /srv/frontend
+		try_files {path} /index.html
+		file_server
+		header Cache-Control "no-cache"
+	}
+}

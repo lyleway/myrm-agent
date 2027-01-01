@@ -7,7 +7,7 @@ import { getGolden5PackJson } from '../constants/golden5PackTemplate';
 import CasesTab from '../tabs/CasesTab';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 vi.mock('@/components/features/app-shell/lazy-monaco-editor', () => ({ LazyMonacoEditor: () => null }));
 vi.mock('../components/CaseFormatReference', () => ({ default: () => null }));

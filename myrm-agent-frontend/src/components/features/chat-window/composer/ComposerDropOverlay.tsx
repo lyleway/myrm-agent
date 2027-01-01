@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 文案)
+ * - use-intl::useTranslations (POS: 文案)
  * - @/lib/chat/dragPayload::DragKind (POS: 正在拖的类别)
  *
  * [OUTPUT]
@@ -11,7 +10,7 @@
  * [POS]
  * 只展示、不接事件（`pointer-events-none`），拖放仍由表单上的处理器完成。拖的是文件、历史会话还是链接，提示语不同。
  */
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import type { DragKind } from '@/lib/chat/dragPayload';
 

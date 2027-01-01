@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,7 +15,7 @@
  * others wait, so two requests never race for the same agent.
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { shortenHomePath } from '@/lib/directoryBrowseRecent';

@@ -1,4 +1,3 @@
-'use client';
 
 import { useState } from 'react';
 import {
@@ -7,7 +6,7 @@ import {
   IconChevronDown,
   IconChevronUp,
 } from '@/components/features/icons/PremiumIcons';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import {
   Dialog,

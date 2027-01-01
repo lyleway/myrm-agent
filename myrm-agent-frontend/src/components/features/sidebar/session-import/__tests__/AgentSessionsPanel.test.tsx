@@ -9,7 +9,7 @@ import { deferred } from '@/test-utils/deferred';
 
 import { AgentSessionsPanel } from '../AgentSessionsPanel';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/services/agentSessions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/agentSessions')>()),
   listAgentSessions: vi.fn(),

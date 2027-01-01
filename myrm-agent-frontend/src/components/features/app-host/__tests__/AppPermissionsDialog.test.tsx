@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
 const stableT = vi.hoisted(
   () => (key: string, values?: Record<string, string>) => (values?.name ? `${key}:${values.name}` : key),
 );
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 vi.mock('@/services/artifactApps', () => ({
   saveGrant: mocks.saveGrant,

@@ -169,8 +169,8 @@ async def test_the_local_answer_loses_connection_state_banners_and_foreign_cooki
             200,
             b"x",
             [
-                (b"x-powered-by", b"Next.js"),
-                (b"set-cookie", b"NEXT_LOCALE=zh; Path=/"),
+                (b"x-powered-by", b"Express"),
+                (b"set-cookie", b"MYRM_LOCALE=zh; Path=/"),
                 (b"set-cookie", b"session=abc; HttpOnly"),
                 (b"x-app", b"kept"),
             ],
@@ -186,7 +186,7 @@ async def test_the_local_answer_loses_connection_state_banners_and_foreign_cooki
     names = [name for name, _ in answer.head.headers]
     assert "server" not in names
     assert "x-powered-by" not in names
-    assert [value for name, value in answer.head.headers if name == "set-cookie"] == ["NEXT_LOCALE=zh; Path=/"]
+    assert [value for name, value in answer.head.headers if name == "set-cookie"] == ["MYRM_LOCALE=zh; Path=/"]
     assert ("x-app", "kept") in answer.head.headers
 
 

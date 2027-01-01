@@ -58,7 +58,7 @@ Good frontend code is invisible to users — it just works: fast loads, smooth i
 
 Before writing any component:
 
-1. **Framework** — React? Vue? Vanilla? Next.js / Nuxt?
+1. **Framework** — React? Vue? Vanilla? Nuxt?
 2. **Styling** — Tailwind CSS? CSS Modules? Styled-components? Plain CSS?
 3. **Target** — Desktop only? Mobile-first? Which browsers?
 4. **Scope** — Single component? Full page? Multi-page feature?

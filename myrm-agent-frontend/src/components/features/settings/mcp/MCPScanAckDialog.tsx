@@ -1,4 +1,3 @@
-'use client';
 
 import { IconShield } from '@/components/features/icons/PremiumIcons';
 import { Badge } from '@/components/primitives/badge';
@@ -15,7 +14,7 @@ import {
 import { cn } from '@/lib/utils/classnameUtils';
 import { getMcpFindingDescription, getMcpFindingRecommendation } from '@/lib/utils/mcp-config';
 import type { MCPScanFinding } from '@/store/config/types';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface MCPScanAckDialogProps {
   open: boolean;

@@ -11,9 +11,8 @@
  * Manages browser_source, dialog_policy, session_recording (engine auto-routed by harness).
  */
 
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 
 interface AgentBrowserConfigSectionProps {

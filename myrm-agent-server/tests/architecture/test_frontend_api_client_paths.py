@@ -9,8 +9,7 @@ tests/architecture/test_frontend_api_client_paths.py
 
 [OUTPUT]
 - Fails when an apiRequest/apiClient call targets a missing route or method
-- Fails when any frontend source spells out `/api/v1/...` (raw fetch, displayed webhook URL, the backend target a Next route
-  handler proxies to, ...) for a route that does not exist;
+- Fails when any frontend source spells out `/api/v1/...` (raw fetch, displayed webhook URL, ...) for a route that does not exist;
   a literal may stop at a base path of a route, and WebSocket endpoints are outside the OpenAPI table
 - Fails when a `/api/<root>` literal leaves the server's `/api/v1` mount for a root nothing serves (`/api/webui/...`, `/api/memory/...`)
 """
@@ -39,8 +38,8 @@ _KNOWN_MISSING_ROUTES: frozenset[tuple[str, str]] = frozenset()
 # The same for `/api/v1/...` literals outside apiRequest/apiClient calls, as the literal's path below the API prefix.
 _KNOWN_MISSING_LITERALS: frozenset[str] = frozenset()
 
-# `/api/<root>` calls that leave the server's `/api/v1` mount are served by Next route handlers (src/app/api/*), by the
-# control plane (reached through its own base URL) or by the channel ingress mounted at `/api/channels`.
+# `/api/<root>` calls that leave the server's `/api/v1` mount are served by the control plane (reached through its own
+# base URL) or by the channel ingress mounted at `/api/channels`; the Vite SPA has no Next route handlers.
 _CONTROL_PLANE_ROOTS = frozenset({"auth", "billing", "channels", "enterprise", "sandboxes", "security", "theme-marketplace"})
 _API_VERSION_ROOT = API_PREFIX.rsplit("/", 1)[-1]
 
@@ -161,7 +160,7 @@ def test_literal_targets_route_semantics(literal: tuple[str, ...], route: tuple[
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        # A Next route handler proxies to an absolute backend URL built from host and port expressions.
+        # A same-origin proxy targets an absolute backend URL built from host and port expressions.
         (
             "postJsonHttp(`http://${apiHost}:${apiPort}/api/v1/retrieval/embedding`, body)",
             [(("", "retrieval", "embedding"), True)],
@@ -169,7 +168,7 @@ def test_literal_targets_route_semantics(literal: tuple[str, ...], route: tuple[
         ("fetch(`https://${host}/api/v1/retrieval/embedding`)", [(("", "retrieval", "embedding"), True)]),
         ("fetch(`${API_BASE_URL}/api/v1/memory`)", [(("", "memory"), True)]),
         # A host expression that no path follows is a URL being assembled, not an API call.
-        ("const url = `http://${localIP}:${webuiPort}`", []),
+        ("const url = `http://${localIP}:${servicePort}`", []),
         ("const url = `http://${window.location.hostname}:8003`", []),
         ("const candidate = `http://${trimmed}`", []),
     ],
@@ -180,8 +179,8 @@ def test_literals_in_reads_the_target_of_a_proxy_call(text: str, expected: list[
 
 @_SKIP_WITHOUT_FRONTEND
 def test_frontend_api_roots_are_served() -> None:
-    next_handlers = {entry.name for entry in (FRONTEND_SRC / "app" / "api").iterdir() if entry.is_dir()}
-    served = next_handlers | _CONTROL_PLANE_ROOTS | {_API_VERSION_ROOT}
+    # The Vite SPA has no Next route handlers: `/api/<root>` is served by the control plane or the backend router.
+    served = _CONTROL_PLANE_ROOTS | {_API_VERSION_ROOT}
     unknown = sorted(
         {
             f"/api/{root} ({literal.source})"

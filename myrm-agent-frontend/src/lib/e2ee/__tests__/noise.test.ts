@@ -1,4 +1,4 @@
-import nacl from 'tweetnacl';
+import { randomBytes as nobleRandomBytes, x25519PublicKey, x25519SharedSecret } from '@/lib/e2ee/curve';
 import { describe, expect, it } from 'vitest';
 import { E2EECryptoError } from '../errors';
 import { aeadOpen, aeadSeal, NoiseInitiator } from '../noise';
@@ -24,8 +24,8 @@ function officialResponder(): NoiseResponderDouble {
 }
 
 function keyPair(): { secret: Uint8Array; publicKey: Uint8Array } {
-  const secret = nacl.randomBytes(32);
-  return { secret, publicKey: nacl.scalarMult.base(secret) };
+  const secret = nobleRandomBytes(32);
+  return { secret, publicKey: x25519PublicKey(secret) };
 }
 
 describe('the official Noise_NK vector', () => {

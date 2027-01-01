@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  * user. What the agent cannot continue (its folder is gone) says so instead of offering a button that would fail.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 

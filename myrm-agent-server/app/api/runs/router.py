@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from typing import cast
 
 from fastapi import APIRouter, Query
+from myrm_agent_harness.api import as_utc
 
 from app.api.runs.schemas import (
     CRON_RUN_STATUSES,
@@ -42,9 +43,7 @@ def _safe_dt(dt: datetime | None, fallback: datetime | None = None) -> datetime:
     """Ensure a datetime is timezone-aware."""
     if dt is None:
         return fallback or datetime.now(timezone.utc)
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt
+    return as_utc(dt)
 
 
 def _matches_status_filter(status: RunStatus, status_filter: RunStatus | None) -> bool:

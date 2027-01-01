@@ -1,69 +1,86 @@
-import { z } from 'zod';
-
 /**
- * [POS] Universal Intent Protocol (UIP) Schema Definition.
- * Defines the strict whitelist and validation rules for all supported deep links.
+ * [INPUT]
+ * - WHATWG URL parser (POS: intent URL 解析)
+ *
+ * [OUTPUT]
+ * - UIPIntent: 统一 Intent 协议的六种强类型结构
+ * - parseIntentUrl: 解析并严格白名单校验 intent URL；非法输入抛出 Error
+ * - redactIntentUrl: 日志用凭据参数脱敏
+ *
+ * [POS]
+ * 所有 deep link / OAuth 回调的入站门禁。解析前不信任任何输入字段；错误消息仅用于开发日志，
+ * parseIntentUrl 的调用方只接收通过白名单与字段校验的强类型对象。
  */
 
-// Base intent type
-export const BaseIntentSchema = z.object({
-  scheme: z.enum(['myrmagent', 'https', 'http']),
-  action: z.string(),
-});
+export type UIPIntentScheme = 'myrmagent' | 'https' | 'http';
 
-// 1. Chat Navigation Intent: myrmagent://chat/{id}
-export const ChatIntentSchema = BaseIntentSchema.extend({
-  action: z.literal('chat'),
-  id: z.string().min(1, 'Chat ID is required'),
-});
+export interface ChatIntent {
+  scheme: UIPIntentScheme;
+  action: 'chat';
+  id: string;
+}
 
-// 2. Agent Navigation Intent: myrmagent://agent/{id}
-export const AgentIntentSchema = BaseIntentSchema.extend({
-  action: z.literal('agent'),
-  id: z.string().min(1, 'Agent ID is required'),
-});
+export interface AgentIntent {
+  scheme: UIPIntentScheme;
+  action: 'agent';
+  id: string;
+}
 
-// 3. Quick Ask Intent: myrmagent://ask?text={query}
-export const QuickAskIntentSchema = BaseIntentSchema.extend({
-  action: z.literal('ask'),
-  text: z.string().min(1, 'Query text is required'),
-});
+export interface QuickAskIntent {
+  scheme: UIPIntentScheme;
+  action: 'ask';
+  text: string;
+}
 
-// 4. OAuth Callback Intent: myrmagent://oauth/callback?exchange={id}&state={nonce}
-export const OAuthIntentSchema = BaseIntentSchema.extend({
-  action: z.literal('oauth'),
-  path: z.literal('callback'),
-  exchange: z.string().min(1, 'Exchange id is required'),
-  state: z.string().min(1, 'State is required'),
-});
+export interface OAuthIntent {
+  scheme: UIPIntentScheme;
+  action: 'oauth';
+  path: 'callback';
+  exchange: string;
+  state: string;
+}
 
-// 5. Install Skill Intent: myrmagent://install-skill?url={url}
-export const InstallSkillIntentSchema = BaseIntentSchema.extend({
-  action: z.literal('install-skill'),
-  url: z.string().url('Valid URL is required'),
-});
+export interface InstallSkillIntent {
+  scheme: UIPIntentScheme;
+  action: 'install-skill';
+  url: string;
+}
 
-// 6. Open an installed app: myrmagent://app/{artifact_id}
-// The id lands in a route and in a desktop window label, so it is held to the artifact id charset the desktop shell
-// accepts (letters, digits, `-` and `_`, up to 64 characters).
-export const AppIntentSchema = BaseIntentSchema.extend({
-  action: z.literal('app'),
-  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'A valid app ID is required'),
-});
+export interface AppIntent {
+  scheme: UIPIntentScheme;
+  action: 'app';
+  id: string;
+}
 
-// Union of all supported intents
-export const UIPIntentSchema = z.discriminatedUnion('action', [
-  ChatIntentSchema,
-  AgentIntentSchema,
-  QuickAskIntentSchema,
-  OAuthIntentSchema,
-  InstallSkillIntentSchema,
-  AppIntentSchema,
-]);
+export type UIPIntent =
+  | ChatIntent
+  | AgentIntent
+  | QuickAskIntent
+  | OAuthIntent
+  | InstallSkillIntent
+  | AppIntent;
 
-export type UIPIntent = z.infer<typeof UIPIntentSchema>;
-
+const APP_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SENSITIVE_PARAMS = ['exchange', 'state', 'token'];
+
+function requireNonEmpty(value: string, message: string): string {
+  if (value.length === 0) {
+    throw new Error(message);
+  }
+  return value;
+}
+
+function requireValidUrl(value: string): string {
+  if (value.length === 0) {
+    throw new Error('Valid URL is required');
+  }
+  try {
+    new URL(value);
+    return value;
+  } catch {
+    throw new Error('Valid URL is required');
+  }
+}
 
 /** Masks credential-bearing query params so deep links can be logged safely. */
 export function redactIntentUrl(rawUrl: string): string {
@@ -87,19 +104,16 @@ export function redactIntentUrl(rawUrl: string): string {
 export function parseIntentUrl(rawUrl: string): UIPIntent {
   try {
     const url = new URL(rawUrl);
-
-    // For myrmagent://chat/123, url.hostname is 'chat', url.pathname is '/123'
-    // For myrmagent://ask?text=hi, url.hostname is 'ask', url.pathname is ''
-    // For https://app.example.com/intent/chat/123, we need to extract from pathname
-
     const scheme = url.protocol.replace(':', '');
+    if (scheme !== 'myrmagent' && scheme !== 'http' && scheme !== 'https') {
+      throw new Error(`Unsupported scheme: ${scheme}`);
+    }
+
     let action = '';
     let id = '';
     let path = '';
-
     if (scheme === 'myrmagent') {
       action = url.hostname;
-      // Remove leading slash if present
       const pathParts = url.pathname.split('/').filter(Boolean);
       if (pathParts.length > 0) {
         if (action === 'oauth') {
@@ -108,51 +122,55 @@ export function parseIntentUrl(rawUrl: string): UIPIntent {
           id = pathParts[0];
         }
       }
-    } else if (scheme === 'http' || scheme === 'https') {
-      // Handle Web/SaaS deep links: /intent/<action>/<id>
+    } else {
       const pathParts = url.pathname.split('/').filter(Boolean);
-      if (pathParts[0] === 'intent' && pathParts.length >= 2) {
-        action = pathParts[1];
-        if (pathParts.length > 2) {
-          if (action === 'oauth') {
-            path = pathParts[2];
-          } else {
-            id = pathParts[2];
-          }
-        }
-      } else {
+      if (pathParts[0] !== 'intent' || pathParts.length < 2) {
         throw new Error('Not a valid intent URL path');
       }
-    } else {
-      throw new Error(`Unsupported scheme: ${scheme}`);
+      action = pathParts[1];
+      if (pathParts.length > 2) {
+        if (action === 'oauth') {
+          path = pathParts[2];
+        } else {
+          id = pathParts[2];
+        }
+      }
     }
-
-    const basePayload = { scheme, action };
 
     switch (action) {
       case 'chat':
-        return ChatIntentSchema.parse({ ...basePayload, id });
+        return { scheme, action: 'chat', id: requireNonEmpty(id, 'Chat ID is required') };
       case 'agent':
-        return AgentIntentSchema.parse({ ...basePayload, id });
+        return { scheme, action: 'agent', id: requireNonEmpty(id, 'Agent ID is required') };
       case 'ask':
-        return QuickAskIntentSchema.parse({
-          ...basePayload,
-          text: url.searchParams.get('text') || '',
-        });
-      case 'oauth':
-        return OAuthIntentSchema.parse({
-          ...basePayload,
-          path,
-          exchange: url.searchParams.get('exchange') || '',
-          state: url.searchParams.get('state') || '',
-        });
+        return {
+          scheme,
+          action: 'ask',
+          text: requireNonEmpty(url.searchParams.get('text') || '', 'Query text is required'),
+        };
+      case 'oauth': {
+        if (path !== 'callback') {
+          throw new Error('OAuth path must be callback');
+        }
+        return {
+          scheme,
+          action: 'oauth',
+          path: 'callback',
+          exchange: requireNonEmpty(url.searchParams.get('exchange') || '', 'Exchange id is required'),
+          state: requireNonEmpty(url.searchParams.get('state') || '', 'State is required'),
+        };
+      }
       case 'app':
-        return AppIntentSchema.parse({ ...basePayload, id });
+        if (!APP_ID_RE.test(id)) {
+          throw new Error('A valid app ID is required');
+        }
+        return { scheme, action: 'app', id };
       case 'install-skill':
-        return InstallSkillIntentSchema.parse({
-          ...basePayload,
-          url: url.searchParams.get('url') || '',
-        });
+        return {
+          scheme,
+          action: 'install-skill',
+          url: requireValidUrl(url.searchParams.get('url') || ''),
+        };
       default:
         throw new Error(`Unsupported action: ${action}`);
     }

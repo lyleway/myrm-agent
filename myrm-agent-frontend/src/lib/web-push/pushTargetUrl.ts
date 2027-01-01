@@ -11,7 +11,7 @@
  * Imported by src/app/sw.ts; bundled into public/sw.js by `bun run build:sw`.
  */
 
-/** Top-level App Router segments that must not be treated as chat deep links. */
+/** Top-level static route segments that must not be treated as chat deep links. */
 // SSOT: keep in sync with reserved first segments in src/app/_ARCH.md route table.
 export const SETTINGS_PATH_PREFIX = '/settings/';
 export const MOBILE_PATH_PREFIX = '/mobile';

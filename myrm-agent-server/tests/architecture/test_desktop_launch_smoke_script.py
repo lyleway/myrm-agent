@@ -1,7 +1,7 @@
 """What the packaged-shell launch smoke (`scripts/ci/desktop-release/smoke_launch_shell.py`) launches with, and how
 the release workflow wires it in.
 
-The smoke starts a built bundle the way a user does: the launcher's working directory, no Node.js on PATH, a fresh
+The smoke starts a built bundle the way a user does: the launcher's working directory, a minimal launch PATH, a fresh
 profile. These tests pin that launch environment and the workflow steps that run the smoke against each built bundle.
 The smoke's behaviour against bundles that work or misbehave is pinned in `test_desktop_launch_smoke_run.py`.
 """
@@ -109,7 +109,7 @@ class TestProcessTable:
           1     0 /sbin/launchd
         100     1 /Applications/MyrmAgent.app/Contents/MacOS/myrm-agent
         101   100 /Applications/MyrmAgent.app/Contents/Resources/binaries/myrmagent-backend/myrmagent-backend --port 8080
-        102   100 next-server (v16.3.0)
+        102   100 vite dev server
         103   102 /bin/sh -c worker
         200     1 /usr/bin/unrelated
         garbage line

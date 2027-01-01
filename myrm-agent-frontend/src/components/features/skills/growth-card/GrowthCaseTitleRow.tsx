@@ -3,9 +3,8 @@
  * [OUTPUT] GrowthCaseTitleRow: 成长提案卡片的标题与状态/来源/验证/安全徽章行
  * [POS] features/skills/growth-card 卡片头部；只展示，不持有状态
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useGrowthTypeLabel } from '@/components/features/growth/useGrowthTypeLabel';
 import { Badge } from '@/components/primitives/badge';

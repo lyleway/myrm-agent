@@ -21,7 +21,7 @@ from pathlib import Path
 
 _DEFAULT_MAX_LINES = 400
 _DEFAULT_BASELINE = Path(__file__).resolve().parent / "ci" / "file_line_budget_baseline.txt"
-_PRUNE = frozenset({"node_modules", ".next", "__tests__", "dist", "build"})
+_PRUNE = frozenset({"node_modules", "__tests__", "dist", "build"})
 _EXTENSIONS = (".ts", ".tsx")
 
 

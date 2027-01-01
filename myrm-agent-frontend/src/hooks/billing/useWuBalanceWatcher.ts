@@ -1,4 +1,3 @@
-'use client';
 
 import { useEffect, useRef } from 'react';
 import { useEntitlements } from '@/hooks/billing/useEntitlements';

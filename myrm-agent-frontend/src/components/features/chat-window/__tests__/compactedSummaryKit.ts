@@ -26,7 +26,7 @@ export { hoisted as kit };
 
 export const navigationMock = () => ({ useRouter: () => hoisted.router });
 
-export const nextIntlMock = () => ({ useTranslations: () => hoisted.t });
+export const intlMock = () => ({ useTranslations: () => hoisted.t });
 
 export async function chatServiceMock() {
   return {

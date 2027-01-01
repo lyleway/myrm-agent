@@ -1,13 +1,13 @@
 /** @vitest-environment jsdom */
 
-vi.mock('next-intl', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next-intl')>();
+vi.mock('use-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('use-intl')>();
   return { ...actual, useLocale: () => 'en' };
 });
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CatchupBrief } from '@/services/chat';
@@ -29,9 +29,9 @@ const brief = (overrides: Partial<CatchupBrief> = {}): CatchupBrief => ({
 
 function renderCard(value: CatchupBrief, onRead = vi.fn(), onNavigate = vi.fn()) {
   render(
-    <NextIntlClientProvider locale="en" messages={{ Catchup: enMessages.Catchup }}>
+    <IntlProvider locale="en" messages={{ Catchup: enMessages.Catchup }}>
       <CatchupBriefCard brief={value} onRead={onRead} onNavigate={onNavigate} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
   return { onRead, onNavigate };
 }

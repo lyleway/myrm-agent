@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2, CheckCircle2, XCircle, Activity, ExternalLink } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import {
@@ -28,6 +27,7 @@ import OpenCodeContributorNotice from './OpenCodeContributorNotice';
 import { providerHasEnabledContributorModel } from './opencode-contributor-utils';
 import MainToggle from './MainToggle';
 import EgressProxyConfig from './EgressProxyConfig';
+import DiscoveryTimeoutConfig from './DiscoveryTimeoutConfig';
 
 interface ModelInfo {
   name: string;
@@ -97,6 +97,13 @@ const ProviderConfig = memo<ProviderConfigProps>(({ provider, onChange, onValida
   const handleEgressProxyChange = useCallback(
     (egressProxy: string) => {
       onChange({ ...provider, egressProxy: egressProxy || undefined });
+    },
+    [provider, onChange],
+  );
+
+  const handleDiscoveryTimeoutChange = useCallback(
+    (discoveryTimeoutSeconds: number | undefined) => {
+      onChange({ ...provider, discoveryTimeoutSeconds });
     },
     [provider, onChange],
   );
@@ -408,6 +415,12 @@ const ProviderConfig = memo<ProviderConfigProps>(({ provider, onChange, onValida
         }
       />
 
+      {/* 模型发现超时配置 */}
+      <DiscoveryTimeoutConfig
+        value={provider.discoveryTimeoutSeconds}
+        onChange={handleDiscoveryTimeoutChange}
+      />
+
       {provider.id === 'opencode_go' && providerHasEnabledContributorModel(provider.id, provider.enabledModels) && (
         <OpenCodeContributorNotice variant="provider" />
       )}
@@ -443,6 +456,7 @@ const ProviderConfig = memo<ProviderConfigProps>(({ provider, onChange, onValida
             providerType={provider.providerType}
             apiUrl={provider.apiUrl}
             apiKey={requestApiKey}
+            discoveryTimeoutSeconds={provider.discoveryTimeoutSeconds}
             models={models}
             onAddModel={handleAddModel}
             onRemoveModel={handleRemoveModel}

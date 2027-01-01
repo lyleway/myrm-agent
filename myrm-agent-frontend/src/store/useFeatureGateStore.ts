@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { getApiUrl } from '@/lib/api-url';
 
 interface FeatureStatusItem {
   id: string;
@@ -17,7 +18,7 @@ export const useFeatureGateStore = create<FeatureGateState>((set, get) => ({
   initialized: false,
   loadFeatures: async () => {
     try {
-      const res = await fetch('/api/v1/features');
+      const res = await fetch(getApiUrl('/features'));
       if (res.ok) {
         const data = await res.json();
         const enabled = new Set<string>();

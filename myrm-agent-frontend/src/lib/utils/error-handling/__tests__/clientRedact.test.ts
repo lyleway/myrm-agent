@@ -55,7 +55,7 @@ MIIEowIBAAKCAQEA0Y1+
   });
 
   it('leaves safe regular text untouched', () => {
-    const raw = 'This is a normal conversation about React and Next.js performance optimizations.';
+    const raw = 'This is a normal conversation about React and Vite performance optimizations.';
     expect(redactSensitiveClientText(raw)).toBe(raw);
     expect(containsSensitiveData(raw)).toBe(false);
   });

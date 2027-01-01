@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +15,7 @@ const stableT = (key: string, values?: Record<string, string>) => {
   return key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

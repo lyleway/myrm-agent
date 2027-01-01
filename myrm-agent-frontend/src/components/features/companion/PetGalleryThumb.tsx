@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * PetGalleryThumb — lazy pixel-art thumbnail for Petdex gallery grids.

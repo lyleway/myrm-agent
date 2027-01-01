@@ -12,7 +12,7 @@
  * 个人大脑指挥中心面板共用的枚举守卫与文案格式化：未知枚举值原样回显，已知值走 memory 命名空间翻译。
  */
 
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import type { MemoryCommandTimelineEvent } from '@/services/memory/commandCenter';
 import type { MemoryType } from '@/services/memory';
 

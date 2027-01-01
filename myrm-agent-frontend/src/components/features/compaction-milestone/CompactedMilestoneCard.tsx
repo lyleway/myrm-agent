@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - CompactionEntry from ./compactionTypes
  * - ReadOnlyTimeMachineDrawer from ./ReadOnlyTimeMachineDrawer
- * - useTranslations from next-intl (namespace: 'compaction')
+ * - useTranslations from use-intl (namespace: 'compaction')
  *
  * [OUTPUT]
  * - CompactedMilestoneCard: 5-section structured summary capsule card with token savings & time machine
@@ -15,7 +14,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   Sparkles,
   ChevronDown,

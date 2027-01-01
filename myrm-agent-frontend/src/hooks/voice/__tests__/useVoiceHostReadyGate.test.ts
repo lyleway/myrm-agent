@@ -20,7 +20,7 @@ const voiceTranslationsMap: Record<string, string> = {
 };
 const stableVoiceT = (key: string) => voiceTranslationsMap[key] ?? key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableVoiceT,
 }));
 

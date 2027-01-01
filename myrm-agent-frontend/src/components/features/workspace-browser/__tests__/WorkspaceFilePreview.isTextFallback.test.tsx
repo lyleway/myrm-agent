@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { FileEntry } from '@/services/chat';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -53,7 +53,7 @@ vi.mock('@/lib/api', () => ({
   getStorageUrl: (url: string) => url,
 }));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   __esModule: true,
   default: (loader: () => Promise<unknown>) => {
     const DynamicComponent = (props: Record<string, unknown>) => {

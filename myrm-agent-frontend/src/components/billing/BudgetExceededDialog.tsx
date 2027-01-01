@@ -1,8 +1,7 @@
-'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,21 +35,26 @@ export default function BudgetExceededDialog() {
     setTopupLoading(true);
     try {
       const authToken = token || localStorage.getItem('auth_token');
-      const response = await fetch('/api/topup', {
+      const origin = window.location.origin;
+      const response = await fetch('/api/billing/topup', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ amount_usd: 5 }),
+        body: JSON.stringify({
+          amount_usd: 5,
+          success_url: `${origin}/payment/success?type=topup&session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${origin}/payment/cancel`,
+        }),
       });
       if (!response.ok) {
         toast.error(pricingT('checkoutFailed'));
         return;
       }
-      const data = (await response.json()) as { checkoutUrl?: string };
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
+      const data = (await response.json()) as { checkout_url?: string };
+      if (data.checkout_url) {
+        window.location.href = data.checkout_url;
       }
     } catch {
       toast.error(pricingT('checkoutFailed'));

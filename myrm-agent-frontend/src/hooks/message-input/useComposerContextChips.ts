@@ -13,7 +13,7 @@
  */
 
 import { useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore, { File as FileType } from '@/store/useChatStore';
 import type { MentionReference } from '@/store/chat/types/messages';
 import type { TurnCapabilitySelection } from '@/hooks/message-input/turnCapabilityOverrideCore';

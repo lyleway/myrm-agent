@@ -4,7 +4,7 @@ import { WikiConceptTree } from '../WikiConceptTree';
 import type { TreeNode } from '@/services/wikiService';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/hooks/ui/useMediaQuery', () => ({ useIsMobile: () => false }));
 
 const treeData: TreeNode[] = [

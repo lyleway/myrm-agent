@@ -77,7 +77,7 @@ describe('TauriConfigAdapter', () => {
     vi.restoreAllMocks();
   });
 
-  it('sync treats Next proxy HTTP 500 like Failed to fetch', async () => {
+  it('sync treats local proxy HTTP 500 like Failed to fetch', async () => {
     vi.mocked(fetch).mockResolvedValueOnce({
       ok: false,
       status: 500,

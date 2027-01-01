@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio } from '@/theme-engine/oklch';
-import { getHljsTheme, getStyles } from '../chatExportHtmlTemplates';
+import { getSyntaxTheme, getStyles } from '../chatExportHtmlTemplates';
 
 const MIN_CONTRAST = 4.5;
 const THEMES = ['light', 'dark'] as const;
@@ -60,7 +60,7 @@ function overlayOf(css: string, selector: RegExp): string {
 }
 
 const css = getStyles();
-const hljs = getHljsTheme();
+const syntaxTheme = getSyntaxTheme();
 
 describe('exported HTML text stays readable in both themes', () => {
   describe.each(THEMES)('%s', (theme) => {
@@ -106,7 +106,7 @@ describe('exported HTML text stays readable in both themes', () => {
     it('every syntax colour is readable on the code block', () => {
       const codeBackground = pick(palette, 'code-bg');
       const colours: string[] = [];
-      for (const line of hljs.split('\n')) {
+      for (const line of syntaxTheme.split('\n')) {
         const isDark = line.startsWith('[data-theme="dark"]');
         const colour = /\{color:(#[0-9a-fA-F]{3,6})\}/.exec(line)?.[1];
         if (colour && isDark === (theme === 'dark')) {

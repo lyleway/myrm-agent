@@ -8,7 +8,7 @@ import { WorkspaceFileBrowser } from '../WorkspaceFileBrowser';
 
 const withValues = (key: string, values?: Record<string, string>) => (values ? `${key}:${values.path}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => withValues,
 }));
 

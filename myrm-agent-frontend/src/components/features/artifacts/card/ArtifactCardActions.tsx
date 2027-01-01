@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,7 +16,7 @@
  * artifact kind, its file name, its local path and its publishing state.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   BookOpen,
   ChevronDown,

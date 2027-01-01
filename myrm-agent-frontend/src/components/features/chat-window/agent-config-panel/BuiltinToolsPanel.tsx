@@ -1,6 +1,5 @@
-'use client';
 
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import {
   Globe,
   Cable,
@@ -19,7 +18,7 @@ import {
   Store,
   Sparkles,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Label } from '@/components/primitives/label';
 import { Input } from '@/components/primitives/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';

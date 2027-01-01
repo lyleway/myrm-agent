@@ -14,7 +14,7 @@ const gate = vi.hoisted(() => ({ checkSearchServiceReady: vi.fn<() => Promise<bo
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

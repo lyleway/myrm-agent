@@ -16,7 +16,7 @@ type Locale = MockLocale;
 
 const locale = vi.hoisted(() => ({ current: 'en' as MockLocale }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale.current));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => locale.current));
 
 const TASK_ID = 'a1b2c3d4e5f6';
 const TITLES: Record<string, string> = { [TASK_ID]: 'Fix login', other: 'Write docs' };

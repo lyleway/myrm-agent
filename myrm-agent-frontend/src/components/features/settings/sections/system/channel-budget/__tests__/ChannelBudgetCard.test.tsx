@@ -17,7 +17,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ChannelBudgetCard from '../ChannelBudgetCard';
 import { AUDIT_TOGGLE, CHANNEL_KEY, channelStatus, policyOf, stableT, trashName } from './channelBudgetTestKit';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

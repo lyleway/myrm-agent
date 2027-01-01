@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * lucide-react::CreditCard, ShieldCheck, Clock, AlertCircle
  * @/lib/utils/classnameUtils::cn
- * next-intl::useTranslations (POS: Internationalization hook)
+ * use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * SpendReceiptBadge: 账本流水状态小芯片，展示商户、金额、状态与条目哈希记录标识
@@ -15,7 +14,7 @@
  */
 
 import React, { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CreditCard, ShieldCheck, Clock, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 

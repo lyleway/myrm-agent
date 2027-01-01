@@ -221,7 +221,7 @@ def wait_for_react_e2e_bridge(
             # with an old bridge object needs the cache-bypassing reload.
             if isinstance(target_url, str) and reload_passes < max_reload_passes:
                 reload_passes += 1
-                # Stale-Turbopack warm shells can render the app shell with an old
+                # Stale warm shells can render the app shell with an old
                 # bridge object missing attachToChat — cache-bypassing reload pulls
                 # the latest bundle so the contract's SEARCH_POLICY can bind.
                 reload_mcp_page(

@@ -12,9 +12,9 @@ import {
 import en from '../../../../../locales/en.json';
 import zh from '../../../../../locales/zh.json';
 
-// The global test setup replaces next-intl. A hand-written stub cannot show how a missing key behaves, so the real
+// The global test setup replaces use-intl. A hand-written stub cannot show how a missing key behaves, so the real
 // translator runs over the shipped messages, exactly as the settings components use it.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const locales = { en, zh } as const;
 

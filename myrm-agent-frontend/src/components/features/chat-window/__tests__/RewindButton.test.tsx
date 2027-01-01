@@ -5,7 +5,7 @@ import { useRewindStore } from '@/store/chat/useRewindStore';
 
 import { RewindButton } from '../RewindButton';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const button = () => screen.getByRole('button', { name: 'Rewind to here' });
 

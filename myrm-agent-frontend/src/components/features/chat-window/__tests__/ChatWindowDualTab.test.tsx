@@ -13,7 +13,7 @@ const navigationMock = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     replace: navigationMock.replace,
     push: navigationMock.push,
@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/',
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (key: string) => `${namespace || 'common'}.${key}`,
 }));
 
@@ -89,7 +89,7 @@ describe('ChatWindow Dual Tab [Chat | Trace]', () => {
     expect(screen.queryByTestId('execution-trace-view')).not.toBeInTheDocument();
   });
 
-  it('switches to trace tab view when trace tab button is clicked', () => {
+  it('switches to trace tab view when trace tab button is clicked', async () => {
     render(<ChatWindow id="session-dual-tab-1" />);
 
     const traceButton = screen.getByText('recovery.dualTabTrace').closest('button');
@@ -101,7 +101,7 @@ describe('ChatWindow Dual Tab [Chat | Trace]', () => {
       fireEvent.click(traceButton);
     });
 
-    expect(screen.getByTestId('execution-trace-view')).toBeInTheDocument();
+    expect(await screen.findByTestId('execution-trace-view')).toBeInTheDocument();
     expect(screen.getByText('Trace Timeline for session-dual-tab-1')).toBeInTheDocument();
     expect(screen.queryByTestId('chat-view')).not.toBeInTheDocument();
 

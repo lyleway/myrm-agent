@@ -7,7 +7,7 @@
 - app.core.channel_bridge.model_resolver::enrich_model_pricing, resolve_custom_model_pricing
 
 [OUTPUT]
-- Verifies custom pricing never mutates process-global catalog._REGISTERED.
+- Verifies custom pricing never mutates the process-global catalog snapshot.
 - Verifies two providers with the same raw model receive isolated call-scoped ModelPricing (including $0/$0).
 - Verifies auto-imported ``source='api'`` flat rates never clobber built-in catalog tiered_pricing.
 - Verifies explicit ``source='user'`` rates override only that caller's ModelConfig while leaving catalog tiers intact.
@@ -30,7 +30,7 @@ from app.core.types import ModelConfig
 @pytest.fixture(autouse=True)
 def _isolated_catalog_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
     """Confirm no test mutates process-global catalog registrations."""
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 def test_call_scoped_pricing_isolates_providers_and_leaves_global_catalog_clean() -> None:
@@ -97,7 +97,7 @@ def test_call_scoped_pricing_isolates_providers_and_leaves_global_catalog_clean(
     assert free_bill.usd == 0.0
 
     assert pricing_other is None
-    assert store._REGISTERED == {}
+    assert store.get_catalog_snapshot().source == 'bundled'
 
 
 def test_auto_imported_api_flat_price_preserves_catalog_tiered_pricing() -> None:
@@ -140,7 +140,7 @@ def test_explicit_user_price_applies_only_to_caller_and_keeps_catalog_tiers_for_
     assert enriched.model_pricing.input_cost_per_token == pytest.approx(5.0 / 1_000_000)
 
     # Global catalog was never mutated: another caller without override still gets vendor tiered pricing.
-    assert store._REGISTERED == {}
+    assert store.get_catalog_snapshot().source == 'bundled'
     assert sum(cost_per_token("dashscope/qwen3-max", 130_000, 1_000) or ()) == pytest.approx(0.405)
 
 

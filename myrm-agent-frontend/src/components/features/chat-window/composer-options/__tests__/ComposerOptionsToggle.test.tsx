@@ -6,7 +6,7 @@ import useChatStore from '@/store/useChatStore';
 
 import { ComposerOptionsToggle } from '../ComposerOptionsToggle';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 class ResizeObserverStub {
   observe() {}

@@ -8,12 +8,14 @@ import { spawnSync } from 'child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { collectChatUsedLocaleKeys, collectLocaleLeafPaths } from './shell-keys.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
 const languages = ['zh', 'en'];
 const namespacesRoot = resolve(rootDir, 'locales/namespaces');
 const manifestPath = resolve(namespacesRoot, 'manifest.json');
+const localeManifestPath = resolve(rootDir, 'src/i18n/locale-manifest.ts');
 
 /**
  * Concurrent readers (dev server, vitest, other sessions) must never observe a missing or
@@ -100,7 +102,60 @@ function loadCanonicalSchema() {
   throw new Error('locales/zh.json is invalid and manifest.json is unavailable');
 }
 
-function splitLocale(lang, canonicalNamespaces, canonicalSettingsSections) {
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function buildSubset(node, prefix, keep) {
+  if (!isPlainObject(node)) {
+    return keep.has(prefix) ? node : undefined;
+  }
+  const out = {};
+  let has = false;
+  for (const [key, value] of Object.entries(node)) {
+    const child = buildSubset(value, prefix ? `${prefix}.${key}` : key, keep);
+    if (child !== undefined) {
+      out[key] = child;
+      has = true;
+    }
+  }
+  return has ? out : undefined;
+}
+
+function buildComplement(node, prefix, keep) {
+  if (!isPlainObject(node)) {
+    return keep.has(prefix) ? undefined : node;
+  }
+  const out = {};
+  let has = false;
+  for (const [key, value] of Object.entries(node)) {
+    const child = buildComplement(value, prefix ? `${prefix}.${key}` : key, keep);
+    if (child !== undefined) {
+      out[key] = child;
+      has = true;
+    }
+  }
+  return has ? out : undefined;
+}
+
+function splitShellNamespace(namespace, value, usedPaths) {
+  const hasAnyUsed = [...usedPaths].some((path) => path.startsWith(`${namespace}.`));
+  if (!hasAnyUsed) {
+    return { shell: undefined, deferred: value };
+  }
+  const shell = buildSubset(value, namespace, usedPaths);
+  const deferred = buildComplement(value, namespace, usedPaths);
+  return { shell, deferred };
+}
+
+function splitShellSettingsSection(section, value, usedPaths) {
+  const prefix = `settings.${section}`;
+  const shell = buildSubset(value, prefix, usedPaths);
+  const deferred = buildComplement(value, prefix, usedPaths);
+  return { shell, deferred };
+}
+
+function splitLocale(lang, canonicalNamespaces, canonicalSettingsSections, usedPaths) {
   const sourcePath = resolve(rootDir, `locales/${lang}.json`);
   let messages = tryParseJson(sourcePath);
   if (messages === null) {
@@ -126,15 +181,64 @@ function splitLocale(lang, canonicalNamespaces, canonicalSettingsSections) {
     writeJson(targetFile, settings[section] ?? {});
   }
 
-  pruneStale(localeDir, new Set([...namespaceFiles, 'settings']));
+  const manifestSource = readFileSync(localeManifestPath, 'utf-8');
+  const deferredMatch = manifestSource.match(/DEFERRED_NAMESPACES\s*=\s*\[([\s\S]*?)\]\s*as const/);
+  const settingsMatch = manifestSource.match(/SSR_SHELL_SETTINGS_SECTIONS\s*=\s*\[([\s\S]*?)\] as const/);
+  if (!deferredMatch || !settingsMatch) {
+    throw new Error('Could not parse shell bundle configuration from src/i18n/locale-manifest.ts');
+  }
+  const parseQuoted = (block) => [...block.matchAll(/'([^']+)'/g)].map((match) => match[1]);
+  const deferredNamespaces = new Set(parseQuoted(deferredMatch[1]));
+  const shellSettingsSections = new Set(parseQuoted(settingsMatch[1]));
+  const shellPayload = {};
+  const deferredPayload = {};
+  for (const namespace of canonicalNamespaces) {
+    const value = messages[namespace] ?? {};
+    if (deferredNamespaces.has(namespace)) {
+      deferredPayload[namespace] = value;
+      continue;
+    }
+    const { shell, deferred } = splitShellNamespace(namespace, value, usedPaths);
+    if (shell !== undefined) {
+      shellPayload[namespace] = shell;
+    }
+    if (deferred !== undefined) {
+      deferredPayload[namespace] = deferred;
+    }
+  }
+  shellPayload.settings = {};
+  deferredPayload.settings = {};
+  for (const section of canonicalSettingsSections) {
+    const value = settings[section] ?? {};
+    if (shellSettingsSections.has(section)) {
+      const { shell, deferred } = splitShellSettingsSection(section, value, usedPaths);
+      if (shell !== undefined) {
+        shellPayload.settings[section] = shell;
+      }
+      if (deferred !== undefined) {
+        deferredPayload.settings[section] = deferred;
+      }
+    } else {
+      deferredPayload.settings[section] = value;
+    }
+  }
+  writeJson(resolve(localeDir, 'shell.json'), shellPayload);
+  writeJson(resolve(localeDir, 'deferred.json'), deferredPayload);
+
+  pruneStale(localeDir, new Set([...namespaceFiles, 'shell.json', 'deferred.json', 'settings']));
   pruneStale(settingsDir, new Set(canonicalSettingsSections.map((section) => `${section}.json`)));
 }
 
 ensureMonolithLocales();
 const { namespaces, settingsSections, manifestNamespaces } = loadCanonicalSchema();
+const canonicalZh = tryParseJson(resolve(rootDir, 'locales/zh.json'));
+if (canonicalZh === null) {
+  throw new Error('locales/zh.json is unreadable; cannot derive the chat shell key set');
+}
+const shellUsedPaths = collectChatUsedLocaleKeys(rootDir, collectLocaleLeafPaths(canonicalZh));
 
 for (const lang of languages) {
-  splitLocale(lang, namespaces, settingsSections);
+  splitLocale(lang, namespaces, settingsSections, shellUsedPaths);
   console.log(`split locale namespaces: ${lang}`);
 }
 

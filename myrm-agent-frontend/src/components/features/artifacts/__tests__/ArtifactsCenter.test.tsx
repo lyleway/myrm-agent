@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 vi.mock('@/components/features/app-host/InstalledAppsList', () => ({
   InstalledAppsList: () => <div data-testid="installed-apps" />,
 }));

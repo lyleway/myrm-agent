@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,8 +17,8 @@
  */
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { toast } from '@/hooks/shared/useToast';
 import {
   dryRunRollbackMemoryImport,

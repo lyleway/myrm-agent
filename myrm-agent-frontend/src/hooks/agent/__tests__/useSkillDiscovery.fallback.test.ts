@@ -15,7 +15,7 @@ const services = vi.hoisted(() => ({
 // The wording a failure without a message of its own falls back to comes from the locale files, never from the hook.
 const { translated } = vi.hoisted(() => ({ translated: (key: string) => `translated:${key}` }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => translated }));
+vi.mock('use-intl', () => ({ useTranslations: () => translated }));
 vi.mock('@/services/skill', () => ({
   searchDiscoverySkills: services.search,
   listRecommendedSkills: vi.fn(),

@@ -900,9 +900,9 @@ Agent-in-Sandbox（Local/Tauri）：`InMemorySessionStore` 保存临时会话，
 
 #### 技术栈
 
-- **框架**：Next.js 14 + TypeScript
-- **UI库**：shadcn/ui（Dialog, Button, Alert）
-- **国际化**：next-intl
+- **框架**：React 19 + TypeScript（Vite 静态 SPA）
+- **UI库**：Tailwind CSS + 项目组件库（Radix 原语）
+- **国际化**：use-intl
 - **实时通信**：EventSource (SSE)
 - **状态管理**：React useState hooks
 

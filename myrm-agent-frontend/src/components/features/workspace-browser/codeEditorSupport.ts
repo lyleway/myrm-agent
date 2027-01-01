@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Where the workspace file editor is the full code editor (Monaco) and where it stays the plain textarea.

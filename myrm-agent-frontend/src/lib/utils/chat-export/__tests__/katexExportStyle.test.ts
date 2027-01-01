@@ -77,14 +77,14 @@ describe('getKatexExportStyle', () => {
     const sheet = addStylesheet(
       '@font-face{font-family:KaTeX_Main;src:url(a.woff) format("woff"),url("b.woff2") format("woff2")}.katex{color:inherit}',
     );
-    Object.defineProperty(sheet, 'href', { value: 'https://app.example/_next/static/css/app.css' });
+    Object.defineProperty(sheet, 'href', { value: 'https://app.example/assets/app.css' });
     const fetchStub = stubFonts();
     const { getKatexExportStyle } = await loadModule();
 
     const css = await getKatexExportStyle();
 
     expect(fetchStub).toHaveBeenCalledTimes(1);
-    expect(fetchStub.mock.calls[0][0].href).toBe('https://app.example/_next/static/css/b.woff2');
+    expect(fetchStub.mock.calls[0][0].href).toBe('https://app.example/assets/b.woff2');
     expect(css).toContain(`base64,${Buffer.from('b.woff2').toString('base64')}`);
   });
 

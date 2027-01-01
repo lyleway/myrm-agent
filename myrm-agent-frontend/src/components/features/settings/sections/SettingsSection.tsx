@@ -1,4 +1,3 @@
-'use client';
 
 import { memo, ReactNode } from 'react';
 

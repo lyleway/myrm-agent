@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanTaskExecutorRow — the task drawer's "runs on" row: switch a task between the built-in worker and one of the

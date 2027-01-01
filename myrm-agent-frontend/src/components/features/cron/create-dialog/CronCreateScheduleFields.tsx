@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与派生调度), ../cron-blueprints::{CRON_PRESETS, humanizeSchedule} (POS: 预设与调度文案 SSOT), @/lib/utils/cronEstimate (POS: 月度执行次数展示与频率风险), ../CronDeployModeNotice (POS: 部署感知提示)
@@ -6,7 +5,7 @@
  * [POS] 自定义创建流程的“何时跑”区块：切到单次调度会把会话模式重置为独立会话；高频（风险等级 high）时估算卡以琥珀色警示；单次调度不显示部署提示。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { CalendarDays, Sparkles } from 'lucide-react';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';

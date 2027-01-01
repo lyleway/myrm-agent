@@ -9,9 +9,8 @@
  * [POS]
  * 连接对话框的展示层：无状态，仅在不可达或云端不支持时渲染，文案全部来自 i18n。
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import type { ProbeRecommendedMode, ProbeStatus } from './probe';
 

@@ -7,7 +7,7 @@ import ModelImportDialog from '../ModelImportDialog';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 interface DiscoveryResult {
   models: { id: string; name: string }[];

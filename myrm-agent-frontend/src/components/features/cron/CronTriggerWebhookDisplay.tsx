@@ -1,8 +1,7 @@
-'use client';
 
 import { useCallback, useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { Copy, Eye, EyeOff, Terminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';

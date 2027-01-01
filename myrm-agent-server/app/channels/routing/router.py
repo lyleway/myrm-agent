@@ -234,10 +234,11 @@ class AgentRouter(
             except ValueError as e:
                 logger.warning("Skipped invalid extra command '/%s': %s", cmd.name, e)
         self._fx = MessageEffects(bus)
+        self._context_buffer = GroupContextBuffer()
         self._resolver = PolicyResolver(
             pairing=pairing_store,
             policy=policy_provider,
-            context_buffer=GroupContextBuffer(),
+            context_buffer=self._context_buffer,
             fx=self._fx,
             get_channel=bus.get_channel,
         )
@@ -304,6 +305,10 @@ class AgentRouter(
     def set_inbound_journal(self, journal: InboundJournal | None) -> None:
         """Inject inbound journal for crash recovery. Called by Gateway before start."""
         self._inbound_journal = journal
+
+    def forget_group_context(self, channel: str, chat_id: str | None = None) -> None:
+        """Drop the buffered group chatter of a channel, or of one chat, when its ledger rows are cleared."""
+        self._context_buffer.forget(channel, chat_id)
 
     def set_reaction_policy(self, policy: ReactionPolicy) -> None:
         """Replace reaction policy at runtime (e.g. after channels config save)."""

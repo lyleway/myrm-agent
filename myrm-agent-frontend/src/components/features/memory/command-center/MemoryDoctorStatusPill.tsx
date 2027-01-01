@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./memoryDoctorModel (POS: 就绪度取值守卫与翻译函数类型)

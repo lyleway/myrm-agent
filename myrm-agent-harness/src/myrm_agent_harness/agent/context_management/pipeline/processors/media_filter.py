@@ -97,14 +97,25 @@ class MediaFilterProcessor(BaseProcessor):
         supports_vision = context.metadata.get("supports_vision", True)
         rejects_media = False
 
-        model_name = context.metadata.get("model_name")
+        model_name = context.metadata.get("model_name") or context.merged_context.get("model_name")
         if model_name and isinstance(model_name, str):
+            from myrm_agent_harness.toolkits.llms.allowed_tools_capability import (
+                normalize_model_capability_key,
+            )
             from myrm_agent_harness.toolkits.llms.capability_learner import (
                 get_capability_learner,
             )
 
+            raw_base = (
+                context.metadata.get("api_base")
+                or context.metadata.get("base_url")
+                or context.merged_context.get("api_base")
+                or context.merged_context.get("base_url")
+            )
+            api_base = raw_base.strip() if isinstance(raw_base, str) and raw_base.strip() else None
+            capability_key = normalize_model_capability_key(model_name, api_base=api_base)
             learner = get_capability_learner()
-            if learner.get(model_name, CAPABILITY_REJECTS_MEDIA, False):
+            if learner.get(capability_key, CAPABILITY_REJECTS_MEDIA, False):
                 rejects_media = True
 
         strip_all = not supports_vision or rejects_media

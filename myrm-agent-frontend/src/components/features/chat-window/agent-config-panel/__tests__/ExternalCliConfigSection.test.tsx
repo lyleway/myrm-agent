@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   detect: (async () => []) as () => Promise<unknown[]>,
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock('@/services/config', () => ({

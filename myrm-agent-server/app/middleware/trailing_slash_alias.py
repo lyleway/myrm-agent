@@ -9,7 +9,7 @@
 - ``register_trailing_slash_aliases``：构建别名集合并挂载中间件，返回别名端点数量
 
 [POS]
-传输层路径规范化中间件。桌面与 WebUI 经 Next ``rewrites`` 代理转发到后端时，``/api/v1/:path*``
+传输层路径规范化中间件。桌面与 WebUI 经本地开发/静态代理转发到后端时，``/api/v1/:path*``
 会吃掉尾斜杠，令 FastAPI 的 ``redirect_slashes`` 对 ``/api/v1/chats`` 发出
 ``307 Location: http://127.0.0.1:8080/api/v1/chats/``：浏览器跟随该跨源跳转后因缺少
 ``Access-Control-Allow-Origin`` 直接失败，会话列表与项目列表因此加载失败（发送框随之锁死）。

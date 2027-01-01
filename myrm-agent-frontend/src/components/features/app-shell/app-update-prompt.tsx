@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [POS] Tauri 桌面端自动更新提示组件
@@ -10,8 +9,8 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { useAppUpdate, type AppUpdatePhase } from '@/hooks/tauri/useAppUpdate';

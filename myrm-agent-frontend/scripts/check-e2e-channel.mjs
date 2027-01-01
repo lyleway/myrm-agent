@@ -39,7 +39,7 @@ const PUBLIC_TEXT_EXTENSIONS = new Set(['.js', '.mjs', '.html', '.json']);
 
 /** 开发桥组件的挂载点：文件 → 它被允许导入的开发桥模块。挂载处是否受守卫由规则 1 判定。 */
 const BRIDGE_MOUNTS = new Map([
-  ['src/app/layout.tsx', new Set(['@/components/dev/E2eBridgeLoader'])],
+  ['src/main.tsx', new Set(['@/components/dev/E2eBridgeLoader'])],
   ['src/components/layout/AppLayout.tsx', new Set(['@/components/dev/E2ECompanionBridge'])],
 ]);
 /**

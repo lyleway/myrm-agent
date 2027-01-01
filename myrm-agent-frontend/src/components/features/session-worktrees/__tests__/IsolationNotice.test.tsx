@@ -6,7 +6,7 @@ import type { Isolation, SetupResult, SkippedRoot } from '@/services/sessionWork
 import { IsolationNotice } from '../IsolationNotice';
 import { worktree } from './fixtures';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const outcome = (overrides: Partial<Isolation> = {}): Isolation => ({
   worktrees: [worktree()],

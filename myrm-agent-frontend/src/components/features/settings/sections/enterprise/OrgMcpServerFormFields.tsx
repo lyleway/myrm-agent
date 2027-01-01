@@ -1,4 +1,3 @@
-'use client';
 
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';

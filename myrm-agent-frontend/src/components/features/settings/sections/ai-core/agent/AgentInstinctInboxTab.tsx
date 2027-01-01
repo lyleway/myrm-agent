@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] services/skill::listSkillDrafts, approveSkillDraft, rejectSkillDraft (POS: Skill drafts HTTP client)
@@ -8,7 +7,7 @@
  */
 
 import { useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Sparkles, Check, X, Clock } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { listSkillDrafts, approveSkillDraft, rejectSkillDraft, type SkillDraft } from '@/services/skill';

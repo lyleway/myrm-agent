@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - `@/lib/cron/schedulerHealth` (`subscribeSchedulerHealth`)
- * - `next-intl` (`cron.schedulerBanner`, `common.close`)
+ * - `use-intl` (`cron.schedulerBanner`, `common.close`)
  *
  * [OUTPUT]
  * - `CronSchedulerHealthBanner`: AppLayout top alert when scheduler is degraded/stopped
@@ -10,12 +10,11 @@
  * [POS]
  * Surfaces scheduler engine health outside the Cron settings page (Chat-only users).
  */
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { usePathname } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, X } from 'lucide-react';
 import { subscribeSchedulerHealth, type SchedulerHealth } from '@/lib/cron/schedulerHealth';
 import { cn } from '@/lib/utils/classnameUtils';

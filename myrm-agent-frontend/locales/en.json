@@ -6359,6 +6359,7 @@
       "loadError": "Failed to load",
       "saveChanges": "Save Changes",
       "truncated": "Showing first {count} of {total} rows",
+      "previewLimited": "Showing first {rows} rows and {columns} columns (preview limit reached)",
       "draftRecovered": "An unsaved draft was recovered. Your previous edits have been restored.",
       "discardDraft": "Discard draft",
       "fidelityWarning": "This file contains {features} that may not be fully preserved after editing. Download a backup before saving.",
@@ -6542,6 +6543,8 @@
       "notReactCodeHint": "This file is not a valid React component and cannot be previewed live",
       "renderError": "Component Render Failed",
       "renderErrorHint": "Please check if the code has syntax errors",
+      "unsupportedDependency": "Unsupported library: {dependency}",
+      "unsupportedDependencyHint": "Offline preview only supports built-in whitelisted libraries. Use the Skill sandbox for other packages.",
       "retry": "Retry",
       "loading": "Loading...",
       "compileError": "Compile Error",
@@ -6968,7 +6971,7 @@
         "oidc": "Continue with SSO"
       },
       "backToLogin": "Back to sign in",
-      "unavailableHint": "Google sign-in is unavailable. Verify control plane Google OAuth settings and NEXT_PUBLIC_CP_BASE_URL.",
+      "unavailableHint": "Google sign-in is unavailable. Verify control plane Google OAuth settings and VITE_CP_BASE_URL.",
       "desktopDescription": "Sign-in complete. Return to the desktop app to finish connecting.",
       "openInDesktop": "Open in desktop app"
     }
@@ -8468,7 +8471,7 @@
       "retentionDays": "30 Days",
       "secretScrubberActive": "Common credentials masked before storage",
       "clearHistory": "Clear Ambient Context",
-      "clearConfirm": "Are you sure you want to clear all ambient message records for this channel? This action cannot be undone (GDPR compliant).",
+      "clearConfirm": "Are you sure you want to clear all message records for this channel? This action cannot be undone (GDPR compliant).",
       "clearedSuccess": "Successfully cleared records",
       "clearing": "Clearing...",
       "refresh": "Refresh Metrics",
@@ -9880,6 +9883,7 @@
       "git_metadata_write": "This action would change Git settings that can run commands later: {subject}",
       "sensitive_file": "This file may contain private information: {subject}",
       "domain_requires_approval": "This domain is not on the allowed list: {subject}",
+      "credential_fill": "This would fill a saved login into the page: {subject}",
       "shell_threat": "This command needs your confirmation before it runs: {subject}"
     },
     "highRiskIntercepted": {
@@ -10667,7 +10671,10 @@
         "tools_none_enabled": "No built-in tools are turned on.",
         "search_not_configured": "No search service is set up.",
         "computer_use_in_sandbox": "Computer Use may be limited in this environment.",
-        "local_skills_unavailable": "Local skills are not available in this environment."
+        "local_skills_unavailable": "Local skills are not available in this environment.",
+        "model_deprecated": "Bound model is deprecated ({names}). Please migrate to a supported model manually.",
+        "model_unavailable": "Bound model is currently unavailable ({names}). Please select another model.",
+        "model_probe_failed": "Unable to verify model availability right now ({names}). Your current binding is kept."
       },
       "fallback": {
         "ready": "Ready",
@@ -13164,7 +13171,7 @@
     "processLabel": "Process",
     "pidLabel": "PID",
     "noActivePorts": "No active dev ports listening",
-    "noActivePortsHint": "Processes like Vite, Next.js or FastAPI started in your workspace will automatically be captured here",
+    "noActivePortsHint": "Processes like Vite, Astro or FastAPI started in your workspace will automatically be captured here",
     "activeServicesCount": "{count} services running",
     "viewportDesktop": "Desktop View (100%)",
     "viewportTablet": "Tablet View (768px)",
@@ -15461,6 +15468,7 @@
           "fileWrite": "File Write",
           "browserNavigate": "Browser Navigate",
           "browserFill": "Form Fill",
+          "browserCredential": "Saved Login Fill",
           "browserSession": "Session Mgmt"
         },
         "notice": {
@@ -15768,6 +15776,7 @@
         "code_interpreter": "Commands & Code",
         "browser_navigate": "Browser Navigate",
         "browser_fill": "Browser Fill Form",
+        "browser_credential": "Saved Login Fill",
         "browser_upload": "Browser Upload",
         "browser_download": "Browser Download",
         "browser_session": "Browser Session",
@@ -15952,13 +15961,45 @@
         "title": "Delete Provider {name}",
         "description": "Please review the usage of this provider before deleting.",
         "warningTitle": "Provider in Use",
-        "warningDescription": "This provider is being used by {count} agent(s). Force deleting will clear these references.",
+        "warningDescription": "This provider is referenced by {count} binding(s). Force deleting will clear all references without switching them to another provider.",
         "safeToDelete": "No agents are using this provider. Safe to delete.",
         "cancel": "Cancel",
         "delete": "Delete",
         "forceDelete": "Force Delete (Clear References)",
         "checkFailed": "Failed to check usage",
-        "deleteFailed": "Failed to delete"
+        "deleteFailed": "Failed to delete",
+        "disableTitle": "Disable Provider {name}",
+        "disableDescription": "Please review all active bindings before disabling this provider.",
+        "disableWarningDescription": "This provider is referenced by {count} binding(s). Disabling will clear all references without switching them to another provider.",
+        "safeToDisable": "No active bindings are using this provider. Safe to disable.",
+        "disable": "Disable",
+        "forceDisable": "Disable & Clear References",
+        "disableFailed": "Failed to disable",
+        "slotRoleFallback": "Fallback",
+        "slotRoleFallbacks": "Fallback Chain",
+        "bindingTypes": {
+          "agentPrimary": "Agent",
+          "agentFallback": "Agent Fallback",
+          "agentSafetyFallback": "Agent Safety Fallback",
+          "agentRoutingLight": "Agent Light Route",
+          "agentRoutingReasoning": "Agent Reasoning Route",
+          "agentMoaPreset": "Multi-Model Review",
+          "subagentPreset": "Sub-agent Preset",
+          "defaultModelSlot": "Default Model",
+          "cronJob": "Scheduled Task"
+        },
+        "slotLabels": {
+          "baseModel": "Primary Model",
+          "liteModel": "Quick Model",
+          "fastModeModel": "Fast Mode",
+          "visionFallbackModel": "Vision Fallback",
+          "videoFallbackModel": "Video Fallback",
+          "codeModel": "Coding Model",
+          "longDocModel": "Long Document Model",
+          "backgroundEvolutionModel": "Background Maintenance",
+          "routingLightModel": "Smart Routing (Light)",
+          "routingReasoningModel": "Smart Routing (Reasoning)"
+        }
       },
       "title": "Model Service",
       "opencodeContributor": {
@@ -16036,6 +16077,9 @@
       "egressProxy": "Egress Proxy",
       "egressProxyPlaceholder": "e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080",
       "egressProxyDescription": "Configure a dedicated egress proxy for this provider to achieve IP isolation and anti-ban defense.",
+      "discoveryTimeout": "Model Discovery Timeout",
+      "discoveryTimeoutDescription": "Maximum wait time when fetching the model list (default 8s, range 3–60s). Useful for cold-start or slow endpoints.",
+      "discoveryTimeoutUnit": "sec",
       "testProxy": "Test Proxy",
       "proxyConnected": "Proxy connected",
       "proxyFailed": "Proxy connection failed",
@@ -16093,6 +16137,10 @@
         "refreshNoDataDesc": "This model may not be in the model catalog. You can manually edit the info.",
         "saveSuccess": "Model info saved",
         "vision": "Vision",
+        "visionModeAuto": "Auto",
+        "visionModeEnabled": "On",
+        "visionModeDisabled": "Off",
+        "visionTriStateHint": "Auto follows the model catalog or server default and falls back automatically if images are rejected; On/Off overrides image support explicitly.",
         "functionCalling": "Tool Calling",
         "reasoning": "Reasoning",
         "audioInput": "Audio Input",
@@ -16101,6 +16149,10 @@
         "promptCaching": "Prompt Caching",
         "maxContextTokens": "Max Context Tokens",
         "contextTokensHint": "Used to display context usage",
+        "defaultContextFallbackHint": "Context window is not listed for this model; estimated at 128K by default. Enter the exact limit above if known.",
+        "contextExceedsHardLimitHint": "Entered value exceeds the server's active limit ({limit}); {limit} will be used at runtime. Lower it here or raise the local server limit.",
+        "maxOutputTokens": "Max Output Tokens",
+        "maxOutputTokensHint": "Maximum tokens per response; overrides the catalog default when set",
         "noInfoHint": "No info for this model. You can fill it in manually.",
         "contextLabel": "Context",
         "capabilities": "Capabilities",
@@ -16370,7 +16422,17 @@
         "reindexPartial": "{migrated} migrated, {failed} could not be migrated. Try again to retry them.",
         "reindexError": "Migration was interrupted. Try again to continue where it left off."
       },
-      "modelRestricted": "Restricted by organization policy"
+      "modelRestricted": "Restricted by organization policy",
+      "pinnedFallback": {
+        "triggerTooltip": "Pinned model {model} is unavailable; temporarily using the global default.",
+        "banner": "Pinned model {model} is unavailable ({reason}). Using the global default for now; your saved binding was not changed.",
+        "reasons": {
+          "provider_missing": "provider removed",
+          "provider_disabled": "provider disabled",
+          "provider_no_auth": "missing credentials",
+          "model_not_enabled": "model disabled"
+        }
+      }
     },
     "modelCapabilities": {
       "vision": "Vision",
@@ -19841,7 +19903,7 @@
       "config": {
         "title": "System Configuration",
         "closeToTray": "Close to Tray",
-        "closeToTrayDesc": "Keep application running in background when closing window",
+        "closeToTrayDesc": "Save drafts, release the window and keep the app running in the background when closing the main window",
         "autoLaunchAtLogin": "Launch at Login",
         "autoLaunchAtLoginDesc": "Start MyrmAgent automatically when you log in. Runs in tray — IM channels and scheduled tasks are ready instantly.",
         "globalShortcut": "Global Shortcut",
@@ -19873,10 +19935,8 @@
         "requirePasswordDesc": "Require password when accessing WebUI",
         "restartRequired": "Restart Required",
         "restartRequiredDesc": "Configuration changes will take effect after restarting the application",
-        "webuiPort": "WebUI port (Next.js)",
-        "webuiPortDesc": "Primary port users open in the browser",
-        "apiPort": "API port (FastAPI)",
-        "apiPortDesc": "Internal API service port",
+        "apiPort": "WebUI & API port (FastAPI + SPA)",
+        "apiPortDesc": "Single port serving both the WebUI SPA and the API",
         "storageTitle": "Storage Location",
         "storageCurrentPath": "Current Data Directory",
         "storageUsed": "Used",
@@ -19951,7 +20011,7 @@
         "rollbackFailed": "Couldn't restore the last working connection. Please try again shortly.",
         "activeSessionsDialog": {
           "title": "Active sessions detected",
-          "description": "{count, plural, one {# session is} other {# sessions are}} still generating on the current connection. Switching may interrupt {count, plural, one {that session} other {those sessions}}; saved session history is kept.",
+          "description": "{count, plural, one {# session is} other {# sessions are}} still generating on the current connection. They keep running on their host after the switch; saved session history is kept.",
           "confirm": "Continue anyway",
           "cancel": "Cancel"
         }
@@ -21697,14 +21757,8 @@
       "description": "Executable tool packs for frequently visited sites — accelerate repeated browser tasks",
       "loading": "Loading domain skills...",
       "empty": "No domain skills installed",
-      "builtinBadge": "Built-in",
-      "userBadge": "User",
       "tools": "{count} tools",
-      "domains": "Domains",
-      "delete": "Delete skill",
-      "deleteSuccess": "Domain skill \"{name}\" removed",
-      "deleteFailed": "Failed to delete domain skill",
-      "confirmDelete": "Remove domain skill \"{name}\"? This cannot be undone."
+      "domains": "Domains"
     },
     "savedSessions": {
       "title": "Saved Browser Sessions",

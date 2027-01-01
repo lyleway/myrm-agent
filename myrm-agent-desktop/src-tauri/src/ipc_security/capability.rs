@@ -13,7 +13,7 @@
 //! ACL 层（Tauri 在命令入口按「窗口 × 来源」放行）与 `policy.rs`（应用层按窗口面放行）的接缝。
 //! 应用命令的授权由 `authorize_request` 逐条派生，不手写第二份清单；本文件只声明内核与官方
 //! 插件命令的授权。同一 capability 同时覆盖 Local 来源（`tauri://` 壳页、dev 服务）与发布版
-//! 的 Next.js 回环页（Remote），因此开发与发布得到同一张权限表。
+//! 的静态 SPA 回环页（Remote），因此开发与发布得到同一张权限表。
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, Runtime};

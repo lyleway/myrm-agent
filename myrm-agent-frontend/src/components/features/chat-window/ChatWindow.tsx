@@ -1,18 +1,17 @@
-'use client';
 
 import { useEffect, useLayoutEffect, memo, useCallback, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import dynamic from '@/lib/dynamic';
+import { useRouter } from '@/lib/router';
 import EmptyChat from './EmptyChat';
 import MessageListSkeleton from './MessageListSkeleton';
 import { Settings } from 'lucide-react';
-import Link from 'next/link';
-import NextError from 'next/error';
+import Link from '@/lib/router-link';
+
 import useChatStore from '@/store/useChatStore';
 import useConfigStore from '@/store/useConfigStore';
 import { useShallow } from 'zustand/react/shallow';
 import { usePendingMemoryToast } from '@/hooks/shared/usePendingMemoryToast';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import ToolApprovalDialog from './ToolApprovalDialog';
 import ToolApprovalExpiryWatcher from './ToolApprovalExpiryWatcher';
 import YoloModeBanner from './YoloModeBanner';
@@ -23,9 +22,7 @@ import WorkspaceTrustBanner from '@/components/features/project-workspace/Worksp
 import { useProjectStore } from '@/store/useProjectStore';
 import ChatWindowSatellites, { GoalControlPlane, GoalStatusCard } from './ChatWindowSatellites';
 import { LoopStatusBar } from './LoopStatusBar';
-import SessionAdvisorPanel from '@/components/features/copilot/SessionAdvisorPanel';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
-import PendingMemoryDialog from '@/components/features/memory/pending/PendingMemoryDialog';
 import MemoryConflictChatBanner from '@/components/features/memory/pending/MemoryConflictChatBanner';
 import { useMemoryStore } from '@/store/memory';
 import Chat from './Chat';
@@ -36,9 +33,25 @@ import { useAsyncAgentStream } from './useAsyncAgentStream';
 import { useChatSystemNotifications } from './useChatSystemNotifications';
 import { useSessionAdvisor } from './useSessionAdvisor';
 import { useInspectorInstructions } from './useInspectorInstructions';
-import { ExtensionUIModal } from '../extension-ui';
 import { useExtensionUIStore } from '@/store/useExtensionUIStore';
-import ExecutionTraceTimeline from '@/components/features/settings/sections/system/ExecutionTraceTimeline';
+
+const PendingMemoryDialog = dynamic(() => import('@/components/features/memory/pending/PendingMemoryDialog'), {
+  ssr: false,
+});
+
+const SessionAdvisorPanel = dynamic(() => import('@/components/features/copilot/SessionAdvisorPanel'), {
+  ssr: false,
+});
+
+const ExtensionUIModal = dynamic(
+  () => import('../extension-ui').then((module) => ({ default: module.ExtensionUIModal })),
+  { ssr: false },
+);
+
+const ExecutionTraceTimeline = dynamic(
+  () => import('@/components/features/settings/sections/system/ExecutionTraceTimeline'),
+  { ssr: false },
+);
 
 const ArtifactPortal = dynamic(() => import('../artifacts/ArtifactPortal'), {
   ssr: false,
@@ -74,6 +87,7 @@ interface ChatWindowProps {
 const ChatWindow = ({ id }: ChatWindowProps) => {
   const router = useRouter();
   const commonT = useTranslations('common');
+  const metadataT = useTranslations('metadata');
   const isGoalsEnabled = useFeatureGateStore((s) => s.isEnabled('goals_system'));
   const [activeTab, setActiveTab] = useState<ChatWindowTab>('chat');
   const advisor = useSessionAdvisor();
@@ -131,6 +145,8 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
   const pendingMemories = useMemoryStore((s) => s.pendingMemories);
   const conflictCount = useMemoryStore((s) => s.conflictCount);
   const openConfirmDialog = useMemoryStore((s) => s.openConfirmDialog);
+  const pendingMemoryDialogOpen = useMemoryStore((s) => s.isConfirmDialogOpen && s.currentPendingMemory !== null);
+  const extensionUIRequested = useExtensionUIStore((s) => s.activeRequest !== null);
   usePendingMemoryToast();
 
   const handlePendingMemoryClick = useCallback(() => {
@@ -144,7 +160,12 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
   }, [conflictCount, pendingMemories, openConfirmDialog, router]);
 
   if (notFound) {
-    return <NextError statusCode={404} />;
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen gap-2" data-testid="chat-not-found">
+        <p className="text-4xl font-semibold text-foreground">404</p>
+        <p className="text-sm text-muted-foreground">{metadataT('notFoundTitle')}</p>
+      </div>
+    );
   }
 
   if (loadError) {
@@ -159,7 +180,7 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
       <>
         <ToolApprovalDialog />
         <ToolApprovalExpiryWatcher />
-        <PendingMemoryDialog />
+        {pendingMemoryDialogOpen ? <PendingMemoryDialog /> : null}
 
         <div className="flex h-full w-full">
           <div className="flex-1 min-w-0 flex flex-col">
@@ -218,16 +239,16 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
           onDesktopInspectorInstruction={handleDesktopInspectorInstruction}
         />
         {isGoalsEnabled ? <GoalStatusCard /> : null}
-        {id ? (
+        {id && advisor.open ? (
           <SessionAdvisorPanel
             chatId={id}
-            open={advisor.open}
+            open
             onOpenChange={advisor.onOpenChange}
             initialQuestion={advisor.question}
             selectionSnippet={advisor.selection}
           />
         ) : null}
-        <ExtensionUIModal />
+        {extensionUIRequested ? <ExtensionUIModal /> : null}
       </>
     );
   }
@@ -259,7 +280,7 @@ const ChatWindow = ({ id }: ChatWindowProps) => {
         onDesktopInspectorInstruction={handleDesktopInspectorInstruction}
       />
       {isGoalsEnabled ? <GoalStatusCard /> : null}
-      <ExtensionUIModal />
+      {extensionUIRequested ? <ExtensionUIModal /> : null}
     </>
   );
 };

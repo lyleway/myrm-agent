@@ -1,4 +1,3 @@
-'use client';
 
 import { cn } from '@/lib/utils/classnameUtils';
 import type { ThemeProfileRecipe } from '@/theme-engine';

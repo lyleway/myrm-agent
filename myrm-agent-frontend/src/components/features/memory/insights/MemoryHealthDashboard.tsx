@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  */
 
 import { memo, useMemo } from 'react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import type { MemoryCommandHealth } from '@/services/memory/commandCenter';
 import { cn } from '@/lib/utils/classnameUtils';
 

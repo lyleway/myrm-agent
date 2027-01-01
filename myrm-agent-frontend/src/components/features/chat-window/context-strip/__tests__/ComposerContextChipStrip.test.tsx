@@ -42,7 +42,7 @@ vi.mock('@/hooks/ui/useMediaQuery', () => ({
   useMediaQuery: () => false,
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (ns: string) => stableT(ns),
 }));
 

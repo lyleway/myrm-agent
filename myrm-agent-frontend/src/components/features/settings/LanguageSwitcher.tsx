@@ -1,9 +1,8 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { setLocale } from '@/i18n';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import { type Locale, locales } from '@/i18n/config';
 import { persistLocaleToPersonalSettings } from '@/lib/locale-personal-sync';
 
@@ -19,6 +18,7 @@ const LanguageSwitcher = () => {
   const handleLanguageChange = async (newLocale: Locale) => {
     setLocale(newLocale);
     await persistLocaleToPersonalSettings(newLocale);
+    window.location.reload();
   };
 
   return (

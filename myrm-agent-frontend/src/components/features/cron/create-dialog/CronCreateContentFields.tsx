@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useCronCreateForm::CronCreateForm (POS: 表单状态与选项), ../cron-utils::PILL_TOGGLE_CLASS (POS: 胶囊切换样式), ./cronCreateModel (POS: 任务类型与哨兵值)
@@ -6,7 +5,7 @@
  * [POS] 自定义创建流程的“跑什么”区块：Shell 类型仅在部署允许时可选，工作流模板只属于 Agent 类型，换模板会清空已填的模板参数。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Bot, CalendarDays, FileCode2, Terminal } from 'lucide-react';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';

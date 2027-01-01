@@ -63,14 +63,16 @@ def _meta(app: str = _APP) -> SnapshotMeta:
     return SnapshotMeta(ref_count=1, app_name=app, window_title=_TITLE, scope="target")
 
 
-def _element(name: str = _ELEMENT) -> ElementRef:
-    return ElementRef(ref_id="c0", role="AXButton", name=name, bbox=BBox(10, 20, 100, 30), backend_key="3")
+def _element(name: str = _ELEMENT, role: str = "AXButton") -> ElementRef:
+    return ElementRef(ref_id="c0", role=role, name=name, bbox=BBox(10, 20, 100, 30), backend_key="3")
 
 
-def _session_holding(backend: MagicMock, *, name: str = _ELEMENT, delay: float = 0.0) -> tuple[DesktopSession, str]:
+def _session_holding(
+    backend: MagicMock, *, name: str = _ELEMENT, delay: float = 0.0, role: str = "AXButton"
+) -> tuple[DesktopSession, str]:
     """A session whose model has just seen one element; returns it and the element's @dref id."""
     session = DesktopSession(backend=backend, config=ComputerUseConfig(screenshot_delay=delay))
-    (ref_id,) = session._refs.adopt({"c0": _element(name)}, _meta())
+    (ref_id,) = session._refs.adopt({"c0": _element(name, role)}, _meta())
     session._last_snapshot_time = time.time()
     return session, ref_id
 
@@ -214,7 +216,7 @@ class TestARefusalIsOneOutcome:
     async def test_a_credential_the_vault_cannot_give(
         self, backend: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        session, ref_id = _session_holding(backend)
+        session, ref_id = _session_holding(backend, role="AXSecureTextField")
 
         with patch(_VAULT) as vault:
             vault.return_value.get_password.side_effect = KeyError("no such label")
@@ -309,7 +311,7 @@ class TestNothingTheScreenOrTheModelSaid:
     async def test_a_filled_credential_leaves_neither_its_label_nor_its_value(
         self, backend: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:
-        session, ref_id = _session_holding(backend)
+        session, ref_id = _session_holding(backend, role="AXSecureTextField")
 
         with patch(_VAULT) as vault:
             vault.return_value.get_password.return_value = "s3cret-value"

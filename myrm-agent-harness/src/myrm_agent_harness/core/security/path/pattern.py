@@ -92,7 +92,6 @@ PRUNED_DIR_NAMES: frozenset[str] = frozenset(
         ".venv",
         "venv",
         ".tox",
-        ".next",
         ".turbo",
         "dist",
         "build",

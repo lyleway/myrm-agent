@@ -8,11 +8,11 @@ import { DEFAULT_PERSONAL_SETTINGS } from '@/services/config/types';
 
 let mockPathname = '/';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   usePathname: () => mockPathname,
 }));
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
 

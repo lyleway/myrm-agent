@@ -17,8 +17,9 @@
 //! 桌面端系统配置 IPC 命令接口。处理前端设置页面的读取、保存与数据存储路径迁移编排。
 
 use std::path::Path;
+use std::time::Duration;
 
-use crate::config::{ConfigManager, SystemConfig};
+use crate::config::{BackendConfig, ConfigManager, SystemConfig};
 use crate::ipc_security::{self, SensitiveAction};
 use crate::utils::data_dir;
 use tauri::State;
@@ -96,13 +97,162 @@ pub async fn get_current_mode(config_manager: State<'_, ConfigManager>) -> Resul
     })
 }
 
-/// 重启应用（先触发受控优雅停机与进程树排空，确保零文件锁与端口释放）
+/// Parses the liveness SSOT into the reason a restart must wait; `None` means idle/unavailable.
+pub(crate) fn restart_busy_reason(liveness: &serde_json::Value) -> Option<String> {
+    let state = liveness.get("state").and_then(serde_json::Value::as_str);
+    let agents = liveness.get("agents");
+    let active_agents = agents
+        .and_then(|value| value.get("activeCount"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let background_runs = agents
+        .and_then(|value| value.get("backgroundRunCount"))
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    let background_shell_jobs = liveness
+        .get("backgroundShellJobCount")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    if state == Some("draining") {
+        return Some("backend is draining active tasks".to_string());
+    }
+    if state == Some("busy") || active_agents > 0 || background_runs > 0 {
+        return Some(format!(
+            "{} active agent task(s) and {} background run(s) are still running",
+            active_agents, background_runs
+        ));
+    }
+    if background_shell_jobs > 0 {
+        return Some(format!(
+            "{} background shell job(s) are still running",
+            background_shell_jobs
+        ));
+    }
+    None
+}
+
+fn liveness_http_block_reason(status: u16) -> Option<String> {
+    if matches!(status, 429 | 503) {
+        Some(format!(
+            "backend liveness probe returned HTTP {status}; tasks may still be running"
+        ))
+    } else {
+        None
+    }
+}
+
+async fn active_task_block_reason(app: &tauri::AppHandle) -> Option<String> {
+    use tauri::Manager;
+
+    let local_backend_running = app
+        .try_state::<crate::runtime::PythonBackend>()
+        .is_some_and(|backend| {
+            backend
+                .process
+                .lock()
+                .map(|mut guard| match guard.as_mut() {
+                    None => false,
+                    Some(child) => !matches!(child.try_wait(), Ok(Some(_))),
+                })
+                .unwrap_or(false)
+        });
+    if !local_backend_running {
+        return None;
+    }
+    let config = app.try_state::<ConfigManager>()?.load();
+    let port = BackendConfig::from_system_config(&config).port;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(2500))
+        .build()
+        .ok()?;
+    let url = format!("http://127.0.0.1:{port}/api/v1/health/liveness");
+    let response = match client.get(url).send().await {
+        Ok(response) => response,
+        Err(error) if error.is_timeout() => {
+            return Some(
+                "backend liveness probe timed out; tasks may still be running".to_string(),
+            );
+        }
+        // Port not listening (crashed backend) must stay restartable through recovery entry points.
+        Err(error) if error.is_connect() => return None,
+        Err(_) => return None,
+    };
+    if let Some(reason) = liveness_http_block_reason(response.status().as_u16()) {
+        return Some(reason);
+    }
+    if !response.status().is_success() {
+        return None;
+    }
+    let liveness: serde_json::Value = response.json().await.ok()?;
+    restart_busy_reason(&liveness)
+}
+
+/// 重启应用（先触发受控优雅停机与进程树排空，确保零文件锁与端口释放；有活跃任务时拒绝重启）
 #[tauri::command]
 pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(reason) = active_task_block_reason(&app).await {
+        return Err(format!(
+            "RESTART_BUSY: Cannot restart while {reason}. Stop the tasks or wait for them to finish first."
+        ));
+    }
     println!("🔄 Gracefully stopping sidecars before restart...");
     crate::app::lifecycle::graceful_shutdown(app.clone()).await;
     println!("🔄 Relaunching application...");
     app.restart();
+}
+
+#[cfg(test)]
+mod restart_guard_tests {
+    use super::{liveness_http_block_reason, restart_busy_reason};
+    use serde_json::json;
+
+    #[test]
+    fn busy_liveness_blocks_restart() {
+        let busy = json!({
+            "state": "busy",
+            "agents": { "activeCount": 1, "backgroundRunCount": 0 },
+            "backgroundShellJobCount": 0
+        });
+        assert!(restart_busy_reason(&busy).is_some());
+
+        let draining = json!({
+            "state": "draining",
+            "agents": { "activeCount": 0, "backgroundRunCount": 0 }
+        });
+        assert!(restart_busy_reason(&draining).is_some());
+
+        let background_run = json!({
+            "state": "idle",
+            "agents": { "activeCount": 0, "backgroundRunCount": 1 }
+        });
+        assert!(restart_busy_reason(&background_run).is_some());
+
+        let shell_job = json!({
+            "state": "idle",
+            "agents": { "activeCount": 0, "backgroundRunCount": 0 },
+            "backgroundShellJobCount": 2
+        });
+        assert!(restart_busy_reason(&shell_job).is_some());
+    }
+
+    #[test]
+    fn idle_or_unknown_liveness_allows_restart() {
+        assert!(restart_busy_reason(&json!({
+            "state": "idle",
+            "agents": { "activeCount": 0, "backgroundRunCount": 0 },
+            "backgroundShellJobCount": 0
+        }))
+        .is_none());
+        assert!(restart_busy_reason(&json!({})).is_none());
+    }
+
+    #[test]
+    fn overloaded_liveness_status_blocks_restart_but_other_failures_allow_recovery() {
+        assert!(liveness_http_block_reason(503).is_some());
+        assert!(liveness_http_block_reason(429).is_some());
+        assert!(liveness_http_block_reason(500).is_none());
+        assert!(liveness_http_block_reason(404).is_none());
+    }
 }
 
 /// 绕过隐私黑名单强制截屏（用户点击 "Continue Anyway" 时触发）

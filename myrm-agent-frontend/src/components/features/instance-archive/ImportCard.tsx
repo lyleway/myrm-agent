@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,9 +13,10 @@
  * restart notice once the swap is queued.
  */
 
+import { CircleCheck as CheckCircle, LoaderCircle as CircleNotch, LockKeyhole as LockKey, Upload as UploadSimple } from 'lucide-react';
 import { memo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { CheckCircle, CircleNotch, LockKey, UploadSimple } from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
 import { Progress } from '@/components/primitives/progress';
@@ -51,7 +51,7 @@ export const ImportCard = memo(function ImportCard({ onQueued }: ImportCardProps
     <div className="flex flex-col gap-4 rounded-2xl border border-border/60 bg-background/60 p-5 backdrop-blur-xl dark:bg-card/40 sm:p-6">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
-          <UploadSimple className="h-5 w-5" weight="duotone" />
+          <UploadSimple className="h-5 w-5" />
         </span>
         <div className="space-y-1">
           <h3 className="text-sm font-bold text-foreground">{t('title')}</h3>
@@ -75,7 +75,7 @@ export const ImportCard = memo(function ImportCard({ onQueued }: ImportCardProps
         <div className="space-y-3">
           {phase.errorCode && <ArchiveErrorNotice code={phase.errorCode} />}
           <Button size="sm" variant="outline" className="gap-1.5 rounded-xl" onClick={() => fileInput.current?.click()}>
-            <UploadSimple className="h-3.5 w-3.5" weight="bold" />
+            <UploadSimple className="h-3.5 w-3.5" />
             {t('choose')}
           </Button>
         </div>
@@ -105,7 +105,7 @@ export const ImportCard = memo(function ImportCard({ onQueued }: ImportCardProps
         <div className="space-y-3">
           <div className="space-y-1">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-              <LockKey className="h-3.5 w-3.5" weight="bold" />
+              <LockKey className="h-3.5 w-3.5" />
               {t('passphraseTitle')}
             </p>
             <p className="text-xs leading-relaxed text-muted-foreground">{t('passphraseDescription')}</p>
@@ -180,7 +180,7 @@ export const ImportCard = memo(function ImportCard({ onQueued }: ImportCardProps
 
       {phase.kind === 'queued' && (
         <output className="flex items-center gap-2 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-          <CheckCircle className="h-4 w-4" weight="fill" />
+          <CheckCircle className="h-4 w-4" />
           {t('queued')}
         </output>
       )}

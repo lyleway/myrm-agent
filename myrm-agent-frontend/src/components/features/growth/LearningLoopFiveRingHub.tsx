@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/statistics::getLearningLoopStatus, type LearningLoopFiveRingStatusResponse (POS: 闭环学习五环状态服务与契约)
  * - @/components/primitives/card::Card, CardContent, CardHeader, CardTitle (POS: 基础卡片原语)
  * - @/components/primitives/button::Button (POS: 基础按钮原语)
- * - next/navigation::useRouter (POS: 路由跳转，待审核入口跳到设置页)
+ * - @/lib/router::useRouter (POS: 路由跳转，待审核入口跳到设置页)
  *
  * [OUTPUT]
  * - LearningLoopFiveRingHub: 五环闭环状态中心组件，呈现战后自省、技能提炼、施用自进、周期自警、渐构画像 5 环的真实计数；来源不可读的环显示「暂不可用」。
@@ -15,8 +14,8 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { Brain, Zap, ShieldCheck, RotateCcw, Search, Activity, ArrowRight, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/primitives/card';

@@ -6,7 +6,7 @@ import KanbanTaskCard from '../KanbanTaskCard';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -53,6 +53,7 @@ vi.mock('lucide-react', () => ({
   ShieldCheck: () => <span />,
   UserCheck: () => <span />,
   Bot: () => <span />,
+  Ellipsis: () => <span />,
 }));
 
 function makeTask(overrides: Partial<KanbanTask> = {}): KanbanTask {

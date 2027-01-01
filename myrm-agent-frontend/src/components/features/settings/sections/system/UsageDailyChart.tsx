@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { motion } from 'framer-motion';
+import { motion } from '@/lib/motion';
 import { IconChart } from '@/components/features/icons/PremiumIcons';
 import { formatTokenCount } from './RoutingAnalyticsPanel';
 import { type DailyUsage } from '@/services/statistics';
@@ -22,7 +21,7 @@ function getLabelIndices(len: number): Set<number> {
   return indices;
 }
 
-export const DailyChart = memo<{ data: DailyUsage[]; t: ReturnType<typeof import('next-intl').useTranslations> }>(
+export const DailyChart = memo<{ data: DailyUsage[]; t: ReturnType<typeof import('use-intl').useTranslations> }>(
   ({ data, t }) => {
     if (data.length === 0) {
       return <div className="flex items-center justify-center h-40 text-sm text-muted-foreground">{t('noData')}</div>;

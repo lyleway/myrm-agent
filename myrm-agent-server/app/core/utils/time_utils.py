@@ -1,26 +1,21 @@
-"""UTC normalization for datetimes read back from SQLite.
+"""Browser-facing text of a datetime read back from SQLite.
 
 [INPUT]
-- (none)
+- myrm_agent_harness.api::as_utc (POS: the one UTC normalization a stored time goes through)
 
 [OUTPUT]
-- as_utc: a datetime as an aware UTC value
 - utc_iso: a stored datetime as ISO text that names its UTC offset, for a JSON body
 
 [POS]
-SQLite returns every datetime without a zone, while the app writes UTC. Comparing a stored value with ``datetime.now(UTC)``
-or with another zoned value needs it normalized first, and a value sent to a browser needs its offset named: the browser reads
-offset-less text as the viewer's own clock.
+SQLite returns every datetime without a zone, and the browser reads offset-less text as the viewer's own clock, so a
+value sent to the browser always names its UTC offset.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 
-
-def as_utc(moment: datetime) -> datetime:
-    """``moment`` as an aware UTC value; a naive one is already UTC, because the app only stores UTC."""
-    return moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment.astimezone(timezone.utc)
+from myrm_agent_harness.api import as_utc
 
 
 def utc_iso(moment: datetime | None) -> str | None:

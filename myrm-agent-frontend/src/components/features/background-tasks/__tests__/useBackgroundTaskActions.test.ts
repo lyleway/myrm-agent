@@ -17,7 +17,7 @@ const { toastMock, stableT, cancelTask, cancelMedia, sendStdin, steerTask } = vi
   steerTask: vi.fn(),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/utils/toast', () => ({ toast: toastMock }));
 vi.mock('@/services/background-tasks', () => ({
   cancelBackgroundTask: cancelTask,

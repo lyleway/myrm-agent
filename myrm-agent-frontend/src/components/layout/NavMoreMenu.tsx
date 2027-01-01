@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - ./useNavMoreSections::useNavMoreSections (POS: grouped destinations and tools)
- * - Radix DropdownMenu/Tooltip primitives, next-intl nav namespace
+ * - Radix DropdownMenu/Tooltip primitives, use-intl nav namespace
  * - lib/utils/componentPreloader::preloadMonacoEditor (POS: warm the editor chunk before a page that needs it)
  *
  * [OUTPUT]
@@ -17,10 +16,11 @@
  * component only dispatches their open action.
  */
 
+import { Grid3x3 as DotsNine } from 'lucide-react';
 import { Fragment, useRef, useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
-import { DotsNine } from '@phosphor-icons/react';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -160,7 +160,7 @@ export function NavMoreMenu({
                   : 'text-muted-foreground hover:bg-primary/5 hover:text-accent-warm hover:shadow-brand',
               )}
             >
-              <DotsNine size={20} weight="bold" aria-hidden="true" />
+              <DotsNine size={20} aria-hidden="true" />
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

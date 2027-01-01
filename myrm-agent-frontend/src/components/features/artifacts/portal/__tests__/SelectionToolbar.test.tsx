@@ -58,17 +58,13 @@ vi.mock('@/lib/utils/classnameUtils', () => ({
   cn: (...args: unknown[]) => args.filter(Boolean).join(' '),
 }));
 
-vi.mock('hugeicons-react', () => ({
-  Edit04Icon: (props: Record<string, unknown>) => <span data-testid="edit-icon" {...props} />,
-  InformationCircleIcon: (props: Record<string, unknown>) => <span data-testid="info-icon" {...props} />,
-  SparklesIcon: (props: Record<string, unknown>) => <span data-testid="sparkles-icon" {...props} />,
-  MessageAdd01Icon: (props: Record<string, unknown>) => <span data-testid="message-icon" {...props} />,
-  Copy01Icon: (props: Record<string, unknown>) => <span data-testid="copy-icon" {...props} />,
-  ArrowRight01Icon: (props: Record<string, unknown>) => <span data-testid="arrow-icon" {...props} />,
+vi.mock('lucide-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('lucide-react')>()),
+  ArrowRight: () => <span data-testid="arrow-icon" />,
 }));
 
 import SelectionToolbar from '../SelectionToolbar';
-import type { editor } from 'monaco-editor';
+import type { editor } from '@/lib/code-editor-types';
 
 type Callback = () => void;
 

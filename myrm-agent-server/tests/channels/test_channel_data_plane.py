@@ -337,7 +337,7 @@ class TestObservedContextHygiene:
             mock_get_session.return_value.__aenter__.return_value = async_db
             entries = await ChannelDataPlaneService.get_recent_context_entries("slack", "c1")
 
-        assert [e.sender_name for e in entries] == ["Alice", "Bob"]
+        assert [entry.sender_name for _, entry in entries] == ["Alice", "Bob"]
 
 
 class TestObservedContextTimes:
@@ -371,4 +371,4 @@ class TestObservedContextTimes:
             mock_get_session.return_value.__aenter__.return_value = async_db
             entries = await ChannelDataPlaneService.get_recent_context_entries("slack", "c_time")
 
-        assert [entry.timestamp for entry in entries] == [written_at.timestamp()]
+        assert [entry.timestamp for _, entry in entries] == [written_at.timestamp()]

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { StepDetailModal } from '../StepDetailModal';
 import type { ProgressItem } from '@/store/chat/types';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (key: string) => `${namespace}.${key}`,
 }));
 

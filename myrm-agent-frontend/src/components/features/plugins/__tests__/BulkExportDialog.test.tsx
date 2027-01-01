@@ -15,7 +15,7 @@ const { toastMock, previewMock, downloadMock, triggerDownloadMock } = vi.hoisted
 }));
 
 // Resolve against the real en catalog so a missing or misnamed key fails here instead of rendering as a raw key.
-vi.mock('next-intl', async () => {
+vi.mock('use-intl', async () => {
   const { default: en } = await import('../../../../../locales/en.json');
   const resolve = (namespace: string | undefined, key: string): string | undefined => {
     const path = [...(namespace ? namespace.split('.') : []), ...key.split('.')];

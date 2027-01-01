@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -102,6 +101,9 @@ function ApprovalCardBody({
     () => (isShellApprovalTool(request.toolName) ? extractShellCommand(request.toolInput) : ''),
     [request.toolInput, request.toolName],
   );
+
+  // The call summary describes the call as it was sent; an edit can leave it describing a call that will not run.
+  const editsChangeTheCall = useMemo(() => hasEditedChanges(inputEntries, editedArgs), [editedArgs, inputEntries]);
 
   const credentials = useStagedCredentials({
     chatId: request.chatId,
@@ -306,6 +308,7 @@ function ApprovalCardBody({
         request={request}
         browserSession={browserSession}
         shellCommand={shellCommand}
+        callSummary={editsChangeTheCall ? undefined : request.callSummary}
         inputEntries={inputEntries}
         isSaveSkill={isSaveSkill}
         isHighRiskIntercepted={isHighRiskIntercepted}

@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.security.auth.public_paths import PUBLIC_READ_ONLY_EXACT_PATHS, is_public_path
+from app.core.security.auth.public_paths import (
+    PUBLIC_PATH_PREFIXES,
+    PUBLIC_READ_ONLY_EXACT_PATHS,
+    READ_ONLY_METHODS,
+    is_loopback_only_public_path,
+    is_public_path,
+)
 from tests.support.public_api_app import public_api_openapi
 
 _MUTATING_METHODS = ("POST", "PUT", "PATCH", "DELETE")
@@ -74,7 +80,58 @@ def test_regular_api_routes_are_not_public() -> None:
     assert not is_public_path("/api/v1/chats", "GET")
 
 
+@pytest.mark.parametrize("path", ["/settings/account", "/chat/abc12345", "/assets/app-123.js", "/sw.js"])
+def test_spa_shell_and_static_files_are_public_for_reads(path: str) -> None:
+    assert is_public_path(path, "GET")
+    assert is_public_path(path, "HEAD")
+    assert not is_public_path(path, "POST")
+
+
+@pytest.mark.parametrize("path", ["/api/v1/chats", "/v1/models", "/mem0/v3/memories/", "/ws/voice"])
+def test_backend_namespaces_never_become_public_through_the_spa_rule(path: str) -> None:
+    assert not is_public_path(path, "GET")
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/docs", True),
+        ("/docs/oauth2-redirect", True),
+        ("/redoc", True),
+        ("/openapi.json", True),
+        ("/metrics", True),
+        ("/health", False),
+        ("/api/v1/chats", False),
+        ("/docsomething", False),
+    ],
+)
+def test_development_and_metrics_paths_are_marked_loopback_only(path: str, expected: bool) -> None:
+    assert is_loopback_only_public_path(path) is expected
+
+
 def test_every_public_probe_path_is_a_live_get_route() -> None:
     routes = public_api_openapi().paths
     stale = sorted(path for path in PUBLIC_READ_ONLY_EXACT_PATHS if "get" not in routes.get(path, {}))
     assert not stale, f"Public probe paths with no GET route behind them; remove them from public_paths.py: {stale}"
+
+def _is_explicitly_public(path: str, method: str) -> bool:
+    if method.upper() in READ_ONLY_METHODS and path in PUBLIC_READ_ONLY_EXACT_PATHS:
+        return True
+    return any(path == prefix or path.startswith(prefix) for prefix in PUBLIC_PATH_PREFIXES)
+
+
+def test_every_registered_operation_exposure_matches_the_explicit_allowlist() -> None:
+    """No API or WebUI operation becomes public implicitly through the SPA shell rule or a broad prefix."""
+    routes = public_api_openapi().paths
+    assert routes, "public router snapshot is empty"
+    drift = [
+        f"{method} {path} (public={is_public_path(path, method)}, explicit={_is_explicitly_public(path, method)})"
+        for path, methods in routes.items()
+        for method in methods
+        if is_public_path(path, method) != _is_explicitly_public(path, method)
+    ]
+    assert not drift, "operation exposure drifted from the explicit allowlist:\n" + "\n".join(drift)
+    assert any(method.upper() in READ_ONLY_METHODS and path in PUBLIC_READ_ONLY_EXACT_PATHS for path, methods in routes.items() for method in methods), (
+        "no public probe route was found in the snapshot; the check would be vacuous"
+    )
+

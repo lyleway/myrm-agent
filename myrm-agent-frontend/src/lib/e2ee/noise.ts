@@ -1,7 +1,7 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import nacl from 'tweetnacl';
+import { randomBytes, x25519PublicKey, x25519SharedSecret } from '@/lib/e2ee/curve';
 import { E2EECryptoError } from './errors';
 
 /**
@@ -64,7 +64,12 @@ export function aeadOpen(key: Uint8Array, counter: number, ad: Uint8Array, ciphe
 
 /** X25519; an all-zero result means the peer sent a low-order point, which Noise forbids continuing with. */
 function dh(secret: Uint8Array, publicKey: Uint8Array): Uint8Array {
-  const shared = nacl.scalarMult(secret, publicKey);
+  let shared: Uint8Array;
+  try {
+    shared = x25519SharedSecret(secret, publicKey);
+  } catch {
+    throw new E2EECryptoError('Invalid public key');
+  }
   if (shared.every((byte) => byte === 0)) {
     throw new E2EECryptoError('Invalid public key');
   }
@@ -101,7 +106,7 @@ export class NoiseInitiator {
       throw new E2EECryptoError('Invalid public key');
     }
     this.responderStatic = responderStatic;
-    this.ephemeralSecret = ephemeralSecret ?? nacl.randomBytes(KEY_BYTES);
+    this.ephemeralSecret = ephemeralSecret ?? randomBytes(KEY_BYTES);
     // The protocol name is exactly one hash block of 32 bytes, so it seeds the hash as is (rev 34 section 5.2).
     this.hash = PROTOCOL_NAME.slice();
     this.chainingKey = this.hash.slice();
@@ -120,7 +125,7 @@ export class NoiseInitiator {
     if (this.sent) {
       throw new E2EECryptoError('Handshake message out of order');
     }
-    const ephemeralPublic = nacl.scalarMult.base(this.ephemeralSecret);
+    const ephemeralPublic = x25519PublicKey(this.ephemeralSecret);
     this.mixHash(ephemeralPublic);
     this.mixKey(dh(this.ephemeralSecret, this.responderStatic));
     const body = this.encryptAndHash(payload);

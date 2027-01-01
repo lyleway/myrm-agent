@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,13 +13,13 @@
  * Context compaction summary host view in chat stream; its state lives in useCompactedSummaryState.
  */
 
+import { FileText, Pencil as PencilSimple, Save as FloppyDisk, X, History as ClockCounterClockwise, Bookmark as BookmarkSimple } from 'lucide-react';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { FileText, PencilSimple, FloppyDisk, X, ClockCounterClockwise, BookmarkSimple } from '@phosphor-icons/react';
-import { useTranslations } from 'next-intl';
-import { format } from 'date-fns';
+
+import { useTranslations } from 'use-intl';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import 'katex/dist/katex.min.css';
 import { CompactionAnchorStrip } from './CompactionAnchorStrip';
 import { parseExactAnchors } from './parseExactAnchors';
 import { CompactedArchiveModal } from './CompactedArchiveModal';
@@ -63,7 +62,7 @@ function formatBookmarkTime(iso: string): string {
   if (Number.isNaN(date.getTime())) {
     return '';
   }
-  return format(date, 'yyyy-MM-dd HH:mm');
+  return formatLocalTimestamp(date);
 }
 
 export const CompactedSummaryView = () => {
@@ -166,7 +165,7 @@ export const CompactedSummaryView = () => {
           className="px-4 text-xs font-medium text-muted-foreground flex items-center gap-1.5 cursor-pointer hover:text-primary transition-colors bg-transparent border-0"
           onClick={handleViewArchive}
         >
-          <ClockCounterClockwise size={14} weight="duotone" />
+          <ClockCounterClockwise size={14} />
           {t('foldLabel')}
         </button>
         <div className="flex-1 h-px bg-border" />
@@ -178,7 +177,7 @@ export const CompactedSummaryView = () => {
       >
         <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
           <div className="flex items-center gap-2 text-sm font-semibold text-primary">
-            <FileText size={16} weight="duotone" />
+            <FileText size={16} />
             {t('title')}
           </div>
           <div className={cn('flex gap-2 transition-opacity', REVEAL_ON_HOVER)}>
@@ -250,7 +249,7 @@ export const CompactedSummaryView = () => {
                 onClick={handleSaveBookmark}
                 className="inline-flex items-center gap-1 text-primary hover:text-primary/80 transition-colors disabled:opacity-50 cursor-pointer"
               >
-                <BookmarkSimple size={12} weight="duotone" />
+                <BookmarkSimple size={12} />
                 {isSavingBookmark ? t('savingBookmark') : t('saveBookmark')}
               </button>
             )}

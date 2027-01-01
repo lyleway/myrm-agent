@@ -24,7 +24,7 @@ const kit = vi.hoisted(() => ({
   providerListeners: new Set<() => void>(),
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/api', () => ({ apiRequest: kit.apiRequest }));
 // A store the section subscribes to, so a test can change the provider list while the section is mounted.
 vi.mock('@/store/useProviderStore', async () => {

@@ -3,7 +3,7 @@ import { expectDefined, expectNonNull } from '@/test-utils/expectDefined';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import React from 'react';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => {
     const t = (key: string, params?: Record<string, unknown>) => {
       const map: Record<string, string> = {

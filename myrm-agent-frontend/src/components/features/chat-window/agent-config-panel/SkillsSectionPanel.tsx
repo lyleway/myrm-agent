@@ -1,4 +1,3 @@
-'use client';
 
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { Search } from 'lucide-react';
@@ -8,6 +7,7 @@ import { AddMoreButton } from './AgentConfigSelectableCard';
 
 import { CoreSkillsZone, PeripheralSkillsZone, AvailableSkillsZone } from './SkillsSectionPanelParts';
 import type { AgentSkillConfigMap } from '@/types/agentSkillConfig';
+import { getApiUrl } from '@/lib/api-url';
 
 export interface SkillsSectionPanelProps {
   enabledSkills: Skill[];
@@ -48,7 +48,7 @@ export const SkillsSectionPanel = ({
       const entries = await Promise.all(
         selected.map(async (skill) => {
           try {
-            const response = await fetch(`/api/v1/skills/${encodeURIComponent(skill.name)}/instances`);
+            const response = await fetch(getApiUrl(`/skills/${encodeURIComponent(skill.name)}/instances`));
             if (!response.ok) {
               return [skill.name, []] as const;
             }

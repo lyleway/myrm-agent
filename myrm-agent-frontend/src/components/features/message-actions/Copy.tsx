@@ -1,7 +1,7 @@
 import { Check, ChevronDown, Copy as CopyIcon, FileText, Type } from 'lucide-react';
 import { Message } from '@/store/useChatStore';
 import { RefObject, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { writeToClipboard, writeRichToClipboard } from '@/lib/utils/clipboardUtils';
 import { formatSourcesFootnotes } from '@/lib/utils/chat-export';
 import {

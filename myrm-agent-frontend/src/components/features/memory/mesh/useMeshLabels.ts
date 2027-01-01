@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * next-intl::useTranslations (memory.mesh.domains, memory.mesh.categories, memory.types)
+ * use-intl::useTranslations (memory.mesh.domains, memory.mesh.categories, memory.types)
  *
  * [OUTPUT]
  * useMeshLabels: Localized names for the domain, category and memory-type identifiers the mesh API returns.
@@ -12,7 +11,7 @@
  * never reach the screen.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export interface MeshLabels {
   domain: (id: string) => string;

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useRef, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Trash2, Eye, EyeOff, Pencil, Copy, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { ApiKeyConfig, CredentialPoolStrategy } from '@/store/config/providerTypes';

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useEffect, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/primitives/skeleton';
 import { Button } from '@/components/primitives/button';

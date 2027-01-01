@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   IconActivity,
   IconAlertTriangle,
@@ -21,6 +20,7 @@ import {
 } from '@/components/features/app-shell/lazy-recharts';
 import { toast } from '@/lib/utils/toast';
 import { ApiError, apiRequest } from '@/lib/api';
+import { getApiUrl } from '@/lib/api-url';
 
 interface MemoryMetric {
   cpu_percent: number;
@@ -47,7 +47,7 @@ export const MemoryMonitorCard = memo(() => {
 
   const fetchHistory = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/health/memory/history');
+      const res = await fetch(getApiUrl('/health/memory/history'));
       if (res.ok) {
         const data = await res.json();
         setHistory(data.history || []);

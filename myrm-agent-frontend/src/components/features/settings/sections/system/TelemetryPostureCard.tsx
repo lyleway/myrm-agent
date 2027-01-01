@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,7 +15,7 @@
  */
 
 import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { Button } from '@/components/primitives/button';

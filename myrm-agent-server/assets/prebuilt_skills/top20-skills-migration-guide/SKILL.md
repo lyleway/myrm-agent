@@ -61,7 +61,7 @@ contract:
 | 10 | PDF 文档智能提取 | `document-extraction` / `pdf-generator` | 结构化版面分析、双栏/表格精准还原、ReportLab/Playwright 高保真 PDF 导出 |
 | 11 | 主机与服务器健康诊断 | `host-server-ops` | 纯只读系统指标采集、CPU/内存/磁盘/网络异常诊断、无害化排查建议 |
 | 12 | 数据库性能诊断 | `db-diagnostics` | 慢查询慢 SQL 分析、索引缺失建议、连接池耗尽预警、只读事务保护 |
-| 13 | 前端组件与交互开发 | `frontend-development` | React/Next.js/Tailwind 最佳实践、无障碍标准、响应式流式布局 |
+| 13 | 前端组件与交互开发 | `frontend-development` | React/Vite/Tailwind 最佳实践、无障碍标准、响应式流式布局 |
 | 14 | 社交媒体舆情监测 | `social-media-monitoring` | 多平台热点追踪、情感极性判定、突发公关风险识别与摘要预警 |
 | 15 | 每日工作简报生成 | `daily-briefing` | 日常任务/动态自动汇聚、优先级红绿灯标记、轻量 Markdown/HTML 简报 |
 | 16 | 客户关系与敏感草稿审查 | `customer-relationship-draft-review` | 四维红线合规雷达：法务违约/商业泄密/礼仪语调/确定性闭环防护 |

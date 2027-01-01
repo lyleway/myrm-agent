@@ -49,6 +49,14 @@ const RM_REVIEW = {
   snapshotId: null,
 };
 
+/** A tool call the harness summarised: its one-line summary, arguments and reason, and no shell fields. */
+const CRON_REMOVE = {
+  action: 'cron_manage_tool',
+  args: { action: 'remove', job_id: 'job-1' },
+  description: 'Deleting a scheduled task needs approval',
+  callSummary: { en: 'Delete scheduled task "Daily report"', zh: '删除定时任务「Daily report」' },
+};
+
 describe('describeApproval: what the user is asked to approve', () => {
   it('shows a shell command as its plain explanation, the full command and the reason, not the tool name', () => {
     const view = describeApproval(toolEvent([CURL]), { language: 'en-US' });
@@ -101,6 +109,32 @@ describe('describeApproval: what the user is asked to approve', () => {
         reason: 'Write outside the allowed roots',
       },
     ]);
+    expect(view.canApprove).toBe(true);
+  });
+
+  it.each([
+    ['en-US', 'Delete scheduled task "Daily report"'],
+    ['zh-CN', '删除定时任务「Daily report」'],
+  ])(
+    'leads a tool call with its summary in the language of the UI (%s), arguments beneath it',
+    (language, expected) => {
+      const view = describeApproval(toolEvent([CRON_REMOVE]), { language });
+
+      expect(view.actions).toEqual([
+        {
+          summary: expected,
+          body: 'action: remove\njob_id: job-1',
+          reason: 'Deleting a scheduled task needs approval',
+        },
+      ]);
+      expect(JSON.stringify(view)).not.toContain('cron_manage_tool');
+    },
+  );
+
+  it('counts a call that only its summary describes as shown, so it can be approved', () => {
+    const view = describeApproval(toolEvent([{ ...CRON_REMOVE, args: {}, description: '' }]));
+
+    expect(view.blocker).toBeUndefined();
     expect(view.canApprove).toBe(true);
   });
 

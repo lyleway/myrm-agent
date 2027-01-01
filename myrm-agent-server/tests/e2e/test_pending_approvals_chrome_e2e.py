@@ -212,7 +212,7 @@ def _open_task_drawer_and_click(
             drawer: !!drawer,
             actionBtn: !!btn,
             errors: (window.__e2eErrors || []).slice(-8),
-            overlay: !!document.querySelector('nextjs-portal, nextjs-error-overlay'),
+            overlay: !!document.querySelector('vite-error-overlay'),
           }};
         }})()""",
         timeout_sec=90.0,
@@ -223,7 +223,7 @@ def _open_task_drawer_and_click(
             page,
             """(() => {
               const errors = (window.__e2eErrors || []).slice(-10);
-              const overlay = !!document.querySelector('nextjs-portal, nextjs-error-overlay');
+              const overlay = !!document.querySelector('vite-error-overlay');
               const bodySnippet = (document.body?.innerText || '').slice(0, 400);
               return { errors, overlay, bodySnippet };
             })()""",

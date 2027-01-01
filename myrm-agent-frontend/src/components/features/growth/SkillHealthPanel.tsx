@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 前端国际化 Hook)
+ * - use-intl::useTranslations (POS: 前端国际化 Hook)
  * - @/services/statistics::SkillHealthItem (POS: 技能健康度与治理建议契约)
  * - @/components/primitives/badge::Badge (POS: 语义化徽章组件)
  *
@@ -11,11 +11,10 @@
  * 成长进化中心技能健康度组件。解决盲目过滤与死特性问题，直观呈现 Harness 纯规则健康分与治理处置建议。
  * 只展示近 7 天有运行的技能；沉睡与归档由技能库（SkillCard）的 Curator 生命周期徽章呈现。
  */
-'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ArrowUpRight, CheckCircle2, CircleDashed, Clock, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import { cn } from '@/lib/utils/classnameUtils';

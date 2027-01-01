@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  * Settings section for configuring connected channel routing and inherited Shared Contexts.
  */
 
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { IconPlug, IconAlertCircle, IconLoader } from '@/components/features/icons/PremiumIcons';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import SettingsSection from '../../SettingsSection';

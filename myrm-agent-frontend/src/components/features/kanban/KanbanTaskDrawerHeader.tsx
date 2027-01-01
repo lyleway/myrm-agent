@@ -10,7 +10,6 @@
  * [POS]
  * 任务抽屉顶部的状态操作区；全部受控，状态与动作来自 useKanbanTaskDrawerWorkflow。
  */
-'use client';
 
 import { cn } from '@/lib/utils/classnameUtils';
 import type { KanbanTask, TaskStatus, PromoteResult } from '@/services/kanban';

@@ -1,7 +1,6 @@
-'use client';
 
 import { lazy, memo, Suspense, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { BarChart3, Cpu, Shield, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { IconKey } from '@/components/features/icons/PremiumIcons';
 

@@ -145,7 +145,7 @@ def _panel_state_js(concept_prefix: str, *, expected_items: int, expected_badge:
 
 
 def _shared_api_url() -> str:
-    """The API origin the shared UI actually talks to (Next.js rewrite).
+    """The API origin the shared UI actually talks to (local dev proxy).
 
     The epoch pin may point ``E2E_API_BASE`` at an isolated verify candidate
     (e.g. :18080) whose database the shared UI never reads; the wiki panel

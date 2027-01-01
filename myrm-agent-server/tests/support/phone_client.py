@@ -38,7 +38,7 @@ import { remoteAccessService } from '@/services/remoteAccess';
 # The pages read their deploy mode from the build environment; "local" makes them call the server that served them.
 _HEAD = (
     '<!doctype html><html><head><meta charset="utf-8"><title>mobile</title></head><body>'
-    '<script>window.process = { env: { NEXT_PUBLIC_DEPLOY_MODE: "local" } };</script><script>'
+    '<script>window.process = { env: { VITE_DEPLOY_MODE: "local" } };</script><script>'
 )
 _TAIL = "</script></body></html>"
 

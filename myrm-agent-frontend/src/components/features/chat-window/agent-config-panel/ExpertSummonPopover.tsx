@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,11 +16,11 @@
  */
 
 import { memo, useEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
-import { Users, Bot, Search, Plus, Loader2, X } from 'lucide-react';
-import { Lightbulb, UsersThree } from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+import { Users, Bot, Search, Plus, Loader2, X, Lightbulb, Users as UsersThree } from 'lucide-react';
+
 import { toast } from 'sonner';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { getTemplates, type TemplateListItem } from '@/services/agentTemplates';
@@ -147,7 +146,7 @@ export const ExpertSummonPopover = memo(function ExpertSummonPopover({ onSummone
       >
         <div className="mb-2 flex items-center justify-between border-b border-border/60 pb-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold">
-            <UsersThree size={14} weight="duotone" aria-hidden="true" className="text-primary" />
+            <UsersThree size={14} aria-hidden="true" className="text-primary" />
             <span>{t('featuredTitle')}</span>
           </div>
           <button
@@ -228,7 +227,7 @@ export const ExpertSummonPopover = memo(function ExpertSummonPopover({ onSummone
                           className="inline-flex max-w-[200px] items-center gap-1 rounded-xs border border-border/40 bg-background/50 px-1.5 py-0.5 text-[9px] text-muted-foreground transition-colors hover:border-primary/30 hover:text-primary"
                           title={uc}
                         >
-                          <Lightbulb size={10} weight="fill" aria-hidden="true" className="shrink-0 text-amber-500" />
+                          <Lightbulb size={10} aria-hidden="true" className="shrink-0 text-amber-500" />
                           <span className="truncate">{uc}</span>
                         </button>
                       ))}

@@ -73,6 +73,12 @@ class TestSecurityConfigReadonly:
         assert len(bf_rules) == 1
         assert bf_rules[0].action == PermissionAction.DENY
 
+    def test_readonly_denies_browser_credential(self) -> None:
+        config = SecurityConfig.readonly()
+        bc_rules = [r for r in config.ruleset if r.permission == "browser_credential"]
+        assert len(bc_rules) == 1
+        assert bc_rules[0].action == PermissionAction.DENY
+
     def test_readonly_denies_browser_upload(self) -> None:
         config = SecurityConfig.readonly()
         bu_rules = [r for r in config.ruleset if r.permission == "browser_upload"]
@@ -174,6 +180,12 @@ class TestSecurityConfigWorkspace:
         assert len(bf_rules) == 1
         assert bf_rules[0].action == PermissionAction.ASK
 
+    def test_workspace_asks_browser_credential(self) -> None:
+        config = SecurityConfig.workspace(allowed_roots=("/tmp",))
+        bc_rules = [r for r in config.ruleset if r.permission == "browser_credential"]
+        assert len(bc_rules) == 1
+        assert bc_rules[0].action == PermissionAction.ASK
+
     def test_workspace_asks_mcp_invoke(self) -> None:
         config = SecurityConfig.workspace(allowed_roots=("/tmp",))
         mcp_rules = [r for r in config.ruleset if r.permission == "mcp_invoke"]
@@ -244,6 +256,12 @@ class TestSecurityConfigRemoteExposed:
         rules = [r for r in config.ruleset if r.permission == "desktop_control"]
         assert len(rules) == 1
         assert rules[0].action == PermissionAction.DENY
+
+    def test_remote_exposed_denies_browser_credential(self) -> None:
+        config = SecurityConfig.remote_exposed()
+        bc_rules = [r for r in config.ruleset if r.permission == "browser_credential"]
+        assert len(bc_rules) == 1
+        assert bc_rules[0].action == PermissionAction.DENY
 
     def test_remote_exposed_yolo_disabled(self) -> None:
         config = SecurityConfig.remote_exposed()

@@ -1,10 +1,9 @@
-'use client';
 
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import useChatStore from '@/store/useChatStore';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter, usePathname } from '@/lib/router';
 import IncognitoIcon from './IncognitoIcon';
 
 const IncognitoModeToggle = () => {

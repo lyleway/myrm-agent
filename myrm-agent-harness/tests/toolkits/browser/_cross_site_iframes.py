@@ -8,8 +8,10 @@
 - iframe_session: async context manager yielding a session and its page, on the host page
 - iframe_pool_page: async context manager yielding a pool and a page it handed out, on the host page, that the pool still owns
 - iframe_pool_pages: async context manager yielding a pool and one such page on each of its browsers
-- load_iframe: add an iframe to the page and return once its document is committed
+- load_iframe: add a frame element (iframe, object or embed) and return once its document is committed
+- load_iframe_in_closed_root: add an iframe inside a closed shadow root of the host page, same return
 - IFRAME_SITES: the fake public hostnames the pages are served under, with their addresses
+- FIELD_KINDS: the login field kinds a login page offers (markup, selector, accessible name), by kind name
 
 [POS]
 The pages live under fake public hostnames that the test serves itself (``page.route``, no network), and Chromium runs
@@ -22,7 +24,8 @@ from __future__ import annotations
 import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from urllib.parse import urlparse
+from typing import Literal, NamedTuple
+from urllib.parse import parse_qs, urlsplit
 
 from patchright.async_api import Page, Route
 
@@ -36,19 +39,60 @@ _ROUTED = re.compile(r"^http://(main|first|second)\.example/")
 _LOG = "document.body.dataset.clicks=(document.body.dataset.clicks||'')+'{name},'"
 _PAGES = {
     "/main": f'<button onclick="{_LOG.format(name="host")}">Host action</button>',
-    "/login": '<input type="password" aria-label="Secret"><button>Sign in</button>',
-    "/nest": '<iframe src="http://second.example/login"></iframe>',
     "/ok": f'<button onclick="{_LOG.format(name="ok")}">Press OK</button>',
     "/stuck": "<script>while (true) {}</script>",
     "/old": f'<button onclick="{_LOG.format(name="old")}">Press old</button>',
     "/new": f'<button onclick="{_LOG.format(name="new")}">Press new</button>',
 }
+
+
+class FieldKind(NamedTuple):
+    """A login field: its markup, the CSS selector that finds it and its accessible name."""
+
+    markup: str
+    selector: str
+    name: str
+
+
+FIELD_KINDS: dict[str, FieldKind] = {
+    "password": FieldKind('<input type="password" aria-label="Secret">', 'input[type="password"]', "Secret"),
+    "one-time-code": FieldKind(
+        '<input autocomplete="one-time-code" aria-label="Code">', 'input[autocomplete="one-time-code"]', "Code"
+    ),
+    "named-text": FieldKind(
+        '<input type="text" name="password" aria-label="Secret">', 'input[name="password"]', "Secret"
+    ),
+    "new-password": FieldKind(
+        '<input type="password" autocomplete="new-password" aria-label="New">',
+        'input[autocomplete="new-password"]',
+        "New",
+    ),
+    "text": FieldKind('<input type="text" aria-label="Note">', 'input[type="text"]', "Note"),
+}
 _SITE_ISOLATION = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage", "--site-per-process"]}
 _HOST_URL = "http://main.example/main"
 
 
+def _body(url: str) -> str | None:
+    """The document served at *url*. A login page offers the field kind its ``field`` query names, a password by default."""
+    parts = urlsplit(url)
+    kind = parse_qs(parts.query).get("field", ["password"])[0]
+    if parts.path == "/login" and kind in FIELD_KINDS:
+        return f"{FIELD_KINDS[kind].markup}<button>Sign in</button>"
+    if parts.path == "/nest" and kind in FIELD_KINDS:
+        return f'<iframe src="http://second.example/login?field={kind}"></iframe>'
+    if parts.path == "/shadow" and kind in FIELD_KINDS:
+        return f'<div><template shadowrootmode="closed">{FIELD_KINDS[kind].markup}</template></div>'
+    if parts.path == "/deep" and kind in FIELD_KINDS:
+        return (
+            '<div><template shadowrootmode="closed"><div><template shadowrootmode="closed">'
+            f"{FIELD_KINDS[kind].markup}</template></div></template></div>"
+        )
+    return _PAGES.get(parts.path)
+
+
 async def _serve(route: Route) -> None:
-    body = _PAGES.get(urlparse(route.request.url).path)
+    body = _body(route.request.url)
     if body is None:
         await route.fulfill(status=404, body="")
     else:
@@ -118,11 +162,30 @@ async def iframe_pool_pages(browsers: int) -> AsyncIterator[tuple[GlobalBrowserP
         await pool.shutdown()
 
 
-async def load_iframe(page: Page, frame_id: str, url: str) -> None:
-    """Add an iframe and return once its document is committed."""
+async def load_iframe(
+    page: Page, frame_id: str, url: str, *, tag: Literal["iframe", "object", "embed"] = "iframe"
+) -> None:
+    """Add a frame element of the given kind and return once its document is committed.
+
+    An object or an embed holds a document of its own as well, from its ``data`` or ``src``.
+    """
     async with page.expect_event("framenavigated", lambda frame: frame.url == url, timeout=5_000):
         await page.evaluate(
-            "([id, url]) => { const frame = document.createElement('iframe'); frame.id = id; frame.src = url;"
-            " document.body.appendChild(frame); }",
+            "([tag, id, url]) => { const element = document.createElement(tag); element.id = id;"
+            " if (tag === 'object') element.data = url; else element.src = url; document.body.appendChild(element); }",
+            [tag, frame_id, url],
+        )
+
+
+async def load_iframe_in_closed_root(page: Page, frame_id: str, url: str) -> None:
+    """Add an iframe inside a closed shadow root of the host page and return once its document is committed.
+
+    Locators reach into closed roots (measured with patchright 1.64.4), so the frame is masked like any other.
+    """
+    async with page.expect_event("framenavigated", lambda frame: frame.url == url, timeout=5_000):
+        await page.evaluate(
+            "([id, url]) => { const host = document.createElement('div'); document.body.appendChild(host);"
+            " const root = host.attachShadow({ mode: 'closed' }); const element = document.createElement('iframe');"
+            " element.id = id; element.src = url; root.appendChild(element); }",
             [frame_id, url],
         )

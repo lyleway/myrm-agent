@@ -2,8 +2,8 @@
  * The workspace stream connection: one SSE connection that carries the status of every chat session. A turn's own
  * content never travels on it, so a content frame from the server is ignored and nothing accumulates for it.
  *
- * The first block drives the callbacks by hand on a stubbed library; the second runs the real fetch-event-source over
- * a scripted fetch, because whether the stream stops, retries or reconnects is decided by the library's own loop.
+ * The first block drives the callbacks by hand on a stubbed client; the second runs the real native SSE client over
+ * a scripted fetch, because whether the stream stops, retries or reconnects is decided by its own loop.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,7 +24,7 @@ const harness = vi.hoisted(() => ({
   apiRequest: vi.fn(),
 }));
 
-vi.mock('@microsoft/fetch-event-source', () => ({
+vi.mock('@/lib/sse', () => ({
   // A plain function rather than a spy: a spy attaches its own handler to the promise it returns, which would hide an
   // unhandled rejection from the code under test.
   fetchEventSource: (url: string, options: StreamOptions) => {
@@ -238,7 +238,7 @@ describe('ConnectionManager', () => {
   });
 });
 
-describe('ConnectionManager on the real fetch-event-source', () => {
+describe('ConnectionManager on the real native SSE client', () => {
   const fakeFetch = vi.fn<typeof fetch>();
 
   /** A healthy event stream the test can end by hand: `serverEnd()` is the server closing it cleanly. */
@@ -253,9 +253,7 @@ describe('ConnectionManager on the real fetch-event-source', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    const library = await vi.importActual<typeof import('@microsoft/fetch-event-source')>(
-      '@microsoft/fetch-event-source',
-    );
+    const library = await vi.importActual<typeof import('@/lib/sse')>('@/lib/sse');
     harness.realStream = library.fetchEventSource;
     fakeFetch.mockReset();
     vi.stubGlobal('fetch', fakeFetch);

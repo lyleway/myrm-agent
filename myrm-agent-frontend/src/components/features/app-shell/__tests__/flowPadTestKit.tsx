@@ -86,9 +86,6 @@ vi.mock('@/store/useAgentStore', () => {
 });
 vi.mock('@/lib/utils/toast', () => ({ toast: hoisted.mocks.toast }));
 vi.mock('@/lib/utils/classnameUtils', () => ({ cn: (...args: string[]) => args.filter(Boolean).join(' ') }));
-vi.mock('@radix-ui/react-visually-hidden', () => ({
-  VisuallyHidden: ({ children }: { children: React.ReactNode }) => <span style={{ display: 'none' }}>{children}</span>,
-}));
 vi.mock('@/lib/deploy-mode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/deploy-mode')>()),
   isTauriRuntime: () => hoisted.mocks.isTauriRuntime(),

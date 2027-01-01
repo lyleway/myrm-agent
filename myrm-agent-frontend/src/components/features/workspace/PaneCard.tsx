@@ -1,8 +1,7 @@
-'use client';
 
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { ExternalLink, X, Clock, Bot, MessageSquare } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PaneConfig } from '@/store/useWorkspaceStore';

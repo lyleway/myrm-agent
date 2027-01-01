@@ -1,7 +1,7 @@
 /**
  * [INPUT]
- * - process.env.NEXT_PUBLIC_DEPLOY_MODE / NEXT_PUBLIC_API_BASE_URL / NEXT_PUBLIC_BACKEND_BASE_URL (POS: 前端运行时配置)
- * - constants/brand::OFFICIAL_DOCS_URL (POS: 官方文档站根地址，`getDocsUrl` 未配置 `NEXT_PUBLIC_DOCS_URL` 时的默认基地址)
+ * - window.MYRM_RUNTIME_CONFIG 与 process.env.VITE_DEPLOY_MODE / VITE_API_BASE_URL / VITE_BACKEND_BASE_URL (POS: 前端运行时配置；运行时覆盖优先)
+ * - constants/brand::OFFICIAL_DOCS_URL (POS: 官方文档站根地址，`getDocsUrl` 未配置 `VITE_DOCS_URL` 时的默认基地址)
  *
  * [OUTPUT]
  * - isTauriRuntime: Tauri 运行时判定。
@@ -16,6 +16,7 @@
  * - getRemoteGatewayConfig / setRemoteGatewayConfig: localStorage 远程网关配置读写。
  * - isRemoteGatewayActive: 是否正在使用远程网关模式。
  * - setRuntimeTauriBackendPort / getRuntimeTauriBackendPort: 运行时内存级 Tauri 后端端口 SSOT 覆盖与读取。
+ * - resolveTauriBackendPort: 桌面/WebUI 模式下实际 Python 服务（API + 静态 SPA）端口。
  *
  * [POS]
  * 前端部署模式与基础地址解析层。统一判定本地、桌面和沙箱环境，并阻断 `undefined` 之类的脏配置进入请求链路。
@@ -32,20 +33,20 @@
  * 使用 isLocalMode() 判断是否为本地模式。
  *
  * Tauri WebView 在 loopback dev host（127.0.0.1/localhost，含 Tauri devUrl :3000 与 Chrome E2E）
- * 使用 Next `/api/v1` 代理；非 loopback 主机直连 sidecar 后端端口。
+ * 走同源 `/api/v1` 代理；发布版 WebView 托管于 13000，直连 Python 服务端口。
  *
  * ## 配置方式
  *
- * 通过环境变量 `NEXT_PUBLIC_DEPLOY_MODE` 配置（推荐）：
- * - `.env.local`: `NEXT_PUBLIC_DEPLOY_MODE=sandbox` 或 `tauri` 或 `local`
- * - 构建时注入: `NEXT_PUBLIC_DEPLOY_MODE=tauri npm run build`
+ * 通过环境变量 `VITE_DEPLOY_MODE` 配置（推荐）：
+ * - `.env.local`: `VITE_DEPLOY_MODE=sandbox` 或 `tauri` 或 `local`
+ * - 构建时注入: `VITE_DEPLOY_MODE=tauri npm run build`
  *
  * ## 检测优先级（从高到低）
  *
- * 1. **环境变量**（`NEXT_PUBLIC_DEPLOY_MODE`）
+ * 1. **环境变量**（`VITE_DEPLOY_MODE`）
  *    - 构建时或运行时配置
  *    - 标准的 12-Factor App 配置方式
- *    - SaaS：`NEXT_PUBLIC_API_BASE_URL=https://<cp-host>/proxy/me/api/v1`
+ *    - SaaS：`VITE_API_BASE_URL=https://<cp-host>/proxy/me/api/v1`
  *
  * 2. **默认值**：tauri（Tauri 桌面客户端的 WebView 环境）
  */
@@ -64,6 +65,32 @@ export type DeployMode = 'tauri' | 'local' | 'sandbox';
 const LOCAL_MODES: ReadonlySet<DeployMode> = new Set(['tauri', 'local']);
 const FALLBACK_API_BASE_URL = 'http://127.0.0.1:8080/api/v1';
 const FALLBACK_BACKEND_BASE_URL = 'http://127.0.0.1:8080';
+
+export interface RuntimeConfig {
+  deployMode?: string;
+  apiBaseUrl?: string;
+  backendBaseUrl?: string;
+  docsUrl?: string;
+}
+
+declare global {
+  interface Window {
+    MYRM_RUNTIME_CONFIG?: RuntimeConfig;
+  }
+}
+
+function readRuntimeConfig(): RuntimeConfig {
+  if (typeof window === 'undefined') {
+    return {};
+  }
+  const config = window.MYRM_RUNTIME_CONFIG;
+  return config && typeof config === 'object' ? config : {};
+}
+
+function readRuntimeValue(key: keyof RuntimeConfig): string | undefined {
+  const value = readRuntimeConfig()[key];
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
 
 // ── Remote Gateway (Tauri Desktop → Remote Server) ──────────────────────────
 const LOCAL_TOKEN_BACKUP_KEY = 'myrm-local-auth-token-backup';
@@ -181,7 +208,11 @@ function isValidDeployMode(value: string): value is DeployMode {
  * 从环境变量获取部署模式
  */
 function getDeployModeFromEnv(): DeployMode | null {
-  const envMode = process.env.NEXT_PUBLIC_DEPLOY_MODE;
+  const runtimeMode = readRuntimeValue('deployMode');
+  if (runtimeMode && isValidDeployMode(runtimeMode)) {
+    return runtimeMode;
+  }
+  const envMode = process.env.VITE_DEPLOY_MODE;
   if (envMode && isValidDeployMode(envMode)) {
     return envMode;
   }
@@ -246,10 +277,10 @@ export function isSandbox(): boolean {
 }
 
 /**
- * SaaS/sandbox CP auth UI for this build (compile-time env only).
+ * SaaS/sandbox CP auth UI for the active deploy mode (runtime config overrides compile-time env).
  */
 export function isSandboxAuthBuild(): boolean {
-  return process.env.NEXT_PUBLIC_DEPLOY_MODE === 'sandbox';
+  return getDeployMode() === 'sandbox';
 }
 
 /** What the server said: the request carries no valid sign-in (401), or refuses what the signed-in visitor may do (403). */
@@ -299,21 +330,23 @@ export function getRuntimeTauriBackendPort(): number | null {
 }
 
 /**
- * Resolve Tauri backend port from persisted system config (if WebUI mode), else desktop default.
+ * Resolve the Python service (API + static SPA) port in Tauri: WebUI mode uses apiPort, desktop mode is fixed 8080.
+ * Mirrors Rust BackendConfig::from_system_config so browser access, tunnel and relay target the server that answers.
  */
-function getTauriBackendPort(): number {
+export function resolveTauriBackendPort(config?: { enableWebUIMode: boolean; apiPort: number }): number {
   if (memoryTauriBackendPort && memoryTauriBackendPort > 0) {
     return memoryTauriBackendPort;
   }
-
+  if (config) {
+    return config.enableWebUIMode && config.apiPort > 0 ? config.apiPort : TAURI_DESKTOP_API_PORT;
+  }
   if (typeof window === 'undefined') {
     return TAURI_DESKTOP_API_PORT;
   }
-
   try {
-    const config = readTauriSystemConfigCache();
-    if (config && config.enableWebUIMode) {
-      return config.apiPort ?? TAURI_WEBUI_API_PORT;
+    const cached = readTauriSystemConfigCache();
+    if (cached?.enableWebUIMode) {
+      return cached.apiPort ?? TAURI_WEBUI_API_PORT;
     }
     const storage = window.localStorage;
     const raw = storage ? storage.getItem('myrm-tauri-system-config') : null;
@@ -326,8 +359,11 @@ function getTauriBackendPort(): number {
   } catch {
     // ignore malformed cache
   }
-
   return TAURI_DESKTOP_API_PORT;
+}
+
+function getTauriBackendPort(): number {
+  return resolveTauriBackendPort();
 }
 
 /**
@@ -375,15 +411,16 @@ export function getApiBaseUrl(): string {
     return `${remote.url}/api/v1`;
   }
   if (isTauriRuntime()) {
-    if (isLoopbackDevHost()) {
-      return '/api/v1';
-    }
     return `http://127.0.0.1:${getTauriBackendPort()}/api/v1`;
   }
   if (isLocalMode()) {
     return '/api/v1';
   }
-  return normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_API_BASE_URL, FALLBACK_API_BASE_URL);
+  const configuredApiBase = readRuntimeValue('apiBaseUrl') ?? process.env.VITE_API_BASE_URL;
+  if (!configuredApiBase) {
+    return '/proxy/me/api/v1';
+  }
+  return normalizeConfiguredBaseUrl(configuredApiBase, FALLBACK_API_BASE_URL);
 }
 
 /**
@@ -399,20 +436,21 @@ export function getBackendBaseUrl(): string {
     return remote.url;
   }
   if (isTauriRuntime()) {
-    if (isLoopbackDevHost()) {
-      return '';
-    }
     return `http://127.0.0.1:${getTauriBackendPort()}`;
   }
   if (isLocalMode()) {
     return '';
   }
-  return normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL);
+  const configuredBackendBase = readRuntimeValue('backendBaseUrl') ?? process.env.VITE_BACKEND_BASE_URL;
+  if (!configuredBackendBase) {
+    return '/proxy/me';
+  }
+  return normalizeConfiguredBaseUrl(configuredBackendBase, FALLBACK_BACKEND_BASE_URL);
 }
 
 /**
  * OpenAI-compatible Agent API base URL for external clients (Cursor, OpenAI SDK).
- * `/v1` is served by the backend directly — not proxied through Next `/api/v1`.
+ * `/v1` is served by the backend directly — not under `/api/v1`.
  */
 export function getAgentApiBaseUrl(): string {
   const e2eBase = resolveE2eApiBase();
@@ -429,7 +467,7 @@ export function getAgentApiBaseUrl(): string {
   if (isLocalMode()) {
     return `${FALLBACK_BACKEND_BASE_URL}/v1`;
   }
-  return `${normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL)}/v1`;
+  return `${normalizeConfiguredBaseUrl(readRuntimeValue('backendBaseUrl') ?? process.env.VITE_BACKEND_BASE_URL, FALLBACK_BACKEND_BASE_URL)}/v1`;
 }
 
 /**
@@ -438,7 +476,7 @@ export function getAgentApiBaseUrl(): string {
  * 桌面/回环必须走同源代理：直连 `127.0.0.1:8080` 会被浏览器按跨源拦截
  * （后端只回 `Access-Control-Allow-Credentials`，没有 `Access-Control-Allow-Origin`），
  * 通知流一断，`useGlobalEvents` 的 `onopen` 重同步就永远不触发，界面停在旧状态。
- * Next 的 `/api/v1` 代理实测可以逐帧转发 SSE（不缓冲），因此这里优先同源。
+ * 同源 `/api/v1` 代理逐帧转发 SSE（不缓冲），因此这里优先同源。
  */
 export function getNotificationStreamUrl(): string {
   const e2eBase = resolveE2eApiBase();
@@ -457,7 +495,7 @@ export function getNotificationStreamUrl(): string {
 
 /** URL of a documentation page, in Chinese when the interface language is `zh` and in English otherwise. */
 export function getDocsUrl(path: string, locale: string): string {
-  const base = normalizeConfiguredBaseUrl(process.env.NEXT_PUBLIC_DOCS_URL, OFFICIAL_DOCS_URL);
+  const base = normalizeConfiguredBaseUrl(readRuntimeValue('docsUrl') ?? process.env.VITE_DOCS_URL, OFFICIAL_DOCS_URL);
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   return `${base}${locale === 'zh' ? '/zh' : ''}${normalizedPath}`;
 }

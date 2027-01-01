@@ -18,7 +18,7 @@
 
 [OUTPUT]
 - enforce_actor_runtime_posture: fail-closed runtime posture scanner
-- refresh_actor_tools: dynamic tool discovery handler for notifications/tools/list_changed
+- refresh_actor_tools: dynamic execution-layer tool refresh for notifications/tools/list_changed (model-visible proxy tools stay frozen)
 - resolve_actor_tool: tool lookup with dash/underscore and prefix normalization
 - make_actor_proxy_tool: builds schema-identical SafeStructuredTool with transparent cross-TTL rebinding
 - check_actor_stdio_security_gates: enforces WorkspaceTrustGate and OSV malware checks before stdio spawn

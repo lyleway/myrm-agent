@@ -1,13 +1,12 @@
 /**
- * [INPUT] LazyMonacoDiffEditor; next-intl `settings.skills.growth.actions`
+ * [INPUT] LazyMonacoDiffEditor; use-intl `settings.skills.growth.actions`
  * [OUTPUT] GrowthRevisionEditor: 提案就地修订面板（Monaco DiffEditor + 取消/保存）
  * [POS] features/skills/growth-card 卡片的修订编辑区；内容与提交由父卡片持有
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, X } from 'lucide-react';
-import type { DiffOnMount } from '@monaco-editor/react';
+import type { DiffOnMount } from '@/lib/code-editor-types';
 import { LazyMonacoDiffEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import { Button } from '@/components/primitives/button';
 

@@ -25,7 +25,7 @@ FastAPI 单机业务后端：HTTP API、渠道桥接、生命周期编排；Agen
 | `run.py` | 进程 CLI 入口 → `app/startup/*` |
 | `deploy.py` | 薄 shim → `scripts/deploy.py` |
 | `pyproject.toml` / `uv.lock` | Python 依赖；harness 经 `[tool.uv.sources]` 解析为同仓 editable path 源 |
-| `Dockerfile` / `docker-compose.yaml` | 容器构建与编排；两个容器的加固（去能力、禁止提权、前端只读根文件系统、后端停止宽限期长于回合排空）由 `tests/architecture/test_docker_compose_hardening.py` 钉住 |
+| `Dockerfile` / `docker-compose.yaml` | 容器构建与编排；后端镜像内构建并内嵌 Vite 静态 SPA（`MYRM_FRONTEND_DIST_DIR=/app/frontend_dist`，由 FastAPI StaticFiles 单端口托管）；后端去能力/禁止提权/停止宽限期长于回合排空由 `tests/architecture/test_docker_compose_hardening.py` 钉住 |
 
 ## 约束
 

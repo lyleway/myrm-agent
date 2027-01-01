@@ -68,7 +68,7 @@ export function getFriendlyErrorMessage(errorMessage: string, t: (key: string) =
   if (translationKey) {
     // 尝试获取翻译，如果翻译不存在则返回原始错误
     const translated = t(translationKey);
-    // next-intl 在找不到翻译时会返回键本身，所以检查是否相同
+    // use-intl 在找不到翻译时会返回键本身，所以检查是否相同
     if (translated !== translationKey) {
       return translated;
     }

@@ -8,7 +8,7 @@ import { WorktreeDiffList } from '../WorktreeDiffList';
 
 const hoisted = vi.hoisted(() => ({ diff: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/diff/DiffViewer', () => ({
   DiffViewer: ({ diff }: { diff: string }) => <pre data-testid="diff">{diff}</pre>,
 }));
@@ -158,13 +158,13 @@ describe('WorktreeDiffList when the copy moves', () => {
     const { refresh } = renderList('a');
     await screen.findByTitle('src/a.ts');
     fireEvent.click(rowToggle('src/a.ts'));
-    expect(screen.getByTestId('diff')).toBeInTheDocument();
+    expect(await screen.findByTestId('diff')).toBeInTheDocument();
 
     refresh('b');
     await act(async () => undefined);
 
     expect(rowToggle('src/a.ts')).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('diff')).toBeInTheDocument();
+    expect(await screen.findByTestId('diff')).toBeInTheDocument();
   });
 
   it('keeps the list on screen when the read fails, since the files are still there', async () => {
@@ -198,7 +198,7 @@ describe('WorktreeDiffList a file', () => {
     expect(screen.queryByTestId('diff')).toBeNull();
 
     fireEvent.click(rowToggle('src/a.ts'));
-    expect(screen.getByTestId('diff').textContent).toContain('+new');
+    expect((await screen.findByTestId('diff')).textContent).toContain('+new');
 
     fireEvent.click(rowToggle('src/a.ts'));
     expect(screen.queryByTestId('diff')).toBeNull();

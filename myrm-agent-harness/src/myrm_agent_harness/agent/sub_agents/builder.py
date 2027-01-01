@@ -107,9 +107,9 @@ def filter_tools(config: SubagentConfig, parent_tools: list[BaseTool]) -> list[B
     """Apply tool safety isolation (L1-L3; L0 is enforced by delegate_task).
 
     L1: DelegationCapabilityManifest.leaf_blocked_tools (always blocked)
-    L2: config.tools (allowlist) + config.disallowed_tools (blocklist); a READ_ONLY_SANDBOX config
-        also drops every tool that escapes the sandbox (MCP tools, external agent sessions,
-        knowledge-store writes)
+    L2: config.tools (allowlist; None inherits every parent tool, () grants none) + config.disallowed_tools
+        (blocklist); a READ_ONLY_SANDBOX config also drops every tool that escapes the sandbox (MCP tools,
+        external agent sessions, knowledge-store writes)
     L3: child ⊆ parent intersection
     """
     parent_tool_names = {t.name for t in parent_tools}
@@ -127,7 +127,7 @@ def filter_tools(config: SubagentConfig, parent_tools: list[BaseTool]) -> list[B
             else:
                 blocked_by_l2.append(tool.name)
             continue
-        if (config.tools and tool.name not in config.tools) or (
+        if (config.tools is not None and tool.name not in config.tools) or (
             read_only_sandbox and _escapes_read_only_sandbox(tool.name)
         ):
             blocked_by_l2.append(tool.name)

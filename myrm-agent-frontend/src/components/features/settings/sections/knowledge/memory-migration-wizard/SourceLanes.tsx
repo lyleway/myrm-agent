@@ -1,4 +1,3 @@
-'use client';
 
 import { useCallback, useRef, useState } from 'react';
 import { CheckCircle2, ClipboardPaste, Copy, Folder, Loader2, Search, ShieldAlert, Upload } from 'lucide-react';

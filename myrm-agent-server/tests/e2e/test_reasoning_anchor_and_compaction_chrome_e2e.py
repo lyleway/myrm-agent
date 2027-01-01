@@ -23,7 +23,7 @@ from tests.support.chrome_mcp_e2e import (
 _REASONING_ANCHOR_UI_CONTRACT_JS = """(async () => {
   try {
     const hasBridge = window.__MYRM_E2E_CHAT__ !== undefined || window.__myrmChatStore !== undefined;
-    const hasMain = document.querySelector('main') !== null || document.querySelector('#__next') !== null;
+    const hasMain = document.querySelector('main') !== null || document.querySelector('#root') !== null;
     
     // Test injecting preserved anchor text format into a test DOM fragment to ensure markdown/text rendering stability
     const testDiv = document.createElement('div');

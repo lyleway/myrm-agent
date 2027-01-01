@@ -11,10 +11,9 @@
  * 将毁灭性后端崩溃转化为可控的容灾体验。提供无后端数据导出、
  * 日志查看、手动重启三大操作。仅在 Tauri 桌面模式下激活。
  */
-'use client';
 
 import { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, Download, FolderOpen, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { invokeTauriCommand, tauriBackend } from '@/lib/tauri';

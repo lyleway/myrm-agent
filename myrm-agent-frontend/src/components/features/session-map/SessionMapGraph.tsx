@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - ProjectCluster, SessionNode, AgentState from @/services/sessionMap
  * - User interaction events (click, zoom, filter)
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - SessionMapGraph: 2D topological SVG canvas rendering project containers and agent pulse nodes
@@ -15,7 +14,7 @@
  */
 
 import { useState, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ProjectCluster, SessionNode, AgentState } from '@/services/sessionMap';
 
 export interface SessionMapGraphProps {

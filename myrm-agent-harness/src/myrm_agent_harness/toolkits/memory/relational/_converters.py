@@ -32,6 +32,7 @@ from myrm_agent_harness.toolkits.memory.types import (
     RuleSource,
     ToolRulePriority,
 )
+from myrm_agent_harness.utils.time_utils import as_utc
 
 PROCEDURAL_COLUMNS = (
     "id, user_id, content, trigger_text, action_text, "
@@ -64,9 +65,7 @@ def _json_string_list(raw: object) -> list[str]:
 
 def parse_dt(s: str) -> datetime:
     dt = datetime.fromisoformat(s)
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt
+    return as_utc(dt)
 
 
 def row_to_profile(row: tuple[object, ...]) -> ProfileEntry:

@@ -6,11 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChatItem } from '@/services/chat';
 import { ChatHistoryRow, type ChatHistoryRowProps } from '../ChatHistoryRow';
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, ...props }: ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
-vi.mock('hugeicons-react', () => ({
-  AiNetworkIcon: ({ className }: { className?: string }) => <span data-testid="agent-icon" className={className} />,
+vi.mock('lucide-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('lucide-react')>()),
+  Network: ({ className }: { className?: string }) => <span data-testid="agent-icon" className={className} />,
 }));
 
 const t = ((key: string) => key) as ChatHistoryRowProps['t'];

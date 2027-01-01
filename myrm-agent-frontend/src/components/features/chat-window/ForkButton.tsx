@@ -5,10 +5,9 @@
  * O: renders ghost button with GitFork icon + ForkDialog
  */
 
-'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { GitFork } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { ForkDialog } from './ForkDialog';

@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { cleanup, render, screen } from '@testing-library/react';
 import { SWRConfig } from 'swr';
@@ -8,7 +7,7 @@ import type { AgentCommandBindingsState } from '@/hooks/agent/useAgentCommandBin
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/services/skill', () => ({ listSkills: vi.fn().mockResolvedValue({ skills: [] }) }));
 
 import { AgentCommandBindings } from '../AgentCommandBindings';

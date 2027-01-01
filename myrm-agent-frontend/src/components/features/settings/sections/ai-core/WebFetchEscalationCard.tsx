@@ -3,10 +3,9 @@
  * settings are known (`useStoredConfig`), so a first edit never saves defaults over them.
  */
 
-'use client';
 
 import { memo, useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronDown } from 'lucide-react';
 import { Switch } from '@/components/primitives/switch';
 import { Button } from '@/components/primitives/button';

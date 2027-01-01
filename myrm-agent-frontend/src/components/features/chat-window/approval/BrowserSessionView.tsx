@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: toolApproval 文案)
+ * - use-intl::useTranslations (POS: toolApproval 文案)
  * - @/lib/approval/browserSession::BrowserSessionAction (POS: 浏览器会话审批的动作)
  *
  * [OUTPUT]
@@ -13,7 +12,7 @@
  */
 
 import { Globe, Lock, ShieldAlert, Terminal } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import type { BrowserSessionAction } from '@/lib/approval/browserSession';
 

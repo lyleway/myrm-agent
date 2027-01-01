@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  * Session replay mind-view pane. Visualizes the agent's internal activity and step-level security flags.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   IconBrain,
   IconCpu,

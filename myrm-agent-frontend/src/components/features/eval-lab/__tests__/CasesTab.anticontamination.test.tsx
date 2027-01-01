@@ -7,7 +7,7 @@ import '@testing-library/jest-dom/vitest';
 import CasesTab from '../tabs/CasesTab';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

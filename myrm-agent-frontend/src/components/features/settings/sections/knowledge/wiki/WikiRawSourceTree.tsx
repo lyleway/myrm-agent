@@ -1,7 +1,6 @@
-'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronRight, ChevronDown, Folder, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { IconLoader } from '@/components/features/icons/PremiumIcons';

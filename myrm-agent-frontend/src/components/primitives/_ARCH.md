@@ -22,7 +22,7 @@ shadcn/ui（New York）与 Radix 封装的纯展示/交互基元，无业务 API
 
 - `@/lib/utils/classnameUtils`（`cn`）
 - Radix UI / `class-variance-authority`
-- `next-intl`（仅 `skeleton-templates.tsx` 的加载态无障碍文案）
+- `use-intl`（仅 `skeleton-templates.tsx` 的加载态无障碍文案）
 
 ## 被依赖
 

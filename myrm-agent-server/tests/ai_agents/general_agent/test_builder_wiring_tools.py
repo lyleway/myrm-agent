@@ -271,7 +271,7 @@ class TestGoals:
 
     @pytest.fixture
     def stored_goals(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Real storage behind the real registry: what an earlier turn left there is what the next build sees."""
+        """Real storage behind the real registry: what an earlier turn left there is what the following build sees."""
         monkeypatch.setattr("app.platform_utils.get_storage_provider", lambda: LocalStorageBackend(str(tmp_path)))
 
     @pytest.mark.usefixtures("stored_goals")

@@ -16,7 +16,7 @@ const { toastMock, previewMock, downloadMock, triggerDownloadMock } = vi.hoisted
   triggerDownloadMock: vi.fn(),
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => Object.assign((key: string) => key, { has: () => true }),
 }));
 

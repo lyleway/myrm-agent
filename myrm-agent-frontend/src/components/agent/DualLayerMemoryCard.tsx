@@ -4,7 +4,7 @@
  * - @/services/memory/profileNotes: LayerWatermarkResponse, WatermarkLevel, ProfileNotesIntakeResponse
  * - ./WatermarkBar: WatermarkBar, levelForRatio
  * - @/components/primitives: Card, Button, Textarea, Input
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - DualLayerMemoryCard: React component rendering User Profile & Agent Notes dual HUD with watermark gauges and intake filter probe.
@@ -14,10 +14,9 @@
  * and noise purging verification. Strict typing applied: No `any` types allowed.
  */
 
-'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, CheckCircle2, Filter, Loader2, RefreshCw, Save, ShieldCheck, User, Wrench } from 'lucide-react';
 
 import { Button } from '@/components/primitives/button';

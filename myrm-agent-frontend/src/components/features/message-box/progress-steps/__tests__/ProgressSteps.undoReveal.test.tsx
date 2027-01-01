@@ -8,7 +8,7 @@ import type { ProgressItem } from '@/store/chat/types';
 
 // A stable translator reference: a fresh function per render re-triggers every effect keyed on `t`.
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

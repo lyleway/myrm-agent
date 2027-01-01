@@ -19,7 +19,7 @@
  * here holds state or sends: the caller re-sends the kept values, drops what the server's value overruled and queues the
  * keys that could not be settled.
  */
-import { cloneDeep } from 'lodash-es';
+import { deepClone } from '@/lib/utils/objectUtils';
 import { threeWayMerge } from './mergeUtils';
 import type { ConfigAdapter, ConfigChange, ConfigKey, ConfigRecord, ConfigValueMap } from './types';
 
@@ -145,7 +145,7 @@ function rebaseLocalRecord(
   serverRecord: ConfigRecord,
 ): ConfigChange {
   localRecord.meta.version = serverRecord.meta.version;
-  ctx.baseCache.set(key, cloneDeep(serverRecord));
+  ctx.baseCache.set(key, deepClone(serverRecord));
   return {
     key,
     value: localRecord.value,
@@ -156,6 +156,6 @@ function rebaseLocalRecord(
 
 export function adoptServerRecord(sink: RecordSink, key: ConfigKey, serverRecord: ConfigRecord): void {
   sink.cache.set(key, serverRecord);
-  sink.baseCache.set(key, cloneDeep(serverRecord));
+  sink.baseCache.set(key, deepClone(serverRecord));
   sink.notify(key, serverRecord.value, serverRecord.meta);
 }

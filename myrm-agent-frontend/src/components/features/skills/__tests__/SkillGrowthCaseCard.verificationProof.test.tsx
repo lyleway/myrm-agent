@@ -34,7 +34,7 @@ const stableT = (key: string, params?: Record<string, unknown>): string => {
   return TRANSLATIONS[key] ?? TRANSLATIONS[`settings.skills.growth.${key}`] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => {
     if (namespace === 'growthDashboard.growthTypes') {
       return growthTypeT;
@@ -44,7 +44,7 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }));
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 

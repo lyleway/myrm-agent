@@ -60,6 +60,7 @@ _BUILTIN_PROFILES: list[dict[str, object]] = [
                 "browser_upload": "ask",
                 "browser_download": "ask",
                 "browser_fill": "ask",
+                "browser_credential": "ask",
                 "mcp_invoke": "ask",
                 "spawn_subagent": "allow",
                 "invoke_external_agent": "ask",

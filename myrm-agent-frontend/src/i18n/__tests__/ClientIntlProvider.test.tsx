@@ -3,15 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
 const stableT = (key: string) => key;
+const loadDeferredMock = vi.hoisted(() => vi.fn());
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
-  NextIntlClientProvider: ({ children, messages }: { children: ReactNode; messages: unknown }) => (
+  IntlProvider: ({ children, messages }: { children: ReactNode; messages: unknown }) => (
     <>
       <output data-testid="provider-messages">{JSON.stringify(messages)}</output>
       {children}
     </>
   ),
+}));
+vi.mock('@/i18n/client-messages', () => ({
+  loadClientDeferredMessages: loadDeferredMock,
 }));
 
 import ClientIntlProvider from '@/i18n/ClientIntlProvider';
@@ -31,53 +35,37 @@ const shellMessages = {
 } as unknown as Messages;
 
 describe('ClientIntlProvider deferred locale', () => {
-  const originalFetch = globalThis.fetch;
-
   beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    loadDeferredMock.mockReset();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
-    vi.stubGlobal('fetch', originalFetch);
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     sessionStorage.removeItem('e2e_skip_deferred_locale');
   });
 
-  it('sets deferredLocaleReady after successful fetch', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
-          settings: { account: { title: 'Account' } },
-        }),
-      })),
-    );
+  it('sets deferredLocaleReady after the deferred chunks load', async () => {
+    loadDeferredMock.mockResolvedValue({ settings: { account: { title: 'Account' } } });
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
 
     expect(screen.getByTestId('deferred-ready')).toHaveTextContent('no');
-
     await waitFor(() => {
       expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
     });
+    expect(screen.getByTestId('provider-messages')).toHaveTextContent('Account');
   });
 
-  it('keys the deferred request by locale and content version so the HTTP cache cannot replay another language', async () => {
-    const fetchMock = vi.fn(async (_url?: RequestInfo | URL, _init?: RequestInit) => ({
-      ok: true,
-      json: async () => ({}),
-    }));
-    vi.stubGlobal('fetch', fetchMock);
+  it('asks the loader for the active locale', async () => {
+    loadDeferredMock.mockResolvedValue({});
 
     render(
-      <ClientIntlProvider locale="zh" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="zh" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -85,42 +73,29 @@ describe('ClientIntlProvider deferred locale', () => {
     await waitFor(() => {
       expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
     });
-    const requested = new URL(String(fetchMock.mock.calls[0]?.[0]), 'http://localhost');
-    expect(requested.pathname).toBe('/api/i18n/deferred');
-    expect(requested.searchParams.get('lang')).toBe('zh');
-    expect(requested.searchParams.get('v')).toBeTruthy();
+    expect(loadDeferredMock).toHaveBeenCalledWith('zh');
   });
 
-  it('degrades to shell messages when deferred fetch fails after retries', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => ({
-        ok: false,
-        status: 503,
-      })),
-    );
+  it('degrades to shell messages when the deferred chunks fail', async () => {
+    loadDeferredMock.mockRejectedValue(new Error('chunk failed'));
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
 
-    await vi.runAllTimersAsync();
-
     await waitFor(() => {
       expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
     });
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(loadDeferredMock).toHaveBeenCalledTimes(1);
   });
 
-  it('skips deferred fetch when e2e sessionStorage flag is set', async () => {
+  it('skips the deferred load when e2e sessionStorage flag is set', async () => {
     sessionStorage.setItem('e2e_skip_deferred_locale', 'true');
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -128,17 +103,16 @@ describe('ClientIntlProvider deferred locale', () => {
     await waitFor(() => {
       expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
     });
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(loadDeferredMock).not.toHaveBeenCalled();
   });
 
   it('ignores the e2e sessionStorage flag in a production build', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     sessionStorage.setItem('e2e_skip_deferred_locale', 'true');
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
-    vi.stubGlobal('fetch', fetchMock);
+    loadDeferredMock.mockResolvedValue({});
 
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -146,18 +120,14 @@ describe('ClientIntlProvider deferred locale', () => {
     await waitFor(() => {
       expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(loadDeferredMock).toHaveBeenCalledTimes(1);
   });
 
   it('starts over from the new shell messages when they change', async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({ settings: { account: { title: 'Account' } } }),
-    }));
-    vi.stubGlobal('fetch', fetchMock);
+    loadDeferredMock.mockResolvedValueOnce({ settings: { account: { title: 'Account' } } });
 
     const { rerender } = render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -167,15 +137,14 @@ describe('ClientIntlProvider deferred locale', () => {
     expect(screen.getByTestId('provider-messages')).toHaveTextContent('Account');
 
     let releaseSecondLoad: () => void = () => undefined;
-    fetchMock.mockImplementationOnce(
+    loadDeferredMock.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          releaseSecondLoad = () =>
-            resolve({ ok: true, json: async () => ({ settings: { account: { title: '账户' } } }) });
+          releaseSecondLoad = () => resolve({ settings: { account: { title: '账户' } } });
         }),
     );
     rerender(
-      <ClientIntlProvider locale="zh" shellMessages={{ chat: { title: '对话' } } as unknown as Messages}>
+      <ClientIntlProvider locale="zh" shellMessages={{ chat: { title: '对话' } } as unknown as Messages} needsDeferred>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
@@ -189,36 +158,59 @@ describe('ClientIntlProvider deferred locale', () => {
       expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
     });
     expect(screen.getByTestId('provider-messages')).toHaveTextContent('账户');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(loadDeferredMock).toHaveBeenCalledTimes(2);
   });
 
-  it('succeeds on a later retry attempt', async () => {
-    let calls = 0;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        calls += 1;
-        if (calls < 2) {
-          return { ok: false, status: 500 };
-        }
-        return {
-          ok: true,
-          json: async () => ({ settings: { account: { title: 'Account' } } }),
-        };
-      }),
-    );
-
+  it('does not load the deferred bundle on chat routes', async () => {
     render(
-      <ClientIntlProvider locale="en" shellMessages={shellMessages}>
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred={false}>
         <DeferredReadyProbe />
       </ClientIntlProvider>,
     );
 
-    await vi.runAllTimersAsync();
-
     await waitFor(() => {
       expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
     });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(loadDeferredMock).not.toHaveBeenCalled();
+  });
+
+  it('loads deferred messages when navigating from a chat route to a deferred route', async () => {
+    loadDeferredMock.mockResolvedValue({ settings: { account: { title: 'Account' } } });
+
+    const { rerender } = render(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred={false}>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    expect(loadDeferredMock).not.toHaveBeenCalled();
+
+    rerender(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('no');
+    await waitFor(() => {
+      expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    });
+    expect(screen.getByTestId('provider-messages')).toHaveTextContent('Account');
+    expect(loadDeferredMock).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred={false}>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    expect(screen.getByTestId('provider-messages')).not.toHaveTextContent('Account');
+
+    rerender(
+      <ClientIntlProvider locale="en" shellMessages={shellMessages} needsDeferred>
+        <DeferredReadyProbe />
+      </ClientIntlProvider>,
+    );
+    expect(screen.getByTestId('deferred-ready')).toHaveTextContent('yes');
+    expect(loadDeferredMock).toHaveBeenCalledTimes(1);
   });
 });

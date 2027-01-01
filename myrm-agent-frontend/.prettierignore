@@ -1,9 +1,6 @@
 # Ignore all files in the node_modules directory
 node_modules
 
-# Ignore all files in the .next directory (Next.js build output)
-.next
-
 # Ignore all files in the .out directory (TypeScript build output)
 .out
 

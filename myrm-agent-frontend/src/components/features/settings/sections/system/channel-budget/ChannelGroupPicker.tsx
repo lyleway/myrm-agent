@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/lib/utils/classnameUtils (POS: Class name merge helper)
  *
  * [OUTPUT]
@@ -15,7 +14,7 @@
  * is narrower, so two groups never look alike.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 
 interface ChannelGroupPickerProps {

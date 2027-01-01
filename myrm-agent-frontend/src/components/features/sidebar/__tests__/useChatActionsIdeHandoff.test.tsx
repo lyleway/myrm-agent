@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 /**
  * Unit tests for useChatActions: the external IDE handoff action and the page language of the HTML and print exports.
  */

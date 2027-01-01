@@ -12,7 +12,7 @@ Isolated portable toolchain manager for external CLI agents (Node.js download, n
 
 ## Module Dependencies
 
-- Stdlib + asyncio, `toolkits/acp/drivers` (which package installs which agent), `core/security/process_env` (npm environment), `core/security/bounded_communicate` (the post-install `--version`, output capped) and `utils/os_compat` (process groups); `fcntl` is imported when the lock is taken, so the package imports on Windows (an install there stops with `ToolchainError`)
+- Stdlib + asyncio, `toolkits/acp/drivers` (which package installs which agent), `core/security/process_env` (npm environment), `core/security/bounded_communicate` (the post-install `--version`, output capped) and `utils/os_compat` (process groups) and `utils/file_lock` (the install lock, which imports on every platform; a Windows host is refused by the OS check in `install_backend`, before the lock is taken)
 - Used by `toolkits/acp/` runtime backends and `toolkits/acp/core/backend_detector.py`
 
 ## Division vs toolkits/acp/

@@ -4,7 +4,7 @@ import useChatStore from '@/store/useChatStore';
 import ContentSidebar from '../ContentSidebar';
 import { kit, resetSidebarKit } from './sidebarKit';
 
-vi.mock('next/navigation', async () => (await import('./sidebarKit')).navigationMock());
+vi.mock('@/lib/router', async () => (await import('./sidebarKit')).navigationMock());
 vi.mock('../ChatSidebarContent', async () => (await import('./sidebarKit')).chatSidebarMock());
 
 const handlers = {

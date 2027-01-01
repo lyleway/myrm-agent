@@ -39,8 +39,7 @@ _IGNORED_DIRS: frozenset[str] = frozenset(
     {
         "node_modules",
         ".git",
-        ".next",
-        "__pycache__",
+            "__pycache__",
         ".venv",
         "venv",
         "dist",

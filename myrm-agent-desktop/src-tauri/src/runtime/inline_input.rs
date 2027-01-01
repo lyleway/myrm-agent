@@ -18,7 +18,7 @@
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::AppHandle;
 
 use super::appshot::{
     current_timestamp_ms, get_frontmost_app_name, is_app_excluded, load_excluded_apps,
@@ -70,8 +70,12 @@ pub fn handle_inline_input_shortcut(app: &AppHandle) {
             "timestamp": timestamp,
         });
 
-        let _ = app_handle.emit("inline-input-activated", payload);
-        show_main_window_inline(&app_handle);
+        crate::app::main_window::emit_to_main_or_queue(
+            &app_handle,
+            "inline-input-activated",
+            payload,
+        );
+        let _ = crate::app::main_window::show_main_window(&app_handle);
     });
 }
 
@@ -105,18 +109,6 @@ pub fn paste_back(app: &AppHandle, content: String) -> Result<(), String> {
     });
 
     Ok(())
-}
-
-fn show_main_window_inline(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        #[cfg(target_os = "macos")]
-        {
-            let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-        }
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
 }
 
 // ─── Platform-specific implementations ───────────────────────────────────────

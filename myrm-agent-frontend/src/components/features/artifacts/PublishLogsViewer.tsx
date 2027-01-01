@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 前端国际化)
+ * - use-intl::useTranslations (POS: 前端国际化)
  * - lucide-react::Loader2 (POS: 加载图标组件)
  *
  * [OUTPUT]
@@ -14,7 +13,7 @@
 
 import React from 'react';
 import { Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export interface PublishLogsViewerProps {
   logs: string[];

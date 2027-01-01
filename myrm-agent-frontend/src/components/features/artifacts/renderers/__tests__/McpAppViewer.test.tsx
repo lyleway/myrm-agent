@@ -20,7 +20,7 @@ const UNSAFE_URLS = [
   { label: 'custom scheme', url: 'cursor://settings' },
 ];
 
-/** Renders the viewer and waits for the app iframe; the shared next-intl test mock returns message keys as text. */
+/** Renders the viewer and waits for the app iframe; the shared use-intl test mock returns message keys as text. */
 async function renderViewer(): Promise<HTMLIFrameElement> {
   render(<McpAppViewer view={VIEW} />);
   return (await screen.findByTitle('title')) as HTMLIFrameElement;

@@ -75,7 +75,7 @@ print(int(attach_ui_stale_slow_sec()))
   echo "${MYRM_UI_HEAL_SLOW_SEC:-5}"
 }
 
-# Frontend dev-server lock holder must be alive (warmth invalid if Turbopack process died).
+# Frontend dev-server lock holder must be alive (warmth invalid if Vite process died).
 # Also sourced by chrome-e2e-preflight.sh without dev-stack.sh — must live here.
 _lock_supervisor_alive() {
   [[ -f "${FRONTEND_LOCK}" ]] || return 1
@@ -116,12 +116,6 @@ _frontend_lock_generation() {
     echo ""
     return 0
   fi
-  local bundler_stamp
-  bundler_stamp="$(dirname "${FRONTEND_LOCK}")/dev-bundler-mode"
-  local bundler_mode=""
-  if [[ -f "${bundler_stamp}" ]]; then
-    bundler_mode="$(tr -d '[:space:]' < "${bundler_stamp}")"
-  fi
   python3 -c "
 import json
 from pathlib import Path
@@ -129,7 +123,7 @@ p = Path('${FRONTEND_LOCK}')
 if not p.is_file():
     raise SystemExit(0)
 data = json.loads(p.read_text())
-parts = [str(data.get('pid', '')), str(data.get('startedAt', '')), str(data.get('port', '')), '${bundler_mode}']
+parts = [str(data.get('pid', '')), str(data.get('startedAt', '')), str(data.get('port', ''))]
 print(':'.join(parts))
 " 2>/dev/null || true
 }
@@ -303,9 +297,9 @@ _frontend_liveness_probe_seconds() {
   curl -sf --connect-timeout 3 --max-time "${probe_timeout}" -o /dev/null -w "%{time_total}" "${APP_URL}/" 2>/dev/null || return 1
 }
 
-# parallel Next compile may flap HTTP 000 immediately after ensure OK — require warm streak.
+# parallel Vite compile may flap HTTP 000 immediately after ensure OK — require warm streak.
 _frontend_post_heal_warm_streak_ok() {
-  # The cap must cover a cold Next compile. Reading it from dev_gate.contract —
+  # The cap must cover a cold Vite compile. Reading it from dev_gate.contract —
   # the same SSOT the preflight passes down — keeps a single number instead of a
   # duplicated 60s default that would starve a 72s+ cold compile.
   local max_sec="${MYRM_UI_HEAL_POST_ENSURE_MAX_SEC:-}"
@@ -355,7 +349,7 @@ print(parallel_chrome_e2e_pressure())
   return 1
 }
 
-# Wave-safe heal: detect LISTEN-but-slow / stale warmth (black-screen class) and cold-start Next.
+# Wave-safe heal: detect LISTEN-but-slow / stale warmth (black-screen class) and cold-start Vite.
 _heal_shared_ui_if_stale() {
   local stack="${MYRM_DEV_STACK:-}"
   local timing="" reason=""

@@ -7,8 +7,36 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from patchright.async_api import Page
 
+from myrm_agent_harness.toolkits.browser.session.credential_target import FieldAttributes
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
 from tests.toolkits.browser._interactor_factory import make_interactor
+
+_PASSWORD_FIELD: FieldAttributes = {
+    "tag": "input",
+    "type": "password",
+    "autocomplete": "",
+    "name": "",
+    "id": "",
+    "placeholder": "",
+    "ariaLabel": "Password",
+}
+_OTP_FIELD: FieldAttributes = {
+    "tag": "input",
+    "type": "text",
+    "autocomplete": "one-time-code",
+    "name": "",
+    "id": "",
+    "placeholder": "",
+    "ariaLabel": "Code",
+}
+
+
+def _field_locator(field: FieldAttributes) -> AsyncMock:
+    """A locator whose attribute read answers with *field*; the other verbs are AsyncMocks too."""
+    locator = AsyncMock()
+    locator.evaluate.return_value = field
+    return locator
+
 
 # =============================================================================
 # Failure reporting
@@ -163,7 +191,7 @@ async def test_interact_fill_credential():
     interactor = make_interactor(page, {"e0": RefInfo(role="textbox", name="Password")})
 
     with patch.object(page, "locator") as mock_resolve:
-        mock_loc = AsyncMock()
+        mock_loc = _field_locator(_PASSWORD_FIELD)
         mock_resolve.return_value = mock_loc
 
         with patch(
@@ -181,7 +209,7 @@ async def test_interact_fill_credential_totp():
     interactor = make_interactor(page, {"e0": RefInfo(role="textbox", name="Code")})
 
     with patch.object(page, "locator") as mock_resolve:
-        mock_loc = AsyncMock()
+        mock_loc = _field_locator(_OTP_FIELD)
         mock_resolve.return_value = mock_loc
 
         with patch(
@@ -199,7 +227,7 @@ async def test_interact_fill_credential_vault_error(mock_page: MagicMock) -> Non
     interactor = make_interactor(mock_page, {"e0": RefInfo(role="textbox", name="Code")})
 
     with patch.object(mock_page, "locator") as mock_resolve:
-        mock_resolve.return_value = AsyncMock()
+        mock_resolve.return_value = _field_locator(_PASSWORD_FIELD)
         with (
             patch(
                 "myrm_agent_harness.core.security.credential_vault.CredentialVault.get_password",

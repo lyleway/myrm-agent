@@ -57,16 +57,6 @@ vi.mock('@/lib/utils/classnameUtils', () => ({
   cn: (...args: unknown[]) => args.filter(Boolean).join(' '),
 }));
 
-vi.mock('hugeicons-react', () => ({
-  Edit04Icon: (props: Record<string, unknown>) => <span data-testid="edit-icon" {...props} />,
-  InformationCircleIcon: (props: Record<string, unknown>) => <span data-testid="info-icon" {...props} />,
-  SparklesIcon: (props: Record<string, unknown>) => <span data-testid="sparkles-icon" {...props} />,
-  Copy01Icon: (props: Record<string, unknown>) => <span data-testid="copy-icon" {...props} />,
-  ArrowRight01Icon: (props: Record<string, unknown>) => <span data-testid="arrow-icon" {...props} />,
-  MessageAdd01Icon: (props: Record<string, unknown>) => <span data-testid="message-icon" {...props} />,
-  CommentAdd02Icon: (props: Record<string, unknown>) => <span data-testid="comment-add-icon" {...props} />,
-}));
-
 import DocumentSelectionToolbar from '../DocumentSelectionToolbar';
 import React from 'react';
 

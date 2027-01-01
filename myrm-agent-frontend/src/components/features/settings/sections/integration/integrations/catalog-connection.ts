@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] '@/store/useConfigStore'::useConfigStore (POS: 配置 Store，持有用户已保存的 MCP 服务)

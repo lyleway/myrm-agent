@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2, Upload } from 'lucide-react';
 import { toast } from '@/lib/utils/toast';
 import ThemeMarketplaceGateBanner from '@/components/features/theme-studio/ThemeMarketplaceGateBanner';

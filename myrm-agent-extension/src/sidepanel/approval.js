@@ -39,8 +39,9 @@ const SHELL_COMMAND_KEYS = ["command", "code", "script", "cmd"];
 
 /**
  * @typedef {{ summary: string, body: string, reason: string }} ApprovalAction
- * `summary`: what a shell command does in plain words (empty when the harness has no explanation: an internal tool
- * name is never shown); `body`: the command or arguments being approved; `reason`: why the policy asks.
+ * `summary`: what the call does in plain words, in the UI language: a shell command's explanation or a tool's one-line
+ * call summary (empty when the harness sent neither; an internal tool name is never shown); `body`: the command or
+ * arguments being approved; `reason`: why the policy asks.
  * @typedef {"elevated" | "too_long" | "no_details"} ApprovalBlocker
  * @typedef {{
  *   kind: "tool" | "external",
@@ -79,14 +80,14 @@ function trimmedText(value) {
 }
 
 /**
- * @param {unknown} explanation the harness' `{ en, zh }` plain-language explanation of a command
+ * @param {unknown} text the harness' `{ en, zh }` one-line text: a shell command's explanation or a tool call's summary
  * @param {string} language UI language tag
  * @returns {string}
  */
-function pickExplanation(explanation, language) {
-  if (!explanation || typeof explanation !== "object") return "";
+function pickBilingualText(text, language) {
+  if (!text || typeof text !== "object") return "";
   const preferred = language.toLowerCase().startsWith("zh") ? ["zh", "en"] : ["en", "zh"];
-  return preferred.map((key) => trimmedText(explanation[key])).find(Boolean) ?? "";
+  return preferred.map((key) => trimmedText(text[key])).find(Boolean) ?? "";
 }
 
 /**
@@ -125,7 +126,7 @@ function formatArguments(args) {
 }
 
 /**
- * @param {{ action?: unknown, description?: unknown, args?: unknown, command_spans?: unknown, plain_explanation?: unknown }} request
+ * @param {{ action?: unknown, description?: unknown, args?: unknown, command_spans?: unknown, plain_explanation?: unknown, callSummary?: unknown }} request
  * @param {string} language
  * @returns {ApprovalAction & { fullyShown: boolean }}
  */
@@ -135,13 +136,14 @@ function describeAction(request, language) {
   const command = Array.isArray(request?.command_spans) ? shellCommandText(request?.args) : "";
   if (command) {
     return {
-      summary: pickExplanation(request.plain_explanation, language),
+      summary: pickBilingualText(request.plain_explanation, language),
       body: truncate(command, MAX_COMMAND_CHARS),
       reason,
       fullyShown: command.length <= MAX_COMMAND_CHARS,
     };
   }
-  return { summary: "", ...formatArguments(request?.args), reason };
+  // A tool call the harness summarized leads with that line; the arguments stay underneath it for the full picture.
+  return { summary: pickBilingualText(request?.callSummary, language), ...formatArguments(request?.args), reason };
 }
 
 /**

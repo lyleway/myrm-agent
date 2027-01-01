@@ -13,12 +13,12 @@ const { mockRouter, mockRemoteAccess, stableT, stableLocale } = vi.hoisted(() =>
   stableLocale: 'zh',
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => mockRouter,
   useSearchParams: () => new URLSearchParams(),
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => stableLocale,
 }));

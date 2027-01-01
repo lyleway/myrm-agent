@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import BrandStudioSection from '@/components/features/brand-studio/BrandStudioSection';

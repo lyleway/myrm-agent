@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiQuery::WikiQueryController (POS: 问答结果与抽屉状态), @/lib/wiki/claimStatusDisplay::formatClaimConfidence (POS: 置信度展示)
@@ -6,7 +5,7 @@
  * [POS] 问答卡里提交之后出现的区域; 拒答标签文字使用 text-destructive-text。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { formatClaimConfidence } from '@/lib/wiki/claimStatusDisplay';
 import type { WikiQueryController } from './useWikiQuery';
 import { WikiRetrievalTracePanel } from './WikiRetrievalTracePanel';

@@ -73,7 +73,7 @@ const kit = vi.hoisted(() => ({
 }));
 export { kit };
 
-vi.mock('next-intl', () => ({ useTranslations: () => kit.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => kit.t }));
 vi.mock('@/hooks/voice/useVoiceSession', () => ({
   useVoiceSession: (options: VoiceSessionOptions) => kit.useVoiceSession(options),
 }));

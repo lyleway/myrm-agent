@@ -3,10 +3,9 @@
  * [OUTPUT]: SystemFontPicker (POS: 本地系统与自定义字体选择器组件)
  * [POS]: 前端主题设置字体配置子组件，提供 Local Font Access API 枚举、高分开发者预设与自由字体输入。
  */
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { FONT_CHOICES, POPULAR_SYSTEM_FONTS, type FontId } from '@/lib/fonts';
 

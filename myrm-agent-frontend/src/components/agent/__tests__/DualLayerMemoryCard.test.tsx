@@ -1,4 +1,3 @@
-'use client';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +6,7 @@ import { DualLayerMemoryCard } from '../DualLayerMemoryCard';
 
 const intl = vi.hoisted(() => ({ locale: 'zh' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 const { mockGetProfileNotesContents, mockUpdateProfileNotesContents, mockCheckProfileNotesIntake } = vi.hoisted(() => ({
   mockGetProfileNotesContents: vi.fn(),

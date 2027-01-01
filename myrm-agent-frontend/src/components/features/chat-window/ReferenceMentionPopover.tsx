@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,7 +15,7 @@ import * as React from 'react';
 import { FileText, Folder, FileCode, FileJson, Image, Lightbulb, Loader2, MessagesSquare } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { Popover, PopoverContent, PopoverAnchor } from '@/components/primitives/popover';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { ReferenceSuggestion } from '@/services/chat';
 
@@ -243,7 +242,6 @@ export const ReferenceMentionPopover: React.FC<ReferenceMentionPopoverProps> = (
                       onClick={() => onSelect(file)}
                     >
                       {isAgent && file.avatar_url ? (
-                        // oxlint-disable-next-line next/no-img-element -- the avatar is a user-supplied arbitrary address (remote or data URL), which next/image cannot optimize
                         <img
                           src={file.avatar_url}
                           alt={title}

@@ -21,8 +21,9 @@ automatically merging model_kwargs into extra_body (only for providers that take
 Anthropic, Gemini and Ollama build their own request body and reject unknown top-level fields). Integrates reasoning_timeout floor,
 thinking model max_tokens headroom (auto-raise floor to prevent thinking-phase truncation),
 local endpoint stall-detection relaxation (auto-detect localhost/RFC1918 → relax first_event/
-inter_chunk/request timeouts), Ollama-scoped 64k context window (options.num_ctx injected only for
-Ollama endpoints, since other OpenAI-compatible local gateways reject Ollama option objects),
+inter_chunk/request timeouts), Ollama-scoped explicit/probed context window forwarding
+(options.num_ctx injected only for native Ollama /api/chat when resolved_metadata.max_context_tokens
+is explicitly configured or probed, since OpenAI-compatible gateways ignore/reject Ollama option objects),
 OpenRouter reasoning_effort → reasoning.effort rewrite, reasoning-effort normalization per provider family
 (DeepSeek, OpenAI; an 'off' no rule translated is omitted from OpenAI-shaped bodies), the documented thinking switch
 of SiliconFlow and NVIDIA for an explicit choice, the app-attribution headers of OpenRouter and Vercel AI Gateway
@@ -34,7 +35,7 @@ Core layer used by LLMManager and business layer as the unified entry point for 
 
 import ipaddress
 import logging
-from typing import Any
+from collections.abc import Mapping
 from urllib.parse import urlparse
 
 from myrm_agent_harness.core.config.model_identity import ResolvedModelMetadata
@@ -135,7 +136,10 @@ _NEVER_MIRRORED = frozenset(
 )
 
 
-def _merge_model_kwargs_to_extra_body(llm_kwargs: dict[str, Any], model_kwargs: dict[str, Any] | None) -> None:
+def _merge_model_kwargs_to_extra_body(
+    llm_kwargs: dict[str, object],
+    model_kwargs: Mapping[str, object] | None,
+) -> None:
     """Mirror model_kwargs into extra_body for cross-provider compatibility.
 
     Factory keyword arguments that are not adapter fields (``frequency_penalty``, ``thinking``, ...) reach the provider
@@ -160,8 +164,8 @@ def _merge_model_kwargs_to_extra_body(llm_kwargs: dict[str, Any], model_kwargs: 
 def _resolve_web_search_options(
     model: str,
     native_tools: set[str] | None,
-    web_search_options: dict[str, Any] | None,
-) -> dict[str, Any] | None:
+    web_search_options: Mapping[str, object] | None,
+) -> dict[str, object] | None:
     """Resolve web_search_options based on native_tools configuration.
 
     Three-state logic:
@@ -178,7 +182,7 @@ def _resolve_web_search_options(
         web_search_options dict if native search should be enabled, None otherwise
     """
     if web_search_options is not None:
-        return web_search_options
+        return dict(web_search_options)
 
     if native_tools is not None:
         if "web_search" in native_tools:
@@ -198,12 +202,12 @@ def create_chat_model(
     temperature: float | None = None,
     streaming: bool = False,
     native_tools: set[str] | None = None,
-    web_search_options: dict[str, Any] | None = None,
+    web_search_options: dict[str, object] | None = None,
     wire_protocol: WireProtocol = DEFAULT_WIRE_PROTOCOL,
     reasoning_effort: str | None = None,
     egress_proxy: str | None = None,
     resolved_metadata: ResolvedModelMetadata | None = None,
-    **kwargs: Any,
+    **kwargs: object,
 ) -> "TransportChatModel":
     """Unified factory for creating TransportChatModel instances across all providers.
 
@@ -224,7 +228,7 @@ def create_chat_model(
     Returns:
         Configured TransportChatModel instance.
     """
-    llm_kwargs: dict[str, Any] = {"model": model, "wire_protocol": wire_protocol, **kwargs}
+    llm_kwargs: dict[str, object] = {"model": model, "wire_protocol": wire_protocol, **kwargs}
     custom_provider = llm_kwargs.get("custom_llm_provider")
     openai_body = wire_protocol != "anthropic_messages" and speaks_openai_body(
         model, api_base=base_url, custom_llm_provider=custom_provider if isinstance(custom_provider, str) else None
@@ -274,7 +278,18 @@ def create_chat_model(
     apply_openrouter_reasoning_effort(model, llm_kwargs)
 
     # Thinking models: raise max_tokens floor to prevent thinking-phase truncation
-    ensure_thinking_headroom(model, llm_kwargs)
+    headroom_override = resolved_metadata.max_output_tokens if resolved_metadata is not None else None
+    headroom_provider = (
+        resolved_metadata.identity.provider_id
+        if resolved_metadata is not None and resolved_metadata.identity is not None and resolved_metadata.identity.provider_id
+        else None
+    )
+    ensure_thinking_headroom(
+        model,
+        llm_kwargs,
+        override_ceiling=headroom_override,
+        provider=headroom_provider,
+    )
 
     resolved_wso = _resolve_web_search_options(model, native_tools, web_search_options)
     if resolved_wso is not None:
@@ -310,18 +325,28 @@ def create_chat_model(
             if not isinstance(current, (int, float)) or current < local_val:
                 llm_kwargs[key] = local_val
 
-    # Ollama only: share the 64k agentic context window through options.num_ctx
-    if _is_ollama_endpoint(base_url, model):
-        extra_body = llm_kwargs.setdefault("extra_body", {})
-        if isinstance(extra_body, dict):
-            options = extra_body.setdefault("options", {})
-            if isinstance(options, dict) and "num_ctx" not in options:
-                options["num_ctx"] = 64000
+    # Native Ollama (/api/chat) only: forward explicit/probed context window via options.num_ctx.
+    # Never inject into OpenAI /v1 routes (Ollama ignores it and callers would misread it as 64K),
+    # and never blindly inject 64K when no window was explicitly resolved.
+    if not openai_body and _is_ollama_endpoint(base_url, model):
+        resolved_ctx = (
+            resolved_metadata.max_context_tokens
+            if resolved_metadata is not None
+            and isinstance(resolved_metadata.max_context_tokens, int)
+            and resolved_metadata.max_context_tokens > 0
+            else None
+        )
+        if resolved_ctx is not None:
+            extra_body = llm_kwargs.setdefault("extra_body", {})
+            if isinstance(extra_body, dict):
+                options = extra_body.setdefault("options", {})
+                if isinstance(options, dict) and "num_ctx" not in options:
+                    options["num_ctx"] = resolved_ctx
 
     apply_client_attribution(base_url, model, llm_kwargs)
 
-    llm_kwargs = clean_model_kwargs(llm_kwargs, model)
+    final_kwargs = clean_model_kwargs(llm_kwargs, model)
     if resolved_metadata is not None:
-        llm_kwargs["resolved_metadata"] = resolved_metadata
+        final_kwargs["resolved_metadata"] = resolved_metadata
 
-    return TransportChatModel(**llm_kwargs)
+    return TransportChatModel(**final_kwargs)

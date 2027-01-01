@@ -26,6 +26,7 @@ from myrm_agent_harness.api import (
     BehavioralMessage,
     BehavioralStatsOptions,
     RoutineMeasurement,
+    as_utc,
     compute_routine_measurement,
     generate_behavioral_profile_candidates,
     is_alert_or_bot_sender,
@@ -101,8 +102,7 @@ def _to_utc_timestamp_ms(dt: datetime) -> int:
     Protects against naive datetimes from SQLite/DB drivers being misinterpreted
     as local system timezone by Python's dt.timestamp().
     """
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+    dt = as_utc(dt)
     return int(dt.timestamp() * 1000)
 
 
@@ -157,7 +157,7 @@ class BehavioralMeasurementService:
         channel_res = await self._db.execute(channel_stmt)
         for row in channel_res.scalars().all():
             if row.created_at is not None:
-                dt_utc = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=UTC)
+                dt_utc = as_utc(row.created_at)
                 if dt_utc < cutoff:
                     continue
             else:
@@ -200,7 +200,7 @@ class BehavioralMeasurementService:
             msg_dt = msg.sent_at or msg.created_at
             if msg_dt is not None:
                 # Ensure tz-aware UTC for comparison
-                dt_utc = msg_dt if msg_dt.tzinfo else msg_dt.replace(tzinfo=UTC)
+                dt_utc = as_utc(msg_dt)
                 if dt_utc < cutoff:
                     continue
             else:

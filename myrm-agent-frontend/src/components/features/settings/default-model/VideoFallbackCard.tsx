@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconRoute } from '@/components/features/icons/PremiumIcons';
 import { checkVideoFallbackHealth } from '@/services/llm-config';
 import MediaFallbackCard, { useFallbackHealthCheck, type MediaFallbackCopy } from './MediaFallbackCard';

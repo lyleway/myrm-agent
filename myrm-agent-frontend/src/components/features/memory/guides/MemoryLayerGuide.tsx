@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * next-intl useTranslations (POS: i18n)
+ * use-intl useTranslations (POS: i18n)
  *
  * [OUTPUT]
  * MemoryLayerGuide: Ultra-light four-layer memory guide rendered inside the Memory Types panel.
@@ -14,7 +13,7 @@
  * counting panels — it only annotates the existing Memory Types grid.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface LayerRow {
   titleKey: string;

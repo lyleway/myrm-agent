@@ -15,7 +15,9 @@
  * the parser pairs the `$` again afterwards and disagrees with the guess. The pre-pass therefore only does what the
  * parser cannot see: turn `\(…\)` / `\[…\]` into `$` delimiters and guard an unfinished `$$` while streaming.
  */
+import 'katex/dist/katex.min.css';
 import type { Element, Root as HastRoot } from 'hast';
+import { rehypeUnwrapRawVector } from './markdownVectorSafety';
 import type { Root as MdastRoot } from 'mdast';
 import { mathFromMarkdown } from 'mdast-util-math';
 import { math } from 'micromark-extension-math';
@@ -108,25 +110,6 @@ const rehypeEscapeMathPercent: Plugin<[], HastRoot> = () => (tree) => {
         child.value = child.value.replace(/(?<!\\)%/g, '\\%');
       }
     }
-  });
-};
-
-const VECTOR_TAGS = new Set(['svg', 'path', 'line']);
-
-/**
- * Chat messages let `svg`, `path` and `line` through their element whitelist, because KaTeX draws roots, vectors,
- * braces and arrows with them. SVG a model writes itself is not wanted there, so this unwraps it to its content, the
- * way the whitelist treats every other element it refuses. It has to run on the tree `rehypeRaw` produced and before
- * KaTeX renders: KaTeX's own SVG is then the only SVG that reaches the whitelist.
- */
-const rehypeUnwrapRawVector: Plugin<[], HastRoot> = () => (tree) => {
-  visit(tree, 'element', (node: Element, index, parent) => {
-    if (!VECTOR_TAGS.has(node.tagName) || !parent || index === undefined) {
-      return;
-    }
-    parent.children.splice(index, 1, ...node.children);
-    // The spliced-in children now sit at this index, and visiting resumes there, so nested vector tags go too.
-    return index;
   });
 };
 

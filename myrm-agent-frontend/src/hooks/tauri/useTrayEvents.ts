@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 
 const TRAY_ROUTES: Record<string, string> = {

@@ -22,6 +22,8 @@ macro_rules! tauri_command_registry {
             ("get_backend_status", crate::runtime::python_backend::get_backend_status),
             ("get_remote_follow", crate::runtime::remote_follow::get_remote_follow),
             ("switch_remote_follow", crate::runtime::remote_follow::switch_remote_follow),
+            ("acknowledge_window_release", crate::app::main_window::acknowledge_window_release),
+            ("take_pending_window_events", crate::app::main_window::take_pending_window_events),
             ("get_updater_safety", crate::runtime::update_safety::get_updater_safety),
             ("screen_lock_store_password", crate::commands::screen_lock::screen_lock_store_password),
             ("screen_lock_has_password", crate::commands::screen_lock::screen_lock_has_password),

@@ -21,6 +21,7 @@ Layers served:
 - INJECTION_VECTORS_COMPILED: syntax-injection vectors (``$()``, backtick, ``${}``, process substitution).
 - DANGEROUS_COMMANDS_COMPILED: BLOCK-level dangerous command patterns (case-insensitive).
 - PYTHON_INLINE_EXECUTION: The refusal text of a ``python -c`` that is not the whole command, the one rule of layer 2 read from words and not matched as text.
+- PYTHON_INLINE_IN_BACKGROUND: The refusal text of a ``python -c`` in a background job, which runs no Python wrapper.
 - SUSPICIOUS_PATTERNS_COMPILED: ESCALATE-level suspicious patterns (case-insensitive).
 
 [POS]
@@ -87,30 +88,24 @@ INJECTION_VECTORS_COMPILED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pattern), desc) for pattern, desc in _INJECTION_VECTORS
 )
 
-# An ``rm`` operand ends at white space, at the end of the command, or at a character that ends it with no space
-# between (``rm -fr / >log``, ``rm -rf ~;ls``, the ``)`` of ``(rm -rf ~)``), so ``rm -fr / # note`` and
-# ``find . -exec rm -rf / \;`` end it as ``rm -rf /`` does.
+# The root ``rm`` rules end their operand at white space, at the end of the command, or at a character that ends it with
+# no space between (``rm -fr / >log``, the ``)`` of ``(rm -fr /)``), so ``rm -fr / # note`` and
+# ``find . -exec rm -rf / \;`` end it as ``rm -rf /`` does. The home directory is read from its words by
+# ``home_directory_delete``, because its spellings (quotes, ``..``, globs) cannot be told apart by a pattern.
 _OPERAND_END = r"(?=\s|$|[;&|<>)])"
 _ROOT_OPERAND = rf"/{_OPERAND_END}"
-# The whole home (``~``, ``$HOME``) with its top level (``/``, ``/*``, ``/**``). A path below it is the path layer's to
-# judge against the session workspace, so ``rm -rf ~/projects/app/build`` is not refused by a rule of this table.
-_HOME_VARIABLE = r"\$\{?HOME\}?"
-_HOME_OPERAND = rf"(?:~|{_HOME_VARIABLE})(?:/+(?:\*+/*)?)?{_OPERAND_END}"
 
 _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
     (rf"\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)*{_ROOT_OPERAND}", "Deleting root directory"),
     (r"\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)*/\*", "Deleting all files in root"),
-    (rf"\brm\s+(-[a-zA-Z]*[rf][a-zA-Z]*\s+)*{_HOME_OPERAND}", "Deleting home directory"),
     (r"\brm\s+-rf\s+/(?!\w)", "Recursive force delete from root"),
     # Long-form options: --force, --recursive, --no-preserve-root
     (r"\brm\s+(\S+\s+)*--no-preserve-root\b", "Bypassing rm safety with --no-preserve-root"),
     (rf"\brm\s+(\S+\s+)*(--force|--recursive)\s+(\S+\s+)*{_ROOT_OPERAND}", "Deleting root (long-form options)"),
     (r"\brm\s+(\S+\s+)*(--force|--recursive)\s+(\S+\s+)*/\*", "Deleting root files (long-form options)"),
-    (rf"\brm\s+(\S+\s+)*(--force|--recursive)\s+(\S+\s+)*{_HOME_OPERAND}", "Deleting home (long-form options)"),
-    # Options-after-operand: rm /path -rf, rm ~ -rf
+    # Options-after-operand: rm /path -rf
     (r"\brm\s+/\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting root (options after path)"),
     (r"\brm\s+/\*\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting root files (options after path)"),
-    (rf"\brm\s+{_HOME_OPERAND}\s+-[a-zA-Z]*[rf][a-zA-Z]*", "Deleting home (options after path)"),
     (r"\bmkfs\.\w+", "Formatting filesystem"),
     (r"\bdd\s+.*\bof=/dev/", "Direct disk write"),
     (r">\s*/dev/sd[a-z]", "Overwriting disk device"),
@@ -132,14 +127,7 @@ _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
     (r"\bnmap\s+", "Network scanning"),
     (r"\bnetcat\s+.*-e\s+", "Netcat reverse shell"),
     (r"\bnc\s+.*-e\s+", "Netcat reverse shell"),
-    # A named pipe feeds a shell whose output goes out over netcat, in whatever order the three appear. Anchored at
-    # the start, the lookaheads scan the command once; the match then spans it, so the reason shows the whole command.
-    (
-        r"\A(?=.*\bmkfifo\b)(?=.*\b(?:nc|ncat|netcat)\b)(?=.*\|\s*(?:\S*/)?(?:sh|bash|zsh)\b).*",
-        "Named-pipe reverse shell",
-    ),
     (r"\bfind\s+/\s.*-delete\b", "Deleting files from root directory"),
-    (rf"\bfind\s+{_HOME_OPERAND}.*-delete\b", "Deleting files from home directory"),
     (r"\bcat\s+/etc/(passwd|shadow)", "Reading sensitive system files"),
     (r">\s*/etc/", "Overwriting system config files"),
     (r"\bhistory\s+-c\b", "Clearing command history"),
@@ -157,17 +145,25 @@ _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
     (r"\bprintf\s+.*\|\s*(ba)?sh\b", "Printf-piped shell execution"),
     (r"\bxxd\s+-r\s*\|\s*(ba)?sh\b", "Hex-decoded shell execution"),
     # --- interpreter inline execution (``python -c`` is read from words, see ``PYTHON_INLINE_EXECUTION``) ---
-    (r"\bnode\s+(-e|--eval)\s+", "Node.js inline execution"),
-    (r"\bperl\s+-e\s+", "Perl inline execution"),
-    (r"\bruby\s+-e\s+", "Ruby inline execution"),
-    (r"\bphp\s+-r\s+", "PHP inline execution"),
-    (r"\blua\s+-e\s+", "Lua inline execution"),
-    (r"\bawk\s+'BEGIN\s*\{", "AWK inline program execution"),
-    (r"\bbun\s+(-e|--eval)\s+", "Bun inline execution"),
+    # The code may be glued to its flag (``perl -e'...'``, ``node --eval='...'``): the shell hands it on as one word, and
+    # the text keeps no space between them. ``-p`` and ``--print`` run node's code the way ``-e`` does.
+    (r"\bnode\s+(-e|-p|--eval|--print)", "Node.js inline execution"),
+    (r"\bperl\s+-e", "Perl inline execution"),
+    # A socket module preloaded for inline code is a reverse shell's connection, whatever the code then does. The
+    # inline flag is a word of its own: ``-M`` and ``-r`` options carry module names, which contain an ``e``.
+    (
+        r"\bperl\b(?=.*\s-M(?:Socket|IO::Socket\S*|IO(?=\s|$|['\"])))(?=.*\s-(?![Mm])[a-zA-Z]*e)",
+        "Perl socket inline execution",
+    ),
+    (r"\bruby\s+-e", "Ruby inline execution"),
+    (r"\bruby\b(?=.*\s-r\s*socket(?=\s|$|['\"]))(?=.*\s-(?!r)[a-zA-Z]*e)", "Ruby socket inline execution"),
+    (r"\bphp\s+-r", "PHP inline execution"),
+    (r"\blua\s+-(?-i:e)", "Lua inline execution"),
+    (r"\bbun\s+(-e|--eval)", "Bun inline execution"),
     (r"\bdeno\s+eval\s+", "Deno inline execution"),
-    (r"\bosascript\s+(\S+\s+)*?-e\s+", "AppleScript inline execution"),
+    (r"\bosascript\s+(\S+\s+)*?-e", "AppleScript inline execution"),
     # ``-e``, ``-enc`` and ``-encodedcommand`` pass the script base64-encoded, which no text rule of this table reads.
-    (r"\b(pwsh|powershell)\s+(\S+\s+)*?-(command|c|encodedcommand|enc|e)\s", "PowerShell inline execution"),
+    (r"\b(pwsh|powershell)\s+(\S+\s+)*?-(command|c|encodedcommand|enc|e)(?![a-z])", "PowerShell inline execution"),
     # --- SQL destructive commands (often piped to sqlite3 or psql) ---
     (r"\bDROP\s+(TABLE|DATABASE)\b", "SQL DROP"),
     (r"\bDELETE\s+FROM\b(?!.*\bWHERE\b)", "SQL DELETE without WHERE"),
@@ -204,6 +200,13 @@ DANGEROUS_COMMANDS_COMPILED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 PYTHON_INLINE_EXECUTION: Final = (
     "Python inline execution: send `python -c` alone as the whole command, "
     "or use a heredoc (`python3 - <<'PY'`) or a script file"
+)
+
+# The refusal of a ``python -c`` in a background job, which runs no Python wrapper, so even a lone one is refused there.
+# The route it names is a script file the job starts; the foreground's "send it alone" would be refused again.
+PYTHON_INLINE_IN_BACKGROUND: Final = (
+    "Python inline execution: a background job has no Python wrapper, so `python -c` is refused in it; "
+    "put the program in a script file and start that file"
 )
 
 

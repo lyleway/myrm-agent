@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Skill Permissions Manager
@@ -8,7 +7,7 @@
  * 入口：设置 → AI 工具 → 技能 → 「权限管理」Tab。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Shield,
@@ -48,6 +47,7 @@ import {
   AlertDialogTitle,
 } from '@/components/primitives/alert-dialog';
 import { toast } from '@/hooks/shared/useToast';
+import { getApiUrl } from '@/lib/api-url';
 
 export type SkillPermissionType =
   'file_read' | 'file_write' | 'file_delete' | 'shell_exec' | 'code_interpreter' | 'network_access' | 'env_var_access';
@@ -201,7 +201,7 @@ export function SkillPermissionsManager({ userId, onPermissionChange }: SkillPer
   const loadSkillPermissions = useCallback(async () => {
     setLoading(true);
     try {
-      const skillsResponse = await fetch(`/api/v1/skills/available`);
+      const skillsResponse = await fetch(getApiUrl(`/skills/available`));
       if (!skillsResponse.ok) {
         throw new Error('Failed to load skills');
       }
@@ -213,7 +213,7 @@ export function SkillPermissionsManager({ userId, onPermissionChange }: SkillPer
       const entries = await Promise.all(
         allSkills.map(async (skill) => {
           try {
-            const permsResponse = await fetch(`/api/v1/skills/${skill.id}/permissions`);
+            const permsResponse = await fetch(getApiUrl(`/skills/${skill.id}/permissions`));
             if (!permsResponse.ok) {
               return null;
             }
@@ -263,7 +263,7 @@ export function SkillPermissionsManager({ userId, onPermissionChange }: SkillPer
     async (skill: SkillPermissionData, permission: SkillPermissionType, grant: boolean) => {
       const endpoint = grant ? 'grant' : 'revoke';
       try {
-        const response = await fetch(`/api/v1/skills/${skill.skillId}/permissions/${endpoint}`, {
+        const response = await fetch(getApiUrl(`/skills/${skill.skillId}/permissions/${endpoint}`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ permissions: [permission] }),
@@ -322,7 +322,7 @@ export function SkillPermissionsManager({ userId, onPermissionChange }: SkillPer
 
   const bulkRevoke = async (permissionType: SkillPermissionType) => {
     try {
-      const response = await fetch(`/api/v1/skills/permissions/bulk-revoke-by-type`, {
+      const response = await fetch(getApiUrl(`/skills/permissions/bulk-revoke-by-type`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ permission_type: permissionType }),

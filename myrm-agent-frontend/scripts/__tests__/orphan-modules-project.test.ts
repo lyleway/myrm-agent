@@ -26,7 +26,7 @@ beforeAll(() => {
     // 项目根的构建配置与 scripts/ 以路径引用的模块是入口。
     'src/lib/viaConfig.ts': 'export const a = 1;\n',
     'src/lib/viaScript.ts': 'export const b = 2;\n',
-    'next.config.ts': "export default { plugin: './src/lib/viaConfig.ts' };\n",
+    'vite.config.mts': "export default { plugin: './src/lib/viaConfig.ts' };\n",
     'scripts/tool.mjs': "import '../src/lib/viaScript.ts';\n",
     // 依赖目录里的文件不参与扫描。
     'node_modules/pkg/index.ts': 'export {};\n',
@@ -61,6 +61,6 @@ describe('scanProject', () => {
 
 describe('CONSUMER_EXTENSIONS', () => {
   it('covers the file kinds that can reference src modules from outside src', () => {
-    expect([...CONSUMER_EXTENSIONS].sort()).toEqual(['.cjs', '.js', '.mjs', '.ts']);
+    expect([...CONSUMER_EXTENSIONS].sort()).toEqual(['.cjs', '.js', '.mjs', '.mts', '.ts']);
   });
 });

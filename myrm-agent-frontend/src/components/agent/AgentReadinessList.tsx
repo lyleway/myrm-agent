@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, type ComponentType } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 
 import {
   IconAlertTriangle,

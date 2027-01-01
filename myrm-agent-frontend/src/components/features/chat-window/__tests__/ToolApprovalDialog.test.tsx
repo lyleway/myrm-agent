@@ -7,7 +7,7 @@ import useToolApprovalStore from '@/store/useToolApprovalStore';
 import ToolApprovalDialog from '../ToolApprovalDialog';
 import { approvalRequest, kit } from './approvalKit';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('sonner', async () => (await import('./approvalKit')).sonnerMock());
 vi.mock('@/lib/approval/resumeApprovalStream', async (importOriginal) =>
   (await import('./approvalKit')).resumeMock(await importOriginal()),

@@ -1,8 +1,5 @@
-'use client';
 
-import type { TreeApi } from 'react-arborist';
-import { Tree } from 'react-arborist';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronRight, ChevronDown, Folder, FileText, Edit2 } from 'lucide-react';
 import { IconLoader, IconTrash } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
@@ -10,9 +7,11 @@ import type { TreeNode } from '@/services/wikiService';
 import type { Concept } from '@/services/wikiService';
 import type { DeleteTarget } from './useWikiConceptsList';
 import { REVEAL_ON_HOVER } from '@/lib/utils/a11y';
+import { VirtualWikiTree } from './VirtualWikiTree';
+import type { WikiTreeApi } from './wikiTreeModel';
 
 interface WikiConceptTreeProps {
-  treeRef: React.RefObject<TreeApi<TreeNode> | null>;
+  treeRef: React.RefObject<WikiTreeApi | null>;
   treeData: TreeNode[];
   query: string;
   treeHeight: number;
@@ -53,42 +52,33 @@ export function WikiConceptTree({
   }
 
   return (
-    <Tree
-      ref={treeRef}
-      data={treeData}
-      searchTerm={query}
-      searchMatch={(node, term) => node.data.name.toLowerCase().includes(term.toLowerCase())}
+    <VirtualWikiTree
+      treeRef={treeRef}
+      treeData={treeData}
+      query={query}
+      height={treeHeight}
+      activateDirectories
       onMove={onMove}
-      // 鼠标点击与键盘（空格）共用 react-arborist 的激活入口；节点内的操作按钮会阻止冒泡，不会误触发
       onActivate={(node) => {
-        if (node.data.is_dir) {
-          node.toggle();
-        } else {
+        if (!node.is_dir) {
           void onSelectConcept(node.id);
         }
       }}
-      width="100%"
-      height={treeHeight}
-      rowHeight={32}
-      indent={16}
-      disableDrop={(args) => args.parentNode.data.is_dir === false}
-    >
-      {({ node, style, dragHandle }) => {
+      renderRow={({ node, isOpen, isFocused, dragHandleProps }) => {
         const isSelected = selectedConcept?.name === node.id;
 
         return (
           <div
-            style={style}
-            ref={dragHandle}
+            {...dragHandleProps}
             className={cn(
-              'group flex items-center justify-between px-2 py-1 cursor-pointer hover:bg-muted/50 transition-colors',
+              'group flex h-8 items-center justify-between px-2 cursor-pointer hover:bg-muted/50 transition-colors',
               isSelected && 'bg-muted border-l-2 border-l-primary',
-              node.isFocused && !isSelected && 'ring-1 ring-inset ring-ring',
+              isFocused && !isSelected && 'ring-1 ring-inset ring-ring',
             )}
           >
             <div className="flex items-center gap-2 overflow-hidden pointer-events-none">
-              {node.data.is_dir ? (
-                node.isOpen ? (
+              {node.is_dir ? (
+                isOpen ? (
                   <ChevronDown className="w-4 h-4 shrink-0 text-muted-foreground" />
                 ) : (
                   <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
@@ -97,13 +87,13 @@ export function WikiConceptTree({
                 <span className="w-4 shrink-0" />
               )}
 
-              {node.data.is_dir ? (
+              {node.is_dir ? (
                 <Folder className="w-4 h-4 shrink-0 text-primary" />
               ) : (
                 <FileText className="w-4 h-4 shrink-0 text-muted-foreground" />
               )}
 
-              {node.data.ingest_status === 'tracked-modified' && (
+              {node.ingest_status === 'tracked-modified' && (
                 <span
                   className="h-2 w-2 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
                   title={t('staleSourceModified')}
@@ -111,7 +101,7 @@ export function WikiConceptTree({
                 />
               )}
 
-              <span className="font-medium truncate text-sm">{node.data.name}</span>
+              <span className="font-medium truncate text-sm">{node.name}</span>
             </div>
 
             <div
@@ -130,7 +120,7 @@ export function WikiConceptTree({
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  onRename(node.id, node.data.name, e);
+                  onRename(node.id, node.name, e);
                 }}
               >
                 <Edit2 className="h-3 w-3 pointer-events-none" />
@@ -142,7 +132,7 @@ export function WikiConceptTree({
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  onDelete({ name: node.id, isDir: node.data.is_dir });
+                  onDelete({ name: node.id, isDir: node.is_dir });
                 }}
               >
                 {isDeleting === node.id ? (
@@ -155,6 +145,6 @@ export function WikiConceptTree({
           </div>
         );
       }}
-    </Tree>
+    />
   );
 }

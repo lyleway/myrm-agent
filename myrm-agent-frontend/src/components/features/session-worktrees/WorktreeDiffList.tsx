@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/sessionWorktrees::getWorktreeDiff (POS: what a copy changed as before and after text)
  * - @/services/sessionWorktreeTypes::DiffScope, FileDiff, ChangeKind (type only)
  * - @/components/features/workspace/ReviewDiffRow (POS: the one-file diff row the review panel already uses)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - WorktreeDiffList: The changed files of one copy, since it began or only what is not committed, each expandable to its diff
@@ -16,7 +15,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Loader2 } from 'lucide-react';
 import ReviewDiffRow, { reviewRowKey, type ReviewFileDiff } from '@/components/features/workspace/ReviewDiffRow';
 import { cn } from '@/lib/utils/classnameUtils';

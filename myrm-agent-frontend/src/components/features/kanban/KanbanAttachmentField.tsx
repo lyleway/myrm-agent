@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - ./useKanbanAttachmentUpload::KanbanAttachment (POS: 已上传的附件)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanAttachmentField (default): 新增任务表单里的「添加附件」入口与已选附件的小标签
@@ -9,11 +9,10 @@
  * [POS]
  * 受控的纯展示：选文件交给 `onFileChange`，移除交给 `onRemove`，上传本身由 `useKanbanAttachmentUpload` 负责。
  */
-'use client';
 
 import type { ChangeEvent } from 'react';
 import { Paperclip, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { KanbanAttachment } from './useKanbanAttachmentUpload';
 
 interface KanbanAttachmentFieldProps {

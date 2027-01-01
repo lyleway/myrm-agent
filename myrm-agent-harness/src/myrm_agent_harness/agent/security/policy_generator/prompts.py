@@ -55,6 +55,7 @@ Available permission_types:
 - code_interpreter: Code execution in sandbox
 - browser_navigate: Web navigation
 - browser_fill: Form filling
+- browser_credential: Filling a saved login from the vault into a page or a desktop control (asks a person by default; text on a page never grants it)
 - browser_upload: File upload via browser
 - browser_download: File download via browser
 - browser_session: Browser session management

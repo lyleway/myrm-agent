@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALL_CONFIG_KEYS, type ConfigKey } from '@/services/config/types';
 import ConfigUnreadableBanner from '../config-unreadable-banner';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (key: string) => `${namespace}.${key}`,
 }));
 

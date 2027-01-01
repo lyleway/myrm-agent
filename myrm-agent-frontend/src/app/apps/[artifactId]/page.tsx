@@ -1,6 +1,8 @@
-import { AppHostView } from '@/components/features/app-host/AppHostView';
 
-export default async function AppPage({ params }: { params: Promise<{ artifactId: string }> }) {
-  const { artifactId } = await params;
-  return <AppHostView artifactId={artifactId} />;
+import { AppHostView } from '@/components/features/app-host/AppHostView';
+import { useParams } from '@/lib/router';
+
+export default function AppPage() {
+  const { artifactId } = useParams<{ artifactId: string }>();
+  return <AppHostView artifactId={artifactId ?? ''} />;
 }

@@ -30,8 +30,8 @@ _TOOL_RESULT: Message = {"type": "tool_result", "tool_use_id": "c1", "content": 
 
 
 @pytest.fixture(autouse=True)
-def _isolated_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+def _isolated_registrations() -> None:
+    store.reset_catalog_snapshot()
 
 
 def _body(messages: list[Message]) -> dict[str, object]:

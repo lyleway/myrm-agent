@@ -7,7 +7,7 @@ import useChatStore from '@/store/useChatStore';
 import { expectDefined } from '@/test-utils/expectDefined';
 import ChatHistoryList from '../ChatHistoryList';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 const pinnedChat = (id: string, title: string, pinOrder: number): ChatItem => ({
   id,

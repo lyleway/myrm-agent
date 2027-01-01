@@ -1,4 +1,4 @@
-import nacl from 'tweetnacl';
+import { sha512 } from '@noble/hashes/sha2.js';
 import { decodeUrlBase64 } from '@/lib/e2ee/base64';
 
 /**
@@ -6,7 +6,7 @@ import { decodeUrlBase64 } from '@/lib/e2ee/base64';
  * Returns the first 16 hex characters grouped in 4-char blocks (e.g. "a1b2 c3d4 e5f6 g7h8").
  */
 export function computeE2EEFingerprint(publicKey: Uint8Array): string {
-  const hash = nacl.hash(publicKey);
+  const hash = sha512(publicKey);
   const hex = Array.from(hash.slice(0, 8))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');

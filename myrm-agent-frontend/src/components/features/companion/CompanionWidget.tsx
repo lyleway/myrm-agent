@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/primitives/hover-card';
 import { IconHeart, IconSparkle, IconStar } from '@/components/features/icons/PremiumIcons';

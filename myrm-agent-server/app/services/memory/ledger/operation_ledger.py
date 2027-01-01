@@ -18,6 +18,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from myrm_agent_harness.api import as_utc
 from myrm_agent_harness.toolkits.memory import (
     MemoryInfluenceRef,
     MemoryOperationEvent,
@@ -35,11 +36,10 @@ from app.database.models.memory import (
 )
 from app.services.memory.ledger.guardian_policy import MemoryGuardianPolicy
 from app.services.memory.ledger.operation_ledger_guardian import (
-    as_aware,
-    guardian_guard_alert_thresholds,
+    guardian_guard_alert_snapshot as build_guardian_guard_alert_snapshot,
 )
 from app.services.memory.ledger.operation_ledger_guardian import (
-    guardian_guard_alert_snapshot as build_guardian_guard_alert_snapshot,
+    guardian_guard_alert_thresholds,
 )
 from app.services.memory.ledger.operation_ledger_guardian import (
     latest_guardian_morning_digest as build_latest_guardian_morning_digest,
@@ -184,7 +184,7 @@ class MemoryOperationLedgerService:
         snapshot = await self.latest_health_snapshot()
         if snapshot is None:
             return None
-        checked_at = as_aware(snapshot.checked_at)
+        checked_at = as_utc(snapshot.checked_at)
         if datetime.now(UTC) - checked_at > timedelta(seconds=ttl_seconds):
             return None
         return snapshot
@@ -289,7 +289,7 @@ class MemoryOperationLedgerService:
             id=row.id,
             kind=MemoryOperationKind(row.kind),
             status=MemoryOperationStatus(row.status),
-            occurred_at=as_aware(row.occurred_at),
+            occurred_at=as_utc(row.occurred_at),
             memory_id=row.memory_id,
             memory_type=row.memory_type,
             namespace=row.namespace,

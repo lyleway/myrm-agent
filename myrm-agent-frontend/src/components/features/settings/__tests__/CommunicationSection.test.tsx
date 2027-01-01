@@ -2,13 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (ns: string) => (key: string) => (ns === 'settings.communication.desc' ? `desc.${key}` : key),
 }));
 
 const searchParams = new URLSearchParams();
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useSearchParams: () => searchParams,
 }));
 

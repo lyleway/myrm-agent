@@ -1,5 +1,6 @@
-import { redirect } from 'next/navigation';
+
+import { Navigate } from '@/lib/router';
 
 export default function WorkspaceRedirect() {
-  redirect('/work');
+  return <Navigate to="/work" replace />;
 }

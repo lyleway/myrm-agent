@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   pathname: '/',
 }));
 
-vi.mock('next/navigation', () => ({ usePathname: () => mocks.pathname }));
+vi.mock('@/lib/router', () => ({ usePathname: () => mocks.pathname }));
 vi.mock('@/lib/utils/device', () => ({ checkIsMobile: () => false }));
 vi.mock('@/hooks/ui/useResizableSidebar', () => ({
   useResizableSidebar: () => ({

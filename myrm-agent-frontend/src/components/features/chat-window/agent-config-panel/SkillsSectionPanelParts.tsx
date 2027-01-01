@@ -1,4 +1,3 @@
-'use client';
 
 import { Wand2, Sparkles, Plus, Wrench } from 'lucide-react';
 import { Switch } from '@/components/primitives/switch';

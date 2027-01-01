@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanExecutorFields — the "who runs this task" part of the create-task form: pick the built-in worker (an agent, a
@@ -20,7 +19,7 @@
  * choice appears only where there is an external agent to choose.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { AgentListItem } from '@/services/agent';
 import type { ExternalPermissionMode } from '@/services/kanban';
 import KanbanExecutorSelect from './KanbanExecutorSelect';

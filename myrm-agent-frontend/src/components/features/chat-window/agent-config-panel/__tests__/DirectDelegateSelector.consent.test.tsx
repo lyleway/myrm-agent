@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
   ],
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => mocks.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => mocks.locale));
 vi.mock('@/hooks/settings/useStoredConfig', () => ({ useStoredConfig: () => ({ agents: mocks.agents }) }));
 
 import DirectDelegateSelector from '../DirectDelegateSelector';

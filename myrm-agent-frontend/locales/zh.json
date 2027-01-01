@@ -6359,6 +6359,7 @@
       "loadError": "加载失败",
       "saveChanges": "保存修改",
       "truncated": "显示前 {count} 行，共 {total} 行",
+      "previewLimited": "显示前 {rows} 行、{columns} 列（超出预览上限）",
       "draftRecovered": "已恢复未保存的草稿。您之前的编辑已被还原。",
       "discardDraft": "丢弃草稿",
       "fidelityWarning": "该文件包含{features}，编辑保存后可能无法完整保留。建议先下载备份。",
@@ -6542,6 +6543,8 @@
       "notReactCodeHint": "该文件不是有效的 React 组件，无法实时预览",
       "renderError": "组件渲染失败",
       "renderErrorHint": "请检查代码是否有语法错误",
+      "unsupportedDependency": "不支持的依赖库：{dependency}",
+      "unsupportedDependencyHint": "离线预览仅支持内置白名单依赖库；其他依赖请使用 Skill 沙箱。",
       "retry": "重试",
       "loading": "加载中...",
       "compileError": "编译错误",
@@ -6968,7 +6971,7 @@
         "oidc": "使用企业 SSO 登录"
       },
       "backToLogin": "返回登录",
-      "unavailableHint": "Google 登录暂不可用。请检查控制平面 Google OAuth 配置与 NEXT_PUBLIC_CP_BASE_URL。",
+      "unavailableHint": "Google 登录暂不可用。请检查控制平面 Google OAuth 配置与 VITE_CP_BASE_URL。",
       "desktopDescription": "登录完成，点击回到桌面端完成连接。",
       "openInDesktop": "回到桌面端"
     }
@@ -8468,7 +8471,7 @@
       "retentionDays": "30 天",
       "secretScrubberActive": "存储前自动遮蔽常见凭据",
       "clearHistory": "清空历史上下文",
-      "clearConfirm": "确定清空该渠道的所有背景上下文记录吗？此操作不可撤销（符合 GDPR 遗忘权）。",
+      "clearConfirm": "确定清空该渠道的所有消息记录吗？此操作不可撤销（符合 GDPR 遗忘权）。",
       "clearedSuccess": "已成功清除历史明细",
       "clearing": "清除中...",
       "refresh": "刷新统计",
@@ -9880,6 +9883,7 @@
       "git_metadata_write": "这一步操作要修改 Git 设置，这些设置之后可能自动执行命令：{subject}",
       "sensitive_file": "该文件可能包含隐私信息：{subject}",
       "domain_requires_approval": "该域名不在已允许的名单中：{subject}",
+      "credential_fill": "这一步会把已保存的登录凭据填入页面：{subject}",
       "shell_threat": "这条命令需要你确认后才会运行：{subject}"
     },
     "highRiskIntercepted": {
@@ -10667,7 +10671,10 @@
         "tools_none_enabled": "没有启用任何内置工具。",
         "search_not_configured": "尚未配置搜索服务。",
         "computer_use_in_sandbox": "在当前运行环境中，计算机使用能力可能受限。",
-        "local_skills_unavailable": "当前运行环境不支持本地技能。"
+        "local_skills_unavailable": "当前运行环境不支持本地技能。",
+        "model_deprecated": "已绑定的模型已弃用（{names}），请手动迁移至其他可用模型。",
+        "model_unavailable": "已绑定的模型当前不可用（{names}），请重新选择可用模型。",
+        "model_probe_failed": "暂时无法确认模型可用状态（{names}），已保留原绑定不变。"
       },
       "fallback": {
         "ready": "已就绪",
@@ -13164,7 +13171,7 @@
     "processLabel": "进程",
     "pidLabel": "PID",
     "noActivePorts": "当前无活跃监听端口",
-    "noActivePortsHint": "当本地或沙箱内启动 Vite、Next.js 或 FastAPI 时将自动被捕获",
+    "noActivePortsHint": "当本地或沙箱内启动 Vite、Astro 或 FastAPI 时将自动被捕获",
     "activeServicesCount": "{count} 个服务运行中",
     "viewportDesktop": "桌面视图 (100%)",
     "viewportTablet": "平板视图 (768px)",
@@ -15461,6 +15468,7 @@
           "fileWrite": "文件写入",
           "browserNavigate": "浏览器导航",
           "browserFill": "表单填充",
+          "browserCredential": "已保存登录填充",
           "browserSession": "会话管理"
         },
         "notice": {
@@ -15768,6 +15776,7 @@
         "code_interpreter": "命令与代码",
         "browser_navigate": "浏览器导航",
         "browser_fill": "浏览器填写表单",
+        "browser_credential": "已保存登录填充",
         "browser_upload": "浏览器上传",
         "browser_download": "浏览器下载",
         "browser_session": "浏览器会话",
@@ -15952,13 +15961,45 @@
         "title": "删除提供商 {name}",
         "description": "删除提供商前，请确认其使用情况。",
         "warningTitle": "提供商正在使用中",
-        "warningDescription": "该提供商正被 {count} 个智能体使用。如果强制删除，这些智能体的相关配置将被清空。",
+        "warningDescription": "该提供商当前被 {count} 处配置引用。强制删除将清空全部引用，并保持未配置状态，不会自动切换至其他提供商。",
         "safeToDelete": "没有智能体正在使用该提供商，可以安全删除。",
         "cancel": "取消",
         "delete": "删除",
         "forceDelete": "强制删除（将清空所有引用）",
         "checkFailed": "检查使用情况失败",
-        "deleteFailed": "删除失败"
+        "deleteFailed": "删除失败",
+        "disableTitle": "停用提供商 {name}",
+        "disableDescription": "停用提供商前，请确认当前所有受影响的模型绑定。",
+        "disableWarningDescription": "该提供商当前被 {count} 处配置引用。停用将清空全部引用，并保持未配置状态，不会自动切换至其他提供商。",
+        "safeToDisable": "当前没有配置正在使用该提供商，可以安全停用。",
+        "disable": "停用",
+        "forceDisable": "停用并清空引用",
+        "disableFailed": "停用失败",
+        "slotRoleFallback": "备用",
+        "slotRoleFallbacks": "备用链",
+        "bindingTypes": {
+          "agentPrimary": "智能体",
+          "agentFallback": "智能体备用",
+          "agentSafetyFallback": "智能体安全备用",
+          "agentRoutingLight": "智能体轻量路由",
+          "agentRoutingReasoning": "智能体推理路由",
+          "agentMoaPreset": "多模型协作",
+          "subagentPreset": "子代理预设",
+          "defaultModelSlot": "默认模型",
+          "cronJob": "定时任务"
+        },
+        "slotLabels": {
+          "baseModel": "主模型",
+          "liteModel": "轻量模型",
+          "fastModeModel": "快速模式",
+          "visionFallbackModel": "视觉辅助",
+          "videoFallbackModel": "视频辅助",
+          "codeModel": "代码模型",
+          "longDocModel": "长文档模型",
+          "backgroundEvolutionModel": "后台维护",
+          "routingLightModel": "智能路由（轻量）",
+          "routingReasoningModel": "智能路由（推理）"
+        }
       },
       "title": "模型服务",
       "opencodeContributor": {
@@ -16036,6 +16077,9 @@
       "egressProxy": "出网代理",
       "egressProxyPlaceholder": "例如：http://127.0.0.1:7890 或 socks5://127.0.0.1:1080",
       "egressProxyDescription": "为此供应商配置专属出网代理，实现出口 IP 隔离与防封禁保护。",
+      "discoveryTimeout": "模型发现超时",
+      "discoveryTimeoutDescription": "拉取模型列表的最长等待时间（默认 8 秒，可调范围 3–60 秒），适用于冷启动或响应较慢的服务端点。",
+      "discoveryTimeoutUnit": "秒",
       "testProxy": "测试代理",
       "proxyConnected": "代理连接正常",
       "proxyFailed": "代理连接失败",
@@ -16093,6 +16137,10 @@
         "refreshNoDataDesc": "该模型可能不在模型目录中，您可以手动编辑信息",
         "saveSuccess": "模型信息已保存",
         "vision": "视觉",
+        "visionModeAuto": "自动",
+        "visionModeEnabled": "开启",
+        "visionModeDisabled": "关闭",
+        "visionTriStateHint": "自动：跟随模型目录或服务端默认，遇到不支持图片时自动走视觉备用；开启/关闭：手动指定该模型是否支持图片输入。",
         "functionCalling": "工具调用",
         "reasoning": "推理",
         "audioInput": "音频输入",
@@ -16101,6 +16149,10 @@
         "promptCaching": "提示词缓存",
         "maxContextTokens": "最大上下文窗口 Token",
         "contextTokensHint": "用于展示上下文使用情况",
+        "defaultContextFallbackHint": "未查到该模型的上下文窗口，当前将按默认 128K 估算，可按需手动填写实际值。",
+        "contextExceedsHardLimitHint": "填写值高于当前服务的实际配置上限（{limit}），运行时将按 {limit} 生效，请按需调低或先在本地服务中扩容。",
+        "maxOutputTokens": "最大输出 Token",
+        "maxOutputTokensHint": "单次回复允许生成的最大 Token 数，填写后优先于目录默认值",
         "noInfoHint": "该模型暂无信息，您可以手动填写。",
         "contextLabel": "上下文",
         "capabilities": "模型能力",
@@ -16370,7 +16422,17 @@
         "reindexPartial": "已迁移 {migrated} 条，{failed} 条未能迁移，可再次尝试",
         "reindexError": "迁移被中断，再次点击可从中断处继续"
       },
-      "modelRestricted": "受组织策略限制"
+      "modelRestricted": "受组织策略限制",
+      "pinnedFallback": {
+        "triggerTooltip": "固定模型 {model} 当前不可用，已临时改用全局默认模型。",
+        "banner": "固定模型 {model} 当前不可用（{reason}），已临时改用全局默认模型；原绑定未修改。",
+        "reasons": {
+          "provider_missing": "提供商已移除",
+          "provider_disabled": "提供商已停用",
+          "provider_no_auth": "缺少有效凭证",
+          "model_not_enabled": "模型未启用"
+        }
+      }
     },
     "modelCapabilities": {
       "vision": "视觉",
@@ -19841,7 +19903,7 @@
       "config": {
         "title": "系统配置",
         "closeToTray": "关闭时隐藏到托盘",
-        "closeToTrayDesc": "关闭主窗口时应用将在后台继续运行",
+        "closeToTrayDesc": "关闭主窗口时先保存草稿并释放窗口，应用在后台继续运行",
         "autoLaunchAtLogin": "开机自动启动",
         "autoLaunchAtLoginDesc": "登录系统时自动在后台启动，仅显示托盘图标——IM 渠道和定时任务开机即就绪",
         "globalShortcut": "全局唤醒快捷键",
@@ -19873,10 +19935,8 @@
         "requirePasswordDesc": "访问 WebUI 时需要输入密码",
         "restartRequired": "需要重启",
         "restartRequiredDesc": "配置更改将在重启应用后生效",
-        "webuiPort": "WebUI 端口 (Next.js)",
-        "webuiPortDesc": "用户在浏览器中访问的主端口",
-        "apiPort": "API 端口 (FastAPI)",
-        "apiPortDesc": "内部 API 服务端口",
+        "apiPort": "WebUI 与 API 端口（FastAPI + SPA）",
+        "apiPortDesc": "同时托管 WebUI SPA 与 API 的单端口",
         "storageTitle": "存储位置",
         "storageCurrentPath": "当前数据目录",
         "storageUsed": "已用空间",
@@ -19951,7 +20011,7 @@
         "rollbackFailed": "恢复上次可用连接未完成，请稍后重试。",
         "activeSessionsDialog": {
           "title": "存在活跃会话",
-          "description": "当前连接上有 {count, plural, other {# 个会话}}正在生成。切换连接可能会中断{count, plural, one {它} other {它们}}；已保存的会话记录仍会保留。",
+          "description": "当前连接上有 {count, plural, other {# 个会话}}正在生成。切换连接后它们会在原运行主机上继续；已保存的会话记录仍会保留。",
           "confirm": "仍然继续",
           "cancel": "取消"
         }
@@ -21697,14 +21757,8 @@
       "description": "为常用网站提供可执行工具包 — 加速重复浏览器操作",
       "loading": "加载域技能中...",
       "empty": "暂无域技能",
-      "builtinBadge": "内置",
-      "userBadge": "自定义",
       "tools": "{count} 个工具",
-      "domains": "域名",
-      "delete": "删除域技能",
-      "deleteSuccess": "已删除域技能「{name}」",
-      "deleteFailed": "删除域技能失败",
-      "confirmDelete": "确定删除域技能「{name}」吗？此操作不可撤销。"
+      "domains": "域名"
     },
     "savedSessions": {
       "title": "已保存的浏览器会话",

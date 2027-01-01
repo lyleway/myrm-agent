@@ -12,7 +12,6 @@
  * An answer settles exactly the dialog it belongs to, so a dialog that is still animating out can never answer the
  * request that replaced it.
  */
-'use client';
 
 import { create } from 'zustand';
 

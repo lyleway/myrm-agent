@@ -15,11 +15,11 @@
 - is_cron_run: whether a run belongs to a scheduled job: its config says so, or its session key has the cron prefix
 
 [POS]
-A cron run has nobody to answer an ASK, so a declared capability set stands in for the approval. Four classes of
+A cron run has nobody to answer an ASK, so a declared capability set stands in for the approval. Five classes of
 call carry a risk no approval covers, whoever gave it (the declaration, a standing approval of the user, the
 reviewer): payment-like tool calls, shell commands that write to an integration the business layer registered, web
-requests sent after a credential file was read, and files outside the run's zones (one a file tool or a wiki ingestion
-opens). Recognition is pattern based; ``agent/security/SECURITY_SYSTEM.md`` is the one place that spells out what each
+requests sent after a credential file was read, files outside the run's zones (one a file tool or a wiki ingestion
+opens), and fills of a saved login, which no one is present to confirm the page of. Recognition is pattern based; ``agent/security/SECURITY_SYSTEM.md`` is the one place that spells out what each
 class recognizes and what it exempts. ``cron_never_class`` names them and ``resolve_cron_ask`` answers every other ask
 from the declaration. Reached through ``_cron_settle``, which batch_processor calls for each ask that would wait for a
 person and, at the end of a batch, for each call the allowlist or the reviewer approved.
@@ -85,6 +85,15 @@ def cron_never_class(
     script = read_script(tool_name, tool_input)
     if is_spending_call(tool_name, tool_input, script):
         return _PAYMENT_DENIED
+
+    # A saved login goes into whatever page the run is on, and no one is present to see that page. An unattended run
+    # keeps its login through a stored session instead.
+    if permission_type == "browser_credential":
+        return _denied(
+            "credential fill requires human approval",
+            "Tool denied: filling a saved login requires human approval, and no one is present in a cron job. "
+            "Do not retry; finish the task without this call.",
+        )
 
     command = command_text(permission_type, tool_input)
     if command and is_integration_mutation_command(command):

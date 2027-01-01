@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 /**
  * Unit tests for ChatHistoryRow external IDE handoff submenu.
  */
@@ -8,7 +8,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import type { ChatItem } from '@/services/chat';
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href, className, onClick }: React.ComponentProps<'a'>) => (
     <a href={href} className={className} onClick={onClick}>
       {children}
@@ -16,8 +16,9 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-vi.mock('hugeicons-react', () => ({
-  AiNetworkIcon: () => <span data-testid="ai-network-icon" />,
+vi.mock('lucide-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('lucide-react')>()),
+  Network: () => <span data-testid="ai-network-icon" />,
 }));
 
 vi.mock('@/components/features/settings/sections/integration/channels/ChannelIcon', () => ({

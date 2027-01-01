@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory + useConfigStore + useAuthStore (POS: 记忆数据 / 开关 / 登录态), ./memory-section/* (POS: 数据加载、导入导出、记忆操作与各区块组件), @/components/features/memory/* (POS: 记忆卡片、面板与对话框)
@@ -7,8 +6,8 @@
  */
 
 import { memo, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useSearchParams } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import LoginPrompt from '@/components/features/app-shell/login-prompt';
 import MemoryCommandCenter from '@/components/features/memory/command-center/MemoryCommandCenter';
 import MemoryClearAllDialog from '@/components/features/memory/dialogs/MemoryClearAllDialog';

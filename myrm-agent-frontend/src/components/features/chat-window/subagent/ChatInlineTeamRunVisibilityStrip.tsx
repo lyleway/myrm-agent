@@ -12,10 +12,9 @@
  * 主对话窗口输入区上方的常驻子智能体运行状态微条。在不打扰主聊天体验的前提下，提供多子智能体并发状态堆叠、优先级抢占告警、微进度条与深链交互。
  */
 
-'use client';
 
 import React, { useMemo, useCallback, useState, useEffect, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, CheckCircle2, ChevronRight, Hourglass, Users } from 'lucide-react';
 import { useSubagentStore, type SubagentNode, type SubagentStatus } from '@/store/chat/useSubagentStore';
 import { AgentAvatar } from '@/components/agent/AgentAvatar';

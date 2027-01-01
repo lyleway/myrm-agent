@@ -17,7 +17,7 @@ vi.mock('@dnd-kit/core', () => ({
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -65,7 +65,7 @@ describe('KanbanDropColumn', () => {
     onDeleteTask: vi.fn(),
     onReclaimTask: vi.fn(),
     onRefresh: vi.fn(),
-    t: ((key: string) => key) as ReturnType<typeof import('next-intl').useTranslations<'kanban'>>,
+    t: ((key: string) => key) as ReturnType<typeof import('use-intl').useTranslations<'kanban'>>,
   };
 
   beforeEach(() => {

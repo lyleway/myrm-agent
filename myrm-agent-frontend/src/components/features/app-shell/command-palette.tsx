@@ -4,7 +4,6 @@
  * 在输入框上方显示可用的快捷指令
  */
 
-'use client';
 
 import * as React from 'react';
 import {
@@ -16,8 +15,8 @@ import {
   CommandSeparator,
 } from '@/components/primitives/command';
 import { Popover, PopoverContent, PopoverAnchor } from '@/components/primitives/popover';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import type { SlashAction, SlashCommand, SlashItem } from '@/types/command';
 import { useCommandStore } from '@/store/useCommandStore';
 import { cn } from '@/lib/utils/classnameUtils';

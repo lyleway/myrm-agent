@@ -3,9 +3,9 @@ import { render, screen } from '@testing-library/react';
 import { CronPrerequisiteCard } from '../CronPrerequisiteCard';
 import React from 'react';
 
-// Mock next-intl useTranslations
+// Mock use-intl useTranslations
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

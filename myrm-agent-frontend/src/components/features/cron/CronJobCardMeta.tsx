@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/cron::CronJob (POS: Cron 任务 DTO), @/store/useCronStore::jobs (POS: context_from 引用的上游任务名), ./cron-utils::isFailedRunStatus, runStatusLabelKey (POS: 失败状态判定与运行状态标签)
@@ -7,8 +6,8 @@
  */
 
 import { memo } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
-import Link from 'next/link';
+import { useTranslations, useLocale } from 'use-intl';
+import Link from '@/lib/router-link';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import {
   Clock,

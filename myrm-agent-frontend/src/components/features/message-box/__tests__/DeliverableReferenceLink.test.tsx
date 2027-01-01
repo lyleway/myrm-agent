@@ -11,7 +11,7 @@ const openWorkspaceDeliverable = vi.hoisted(() =>
 
 const stableT = (key: string) => (key === 'awaitingArtifact' ? 'Waiting for artifact sync' : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FolderSearch, RefreshCw, SearchCode, Zap } from 'lucide-react';
 import useChatStore from '@/store/useChatStore';
 import type { SearchToolItem } from '../utils';

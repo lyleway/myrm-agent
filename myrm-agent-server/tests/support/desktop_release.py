@@ -3,7 +3,6 @@
 [INPUT]
 - myrm-agent-desktop/sidecar/build.py: the sidecar build script, imported as a module
 - myrm-agent-desktop/sidecar/bundle_inventory.py / bundle_verify.py: the modules `build.py` imports from its own directory
-- myrm-agent-desktop/scripts/fetch_node_runtime.py: the Node.js runtime fetch script, imported as a module
 - scripts/ci/desktop-release/smoke_launch_shell.py: the packaged-shell launch smoke, imported as a module
 - scripts/ci/desktop-release/smoke_channels.py: the channel creation check the smoke imports from its own directory
 - .github/workflows/desktop-release*.yml: the release workflow and the repair workflow, parsed into job and step mappings
@@ -12,7 +11,7 @@
 
 [OUTPUT]
 - REPO_ROOT / DESKTOP / FRONTEND / CI_SCRIPTS / WORKFLOWS / ACTIONS / TAURI_CONF: locations inside the OSS repo
-- sidecar_build_module() / fetch_node_runtime_module() / smoke_launch_shell_module(): those scripts, each imported once
+- sidecar_build_module() / smoke_launch_shell_module(): those scripts, each imported once
 - sidecar_module(name): a module next to `build.py`, the very object `build.py` imported
 - smoke_channels_module(): the module next to the launch smoke, the very object the smoke imported
 - workflow_jobs(): the jobs of one workflow file
@@ -78,10 +77,6 @@ def sidecar_module(name: str) -> ModuleType:
     _put_on_path(SIDECAR)
     return importlib.import_module(name)
 
-
-@cache
-def fetch_node_runtime_module() -> ModuleType:
-    return _import_script("desktop_fetch_node_runtime", DESKTOP / "scripts/fetch_node_runtime.py")
 
 
 @cache

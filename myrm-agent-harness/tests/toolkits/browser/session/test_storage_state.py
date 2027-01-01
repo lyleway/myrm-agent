@@ -1,6 +1,12 @@
 """Unit tests for the storage-state helpers that re-inject saved cookies and localStorage."""
 
-from myrm_agent_harness.toolkits.browser.session.storage_state import build_localstorage_script, normalize_cookies
+import pytest
+
+from myrm_agent_harness.toolkits.browser.session.storage_state import (
+    build_localstorage_script,
+    normalize_cookies,
+    origin_of,
+)
 
 
 class TestBuildLocalstorageScript:
@@ -115,3 +121,37 @@ class TestNormalizeCookies:
         result = normalize_cookies(cookies)
 
         assert result[0] == {"name": "sid", "value": "abc", "domain": ".example.com"}
+
+
+class TestOriginOf:
+    """origin_of gives the value window.location.origin reports, so the origin guard and the vault binding agree."""
+
+    @pytest.mark.parametrize(
+        ("url", "origin"),
+        [
+            ("https://example.com/login?next=/home#top", "https://example.com"),
+            ("https://Example.COM/", "https://example.com"),
+            ("https://example.com:443/", "https://example.com"),
+            ("http://example.com:80", "http://example.com"),
+            ("http://127.0.0.1:8080/app", "http://127.0.0.1:8080"),
+            ("https://user:secret@example.com:8443/", "https://example.com:8443"),
+            ("http://[::1]:8000/", "http://[::1]:8000"),
+        ],
+    )
+    def test_document_urls_map_to_their_origin(self, url: str, origin: str) -> None:
+        assert origin_of(url) == origin
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "about:blank",
+            "data:text/html,hi",
+            "file:///tmp/page.html",
+            "",
+            "http://",
+            "https://example.com:notaport/",
+            "https://[::1/",
+        ],
+    )
+    def test_documents_without_a_web_origin_have_none(self, url: str) -> None:
+        assert origin_of(url) is None

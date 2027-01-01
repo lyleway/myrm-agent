@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -11,7 +10,7 @@
  * 手机（<`sm`）上桌面主行与选项区都不显示，只留「+」打开操作表（MobileComposerSheet）和每条消息都要用的模式切换。
  */
 import { Plus } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import SearchModeSelector from '@/components/features/message-input-actions/SearchModeSelector';
 import type { ActionMode } from '@/store/chat/types';

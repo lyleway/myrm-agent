@@ -36,7 +36,6 @@ _CODEBASE_SCAN_EXCLUDED_DIRS = {
     ".myrm",
     "dist",
     "build",
-    ".next",
     "target",
     "coverage",
 }

@@ -1,7 +1,7 @@
 """The packaged-shell launch smoke (`scripts/ci/desktop-release/smoke_launch_shell.py`) against stand-in bundles.
 
 The smoke demands that the shell brings up the backend, which must serve the data it ships and create every channel
-type it offers, and the bundled Next.js server, keeps them up and takes them down when asked to quit. A smoke that
+type it offers, and the bundled static SPA server, keeps them up and takes them down when asked to quit. A smoke that
 cannot fail proves nothing, so each way the product can misbehave is reproduced here by a stand-in bundle whose
 executable acts like the shell, or misacts on purpose, and must be reported.
 """
@@ -14,7 +14,6 @@ import socket
 import subprocess
 import sys
 import threading
-import types
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -74,16 +73,16 @@ def _serve(routes: dict[str, tuple[int, bytes]]) -> Iterator[str]:
 
 
 class TestStaticAssets:
-    page = b'<html><script src="/_next/static/chunks/app.js" async></script></html>'
+    page = b'<html><script src="/assets/chunks/app.js" async></script></html>'
 
     def test_a_page_whose_asset_is_served_passes(self, smoke: ModuleType) -> None:
-        with _serve({"/": (200, self.page), "/_next/static/chunks/app.js": (200, b"//")}) as base:
+        with _serve({"/": (200, self.page), "/assets/chunks/app.js": (200, b"//")}) as base:
             smoke.check_static_assets(base)
 
     def test_a_page_without_built_assets_fails(self, smoke: ModuleType) -> None:
         with (
             _serve({"/": (200, b"<html></html>")}) as base,
-            pytest.raises(smoke.SmokeFailure, match="references no /_next/static asset"),
+            pytest.raises(smoke.SmokeFailure, match="references no /assets/ asset"),
         ):
             smoke.check_static_assets(base)
 
@@ -147,12 +146,11 @@ class TestBundledData:
 
 @pytest.fixture
 def quick(smoke: ModuleType, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """Short timers, and a launch PATH check that does not depend on what the test machine has installed."""
+    """Short timers that keep the smoke tests fast and deterministic."""
     monkeypatch.setattr(smoke, "STABLE_SEC", 1)
     monkeypatch.setattr(smoke, "DATA_TIMEOUT_SEC", 4)
     monkeypatch.setattr(smoke, "POLL_INTERVAL_SEC", 0.1)
     monkeypatch.setattr(smoke, "STOP_TIMEOUT_SEC", 3)
-    monkeypatch.setattr(smoke, "shutil", types.SimpleNamespace(which=lambda *_args, **_kwargs: None))
     return smoke
 
 
@@ -226,7 +224,7 @@ class TestRunAgainstAStandInShell:
         with pytest.raises(quick.SmokeFailure, match=r"(?s)exited with 3 after .*boom: cannot create the main window"):
             quick.run(stand_in_bundle(tmp_path, ports, behaviour="crash"), "linux", ports=ports, ready_timeout_sec=30)
 
-    def test_a_shell_whose_next_server_never_comes_up_fails_the_smoke(self, quick: ModuleType, tmp_path: Path) -> None:
+    def test_a_shell_whose_static_server_never_comes_up_fails_the_smoke(self, quick: ModuleType, tmp_path: Path) -> None:
         ports = _free_ports(quick)
 
         with pytest.raises(quick.SmokeFailure, match="not ready after 3s: frontend"):
@@ -237,7 +235,7 @@ class TestRunAgainstAStandInShell:
     def test_a_page_that_references_no_built_assets_fails_the_smoke(self, quick: ModuleType, tmp_path: Path) -> None:
         ports = _free_ports(quick)
 
-        with pytest.raises(quick.SmokeFailure, match="references no /_next/static asset"):
+        with pytest.raises(quick.SmokeFailure, match="references no /assets/ asset"):
             quick.run(stand_in_bundle(tmp_path, ports, page="bare"), "linux", ports=ports, ready_timeout_sec=30)
 
         _assert_ports_released(quick, ports)
@@ -369,10 +367,3 @@ def test_windows_stops_the_tree_and_then_demands_the_ports_back(
     assert calls[:2] == ["kill_tree", "wait_ports_released"]
 
 
-def test_a_launch_path_that_still_finds_node_refuses_to_run(
-    smoke: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(smoke, "shutil", types.SimpleNamespace(which=lambda *_args, **_kwargs: "/usr/bin/node"))
-
-    with pytest.raises(smoke.SmokeFailure, match=r"launch PATH still finds a Node.js at /usr/bin/node"):
-        smoke.run(tmp_path, "linux")

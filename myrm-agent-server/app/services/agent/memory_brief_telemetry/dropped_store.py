@@ -9,15 +9,13 @@ import json
 import logging
 import time
 from pathlib import Path
+from typing import IO
+
+from myrm_agent_harness.api import lock_exclusive, unlock
 
 from app.schemas.control_plane import MemoryBriefStatusDroppedAggregate
 
 logger = logging.getLogger(__name__)
-
-try:
-    import fcntl as _fcntl
-except Exception:  # pragma: no cover - non-POSIX runtimes
-    _fcntl = None
 
 _DROPPED_STATE_LOCK_SUFFIX: str = ".lock"
 _DROPPED_STATE_MAX_BYTES: int = 128 * 1024
@@ -254,26 +252,23 @@ class MemoryBriefStatusDroppedStore:
             return None
         return self._path.with_name(f"{self._path.name}{_DROPPED_STATE_LOCK_SUFFIX}")
 
-    def _acquire_lock(self) -> tuple[Path | None, object | None]:
+    def _acquire_lock(self) -> tuple[Path | None, IO[str] | None]:
         lock_path = self._lock_path()
         if lock_path is None:
             return None, None
         lock_path.parent.mkdir(parents=True, exist_ok=True)
         lock_handle = lock_path.open("a+")
-        if _fcntl is not None:
-            _fcntl.flock(lock_handle.fileno(), _fcntl.LOCK_EX)
+        lock_exclusive(lock_handle.fileno())
         return lock_path, lock_handle
 
     @staticmethod
-    def _release_lock(lock_handle: object | None) -> None:
+    def _release_lock(lock_handle: IO[str] | None) -> None:
         if lock_handle is None:
             return
         try:
-            if _fcntl is not None and hasattr(lock_handle, "fileno"):
-                _fcntl.flock(lock_handle.fileno(), _fcntl.LOCK_UN)
+            unlock(lock_handle.fileno())
         finally:
-            if hasattr(lock_handle, "close"):
-                lock_handle.close()
+            lock_handle.close()
 
     @staticmethod
     def _clear_unlocked(path: Path) -> None:
@@ -285,8 +280,9 @@ class MemoryBriefStatusDroppedStore:
 def _compute_failure_backoff_seconds(failure_count: int) -> float:
     if failure_count <= 0:
         return 0.0
+    # The exponent is in 0..8, so a shift is the power of two and keeps the type int (`**` on an int is typed Any).
     exponent = min(failure_count - 1, 8)
-    candidate = _DROPPED_STATE_PERSIST_FAILURE_BASE_BACKOFF_SECONDS * (2**exponent)
+    candidate = _DROPPED_STATE_PERSIST_FAILURE_BASE_BACKOFF_SECONDS * (1 << exponent)
     return min(candidate, _DROPPED_STATE_PERSIST_FAILURE_MAX_BACKOFF_SECONDS)
 
 

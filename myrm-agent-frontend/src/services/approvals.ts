@@ -25,7 +25,8 @@ import { API_BASE_URL } from '@/lib/api';
 import { markLocalBackendUnreachable } from '@/lib/backend-health';
 import type { ToolApprovalResolveExtra } from '@/lib/approval/approvalDecision';
 import { isRemoteRuleRefusal } from '@/lib/approval/externalAgentPermission';
-import { MobileApiError, isMobileRemoteSurface, mobileApiRequest, mobileRemotePost } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
+import { MobileApiError } from '@/lib/mobileRemoteError';
 import { normalizeApprovalPayload, type ApprovalPayload } from '@/store/useApprovalStore';
 import { ApprovalAlreadyResolvedError } from '@/store/chat/streamErrors';
 
@@ -68,7 +69,7 @@ export async function listPendingApprovals(): Promise<ApprovalPayload[]> {
     method: 'GET',
     credentials: 'include',
   });
-  // Next dev proxy returns 5xx when :8080 is down (ECONNREFUSED), not an approvals API error.
+  // A local reverse proxy returns 5xx when the backend is down (ECONNREFUSED), not an approvals API error.
   if (response.status >= 500) {
     markLocalBackendUnreachable();
     return [];
@@ -82,6 +83,7 @@ export async function listPendingApprovals(): Promise<ApprovalPayload[]> {
 }
 
 export async function listChatPendingApprovals(chatId: string): Promise<ChatPendingApprovals> {
+  const { mobileApiRequest } = await import('@/lib/mobileRemote');
   const list = await mobileApiRequest<ChatListResponse>(`/api/v1/chats/${chatId}/approvals`);
   return {
     approvals: list.approvals.map((record) => normalizeApprovalPayload(record)),
@@ -103,6 +105,7 @@ export async function resolveApproval(
     if (!chatId) {
       throw new Error('A paired phone decides an approval only inside its chat');
     }
+    const { mobileRemotePost } = await import('@/lib/mobileRemote');
     try {
       await mobileRemotePost(`/api/v1/chats/${chatId}/approvals/${approvalId}/resolve`, { decision: body.decision });
     } catch (error) {

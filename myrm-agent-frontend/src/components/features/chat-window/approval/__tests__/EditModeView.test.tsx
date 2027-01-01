@@ -5,7 +5,7 @@ import EditModeView from '../EditModeView';
 import type { AllowAlwaysDuration, AllowAlwaysScope } from '@/lib/approval/allowAlwaysScope';
 import { initialEditedArgs, type InputEntry } from '@/lib/approval/editedArgs';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => {
     const messages: Record<string, string> = {
       editTitle: 'Edit Command & Arguments',

@@ -20,7 +20,7 @@ const commands: SlashCommand[] = [
 ];
 
 const translators = new Map<string, (key: string, values?: { name?: string }) => string>();
-/** One stable translator per namespace, like next-intl's: components list it in effect dependencies. */
+/** One stable translator per namespace, like use-intl's: components list it in effect dependencies. */
 const translatorFor = (namespace: string) => {
   let translate = translators.get(namespace);
   if (!translate) {
@@ -29,7 +29,7 @@ const translatorFor = (namespace: string) => {
   }
   return translate;
 };
-vi.mock('next-intl', () => ({ useTranslations: (namespace: string) => translatorFor(namespace) }));
+vi.mock('use-intl', () => ({ useTranslations: (namespace: string) => translatorFor(namespace) }));
 vi.mock('@/store/useCommandStore', () => ({ useCommandStore: () => ({ commands, deleteCommand }) }));
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 vi.mock('@/lib/utils/toast', () => ({ toast: { success: vi.fn() } }));

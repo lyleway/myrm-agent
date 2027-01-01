@@ -268,14 +268,9 @@ async fn open_overlay_on_ui_thread(
     app: &AppHandle,
     payload: VisualApprovalOverlayPayload,
 ) -> Result<(OpenOverlayOutcome, String), String> {
-    use tauri::Manager;
-
-    let main = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not available for overlay creation".to_string())?;
     let app_in_thread = app.clone();
     let (tx, rx) = tokio::sync::oneshot::channel();
-    main.run_on_main_thread(move || {
+    app.run_on_main_thread(move || {
         let result = open_overlay_window(&app_in_thread, &payload);
         let _ = tx.send(result);
     })

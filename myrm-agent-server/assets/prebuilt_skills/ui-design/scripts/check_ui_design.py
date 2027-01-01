@@ -26,7 +26,7 @@ from typing import Iterator, Sequence
 from design_rules import Finding, Source, check_sources
 
 _SOURCE_SUFFIXES = frozenset({".html", ".htm", ".css", ".scss", ".jsx", ".tsx", ".vue", ".svelte", ".astro"})
-_SKIPPED_DIRS = frozenset({"node_modules", ".git", "dist", "build", ".next", ".nuxt", ".svelte-kit", "coverage"})
+_SKIPPED_DIRS = frozenset({"node_modules", ".git", "dist", "build", ".nuxt", ".svelte-kit", "coverage"})
 _MAX_FILES = 200
 _MAX_FILE_BYTES = 1_000_000
 

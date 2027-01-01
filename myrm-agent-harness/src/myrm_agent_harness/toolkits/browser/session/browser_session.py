@@ -386,7 +386,7 @@ class BrowserSession(
         """Collect and grade Core Web Vitals for the current page.
 
         Returns:
-            Formatted report (metrics, slow resources, suggestions). Degrades
+            Formatted report (metrics, failed stylesheets, resources, suggestions). Degrades
             gracefully when the page is not measurable yet.
         """
         await self._ensure_components()

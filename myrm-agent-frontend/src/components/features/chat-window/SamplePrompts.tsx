@@ -1,7 +1,6 @@
-'use client';
 
 import React, { useMemo, useSyncExternalStore } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   BarChart3,
   BookMarked,

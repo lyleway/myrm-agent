@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/services/dualTrackAudit::dualTrackAuditService (POS: Audit trail & compliance stats REST client)
  * - @/components/features/icons/PremiumIcons (POS: Standard premium UI icons)
  *
@@ -15,7 +14,7 @@
  */
 
 import React, { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import SettingsSection from '../SettingsSection';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

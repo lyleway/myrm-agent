@@ -1,17 +1,14 @@
 # Dependencies
 node_modules/
-.next/
 out/
 build/
 dist/
 
 # Build outputs
 *.tsbuildinfo
-.turbo/
 
 # Cache
 .cache/
-.vercel/
 
 # System files
 .DS_Store

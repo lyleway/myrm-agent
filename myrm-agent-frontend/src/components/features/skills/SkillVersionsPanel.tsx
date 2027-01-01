@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { skillVersionOriginLabel } from '@/lib/skills/versionOrigin';
 import { ChevronDown, GitCompare, History, Loader2, RefreshCw, RotateCcw } from 'lucide-react';

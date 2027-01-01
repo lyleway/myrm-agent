@@ -1,9 +1,8 @@
-'use client';
 
 import { useState, useEffect, useCallback } from 'react';
 import { Bell, RefreshCw } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { apiRequest } from '@/lib/api';
 import useAuthStore from '@/store/useAuthStore';

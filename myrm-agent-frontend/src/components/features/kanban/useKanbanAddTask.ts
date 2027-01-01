@@ -4,7 +4,7 @@
  * - @/services/riskHeldToast::isRiskHeldError (POS: 被风控规则拦下的文字已有统一提示，失败提示据此跳过)
  * - @/lib/kanban/kanbanRepos::parseRepoLines, repoIssueMessageKey (POS: 一行一个文件夹的文本拆成列表；读回服务端对文件夹的拒绝)
  * - @/lib/workspacePathIssue::workspacePathIssueMessageKey (POS: 服务端拒绝过宽或受保护文件夹的统一提示)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - useKanbanAddTask: 看板任务内联创建表单状态管理 hook
@@ -15,11 +15,10 @@
  * 该 Agent 无人询问地做事（完全自主）只在创建时随任务提交一次，且只对用户选定的那个 Agent 有效：换一个 Agent 就回到先询问。
  * 服务端拒绝某个文件夹时，提示直接说明原因（过宽、受保护、不存在、重复、太多、缺工作目录），表单内容保留。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ExternalPermissionMode, TaskStatus } from '@/services/kanban';
 import { createTask } from '@/services/kanban';
 import { isRiskHeldError } from '@/services/riskHeldToast';

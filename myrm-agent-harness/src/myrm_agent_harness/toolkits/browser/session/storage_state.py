@@ -6,6 +6,7 @@
 [OUTPUT]
 - normalize_cookies: Sanitize Playwright cookies (expires ≤ 0, sameSite Title Case) for safe re-injection
 - build_localstorage_script: Build origin-guarded JS for localStorage injection via add_init_script
+- origin_of: The web origin of a document URL, as window.location.origin reports it; None when the document has none
 
 [POS]
 Single normalisation point for the two injection paths: restoring a saved session from the vault
@@ -16,8 +17,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from typing import Final
+from urllib.parse import urlsplit
 
 _SAMESITE_CANONICAL = {"strict": "Strict", "lax": "Lax", "none": "None"}
+_DEFAULT_PORTS: Final[dict[str, int]] = {"http": 80, "https": 443}
 
 
 def normalize_cookies(cookies: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
@@ -77,3 +81,24 @@ def build_localstorage_script(
         f"({{name, value}}) => localStorage.setItem(name, value));\n"
         f"}})();"
     )
+
+
+def origin_of(url: str) -> str | None:
+    """The web origin of a document URL, in the form ``window.location.origin`` reports it.
+
+    Userinfo is dropped and a default port is omitted, so the value compares equal to the origin the page's own
+    script sees and to the origins ``context.storage_state()`` reports. None for a document without a web origin
+    (``about:blank``, ``data:``, ``file:``) or with a malformed port.
+    """
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in _DEFAULT_PORTS or not host:
+        return None
+    authority = f"[{host}]" if ":" in host else host
+    if port is None or port == _DEFAULT_PORTS[parts.scheme]:
+        return f"{parts.scheme}://{authority}"
+    return f"{parts.scheme}://{authority}:{port}"

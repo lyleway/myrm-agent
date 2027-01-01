@@ -12,6 +12,7 @@
  * keep the instruction (queue it, refill the composer) rather than treat it as delivered.
  */
 import { fetchWithTimeout } from '@/lib/api';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 
 export type TurnInstructionKind = 'steer' | 'redirect';
 
@@ -30,8 +31,8 @@ export async function postTurnInstruction(
   payload: Record<string, unknown>,
 ): Promise<boolean> {
   try {
-    const { isMobileRemoteSurface, mobileRemotePost } = await import('@/lib/mobileRemote');
     if (isMobileRemoteSurface()) {
+      const { mobileRemotePost } = await import('@/lib/mobileRemote');
       return !isRefusal(await mobileRemotePost<unknown>(`/api/v1/agents/chats/${chatId}/${kind}`, payload));
     }
     const res = await fetchWithTimeout(`/agents/chats/${chatId}/${kind}`, {

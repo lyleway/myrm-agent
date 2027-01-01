@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ validateMCPConfig: vi.fn() }));
 
 const stableT = (key: string, values?: Record<string, string>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/store/useConfigStore', () => ({ default: () => ({ validateMCPConfig: mocks.validateMCPConfig }) }));
 vi.mock('@/services/llm-config', () => ({

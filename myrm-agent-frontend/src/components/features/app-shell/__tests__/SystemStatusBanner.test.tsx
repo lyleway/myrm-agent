@@ -8,7 +8,7 @@ import SystemStatusBanner from '../SystemStatusBanner';
 
 type Translator = (key: string, values?: { message?: string }) => string;
 const translators = new Map<string, Translator>();
-/** One stable translator per namespace, like next-intl's: the banner lists it in an effect's dependencies. */
+/** One stable translator per namespace, like use-intl's: the banner lists it in an effect's dependencies. */
 const translatorFor = (namespace: string): Translator => {
   let translate = translators.get(namespace);
   if (!translate) {
@@ -21,7 +21,7 @@ const translatorFor = (namespace: string): Translator => {
   return translate;
 };
 
-vi.mock('next-intl', () => ({ useTranslations: (namespace: string) => translatorFor(namespace) }));
+vi.mock('use-intl', () => ({ useTranslations: (namespace: string) => translatorFor(namespace) }));
 
 vi.mock('@/lib/app-dialog', () => ({ confirmAction: vi.fn() }));
 

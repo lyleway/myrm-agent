@@ -39,7 +39,7 @@ _MAX_TARGET_BYTES = 8192
 _PAGE_METHODS = frozenset({"GET", "HEAD"})
 _API_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
 _PAGE_PATHS = frozenset({"/mobile", "/manifest.json", "/theme-init.js", "/sw.js", "/api/i18n/deferred"})
-_PAGE_PREFIXES = ("/mobile/", "/_next/", "/icons/", "/brand/")
+_PAGE_PREFIXES = ("/mobile/", "/assets/", "/icons/", "/brand/")
 _FAVICON = re.compile(r"^/favicon(?:-\d+)?\.(?:ico|png)$")
 # The owner's settings: a paired phone must not be able to switch the ways this desktop is reachable.
 _OWNER_ONLY_PREFIXES = (
@@ -64,17 +64,15 @@ _REQUEST_HEADERS = frozenset(
         "if-none-match",
         "if-range",
         "if-unmodified-since",
-        "next-url",
         "origin",
         "pragma",
         "range",
-        "rsc",
         "user-agent",
     }
 )
-_REQUEST_HEADER_PREFIXES = ("x-e2ee-", "next-router-")
+_REQUEST_HEADER_PREFIXES = ("x-e2ee-",)
 _HEADER_NAME = re.compile(r"[a-z0-9-]{1,64}")
-_LOCALE_COOKIE = "NEXT_LOCALE"
+_LOCALE_COOKIE = "MYRM_LOCALE"
 
 _HOP_BY_HOP = frozenset(
     {

@@ -6,7 +6,7 @@
 - `frontend_fingerprint.frontend_source_fingerprint()` (POS: what the dev server reads)
 
 [OUTPUT]
-- `read_frontend_epoch()`: `FrontendEpoch` (generation, source_fingerprint, pid, started_at, port, bundler_mode) or `None`; `generation` matches `frontend-warmup.sh` `_frontend_lock_generation`
+- `read_frontend_epoch()`: `FrontendEpoch` (generation, source_fingerprint, pid, started_at, port) or `None`; `generation` matches `frontend-warmup.sh` `_frontend_lock_generation`
 - `read_frontend_hot_state()`: `(shell_hot, client_hot)` validated by dev-server generation; HMR source edits keep it hot
 
 [POS]
@@ -24,15 +24,15 @@ from e2e_core.frontend_fingerprint import frontend_source_fingerprint
 from e2e_core.runtime_types import FrontendEpoch
 
 
-def _frontend_next_dir(frontend_dir: Path) -> Path:
+def _frontend_dev_dir(frontend_dir: Path) -> Path:
     from dev_paths import scripts_dev_dir
 
     dev_dir_str = str(scripts_dev_dir(Path(__file__)))
     if dev_dir_str not in sys.path:
         sys.path.insert(0, dev_dir_str)
-    from wave_orchestrator.paths import frontend_dist_dir
+    from wave_orchestrator.paths import frontend_dev_dir
 
-    return frontend_dist_dir(frontend_dir)
+    return frontend_dev_dir(frontend_dir)
 
 
 def read_frontend_epoch(frontend_dir: Path | None = None) -> FrontendEpoch | None:
@@ -43,8 +43,8 @@ def read_frontend_epoch(frontend_dir: Path | None = None) -> FrontendEpoch | Non
             root = Path(override)
         else:
             return None
-    next_dir = _frontend_next_dir(root)
-    lock_path = next_dir / "dev-server.lock"
+    dev_dir = _frontend_dev_dir(root)
+    lock_path = dev_dir / "dev-server.lock"
     raw = read_json_file(lock_path)
     if raw is None:
         return None
@@ -57,20 +57,15 @@ def read_frontend_epoch(frontend_dir: Path | None = None) -> FrontendEpoch | Non
     port = raw.get("port")
     if port is not None and not isinstance(port, int):
         port = None
-    bundler_stamp = next_dir / "dev-bundler-mode"
-    bundler_mode = ""
-    if bundler_stamp.is_file():
-        bundler_mode = bundler_stamp.read_text(encoding="utf-8").strip()
-    # Must match frontend-warmup.sh _frontend_lock_generation (four colon-separated fields).
+    # Must match frontend-warmup.sh _frontend_lock_generation (three colon-separated fields).
     generation = ":".join(
         [
             str(pid) if pid is not None else "",
             started_at,
             str(port) if port is not None else "",
-            bundler_mode,
         ]
     )
-    if generation == ":::":
+    if generation == "::":
         return None
     source_fingerprint = frontend_source_fingerprint(root)
     return {
@@ -79,7 +74,6 @@ def read_frontend_epoch(frontend_dir: Path | None = None) -> FrontendEpoch | Non
         "pid": pid,
         "started_at": started_at,
         "port": port,
-        "bundler_mode": bundler_mode,
     }
 
 

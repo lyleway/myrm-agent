@@ -27,6 +27,7 @@ from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserP
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from myrm_agent_harness.toolkits.browser.session.browser_session_network_mixin import CONSOLE_CAPTURE_UNAVAILABLE
 from myrm_agent_harness.toolkits.browser.tools import create_browser_tools
+from tests.toolkits.browser._script_steps import allow_every_step
 
 
 async def _invoke(tool: BaseTool, args: dict[str, object]) -> str:
@@ -211,7 +212,7 @@ async def test_e2e_execute_script_redacts_page_secrets(
     page = browser_session._tab_controller.get_active_page()
     await page.set_content('<html><body><div id="sec">TOKEN=sk-proj-abcdefghijklmnop1234567890</div></body></html>')
     await asyncio.sleep(0.5)
-    tools = create_browser_tools(browser_session)
+    tools = create_browser_tools(browser_session, step_policy=allow_every_step)
     tool_dict = {tool.name: tool for tool in tools}
     script = "print(await session.evaluate('document.body.innerText'))"
     result = await _invoke(tool_dict["browser_execute_script_tool"], {"script": script})

@@ -14,7 +14,7 @@ const hoisted = vi.hoisted(() => ({
 
 type Props = Record<string, unknown>;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 vi.mock('@/store/useChatStore', () => ({

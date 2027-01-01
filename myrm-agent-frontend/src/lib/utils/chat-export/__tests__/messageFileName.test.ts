@@ -10,8 +10,8 @@ vi.mock('@/lib/utils/fileUtils', async (importOriginal) => ({
 // The subject here is the name of the file, so each format's document builder is a stub.
 vi.mock('../chatExportHtml', () => ({ buildHtmlDocument: vi.fn(async () => '<html></html>') }));
 vi.mock('../chatExportDocx', () => ({ buildDocxBlob: vi.fn(async () => new Blob(['docx'])) }));
-vi.mock('html2canvas', () => ({
-  default: vi.fn(async () => ({ toBlob: (done: (blob: Blob | null) => void) => done(new Blob(['png'])) })),
+vi.mock('modern-screenshot', () => ({
+  domToCanvas: vi.fn(async () => ({ toBlob: (done: (blob: Blob | null) => void) => done(new Blob(['png'])) })),
 }));
 
 import {

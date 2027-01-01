@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -9,7 +8,7 @@
  */
 
 import React, { memo, useEffect, useRef, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getStorageUrl } from '@/lib/api';

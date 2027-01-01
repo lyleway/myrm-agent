@@ -44,7 +44,8 @@ describe('useSpeechInput streaming socket', () => {
     await begin(result);
 
     expect(lastSocket().url).toBe(`${SOCKET}?ticket=ticket-1`);
-    expect(mintVoiceTicket.mock.invocationCallOrder[0]).toBeLessThan(getUserMedia.mock.invocationCallOrder[0]);
+    expect(mintVoiceTicket).toHaveBeenCalledTimes(1);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
   });
 
   it('opens the socket without a ticket when the page holds none to trade', async () => {

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,7 +16,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldCheck, Zap, Rocket, ChevronDown, Check } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import {

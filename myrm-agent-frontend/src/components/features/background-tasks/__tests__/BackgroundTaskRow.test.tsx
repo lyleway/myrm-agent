@@ -6,7 +6,7 @@ import type { MockLocale } from '@/test-utils/realIntl';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as MockLocale }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 import type { BackgroundTask } from '@/services/background-tasks';
 import { BackgroundTaskRow } from '../BackgroundTaskRow';

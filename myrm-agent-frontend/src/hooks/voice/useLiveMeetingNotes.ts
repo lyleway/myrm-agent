@@ -18,10 +18,9 @@
  * upload is best-effort: a dropped line never breaks the voice session.
  */
 
-'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ApiError } from '@/lib/api';
 import { toast } from '@/lib/utils/toast';
 import { createUuid } from '@/lib/utils/uuid';

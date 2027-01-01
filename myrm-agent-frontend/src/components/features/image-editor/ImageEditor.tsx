@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
  */
 
 import React, { memo, useEffect, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { X, Undo2, Redo2, RotateCw, Square, Circle, ArrowUpRight, Pencil, Type, Eraser, Send } from 'lucide-react';
 import { useImageEditor } from './useImageEditor';

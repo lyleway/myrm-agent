@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import type { useAgentEditor } from '@/hooks/agent/useAgentEditor';
 import { toast } from '@/hooks/shared/useToast';

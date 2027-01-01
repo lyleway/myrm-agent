@@ -1,4 +1,3 @@
-'use client';
 
 import type { WikiHealthReport, WikiMaintainProgress, WikiMaintainResponse } from '@/services/wikiService';
 

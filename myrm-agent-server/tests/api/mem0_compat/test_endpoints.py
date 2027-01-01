@@ -17,7 +17,7 @@ app = build_minimal_app(mem0_compat=True)
 
 @pytest.fixture
 def client() -> TestClient:
-    return TestClient(app)
+    return TestClient(app, client=("127.0.0.1", 50000))
 
 
 @pytest.fixture(autouse=True)
@@ -118,6 +118,30 @@ def test_delete_procedural_memory_not_found_returns_404(client: TestClient, over
 
     assert resp.status_code == 404
     override_manager.delete_rule.assert_awaited_once_with("rule-1")
+
+
+def test_a_non_loopback_mem0_request_without_an_api_key_is_rejected(override_manager: AsyncMock) -> None:
+    remote = TestClient(app, client=("192.168.1.50", 50000))
+
+    resp = remote.post("/mem0/v3/memories/search/", json={"query": "coffee", "top_k": 3})
+
+    assert resp.status_code == 401
+    override_manager.search.assert_not_awaited()
+
+
+def test_a_non_loopback_mem0_request_with_an_api_key_is_allowed(override_manager: AsyncMock) -> None:
+    override_manager.search.return_value = []
+    remote = TestClient(app, client=("192.168.1.50", 50000))
+
+    with patch("app.api.mem0_compat.auth.verify_api_key", new=AsyncMock(return_value="sk-test")):
+        resp = remote.post(
+            "/mem0/v3/memories/search/",
+            json={"query": "coffee", "top_k": 3},
+            headers={"Authorization": "Bearer sk-test"},
+        )
+
+    assert resp.status_code == 200
+    override_manager.search.assert_awaited_once()
 
 
 def test_delete_unsupported_type_returns_400(client: TestClient, override_manager: AsyncMock) -> None:

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import ShellCommandDisplay from '../ShellCommandDisplay';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => {
     const messages: Record<string, string> = {
       'scriptOperand.protectedBadge': 'Script Content Protected',

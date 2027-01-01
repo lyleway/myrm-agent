@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchAppActivity = vi.hoisted(() => vi.fn());
 vi.mock('@/services/artifactApps', () => ({ fetchAppActivity }));
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 
 import { AppActivityList } from '../AppActivityList';
 

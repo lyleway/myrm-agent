@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Globe, Loader2, CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { testProxyConnection, TestProxyResult } from '@/services/llm-config';

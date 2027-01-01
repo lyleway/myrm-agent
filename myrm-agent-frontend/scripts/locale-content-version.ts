@@ -6,7 +6,7 @@
  * - computeLocaleContentVersion: short content hash of every locale file
  *
  * [POS]
- * Build-time cache key for /api/i18n/deferred. next.config.ts exposes it as NEXT_PUBLIC_LOCALE_VERSION so
+ * Build-time cache key for /api/i18n/deferred. vite.config.mts exposes it as VITE_LOCALE_VERSION so
  * the browser's long-lived cache entry changes exactly when a translation changes (upgrade), not on a timer.
  */
 import { createHash } from 'node:crypto';

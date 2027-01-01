@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   t: (key: string, values?: Record<string, unknown>) => (typeof values?.fallback === 'string' ? values.fallback : key),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.t }));
 vi.mock('@/store/useChatStore', () => ({
   default: { getState: () => ({ sendMessage: (...args: unknown[]) => mocks.sendMessage(...args) }) },
 }));

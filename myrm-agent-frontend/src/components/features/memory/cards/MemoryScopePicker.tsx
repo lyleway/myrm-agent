@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * @/components/features/memory/cards/MemoryScopeHierarchyCard::MemoryScopeLevel (POS: Scope level type)
- * next-intl::useTranslations (POS: i18n)
+ * use-intl::useTranslations (POS: i18n)
  *
  * [OUTPUT]
  * MemoryScopePicker: Segmented/Card control for selecting target memory scope (Task / Conversation / Agent / Global)
@@ -14,7 +13,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { MemoryScopeLevel } from './MemoryScopeHierarchyCard';
 import { IconClock, IconMessageSquare, IconCpu, IconGlobe } from '@/components/features/icons/PremiumIcons';

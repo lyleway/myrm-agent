@@ -105,7 +105,7 @@ def test_harness_mode_honours_root_dirs(trees: tuple[Path, Path], capsys: pytest
     _write(
         harness,
         {
-            "toolkits/browser/domain_skills/builtin/skill.py": "def run() -> None: ...\n",
+            "api/skill.py": "def run() -> None: ...\n",
             "toolkits/browser/domain_skills/orphan.py": "def lost() -> None: ...\n",
             "toolkits/browser/orphan.py": "def lost() -> None: ...\n",
             "toolkits/orphan.py": "def lost() -> None: ...\n",

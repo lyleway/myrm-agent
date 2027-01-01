@@ -41,7 +41,7 @@ const stableT = (key: string, params?: Record<string, string | number>) => {
   return Object.entries(params).reduce((acc, [name, value]) => acc.replace(`{${name}}`, String(value)), template);
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));
@@ -58,7 +58,7 @@ vi.mock('@/components/features/memory/shared-context/SharedContextPanel', () => 
   default: () => <div data-testid="shared-context-panel" />,
 }));
 
-vi.mock('next/link', () => {
+vi.mock('@/lib/router-link', () => {
   return {
     default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
       <a href={href} {...rest}>

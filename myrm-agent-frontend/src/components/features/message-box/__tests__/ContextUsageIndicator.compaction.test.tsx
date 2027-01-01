@@ -22,7 +22,7 @@ import ContextUsageIndicator from '../ContextUsageIndicator';
 
 const mockApiRequest = vi.hoisted(() => vi.fn());
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),

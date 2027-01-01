@@ -1,13 +1,12 @@
-'use client';
 
 /**
- * [INPUT] @/components/primitives/alert-dialog (POS: Radix AlertDialog 封装), next-intl (POS: 取消按钮文案)
+ * [INPUT] @/components/primitives/alert-dialog (POS: Radix AlertDialog 封装), use-intl (POS: 取消按钮文案)
  * [OUTPUT] BatchConfirmAlert: 触发元素 + 二次确认弹窗（标题、说明、取消、确认），开合由弹窗自身管理
  * [POS] BatchDirectory 列表页与详情页所有二次确认共用的弹窗壳；危险操作的确认按钮使用实心 destructive 填充。
  */
 
 import type { ReactElement } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   AlertDialog,
   AlertDialogAction,

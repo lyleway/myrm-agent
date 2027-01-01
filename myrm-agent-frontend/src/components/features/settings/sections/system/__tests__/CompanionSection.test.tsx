@@ -26,7 +26,7 @@ const kit = vi.hoisted(() => ({
   refresh: (() => undefined) as () => void,
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/api', () => ({ apiRequest: kit.apiRequest }));
 vi.mock('@/store/useAuthStore', () => ({
   default: (select: (state: { user: { id: string } | null }) => unknown) =>

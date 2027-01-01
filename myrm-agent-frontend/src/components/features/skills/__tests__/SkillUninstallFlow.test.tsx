@@ -25,7 +25,7 @@ const TEXTS: Record<string, string> = {
 const stableT = (key: string, values?: Record<string, string>): string =>
   (TEXTS[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => values?.[name] ?? `{${name}}`);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

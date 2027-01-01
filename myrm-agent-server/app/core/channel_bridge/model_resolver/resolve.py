@@ -27,6 +27,7 @@ from .common import (
     _parse_route_model_id,
     _to_route_model_id,
 )
+from .enrich import resolve_model_max_output_tokens
 from .pricing import resolve_custom_model_pricing
 
 logger = logging.getLogger(__name__)
@@ -146,6 +147,9 @@ def _fallback_model_from_providers(
                     logger.debug("model_resolver: using default model %s", full_model)
                     identity = ModelIdentity.from_provider_model(pid, model)
                     pricing = resolve_custom_model_pricing(full_model, providers_dict, identity=identity)
+                    max_output = resolve_model_max_output_tokens(
+                        full_model, providers_dict, identity=identity, base_url=api_url
+                    )
                     return enrich_model_config(
                         ModelConfig(
                             model=full_model,
@@ -155,6 +159,7 @@ def _fallback_model_from_providers(
                             credential_pool_strategy=pool_strategy if len(all_keys) > 1 else None,
                             egress_proxy=egress_proxy,
                             model_kwargs=model_kwargs,
+                            max_output_tokens=max_output,
                             model_identity=identity,
                             model_pricing=pricing,
                         ),
@@ -225,6 +230,7 @@ def _build_provider_model_config(
     model_kwargs = _build_transport_headers(all_keys[0], pid, api_url)
     identity = ModelIdentity.from_provider_model(pid, raw_model)
     pricing = resolve_custom_model_pricing(resolved_model, providers_dict, identity=identity)
+    max_output = resolve_model_max_output_tokens(resolved_model, providers_dict, identity=identity, base_url=api_url)
     return enrich_model_config(
         ModelConfig(
             model=resolved_model,
@@ -234,6 +240,7 @@ def _build_provider_model_config(
             credential_pool_strategy=pool_strategy if len(all_keys) > 1 else None,
             egress_proxy=egress_proxy,
             model_kwargs=model_kwargs,
+            max_output_tokens=max_output,
             model_identity=identity,
             model_pricing=pricing,
         ),

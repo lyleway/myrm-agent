@@ -256,7 +256,7 @@ async def try_spawn_background_pty(
                 stdin=slave_fd,
                 stdout=slave_fd,
                 stderr=slave_fd,
-                cwd=str(effective_cwd) if effective_cwd else None,
+                cwd=str(effective_cwd) if effective_cwd else "/tmp",
                 env=env,
                 limit=_STREAM_LIMIT_BYTES,
                 preexec_fn=preexec_fn,

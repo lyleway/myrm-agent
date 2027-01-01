@@ -1,7 +1,6 @@
-'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { RefreshCw, Trash } from 'lucide-react';
 import CheckpointCard from './CheckpointCard';
 import { listCheckpoints, deleteCheckpoint, cleanupCheckpoints, CheckpointInfo } from '@/services/checkpoint';

@@ -8,6 +8,7 @@ apps.connections.open (Socket Mode).
 
 [INPUT]
 - slack.format_converter::neutralize_broadcast_mentions (POS: escapes audience-notifying tokens in the comment that introduces an uploaded file)
+- myrm_agent_harness.api.security::parse_outbound_url (POS: canonical hostname/syntax validation for Slack upload_url)
 
 [OUTPUT]
 - SlackClient: async API client for Slack Web API
@@ -21,8 +22,10 @@ from __future__ import annotations
 
 import logging
 from typing import NoReturn
+from urllib.parse import urlsplit
 
 import httpx
+from myrm_agent_harness.api.security import parse_outbound_url
 
 from app.channels.core.exceptions import (
     ChannelAuthError,
@@ -42,6 +45,28 @@ _SETTLED_REACTION_ERRORS = frozenset({"already_reacted", "no_reaction"})
 # chat.postMessage / chat.update answers for blocks Slack will not take; the text can still be delivered.
 _BLOCK_ERRORS = frozenset({"invalid_blocks", "invalid_blocks_format", "msg_blocks_too_long"})
 _UPLOAD_TIMEOUT = 60.0
+_UPLOAD_HOSTS = frozenset({"files.slack.com", "files.slack-gov.com"})
+_UPLOAD_HOST_SUFFIXES = (".slack.com", ".slack-gov.com")
+
+
+def _validated_upload_url(raw_url: str) -> str | None:
+    """Return canonical HTTPS Slack upload URL without userinfo or non-default port, else None."""
+    parsed, err = parse_outbound_url(raw_url)
+    if parsed is None or err:
+        return None
+    parts = urlsplit(parsed.url)
+    if (
+        parts.scheme != "https"
+        or parts.username is not None
+        or parts.password is not None
+        or "@" in parts.netloc
+        or parts.port not in (None, 443)
+    ):
+        return None
+    host = parsed.hostname.lower().rstrip(".")
+    if host not in _UPLOAD_HOSTS and not host.endswith(_UPLOAD_HOST_SUFFIXES):
+        return None
+    return parsed.url
 
 
 class SlackClient:
@@ -265,11 +290,21 @@ class SlackClient:
             if not step1_data.get("ok"):
                 logger.warning("Slack getUploadURLExternal failed: %s", step1_data.get("error"))
                 return False
-            upload_url: str = step1_data["upload_url"]
+            raw_upload_url = step1_data.get("upload_url")
+            if not isinstance(raw_upload_url, str):
+                logger.warning("Slack getUploadURLExternal returned invalid upload_url")
+                return False
+            upload_url = _validated_upload_url(raw_upload_url)
+            if upload_url is None:
+                logger.warning("Slack getUploadURLExternal returned untrusted upload_url")
+                return False
             file_id: str = step1_data["file_id"]
 
-            put_resp = await self._http.put(upload_url, content=file_bytes, timeout=_UPLOAD_TIMEOUT)
-            if put_resp.status_code >= 400:
+            # The pre-signed upload host does not take the Bot Token, so PUT uses a fresh
+            # uncredentialed client and rejects redirects instead of forwarding file bytes.
+            async with httpx.AsyncClient(follow_redirects=False) as upload_http:
+                put_resp = await upload_http.put(upload_url, content=file_bytes, timeout=_UPLOAD_TIMEOUT)
+            if not put_resp.is_success:
                 logger.warning("Slack file PUT failed: HTTP %s", put_resp.status_code)
                 return False
 

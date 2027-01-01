@@ -58,6 +58,11 @@ class TestAgentLayerHoldsOnlyTheAgentsOwnRules:
 class TestLocalBrowserRelaxationIsBaseline:
     def test_local_mode_relaxes_the_browser_by_default(self) -> None:
         assert _verdict("browser_fill") is ASK
+
+    def test_local_mode_does_not_relax_a_credential_fill(self) -> None:
+        """A saved login goes into a page only on the person's say-so, on the owner's machine too."""
+        assert _verdict("browser_credential") is ASK
+        assert _verdict("browser_credential", local=True) is ASK
         assert _verdict("browser_fill", local=True) is ALLOW
         assert _verdict("browser_navigate", "localhost:3000") is DENY
         assert _verdict("browser_navigate", "localhost:3000", local=True) is ALLOW

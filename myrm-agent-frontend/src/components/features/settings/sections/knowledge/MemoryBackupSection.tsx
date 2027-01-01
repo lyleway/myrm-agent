@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import { useState, useEffect, useEffectEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import {
   IconDownload,
@@ -40,6 +39,7 @@ import {
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';
 import { Checkbox } from '@/components/primitives/checkbox';
+import { getApiUrl } from '@/lib/api-url';
 
 interface BackupMetadata {
   backup_id: string;
@@ -61,7 +61,7 @@ export default function MemoryBackupSection() {
   const loadBackups = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/v1/memory/backup/list', {
+      const response = await fetch(getApiUrl('/memory/backup/list'), {
         credentials: 'include',
       });
       if (!response.ok) {
@@ -85,7 +85,7 @@ export default function MemoryBackupSection() {
   const createBackup = async () => {
     try {
       setCreating(true);
-      const response = await fetch('/api/v1/memory/backup/create', {
+      const response = await fetch(getApiUrl('/memory/backup/create'), {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -114,7 +114,7 @@ export default function MemoryBackupSection() {
 
   const restoreBackup = async (backupId: string) => {
     try {
-      const response = await fetch('/api/v1/memory/backup/restore', {
+      const response = await fetch(getApiUrl('/memory/backup/restore'), {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -137,7 +137,7 @@ export default function MemoryBackupSection() {
 
   const deleteBackup = async (backupId: string) => {
     try {
-      const response = await fetch(`/api/v1/memory/backup/${backupId}`, {
+      const response = await fetch(getApiUrl(`/memory/backup/${backupId}`), {
         method: 'DELETE',
         credentials: 'include',
       });

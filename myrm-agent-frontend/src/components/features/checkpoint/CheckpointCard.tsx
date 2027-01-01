@@ -1,7 +1,6 @@
-'use client';
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Clock, Trash2, RotateCcw } from 'lucide-react';
 import { CheckpointInfo } from '@/services/checkpoint';
 import { cn } from '@/lib/utils/classnameUtils';

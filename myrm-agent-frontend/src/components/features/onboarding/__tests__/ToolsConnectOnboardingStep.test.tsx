@@ -12,7 +12,7 @@ import type {
 const mockApiRequest = vi.hoisted(() => vi.fn());
 const uiLocale = vi.hoisted(() => ({ current: 'en' }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
   useLocale: () => uiLocale.current,
 }));

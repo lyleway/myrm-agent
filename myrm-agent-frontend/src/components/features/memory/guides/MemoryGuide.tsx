@@ -3,7 +3,7 @@
  * - @/components/primitives/dialog (POS: 通用弹窗组件)
  * - components/features/memory/cards/MemoryTypeIcon (POS: 记忆类型图标组件)
  * - @/store/memory::MemoryType (POS: 记忆类型定义)
- * - next-intl::useTranslations (POS: 多语言国际化钩子)
+ * - use-intl::useTranslations (POS: 多语言国际化钩子)
  *
  * [OUTPUT]
  * MemoryGuide: 记忆类型说明弹窗（由父组件控制打开/关闭）
@@ -11,9 +11,8 @@
  * [POS]
  * 记忆类型参考弹窗。通过设置页入口手动打开，介绍 7 种记忆类型的含义和示例。
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   Dialog,
   DialogContent,

@@ -18,7 +18,7 @@ WebSocket for real-time capture feedback.
 - `@/store/useBrowserRecordingStore` (POS: Browser Recording state — WebSocket, steps, skill generation)
 - `@/store/useBrowserInspectorStore` (POS: Browser Inspector state — isBrowserActive flag)
 - `@/lib/utils/classnameUtils` (POS: Tailwind class name utilities)
-- `next-intl` — i18n translations under `chat.browserRecording` namespace
+- `use-intl` — i18n translations under `chat.browserRecording` namespace
 
 ## Integration Points
 

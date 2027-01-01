@@ -1,7 +1,7 @@
-'use client';
 
 import React, { useRef, useEffect, useState, lazy, Suspense } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
+import { getApiUrl } from '@/lib/api-url';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 
@@ -276,9 +276,9 @@ export const LiveTerminal: React.FC<LiveTerminalProps> = ({
               const columns = parseInt(match[2], 10);
               const rows = parseInt(match[3], 10);
 
-              const baseUrl = process.env.NEXT_PUBLIC_API_URL || '';
-              const proxyUrl = `/api/v1/files/vault/render?filepath=${encodeURIComponent(filepath)}&workspace=${encodeURIComponent(workspaceDir || '')}`;
-              const imageUrl = baseUrl ? `${baseUrl}${proxyUrl}` : proxyUrl;
+              const imageUrl = getApiUrl(
+                `/files/vault/render?filepath=${encodeURIComponent(filepath)}&workspace=${encodeURIComponent(workspaceDir || '')}`,
+              );
 
               return (
                 <div key={i} className="my-3 flex flex-col items-start gap-1">

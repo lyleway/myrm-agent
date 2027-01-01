@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { addGoalSubgoal, type GoalSubgoalResult, removeGoalSubgoal } from '@/store/chat/goals/goalSubgoalClient';
 import { needsReread } from '@/store/chat/goals/goalWriteOutcome';

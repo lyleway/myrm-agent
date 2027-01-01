@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-vi.mock('next-intl', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next-intl')>();
+vi.mock('use-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('use-intl')>();
   return {
     ...actual,
     useLocale: () => 'en',
@@ -24,7 +24,7 @@ vi.mock('next-intl', async (importOriginal) => {
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { promptCacheEnMessages } from './promptCacheTestMessages';
@@ -59,9 +59,9 @@ vi.mock('@/services/memory/ephemeralDelta', () => ({
 
 function renderCard(chatId = 'session_demo_cache_01') {
   return render(
-    <NextIntlClientProvider locale="en" messages={promptCacheEnMessages}>
+    <IntlProvider locale="en" messages={promptCacheEnMessages}>
       <PromptCachePreservingDeltaCard defaultChatId={chatId} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

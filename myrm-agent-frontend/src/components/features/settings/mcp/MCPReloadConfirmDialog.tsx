@@ -1,4 +1,3 @@
-'use client';
 
 import { IconRefresh } from '@/components/features/icons/PremiumIcons';
 import {
@@ -11,7 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/primitives/alert-dialog';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface MCPReloadConfirmDialogProps {
   open: boolean;

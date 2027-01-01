@@ -5,7 +5,7 @@ import type { TaskEvent } from '@/services/kanban';
 
 const tMock = vi.fn((key: string) => key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => tMock,
 }));
 

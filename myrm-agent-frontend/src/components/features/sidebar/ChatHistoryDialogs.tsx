@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -11,7 +10,7 @@
  * [POS]
  * 删除确认、批量删除确认、新建自动化、交接、分享、沉淀评测用例；开合与预设全部来自调用方传入的操作状态，本身不持有状态。
  */
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import CronJobCreateDialog from '@/components/features/cron/CronJobCreateDialog';
 import { CaptureEvalCaseDialog } from './CaptureEvalCaseDialog';

@@ -14,7 +14,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { uploadFilesWithProgress } from '@/services/file';
 import { incognitoUploadOptions } from '@/services/incognitoUploadOptions';
 import { toast } from '@/lib/utils/toast';

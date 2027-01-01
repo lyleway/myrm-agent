@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: () => () => null,
 }));
 vi.mock('@/services/chat', () => ({

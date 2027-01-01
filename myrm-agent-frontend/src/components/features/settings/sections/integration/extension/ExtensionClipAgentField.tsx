@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { toast } from '@/hooks/shared/useToast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import { getExtensionClipAgentConfig, updateExtensionClipAgentConfig } from '@/services/extension';

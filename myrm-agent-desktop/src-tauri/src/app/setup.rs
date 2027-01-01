@@ -1,23 +1,25 @@
-//! Tauri `setup` 钩子：配置管理、快捷键注册、Sidecar 自启动（Python + Next 始终）；
-//! 以及应用级窗口事件（关闭到托盘、主窗口销毁即退出编排，策略见 `window_policy`）。
+//! Tauri `setup` 钩子：配置管理、快捷键注册、Sidecar 与静态 SPA 自启动；
+//! 以及应用级窗口事件（关闭到托盘释放窗口、主窗口销毁保留客户端或退出客户端，策略见 `window_policy` / `main_window`）。
 
 use std::sync::Mutex;
 
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
-use super::window_policy::{self, AppWindows, CloseAction};
+use super::main_window;
+use super::window_policy::{self, AppWindows, CloseAction, DestroyedAction};
 use super::{lifecycle, menu, quit_gate, tray};
 use crate::commands::app_surface::{app_has_tray, on_app_window_destroyed, AppSurfaceRegistry};
 use crate::config::{BackendConfig, ConfigManager, FrontendConfig};
 use crate::runtime::{
-    start_backend_with_config, start_frontend, NextJSFrontend, ProductOrigin, PythonBackend,
-    SetupTokenState, APPSHOT_SHORTCUT_STR, INLINE_INPUT_SHORTCUT_STR, VOICE_PTT_SHORTCUT_STR,
+    start_backend_with_config, start_static_frontend, ProductOrigin, PythonBackend,
+    SetupTokenState, StaticFrontend, APPSHOT_SHORTCUT_STR, INLINE_INPUT_SHORTCUT_STR,
+    VOICE_PTT_SHORTCUT_STR,
 };
 use crate::{commands, ipc_security, runtime, utils};
 
 pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    // 先回收上一次运行遗留的孤儿子进程（Next / Sidecar），否则端口被占导致启动失败。
+    // 先回收上一次运行遗留的孤儿子进程（Python Sidecar），否则端口被占导致启动失败。
     crate::runtime::child_reaper::reap_orphaned_children(app.handle());
     println!("🚀 Initializing MyrmAgent...");
 
@@ -50,7 +52,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     let system_config = config_manager.load();
     println!("📋 Loaded config: {:?}", system_config);
 
-    // 产品页（发布版为 Next 回环页，Remote 来源）的 IPC 授权与须落到产品路由的窗口共用同一来源，
+    // 产品页（发布版为静态 SPA 回环页，Remote 来源）的 IPC 授权与须落到产品路由的窗口共用同一来源，
     // 且须在任一产品页发起 IPC 之前就绪。
     let frontend_config = FrontendConfig::from_system_config(&system_config);
     let product_origin =
@@ -99,6 +101,8 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
 
     app.manage(config_manager);
 
+    app.manage(main_window::MainWindowLifecycleState::new());
+
     app.manage(SetupTokenState {
         token: Mutex::new(None),
     });
@@ -107,13 +111,12 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     app.manage(process_registry);
 
     app.manage(PythonBackend::new());
-    app.manage(NextJSFrontend::new());
-    app.manage(runtime::FrontendMonitor::default());
+    app.manage(StaticFrontend::new());
 
     // 工位防窥帷幕 watcher：锁屏触发自动拉起帷幕（独立于后端生命周期的隐私层）。
     commands::privacy_curtain_watcher::spawn_privacy_curtain_watcher(app.handle().clone());
 
-    // SIGTERM/SIGINT（logout、shutdown、kill、Ctrl+C）默认会直接杀死壳进程，留下 Python/Next
+    // SIGTERM/SIGINT（logout、shutdown、kill、Ctrl+C）默认会直接杀死壳进程，留下 Python Sidecar
     // 被 reparent 到 init 继续占端口与 CPU。安装信号处理器把这几条路径也接到同一套停机流程。
     spawn_termination_signal_handler(app.handle().clone());
 
@@ -134,8 +137,8 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
 
     let app_handle = app.handle().clone();
     let system_config_clone = system_config.clone();
-    // Backend cold start must never delay the WebView. Start it in parallel with Next
-    // so the user sees the UI immediately while Python imports/bundles warm up.
+    // Backend cold start must never delay the WebView. Start it in parallel with the static
+    // SPA server so the user sees the UI immediately while Python imports/bundles warm up.
     let backend_app = app_handle.clone();
     let backend_config_clone = backend_config.clone();
     let backend_system_config = system_config_clone.clone();
@@ -144,7 +147,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     // the shell's error modal instead of showing a UI backed by someone else's service.
     let backend_start_state = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(0));
     let backend_start_state_for_frontend = backend_start_state.clone();
-    // The WebView is ours (Next on a dedicated loopback port); its API layer already
+    // The WebView is ours (static SPA on a dedicated loopback port); its API layer already
     // gates business requests on backend readiness, so the UI does not wait out the
     // Python cold start behind the static shell. The only wait is the short grace below
     // that lets a fast backend failure keep the shell's error modal. A backend that
@@ -184,22 +187,23 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     });
 
     tauri::async_runtime::spawn(async move {
-        // Release WebView loads frontend-shell first; once Next answers, Rust navigates the
-        // main window to it. Next always starts: enable_webui_mode only affects backend
-        // bind/port (see BackendConfig), not UI startup.
-        println!("🌐 Starting Next.js Server...");
+        // Dev builds load the Vite dev server through devUrl (:3000); release builds start the in-process static
+        // server on the fixed loopback port and navigate the WebView there once it answers.
+        if cfg!(debug_assertions) {
+            println!(
+                "🛠️  Debug build: keeping devUrl as the WebView host, static server not started"
+            );
+            return;
+        }
+        println!("🌐 Starting in-process static frontend...");
 
-        let frontend_state = app_handle.state::<NextJSFrontend>();
-
+        let frontend_state = app_handle.state::<StaticFrontend>();
         let frontend_port = frontend_config.port;
-        let monitor_config = frontend_config.clone();
-        match start_frontend(app_handle.clone(), frontend_state, frontend_config).await {
+        match start_static_frontend(app_handle.clone(), frontend_state, frontend_config).await {
             Ok(msg) => {
                 println!("✅ {}", msg);
-                runtime::spawn_frontend_monitor(&app_handle, monitor_config);
-                // A fast failure (port owned by a foreign process) must keep the shell's
-                // error modal; a normal cold start is still "starting" after 2s and
-                // navigates without waiting for the backend.
+                // A fast failure (foreign process owns the port) must keep the shell's error modal; a normal
+                // cold start is still "starting" after 2s and navigates without waiting for the backend.
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
                 loop {
                     match backend_start_state_for_frontend.load(std::sync::atomic::Ordering::SeqCst)
@@ -220,8 +224,8 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                 }
             }
             Err(e) => {
-                eprintln!("❌ Failed to auto-start frontend: {}", e);
-                let tooltip = "MyrmAgent - UI failed to start. Restart the app or change the WebUI port in Settings.".to_string();
+                eprintln!("❌ Failed to start static frontend: {}", e);
+                let tooltip = "MyrmAgent - UI failed to start. Restart the app.".to_string();
                 tray::update_native_tray_status(&app_handle, "error", &tooltip);
                 let _ = app_handle.emit("frontend-start-failed", e.clone());
             }
@@ -304,9 +308,9 @@ fn register_shortcut_from_config(
 /// 主窗口藏进托盘、或一个用户窗口消失之后重新决定 macOS 的激活策略：没有任何窗口还在用才退成 Accessory。
 /// `leaving` 是正在被关闭或藏起来的窗口，此刻它的可见性读数不可信，一律不算。
 #[cfg(target_os = "macos")]
-fn settle_dock_icon(app: &tauri::AppHandle, leaving: &str) {
+pub(crate) fn settle_dock_icon<R: tauri::Runtime>(app: &tauri::AppHandle<R>, leaving: &str) {
     let windows = app.webview_windows();
-    let in_use = |label: &str, window: &tauri::WebviewWindow| {
+    let in_use = |label: &str, window: &tauri::WebviewWindow<R>| {
         label != leaving
             && (window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
     };
@@ -332,12 +336,9 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             };
 
             match window_policy::on_close_requested(window.label(), close_to_tray, app_windows) {
-                CloseAction::HideToTray => {
-                    let _ = window.hide();
+                CloseAction::ReleaseToTray => {
                     api.prevent_close();
-
-                    #[cfg(target_os = "macos")]
-                    settle_dock_icon(app, window.label());
+                    main_window::request_main_window_release(app);
                 }
                 CloseAction::HideApp => {
                     let _ = window.hide();
@@ -353,19 +354,26 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 CloseAction::Proceed => {}
             }
         }
-        tauri::WindowEvent::Destroyed if window_policy::destroyed_stops_app(window.label()) => {
-            let app_handle = window.app_handle().clone();
-            tauri::async_runtime::spawn(async move {
-                lifecycle::graceful_shutdown(app_handle.clone()).await;
-                lifecycle::shutdown_and_exit(app_handle, 0).await;
-            });
-        }
         tauri::WindowEvent::Destroyed => {
-            on_app_window_destroyed(window.app_handle(), window.label());
+            let app_handle = window.app_handle().clone();
+            let released = main_window::take_destroyed_release(&app_handle, window.label());
+            match window_policy::on_window_destroyed(window.label(), released) {
+                DestroyedAction::StopApp => {
+                    tauri::async_runtime::spawn(async move {
+                        lifecycle::graceful_shutdown(app_handle.clone()).await;
+                        lifecycle::shutdown_and_exit(app_handle, 0).await;
+                    });
+                }
+                DestroyedAction::KeepRunning => {
+                    on_app_window_destroyed(&app_handle, window.label());
 
-            #[cfg(target_os = "macos")]
-            if window_policy::is_user_window(window.label()) {
-                settle_dock_icon(window.app_handle(), window.label());
+                    #[cfg(target_os = "macos")]
+                    if window.label() == main_window::MAIN_WINDOW_LABEL
+                        || window_policy::is_user_window(window.label())
+                    {
+                        settle_dock_icon(&app_handle, window.label());
+                    }
+                }
             }
         }
         _ => {}

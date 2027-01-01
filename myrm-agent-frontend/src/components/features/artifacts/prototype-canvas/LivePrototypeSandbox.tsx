@@ -1,21 +1,23 @@
 /**
  * [INPUT]
- * - next-intl: useTranslations
+ * - use-intl: useTranslations
  * - prototypeCanvasTypes: PrototypeViewport
+ * - ../preview-runtime/previewRuntimeAssets::loadPreviewTailwindAsset (POS: 本地离线 Tailwind JIT 源码)
+ * - ../preview-runtime/previewDocuments::buildLivePrototypeSrcdoc (POS: 严格 CSP srcdoc)
  *
  * [OUTPUT]
  * - LivePrototypeSandbox: Sandboxed interactive previewer for UI prototypes with click-and-comment element picking
  *
  * [POS]
  * Secure interactive sandbox for Intent-to-Prototype Canvas (Item 46 P0).
- * Strictly under 320 lines. Zero `any`.
+ * Uses local offline Tailwind browser JIT and strict CSP with no external CDN or network access.
  */
 
-'use client';
-
-import React, { memo, useRef, useEffect, useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import React, { memo, useRef, useEffect, useMemo, useState, useCallback } from 'react';
+import { useTranslations } from 'use-intl';
 import type { PrototypeViewport } from './prototypeCanvasTypes';
+import { loadPreviewTailwindAsset } from '../preview-runtime/previewRuntimeAssets';
+import { buildLivePrototypeSrcdoc } from '../preview-runtime/previewDocuments';
 
 interface SelectedElementPayload {
   tag: string;
@@ -42,31 +44,6 @@ const VIEWPORT_WIDTHS: Record<PrototypeViewport, string> = {
   mobile: 'w-[375px] max-w-full',
 };
 
-const BASE_HEAD_TEMPLATE = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      margin: 0;
-      padding: 16px;
-      background-color: #ffffff;
-      color: #1e293b;
-    }
-    .myrm-pick-hover {
-      outline: 2px dashed #3b82f6 !important;
-      outline-offset: 2px !important;
-      cursor: crosshair !important;
-    }
-  </style>
-</head>
-<body>
-`;
-
 export const LivePrototypeSandbox: React.FC<LivePrototypeSandboxProps> = memo(({
   content,
   viewport,
@@ -76,97 +53,40 @@ export const LivePrototypeSandbox: React.FC<LivePrototypeSandboxProps> = memo(({
 }) => {
   const t = useTranslations('prototypeCanvas');
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [tailwindSource, setTailwindSource] = useState<string | null>(null);
 
-  // Compile full iframe HTML with element-picking inspector shim
-  const compiledSrcDoc = useMemo(() => {
-    let bodyMarkup = content;
-    const isFullHtml = /<html[\s\S]*>/i.test(content);
+  useEffect(() => {
+    let cancelled = false;
+    void loadPreviewTailwindAsset()
+      .then((source) => {
+        if (!cancelled) {
+          setTailwindSource(source);
+        }
+      })
+      .catch(() => {
+        // Keep the strict CSP document usable even if the local asset cannot be read.
+        if (!cancelled) {
+          setTailwindSource('');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    const inspectorScript = `
-    <script>
-      (function() {
-        var isAnnotating = ${isAnnotating ? 'true' : 'false'};
-        var lastHovered = null;
-
-        window.addEventListener('message', function(event) {
-          if (event.data && event.data.type === 'MYRM_SET_ANNOTATING') {
-            isAnnotating = !!event.data.enabled;
-            if (!isAnnotating && lastHovered) {
-              lastHovered.classList.remove('myrm-pick-hover');
-              lastHovered = null;
-            }
-          }
-        });
-
-        document.addEventListener('mouseover', function(e) {
-          if (!isAnnotating) { return; }
-          if (lastHovered && lastHovered !== e.target) {
-            lastHovered.classList.remove('myrm-pick-hover');
-          }
-          lastHovered = e.target;
-          if (lastHovered) {
-            lastHovered.classList.add('myrm-pick-hover');
-          }
-        }, true);
-
-        document.addEventListener('mouseout', function(e) {
-          if (!isAnnotating) { return; }
-          if (e.target && e.target.classList) {
-            e.target.classList.remove('myrm-pick-hover');
-          }
-        }, true);
-
-        document.addEventListener('click', function(e) {
-          if (!isAnnotating) { return; }
-          e.preventDefault();
-          e.stopPropagation();
-
-          var target = e.target;
-          var tag = target.tagName.toLowerCase();
-          var selector = tag;
-          if (target.id) {
-            selector = '#' + target.id;
-          } else if (target.className && typeof target.className === 'string') {
-            var firstClass = target.className.trim().split(/\\s+/)[0];
-            if (firstClass && !firstClass.startsWith('myrm-')) {
-              selector = '.' + firstClass;
-            }
-          }
-
-          var rect = target.getBoundingClientRect();
-          window.parent.postMessage({
-            type: 'MYRM_PROTOTYPE_PICK',
-            tag: tag,
-            selector: selector,
-            rect: {
-              x: rect.left,
-              y: rect.top,
-              width: rect.width,
-              height: rect.height
-            }
-          }, '*');
-        }, true);
-      })();
-    </script>
-    `;
-
-    if (isFullHtml) {
-      return bodyMarkup.replace('</body>', `${inspectorScript}</body>`);
-    }
-
-    if (!bodyMarkup.trim()) {
-      bodyMarkup = `
-        <div class="p-8 text-center text-slate-400">
-          <p class="text-sm">（暂无交互原型内容，请等待 Agent 生成）</p>
-        </div>
-      `;
-    }
-
-    return `${BASE_HEAD_TEMPLATE}${bodyMarkup}${inspectorScript}</body></html>`;
-  }, [content, isAnnotating]);
+  const compiledSrcDoc = useMemo(
+    () =>
+      tailwindSource === null
+        ? ''
+        : buildLivePrototypeSrcdoc({ content, isAnnotating, tailwindSource }),
+    [content, isAnnotating, tailwindSource],
+  );
 
   // Handle postMessage events from the sandboxed iframe
   const handleWindowMessage = useCallback((event: MessageEvent) => {
+    if (event.source !== iframeRef.current?.contentWindow) {
+      return;
+    }
     if (!event.data || event.data.type !== 'MYRM_PROTOTYPE_PICK') {
       return;
     }
@@ -228,14 +148,19 @@ export const LivePrototypeSandbox: React.FC<LivePrototypeSandboxProps> = memo(({
         </div>
 
         {/* Sandboxed Iframe Container */}
-        <iframe
-          ref={iframeRef}
-          data-testid="prototype-sandboxed-iframe"
-          title={t('sandboxIframeTitle')}
-          srcDoc={compiledSrcDoc}
-          sandbox="allow-scripts allow-forms"
-          className="w-full flex-1 border-none bg-white select-text"
-        />
+        {tailwindSource === null ? (
+          <div className="w-full flex-1 bg-white" aria-hidden="true" />
+        ) : (
+          <iframe
+            ref={iframeRef}
+            data-testid="prototype-sandboxed-iframe"
+            title={t('sandboxIframeTitle')}
+            srcDoc={compiledSrcDoc}
+            sandbox="allow-scripts allow-forms"
+            referrerPolicy="no-referrer"
+            className="w-full flex-1 border-none bg-white select-text"
+          />
+        )}
       </div>
     </div>
   );

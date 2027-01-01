@@ -1,7 +1,6 @@
-'use client';
 
 import { X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import ProviderIcon from '@/components/features/settings/model-service/ProviderIcon';
 import ModelPickerPopover from '@/components/features/app-shell/model-picker-popover';
 import { cn } from '@/lib/utils/classnameUtils';

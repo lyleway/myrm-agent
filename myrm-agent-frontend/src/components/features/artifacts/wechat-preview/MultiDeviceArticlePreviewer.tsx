@@ -12,7 +12,6 @@
  * Strictly under 320 lines. Zero `any`.
  */
 
-'use client';
 
 import React, { memo, useMemo, useCallback } from 'react';
 import {
@@ -25,7 +24,7 @@ import {
   Type,
   Sparkles,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   compileWechatInlineHtml,
   WECHAT_THEMES,

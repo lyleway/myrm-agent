@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconCheck, IconShield } from '@/components/features/icons/PremiumIcons';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { useAppUpdate } from '@/hooks/tauri/useAppUpdate';
@@ -34,6 +33,7 @@ import {
 import { cn } from '@/lib/utils/classnameUtils';
 import StackUpdateChangelog from './Changelog';
 import StackUpdateSnapshots, { type StackSnapshotItem } from './Snapshots';
+import { getApiUrl } from '@/lib/api-url';
 
 interface ChangelogGroups {
   fixed: string[];
@@ -93,7 +93,7 @@ export default function StackUpdatePanel() {
 
   const refreshStatus = useCallback(async () => {
     try {
-      const response = await fetch('/api/v1/health/update-status');
+      const response = await fetch(getApiUrl('/health/update-status'));
       if (!response.ok) {
         setStatusError(true);
         return;
@@ -108,7 +108,7 @@ export default function StackUpdatePanel() {
 
   const refreshSnapshots = useCallback(async () => {
     try {
-      const response = await fetch('/api/v1/system/storage/snapshots');
+      const response = await fetch(getApiUrl('/system/storage/snapshots'));
       if (!response.ok) {
         return;
       }
@@ -126,7 +126,7 @@ export default function StackUpdatePanel() {
       return;
     }
     try {
-      await fetch('/api/v1/system/storage/snapshots/pre-update', {
+      await fetch(getApiUrl('/system/storage/snapshots/pre-update'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ from_version: fromVersion, to_version: toVersion }),
@@ -178,7 +178,7 @@ export default function StackUpdatePanel() {
     try {
       const current = status?.server_version ?? 'unknown';
       const target = latestVersion ?? 'manual';
-      const response = await fetch('/api/v1/system/storage/snapshots/pre-update', {
+      const response = await fetch(getApiUrl('/system/storage/snapshots/pre-update'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ from_version: String(current), to_version: String(target) }),
@@ -199,7 +199,7 @@ export default function StackUpdatePanel() {
     setBackupError(false);
     setRestoredId(null);
     try {
-      const response = await fetch(`/api/v1/system/storage/snapshots/${snapshotId}/restore`, {
+      const response = await fetch(getApiUrl(`/system/storage/snapshots/${snapshotId}/restore`), {
         method: 'POST',
       });
       if (!response.ok) {
@@ -217,7 +217,7 @@ export default function StackUpdatePanel() {
   const handleDeleteSnapshot = useCallback(
     async (snapshotId: string) => {
       try {
-        await fetch(`/api/v1/system/storage/snapshots/${snapshotId}`, { method: 'DELETE' });
+        await fetch(getApiUrl(`/system/storage/snapshots/${snapshotId}`), { method: 'DELETE' });
         await refreshSnapshots();
       } catch {
         // Best effort; the list refresh shows the truth.
@@ -288,7 +288,7 @@ export default function StackUpdatePanel() {
     setDoctorResult(null);
     setIsDoctoring(true);
     try {
-      const response = await fetch('/api/v1/health/update-status?force=true');
+      const response = await fetch(getApiUrl('/health/update-status?force=true'));
       if (!response.ok) {
         setDoctorResult('fail');
         return;

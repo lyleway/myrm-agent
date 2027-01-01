@@ -13,10 +13,9 @@
  * 批量请求允许部分成功，结果以 toast 汇总，失败的任务经 onComplete 交还调用方保持选中。
  * 两个下拉菜单走 portal，不受浮条自身布局裁剪；窄屏只显示图标并允许换行。
  */
-'use client';
 
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X, Archive, ArrowRight, UserRound, Trash2 } from 'lucide-react';
 import {
   DropdownMenu,

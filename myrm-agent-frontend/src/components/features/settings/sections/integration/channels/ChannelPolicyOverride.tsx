@@ -1,4 +1,3 @@
-'use client';
 
 import { IconShieldAlert, IconZap, IconExternalLink } from '@/components/features/icons/PremiumIcons';
 import { DM_POLICIES, GROUP_POLICIES, dmPolicyLabel, groupPolicyLabel } from './DmPolicySelector';

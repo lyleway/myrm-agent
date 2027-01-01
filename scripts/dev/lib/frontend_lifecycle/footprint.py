@@ -1,4 +1,4 @@
-"""Physical-memory footprint of the Next dev server's process tree.
+"""Physical-memory footprint of the frontend dev server's process tree.
 
 [INPUT]
   frontend_lifecycle.process_tree::snapshot / descendants (POS: read-only observation primitives
@@ -13,11 +13,10 @@
   Measurement / measure() / limit_bytes()
 
 [POS]
-  Evidence for the dev supervisor's memory guard (scripts/next-supervisor.ts). The tree is
-  summed in physical footprint, not RSS, because compressed and swapped pages leave RSS yet
-  still weigh on the machine (one Bun-hosted Next server measured 2.7-8.5 GB RSS against
-  ~22 GB footprint). On Linux the per-process figure is RSS, so shared pages count once per
-  process in the tree sum.
+  Diagnostic evidence for the frontend dev-server process tree. The tree is summed in
+  physical footprint, not RSS, because compressed and swapped pages leave RSS yet still
+  weigh on the machine. On Linux the per-process figure is RSS, so shared pages count once
+  per process in the tree sum.
 """
 
 from __future__ import annotations

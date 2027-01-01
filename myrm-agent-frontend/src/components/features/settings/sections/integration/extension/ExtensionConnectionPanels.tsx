@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/extension::ExtensionStatus, ExtensionSetupHints (POS: 扩展状态与配置提示 DTO), ../extensionRelayCapabilityCore (POS: 中继能力矩阵规则)
@@ -7,7 +6,7 @@
  */
 
 import { memo, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { RefreshCw, Copy } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { toast } from '@/hooks/shared/useToast';

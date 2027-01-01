@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * @/store/useProviderBalanceStore (POS: gauge state for current provider)
- * next-intl (POS: i18n copy)
+ * use-intl (POS: i18n copy)
  *
  * [OUTPUT]
  * ProviderBalanceIndicator: micro health status dot or badge next to active model
@@ -14,7 +13,7 @@
  */
 
 import { memo, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useProviderBalanceStore from '@/store/useProviderBalanceStore';
 import { cn } from '@/lib/utils/classnameUtils';
 

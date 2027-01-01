@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [POS] Tauri 桌面端版本更新结果反馈提示组件
@@ -9,7 +8,7 @@
  */
 
 import { useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 
 import { isTauriRuntime } from '@/lib/deploy-mode';

@@ -10,6 +10,6 @@
 | `fakeSecrets.ts`      | 核心 | 形似服务商凭据的假值：`openAiStyleKey`、`jwtShaped` 在调用时才拼出前缀，源码里不出现完整令牌，凭据字面量闸门因此不会拦下它们                       | ✅    |
 | `fakeWebSocket.ts`    | 核心 | WebSocket 替身：测试用 `open` / `receive` / `drop` 扮演服务端，用 `sent` / `closeCalls` 断言客户端做了什么（`FakeWebSocket.install()` 装成全局 `WebSocket`）  | ✅    |
 | `globalTranslator.ts` | 核心 | 以真实语言包装好全局翻译器（`installGlobalTranslator(locale)`，随时可再调用切换语言）：句子由真实 ICU 格式化，语言包缺键或占位符写错会在断言处暴露 | ✅    |
-| `realIntl.ts`         | 核心 | 以真实语言包构造 next-intl mock（`vi.mock` 工厂内使用，译器按语言与命名空间缓存、引用稳定）                                                        | ✅    |
+| `realIntl.ts`         | 核心 | 以真实语言包构造 use-intl mock（`vi.mock` 工厂内使用，译器按语言与命名空间缓存、引用稳定）                                                        | ✅    |
 | `terminalViewStub.tsx` | 核心 | 终端视图替身（顶替 `LazyTerminalView`）：渲染一个标记并记录宿主传入的属性，选中文字与焦点调用可由测试读写                                         | ✅    |
 | `riskHeld.ts`         | 核心 | 风控拦截夹具：服务端 400 响应体、英文界面的拦截标题、通知服务的英文翻译器、带 JSON 内容类型的 Response                                             | ✅    |

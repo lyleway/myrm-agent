@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import { toast } from '@/hooks/shared/useToast';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';

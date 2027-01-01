@@ -1,34 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
-const cookieValue = vi.hoisted(() => ({ current: undefined as string | undefined }));
-
-vi.mock('next/headers', () => ({
-  cookies: async () => ({
-    get: (name: string) => (name === 'NEXT_LOCALE' && cookieValue.current ? { value: cookieValue.current } : undefined),
-  }),
-}));
-
-import { getLocale } from '../index';
+import { getLocale, setLocale } from '../index';
 
 describe('getLocale', () => {
   beforeEach(() => {
-    cookieValue.current = undefined;
+    document.cookie = 'MYRM_LOCALE=; path=/; max-age=0';
   });
 
-  it('returns a supported locale from the cookie', async () => {
-    cookieValue.current = 'en';
-    expect(await getLocale()).toBe('en');
+  it('returns a supported locale from the cookie', () => {
+    document.cookie = 'MYRM_LOCALE=en; path=/';
+    expect(getLocale()).toBe('en');
   });
 
-  it.each(['zh-CN', 'ja', 'ko', 'de', 'zh-TW'])(
-    'falls back to the default locale when the cookie holds the unsupported value %s',
-    async (value) => {
-      cookieValue.current = value;
-      expect(await getLocale()).toBe('zh');
-    },
-  );
+  it.each(['zh-CN', 'ja', 'ko', 'de', 'zh-TW'])('falls back to the default locale for the unsupported value %s', (value) => {
+    document.cookie = `MYRM_LOCALE=${value}; path=/`;
+    expect(getLocale()).toBe('zh');
+  });
 
-  it('falls back to the default locale without a cookie', async () => {
-    expect(await getLocale()).toBe('zh');
+  it('falls back to the default locale without a cookie', () => {
+    expect(getLocale()).toBe('zh');
+  });
+
+  it('writes the selected locale back to the cookie', () => {
+    setLocale('en');
+    expect(getLocale()).toBe('en');
   });
 });
