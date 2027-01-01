@@ -113,6 +113,14 @@ describe('readSheetPreview', () => {
     const zeroBuf = XLSX.write(zeroWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
     expect(readSheetPreview(zeroBuf, 'ZeroCell', 10).truncated).toBe(true);
 
+    const falseSheet = XLSX.utils.aoa_to_sheet([['h'], ['v']]);
+    falseSheet['A30'] = { t: 'b', v: false };
+    falseSheet['!ref'] = 'A1:A30';
+    const falseWb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(falseWb, falseSheet, 'FalseCell');
+    const falseBuf = XLSX.write(falseWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    expect(readSheetPreview(falseBuf, 'FalseCell', 10).truncated).toBe(true);
+
     const stubSheet = XLSX.utils.aoa_to_sheet([['h'], ['v']]);
     stubSheet['A30'] = { t: 'z' };
     stubSheet['!ref'] = 'A1:A30';
