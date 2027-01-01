@@ -60,7 +60,7 @@ CHANNEL_INBOUND_SPECS: dict[str, ChannelInboundSpec] = {
     "zalo": ChannelInboundSpec(InboundMode.INBOUND, "zaloCredentials", "accessToken"),
     "qq": ChannelInboundSpec(InboundMode.OUTBOUND, "qqCredentials", "appId"),
     "onebot": ChannelInboundSpec(InboundMode.INBOUND, "onebotCredentials", "host"),
-    "voice": ChannelInboundSpec(InboundMode.INBOUND, "twilioCredentials", "accountSid"),
+    "voice": ChannelInboundSpec(InboundMode.INBOUND, "voiceCredentials", "accountSid"),
     "github": ChannelInboundSpec(InboundMode.OUTBOUND, "githubCredentials", "personalAccessToken"),
 }
 

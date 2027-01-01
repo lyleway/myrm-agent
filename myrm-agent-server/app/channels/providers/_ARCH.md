@@ -33,7 +33,7 @@
 | `msteams/` | 包 | Microsoft Teams channel via Bot Framework REST. The inbound mixin turns activities into inbound messages. See `msteams/_ARCH.md`. | ✅ |
 | `onebot/` | 包 | OneBot v11 channel adapter running as a Reverse WebSocket server. See `onebot/_ARCH.md`. | ✅ |
 | `qq/` | 包 | QQ Official Bot channel — WebSocket event reception + REST message sending. See `qq/_ARCH.md`. | ✅ |
-| `registry.py` | 模块 | Channel provider registry — lazy-loading, thread-safe, zero overhead for unused channels. | ✅ |
+| `registry.py` | 模块 | Channel provider registry — lazy-loading, thread-safe, zero overhead for unused channels. 每个内置渠道的 `ChannelSpec` 携带 `config_key`（UserConfig 凭证键，也是 API 状态/热重载表的来源）与 `sdk_module`/`sdk_required_at_import` 元数据；`probe_sdk_channel_issues()` 只用 `find_spec` 和已记录的导入失败给出依赖问题，不导入任何 provider 模块。 | ✅ |
 | `signal/` | 包 | Signal channel via the Signal CLI REST API. The inbound mixin turns envelopes into inbound messages. See `signal/_ARCH.md`. | ✅ |
 | `slack/` | 包 | Slack Bot channel — Events API + Web API + Socket Mode. Context and inbound/outbound mixins around `channel.py`. See `slack/_ARCH.md`. | ✅ |
 | `sms.py` | 模块 | SMS channel provider. Sends/receives text messages via Twilio. Inbound via webhook, outbound via REST API. Pure text (no markdown). | ✅ |

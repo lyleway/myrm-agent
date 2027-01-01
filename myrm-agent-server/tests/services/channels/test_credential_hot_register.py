@@ -12,19 +12,7 @@ from app.channels.providers.registry import get_channel_class_safe, registered_n
 from app.services.channels.credential_reload import CREDENTIAL_KEY_TO_CHANNEL, reload_channel_credentials
 
 
-def _channel_case(name: str) -> object:
-    if name == "voice":
-        return pytest.param(
-            name,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="voice declares its credentials under twilioCredentials, a key the table does not know",
-            ),
-        )
-    return name
-
-
-@pytest.mark.parametrize("channel_name", [_channel_case(name) for name in sorted(registered_names())])
+@pytest.mark.parametrize("channel_name", sorted(registered_names()))
 def test_the_credential_key_a_channel_declares_is_hot_registered(channel_name: str) -> None:
     channel_class = get_channel_class_safe(channel_name)
     spec = getattr(channel_class, "credential_spec", None)

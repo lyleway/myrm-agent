@@ -55,7 +55,7 @@ class VoiceCallChannel(BaseChannel):
 
     name = "voice"
     credential_spec = credential_spec(
-        "twilioCredentials",
+        "voiceCredentials",
         account_sid=credential_field("accountSid", "TWILIO_ACCOUNT_SID"),
         auth_token=credential_field("authToken", "TWILIO_AUTH_TOKEN"),
         twiml_app_sid=credential_field("twimlAppSid", "TWILIO_TWIML_APP_SID"),

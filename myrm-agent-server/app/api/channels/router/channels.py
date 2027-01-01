@@ -84,6 +84,25 @@ async def list_channel_status() -> list[ChannelStatusResponse]:
                 issues=_issues_to_response(probed),
             )
         )
+    from app.channels.providers.registry import get_channel_spec, registered_names
+
+    for name in sorted(registered_names()):
+        if name in statuses or name in probe_map:
+            continue
+        spec = get_channel_spec(name)
+        if spec is None or spec.config_key is None:
+            continue
+        issues = supplement_ingress_issues(name, [], ingress_snapshot)
+        result.append(
+            ChannelStatusResponse(
+                name=name,
+                status="disabled",
+                connected=False,
+                channelType=name,
+                displayName=spec.display_name,
+                issues=_issues_to_response(issues),
+            )
+        )
     return result
 
 

@@ -29,11 +29,13 @@ from app.channels.core.base import BaseChannel
 from app.channels.core.credentials import camel_to_snake, resolve_credentials
 from app.channels.core.factory import create_channels
 from app.channels.providers.registry import (
+    _BUILTIN_SPECS,
     get_channel_class_safe,
+    get_channel_spec,
     registered_names,
 )
 from app.channels.types import ChannelStatus
-from app.core.channel_bridge.credential_spec import is_channel_enabled, load_from_db
+from app.core.channel_bridge.credential_spec import load_from_db, load_many_from_db
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +50,26 @@ def flatten_credential_strings(value: dict[str, object]) -> dict[str, str]:
     return {str(k): str(v).lower() if isinstance(v, bool) else str(v) for k, v in value.items()}
 
 
-async def create_all_channels() -> AsyncGenerator[BaseChannel, None]:
-    """Instantiate all channels, resolving credentials from DB/env.
+def _has_configured_credentials(config: dict[str, object]) -> bool:
+    """Whether a stored channel config carries anything beyond the toggle flag."""
+    for key, value in config.items():
+        if key == "enabled":
+            continue
+        if value is None or value is False:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        if isinstance(value, (list, dict, tuple, set)) and not value:
+            continue
+        return True
+    return False
 
-    Yields ``BaseChannel`` instances ready for Gateway registration.
-    Disabled channels are yielded with ``ChannelStatus.DISABLED`` pre-set
-    so that Gateway registers them (for status visibility) without starting.
+
+async def create_all_channels() -> AsyncGenerator[BaseChannel, None]:
+    """Instantiate configured, enabled channels, resolving credentials from DB.
+
+    Unconfigured or disabled channels stay out of the gateway; the status API
+    synthesizes their catalog entries. Custom providers keep loading eagerly.
     ON_DEMAND channels (e.g. WhatsApp) are yielded normally; Gateway respects
     their start_mode and only starts them when should_auto_start() is True.
     """
@@ -65,20 +81,47 @@ async def create_all_channels() -> AsyncGenerator[BaseChannel, None]:
 
     yield WebhookChannel()
 
-    # Temporarily disabled for E2E testing - WhatsApp bridge causes startup hang
-    # from app.channels.providers.whatsapp import WhatsAppChannel
-    # yield WhatsAppChannel()
+    specs = {name: get_channel_spec(name) for name in registered_names()}
+    credential_keys = [spec.config_key for spec in specs.values() if spec is not None and spec.config_key]
+    stored = await load_many_from_db(credential_keys)
 
-    channels = await create_channels(source=load_from_db, skip_empty=False)
+    builtin_names: set[str] = set()
+    custom_names: set[str] = set()
+    for name, spec in specs.items():
+        if spec is None:
+            continue
+        if name not in _BUILTIN_SPECS:
+            custom_names.add(name)
+            continue
+        if spec.config_key is None:
+            continue
+        config = stored.get(spec.config_key)
+        if config is None or config.get("enabled", True) is False:
+            continue
+        if _has_configured_credentials(config):
+            builtin_names.add(name)
 
-    for _name, channel in channels.items():
-        spec = channel.credential_spec
-        if spec is not None:
-            enabled = await is_channel_enabled(spec.config_key)
-            if not enabled:
-                channel._status = ChannelStatus.DISABLED
+    async def _stored_source(config_key: str) -> dict[str, object] | None:
+        return stored.get(config_key)
 
-        yield channel
+    if builtin_names:
+        channels = await create_channels(source=_stored_source, names=frozenset(builtin_names), skip_empty=True)
+        for _name, channel in channels.items():
+            yield channel
+
+    if custom_names:
+        custom_channels = await create_channels(
+            source=load_from_db,
+            names=frozenset(custom_names),
+            skip_empty=False,
+        )
+        for _name, channel in custom_channels.items():
+            spec = channel.credential_spec
+            if spec is not None:
+                row = stored.get(spec.config_key)
+                if row is None or row.get("enabled", True) is False:
+                    channel._status = ChannelStatus.DISABLED
+            yield channel
 
 
 def generate_instance_id() -> str:

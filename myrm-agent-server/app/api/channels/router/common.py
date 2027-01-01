@@ -17,34 +17,10 @@ from fastapi import APIRouter
 from app.api.channels.schemas import (
     ChannelIssueResponse,
 )
+from app.channels.providers.registry import channel_config_keys
 from app.channels.types import ChannelIssue
 
-_CHANNEL_CONFIG_KEYS: dict[str, str] = {
-    "feishu": "feishuCredentials",
-    "dingtalk": "dingtalkCredentials",
-    "slack": "slackCredentials",
-    "qq": "qqCredentials",
-    "discord": "discordCredentials",
-    "wecom": "wecomCredentials",
-    "wecom_aibot": "wecomAibotCredentials",
-    "teams": "teamsCredentials",
-    "matrix": "matrixCredentials",
-    "telegram": "telegramCredentials",
-    "googlechat": "googlechatCredentials",
-    "wechat": "wechatCredentials",
-    "wechat_official": "wechatOfficialCredentials",
-    "whatsapp": "whatsappCredentials",
-    "voice": "voiceCredentials",
-    "signal": "signalCredentials",
-    "line": "lineCredentials",
-    "imessage": "imessageCredentials",
-    "irc": "ircCredentials",
-    "zalo": "zaloCredentials",
-    "email": "emailCredentials",
-    "mattermost": "mattermostCredentials",
-    "onebot": "onebotCredentials",
-    "sms": "smsCredentials",
-}
+_CHANNEL_CONFIG_KEYS: dict[str, str] = channel_config_keys()
 
 
 router = APIRouter()
