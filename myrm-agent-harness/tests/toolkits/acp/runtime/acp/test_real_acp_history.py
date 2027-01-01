@@ -106,13 +106,22 @@ async def test_a_session_that_continues_is_given_nothing_and_the_provider_is_not
         try:
             await run_turn(pool, [], workspace=workspace, prompt=_PROMPT, agent=agent, history=earlier)
             await pool.release_resident()
+            earlier_requests = len(api.requests)
             _, events = await run_turn(
                 pool, [], workspace=workspace, prompt=_SECOND_WORDS, agent=agent, history=earlier
             )
         finally:
             await pool.close_all()
 
-    last_request = list(_strings(api.requests[-1]))
+    # OpenCode also asks the model to name the conversation after a turn, and that request can come after the turn's
+    # own; the turn's request is the one sent in this run that carries its words.
+    turn_requests = [
+        request
+        for request in api.requests[earlier_requests:]
+        if any(_SECOND_WORDS in text for text in _strings(request))
+    ]
+    assert len(turn_requests) == 1, f"{len(turn_requests)} requests carry {_SECOND_WORDS!r}, expected one"
+    last_request = list(_strings(turn_requests[0]))
     assert earlier.asked == 1
     assert _relayed(events) == 0
     assert continuity_notices(events) == []

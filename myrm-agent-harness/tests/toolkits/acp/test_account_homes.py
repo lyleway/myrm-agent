@@ -32,6 +32,7 @@ _ISOLATED = {
 # What the host sets on every launch of an agent, over the configured environment (``drivers.host_env``).
 _HOST_OWNED = {
     "kimi": {"KIMI_CODE_NO_AUTO_UPDATE": "1"},
+    "pi": {"PI_SKIP_VERSION_CHECK": "1"},
     "opencode": {
         "OPENCODE_CONFIG_CONTENT": '{"permission":{"*":"ask","subagent":"deny","question":"deny"},'
         '"agent":{"build":{"permission":{"*":"ask","subagent":"deny","question":"deny"}}}}'

@@ -11,7 +11,7 @@
 
 [OUTPUT]
 - AgentSessions: ``open`` the ACP session of a harness session, and which sessions the running agent holds
-- OpenedSession: the session a turn runs in, what the agent reports of it when it has just opened it, why it is not the conversation recorded earlier, which MCP servers it runs without, which extra folders it runs with and whether the agent just created it
+- OpenedSession: the session a turn runs in, what the agent reports of it when it has just opened it, why it is not the conversation recorded earlier, which MCP servers it runs without, which extra folders it runs with, whether the agent just created it, and the startup text its adapter reported for it
 - AcpMcpServers, acp_mcp_servers: the MCP servers of a turn as an ACP session takes them, and the ones the agent cannot take
 - AUTH_REQUIRED_CODE: the JSON-RPC code of an agent that wants a login first
 
@@ -76,6 +76,8 @@ class OpenedSession:
     roots: tuple[str, ...] = ()
     # A session the agent just created: it holds no conversation yet, so it is the one to give earlier messages.
     fresh: bool = False
+    # The startup text the adapter reports for a session it created (in the response's ``_meta``); None otherwise.
+    startup_info: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +133,18 @@ def _canonical_account(account: str) -> str:
         msg = f"An account home must be an absolute path, not {account!r}"
         raise ValueError(msg)
     return os.path.realpath(account)
+
+
+def _startup_info(created: object) -> str | None:
+    """The startup text a new session's response carries under ``_meta.piAcp`` (pi-acp's own key), or None.
+
+    Read from the response's metadata, not from the messages that follow, so the text that will be dropped is known
+    before the turn reads a single message.
+    """
+    meta = getattr(created, "field_meta", None)
+    pi_acp = meta.get("piAcp") if isinstance(meta, dict) else None
+    text = pi_acp.get("startupInfo") if isinstance(pi_acp, dict) else None
+    return text if isinstance(text, str) and text else None
 
 
 class AgentSessions:
@@ -251,7 +265,9 @@ class AgentSessions:
             await self._records.persist(session_id)
         logger.info("acp_session_created name=%s session=%s", self._owner, session_id)
         report = SessionReport(created.modes, created.config_options)
-        return OpenedSession(created.session_id, report, notice, mcp.left_out, given, fresh=True)
+        return OpenedSession(
+            created.session_id, report, notice, mcp.left_out, given, fresh=True, startup_info=_startup_info(created)
+        )
 
     async def _reopen(
         self,

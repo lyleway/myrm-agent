@@ -95,12 +95,14 @@ Framework-level and business-free: a host that embeds the harness gets the same 
   in the process HOME, which an account home does not redirect. The account-home real-binary test checks Pi's agent
   directory only, and says so in its comment, so that residual is not covered by a test.
 - **The host owns some variables of a launch**: `host_env` sets fixed variables last on every launch (Kimi Code's
-  `KIMI_CODE_NO_AUTO_UPDATE=1`: an agent that updates itself would run a version the contract was not checked against),
-  and `inline_config` writes the host's paths into one JSON variable (OpenCode's `OPENCODE_CONFIG_CONTENT`, which carries
-  the permission policy that makes each tool ask and refuses subagents and questions). `host_owned_env` returns both and
-  `toolkits/acp/runtime/_base.py::build_safe_env` applies them after the configured environment, so a configured value cannot switch
-  them off. An inline configuration is the one place a configured value is merged rather than replaced: the keys the
-  user wrote stay. A variable that holds something other than a JSON object is refused, not overwritten.
+  `KIMI_CODE_NO_AUTO_UPDATE=1`: an agent that updates itself would run a version the contract was not checked against;
+  Pi's `PI_SKIP_VERSION_CHECK=1`: pi-acp 0.0.36 would otherwise look up a newer release at each session it creates, and
+  the host does not show that notice), and `inline_config` writes the host's paths into one JSON variable (OpenCode's
+  `OPENCODE_CONFIG_CONTENT`, which carries the permission policy that makes each tool ask and refuses subagents and
+  questions). `host_owned_env` returns both and `toolkits/acp/runtime/_base.py::build_safe_env` applies them after the
+  configured environment, so a configured value cannot switch them off. An inline configuration is the one place a
+  configured value is merged rather than replaced: the keys the user wrote stay. A variable that holds something other
+  than a JSON object is refused, not overwritten.
 - **Admission rules live in tests**: the registry cannot know which suites exercise an agent, so tests hold the rest
   of the checklist. `tests/toolkits/acp/test_login_state.py` requires the parser table of `auth/login_state.py` and
   the agents with a `login_probe` to be the same set; `tests/toolkits/acp/runtime/acp/test_real_agent_admission.py`
