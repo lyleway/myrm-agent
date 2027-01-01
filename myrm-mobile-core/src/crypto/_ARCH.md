@@ -21,9 +21,10 @@
 | 文件 | 职责 | I/O/P |
 |------|------|-------|
 | `mod.rs` | 聚合导出 crypto 公共 API | — |
-| `noise.rs` | Noise NK 状态机、HKDF-HMAC-SHA256、X25519（拒绝全零共享密钥）、ChaCha20-Poly1305、计数器范围与随机密钥生成 | ✅ |
+| `noise.rs` | Noise 常量、HKDF-HMAC-SHA256、X25519（拒绝全零共享密钥）、ChaCha20-Poly1305、计数器范围、随机密钥生成与 `TransportKeys`（Debug 脱敏、Drop 清零） | ✅ |
+| `handshake.rs` | NK 发起方/响应方状态机、读写出错毒化、`Handshake` Debug 脱敏与 Drop 清零、`split()` | ✅ |
 | `replay.rs` | 65536 位滑动重放窗口（`accepts`/`commit` 分离，支持自定义窗口尺寸） | ✅ |
-| `frames.rs` | 帧类别与关联数据、`FrameSender`/`FrameReceiver`（互斥锁跨校验-解密-提交）、计数器耗尽止损 | ✅ |
+| `frames.rs` | 帧类别与关联数据、`FrameSender`/`FrameReceiver`（互斥锁跨校验-解密-提交、内部密钥 Drop 清零）、计数器耗尽止损 | ✅ |
 | `session.rs` | 会话状态（`session_id`、服务端公钥、双向帧）、信封封包与严格解析 | ✅ |
 | `encoding.rs` | 无填充 URL-safe base64 编解码与非法输入拒绝 | ✅ |
 
@@ -31,4 +32,5 @@
 
 - 关联数据固定为 `myrm-e2ee/2\0<kind>\0<METHOD>\0<decoded_path>`；方法统一 ASCII 大写，查询串不参与认证。
 - 握手单条消息长度 48..=65535 字节；加密载荷超限在写消息前拒绝。
+- 任何握手读写失败后状态毒化，后续调用返回 `InvalidHandshake`；密钥结构 Drop 时用 `zeroize` 清零，Debug 不打印密钥材料。
 - 测试向量的官方握手 prologue 是 `John Galt`，真实会话 prologue 是 `myrm-remote-e2ee/2`，两者都不得混用。

@@ -103,6 +103,58 @@ fn forgetting_sessions_triggers_single_rehandshake_recovery_and_retry_is_bounded
 }
 
 #[test]
+fn unauthenticated_session_unknown_never_auto_replays_a_write() {
+    let server = PythonServer::start();
+    let (client, _) = open_client(&server);
+    perform_handshake(&client);
+
+    let write = client
+        .prepare_request(
+            "POST".to_string(),
+            "/api/v1/echo".to_string(),
+            Some(b"{\"approval\":\"approve\"}".to_vec()),
+            vec![],
+        )
+        .unwrap();
+    assert_eq!(
+        http_client::send_raw("POST", &server.url("/__test/forget_sessions"), None).status,
+        200
+    );
+    let response = http_client::send(&write.request().unwrap());
+    assert_eq!(response.status, 409);
+    let opened = client.open_response(&write, response).unwrap();
+    assert_eq!(opened.kind, ResponseKind::SessionUnknown);
+    assert!(matches!(
+        client.prepare_retry(&write),
+        Err(CoreError::RetryNotAllowed { .. })
+    ));
+    let renewed = perform_handshake(&client);
+    assert_eq!(renewed.generation, 2);
+    assert!(
+        matches!(
+            client.prepare_retry(&write),
+            Err(CoreError::RetryNotAllowed { .. })
+        ),
+        "a write must not be auto-replayed even after re-handshaking"
+    );
+    let decision = retry_decision("POST".to_string(), RetryFailureKind::SessionUnknown);
+    assert!(!decision.allowed);
+    assert!(decision.requires_rehandshake);
+    assert_eq!(decision.max_attempts, 0);
+    // An explicit fresh request after host-side state verification remains possible.
+    let fresh = client
+        .prepare_request(
+            "POST".to_string(),
+            "/api/v1/echo".to_string(),
+            Some(b"{\"approval\":\"approve\"}".to_vec()),
+            vec![],
+        )
+        .unwrap();
+    let response = http_client::send(&fresh.request().unwrap());
+    assert_eq!(client.open_response(&fresh, response).unwrap().status, 200);
+}
+
+#[test]
 fn ordinary_conflict_and_redirect_never_trigger_write_replay() {
     let server = PythonServer::start();
     let (client, _token) = open_client(&server);

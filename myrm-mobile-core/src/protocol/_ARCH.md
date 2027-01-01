@@ -23,8 +23,8 @@ HTTP 级 E2EE 协议层。负责把应用请求绑定到解码路径并封成密
 | `constants.rs` | 协议版本、prologue、握手路径、首领/内容类型/事件名、状态与请求方法判定 | — |
 | `http.rs` | `HttpHeader`/`HttpRequestSpec`/`HttpResponse` 记录、禁止请求头名单、媒体类型与错误码识别 | — |
 | `request.rs` | origin 归一化、target 同源校验、严格 percent 解码（UTF-8）、`build_sealed_request`（体/pair 帧、Cookie、Content-Type 替换） | ✅ |
-| `response.rs` | 封 JSON 解封与头部清理、完整 SSE 解封、明文接受规则（非 2xx/204/205/304/空 2xx）、3xx 写方法拒绝、409/426 分类 | ✅ |
-| `sse.rs` | 增量 SSE 行/块解析（LF/CRLF、跨 chunk UTF-8 字节）与 `event: e2ee_frame` 严格解封，注释与心跳忽略，注入事件/损坏帧失败关闭 | ✅ |
+| `response.rs` | 封 JSON 解封与头部清理、完整 SSE 解封、明文接受规则（非 2xx/204/205/304/空 2xx）、301/302/303/307/308 写方法（含 DELETE）拒绝、409/426 分类 | ✅ |
+| `sse.rs` | 增量 SSE 行/块解析（LF/CRLF、跨 chunk UTF-8 字节、单行/单事件 16 MiB 缓冲上限 fail-closed）与 `event: e2ee_frame` 严格解封，注释与心跳忽略，注入事件/损坏帧失败关闭 | ✅ |
 | `handshake.rs` | `e2ee_hello` 请求体与 `e2ee_ready` 回复校验（426/拒绝状态/Retry-After/会话 ID 解密），创建已钉静态公钥的 `E2EESession` | ✅ |
 
 ## 约束

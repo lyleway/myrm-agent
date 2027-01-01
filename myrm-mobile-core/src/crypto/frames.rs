@@ -5,6 +5,8 @@
 
 use std::sync::Mutex;
 
+use zeroize::Zeroize;
+
 use crate::crypto::noise::{aead_open, aead_seal, COUNTER_LIMIT, KEY_BYTES, TAG_BYTES};
 use crate::crypto::replay::{ReplayWindow, REPLAY_WINDOW_SIZE};
 use crate::error::{internal, CoreError};
@@ -59,6 +61,12 @@ struct SenderState {
     next: u64,
 }
 
+impl Drop for SenderState {
+    fn drop(&mut self) {
+        self.key.zeroize();
+    }
+}
+
 /// Seals the frames of one direction, each under the next counter.
 pub struct FrameSender {
     state: Mutex<SenderState>,
@@ -72,19 +80,17 @@ impl FrameSender {
     }
 
     pub fn seal(&self, plaintext: &[u8], ad: &[u8]) -> Result<Vec<u8>, CoreError> {
-        let (key, counter) = {
-            let mut guard = self
-                .state
-                .lock()
-                .map_err(|_| internal("frame sender lock poisoned"))?;
-            if guard.next >= COUNTER_LIMIT {
-                return Err(CoreError::CounterExhausted);
-            }
-            let counter = guard.next;
-            guard.next += 1;
-            (guard.key, counter)
-        };
-        let encrypted = aead_seal(&key, counter, ad, plaintext)?;
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| internal("frame sender lock poisoned"))?;
+        if guard.next >= COUNTER_LIMIT {
+            return Err(CoreError::CounterExhausted);
+        }
+        let counter = guard.next;
+        let encrypted = aead_seal(&guard.key, counter, ad, plaintext)?;
+        guard.next += 1;
+        drop(guard);
         let mut frame = Vec::with_capacity(COUNTER_BYTES + encrypted.len());
         frame.extend_from_slice(&counter.to_le_bytes());
         frame.extend_from_slice(&encrypted);
@@ -102,6 +108,12 @@ impl FrameSender {
 struct ReceiverState {
     key: [u8; KEY_BYTES],
     window: ReplayWindow,
+}
+
+impl Drop for ReceiverState {
+    fn drop(&mut self) {
+        self.key.zeroize();
+    }
 }
 
 /// Opens the frames of one direction, once each.

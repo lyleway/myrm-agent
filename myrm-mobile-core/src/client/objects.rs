@@ -58,6 +58,11 @@ impl HandshakeAttempt {
 
 #[uniffi::export]
 impl HandshakeAttempt {
+    /// Stable id of the single-flight attempt; repeated `begin_handshake` calls reuse this id.
+    pub fn attempt_id(&self) -> u64 {
+        self.attempt_id
+    }
+
     pub fn request(&self) -> Result<HttpRequestSpec, CoreError> {
         Ok(lock(&self.state)?.request.clone())
     }
@@ -93,6 +98,40 @@ impl HandshakeAttempt {
     }
 }
 
+/// Result of `begin_handshake`: only the caller whose `is_leader` is true should send the hello request and complete
+/// the attempt. Concurrent callers get the same attempt id and a non-leader ticket to join the leader's task.
+#[derive(uniffi::Object)]
+pub struct HandshakeTicket {
+    attempt: Arc<HandshakeAttempt>,
+    attempt_id: u64,
+    is_leader: bool,
+}
+
+impl HandshakeTicket {
+    pub(crate) fn new(attempt: Arc<HandshakeAttempt>, attempt_id: u64, is_leader: bool) -> Self {
+        Self {
+            attempt,
+            attempt_id,
+            is_leader,
+        }
+    }
+}
+
+#[uniffi::export]
+impl HandshakeTicket {
+    pub fn attempt(&self) -> Arc<HandshakeAttempt> {
+        self.attempt.clone()
+    }
+
+    pub fn attempt_id(&self) -> u64 {
+        self.attempt_id
+    }
+
+    pub fn is_leader(&self) -> bool {
+        self.is_leader
+    }
+}
+
 pub(crate) struct PreparedInner {
     pub plan: SealedRequestPlan,
     pub session: E2EESession,
@@ -103,7 +142,7 @@ pub(crate) struct PreparedInner {
 }
 
 /// One sealed HTTP request. A response may be opened once; `prepare_retry` seals a fresh request after an exact
-/// `e2ee_session_unknown` 409 and a new handshake, at most once per logical operation.
+/// `e2ee_session_unknown` 409 and a new handshake, at most once per logical operation, and only for safe reads.
 #[derive(uniffi::Object)]
 pub struct PreparedRequest {
     pub(crate) core: Arc<ClientCore>,
@@ -252,7 +291,7 @@ impl MobileClient {
         self.core.session_state()
     }
 
-    pub fn begin_handshake(&self) -> Result<Arc<HandshakeAttempt>, CoreError> {
+    pub fn begin_handshake(&self) -> Result<Arc<HandshakeTicket>, CoreError> {
         self.core.begin_handshake()
     }
 

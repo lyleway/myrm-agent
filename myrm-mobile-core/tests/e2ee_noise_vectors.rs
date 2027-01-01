@@ -1,8 +1,9 @@
 //! Official Noise NK vector plus handshake and AEAD security invariants.
 
 use myrm_mobile_core::crypto::{
-    aead_open, aead_seal, generate_keypair, Handshake, COUNTER_LIMIT, KEY_BYTES,
+    aead_open, aead_seal, generate_keypair, Handshake, TransportKeys, COUNTER_LIMIT, KEY_BYTES,
 };
+use myrm_mobile_core::CoreError;
 use serde_json::Value;
 
 fn vectors() -> Value {
@@ -194,12 +195,20 @@ fn impostor_prologue_tamper_low_order_and_lengths_are_refused() {
 fn handshake_roles_take_turns_and_replay_gets_fresh_keys() {
     let prologue = b"myrm-remote-e2ee/2";
     let (public, secret) = generate_keypair().unwrap();
+    let mut responder_before_hello = Handshake::responder(prologue, &secret, None).unwrap();
+    assert!(responder_before_hello.write_message(b"").is_err());
+    assert!(matches!(
+        responder_before_hello.read_message(b"x"),
+        Err(CoreError::InvalidHandshake { detail }) if detail.contains("poisoned")
+    ));
+    let mut double_writer = Handshake::initiator(prologue, &public, None).unwrap();
+    assert!(double_writer.write_message(b"").is_ok());
+    assert!(double_writer.write_message(b"").is_err());
+
     let mut initiator = Handshake::initiator(prologue, &public, None).unwrap();
-    let mut responder = Handshake::responder(prologue, &secret, None).unwrap();
-    assert!(responder.write_message(b"").is_err());
     let hello = initiator.write_message(b"").unwrap();
-    assert!(initiator.write_message(b"").is_err());
     assert!(initiator.split().is_err());
+    let mut responder = Handshake::responder(prologue, &secret, None).unwrap();
     responder.read_message(&hello).unwrap();
     assert!(responder.split().is_err());
     let reply = responder.write_message(b"").unwrap();
@@ -228,4 +237,47 @@ fn aead_binds_key_counter_and_associated_data() {
     let sealed_max = aead_seal(&key, max, b"", b"x").unwrap();
     assert_eq!(aead_open(&key, max, b"", &sealed_max).unwrap(), b"x");
     assert_eq!(KEY_BYTES, 32);
+}
+
+#[test]
+fn handshake_failure_poisons_state_and_debug_output_is_redacted() {
+    let prologue = b"myrm-remote-e2ee/2";
+    let (public, secret) = generate_keypair().unwrap();
+    let secret_hex: String = secret.iter().map(|byte| format!("{byte:02x}")).collect();
+    let mut initiator = Handshake::initiator(prologue, &public, None).unwrap();
+    let hello = initiator.write_message(b"").unwrap();
+
+    let mut responder = Handshake::responder(prologue, &secret, None).unwrap();
+    let debug_responder = format!("{responder:?}");
+    assert!(debug_responder.contains("[REDACTED]"));
+    assert!(!debug_responder.contains(&secret_hex));
+    assert!(responder.read_message(&[0u8; 10]).is_err());
+    assert!(matches!(
+        responder.read_message(&hello),
+        Err(CoreError::InvalidHandshake { detail }) if detail.contains("poisoned")
+    ));
+
+    let mut responder = Handshake::responder(prologue, &secret, None).unwrap();
+    assert!(responder.read_message(&hello).is_ok());
+    let reply = responder.write_message(b"ok").unwrap();
+    assert!(initiator.read_message(&reply).is_ok());
+    let debug_initiator = format!("{initiator:?}");
+    assert!(debug_initiator.contains("[REDACTED]"));
+    assert!(!debug_initiator.contains(&secret_hex));
+
+    let mut writer = Handshake::initiator(prologue, &public, None).unwrap();
+    assert!(writer.write_message(&vec![0u8; 65_535]).is_err());
+    assert!(matches!(
+        writer.write_message(b"again"),
+        Err(CoreError::InvalidHandshake { detail }) if detail.contains("poisoned")
+    ));
+
+    let keys = TransportKeys {
+        initiator_to_responder: [1u8; 32],
+        responder_to_initiator: [2u8; 32],
+    };
+    let debug_keys = format!("{keys:?}");
+    assert!(debug_keys.contains("[REDACTED]"));
+    assert!(!debug_keys.contains("010101"));
+    assert!(!debug_keys.contains("020202"));
 }

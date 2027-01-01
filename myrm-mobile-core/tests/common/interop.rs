@@ -50,7 +50,9 @@ pub fn open_client(server: &PythonServer) -> (Arc<MobileClient>, String) {
 }
 
 pub fn perform_handshake(client: &MobileClient) -> SessionStateDto {
-    let attempt = client.begin_handshake().unwrap();
+    let ticket = client.begin_handshake().unwrap();
+    assert!(ticket.is_leader());
+    let attempt = ticket.attempt();
     let request = attempt.request().unwrap();
     let response = http_client::send(&request);
     assert_eq!(response.status, 200);

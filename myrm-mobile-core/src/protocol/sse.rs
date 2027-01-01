@@ -4,6 +4,10 @@ use crate::crypto::{parse_envelope, E2EESession, FrameContext, FrameKind};
 use crate::error::CoreError;
 use crate::protocol::constants::E2EE_EVENT_NAME;
 
+/// Per-event/line buffer cap aligned with the relay's 16 MiB upper bound; iOS extensions can be killed far below
+/// unbounded growth, so a peer feeding bytes without a delimiter fails closed instead of exhausting memory.
+pub(crate) const MAX_SSE_BLOCK_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SseBlock {
     pub event: String,
@@ -15,54 +19,87 @@ pub(crate) struct SseParser {
     pending: Vec<u8>,
     event: String,
     data: Vec<String>,
+    data_bytes: usize,
+    limit: usize,
 }
 
 impl SseParser {
     pub(crate) fn new() -> Self {
+        Self::with_limit(MAX_SSE_BLOCK_BYTES)
+    }
+
+    fn with_limit(limit: usize) -> Self {
         Self {
             pending: Vec::new(),
             event: String::new(),
             data: Vec::new(),
+            data_bytes: 0,
+            limit,
         }
     }
 
     pub(crate) fn push(&mut self, chunk: &[u8]) -> Result<Vec<SseBlock>, CoreError> {
-        self.pending.extend_from_slice(chunk);
         let mut blocks = Vec::new();
-        let mut start = 0usize;
-        while let Some(relative) = self.pending[start..].iter().position(|&byte| byte == b'\n') {
-            let line_end = start + relative;
-            let mut line = &self.pending[start..line_end];
+        let mut offset = 0usize;
+        while offset < chunk.len() {
+            let remaining = &chunk[offset..];
+            let newline = remaining.iter().position(|&byte| byte == b'\n');
+            let segment_end = newline.unwrap_or(remaining.len());
+            let segment = &remaining[..segment_end];
+            let next_pending = self.pending.len().saturating_add(segment.len());
+            if next_pending.saturating_add(self.data_bytes) > self.limit {
+                return Err(CoreError::StreamTooLarge {
+                    detail: format!("SSE block exceeds {} bytes", self.limit),
+                });
+            }
+            self.pending.extend_from_slice(segment);
+            if newline.is_none() {
+                break;
+            }
+            let mut line = std::mem::take(&mut self.pending);
             if line.ends_with(b"\r") {
-                line = &line[..line.len() - 1];
+                line.pop();
             }
-            let text = std::str::from_utf8(line).map_err(|_| CoreError::UnsealedEvent {
-                detail: "event stream is not UTF-8".to_string(),
-            })?;
-            start = line_end + 1;
-            if text.is_empty() {
-                if !self.event.is_empty() || !self.data.is_empty() {
-                    blocks.push(SseBlock {
-                        event: std::mem::take(&mut self.event),
-                        data: std::mem::take(&mut self.data),
-                    });
-                }
-                continue;
-            }
-            if text.starts_with(':') {
-                continue;
-            }
-            if let Some(rest) = text.strip_prefix("event:") {
-                self.event = rest.trim().to_string();
-            } else if let Some(rest) = text.strip_prefix("data:") {
-                self.data
-                    .push(rest.strip_prefix(' ').unwrap_or(rest).to_string());
-            }
-        }
-        if start > 0 {
-            self.pending.drain(..start);
+            let processed = self.process_line(&line, &mut blocks);
+            self.pending = line;
+            self.pending.clear();
+            processed?;
+            offset += segment_end + 1;
+            debug_assert!(offset <= chunk.len());
         }
         Ok(blocks)
+    }
+
+    fn process_line(&mut self, line: &[u8], blocks: &mut Vec<SseBlock>) -> Result<(), CoreError> {
+        let text = std::str::from_utf8(line).map_err(|_| CoreError::UnsealedEvent {
+            detail: "event stream is not UTF-8".to_string(),
+        })?;
+        if text.is_empty() {
+            if !self.event.is_empty() || !self.data.is_empty() {
+                blocks.push(SseBlock {
+                    event: std::mem::take(&mut self.event),
+                    data: std::mem::take(&mut self.data),
+                });
+                self.data_bytes = 0;
+            }
+            return Ok(());
+        }
+        if text.starts_with(':') {
+            return Ok(());
+        }
+        if let Some(rest) = text.strip_prefix("event:") {
+            self.event = rest.trim().to_string();
+        } else if let Some(rest) = text.strip_prefix("data:") {
+            let value = rest.strip_prefix(' ').unwrap_or(rest);
+            self.data_bytes = self.data_bytes.saturating_add(line.len());
+            if self.data_bytes > self.limit {
+                return Err(CoreError::StreamTooLarge {
+                    detail: format!("SSE event data exceeds {} bytes", self.limit),
+                });
+            }
+            self.data.push(value.to_string());
+        }
+        Ok(())
     }
 
     /// A trailing block without its blank-line terminator is dropped, matching the browser implementation.
@@ -70,6 +107,7 @@ impl SseParser {
         self.pending.clear();
         self.event.clear();
         self.data.clear();
+        self.data_bytes = 0;
     }
 }
 
@@ -165,7 +203,7 @@ pub(crate) fn decode_event_stream_body(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::crypto::{b64url_encode, FrameSender, TransportKeys};
+    use crate::crypto::{b64url_decode, b64url_encode, FrameSender, TransportKeys};
 
     fn context() -> FrameContext {
         FrameContext {
@@ -242,7 +280,7 @@ mod tests {
 
     #[test]
     fn injected_events_and_malformed_frames_fail_closed() {
-        let (session, sender) = fixture();
+        let (session, _) = fixture();
         let context = context();
         let mut stream = SealedEventStream::new(session.clone(), context.clone());
         assert!(matches!(
@@ -260,11 +298,58 @@ mod tests {
             Err(CoreError::UnsealedEvent { .. })
         ));
 
-        let mut stream = SealedEventStream::new(session.clone(), context.clone());
-        let event = sealed_event(&sender, &context, b"data: fine\n\n");
-        let mut tampered = event.clone();
-        let position = tampered.len() / 2;
-        tampered[position] ^= 1;
-        let _ = stream.feed(&tampered).is_err();
+        let (session, sender) = fixture();
+        let frame = sender
+            .seal(
+                b"data: fine\n\n",
+                &context.associated_data(FrameKind::Event),
+            )
+            .unwrap();
+        let mut tampered_frame = frame.clone();
+        let last = tampered_frame.len() - 1;
+        tampered_frame[last] ^= 1;
+        let tampered = format!(
+            "event: e2ee_frame\ndata: {{\"v\":2,\"c\":\"{}\"}}\n\n",
+            b64url_encode(&tampered_frame)
+        );
+        let mut stream = SealedEventStream::new(session, context);
+        assert!(matches!(
+            stream.feed(tampered.as_bytes()),
+            Err(CoreError::DecryptionFailed)
+        ));
+        assert!(matches!(
+            stream.feed(b": keepalive\n\n"),
+            Err(CoreError::StreamFailed { .. })
+        ));
+        assert_eq!(b64url_decode(&b64url_encode(&frame)).unwrap(), frame);
+    }
+
+    #[test]
+    fn oversized_buffers_fail_closed_at_the_bound() {
+        assert_eq!(MAX_SSE_BLOCK_BYTES, 16 * 1024 * 1024);
+        let mut parser = SseParser::with_limit(32);
+        assert!(matches!(
+            parser.push(&[b'a'; 33]),
+            Err(CoreError::StreamTooLarge { .. })
+        ));
+        let mut parser = SseParser::with_limit(32);
+        assert!(parser.push(b"event: e2ee_frame\n").unwrap().is_empty());
+        assert!(parser.push(b"data: 1234567890\n").unwrap().is_empty());
+        assert!(matches!(
+            parser.push(b"data: 12345678901234567\n"),
+            Err(CoreError::StreamTooLarge { .. })
+        ));
+        let mut parser = SseParser::with_limit(64);
+        let block = parser
+            .push(b"event: e2ee_frame\ndata: ok\n\n")
+            .expect("small block parses");
+        assert_eq!(block.len(), 1);
+        assert_eq!(block[0].event, "e2ee_frame");
+        assert_eq!(block[0].data, vec!["ok"]);
+        let mut parser = SseParser::with_limit(32);
+        assert!(matches!(
+            parser.push(b"data:\ndata:\ndata:\ndata:\ndata:\ndata:\ndata:\n"),
+            Err(CoreError::StreamTooLarge { .. })
+        ));
     }
 }

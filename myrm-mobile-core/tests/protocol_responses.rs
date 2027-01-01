@@ -324,7 +324,7 @@ fn session_unknown_and_upgrade_are_classified_precisely() {
 #[test]
 fn encrypted_write_redirects_are_forbidden_while_read_redirects_surface() {
     let session = new_session();
-    for method in ["POST", "PUT", "PATCH"] {
+    for method in ["POST", "PUT", "PATCH", "DELETE"] {
         let context = ctx(method, "/api/v1/x");
         for status in [301u16, 302, 303, 307, 308] {
             let response = HttpResponse {
@@ -340,6 +340,17 @@ fn encrypted_write_redirects_are_forbidden_while_read_redirects_surface() {
                 "{method} {status} must be refused"
             );
         }
+        let not_modified = HttpResponse {
+            status: 304,
+            headers: vec![header("location", "/elsewhere")],
+            body: Vec::new(),
+        };
+        assert_eq!(
+            open_sealed_response(&session, &context, method, &not_modified)
+                .unwrap()
+                .kind,
+            ResponseKind::Plain
+        );
     }
     let context = ctx("GET", "/api/v1/x");
     let redirect = HttpResponse {

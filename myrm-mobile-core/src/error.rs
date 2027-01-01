@@ -72,6 +72,8 @@ pub enum CoreError {
     UnsealedEvent { detail: String },
     #[error("the secure event stream already failed: {detail}")]
     StreamFailed { detail: String },
+    #[error("event stream buffer exceeds its bounded limit: {detail}")]
+    StreamTooLarge { detail: String },
     #[error("relay wire protocol error: {detail}")]
     RelayProtocol { detail: String },
     #[error("internal state error: {detail}")]

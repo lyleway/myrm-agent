@@ -3,7 +3,7 @@
 use crate::crypto::{parse_envelope, E2EESession, FrameContext, FrameKind};
 use crate::error::CoreError;
 use crate::protocol::constants::{
-    is_body_method, is_bodyless_status, is_ok_status, E2EE_CONTENT_TYPE, E2EE_CONTENT_TYPE_PLAIN,
+    is_bodyless_status, is_ok_status, is_write_method, E2EE_CONTENT_TYPE, E2EE_CONTENT_TYPE_PLAIN,
 };
 use crate::protocol::http::{
     header_value, is_session_unknown_body, is_upgrade_body, media_type, HttpHeader, HttpResponse,
@@ -40,7 +40,7 @@ pub fn open_sealed_response(
     response: &HttpResponse,
 ) -> Result<OpenedResponse, CoreError> {
     let status = response.status;
-    if (300..=399).contains(&status) && is_body_method(method) {
+    if matches!(status, 301 | 302 | 303 | 307 | 308) && is_write_method(method) {
         return Err(CoreError::RedirectForbidden { status });
     }
     let media = media_type(&response.headers);

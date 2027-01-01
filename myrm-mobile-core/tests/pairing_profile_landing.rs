@@ -232,7 +232,9 @@ fn adopting_a_new_desktop_key_discards_a_stale_pending_handshake() {
     );
     client.adopt_pairing_link(first_link).unwrap();
     let pending = client.begin_handshake().unwrap();
-    let old_request = pending.request().unwrap();
+    assert!(pending.is_leader());
+    let pending_attempt = pending.attempt();
+    let old_request = pending_attempt.request().unwrap();
 
     let second_key = desktop_key();
     let second_link = format!(
@@ -241,8 +243,10 @@ fn adopting_a_new_desktop_key_discards_a_stale_pending_handshake() {
     );
     client.adopt_pairing_link(second_link).unwrap();
     let fresh = client.begin_handshake().unwrap();
-    assert!(!std::sync::Arc::ptr_eq(&pending, &fresh));
-    let new_request = fresh.request().unwrap();
+    assert!(fresh.is_leader());
+    assert_ne!(pending.attempt_id(), fresh.attempt_id());
+    assert!(!std::sync::Arc::ptr_eq(&pending_attempt, &fresh.attempt()));
+    let new_request = fresh.attempt().request().unwrap();
     assert_ne!(old_request.body, new_request.body);
     assert_eq!(
         client

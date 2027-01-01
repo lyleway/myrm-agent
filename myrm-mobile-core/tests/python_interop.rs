@@ -20,9 +20,14 @@ use serde_json::{json, Value};
 fn handshake_pair_token_roundtrip_and_upgrade_required() {
     let server = PythonServer::start();
     let (client, token) = open_client(&server);
-    let state = client.begin_handshake().unwrap();
-    let single_flight = client.begin_handshake().unwrap();
-    assert!(Arc::ptr_eq(&state, &single_flight));
+    let leader = client.begin_handshake().unwrap();
+    assert!(leader.is_leader());
+    let follower = client.begin_handshake().unwrap();
+    assert!(!follower.is_leader());
+    assert_eq!(leader.attempt_id(), follower.attempt_id());
+    let state = leader.attempt();
+    assert!(Arc::ptr_eq(&state, &follower.attempt()));
+    assert_eq!(state.attempt_id(), leader.attempt_id());
     let request = state.request().unwrap();
     assert_eq!(request.method, "POST");
     assert_eq!(request.url, server.url(E2EE_HANDSHAKE_PATH));
@@ -62,7 +67,9 @@ fn handshake_pair_token_roundtrip_and_upgrade_required() {
 
     let arm = http_client::send_raw("POST", &server.url("/__test/arm_426"), None);
     assert_eq!(arm.status, 200);
-    let attempt = client.begin_handshake().unwrap();
+    let ticket = client.begin_handshake().unwrap();
+    assert!(ticket.is_leader());
+    let attempt = ticket.attempt();
     let response = http_client::send(&attempt.request().unwrap());
     assert_eq!(response.status, 426);
     assert!(matches!(

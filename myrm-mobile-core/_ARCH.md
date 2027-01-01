@@ -25,18 +25,19 @@
        ├─ pairing/   配对链接、宿主档案、relay landing 与每宿主 cookie 隔离
        ├─ crypto/    Noise NK 握手、LE64 计数器帧、65536 位重放窗口、envelope
        ├─ protocol/  封请求（体/pair 帧、AAD、解码路径）、开响应（JSON/SSE/明文边界）、握手
-       ├─ client/    会话状态机、单次 e2ee_session_unknown 恢复、读写重试策略、DTO
+       ├─ client/    会话状态机、安全读单次 e2ee_session_unknown 恢复、读写重试策略、批量审批 DTO
        ├─ approval/  审批卡「编辑后批准」移动端半边
        ├─ relay/     myrm-relay.v1 线格式编解码（共享向量守门）
        └─ app_manifest.rs  共享 app manifest 纯变换
 ```
 
 - E2EE 协议严格对齐 `myrm-agent-server/app/remote_access/e2ee/`：prologue `myrm-remote-e2ee/2`、`Noise_NK_25519_ChaChaPoly_SHA256`、`LE64(counter) ‖ ChaCha20-Poly1305`、nonce 为 4 个零字节加 LE64 计数器、计数器上限 `< 2^53`、关联数据 `myrm-e2ee/2\0<kind>\0<METHOD>\0<decoded_path>`（不含 query）、帧类型 `body/pair/json/event`、外层 SSE `event: e2ee_frame` 与 `{"v":2,"c":…}` 信封。
-- 加密请求由宿主发送：`PreparedRequest::request()` 给出 URL、headers、可选密文 body，`follow_redirects` 恒为 `false`；POST/PUT/PATCH 遇到 3xx 由核直接返回 `RedirectForbidden`，不会重放密文帧。
-- 手写 `HttpRequestSpec` 的 `Cookie`、`Host`、`Content-Length`、`Connection`、`X-E2EE-*` 头被拒绝；relay 路由 cookie 只由 `RoutingCookieJar` 按宿主 origin 主机名隔离注入，跨宿主不共享；自托管中继 profile 用其设备 id 预先播种本宿主 cookie，重启后无需重新经过 landing，且封密请求目标若带 `/d` 前缀直接拒绝。
-- 会话恢复只认精确的明文 `409` + `{"code":"e2ee_session_unknown"}`（处理器未运行）：`open_response` 标记后，宿主重握手，`prepare_retry` 生成新会话的一次性重发请求；每个逻辑请求最多恢复一次。普通 409、超时、断流、5xx 的写操作（审批、发消息、切 Cron）永不自动重发；幂等读（GET/HEAD/OPTIONS）可由宿主重试，`retry_decision` 给出纯函数判定。
-- 凭据仅通过宿主 `CredentialStore` 读写（键 `myrm-mobile-core:<profile_id>:<field>`），核心代码不写文件系统；会话只存在内存，`ServerPublicKey` 钉住握手对端，握手回复中的会话 ID 在 Noise 加密载荷内。
-- `approval` 实现审批卡半边（`shown + edits -> payload/invalid`），与 `approval_edit_vectors.json` 全量 21 条对齐；桌面 harness 的还原半边仍在 harness。`app_manifest` 与 `app_manifest_vectors.json` 全量 10 条对齐。
+- 加密请求由宿主发送：`PreparedRequest::request()` 给出 URL、headers、可选密文 body，`follow_redirects` 恒为 `false`；POST/PUT/PATCH/DELETE 遇到 301/302/303/307/308 由核直接返回 `RedirectForbidden`，不会重放密文帧；304 按无体明文归类。
+- 手写 `HttpRequestSpec` 的 `Cookie`、`Host`、`Content-Length`、`Connection`、`X-E2EE-*` 头被拒绝；relay 路由 cookie 只由 `RoutingCookieJar` 按宿主 origin 主机名隔离注入，跨宿主不共享；自托管中继 profile 用其设备 id 预先播种本宿主 cookie，重启后无需重新经过 landing；封密请求目标先经 URL 点段归一化与 percent 解码，再拒绝 `/d`/`/d/...`（含大小写变体）前缀。
+- 会话恢复只认精确的明文 `409` + `{"code":"e2ee_session_unknown"}`，且该明文 409 未经 Noise 认证：仅幂等读（GET/HEAD/OPTIONS）允许在重握手后由 `prepare_retry` 一次性重发；写操作（审批、发消息、切 Cron 等）永不自动重放，必须重握手后由宿主核对服务端状态再显式发起新请求。普通 409、超时、断流、5xx 同样仅读可重试，`retry_decision` 给出纯函数判定。
+- 凭据仅通过宿主 `CredentialStore` 读写（键 `myrm-mobile-core:<profile_id>:<field>`），核心代码不写文件系统；会话只存在内存，`ServerPublicKey` 钉住握手对端，握手回复中的会话 ID 在 Noise 加密载荷内。`Handshake`、`TransportKeys` 与帧状态密钥在 Drop 时清零，`Handshake`/`TransportKeys` 的 Debug 输出脱敏为 `[REDACTED]`，握手读写出错后毒化状态拒绝复用。
+- 跨 FFI 单飞握手：`begin_handshake` 返回 `HandshakeTicket`（`attempt_id`、`is_leader`、`attempt`），并发调用只产生一个 leader，其余调用共享同一 `attempt_id` 与 attempt。
+- SSE 解析器对单行/单事件缓冲设 16 MiB 上限（对齐 relay 上限），超限返回 `StreamTooLarge` 并毒化流；`approval_dto` 完整解析批量 `actionRequests` 与 1:1 `reviewConfigs`，输出全部条目及 `batch_size` 与每项风控标记；`approval` 实现审批卡半边（`shown + edits -> payload/invalid`），与 `approval_edit_vectors.json` 全量 21 条对齐；桌面 harness 的还原半边仍在 harness。`app_manifest` 与 `app_manifest_vectors.json` 全量 10 条对齐。
 
 ## 文件清单
 
@@ -56,9 +57,9 @@
 
 ## 导出 API 表面
 
-- `parse_pairing_link(link) -> PairingLinkInfo`、`parse_pair_token_claims(token)`、`build_approval_edit_payload(shown_json, edits_json)`、`build_app_manifest_json(artifact_id, raw_name)`、`retry_decision(method, failure)`、`parse_turn_state_response`、`parse_mobile_sessions_response`、`parse_tool_approval_event`。
-- `MobileClient(profile, credentials)`：`adopt_pairing_link`、`store_pair_token`、`pair_token_claims`、`session_state`、`begin_handshake`、`prepare_request`、`open_response`、`prepare_retry`、`open_event_stream`、`validate_relay_landing`、`registered_projects`、`profile`。
-- `HandshakeAttempt::request/complete`（单飞，单次消费）、`PreparedRequest::request/method/path/is_safe_read/is_session_recovery_attempt`、`EventStreamDecoder::push_chunk/finish`。
+- `parse_pairing_link(link) -> PairingLinkInfo`、`parse_pair_token_claims(token)`、`build_approval_edit_payload(shown_json, edits_json)`、`build_app_manifest_json(artifact_id, raw_name)`、`retry_decision(method, failure)`、`parse_turn_state_response`、`parse_mobile_sessions_response`、`parse_tool_approval_event`（返回 `ToolApprovalBatchDto`，含全部 `ToolApprovalItemDto` 与 `batch_size`）。
+- `MobileClient(profile, credentials)`：`adopt_pairing_link`、`store_pair_token`、`pair_token_claims`、`session_state`、`begin_handshake`（返回 `HandshakeTicket { attempt, attempt_id, is_leader }`）、`prepare_request`、`open_response`、`prepare_retry`、`open_event_stream`、`validate_relay_landing`、`registered_projects`、`profile`。
+- `HandshakeAttempt::attempt_id/request/complete`（单飞，单次消费）、`HandshakeTicket::attempt/attempt_id/is_leader`、`PreparedRequest::request/method/path/is_safe_read/is_session_recovery_attempt`、`EventStreamDecoder::push_chunk/finish`。
 
 ## 约束
 

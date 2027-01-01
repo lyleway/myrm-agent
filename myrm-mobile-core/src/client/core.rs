@@ -3,20 +3,19 @@
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use crate::client::dto::SessionStateDto;
-use crate::client::objects::{HandshakeAttempt, PreparedRequest};
+use crate::client::objects::{HandshakeAttempt, HandshakeTicket, PreparedRequest};
 use crate::crypto::{b64url_decode, b64url_encode, E2EESession, Handshake};
 use crate::error::{internal, CoreError};
 use crate::pairing::credentials::{
     credential_key, CredentialStore, KEY_DESKTOP_PUBLIC_KEY, KEY_PAIR_TOKEN,
 };
 use crate::pairing::link::{parse_pair_token_claims_str, parse_pairing_link_str};
-use crate::pairing::profile::{HostProfile, MobileChannel, NormalizedProfile};
+use crate::pairing::profile::{HostProfile, NormalizedProfile};
 use crate::pairing::relay_landing::{validate_relay_landing, RoutingCookieJar};
 use crate::pairing::{PairTokenClaimsDto, PairingLinkInfo, RelayLandingResult};
 use crate::protocol::constants::{E2EE_HANDSHAKE_PATH, E2EE_PROLOGUE};
 use crate::protocol::handshake::build_hello_request;
 use crate::protocol::http::{HttpHeader, HttpResponse};
-use crate::protocol::request::{build_sealed_request, SealedRequestInput, TargetOrigin};
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> Result<MutexGuard<'_, T>, CoreError> {
     mutex.lock().map_err(|_| internal("mutex poisoned"))
@@ -166,12 +165,12 @@ impl ClientCore {
         Ok(state_dto(&state))
     }
 
-    pub(crate) fn begin_handshake(self: &Arc<Self>) -> Result<Arc<HandshakeAttempt>, CoreError> {
+    pub(crate) fn begin_handshake(self: &Arc<Self>) -> Result<Arc<HandshakeTicket>, CoreError> {
         let mut state = lock(&self.state)?;
         if let Some(pending) = &state.pending_handshake {
             if let Some(existing) = pending.weak.upgrade() {
                 if existing.is_open()? {
-                    return Ok(existing);
+                    return Ok(Arc::new(HandshakeTicket::new(existing, pending.id, false)));
                 }
             }
         }
@@ -200,7 +199,7 @@ impl ClientCore {
             id: attempt_id,
             weak: Arc::downgrade(&attempt),
         });
-        Ok(attempt)
+        Ok(Arc::new(HandshakeTicket::new(attempt, attempt_id, true)))
     }
 
     pub(crate) fn finish_pending(&self, attempt_id: u64) {
@@ -259,109 +258,14 @@ impl ClientCore {
         body: Option<Vec<u8>>,
         extra_headers: Vec<HttpHeader>,
     ) -> Result<Arc<PreparedRequest>, CoreError> {
-        let raw_path = target.split('?').next().unwrap_or(target.as_str());
-        if self.profile.channel == MobileChannel::SelfHostedRelay
-            && (raw_path == "/d" || raw_path.starts_with("/d/"))
-        {
-            return Err(CoreError::InvalidRequest {
-                detail: "relay landing paths carry /d/<device>; sealed requests must use the unprefixed target path"
-                    .to_string(),
-            });
-        }
-        let (session, generation, pair_token) = {
-            let state = lock(&self.state)?;
-            let Some(slot) = &state.session else {
-                return Err(CoreError::MissingSession);
-            };
-            (
-                slot.session.clone(),
-                slot.generation,
-                state.pair_token.clone(),
-            )
-        };
-        let cookie = lock(&self.cookies)?.header_for(&self.profile.host, &self.profile.scheme);
-        let plan = build_sealed_request(
-            TargetOrigin {
-                url: &self.profile.origin,
-                text: &self.profile.origin_text,
-            },
-            SealedRequestInput {
-                session: &session,
-                pair_token: pair_token.as_deref(),
-                method: &method,
-                target: &target,
-                body,
-                extra_headers: &extra_headers,
-                cookie_header: cookie.as_deref(),
-            },
-        )?;
-        Ok(Arc::new(PreparedRequest::new(
-            self.clone(),
-            plan,
-            session,
-            generation,
-            false,
-        )))
+        crate::client::requests::prepare_request(self, method, target, body, extra_headers)
     }
 
     pub(crate) fn prepare_retry(
         self: &Arc<Self>,
         prepared: &Arc<PreparedRequest>,
     ) -> Result<Arc<PreparedRequest>, CoreError> {
-        let mut inner = lock(&prepared.inner)?;
-        if inner.recovery_used {
-            return Err(CoreError::RetryAlreadyUsed);
-        }
-        if !inner.session_unknown_seen {
-            return Err(CoreError::RetryNotAllowed {
-                detail: "only an exact 409 e2ee_session_unknown may be recovered".to_string(),
-            });
-        }
-        let prepared_generation = inner.session_generation;
-        let method = inner.plan.method.clone();
-        let target = inner.plan.target.clone();
-        let body = inner.plan.plaintext_body.clone();
-        let extra_headers = inner.plan.extra_headers.clone();
-        let (session, generation, pair_token) = {
-            let state = lock(&self.state)?;
-            let Some(slot) = &state.session else {
-                return Err(CoreError::MissingSession);
-            };
-            (
-                slot.session.clone(),
-                slot.generation,
-                state.pair_token.clone(),
-            )
-        };
-        if generation == prepared_generation {
-            return Err(CoreError::RetryNotAllowed {
-                detail: "session has not been re-established with a new handshake".to_string(),
-            });
-        }
-        let cookie = lock(&self.cookies)?.header_for(&self.profile.host, &self.profile.scheme);
-        let plan = build_sealed_request(
-            TargetOrigin {
-                url: &self.profile.origin,
-                text: &self.profile.origin_text,
-            },
-            SealedRequestInput {
-                session: &session,
-                pair_token: pair_token.as_deref(),
-                method: &method,
-                target: &target,
-                body,
-                extra_headers: &extra_headers,
-                cookie_header: cookie.as_deref(),
-            },
-        )?;
-        inner.recovery_used = true;
-        Ok(Arc::new(PreparedRequest::new(
-            self.clone(),
-            plan,
-            session,
-            generation,
-            true,
-        )))
+        crate::client::requests::prepare_retry(self, prepared)
     }
 
     pub(crate) fn validate_relay_landing(

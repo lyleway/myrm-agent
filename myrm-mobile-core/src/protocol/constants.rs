@@ -34,3 +34,8 @@ pub fn is_safe_read_method(method: &str) -> bool {
         "GET" | "HEAD" | "OPTIONS"
     )
 }
+
+/// Any method that is not a safe read (POST/PUT/PATCH/DELETE and non-read tokens) is treated as a write.
+pub fn is_write_method(method: &str) -> bool {
+    !is_safe_read_method(method)
+}

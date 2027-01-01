@@ -27,9 +27,10 @@
 | `approval_edit_vectors.rs` | `approval_edit_vectors.json` 全部 21 条 |
 | `app_manifest_vectors.rs` | `app_manifest_vectors.json` 全部 10 条 |
 | `relay_wire_vectors.rs` | `relay_wire_vectors.json` 8 帧逐字节与 10 条畸形拒绝 |
-| `client_dtos.rs` | DTO 解析与读写重试策略表 |
-| `python_interop.rs` | 真实 Python 后端握手、封 GET/POST、Unicode 路径、turn-state、SSE 流式、426 |
-| `python_interop_policy.rs` | 真实后端会话清空后的单次恢复与重试上限、普通 409 与写重定向边界 |
+| `client_dtos.rs` | DTO 解析（含多工具批量审批全量与风控字段配对）与读写重试策略表（写操作连精确 session unknown 也不自动重放） |
+| `client_guard_and_handshake.rs` | relay `/d/` 归一化/percent 解码/大小写守卫负向用例；8 线程并发 `begin_handshake` 单 leader 单测 |
+| `python_interop.rs` | 真实 Python 后端握手（ticket 单飞 leader）、封 GET/POST、Unicode 路径、turn-state、SSE 流式、426 |
+| `python_interop_policy.rs` | 真实后端会话清空后安全读单次恢复与重试上限、写操作拒绝自动重放、普通 409 与写重定向边界 |
 
 ## 约束
 

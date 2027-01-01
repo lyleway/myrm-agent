@@ -21,8 +21,9 @@ pub use client::retry::retry_decision_for;
 pub use client::{
     parse_mobile_sessions_response, parse_tool_approval_event, parse_turn_state_response,
     retry_decision, ActiveSessionDto, DisplayMode, EventStreamDecoder, HandshakeAttempt,
-    MobileClient, MobileHubSessionsDto, PreparedRequest, RecentSessionDto, RetryDecision,
-    RetryFailureKind, SessionStateDto, TimeoutBehavior, ToolApprovalRequestDto, TurnStateDto,
+    HandshakeTicket, MobileClient, MobileHubSessionsDto, PreparedRequest, RecentSessionDto,
+    RetryDecision, RetryFailureKind, SessionStateDto, TimeoutBehavior, ToolApprovalBatchDto,
+    ToolApprovalItemDto, TurnStateDto,
 };
 pub use error::CoreError;
 pub use pairing::{
