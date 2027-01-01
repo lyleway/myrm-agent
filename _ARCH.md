@@ -30,6 +30,7 @@ MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同�
 | `myrm-agent-frontend/` | 核心 | Vite + React + React Router 纯静态 SPA、设置与对话界面 | Vite dev :3000 / 静态 `dist/`（Tauri、Python、Caddy 三托管） · [\_ARCH.md](myrm-agent-frontend/_ARCH.md) |
 | `myrm-agent-desktop/` | 核心 | Tauri 壳 + Python server sidecar + Rust axum 静态 SPA 服务（:13000）· [\_ARCH.md](myrm-agent-desktop/_ARCH.md) | GitHub Releases |
 | `myrm-mobile-core/` | 核心 | 双原生移动端共享 Rust 协议核（Noise NK / E2EE 帧 / SSE / 配对与 relay / UniFFI Swift+Kotlin 绑定）· [\_ARCH.md](myrm-mobile-core/_ARCH.md) | 随 iOS / Android 原生工程链接 |
+| `myrm-mobile-android/` | 核心 | Android 原生瘦客户端（Jetpack Compose Material 3 五面、OkHttp 传输、Android Keystore 凭据、多宿主会话与批量审批、cargo-ndk arm64-v8a）· [\_ARCH.md](myrm-mobile-android/_ARCH.md) | 本地 Gradle / GitHub Actions Debug APK |
 | `myrm-agent-extension/` | 辅助 | Chrome MV3 浏览器 CDP 桥（WebSocket 客户端） | 开发者 unpacked / 未来商店 · [\_ARCH.md](myrm-agent-extension/_ARCH.md) |
 | `myrm-agent-relay/` | 辅助 | 自托管中继：桌面主动拨出的 WebSocket 与手机的 HTTP 请求在此对接，看不到 E2EE 正文 · [\_ARCH.md](myrm-agent-relay/_ARCH.md) | Docker（用户自备公网主机） |
 
@@ -44,6 +45,7 @@ MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同�
 - [myrm-agent-frontend/_ARCH.md](myrm-agent-frontend/_ARCH.md)
 - [myrm-agent-desktop/_ARCH.md](myrm-agent-desktop/_ARCH.md)
 - [myrm-mobile-core/_ARCH.md](myrm-mobile-core/_ARCH.md)
+- [myrm-mobile-android/_ARCH.md](myrm-mobile-android/_ARCH.md)
 - [myrm-agent-extension/_ARCH.md](myrm-agent-extension/_ARCH.md)
 - [myrm-agent-relay/_ARCH.md](myrm-agent-relay/_ARCH.md)
 - [scripts/_ARCH.md](scripts/_ARCH.md)
