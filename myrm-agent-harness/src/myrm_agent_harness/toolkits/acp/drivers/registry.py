@@ -211,6 +211,9 @@ _SPECS: tuple[DriverSpec, ...] = (
         adapter=AcpAdapter(package="pi-acp", version="0.0.36", executable="pi-acp"),
         # The adapter keeps its session index in the process's home, shared by every account (``bridge_state``).
         bridge_state=True,
+        # pi-acp 0.0.36 runs a synchronous npm lookup (up to 800 ms) for a newer release each time it creates a session
+        # unless this is set, and the notice it makes of that release is text the host does not use.
+        host_env=(("PI_SKIP_VERSION_CHECK", "1"),),
         # The oldest bridge the host speaks to: its ``initialize`` reply is the one the contract was checked against.
         minimum_version=(0, 0, 34),
         # Pi takes no approval flag: the host owns none of its arguments.
