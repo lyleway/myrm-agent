@@ -21,14 +21,25 @@ from __future__ import annotations
 import asyncio
 import html
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from app.core.security.share.share_locale import HTML_LANG, SHARE_BRAND, ShareLang
 from app.core.security.share.share_markdown import build_share_markdown
 
+if TYPE_CHECKING:
+    from markdown_it import MarkdownIt
+
 _MAX_RENDERED_BYTES = 256 * 1024
 
 # A document keeps CommonMark line handling: a single newline inside a paragraph is not a line break.
-_markdown = build_share_markdown(breaks=False)
+_markdown: MarkdownIt | None = None
+
+
+def _markdown_renderer() -> MarkdownIt:
+    global _markdown
+    if _markdown is None:
+        _markdown = build_share_markdown(breaks=False)
+    return _markdown
 
 _STYLE = """
 *{margin:0;padding:0;box-sizing:border-box}
@@ -80,7 +91,7 @@ def is_markdown_media_type(media_type: str) -> bool:
 def _render_page(path: Path, filename: str, lang: ShareLang) -> str | None:
     if path.stat().st_size > _MAX_RENDERED_BYTES:
         return None
-    body = _markdown.render(path.read_text(encoding="utf-8", errors="replace"))
+    body = _markdown_renderer().render(path.read_text(encoding="utf-8", errors="replace"))
     title = html.escape(Path(filename).stem or filename, quote=True)
     return f"""<!DOCTYPE html>
 <html lang="{HTML_LANG[lang]}">

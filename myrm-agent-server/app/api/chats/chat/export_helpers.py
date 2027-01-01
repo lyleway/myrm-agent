@@ -21,11 +21,8 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Final, cast
+from typing import TYPE_CHECKING, Final, cast
 
-from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
-from myrm_agent_harness.agent.event_log.trace_builder import build_trace
-from myrm_agent_harness.agent.event_log.trace_types import ToolCallRecord
 from myrm_agent_harness.api import as_utc, redact_field_text, redact_nested
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +30,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config.settings import settings
 from app.database.dto.message import MessageDTO
 from app.database.models.agent import Agent
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.agent.event_log.trace_types import ToolCallRecord
 
 _ARG_SUMMARY_MAX_LEN: Final[int] = 200
 
@@ -47,6 +47,9 @@ def redact_export_payload(payload: dict[str, object]) -> dict[str, object]:
 
 async def load_tool_calls(chat_id: str) -> list[ToolCallRecord]:
     """Read a chat's real tool calls from the harness event log (agent-event SSOT)."""
+    from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
+    from myrm_agent_harness.agent.event_log.trace_builder import build_trace
+
     log_dir = Path(settings.database.event_log_dir)
     if not (log_dir / f"{chat_id}.jsonl").exists():
         return []

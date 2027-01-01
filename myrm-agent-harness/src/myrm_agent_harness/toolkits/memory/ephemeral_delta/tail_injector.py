@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import html
 from collections.abc import Sequence
-
-from langchain_core.messages import AnyMessage
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.message_tail import append_block_to_last_user_message
 from myrm_agent_harness.toolkits.memory.ephemeral_delta.models import (
     EphemeralDeltaItem,
 )
+
+if TYPE_CHECKING:
+    from langchain_core.messages import AnyMessage
 
 _DEFAULT_MAX_DELTA_CHARS = 1500
 

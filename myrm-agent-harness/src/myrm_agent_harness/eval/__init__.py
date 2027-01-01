@@ -9,134 +9,228 @@ Public API:
 - Loader: load_cases, load_multi_turn_cases
 """
 
-from .ablation_rules import (
-    AblationRecommendation,
-    ComponentTier,
-    derive_ablation_recommendations,
-)
-from .assertions import (
-    CollapsedHit,
-    ToolAssertion,
-    collapse_retrieval_hits,
-    evaluate_post_episode_assertions,
-    evaluate_retrieval_assertions,
-    evaluate_sandbox_assertions,
-    evaluate_semantic_assertions,
-    evaluate_state_assertions,
-    evaluate_tool_assertions,
-)
-from .benchmarks import (
-    BenchmarkSpec,
-    get_benchmark,
-    list_benchmarks,
-    register_benchmark,
-)
-from .builder import build_skill_eval_cases, extract_case_from_trajectory
-from .canary import (
-    CANARY_GUID,
-    CANARY_PREAMBLE,
-    CanaryScanResult,
-    EvalCanaryGate,
-    embed_canary_header,
-    scan_dataset_canary_integrity,
-    verify_canary_presence,
-)
-from .compaction_assertions import (
-    canonicalize_tool_name,
-    evaluate_compaction_assertions,
-)
-from .contamination import (
-    DEFAULT_HIDDEN_TEST_PATTERNS,
-    ContaminationAuditResult,
-    ContaminationViolation,
-    ContaminationViolationType,
-    audit_episode_trajectory_for_contamination,
-    scrub_canary_from_query,
-    verify_workspace_clean_of_hidden_tests,
-)
-from .decontam import (
-    HUGGINGFACE_DOMAINS,
-    HUGGINGFACE_QUERY_MARKERS,
-    normalize_answer,
-)
-from .failure_clustering import (
-    AddressabilityVerdict,
-    FailureSignature,
-    ProfilePatchProposal,
-    SignatureCluster,
-    cluster_failure_signatures,
-    extract_query_intent,
-    is_weak_model_tier,
-    sanitize_failure_fingerprint,
-)
-from .fleet import (
-    FleetEvalResult,
-    FleetEvalRunner,
-    FleetVarianceMetrics,
-    calculate_fleet_variance,
-)
-from .leakage_guard import (
-    LeakageAuditResult,
-    audit_proposer_prompt_for_leakage,
-    filter_search_cases_for_proposer,
-    filter_trajectories_for_proposer,
-    is_test_case_spec,
-    partition_dataset_split,
-)
-from .loader import load_cases, load_multi_turn_cases
-from .matrix import (
-    GeneralizationGateMetrics,
-    GeneralizationGateVerdict,
-    MatrixCellResult,
-    MatrixResult,
-    MatrixRunner,
-    evaluate_generalization_gate,
-)
-from .plateau import (
-    PlateauDiagnosis,
-    PlateauMechanism,
-    diagnose_plateau,
-)
-from .protocols import (
-    AgentExecutor,
-    AgentResponse,
-    CompactionAssertion,
-    DeterminismReplayResult,
-    EvalCase,
-    EvalCaseSplit,
-    EvalManifest,
-    EvalResult,
-    EvalTimings,
-    EvalTurnResult,
-    JudgeConfig,
-    MultiTurnEvalCase,
-    OnTurnFail,
-    OperationalAssuranceCategory,
-    PostEpisodeAssertion,
-    RetrievalAssertion,
-    SandboxAssertion,
-    SemanticAssertion,
-    SkillABArmMetrics,
-    SkillABReportData,
-    StateAssertion,
-)
-from .reporters import JsonlReporter, MarkdownReporter
-from .runner import EvalRunner
-from .significance import (
-    BootstrapCIResult,
-    ContinuousMetricsDelta,
-    McNemarResult,
-    PairedSignificanceAssessment,
-    SignificanceVerdict,
-    calculate_paired_significance,
-)
-from .trajectory_analysis import (
-    WEIGHTS_RUBRIC_7D,
-    FailureMode,
-    TrajectoryFailureAnalysis,
-    aggregate_failure_modes,
-    analyze_turn_failure_mode,
-)
+from __future__ import annotations
+
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.eval.ablation_rules import (
+        AblationRecommendation,
+        ComponentTier,
+        derive_ablation_recommendations,
+    )
+    from myrm_agent_harness.eval.assertions import (
+        CollapsedHit,
+        ToolAssertion,
+        collapse_retrieval_hits,
+        evaluate_post_episode_assertions,
+        evaluate_retrieval_assertions,
+        evaluate_sandbox_assertions,
+        evaluate_semantic_assertions,
+        evaluate_state_assertions,
+        evaluate_tool_assertions,
+    )
+    from myrm_agent_harness.eval.benchmarks import BenchmarkSpec, get_benchmark, list_benchmarks, register_benchmark
+    from myrm_agent_harness.eval.builder import build_skill_eval_cases, extract_case_from_trajectory
+    from myrm_agent_harness.eval.canary import (
+        CANARY_GUID,
+        CANARY_PREAMBLE,
+        CanaryScanResult,
+        EvalCanaryGate,
+        embed_canary_header,
+        scan_dataset_canary_integrity,
+        verify_canary_presence,
+    )
+    from myrm_agent_harness.eval.compaction_assertions import canonicalize_tool_name, evaluate_compaction_assertions
+    from myrm_agent_harness.eval.contamination import (
+        DEFAULT_HIDDEN_TEST_PATTERNS,
+        ContaminationAuditResult,
+        ContaminationViolation,
+        ContaminationViolationType,
+        audit_episode_trajectory_for_contamination,
+        scrub_canary_from_query,
+        verify_workspace_clean_of_hidden_tests,
+    )
+    from myrm_agent_harness.eval.decontam import HUGGINGFACE_DOMAINS, HUGGINGFACE_QUERY_MARKERS, normalize_answer
+    from myrm_agent_harness.eval.failure_clustering import (
+        AddressabilityVerdict,
+        FailureSignature,
+        ProfilePatchProposal,
+        SignatureCluster,
+        cluster_failure_signatures,
+        extract_query_intent,
+        is_weak_model_tier,
+        sanitize_failure_fingerprint,
+    )
+    from myrm_agent_harness.eval.fleet import (
+        FleetEvalResult,
+        FleetEvalRunner,
+        FleetVarianceMetrics,
+        calculate_fleet_variance,
+    )
+    from myrm_agent_harness.eval.leakage_guard import (
+        LeakageAuditResult,
+        audit_proposer_prompt_for_leakage,
+        filter_search_cases_for_proposer,
+        filter_trajectories_for_proposer,
+        is_test_case_spec,
+        partition_dataset_split,
+    )
+    from myrm_agent_harness.eval.loader import load_cases, load_multi_turn_cases
+    from myrm_agent_harness.eval.matrix import (
+        GeneralizationGateMetrics,
+        GeneralizationGateVerdict,
+        MatrixCellResult,
+        MatrixResult,
+        MatrixRunner,
+        evaluate_generalization_gate,
+    )
+    from myrm_agent_harness.eval.plateau import PlateauDiagnosis, PlateauMechanism, diagnose_plateau
+    from myrm_agent_harness.eval.protocols import (
+        AgentExecutor,
+        AgentResponse,
+        CompactionAssertion,
+        DeterminismReplayResult,
+        EvalCase,
+        EvalCaseSplit,
+        EvalManifest,
+        EvalResult,
+        EvalTimings,
+        EvalTurnResult,
+        JudgeConfig,
+        MultiTurnEvalCase,
+        OnTurnFail,
+        OperationalAssuranceCategory,
+        PostEpisodeAssertion,
+        RetrievalAssertion,
+        SandboxAssertion,
+        SemanticAssertion,
+        SkillABArmMetrics,
+        SkillABReportData,
+        StateAssertion,
+    )
+    from myrm_agent_harness.eval.reporters import JsonlReporter, MarkdownReporter
+    from myrm_agent_harness.eval.runner import EvalRunner
+    from myrm_agent_harness.eval.significance import (
+        BootstrapCIResult,
+        ContinuousMetricsDelta,
+        McNemarResult,
+        PairedSignificanceAssessment,
+        SignificanceVerdict,
+        calculate_paired_significance,
+    )
+    from myrm_agent_harness.eval.trajectory_analysis import (
+        WEIGHTS_RUBRIC_7D,
+        FailureMode,
+        TrajectoryFailureAnalysis,
+        aggregate_failure_modes,
+        analyze_turn_failure_mode,
+    )
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "CANARY_GUID": ("myrm_agent_harness.eval.canary", "CANARY_GUID"),
+    "CANARY_PREAMBLE": ("myrm_agent_harness.eval.canary", "CANARY_PREAMBLE"),
+    "DEFAULT_HIDDEN_TEST_PATTERNS": ("myrm_agent_harness.eval.contamination", "DEFAULT_HIDDEN_TEST_PATTERNS"),
+    "HUGGINGFACE_DOMAINS": ("myrm_agent_harness.eval.decontam", "HUGGINGFACE_DOMAINS"),
+    "HUGGINGFACE_QUERY_MARKERS": ("myrm_agent_harness.eval.decontam", "HUGGINGFACE_QUERY_MARKERS"),
+    "WEIGHTS_RUBRIC_7D": ("myrm_agent_harness.eval.trajectory_analysis", "WEIGHTS_RUBRIC_7D"),
+    "AblationRecommendation": ("myrm_agent_harness.eval.ablation_rules", "AblationRecommendation"),
+    "AddressabilityVerdict": ("myrm_agent_harness.eval.failure_clustering", "AddressabilityVerdict"),
+    "AgentExecutor": ("myrm_agent_harness.eval.protocols", "AgentExecutor"),
+    "AgentResponse": ("myrm_agent_harness.eval.protocols", "AgentResponse"),
+    "BenchmarkSpec": ("myrm_agent_harness.eval.benchmarks", "BenchmarkSpec"),
+    "BootstrapCIResult": ("myrm_agent_harness.eval.significance", "BootstrapCIResult"),
+    "CanaryScanResult": ("myrm_agent_harness.eval.canary", "CanaryScanResult"),
+    "CollapsedHit": ("myrm_agent_harness.eval.assertions", "CollapsedHit"),
+    "CompactionAssertion": ("myrm_agent_harness.eval.protocols", "CompactionAssertion"),
+    "ComponentTier": ("myrm_agent_harness.eval.ablation_rules", "ComponentTier"),
+    "ContaminationAuditResult": ("myrm_agent_harness.eval.contamination", "ContaminationAuditResult"),
+    "ContaminationViolation": ("myrm_agent_harness.eval.contamination", "ContaminationViolation"),
+    "ContaminationViolationType": ("myrm_agent_harness.eval.contamination", "ContaminationViolationType"),
+    "ContinuousMetricsDelta": ("myrm_agent_harness.eval.significance", "ContinuousMetricsDelta"),
+    "DeterminismReplayResult": ("myrm_agent_harness.eval.protocols", "DeterminismReplayResult"),
+    "EvalCanaryGate": ("myrm_agent_harness.eval.canary", "EvalCanaryGate"),
+    "EvalCase": ("myrm_agent_harness.eval.protocols", "EvalCase"),
+    "EvalCaseSplit": ("myrm_agent_harness.eval.protocols", "EvalCaseSplit"),
+    "EvalManifest": ("myrm_agent_harness.eval.protocols", "EvalManifest"),
+    "EvalResult": ("myrm_agent_harness.eval.protocols", "EvalResult"),
+    "EvalRunner": ("myrm_agent_harness.eval.runner", "EvalRunner"),
+    "EvalTimings": ("myrm_agent_harness.eval.protocols", "EvalTimings"),
+    "EvalTurnResult": ("myrm_agent_harness.eval.protocols", "EvalTurnResult"),
+    "FailureMode": ("myrm_agent_harness.eval.trajectory_analysis", "FailureMode"),
+    "FailureSignature": ("myrm_agent_harness.eval.failure_clustering", "FailureSignature"),
+    "FleetEvalResult": ("myrm_agent_harness.eval.fleet", "FleetEvalResult"),
+    "FleetEvalRunner": ("myrm_agent_harness.eval.fleet", "FleetEvalRunner"),
+    "FleetVarianceMetrics": ("myrm_agent_harness.eval.fleet", "FleetVarianceMetrics"),
+    "GeneralizationGateMetrics": ("myrm_agent_harness.eval.matrix", "GeneralizationGateMetrics"),
+    "GeneralizationGateVerdict": ("myrm_agent_harness.eval.matrix", "GeneralizationGateVerdict"),
+    "JsonlReporter": ("myrm_agent_harness.eval.reporters", "JsonlReporter"),
+    "JudgeConfig": ("myrm_agent_harness.eval.protocols", "JudgeConfig"),
+    "LeakageAuditResult": ("myrm_agent_harness.eval.leakage_guard", "LeakageAuditResult"),
+    "MarkdownReporter": ("myrm_agent_harness.eval.reporters", "MarkdownReporter"),
+    "MatrixCellResult": ("myrm_agent_harness.eval.matrix", "MatrixCellResult"),
+    "MatrixResult": ("myrm_agent_harness.eval.matrix", "MatrixResult"),
+    "MatrixRunner": ("myrm_agent_harness.eval.matrix", "MatrixRunner"),
+    "McNemarResult": ("myrm_agent_harness.eval.significance", "McNemarResult"),
+    "MultiTurnEvalCase": ("myrm_agent_harness.eval.protocols", "MultiTurnEvalCase"),
+    "OnTurnFail": ("myrm_agent_harness.eval.protocols", "OnTurnFail"),
+    "OperationalAssuranceCategory": ("myrm_agent_harness.eval.protocols", "OperationalAssuranceCategory"),
+    "PairedSignificanceAssessment": ("myrm_agent_harness.eval.significance", "PairedSignificanceAssessment"),
+    "PlateauDiagnosis": ("myrm_agent_harness.eval.plateau", "PlateauDiagnosis"),
+    "PlateauMechanism": ("myrm_agent_harness.eval.plateau", "PlateauMechanism"),
+    "PostEpisodeAssertion": ("myrm_agent_harness.eval.protocols", "PostEpisodeAssertion"),
+    "ProfilePatchProposal": ("myrm_agent_harness.eval.failure_clustering", "ProfilePatchProposal"),
+    "RetrievalAssertion": ("myrm_agent_harness.eval.protocols", "RetrievalAssertion"),
+    "SandboxAssertion": ("myrm_agent_harness.eval.protocols", "SandboxAssertion"),
+    "SemanticAssertion": ("myrm_agent_harness.eval.protocols", "SemanticAssertion"),
+    "SignatureCluster": ("myrm_agent_harness.eval.failure_clustering", "SignatureCluster"),
+    "SignificanceVerdict": ("myrm_agent_harness.eval.significance", "SignificanceVerdict"),
+    "SkillABArmMetrics": ("myrm_agent_harness.eval.protocols", "SkillABArmMetrics"),
+    "SkillABReportData": ("myrm_agent_harness.eval.protocols", "SkillABReportData"),
+    "StateAssertion": ("myrm_agent_harness.eval.protocols", "StateAssertion"),
+    "ToolAssertion": ("myrm_agent_harness.eval.assertions", "ToolAssertion"),
+    "TrajectoryFailureAnalysis": ("myrm_agent_harness.eval.trajectory_analysis", "TrajectoryFailureAnalysis"),
+    "aggregate_failure_modes": ("myrm_agent_harness.eval.trajectory_analysis", "aggregate_failure_modes"),
+    "analyze_turn_failure_mode": ("myrm_agent_harness.eval.trajectory_analysis", "analyze_turn_failure_mode"),
+    "audit_episode_trajectory_for_contamination": ("myrm_agent_harness.eval.contamination", "audit_episode_trajectory_for_contamination"),
+    "audit_proposer_prompt_for_leakage": ("myrm_agent_harness.eval.leakage_guard", "audit_proposer_prompt_for_leakage"),
+    "build_skill_eval_cases": ("myrm_agent_harness.eval.builder", "build_skill_eval_cases"),
+    "calculate_fleet_variance": ("myrm_agent_harness.eval.fleet", "calculate_fleet_variance"),
+    "calculate_paired_significance": ("myrm_agent_harness.eval.significance", "calculate_paired_significance"),
+    "canonicalize_tool_name": ("myrm_agent_harness.eval.compaction_assertions", "canonicalize_tool_name"),
+    "cluster_failure_signatures": ("myrm_agent_harness.eval.failure_clustering", "cluster_failure_signatures"),
+    "collapse_retrieval_hits": ("myrm_agent_harness.eval.assertions", "collapse_retrieval_hits"),
+    "derive_ablation_recommendations": ("myrm_agent_harness.eval.ablation_rules", "derive_ablation_recommendations"),
+    "diagnose_plateau": ("myrm_agent_harness.eval.plateau", "diagnose_plateau"),
+    "embed_canary_header": ("myrm_agent_harness.eval.canary", "embed_canary_header"),
+    "evaluate_compaction_assertions": ("myrm_agent_harness.eval.compaction_assertions", "evaluate_compaction_assertions"),
+    "evaluate_generalization_gate": ("myrm_agent_harness.eval.matrix", "evaluate_generalization_gate"),
+    "evaluate_post_episode_assertions": ("myrm_agent_harness.eval.assertions", "evaluate_post_episode_assertions"),
+    "evaluate_retrieval_assertions": ("myrm_agent_harness.eval.assertions", "evaluate_retrieval_assertions"),
+    "evaluate_sandbox_assertions": ("myrm_agent_harness.eval.assertions", "evaluate_sandbox_assertions"),
+    "evaluate_semantic_assertions": ("myrm_agent_harness.eval.assertions", "evaluate_semantic_assertions"),
+    "evaluate_state_assertions": ("myrm_agent_harness.eval.assertions", "evaluate_state_assertions"),
+    "evaluate_tool_assertions": ("myrm_agent_harness.eval.assertions", "evaluate_tool_assertions"),
+    "extract_case_from_trajectory": ("myrm_agent_harness.eval.builder", "extract_case_from_trajectory"),
+    "extract_query_intent": ("myrm_agent_harness.eval.failure_clustering", "extract_query_intent"),
+    "filter_search_cases_for_proposer": ("myrm_agent_harness.eval.leakage_guard", "filter_search_cases_for_proposer"),
+    "filter_trajectories_for_proposer": ("myrm_agent_harness.eval.leakage_guard", "filter_trajectories_for_proposer"),
+    "get_benchmark": ("myrm_agent_harness.eval.benchmarks", "get_benchmark"),
+    "is_test_case_spec": ("myrm_agent_harness.eval.leakage_guard", "is_test_case_spec"),
+    "is_weak_model_tier": ("myrm_agent_harness.eval.failure_clustering", "is_weak_model_tier"),
+    "list_benchmarks": ("myrm_agent_harness.eval.benchmarks", "list_benchmarks"),
+    "load_cases": ("myrm_agent_harness.eval.loader", "load_cases"),
+    "load_multi_turn_cases": ("myrm_agent_harness.eval.loader", "load_multi_turn_cases"),
+    "normalize_answer": ("myrm_agent_harness.eval.decontam", "normalize_answer"),
+    "partition_dataset_split": ("myrm_agent_harness.eval.leakage_guard", "partition_dataset_split"),
+    "register_benchmark": ("myrm_agent_harness.eval.benchmarks", "register_benchmark"),
+    "sanitize_failure_fingerprint": ("myrm_agent_harness.eval.failure_clustering", "sanitize_failure_fingerprint"),
+    "scan_dataset_canary_integrity": ("myrm_agent_harness.eval.canary", "scan_dataset_canary_integrity"),
+    "scrub_canary_from_query": ("myrm_agent_harness.eval.contamination", "scrub_canary_from_query"),
+    "verify_canary_presence": ("myrm_agent_harness.eval.canary", "verify_canary_presence"),
+    "verify_workspace_clean_of_hidden_tests": ("myrm_agent_harness.eval.contamination", "verify_workspace_clean_of_hidden_tests"),
+}
 
 __all__ = [
     "CANARY_GUID",
@@ -241,3 +335,18 @@ __all__ = [
     "verify_canary_presence",
     "verify_workspace_clean_of_hidden_tests",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

@@ -21,12 +21,13 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from typing import Literal
-
-from langchain_core.documents import Document
+from typing import TYPE_CHECKING, Literal
 
 from myrm_agent_harness.utils.document_utils import extract_original_content
 from myrm_agent_harness.utils.lru_cache import LRUCache
+
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
 # 配置日志
 logger = logging.getLogger(__name__)
@@ -55,6 +56,8 @@ def get_content_hash(
     Returns:
         哈希值字符串
     """
+    from langchain_core.documents import Document
+
     # 提取文本内容
     if isinstance(content, Document):
         text_content = content.page_content

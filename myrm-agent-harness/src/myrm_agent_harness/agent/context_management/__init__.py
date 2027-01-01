@@ -24,125 +24,227 @@
 - 保留名额内的工具调用保持完整格式，作为 few-shot 示例（模型还没读过的结果先占名额，其余按优先级）
 """
 
-from .context import AgentContext
-from .eviction_marks import (
-    IMMUNE_MARKS,
-    EvictionMark,
-    get_message_marks,
-    has_message_marks,
-    is_eviction_immune,
-    with_message_marks,
-)
-from .infra.archive_reference import ContextArchiveReference
-from .infra.cache_policy import CacheTtlPrunePolicy, resolve_cache_ttl_prune_policy
-from .infra.schemas import (
-    DEFAULT_BUSINESS_PROTECTED_TOOLS,
-    DEFAULT_CONTEXT_CONFIG,
-    DEFAULT_SOFT_ONLY_TOOLS,
-    TOOL_PROTECTION_CONFIG,
-    CacheUsageFeedback,
-    CompactToolCall,
-    CompressionIntent,
-    ContextCompressOffloadCallback,
-    ContextConfig,
-    ContextOffloadResult,
-    ContextSnapshotCallback,
-    StructuredSummary,
-    ToolProtectionConfig,
-    ToolPruneMode,
-)
-from .infra.session_lock import (
-    acquire_context_lock,
-    clear_all_locks,
-    get_active_session_count,
-    get_current_chat_id,
-    get_locked_session_count,
-    get_session_lock,
-    reset_current_chat_id,
-    set_current_chat_id,
-)
+from __future__ import annotations
 
-# Pipeline 架构
-from .pipeline import (
-    BaseProcessor,
-    CompressProcessor,
-    ContextPipeline,
-    ExplicitCacheProcessor,
-    FilterProcessor,
-    ProcessorContext,
-    ReasoningAnchorProcessor,
-    SessionNotesProcessor,
-    SummarizeProcessor,
-    ThinkingBlockCleaner,
-    build_default_processors,
-    create_default_pipeline,
-)
-from .strategies.compactor import (
-    COMPACT_RULES,
-    compress_messages_async,
-    compress_tool_message_async,
-)
-from .strategies.filter import (
-    FILTER_TOKEN_THRESHOLD,
-    FilteredResult,
-    create_filtered_result,
-    format_filtered_message,
-    should_filter,
-)
-from .strategies.filters import BaseFilter, FilterContext, FilterResult, StructuralFilter
-from .strategies.filters.base import STRUCTURAL_CONTENT_TYPES, detect_content_type
-from .strategies.summary.summarizer import generate_structured_summary, should_summarize
-from .title_recovery import (
-    InvalidGeneratedTitleRecoverySuite,
-    InvalidTitleReason,
-    InvalidTitleTaxonomy,
-    ProvisionalTitleRetryGate,
-    TitleRecoveryConfig,
-    TitleRecoveryState,
-    TitleRecoveryVerdict,
-    TitleValidationResult,
-)
-from .tracking.artifact_tracker import (
-    ArtifactAction,
-    ArtifactRecord,
-    ArtifactTracker,
-    clear_artifact_tracker,
-    create_artifact_tracker,
-    get_all_active_trackers,
-    get_artifact_tracker,
-    get_or_create_artifact_tracker,
-)
-from .tracking.task_metrics import (
-    ArchiveRestoreBlockEvent,
-    CompressionEvent,
-    RefetchEvent,
-    TaskMetrics,
-    clear_task_metrics,
-    create_task_metrics,
-    get_all_active_metrics,
-    get_or_create_task_metrics,
-    get_task_metrics,
-    record_archive_refetch_for_path,
-)
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.agent.context_management.context import AgentContext
+    from myrm_agent_harness.agent.context_management.eviction_marks import (
+        IMMUNE_MARKS,
+        EvictionMark,
+        get_message_marks,
+        has_message_marks,
+        is_eviction_immune,
+        with_message_marks,
+    )
+    from myrm_agent_harness.agent.context_management.infra.archive_reference import ContextArchiveReference
+    from myrm_agent_harness.agent.context_management.infra.cache_policy import (
+        CacheTtlPrunePolicy,
+        resolve_cache_ttl_prune_policy,
+    )
+    from myrm_agent_harness.agent.context_management.infra.schemas import (
+        DEFAULT_BUSINESS_PROTECTED_TOOLS,
+        DEFAULT_CONTEXT_CONFIG,
+        DEFAULT_SOFT_ONLY_TOOLS,
+        TOOL_PROTECTION_CONFIG,
+        CacheUsageFeedback,
+        CompactToolCall,
+        CompressionIntent,
+        ContextCompressOffloadCallback,
+        ContextConfig,
+        ContextOffloadResult,
+        ContextSnapshotCallback,
+        StructuredSummary,
+        ToolProtectionConfig,
+        ToolPruneMode,
+    )
+    from myrm_agent_harness.agent.context_management.infra.session_lock import (
+        acquire_context_lock,
+        clear_all_locks,
+        get_active_session_count,
+        get_current_chat_id,
+        get_locked_session_count,
+        get_session_lock,
+        reset_current_chat_id,
+        set_current_chat_id,
+    )
+    from myrm_agent_harness.agent.context_management.pipeline import (
+        BaseProcessor,
+        CompressProcessor,
+        ContextPipeline,
+        ExplicitCacheProcessor,
+        FilterProcessor,
+        ProcessorContext,
+        ReasoningAnchorProcessor,
+        SessionNotesProcessor,
+        SummarizeProcessor,
+        ThinkingBlockCleaner,
+        build_default_processors,
+        create_default_pipeline,
+    )
+    from myrm_agent_harness.agent.context_management.strategies.compactor.compact_rules import COMPACT_RULES
+    from myrm_agent_harness.agent.context_management.strategies.compactor.compactor import (
+        compress_messages_async,
+        compress_tool_message_async,
+    )
+    from myrm_agent_harness.agent.context_management.strategies.filter import (
+        FILTER_TOKEN_THRESHOLD,
+        FilteredResult,
+        create_filtered_result,
+        format_filtered_message,
+        should_filter,
+    )
+    from myrm_agent_harness.agent.context_management.strategies.filters import (
+        BaseFilter,
+        FilterContext,
+        FilterResult,
+        StructuralFilter,
+    )
+    from myrm_agent_harness.agent.context_management.strategies.filters.base import (
+        STRUCTURAL_CONTENT_TYPES,
+        detect_content_type,
+    )
+    from myrm_agent_harness.agent.context_management.strategies.summary.summarizer import (
+        generate_structured_summary,
+        should_summarize,
+    )
+    from myrm_agent_harness.agent.context_management.title_recovery import (
+        InvalidGeneratedTitleRecoverySuite,
+        InvalidTitleReason,
+        InvalidTitleTaxonomy,
+        ProvisionalTitleRetryGate,
+        TitleRecoveryConfig,
+        TitleRecoveryState,
+        TitleRecoveryVerdict,
+        TitleValidationResult,
+    )
+    from myrm_agent_harness.agent.context_management.tracking.artifact_tracker import (
+        ArtifactAction,
+        ArtifactRecord,
+        ArtifactTracker,
+        clear_artifact_tracker,
+        create_artifact_tracker,
+        get_all_active_trackers,
+        get_artifact_tracker,
+        get_or_create_artifact_tracker,
+    )
+    from myrm_agent_harness.agent.context_management.tracking.task_metrics import (
+        ArchiveRestoreBlockEvent,
+        CompressionEvent,
+        RefetchEvent,
+        TaskMetrics,
+        clear_task_metrics,
+        create_task_metrics,
+        get_all_active_metrics,
+        get_or_create_task_metrics,
+        get_task_metrics,
+        record_archive_refetch_for_path,
+    )
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "COMPACT_RULES": ("myrm_agent_harness.agent.context_management.strategies.compactor.compact_rules", "COMPACT_RULES"),
+    "DEFAULT_BUSINESS_PROTECTED_TOOLS": ("myrm_agent_harness.agent.context_management.infra.schemas", "DEFAULT_BUSINESS_PROTECTED_TOOLS"),
+    "DEFAULT_CONTEXT_CONFIG": ("myrm_agent_harness.agent.context_management.infra.schemas", "DEFAULT_CONTEXT_CONFIG"),
+    "DEFAULT_SOFT_ONLY_TOOLS": ("myrm_agent_harness.agent.context_management.infra.schemas", "DEFAULT_SOFT_ONLY_TOOLS"),
+    "FILTER_TOKEN_THRESHOLD": ("myrm_agent_harness.agent.context_management.strategies.filter", "FILTER_TOKEN_THRESHOLD"),
+    "STRUCTURAL_CONTENT_TYPES": ("myrm_agent_harness.agent.context_management.strategies.filters.base", "STRUCTURAL_CONTENT_TYPES"),
+    "TOOL_PROTECTION_CONFIG": ("myrm_agent_harness.agent.context_management.infra.schemas", "TOOL_PROTECTION_CONFIG"),
+    "AgentContext": ("myrm_agent_harness.agent.context_management.context", "AgentContext"),
+    "ArchiveRestoreBlockEvent": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "ArchiveRestoreBlockEvent"),
+    "ArtifactAction": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "ArtifactAction"),
+    "ArtifactRecord": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "ArtifactRecord"),
+    "ArtifactTracker": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "ArtifactTracker"),
+    "BaseFilter": ("myrm_agent_harness.agent.context_management.strategies.filters", "BaseFilter"),
+    "BaseProcessor": ("myrm_agent_harness.agent.context_management.pipeline", "BaseProcessor"),
+    "CacheTtlPrunePolicy": ("myrm_agent_harness.agent.context_management.infra.cache_policy", "CacheTtlPrunePolicy"),
+    "CacheUsageFeedback": ("myrm_agent_harness.agent.context_management.infra.schemas", "CacheUsageFeedback"),
+    "CompactToolCall": ("myrm_agent_harness.agent.context_management.infra.schemas", "CompactToolCall"),
+    "CompressProcessor": ("myrm_agent_harness.agent.context_management.pipeline", "CompressProcessor"),
+    "CompressionEvent": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "CompressionEvent"),
+    "CompressionIntent": ("myrm_agent_harness.agent.context_management.infra.schemas", "CompressionIntent"),
+    "ContextArchiveReference": ("myrm_agent_harness.agent.context_management.infra.archive_reference", "ContextArchiveReference"),
+    "ContextCompressOffloadCallback": ("myrm_agent_harness.agent.context_management.infra.schemas", "ContextCompressOffloadCallback"),
+    "ContextConfig": ("myrm_agent_harness.agent.context_management.infra.schemas", "ContextConfig"),
+    "ContextOffloadResult": ("myrm_agent_harness.agent.context_management.infra.schemas", "ContextOffloadResult"),
+    "ContextPipeline": ("myrm_agent_harness.agent.context_management.pipeline", "ContextPipeline"),
+    "ContextSnapshotCallback": ("myrm_agent_harness.agent.context_management.infra.schemas", "ContextSnapshotCallback"),
+    "ExplicitCacheProcessor": ("myrm_agent_harness.agent.context_management.pipeline", "ExplicitCacheProcessor"),
+    "FilterContext": ("myrm_agent_harness.agent.context_management.strategies.filters", "FilterContext"),
+    "FilterProcessor": ("myrm_agent_harness.agent.context_management.pipeline", "FilterProcessor"),
+    "FilterResult": ("myrm_agent_harness.agent.context_management.strategies.filters", "FilterResult"),
+    "FilteredResult": ("myrm_agent_harness.agent.context_management.strategies.filter", "FilteredResult"),
+    "IMMUNE_MARKS": ("myrm_agent_harness.agent.context_management.eviction_marks", "IMMUNE_MARKS"),
+    "ProcessorContext": ("myrm_agent_harness.agent.context_management.pipeline", "ProcessorContext"),
+    "ReasoningAnchorProcessor": ("myrm_agent_harness.agent.context_management.pipeline", "ReasoningAnchorProcessor"),
+    "RefetchEvent": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "RefetchEvent"),
+    "SessionNotesProcessor": ("myrm_agent_harness.agent.context_management.pipeline", "SessionNotesProcessor"),
+    "StructuralFilter": ("myrm_agent_harness.agent.context_management.strategies.filters", "StructuralFilter"),
+    "StructuredSummary": ("myrm_agent_harness.agent.context_management.infra.schemas", "StructuredSummary"),
+    "SummarizeProcessor": ("myrm_agent_harness.agent.context_management.pipeline", "SummarizeProcessor"),
+    "TaskMetrics": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "TaskMetrics"),
+    "ThinkingBlockCleaner": ("myrm_agent_harness.agent.context_management.pipeline", "ThinkingBlockCleaner"),
+    "ToolProtectionConfig": ("myrm_agent_harness.agent.context_management.infra.schemas", "ToolProtectionConfig"),
+    "ToolPruneMode": ("myrm_agent_harness.agent.context_management.infra.schemas", "ToolPruneMode"),
+    "EvictionMark": ("myrm_agent_harness.agent.context_management.eviction_marks", "EvictionMark"),
+    "acquire_context_lock": ("myrm_agent_harness.agent.context_management.infra.session_lock", "acquire_context_lock"),
+    "build_default_processors": ("myrm_agent_harness.agent.context_management.pipeline", "build_default_processors"),
+    "clear_all_locks": ("myrm_agent_harness.agent.context_management.infra.session_lock", "clear_all_locks"),
+    "clear_artifact_tracker": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "clear_artifact_tracker"),
+    "clear_task_metrics": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "clear_task_metrics"),
+    "compress_messages_async": ("myrm_agent_harness.agent.context_management.strategies.compactor.compactor", "compress_messages_async"),
+    "compress_tool_message_async": ("myrm_agent_harness.agent.context_management.strategies.compactor.compactor", "compress_tool_message_async"),
+    "create_artifact_tracker": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "create_artifact_tracker"),
+    "create_default_pipeline": ("myrm_agent_harness.agent.context_management.pipeline", "create_default_pipeline"),
+    "create_filtered_result": ("myrm_agent_harness.agent.context_management.strategies.filter", "create_filtered_result"),
+    "create_task_metrics": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "create_task_metrics"),
+    "detect_content_type": ("myrm_agent_harness.agent.context_management.strategies.filters.base", "detect_content_type"),
+    "format_filtered_message": ("myrm_agent_harness.agent.context_management.strategies.filter", "format_filtered_message"),
+    "generate_structured_summary": ("myrm_agent_harness.agent.context_management.strategies.summary.summarizer", "generate_structured_summary"),
+    "get_active_session_count": ("myrm_agent_harness.agent.context_management.infra.session_lock", "get_active_session_count"),
+    "get_all_active_metrics": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "get_all_active_metrics"),
+    "get_all_active_trackers": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "get_all_active_trackers"),
+    "get_artifact_tracker": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "get_artifact_tracker"),
+    "get_current_chat_id": ("myrm_agent_harness.agent.context_management.infra.session_lock", "get_current_chat_id"),
+    "get_locked_session_count": ("myrm_agent_harness.agent.context_management.infra.session_lock", "get_locked_session_count"),
+    "get_message_marks": ("myrm_agent_harness.agent.context_management.eviction_marks", "get_message_marks"),
+    "get_or_create_artifact_tracker": ("myrm_agent_harness.agent.context_management.tracking.artifact_tracker", "get_or_create_artifact_tracker"),
+    "get_or_create_task_metrics": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "get_or_create_task_metrics"),
+    "get_session_lock": ("myrm_agent_harness.agent.context_management.infra.session_lock", "get_session_lock"),
+    "get_task_metrics": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "get_task_metrics"),
+    "has_message_marks": ("myrm_agent_harness.agent.context_management.eviction_marks", "has_message_marks"),
+    "is_eviction_immune": ("myrm_agent_harness.agent.context_management.eviction_marks", "is_eviction_immune"),
+    "record_archive_refetch_for_path": ("myrm_agent_harness.agent.context_management.tracking.task_metrics", "record_archive_refetch_for_path"),
+    "reset_current_chat_id": ("myrm_agent_harness.agent.context_management.infra.session_lock", "reset_current_chat_id"),
+    "resolve_cache_ttl_prune_policy": ("myrm_agent_harness.agent.context_management.infra.cache_policy", "resolve_cache_ttl_prune_policy"),
+    "with_message_marks": ("myrm_agent_harness.agent.context_management.eviction_marks", "with_message_marks"),
+    "set_current_chat_id": ("myrm_agent_harness.agent.context_management.infra.session_lock", "set_current_chat_id"),
+    "should_filter": ("myrm_agent_harness.agent.context_management.strategies.filter", "should_filter"),
+    "should_summarize": ("myrm_agent_harness.agent.context_management.strategies.summary.summarizer", "should_summarize"),
+    "InvalidGeneratedTitleRecoverySuite": ("myrm_agent_harness.agent.context_management.title_recovery", "InvalidGeneratedTitleRecoverySuite"),
+    "InvalidTitleReason": ("myrm_agent_harness.agent.context_management.title_recovery", "InvalidTitleReason"),
+    "InvalidTitleTaxonomy": ("myrm_agent_harness.agent.context_management.title_recovery", "InvalidTitleTaxonomy"),
+    "ProvisionalTitleRetryGate": ("myrm_agent_harness.agent.context_management.title_recovery", "ProvisionalTitleRetryGate"),
+    "TitleRecoveryConfig": ("myrm_agent_harness.agent.context_management.title_recovery", "TitleRecoveryConfig"),
+    "TitleRecoveryState": ("myrm_agent_harness.agent.context_management.title_recovery", "TitleRecoveryState"),
+    "TitleRecoveryVerdict": ("myrm_agent_harness.agent.context_management.title_recovery", "TitleRecoveryVerdict"),
+    "TitleValidationResult": ("myrm_agent_harness.agent.context_management.title_recovery", "TitleValidationResult"),
+}
 
 __all__ = [
-    # schemas
     "COMPACT_RULES",
     "DEFAULT_BUSINESS_PROTECTED_TOOLS",
     "DEFAULT_CONTEXT_CONFIG",
     "DEFAULT_SOFT_ONLY_TOOLS",
-    # filter
     "FILTER_TOKEN_THRESHOLD",
     "STRUCTURAL_CONTENT_TYPES",
     "TOOL_PROTECTION_CONFIG",
-    # context
     "AgentContext",
     "ArchiveRestoreBlockEvent",
-    # artifact_tracker
     "ArtifactAction",
     "ArtifactRecord",
     "ArtifactTracker",
-    # filters
     "BaseFilter",
     "BaseProcessor",
     "CacheTtlPrunePolicy",
@@ -155,7 +257,6 @@ __all__ = [
     "ContextCompressOffloadCallback",
     "ContextConfig",
     "ContextOffloadResult",
-    # pipeline
     "ContextPipeline",
     "ContextSnapshotCallback",
     "ExplicitCacheProcessor",
@@ -171,7 +272,6 @@ __all__ = [
     "StructuralFilter",
     "StructuredSummary",
     "SummarizeProcessor",
-    # task_metrics
     "TaskMetrics",
     "ThinkingBlockCleaner",
     "ToolProtectionConfig",
@@ -200,7 +300,6 @@ __all__ = [
     "get_message_marks",
     "get_or_create_artifact_tracker",
     "get_or_create_task_metrics",
-    # session_lock
     "get_session_lock",
     "get_task_metrics",
     "has_message_marks",
@@ -210,11 +309,8 @@ __all__ = [
     "resolve_cache_ttl_prune_policy",
     "with_message_marks",
     "set_current_chat_id",
-    # filter
     "should_filter",
-    # summarizer
     "should_summarize",
-    # title_recovery
     "InvalidGeneratedTitleRecoverySuite",
     "InvalidTitleReason",
     "InvalidTitleTaxonomy",
@@ -224,3 +320,18 @@ __all__ = [
     "TitleRecoveryVerdict",
     "TitleValidationResult",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

@@ -38,13 +38,6 @@ from collections.abc import AsyncIterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
-
-from myrm_agent_harness.agent.dynamic_workflow.linter import lint_workflow_script
-from myrm_agent_harness.agent.dynamic_workflow.llm_query_tool import (
-    LlmQueryBatchedTool,
-    LlmQueryTool,
-)
 from myrm_agent_harness.agent.dynamic_workflow.notify_stream import (
     drain_notify_queue_nowait,
     iter_notify_events_while_task_runs,
@@ -73,18 +66,13 @@ from myrm_agent_harness.agent.dynamic_workflow.template_validation import (
     apply_template_args,
     can_skip_plan_confirm,
 )
-from myrm_agent_harness.agent.dynamic_workflow.tools import (
-    AskGateCallable,
-    HumanAskTool,
-    NotifyProgressTool,
-    SpawnSubagentTool,
-    SteerChildTool,
-    WorkflowRunGuard,
-)
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
 
 if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
+
     from myrm_agent_harness.agent.base_agent import BaseAgent
+    from myrm_agent_harness.agent.dynamic_workflow.tools import AskGateCallable
     from myrm_agent_harness.agent.sub_agents.types import SubagentCatalog
     from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
 
@@ -155,9 +143,19 @@ async def run_dynamic_workflow_stream(
     harness_root: Path | str | None = None,
 ) -> AsyncIterable[dict[str, object]]:
     """Core Dynamic Workflow Engine with full capability inheritance."""
+    from langchain_core.messages import HumanMessage, SystemMessage
+
+    from myrm_agent_harness.agent.dynamic_workflow.linter import lint_workflow_script
+    from myrm_agent_harness.agent.dynamic_workflow.llm_query_tool import LlmQueryBatchedTool, LlmQueryTool
+    from myrm_agent_harness.agent.dynamic_workflow.tools import (
+        HumanAskTool,
+        NotifyProgressTool,
+        SpawnSubagentTool,
+        SteerChildTool,
+        WorkflowRunGuard,
+    )
     hash_input = f"{chat_id}:{message_id}".encode()
     workflow_id = f"wf_{hashlib.md5(hash_input).hexdigest()[:12]}"
-
     yield {
         "type": "status",
         "step_key": "workflow_init",

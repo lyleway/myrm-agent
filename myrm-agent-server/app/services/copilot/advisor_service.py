@@ -19,7 +19,6 @@ from __future__ import annotations
 import logging
 import re
 
-from langchain_core.messages import HumanMessage, SystemMessage
 from myrm_agent_harness.utils.locale import normalize_locale
 
 from app.core.channel_bridge.config_loader import load_user_configs
@@ -129,6 +128,8 @@ async def ask_advisor(
     invoke_cfg = model_cfg.model_copy(
         update={"temperature": 0.2, "model_kwargs": model_kwargs},
     )
+
+    from langchain_core.messages import HumanMessage, SystemMessage
 
     try:
         llm = await load_llm_from_model_config(invoke_cfg, streaming=False)

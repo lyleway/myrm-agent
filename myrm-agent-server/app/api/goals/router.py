@@ -24,10 +24,10 @@ import logging
 from typing import TYPE_CHECKING, Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException
-from langchain_core.language_models import BaseChatModel
 from myrm_agent_harness.core.features import get_features
 
 from app.api.dependencies import get_optional_llm_for_user, require_safe_path_ids
+from app.core.llm_types import BaseChatModel
 from app.services.agent.goals.goal_controls import (
     NON_TERMINAL_GOAL_STATUSES,
     ControlVerdict,

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
 
-from langchain_core.messages import BaseMessage, HumanMessage, ToolMessage
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage, ToolMessage
 
 _MAX_FOCUS_FILES = 8
 _MAX_FOCUS_MODULES = 8
@@ -136,6 +138,8 @@ def _extract_query_text(query: object) -> str:
 
 
 def _extract_recent_human_texts(chat_history: Sequence[BaseMessage]) -> list[str]:
+    from langchain_core.messages import HumanMessage
+
     texts: list[str] = []
     for message in reversed(chat_history):
         if not isinstance(message, HumanMessage):
@@ -210,6 +214,8 @@ def _build_goal_hint(current_query_text: str, recent_human_texts: Sequence[str])
 
 
 def _extract_failed_tool_call_ids(chat_history: Sequence[BaseMessage]) -> list[str]:
+    from langchain_core.messages import ToolMessage
+
     failed_ids: list[str] = []
     seen: set[str] = set()
 

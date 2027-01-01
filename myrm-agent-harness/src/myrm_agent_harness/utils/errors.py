@@ -24,8 +24,6 @@ import enum
 import logging
 import traceback
 
-from langchain_core.messages import BaseMessage
-
 from myrm_agent_harness.core.security.redact import (
     redact_closed_text,
     redact_for_llm,
@@ -272,6 +270,8 @@ class ModelOutputValidator:
         error_msg = None
 
         try:
+            from langchain_core.messages import BaseMessage
+
             if isinstance(output_data, BaseMessage):
                 content_payload = output_data.content
                 if isinstance(content_payload, str):

@@ -9,9 +9,6 @@ import io
 import logging
 from functools import lru_cache
 
-import qrcode
-from PIL import Image
-
 logger = logging.getLogger(__name__)
 
 
@@ -37,6 +34,8 @@ def generate_qrcode_ascii(data: str, border: int = 1) -> str:
     logger.debug(f"Generating ASCII QR code for: {data}")
 
     try:
+        import qrcode
+
         qr = qrcode.QRCode(
             version=1,
             error_correction=qrcode.constants.ERROR_CORRECT_L,
@@ -88,6 +87,9 @@ def generate_qrcode_image(data: str, size: int = 400) -> bytes:
     logger.debug(f"Generating QR code image for: {data} (size: {size}px)")
 
     try:
+        import qrcode
+        from PIL import Image
+
         qr = qrcode.QRCode(
             version=1,
             error_correction=qrcode.constants.ERROR_CORRECT_M,

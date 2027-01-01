@@ -17,10 +17,6 @@ from __future__ import annotations
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Query
-from myrm_agent_harness.toolkits.wiki.pipeline.corpus_dedup import (
-    CorpusDedupScanner,
-    GroupStatus,
-)
 
 from app.config.deploy_mode import is_local_mode
 
@@ -36,6 +32,11 @@ async def seed_wiki_dedup_fixture(
     """Local dev/test only: write duplicate raw files and run dedup scan."""
     if not is_local_mode():
         raise HTTPException(status_code=404, detail="Not found")
+
+    from myrm_agent_harness.toolkits.wiki.pipeline.corpus_dedup import (
+        CorpusDedupScanner,
+        GroupStatus,
+    )
 
     from app.services.wiki.vault import get_wiki_structure
 

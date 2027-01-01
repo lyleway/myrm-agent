@@ -18,18 +18,21 @@ Chat utility functions. Provides business-config-independent chat history conver
 
 """
 
+from __future__ import annotations
+
 import json
 import logging
 from collections.abc import Mapping, Sequence
-from typing import Literal, cast
-
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from typing import TYPE_CHECKING, Literal, cast
 
 from myrm_agent_harness.utils.text_sanitizer import extract_and_strip_think_blocks
 
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
+
 logger = logging.getLogger(__name__)
 
-ChatHistory = list[BaseMessage]
+ChatHistory = list["BaseMessage"]
 
 ContentItem = str | list[dict[str, object]]
 # entry 格式: [role, content] 或 [role, content, metadata_dict]
@@ -48,6 +51,8 @@ def convert_chat_history_simple(history: object) -> ChatHistory:
     """
     if not history:
         return []
+
+    from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
     if isinstance(history, list) and history and isinstance(history[0], BaseMessage):
         return history

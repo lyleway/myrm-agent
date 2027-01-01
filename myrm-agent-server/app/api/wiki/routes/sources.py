@@ -18,11 +18,11 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from langchain_core.language_models import BaseChatModel
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.dependencies import get_optional_llm_for_user
+from app.core.llm_types import BaseChatModel
 from app.database.connection import get_db
 from app.services.agent.oauth_refresher import GOOGLE_WORKSPACE_ISSUER
 from app.services.integrations.oauth_store import (

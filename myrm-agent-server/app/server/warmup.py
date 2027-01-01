@@ -43,10 +43,16 @@ from app.lifecycle import (
     start_outbound_followup_scheduler,
     warmup_global_browser_pool,
 )
-from app.services.agent.evolution.evolution_runtime import init_evolution_runtime
 from app.services.agent.wakeup_handler import ServerWakeupHandler
 
 logger = logging.getLogger(__name__)
+
+
+async def init_evolution_runtime() -> None:
+    """Deferred import of the evolution runtime initializer for warmup and its test seam."""
+    from app.services.agent.evolution.evolution_runtime import init_evolution_runtime as _init
+
+    await _init()
 
 
 async def _purge_retired_integration_memory() -> None:

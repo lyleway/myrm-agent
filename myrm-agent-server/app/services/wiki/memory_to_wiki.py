@@ -39,22 +39,18 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from langchain_core.language_models import BaseChatModel
+from app.core.llm_types import BaseChatModel
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory import MemoryManager
+    from myrm_agent_harness.toolkits.wiki import (
+        QueryResult,
+        WikiConfig,
+        WikiQueryMode,
+    )
     from myrm_agent_harness.toolkits.wiki.portability.vault_git import VaultGitCommitResult
     from myrm_agent_harness.toolkits.wiki.retrieval.asset_index import WikiAssetIndexer
 
-from myrm_agent_harness.toolkits.wiki import (
-    QueryResult,
-    WikiCompiler,
-    WikiConfig,
-    WikiLinter,
-    WikiQueryEngine,
-    WikiQueryMode,
-    WikiStructure,
-)
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 logger = get_agent_logger(__name__)
@@ -83,6 +79,14 @@ class MemoryToWikiArchiver:
             public_dirs: Optional list of additional mounted public read-only wiki paths
             public_dir_labels: Optional mapping of public dir path or name to display label
         """
+        from myrm_agent_harness.toolkits.wiki import (
+            WikiCompiler,
+            WikiConfig,
+            WikiLinter,
+            WikiQueryEngine,
+            WikiStructure,
+        )
+
         self._llm = llm
         from myrm_agent_harness.toolkits.wiki.core.config import WikiCompileConfig
 

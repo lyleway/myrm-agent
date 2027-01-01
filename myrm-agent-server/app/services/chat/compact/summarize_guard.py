@@ -19,16 +19,16 @@ import logging
 import time as time_module
 from typing import TYPE_CHECKING
 
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage
 from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
 
+from app.core.llm_types import BaseChatModel
 from app.services.chat.compact._constants import (
     COMPACT_INACTIVITY_TIMEOUT_S,
     COMPACT_TOTAL_CEILING_S,
 )
 
 if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
     from myrm_agent_harness.agent.context_management.infra.schemas import (
         StructuredSummary,
     )

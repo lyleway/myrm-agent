@@ -44,38 +44,37 @@ import logging
 import shutil
 import subprocess
 import tempfile
+from importlib import import_module
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.file_parsers.base import (
-    FileParser,
-    PDFHeading,
-    PDFParseResult,
-    PDFTable,
-)
-from myrm_agent_harness.toolkits.file_parsers.container_xml_parser import (
-    EpubParser,
-    OdfParser,
-)
-from myrm_agent_harness.toolkits.file_parsers.content_format_sniff import (
-    sniff_content_format,
-)
-from myrm_agent_harness.toolkits.file_parsers.csv_parser import CsvParser
-from myrm_agent_harness.toolkits.file_parsers.docx import DocxParser
-from myrm_agent_harness.toolkits.file_parsers.excel import ExcelParser
-from myrm_agent_harness.toolkits.file_parsers.ipynb import IpynbParser
-from myrm_agent_harness.toolkits.file_parsers.ocr import OCRLine, OCRParser, OCRResult
-from myrm_agent_harness.toolkits.file_parsers.pdf import PDFPlumberParser
-from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_content_extractor import (
-    PDFExtractConfig,
-    PDFExtractResult,
-    PDFImageContent,
-    extract_pdf_content,
-)
-from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_smart import SmartPDFParser
-from myrm_agent_harness.toolkits.file_parsers.pptx import PptxParser
-from myrm_agent_harness.toolkits.file_parsers.rtf_parser import RtfParser
-from myrm_agent_harness.toolkits.file_parsers.text import TextParser
-from myrm_agent_harness.toolkits.file_parsers.text_decoding import TextDecodingError, decode_text_bytes, read_text_file
+from .base import FileParser
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.file_parsers.base import (
+        PDFHeading,
+        PDFParseResult,
+        PDFTable,
+    )
+    from myrm_agent_harness.toolkits.file_parsers.docx import DocxParser
+    from myrm_agent_harness.toolkits.file_parsers.excel import ExcelParser
+    from myrm_agent_harness.toolkits.file_parsers.ipynb import IpynbParser
+    from myrm_agent_harness.toolkits.file_parsers.ocr import OCRLine, OCRParser, OCRResult
+    from myrm_agent_harness.toolkits.file_parsers.pdf import PDFPlumberParser
+    from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_content_extractor import (
+        PDFExtractConfig,
+        PDFExtractResult,
+        PDFImageContent,
+        extract_pdf_content,
+    )
+    from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_smart import SmartPDFParser
+    from myrm_agent_harness.toolkits.file_parsers.pptx import PptxParser
+    from myrm_agent_harness.toolkits.file_parsers.text import TextParser
+    from myrm_agent_harness.toolkits.file_parsers.text_decoding import (
+        TextDecodingError,
+        decode_text_bytes,
+        read_text_file,
+    )
 
 __all__ = [
     "DocxParser",
@@ -105,6 +104,56 @@ __all__ = [
     "read_text_file",
     "supported_extensions",
 ]
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "DocxParser": ("myrm_agent_harness.toolkits.file_parsers.docx", "DocxParser"),
+    "ExcelParser": ("myrm_agent_harness.toolkits.file_parsers.excel", "ExcelParser"),
+    "IpynbParser": ("myrm_agent_harness.toolkits.file_parsers.ipynb", "IpynbParser"),
+    "OCRLine": ("myrm_agent_harness.toolkits.file_parsers.ocr", "OCRLine"),
+    "OCRParser": ("myrm_agent_harness.toolkits.file_parsers.ocr", "OCRParser"),
+    "OCRResult": ("myrm_agent_harness.toolkits.file_parsers.ocr", "OCRResult"),
+    "PDFExtractConfig": (
+        "myrm_agent_harness.toolkits.file_parsers.pdf.pdf_content_extractor",
+        "PDFExtractConfig",
+    ),
+    "PDFExtractResult": (
+        "myrm_agent_harness.toolkits.file_parsers.pdf.pdf_content_extractor",
+        "PDFExtractResult",
+    ),
+    "PDFHeading": ("myrm_agent_harness.toolkits.file_parsers.base", "PDFHeading"),
+    "PDFImageContent": (
+        "myrm_agent_harness.toolkits.file_parsers.pdf.pdf_content_extractor",
+        "PDFImageContent",
+    ),
+    "PDFParseResult": ("myrm_agent_harness.toolkits.file_parsers.base", "PDFParseResult"),
+    "PDFPlumberParser": ("myrm_agent_harness.toolkits.file_parsers.pdf", "PDFPlumberParser"),
+    "PDFTable": ("myrm_agent_harness.toolkits.file_parsers.base", "PDFTable"),
+    "PptxParser": ("myrm_agent_harness.toolkits.file_parsers.pptx", "PptxParser"),
+    "SmartPDFParser": ("myrm_agent_harness.toolkits.file_parsers.pdf.pdf_smart", "SmartPDFParser"),
+    "TextDecodingError": ("myrm_agent_harness.toolkits.file_parsers.text_decoding", "TextDecodingError"),
+    "TextParser": ("myrm_agent_harness.toolkits.file_parsers.text", "TextParser"),
+    "decode_text_bytes": ("myrm_agent_harness.toolkits.file_parsers.text_decoding", "decode_text_bytes"),
+    "extract_pdf_content": (
+        "myrm_agent_harness.toolkits.file_parsers.pdf.pdf_content_extractor",
+        "extract_pdf_content",
+    ),
+    "read_text_file": ("myrm_agent_harness.toolkits.file_parsers.text_decoding", "read_text_file"),
+}
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))
 
 
 # ====================== Legacy Format Support ======================
@@ -215,58 +264,76 @@ class LegacyFormatParser(FileParser):
 
 # ====================== Parser Registry ======================
 
-_DEFAULT_PDF_PARSER = SmartPDFParser()
+_PARSERS: dict[str, FileParser] | None = None
 
-_OCR_PARSER = OCRParser()
 
-_PARSERS: dict[str, FileParser] = {
-    ".txt": TextParser(),
-    ".md": TextParser(),
-    ".markdown": TextParser(),
-    ".rst": TextParser(),
-    ".text": TextParser(),
-    ".json": TextParser(),
-    ".jsonl": TextParser(),
-    ".yaml": TextParser(),
-    ".yml": TextParser(),
-    ".xml": TextParser(),
-    ".html": TextParser(),
-    ".htm": TextParser(),
-    ".pdf": _DEFAULT_PDF_PARSER,
-    ".docx": DocxParser(),
-    ".doc": LegacyFormatParser(".docx", DocxParser()),
-    ".xlsx": ExcelParser(),
-    ".xls": LegacyFormatParser(".xlsx", ExcelParser()),
-    ".pptx": PptxParser(),
-    ".ppt": LegacyFormatParser(".pptx", PptxParser()),
-    ".ipynb": IpynbParser(),
-    # Image files via OCR (RapidOCR, optional pdf-ocr extra)
-    ".png": _OCR_PARSER,
-    ".jpg": _OCR_PARSER,
-    ".jpeg": _OCR_PARSER,
-    ".tiff": _OCR_PARSER,
-    ".tif": _OCR_PARSER,
-    ".bmp": _OCR_PARSER,
-    ".webp": _OCR_PARSER,
-    ".csv": CsvParser(),
-    ".rtf": RtfParser(),
-    ".epub": EpubParser(),
-    ".odt": OdfParser(".odt"),
-    ".ods": OdfParser(".ods"),
-    ".odp": OdfParser(".odp"),
-}
+def _parsers() -> dict[str, FileParser]:
+    """Build the parser registry on first use so importing the package stays light."""
+    global _PARSERS
+    if _PARSERS is None:
+        from myrm_agent_harness.toolkits.file_parsers.container_xml_parser import EpubParser, OdfParser
+        from myrm_agent_harness.toolkits.file_parsers.csv_parser import CsvParser
+        from myrm_agent_harness.toolkits.file_parsers.docx import DocxParser
+        from myrm_agent_harness.toolkits.file_parsers.excel import ExcelParser
+        from myrm_agent_harness.toolkits.file_parsers.ipynb import IpynbParser
+        from myrm_agent_harness.toolkits.file_parsers.ocr import OCRParser
+        from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_smart import SmartPDFParser
+        from myrm_agent_harness.toolkits.file_parsers.pptx import PptxParser
+        from myrm_agent_harness.toolkits.file_parsers.rtf_parser import RtfParser
+        from myrm_agent_harness.toolkits.file_parsers.text import TextParser
+
+        ocr_parser = OCRParser()
+        _PARSERS = {
+            ".txt": TextParser(),
+            ".md": TextParser(),
+            ".markdown": TextParser(),
+            ".rst": TextParser(),
+            ".text": TextParser(),
+            ".json": TextParser(),
+            ".jsonl": TextParser(),
+            ".yaml": TextParser(),
+            ".yml": TextParser(),
+            ".xml": TextParser(),
+            ".html": TextParser(),
+            ".htm": TextParser(),
+            ".pdf": SmartPDFParser(),
+            ".docx": DocxParser(),
+            ".doc": LegacyFormatParser(".docx", DocxParser()),
+            ".xlsx": ExcelParser(),
+            ".xls": LegacyFormatParser(".xlsx", ExcelParser()),
+            ".pptx": PptxParser(),
+            ".ppt": LegacyFormatParser(".pptx", PptxParser()),
+            ".ipynb": IpynbParser(),
+            ".png": ocr_parser,
+            ".jpg": ocr_parser,
+            ".jpeg": ocr_parser,
+            ".tiff": ocr_parser,
+            ".tif": ocr_parser,
+            ".bmp": ocr_parser,
+            ".webp": ocr_parser,
+            ".csv": CsvParser(),
+            ".rtf": RtfParser(),
+            ".epub": EpubParser(),
+            ".odt": OdfParser(".odt"),
+            ".ods": OdfParser(".ods"),
+            ".odp": OdfParser(".odp"),
+        }
+    return _PARSERS
 
 
 # ====================== Factory Functions ======================
 
 
 def _resolve_parser_extension(file_path: str) -> str:
+    from myrm_agent_harness.toolkits.file_parsers.content_format_sniff import sniff_content_format
+
     path = Path(file_path)
     declared = path.suffix.lower()
     sniffed = sniff_content_format(path)
     if sniffed is None:
         return declared
-    if declared not in _PARSERS:
+    parsers = _parsers()
+    if declared not in parsers:
         return sniffed
     if sniffed != declared:
         return sniffed
@@ -276,10 +343,11 @@ def _resolve_parser_extension(file_path: str) -> str:
 def get_parser(file_path: str) -> FileParser:
     """Get parser for file based on extension with content sniff fallback."""
     ext = _resolve_parser_extension(file_path)
-    parser = _PARSERS.get(ext)
+    parsers = _parsers()
+    parser = parsers.get(ext)
 
     if parser is None:
-        supported = ", ".join(_PARSERS.keys())
+        supported = ", ".join(parsers.keys())
         raise ValueError(f"Unsupported file type: {ext}. Supported: {supported}")
 
     return parser
@@ -292,13 +360,16 @@ def get_file_type(file_path: str) -> str:
 
 def is_supported(file_path: str) -> bool:
     """Check if file type is supported (extension or content sniff)."""
+    from myrm_agent_harness.toolkits.file_parsers.content_format_sniff import sniff_content_format
+
     path = Path(file_path)
     declared = path.suffix.lower()
-    if declared in _PARSERS:
+    parsers = _parsers()
+    if declared in parsers:
         return True
-    return sniff_content_format(path) in _PARSERS
+    return sniff_content_format(path) in parsers
 
 
 def supported_extensions() -> frozenset[str]:
     """The file extensions, lower case with the dot, that have a parser."""
-    return frozenset(_PARSERS)
+    return frozenset(_parsers())

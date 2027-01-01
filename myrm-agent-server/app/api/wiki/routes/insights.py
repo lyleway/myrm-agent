@@ -28,7 +28,6 @@ from datetime import UTC, datetime
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from langchain_core.language_models import BaseChatModel
 from myrm_agent_harness.toolkits.memory import MemoryManager
 from pydantic import BaseModel, Field
 
@@ -41,6 +40,7 @@ from app.api.wiki.routes.schemas import (
     OperationResult,
     WikiGraphResponse,
 )
+from app.core.llm_types import BaseChatModel
 from app.services.wiki import MemoryToWikiArchiver
 
 logger = logging.getLogger(__name__)

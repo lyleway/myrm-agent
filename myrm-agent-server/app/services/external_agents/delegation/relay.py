@@ -23,7 +23,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Literal
 
-from langchain_core.messages import AIMessage, HumanMessage
 from myrm_agent_harness.api.delegation import BriefTurn
 
 from app.services.external_agents.cli_session_store import chat_lineage_holds_session
@@ -59,6 +58,8 @@ def brief_turns(messages: Sequence[object]) -> list[BriefTurn]:
     Anything else a history holds is left out: tool calls and their output, system messages, the custom messages an
     extension injects, and rows that are not messages at all.
     """
+    from langchain_core.messages import AIMessage, HumanMessage
+
     turns: list[BriefTurn] = []
     for message in messages:
         role: Literal["user", "assistant"]

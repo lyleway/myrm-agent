@@ -18,8 +18,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Path
 from fastapi.responses import JSONResponse
-from myrm_agent_harness.agent.sub_agents.checkpoint.saver import SubagentCheckpointStorage
-from myrm_agent_harness.agent.sub_agents.manager import ACTIVE_SUBAGENTS
 
 from app.core.utils.response_utils import error_response, success_response
 from app.services.agent.gateway import get_agent_gateway
@@ -35,6 +33,8 @@ async def list_subagents(
     chat_id: Annotated[str, Path(..., description="The chat session ID")],
 ) -> JSONResponse:
     """Get all active and checkpointed subagents for a given chat session."""
+    from myrm_agent_harness.agent.sub_agents.checkpoint.saver import SubagentCheckpointStorage
+
     gateway = get_agent_gateway()
     info = gateway._session_info.get(chat_id)
 
@@ -149,6 +149,8 @@ async def steer_subagent(
     message: Annotated[str, Body(..., embed=True, description="The steering message")],
 ) -> JSONResponse:
     """Inject a steering message into a running subagent; a message a risk rule holds is refused first."""
+    from myrm_agent_harness.agent.sub_agents.manager import ACTIVE_SUBAGENTS
+
     await reject_if_risky(message, session_id=chat_id)
     manager = ACTIVE_SUBAGENTS.get(task_id)
     if not manager:
@@ -170,6 +172,8 @@ async def cancel_subagent(
     task_id: Annotated[str, Path(..., description="The subagent task ID")],
 ) -> JSONResponse:
     """Cancel a running subagent."""
+    from myrm_agent_harness.agent.sub_agents.manager import ACTIVE_SUBAGENTS
+
     manager = ACTIVE_SUBAGENTS.get(task_id)
     if not manager:
         return error_response(

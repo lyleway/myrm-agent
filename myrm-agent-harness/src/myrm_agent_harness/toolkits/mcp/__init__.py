@@ -39,37 +39,75 @@ MCP toolkit entry point. Aggregates client management, agent tool fetching, conn
 configuration, and security validation for unified MCP protocol support.
 """
 
-from .agent import MCPAgent
-from .annotations import recorded_annotations
-from .client import MCPClientManager, MCPServerConfigProtocol
-from .config import MCPConfig
-from .connection_manager import (
-    MCPConnectionManager,
-    get_mcp_connection,
-    get_mcp_connection_manager,
-)
-from .env_guard import is_dangerous_env_key, sanitize_mcp_env
-from .oauth import (
-    MCPOAuthConfig,
-    MCPOAuthProvider,
-    MCPOAuthRefreshFailure,
-    MCPOAuthToken,
-    MCPOAuthTokenStore,
-    build_authorization_url,
-    generate_pkce_pair,
-    server_origin_of,
-)
-from .placeholders import expand_placeholders, resolve_stdio_launch
-from .result_processing import OversizedResultHandler
-from .schema import get_schema_coercion_stats, reset_schema_coercion_stats
-from .security import (
-    MCPResponseError,
-    MCPResponseValidator,
-    MCPURLValidator,
-    ResolvedURL,
-    URLValidationError,
-)
-from .structured_tool import SafeStructuredTool
+from __future__ import annotations
+
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.mcp.agent import MCPAgent
+    from myrm_agent_harness.toolkits.mcp.annotations import recorded_annotations
+    from myrm_agent_harness.toolkits.mcp.client import MCPClientManager, MCPServerConfigProtocol
+    from myrm_agent_harness.toolkits.mcp.config import MCPConfig
+    from myrm_agent_harness.toolkits.mcp.connection_manager import (
+        MCPConnectionManager,
+        get_mcp_connection,
+        get_mcp_connection_manager,
+    )
+    from myrm_agent_harness.toolkits.mcp.env_guard import is_dangerous_env_key, sanitize_mcp_env
+    from myrm_agent_harness.toolkits.mcp.oauth import (
+        MCPOAuthConfig,
+        MCPOAuthProvider,
+        MCPOAuthRefreshFailure,
+        MCPOAuthToken,
+        MCPOAuthTokenStore,
+        build_authorization_url,
+        generate_pkce_pair,
+        server_origin_of,
+    )
+    from myrm_agent_harness.toolkits.mcp.placeholders import expand_placeholders, resolve_stdio_launch
+    from myrm_agent_harness.toolkits.mcp.result_processing import OversizedResultHandler
+    from myrm_agent_harness.toolkits.mcp.schema import get_schema_coercion_stats, reset_schema_coercion_stats
+    from myrm_agent_harness.toolkits.mcp.security import (
+        MCPResponseError,
+        MCPResponseValidator,
+        MCPURLValidator,
+        ResolvedURL,
+        URLValidationError,
+    )
+    from myrm_agent_harness.toolkits.mcp.structured_tool import SafeStructuredTool
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "MCPAgent": ("myrm_agent_harness.toolkits.mcp.agent", "MCPAgent"),
+    "MCPClientManager": ("myrm_agent_harness.toolkits.mcp.client", "MCPClientManager"),
+    "MCPConfig": ("myrm_agent_harness.toolkits.mcp.config", "MCPConfig"),
+    "MCPConnectionManager": ("myrm_agent_harness.toolkits.mcp.connection_manager", "MCPConnectionManager"),
+    "MCPOAuthConfig": ("myrm_agent_harness.toolkits.mcp.oauth", "MCPOAuthConfig"),
+    "MCPOAuthProvider": ("myrm_agent_harness.toolkits.mcp.oauth", "MCPOAuthProvider"),
+    "MCPOAuthRefreshFailure": ("myrm_agent_harness.toolkits.mcp.oauth", "MCPOAuthRefreshFailure"),
+    "MCPOAuthToken": ("myrm_agent_harness.toolkits.mcp.oauth", "MCPOAuthToken"),
+    "MCPOAuthTokenStore": ("myrm_agent_harness.toolkits.mcp.oauth", "MCPOAuthTokenStore"),
+    "MCPResponseError": ("myrm_agent_harness.toolkits.mcp.security", "MCPResponseError"),
+    "MCPResponseValidator": ("myrm_agent_harness.toolkits.mcp.security", "MCPResponseValidator"),
+    "MCPServerConfigProtocol": ("myrm_agent_harness.toolkits.mcp.client", "MCPServerConfigProtocol"),
+    "MCPURLValidator": ("myrm_agent_harness.toolkits.mcp.security", "MCPURLValidator"),
+    "OversizedResultHandler": ("myrm_agent_harness.toolkits.mcp.result_processing", "OversizedResultHandler"),
+    "ResolvedURL": ("myrm_agent_harness.toolkits.mcp.security", "ResolvedURL"),
+    "SafeStructuredTool": ("myrm_agent_harness.toolkits.mcp.structured_tool", "SafeStructuredTool"),
+    "URLValidationError": ("myrm_agent_harness.toolkits.mcp.security", "URLValidationError"),
+    "build_authorization_url": ("myrm_agent_harness.toolkits.mcp.oauth", "build_authorization_url"),
+    "expand_placeholders": ("myrm_agent_harness.toolkits.mcp.placeholders", "expand_placeholders"),
+    "generate_pkce_pair": ("myrm_agent_harness.toolkits.mcp.oauth", "generate_pkce_pair"),
+    "get_mcp_connection": ("myrm_agent_harness.toolkits.mcp.connection_manager", "get_mcp_connection"),
+    "get_mcp_connection_manager": ("myrm_agent_harness.toolkits.mcp.connection_manager", "get_mcp_connection_manager"),
+    "get_schema_coercion_stats": ("myrm_agent_harness.toolkits.mcp.schema", "get_schema_coercion_stats"),
+    "is_dangerous_env_key": ("myrm_agent_harness.toolkits.mcp.env_guard", "is_dangerous_env_key"),
+    "recorded_annotations": ("myrm_agent_harness.toolkits.mcp.annotations", "recorded_annotations"),
+    "reset_schema_coercion_stats": ("myrm_agent_harness.toolkits.mcp.schema", "reset_schema_coercion_stats"),
+    "resolve_stdio_launch": ("myrm_agent_harness.toolkits.mcp.placeholders", "resolve_stdio_launch"),
+    "sanitize_mcp_env": ("myrm_agent_harness.toolkits.mcp.env_guard", "sanitize_mcp_env"),
+    "server_origin_of": ("myrm_agent_harness.toolkits.mcp.oauth", "server_origin_of"),
+}
 
 __all__ = [
     "MCPAgent",
@@ -102,3 +140,18 @@ __all__ = [
     "sanitize_mcp_env",
     "server_origin_of",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

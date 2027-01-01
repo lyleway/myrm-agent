@@ -16,13 +16,14 @@
 [POS]
 Inspection side of the integrations MCP API; mounted by ``app.api.integrations.router`` under /mcp.
 """
+from __future__ import annotations
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
-from myrm_agent_harness.toolkits.mcp import MCPAgent, recorded_annotations
 from myrm_agent_harness.toolkits.mcp.security import (
     MCPConfigScanResult,
     MCPResponseError,
@@ -53,6 +54,9 @@ from app.services.integrations.mcp_posture import (
     resolve_mcp_config_scan,
 )
 
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.mcp import MCPAgent
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -62,6 +66,8 @@ _mcp_agent_instance: MCPAgent | None = None
 
 def get_mcp_agent() -> MCPAgent:
     """Return the singleton MCPAgent instance."""
+    from myrm_agent_harness.toolkits.mcp import MCPAgent
+
     global _mcp_agent_instance
     if _mcp_agent_instance is None:
         _mcp_agent_instance = MCPAgent()
@@ -249,6 +255,8 @@ async def verify_mcp_service(
                     extra={"reason": e.reason},
                 )
                 instructions_value = None
+
+        from myrm_agent_harness.toolkits.mcp import recorded_annotations
 
         tool_details: list[MCPToolDetail] = []
         runtime_tool_pairs: list[tuple[str, str]] = []

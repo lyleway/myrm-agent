@@ -29,11 +29,13 @@ parameters to another. Every result it returns names that provider.
 
 """
 
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
+from typing import TYPE_CHECKING
 
-from langchain_core.documents import Document
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
@@ -71,6 +73,9 @@ from myrm_agent_harness.toolkits.web_search.providers.search_service_factory imp
     credential_scope_digest,
 )
 
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
+
 SearchServiceType = str
 
 # Configure logging
@@ -106,7 +111,7 @@ class SearchServiceConfig(BaseModel):
         default=None,
         description="Max wall-clock seconds for search() including retries; None derives from timeout and retry settings",
     )
-    provider_chain: list["SearchServiceConfig"] | None = Field(
+    provider_chain: list[SearchServiceConfig] | None = Field(
         default=None,
         description="Priority-ordered provider configs (priority 1 first). When set, search tries each hop on failure.",
     )
