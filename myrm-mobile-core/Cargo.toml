@@ -1,0 +1,34 @@
+[package]
+name = "myrm-mobile-core"
+version = "0.1.0"
+edition = "2021"
+description = "Shared Rust protocol core for Myrm's native mobile clients"
+license = "MIT"
+repository = "https://github.com/lyleway/myrm-agent"
+
+[lib]
+name = "myrm_mobile_core"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+required-features = ["uniffi-cli"]
+
+[features]
+default = []
+uniffi-cli = ["uniffi/cli"]
+
+[dependencies]
+base64 = "0.22.1"
+chacha20poly1305 = "0.10.1"
+getrandom = "0.2.15"
+hmac = "0.12.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+sha2 = "0.10.9"
+thiserror = "1.0"
+unicode-general-category = "1.0"
+uniffi = "0.29.4"
+url = "2.5"
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
