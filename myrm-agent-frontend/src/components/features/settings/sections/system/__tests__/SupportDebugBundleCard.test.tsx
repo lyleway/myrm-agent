@@ -5,8 +5,8 @@ import React from 'react';
 import SupportDebugBundleCard from '../SupportDebugBundleCard';
 import { systemService } from '@/services/system';
 
-// Mock next-intl
-vi.mock('next-intl', () => ({
+// Mock use-intl
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (key: string, params?: Record<string, unknown>) => {
     return `${namespace || 'settings.supportDebugBundle'}.${key}`;
   },

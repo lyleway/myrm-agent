@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - ./terminalKeys (POS: the key table)
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - TerminalHelperKeys: The row of keys a touch keyboard lacks (Esc, Tab, Ctrl+C, Ctrl+D, arrows)
@@ -14,7 +13,7 @@
  */
 
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ReactNode } from 'react';
 import { HELPER_KEYS, type HelperKey } from './terminalKeys';
 

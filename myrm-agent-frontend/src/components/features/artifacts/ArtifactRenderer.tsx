@@ -1,8 +1,7 @@
-'use client';
 
 import React, { memo } from 'react';
-import { useTranslations } from 'next-intl';
-import dynamic from 'next/dynamic';
+import { useTranslations } from 'use-intl';
+import dynamic from '@/lib/dynamic';
 import { Artifact, ArtifactVersion } from '@/store/chat/types';
 import { ArtifactDisplayMode } from '@/store/useArtifactPortalStore';
 import { isSvgType, isMermaidType, isArchitectureType, isDataDashboardType } from './artifactUtils';
@@ -10,14 +9,7 @@ import ArtifactErrorBoundary from './ArtifactErrorBoundary';
 import { getStorageUrl } from '@/lib/api';
 import SkeletonLoader from './renderers/SkeletonLoader';
 import NoPreview from './renderers/NoPreview';
-import {
-  HtmlPreview,
-  ImagePreview,
-  VideoPreview,
-  SvgPreview,
-  AudioPreview,
-  type PickedElement,
-} from './renderers/MediaPreview';
+import type { PickedElement } from './renderers/MediaPreview';
 
 const noopAsync = async () => {};
 const noop = () => {};
@@ -26,6 +18,29 @@ const rendererLoading = (
   <div className="h-full w-full flex items-center justify-center">
     <div className="animate-spin w-8 h-8 border-2 border-muted-foreground/30 border-t-primary rounded-full" />
   </div>
+);
+
+const PreviewLoading = () => rendererLoading;
+
+const HtmlPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.HtmlPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const ImagePreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.ImagePreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const VideoPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.VideoPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const SvgPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.SvgPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+const AudioPreview = dynamic(
+  () => import('./renderers/MediaPreview').then((module) => ({ default: module.AudioPreview })),
+  { ssr: false, loading: PreviewLoading },
 );
 
 const CodePreview = dynamic(() => import('./renderers/CodePreview'), {
@@ -88,11 +103,6 @@ const DiffPreviewDynamic = dynamic(() => import('./renderers/DiffPreview'), {
 });
 
 const ArchitecturePreviewDynamic = dynamic(() => import('./renderers/architecture/ArchitecturePreview'), {
-  ssr: false,
-  loading: () => rendererLoading,
-});
-
-const SpreadsheetEditorDynamic = dynamic(() => import('./renderers/SpreadsheetEditor'), {
   ssr: false,
   loading: () => rendererLoading,
 });
@@ -239,16 +249,6 @@ const InnerRenderer: React.FC<ArtifactRendererProps> = ({
 
   // 表格/电子表格预览
   if (isSpreadsheet) {
-    if (displayMode === ArtifactDisplayMode.Edit && preview_url && /\.(xlsx|xls)$/i.test(filename)) {
-      return (
-        <SpreadsheetEditorDynamic
-          previewUrl={preview_url}
-          filename={filename}
-          onSave={onEditSave ?? noopAsync}
-          onDirty={onEditDirty ?? noop}
-        />
-      );
-    }
     if (displayMode === ArtifactDisplayMode.Code && content) {
       return <CodePreview content={content} language="csv" artifactId={artifact.id} />;
     }

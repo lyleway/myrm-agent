@@ -9,7 +9,7 @@
         Without these entitlements, Apple Notary Service signs successfully
         but the runtime denies:
           - WebView V8 JIT execution
-          - Python/Node sidecar child processes
+          - Python sidecar child processes
           - AppleScript System Events for window text extraction (Appshot)
           - Cloudflared tunnel binary loading
 
@@ -19,8 +19,7 @@
         the audio-input entitlement below to trigger the TCC prompt.
     -->
 
-    <!-- V8: the WebView and the bundled Node.js. Tauri re-signs the Node.js externalBin with this file;
-         under the hardened runtime it dies at start-up without these two keys. -->
+    <!-- V8: the WebView JavaScript engine; under the hardened runtime it cannot start without these two keys. -->
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>

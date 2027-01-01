@@ -7,7 +7,7 @@ import type { RailTurnItem } from '../turnRailModel';
 import { useTurnJump } from '../useTurnJump';
 import { jumpHandlers, kit } from './turnRailKit';
 
-vi.mock('next-intl', async () => (await import('./turnRailKit')).nextIntlMock());
+vi.mock('use-intl', async () => (await import('./turnRailKit')).intlMock());
 vi.mock('@/hooks/shared/useToast', async () => (await import('./turnRailKit')).toastHookMock());
 
 const turn = (turnIndex: number, overrides: Partial<RailTurnItem> = {}): RailTurnItem => ({

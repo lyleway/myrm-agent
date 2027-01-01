@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { ChevronDown, ChevronRight, History, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';

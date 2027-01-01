@@ -12,7 +12,7 @@
  * FlowPad Inline 的请求级路由层。切换以 AbortController 隔离晚到响应；目标不在名单内时回落到会话路由。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { toast } from '@/lib/utils/toast';
 import { buildAgentConfig } from '@/lib/utils/agent-config';

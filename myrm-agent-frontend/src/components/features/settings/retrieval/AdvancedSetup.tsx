@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { IconChevronDown, IconSliders } from '@/components/features/icons/PremiumIcons';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/primitives/collapsible';

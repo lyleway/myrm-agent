@@ -27,6 +27,7 @@ import logging
 
 from fastapi import FastAPI
 
+from app.api.apps.manifest import router as apps_manifest_router
 from app.api.channels.channel_ingress import router as channel_ingress_router
 from app.api.internal.agent_audit import router as internal_agent_audit_router
 from app.api.internal.agent_interrupt import router as internal_agent_interrupt_router
@@ -70,6 +71,7 @@ from app.server.exceptions import general_exception_handler, not_found_handler
 from app.server.lifespan import optimized_lifespan
 from app.server.middlewares import register_middlewares
 from app.server.openapi_security import OPENAPI_API_DESCRIPTION, install_custom_openapi
+from app.server.spa_static import register_spa_static
 
 logger = logging.getLogger(__name__)
 
@@ -110,14 +112,16 @@ app.include_router(internal_skills_killswitch_router)
 app.include_router(openai_compat_router)
 app.include_router(mem0_compat_router)
 app.include_router(webui_router)
+app.include_router(apps_manifest_router)
 
 register_database_operational_handlers(app)
 register_exception_handlers(app)
 app.add_exception_handler(404, not_found_handler)
 app.add_exception_handler(Exception, general_exception_handler)
 # 必须在全部 include_router 之后：以已注册路由表为准，为以斜杠结尾的集合端点补齐「去斜杠」别名，
-# 避免经 Next 代理（尾斜杠被吃掉）后触发跨源 307，导致桌面端会话/项目列表加载失败。
+# 避免经本地代理（尾斜杠被吃掉）后触发跨源 307，导致桌面端会话/项目列表加载失败。
 register_trailing_slash_aliases(app)
+register_spa_static(app)
 
 
 if __name__ == "__main__":

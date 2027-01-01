@@ -6,7 +6,7 @@ import type { RiskRule } from '../risk-rules-types';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

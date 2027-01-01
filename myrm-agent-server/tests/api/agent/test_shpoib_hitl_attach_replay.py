@@ -186,7 +186,7 @@ def test_sse_response_headers_enable_shpoib_cross_origin_reads() -> None:
 
 
 def test_sse_response_headers_keep_a_compressing_proxy_from_buffering_the_stream() -> None:
-    """The Next.js server that relays ``/api/v1`` gzips what it may; a quiet attach stream would then deliver nothing."""
+    """The local proxy in front of ``/api/v1`` gzips what it may; a quiet attach stream would then deliver nothing."""
     directives = {part.strip() for part in SSE_RESPONSE_HEADERS["Cache-Control"].split(",")}
     assert {"no-cache", "no-transform"} <= directives
 

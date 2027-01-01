@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import ThemeMediaUploadField from '@/components/features/theme/shared/ThemeMediaUploadField';
 import ThemePresetGrid from '@/components/features/theme/shared/ThemePresetGrid';

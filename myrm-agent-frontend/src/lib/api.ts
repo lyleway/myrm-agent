@@ -4,7 +4,9 @@
  * - @/lib/api-url::API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getBackendOrigin, getStorageUrl, getWebuiUrl, getWsUrl (POS: URL 拼接层)
  * - @/lib/api-error::ApiError, inferRetriable, inferSeverity (POS: API 错误模型层)
  * - @/lib/api-error-toast::showApiError (POS: API 错误提示层)
- * - @/lib/mobileRemote::remoteFetch, remoteFetchNow, isMobileRemoteSurface (POS: 远程通道传输：远程页面上加解密请求与响应，本机页面原样 fetch；以及当前页是否为配对手机的遥控面)
+ * - @/lib/mobileRemotePath::isMobileRemoteSurface (POS: 当前页是否为配对手机遥控面)
+ * - @/lib/mobileRemoteBridge::getMobileRemoteFetchNow (POS: 移动页已登记的封锁即发请求)
+ * - @/lib/mobileRemote (POS: 仅手机遥控面动态加载的加密封锁传输实现)
  *
  * [OUTPUT]
  * - API_BASE_URL / BACKEND_BASE_URL / getApiUrl / getBackendOrigin / getWebuiUrl / getWsUrl / getStorageUrl: 重新导出 `@/lib/api-url` 的 URL 拼接工具，调用方只认本入口。
@@ -27,7 +29,8 @@ import {
 } from '@/lib/deploy-mode';
 import { BACKEND_UNREACHABLE_CODE, resolveBackendUnreachableMessage } from '@/lib/local-backend-dev';
 import { clearAuthToken } from '@/lib/guest';
-import { isMobileRemoteSurface, remoteFetch, remoteFetchNow } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
+import { getMobileRemoteFetchNow } from '@/lib/mobileRemoteBridge';
 import { getClientLocale, resolveBackendLocale } from '@/lib/utils/locale';
 
 const AUTH_LOGIN_PATH = buildAuthLoginPath();
@@ -63,7 +66,7 @@ function withRequestDefaults(options: RequestInit, signal: AbortSignal | undefin
       ? Object.fromEntries(options.headers.entries())
       : ((options.headers as Record<string, string> | undefined) ?? {});
   return {
-    // 强制禁用 Next.js 缓存，防止在开发模式下缓存 502/ECONNREFUSED 错误
+    // 强制禁用浏览器 HTTP 缓存，防止在开发模式下缓存 502/ECONNREFUSED 错误
     cache: 'no-store',
     ...options,
     headers: incomingHeaders,
@@ -80,9 +83,16 @@ function withRequestDefaults(options: RequestInit, signal: AbortSignal | undefin
  * 请求必须同步发出：标签页关闭时，`fetchWithTimeout` 先 await 的就绪探测之后的代码可能永远不会执行。
  */
 export const fetchOnPageExit = (endpoint: string, options: RequestInit = {}): void => {
-  remoteFetchNow(getApiUrl(endpoint), { ...withRequestDefaults(options, undefined), keepalive: true }).catch(
-    () => undefined,
-  );
+  const request = { ...withRequestDefaults(options, undefined), keepalive: true };
+  const url = getApiUrl(endpoint);
+  if (isMobileRemoteSurface()) {
+    const sendSealed = getMobileRemoteFetchNow();
+    if (sendSealed) {
+      sendSealed(url, request).catch(() => undefined);
+    }
+    return;
+  }
+  fetch(url, request).catch(() => undefined);
 };
 
 /**
@@ -111,7 +121,10 @@ export const fetchWithTimeout = async (
   const combinedSignal = signals.length > 0 ? AbortSignal.any(signals) : undefined;
 
   try {
-    const response = await remoteFetch(url, withRequestDefaults(options, combinedSignal));
+    const request = withRequestDefaults(options, combinedSignal);
+    const response = isMobileRemoteSurface()
+      ? await (await import('@/lib/mobileRemote')).remoteFetch(url, request)
+      : await fetch(url, request);
 
     // 全局 401/403 强制登出拦截 (底层 Fetch 拦截)
     if (response.status === 401) {

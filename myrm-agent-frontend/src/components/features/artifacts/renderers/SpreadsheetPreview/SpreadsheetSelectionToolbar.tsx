@@ -1,8 +1,8 @@
-'use client';
 
+import { MessageSquarePlus as MessageAdd01Icon, Copy as Copy01Icon, X as Cancel01Icon } from 'lucide-react';
 import React, { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
-import { MessageAdd01Icon, Copy01Icon, Cancel01Icon } from 'hugeicons-react';
+import { useTranslations } from 'use-intl';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';

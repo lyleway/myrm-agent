@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useMemo, useRef } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { Timer, Terminal, FileCode2, Clock, AlertTriangle, Cpu } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -18,7 +18,7 @@ const chat: ChatItem = {
   source: 'web',
 };
 
-const t = ((key: string) => key) as ReturnType<typeof import('next-intl').useTranslations>;
+const t = ((key: string) => key) as ReturnType<typeof import('use-intl').useTranslations>;
 
 const baseProps = {
   pinIndex: 1,

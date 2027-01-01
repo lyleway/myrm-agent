@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useWikiImport::WikiImportController (POS: 对话框开关与回调), ../wiki (POS: 导入冲突 / 安全提示 / 链接 / 视频对话框)

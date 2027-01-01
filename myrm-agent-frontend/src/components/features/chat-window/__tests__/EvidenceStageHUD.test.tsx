@@ -5,7 +5,7 @@ import React from 'react';
 import { EvidenceStageHUD } from '../EvidenceStageHUD';
 import type { ProgressItem } from '@/store/chat/types/progress';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (key: string, params?: Record<string, unknown>) => {
     if (params?.count !== undefined) {
       return `${namespace || 'common'}.${key}:${params.count}`;

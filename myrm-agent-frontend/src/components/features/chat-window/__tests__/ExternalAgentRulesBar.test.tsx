@@ -23,7 +23,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 const translate = (key: string, values?: Record<string, string>) =>
   values === undefined ? key : `${key}:${JSON.stringify(values)}`;
 
-vi.mock('next-intl', () => ({ useTranslations: () => translate, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => translate, useLocale: () => 'en' }));
 
 const HOUR = 3_600_000;
 

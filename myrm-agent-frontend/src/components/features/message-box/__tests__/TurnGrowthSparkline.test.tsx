@@ -10,7 +10,7 @@ const translate = vi.hoisted(() => (key: string, params?: Record<string, unknown
   return key;
 });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => translate,
 }));
 

@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/hooks/terminal/useTerminalConnection::TerminalConnectionState (POS: where the attachment stands)
  * - @/lib/utils/classnameUtils::cn
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - TerminalStatusBanner: A pill over the terminal that says what the attachment is doing, once it is not simply live
@@ -15,7 +14,7 @@
  */
 
 import { Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { TerminalConnectionState } from '@/hooks/terminal/useTerminalConnection';
 import { cn } from '@/lib/utils/classnameUtils';
 

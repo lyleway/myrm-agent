@@ -1,10 +1,9 @@
-'use client';
 
 import { memo, type ComponentType, useSyncExternalStore } from 'react';
-import { useTranslations } from 'next-intl';
-import Link from 'next/link';
-import { Settings, Sidebar, Plug, Briefcase, FolderKanban } from 'lucide-react';
-import { AiGenerativeIcon } from 'hugeicons-react';
+import { useTranslations } from 'use-intl';
+import Link from '@/lib/router-link';
+import { Settings, Sidebar, Plug, Briefcase, FolderKanban, Sparkles as AiGenerativeIcon } from 'lucide-react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';
 import { isRemoteGatewayActive } from '@/lib/deploy-mode';

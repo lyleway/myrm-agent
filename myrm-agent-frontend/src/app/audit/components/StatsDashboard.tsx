@@ -1,12 +1,12 @@
-'use client';
 
 import { useState, useEffect } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale } from 'use-intl';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';
 import { Loader2, Activity, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import { Progress } from '@/components/primitives/progress';
 import { localizeReactNode } from '@/lib/utils/locale';
+import { getApiUrl } from '@/lib/api-url';
 
 interface BashExecutionStats {
   total_commands: number;
@@ -30,7 +30,7 @@ const StatsDashboard = () => {
   const fetchStats = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/v1/audit/bash/stats');
+      const response = await fetch(getApiUrl('/audit/bash/stats'));
       if (!response.ok) {
         throw new Error('Failed to fetch stats');
       }

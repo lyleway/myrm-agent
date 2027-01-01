@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { render } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import useChatStore from '@/store/useChatStore';
@@ -23,7 +23,7 @@ const navigationMock = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     replace: navigationMock.replace,
     push: navigationMock.push,
@@ -33,8 +33,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/',
 }));
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 vi.mock('../Chat', () => ({ default: () => <div data-testid="chat-view">Chat Stream</div> }));
 vi.mock('../EmptyChat', () => ({ default: () => <textarea aria-label="message input" /> }));
@@ -84,9 +84,9 @@ let sendMessageMock = vi.fn<typeof originalSendMessage>();
 
 function renderWindow(locale: keyof typeof CATALOGS) {
   render(
-    <NextIntlClientProvider locale={locale} messages={CATALOGS[locale]} onError={ignoreIntlError}>
+    <IntlProvider locale={locale} messages={CATALOGS[locale]} onError={ignoreIntlError}>
       <ChatWindow id="session-inspector-1" />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

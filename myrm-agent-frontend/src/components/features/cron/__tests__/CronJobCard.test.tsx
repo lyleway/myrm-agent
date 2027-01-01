@@ -33,11 +33,11 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => mocks.translate,
   useLocale: () => 'en',
 }));
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError } }));

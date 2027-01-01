@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * next-intl::useTranslations (POS: Locale string resolver for task-card copy)
+ * use-intl::useTranslations (POS: Locale string resolver for task-card copy)
  * @/components/primitives/button::Button (POS: Shared clickable action primitive)
  * @/store/tasks/types::TaskError (POS: Task error shape from task subscription state)
  *
@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { AlertCircle, RotateCcw } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/primitives/button';
 import { redactErrorMessage } from '@/lib/utils/error-handling';

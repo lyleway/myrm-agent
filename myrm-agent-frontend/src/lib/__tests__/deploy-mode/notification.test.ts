@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getNotificationStreamUrl } from '@/lib/deploy-mode';
 
-const ENV_KEYS = ['NEXT_PUBLIC_DEPLOY_MODE', 'NEXT_PUBLIC_API_BASE_URL', 'NEXT_PUBLIC_BACKEND_BASE_URL'] as const;
+const ENV_KEYS = ['VITE_DEPLOY_MODE', 'VITE_API_BASE_URL', 'VITE_BACKEND_BASE_URL'] as const;
 
 function snapshotEnv(): Record<string, string | undefined> {
   return Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
@@ -44,23 +44,23 @@ describe('getNotificationStreamUrl', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the Tauri webview same-origin even when a backend base is configured', () => {
-    process.env.NEXT_PUBLIC_BACKEND_BASE_URL = 'http://127.0.0.1:8080';
+  it('connects the Tauri webview directly to the loopback backend', () => {
+    process.env.VITE_BACKEND_BASE_URL = 'http://127.0.0.1:8080';
     (window as unknown as Record<string, unknown>).__TAURI__ = {};
 
-    expect(getNotificationStreamUrl()).toBe('/api/v1/notifications/stream');
+    expect(getNotificationStreamUrl()).toBe('http://127.0.0.1:8080/api/v1/notifications/stream');
   });
 
   it('keeps a loopback WebUI same-origin', () => {
     setHostname('127.0.0.1');
-    delete process.env.NEXT_PUBLIC_DEPLOY_MODE;
+    delete process.env.VITE_DEPLOY_MODE;
 
     expect(getNotificationStreamUrl()).toBe('/api/v1/notifications/stream');
   });
 
   it('uses the configured backend for a remote (non-loopback) host', () => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
-    process.env.NEXT_PUBLIC_BACKEND_BASE_URL = 'https://backend.example.com';
+    process.env.VITE_DEPLOY_MODE = 'sandbox';
+    process.env.VITE_BACKEND_BASE_URL = 'https://backend.example.com';
     setHostname('cp.example.com');
 
     expect(getNotificationStreamUrl()).toBe('https://backend.example.com/api/v1/notifications/stream');

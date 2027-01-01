@@ -12,7 +12,7 @@ vi.mock('@/services/chatHistorySearch', () => ({
   searchCitableChats: (...args: unknown[]) => searchCitableChatsMock(...args),
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
 }));
 

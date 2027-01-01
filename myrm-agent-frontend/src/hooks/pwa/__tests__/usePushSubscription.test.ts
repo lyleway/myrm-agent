@@ -20,7 +20,7 @@ const mobile = vi.hoisted(() => ({
   setSurface: vi.fn(),
 }));
 
-vi.mock('@/lib/mobileRemote', () => ({ isMobileRemoteSurface: () => mobile.surface }));
+vi.mock('@/lib/mobileRemotePath', () => ({ isMobileRemoteSurface: () => mobile.surface }));
 vi.mock('@/lib/mobilePairStore', () => ({
   enableDurableMobilePair: () => mobile.enableDurable(),
   clearDurableMobilePair: () => mobile.clearDurable(),

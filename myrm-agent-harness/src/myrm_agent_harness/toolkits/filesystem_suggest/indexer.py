@@ -32,7 +32,6 @@ _IGNORED_DIRS = frozenset(
         ".hg",
         ".svn",
         ".cache",
-        ".next",
         ".nuxt",
         ".pytest_cache",
         ".ruff_cache",

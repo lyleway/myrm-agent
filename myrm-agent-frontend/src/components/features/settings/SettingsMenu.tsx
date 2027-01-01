@@ -1,41 +1,11 @@
-'use client';
 
 import { memo, useMemo, useState, useCallback, useEffect, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isSandbox, showsLocalIntegrationTabs } from '@/lib/deploy-mode';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
-import {
-  User,
-  LayoutDashboard,
-  Sliders,
-  Palette,
-  Server,
-  Plug,
-  Search,
-  Code,
-  Settings,
-  Timer,
-  Radio,
-  Shield,
-  Activity,
-  Globe,
-  KeyRound,
-  BookOpen,
-  Archive,
-  Columns,
-  Wand2,
-  Sparkles,
-  ChevronDown,
-  ChevronUp,
-  XCircle,
-  Brain,
-  Cable,
-  Share2,
-  Building2,
-  Link2,
-} from 'lucide-react';
-import { AiNetworkIcon } from 'hugeicons-react';
+import { User, LayoutDashboard, Sliders, Palette, Server, Plug, Search, Code, Settings, Timer, Radio, Shield, Activity, Globe, KeyRound, BookOpen, Archive, Columns, Wand2, Sparkles, ChevronDown, ChevronUp, XCircle, Brain, Cable, Share2, Building2, Link2, Network as AiNetworkIcon } from 'lucide-react';
+
 import type { SettingsTab } from './settingsRoutes';
 
 export type SettingsGroup = 'personal' | 'ai-core' | 'ai-tools' | 'knowledge' | 'integration' | 'system';

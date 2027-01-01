@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * 全局快捷键录制输入框：聚焦即录制，Esc 取消，Backspace/Delete 清空。
  */
 
 import { memo, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 
 const ShortcutRecorder = memo<{

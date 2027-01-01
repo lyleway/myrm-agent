@@ -4,7 +4,7 @@ import { destructiveTool, kit, readOnlyTool, serverConfig, toolsRead, writableTo
 import { expandFilter, filterToggle, listedTools, renderSelector, toolBox } from './mcpToolRender';
 
 vi.mock('@/services/llm-config', async () => (await import('./mcpToolKit')).llmConfigMock());
-vi.mock('next-intl', async () => (await import('./mcpToolKit')).nextIntlMock());
+vi.mock('use-intl', async () => (await import('./mcpToolKit')).intlMock());
 
 beforeEach(() => {
   kit.fetchMCPTools.mockReset();

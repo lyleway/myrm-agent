@@ -4,23 +4,25 @@
 //! - 窗口标签、「关闭到托盘」设置值与应用窗口的现状（由 `app::setup` 的窗口事件处理传入；本文件不依赖窗口句柄与应用状态）
 //!
 //! [OUTPUT]
-//! - CloseAction: 窗口收到关闭请求时的处置（`HideToTray` 藏起主窗口 / `HideApp` 藏起有托盘项的应用窗口 /
-//!   `ConfirmQuit` 拦下关闭并走退出确认 / `Proceed` 放行）
+//! - CloseAction: 窗口收到关闭请求时的处置（`ReleaseToTray` 保存草稿后销毁主窗口、应用留在托盘 /
+//!   `HideApp` 藏起有托盘项的应用窗口 / `ConfirmQuit` 拦下关闭并走退出确认 / `Proceed` 放行）
 //! - AppWindows: 应用窗口的现状（该窗口的应用有无托盘项、一共开着几个应用窗口）
 //! - on_close_requested: 按窗口标签、「关闭到托盘」设置与应用窗口现状给出处置
-//! - destroyed_stops_app: 该窗口被销毁时是否意味着应用退出
+//! - DestroyedAction / on_window_destroyed: 主窗口销毁时是保留客户端（释放窗口）还是退出客户端
 //! - is_user_window: 窗口是否是用户还在用的从属窗口（会话窗与已安装应用的窗口）
 //! - drops_dock_icon: 主窗口藏进托盘后，macOS 是否该退成 Accessory（Dock 图标消失）
 //!
 //! [POS]
-//! 「关闭到托盘」与「窗口销毁即停机」承诺的是主窗口：设置文案只说"关闭主窗口时应用将在后台继续运行"。
+//! 「关闭到托盘」只承诺主窗口：设置文案说保存草稿并释放窗口，应用在后台继续运行。
 //! 会话窗、宠物层、应用窗、帷幕与审批高亮都是按需建、用完即销的从属窗口，被关闭就是被关闭——
 //! 若被拦成永不销毁的隐藏窗，会把 macOS 切成 Accessory（主窗口仍开着，Dock 图标却消失）；
 //! 若销毁被当作应用退出，会把前后端一并停掉。
 //! 唯一的例外是有托盘项的应用窗口：用户授权了它常驻，关闭只是藏起来（主窗口开着时 Dock 图标不受影响），
 //! 真正退出走托盘菜单的「退出应用」。
-//! 主窗口在「关闭到托盘」关着时的关闭就是退出主进程，应用窗口因此一并消失，所以此时要先走退出确认。
-//! 主窗口藏进托盘时 macOS 退成 Accessory 会带走 Dock 图标与 Cmd+Tab 条目：此时若还有会话窗或应用窗开着，
+//! 主窗口在「关闭到托盘」关着时的关闭就是退出客户端，应用窗口因此一并消失，所以此时要先走退出确认。
+//! 「关闭到托盘」开着时关闭主窗口执行 `ReleaseToTray`：先让页面保存草稿，再销毁主窗口释放 WebView 内存；
+//! 应用留在托盘继续运行，本地托管服务不被停掉，托盘再次唤起时重建主窗口。
+//! 主窗口释放后 macOS 退成 Accessory 会带走 Dock 图标与 Cmd+Tab 条目：此时若还有会话窗或应用窗开着，
 //! 它们仍在屏幕上却没有路回去，所以 Dock 图标留到最后一个这样的窗口消失为止。
 
 use crate::commands::app_surface::artifact_id_of;
@@ -31,8 +33,8 @@ const MAIN_WINDOW_LABEL: &str = "main";
 /// 窗口收到关闭请求时的处置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CloseAction {
-    /// 拦截关闭，把主窗口藏进托盘，应用继续在后台运行。
-    HideToTray,
+    /// 拦截关闭，先让前端保存草稿，再销毁主窗口释放内存；应用与本地托管继续在托盘运行。
+    ReleaseToTray,
     /// 拦截关闭，只把有托盘项的应用窗口藏起来。
     HideApp,
     /// 拦截关闭，改走退出确认（确认后才真的退出）。
@@ -57,7 +59,7 @@ pub(super) fn on_close_requested(
 ) -> CloseAction {
     if label == MAIN_WINDOW_LABEL {
         return match (close_to_tray, app_windows.open) {
-            (true, _) => CloseAction::HideToTray,
+            (true, _) => CloseAction::ReleaseToTray,
             (false, 0) => CloseAction::Proceed,
             (false, _) => CloseAction::ConfirmQuit,
         };
@@ -69,9 +71,22 @@ pub(super) fn on_close_requested(
     }
 }
 
-/// 该窗口被销毁时是否意味着应用退出（走优雅停机并结束进程）。
-pub(super) fn destroyed_stops_app(label: &str) -> bool {
-    label == MAIN_WINDOW_LABEL
+/// 窗口销毁后的客户端去向。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DestroyedAction {
+    /// 保留客户端进程与本地托管；主窗口释放时可从托盘重建。
+    KeepRunning,
+    /// 退出客户端：走优雅停机并结束进程。
+    StopApp,
+}
+
+/// 主窗口销毁只有在不是「保存草稿后释放窗口」时才退出客户端；从属窗口销毁从不退出客户端。
+pub(super) fn on_window_destroyed(label: &str, released_to_tray: bool) -> DestroyedAction {
+    if label == MAIN_WINDOW_LABEL && !released_to_tray {
+        DestroyedAction::StopApp
+    } else {
+        DestroyedAction::KeepRunning
+    }
 }
 
 /// 用户还在用的从属窗口：会话窗与已安装应用的窗口。宠物层、帷幕与审批高亮是系统叠层，不算。
@@ -91,8 +106,8 @@ pub(super) fn drops_dock_icon(main_in_use: bool, user_windows_in_use: usize) -> 
 #[cfg(test)]
 mod tests {
     use super::{
-        destroyed_stops_app, drops_dock_icon, is_user_window, on_close_requested, AppWindows,
-        CloseAction,
+        drops_dock_icon, is_user_window, on_close_requested, on_window_destroyed, AppWindows,
+        CloseAction, DestroyedAction,
     };
 
     const SECONDARY_LABELS: [&str; 7] = [
@@ -118,10 +133,10 @@ mod tests {
     }
 
     #[test]
-    fn main_window_hides_to_tray_only_when_the_setting_is_on() {
+    fn main_window_releases_to_tray_only_when_the_setting_is_on() {
         assert_eq!(
             on_close_requested("main", true, NO_APPS),
-            CloseAction::HideToTray
+            CloseAction::ReleaseToTray
         );
         assert_eq!(
             on_close_requested("main", false, NO_APPS),
@@ -135,10 +150,10 @@ mod tests {
             on_close_requested("main", false, apps(false, 2)),
             CloseAction::ConfirmQuit
         );
-        // 关闭到托盘开着时主窗口只是藏起来，应用窗口不受影响，不需要确认。
+        // 关闭到托盘开着时主窗口释放到托盘，应用窗口不受影响，不需要确认。
         assert_eq!(
             on_close_requested("main", true, apps(false, 2)),
-            CloseAction::HideToTray
+            CloseAction::ReleaseToTray
         );
     }
 
@@ -207,10 +222,20 @@ mod tests {
     }
 
     #[test]
-    fn only_the_main_window_destroy_stops_the_app() {
-        assert!(destroyed_stops_app("main"));
+    fn only_destroying_the_main_window_without_release_stops_the_client() {
+        assert_eq!(on_window_destroyed("main", false), DestroyedAction::StopApp);
+        assert_eq!(
+            on_window_destroyed("main", true),
+            DestroyedAction::KeepRunning
+        );
         for label in SECONDARY_LABELS {
-            assert!(!destroyed_stops_app(label), "{label}");
+            for released in [true, false] {
+                assert_eq!(
+                    on_window_destroyed(label, released),
+                    DestroyedAction::KeepRunning,
+                    "{label} released={released}"
+                );
+            }
         }
     }
 }

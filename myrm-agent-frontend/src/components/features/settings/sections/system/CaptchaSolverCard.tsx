@@ -6,10 +6,9 @@
  * [POS] CAPTCHA 自动解决配置卡片。支持启用/禁用和 API Key 输入；已存配置读到后才渲染，读不到则不渲染。
  */
 
-'use client';
 
 import { memo, useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconShield } from '@/components/features/icons/PremiumIcons';
 import { Switch } from '@/components/primitives/switch';
 import { getConfigSyncManager, type CaptchaSolverConfigValue } from '@/services/config';

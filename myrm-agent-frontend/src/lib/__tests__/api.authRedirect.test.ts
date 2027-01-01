@@ -48,7 +48,7 @@ describe('authentication failure redirect, by where the page was opened', () => 
     localStorage: globalThis.localStorage,
     sessionStorage: globalThis.sessionStorage,
     fetch: globalThis.fetch,
-    deployMode: process.env.NEXT_PUBLIC_DEPLOY_MODE,
+    deployMode: process.env.VITE_DEPLOY_MODE,
   };
   let localStorageStub: Storage;
   let fetchStub: ReturnType<typeof vi.fn>;
@@ -81,7 +81,7 @@ describe('authentication failure redirect, by where the page was opened', () => 
   }
 
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+    process.env.VITE_DEPLOY_MODE = 'local';
     localStorageStub = memoryStorage();
     localStorageStub.setItem('auth_token', 'signed-in');
     fetchStub = vi.fn();
@@ -98,9 +98,9 @@ describe('authentication failure redirect, by where the page was opened', () => 
     defineGlobal('sessionStorage', originals.sessionStorage);
     defineGlobal('fetch', originals.fetch);
     if (originals.deployMode === undefined) {
-      delete process.env.NEXT_PUBLIC_DEPLOY_MODE;
+      delete process.env.VITE_DEPLOY_MODE;
     } else {
-      process.env.NEXT_PUBLIC_DEPLOY_MODE = originals.deployMode;
+      process.env.VITE_DEPLOY_MODE = originals.deployMode;
     }
   });
 
@@ -208,7 +208,7 @@ describe('authentication failure redirect, by where the page was opened', () => 
 
   describe('a sandbox build', () => {
     beforeEach(() => {
-      process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
+      process.env.VITE_DEPLOY_MODE = 'sandbox';
     });
 
     it.each([401, 403])('signs out on a %s response', async (status) => {

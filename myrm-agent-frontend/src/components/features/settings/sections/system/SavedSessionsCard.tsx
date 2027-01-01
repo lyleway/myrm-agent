@@ -12,10 +12,9 @@
  * (cookies/localStorage) with domain, expiry status, and management actions.
  */
 
-'use client';
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconKey, IconTrash, IconRefresh } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import { toast } from '@/lib/utils/toast';

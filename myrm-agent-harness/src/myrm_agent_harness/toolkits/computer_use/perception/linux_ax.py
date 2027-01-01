@@ -31,12 +31,15 @@ _INTERACTIVE_ROLES: frozenset[str] = frozenset(
         "check box",
         "text",
         "entry",
+        "password text",
         "menu item",
         "radio button",
         "combo box",
         "link",
     }
 )
+# The entries a fill reaches through their editable text interface; a password entry is one of them.
+_TEXT_ENTRY_ROLES: frozenset[str] = frozenset({"text", "entry", "password text"})
 
 
 @dataclass(frozen=True)
@@ -225,7 +228,7 @@ def _try_pyatspi_snapshot(
             name=item.name,
             bbox=item.bbox,
             backend_key=item.backend_key,
-            actions=(("click", "fill") if item.role in {"text", "entry"} else ("click",)),
+            actions=(("click", "fill") if item.role in _TEXT_ENTRY_ROLES else ("click",)),
         )
         if len(refs) >= _MAX_ELEMENTS:
             break

@@ -1,7 +1,6 @@
-'use client';
 
 import { ShieldCheck, ShieldX } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { HoldToApproveButton } from './HoldToApproveButton';
 import VisualApprovalRequestRenderer from '@/components/features/chat-window/approval/VisualApprovalRequestRenderer';

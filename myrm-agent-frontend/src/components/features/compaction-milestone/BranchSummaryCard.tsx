@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - BranchSummaryEntry from ./compactionTypes
- * - useTranslations from next-intl (namespace: 'compaction.branchSummary')
+ * - useTranslations from use-intl (namespace: 'compaction.branchSummary')
  *
  * [OUTPUT]
  * - BranchSummaryCard: Cross-branch experience fly-line card with warp-back action
@@ -14,7 +13,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { GitBranch, GitFork, ArrowUpRight, Lightbulb } from 'lucide-react';
 import type { BranchSummaryEntry } from './compactionTypes';
 

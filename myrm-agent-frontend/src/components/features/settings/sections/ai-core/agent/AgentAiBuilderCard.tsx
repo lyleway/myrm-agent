@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  */
 
 import { Loader2, Sparkles, Wand2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { Textarea } from '@/components/primitives/textarea';
 import { isImeComposing } from '@/lib/utils/imeUtils';

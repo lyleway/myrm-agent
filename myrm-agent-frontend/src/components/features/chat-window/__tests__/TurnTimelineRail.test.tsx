@@ -8,7 +8,7 @@ import { deferred } from '@/test-utils/deferred';
 import { TurnTimelineRail } from '../TurnTimelineRail';
 import { jumpHandlers, kit, LOADED_MESSAGES, OUTLINES, userMessage } from './turnRailKit';
 
-vi.mock('next-intl', async () => (await import('./turnRailKit')).nextIntlMock());
+vi.mock('use-intl', async () => (await import('./turnRailKit')).intlMock());
 vi.mock('@/hooks/shared/useToast', async () => (await import('./turnRailKit')).toastHookMock());
 
 function renderRail(props: Partial<ComponentProps<typeof TurnTimelineRail>> = {}) {

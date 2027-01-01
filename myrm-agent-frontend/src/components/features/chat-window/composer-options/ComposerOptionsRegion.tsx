@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,7 +16,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 
 import FocusFlushButton from '@/components/features/message-input-actions/FocusFlushButton';

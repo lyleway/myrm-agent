@@ -1,4 +1,4 @@
-import nacl from 'tweetnacl';
+import { randomBytes as nobleRandomBytes, x25519PublicKey, x25519SharedSecret } from '@/lib/e2ee/curve';
 import { vi } from 'vitest';
 import { decodeUrlBase64, encodeUrlBase64 } from '../base64';
 import { associatedData, FrameReceiver, FrameSender, type FrameContext, type FrameKind } from '../frames';
@@ -37,8 +37,8 @@ function plainJson(status: number, body: unknown, headers: Record<string, string
  * `fetch` and assert on what the desktop opened and on what an observer between the two would have captured.
  */
 export class FakeDaemon {
-  readonly staticSecret = nacl.randomBytes(32);
-  readonly publicKeyB64 = encodeUrlBase64(nacl.scalarMult.base(this.staticSecret));
+  readonly staticSecret = nobleRandomBytes(32);
+  readonly publicKeyB64 = encodeUrlBase64(x25519PublicKey(this.staticSecret));
   /** What the desktop opened. */
   readonly seen: DaemonRequest[] = [];
   /** What a relay would capture: every request line, header and body as it left the browser. */

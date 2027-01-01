@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  * 验收条件、约束条件及高级控制参数。
  */
 import React, { useState } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,9 +13,9 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from '@/lib/router';
 import { Activity, ArrowLeft, CheckCircle2, ExternalLink, Maximize2, XCircle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { mobileApiRequest, scheduleMobilePairRefresh } from '@/lib/mobileRemote';
 import { useBrowserTakeoverActions } from '@/hooks/approval/useBrowserTakeoverActions';
@@ -229,7 +228,6 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
               className="relative w-full overflow-hidden rounded-xl bg-muted/20 group"
               onClick={() => setLightboxSrc(`data:${preview.mimeType};base64,${preview.screenshotBase64}`)}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`data:${preview.mimeType};base64,${preview.screenshotBase64}`}
                 alt={tMobile('livePreview')}
@@ -309,7 +307,6 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
             aria-label={t('close')}
             onClick={() => setLightboxSrc(null)}
           />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={lightboxSrc}
             alt={tMobile('livePreview')}

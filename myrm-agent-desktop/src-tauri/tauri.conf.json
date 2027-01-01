@@ -13,20 +13,15 @@
     "createUpdaterArtifacts": true,
     "targets": "all",
     "resources": {
-      "../../myrm-agent-frontend/.next/standalone/myrm-agent-frontend/": "frontend",
       "binaries/myrmagent-backend": "binaries/myrmagent-backend",
-      "../../myrm-agent-frontend/.next/static/": "frontend/.next/static",
-      "../../myrm-agent-frontend/public/": "frontend/public"
+      "../../myrm-agent-frontend/dist/": "frontend"
     },
-    "externalBin": [
-      "binaries/myrm-node"
-    ],
     "icon": [
       "icons/icon.png",
       "icons/icon.ico",
       "icons/icon.icns"
     ],
-    "copyright": "Copyright \u00a9 2026 MyrmAgent Team",
+    "copyright": "Copyright © 2026 MyrmAgent Team",
     "category": "Productivity",
     "fileAssociations": [
       {

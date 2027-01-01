@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/hooks/terminal/useTerminalAvailability (POS: whether this connection is offered a real terminal)
  * - ./ShellTerminalPanel (POS: the chat's own shell)
  * - ./CommandConsole (POS: one command at a time, where no shell is offered)
- * - useTranslations from next-intl (namespace: 'terminal')
+ * - useTranslations from use-intl (namespace: 'terminal')
  *
  * [OUTPUT]
  * - WorkbenchTerminal: The workbench's terminal tab: a real terminal where one is offered, the command console elsewhere
@@ -16,7 +15,7 @@
  */
 
 import { Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useTerminalAvailability } from '@/hooks/terminal/useTerminalAvailability';
 import { CommandConsole } from './CommandConsole';
 import { ShellTerminalPanel } from './ShellTerminalPanel';

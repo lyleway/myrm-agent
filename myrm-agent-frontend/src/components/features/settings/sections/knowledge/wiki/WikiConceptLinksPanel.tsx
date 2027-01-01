@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 中英双语文案，命名空间 settings.wiki.concepts.links)
+ * - use-intl::useTranslations (POS: 中英双语文案，命名空间 settings.wiki.concepts.links)
  * - @/services/wikiService::wikiService (POS: Wiki REST 客户端，提供 getConceptLinks 词条双向链接检索)
  * - @/components/primitives/button::Button (POS: 基础按钮组件)
  * - @/components/primitives/tabs::Tabs, TabsList, TabsTrigger, TabsContent (POS: 标签页原语，提供 tablist/tab/tabpanel 语义与方向键切换)
@@ -17,7 +16,7 @@
  */
 
 import { useEffect, useState, useTransition, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowUpRight, CornerDownLeft, Network, FileText, AlertCircle, RefreshCw, type LucideIcon } from 'lucide-react';
 import { wikiService, type ConceptLinksResponse } from '@/services/wikiService';
 import { Button } from '@/components/primitives/button';

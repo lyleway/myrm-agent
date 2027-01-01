@@ -1,8 +1,7 @@
-'use client';
 
 import { memo, useState, useEffect, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
-import { Eye, Wrench, Brain, Headphones, Video, Save, HelpCircle, BarChart3 } from 'lucide-react';
+import { useTranslations } from 'use-intl';
+import { Wrench, Brain, Headphones, Video, Save, HelpCircle, BarChart3 } from 'lucide-react';
 import JsonEditor from '@/components/features/settings/JsonEditor';
 import TemperatureSlider from '@/components/features/settings/default-model/TemperatureSlider';
 import { cn } from '@/lib/utils/classnameUtils';
@@ -13,6 +12,7 @@ import type { CustomModelInfo, CustomProviderType } from '@/store/config/provide
 import { sanitizeUserOverrideRecord } from '@/store/config/modelInfoLayering';
 import { getModelsForProvider, mapToCustomModelInfo, type ModelsDevModel } from '@/services/models-dev';
 import { toast } from '@/hooks/shared/useToast';
+import { CapabilityIcon, EditableField, VisionTriStateControl } from './ModelInfoCardFields';
 
 interface ModelInfoCardProps {
   providerId: string;
@@ -20,70 +20,12 @@ interface ModelInfoCardProps {
   providerType?: CustomProviderType;
   apiUrl?: string;
   apiKey?: string;
+  discoveryTimeoutSeconds?: number;
   onClose?: () => void;
 }
 
-const CapabilityIcon = memo<{
-  enabled?: boolean;
-  icon: React.ReactNode;
-  label: string;
-}>(({ enabled, icon, label }) => (
-  <TooltipProvider>
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div
-          className={cn(
-            'flex items-center justify-center w-8 h-8 rounded-lg transition-all',
-            enabled ? 'bg-primary/15 text-foreground' : 'bg-muted text-muted-foreground/20',
-          )}
-        >
-          {icon}
-        </div>
-      </TooltipTrigger>
-      <TooltipContent>
-        <span>{label}</span>
-      </TooltipContent>
-    </Tooltip>
-  </TooltipProvider>
-));
-CapabilityIcon.displayName = 'CapabilityIcon';
-
-const EditableField = memo<{
-  label: string;
-  value: string | number | undefined;
-  type?: 'text' | 'number';
-  placeholder?: string;
-  tooltip?: string;
-  onChange: (value: string) => void;
-}>(({ label, value, type = 'text', placeholder, tooltip, onChange }) => (
-  <div className="flex items-center justify-between py-2 border-b border-border/50 last:border-b-0">
-    <div className="flex items-center gap-1">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      {tooltip && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <HelpCircle className="w-3.5 h-3.5 text-muted-foreground/50 cursor-help" />
-            </TooltipTrigger>
-            <TooltipContent>
-              <span>{tooltip}</span>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-    </div>
-    <input
-      type={type}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className="w-32 px-2 py-1 text-sm text-right bg-background border border-border rounded focus:outline-none focus:ring-1 focus:ring-primary"
-    />
-  </div>
-));
-EditableField.displayName = 'EditableField';
-
-const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerType, apiUrl, apiKey, onClose }) => {
+const ModelInfoCard = memo<ModelInfoCardProps>(
+  ({ providerId, model, providerType, apiUrl, apiKey, discoveryTimeoutSeconds, onClose }) => {
   const t = useTranslations('settings.modelService.modelInfo');
   const getUserModelOverride = useProviderStore((state) => state.getUserModelOverride);
   const getDiscoveredModelInfo = useProviderStore((state) => state.getDiscoveredModelInfo);
@@ -108,7 +50,13 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
   useEffect(() => {
     let cancelled = false;
     setIsRefreshing(true);
-    getModelsForProvider(providerId, { providerType, apiUrl, apiKey, probeModels: [model] })
+    getModelsForProvider(providerId, {
+      providerType,
+      apiUrl,
+      apiKey,
+      probeModels: [model],
+      timeoutSeconds: discoveryTimeoutSeconds,
+    })
       .then(({ models, discoveredByModel }) => {
         if (cancelled) {
           return;
@@ -135,13 +83,15 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     return () => {
       cancelled = true;
     };
-  }, [providerId, providerType, apiUrl, apiKey, model, mergeDiscoveredModelInfo]);
+  }, [providerId, providerType, apiUrl, apiKey, discoveryTimeoutSeconds, model, mergeDiscoveredModelInfo]);
 
   const effectiveDisplay = useMemo<Partial<CustomModelInfo>>(() => {
     const discoveredWindow = discoveredInfo?.max_input_tokens ?? discoveredInfo?.total_context_tokens;
     return {
       max_input_tokens:
         userOverrides.max_input_tokens ?? discoveredWindow ?? catalogPreview?.max_input_tokens,
+      max_output_tokens:
+        userOverrides.max_output_tokens ?? discoveredInfo?.max_output_tokens ?? catalogPreview?.max_output_tokens,
       input_cost_per_million:
         userOverrides.input_cost_per_million ?? catalogPreview?.input_cost_per_million,
       output_cost_per_million:
@@ -210,7 +160,6 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
   const toggleCapability = useCallback(
     (
       field:
-        | 'supports_vision'
         | 'supports_function_calling'
         | 'supports_reasoning'
         | 'supports_audio_input'
@@ -226,6 +175,27 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
     },
     [effectiveDisplay],
   );
+
+  const setVisionOverride = useCallback((value: boolean | undefined) => {
+    setUserOverrides((prev) => ({
+      ...prev,
+      source: 'user',
+      supports_vision: value,
+    }));
+    setHasChanges(true);
+  }, []);
+
+  const discoveredHardCap = useMemo(() => {
+    if (!discoveredInfo?.is_hard_limit) {
+      return undefined;
+    }
+    return discoveredInfo.max_input_tokens ?? discoveredInfo.total_context_tokens;
+  }, [discoveredInfo]);
+
+  const exceedsHardCap =
+    discoveredHardCap !== undefined &&
+    userOverrides.max_input_tokens !== undefined &&
+    userOverrides.max_input_tokens > discoveredHardCap;
 
   const hasAnyKnownInfo = Boolean(savedOverride || discoveredInfo || modelsDevModel);
 
@@ -250,35 +220,28 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
       <div className="space-y-2">
         <span className="text-sm font-medium text-foreground mb-2 block">{t('capabilities')}</span>
         <div className="flex items-center gap-2 flex-wrap">
-          <button onClick={() => toggleCapability('supports_vision')}>
-            <CapabilityIcon
-              enabled={effectiveDisplay.supports_vision}
-              icon={<Eye className="w-4 h-4" />}
-              label={t('vision')}
-            />
-          </button>
-          <button onClick={() => toggleCapability('supports_function_calling')}>
+          <button type="button" onClick={() => toggleCapability('supports_function_calling')}>
             <CapabilityIcon
               enabled={effectiveDisplay.supports_function_calling}
               icon={<Wrench className="w-4 h-4" />}
               label={t('functionCalling')}
             />
           </button>
-          <button onClick={() => toggleCapability('supports_audio_input')}>
+          <button type="button" onClick={() => toggleCapability('supports_audio_input')}>
             <CapabilityIcon
               enabled={effectiveDisplay.supports_audio_input}
               icon={<Headphones className="w-4 h-4" />}
               label={t('audioInput')}
             />
           </button>
-          <button onClick={() => toggleCapability('supports_video_input')}>
+          <button type="button" onClick={() => toggleCapability('supports_video_input')}>
             <CapabilityIcon
               enabled={effectiveDisplay.supports_video_input}
               icon={<Video className="w-4 h-4" />}
               label={t('videoInput')}
             />
           </button>
-          <button onClick={() => toggleCapability('supports_reasoning')}>
+          <button type="button" onClick={() => toggleCapability('supports_reasoning')}>
             <CapabilityIcon
               enabled={effectiveDisplay.supports_reasoning}
               icon={<Brain className="w-4 h-4" />}
@@ -286,6 +249,15 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
             />
           </button>
         </div>
+        <VisionTriStateControl
+          value={userOverrides.supports_vision}
+          label={t('vision')}
+          hint={t('visionTriStateHint')}
+          autoLabel={t('visionModeAuto')}
+          enabledLabel={t('visionModeEnabled')}
+          disabledLabel={t('visionModeDisabled')}
+          onChange={setVisionOverride}
+        />
       </div>
 
       <div className="bg-muted/30 rounded-lg p-3 space-y-1">
@@ -298,6 +270,24 @@ const ModelInfoCard = memo<ModelInfoCardProps>(({ providerId, model, providerTyp
           }
           tooltip={t('contextTokensHint')}
           onChange={(v) => updateField('max_input_tokens', v)}
+        />
+        {effectiveDisplay.max_input_tokens === undefined && !isRefreshing && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-400 pt-1">{t('defaultContextFallbackHint')}</p>
+        )}
+        {exceedsHardCap && discoveredHardCap !== undefined && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-400 pt-1">
+            {t('contextExceedsHardLimitHint', { limit: discoveredHardCap })}
+          </p>
+        )}
+        <EditableField
+          label={t('maxOutputTokens')}
+          value={userOverrides.max_output_tokens}
+          type="number"
+          placeholder={
+            effectiveDisplay.max_output_tokens !== undefined ? String(effectiveDisplay.max_output_tokens) : ''
+          }
+          tooltip={t('maxOutputTokensHint')}
+          onChange={(v) => updateField('max_output_tokens', v)}
         />
       </div>
 
@@ -377,7 +367,8 @@ export const ModelInfoDialog = memo<{
   providerType?: CustomProviderType;
   apiUrl?: string;
   apiKey?: string;
-}>(({ open, onOpenChange, providerId, model, providerType, apiUrl, apiKey }) => {
+  discoveryTimeoutSeconds?: number;
+}>(({ open, onOpenChange, providerId, model, providerType, apiUrl, apiKey, discoveryTimeoutSeconds }) => {
   const t = useTranslations('settings.modelService.modelInfo');
 
   return (
@@ -395,6 +386,7 @@ export const ModelInfoDialog = memo<{
           providerType={providerType}
           apiUrl={apiUrl}
           apiKey={apiKey}
+          discoveryTimeoutSeconds={discoveryTimeoutSeconds}
           onClose={() => onOpenChange(false)}
         />
       </DialogContent>

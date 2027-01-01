@@ -1,8 +1,7 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { cn } from '@/lib/utils/classnameUtils';
 import { AlertTriangle, GitCommitHorizontal, MessageSquare, Quote, Zap } from 'lucide-react';
 import type { Memory } from '@/store/memory';

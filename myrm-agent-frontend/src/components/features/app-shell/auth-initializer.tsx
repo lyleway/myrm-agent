@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * 认证状态初始化组件
@@ -18,7 +17,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname } from '@/lib/router';
 import useAuthStore from '@/store/useAuthStore';
 import AuthCallback from './auth-callback';
 import {
@@ -29,7 +28,7 @@ import {
 } from '@/lib/deploy-mode';
 import { buildAuthLoginPathForPage } from '@/lib/auth-redirect';
 import { clearAuthToken, onAuthTokenChangedElsewhere } from '@/lib/guest';
-import { isMobileRemoteSurface } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 
 const AUTH_PATHS = ['/auth/login', '/auth/setup', '/auth/oauth/callback'];
 
@@ -59,7 +58,7 @@ function installFetchInterceptor(): () => void {
       !isAuthPage()
     ) {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url.includes('/api/') && !url.includes('/api/proxy-models')) {
+      if (url.includes('/api/')) {
         redirecting = true;
         clearAuthToken();
         window.location.href = buildAuthLoginPathForPage(window.location);

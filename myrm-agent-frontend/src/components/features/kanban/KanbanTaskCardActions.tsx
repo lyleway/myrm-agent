@@ -12,10 +12,10 @@
  * [POS]
  * 看板卡片操作入口。触发器常驻 DOM：桌面悬停或键盘聚焦时显现，触屏常显，因此键盘与触屏用户都能到达这些操作。
  */
-'use client';
 
-import { DotsThree } from '@phosphor-icons/react';
-import { useTranslations } from 'next-intl';
+
+import { Ellipsis as DotsThree } from 'lucide-react';
+import { useTranslations } from 'use-intl';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,7 +66,7 @@ export default function KanbanTaskCardActions({
           )}
           {...ISOLATE_FROM_CARD}
         >
-          <DotsThree size={16} weight="bold" aria-hidden />
+          <DotsThree size={16} aria-hidden />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" {...ISOLATE_FROM_CARD}>

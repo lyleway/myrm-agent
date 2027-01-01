@@ -6,8 +6,8 @@ import useQuoteStore from '@/store/useQuoteStore';
 
 import { QuoteCard } from '../QuoteCard';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
-vi.mock('framer-motion', () => ({
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('@/lib/motion', () => ({
   motion: {
     div: ({ children, className }: { children: ReactNode; className?: string }) => (
       <div className={className}>{children}</div>

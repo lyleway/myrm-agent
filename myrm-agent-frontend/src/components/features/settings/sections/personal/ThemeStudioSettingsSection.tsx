@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import ThemeStudioSection from '@/components/features/theme-studio/ThemeStudioSection';

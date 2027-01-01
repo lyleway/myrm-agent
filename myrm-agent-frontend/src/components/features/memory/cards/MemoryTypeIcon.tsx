@@ -1,11 +1,10 @@
-'use client';
 
 import { memo } from 'react';
 import { User, Brain, Clock, Cog, MessageSquare, FileText, ClipboardList } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { MemoryType } from '@/store/memory';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface MemoryTypeIconProps {
   type: MemoryType;

@@ -3,7 +3,7 @@
  * - @/services/wikiService::layersService (POS: 五层资产统计与分层词条查询服务)
  * - ./WikiLayerItemPreviewModal (POS: 词条 Markdown 只读预览模态框)
  * - ../WikiAgentScopeContext::useWikiAgentScope (POS: Agent Wiki 作用域上下文)
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - WikiLayersLedgerPanel: 五层知识资产全局态势总览与分层下钻浏览面板
@@ -13,7 +13,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   Layers,
   ShieldCheck,

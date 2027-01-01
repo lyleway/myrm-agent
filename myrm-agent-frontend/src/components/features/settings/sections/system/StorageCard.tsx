@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/services/system::systemService (POS: storage optimize preflight and execute APIs)
  * - @/lib/deploy-mode::isTauriRuntime, getDeployMode (POS: whether the data directory can be moved from here)
  *
@@ -16,7 +15,7 @@
  */
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Database, Sparkles, CheckCircle2, AlertCircle, RefreshCw, Layers, ChevronDown, ChevronUp } from 'lucide-react';
 import { IconSettings } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -1,14 +1,13 @@
-'use client';
 
 import { lazy, Suspense, useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useSearchParams, useRouter } from 'next/navigation';
+import dynamic from '@/lib/dynamic';
+import { useSearchParams, useRouter } from '@/lib/router';
 import { Loader2 } from 'lucide-react';
 import LibraryTabs, { type LibraryTab } from './components/LibraryTabs';
 import MediaGallery from './components/MediaGallery';
 import WikiGraphInsightsPanel from './components/WikiGraphInsightsPanel';
 
-const WikiGraph3D = dynamic(() => import('./components/WikiGraph3D'), {
+const WikiGraph2D = dynamic(() => import('./components/WikiGraph2D'), {
   ssr: false,
   loading: () => (
     <div className="flex min-h-[480px] items-center justify-center">
@@ -65,7 +64,7 @@ const Page = () => {
       {activeTab === 'graph' && (
         <div className="flex flex-col gap-4 lg:flex-row">
           <div className="min-h-[480px] flex-1">
-            <WikiGraph3D agentId={agentId} selectedNodeId={selectedNodeId} />
+            <WikiGraph2D agentId={agentId} selectedNodeId={selectedNodeId} />
           </div>
           <WikiGraphInsightsPanel agentId={agentId} onSelectNode={(nodeId) => setSelectedNodeId(nodeId)} />
         </div>

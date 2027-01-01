@@ -1,13 +1,12 @@
-'use client';
 
 /**
  * Mobile Command Center - real-time task monitoring, approval, and control.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { ArrowLeft, Square, Activity, MessageCircleQuestion } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 
 import { isLocalDevHost } from '@/components/dev/localDevHost';

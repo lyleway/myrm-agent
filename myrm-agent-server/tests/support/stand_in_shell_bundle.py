@@ -41,7 +41,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 role, port, frontend, data, channels = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
 OWNER = int(sys.argv[6])
-PAGE = b'<script src="/_next/static/app.js"></script>' if frontend != "bare" else b"<html></html>"
+PAGE = b'<script src="/assets/app.js"></script>' if frontend != "bare" else b"<html></html>"
 STARTED = time.monotonic()
 # The lists the backend builds from its bundled data, in the two response shapes the real API uses.
 LISTS = {
@@ -65,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(json.dumps([{"name": "discord", "channelType": "discord", "status": "unavailable"}]).encode())
         elif role == "frontend" and self.path == "/":
             self.reply(PAGE)
-        elif role == "frontend" and self.path == "/_next/static/app.js" and frontend == "complete":
+        elif role == "frontend" and self.path == "/assets/app.js" and frontend == "complete":
             self.reply(b"//")
         else:
             self.send_error(404)
@@ -183,7 +183,7 @@ def stand_in_bundle(
     executable: str = "AppRun",
     owner_pid: int | None = None,
 ) -> Path:
-    """A bundle whose executable acts like the shell: it starts the backend and the Next server as children.
+    """A bundle whose executable acts like the shell: it starts the backend and the static SPA server as children.
 
     The shell and its servers exit once ``owner_pid`` (default: this process) no longer exists.
     """

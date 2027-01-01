@@ -54,5 +54,5 @@
 - `@/services/companion/petSlashCommand` — `/pet` slash 执行
 - `@/store/useChatStore` — 消息流（Observer 反应触发、loading 状态驱动精灵动画）
 - `@/store/chat/goals/useGoalStore` — 目标状态（情绪/庆祝触发）
-- `next-intl` — i18n（companion.\* 键命名空间）
+- `use-intl` — i18n（companion.\* 键命名空间）
 - `@/components/primitives/hover-card` — InfoCard 悬浮卡片

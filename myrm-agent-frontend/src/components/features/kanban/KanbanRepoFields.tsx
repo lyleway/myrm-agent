@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/kanban/kanbanRepos::parseRepoLines (POS: 一行一个文件夹的文本拆成列表)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanRepoFields (default): 新增任务时的工作目录、分支与其余仓库输入
@@ -10,10 +10,9 @@
  * 任务在哪些仓库里工作的输入区：工作目录（留空用看板的默认目录）、分支（每个仓库各自开一个以它命名的工作树），
  * 以及横跨的其余仓库（一行一个文件夹）。其余仓库是在工作目录之外追加的，所以工作目录和看板默认目录都没有时不可填。
  */
-'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { parseRepoLines } from '@/lib/kanban/kanbanRepos';
 
 export interface KanbanRepoFieldsProps {

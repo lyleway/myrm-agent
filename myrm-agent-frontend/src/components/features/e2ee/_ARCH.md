@@ -15,4 +15,4 @@ E2EE 安全状态 UI 组件。可复用于所有需要展示端到端加密状�
 - `@/lib/e2ee/useE2EEStatus` — E2EE 状态数据源
 - `@/components/primitives/popover` — Radix Popover
 - `lucide-react` — ShieldCheck / ShieldX 图标
-- `next-intl` — i18n (`e2ee` 命名空间)
+- `use-intl` — i18n (`e2ee` 命名空间)

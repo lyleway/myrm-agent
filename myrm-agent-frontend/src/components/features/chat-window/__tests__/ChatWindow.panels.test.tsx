@@ -12,7 +12,7 @@
  * [POS]
  * 子组件为探针，窗口、聊天 / 记忆 / 特性开关 store 为真实实现。
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { navigation, openChatInStore } from './chatWindowMocks';
@@ -55,7 +55,7 @@ describe('ChatWindow error views', () => {
     openChatInStore(OPEN_CHAT, { notFound: true });
     render(<ChatWindow id={OPEN_CHAT} />);
 
-    expect(screen.getByTestId('next-error').textContent).toBe('404');
+    expect(screen.getByTestId('chat-not-found').textContent).toContain('404');
     expect(screen.queryByTestId('chat')).toBeNull();
   });
 
@@ -72,7 +72,7 @@ describe('ChatWindow error views', () => {
     openChatInStore(OPEN_CHAT, { notFound: true, loadError: true });
     render(<ChatWindow id={OPEN_CHAT} />);
 
-    expect(screen.getByTestId('next-error')).toBeTruthy();
+    expect(screen.getByTestId('chat-not-found')).toBeTruthy();
     expect(screen.queryByText('connectionFailed')).toBeNull();
   });
 });
@@ -197,16 +197,16 @@ describe('ChatWindow chat and trace tabs', () => {
 });
 
 describe('ChatWindow session advisor', () => {
-  it('opens with the question and selection of the event, and resets both when closed', () => {
+  it('opens with the question and selection of the event, and resets both when closed', async () => {
     render(<ChatWindow id={OPEN_CHAT} />);
-    expect(screen.getByTestId('advisor').getAttribute('data-open')).toBe('false');
+    expect(screen.queryByTestId('advisor')).toBeNull();
 
     act(() => {
       window.dispatchEvent(
         new CustomEvent('copilot-open-advisor', { detail: { question: 'why this?', selection: 'a snippet' } }),
       );
     });
-    const open = screen.getByTestId('advisor');
+    const open = await screen.findByTestId('advisor');
     expect([open.dataset.open, open.dataset.question, open.dataset.selection]).toEqual([
       'true',
       'why this?',
@@ -214,18 +214,23 @@ describe('ChatWindow session advisor', () => {
     ]);
 
     fireEvent.click(screen.getByText('close advisor'));
-    const closed = screen.getByTestId('advisor');
-    expect([closed.dataset.open, closed.dataset.question, closed.dataset.selection]).toEqual(['false', '', '']);
+    await waitFor(() => expect(screen.queryByTestId('advisor')).toBeNull());
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent('copilot-open-advisor'));
+    });
+    const reopened = await screen.findByTestId('advisor');
+    expect([reopened.dataset.open, reopened.dataset.question, reopened.dataset.selection]).toEqual(['true', '', '']);
   });
 
-  it('opens empty when the event carries no detail', () => {
+  it('opens empty when the event carries no detail', async () => {
     render(<ChatWindow id={OPEN_CHAT} />);
 
     act(() => {
       window.dispatchEvent(new CustomEvent('copilot-open-advisor'));
     });
 
-    const advisor = screen.getByTestId('advisor');
+    const advisor = await screen.findByTestId('advisor');
     expect([advisor.dataset.open, advisor.dataset.question, advisor.dataset.selection]).toEqual(['true', '', '']);
   });
 });

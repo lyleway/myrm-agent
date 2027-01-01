@@ -40,14 +40,14 @@ vi.mock('@/services/memory/migratedConfigReload', () => ({
   reloadMigratedConfigs: (...args: unknown[]) => reloadMigratedConfigs(...args),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => router,
 }));
 
 // Renders the interpolated values into the text so the assertions can see which counts reached the toast.
 const stableT = (key: string, values?: Record<string, number>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

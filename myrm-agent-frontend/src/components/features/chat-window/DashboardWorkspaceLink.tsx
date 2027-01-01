@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  * 聊天会话工具栏的薄入口：没有固定组件时不渲染，避免占用空白会话的横向空间。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { LayoutDashboard } from 'lucide-react';
 import { useDashboardWorkspaceStore } from '@/components/features/dashboard-workspace/useDashboardWorkspaceStore';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';

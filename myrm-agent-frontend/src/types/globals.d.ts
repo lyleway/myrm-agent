@@ -363,8 +363,8 @@ interface Window {
     nodeCount: () => number;
     refresh: () => void | Promise<void>;
   };
-  /** Dev-only bridge for Wiki markdown editor Chrome E2E (Monaco instance). */
-  __wikiMarkdownEditor?: import('monaco-editor').editor.IStandaloneCodeEditor;
+  /** Dev-only bridge for Wiki markdown editor Chrome E2E (CodeMirror editor facade). */
+  __wikiMarkdownEditor?: import('@/lib/code-editor-types').editor.IStandaloneCodeEditor;
 }
 
 declare class SpeechRecognition extends EventTarget {

@@ -13,7 +13,6 @@
  * wanted: a shared "closed" flag cannot, because the next connect resets it for the attempt that was hung up too.
  */
 
-'use client';
 
 import { useCallback, useRef } from 'react';
 

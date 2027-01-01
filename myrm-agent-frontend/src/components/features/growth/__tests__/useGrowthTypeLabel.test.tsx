@@ -16,7 +16,7 @@ const EMITTED_GROWTH_TYPES = [
   'captured',
 ];
 
-vi.mock('next-intl', async () => {
+vi.mock('use-intl', async () => {
   const messages: Record<string, string> = (await import('../../../../../locales/en.json')).default.growthDashboard
     .growthTypes;
   const t = Object.assign((key: string) => messages[key] ?? `MISSING:${key}`, {

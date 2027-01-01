@@ -7,7 +7,7 @@ import { LineNumberedCode, LineNumberedEditor } from '../WorkspaceTextViews';
 
 const appTheme = vi.hoisted(() => ({ resolved: 'light' }));
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ resolvedTheme: appTheme.resolved }),
 }));
 

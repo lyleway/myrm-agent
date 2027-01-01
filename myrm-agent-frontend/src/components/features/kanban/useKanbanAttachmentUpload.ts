@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/api::getApiUrl (POS: 上传接口地址；动态导入，只有真的上传时才加载)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  * - sonner::toast (POS: 超过上限与上传失败的提示)
  *
  * [OUTPUT]
@@ -13,10 +13,9 @@
  * 新增任务表单的附件通道。文件逐个上传，部分失败时成功的照常留下并提示失败；一次选多于剩余名额的文件时只收前面的，
  * 并提示上限。粘贴监听挂在表单容器上（`formRef`），所以在标题、描述等任一输入框里粘贴文件都生效。
  */
-'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 
 export interface KanbanAttachment {

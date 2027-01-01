@@ -45,6 +45,7 @@ def test_tool_registry_ssot_types_resolve_to_enum() -> None:
         "browser_read",
         "browser_click",
         "browser_fill",
+        "browser_credential",
         "browser_scroll",
         "browser_upload",
         "browser_download",

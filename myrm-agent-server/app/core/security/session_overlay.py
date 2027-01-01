@@ -56,6 +56,7 @@ SESSION_PRESETS: Mapping[str, SessionPreset] = {
             "browser_upload": "ask",
             "browser_download": "ask",
             "browser_fill": "ask",
+            "browser_credential": "ask",
             "skill_manage": "ask",
             "cron_manage": "ask",
             "mcp_invoke": "ask",

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./batchProjectModel (POS: 进度与时间格式化), ./BatchStatusBadges::BatchListStatusBadge (POS: 状态徽标), ./BatchConfirmAlert (POS: 二次确认弹窗)
@@ -6,8 +5,8 @@
  * [POS] 列表页的项目表；运行中的项目只能取消，其余项目只能删除，两种操作都需二次确认。
  */
 
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { ArrowRight, Loader2, XCircle } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Card, CardContent } from '@/components/primitives/card';

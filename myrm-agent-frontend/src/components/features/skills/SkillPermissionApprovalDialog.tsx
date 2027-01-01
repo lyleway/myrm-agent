@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Skill Permission Approval Dialog
@@ -7,7 +6,7 @@
  * 用户批准（或套用权限模板）后才能继续，拒绝则技能保持关闭、不记授权。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useState } from 'react';
 import {
   Shield,

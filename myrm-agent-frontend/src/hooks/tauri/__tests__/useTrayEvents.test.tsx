@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   unlisten: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('@/lib/deploy-mode', () => ({ isTauriRuntime: mocks.isTauriRuntime }));
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async (event: string, handler: () => void) => {

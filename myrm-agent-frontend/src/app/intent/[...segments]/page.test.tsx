@@ -18,7 +18,7 @@ mocks.router = {
   prefetch: mocks.prefetch,
 };
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => mocks.router,
 }));
 

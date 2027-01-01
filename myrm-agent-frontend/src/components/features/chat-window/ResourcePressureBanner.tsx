@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,8 +14,9 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { getApiUrl } from '@/lib/api-url';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 
 import { Button } from '@/components/primitives/button';
 import { IconAlertCircle } from '@/components/features/icons/PremiumIcons';
@@ -83,7 +83,7 @@ export default function ResourcePressureBanner() {
 
     const probe = async () => {
       try {
-        const response = await fetch('/api/v1/health/pressure');
+        const response = await fetch(getApiUrl('/health/pressure'));
         if (!response.ok || cancelled) {
           return;
         }

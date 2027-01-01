@@ -4,10 +4,9 @@
  * 用户管理自定义命令
  */
 
-'use client';
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useCommandStore } from '@/store/useCommandStore';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';

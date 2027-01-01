@@ -2,14 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render } from '@testing-library/react';
-import { NextIntlClientProvider, type AbstractIntlMessages } from 'next-intl';
+import { IntlProvider, type AbstractIntlMessages } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import CuratorDiagnosticsSection from '../CuratorDiagnosticsSection';
 import CuratorHistorySection from '../CuratorHistorySection';
 import type { CuratorHistoryEntry, SkillDoctorDiagnosticsResponse } from '@/services/skill';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const LOCALES = ['en', 'zh'] as const;
 type Locale = (typeof LOCALES)[number];
@@ -22,9 +22,9 @@ function messagesFor(locale: Locale): AbstractIntlMessages {
 
 function renderIn(locale: Locale, ui: React.ReactElement) {
   return render(
-    <NextIntlClientProvider locale={locale} messages={messagesFor(locale)}>
+    <IntlProvider locale={locale} messages={messagesFor(locale)}>
       {ui}
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

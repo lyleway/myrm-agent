@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -6,7 +5,7 @@
  * - useChatStore from @/store/useChatStore (POS: the chat whose workspace the tabs work in)
  * - WorkbenchFiles, WorkbenchTerminal from ./tabs
  * - SessionWorktreesPanel from @/components/features/session-worktrees (POS: the chat's separate copies of its repositories)
- * - useTranslations from next-intl (namespace: 'workbench')
+ * - useTranslations from use-intl (namespace: 'workbench')
  *
  * [OUTPUT]
  * - MultiTabWorkbench: Resizable right & bottom multi-tab auxiliary drawer shell
@@ -19,7 +18,7 @@
  */
 
 import React, { useRef, useCallback, useEffect, useId, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   FolderGit2,
   FolderTree,

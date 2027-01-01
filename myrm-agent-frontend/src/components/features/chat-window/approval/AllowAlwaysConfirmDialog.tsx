@@ -1,7 +1,6 @@
-'use client';
 
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldAlert } from 'lucide-react';
 
 import {

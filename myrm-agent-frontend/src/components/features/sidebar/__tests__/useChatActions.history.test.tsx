@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ChatItem } from '@/services/chat';

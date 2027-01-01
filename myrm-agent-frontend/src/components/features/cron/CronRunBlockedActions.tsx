@@ -1,8 +1,8 @@
-'use client';
 
+import { ShieldAlert as ShieldWarning } from 'lucide-react';
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
-import { ShieldWarning } from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+
 
 import { useMcpServerNameResolver } from '@/hooks/shared/useMcpServerNameResolver';
 import { humanizeToolLine } from '@/lib/humanize';
@@ -24,7 +24,7 @@ const CronRunBlockedActions = memo<CronRunBlockedActionsProps>(({ count, actions
   return (
     <div className="space-y-2 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2.5">
       <div className="flex items-start gap-2">
-        <ShieldWarning aria-hidden="true" weight="duotone" className="mt-px h-4 w-4 shrink-0 text-warning" />
+        <ShieldWarning aria-hidden="true" className="mt-px h-4 w-4 shrink-0 text-warning" />
         <p className="text-xs font-medium leading-snug text-foreground">{t('blockedTitle', { count })}</p>
       </div>
       {actions.length > 0 && (

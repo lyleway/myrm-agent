@@ -1,9 +1,8 @@
-'use client';
 
 import React, { memo, useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { useDebounce } from 'use-debounce';
-import { useTranslations } from 'next-intl';
-import type { editor } from 'monaco-editor';
+import { useDebouncedValue } from '@/hooks/shared/useDebouncedValue';
+import { useTranslations } from 'use-intl';
+import type { editor, Monaco } from '@/lib/code-editor-types';
 import { LazyMonacoEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import useArtifactPortalStore, { useIsGenerating } from '@/store/useArtifactPortalStore';
 import SelectionToolbar from '../portal/SelectionToolbar';
@@ -14,13 +13,13 @@ interface CodePreviewProps {
   artifactId?: string;
 }
 
-type MonacoNamespace = typeof import('monaco-editor');
+type MonacoNamespace = Monaco;
 
 /** 可编辑的代码预览组件 (基于 Monaco Editor)，集成 SelectionToolbar 选中精准编辑。 */
 const CodePreview: React.FC<CodePreviewProps> = memo(({ content, language, artifactId }) => {
   const t = useTranslations('artifacts');
   const [editableContent, setEditableContent] = useState(content);
-  const [debouncedContent] = useDebounce(editableContent, 2000);
+  const debouncedContent = useDebouncedValue(editableContent, 2000);
 
   const markAsDirty = useArtifactPortalStore((state) => state.markAsDirty);
   const clearDirtyState = useArtifactPortalStore((state) => state.clearDirtyState);

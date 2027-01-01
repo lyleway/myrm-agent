@@ -9,7 +9,6 @@
  * [POS]
  * 任务抽屉详情里展示验收结果的展示组件。验收失败但没有逐条意见时，用失败原因生成一条 critical 意见。
  */
-'use client';
 
 import React, { useState } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,7 +17,7 @@
  */
 
 import { useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { IconAlertCircle, IconCheckCircle, IconLoader } from '@/components/features/icons/PremiumIcons';
 import { Progress } from '@/components/primitives/progress';

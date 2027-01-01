@@ -1,4 +1,3 @@
-'use client';
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +57,7 @@ const stableT = (key: string) => {
   return map[key] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

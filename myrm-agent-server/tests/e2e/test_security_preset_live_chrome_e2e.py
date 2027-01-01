@@ -70,7 +70,7 @@ def _seed_fixture(api_url: str) -> dict[str, str]:
         assert str(seeded.get(agent_key) or "")
         assert str(seeded.get(path_key) or "").startswith("/")
     payload = {key: str(seeded[key]) for key in seeded}
-    # Chat route + attachToChat (SHARED READ parity). agentId-only warm routes 500 under parallel turbopack load.
+    # Chat route + attachToChat (SHARED READ parity). agentId-only warm routes 500 under parallel Vite load.
     payload["preset_ui_path"] = f"/{payload['preset_chat_id']}"
     payload["plain_ui_path"] = f"/{payload['plain_chat_id']}"
     payload["explore_ui_path"] = f"/{payload['explore_chat_id']}"

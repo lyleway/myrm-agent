@@ -16,7 +16,7 @@ from app.core.types import ModelConfig
 @pytest.fixture(autouse=True)
 def _isolated_catalog_registrations(monkeypatch: pytest.MonkeyPatch) -> None:
     """Registrations a test makes never outlive it."""
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 class TestLayeredEnrichmentAndThreeStateWindow:

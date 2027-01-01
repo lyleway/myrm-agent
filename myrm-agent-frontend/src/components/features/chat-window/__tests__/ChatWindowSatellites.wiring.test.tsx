@@ -10,7 +10,7 @@
  * 恢复对话框只在有 agent 时出现；子代理看板跟随传入的会话 id。
  *
  * [POS]
- * next/dynamic 按加载器源码替身为带属性探针的最小组件，真实 store 与 useClosePanelOnChatSwitch 保持不变。
+ * @/lib/dynamic 按加载器源码替身为带属性探针的最小组件，真实 store 与 useClosePanelOnChatSwitch 保持不变。
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +35,7 @@ vi.mock('@/components/features/desktop-inspector/DesktopControlApprovalOverlay',
 
 type InstructionHandler = (instruction: string, refId: string | null) => void;
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     const source = String(loader);
     if (source.includes('BrowserLiveView')) {

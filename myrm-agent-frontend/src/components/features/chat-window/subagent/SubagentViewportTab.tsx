@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -27,7 +26,7 @@ import {
   Activity,
   ExternalLink,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
@@ -293,7 +292,6 @@ export const SubagentViewportTab: React.FC<SubagentViewportTabProps> = ({ node, 
             </Button>
           </>
         )}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={viewportData.screenshotUrl}
           alt={viewportData.title || t('viewportPreviewAlt')}

@@ -12,11 +12,10 @@
  * Responsive floating capsule showing loop cadence, countdown, backoff, and stop button.
  */
 
-'use client';
 
 import React, { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslations } from 'use-intl';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { RefreshCw, Square, Timer, Clock, Target } from 'lucide-react';
 import { useLoopStatus } from '@/hooks/useLoopStatus';
 

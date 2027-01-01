@@ -105,9 +105,12 @@ class LocalBashMixin:
         from myrm_agent_harness.toolkits.code_execution.security.validator import validate_command
 
         workspace = Path(context.workspace_root) if context.workspace_root else self._current_workspace
+        # The directory the command starts in: its work directory, or /tmp when no workspace resolves (the start of
+        # the shell and of a background job alike), so the validator places relative words where the shell opens them.
+        start_dir = self._resolve_work_dir(context.work_dir, workspace) or Path("/tmp")
         return validate_command(
             context.original_code or context.code,
-            workspace_path=self._resolve_work_dir(context.work_dir, workspace),
+            workspace_path=start_dir,
             additional_paths=self._command_whitelist(context),
             allowed_hosts=context.allowed_hosts if context.allow_network else None,
         )

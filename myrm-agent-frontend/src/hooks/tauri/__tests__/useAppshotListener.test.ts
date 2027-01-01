@@ -70,6 +70,39 @@ describe('useAppshotListener', () => {
       expect(mockListeners.has('appshot-blocked')).toBe(true);
     });
 
+    it('replays pending appshot events queued while the main window was released', async () => {
+      mockInvoke.mockImplementation(async (command: string) =>
+        command === 'take_pending_window_events'
+          ? [
+              {
+                event: 'appshot-captured',
+                payload: {
+                  screenshot: 'pending-shot',
+                  windowTitle: 'Editor',
+                  extractedText: 'queued while released',
+                  needsPermission: false,
+                  timestamp: 1700000000001,
+                },
+              },
+            ]
+          : undefined,
+      );
+
+      await mountHook();
+      await vi.waitFor(() => {
+        expect(mockAddCapture).toHaveBeenCalledWith({
+          screenshot: 'pending-shot',
+          windowTitle: 'Editor',
+          extractedText: 'queued while released',
+          selectedText: undefined,
+          timestamp: 1700000000001,
+        });
+      });
+      expect(mockInvoke).toHaveBeenCalledWith('take_pending_window_events', {
+        events: ['appshot-captured', 'appshot-blocked'],
+      });
+    });
+
     it('does not register listeners in non-Tauri environment', async () => {
       mockIsTauriRuntime = false;
       await mountHook();

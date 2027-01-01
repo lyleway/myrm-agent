@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/deploy-mode::isTauriRuntime / isLocalMode / isRemoteGatewayActive (POS: where the app runs and which backend it talks to)
- * - process.env.NEXT_PUBLIC_FIRST_SCREEN_SNAPSHOT (POS: build-time feature flag)
+ * - process.env.VITE_FIRST_SCREEN_SNAPSHOT (POS: build-time feature flag)
  *
  * [OUTPUT]
  * - isFirstScreenSnapshotEnabled: whether the first-screen snapshot may be read or written in this runtime.
@@ -17,7 +17,7 @@ import { isLocalMode, isRemoteGatewayActive, isTauriRuntime } from '@/lib/deploy
 type SnapshotMode = 'desktop' | 'local' | 'off';
 
 function snapshotMode(): SnapshotMode {
-  const flag = process.env.NEXT_PUBLIC_FIRST_SCREEN_SNAPSHOT?.trim().toLowerCase();
+  const flag = process.env.VITE_FIRST_SCREEN_SNAPSHOT?.trim().toLowerCase();
   return flag === 'local' || flag === 'off' ? flag : 'desktop';
 }
 

@@ -10,7 +10,7 @@ source "${SCRIPT_DIR}/myrm-chrome-e2e-lib.sh"
 source "${SCRIPT_DIR}/lib/dev_state_paths.sh"
 FRONTEND_PORT="${FRONTEND_PORT:-$(dev_default_frontend_port)}"
 UI_BASE="${UI_BASE:-http://127.0.0.1:${FRONTEND_PORT}}"
-export_myrm_next_dist_dir
+export_myrm_frontend_dev_dir
 FRONTEND_LOCK="$(resolve_frontend_lock_path "${FRONTEND_DIR}")"
 FRONTEND_LOG="${STATE_DIR}/frontend.log"
 APP_URL="${UI_BASE}"

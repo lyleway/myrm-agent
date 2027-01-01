@@ -258,7 +258,9 @@ def test_a_dormant_core_skill_brings_the_cleanup_button_and_it_runs_the_sweep() 
             wait_for_state(client, page, _LOCAL_SKILLS_LOADED_JS, timeout_sec=240.0)
             # Settings is reached from the chat inside the running app, so the loaded skills stay in it.
             client.evaluate(
-                page, f"(() => {{ window.next.router.push({json.dumps(route)}); return {{ ok: true }}; }})()", timeout_sec=10.0
+                page,
+                f"(() => {{ window.history.pushState({{}}, '', {json.dumps(route)}); window.dispatchEvent(new PopStateEvent('popstate')); return {{ ok: true }}; }})()",
+                timeout_sec=10.0,
             )
             open_builtin_tools_dialog(client, page, page_url=page_url)
             wait_for_state(

@@ -1,7 +1,6 @@
-'use client';
 
 import React, { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useScopedArtifactStore } from '@/store/useScopedArtifactStore';
@@ -16,6 +15,7 @@ interface DataGridProps {
   headers: string[];
   rows: string[][];
   totalRows?: number;
+  truncated?: boolean;
   className?: string;
   filename?: string;
   sheetName?: string;
@@ -63,7 +63,7 @@ function compareValues(a: string, b: string, numeric: boolean): number {
 }
 
 const DataGrid: React.FC<DataGridProps> = memo(
-  ({ headers, rows, totalRows, className, filename, sheetName, artifactId }) => {
+  ({ headers, rows, totalRows, truncated, className, filename, sheetName, artifactId }) => {
     const t = useTranslations('artifacts.spreadsheet');
     const parentRef = useRef<HTMLDivElement>(null);
     const [sortCol, setSortCol] = useState<number | null>(null);
@@ -198,9 +198,18 @@ const DataGrid: React.FC<DataGridProps> = memo(
             className="flex-1 min-w-[100px] h-7 px-2 text-xs rounded border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
           />
           <span className="text-[11px] text-muted-foreground whitespace-nowrap">
-            {showFiltered && `${sortedRows.length} / `}
-            {rows.length}
-            {showTruncated && ` ${t('of')} ${totalRows.toLocaleString()}`} {t('rows')}
+            {truncated ? (
+              t('previewLimited', {
+                rows: rows.length.toLocaleString(),
+                columns: headers.length,
+              })
+            ) : (
+              <>
+                {showFiltered && `${sortedRows.length} / `}
+                {rows.length}
+                {showTruncated && ` ${t('of')} ${totalRows.toLocaleString()}`} {t('rows')}
+              </>
+            )}
           </span>
           <button
             onClick={handleCopy}

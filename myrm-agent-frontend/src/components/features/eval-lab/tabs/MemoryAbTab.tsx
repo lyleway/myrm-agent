@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { BrainCircuit } from 'lucide-react';
 
 import MatrixResultView, { type MatrixReportData } from '../components/MatrixResultView';

@@ -179,7 +179,7 @@ def _failed_destination(api_url: str, destination: _Destination) -> Iterator[tup
 
 def _set_locale_cookie(client: ChromeMcpClient, page: McpPage, locale: str | None) -> None:
     """Set the language cookie as the picker does; ``None`` removes it."""
-    cookie = f"NEXT_LOCALE={locale}; path=/; max-age=31536000" if locale else "NEXT_LOCALE=; path=/; max-age=0"
+    cookie = f"MYRM_LOCALE={locale}; path=/; max-age=31536000" if locale else "MYRM_LOCALE=; path=/; max-age=0"
     client.evaluate(page, f"(() => {{ document.cookie = {json.dumps(cookie)}; return {{ ok: true }}; }})()", timeout_sec=15.0)
 
 

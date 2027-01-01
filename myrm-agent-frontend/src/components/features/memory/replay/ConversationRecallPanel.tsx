@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/conversationRecall (POS: Conversation Recall 管理 API 客户端)
  * - @/services/chat::PaginationInfo (POS: 会话 REST 客户端与分页契约)
  * - ./ExternalHarnessSyncCard::ExternalHarnessSyncCard (POS: 外部 Agent 会话召回管理卡片)
- * - next-intl::useTranslations (POS: 多语言国际化钩子)
+ * - use-intl::useTranslations (POS: 多语言国际化钩子)
  *
  * [OUTPUT]
  * - ConversationRecallPanel: Conversation Recall management and restore panel.
@@ -15,9 +14,9 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { ArchiveRestore, ExternalLink, Loader2, RefreshCw, SearchX } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 
 import { toast } from '@/hooks/shared/useToast';
 import { cn } from '@/lib/utils/classnameUtils';

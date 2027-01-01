@@ -1,11 +1,11 @@
 /**
- * [INPUT] next/navigation (POS: ?wikiTab= / ?conceptPath= / ?rawPath= / ?focus= 深链与路由替换), ../wiki/wikiSectionUtils::resolveHealthIssueNavigationTarget (POS: 健康问题位置 → 原文 / 概念目标)
+ * [INPUT] @/lib/router (POS: ?wikiTab= / ?conceptPath= / ?rawPath= / ?focus= 深链与路由替换), ../wiki/wikiSectionUtils::resolveHealthIssueNavigationTarget (POS: 健康问题位置 → 原文 / 概念目标)
  * [OUTPUT] useWikiTabs: 当前标签页与 URL 的双向同步, 跨页签跳转 (概念、健康问题、待审综合、重复审核) 与待审页的初始筛选
  * [POS] Wiki 面板的导航层: 标签页以 URL 为准, URL 带 wikiTab / conceptPath 时进入对应页签, 切换标签页时回写 URL。
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from '@/lib/router';
 import { resolveHealthIssueNavigationTarget } from '../wiki/wikiSectionUtils';
 
 const WIKI_TABS = ['overview', 'concepts', 'pendingEdits', 'duplicateReview', 'queue'] as const;

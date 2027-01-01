@@ -13,14 +13,17 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TypeVar
 
+from tests.support.checkout_imports import assert_imported_from, put_first_on_path
+
 _SERVER_ROOT = Path(__file__).resolve().parent.parent
 _HARNESS_SRC = _SERVER_ROOT.parent / "myrm-agent-harness" / "src"
-if _HARNESS_SRC.exists() and str(_HARNESS_SRC) not in sys.path:
-    sys.path.insert(0, str(_HARNESS_SRC))
-# Dev-stack libraries (e2e_core, dev_gate, ...) must be importable before any tests.support module.
 _DEV_LIB = _SERVER_ROOT.parent / "scripts" / "dev" / "lib"
-if str(_DEV_LIB) not in sys.path:
-    sys.path.insert(0, str(_DEV_LIB))
+
+# Dev-stack libraries (e2e_core, dev_gate, ...) must be importable before any tests.support module. The harness is
+# put last, so it is first on the path and wins over a copy the environment or an install supplies.
+put_first_on_path(str(_DEV_LIB))
+if _HARNESS_SRC.is_dir():
+    put_first_on_path(str(_HARNESS_SRC))
 
 
 def _isolate_test_data_dir() -> None:
@@ -95,10 +98,8 @@ _LIFECYCLE_TEST_ROOT = _TESTS_ROOT / "lifecycle"
 
 def _prepend_monorepo_pythonpath() -> None:
     """Prefer monorepo harness src over stale .venv site-packages (batch/skill tests)."""
-    import sys
-
     candidates = (
-        _SERVER_ROOT.parent / "myrm-agent-harness" / "src",
+        _HARNESS_SRC,
         _SERVER_ROOT / "src",
     )
     extra = [str(path) for path in candidates if path.is_dir()]
@@ -108,11 +109,11 @@ def _prepend_monorepo_pythonpath() -> None:
     existing = os.environ.get("PYTHONPATH", "")
     os.environ["PYTHONPATH"] = f"{prefix}{os.pathsep}{existing}" if existing else prefix
     for path in reversed(extra):
-        if path not in sys.path:
-            sys.path.insert(0, path)
+        put_first_on_path(path)
 
 
 _prepend_monorepo_pythonpath()
+assert_imported_from({"app": _SERVER_ROOT, "myrm_agent_harness": _HARNESS_SRC})
 
 # 1) Process-level .env  2) [T] test secrets via structured loader (not raw load_dotenv)
 load_dotenv(_SERVER_ROOT / ".env", override=False)

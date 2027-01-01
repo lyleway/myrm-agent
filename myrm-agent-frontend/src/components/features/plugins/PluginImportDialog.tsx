@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { IconBot, IconLoader, IconPlug } from '@/components/features/icons/PremiumIcons';

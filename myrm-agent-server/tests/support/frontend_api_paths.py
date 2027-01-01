@@ -33,7 +33,7 @@ _TEMPLATE_RE = re.compile(r"\$\{(?P<expr>[^}`]*)\}")
 _PATH_CONST_RE = re.compile(r"const\s+(?P<name>\w+)\s*=\s*'(?P<value>/[^'\s]*)'")
 _PARAM_RE = re.compile(r"\{[^}]*\}")
 # A template may lead with a base before the path: `${API_BASE_URL}/x`, `${getBackendUrl()}/api/v1/x`, or the
-# `http://${apiHost}:${apiPort}/api/v1/x` a Next route handler proxies to.
+# `http://${apiHost}:${apiPort}/api/v1/x` a same-origin dev proxy targets.
 _BASE = r"(?:(?:https?://)?\$\{[A-Za-z_][\w.]*(?:\(\))?\}(?::\$\{[A-Za-z_][\w.]*\})?)?"
 _LITERAL_RE = re.compile(
     r"['\"`]" + _BASE + r"(?P<prefix>" + re.escape(API_PREFIX) + r")?(?P<path>/[A-Za-z][\w-]*(?:/" + PATH_CHARS + r")?)(?![\w-])"

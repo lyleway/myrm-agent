@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Activity, ShieldAlert, Zap } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/primitives/sheet';

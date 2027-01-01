@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Collapsible, copyable code panel of a progress step.
@@ -19,14 +18,14 @@
 
 import React, { useState, useMemo } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { Highlight } from 'prism-react-renderer';
 import { resolveLanguage } from '@/lib/syntax/prism';
 import { syntaxThemeFor } from '@/lib/syntax/theme';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { IconChevronDown, IconChevronUp, IconCopy, IconCheck } from '@/components/features/icons/PremiumIcons';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { PremiumTooltip } from '@/components/features/app-shell/PremiumTooltip';
 
 interface EnhancedSyntaxHighlighterProps {

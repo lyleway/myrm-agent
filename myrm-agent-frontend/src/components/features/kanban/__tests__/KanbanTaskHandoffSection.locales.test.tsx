@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 /**
  * [INPUT]
- * - ../KanbanTaskHandoffSection (real, with the real next-intl translator of the `kanban` namespace)
+ * - ../KanbanTaskHandoffSection (real, with the real use-intl translator of the `kanban` namespace)
  * - locales/{zh,en}.json (real copy)
  *
  * [OUTPUT]
@@ -13,7 +13,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider, useTranslations } from 'next-intl';
+import { IntlProvider, useTranslations } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KanbanTask } from '@/services/kanban';
 import { toast } from 'sonner';
@@ -21,8 +21,8 @@ import { KanbanTaskHandoffSection } from '../KanbanTaskHandoffSection';
 import en from '../../../../../locales/en.json';
 import zh from '../../../../../locales/zh.json';
 
-// The global setup stubs next-intl with an identity translator; this suite asserts the real locale copy.
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+// The global setup stubs use-intl with an identity translator; this suite asserts the real locale copy.
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 const mockMoveTask = vi.fn();
 vi.mock('@/services/kanban', () => ({
@@ -61,9 +61,9 @@ const Harness = () => {
 
 const renderSection = (locale: LocaleCode) =>
   render(
-    <NextIntlClientProvider locale={locale} messages={{ kanban: LOCALES[locale].kanban }}>
+    <IntlProvider locale={locale} messages={{ kanban: LOCALES[locale].kanban }}>
       <Harness />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 
 describe.each(Object.keys(LOCALES) as LocaleCode[])('Kanban handoff section (%s)', (locale) => {

@@ -114,11 +114,35 @@ async def test_the_factory_declares_the_summary_on_the_tool(stack: ManagerStack)
         ('Say "hi" \u201cthere\u201d \u300cok\u300d', "Say 'hi' 'there' 'ok'"),
         ("a\x00b\x07c", "abc"),
         ("a\u202eb", "a\u202eb"),
+        ("@all please", "＠all please"),
+        ("*bold* _it_ `code` ~gone~", "＊bold＊ ＿it＿ ｀code｀ ～gone～"),
+        ("[click](https://example.invalid)", "［click］(https://example.invalid)"),
+        ("<!channel> <@U1>", "＜!channel＞ ＜＠U1＞"),
+        ("a|b\\c", "a｜b＼c"),
     ],
-    ids=["folds-whitespace", "replaces-quote-marks", "drops-control-characters", "keeps-format-characters"],
+    ids=[
+        "folds-whitespace",
+        "replaces-quote-marks",
+        "drops-control-characters",
+        "keeps-format-characters",
+        "neutralises-mentions",
+        "neutralises-emphasis-and-code",
+        "neutralises-links",
+        "neutralises-slack-syntax",
+        "neutralises-table-and-escape-characters",
+    ],
 )
 def test_a_name_reads_as_one_clean_line_in_a_sentence(name: str, shown: str) -> None:
     assert display_job_name(name, "j1") == shown
+
+
+async def test_a_name_with_chat_syntax_reaches_the_sentence_as_plain_text(stack: ManagerStack) -> None:
+    job = await stack.create("@all [go](https://example.invalid)", EVERY_HOUR)
+
+    assert await summarize_job_call(stack.manager, {"action": "run", "job_id": job.id}) == CallSummary(
+        en='Run scheduled task "＠all ［go］(https://example.invalid)" now',
+        zh="立即运行定时任务「＠all ［go］(https://example.invalid)」",
+    )
 
 
 def test_a_name_empty_once_cleaned_reads_as_the_id() -> None:

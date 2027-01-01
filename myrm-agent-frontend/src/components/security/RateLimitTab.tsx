@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Activity } from 'lucide-react';
 import { IconCheckCircle } from '@/components/features/icons/PremiumIcons';
 import { EmptyState } from '@/components/primitives/empty-state';

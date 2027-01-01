@@ -1,8 +1,7 @@
-'use client';
 
 import { memo } from 'react';
-import { motion } from 'framer-motion';
-import { useTranslations } from 'next-intl';
+import { motion } from '@/lib/motion';
+import { useTranslations } from 'use-intl';
 
 import { weekdayLabels } from '@/lib/utils/weekdayLabels';
 

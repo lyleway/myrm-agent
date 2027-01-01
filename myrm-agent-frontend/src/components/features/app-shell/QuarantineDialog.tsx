@@ -1,4 +1,3 @@
-'use client';
 
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
@@ -13,7 +12,7 @@ import {
 } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';
 import { ShieldAlert, Loader2, CheckCircle2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 export function QuarantineDialog() {
   const t = useTranslations('quarantineDialog');

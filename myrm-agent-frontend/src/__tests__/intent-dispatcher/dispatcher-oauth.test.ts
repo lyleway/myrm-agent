@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import type { Router } from '@/lib/router';
 import { CLOUD_OAUTH_PENDING_KEY, DESKTOP_OAUTH_TTL_MS, beginDesktopOAuth } from '@/lib/desktop-oauth';
 import { IntentDispatcher } from '@/lib/intent-dispatcher';
 import { addRemoteProfile, getActiveRemoteProfile, listRemoteProfiles } from '@/lib/remote-profiles';
@@ -22,8 +22,8 @@ const messages = {
   cloudProfileName: 'Cloud box',
 };
 
-function mockRouter(pushed: string[]): AppRouterInstance {
-  return { push: (url: string) => pushed.push(url) } as unknown as AppRouterInstance;
+function mockRouter(pushed: string[]): Router {
+  return { push: (url: string) => pushed.push(url) } as unknown as Router;
 }
 
 function makeWindow() {

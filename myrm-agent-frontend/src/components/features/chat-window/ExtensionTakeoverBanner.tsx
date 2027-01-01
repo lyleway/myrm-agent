@@ -11,10 +11,9 @@
  * managed 模式由 VisualDesktopToggle 处理，本组件不渲染。
  */
 
-'use client';
 
 import { CheckCircle2, Copy, ExternalLink, Globe, XCircle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useBrowserTakeoverActions } from '@/hooks/approval/useBrowserTakeoverActions';
 import useBrowserTakeoverStore from '@/store/useBrowserTakeoverStore';
@@ -50,7 +49,6 @@ export default function ExtensionTakeoverBanner() {
       <div className="flex flex-col gap-3 px-3 py-3 pl-4 sm:flex-row sm:items-start sm:justify-between sm:px-4 sm:pl-5">
         <div className="flex min-w-0 flex-1 gap-3">
           {screenshotBase64 ? (
-            // oxlint-disable-next-line next/no-img-element -- the screenshot is an in-memory base64 data URL, which next/image cannot optimize
             <img
               src={`data:image/jpeg;base64,${screenshotBase64}`}
               alt=""

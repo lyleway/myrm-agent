@@ -12,7 +12,7 @@
  * 智能体头像统一渲染层。根据 avatar 字符串前缀自动选择渲染策略：
  * icon: → 定制 SVG 符号，lucide: → Lucide 图标，emoji: → emoji，home:///URL → 图片，否则 → 首字母。
  */
-import Image from 'next/image';
+import Image from '@/lib/image';
 import { cn } from '@/lib/utils';
 import { AgentIcon, LucideAgentIcon } from './agent-icons';
 import { parseAvatarUrl } from '@/lib/utils/avatarUtils';

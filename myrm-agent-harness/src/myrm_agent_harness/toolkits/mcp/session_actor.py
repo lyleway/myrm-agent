@@ -15,7 +15,8 @@
 [OUTPUT]
 - MCPSessionActor: persistent, self-reconnecting per-server session with
   serialised tool calls, resource reads (ext-apps UI), transport-aware keepalive,
-  dynamic tool discovery, auth expiry notification, reconnect on request after
+  dynamic execution-layer tool refresh (model-visible proxy tools stay frozen
+  after initial start), auth expiry notification, reconnect on request after
   a re-authorization, reconnect at the first request a server refuses for a
   session it forgot, and transparent cross-TTL proxy rebinding.
 

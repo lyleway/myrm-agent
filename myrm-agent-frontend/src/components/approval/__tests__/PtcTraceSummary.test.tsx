@@ -2,7 +2,7 @@
 /**
  * [INPUT]
  * - ../PtcTraceSummary (real, with the real settings store)
- * - locales/{en,zh}.json (real copy, through the real next-intl translator)
+ * - locales/{en,zh}.json (real copy, through the real use-intl translator)
  *
  * [OUTPUT]
  * - Test suite proving the script overview reads a script's scale on one line, surfaces a payment there, and lists each
@@ -24,7 +24,7 @@ import PtcTraceSummary from '../PtcTraceSummary';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as MockLocale }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 const connector = (name: string): MCPServiceConfig => ({
   name,

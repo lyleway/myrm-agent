@@ -8,7 +8,7 @@
 
 | 目录 | 职责 |
 |------|------|
-| `build-sidecar/` | 桌面三个平台构建 job 共用的“还原前端产物、装工具链、构建 PyInstaller sidecar”序列：下载 `frontend-tauri-build` 到 `myrm-agent-frontend/.next`，装 Bun / Rust / uv / Python 3.13，注入版本，把 `TARGET_ARCH` 导出到后续步骤，同步生产依赖 venv，运行 `sidecar/build.py`。输入 `arch`（必填：`arm64` 或 `x86_64`，构建结束时与产物架构对账）、`rust-target`（可选：macOS 构建非宿主三元组时要额外装的 Rust target）、`managed-python`（可选，默认 `false`：`'true'` 时在同步 venv 前导出 `UV_PYTHON_PREFERENCE=only-managed`，让 sidecar 用 uv 托管的 Python 冻结，而不是 runner 上 python.org 的那份；只有 macOS job 传，原因见 [sidecar/_ARCH.md](../../myrm-agent-desktop/sidecar/_ARCH.md) 的「macOS 解释器布局」） |
+| `build-sidecar/` | 桌面三个平台构建 job 共用的“还原前端产物、装工具链、构建 PyInstaller sidecar”序列：下载 `frontend-tauri-build` 到 `myrm-agent-frontend/dist`，装 Bun / Rust / uv / Python 3.13，注入版本，把 `TARGET_ARCH` 导出到后续步骤，同步生产依赖 venv，运行 `sidecar/build.py`。输入 `arch`（必填：`arm64` 或 `x86_64`，构建结束时与产物架构对账）、`rust-target`（可选：macOS 构建非宿主三元组时要额外装的 Rust target）、`managed-python`（可选，默认 `false`：`'true'` 时在同步 venv 前导出 `UV_PYTHON_PREFERENCE=only-managed`，让 sidecar 用 uv 托管的 Python 冻结，而不是 runner 上 python.org 的那份；只有 macOS job 传，原因见 [sidecar/_ARCH.md](../../myrm-agent-desktop/sidecar/_ARCH.md) 的「macOS 解释器布局」） |
 | `report-failed-tests/` | 测试作业失败后用的一步：读 pytest 的 junit 报告（输入 `junit`，必填，文件通配），把失败用例写进步骤摘要和注解。GitHub 每步只保留十条错误注解、匿名读者看不到作业日志，所以第一条注解列出全部失败用例（超过 6 万字符时以“还有 N 个”收尾，不截断用例名），其后九条各带一条用例的消息；报告文件缺失或读不出时写“没有 junit 条目”，说明测试没有跑完。脚本 `report_failed_tests.py` 恒以 0 退出，作业此时已是红的。harness 的单测与浏览器作业、server 默认测试作业在测试步骤之后以 `if: failure()` 调用 |
 | `install-tauri-cli/` | 三个平台构建 job 在 `tauri-action` 之前装的 Tauri CLI，版本在 `action.yml` 里写死（现为 `2.12.4`）。签名与打包的 bundler 在这个 CLI 里；`tauri-action` 不带 `tauriScript` 时会自己装浮动的 `@tauri-apps/cli@v2`，bundler 的行为就随 2.x 的新发布而变；所以各 job 以 `tauriScript: tauri` 调用这份钉死的版本，它只在改本文件时变 |
 

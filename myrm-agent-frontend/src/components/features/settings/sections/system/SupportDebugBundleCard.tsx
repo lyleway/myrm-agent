@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/services/system::systemService (POS: Debug bundle export URL generator)
  * - @/components/features/icons/PremiumIcons (POS: Standard premium UI icons)
  *
@@ -14,12 +13,13 @@
  */
 
 import React, { memo, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import SettingsSection from '../SettingsSection';
 import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';
 import { Label } from '@/components/primitives/label';
 import { IconDownload, IconLoader, IconShieldAlert, IconWrench } from '@/components/features/icons/PremiumIcons';
+import { getApiUrl } from '@/lib/api-url';
 import { toast } from '@/hooks/shared/useToast';
 import { systemService } from '@/services/system';
 
@@ -37,7 +37,7 @@ export const SupportDebugBundleCard = memo(() => {
         includeProfiles,
       });
 
-      const response = await fetch(exportUrl, { method: 'GET' });
+      const response = await fetch(getApiUrl(exportUrl), { method: 'GET' });
       if (!response.ok) {
         throw new Error(`Export failed with HTTP status ${response.status}`);
       }

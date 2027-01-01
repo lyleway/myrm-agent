@@ -1,6 +1,6 @@
 /**
  * [INPUT] ./chatExport.ts::AgentInfo, ToolCallDetail, ToolSummary, UsageSummary, formatDuration, formatUsd.
- * [OUTPUT] HtmlLabels, esc, getStyles, getHljsTheme, getInteractiveJs, getLabels, renderUsageStats, renderToolActivityHtml, renderAgentCard, renderToolCallDetailsHtml.
+ * [OUTPUT] HtmlLabels, esc, getStyles, getSyntaxTheme, getInteractiveJs, getLabels, renderUsageStats, renderToolActivityHtml, renderAgentCard, renderToolCallDetailsHtml.
  * [POS] HTML templates, CSS styles, and browser interactivity scripts for self-contained HTML chat exports.
  */
 import {
@@ -100,19 +100,19 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Ar
 `;
 }
 
-export function getHljsTheme(): string {
+export function getSyntaxTheme(): string {
   return `
 .hljs{color:var(--fg);background:transparent}
-.hljs-keyword,.hljs-selector-tag,.hljs-literal,.hljs-section,.hljs-link{color:#cf222e}
-[data-theme="dark"] .hljs-keyword,[data-theme="dark"] .hljs-selector-tag,[data-theme="dark"] .hljs-literal,[data-theme="dark"] .hljs-section,[data-theme="dark"] .hljs-link{color:#ff7b72}
-.hljs-string,.hljs-title,.hljs-name,.hljs-type,.hljs-attribute,.hljs-symbol,.hljs-bullet,.hljs-addition,.hljs-variable,.hljs-template-tag,.hljs-template-variable{color:#032f62}
-[data-theme="dark"] .hljs-string,[data-theme="dark"] .hljs-title,[data-theme="dark"] .hljs-name,[data-theme="dark"] .hljs-type,[data-theme="dark"] .hljs-attribute,[data-theme="dark"] .hljs-symbol,[data-theme="dark"] .hljs-bullet,[data-theme="dark"] .hljs-addition,[data-theme="dark"] .hljs-variable,[data-theme="dark"] .hljs-template-tag,[data-theme="dark"] .hljs-template-variable{color:#a5d6ff}
-.hljs-comment,.hljs-quote,.hljs-deletion,.hljs-meta{color:#57606a}
-[data-theme="dark"] .hljs-comment,[data-theme="dark"] .hljs-quote,[data-theme="dark"] .hljs-deletion,[data-theme="dark"] .hljs-meta{color:#8b949e}
-.hljs-number,.hljs-regexp,.hljs-tag .hljs-attr,.hljs-selector-id,.hljs-selector-class{color:#005cc5}
-[data-theme="dark"] .hljs-number,[data-theme="dark"] .hljs-regexp,[data-theme="dark"] .hljs-tag .hljs-attr,[data-theme="dark"] .hljs-selector-id,[data-theme="dark"] .hljs-selector-class{color:#79c0ff}
-.hljs-built_in,.hljs-builtin-name{color:#b24400}
-[data-theme="dark"] .hljs-built_in,[data-theme="dark"] .hljs-builtin-name{color:#ffa657}
+.token.keyword,.token.atrule,.token.selector-tag,.token.important,.token.boolean{color:#cf222e}
+[data-theme="dark"] .token.keyword,[data-theme="dark"] .token.atrule,[data-theme="dark"] .token.selector-tag,[data-theme="dark"] .token.important,[data-theme="dark"] .token.boolean{color:#ff7b72}
+.token.string,.token.char,.token.attr-value,.token.regex,.token.variable,.token.url{color:#032f62}
+[data-theme="dark"] .token.string,[data-theme="dark"] .token.char,[data-theme="dark"] .token.attr-value,[data-theme="dark"] .token.regex,[data-theme="dark"] .token.variable,[data-theme="dark"] .token.url{color:#a5d6ff}
+.token.comment,.token.prolog,.token.doctype,.token.cdata{color:#57606a}
+[data-theme="dark"] .token.comment,[data-theme="dark"] .token.prolog,[data-theme="dark"] .token.doctype,[data-theme="dark"] .token.cdata{color:#8b949e}
+.token.number,.token.function,.token.class-name,.token.builtin,.token.constant,.token.symbol{color:#005cc5}
+[data-theme="dark"] .token.number,[data-theme="dark"] .token.function,[data-theme="dark"] .token.class-name,[data-theme="dark"] .token.builtin,[data-theme="dark"] .token.constant,[data-theme="dark"] .token.symbol{color:#79c0ff}
+.token.operator,.token.entity,.token.tag,.token.attr-name,.token.selector{color:#b24400}
+[data-theme="dark"] .token.operator,[data-theme="dark"] .token.entity,[data-theme="dark"] .token.tag,[data-theme="dark"] .token.attr-name,[data-theme="dark"] .token.selector{color:#ffa657}
 `;
 }
 

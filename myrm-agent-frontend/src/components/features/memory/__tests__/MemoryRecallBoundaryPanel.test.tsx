@@ -1,4 +1,3 @@
-'use client';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +8,7 @@ import { MemoryRecallBoundaryPanel } from '../command-center/MemoryRecallBoundar
 
 const intl = vi.hoisted(() => ({ locale: 'zh' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 const { mockGetMemoryRecallBoundary } = vi.hoisted(() => ({ mockGetMemoryRecallBoundary: vi.fn() }));
 

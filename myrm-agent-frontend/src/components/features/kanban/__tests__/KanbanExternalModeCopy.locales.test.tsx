@@ -8,7 +8,7 @@ import KanbanExternalModeField from '../KanbanExternalModeField';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 const autonomy = vi.hoisted(() => ({ value: 'host' as AutonomyLimit }));
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 vi.mock('../useExternalAgentAutonomy', () => ({
   useExternalAgentAutonomy: () => autonomy.value,
   useExternalAgentAskProof: () => true,

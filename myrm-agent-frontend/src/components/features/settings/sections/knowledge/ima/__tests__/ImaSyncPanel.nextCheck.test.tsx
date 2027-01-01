@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import ImaSyncPanel from '../ImaSyncPanel';
 import { UP_TO_DATE } from './imaFixtures';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 function renderPanel(nextRunAt: string) {
   return render(

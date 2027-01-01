@@ -116,7 +116,7 @@ async def test_smart_falls_back_on_playwright_timeout() -> None:
     metrics = await wait_for_page_ready(page, strategy=WaitStrategy.SMART, max_ms=100)
 
     assert metrics.strategy == WaitStrategy.SMART
-    assert metrics.reason in ("capped", "first_completed", "both")
+    assert metrics.reason == "capped"
 
 
 async def test_hybrid_playwright_timeout_returns_capped() -> None:
@@ -128,4 +128,4 @@ async def test_hybrid_playwright_timeout_returns_capped() -> None:
     metrics = await wait_for_page_ready(page, strategy=WaitStrategy.HYBRID, max_ms=100)
 
     assert metrics.strategy == WaitStrategy.HYBRID
-    assert metrics.reason in ("capped", "first_completed", "both")
+    assert metrics.reason == "capped"

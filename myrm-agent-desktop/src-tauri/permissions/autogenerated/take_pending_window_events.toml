@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-take-pending-window-events"
+description = "Enables the take_pending_window_events command without any pre-configured scope."
+commands.allow = ["take_pending_window_events"]
+
+[[permission]]
+identifier = "deny-take-pending-window-events"
+description = "Denies the take_pending_window_events command without any pre-configured scope."
+commands.deny = ["take_pending_window_events"]

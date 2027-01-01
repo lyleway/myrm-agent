@@ -16,8 +16,10 @@ vi.mock('@/lib/api', async (importOriginal) => ({
   fetchWithTimeout: vi.fn(),
 }));
 
-vi.mock('@/lib/mobileRemote', () => ({
+vi.mock('@/lib/mobileRemotePath', () => ({
   isMobileRemoteSurface: vi.fn(() => false),
+}));
+vi.mock('@/lib/mobileRemote', () => ({
   mobileRemotePost: vi.fn(),
 }));
 

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { createChatShare, revokeChatShare, getChatShareStatus } from '@/services/chat';
 import { toast } from '@/hooks/shared/useToast';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 
 export function useChatShareActions(t: ReturnType<typeof useTranslations>) {
   const [shareDialogOpen, setShareDialogOpen] = useState(false);

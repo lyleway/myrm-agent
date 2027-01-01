@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,7 +17,7 @@
 import { useEffect } from 'react';
 import { Volume2, Pause, Square, Loader2 } from 'lucide-react';
 import { useTTS, type TTSMode } from '@/hooks/voice/useTTS';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useConfigStore from '@/store/useConfigStore';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 import { useSpeakingRowStore } from '@/store/useSpeakingRowStore';

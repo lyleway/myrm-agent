@@ -1,8 +1,7 @@
-'use client';
 
 import { useState, useEffect, useEffectEvent } from 'react';
-import { useLocale } from 'next-intl';
-import { format } from 'date-fns';
+import { useLocale } from 'use-intl';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/primitives/table';
 import { Badge } from '@/components/primitives/badge';
 import { Button } from '@/components/primitives/button';
@@ -12,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/primitives/dialog';
 import { Loader2, Download, Search, RefreshCw } from 'lucide-react';
 import { localizeReactNode } from '@/lib/utils/locale';
+import { getApiUrl } from '@/lib/api-url';
 
 interface BashAuditLog {
   sequence: number;
@@ -49,7 +49,7 @@ const AuditLogTable = () => {
       }
       params.append('limit', '100');
 
-      const response = await fetch(`/api/v1/audit/bash/logs?${params.toString()}`);
+      const response = await fetch(getApiUrl(`/audit/bash/logs?${params.toString()}`));
       if (!response.ok) {
         throw new Error('Failed to fetch audit logs');
       }
@@ -70,7 +70,7 @@ const AuditLogTable = () => {
 
   const exportLogs = async (format: 'json' | 'csv') => {
     try {
-      const response = await fetch(`/api/v1/audit/bash/export?format=${format}`);
+      const response = await fetch(getApiUrl(`/audit/bash/export?format=${format}`));
       if (!response.ok) {
         throw new Error('Failed to export logs');
       }
@@ -118,7 +118,7 @@ const AuditLogTable = () => {
       params.append('limit', '1');
       params.append('start_sequence', log.sequence.toString());
 
-      const response = await fetch(`/api/v1/audit/bash/logs?${params.toString()}`);
+      const response = await fetch(getApiUrl(`/audit/bash/logs?${params.toString()}`));
       if (!response.ok) {
         throw new Error('Failed to fetch full log');
       }
@@ -230,7 +230,7 @@ const AuditLogTable = () => {
                       onClick={() => viewDetails(log)}
                     >
                       <TableCell className="whitespace-nowrap">
-                        {format(new Date(log.timestamp * 1000), 'yyyy-MM-dd HH:mm:ss')}
+                        {formatLocalTimestamp(new Date(log.timestamp * 1000), { seconds: true })}
                       </TableCell>
                       <TableCell className="max-w-md truncate font-mono text-sm">{log.command}</TableCell>
                       <TableCell>
@@ -265,7 +265,8 @@ const AuditLogTable = () => {
               <DialogDescription>
                 Sequence: / 序号: {selectedLog?.sequence}
                 {' | '}
-                Time: / 时间: {selectedLog && format(new Date(selectedLog.timestamp * 1000), 'yyyy-MM-dd HH:mm:ss')}
+                Time: / 时间:{' '}
+                {selectedLog && formatLocalTimestamp(new Date(selectedLog.timestamp * 1000), { seconds: true })}
               </DialogDescription>
             </DialogHeader>
             {selectedLog && (

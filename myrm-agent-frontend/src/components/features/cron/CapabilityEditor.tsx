@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Shield, Globe, Download, Terminal, FileInput, FileOutput, Plug, Code, Wrench } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/primitives/toggle-group';

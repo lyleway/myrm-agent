@@ -21,7 +21,7 @@ import PrivacyCurtainCard from '../PrivacyCurtainCard';
 const stableT = (key: string) => key;
 const invokeMock = vi.fn();
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

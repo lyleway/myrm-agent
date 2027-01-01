@@ -16,7 +16,7 @@ vi.mock('@/lib/backend-health', () => ({
   markLocalBackendUnreachable: vi.fn(),
 }));
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 import type { DecomposeOutcome, KanbanTask } from '@/services/kanban';
 import KanbanDecomposeDialog from '../KanbanDecomposeDialog';

@@ -10,7 +10,6 @@
  * [POS]
  * 桌面端外链确认弹窗的单槽状态，含单飞与拒绝后静默。
  */
-'use client';
 
 import { create } from 'zustand';
 

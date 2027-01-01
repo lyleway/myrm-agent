@@ -1,6 +1,5 @@
-'use client';
-import { ThemeProvider, useTheme } from 'next-themes';
-import { useEffect } from 'react';
+import { ThemeProvider as AppThemeProvider, useTheme } from '@/lib/theme';
+import { useEffect, type ReactNode } from 'react';
 
 const ThemeColorMeta = () => {
   const { resolvedTheme } = useTheme();
@@ -16,14 +15,12 @@ const ThemeColorMeta = () => {
   return null;
 };
 
-const nextThemesScriptProps = typeof window === 'undefined' ? undefined : ({ type: 'application/json' } as const);
-
-const ThemeProviderComponent = ({ children }: { children: React.ReactNode }) => {
+const ThemeProviderComponent = ({ children }: { children: ReactNode }) => {
   return (
-    <ThemeProvider attribute="class" enableSystem defaultTheme="dark" scriptProps={nextThemesScriptProps}>
+    <AppThemeProvider defaultTheme="dark" enableSystem>
       <ThemeColorMeta />
       {children}
-    </ThemeProvider>
+    </AppThemeProvider>
   );
 };
 

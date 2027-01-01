@@ -1,4 +1,4 @@
-"""Frontend restart admission: evidence-gated SIGTERM of the shared Next dev server.
+"""Frontend restart admission: evidence-gated SIGTERM of the shared Vite dev server.
 
 [INPUT]
   see gate.py / policy.py

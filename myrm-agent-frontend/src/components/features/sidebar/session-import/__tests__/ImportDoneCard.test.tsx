@@ -6,7 +6,7 @@ import { ImportDoneCard, type ImportDone } from '../ImportDoneCard';
 
 const state = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => state.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => state.locale));
 
 const saved = (overrides: Partial<Extract<ImportDone, { kind: 'saved' }>> = {}): ImportDone => ({
   kind: 'saved',

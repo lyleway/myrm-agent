@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   IconCheck,
   IconCopy,
@@ -10,15 +9,16 @@ import {
   IconShield,
   IconWifi,
 } from '@/components/features/icons/PremiumIcons';
+import { getWebuiUrl } from '@/lib/api-url';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';
 import { remoteAccessService, type TailscaleStatus } from '@/services/remoteAccess';
 
 interface TailscaleAccessCardProps {
-  webuiPort: number;
+  servicePort: number;
 }
 
-export const TailscaleAccessCard = memo<TailscaleAccessCardProps>(({ webuiPort }) => {
+export const TailscaleAccessCard = memo<TailscaleAccessCardProps>(({ servicePort }) => {
   const t = useTranslations('settings.system.access');
   const [status, setStatus] = useState<TailscaleStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -52,11 +52,11 @@ export const TailscaleAccessCard = memo<TailscaleAccessCardProps>(({ webuiPort }
   };
 
   const primaryIp = status?.ips && status.ips.length > 0 ? status.ips[0] : null;
-  const directIpUrl = primaryIp ? `http://${primaryIp}:${webuiPort}` : null;
-  const magicDnsUrl = status?.fqdn ? `http://${status.fqdn}:${webuiPort}` : null;
+  const directIpUrl = primaryIp ? `http://${primaryIp}:${servicePort}` : null;
+  const magicDnsUrl = status?.fqdn ? `http://${status.fqdn}:${servicePort}` : null;
   const preferredUrl = status?.serveUrl || magicDnsUrl || directIpUrl;
 
-  const qrSrc = preferredUrl ? `/webui/qrcode.png?url=${encodeURIComponent(preferredUrl)}` : '';
+  const qrSrc = preferredUrl ? getWebuiUrl(`/webui/qrcode.png?url=${encodeURIComponent(preferredUrl)}`) : '';
 
   return (
     <div className="p-6 rounded-2xl bg-cyan-500/5 border border-cyan-500/20 space-y-4">
@@ -169,7 +169,7 @@ export const TailscaleAccessCard = memo<TailscaleAccessCardProps>(({ webuiPort }
 
           {!status.serveUrl && (
             <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-xs text-cyan-300 leading-relaxed">
-              {t('tailscale.serveHint').replace('{port}', String(webuiPort))}
+              {t('tailscale.serveHint').replace('{port}', String(servicePort))}
             </div>
           )}
         </div>

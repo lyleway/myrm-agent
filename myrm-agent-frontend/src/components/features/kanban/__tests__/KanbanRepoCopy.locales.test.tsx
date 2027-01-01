@@ -5,7 +5,7 @@ import KanbanRepoFields from '../KanbanRepoFields';
 import { KanbanTaskReposSection } from '../KanbanTaskReposSection';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 /** What a person reads in each interface language; a missing key would show here as a raw key path instead. */
 const COPY = {

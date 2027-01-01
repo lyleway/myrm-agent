@@ -16,9 +16,9 @@ import {
   toast,
 } from './batchTestKit';
 
-vi.mock('next-intl', () => import('./batchTestKit').then((m) => ({ useTranslations: () => m.t })));
-vi.mock('next/navigation', () => import('./batchTestKit').then((m) => ({ useRouter: () => m.router })));
-vi.mock('next/link', () => import('./batchTestKit').then((m) => ({ default: m.Link })));
+vi.mock('use-intl', () => import('./batchTestKit').then((m) => ({ useTranslations: () => m.t })));
+vi.mock('@/lib/router', () => import('./batchTestKit').then((m) => ({ useRouter: () => m.router, useParams: () => ({ projectId: 'p1' }) })));
+vi.mock('@/lib/router-link', () => import('./batchTestKit').then((m) => ({ default: m.Link })));
 vi.mock('@/hooks/shared/useToast', () => import('./batchTestKit').then((m) => ({ toast: m.toast })));
 vi.mock('@/services/batch-directory', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/batch-directory')>()),
@@ -30,7 +30,7 @@ const running = (over: Partial<BatchProjectDetail> = {}) =>
 
 async function renderDetail(detail: BatchProjectDetail = running()) {
   serviceMocks.getBatchProject.mockResolvedValue(detail);
-  const view = render(<BatchProjectDetailPage params={Promise.resolve({ projectId: 'p1' })} />);
+  const view = render(<BatchProjectDetailPage />);
   await settle();
   return view;
 }
@@ -49,7 +49,7 @@ describe('BatchProjectDetailPage header and summary', () => {
   it('shows a skeleton until the project loads, then the header', async () => {
     const detail = deferred<BatchProjectDetail>();
     serviceMocks.getBatchProject.mockReturnValue(detail.promise);
-    render(<BatchProjectDetailPage params={Promise.resolve({ projectId: 'p1' })} />);
+    render(<BatchProjectDetailPage />);
     await settle();
     expect(screen.queryByTestId('bd-project-header')).toBeNull();
 
@@ -204,7 +204,7 @@ describe('BatchProjectDetailPage task table', () => {
 describe('BatchProjectDetailPage loading and polling', () => {
   it('shows the not-found view when loading fails and navigates back', async () => {
     serviceMocks.getBatchProject.mockRejectedValue(new Error('gone'));
-    render(<BatchProjectDetailPage params={Promise.resolve({ projectId: 'p1' })} />);
+    render(<BatchProjectDetailPage />);
     await settle();
     expect(toast.error).toHaveBeenCalledWith('detailLoadError');
     expect(screen.getByText('notFound')).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe('BatchProjectDetailPage loading and polling', () => {
     vi.useFakeTimers();
     serviceMocks.getBatchProject.mockResolvedValue(running());
     const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-    render(<BatchProjectDetailPage params={Promise.resolve({ projectId: 'p1' })} />);
+    render(<BatchProjectDetailPage />);
     await advance(0);
     expect(serviceMocks.getBatchProject).toHaveBeenCalledTimes(1);
 
@@ -239,7 +239,7 @@ describe('BatchProjectDetailPage loading and polling', () => {
     vi.useFakeTimers();
     serviceMocks.getBatchProject.mockResolvedValue(running());
     const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-    const { unmount } = render(<BatchProjectDetailPage params={Promise.resolve({ projectId: 'p1' })} />);
+    const { unmount } = render(<BatchProjectDetailPage />);
     await advance(0);
     unmount();
     await advance(30_000);

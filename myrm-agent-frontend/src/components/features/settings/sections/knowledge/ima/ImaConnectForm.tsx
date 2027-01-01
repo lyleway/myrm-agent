@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Alert } from '@/components/primitives/alert';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';

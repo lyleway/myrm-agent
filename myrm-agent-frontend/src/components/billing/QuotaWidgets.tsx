@@ -4,7 +4,7 @@
  * [POS] QuotaDisplay 子组件与工具函数
  */
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconCrown, IconGlow } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 

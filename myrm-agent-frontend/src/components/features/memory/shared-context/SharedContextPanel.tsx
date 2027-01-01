@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { HISTORY_SEARCH_MAX_LENGTH } from '@/lib/constants/chat-history-search';
 import { cn } from '@/lib/utils/classnameUtils';

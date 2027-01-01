@@ -25,6 +25,7 @@ from app.platform_utils import _reset_checkpointer_for_testing
 from app.services.agent.adaptive_wakeup import get_adaptive_wakeup_service
 from app.services.agent.params.workspace_resolve import chat_session_id
 from app.services.chat import chat_disposal
+from app.services.infra import kept_sandboxes
 from tests.services.chat.disposal_support import (
     APPROVAL_KEY,
     CHAT_ID,
@@ -149,11 +150,11 @@ async def test_a_failing_workspace_cleanup_does_not_stop_the_context_removal(spi
 
 
 @pytest.mark.asyncio
-async def test_a_failing_sandbox_listing_does_not_stop_the_workspace_cleanup(
+async def test_an_unreadable_kept_sandbox_registry_does_not_stop_the_workspace_or_context_cleanup(
     spies: Spies,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(chat_disposal, "_sandbox_folders_on_disk", MagicMock(side_effect=RuntimeError("disk is unreadable")))
+    monkeypatch.setattr(kept_sandboxes, "kept_names", MagicMock(side_effect=OSError("registry is unreadable")))
 
     await chat_disposal.remove_chat_files([CHAT_ID])
 

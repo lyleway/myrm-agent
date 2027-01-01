@@ -1,4 +1,3 @@
-'use client';
 
 import WaitingTtftIndicator from './WaitingTtftIndicator';
 

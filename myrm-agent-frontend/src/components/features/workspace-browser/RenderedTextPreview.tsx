@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Rendered view of the text files that have one: markdown as a document, CSV as a table.
@@ -19,8 +18,8 @@
  */
 
 import React, { memo, useCallback } from 'react';
-import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import dynamic from '@/lib/dynamic';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { resolveWorkspaceUrl } from './resolveWorkspaceUrl';
 

@@ -64,7 +64,7 @@ LLM API 的序列化顺序为 `Tools → System Prompt → Messages`。前缀匹
 
 ### 2.1 工具分层排序（ToolLayer + ToolRegistry）
 
-**理论依据**：工具定义位于序列化最前端，它们一变，其后的 System 与消息前缀都要重算；变化点之前的部分能否继续命中，取决于供应商能否按前缀分段命中。本仓在一条第三方线路上实测（单线路、单模型，脚本不入仓）：新请求必须完整延续上一次请求才命中，改工具末尾、改工具中间、改 System 最后一行都是 0 命中。所以硬约束是会话内 `tools[]` 字节恒定（§2.1.1），ToolLayer 排序只在能分段命中的供应商上缩小切换开关的损失。
+**理论依据**：工具定义位于序列化最前端，它们一变，其后的 System 与消息前缀都要重算；变化点之前的部分能否继续命中，取决于供应商能否按前缀分段命中。本仓在一条第三方线路上实测（单线路、单模型，脚本不入仓）：稳定前缀重复请求命中 `7424/7438`；改首个工具定义或中段插入工具时整段缓存 `0` 命中；在工具末尾追加新工具时前段命中 `6144/7481`。所以硬约束是同一装配内 `tools[]` 字节恒定（§2.1.1；技能目录首次越过内联预算时挂载 `skill_search_tool` 是唯一需要主动重编译的例外，见下文「技能目录与 Cache」），ToolLayer 排序只在能分段命中的供应商上缩小切换开关的损失。
 
 **实现**：
 
@@ -108,9 +108,9 @@ sorted_entries = sorted(
           |← CORE+HIGH_PRIORITY Tools 仍命中 →| |browser 新算| |System A 重算|
 ```
 
-图中第 2 轮对应用户在两轮之间打开了浏览器开关；框架自己不会在会话中途追加工具（§2.1.1）。
+图中第 2 轮对应用户在两轮之间打开了浏览器开关：配置变化使下一回合以新工具表重新装配，而不是在单轮运行中往已有请求追加。框架在续接线程内会主动改变模型可见工具数组的路径只有技能目录首次越过内联预算时挂载 `skill_search_tool`（重编译 agent graph，此后该线程保持挂载，见下文「技能目录与 Cache」）；MCP `tools/list_changed` 只刷新执行层 `_tools`，模型可见的 `_proxy_tools` 保持冻结，不改工具数组（§2.1.1）。
 
-**Tools 变化对 System 的影响**：Tools 位于 System **之前**，前缀为一条连续 token 链。EXTENDED 尾部增删/改 schema 时，变化点之后的 **System Prompt 无法复用旧 KV cache**（必须重算），即使 System 文本本身未改。ToolLayer 的价值是保护 **Tools 段内部**不变的前缀（CORE+HIGH_PRIORITY），而非让 System 在 Tools 变化时仍命中。
+**Tools 变化对 System 的影响**：Tools 位于 System **之前**，前缀为一条连续 token 链。EXTENDED 或 EXTERNAL 尾部增删/改 schema 时，变化点之后的 **System Prompt 无法复用旧 KV cache**（必须重算），即使 System 文本本身未改。ToolLayer 的价值是保护 **Tools 段内部**变化点之前的前缀（CORE/HIGH_PRIORITY 等），而非让 System 在 Tools 变化时仍命中。
 
 仅当 **Tools 段字节级完全一致** 且 System 链未变时，Tools + System 前缀才可同时命中；仅 Messages 追加时最常见。
 
@@ -119,6 +119,8 @@ sorted_entries = sorted(
 **原则**：严禁在 `awrap_model_call` 中 append 非 Turn1 工具 schema 到 `bind_tools`。
 
 **缓存取决于投递方式，不取决于「延迟」本身**：往 `tools[]` 追加或替换定义，从变化点起使其后的 System 与消息前缀失效；不改 `tools[]` 的投递方式（固定的桥接工具、脚本化的 PTC、供应商原生的工具检索，如 Anthropic 的 `defer_loading`，其官方文档写明保住提示缓存）不动已缓存的前缀。本原则禁的是前者；后者不付缓存的代价，但要付发现的代价（额外的搜索步骤与选择准确率的风险），取舍见 `TOOL_DESIGN_STRATEGY.md` §10.2。
+
+**MCP 动态刷新**：`notifications/tools/list_changed` 触发 `MCPSessionActor` 刷新时，`refresh_actor_tools` 只替换执行层 `actor._tools`；模型可见的 `_proxy_tools`（`actor.tools`，提供绑定给模型的 schema 与描述）在首次启动时冻结，因此工具表前缀字节不变。新增工具经运行时安全扫描后进入执行层；扫描拒绝新增时保留原 `_tools`。已绑定代理指向的工具被删除时，调用以 `MCP tool not found: ...` 明确失败，不会静默执行不存在的工具。
 
 **MCP/OpenAPI 超 Turn1 预算**：整服降级为 **PTC**，见 `direct_budget.py` + `external_tools.py` + `TOOL_DESIGN_STRATEGY.md` §2.5（不提供工具级延迟的理由与实测见 §10.2）。PTC 家族见 `toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族。
 
@@ -1094,7 +1096,7 @@ Turn 12 (会话结束):
 | 内容 | 位置 | Cache 维度 |
 |------|------|------------|
 | Bound 技能 XML（含 MCP `mcp_*_skill`） | 首条 HumanMessage ``<bound_skills hash hidden_count>`` 基线（``skill_catalog_delivery.py`` + ``get_metadata_summary()``），只在对话（重）建时写入、之后永不改写；续接线程上 bind 漂移时在**新** HumanMessage 前置 ``<bound_skills_update hash>``（完整当前清单，声明取代此前所有清单，``agent/_internals/skill_catalog_turn.py``）；线程已投递的清单由线程自身消息读出，压缩抹掉区块后下一轮自动重新投递；bound 集指纹变化时同步 ``skill_search_tool`` 索引（stream+resume 同源）| messages[] 尾部；基线前缀字节不变。越过内联阈值会挂载 ``skill_search_tool`` 并重新编译 agent graph（模型绑定的是编译时的工具数组），续接线程的工具数组随之变化（``turn_context.tools_signature_changes`` 只计增加）；线程里的目录块写过 ``hidden_count`` 之后该工具不再卸载（缩容保持挂载，索引仍随绑定集更新） |
-| skill_select_tool 静态规则 | ``skill_select_tool.description``（无 embed XML、无 skill 名；``skill_search_tool`` 提示经 dynamic_hints + weave 条件注入） | tool schema 前缀跨 Profile 稳定（≤20 内联 bind 时不挂载 search） |
+| skill_select_tool 静态规则 | ``skill_select_tool.description``（无 embed XML、无 skill 名；``skill_search_tool`` 提示经 dynamic_hints + weave 条件注入） | tool schema 前缀跨 Profile 稳定（内联目录无隐藏条目或无可搜索技能时不挂载 search；续接线程越界首次挂载后只增不卸） |
 | MCP 函数文档 | skill workspace ``/mcp/.../*.md``；经 ``skill_select_tool`` 返回 ToolMessage | 对话消息，非 system/tool schema |
 | Active todo focus | ``progress_middleware`` 追加到当前轮 HumanMessage（瞬时/尾部） | 保证 system prefix cache；**注意**：后续轮次严禁回溯剥离已缓存轮次，否则触发 ``messages_changed`` |
 | Session Notes 摘要 | ``SessionNotesProcessor`` 注入 **HumanMessage** | 不破坏 cache |

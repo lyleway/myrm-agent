@@ -1,11 +1,12 @@
+import { WandSparkles as AiMagicIcon } from 'lucide-react';
 import * as React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 import { focusFlushChat } from '@/services/chat';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';
-import { AiMagicIcon } from 'hugeicons-react';
+
 import {
   AlertDialog,
   AlertDialogAction,

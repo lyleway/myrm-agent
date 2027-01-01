@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ConnectionStatus } from './ConnectionBadge';
 
 const STATUS_KEY: Record<ConnectionStatus, string> = {

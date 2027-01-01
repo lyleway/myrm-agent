@@ -46,7 +46,7 @@ describe('retrieval store: applying a model', () => {
       const result = await useRetrievalStore.getState().applyEmbedding();
 
       expect(result).toEqual({ success: true, message: 'Validation successful (dimension: 1024)' });
-      expect(fetchMock.mock.calls[0][0]).toBe('/api/retrieval/validate/embedding');
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/integrations/retrieval/embedding');
       expect(requestBody()).toEqual({
         model: 'openai/BAAI/bge-m3',
         api_key: 'sk-embed',

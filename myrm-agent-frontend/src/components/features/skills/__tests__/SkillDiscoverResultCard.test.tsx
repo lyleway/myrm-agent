@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { DiscoverySearchResult } from '@/services/skill';
@@ -20,7 +20,7 @@ const stableT = Object.assign(
   { has: (key: string): boolean => key in LABELS },
 );
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

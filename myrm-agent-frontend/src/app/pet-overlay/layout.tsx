@@ -1,8 +1,8 @@
-'use client';
 
 import { useEffect } from 'react';
+import { Outlet } from 'react-router-dom';
 
-export default function PetOverlayLayout({ children }: { children: React.ReactNode }) {
+export default function PetOverlayLayout() {
   useEffect(() => {
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
@@ -12,5 +12,9 @@ export default function PetOverlayLayout({ children }: { children: React.ReactNo
     };
   }, []);
 
-  return <div className="h-screen w-screen overflow-hidden bg-transparent">{children}</div>;
+  return (
+    <div className="h-screen w-screen overflow-hidden bg-transparent">
+      <Outlet />
+    </div>
+  );
 }

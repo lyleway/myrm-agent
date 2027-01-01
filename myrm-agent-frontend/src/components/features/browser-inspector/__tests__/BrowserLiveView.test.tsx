@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +8,7 @@ import useChatStore from '@/store/useChatStore';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

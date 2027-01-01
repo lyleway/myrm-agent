@@ -8,10 +8,9 @@
  * [POS]
  * 任务抽屉里的执行轨迹区段：以 task_id 作 sessionId，不显示「保存为评测用例」入口；任务运行中每 30 秒刷新一次。
  */
-'use client';
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import ExecutionTraceTimeline from '@/components/features/settings/sections/system/ExecutionTraceTimeline';

@@ -1,11 +1,10 @@
-'use client';
 
 import type { ChatItem } from '@/services/chat';
 import useChatStore from '@/store/useChatStore';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, memo, useMemo, useRef, type DragEvent } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useShallow } from 'zustand/react/shallow';
 import { ChatHistoryDialogs } from './ChatHistoryDialogs';

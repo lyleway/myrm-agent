@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { IconAlertTriangle, IconLoader, IconUpload } from '@/components/features/icons/PremiumIcons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/primitives/alert';

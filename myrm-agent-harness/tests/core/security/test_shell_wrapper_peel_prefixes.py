@@ -1,4 +1,4 @@
-"""The wrapper peel reads each prefix form, shell ``-c`` script and substitution the way bash does.
+"""The wrapper peel reads each prefix form and shell ``-c`` script the way bash does.
 
 The deny, ask and destructive directions all rest on this one reading, so every prefix spelling that the
 peel understands is pinned here: a form it silently fails to read is a command a deny rule would not see.
@@ -12,7 +12,6 @@ from myrm_agent_harness.core.security.shell_wrapper_peel import (
     deny_readings,
     direct_command_readings,
     shell_script,
-    substitution_bodies,
 )
 
 
@@ -123,29 +122,6 @@ class TestShellScript:
     )
     def test_a_word_that_hands_no_script_to_a_shell_has_none(self, words: list[str], start: int) -> None:
         assert shell_script(words, start) is None
-
-
-class TestSubstitutionScan:
-    @pytest.mark.parametrize("command", ["echo $(", "echo $(echo no-close", "echo `", "echo `no-close"])
-    def test_an_unclosed_substitution_yields_nothing(self, command: str) -> None:
-        assert substitution_bodies(command) == []
-
-    def test_a_backslash_escape_is_not_a_substitution(self) -> None:
-        assert substitution_bodies(r"echo \$(ls)") == []
-
-    def test_a_single_quoted_substitution_is_literal(self) -> None:
-        assert substitution_bodies("echo '$(ls)'") == []
-
-    def test_a_quote_inside_a_body_does_not_end_it(self) -> None:
-        """``$(echo ')')`` is one substitution; the ``)`` inside the quotes does not close it."""
-        assert substitution_bodies("echo $(echo ')')") == ["echo ')'"]
-
-    def test_an_escaped_backtick_does_not_end_a_backtick_substitution(self) -> None:
-        assert substitution_bodies(r"echo `a\`b`") == [r"a\`b"]
-
-    def test_arithmetic_is_not_a_command_but_a_nested_substitution_is(self) -> None:
-        assert substitution_bodies("echo $((1 + 2))") == []
-        assert substitution_bodies("echo $(( $(date +%s) + 1 ))") == ["date +%s"]
 
 
 class TestDirectReadings:

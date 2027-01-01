@@ -49,7 +49,7 @@ const mockTranslations: Record<string, string> = {
 
 const stableT = (key: string) => mockTranslations[key] ?? key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -128,7 +128,7 @@ describe('MemoryDoctorPanel Mislayer Guard', () => {
     render(
       <MemoryDoctorPanel
         snapshot={snapshot}
-        t={stableT as unknown as ReturnType<typeof import('next-intl').useTranslations<'memory'>>}
+        t={stableT as unknown as ReturnType<typeof import('use-intl').useTranslations<'memory'>>}
         actionId={null}
         diagnosticRun={null}
         diagnosticHistory={[]}

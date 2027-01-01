@@ -16,7 +16,7 @@ import { printHtmlDocument } from './printHtmlDocument';
  *         fileUtils::sanitizeFilename (POS: 通用文件工具 — 文件名非法字符清理)；
  *         fileUtils::triggerDownload (POS: 通用文件工具 — 文件下载，Web a[download] / Tauri 系统保存对话框)；
  *         error-handling::redactSensitiveClientText (POS: 客户端轻量敏感凭据脱敏清洗工具 — OpenAI/GitHub/AWS/私钥/JWT/URL 查询串凭据/密钥对脱敏，CWE-312 防护)；
- *         locale::getClientLocale, parseLocaleQueryParam; i18n/config::defaultLocale (POS: 界面语言 — 客户端读取并校验 NEXT_LOCALE cookie，缺省回退与服务端一致)；
+ *         locale::getClientLocale, parseLocaleQueryParam; i18n/config::defaultLocale (POS: 界面语言 — 客户端读取并校验 MYRM_LOCALE cookie，缺省回退与服务端一致)；
  *         chatExportMessageText::formatMessageMarkdown, extractMessageTitle, formatReasoning, MessageLabels (POS: 单条消息导出文本 — Markdown 排版（思考链、来源；标签措辞由调用方给出）与文件名标题)；
  *         printHtmlDocument::printHtmlDocument (POS: 隐藏 iframe 打印导出文档，等内嵌字体就绪后再调起打印)。
  * [OUTPUT] Types: ExportMessage, ExportChat, ExportData, ToolUsageEntry, ToolSummary,
@@ -370,21 +370,22 @@ export async function downloadMessageAsDocx(
   await triggerDownload(await buildDocxBlob(markdown), buildFilename(extractMessageTitle(message, redact), 'docx'));
 }
 
+function redactClonedText(node: Node): void {
+  if (node.nodeType === Node.TEXT_NODE && node.nodeValue) {
+    node.nodeValue = redactSensitiveClientText(node.nodeValue);
+    return;
+  }
+  node.childNodes.forEach(redactClonedText);
+}
+
 export async function downloadMessageAsImage(element: HTMLElement, message: Message, redact = true): Promise<void> {
-  const { default: html2canvas } = await import('html2canvas');
-  const canvas = await html2canvas(element, {
-    useCORS: true,
+  const { domToCanvas } = await import('modern-screenshot');
+  const canvas = await domToCanvas(element, {
     backgroundColor: null,
     scale: 2,
-    onclone: (clonedDoc: Document, clonedEl: HTMLElement) => {
+    onCloneNode: (cloned) => {
       if (redact) {
-        const walker = clonedDoc.createTreeWalker(clonedEl, NodeFilter.SHOW_TEXT);
-        let node: Node | null;
-        while ((node = walker.nextNode())) {
-          if (node.nodeValue) {
-            node.nodeValue = redactSensitiveClientText(node.nodeValue);
-          }
-        }
+        redactClonedText(cloned);
       }
     },
   });

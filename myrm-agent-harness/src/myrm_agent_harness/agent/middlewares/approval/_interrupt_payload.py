@@ -48,7 +48,7 @@ _ESCAPED_BY_REDACTION = frozenset({"args", "ptc_trace"})
 
 
 def _is_held_for_a_person(reason: str, extra_ctx: Mapping[str, object] | None) -> bool:
-    """Whether no automatic approver may answer the call: a write only a person may answer, or one that cannot be undone.
+    """Whether no automatic approver may answer the call: an ask only a person may answer, or one that cannot be undone.
 
     Neither a timer nor a client that approves on its own may release it. A payment is not among them: its approval
     must carry the action digest, which an automatic approver never has, so its approval of it is refused when the

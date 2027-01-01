@@ -1,9 +1,9 @@
-'use client';
 
+import { Network as AiNetworkIcon } from 'lucide-react';
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
-import { useRouter, useSearchParams } from 'next/navigation';
-import Image from 'next/image';
+import { useTranslations, useLocale } from 'use-intl';
+import { useRouter, useSearchParams } from '@/lib/router';
+import Image from '@/lib/image';
 import {
   IconArrowRight,
   IconChat,
@@ -16,7 +16,7 @@ import {
   IconTrash,
   IconUpload,
 } from '@/components/features/icons/PremiumIcons';
-import { AiNetworkIcon } from 'hugeicons-react';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import { AgentIcon } from '@/components/agent/agent-icons';
 import { parseAvatarUrl } from '@/lib/utils/avatarUtils';

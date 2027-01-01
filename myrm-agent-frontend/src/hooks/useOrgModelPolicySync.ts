@@ -11,7 +11,6 @@
  * 在 picker 打开或页面重新可见时拉取最新 whitelist（无 SSE；model policy 仅影响 UI 灰显）。
  */
 
-'use client';
 
 import { useEffect } from 'react';
 import { isTauriRuntime } from '@/lib/deploy-mode';

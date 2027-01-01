@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -19,7 +18,7 @@
  * answer takes the chat's streaming state (stepper, HUD, step list and consensus panel); an earlier one renders at rest.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { Message } from '@/store/chat/types';
 import ArtifactErrorBoundary from '@/components/features/artifacts/ArtifactErrorBoundary';
 import ArtifactsDisplay from '@/components/features/artifacts/ArtifactsDisplay';

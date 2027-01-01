@@ -225,7 +225,7 @@ def _monaco_follows_theme_js(theme: str) -> str:
 
 
 def _switch_app_theme_js(theme: str) -> str:
-    # next-themes applies a `storage` event for its own key to its state (the same
+    # The theme provider applies a `storage` event for its own key to its state (the same
     # path as a theme change made in another tab); nothing is written to storage.
     return f"""(() => {{
       window.dispatchEvent(new StorageEvent('storage', {{ key: 'theme', newValue: {theme!r} }}));

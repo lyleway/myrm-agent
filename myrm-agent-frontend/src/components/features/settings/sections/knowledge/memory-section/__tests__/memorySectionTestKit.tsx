@@ -107,8 +107,8 @@ const hoisted = vi.hoisted(() => {
   };
 });
 
-vi.mock('next-intl', () => ({ useTranslations: () => hoisted.translate, useLocale: () => 'en' }));
-vi.mock('next/navigation', () => ({
+vi.mock('use-intl', () => ({ useTranslations: () => hoisted.translate, useLocale: () => 'en' }));
+vi.mock('@/lib/router', () => ({
   useRouter: () => hoisted.router,
   useSearchParams: () => hoisted.world.search,
 }));

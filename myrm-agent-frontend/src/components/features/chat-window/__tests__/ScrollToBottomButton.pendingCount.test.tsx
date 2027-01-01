@@ -1,4 +1,3 @@
-'use client';
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -6,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ScrollToBottomButton from '../ScrollToBottomButton';
 import type { PendingCountCueItem } from '../question-nav/userQuestionNavTypes';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (ns: string) => (key: string) => `${ns}.${key}`,
 }));
 

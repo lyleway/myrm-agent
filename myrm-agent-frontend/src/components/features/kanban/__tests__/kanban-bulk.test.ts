@@ -10,7 +10,7 @@ vi.mock('@/services/kanban', () => ({ bulkAction: vi.fn() }));
 
 type RunOptions = Parameters<typeof runBulkAction>[0];
 
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const t = createTranslator({ locale: 'en', messages, namespace: 'kanban' }) as unknown as RunOptions['t'];
 

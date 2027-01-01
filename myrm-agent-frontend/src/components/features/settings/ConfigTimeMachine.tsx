@@ -4,8 +4,9 @@
  * [OUTPUT] ConfigTimeMachine: 配置时光机组件，展示配置历史记录并支持一键回滚。
  * [POS] 设置页通用组件。提供企业级配置审计和防手残恢复能力。
  */
+import { History as WorkHistoryIcon, Clock as Clock01Icon } from 'lucide-react';
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import {
   Dialog,
@@ -16,9 +17,10 @@ import {
   DialogTrigger,
 } from '@/components/primitives/dialog';
 import { ScrollArea } from '@/components/primitives/scroll-area';
-import { WorkHistoryIcon, Clock01Icon } from 'hugeicons-react';
+
 import { toast } from 'sonner';
-import { format } from 'date-fns';
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
+import { getApiUrl } from '@/lib/api-url';
 
 interface ConfigHistoryRecord {
   id: string;
@@ -64,7 +66,7 @@ export const ConfigTimeMachine: React.FC<ConfigTimeMachineProps> = ({ configKey,
   const fetchHistory = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/config/${configKey}/history`);
+      const res = await fetch(getApiUrl(`/config/${configKey}/history`));
       if (!res.ok) {
         throw new Error('Failed to fetch history');
       }
@@ -89,7 +91,7 @@ export const ConfigTimeMachine: React.FC<ConfigTimeMachineProps> = ({ configKey,
     setRestoring(record.version);
     try {
       const deviceId = 'web-ui-time-machine';
-      const res = await fetch(`/api/v1/config/${configKey}/rollback/${record.version}?device_id=${deviceId}`, {
+      const res = await fetch(getApiUrl(`/config/${configKey}/rollback/${record.version}?device_id=${deviceId}`), {
         method: 'POST',
       });
 
@@ -144,7 +146,9 @@ export const ConfigTimeMachine: React.FC<ConfigTimeMachineProps> = ({ configKey,
                   >
                     <div className="mb-2 flex items-center justify-between">
                       <div className="flex flex-col">
-                        <span className="text-sm font-medium">{format(date, 'yyyy-MM-dd HH:mm:ss')}</span>
+                        <span className="text-sm font-medium">
+                          {formatLocalTimestamp(date, { seconds: true })}
+                        </span>
                         <span className="text-xs text-muted-foreground">
                           {t('versionDevice', { version: record.version, device: record.device_id })}
                         </span>

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/agent::OpenAPIAuthConfig, OpenAPIAuthType (POS: OpenAPI 服务鉴权配置类型)
@@ -6,7 +5,7 @@
  * [POS] ServiceEditor 展开后的鉴权区，字段变化经 onChange 回传给上层。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Input } from '@/components/primitives/input';
 import { type OpenAPIAuthType, type OpenAPIAuthConfig } from '@/services/agent';
 

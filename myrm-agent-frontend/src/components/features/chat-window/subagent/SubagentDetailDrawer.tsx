@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Bot, Terminal } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { ScrollArea } from '@/components/primitives/scroll-area';

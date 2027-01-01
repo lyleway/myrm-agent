@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 /** 更新日志分组列表：默认各展示 5 条，超出部分由「显示更多」展开。 */
 

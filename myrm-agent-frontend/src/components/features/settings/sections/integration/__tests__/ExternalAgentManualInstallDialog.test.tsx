@@ -7,7 +7,7 @@ const stableT = (key: string, values?: Record<string, string>) => (values ? `${k
 
 const mocks = vi.hoisted(() => ({ writeToClipboard: vi.fn() }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: mocks.writeToClipboard }));
 
 import ExternalAgentManualInstallDialog from '../ExternalAgentManualInstallDialog';

@@ -1,7 +1,7 @@
 """Skip a Chrome E2E node whose runtime was started without Memory Labs.
 
 The Command Center is a Memory Labs surface. The backend mounts its routes only when ``MYRM_MEMORY_LABS`` is on and the
-frontend renders its panels only when ``NEXT_PUBLIC_MEMORY_LABS`` is ``1``. Both are read when the runtime starts, so a
+frontend renders its panels only when ``VITE_MEMORY_LABS`` is ``1``. Both are read when the runtime starts, so a
 running node cannot turn them on; ``require_memory_labs`` names what is missing and the command that starts a complete runtime.
 """
 
@@ -18,7 +18,7 @@ LABS_ONLY_ROUTE = "/command-center/consolidation/undo"
 
 _API_PREFIX = "/api/v1"
 _BACKEND_SWITCH = "MYRM_MEMORY_LABS"
-_FRONTEND_SWITCH = "NEXT_PUBLIC_MEMORY_LABS"
+_FRONTEND_SWITCH = "VITE_MEMORY_LABS"
 _SCHEMA_TIMEOUT_SEC = 60.0
 # ``./myrm-dev`` takes test nodes relative to the monorepo root; pytest names them relative to this directory.
 _SERVER_DIR = "myrm-agent/myrm-agent-server/"

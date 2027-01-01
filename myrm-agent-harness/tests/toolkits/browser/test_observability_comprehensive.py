@@ -179,25 +179,21 @@ class TestBrowserObservability:
 
         assert obs.video_path is None
 
-    def test_cleanup_recording_no_output_dir(self) -> None:
-        """测试输出目录不存在时cleanup返回"""
-        config = RecordingConfig(enabled=True, output_dir="/nonexistent/path")
+    def test_cleanup_recording_without_a_path_touches_no_file(self, tmp_path: Path) -> None:
+        """没有录制路径时只记录警告：目录里的其他 webm 可能属于并发会话，既不能被选中也不能被删除"""
+        other_session_video = tmp_path / "other-session.webm"
+        other_session_video.write_text("another session's video")
+        config = RecordingConfig(enabled=True, output_dir=str(tmp_path), save_on_success=False)
         obs = BrowserObservability(config)
-
-        obs.cleanup_recording()
-
-        assert obs.video_path is None
-
-    def test_cleanup_recording_no_video_files(self, tmp_path: Path) -> None:
-        """测试没有视频文件时记录警告"""
-        config = RecordingConfig(enabled=True, output_dir=str(tmp_path))
-        obs = BrowserObservability(config)
+        obs.mark_task_status(True)
 
         with patch("myrm_agent_harness.toolkits.browser.observability.logger") as mock_logger:
             obs.cleanup_recording()
 
-            mock_logger.warning.assert_called_once()
-            assert "no video file found" in str(mock_logger.warning.call_args)
+        mock_logger.warning.assert_called_once()
+        assert "no video path" in str(mock_logger.warning.call_args)
+        assert other_session_video.exists()
+        assert obs.video_path is None
 
     def test_cleanup_recording_save_on_success(self, tmp_path: Path) -> None:
         """测试成功时保存录制"""
@@ -208,7 +204,7 @@ class TestBrowserObservability:
         obs = BrowserObservability(config)
         obs.mark_task_status(True)
 
-        obs.cleanup_recording()
+        obs.cleanup_recording(video_file)
 
         assert video_file.exists()
         assert obs.video_path == video_file
@@ -222,7 +218,7 @@ class TestBrowserObservability:
         obs = BrowserObservability(config)
         obs.mark_task_status(True)
 
-        obs.cleanup_recording()
+        obs.cleanup_recording(video_file)
 
         assert not video_file.exists()
         assert obs.video_path is None
@@ -236,7 +232,7 @@ class TestBrowserObservability:
         obs = BrowserObservability(config)
         obs.mark_task_status(False)
 
-        obs.cleanup_recording()
+        obs.cleanup_recording(video_file)
 
         assert video_file.exists()
         assert obs.video_path == video_file
@@ -254,27 +250,23 @@ class TestBrowserObservability:
             patch.object(Path, "unlink", side_effect=OSError("Permission denied")),
             patch("myrm_agent_harness.toolkits.browser.observability.logger") as mock_logger,
         ):
-            obs.cleanup_recording()
+            obs.cleanup_recording(video_file)
 
             mock_logger.warning.assert_called()
             assert "Failed to delete recording" in str(mock_logger.warning.call_args)
 
-    def test_cleanup_recording_multiple_videos_selects_newest(self, tmp_path: Path) -> None:
-        """测试多个视频文件时选择最新的"""
-        old_video = tmp_path / "old.webm"
-        old_video.write_text("old")
-
-        import time
-
-        time.sleep(0.01)
-
-        new_video = tmp_path / "new.webm"
-        new_video.write_text("new")
-
-        config = RecordingConfig(enabled=True, output_dir=str(tmp_path), save_on_success=True)
+    def test_cleanup_recording_touches_only_the_given_video(self, tmp_path: Path) -> None:
+        """只处理给定的视频：同目录的其他视频（可能属于并发会话）保持不动"""
+        given_video = tmp_path / "given.webm"
+        given_video.write_text("given")
+        other_video = tmp_path / "other.webm"
+        other_video.write_text("other")
+        config = RecordingConfig(enabled=True, output_dir=str(tmp_path), save_on_success=False)
         obs = BrowserObservability(config)
         obs.mark_task_status(True)
 
-        obs.cleanup_recording()
+        obs.cleanup_recording(given_video)
 
-        assert obs.video_path == new_video
+        assert not given_video.exists()
+        assert other_video.exists()
+        assert obs.video_path is None

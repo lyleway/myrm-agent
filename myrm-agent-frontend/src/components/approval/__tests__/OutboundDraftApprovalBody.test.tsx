@@ -1,4 +1,3 @@
-'use client';
 
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,7 +8,7 @@ import type { ApprovalPayload, ApprovalPayloadData } from '@/store/useApprovalSt
 
 const stableT = (key: string) => `toolApproval.${key}`;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

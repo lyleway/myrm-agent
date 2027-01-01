@@ -2,7 +2,7 @@ import { cn } from '@/lib/utils/classnameUtils';
 import { Paperclip, LoaderCircle } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { File as FileType } from '@/store/useChatStore';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import Tooltip from '@/components/features/settings/Tooltip';
 import { toast } from '@/hooks/shared/useToast';
 import { isTauriRuntime } from '@/lib/deploy-mode';

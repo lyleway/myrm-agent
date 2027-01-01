@@ -4,10 +4,9 @@
  * [OUTPUT] PendingEvolutionsDashboard: 待审核技能进化列表（Simple/Detailed 双视图，localStorage 持久化；批准后应用失败按原因码提示）
  * [POS] features/skills 技能进化审核入口面板
  */
-'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, CheckCircle2, Clock3, List, RefreshCw, ShieldAlert, SquareStack } from 'lucide-react';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';
 import { Badge } from '@/components/primitives/badge';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -21,7 +20,7 @@
 
 import React, { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore, { Message } from '@/store/useChatStore';
 import { AssistantMessage } from './assistant-message/AssistantMessage';
 import { CustomMessageCard } from './CustomMessageCard';

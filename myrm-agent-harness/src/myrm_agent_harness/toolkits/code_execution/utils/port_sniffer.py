@@ -30,13 +30,13 @@ class DiscoveredPort:
 
 # Regex rules for popular modern web and backend development servers
 _SNIFFER_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
-    # Next.js / Vite / Nuxt dev servers: "Local: http://localhost:3000"
+    # Vite / Nuxt / Astro dev servers: "Local: http://localhost:3000"
     (
         re.compile(
             r"(?:Local|Network):\s+(?P<proto>https?)://(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(?P<port>\d{2,5})",
             re.IGNORECASE,
         ),
-        "vite/next-dev",
+        "vite/dev",
         "http",
     ),
     # Uvicorn / FastAPI / Starlette: "Uvicorn running on http://127.0.0.1:8000"

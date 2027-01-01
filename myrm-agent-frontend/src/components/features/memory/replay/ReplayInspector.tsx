@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  * Session replay inspector pane. Renders the full payload of the currently active timeline event.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import ReplayMessageBubble from '@/components/features/memory/replay/ReplayMessageBubble';
 import type { ReplayEvent } from '@/components/features/memory/replay/replayTimeline';
 import ModelViewportView from '@/components/features/memory/replay/ModelViewportView';

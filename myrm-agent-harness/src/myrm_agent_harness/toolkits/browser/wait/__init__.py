@@ -2,7 +2,7 @@
 
 
 [INPUT]
-- _types (POS: type definitions and statistics)
+- _types (POS: type definitions)
 - _impl (POS: strategy implementations)
 - _action_settle (POS: the wait an interaction ends with)
 - patchright.async_api::Page (POS: Patchright page instance)
@@ -12,12 +12,9 @@
 [OUTPUT]
 - WaitStrategy: wait strategy enum (5 types: smart/hybrid/dom_stable/networkidle/spa_stable)
 - WaitMetrics: wait metrics (full observability)
-- WaitStrategyStats: runtime statistics class (thread-safe)
-- wait_for_page_ready: page readiness detection entry point (default SMART strategy, auto-records stats)
+- wait_for_page_ready: page readiness detection entry point (default SMART strategy)
 - settle_after_action: the wait an interaction ends with (the requests the action started, not page quiet)
 - capped_note: the sentence an answer carries when that wait ended at its cap
-- get_wait_strategy_stats: retrieve global statistics
-- reset_wait_strategy_stats: reset statistics (for testing)
 
 [POS]
 Page wait strategy module. Provides 4 wait strategies:
@@ -31,12 +28,11 @@ Features:
 - Shadow DOM support: recursively observes all shadowRoots
 - JavaScript caching: @lru_cache avoids redundant generation
 - Full metrics: elapsed_ms, dom_stable_ms, network_idle_ms, shadow_dom_count
-- Runtime statistics: global stats class records strategy usage and hit rates (thread-safe)
 - Parameter validation: max_ms/quiet_ms/grace_period_ms legality checks
 - Resource cleanup: complete cleanup after Task cancellation to avoid ResourceWarning
 
 Module structure:
-- _types.py: type definitions (WaitStrategy/WaitMetrics/WaitStrategyStats) and runtime stats
+- _types.py: type definitions (WaitStrategy/WaitMetrics)
 - _impl.py: 4 strategy implementations (networkidle/dom_stable/smart/hybrid)
 - _dom_stable_js.py: DOM stability detection JavaScript generator
 - _action_settle.py: the wait after an interaction (not a readiness strategy: it waits for what the action started)
@@ -64,10 +60,6 @@ from ._impl import (
 from ._types import (
     WaitMetrics,
     WaitStrategy,
-    WaitStrategyStats,
-    _global_stats,
-    get_wait_strategy_stats,
-    reset_wait_strategy_stats,
 )
 
 if TYPE_CHECKING:
@@ -184,18 +176,13 @@ async def wait_for_page_ready(
     if interruptions:
         metrics = replace(metrics, elapsed_ms=_elapsed_ms_since(started))
 
-    _global_stats.record_call(metrics.strategy, metrics.reason, metrics.elapsed_ms)
-
     return metrics
 
 
 __all__ = [
     "WaitMetrics",
     "WaitStrategy",
-    "WaitStrategyStats",
     "capped_note",
-    "get_wait_strategy_stats",
-    "reset_wait_strategy_stats",
     "settle_after_action",
     "wait_for_page_ready",
 ]

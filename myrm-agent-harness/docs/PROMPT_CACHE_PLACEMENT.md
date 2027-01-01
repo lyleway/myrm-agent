@@ -19,6 +19,8 @@ Prefix cache matches from the start of that byte stream. Anything that changes *
 | Tool schemas | Front (sorted by layer/name) | See `ToolLayer` / registry in PROMPT_CACHE_PRACTICE §2.1 |
 | System prompt | System message, append-only | Do not inject time, memory, or tool results here |
 
+Tool schemas stay fixed once the agent is assembled. A continued thread may gain `skill_search_tool` once when the bound skill catalog overflows the inline token budget (graph recompiled and the tool is kept for that thread), and MCP `tools/list_changed` updates only the execution layer while model-visible proxy tools stay frozen. See `PROMPT_CACHE_PRACTICE.md` §2.1.1 and the skill-catalog cache table.
+
 ## What must NOT be in the system prompt
 
 | Dynamic content | Placement in Myrm harness |
@@ -49,7 +51,7 @@ Do **not** equate “stable layout” with “100% cache hit”. Observe provide
 | Chat `ContextUsageIndicator` | All GUI users | **Yes** — `health.cache.cache_hit_rate` from provider usage |
 | Session trace / OTLP | Ops, analytics | **Yes** — `prompt_cache_hit_ratio` / `cache_read_*` |
 | Memory command center ephemeral metrics | Advanced / session overrides | **No** — layout & in-flight delta count only; do not show fake percentages |
-| Memory command center **Two-layer studio** | Lab / API preview only (`NEXT_PUBLIC_MEMORY_LABS=1`) | **No** — cadence/dialectic experiments; its output is never injected into agent turns. |
+| Memory command center **Two-layer studio** | Lab / API preview only (`VITE_MEMORY_LABS=1`) | **No** — cadence/dialectic experiments; its output is never injected into agent turns. |
 | Settings → Runtime snapshot | Local / desktop ops | **N/A** — liveness & memory pressure (`GET /api/v1/ops/snapshot`); not cache hit rate |
 
 ## Product copy

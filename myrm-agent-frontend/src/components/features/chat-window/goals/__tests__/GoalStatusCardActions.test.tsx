@@ -18,7 +18,7 @@ const { fetchMock, chatState, sonnerToast, stableT } = vi.hoisted(() => ({
   sonnerToast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: sonnerToast }));
 vi.mock('@/lib/api', () => ({ fetchWithTimeout: fetchMock }));
 vi.mock('@/components/features/checkpoint/TaskAirbagCapsule', () => ({ TaskAirbagCapsule: () => null }));

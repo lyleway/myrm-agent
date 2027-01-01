@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/store/useChatStore::useChatStore (POS: 聊天状态源，读取/操作当前绑定的知识库)
  * - @/services/memory/sharedContexts (POS: 共享上下文/知识库 REST 客户端)
  * - @/components/primitives/popover / switch / tooltip (POS: 基础交互容器)
- * - next-intl::useTranslations (POS: 双语国际化)
+ * - use-intl::useTranslations (POS: 双语国际化)
  *
  * [OUTPUT]
  * - KnowledgePickerPopover: 聊天输入区会话级知识库选择与即时挂载浮层
@@ -16,8 +15,8 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { BookOpen, Search, ExternalLink, Loader2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import Link from 'next/link';
+import { useTranslations } from 'use-intl';
+import Link from '@/lib/router-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { Switch } from '@/components/primitives/switch';

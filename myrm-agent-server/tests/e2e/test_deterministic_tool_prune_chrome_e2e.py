@@ -28,7 +28,7 @@ _TOOL_PRUNE_CONTRACT_JS = """(async () => {
 
     // 2. Verify settings/memory page presence and UI readiness
     const bodyText = document.body ? document.body.innerText : '';
-    const hasReadyDom = document.querySelector('#__next') !== null || document.querySelector('main') !== null;
+    const hasReadyDom = document.querySelector('#root') !== null || document.querySelector('main') !== null;
 
     return {
       ok: true,

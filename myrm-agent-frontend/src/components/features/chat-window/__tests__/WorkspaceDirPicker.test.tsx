@@ -31,7 +31,7 @@ const TRIGGER = 'workspace-dir-trigger';
 
 const stableT = (key: string) => translations[key] ?? key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

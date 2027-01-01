@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Textarea } from '@/components/primitives/textarea';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 import { DestructiveConfirmationBanner } from '@/components/approval/DestructiveConfirmationBanner';

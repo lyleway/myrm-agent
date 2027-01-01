@@ -1,4 +1,3 @@
-'use client';
 
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,7 +8,7 @@ import type { BrowserRefInfo } from '@/store/chat/types';
 const stableT = (key: string, values?: Record<string, unknown>) =>
   values ? `${key}:${Object.values(values).join('/')}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

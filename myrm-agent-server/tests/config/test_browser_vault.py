@@ -227,6 +227,19 @@ class TestCleanupAllAgentVaults:
         assert total == 5
         mock_cls.assert_not_called()
 
+    @pytest.mark.asyncio
+    async def test_the_sweep_and_the_session_share_one_vault_per_directory(self, tmp_path: Path) -> None:
+        """A directory has one vault, so the sweep and the session serialise on the same lock."""
+        mock_settings = MagicMock()
+        mock_settings.database.state_dir = str(tmp_path)
+        (tmp_path / "session_vault" / "agent_uncached").mkdir(parents=True)
+
+        with patch("app.config.settings.settings", mock_settings):
+            await vault_module.cleanup_all_agent_vaults()
+            session_vault = vault_module.get_agent_session_vault("agent_uncached")
+
+        assert vault_module._agent_vaults == {"agent_uncached": session_vault}
+
 
 class TestCleanupAllVaults:
     def setup_method(self) -> None:

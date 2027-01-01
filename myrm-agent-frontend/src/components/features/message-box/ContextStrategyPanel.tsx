@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -20,7 +19,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import { getContextPins, setContextPins } from '@/services/chat';
 import type { ContextHealth } from '@/services/contextHealth';

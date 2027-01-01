@@ -1,7 +1,7 @@
 """Chrome E2E: a compaction the real model needs minutes for outlives the proxy, a reload and a lost connection.
 
 A long chat takes the real model minutes to summarise. The proxy in front of the server may not let one request live that
-long (Next's rewrite cuts it off after 30 seconds, an operator's Nginx after 60), and in that time the page may be
+long (a local proxy may cut it off after 30 seconds, an operator's Nginx after 60), and in that time the page may be
 reloaded or lose the server. So the server accepts the compaction at once and runs it on its own, and a page only asks for
 it by its id: the proxy sees nothing but short requests; a page reloaded while the model is still writing presses compress
 again and is handed the run that is going, not a second one; a page that cannot reach the server keeps asking for a
@@ -60,8 +60,7 @@ _GIVE_UP_SLACK_SEC = 40.0
 _GIVE_UP_TIMEOUT_SEC = _OUTAGE_LIMIT_SEC + 90.0
 # The server's reasons for a compaction that has nothing left to compress.
 _NOTHING_REASONS = {"too_few_messages", "no_compactable_messages"}
-# How long Next lets one request it rewrites to the backend live (next.config.ts sets no proxyTimeout); a compaction that
-# lasts less proves nothing about the proxy.
+# How long the local proxy lets one request live (default 30s); a compaction that lasts less proves nothing about the proxy.
 _NEXT_PROXY_LIMIT_SEC = 30.0
 # The request that starts a compaction is answered at once, not when the model is done.
 _ACCEPTED_WITHIN_SEC = 5.0
@@ -76,7 +75,7 @@ _ACCEPTED_WITHIN_SEC = 5.0
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 def test_a_compaction_longer_than_the_proxy_limit_is_asked_for_by_its_id_through_the_proxy_with_live_model() -> None:
-    """Start a real compaction through the product's own Next proxy and ask for it there: it outlasts a request, not a run."""
+    """Start a real compaction through the product's own local proxy and ask for it there: it outlasts a request, not a run."""
     api_url = get_e2e_api_url()
     ui_url = get_e2e_ui_url()
     prepare_live_model(api_url)

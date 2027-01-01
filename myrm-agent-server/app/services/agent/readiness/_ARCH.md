@@ -8,8 +8,9 @@ Per-agent configuration readiness resolver — proactive dry-run before Agent ex
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | `__init__.py` | Package | Re-exports ReadinessLevel, ReadinessCode, AgentReadinessItem, AgentReadinessReport, resolve_agent_readiness, get_readiness_resolver | — |
-| `models.py` | Data | Wire contract: `ReadinessLevel`, `ReadinessCode` (stable finding identifiers), `AgentReadinessItem` (`code` + `names` + `count` next to the English `reason` / `next_action`), `AgentReadinessReport.to_dict` | ✅ |
-| `resolver.py` | Core | 6-dimension readiness checker (model/mcp/skills/tools/search/deployment) + MCP scoped-secret preflight; separates "installed but not enabled" from "not found" connectors; skills are looked up in the installed catalog and evolution records; static config checks; every finding carries its `ReadinessCode`; TTL-cached singleton | ✅ |
+| `models.py` | Data | Wire contract: `ReadinessLevel`, `ReadinessCode` (incl. `model_deprecated` / `model_unavailable` / `model_probe_failed`), `BoundModelAvailability`, `AgentReadinessItem`, `AgentReadinessReport.to_dict` | ✅ |
+| `model_lifecycle.py` | Core | R11 bound-model three-state availability (`available`/`unavailable`/`probe_failed`) and R2/R7 catalog `is_deprecated` checker; never misreports probe failure as unavailable/deprecated and never auto-rebinds | ✅ |
+| `resolver.py` | Core | 6-dimension readiness checker (model/mcp/skills/tools/search/deployment) + bound-model lifecycle checks + MCP scoped-secret preflight; TTL-cached singleton | ✅ |
 
 ## Architecture
 

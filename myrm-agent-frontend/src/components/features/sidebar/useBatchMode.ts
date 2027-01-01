@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { batchDeleteChats, type ChatItem } from '@/services/chat';
 import useChatStore from '@/store/useChatStore';
 import { toast } from '@/hooks/shared/useToast';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 
 export function useBatchMode(chatHistoryItems: ChatItem[], t: ReturnType<typeof useTranslations>) {
   const [batchMode, setBatchMode] = useState(false);

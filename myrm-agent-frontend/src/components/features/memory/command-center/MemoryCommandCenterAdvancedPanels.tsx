@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  */
 
 import type { ReactNode } from 'react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type {
   MemoryCommandCenterResponse,

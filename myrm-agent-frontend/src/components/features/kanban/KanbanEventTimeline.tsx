@@ -11,9 +11,8 @@
  * [POS]
  * 任务抽屉里的运行记录与事件流展示，纯展示组件，数据由抽屉传入。
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { TaskEvent, TaskRun } from '@/services/kanban';
 import { OUTCOME_STYLES, EVENT_KIND_STYLES, formatDuration, formatTime } from './kanban-styles';

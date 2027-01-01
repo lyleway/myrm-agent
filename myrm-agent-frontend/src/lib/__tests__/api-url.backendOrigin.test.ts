@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { getBackendOrigin } from '@/lib/api';
 import { BACKEND_BASE_URL } from '@/lib/utils/backend-url';
 
-const ENV_KEYS = ['NEXT_PUBLIC_DEPLOY_MODE', 'NEXT_PUBLIC_BACKEND_BASE_URL'] as const;
+const ENV_KEYS = ['VITE_DEPLOY_MODE', 'VITE_BACKEND_BASE_URL'] as const;
 
 interface PageSetup {
   origin: string;
@@ -55,17 +55,17 @@ describe('getBackendOrigin', () => {
     openPage({
       origin: 'http://192.168.1.20:3000',
       hostname: '192.168.1.20',
-      env: { NEXT_PUBLIC_DEPLOY_MODE: 'local' },
+      env: { VITE_DEPLOY_MODE: 'local' },
     });
 
     expect(getBackendOrigin()).toBe('http://192.168.1.20:3000');
   });
 
-  it('is the page origin in the desktop release, whose window sits on a loopback address', () => {
-    openPage({ origin: 'http://127.0.0.1:25808', hostname: '127.0.0.1', tauri: true });
+  it('is the loopback sidecar in the desktop release, whose window sits on the static SPA host', () => {
+    openPage({ origin: 'http://127.0.0.1:13000', hostname: '127.0.0.1', tauri: true });
 
-    expect(BACKEND_BASE_URL.toString()).toBe('');
-    expect(getBackendOrigin()).toBe('http://127.0.0.1:25808');
+    expect(BACKEND_BASE_URL.toString()).toBe('http://127.0.0.1:8080');
+    expect(getBackendOrigin()).toBe('http://127.0.0.1:8080');
   });
 
   it('is the sidecar backend when the desktop window is not on a loopback address', () => {
@@ -74,11 +74,22 @@ describe('getBackendOrigin', () => {
     expect(getBackendOrigin()).toBe('http://127.0.0.1:8080');
   });
 
+  it('resolves the same-origin CP proxy backend in a sandbox build', () => {
+    openPage({
+      origin: 'https://app.example.com',
+      hostname: 'app.example.com',
+      env: { VITE_DEPLOY_MODE: 'sandbox' },
+    });
+
+    expect(BACKEND_BASE_URL.toString()).toBe('/proxy/me');
+    expect(getBackendOrigin()).toBe('https://app.example.com/proxy/me');
+  });
+
   it('is the configured backend for a cloud deployment, without a trailing slash', () => {
     openPage({
       origin: 'https://app.example.com',
       hostname: 'app.example.com',
-      env: { NEXT_PUBLIC_DEPLOY_MODE: 'sandbox', NEXT_PUBLIC_BACKEND_BASE_URL: 'https://backend.example.com/' },
+      env: { VITE_DEPLOY_MODE: 'sandbox', VITE_BACKEND_BASE_URL: 'https://backend.example.com/' },
     });
 
     expect(getBackendOrigin()).toBe('https://backend.example.com');

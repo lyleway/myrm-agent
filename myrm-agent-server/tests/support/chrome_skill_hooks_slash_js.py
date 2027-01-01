@@ -100,13 +100,14 @@ PICK_SKILL_CHIP_JS = """((needle) => {
   const input = document.querySelector('[data-chat-input]');
   const state = window.__myrmChatStore?.getState?.();
   const entries = items.slice(0, 6).map((el) => (el.textContent || '').slice(0, 60));
-  const overlay = document.querySelector('nextjs-portal')?.shadowRoot?.querySelector('[data-nextjs-dialog]');
+  const overlay = document.querySelector('vite-error-overlay');
+  const overlayText = overlay?.shadowRoot?.textContent ?? overlay?.textContent ?? '';
   return {
     ready: false, paletteEntries: entries, hasPalette: Boolean(palette), composerText: input?.value ?? null,
     typedInThisPage: window.__MYRM_E2E_TYPED_IN__ === performance.timeOrigin, sameNodeAsTyped: Boolean(input?.__myrmE2eTyped),
     hydrationsSinceTyping: window.__MYRM_E2E_HYDRATIONS_SINCE_TYPING__?.() ?? null, storeInput: state?.inputMessage ?? null,
     boundSkillIds: state?.agentConfig?.selectedSkillIds ?? null, caret: input?.selectionStart ?? null,
     visibility: document.visibilityState, composerFocused: document.activeElement === input,
-    pageErrors: window.__MYRM_DIAG_ERRORS__ ?? null, nextErrorDialog: (overlay?.textContent ?? '').slice(0, 300) || null,
+    pageErrors: window.__MYRM_DIAG_ERRORS__ ?? null, devErrorOverlay: overlayText.slice(0, 300) || null,
   };
 })"""

@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/memory/externalTranscripts (POS: 外部 Agent 会话同步 API 客户端)
- * - next-intl::useTranslations (POS: 多语言国际化钩子)
+ * - use-intl::useTranslations (POS: 多语言国际化钩子)
  *
  * [OUTPUT]
  * - ExternalHarnessSyncCard: External agent transcript recall management card.
@@ -13,7 +12,7 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCircle2, FolderSync, Loader2, RefreshCw, Terminal } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { toast } from '@/hooks/shared/useToast';

@@ -10,8 +10,7 @@ from myrm_agent_harness.toolkits.browser.exceptions import BrowserLaunchError, E
 from myrm_agent_harness.toolkits.browser.pool import ContextType
 from myrm_agent_harness.toolkits.browser.pool.config import BrowserEngine
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
-
-from ..test_browser_session import _FakePage, _FakePool
+from tests.toolkits.browser._browser_session_fakes import _FakePage, _FakePool
 
 _REASON_PROBE = "myrm_agent_harness.toolkits.browser.pool.camoufox_availability.camoufox_unavailable_reason"
 _CAMOUFOX = BrowserEngine.FIREFOX_CAMOUFOX.value

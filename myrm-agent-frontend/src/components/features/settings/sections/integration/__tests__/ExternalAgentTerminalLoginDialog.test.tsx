@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: mocks.writeToClipboard }));
 vi.mock('@/services/external-agents', () => ({ getExternalAgentTerminalLogin: mocks.terminalLogin }));

@@ -1,4 +1,3 @@
-'use client';
 /**
  * [INPUT]
  * - src/services/runtime-health.ts::executeRepairAction (POS: 执行修复操作的 API 客户端)
@@ -11,7 +10,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { Badge } from '@/components/primitives/badge';
 import { Button } from '@/components/primitives/button';

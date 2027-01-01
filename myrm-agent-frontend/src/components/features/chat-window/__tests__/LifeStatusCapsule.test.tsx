@@ -6,11 +6,11 @@ import { LifeStatusCapsule } from '../LifeStatusCapsule';
 const stableT = (key: string, params?: { count?: number }) =>
   params?.count === undefined ? key : `${key}|count=${params.count}`;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('framer-motion', () => ({
+vi.mock('@/lib/motion', () => ({
   motion: {
     output: ({ children, className }: { children: React.ReactNode; className?: string }) => (
       <output className={className}>{children}</output>

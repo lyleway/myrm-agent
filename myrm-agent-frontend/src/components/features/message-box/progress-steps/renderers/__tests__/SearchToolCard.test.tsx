@@ -4,8 +4,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import SearchToolCard from '../SearchToolCard';
 import useChatStore from '@/store/useChatStore';
 
-// Mock next-intl
-vi.mock('next-intl', () => {
+// Mock use-intl
+vi.mock('use-intl', () => {
   // Stable reference: a fresh translator per render re-triggers effects keyed on `t`.
   const t = (key: string, values?: Record<string, string | number>) => {
     const translations: Record<string, string> = {

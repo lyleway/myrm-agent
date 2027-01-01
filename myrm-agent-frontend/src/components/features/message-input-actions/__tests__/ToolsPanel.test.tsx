@@ -1,4 +1,3 @@
-'use client';
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -6,7 +5,7 @@ import ToolsPanel from '../ToolsPanel';
 import useToolsSnapshotStore from '@/store/useToolsSnapshotStore';
 import type { ToolSnapshotItem } from '@/store/chat/types';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'zh-CN',
   useTranslations: (ns: string) => {
     return (key: string) => {

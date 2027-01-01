@@ -6,7 +6,7 @@ import type { CredentialFile } from '@/services/credentials';
 
 import { CredentialsFilePanel } from '../CredentialsFilePanel';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const file = (overrides: Partial<CredentialFile> = {}): CredentialFile => ({
   filename: 'google_token.json',

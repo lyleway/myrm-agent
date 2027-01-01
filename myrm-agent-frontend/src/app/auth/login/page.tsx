@@ -1,10 +1,9 @@
-'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter, useSearchParams } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { Loader2 } from 'lucide-react';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { Card } from '@/components/primitives/card';
 import SandboxAuthLayout from '@/components/auth/SandboxAuthLayout';
 import { AUTH_SESSION_COOKIE, clearAuthSessionCookie } from '@/lib/auth-cookie';

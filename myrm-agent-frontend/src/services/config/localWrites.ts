@@ -14,7 +14,7 @@
  * Cache bookkeeping for writes that originate on this device, free of manager state: callers hand in the live caches.
  * A record built here never carries `unreadable`, so an explicit save lifts that mark.
  */
-import { cloneDeep } from 'lodash-es';
+import { deepClone } from '@/lib/utils/objectUtils';
 import { valuesEqual } from './configFingerprint';
 import type { RecordSink } from './conflictResolution';
 import { mergeLatestChanges } from './offlineReplay';
@@ -77,6 +77,6 @@ export function recordSyncedChanges(
     if (!cached || valuesEqual(cached.value, change.value)) {
       cache.set(change.key, newRecord);
     }
-    baseCache.set(change.key, cloneDeep(newRecord));
+    baseCache.set(change.key, deepClone(newRecord));
   }
 }

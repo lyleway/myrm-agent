@@ -54,7 +54,7 @@ PILL = """
     tail: bodyText.slice(-300),
     // Read by `wait_for_state` to tell a blank or errored page, which it reloads, from one that is still loading.
     bodyLength: bodyText.length,
-    errorOverlay: !!doc.querySelector('nextjs-portal')?.shadowRoot?.querySelector('[data-nextjs-dialog]'),
+    errorOverlay: !!doc.querySelector('vite-error-overlay'),
   };
 """
 
@@ -118,7 +118,7 @@ FRAME_PILL = """
     ready: !!pill && Object.keys(pill).some((key) => key.startsWith('__reactProps')),
     viewportWidth: win.innerWidth,
     path: win.location.pathname + win.location.search,
-    errorOverlay: !!doc.querySelector('nextjs-portal')?.shadowRoot?.querySelector('[data-nextjs-dialog]'),
+    errorOverlay: !!doc.querySelector('vite-error-overlay'),
     tail: (doc.body?.innerText || '').slice(-300),
   };
 """

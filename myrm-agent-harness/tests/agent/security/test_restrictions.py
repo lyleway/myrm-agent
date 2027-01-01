@@ -128,6 +128,7 @@ _CALLS: tuple[tuple[str, dict[str, object], str | None], ...] = (
     ("skill_manage", {}, None),
     ("cron_manage", {}, None),
     ("browser_fill", {}, None),
+    ("browser_credential", {}, None),
     ("web_search", {}, None),
     ("memory_save_tool", {}, "memory_save_tool"),
 )

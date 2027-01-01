@@ -1,8 +1,7 @@
-'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useTheme } from 'next-themes';
-import { useTranslations } from 'next-intl';
+import { useTheme } from '@/lib/theme';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import {
   compileThemeProfile,

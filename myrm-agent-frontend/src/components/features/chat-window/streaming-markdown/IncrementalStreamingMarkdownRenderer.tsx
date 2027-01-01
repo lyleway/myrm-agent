@@ -17,7 +17,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Activity, Gauge, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { parseIncrementalStream } from './incrementalStreamParser';

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Bell, BellOff, BellRing, Smartphone } from 'lucide-react';
 import { Switch } from '@/components/primitives/switch';
 import { Button } from '@/components/primitives/button';

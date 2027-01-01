@@ -22,7 +22,7 @@ from .parallel_load import _parallel_chrome_e2e_active, _warm_ui_parallel_wait_s
 
 
 def warm_ui_route(path: str, *, timeout_sec: float | None = None) -> None:
-    """HTTP GET a UI route so webpack/turbopack compiles before Chrome navigation."""
+    """HTTP GET a UI route so Vite compiles the route module before Chrome navigation."""
     import os
 
     if not path.startswith("/"):
@@ -102,7 +102,7 @@ def warm_ui_route(path: str, *, timeout_sec: float | None = None) -> None:
         request = urllib.request.Request(  # noqa: S310 - loopback only
             url, method="GET"
         )
-        # A cold Next dev compile of "/" routinely exceeds 10s on a loaded host; a shorter
+        # A cold Vite dev compile of "/" routinely exceeds 10s on a loaded host; a shorter
         # per-attempt timeout abandons every request before the compile can finish.
         per_attempt = max(3.0, min(attempt_cap_sec, deadline - time.monotonic()))
 
@@ -178,7 +178,7 @@ _ATTACH_FRONTEND_HEAL_TRIGGERED = False
 
 
 def _trigger_attach_frontend_heal_once() -> None:
-    """Restart Turbopack when HTTP 200 shell persists without client hydration (body SSOT)."""
+    """Restart the dev server when HTTP 200 shell persists without client hydration (body SSOT)."""
     global _ATTACH_CLIENT_WARMUP_URLS, _ATTACH_FRONTEND_HEAL_TRIGGERED
     if os.environ.get("MYRM_E2E_PHASE_C_BURST_SKIP_ATTACH", "").strip() == "1":
         return
@@ -202,7 +202,7 @@ def _trigger_attach_frontend_heal_once() -> None:
         heal_shared_frontend_attach(
             monorepo_root,
             flock_wait_sec=flock_wait,
-            # SSOT budget: a cold Turbopack compile runs 85s–282s, so a hardcoded 90s
+            # SSOT budget: a cold Vite dev compile can exceed a hardcoded 90s
             # child timeout killed healthy compiles and looped the heal forever.
             subprocess_timeout_sec=float(_attach_ui_heal_ensure_subprocess_sec()),
         )

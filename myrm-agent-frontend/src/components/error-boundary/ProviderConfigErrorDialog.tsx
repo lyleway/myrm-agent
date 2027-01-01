@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useEffect, useState } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import {
@@ -12,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/primitives/dialog';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 
 interface ConfigError {
   error_type: string;

@@ -1,19 +1,18 @@
-'use client';
 
 /**
  * [INPUT]
  * useArtifactPortalStore::{useActiveTab, actions, usePortalMode} (POS: Portal 标签、缓存、布局模式、`diffPreviewTruncated`);
  * ArtifactRenderer / PortalTabs / PortalHeader / VersionHistoryBanner (POS: Artifact 预览子树);
- * next-intl `artifacts`（含 `diffTruncatedNotice`、`sideBySide`、`overlay`）。
+ * use-intl `artifacts`（含 `diffTruncatedNotice`、`sideBySide`、`overlay`）。
  * [OUTPUT] ArtifactPortal: 支持 overlay/side-by-side 双布局模式的 Artifact 预览面板。
  * [POS] Artifact 预览入口容器；协调加载、手势、快捷键、布局模式切换与 Diff 截断 UX。
  */
 
 import React, { useEffect, useCallback, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
-import { DragDropVerticalIcon } from 'hugeicons-react';
-import { Info } from 'lucide-react';
+
+import { Info, GripVertical as DragDropVerticalIcon } from 'lucide-react';
 import type { PickedElement } from './renderers/MediaPreview';
 import useArtifactPortalStore, {
   ArtifactDisplayMode,

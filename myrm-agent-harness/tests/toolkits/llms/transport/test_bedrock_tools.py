@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from myrm_agent_harness.toolkits.llms.catalog import register_model, store
+from myrm_agent_harness.toolkits.llms.catalog import store
 from myrm_agent_harness.toolkits.llms.transport import bedrock_converse, bedrock_structured
 from myrm_agent_harness.toolkits.llms.transport.profile import resolve_route
 
@@ -39,9 +39,16 @@ TIME: Body = {"type": "function", "function": {"name": "get_time", "parameters":
 SCHEMA: Body = {"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]}
 
 
+
+def _overlay_model(model: str, info: dict[str, object]) -> None:
+    store.replace_catalog_snapshot(
+        store.overlay_snapshot_entries(store._snapshot(), {model: info}),
+        source="test",
+    )
+
 @pytest.fixture(autouse=True)
 def _isolated(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(store, "_REGISTERED", {})
+    store.reset_catalog_snapshot()
 
 
 def _body(model: str = CLAUDE, messages: list[Message] | None = None, **params: object) -> Body:
@@ -319,14 +326,20 @@ class TestParallelToolUse:
             assert fields == {"tool_choice": {"disable_parallel_tool_use": True}}, model
 
     def test_an_id_with_a_region_prefix_the_catalog_lacks_is_read_by_its_base_model(self) -> None:
-        register_model("anthropic.claude-test-v9:0", {"supports_parallel_tool_use_config": True})
+        _overlay_model(
+            "anthropic.claude-test-v9:0",
+            {"provider": "bedrock_converse", "supports_parallel_tool_use_config": True},
+        )
         fields = self._fields(
             "eu.anthropic.claude-test-v9:0", tools=[WEATHER], tool_choice="auto", parallel_tool_calls=True
         )
         assert fields == {"tool_choice": {"disable_parallel_tool_use": False}}
 
     def test_an_id_the_catalog_lists_under_its_region_prefix_alone_is_read_by_that_id(self) -> None:
-        register_model("us.anthropic.claude-test-v9:0", {"supports_parallel_tool_use_config": True})
+        _overlay_model(
+            "us.anthropic.claude-test-v9:0",
+            {"provider": "bedrock_converse", "supports_parallel_tool_use_config": True},
+        )
         fields = self._fields(
             "us.anthropic.claude-test-v9:0", tools=[WEATHER], tool_choice="auto", parallel_tool_calls=False
         )
@@ -396,7 +409,10 @@ class TestStructuredOutput:
         assert _config(CLAUDE, response_format=self._format())["toolChoice"] == forced
         assert _config(NOVA, response_format=self._format())["toolChoice"] == forced
         assert "toolChoice" not in _config("custom.model-v1:0", response_format=self._format())
-        register_model("custom.model-v1:0", {"supports_function_calling": True, "supports_tool_choice": True})
+        _overlay_model(
+            "custom.model-v1:0",
+            {"provider": "bedrock_converse", "supports_function_calling": True, "supports_tool_choice": True},
+        )
         assert _config("custom.model-v1:0", response_format=self._format())["toolChoice"] == forced
 
     def test_the_callers_tools_follow_the_structured_tool_and_without_a_choice_of_theirs_it_is_forced(self) -> None:

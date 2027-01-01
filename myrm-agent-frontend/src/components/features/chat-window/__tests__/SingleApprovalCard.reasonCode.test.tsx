@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * The reason line of an approval card is worded from the harness's stable reason code in the viewer's language;
@@ -12,7 +11,7 @@ import type { ToolApprovalRequest } from '@/store/chat/types';
 
 const worded = (key: string, values?: Record<string, string>) => (values?.subject ? `${key}|${values.subject}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => worded,
 }));

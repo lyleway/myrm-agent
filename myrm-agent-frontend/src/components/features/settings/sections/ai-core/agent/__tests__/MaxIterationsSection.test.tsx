@@ -4,13 +4,13 @@ import { render, screen, fireEvent } from '@testing-library/react';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
 import { MaxIterationsSection } from '../AgentCapabilitiesTabSections';
 import type { AgentCapabilitiesTabProps } from '../AgentCapabilitiesTab';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 
 const t = stableT as unknown as ReturnType<typeof useTranslations>;
 

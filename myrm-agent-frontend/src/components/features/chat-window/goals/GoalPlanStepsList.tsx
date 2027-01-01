@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ListTodo, Loader2, CheckCircle2, Circle, XCircle, AlertCircle } from 'lucide-react';
 import type { PlanStep } from '@/store/chat/goals/usePlanStore';
 import { useTurnStoppable } from '@/hooks/chat/useTurnStoppable';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -23,7 +22,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/primitives/sheet';

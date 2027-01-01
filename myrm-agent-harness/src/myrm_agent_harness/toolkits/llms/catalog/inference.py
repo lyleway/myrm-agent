@@ -26,10 +26,10 @@ from functools import lru_cache
 from typing import Final
 
 from myrm_agent_harness.core.config.model_identity import ResolvedContextWindow
-from myrm_agent_harness.toolkits.llms.catalog import store as _catalog_store
 from myrm_agent_harness.toolkits.llms.catalog.store import (
     ModelInfo,
-    _snapshot,
+    catalog_generation,
+    get_catalog_snapshot,
     is_deprecated,
     model_info,
     strip_openrouter_routing_variant,
@@ -83,6 +83,12 @@ _SAFE_BOOLEAN_CAPABILITIES: Final[tuple[str, ...]] = (
     "supports_video_input",
 )
 
+# Generic single-segment router aliases (e.g. `openrouter/auto` = 2M) must never be matched
+# via cross-provider tail fallback.
+_GENERIC_TAIL_ALIASES: Final[frozenset[str]] = frozenset(
+    {"auto", "free", "default", "latest", "router", "chat", "model"}
+)
+
 
 @dataclass(frozen=True, slots=True)
 class InferredCatalogFacts:
@@ -110,11 +116,17 @@ def _is_fine_tuned_key(key_lower: str) -> bool:
     return key_lower.startswith("ft:") or "/ft:" in key_lower or ":ft-" in key_lower
 
 
-@lru_cache(maxsize=1)
-def _active_candidate_index() -> Mapping[str, tuple[ModelInfo, ...]]:
+@lru_cache(maxsize=2)
+def _active_candidate_index(generation: int) -> Mapping[str, tuple[ModelInfo, ...]]:
     """Index active, non-fine-tuned snapshot entries by canonical model tails for O(1) inference."""
+    snap = get_catalog_snapshot()
+    if snap.generation != generation:
+        # Fallback if generation raced a concurrent swap; index the snapshot in hand.
+        entries = snap.entries
+    else:
+        entries = snap.entries
     buckets: dict[str, list[ModelInfo]] = {}
-    for key, entry in _snapshot().items():
+    for key, entry in entries.items():
         key_lower = key.lower()
         if _is_fine_tuned_key(key_lower) or is_deprecated(entry):
             continue
@@ -135,12 +147,21 @@ def _lower_median(values: list[int]) -> int:
     return ordered[(len(ordered) - 1) // 2]
 
 
-def _unanimous_bool(candidates: tuple[ModelInfo, ...], field: str) -> bool | None:
-    observed = [entry[field] for entry in candidates if isinstance(entry.get(field), bool)]
-    if not observed:
-        return None
-    first = bool(observed[0])
-    return first if all(bool(item) is first for item in observed) else None
+def _resolve_unanimous_bool(
+    buckets: tuple[tuple[ModelInfo, ...], ...],
+    field: str,
+) -> bool | None:
+    """Resolve a boolean capability from the most specific bucket that observes it.
+
+    A conflicting bucket stops fallback and returns ``None`` so explicit disagreement on a
+    specific ``vendor/model`` key never leaks to a less specific tail bucket.
+    """
+    for bucket in buckets:
+        observed = [entry[field] for entry in bucket if isinstance(entry.get(field), bool)]
+        if observed:
+            first = bool(observed[0])
+            return first if all(bool(item) is first for item in observed) else None
+    return None
 
 
 def _candidate_lookup_keys(model: str, provider_id: str) -> tuple[str, ...]:
@@ -155,31 +176,10 @@ def _candidate_lookup_keys(model: str, provider_id: str) -> tuple[str, ...]:
     # Never strip `-preview`, `-latest`, dates, `:extended`, or `:free`.
     if "/" in raw_lower:
         tail = raw_lower.rsplit("/", 1)[-1]
-        return (raw_lower, tail) if tail else (raw_lower,)
-    return (raw_lower,)
-
-
-def _registered_candidates(lookup_keys: tuple[str, ...]) -> tuple[ModelInfo, ...]:
-    """Check runtime registrations (normally empty in production) matching ``lookup_keys``."""
-    with _catalog_store._LOCK:
-        if not _catalog_store._REGISTERED:
-            return ()
-        items = list(_catalog_store._REGISTERED.items())
-
-    target_set = set(lookup_keys)
-    matched: list[ModelInfo] = []
-    for key, entry in items:
-        key_lower = key.lower()
-        if _is_fine_tuned_key(key_lower) or is_deprecated(entry):
-            continue
-        segments = key_lower.split("/")
-        indexed = {key_lower}
-        if len(segments) >= 2:
-            indexed.add("/".join(segments[1:]))
-            indexed.add(segments[-1])
-        if indexed & target_set:
-            matched.append(entry)
-    return tuple(matched)
+        if tail and tail not in _GENERIC_TAIL_ALIASES:
+            return (raw_lower, tail)
+        return (raw_lower,)
+    return () if raw_lower in _GENERIC_TAIL_ALIASES else (raw_lower,)
 
 
 def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCatalogFacts | None:
@@ -193,22 +193,23 @@ def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCa
     assert provider_id is not None
 
     lookup_keys = _candidate_lookup_keys(model, provider_id)
-    index = _active_candidate_index()
-    candidates: tuple[ModelInfo, ...] = ()
-    for lookup_key in lookup_keys:
-        hit = index.get(lookup_key)
-        if hit:
-            candidates = hit
-            break
-    if not candidates:
-        candidates = _registered_candidates(lookup_keys)
-    if not candidates:
+    if not lookup_keys:
+        return None
+    index = _active_candidate_index(catalog_generation())
+    buckets = tuple(bucket for key in lookup_keys if (bucket := index.get(key)))
+    if not buckets:
         return None
 
-    windows = [w for entry in candidates if (w := _positive_int(entry.get("max_input_tokens"))) is not None]
-    inferred_window = _lower_median(windows) if windows else None
+    inferred_window: int | None = None
+    window_candidate_count = 0
+    for bucket in buckets:
+        windows = [w for entry in bucket if (w := _positive_int(entry.get("max_input_tokens"))) is not None]
+        if windows:
+            inferred_window = _lower_median(windows)
+            window_candidate_count = len(bucket)
+            break
 
-    flags = {field: _unanimous_bool(candidates, field) for field in _SAFE_BOOLEAN_CAPABILITIES}
+    flags = {field: _resolve_unanimous_bool(buckets, field) for field in _SAFE_BOOLEAN_CAPABILITIES}
     if inferred_window is None and all(value is None for value in flags.values()):
         return None
 
@@ -219,7 +220,7 @@ def infer_builtin_cloud_facts(model: str, provider_id: str | None) -> InferredCa
         supports_reasoning=flags["supports_reasoning"],
         supports_audio_input=flags["supports_audio_input"],
         supports_video_input=flags["supports_video_input"],
-        candidate_count=len(candidates),
+        candidate_count=window_candidate_count or len(buckets[0]),
     )
 
 

@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { QueuedRestartNotice } from '@/components/features/instance-archive/QueuedRestartNotice';
 import { cn } from '@/lib/utils/classnameUtils';
 

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useEffect, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import {
   IconBrain,

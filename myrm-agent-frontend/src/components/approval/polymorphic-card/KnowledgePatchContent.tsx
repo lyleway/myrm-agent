@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 
 /** Review body of a proposed knowledge patch: its target, trigger, content, rationale and source queries. */

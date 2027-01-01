@@ -8,7 +8,7 @@ import { AgentFolderField } from '../AgentFolderField';
 
 const bridge = vi.hoisted(() => ({ desktop: false, pick: vi.fn() }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/desktopBridge', () => ({
   desktopBridge: { isDesktop: () => bridge.desktop, openDirectoryPicker: bridge.pick },
 }));

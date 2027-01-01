@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * CompanionPetDoctorPanel — GUI health check for companion sprite setup.
@@ -16,8 +15,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 
 import { Button } from '@/components/primitives/button';
 import {

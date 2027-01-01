@@ -38,6 +38,9 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "ComplianceViolation": ("myrm_agent_harness.runtime.diagnostics.compliance", "ComplianceViolation"),
     "CjkFtsQueryPlanner": ("myrm_agent_harness.utils.db.fts5", "CjkFtsQueryPlanner"),
     "as_utc": ("myrm_agent_harness.utils.time_utils", "as_utc"),
+    "exclusive_lock": ("myrm_agent_harness.utils.file_lock", "exclusive_lock"),
+    "lock_exclusive": ("myrm_agent_harness.utils.file_lock", "lock_exclusive"),
+    "unlock": ("myrm_agent_harness.utils.file_lock", "unlock"),
     "ConfidenceEvolutionEngine": ("myrm_agent_harness.toolkits.memory.strategies.merger", "ConfidenceEvolutionEngine"),
     "ConflictItem": ("myrm_agent_harness.toolkits.memory.strategies.merger", "ConflictItem"),
     "ConfigIncompleteError": ("myrm_agent_harness.api.config", "ConfigIncompleteError"),
@@ -343,14 +346,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "create_consolidation_cleanup_task": (
         "myrm_agent_harness.toolkits.memory.consolidation",
         "create_consolidation_cleanup_task",
-    ),
-    "RestrictedAccessibilityBrowserSession": (
-        "myrm_agent_harness.toolkits.browser.session",
-        "RestrictedAccessibilityBrowserSession",
-    ),
-    "create_restricted_ax_browser_tools": (
-        "myrm_agent_harness.toolkits.browser.session",
-        "create_restricted_ax_browser_tools",
     ),
     "ReadOnlySSHValidator": ("myrm_agent_harness.toolkits.ssh_remote", "ReadOnlySSHValidator"),
     "SSHRemoteExecutor": ("myrm_agent_harness.toolkits.ssh_remote", "SSHRemoteExecutor"),

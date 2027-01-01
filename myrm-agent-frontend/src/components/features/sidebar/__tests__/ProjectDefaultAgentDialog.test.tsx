@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   agentState: { agents: [] as AgentListItem[], loading: false },
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => mocks.t,
 }));

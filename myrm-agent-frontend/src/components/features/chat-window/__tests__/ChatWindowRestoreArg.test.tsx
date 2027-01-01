@@ -12,7 +12,7 @@ const navigationMock = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     replace: navigationMock.replace,
     push: navigationMock.push,
@@ -25,7 +25,7 @@ vi.mock('next/navigation', () => ({
 const stableT = (key: string, values?: Record<string, string>) =>
   values?.restoreArg ? `${key}:${values.restoreArg}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

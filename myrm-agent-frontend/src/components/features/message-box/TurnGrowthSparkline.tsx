@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - useContextWatermarkMetrics::ContextWatermarkMetrics (POS: Watermark tokens & weather tier.)
- * - next-intl::useTranslations (POS: Internationalization.)
+ * - use-intl::useTranslations (POS: Internationalization.)
  *
  * [OUTPUT]
  * - TurnGrowthSparkline: compact SVG sparkline curve visualizer with delta badge and semantic weather status.
@@ -14,7 +13,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ContextWatermarkMetrics } from './useContextWatermarkMetrics';
 
 interface TurnGrowthSparklineProps {

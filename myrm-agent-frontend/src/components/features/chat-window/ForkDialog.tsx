@@ -7,11 +7,10 @@
  *    copies always gets copies of its own, so the dialog only says so.
  */
 
-'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { GitFork, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import {

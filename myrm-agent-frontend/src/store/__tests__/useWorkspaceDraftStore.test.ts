@@ -1,11 +1,18 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceTextSnapshot } from '@/services/workspaceText';
-import { keptDraft, latestDraftIn, useWorkspaceDraftStore } from '../useWorkspaceDraftStore';
+import {
+  exportWorkspaceDraftsForRelease,
+  keptDraft,
+  latestDraftIn,
+  restoreWorkspaceDraftsFromRelease,
+  useWorkspaceDraftStore,
+} from '../useWorkspaceDraftStore';
 
 const WORKSPACE = '/ws';
 const A = '/ws/a.txt';
 const B = '/ws/b.txt';
+const RELEASE_DRAFT_KEY = 'myrm_workspace_drafts_release_v1';
 
 const base = (content = 'hello', version = 'v1'): WorkspaceTextSnapshot => ({
   path: A,
@@ -29,6 +36,7 @@ function leavingWouldAsk(): boolean {
 
 beforeEach(() => {
   useWorkspaceDraftStore.setState({ drafts: {} });
+  window.localStorage.removeItem(RELEASE_DRAFT_KEY);
 });
 
 afterEach(() => {
@@ -217,5 +225,50 @@ describe('leaving the page with drafts', () => {
 
     expect(event.preventDefault).toHaveBeenCalledTimes(1);
     expect(event.returnValue).toBe('');
+  });
+});
+
+describe('desktop window release handoff', () => {
+  it('snapshots drafts for the released window and restores them once on recreation', () => {
+    const original = base();
+    state().keep(WORKSPACE, A, original, 'unsaved text');
+    expect(exportWorkspaceDraftsForRelease()).toBe(true);
+
+    // The released WebView loses memory; the recreated page starts with an empty store.
+    useWorkspaceDraftStore.setState({ drafts: {} });
+    restoreWorkspaceDraftsFromRelease();
+
+    expect(keptDraft(WORKSPACE, A)).toMatchObject({
+      workspace: WORKSPACE,
+      path: A,
+      text: 'unsaved text',
+      base: original,
+    });
+    expect(window.localStorage.getItem(RELEASE_DRAFT_KEY)).toBeNull();
+  });
+
+  it('drops the snapshot when there is no unsaved draft to save', () => {
+    window.localStorage.setItem(RELEASE_DRAFT_KEY, 'stale');
+    expect(exportWorkspaceDraftsForRelease()).toBe(true);
+    expect(window.localStorage.getItem(RELEASE_DRAFT_KEY)).toBeNull();
+  });
+
+  it('returns false when persisting non-empty drafts fails so the window is not destroyed', () => {
+    state().keep(WORKSPACE, A, base(), 'unsaved text');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+    try {
+      expect(exportWorkspaceDraftsForRelease()).toBe(false);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it('ignores a malformed release snapshot without poisoning the store', () => {
+    window.localStorage.setItem(RELEASE_DRAFT_KEY, JSON.stringify([{ workspace: 1, text: 'x' }]));
+    restoreWorkspaceDraftsFromRelease();
+    expect(state().drafts).toEqual({});
+    expect(window.localStorage.getItem(RELEASE_DRAFT_KEY)).toBeNull();
   });
 });

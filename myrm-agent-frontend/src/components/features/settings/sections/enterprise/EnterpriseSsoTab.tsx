@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Fingerprint, Link2, Loader2, Trash2 } from 'lucide-react';
 import SettingsSection from '../SettingsSection';

@@ -10,7 +10,6 @@
  * [POS]
  * 任务描述、运行摘要、评论、验收标准等富文本在看板里的统一渲染入口；任务内容不可信，所以只渲染白名单元素。
  */
-'use client';
 
 import React, { useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
@@ -20,7 +19,7 @@ import rehypeRaw from 'rehype-raw';
 import { cn } from '@/lib/utils/classnameUtils';
 import CodeBlock from '@/components/features/markdown-render-tools/CodeBlock';
 import { getChildrenAsText } from '@/lib/utils/reactUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface KanbanMarkdownProps {
   children: string;

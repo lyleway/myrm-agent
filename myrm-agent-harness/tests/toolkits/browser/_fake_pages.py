@@ -60,12 +60,15 @@ class FakePage:
         close: Mode = "ok",
         closed: bool = False,
         url: str = "about:blank",
+        video: object | None = None,
     ) -> None:
         self.context = FakeContext(cdp)
         self.evaluate_mode = evaluate
         self.close_mode = close
         self.closed = closed
         self.url = url
+        # None as in Patchright when the context does not record video; a recording page passes its video handle.
+        self.video = video
         self.evaluated: list[str] = []
         self.close_calls = 0
 

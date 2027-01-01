@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/pricing::fetchModelPricing, ModelPricingItem (POS: 模型四维单价 API)
- * - next-intl chat.modelPricing.* (POS: 单价表文案)
+ * - use-intl chat.modelPricing.* (POS: 单价表文案)
  *
  * [OUTPUT]
  * - ModelPricingSection: 纯内联模型单价矩阵组件（无 Popover 嵌套），仅在激活时按需拉取
@@ -13,7 +12,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Coins, HelpCircle, Zap } from 'lucide-react';
 import { fetchModelPricing, type ModelPricingItem } from '@/services/pricing';
 

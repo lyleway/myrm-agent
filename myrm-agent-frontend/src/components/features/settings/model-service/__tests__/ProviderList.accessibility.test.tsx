@@ -6,7 +6,7 @@ import type { ProviderConfig } from '@/store/config/providerTypes';
 import { expectDefined } from '@/test-utils/expectDefined';
 import ProviderList from '../ProviderList';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 vi.mock('../ProviderIcon', () => ({ default: () => null }));
 

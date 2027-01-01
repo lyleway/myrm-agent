@@ -13,11 +13,10 @@
  * [POS]
  * 移动端 ActionSheet 数据构建层。将分散在各独立组件中的功能入口聚合为统一的列表数据结构。
  */
-'use client';
 
 import { useMemo, useCallback } from 'react';
 import { Brain, GitFork, Sparkles, Target, BookOpen } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useChatStore from '@/store/useChatStore';
 import useProviderStore from '@/store/useProviderStore';
 import { useShallow } from 'zustand/react/shallow';

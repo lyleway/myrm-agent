@@ -4,6 +4,8 @@
  * [POS] Mermaid theme customization and SVG DOM XSS sanitizer SSOT
  */
 
+import type { CSSProperties } from 'react';
+
 export const MERMAID_FONT_FAMILY =
   'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
 
@@ -63,6 +65,27 @@ export function buildMermaidConfig(isDark: boolean) {
     themeVariables: buildMermaidThemeVariables(isDark),
   };
 }
+
+/** Pele 使用的 CSS 变量主题：与旧 Mermaid 主题变量同源，作用于图表容器后 SVG 自动继承，切换明暗无需重渲染。 */
+export type PeleThemeStyle = CSSProperties & Record<`--pele-${string}`, string>;
+
+export function buildPeleThemeStyle(isDark: boolean): PeleThemeStyle {
+  const theme = buildMermaidThemeVariables(isDark);
+  const style: Record<string, string> = {
+    '--pele-bg': theme.background,
+    '--pele-fg': theme.textColor,
+    '--pele-muted': theme.tertiaryTextColor,
+    '--pele-line': theme.lineColor,
+    '--pele-surface': theme.primaryColor,
+    '--pele-surface-alt': theme.secondaryColor,
+    '--pele-border': theme.secondaryBorderColor,
+    '--pele-accent': theme.primaryBorderColor,
+    '--pele-font': MERMAID_FONT_FAMILY,
+    '--pele-radius': '4px',
+  };
+  return style as PeleThemeStyle;
+}
+
 
 /**
  * 严格净化 Mermaid 渲染出的 SVG 字符串，彻底防御 XSS 与外来脚本执行。

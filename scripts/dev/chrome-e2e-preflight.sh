@@ -84,7 +84,7 @@ API_BASE="${E2E_API_BASE:-${SHARED_API_BASE}}"
 export_spawn_home || exit 1
 STATE_DIR="$(dev_state_dir)"
 FRONTEND_DIR="${AGENT_ROOT}/myrm-agent-frontend"
-export_myrm_next_dist_dir
+export_myrm_frontend_dev_dir
 FRONTEND_LOCK="$(resolve_frontend_lock_path "${FRONTEND_DIR}")"
 FRONTEND_LOG="${STATE_DIR}/frontend.log"
 APP_URL="${UI_BASE}"

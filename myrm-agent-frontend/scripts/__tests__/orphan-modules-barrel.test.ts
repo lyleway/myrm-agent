@@ -126,7 +126,7 @@ describe('barrel name-level reachability', () => {
   it('keeps a barrel that a build config references by path alive in full', () => {
     const result = findOrphanModules({
       srcFiles: [file('src/app/page.tsx'), file(BARREL, "export { Alpha } from './Alpha';"), file(ALPHA)],
-      consumerFiles: [file('next.config.ts', "const plugin = './src/components/kit';")],
+      consumerFiles: [file('vite.config.mts', "const plugin = './src/components/kit';")],
     });
     expect(result.orphans).toEqual([]);
   });
@@ -147,10 +147,10 @@ describe('barrel name-level reachability', () => {
 });
 
 describe('parseFile', () => {
-  it('classifies an index file made only of re-exports (and a directive) as a barrel', () => {
+  it('classifies an index file made only of re-exports as a barrel', () => {
     const parsed = parseFile(
       BARREL,
-      "'use client';\n// public surface\nexport { A, type B } from './A';\nexport * from './b';\nexport * as ns from './c';\nexport type { T } from './t';",
+      "// public surface\nexport { A, type B } from './A';\nexport * from './b';\nexport * as ns from './c';\nexport type { T } from './t';",
     );
     expect(parsed.barrel?.stars).toEqual(['./b']);
     expect([...(parsed.barrel?.named.keys() ?? [])]).toEqual(['A', 'B', 'ns', 'T']);

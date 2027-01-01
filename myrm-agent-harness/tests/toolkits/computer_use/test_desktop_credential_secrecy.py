@@ -29,11 +29,25 @@ _Capture = tuple[SnapshotMeta, dict[str, ElementRef]]
 
 
 def _login_form(*, password_shows: str = "", username_shows: str = "alice") -> _Capture:
-    """A capture of a sign-in form as a platform script returns it; the password box is an ordinary text field."""
+    """A capture of a sign-in form as a platform script returns it; the password box is a secure text field."""
     meta = SnapshotMeta(ref_count=2, app_name="Portal", window_title="Sign in", scope="foreground", pid=100)
     refs = {
         "d0": ElementRef("d0", "AXTextField", "Username", BBox(0, 0, 100, 20), "position-0", value=username_shows),
-        "d1": ElementRef("d1", "AXTextField", "Password", BBox(0, 30, 100, 20), "position-1", value=password_shows),
+        "d1": ElementRef(
+            "d1", "AXSecureTextField", "Password", BBox(0, 30, 100, 20), "position-1", value=password_shows
+        ),
+    }
+    return meta, refs
+
+
+def _code_form(*, code_shows: str = "") -> _Capture:
+    """A capture of a two-step prompt: the one-time-code field is an ordinary text field named for the code."""
+    meta = SnapshotMeta(ref_count=2, app_name="Portal", window_title="Two-step", scope="foreground", pid=100)
+    refs = {
+        "d0": ElementRef("d0", "AXTextField", "Username", BBox(0, 0, 100, 20), "position-0", value="alice"),
+        "d1": ElementRef(
+            "d1", "AXTextField", "Verification code", BBox(0, 30, 100, 20), "position-1", value=code_shows
+        ),
     }
     return meta, refs
 
@@ -76,7 +90,7 @@ class TestTheFilledValueIsNeverShownBack:
 
         assert "[CREDENTIAL_FILLED]" in reply
         assert SECRET not in reply
-        assert '~ @d1 AXTextField "Password" value="[REDACTED]" changed=[value]' in reply
+        assert '~ @d1 AXSecureTextField "Password" value="[REDACTED]" changed=[value]' in reply
 
     async def test_a_later_full_snapshot_is_redacted_too(self, session: DesktopSession, screenshot: AsyncMock) -> None:
         shown = _login_form(password_shows=SECRET)
@@ -86,7 +100,7 @@ class TestTheFilledValueIsNeverShownBack:
             full = str(await session.desktop_snapshot(include_screenshot=True))
 
         assert SECRET not in full
-        assert '@d1 AXTextField "Password" value="[REDACTED]"' in full
+        assert '@d1 AXSecureTextField "Password" value="[REDACTED]"' in full
 
     async def test_the_registry_that_the_inspector_exports_holds_the_masked_value(
         self, session: DesktopSession
@@ -114,7 +128,7 @@ class TestTheFilledValueIsNeverShownBack:
         assert 'value="user: [REDACTED]!"' in reply
 
     async def test_a_one_time_code_is_masked_like_a_password(self, session: DesktopSession) -> None:
-        with _screens(_login_form(), _login_form(password_shows="123456")):
+        with _screens(_code_form(), _code_form(code_shows="123456")):
             await session.desktop_snapshot()
             reply = await _fill(session, label="portal-totp")
 

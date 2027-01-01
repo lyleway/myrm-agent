@@ -18,9 +18,12 @@ import re
 
 import pytest
 from myrm_agent_harness.agent.config.provider_routing import (
+    BUILTIN_PROVIDER_MODELS_DEV_IDS,
+    BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID,
     BUILTIN_PROVIDER_ROUTE_SEGMENT,
     known_route_segments_ordered,
 )
+from myrm_agent_harness.toolkits.llms.catalog.inference import BUILTIN_CLOUD_PROVIDERS
 
 from tests.support.frontend_api_paths import FRONTEND_SRC
 
@@ -29,6 +32,7 @@ _GENERATED = FRONTEND_SRC / "store" / "config" / "providerRouting.generated.ts"
 # Values only: the generator's quoting and key quoting are not part of the contract.
 _PREFIXES_RE = re.compile(r"KNOWN_ROUTE_PREFIXES\b[^=]*=\s*\[(?P<body>.*?)\]", re.DOTALL)
 _MAP_RE = re.compile(r"PROVIDER_TO_ROUTE_PREFIX\b[^=]*=\s*\{(?P<body>.*?)\}", re.DOTALL)
+_MODELS_DEV_MAP_RE = re.compile(r"APP_TO_MODELS_DEV_PROVIDER_MAP\b[^=]*=\s*\{(?P<body>.*?)\}", re.DOTALL)
 _QUOTED_RE = re.compile(r"""['"]([\w-]+)['"]""")
 _ENTRY_RE = re.compile(r"""['"]?([\w-]+)['"]?\s*:\s*['"]([\w-]+)['"]""")
 
@@ -46,6 +50,14 @@ def _parse_provider_map(source: str) -> dict[str, str]:
     assert match, "PROVIDER_TO_ROUTE_PREFIX map not found in the generated routing file"
     entries = dict(_ENTRY_RE.findall(match.group("body")))
     assert entries, "PROVIDER_TO_ROUTE_PREFIX has no entries"
+    return entries
+
+
+def _parse_models_dev_map(source: str) -> dict[str, str]:
+    match = _MODELS_DEV_MAP_RE.search(source)
+    assert match, "APP_TO_MODELS_DEV_PROVIDER_MAP not found in the generated routing file"
+    entries = dict(_ENTRY_RE.findall(match.group("body")))
+    assert entries, "APP_TO_MODELS_DEV_PROVIDER_MAP has no entries"
     return entries
 
 
@@ -72,17 +84,44 @@ def _drift(source: str) -> list[str]:
         problems.append(f"PROVIDER_TO_ROUTE_PREFIX lists providers the harness does not route: {extra}")
     if changed:
         problems.append(f"PROVIDER_TO_ROUTE_PREFIX maps to other prefixes (generated, harness): {changed}")
+
+    md_map = _parse_models_dev_map(source)
+    md_missing = sorted(BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID.keys() - md_map.keys())
+    md_extra = sorted(md_map.keys() - BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID.keys())
+    md_changed = {
+        provider: (md_map[provider], target)
+        for provider, target in BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID.items()
+        if provider in md_map and md_map[provider] != target
+    }
+    if md_missing:
+        problems.append(f"APP_TO_MODELS_DEV_PROVIDER_MAP lacks providers: {md_missing}")
+    if md_extra:
+        problems.append(f"APP_TO_MODELS_DEV_PROVIDER_MAP has extra providers: {md_extra}")
+    if md_changed:
+        problems.append(f"APP_TO_MODELS_DEV_PROVIDER_MAP drifted (generated, harness): {md_changed}")
     return problems
 
 
-def _render(prefixes: list[str], mapping: dict[str, str]) -> str:
+def _render(
+    prefixes: list[str],
+    mapping: dict[str, str],
+    models_dev_map: dict[str, str] | None = None,
+) -> str:
     """The generated file's shape, in the double-quoted style a code generator writes."""
     listed = "".join(f'  "{prefix}",\n' for prefix in prefixes)
     mapped = "".join(f'  "{provider}": "{segment}",\n' for provider, segment in sorted(mapping.items()))
+    md_src = BUILTIN_PROVIDER_PRIMARY_MODELS_DEV_ID if models_dev_map is None else models_dev_map
+    md_mapped = "".join(f'  "{provider}": "{target}",\n' for provider, target in sorted(md_src.items()))
     return (
         f"export const KNOWN_ROUTE_PREFIXES: readonly string[] = [\n{listed}] as const;\n\n"
-        f"export const PROVIDER_TO_ROUTE_PREFIX: Record<string, string> = {{\n{mapped}}};\n"
+        f"export const PROVIDER_TO_ROUTE_PREFIX: Record<string, string> = {{\n{mapped}}};\n\n"
+        f"export const APP_TO_MODELS_DEV_PROVIDER_MAP: Record<string, string> = {{\n{md_mapped}}};\n"
     )
+
+
+def test_every_builtin_cloud_provider_is_audited_in_models_dev_ssot() -> None:
+    missing = sorted(BUILTIN_CLOUD_PROVIDERS - BUILTIN_PROVIDER_MODELS_DEV_IDS.keys())
+    assert missing == [], f"BUILTIN_CLOUD_PROVIDERS missing from BUILTIN_PROVIDER_MODELS_DEV_IDS: {missing}"
 
 
 @pytest.mark.skipif(not _GENERATED.is_file(), reason="frontend sources are not part of this checkout")

@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * next-intl::useTranslations (POS: i18n, 文案取自 `skills.workflowRecorder`)
+ * use-intl::useTranslations (POS: i18n, 文案取自 `skills.workflowRecorder`)
  * @/services/skill/recorder::WorkflowIntentPlan,WorkflowPlanStep (POS: 桌面录制意图计划 DTO)
  *
  * [OUTPUT]
@@ -14,7 +13,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ListChecks, Plus, Trash2, Video } from 'lucide-react';
 import type { WorkflowIntentPlan, WorkflowPlanStep } from '@/services/skill/recorder';
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] ./useMemoryImportExport::MemoryImportExport (POS: 导入导出状态与动作), @/components/primitives/tooltip (POS: 悬浮提示)
@@ -7,7 +6,7 @@
  */
 
 import type { ComponentProps, ComponentType } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   IconDownload,
   IconFileText,

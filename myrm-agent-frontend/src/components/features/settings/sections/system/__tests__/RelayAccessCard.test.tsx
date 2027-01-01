@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => mocks.t, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => mocks.t, useLocale: () => 'en' }));
 vi.mock('@/lib/api', async () => ({ ApiError: (await import('@/lib/api-error')).ApiError }));
 vi.mock(import('@/lib/deploy-mode'), async (importOriginal) => ({
   ...(await importOriginal()),

@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * @/services/cron::CronJob (POS: Cron job API types)
- * next/link (POS: client navigation to Settings workflow library)
+ * @/lib/router-link::Link (POS: client navigation to Settings workflow library)
  *
  * [OUTPUT]
  * CronWorkflowTemplateBadge, CronWorkflowTemplateDetail: read-only template binding display; invalid bindings use amber Badge.
@@ -12,8 +11,8 @@
  * Cron list cards and compact surfaces. Links to Settings workflow template library.
  */
 
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { Route } from 'lucide-react';
 
 import { Button } from '@/components/primitives/button';

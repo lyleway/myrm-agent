@@ -3,9 +3,8 @@
  * [OUTPUT] SandboxLoginForm: Google OAuth 登录区块
  * [POS] sandbox 构建下 /auth/login 的认证表单
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import OAuthButtons from '@/components/auth/OAuthButtons';
 
 interface SandboxLoginFormProps {

@@ -1,7 +1,7 @@
-'use client';
 
 import { memo, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { getApiUrl } from '@/lib/api-url';
+import { useTranslations } from 'use-intl';
 import {
   IconRefresh,
   IconExplore,
@@ -139,7 +139,7 @@ const SkillsSection = memo(({ initialSearch }: SkillsSectionProps) => {
     }
     try {
       setIsSyncing(true);
-      const res = await fetch(`/api/v1/skills/export`);
+      const res = await fetch(getApiUrl(`/skills/export`));
       if (!res.ok) {
         throw new Error('Export failed');
       }
@@ -376,7 +376,7 @@ const SkillsSection = memo(({ initialSearch }: SkillsSectionProps) => {
       try {
         const formData = new FormData();
         formData.append('file', file);
-        const res = await fetch('/api/v1/skills/import', { method: 'POST', body: formData });
+        const res = await fetch(getApiUrl('/skills/import'), { method: 'POST', body: formData });
         if (!res.ok) {
           const payload = (await res.json().catch(() => null)) as { detail?: unknown } | null;
           const detail = typeof payload?.detail === 'string' ? payload.detail : t('installed.importFailed');
@@ -511,7 +511,7 @@ const SkillsSection = memo(({ initialSearch }: SkillsSectionProps) => {
 
         if (template) {
           // 使用模板快速授权
-          response = await fetch(`/api/v1/skills/${pendingApproval.skillId}/permissions/apply-template`, {
+          response = await fetch(getApiUrl(`/skills/${pendingApproval.skillId}/permissions/apply-template`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -520,7 +520,7 @@ const SkillsSection = memo(({ initialSearch }: SkillsSectionProps) => {
           });
         } else {
           // 单独授权指定权限
-          response = await fetch(`/api/v1/skills/${pendingApproval.skillId}/permissions/grant`, {
+          response = await fetch(getApiUrl(`/skills/${pendingApproval.skillId}/permissions/grant`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

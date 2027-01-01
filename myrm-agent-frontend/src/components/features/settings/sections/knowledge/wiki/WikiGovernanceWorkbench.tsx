@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/wikiService::wikiService (POS: Wiki governance API)
  * - @/components/primitives/* (POS: UI 基础组件)
- * - next-intl::useTranslations (POS: 中英双语文案，全部可见文字取自 settings.wiki.*)
+ * - use-intl::useTranslations (POS: 中英双语文案，全部可见文字取自 settings.wiki.*)
  *
  * [OUTPUT]
  * - WikiGovernanceWorkbench: 知识生命周期治理工作台组件（三队列卡片流：待审核、即将过期、待完善、已归档）
@@ -14,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useState, useTransition } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldCheck, Clock, Archive, RefreshCw, AlertTriangle, Undo2, Check } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

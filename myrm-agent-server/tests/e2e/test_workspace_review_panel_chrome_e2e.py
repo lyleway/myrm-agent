@@ -59,7 +59,7 @@ def test_workspace_review_panel_shell_chrome_e2e() -> None:
         no_fatal = wait_for_state(
             client,
             page,
-            '(() => ({ ready: !document.querySelector("[data-nextjs-dialog-overlay], [data-nextjs-error]") }))()',
+            '(() => ({ ready: !document.querySelector("vite-error-overlay") }))()',
             timeout_sec=30.0,
         )
-        assert no_fatal.get("ready") is True, "Next.js fatal overlay present on /work"
+        assert no_fatal.get("ready") is True, "dev error overlay present on /work"

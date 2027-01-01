@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -25,7 +24,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { apiRequest, ApiError } from '@/lib/api';
 import { ensureLocalBackendReady, isLocalBackendReadyCached } from '@/lib/backend-health';
 import { toast } from '@/lib/utils/toast';

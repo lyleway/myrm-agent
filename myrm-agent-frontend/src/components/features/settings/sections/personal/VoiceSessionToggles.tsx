@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,9 +13,10 @@
  * the same store, so a browser that refuses storage still follows what the switches say until the page closes.
  */
 
+import { ArrowLeftRight as ArrowDataTransferHorizontalIcon, Mic as Mic01Icon, Wifi as Wifi01Icon } from 'lucide-react';
 import { useSyncExternalStore, type ComponentProps } from 'react';
-import { useTranslations } from 'next-intl';
-import { ArrowDataTransferHorizontalIcon, Mic01Icon, Wifi01Icon } from 'hugeicons-react';
+import { useTranslations } from 'use-intl';
+
 import { VOICE_SETTING_KEYS, voiceDeviceSettings } from '@/hooks/voice/voiceDeviceSettings';
 import ConfigToggleItem from '../../ConfigToggleItem';
 import SettingsSection from '../SettingsSection';

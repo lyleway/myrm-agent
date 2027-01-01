@@ -5,7 +5,7 @@
 import { readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 
-const PRUNE_DIRS = new Set(['node_modules', '.next', 'dist']);
+const PRUNE_DIRS = new Set(['node_modules', 'dist']);
 const TEST_PATH = /(?:^|[\\/])__tests__[\\/]|\.test\.tsx?$/;
 
 /**

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/agent::OpenAPIServiceConfig, @/services/agentOpenApi::parseOpenAPISpec (POS: OpenAPI 服务配置与规格解析), ./OpenAPIAuthEditor
@@ -7,7 +6,7 @@
  */
 
 import { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Input } from '@/components/primitives/input';
 import { Button } from '@/components/primitives/button';

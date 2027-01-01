@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - react::useState (POS: React state hook)
- * - next-intl::useTranslations (POS: i18n support)
+ * - use-intl::useTranslations (POS: i18n support)
  * - @/components/features/icons/PremiumIcons (POS: Standard premium UI icons)
  * - @/lib/utils/toast (POS: Toast wrapper)
  * - @/services/budget (POS: Channel budget API types)
@@ -23,7 +22,7 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconLoader, IconSave } from '@/components/features/icons/PremiumIcons';
 import { toast } from '@/lib/utils/toast';
 import type { ChannelBudgetPolicyFields } from '@/services/budget';

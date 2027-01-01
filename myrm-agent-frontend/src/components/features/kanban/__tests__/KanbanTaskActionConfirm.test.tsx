@@ -10,13 +10,13 @@ import zh from '../../../../../locales/zh.json';
 import KanbanTaskCardActions from '../KanbanTaskCardActions';
 import { KanbanTaskActionConfirm, useKanbanTaskActionConfirm } from '../KanbanTaskActionConfirm';
 
-// The global test setup replaces next-intl, so the real translator is loaded explicitly: shipped copy, real ICU.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+// The global test setup replaces use-intl, so the real translator is loaded explicitly: shipped copy, real ICU.
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const locales = { en, zh } as const;
 
-vi.mock('next-intl', async () => {
-  const actual = await vi.importActual<typeof import('next-intl')>('next-intl');
+vi.mock('use-intl', async () => {
+  const actual = await vi.importActual<typeof import('use-intl')>('use-intl');
   const { default: messages } = await import('../../../../../locales/en.json');
   const translate = actual.createTranslator({ locale: 'en', messages, namespace: 'kanban' });
   return { useTranslations: () => translate };

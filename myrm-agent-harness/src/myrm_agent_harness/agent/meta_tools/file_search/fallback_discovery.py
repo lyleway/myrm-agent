@@ -53,7 +53,6 @@ VCS_EXCLUDE_GLOB = "!{" + ",".join(sorted(VCS_DIR_NAMES)) + "}"
 DEFAULT_PRUNED_DIR_NAMES = VCS_DIR_NAMES | frozenset(
     {
         "node_modules",
-        ".next",
         "dist",
         "build",
         "__pycache__",

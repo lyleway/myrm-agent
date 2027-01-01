@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * @/services/chat::switchSibling, getSiblings (POS: Chat API service layer)
  * @/store/useChatStore (POS: Chat state store and message state façade)
- * next-intl::useTranslations (POS: Localized accessible labels of the arrows)
+ * use-intl::useTranslations (POS: Localized accessible labels of the arrows)
  *
  * [OUTPUT]
  * SiblingNav: Renders "1/3 ← →" navigation for sibling message groups.
@@ -15,7 +14,7 @@
 
 import { useCallback, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { switchSibling, getSiblings } from '@/services/chat';
 import useChatStore from '@/store/useChatStore';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';

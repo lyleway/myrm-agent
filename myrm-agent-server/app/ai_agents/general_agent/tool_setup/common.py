@@ -17,6 +17,7 @@
 - _media_gateway: The saved tool gateway settings of a media engine as its validated config
 - _select_image_constraints: Select optimal ImageConstraints based on model family.
 - _build_download_config: Download support of a chat's browser: its folder under the workspace and the policy for downloads a page starts.
+- _build_script_step_policy: The permission each step of a chat's browser script is judged under: the one its standalone tool gets.
 
 [POS]
 只放无 self 依赖的判断/构造工具，供各工具族 mixin 复用。
@@ -25,6 +26,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -32,7 +34,7 @@ from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from pydantic import SecretStr
 
 if TYPE_CHECKING:
-    from myrm_agent_harness.agent.security.types import SecurityConfig
+    from myrm_agent_harness.agent.security.types import PermissionAction, SecurityConfig
     from myrm_agent_harness.toolkits.browser.session import DownloadConfig
     from myrm_agent_harness.toolkits.computer_use.types import ImageConstraints
 
@@ -169,3 +171,28 @@ def _build_download_config(workspace_root: str, security: SecurityConfig) -> Dow
 
     root = Path(workspace_root).expanduser().resolve()
     return DownloadConfig(downloads_dir=resolve_workspace_downloads_dir(root), confined_to=root, admit_page_started=admit)
+
+
+def _build_script_step_policy(
+    workspace_root: str, security: SecurityConfig
+) -> Callable[[str, dict[str, object]], PermissionAction]:
+    """The permission each step of a browser script is judged under: the one its standalone tool gets for the same call.
+
+    The script is one tool call and the gate judges it once, so without this a step would run under no permission of
+    its own: a fill, an upload or a JavaScript evaluation that the policy refuses for the standalone tool would still
+    run inside the script. Judging every step by the same rules, profile and workspace keeps the two paths the same.
+    """
+    from myrm_agent_harness.agent.security.engine import evaluate_tool_call
+    from myrm_agent_harness.core.security.tool_registry import resolve_permission_type
+
+    def judge(tool_name: str, tool_input: dict[str, object]) -> PermissionAction:
+        action, _ = evaluate_tool_call(
+            resolve_permission_type(tool_name, tool_input),
+            tool_input,
+            security,
+            workspace_root=workspace_root,
+            tool_name=tool_name,
+        )
+        return action
+
+    return judge

@@ -190,8 +190,13 @@ def test_a_process_that_started_a_session_of_its_own_is_out_of_reach(tmp_path: P
 
 
 def test_a_process_that_has_ended_but_was_not_reaped_is_not_listed() -> None:
-    # The leader starts a process that ends at once and never waits for it, so that stays a zombie of the session.
-    with _leader("import subprocess, time; subprocess.Popen(['true']); time.sleep(60)") as leader:
+    # The leader's child ends before the leader moves on and nothing waits for it, so it stays a zombie of the session.
+    # The leader keeps the handle, since dropping it lets Popen.__del__ reap the ended child before it is listed.
+    code = (
+        "import os, subprocess, time; child = subprocess.Popen(['true']); "
+        "os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT); time.sleep(60)"
+    )
+    with _leader(code) as leader:
         stamp = start_stamp_of(leader.pid)
         deadline = time.monotonic() + 10
         states: list[str] = []

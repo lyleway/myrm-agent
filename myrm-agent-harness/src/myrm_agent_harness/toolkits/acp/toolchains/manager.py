@@ -9,7 +9,8 @@ reports success it did not observe, waits without a bound, or leaves a child pro
 - core.security.process_env::EnvInheritPolicy, sanitize_env (POS: Child process environment isolation SSOT)
 - infra.tls_compat::with_node_system_ca (POS: Enterprise TLS compatibility: the system trust store for a Node child)
 - toolkits.acp.drivers::command_driver, known_backends (POS: The contract of every known agent: its login, install, launch, transport and permission facts)
-- utils.os_compat::SIGKILL, get_process_group_kwargs, kill_spawned_group (POS: Unified abstractions for POSIX/Windows differences (file locks, process groups))
+- utils.file_lock::try_lock_exclusive, unlock (POS: the exclusive lock that serializes installs in the toolchain directory)
+- utils.os_compat::SIGKILL, get_process_group_kwargs, kill_spawned_group (POS: Unified abstractions for POSIX/Windows differences (process groups))
 
 [OUTPUT]
 - TOOLCHAIN_DIR_ENV: The environment variable a host sets to move the toolchain directory.
@@ -47,6 +48,7 @@ from myrm_agent_harness.core.security.bounded_communicate import communicate_bou
 from myrm_agent_harness.core.security.process_env import EnvInheritPolicy, sanitize_env
 from myrm_agent_harness.infra.tls_compat import with_node_system_ca
 from myrm_agent_harness.toolkits.acp.drivers import command_driver, known_backends
+from myrm_agent_harness.utils.file_lock import try_lock_exclusive, unlock
 from myrm_agent_harness.utils.os_compat import SIGKILL, get_process_group_kwargs, kill_spawned_group
 
 logger = logging.getLogger(__name__)
@@ -119,8 +121,8 @@ class ToolchainError(RuntimeError):
 class _InstallLock:
     """One install at a time per toolchain directory.
 
-    An advisory ``flock`` on a lock file: the kernel drops it with the process that holds it, so a crashed or killed
-    installer can never leave a lock behind that blocks every later install.
+    An exclusive lock on a lock file (utils.file_lock): the kernel drops it with the process that holds it, so a crashed
+    or killed installer can never leave a lock behind that blocks every later install.
     """
 
     def __init__(self, path: Path, *, wait_seconds: float) -> None:
@@ -130,36 +132,33 @@ class _InstallLock:
 
     async def acquire(self) -> AsyncGenerator[str]:
         """Yield a notice while another install holds the lock; return once this one holds it."""
-        import fcntl
-
         fd = os.open(self._path, os.O_CREAT | os.O_RDWR, 0o600)
         started = time.monotonic()
         noticed = float("-inf")
         try:
             while True:
-                try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if try_lock_exclusive(fd):
                     self._fd = fd
                     return
-                except BlockingIOError:
-                    waited = time.monotonic() - started
-                    if waited >= self._wait_seconds:
-                        msg = (
-                            f"Another installation has been running for over {int(self._wait_seconds // 60)} minutes. "
-                            "Wait for it to finish, then try again."
-                        )
-                        raise ToolchainError(msg) from None
-                    if waited - noticed >= _LOCK_NOTICE_SECONDS:
-                        noticed = waited
-                        yield "Waiting for another installation to finish..."
-                    await asyncio.sleep(0.5)
+                waited = time.monotonic() - started
+                if waited >= self._wait_seconds:
+                    msg = (
+                        f"Another installation has been running for over {int(self._wait_seconds // 60)} minutes. "
+                        "Wait for it to finish, then try again."
+                    )
+                    raise ToolchainError(msg) from None
+                if waited - noticed >= _LOCK_NOTICE_SECONDS:
+                    noticed = waited
+                    yield "Waiting for another installation to finish..."
+                await asyncio.sleep(0.5)
         except BaseException:
             os.close(fd)
             raise
 
     def release(self) -> None:
         if self._fd is not None:
-            os.close(self._fd)  # closing the descriptor releases the flock
+            unlock(self._fd)
+            os.close(self._fd)
             self._fd = None
 
 

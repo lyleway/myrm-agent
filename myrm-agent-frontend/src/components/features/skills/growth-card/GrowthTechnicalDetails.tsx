@@ -4,10 +4,9 @@
  * [POS] features/skills/growth-card 证据区的出口：这些文本来自扫描器与运行时、不随界面语言本地化，
  *       主区域只显示本地化结论，需要排查时再展开，避免普通用户直接读到技术原文
  */
-'use client';
 
 import type { ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconChevronDown } from '@/components/features/icons/PremiumIcons';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/primitives/collapsible';
 import type { RuntimeFailureEvidence, SecurityScanFindingDetailDto } from '@/services/skill/growth';

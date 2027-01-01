@@ -9,10 +9,9 @@
  * [POS]
  * 看板列的新增任务入口。表单状态来自主视图持有的 useKanbanAddTask，同一时刻只有一列处于展开状态。
  */
-'use client';
 
 import type { ComponentProps } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { KanbanTask } from '@/services/kanban';
 import KanbanInlineAddForm from './KanbanInlineAddForm';

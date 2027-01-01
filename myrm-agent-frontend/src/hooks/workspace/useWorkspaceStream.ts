@@ -1,4 +1,3 @@
-'use client';
 
 import { useEffect } from 'react';
 import { connectionManager } from '@/services/ConnectionManager';

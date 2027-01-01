@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { ModelOrchestrationPlaybookCard } from '../ModelOrchestrationPlaybookCard';
 
-// Mock next-intl
+// Mock use-intl
 const translations: Record<string, string> = {
   cardTitle: 'Model Orchestration Playbook',
   cardBadge: 'Playbook',
@@ -70,7 +70,7 @@ const translations: Record<string, string> = {
   'chat.modelPlaybook.closeButton': 'Close',
 };
 const stableT = (key: string) => translations[key] ?? key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (ns?: string) => (key: string) => {
     if (ns) {
       const fullKey = ns + '.' + key;
@@ -82,9 +82,9 @@ vi.mock('next-intl', () => ({
   },
 }));
 
-// Mock next/navigation
+// Mock router facade
 const pushMock = vi.fn();
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     push: pushMock,
   }),

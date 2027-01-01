@@ -277,9 +277,32 @@ class TestDevNullRedirects:
 
 
 class TestValidatePath:
-    def test_relative_path_safe(self) -> None:
-        result = validate_path("file.txt")
-        assert result.is_safe is True
+    def test_relative_path_in_the_working_directory_allowed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        assert validate_path("file.txt", allowed_dirs=[tmp_path]).is_safe is True
+
+    def test_relative_path_judged_from_the_process_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        workspace = tmp_path / "workspace"
+        workspace.mkdir()
+        monkeypatch.chdir(tmp_path)
+        assert validate_path("file.txt", allowed_dirs=[workspace]).is_safe is False
+
+    def test_relative_name_through_a_symlink_out_of_the_zones_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        workspace = tmp_path / "workspace"
+        outside = tmp_path / "outside"
+        workspace.mkdir()
+        outside.mkdir()
+        (outside / "secret.txt").write_text("x")
+        (workspace / "link").symlink_to(outside, target_is_directory=True)
+        monkeypatch.chdir(workspace)
+        assert validate_path("link/secret.txt", allowed_dirs=[workspace]).is_safe is False
+        assert validate_path(str(outside / "secret.txt"), allowed_dirs=[workspace]).is_safe is False
 
     def test_forbidden_path_blocked(self) -> None:
         result = validate_path("~/.ssh/id_rsa")
@@ -297,7 +320,8 @@ class TestValidatePath:
         )
         assert result.is_safe is False
 
-    def test_is_path_allowed_convenience(self) -> None:
+    def test_is_path_allowed_convenience(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir("/tmp")
         assert is_path_allowed("file.txt") is True
 
 
@@ -328,7 +352,8 @@ class TestValidatePathEdge:
         result = validate_path("../../etc/shadow")
         assert isinstance(result.is_safe, bool)
 
-    def test_path_object_input(self) -> None:
+    def test_path_object_input(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.chdir("/tmp")
         result = validate_path(Path("local_file.txt"))
         assert result.is_safe is True
 

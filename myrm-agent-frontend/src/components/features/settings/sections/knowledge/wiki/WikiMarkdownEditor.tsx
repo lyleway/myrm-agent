@@ -1,7 +1,6 @@
-'use client';
 
 import { useDeferredValue, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { IconEdit, IconEye } from '@/components/features/icons/PremiumIcons';
 import MarkdownContent from '@/components/features/message-box/MarkdownContent';
@@ -10,8 +9,8 @@ import { WikiEditorToolbar, type ToolbarAction } from './WikiEditorToolbar';
 import { buildToolbarEdit } from './markdownToolbarEdit';
 import { useIsMobile } from '@/hooks/ui/useMediaQuery';
 import { cn } from '@/lib/utils/classnameUtils';
-import type { editor, IDisposable } from 'monaco-editor';
-import type { Monaco } from '@monaco-editor/react';
+import type { editor, IDisposable } from '@/lib/code-editor-types';
+import type { Monaco } from '@/lib/code-editor-types';
 
 interface WikiMarkdownEditorProps {
   value: string;

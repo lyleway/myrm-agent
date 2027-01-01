@@ -12,36 +12,40 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 
+def _make_session(page: MagicMock | None, *, managed: bool = True) -> MagicMock:
+    """Build a session mock whose tab controller resolves the active page like BrowserSession."""
+    session = MagicMock()
+    session.page = page
+    session._tab_controller.list_tabs = MagicMock(return_value=["tab-1"] if page is not None else [])
+    session._tab_controller.get_active_page = MagicMock(return_value=page)
+    session.new_tab = AsyncMock()
+    session.is_browser_managed = MagicMock(return_value=managed)
+    return session
+
+
 @pytest.fixture
 def mock_session():
     """Create a mock BrowserSession with a mock page."""
-    session = MagicMock()
     page = MagicMock()
     page.url = "https://example.com/checkout"
     page.is_closed = MagicMock(return_value=False)
     page.screenshot = AsyncMock(return_value=b"\xff\xd8\xff\xe0fake_jpeg")
     page.title = AsyncMock(return_value="Checkout - Example Store")
-    session.page = page
-    session.is_browser_managed = MagicMock(return_value=True)
-    return session
+    return _make_session(page)
 
 
 @pytest.fixture
 def mock_session_no_page():
     """Session with no active page (None)."""
-    session = MagicMock()
-    session.page = None
-    return session
+    return _make_session(None)
 
 
 @pytest.fixture
 def mock_session_closed_page():
     """Session with a closed page."""
-    session = MagicMock()
     page = MagicMock()
     page.is_closed = MagicMock(return_value=True)
-    session.page = page
-    return session
+    return _make_session(page)
 
 
 class TestCreateTakeoverTool:
@@ -235,14 +239,12 @@ class TestTakeoverToolRedaction:
             create_takeover_tool,
         )
 
-        session = MagicMock()
         page = MagicMock()
         page.url = "https://app.example.com/login"
         page.is_closed = MagicMock(return_value=False)
         page.screenshot = AsyncMock(return_value=b"\xff\xd8\xff\xe0fake_jpeg")
         page.title = AsyncMock(return_value="Account")
-        session.page = page
-        session.is_browser_managed = MagicMock(return_value=True)
+        session = _make_session(page)
 
         post_url = "https://app.example.com/callback?code=4d3f9c2a1b8e7f6d5c4b3a2"
         urls = iter(["https://app.example.com/login", post_url])
@@ -268,14 +270,12 @@ class TestTakeoverToolRedaction:
             create_takeover_tool,
         )
 
-        session = MagicMock()
         page = MagicMock()
         page.url = "https://example.com/checkout"
         page.is_closed = MagicMock(return_value=False)
         page.screenshot = AsyncMock(return_value=b"\xff\xd8\xff\xe0fake_jpeg")
         page.title = AsyncMock(return_value="Checkout")
-        session.page = page
-        session.is_browser_managed = MagicMock(return_value=True)
+        session = _make_session(page)
 
         tool = create_takeover_tool(session)
 
@@ -299,14 +299,12 @@ class TestTakeoverToolRedaction:
             create_takeover_tool,
         )
 
-        session = MagicMock()
         page = MagicMock()
         page.url = "https://example.com/checkout"
         page.is_closed = MagicMock(return_value=False)
         page.screenshot = AsyncMock(return_value=b"\xff\xd8\xff\xe0fake_jpeg")
         page.title = AsyncMock(return_value="Thank You")
-        session.page = page
-        session.is_browser_managed = MagicMock(return_value=True)
+        session = _make_session(page)
 
         urls = iter(["https://example.com/checkout", "https://example.com/thank-you"])
         type(page).url = property(lambda self, _i=urls: next(_i))
@@ -335,14 +333,12 @@ class TestTakeoverToolRedaction:
             create_takeover_tool,
         )
 
-        session = MagicMock()
         page = MagicMock()
         page.url = "https://app.example.com/login"
         page.is_closed = MagicMock(return_value=False)
         page.screenshot = AsyncMock(return_value=b"\xff\xd8\xff\xe0fake_jpeg")
         page.title = AsyncMock(return_value="Account")
-        session.page = page
-        session.is_browser_managed = MagicMock(return_value=True)
+        session = _make_session(page)
 
         post_url = "https://app.example.com/callback?code=4d3f9c2a1b8e7f6d5c4b3a2"
         urls = iter(["https://app.example.com/login", post_url])

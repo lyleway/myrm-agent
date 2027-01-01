@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * Appshot 隐私黑名单编辑器：被列入的应用窗口不会进入截屏。
  */
 
 import { memo, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 const AppshotExcludedAppsEditor = memo<{
   apps: string[];

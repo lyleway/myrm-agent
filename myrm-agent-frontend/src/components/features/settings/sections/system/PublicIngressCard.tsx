@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -24,14 +23,15 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconGlobe } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { usePWAInstall } from '@/hooks/pwa/usePWAInstall';
+import { getWebuiUrl } from '@/lib/api-url';
 import { getDocsUrl, isTauriRuntime } from '@/lib/deploy-mode';
 import { E2EE_ALGORITHM } from '@/lib/e2ee/protocol';
 import { computeE2EEFingerprintFromB64 } from '@/lib/e2ee/fingerprint';
-import { buildMobileHubUrl } from '@/lib/mobileRemote';
+import { buildMobileHubUrl } from '@/lib/mobileRemotePath';
 import { fragmentParamOf } from '@/lib/urlFragment';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';
@@ -42,13 +42,12 @@ import { fetchWebuiProtection } from '@/services/webui-auth';
 import useConfigStore from '@/store/useConfigStore';
 
 interface PublicIngressCardProps {
-  webuiPort: number;
   /** Stored password setting; in a browser the server's live answer takes precedence. */
   requirePassword: boolean;
   ingressRequired: boolean;
 }
 
-export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requirePassword, ingressRequired }) => {
+export const PublicIngressCard = memo<PublicIngressCardProps>(({ requirePassword, ingressRequired }) => {
   const t = useTranslations('settings.system');
   const locale = useLocale();
   const publicIngressBaseUrl = useConfigStore((s) => s.publicIngressBaseUrl);
@@ -67,7 +66,7 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
     ? t(tunnelBusy ? 'access.tunnel.stopping' : 'access.tunnel.stop')
     : t(tunnelBusy ? 'access.tunnel.starting' : 'access.tunnel.start');
   const docsTunnelUrl = getDocsUrl('/guides/tunnel', locale);
-  const mobileHubQrSrc = mobileHubUrl ? `/webui/qrcode.png?url=${encodeURIComponent(mobileHubUrl)}` : '';
+  const mobileHubQrSrc = mobileHubUrl ? getWebuiUrl(`/webui/qrcode.png?url=${encodeURIComponent(mobileHubUrl)}`) : '';
   // The link is the one place that names the key the phone will encrypt to, so the fingerprint shown is the link's.
   const e2eePublicKeyB64 = useMemo(() => fragmentParamOf(mobileHubUrl, 'e2ee') ?? null, [mobileHubUrl]);
 
@@ -134,7 +133,7 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
     try {
       const next = tunnelRunning
         ? await remoteAccessService.stopTunnel()
-        : await remoteAccessService.startTunnel(webuiPort);
+        : await remoteAccessService.startTunnel();
       setTunnelStatus(next);
       if (next.publicUrl) {
         setPublicIngressBaseUrl(next.publicUrl);
@@ -274,7 +273,6 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
         {mobileHubQrSrc ? (
           <div className="flex flex-col items-center gap-2 pt-2">
             <div className="p-3 bg-white rounded-xl">
-              {/* oxlint-disable-next-line next/no-img-element -- the QR code is rendered per request by the backend, so next/image has nothing to optimize */}
               <img src={mobileHubQrSrc} alt={t('access.tunnel.hubQrAlt')} width={160} height={160} className="block" />
             </div>
             <p className="text-xs text-muted-foreground text-center break-all">{mobileHubUrl}</p>

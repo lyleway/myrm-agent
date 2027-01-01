@@ -1,7 +1,6 @@
-'use client';
 
 import { lazy, Suspense, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconClock } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Skeleton } from '@/components/primitives/skeleton';

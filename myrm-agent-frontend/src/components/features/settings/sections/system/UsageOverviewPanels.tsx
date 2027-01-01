@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/statistics::UsageStats, PromptCacheRadarData (POS: 用量统计 DTO), @/services/wiki/evidenceMetrics::WikiEvidenceSummary (POS: Wiki 证据汇总 DTO), ./UsageStatisticsCharts::StatCard
@@ -6,7 +5,7 @@
  * [POS] UsageStatisticsSection 的总览区块，纯展示，数据与刷新由父级持有。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import SettingsSection from '../SettingsSection';
 import {
   IconDatabase,

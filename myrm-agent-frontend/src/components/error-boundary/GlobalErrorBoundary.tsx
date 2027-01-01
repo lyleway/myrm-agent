@@ -1,6 +1,6 @@
-'use client';
 
 import React, { Component, ReactNode } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 import { swallowNestedUpdateOverflow } from '@/lib/rendering/update-overflow-guard';
 
 interface Props {
@@ -99,7 +99,7 @@ function getLocaleTexts(): Record<string, string> {
  *   with a single transparent reload + sessionStorage-based anti-loop guard
  * - Falls back to a user-friendly error page for other errors
  * - Zero external dependencies (no icon library) to stay resilient when chunks fail
- * - Browser-locale based i18n fallback (outside NextIntlClientProvider)
+ * - Browser-locale based i18n fallback (outside IntlProvider)
  */
 export class GlobalErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
@@ -151,7 +151,7 @@ export class GlobalErrorBoundary extends Component<Props, State> {
 
   private async logErrorToBackend(error: Error, errorInfo: React.ErrorInfo) {
     try {
-      await fetch('/api/v1/logs/client-error', {
+      await fetch(getApiUrl('/logs/client-error'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

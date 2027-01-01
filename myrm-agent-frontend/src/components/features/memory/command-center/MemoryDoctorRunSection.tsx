@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/memory/commandCenter (POS: 诊断运行、探针与修复计划类型), ./MemoryDoctorTrend::CategoryBreakdown (POS: 类别通过率)

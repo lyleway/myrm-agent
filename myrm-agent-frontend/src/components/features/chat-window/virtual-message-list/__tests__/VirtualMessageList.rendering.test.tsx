@@ -81,9 +81,10 @@ describe('VirtualMessageList rows', () => {
     expect(rules()).toEqual([]);
   });
 
-  it('renders the compacted summary row instead of a message box', () => {
+  it('renders the compacted summary row instead of a message box', async () => {
     kit.state.end = 2;
     renderList({ messages: [compactedSummaryRow, ...makeMessages(1)] });
+    await act(async () => {});
 
     const row = screen.getByTestId('compacted-summary-view');
     expect(row).toContainElement(screen.getByTestId('compacted-summary'));

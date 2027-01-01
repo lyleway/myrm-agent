@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -10,7 +9,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/lib/utils/toast';
 import useChatStore from '@/store/useChatStore';
 import useArtifactPortalStore from '@/store/useArtifactPortalStore';

@@ -15,7 +15,7 @@ const { mockToast, apiRequest, mockStart, mockPoll, mockConnect, mockDisconnect 
 
 const stableT = (key: string, values?: Record<string, string>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: mockToast }));

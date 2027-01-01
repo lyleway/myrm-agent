@@ -45,7 +45,7 @@ vi.mock('@/lib/utils/toast', () => ({
 }));
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 export const EMPTY_SNAPSHOT = {
   success: true,

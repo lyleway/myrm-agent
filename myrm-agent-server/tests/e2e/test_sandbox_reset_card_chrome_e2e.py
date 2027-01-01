@@ -2,7 +2,7 @@
 
 The card is a sandbox-only control: in local mode its endpoint answers 403, so showing it would hand the user a
 button that can only fail. The System page imports the card module, so rendering the page in a real browser also
-proves the module compiles and mounts under the real Next dev server. A sandbox-mode page needs the control plane
+proves the module compiles and mounts under the real Vite dev server. A sandbox-mode page needs the control plane
 and a container runtime, neither of which a local stack has, so only the local-mode contract is checked here.
 """
 

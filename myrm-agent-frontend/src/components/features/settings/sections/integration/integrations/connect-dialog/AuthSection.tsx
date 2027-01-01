@@ -10,9 +10,8 @@
  * [POS]
  * 连接对话框的展示层：受控输入的状态由父级持有，本组件只负责按认证方式分支渲染与本地化标签。
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';
 import { IconExternalLink } from '../catalog-icons';

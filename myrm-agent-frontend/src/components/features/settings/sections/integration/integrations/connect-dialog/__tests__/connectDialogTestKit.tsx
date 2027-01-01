@@ -55,7 +55,7 @@ function ScanAckDialogStub({ open, serverName, findings, onConfirm, onCancel }: 
   );
 }
 
-export const nextIntlMock = { useTranslations: () => stableT };
+export const intlMock = { useTranslations: () => stableT };
 export const toastMock = { toast: (...args: unknown[]) => mockToast(...args) };
 export const configStoreMock = {
   default: () => ({ mcpConfigs: storeState.mcpConfigs, setMCPConfigs: mockSetMCPConfigs }),

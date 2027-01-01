@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { CheckCircle, FileText } from 'lucide-react';
 import type { AuditLogEvent } from './types';
 

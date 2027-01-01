@@ -1,8 +1,7 @@
-'use client';
 
 import { RotateCcw, Check } from 'lucide-react';
 import { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { apiRequest } from '@/lib/api';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';

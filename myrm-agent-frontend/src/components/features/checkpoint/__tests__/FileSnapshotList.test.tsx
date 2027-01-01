@@ -15,7 +15,7 @@ const { toastMock, createFileSnapshotMock, listFileSnapshotsMock } = vi.hoisted(
 const stableT = (key: string, values?: Record<string, string | number>): string =>
   values?.count !== undefined ? `${key}:${String(values.count)}` : key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

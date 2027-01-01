@@ -12,7 +12,6 @@
  * [POS]
  * Architecture Node Presentation Layer — 渲染技术组件卡片、分类色彩、健康指示与演化 Diff 态。
  */
-'use client';
 
 import React, { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';

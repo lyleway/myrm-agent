@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,13 +14,29 @@
  * oversized-file hint, a spinner while loading, the rendered content, or a load error.
  */
 
-import { useTranslations } from 'next-intl';
+import dynamic from '@/lib/dynamic';
+import { useTranslations } from 'use-intl';
 import { Eye } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import type { Artifact } from '@/store/chat/types';
 import { formatBytes } from '../artifactUtils';
-import { HtmlPreview, SvgPreview } from '../renderers/MediaPreview';
 import MermaidPreview from '../renderers/MermaidPreview';
+
+const PreviewLoading = () => (
+  <div className="flex items-center justify-center py-8">
+    <div className="animate-spin w-5 h-5 border-2 border-muted-foreground/30 border-t-primary rounded-full" />
+  </div>
+);
+
+const HtmlPreview = dynamic(
+  () => import('../renderers/MediaPreview').then((module) => ({ default: module.HtmlPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
+
+const SvgPreview = dynamic(
+  () => import('../renderers/MediaPreview').then((module) => ({ default: module.SvgPreview })),
+  { ssr: false, loading: PreviewLoading },
+);
 
 interface ArtifactInlinePreviewProps {
   artifact: Artifact;

@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - useExtensionUIStore from '@/store/useExtensionUIStore'
- * - useTranslations from next-intl (namespace: 'extensionUI')
+ * - useTranslations from use-intl (namespace: 'extensionUI')
  * - Lucide icons from 'lucide-react'
  *
  * [OUTPUT]
@@ -16,7 +15,7 @@
  */
 
 import React, { useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   HelpCircle,
   CheckCircle2,

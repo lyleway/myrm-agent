@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useState, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconRefresh } from '@/components/features/icons/PremiumIcons';
 import type { VisionHealthResult } from '@/services/llm-config';
 import ModelSelectRow from './ModelSelectRow';

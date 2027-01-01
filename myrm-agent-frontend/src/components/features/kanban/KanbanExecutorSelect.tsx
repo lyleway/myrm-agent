@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanExecutorSelect — the dropdown that picks what runs a task or a race lane: the built-in worker (the empty

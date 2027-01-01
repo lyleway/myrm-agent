@@ -11,9 +11,9 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push: mocks.push }) }));
 const stableT = vi.hoisted(() => (key: string) => key);
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 vi.mock('@/components/features/app-host/openApp', () => ({ openApp: mocks.openApp }));
 vi.mock('@/services/artifactApps', () => ({ listInstalledApps: vi.fn() }));

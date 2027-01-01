@@ -6,7 +6,7 @@ import type { CronJob } from '@/services/cron.types';
 // One function for every call: a `t` that is new on each render would re-run anything that depends on it.
 const stableT = (key: string): string => `cron.${key}`;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

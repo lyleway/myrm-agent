@@ -44,7 +44,7 @@ _SCROLL_MESSAGES_JS = """(() => {
 })()"""
 
 # The chat id is unknown to the server, so the page's own load ends in not-found after its retries. Injecting before that
-# settles lets the late not-found replace the chat UI with NextError, so the fixture waits for the settle first.
+# settles lets the late not-found replace the chat UI with the error view, so the fixture waits for the settle first.
 _CHAT_LOAD_SETTLED_JS = f"""(() => {{
   const state = window.__myrmChatStore?.getState?.();
   const settled =

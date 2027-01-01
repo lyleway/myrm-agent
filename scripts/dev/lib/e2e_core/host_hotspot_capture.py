@@ -30,7 +30,7 @@ in the top TOP_PER_RANKING by CPU (``%cpu`` is the kernel's recent-usage figure,
 the recorder samples), by footprint, or by running threads and reaches that ranking's floor
 (MIN_CPU_PCT, MIN_FOOTPRINT_MB, MIN_RUNNING_THREADS); a process whose footprint cannot be read
 counts at its RSS. Its ancestors (up to MAX_ANCESTOR_DEPTH levels, at most MAX_PARENTS labels per
-row) are stored once in ``parents`` so pytest-xdist workers and Next dev children can be tied to
+row) are stored once in ``parents`` so pytest-xdist workers and dev-server children can be tied to
 the test run or dev server that owns them. Commands go through command_redaction and only the
 roles in ARGUMENT_ROLES keep arguments.
 """
@@ -59,7 +59,7 @@ MAX_ANCESTOR_DEPTH: Final = 3
 MAX_PARENTS: Final = 40
 # Roles whose arguments identify the work (test targets, modules, ports); every other role
 # keeps only its program name.
-ARGUMENT_ROLES: Final = frozenset({"pytest", "python", "node", "next_server"})
+ARGUMENT_ROLES: Final = frozenset({"pytest", "python", "node", "vite_server"})
 
 _PS_ARGV: Final = ("/bin/ps", "-axo", "pid=,ppid=,%cpu=,rss=,etime=,command=")
 _PS_ROW: Final = re.compile(

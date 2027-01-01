@@ -1,4 +1,3 @@
-'use client';
 
 import type { InspectorViewSnapshot } from '@/lib/approval/visualApprovalContext';
 import { resolveVisualApprovalRenderState } from '@/lib/approval/visualApprovalRenderState';

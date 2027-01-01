@@ -1,10 +1,9 @@
-'use client';
 
 import { memo } from 'react';
 
 export const PrivacyRoutePanel = memo<{
   breakdown: Record<string, number>;
-  t: ReturnType<typeof import('next-intl').useTranslations>;
+  t: ReturnType<typeof import('use-intl').useTranslations>;
 }>(({ breakdown, t }) => {
   const total = Object.values(breakdown).reduce((a, b) => a + b, 0);
   if (total === 0) {

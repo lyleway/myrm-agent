@@ -17,10 +17,9 @@
  * 批量导出向导的第一步交互面板，负责筛选待导出的智能体集合与包标识命名。
  */
 
-'use client';
 
 import { memo, useMemo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 import { IconAlertTriangle, IconCheck, IconSearch } from '@/components/features/icons/PremiumIcons';
 import { Alert, AlertDescription, AlertTitle } from '@/components/primitives/alert';

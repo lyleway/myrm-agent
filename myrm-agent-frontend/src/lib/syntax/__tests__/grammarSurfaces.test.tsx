@@ -9,13 +9,13 @@ import { DiffViewer } from '@/lib/diff/DiffViewer';
 import { MAX_HIGHLIGHT_LINE_CHARS } from '@/lib/syntax/prism';
 import { SYNTAX_THEME_LIGHT } from '@/lib/syntax/theme';
 
-vi.mock('next-themes', () => ({
+vi.mock('@/lib/theme', () => ({
   useTheme: () => ({ theme: 'light', resolvedTheme: 'light' }),
 }));
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

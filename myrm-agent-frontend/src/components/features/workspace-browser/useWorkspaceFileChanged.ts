@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * One call per burst of file changes in the workspace.

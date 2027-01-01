@@ -39,7 +39,7 @@ const ACCESS_ROOTS_T: Record<string, string> = {
 
 const stableT = (key: string) => ACCESS_ROOTS_T[key] || key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

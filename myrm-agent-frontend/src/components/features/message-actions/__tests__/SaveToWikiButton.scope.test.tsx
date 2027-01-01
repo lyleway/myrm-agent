@@ -10,11 +10,11 @@ const chatStoreState = vi.hoisted(() => ({
   incognitoMode: false,
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: pushMock }),
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string, values?: Record<string, string>) => {
     if (values?.scope) {
       return `${namespace}.${key}:${values.scope}`;

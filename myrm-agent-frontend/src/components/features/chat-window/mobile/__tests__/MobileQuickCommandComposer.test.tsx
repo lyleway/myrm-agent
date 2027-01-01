@@ -17,7 +17,7 @@ vi.mock('@/components/features/message-input-actions/SpeechInputButton', () => (
   },
 }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

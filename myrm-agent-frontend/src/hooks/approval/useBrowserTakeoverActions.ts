@@ -11,10 +11,9 @@
  * 浏览器 takeover 用户操作的共享 Hook。Extension 横幅与 VNC 面板共用，避免重复逻辑。
  */
 
-'use client';
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { resolveBrowserTakeoverMessageId } from '@/store/useApprovalStore';
 import useBrowserTakeoverStore, { type BrowserTakeoverUiMode } from '@/store/useBrowserTakeoverStore';

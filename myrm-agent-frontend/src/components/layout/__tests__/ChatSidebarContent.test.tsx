@@ -5,8 +5,8 @@ import useChatStore from '@/store/useChatStore';
 import { ChatSidebarContent } from '../ChatSidebarContent';
 import { kit, resetSidebarKit } from './sidebarKit';
 
-vi.mock('next/navigation', async () => (await import('./sidebarKit')).navigationMock());
-vi.mock('next/dynamic', async () => (await import('./sidebarKit')).nextDynamicMock());
+vi.mock('@/lib/router', async () => (await import('./sidebarKit')).navigationMock());
+vi.mock('@/lib/dynamic', async () => (await import('./sidebarKit')).dynamicMock());
 vi.mock('@/components/features/app-shell/BrandLogo', async () => (await import('./sidebarKit')).brandLogoMock());
 vi.mock('@/components/features/sidebar/SessionImportModal', async () =>
   (await import('./sidebarKit')).importModalMock(),

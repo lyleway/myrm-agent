@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePluginImportFlow } from '../usePluginImportFlow';
 import { confirmResult, previewPayload } from './pluginImportTestKit';
 
-vi.mock('next-intl', async () => {
+vi.mock('use-intl', async () => {
   const kit = await import('./pluginImportTestKit');
   return { useTranslations: kit.useTranslationsStub, useLocale: () => 'en' };
 });

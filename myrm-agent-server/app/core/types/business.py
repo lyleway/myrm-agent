@@ -54,6 +54,10 @@ class ModelConfig(BaseModel):
         default=None,
         description="Context window size for dynamic compression and summary thresholds",
     )
+    max_output_tokens: int | None = Field(
+        default=None,
+        description="Per-response output token ceiling override (takes precedence over static catalog ceilings)",
+    )
     supports_vision: bool = Field(default=False, description="Whether the model supports vision/image input")
     supports_video: bool = Field(default=False, description="Whether the model supports native video input (e.g. Gemini)")
     wire_protocol: WireProtocol = Field(
@@ -93,6 +97,7 @@ class ModelConfig(BaseModel):
         if (
             self.model_identity is None
             and self.max_context_tokens is None
+            and self.max_output_tokens is None
             and self.model_pricing is None
             and self.window_source is None
         ):
@@ -103,6 +108,7 @@ class ModelConfig(BaseModel):
         return ResolvedModelMetadata(
             identity=self.model_identity,
             max_context_tokens=self.max_context_tokens,
+            max_output_tokens=self.max_output_tokens,
             window_source=source,
             pricing=self.model_pricing,
         )

@@ -14,7 +14,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 SSE_RESPONSE_HEADERS: dict[str, str] = {
-    # ``no-transform`` keeps a compressing proxy (the Next.js server that relays ``/api/v1``) from gzip-buffering the stream:
+    # ``no-transform`` keeps a compressing proxy in front of ``/api/v1`` from gzip-buffering the stream:
     # a quiet stream such as a HITL attach would otherwise deliver nothing until the idle timeout.
     "Cache-Control": "no-cache, no-transform",
     "Connection": "keep-alive",

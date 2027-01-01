@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { DollarSign, Layers } from 'lucide-react';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 

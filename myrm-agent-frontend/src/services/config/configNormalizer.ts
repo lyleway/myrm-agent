@@ -40,6 +40,7 @@ const BUILT_IN_FIELD_OWNER: Record<keyof ProviderConfig, 'definition' | 'user'> 
   credentialPoolStrategy: 'user',
   oauthConnected: 'user',
   egressProxy: 'user',
+  discoveryTimeoutSeconds: 'user',
 };
 
 const USER_OWNED_FIELDS = (Object.keys(BUILT_IN_FIELD_OWNER) as (keyof ProviderConfig)[]).filter(

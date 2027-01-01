@@ -1,8 +1,7 @@
-'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useSearchParams, useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import useAuthStore from '@/store/useAuthStore';
 import { toast } from '@/hooks/shared/useToast';
 

@@ -52,13 +52,13 @@ def test_the_desktop_never_sees_the_routing_cookie_or_connection_state() -> None
         ("x-private", "hidden"),
         ("upgrade", "websocket"),
         ("transfer-encoding", "chunked"),
-        ("cookie", f"{ROUTING_COOKIE}={_DEVICE}; NEXT_LOCALE=zh"),
+        ("cookie", f"{ROUTING_COOKIE}={_DEVICE}; MYRM_LOCALE=zh"),
         ("cookie", f"{ROUTING_COOKIE}={_DEVICE}"),
         ("accept", "text/html"),
     ]
     assert forwarded_headers(headers, 16 * 1024) == [
         ("host", "relay.example"),
-        ("cookie", "NEXT_LOCALE=zh"),
+        ("cookie", "MYRM_LOCALE=zh"),
         ("accept", "text/html"),
     ]
 
@@ -78,12 +78,12 @@ def test_a_response_cannot_split_set_hop_by_hop_state_or_move_the_phone() -> Non
         ("Keep-Alive", "timeout=5"),
         ("Proxy-Whatever", "x"),
         ("Set-Cookie", f"{ROUTING_COOKIE}={_DEVICE}; Path=/"),
-        ("Set-Cookie", "NEXT_LOCALE=zh; Path=/"),
+        ("Set-Cookie", "MYRM_LOCALE=zh; Path=/"),
         ("X-Fine", "yes"),
     ]
     assert response_headers(headers) == [
         (b"content-type", b"text/plain"),
-        (b"set-cookie", b"NEXT_LOCALE=zh; Path=/"),
+        (b"set-cookie", b"MYRM_LOCALE=zh; Path=/"),
         (b"x-fine", b"yes"),
     ]
 

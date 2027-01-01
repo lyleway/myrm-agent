@@ -38,6 +38,7 @@ from app.services.agent.profile.profile_resolver import (
     get_agent_profile_resolver,
 )
 
+from .model_lifecycle import check_bound_models_lifecycle
 from .models import AgentReadinessItem, AgentReadinessReport, ReadinessCode, ReadinessLevel
 
 if TYPE_CHECKING:
@@ -71,21 +72,23 @@ def _agent_settings_path(agent_id: str, anchor: str = "loadout") -> str:
 def _check_model(
     profile: ResolvedAgentProfile,
     providers_dict: dict[str, object] | None,
-) -> AgentReadinessItem | None:
-    """Check if the agent's model provider is configured and has valid keys."""
+) -> list[AgentReadinessItem]:
+    """Check provider readiness plus three-state bound-model availability and catalog deprecation."""
     from app.core.channel_bridge.config_readiness import ProviderConfigChecker
 
     result = ProviderConfigChecker().check(providers_dict)
-    if result.is_ready:
-        return None
-    return AgentReadinessItem(
-        dimension="model",
-        level=ReadinessLevel.BLOCKED,
-        code=ReadinessCode.MODEL_NOT_READY,
-        reason=(result.missing_items[0] if result.missing_items else "provider_not_configured"),
-        next_action=(result.suggestions[0] if result.suggestions else "Configure model provider"),
-        settings_path="/settings/models",
-    )
+    if not result.is_ready:
+        return [
+            AgentReadinessItem(
+                dimension="model",
+                level=ReadinessLevel.BLOCKED,
+                code=ReadinessCode.MODEL_NOT_READY,
+                reason=(result.missing_items[0] if result.missing_items else "provider_not_configured"),
+                next_action=(result.suggestions[0] if result.suggestions else "Configure model provider"),
+                settings_path="/settings/models",
+            )
+        ]
+    return check_bound_models_lifecycle(profile, providers_dict)
 
 
 def _collect_bound_secret_keys(servers: Sequence["MCPServerConfig"]) -> list[str]:
@@ -339,9 +342,7 @@ async def resolve_agent_readiness(agent_id: str) -> AgentReadinessReport:
 
     items: list[AgentReadinessItem] = []
 
-    model_item = _check_model(profile, providers_dict)
-    if model_item is not None:
-        items.append(model_item)
+    items.extend(_check_model(profile, providers_dict))
 
     items.extend(await _check_mcp(profile, mcp_dict, org_mcp_dict))
 

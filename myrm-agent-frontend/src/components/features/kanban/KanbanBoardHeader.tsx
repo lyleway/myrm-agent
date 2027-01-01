@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - KanbanBoardHeader (default): 看板标题行（返回 / 名称 / 模板创建 / 批量规范化 / 重规划 / 泳道开关 / 刷新）
@@ -8,9 +8,8 @@
  * [POS]
  * 看板主视图的标题与全局动作入口；只负责展示与触发回调，状态与副作用都在主视图。
  */
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Layers, Sparkles, Users, GitCompare } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { KanbanBoard } from '@/services/kanban';

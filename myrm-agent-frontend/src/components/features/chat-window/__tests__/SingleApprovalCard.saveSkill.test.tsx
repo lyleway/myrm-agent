@@ -1,4 +1,3 @@
-'use client';
 
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import SingleApprovalCard from '@/components/features/chat-window/SingleApprovalCard';
 import type { ToolApprovalRequest } from '@/store/chat/types';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: (namespace: string) => (key: string, values?: Record<string, string | number>) => {
     const dict: Record<string, Record<string, string>> = {

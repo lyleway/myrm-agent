@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
 
 import React, { useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { FileMutationFailure } from '@/store/chat/types';
 
 interface FileMutationWarningProps {

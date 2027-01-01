@@ -12,7 +12,6 @@
  * Markdown 渲染层的 Diff 预览入口。添加 `my-6` 外边距后透传 DiffViewer。
  */
 
-'use client';
 
 import React, { memo } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';

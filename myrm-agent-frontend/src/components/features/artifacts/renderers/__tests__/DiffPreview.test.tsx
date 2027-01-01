@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
 import type { ArtifactVersion } from '@/store/chat/types';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => {
     const t = (key: string) => {
       const map: Record<string, string> = {

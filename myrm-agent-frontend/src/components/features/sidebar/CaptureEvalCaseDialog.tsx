@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/eval, @/components/primitives/dialog, @/hooks/shared/useToast
@@ -7,7 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FlaskConical, Database, Plus, Loader2 } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import {

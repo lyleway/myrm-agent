@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useId, useMemo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { IconLoader, IconCheckCircle, IconXCircle, IconExternalLink } from '@/components/features/icons/PremiumIcons';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';

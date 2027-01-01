@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -20,7 +19,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/lib/utils/toast';
 import { cancelBackgroundTask, sendShellBackgroundStdin, steerBackgroundTask } from '@/services/background-tasks';
 import { cancelMediaTask } from '@/services/mediaTasks';

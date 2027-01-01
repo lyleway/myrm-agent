@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { KanbanTask } from '@/services/kanban';
 import { useKanbanDnD } from '../useKanbanDnD';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 const TASK_ID = 'a1b2c3d4e5f6';
 const OTHER_ID = 'f6e5d4c3b2a1';

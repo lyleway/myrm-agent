@@ -35,7 +35,11 @@ import { sealedFetch } from '@/lib/e2ee/sealedFetch';
 import type { E2EESession } from '@/lib/e2ee/session';
 import { ensureE2EESession, getE2EESession, readServerPublicKey, renewE2EESession } from '@/lib/e2ee/sessionManager';
 import { readFragmentParam, removeFragmentParam } from '@/lib/urlFragment';
-import { isLoopbackHost } from '@/lib/utils/urlUtils';
+import { registerMobileRemoteFetchNow } from './mobileRemoteBridge';
+import { MobileApiError } from './mobileRemoteError';
+
+export { buildMobileHubUrl, isMobileRemotePath, isMobileRemoteSurface } from './mobileRemotePath';
+export { MobileApiError } from './mobileRemoteError';
 
 const MOBILE_PAIR_STORAGE_KEY = 'mobile_pair_token';
 const PAIR_FRAGMENT = 'pair';
@@ -49,15 +53,6 @@ type PairingTokenResponse = {
   mobilePath?: string;
   mobileUrl?: string;
 };
-
-/** `/mobile` and everything below it: the paired-phone remote control surface. */
-export function isMobileRemotePath(pathname: string): boolean {
-  return pathname === '/mobile' || pathname.startsWith('/mobile/');
-}
-
-export function isMobileRemoteSurface(): boolean {
-  return typeof window !== 'undefined' && isMobileRemotePath(window.location.pathname);
-}
 
 type PairTokenPayload = {
   chat_id?: string | null;
@@ -166,45 +161,7 @@ export function remoteFetchNow(url: string, init: RequestInit = {}): Promise<Res
   return fetch(url, init);
 }
 
-/**
- * This page's own origin when a phone could open it too. A page served from loopback (the desktop's own browser) or
- * from the desktop shell's own scheme is only reachable from this machine, so it is no base for a phone's link.
- */
-function ownOriginForPhones(): string {
-  if (typeof window === 'undefined') {
-    return '';
-  }
-  const { protocol, hostname, origin } = window.location;
-  if ((protocol !== 'http:' && protocol !== 'https:') || isLoopbackHost(hostname)) {
-    return '';
-  }
-  return origin;
-}
-
-/**
- * The absolute link a phone opens for a path the desktop issued, or `null` when there is no address a phone could
- * reach: a link on this machine's own loopback address, or a bare path, would be a dead link, so none is given.
- * The path's own fragment (desktop key, pairing token) is kept.
- */
-export function buildMobileHubUrl(mobilePath: string, tunnelPublicUrl: string, ingressBaseUrl: string): string | null {
-  const base = tunnelPublicUrl || ingressBaseUrl || ownOriginForPhones();
-  if (!base) {
-    return null;
-  }
-  const normalizedPath = mobilePath.startsWith('/') ? mobilePath : `/${mobilePath}`;
-  return `${base.replace(/\/$/, '')}${normalizedPath}`;
-}
-
-/** A request the desktop answered with an error status; the status is what a caller acts on (a 401 ends the session). */
-export class MobileApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number) {
-    super(`Mobile API failed: ${status}`);
-    this.name = 'MobileApiError';
-    this.status = status;
-  }
-}
+registerMobileRemoteFetchNow(remoteFetchNow);
 
 async function mobileFetch(path: string, init: RequestInit = {}): Promise<Response> {
   return remoteFetch(`${getBackendUrl()}${path}`, { ...init, credentials: 'include' });

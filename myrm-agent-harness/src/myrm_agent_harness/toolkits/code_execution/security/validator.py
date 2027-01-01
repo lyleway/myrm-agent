@@ -9,9 +9,11 @@ is therefore the zone gate of the local executor's bash channel.
 
 [INPUT]
 - security.blacklist::DANGEROUS_MODULES, DANGEROUS_MODULES_REASONS (POS: Security blacklists for code execution)
+- security.home_directory_delete::HOME_DIRECTORY_DELETE, find_home_directory_delete (POS: Deletion of the home directory, judged on where each operand lands)
 - security.path_operands::path_operands, UNREAD_PATHS (POS: The paths of a bash command for the workspace whitelist and the read-only classifier)
-- security.path_zones::get_allowed_paths, is_forbidden_path, is_in_a_zone (POS: The zones a command or a file path may land in)
+- security.path_zones::get_allowed_paths, is_forbidden_path, is_in_a_zone, placed_names (POS: The zones a command or a file path may land in)
 - security.shell_command_analyzer::analyze_command, ThreatLevel (POS: Unified security analysis for shell commands)
+- security.shell_command_readings::command_readings (POS: The texts the shell command rule tables are matched against, bounded)
 
 [OUTPUT]
 - ValidationResult: Validation result.
@@ -32,11 +34,16 @@ from myrm_agent_harness.toolkits.code_execution.security.blacklist import (
     DANGEROUS_MODULES,
     DANGEROUS_MODULES_REASONS,
 )
+from myrm_agent_harness.toolkits.code_execution.security.home_directory_delete import (
+    HOME_DIRECTORY_DELETE,
+    find_home_directory_delete,
+)
 from myrm_agent_harness.toolkits.code_execution.security.path_operands import UNREAD_PATHS, path_operands
 from myrm_agent_harness.toolkits.code_execution.security.path_zones import (
     get_allowed_paths,
     is_forbidden_path,
     is_in_a_zone,
+    placed_names,
 )
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     ThreatLevel,
@@ -44,6 +51,7 @@ from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer 
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     analyze_command as _analyze_shell_threats,
 )
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_readings import command_readings
 
 
 @dataclass
@@ -97,49 +105,36 @@ def is_module_allowed(module_name: str) -> bool:
 # Command validation
 # ============================================================
 
-_GLOB_CHARACTERS = re.compile(r"[*?]")
 
-
-def _glob_free_directory(path_str: str) -> str:
-    """Return what is certain about where *path_str* lands: the path up to the component that holds a glob.
-
-    ``/etc/*`` lands in ``/etc`` and ``/*`` in the root directory, which is ``/`` and not the empty path of a
-    relative ``*.py``; the component with the glob is not a directory yet, so it is dropped.
-    """
-    glob = _GLOB_CHARACTERS.search(path_str)
-    directory = path_str if glob is None else path_str[: path_str.rfind("/", 0, glob.start()) + 1]
-    return directory.rstrip("/") or ("/" if directory.startswith("/") else "")
+def _lands_in_zone(name: Path, allowed_paths: list[Path]) -> bool:
+    """Whether the placed name *name* is refused nowhere: it is no forbidden path and resolves inside a zone."""
+    return not is_forbidden_path(str(name)) and is_in_a_zone(name.resolve(), name, allowed_paths)
 
 
 def _is_path_allowed(path_str: str, allowed_paths: list[Path], base: Path | None = None) -> bool:
-    """Check if a path is within allowed zones (whitelist + forbidden check).
+    """Check if every location a path word names lies within the allowed zones.
 
     Rules:
-    1. Forbidden paths (FORBIDDEN_PATHS) → always denied
-    2. Relative path without .. → safe (within workspace)
-    3. Absolute or .. path → must resolve inside an allowed directory. ``Path.resolve`` is non-strict,
-       so paths that do not exist yet still resolve; comparing resolved forms (never a walked-up
-       ancestor) is what keeps ``/evil/x`` out.
-    4. A name under /dev or /proc that resolves out of it (``/dev/stderr``) is inside no zone.
+    1. Forbidden paths (FORBIDDEN_PATHS) are always denied, also when reached through a symlink
+    2. A word is placed under *base*, the directory the command starts in; the executor always passes it. Without a
+       base the caller names no start directory, and every word of a command is a candidate: a relative word without
+       ``..`` is then not placed, since judging a bare word such as ``hello`` against the process directory would
+       refuse it
+    3. Each placed name must resolve, through symlinks, inside an allowed directory. A relative name is judged the
+       same way as an absolute one, because the shell opens it through the same links
+    4. A glob is judged by the directory in front of it and by every name it matches (see ``placed_names``)
 
-    A glob is judged by the directory in front of it. A relative path with ``..`` is resolved from *base*, the
-    directory the command starts in (the process's own directory when None).
+    ``Path.resolve`` is non-strict, so paths that do not exist yet still resolve; comparing resolved forms (never a
+    walked-up ancestor) is what keeps ``/evil/x`` out.
     """
     if is_forbidden_path(path_str):
         return False
 
     try:
-        directory = _glob_free_directory(path_str)
-        if not directory:
+        if base is None and not path_str.startswith("/") and ".." not in path_str:
             return True
 
-        path = Path(directory)
-
-        if not path.is_absolute() and ".." not in directory:
-            return True
-
-        spelled = path if base is None else base / path
-        return is_in_a_zone(spelled.resolve(), spelled, allowed_paths)
+        return all(_lands_in_zone(name, allowed_paths) for name in placed_names(path_str, base))
     except Exception:
         return False
 
@@ -191,9 +186,12 @@ def _extract_url_hosts(command: str) -> list[str]:
 
 
 def _mcp_virtual_path_blocked_reason(path: str) -> str | None:
-    """Return a guided block reason when bash targets the MCP virtual /mcp/ namespace."""
+    """Return a guided block reason when bash targets the MCP virtual /mcp/ namespace.
+
+    The namespace is absolute. A relative ``mcp/`` names a directory of the workspace, which is judged as any other.
+    """
     normalized = path.replace("\\", "/").strip()
-    if normalized.startswith("/mcp") or normalized.startswith("mcp/"):
+    if normalized.startswith("/mcp"):
         return (
             f"Access denied: {path}. /mcp/ is a virtual skill-doc path, not a filesystem directory. "
             "Use skill_select_tool first, then file_read_tool on "
@@ -258,6 +256,15 @@ def validate_command(
                         blocked_item=path,
                     )
 
+        # The text layer reads the words as written; in the workspace they are placed and resolved, so a symlink
+        # into the home directory is found too.
+        if workspace_path is not None:
+            home_line = find_home_directory_delete(command_readings(command).lines, workspace_path)
+            if home_line is not None:
+                return ValidationResult(
+                    is_safe=False, reason=f"{HOME_DIRECTORY_DELETE} ({home_line})", blocked_item=home_line
+                )
+
     # Host whitelist check for network access
     if allowed_hosts is not None:
         url_hosts = _extract_url_hosts(" ".join(command.split()))
@@ -293,8 +300,8 @@ def validate_path(
 
     Security layers:
     1. FORBIDDEN_PATHS hard-block (defense-in-depth)
-    2. Relative path without .. → safe
-    3. Absolute/.. path → must be under allowed_dirs
+    2. The name must resolve, through symlinks, inside allowed_dirs. A relative name is opened from the process's
+       working directory, so it is resolved from there, as the OS resolves it.
     """
     path_str = str(path)
     path_obj = Path(path) if isinstance(path, str) else path
@@ -308,9 +315,6 @@ def validate_path(
 
     if allowed_dirs is None:
         allowed_dirs = get_allowed_paths()
-
-    if not path_obj.is_absolute() and ".." not in path_str:
-        return ValidationResult(is_safe=True)
 
     try:
         if is_in_a_zone(path_obj.resolve(), path_obj, allowed_dirs):

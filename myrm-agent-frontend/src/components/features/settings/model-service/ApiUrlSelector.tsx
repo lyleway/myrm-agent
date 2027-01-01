@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useCallback, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Globe, Pencil, Copy, Check } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';

@@ -31,11 +31,21 @@ class TestModelIdentity:
         assert vercel.raw_model == "anthropic/claude-opus-4.6"
         assert vercel.qualified_id == "vercel_ai_gateway/anthropic/claude-opus-4.6"
 
-        # OpenRouter has real ``openrouter/auto`` slugs; preserve unless doubly prefixed.
-        or_auto = ModelIdentity.from_provider_model("openrouter", "openrouter/auto")
-        assert or_auto.raw_model == "openrouter/auto"
+        # OpenRouter keeps two-segment ``openrouter/*`` slugs intact while folding redundant
+        # route prefixes (both doubly prefixed slugs and three-segment vendor/model routes).
+        for slug in ("openrouter/auto", "openrouter/free", "openrouter/bodybuilder"):
+            ident = ModelIdentity.from_provider_model("openrouter", slug)
+            assert ident.raw_model == slug
         or_dup = ModelIdentity.from_provider_model("openrouter", "openrouter/openrouter/auto")
         assert or_dup.raw_model == "openrouter/auto"
+
+        or_three = ModelIdentity.from_provider_model("openrouter", "openrouter/openai/gpt-5.4")
+        assert or_three.raw_model == "openai/gpt-5.4"
+        assert or_three.qualified_id == "openrouter/openai/gpt-5.4"
+
+        or_nested = ModelIdentity.from_provider_model("openrouter", "openrouter/openrouter/openai/gpt-5.4")
+        assert or_nested.raw_model == "openai/gpt-5.4"
+        assert or_nested.qualified_id == "openrouter/openai/gpt-5.4"
 
     def test_rejects_empty_raw_model(self) -> None:
         with pytest.raises(ValueError, match="raw_model"):

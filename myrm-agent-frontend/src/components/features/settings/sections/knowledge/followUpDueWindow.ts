@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: Internationalization hook; only its translator type is used)
+ * - use-intl::useTranslations (POS: Internationalization hook; only its translator type is used)
  *
  * [OUTPUT]
  * - formatDueWindow: how far the earliest due time of a follow-up is from now, in the user's language
@@ -10,7 +10,7 @@
  * first, so anything under half an hour reads as "under 1 hour", and from 24 hours on the caption switches to days.
  */
 
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 
 type FollowUpsTranslator = ReturnType<typeof useTranslations<'followUps'>>;
 

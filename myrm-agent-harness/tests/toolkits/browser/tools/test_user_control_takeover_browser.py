@@ -15,6 +15,7 @@ from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserP
 from myrm_agent_harness.toolkits.browser.tools import create_browser_tools
 from myrm_agent_harness.toolkits.browser.tools.user_control_gate import REOBSERVE_NOTICE
 from myrm_agent_harness.utils.runtime.user_control import UserControl
+from tests.toolkits.browser._script_steps import allow_every_step
 
 pytestmark = pytest.mark.integration
 
@@ -44,7 +45,7 @@ async def session() -> AsyncIterator[BrowserSession]:
 
 @pytest.fixture
 def tools(session: BrowserSession) -> dict[str, BaseTool]:
-    return {t.name: t for t in create_browser_tools(session)}
+    return {t.name: t for t in create_browser_tools(session, step_policy=allow_every_step)}
 
 
 async def _serve_shop(session: BrowserSession) -> None:

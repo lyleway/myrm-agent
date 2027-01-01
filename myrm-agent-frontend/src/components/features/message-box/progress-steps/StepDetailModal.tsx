@@ -12,10 +12,9 @@
  * A call someone refused (declined, not answered in time) is named and drawn as a warning, like in the step list.
  */
 
-'use client';
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Check, Copy, Terminal, Activity, AlertCircle, Wrench, Clock, User } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';

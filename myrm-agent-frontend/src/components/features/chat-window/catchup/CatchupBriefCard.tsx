@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * One chat's Catchup card.
  *
  * [INPUT]
  * - services/chat::CatchupBrief (POS: bounded, closed-vocabulary summary from the server)
- * - next-intl `Catchup` namespace (POS: localized status, need and count copy)
+ * - use-intl `Catchup` namespace (POS: localized status, need and count copy)
  *
  * [OUTPUT]
  * - CatchupBriefCard: status, what was asked, the reply opening, changed files, tool call count, and what the user must do
@@ -21,7 +20,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
 import type { CatchupBrief, CatchupNeed, CatchupStatus } from '@/services/chat';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 
 interface CatchupBriefCardProps {
   brief: CatchupBrief;

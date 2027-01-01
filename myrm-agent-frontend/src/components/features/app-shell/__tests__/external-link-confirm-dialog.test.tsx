@@ -13,7 +13,7 @@ const messages: Record<string, string> = en.externalLinkConfirm;
 const stableT = (key: string, values?: Record<string, string>): string =>
   (messages[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => values?.[name] ?? '');
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT, useLocale: () => 'en' }));
 
 function requestLink(url: string, source: string | null): void {
   act(() => {

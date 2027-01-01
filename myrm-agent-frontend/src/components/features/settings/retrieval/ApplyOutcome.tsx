@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import type { ApplyStatus } from '@/store/retrieval/types';

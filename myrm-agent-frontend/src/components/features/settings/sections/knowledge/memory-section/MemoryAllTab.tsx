@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/memory (POS: 记忆列表与分页), ./MemoryListFilters (POS: 筛选控件), ./useMemoryActions::MemoryActions (POS: 单条记忆操作), MemoryCard (POS: 记忆卡片)
@@ -6,7 +5,7 @@
  * [POS] 已确认记忆的浏览页：卡片点击、编辑与各类操作通过回调交给父级；首屏加载中且无数据时显示加载态，加载更多期间按钮禁用。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconInbox, IconLoader } from '@/components/features/icons/PremiumIcons';
 import MemoryCard from '@/components/features/memory/cards/MemoryCard';
 import { cn } from '@/lib/utils/classnameUtils';

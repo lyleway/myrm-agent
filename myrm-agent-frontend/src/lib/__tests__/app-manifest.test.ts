@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - ../app-manifest::isAppManifestPath / appManifestHref / buildAppManifest
+ * - @shared/client-core/app-manifest::isAppManifestPath / appManifestHref / buildAppManifest
  *
  * [OUTPUT]
  * - Tests: the manifest keeps the install scoped to one app; only a well-formed id and a cleaned name get through; only
@@ -11,7 +11,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { appManifestHref, buildAppManifest, isAppManifestPath } from '../app-manifest';
+import vectors from '../../../../shared/config/app_manifest_vectors.json';
+import { appManifestHref, buildAppManifest, isAppManifestPath } from '@shared/client-core/app-manifest';
 
 describe('buildAppManifest', () => {
   it('scopes the install to the one app and opens it without the app shell', () => {
@@ -65,6 +66,12 @@ describe('buildAppManifest', () => {
     const json = JSON.stringify(buildAppManifest('a', '"}</script><img src=x onerror=1>'));
 
     expect(JSON.parse(json).name).toBe('"}</script><img src=x onerror=1>');
+  });
+});
+
+describe('shared manifest vectors', () => {
+  it.each(vectors.cases)('matches the vector for $artifactId', ({ artifactId, rawName, expected }) => {
+    expect(buildAppManifest(artifactId, rawName)).toEqual(expected);
   });
 });
 

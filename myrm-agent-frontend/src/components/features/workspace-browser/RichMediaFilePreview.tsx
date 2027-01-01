@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/chat::getWorkspaceFileContentUrl (POS: workspace file content URL builder)
- * - artifacts/renderers/MediaPreview::ImagePreview/VideoPreview/AudioPreview/SvgPreview
+ * - artifacts/renderers/MediaPreview::ImagePreview/VideoPreview/AudioPreview/SvgPreview（全部按需 dynamic）
  *   (POS: artifact rich media renderers)
  * - artifacts/PdfPreview (POS: react-pdf viewer) · artifacts/renderers/DocxPreview
  *   (POS: docx-preview renderer) · artifacts/renderers/PptxPreview (POS: pptx-renderer)
@@ -20,12 +19,11 @@
  */
 
 import React, { memo } from 'react';
-import { useTranslations } from 'next-intl';
-import dynamic from 'next/dynamic';
+import { useTranslations } from 'use-intl';
+import dynamic from '@/lib/dynamic';
 import { Download, FileQuestion } from 'lucide-react';
 import { getWorkspaceFileContentUrl } from '@/services/chat';
 import { getStorageUrl } from '@/lib/api';
-import { SvgPreview } from '@/components/features/artifacts/renderers/MediaPreview';
 
 export type PreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'svg' | 'docx' | 'pptx' | 'xlsx' | 'unsupported';
 
@@ -101,6 +99,10 @@ const rendererLoading = (
   </div>
 );
 
+const SvgPreviewDynamic = dynamic(() => import('../artifacts/renderers/MediaPreview').then((m) => m.SvgPreview), {
+  ssr: false,
+  loading: () => rendererLoading,
+});
 const ImagePreviewDynamic = dynamic(() => import('../artifacts/renderers/MediaPreview').then((m) => m.ImagePreview), {
   ssr: false,
   loading: () => rendererLoading,
@@ -173,7 +175,7 @@ export const RichMediaFilePreview: React.FC<RichMediaFilePreviewProps> = memo(
       case 'pdf':
         return <PdfPreviewDynamic url={previewUrl} filename={filename} />;
       case 'svg':
-        return content ? <SvgPreview content={content} /> : null;
+        return content ? <SvgPreviewDynamic content={content} /> : null;
       case 'docx':
         return <DocxPreviewDynamic previewUrl={previewUrl} />;
       case 'pptx':

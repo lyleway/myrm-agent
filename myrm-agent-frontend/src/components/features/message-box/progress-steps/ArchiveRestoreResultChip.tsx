@@ -9,7 +9,7 @@
  * Progress-step restore result view. Shows only bounded metadata; restored content stays in the Agent prompt.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ArchiveRestoreResultPayload } from '@/store/chat/types';
 import { cn } from '@/lib/utils/classnameUtils';
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Dialog that brings a conversation from another coding agent into a chat.
@@ -18,8 +17,8 @@
  */
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { Clipboard, FileCode2, HardDrive, Terminal, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/primitives/dialog';
 import { Skeleton } from '@/components/primitives/skeleton';

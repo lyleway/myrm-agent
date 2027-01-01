@@ -27,7 +27,7 @@ const { mockPurge, mockToastError, translatorFor } = vi.hoisted(() => {
   };
 });
 
-vi.mock('next-intl', () => ({ useTranslations: translatorFor }));
+vi.mock('use-intl', () => ({ useTranslations: translatorFor }));
 
 vi.mock('@/lib/utils/toast', () => ({
   toast: { success: vi.fn(), error: mockToastError },

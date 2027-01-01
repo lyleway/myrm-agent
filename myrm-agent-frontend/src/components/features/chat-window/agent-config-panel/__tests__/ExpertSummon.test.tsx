@@ -15,7 +15,7 @@ const stableT = (key: string, params?: Record<string, unknown>) => {
   return key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -27,7 +27,7 @@ vi.mock('@/services/templateSummon', () => ({
   instantiateTemplateWithMetrics: (...args: unknown[]) => mockInstantiateTemplateWithMetrics(...args),
 }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 

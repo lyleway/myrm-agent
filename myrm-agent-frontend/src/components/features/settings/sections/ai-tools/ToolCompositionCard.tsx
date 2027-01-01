@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { PieChart, ChevronDown, ChevronRight, Clock, Hash, Info } from 'lucide-react';
 import type { ToolStabilityDaily } from '@/services/statistics';
 

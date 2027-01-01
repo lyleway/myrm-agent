@@ -27,6 +27,7 @@ class FakePage:
         self.state = state
         self.close_calls = 0
         self.reset_calls = 0
+        self.video: object | None = None
         self.context = MagicMock()
         self.context.new_cdp_session = AsyncMock(side_effect=self._new_cdp_session)
 
@@ -201,3 +202,19 @@ async def test_closed_page_is_dropped_on_release_instead_of_pooled() -> None:
     assert pool.stats["idle"] == 0
     assert pool.stats["busy"] == 0
     assert page.close_calls == 0
+
+
+async def test_a_recording_page_is_closed_on_release_and_never_pooled() -> None:
+    """Closing finalises the page's video, and a pooled page would carry that recording into another session."""
+    recording, plain = FakePage(), FakePage()
+    recording.video = object()
+    pool, _ = _pool(recording, plain)
+
+    acquired = await pool.acquire()
+    await pool.release(acquired)
+    reused = await pool.acquire()
+
+    assert acquired is recording
+    assert recording.close_calls == 1
+    assert pool.stats["idle"] == 0
+    assert reused is plain

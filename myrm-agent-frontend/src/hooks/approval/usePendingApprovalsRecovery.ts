@@ -1,7 +1,6 @@
-'use client';
 
 import { useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/lib/utils/toast';
 import { whenDatabaseReady } from '@/lib/platform-readiness';
 import { isLocalMode } from '@/lib/deploy-mode';

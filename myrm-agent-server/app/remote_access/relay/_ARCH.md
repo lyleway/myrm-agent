@@ -6,9 +6,9 @@
 
 中继是一个桌面不信任的信使：它可能由别人运营，它报告的手机地址与 Host 都是不可信文本。所以每一条规则都在桌面一端执行，不靠中继过滤：
 
-- **只放行移动面**（`policy.py`）：GET/HEAD 的页面与静态资源（`/mobile`、`/_next/`、`/icons/`、`/brand/`、`manifest.json`、`theme-init.js`、`sw.js`、`/api/i18n/deferred`），以及移动控制 API（沿用 `mobile_gate` 的路径判定与 E2EE 引导、配对路径）；桌面主人自己的设置（`/tunnel/`、`/tailscale/`、`/relay`）不可达；API 调用必须带非空 `X-E2EE-Session`（建立会话的两个引导接口除外），明文请求在这里就被拒，不依赖下游。
+- **只放行移动面**（`policy.py`）：GET/HEAD 的页面与静态资源（`/mobile`、`/assets/`、`/icons/`、`/brand/`、`manifest.json`、`theme-init.js`、`sw.js`、`/api/i18n/deferred`），以及移动控制 API（沿用 `mobile_gate` 的路径判定与 E2EE 引导、配对路径）；桌面主人自己的设置（`/tunnel/`、`/tailscale/`、`/relay`）不可达；API 调用必须带非空 `X-E2EE-Session`（建立会话的两个引导接口除外），明文请求在这里就被拒，不依赖下游。
 - **配对令牌不进网址**：配对链接把令牌和桌面公钥放在 `#` 之后（`../pairing_links.py::pairing_fragment`），浏览器不会把片段发给服务器、隧道或中继，手机只用片段里的公钥发起握手；查询串里出现 `pair` 键（任意大小写、百分号解码后）一律拒绝；目标超过 8192 字节、含控制字符、反斜杠、`#`、非法百分号、编码过的 `/ \ % NUL`、`//` 或点段（解码一次后）一律拒绝。
-- **请求头是白名单**：`accept*`、`cache-control`、`content-*`、`if-*`、`range`、`rsc`、`next-*`、`origin`、`user-agent`、`x-e2ee-*`，`cookie` 只留合法的 `NEXT_LOCALE`；`host`、`x-forwarded-host`、`x-forwarded-proto` 由桌面按中继地址注入，`x-forwarded-for` 只在手机地址是合法 IP 时注入，否则手机能借转发头冒充本机客户端。
+- **请求头是白名单**：`accept*`、`cache-control`、`content-*`、`if-*`、`range`、`origin`、`user-agent`、`x-e2ee-*`，`cookie` 只留合法的 `MYRM_LOCALE`；`host`、`x-forwarded-host`、`x-forwarded-proto` 由桌面按中继地址注入，`x-forwarded-for` 只在手机地址是合法 IP 时注入，否则手机能借转发头冒充本机客户端。
 - **信任域由标记决定**：桌面给每个转发的请求加 `x-myrm-ingress: relay`，`trust_zone.resolve_admission_path` 在所有 Host 与转发头判断之前、仅当连接来自回环时认这个标记，得到 `AdmissionPath.RELAY`（远程暴露）。中继在内网、或报告手机地址为 127.0.0.1，都不会被当成本机。
 - **端到端加密不变**：中继转发的是 E2EE 密文，页面与桌面之间的 Noise 会话不经中继解开（见 `../e2ee/_ARCH.md`）。
 

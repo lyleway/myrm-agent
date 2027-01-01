@@ -18,7 +18,7 @@ const MESSAGES: Record<string, string> = {
 const push = vi.fn();
 let report: AgentReadinessReport;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) =>
     Object.assign(
       (key: string, values?: Record<string, unknown>) =>
@@ -29,7 +29,7 @@ vi.mock('next-intl', () => ({
       { has: (key: string) => `${namespace}.${key}` in MESSAGES },
     ),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+vi.mock('@/lib/router', () => ({ useRouter: () => ({ push }) }));
 vi.mock('@/hooks/agent/useAgentReadiness', () => ({
   useAgentReadiness: () => ({
     report,

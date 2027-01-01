@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import BootScreen from '../boot-screen';
 import { shouldShowBootScreen, markBootScreenShown } from '../boot-screen-gate';
 
-vi.mock('next/image', () => ({
-  // oxlint-disable-next-line jsx-a11y/alt-text, next/no-img-element -- the mock stands in for next/image and forwards its props, including alt
+vi.mock('@/lib/image', () => ({
+  // oxlint-disable-next-line jsx-a11y/alt-text -- the mock stands in for the image shim and forwards its props, including alt
   default: (props: Record<string, unknown>) => <img {...props} />,
 }));
 

@@ -1,7 +1,7 @@
 """The address of this machine's frontend on the local network, for a phone on the same Wi-Fi.
 
 [INPUT]
-- app.core.infra.frontend_port::frontend_port (POS: the port the frontend listens on, when this process knows it)
+- app.core.infra.frontend_port::frontend_port (POS: the port a browser reaches the SPA on, when this process serves it)
 - myrm_agent_harness.utils::get_local_ip (POS: the machine's private LAN address, "" when it has none)
 
 [OUTPUT]
@@ -9,9 +9,9 @@
 
 [POS]
 Last tier of the base a phone opens for the mobile pages (``ingress.resolve_mobile_link_base``), used when no relay,
-tunnel or ingress exists. A link is only handed out when something answers on that exact address: the frontend binds
-loopback unless remote access is on, and a link to an address nobody listens on is worse than no link, because the
-page then falls back to its own origin or tells the person what to switch on. The connect proves the bind, not the
+tunnel or ingress exists. A link is only handed out when something answers on that exact address: the server binds loopback unless remote
+access is on, and a link to an address nobody listens on is worse than no link, because the page then falls back to
+its own origin or tells the person what to switch on. The connect proves the bind, not the
 route: a router that isolates Wi-Fi clients or a firewall can still stop the phone, and nothing on this machine can see that.
 """
 

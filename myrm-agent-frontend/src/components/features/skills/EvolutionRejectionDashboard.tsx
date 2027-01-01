@@ -3,10 +3,9 @@
  * [OUTPUT] EvolutionRejectionDashboard: 技能进化拒绝/失败审计面板
  * [POS] features/skills 技能进化负向结果审计入口
  */
-'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Activity, AlertTriangle, Clock, Loader2, RefreshCw, ShieldX, TrendingDown } from 'lucide-react';
 import { useGrowthTypeLabel } from '@/components/features/growth/useGrowthTypeLabel';
 import { IconGlow } from '@/components/features/icons/PremiumIcons';

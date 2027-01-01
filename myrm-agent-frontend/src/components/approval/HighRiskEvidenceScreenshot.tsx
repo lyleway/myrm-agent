@@ -1,7 +1,6 @@
-'use client';
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface HighRiskEvidenceScreenshotProps {
   /** Base64 JPEG evidence screenshot captured at interception time. */

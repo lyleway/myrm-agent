@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  */
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ChevronRight, Compass, ShieldAlert, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { MemoryCommandGraphHubItem } from '@/services/memory/commandCenter';

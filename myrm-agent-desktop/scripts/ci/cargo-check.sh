@@ -5,10 +5,9 @@ set -euo pipefail
 DESKTOP_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TAURI_DIR="$DESKTOP_ROOT/src-tauri"
 
-# This gate compiles and unit-tests the shell, it does not bundle. Dropping the declared resources and the
-# external binary keeps it independent of the sidecar tree, the frontend build and the Node.js runtime, which
-# dedicated CI jobs produce.
-export TAURI_CONFIG='{"bundle":{"resources":[],"externalBin":[]}}'
+# This gate compiles and unit-tests the shell, it does not bundle. Dropping the declared resources keeps it
+# independent of the sidecar tree and the frontend build, which dedicated CI jobs produce.
+export TAURI_CONFIG='{"bundle":{"resources":[]}}'
 
 cd "$TAURI_DIR"
 cargo check --locked
@@ -22,8 +21,6 @@ cargo check --locked
 #   utils::protocol_page               custom-protocol page primitives
 #   runtime::product_origin            product page origin and URL building
 #   runtime::sidecar_path              sidecar entry-point lookup in the bundled resource folder
-#   runtime::node_runtime              bundled Node.js lookup next to the app executable
-#   runtime::nextjs_frontend           the frontend starts only with the front-door hook its artifact ships
 #   utils::process_tree                the force-kill takes every descendant of the target with it
 #                                      (real process tree on POSIX, process-table parsing)
 #   app::chain                         shipped tauri.conf.json is accepted by every plugin (in-process
@@ -33,6 +30,7 @@ cargo check --locked
 #   ipc_security::tests::build_manifest_commands_are_covered_by_policy / command_registry
 #                                      every registered command has a sender policy, no duplicates
 #   app::setup                         which windows the app-level window policy governs
+#   app::main_window                   main window release/restore lifecycle, same-origin route restore and draft-save fallback
 #   app::autostart                     which builds write the OS login item (a development build never does)
 #   utils::data_dir                    which data directory the backend, the migration and the recovery
 #                                      commands share (a development build never defaults to ~/.myrm)
@@ -42,9 +40,9 @@ cargo check --locked
 #                                      platform-neutral, so the refusal cases run on every host
 cargo test --locked -- config::tests commands::privacy_curtain commands::visual_approval_overlay \
   commands::pet_surface commands::session_window utils::protocol_page runtime::product_origin \
-  runtime::sidecar_path runtime::node_runtime runtime::nextjs_frontend utils::process_tree app::chain ipc_security::acl_tests \
+  runtime::sidecar_path utils::process_tree app::chain ipc_security::acl_tests \
   ipc_security::tests::build_manifest_commands_are_covered_by_policy \
-  ipc_security::tests::command_registry app::setup app::autostart utils::data_dir \
+  ipc_security::tests::command_registry app::setup app::main_window app::autostart utils::data_dir \
   commands::recovery utils::screen_lock::tests --nocapture
 
 echo "[desktop-cargo-check] OK"

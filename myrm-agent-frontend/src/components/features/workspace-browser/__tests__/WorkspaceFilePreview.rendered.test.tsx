@@ -8,7 +8,7 @@ import { WorkspaceFilePreview } from '../WorkspaceFilePreview';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -32,7 +32,7 @@ vi.mock('@/lib/api', () => ({
 }));
 
 // The renderers load on demand; here they load for real from the mocks below.
-vi.mock('next/dynamic', async () => {
+vi.mock('@/lib/dynamic', async () => {
   const react = await import('react');
   return {
     default: (loader: () => Promise<{ default: React.ComponentType<Record<string, unknown>> }>) => {

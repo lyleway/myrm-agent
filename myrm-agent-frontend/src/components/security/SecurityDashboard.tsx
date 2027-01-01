@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Shield, AlertTriangle, Activity, FileText, Download } from 'lucide-react';
 import { localizeReactNode } from '@/lib/utils/locale';
 import { AuditLogsTab } from './AuditLogsTab';
@@ -18,6 +17,7 @@ import type {
   SecuritySetupHints,
   SecurityTabType,
 } from './types';
+import { getApiUrl } from '@/lib/api-url';
 
 export default function SecurityDashboard() {
   const locale = useLocale();
@@ -40,7 +40,7 @@ export default function SecurityDashboard() {
 
   const fetchSetupHints = useCallback(async () => {
     try {
-      const response = await fetch('/api/v1/security/setup-hints');
+      const response = await fetch(getApiUrl('/security/setup-hints'));
       if (response.ok) {
         setSetupHints(await response.json());
       }
@@ -52,7 +52,7 @@ export default function SecurityDashboard() {
   const fetchSecurityData = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/v1/security/dashboard');
+      const response = await fetch(getApiUrl('/security/dashboard'));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
@@ -69,7 +69,7 @@ export default function SecurityDashboard() {
   const fetchRateLimitData = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/v1/security/rate-limits');
+      const response = await fetch(getApiUrl('/security/rate-limits'));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
@@ -88,7 +88,7 @@ export default function SecurityDashboard() {
   const fetchAuditLogData = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/v1/security/audit/logs?limit=100');
+      const response = await fetch(getApiUrl('/security/audit/logs?limit=100'));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
@@ -108,7 +108,7 @@ export default function SecurityDashboard() {
   const fetchAuditStatsData = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/v1/security/audit/stats?hours=24');
+      const response = await fetch(getApiUrl('/security/audit/stats?hours=24'));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
@@ -182,7 +182,7 @@ export default function SecurityDashboard() {
 
   const exportAuditLogs = async (format: 'csv' | 'json') => {
     try {
-      const response = await fetch(`/api/v1/security/audit/export?format=${format}`);
+      const response = await fetch(getApiUrl(`/security/audit/export?format=${format}`));
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }

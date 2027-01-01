@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useMemo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Archive, Loader2, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/primitives/badge';
 import { Button } from '@/components/primitives/button';

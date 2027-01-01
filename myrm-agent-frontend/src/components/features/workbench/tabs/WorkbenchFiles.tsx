@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -7,7 +6,7 @@
  * - useWorkspaceFiles, WorkspaceFileBrowser, WorkspaceFilePreview from @/components/features/workspace-browser
  *   (POS: the file tree, live refresh and preview shared with the sidebar workspace view)
  * - useWorkspaceFileSearch from ./useWorkspaceFileSearch (POS: file-name search over the whole workspace)
- * - useTranslations from next-intl (namespace: 'workbench.files')
+ * - useTranslations from use-intl (namespace: 'workbench.files')
  *
  * [OUTPUT]
  * - WorkbenchFiles: Files tab of the auxiliary workbench — the shared workspace browser, a name search laid
@@ -22,8 +21,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import dynamic from '@/lib/dynamic';
+import { useTranslations } from 'use-intl';
 import { FolderTree, Search } from 'lucide-react';
 import { FileTypeIcon } from '@/components/features/files/FileTypeIcon';
 import { useWorkspaceFiles } from '@/components/features/workspace-browser/useWorkspaceFiles';

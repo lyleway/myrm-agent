@@ -11,7 +11,7 @@ const memoryApi = vi.hoisted(() => ({
 }));
 const translate = vi.hoisted(() => (key: string) => key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => translate,
   useLocale: () => 'en',
 }));

@@ -10,7 +10,7 @@
  * [POS]
  * 全局事件处理器的共享契约。处理器是 (payload, deps) 的函数，不依赖 React，便于单测。
  */
-import type { AppRouterInstance } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import type { Router } from '@/lib/router';
 
 import type { toast } from '@/lib/utils/toast';
 
@@ -35,7 +35,7 @@ export interface DebounceTimers {
 }
 
 export interface GlobalEventDeps {
-  router: Pick<AppRouterInstance, 'push'>;
+  router: Pick<Router, 'push'>;
   /** Translator of the `notifications` namespace. */
   t: GlobalEventTranslator;
   /** Translator of the `backgroundTasks.idleStatus` namespace. */

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ChatSessionHeader, { type ChatWindowTab } from '../ChatSessionHeader';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('../AgentIdentityChip', () => ({
   AgentIdentityChip: ({ variant }: { variant?: string }) => (
     <div data-testid="agent-identity-chip" data-variant={variant} />

@@ -360,12 +360,15 @@ _LONG_CONTEXT_TIER_RE = re.compile(
 )
 
 _MEDIA_REJECTED_RE = re.compile(
-    r"does not support (?:image|vision|multimodal|media)"
-    r"|(?:image|vision|multimodal|media).+(?:not supported|not available|unsupported)"
+    r"does not (?:support|accept) (?:image|vision|multimodal|media)"
+    r"|(?:image|image_url|input_image|vision|multimodal|media).+(?:not supported|not available|unsupported|not allowed|not enabled|rejected)"
+    r"|unsupported.+(?:image_url|input_image|multimodal|vision|image content)"
     r"|cannot process (?:image|media|multimodal)"
     r"|model does not have vision"
-    r"|content type.+image.+not supported"
-    r"|invalid content type.+image",
+    r"|(?:only supports? text|text[- ]only model)"
+    r"|(?:content|message|part) type.+image.+(?:not supported|unsupported|invalid)"
+    r"|invalid (?:content|message|part) type.+image"
+    r"|不支持(?:图片|图像|视觉|多模态)",
     re.IGNORECASE,
 )
 

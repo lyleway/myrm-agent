@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - CompactedMessageSnapshot from ./compactionTypes
- * - useTranslations from next-intl (namespace: 'compaction.timeMachine')
+ * - useTranslations from use-intl (namespace: 'compaction.timeMachine')
  *
  * [OUTPUT]
  * - ReadOnlyTimeMachineDrawer: In-place expandable time-machine sheet showing raw archived messages
@@ -14,7 +13,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { History, ShieldAlert, User, Bot, Wrench, ChevronUp } from 'lucide-react';
 import type { CompactedMessageSnapshot } from './compactionTypes';
 

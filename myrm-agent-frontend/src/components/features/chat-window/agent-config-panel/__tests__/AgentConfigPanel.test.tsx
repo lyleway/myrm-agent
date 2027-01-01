@@ -69,7 +69,7 @@ vi.mock('@/hooks/agent/useAgentConfigPanel', () => ({
     return mocks.panel;
   },
 }));
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/hooks/chat/useChatTurnPrewarm', () => ({
   useChatTurnPrewarm: () => ({ triggerPrewarm: mocks.triggerPrewarm }),
 }));

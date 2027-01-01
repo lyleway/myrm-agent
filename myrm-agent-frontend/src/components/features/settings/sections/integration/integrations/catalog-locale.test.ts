@@ -4,7 +4,7 @@ import { toCatalogLocale, useCatalogLocale } from './catalog-locale';
 
 const uiLocale = vi.hoisted(() => ({ current: 'en' }));
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => uiLocale.current,
 }));
 

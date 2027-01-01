@@ -1,7 +1,7 @@
 import { chacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import nacl from 'tweetnacl';
+import { randomBytes as nobleRandomBytes, x25519PublicKey, x25519SharedSecret } from '@/lib/e2ee/curve';
 import { concatBytes, type TransportKeys } from '../noise';
 
 const PROTOCOL_NAME = new TextEncoder().encode('Noise_NK_25519_ChaChaPoly_SHA256');
@@ -37,11 +37,11 @@ export class NoiseResponderDouble {
     private readonly staticSecret: Uint8Array,
     ephemeralSecret?: Uint8Array,
   ) {
-    this.ephemeralSecret = ephemeralSecret ?? nacl.randomBytes(32);
+    this.ephemeralSecret = ephemeralSecret ?? nobleRandomBytes(32);
     this.hash = PROTOCOL_NAME.slice();
     this.chainingKey = this.hash.slice();
     this.mixHash(prologue);
-    this.mixHash(nacl.scalarMult.base(staticSecret));
+    this.mixHash(x25519PublicKey(staticSecret));
   }
 
   get handshakeHash(): Uint8Array {
@@ -53,7 +53,7 @@ export class NoiseResponderDouble {
     const remoteEphemeral = message.slice(0, 32);
     this.remoteEphemeral = remoteEphemeral;
     this.mixHash(remoteEphemeral);
-    this.mixKey(nacl.scalarMult(this.staticSecret, remoteEphemeral));
+    this.mixKey(x25519SharedSecret(this.staticSecret, remoteEphemeral));
     const ciphertext = message.slice(32);
     const plaintext = chacha20poly1305(this.requireKey(), nonceOf(this.counter), this.hash).decrypt(ciphertext);
     this.counter += 1;
@@ -66,9 +66,9 @@ export class NoiseResponderDouble {
     if (!this.remoteEphemeral) {
       throw new Error('read the first message first');
     }
-    const ephemeralPublic = nacl.scalarMult.base(this.ephemeralSecret);
+    const ephemeralPublic = x25519PublicKey(this.ephemeralSecret);
     this.mixHash(ephemeralPublic);
-    this.mixKey(nacl.scalarMult(this.ephemeralSecret, this.remoteEphemeral));
+    this.mixKey(x25519SharedSecret(this.ephemeralSecret, this.remoteEphemeral));
     const ciphertext = chacha20poly1305(this.requireKey(), nonceOf(this.counter), this.hash).encrypt(payload);
     this.counter += 1;
     this.mixHash(ciphertext);

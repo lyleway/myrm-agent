@@ -3,13 +3,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 let mockPathname = '/';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   usePathname: () => mockPathname,
 }));
 
-// framer-motion 的 reduced-motion 语义无法在 jsdom 里靠计算样式断言，因此把它的根配置原样透出到
+// 本地 motion 动效层的 reduced-motion 语义无法在 jsdom 里靠计算样式断言，因此把它的根配置原样透出到
 // data 属性，钉住「壳层确实用 reducedMotion="user" 包住两种应用内形态」这一契约。
-vi.mock('framer-motion', () => ({
+vi.mock('@/lib/motion', () => ({
   MotionConfig: ({ reducedMotion, children }: { reducedMotion?: string; children: React.ReactNode }) => (
     <div data-testid="motion-config" data-reduced-motion={reducedMotion}>
       {children}
@@ -266,7 +266,7 @@ describe('PageLayout', () => {
     expect(screen.queryByTestId('boot-screen-mock')).not.toBeInTheDocument();
   });
 
-  it('follows the OS reduced-motion setting for framer-motion, which CSS cannot reach', () => {
+  it('follows the OS reduced-motion setting for the local motion layer', () => {
     mockShouldShowBootScreen.mockReturnValue(false);
     render(
       <PageLayout>

@@ -1,6 +1,6 @@
 import { IconEye, IconEyeOff, IconHelpCircle, IconLoader, IconCheck } from '@/components/features/icons/PremiumIcons';
 import { useState, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import Tooltip from './Tooltip';
 

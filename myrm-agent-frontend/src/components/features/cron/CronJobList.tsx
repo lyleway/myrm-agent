@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, Search, Timer, RefreshCw, Plus } from 'lucide-react';
 import { Input } from '@/components/primitives/input';
 import { Button } from '@/components/primitives/button';
@@ -20,7 +19,7 @@ import BlueprintCatalog from './BlueprintCatalog';
 import BlueprintFillDialog from './BlueprintFillDialog';
 import SchedulerHealthBadge from './SchedulerHealthBadge';
 import type { CronBlueprint } from './cron-blueprints';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 
 interface CronJobListProps {
   onSelectJob: (job: CronJob) => void;

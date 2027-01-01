@@ -14,7 +14,7 @@ import type { ConfigCardType } from '../AgentConfigCards';
 import { dialogProps, instructionPanel, kit, resetKit, type DialogProps } from './editDialogKit';
 import { bodyOf, fetchMock, installFakeServer, json, requests, sse, stream, watched } from './editDialogRequests';
 
-vi.mock('next/dynamic', async () => (await import('./editDialogKit')).nextDynamicMock());
+vi.mock('@/lib/dynamic', async () => (await import('./editDialogKit')).dynamicMock());
 vi.mock('@/hooks/billing/useFeatureEntitlements', async () => (await import('./editDialogKit')).entitlementsMock());
 vi.mock('@/lib/deploy-mode', async (importOriginal) =>
   (await import('./editDialogKit')).deployModeMock(await importOriginal<typeof import('@/lib/deploy-mode')>()),

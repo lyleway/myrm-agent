@@ -20,7 +20,7 @@ function getGuardrailBlockedLabel(bundle: typeof zh): string {
   return label;
 }
 
-vi.mock('next-intl', () => {
+vi.mock('use-intl', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const zhBundle = require('../../../../../../locales/zh.json') as typeof zh;
   const guardrailLabel = getGuardrailBlockedLabel(zhBundle);

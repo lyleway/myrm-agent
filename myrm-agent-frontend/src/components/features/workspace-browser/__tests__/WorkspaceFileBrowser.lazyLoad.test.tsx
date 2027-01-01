@@ -9,7 +9,7 @@ const WORKSPACE = '/vault/chat-1';
 const stableT = (key: string) => key;
 const toastError = vi.hoisted(() => vi.fn());
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

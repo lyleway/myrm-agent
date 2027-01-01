@@ -5,7 +5,7 @@ import type { MCPScanFinding, MCPScanResult } from '@/store/config/types';
 import { buildLastScanSummary, gateMcpEnable, mcpConfigHasSecretRefs } from '@/hooks/settings/useMcpSecurityGate';
 import { formatMcpGateBlockedMessage } from '@/lib/utils/mcp-config';
 import { useToast } from '@/hooks/shared/useToast';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   DEFAULT_FORM_DATA,
   PendingDescriptionChoice,

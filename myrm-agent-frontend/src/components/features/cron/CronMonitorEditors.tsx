@@ -1,7 +1,6 @@
-'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { BarChart3, RotateCcw, Info } from 'lucide-react';
 import { EditorToggle } from './EditorToggle';
 import { Button } from '@/components/primitives/button';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/wikiService (POS: 证据片段类型与资产缩略图地址), @/services/wiki/sectionLabels::resolveWikiSectionLabel (POS: 区块标题本地化), MessageSources 文案
@@ -6,7 +5,7 @@
  * [POS] 问答结果里的证据来源; 没有片段时不渲染。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { buildWikiAssetUrl, type WikiSourceLevel, type WikiSourceSnippet } from '@/services/wikiService';
 import { resolveWikiSectionLabel } from '@/services/wiki/sectionLabels';
 import type { WikiSnippetDrawerState } from './types';
@@ -75,7 +74,6 @@ export function WikiSourceSnippetList({ sourceSnippets, agentScopeId, onOpenSnip
             >
               <div className="flex items-start gap-3">
                 {thumbnailUrl ? (
-                  // oxlint-disable-next-line next/no-img-element -- thumbnails are served by the backend asset endpoint, which next/image cannot optimize
                   <img
                     src={thumbnailUrl}
                     alt=""

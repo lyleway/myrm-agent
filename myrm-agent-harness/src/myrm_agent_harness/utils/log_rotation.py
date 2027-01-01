@@ -5,7 +5,7 @@ Provides Protocol-based abstraction and file-based implementation for automatic 
 - Age-based rotation (e.g., 7 days max per file)
 - Gzip compression for archives
 - Automatic cleanup of old archives
-- File locking for concurrent safety
+- Serialized by the caller: rotation and appends of one file run under one exclusive lock (utils.file_lock)
 - Atomic rename for reliability
 
 [INPUT]
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import gzip
 import logging
+import re
 import shutil
 import time
 from dataclasses import dataclass
@@ -32,6 +33,10 @@ from pathlib import Path
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
+
+# The stamp `rotate` writes into every archive name, before the suffix and the optional ``.gz``. Archives written before
+# the microseconds were added carry no ``_ffffff`` part, and retention still has to reach them.
+_ARCHIVE_STAMP = re.compile(r"_\d{8}_\d{6}(?:_\d{6})?\.\w+(?:\.gz)?$")
 
 
 @dataclass
@@ -96,10 +101,10 @@ class FileLogRotator:
     - Age-based rotation (max_age_days)
     - Gzip compression (configurable)
     - Atomic rename (reliable)
-    - File locking (concurrent-safe on POSIX/Windows)
     - Automatic cleanup (retention_days)
 
-    Thread-safe: Uses file locking (fcntl on POSIX, msvcrt on Windows).
+    Not safe on its own: the caller holds the exclusive lock of the log file (utils.file_lock.exclusive_lock) across
+    should_rotate, rotate and every append to it, as auth_audit does.
     """
 
     def __init__(self, config: LogRotationConfig | None = None) -> None:
@@ -142,8 +147,8 @@ class FileLogRotator:
         archive_dir = file_path.parent / self.config.archive_dir
         archive_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generate archive filename with timestamp
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        # Microseconds keep two rotations of one file within a second from taking the same archive name.
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         archive_name = f"{file_path.stem}_{timestamp}{file_path.suffix}"
         archive_path = archive_dir / archive_name
 
@@ -173,8 +178,7 @@ class FileLogRotator:
             retention_days: Number of days to retain archives
 
         Note:
-            Only removes files with naming pattern *_YYYYMMDD_HHMMSS.log[.gz]
-            to avoid accidentally deleting non-archive files.
+            Only removes files whose names carry the archive stamp, so other files in the directory are kept.
         """
         if not archive_dir.exists():
             return
@@ -203,13 +207,8 @@ class FileLogRotator:
             logger.error("Failed to cleanup old logs in %s: %s", archive_dir, e, exc_info=True)
 
     def _is_archive_file(self, file_path: Path) -> bool:
-        """Check if file is an archive file based on naming pattern.
-
-        Expected pattern: *_YYYYMMDD_HHMMSS.log[.gz]
-        """
-        name = file_path.name
-        # Simple heuristic: contains timestamp pattern and ends with .log or .log.gz
-        return "_" in name and (name.endswith(".log") or name.endswith(".log.gz"))
+        """Whether the file name carries the archive stamp, as `rotate` writes it for every archive."""
+        return _ARCHIVE_STAMP.search(file_path.name) is not None
 
 
 __all__ = ["FileLogRotator", "LogRotationConfig", "LogRotatorProtocol"]

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconAlertTriangle, IconShield } from '@/components/features/icons/PremiumIcons';
 import ModelSelectRow from './ModelSelectRow';
 import type { ModelSlotId } from './modelSlots';

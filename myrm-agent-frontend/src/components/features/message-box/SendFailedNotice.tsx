@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: Locale copy of the chat namespace)
+ * - use-intl::useTranslations (POS: Locale copy of the chat namespace)
  * - lucide-react::RotateCw (POS: Retry glyph)
  *
  * [OUTPUT]
@@ -11,7 +11,7 @@
  * line cannot break the button label apart on a narrow screen.
  */
 import { RotateCw } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 interface SendFailedNoticeProps {
   onRetry: () => void;

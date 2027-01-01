@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,8 +11,8 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils/classnameUtils';

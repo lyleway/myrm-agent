@@ -59,7 +59,7 @@ def test_resolve_admission_path_public_ingress_via_tunnel_headers() -> None:
     assert path == AdmissionPath.PUBLIC_INGRESS
 
 
-def test_resolve_admission_path_loopback_with_nextjs_dev_proxy_headers() -> None:
+def test_resolve_admission_path_loopback_with_local_dev_proxy_headers() -> None:
     path = resolve_admission_path(
         path="/api/v1/config",
         client_ip="127.0.0.1",
@@ -70,7 +70,7 @@ def test_resolve_admission_path_loopback_with_nextjs_dev_proxy_headers() -> None
     assert admission_path_to_trust_zone(path) == TrustZone.LOCAL_TRUSTED
 
 
-def test_resolve_admission_path_loopback_with_nextjs_rfc7239_forwarded_header() -> None:
+def test_resolve_admission_path_loopback_with_local_rfc7239_forwarded_header() -> None:
     path = resolve_admission_path(
         path="/api/v1/config",
         client_ip="127.0.0.1",
@@ -98,7 +98,7 @@ def test_resolve_admission_path_public_ingress_with_external_forwarded_header() 
     assert path == AdmissionPath.PUBLIC_INGRESS
 
 
-def test_resolve_admission_path_nextjs_proxy_ipv4_mapped_loopback_client() -> None:
+def test_resolve_admission_path_local_proxy_ipv4_mapped_loopback_client() -> None:
     path = resolve_admission_path(
         path="/api/v1/config",
         client_ip="::ffff:127.0.0.1",

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { BarChart3, ChevronDown, ChevronRight } from 'lucide-react';
 import type { TreeNode } from '@/lib/utils/subagent/subagentTree';
 
@@ -13,11 +14,12 @@ const STATUS_BAR_COLOR: Record<string, string> = {
   checkpoint: 'bg-purple-500',
 };
 
-export const MiniGantt = ({ nodes, t }: { nodes: TreeNode[]; t: (key: string) => string }) => {
+export const MiniGantt = ({ nodes }: { nodes: TreeNode[] }) => {
+  const t = useTranslations('subagentDashboard');
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
   const spans = useMemo(() => {
-    const now = Date.now();
     return nodes
       .flatMap((n) => {
         const start = n.startedAt;
@@ -29,7 +31,27 @@ export const MiniGantt = ({ nodes, t }: { nodes: TreeNode[]; t: (key: string) =>
         return [{ id: n.task_id, label: n.description || n.agent_type, status: n.status, start, end }];
       })
       .filter((s) => s.end >= s.start);
-  }, [nodes]);
+  }, [nodes, now]);
+
+  const hasLiveNode = useMemo(
+    () =>
+      nodes.some(
+        (n) =>
+          n.startedAt !== undefined &&
+          n.startedAt !== null &&
+          (n.status === 'running' || n.duration_seconds === undefined || n.duration_seconds === null),
+      ),
+    [nodes],
+  );
+  const isTicking = open && spans.length >= 2 && hasLiveNode;
+
+  useEffect(() => {
+    if (!isTicking) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [isTicking]);
 
   if (spans.length < 2) {
     return null;
@@ -44,7 +66,12 @@ export const MiniGantt = ({ nodes, t }: { nodes: TreeNode[]; t: (key: string) =>
     <div className="mb-2" data-testid="subagent-gantt">
       <button
         data-testid="subagent-gantt-toggle"
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) {
+            setNow(Date.now());
+          }
+          setOpen(!open);
+        }}
         className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
       >
         <BarChart3 className="w-3.5 h-3.5" />

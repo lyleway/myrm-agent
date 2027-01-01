@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconRefresh, IconTrash, IconAlertTriangle } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

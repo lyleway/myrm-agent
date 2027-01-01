@@ -8,7 +8,7 @@
   is_stalled(): pure stall test over CPU-time/log history
 
 [POS]
-  Choke point in front of every heuristic SIGTERM of the shared Next dev server. While the
+  Choke point in front of every heuristic SIGTERM of the shared Vite dev server. While the
   process tree keeps consuming CPU or writing its log it is compiling, however long a probe
   takes; the gate waits that out and reports HEALTHY the moment the server answers.
 """

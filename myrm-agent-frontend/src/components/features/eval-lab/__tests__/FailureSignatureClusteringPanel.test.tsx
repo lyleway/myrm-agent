@@ -10,7 +10,7 @@ import {
   type SignatureClusterItem,
 } from '../components/FailureSignatureClusteringPanel';
 
-// Mock next-intl
+// Mock use-intl
 const stableT = (key: string, params?: Record<string, unknown>) => {
   const translations: Record<string, string> = {
     panelTitle: 'Failure Signature Clustering & Governance Proposals',
@@ -29,7 +29,7 @@ const stableT = (key: string, params?: Record<string, unknown>) => {
   };
   return translations[key] || key;
 };
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

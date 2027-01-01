@@ -1,11 +1,10 @@
-'use client';
 
 /**
- * 系统配置卡：托盘/开机启动/快捷键/空闲回收/WebUI 端口与访问密码，以及保存与重启操作。
+ * 系统配置卡：托盘/开机启动/快捷键/空闲回收/WebUI 服务端口与访问密码，以及保存与重启操作。
  * 状态与持久化留在 SystemSection，本组件只负责呈现与回调。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconSettings, IconStop, IconRefresh } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { SystemConfig } from '@/types/system';
@@ -176,24 +175,10 @@ export default function SystemConfigCard({
               />
             </div>
 
-            {/* 端口配置 */}
-            <div className="h-px bg-white/5" />
-            <div className={cn('grid gap-4', showApiPortInSettings ? 'grid-cols-2' : 'grid-cols-1')}>
-              {/* 前端端口 */}
-              <div className="space-y-3">
-                <label className="text-sm font-bold text-foreground">{t('config.webuiPort')}</label>
-                <input
-                  type="number"
-                  value={localConfig.webuiPort}
-                  onChange={(e) => onChange('webuiPort', Number.parseInt(e.target.value) || 3000)}
-                  min={1024}
-                  max={65535}
-                  className="w-full px-4 py-2.5 bg-black/20 border border-white/10 rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
-                />
-                <p className="text-xs text-muted-foreground">{t('config.webuiPortDesc')}</p>
-              </div>
-
-              {showApiPortInSettings && (
+            {/* 单端口同时托管 SPA 与 API（Desktop 模式后端固定 8080） */}
+            {showApiPortInSettings && (
+              <>
+                <div className="h-px bg-white/5" />
                 <div className="space-y-3">
                   <label className="text-sm font-bold text-foreground">{t('config.apiPort')}</label>
                   <input
@@ -206,8 +191,8 @@ export default function SystemConfigCard({
                   />
                   <p className="text-xs text-muted-foreground">{t('config.apiPortDesc')}</p>
                 </div>
-              )}
-            </div>
+              </>
+            )}
 
             {/* 需要密码 */}
             <div className="h-px bg-white/5" />

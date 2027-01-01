@@ -1,4 +1,3 @@
-'use client';
 
 import { memo } from 'react';
 import { IconChart, IconZap, IconCpu, IconGlow } from '@/components/features/icons/PremiumIcons';

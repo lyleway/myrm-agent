@@ -7,6 +7,7 @@ execution outright, neither enables YOLO mode, and every profile lists its capab
 
 [INPUT]
 - app.services.security.profile_manager::_BUILTIN_PROFILES (POS: the profile definitions the server creates)
+- myrm_agent_harness (POS: the harness the server imports, taken from this checkout rather than an installed copy)
 
 [OUTPUT]
 - Exit 0: All built-in profiles comply with least-privilege security baseline.
@@ -25,6 +26,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 _SERVER_ROOT = Path(__file__).resolve().parent.parent.parent
+_HARNESS_SRC = _SERVER_ROOT.parent / "myrm-agent-harness" / "src"
 
 # Each of these writes files, runs code or acts in the browser, so the Read Only profile must deny it.
 _READONLY_DENIED = (
@@ -35,6 +37,7 @@ _READONLY_DENIED = (
     "code_interpreter",
     "browser_evaluate",
     "browser_fill",
+    "browser_credential",
     "browser_upload",
     "browser_download",
 )
@@ -44,9 +47,13 @@ _WORKSPACE_NEVER_ALLOWED = ("shell_exec", "code_interpreter", "mcp_invoke")
 
 def load_builtin_profiles() -> Sequence[Mapping[str, object]]:
     """The profile definitions the server creates, as the server evaluates them."""
-    # Run as a script, the interpreter's path starts at scripts/ci, so the server package needs its root added.
-    if str(_SERVER_ROOT) not in sys.path:
-        sys.path.insert(0, str(_SERVER_ROOT))
+    # Run as a script, the interpreter's path starts at scripts/ci. The server and the harness it builds on come from
+    # this checkout, ahead of any harness the environment has installed or put on the path. Each root is moved to the
+    # front even when already listed: a stale entry that an inherited PYTHONPATH put first would otherwise win.
+    for root in (_HARNESS_SRC, _SERVER_ROOT):
+        if root.is_dir():
+            entry = str(root)
+            sys.path[:] = [entry, *(item for item in sys.path if item != entry)]
     from app.services.security.profile_manager import _BUILTIN_PROFILES
 
     return _BUILTIN_PROFILES

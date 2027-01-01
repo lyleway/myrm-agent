@@ -13,6 +13,8 @@ vi.mock('@/services/config', () => ({
 
 vi.mock('@/lib/deploy-mode', () => ({
   isTauriRuntime: () => false,
+  getApiBaseUrl: () => '/api/v1',
+  getBackendBaseUrl: () => '',
 }));
 
 const mockFetch = vi.fn();

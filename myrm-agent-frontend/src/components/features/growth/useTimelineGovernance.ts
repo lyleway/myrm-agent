@@ -13,7 +13,7 @@
  */
 
 import { useCallback, type Dispatch, type SetStateAction } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { showApiError } from '@/lib/api';
 import { restoreMemory } from '@/services/memory';

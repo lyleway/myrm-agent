@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldCheck, ShieldAlert, Sparkles, Split, FileCheck } from 'lucide-react';
 import CaseFormatReference from '../components/CaseFormatReference';
 import { LazyMonacoEditor as Editor } from '@/components/features/app-shell/lazy-monaco-editor';

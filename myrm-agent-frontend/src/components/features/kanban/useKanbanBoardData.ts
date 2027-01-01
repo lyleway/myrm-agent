@@ -1,7 +1,7 @@
 /**
  * [INPUT]
  * - @/services/kanban::listTasks, getBoardSummary, listBoardEdges (POS: 看板 API 层)
- * - next-intl::useTranslations (POS: 国际化翻译)
+ * - use-intl::useTranslations (POS: 国际化翻译)
  *
  * [OUTPUT]
  * - useKanbanBoardData: 看板数据层（任务 / 汇总 / 依赖边 + 30s 轮询 + 事件触发的合并刷新 + 用户写入保护）
@@ -10,10 +10,9 @@
  * 看板主视图的数据来源。拉取并持有任务、汇总、依赖边；用户刚拖动的任务在 5 秒内不被服务端旧数据覆盖，
  * kanban-task-updated / app_resync_required 事件合并成一次延迟刷新。
  */
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import type { BoardSummary, KanbanTask, TaskDependency, TaskStatus } from '@/services/kanban';
 import { getBoardSummary, listBoardEdges, listTasks } from '@/services/kanban';

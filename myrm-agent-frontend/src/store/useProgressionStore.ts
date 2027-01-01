@@ -6,6 +6,7 @@
  */
 
 import { create } from 'zustand';
+import { getApiUrl } from '@/lib/api-url';
 
 interface MilestoneStatus {
   id: string;
@@ -32,7 +33,7 @@ export const useProgressionStore = create<ProgressionState & ProgressionActions>
 
   load: async () => {
     try {
-      const res = await fetch('/api/v1/progression');
+      const res = await fetch(getApiUrl('/progression'));
       if (!res.ok) {
         return;
       }
@@ -49,7 +50,7 @@ export const useProgressionStore = create<ProgressionState & ProgressionActions>
 
   markMilestone: async (milestoneId: string) => {
     try {
-      const res = await fetch(`/api/v1/progression/${milestoneId}`, {
+      const res = await fetch(getApiUrl(`/progression/${milestoneId}`), {
         method: 'PATCH',
       });
       if (!res.ok) {

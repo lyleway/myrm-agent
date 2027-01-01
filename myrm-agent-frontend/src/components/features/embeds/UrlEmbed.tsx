@@ -1,4 +1,3 @@
-'use client';
 
 import { type CSSProperties, lazy, Suspense, useState } from 'react';
 import useEmbedConsentStore from '@/store/useEmbedConsentStore';

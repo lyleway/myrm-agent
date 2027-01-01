@@ -107,7 +107,6 @@ app/core/cron/adapters/setup.py
 app/core/cron/adapters/sqlalchemy_aggregation.py
 app/core/errors/llm_errors.py
 app/core/infra/cors_validator.py
-app/core/infra/frontend_launcher.py
 app/core/integrations/catalog/models.py
 app/core/integrations/catalog/registry.py
 app/core/kanban/adapters/sqlalchemy_store.py
@@ -175,7 +174,6 @@ app/services/config/searxng_setup.py
 app/services/config/service.py
 app/services/features/feature_config_service.py
 app/services/features/registration.py
-app/services/infra/sandbox_cleanup.py
 app/services/infra/sleep_inhibitor.py
 app/services/mascot/status_mapper.py
 app/services/memory/operations/crud/_common.py

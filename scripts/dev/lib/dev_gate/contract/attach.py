@@ -22,10 +22,8 @@ SHARED_ATTACH_RECOVERY_WAIT_SEC: Final[int] = 360
 # parallel attach fail before ui-heal could restore a cold-compiling frontend
 # (regression vs"≥ heal+120"; dogpile is solved by flock, not by cap).
 # attach UI heal must cover frontend cold compile + post-ensure warm streak (not 72s).
-# Measured 2026-09-17 with the Turbopack disk cache off: dev cold compile of `/` takes 85s–282s.
-# `next.config.ts` enables the cache by default, but a first start, a poisoned-cache recovery and
-# MYRM_DISABLE_TURBOPACK_DISK_CACHE=1 still pay the full cold compile, so the ensure subprocess budget
-# must exceed the coldest observed compile or the heal leader SIGTERMs its own child mid-compile.
+# Historical cold-compile baseline: a full cold compile of `/` took 85s–282s. The ensure subprocess budget
+# must stay above the coldest observed compile or the heal leader SIGTERMs its own child mid-compile.
 # This stays SSOT: no caller may hardcode a smaller subprocess_timeout_sec.
 E2E_ATTACH_UI_HEAL_POST_ENSURE_FLOOR_SEC: Final[int] = 120
 E2E_ATTACH_UI_HEAL_TIMEOUT_FLOOR_SEC: Final[int] = 300
@@ -33,7 +31,7 @@ E2E_ATTACH_UI_HEAL_TIMEOUT_CAP_SEC: Final[int] = 600
 E2E_ATTACH_UI_HEAL_ENSURE_SUBPROCESS_CAP_SEC: Final[int] = 420
 STACK_FRONTEND_ENSURE_WAIT_SEC: Final[int] = 180
 STACK_FRONTEND_ATTACH_HEAL_ENSURE_WAIT_SEC: Final[int] = 360
-# Frontend restart admission (frontend_lifecycle): a running Next dev server is killed only on
+# Frontend restart admission (frontend_lifecycle): a running Vite dev server is killed only on
 # proof of a stall, never because a probe was slow. Thresholds derive from the measured cold
 # compile above so no budget can drift below what a healthy compile needs.
 FRONTEND_COLD_COMPILE_MAX_SEC: Final[int] = 282
@@ -45,10 +43,9 @@ FRONTEND_RESTART_STALL_SEC: Final[int] = 90
 FRONTEND_RESTART_MIN_AGE_SEC: Final[int] = 60
 # One admission call may observe a progressing compile this long before refusing the restart.
 FRONTEND_RESTART_GATE_WAIT_SEC: Final[int] = FRONTEND_COLD_COMPILE_MAX_SEC
-# Physical-memory ceiling for the Next dev server's whole process tree (macOS phys_footprint, the
-# figure Activity Monitor bills; Linux sums RSS). Turbopack keeps its module graph in memory, so a
-# healthy tree grows with the number of compiled routes; past this the machine pages and every
-# other tool on it slows down, so the supervisor restarts the tree instead (scripts/next-supervisor.ts).
+# Physical-memory ceiling for the frontend dev server's whole process tree (macOS phys_footprint, the
+# figure Activity Monitor bills; Linux sums RSS). A large compiled module graph grows the tree, so
+# past this the machine pages and every other tool on it slows down.
 FRONTEND_FOOTPRINT_LIMIT_MB: Final[int] = 10 * 1024
 # Solo ADMIT attach: readiness + dev_servers + chrome_cdp + attach_health exceed 180s under cold UI.
 READY_CHROME_ATTACH_WALL_SOLO_SEC: Final[int] = SHARED_ATTACH_RECOVERY_WAIT_SEC
@@ -82,7 +79,7 @@ def attach_ui_heal_timeout_sec(active_leases: int = 0) -> int:
 def attach_ui_heal_ensure_subprocess_sec(active_leases: int = 0) -> int:
     """Budget for the ``dev-stack.sh frontend-only ensure`` child inside the heal leader.
 
-    Must exceed the coldest Turbopack dev compile plus the inner ensure wait, otherwise
+    Must exceed the coldest dev compile plus the inner ensure wait, otherwise
     the leader kills a healthy in-flight compile (observed 282s compile vs a 90s budget)
     and enters a restart loop that never reaches HTTP 200. The outer wall is always at
     least as large as this budget, so bounding it cannot exceed the attach contract.
@@ -229,7 +226,7 @@ def _stale_probe_scaled_sec(base: float, maximum: float) -> float:
 def attach_ui_stale_probe_timeout_sec() -> float:
     """Probe budget for the "is the shared UI stale?" verdict that may restart the frontend.
 
-    Unlike the post-heal liveness streak, this probe decides whether a running Next dev
+    Unlike the post-heal liveness streak, this probe decides whether a running Vite dev
     server is killed, so it scales with host load: a busy host answers in seconds and a
     cap that aborts there forces a cold compile that is far more expensive than waiting.
     """

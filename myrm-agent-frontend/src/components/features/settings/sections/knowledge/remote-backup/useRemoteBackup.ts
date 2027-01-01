@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { getConfigSyncManager, type BackupSyncConfigValue } from '@/services/config';
 import {

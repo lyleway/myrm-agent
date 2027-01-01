@@ -1,13 +1,12 @@
-'use client';
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { Check, Copy, Maximize2 } from 'lucide-react';
+import { Check, Copy, Loader2, Maximize2 } from 'lucide-react';
+import dynamic from '@/lib/dynamic';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';
 import useArtifactPortalStore from '@/store/useArtifactPortalStore';
 import type { Artifact, ArtifactType } from '@/store/chat/types';
-import { HtmlPreview } from '@/components/features/artifacts/renderers/MediaPreview';
 import { CODE_BLOCK_THEME, CODE_BLOCK_CONTAINER, CODE_BLOCK_TOOLBAR } from '@/lib/constants/codeblock-theme';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { PinToDashboardButton } from '@/components/features/dashboard-workspace';
@@ -16,6 +15,18 @@ import { PinToDashboardButton } from '@/components/features/dashboard-workspace'
  * Inline HTML Widget — renders HTML/SVG code blocks as live previews
  * with a compact toolbar for copy, pin-to-dashboard, and full-screen portal view.
  */
+const HtmlPreview = dynamic(
+  () => import('@/components/features/artifacts/renderers/MediaPreview').then((m) => m.HtmlPreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-24 w-full items-center justify-center">
+        <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
+      </div>
+    ),
+  },
+);
+
 const InlineHtmlWidget: React.FC<{
   language: string;
   value: string;

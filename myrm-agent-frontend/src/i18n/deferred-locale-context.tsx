@@ -8,7 +8,6 @@
  * [POS]
  * Settings routes block first paint until deferred settings i18n is loaded.
  */
-'use client';
 
 import { createContext, useContext } from 'react';
 

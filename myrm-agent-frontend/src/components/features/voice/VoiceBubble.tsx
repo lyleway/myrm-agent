@@ -10,12 +10,11 @@
  * keyboard focus and never blocks pointer events outside its own pill.
  */
 
-'use client';
 
 import { memo } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { VoiceSessionState } from '@/hooks/voice/useVoiceSession';
 
 interface VoiceBubbleProps {

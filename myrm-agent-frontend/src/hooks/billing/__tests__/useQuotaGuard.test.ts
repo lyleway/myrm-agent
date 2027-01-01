@@ -16,7 +16,7 @@ vi.mock('@/lib/utils/toast', () => ({
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -25,14 +25,14 @@ vi.mock('@/store/useAuthStore', () => ({
 }));
 
 describe('useQuotaGuard', () => {
-  const previousDeployMode = process.env.NEXT_PUBLIC_DEPLOY_MODE;
+  const previousDeployMode = process.env.VITE_DEPLOY_MODE;
 
   afterEach(() => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = previousDeployMode;
+    process.env.VITE_DEPLOY_MODE = previousDeployMode;
   });
 
   it('shows toast when sandbox auth token is missing', async () => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
+    process.env.VITE_DEPLOY_MODE = 'sandbox';
     vi.stubGlobal('localStorage', {
       getItem: () => null,
     });

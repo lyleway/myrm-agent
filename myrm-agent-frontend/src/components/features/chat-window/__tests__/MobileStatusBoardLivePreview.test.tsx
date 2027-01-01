@@ -1,16 +1,15 @@
-'use client';
 
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { expectNonNull } from '@/test-utils/expectDefined';
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ back: vi.fn(), push: vi.fn() }),
 }));
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

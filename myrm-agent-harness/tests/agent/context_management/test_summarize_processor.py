@@ -1355,3 +1355,105 @@ def test_preflight_watermark_aligned_with_downstream_aux_guard_across_windows() 
         incremental_guard_ceiling = int(aux_window * _AUX_CONTEXT_SAFETY_RATIO) - 5_000
         for chunk in plan.chunks:
             assert estimate_messages_tokens(chunk) <= incremental_guard_ceiling
+
+
+@pytest.mark.asyncio
+async def test_standalone_summarize_isolates_unknown_summarizer_and_honors_clamped_tail_budget() -> None:
+    """Standalone SummarizeProcessor isolates distinct unknown summarizers and scales tail_budget after runtime clamp."""
+    from types import SimpleNamespace
+
+    from myrm_agent_harness.agent.context_management.infra.runtime_window_clamp import (
+        RUNTIME_CLAMPED_WINDOWS_KEY,
+        resolve_llm_route_key,
+    )
+    from myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor.apply import (
+        assemble_summarized_messages,
+    )
+    from myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor.slicing import (
+        evaluate_summarize_preflight,
+        resolve_effective_main_config,
+        resolve_summarizer_context_window,
+    )
+    from myrm_agent_harness.core.config.model_identity import DEFAULT_MAX_CONTEXT_TOKENS
+    from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
+    main_llm = SimpleNamespace(model="gw/big-1m", api_base="https://gw.example/v1", max_input_tokens=1_000_000)
+    unknown_summarizer = SimpleNamespace(model="local/unknown-small", api_base="http://127.0.0.1:11434")
+    cfg = ContextConfig(max_context_tokens=1_000_000, tail_budget_ratio=0.20)
+
+    # 1. Distinct unknown summarizer must never inherit main's 1M window via config or llm_max_context_tokens.
+    ctx_separate = ProcessorContext(
+        messages=[HumanMessage(content="hello")],
+        user_query="",
+        llm=main_llm,  # type: ignore[arg-type]
+        summarizer_llm=unknown_summarizer,  # type: ignore[arg-type]
+        metadata={"llm_max_context_tokens": 1_000_000, "main_llm_max_context_tokens": 1_000_000},
+    )
+    assert resolve_summarizer_context_window(ctx_separate, cfg, unknown_summarizer) == DEFAULT_MAX_CONTEXT_TOKENS  # type: ignore[arg-type]
+
+    # 2. Runtime-clamped standalone run scales tail_budget and effective config to the clamped window (not 1M).
+    clamped_window = 65_536
+    merged_clamped = {RUNTIME_CLAMPED_WINDOWS_KEY: {resolve_llm_route_key(main_llm): clamped_window}}
+    turns = [
+        HumanMessage(content=f"Turn {i} " + "word " * 2_000)
+        for i in range(30)
+    ]
+    ctx_unclamped = ProcessorContext(
+        messages=list(turns),
+        user_query="",
+        chat_id="standalone-unclamped",
+        llm=main_llm,  # type: ignore[arg-type]
+        summarizer_llm=main_llm,  # type: ignore[arg-type]
+        metadata={"enable_pre_compact_tool_prune": False},
+    )
+    ctx_clamped = ProcessorContext(
+        messages=list(turns),
+        user_query="",
+        chat_id="standalone-clamp",
+        llm=main_llm,  # type: ignore[arg-type]
+        summarizer_llm=main_llm,  # type: ignore[arg-type]
+        merged_context=merged_clamped,
+        metadata={"enable_pre_compact_tool_prune": False},
+    )
+    eff_cfg = resolve_effective_main_config(ctx_clamped, cfg)
+    assert eff_cfg.max_context_tokens == clamped_window
+
+    # evaluate_summarize_preflight passes clamped main_max_ctx into plan_turn_safe_slices so tail excludes only ~13K.
+    verdict, plan = evaluate_summarize_preflight(
+        ctx_clamped,
+        cfg,
+        main_llm,  # type: ignore[arg-type]
+        messages_tokens=estimate_messages_tokens(turns),
+    )
+    assert verdict.is_safe is False and plan is not None
+    planned_count = sum(len(chunk) for chunk in plan.chunks)
+    assert planned_count < len(turns) and planned_count >= len(turns) // 2
+
+    # assemble_summarized_messages trims tail to ~20% of 65K instead of keeping all ~60K under 1M's 200K budget.
+    unclamped_tokens = assemble_summarized_messages(ctx_unclamped, StructuredSummary(user_goal="summary"), cfg)
+    clamped_tokens = assemble_summarized_messages(ctx_clamped, StructuredSummary(user_goal="summary"), cfg)
+    assert clamped_tokens < unclamped_tokens // 2
+    assert len(ctx_clamped.messages) < len(ctx_unclamped.messages)
+
+    # Single-shot SummarizeProcessor.process forwards clamped config to _guarded_summarize.
+    captured_cfg: list[ContextConfig] = []
+
+    async def _fake_guarded(**kwargs: object) -> tuple[list[object], StructuredSummary]:
+        captured_cfg.append(kwargs["config"])  # type: ignore[arg-type]
+        return ([HumanMessage(content="s")], StructuredSummary(user_goal="ok"))
+
+    ctx_single = ProcessorContext(
+        messages=[HumanMessage(content="short history")],
+        user_query="",
+        llm=main_llm,  # type: ignore[arg-type]
+        summarizer_llm=main_llm,  # type: ignore[arg-type]
+        merged_context=merged_clamped,
+        metadata={"enable_pre_compact_tool_prune": False},
+    )
+    with patch(
+        "myrm_agent_harness.agent.context_management.pipeline.processors.summarize_processor.processor._guarded_summarize",
+        side_effect=_fake_guarded,
+    ):
+        await SummarizeProcessor(config=cfg).process(ctx_single)
+    assert len(captured_cfg) == 1
+    assert captured_cfg[0].max_context_tokens == clamped_window

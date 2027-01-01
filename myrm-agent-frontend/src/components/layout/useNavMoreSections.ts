@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl messages (nav, settings.menu, growthDashboard and each tool panel's own namespace)
+ * - use-intl messages (nav, settings.menu, growthDashboard and each tool panel's own namespace)
  * - useConfigStore::enableEvalLab (POS: whether the eval lab is offered)
  * - useWorkbenchStore (POS: workbench visibility)
  * - lib/utilityPanelEvents::UTILITY_PANEL_EVENTS (POS: open events of the globally mounted panels)
@@ -15,20 +15,10 @@
  */
 
 import type { ComponentType } from 'react';
-import { useTranslations } from 'next-intl';
-import {
-  Activity,
-  FlaskConical,
-  FolderTree,
-  PanelRightOpen,
-  Plug,
-  Shield,
-  Telescope,
-  TrendingUp,
-  Wand2,
-} from 'lucide-react';
-import { InvestigationIcon } from 'hugeicons-react';
-import { PuzzlePiece, TreeStructure } from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+import { Activity, FlaskConical, FolderTree, PanelRightOpen, Plug, Shield, Telescope, TrendingUp, Wand2, Search as InvestigationIcon, Puzzle as PuzzlePiece, Network as TreeStructure } from 'lucide-react';
+
+
 import useConfigStore from '@/store/useConfigStore';
 import { useWorkbenchStore } from '@/store/useWorkbenchStore';
 import { UTILITY_PANEL_EVENTS } from '@/lib/utilityPanelEvents';

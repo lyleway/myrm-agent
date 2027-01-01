@@ -79,7 +79,12 @@ class PoolAcquisitionMixin:
     if TYPE_CHECKING:
 
         def _make_page_pool(
-            self, browser_inst: BrowserInstance, context: BrowserContext, *, max_size: int = 10
+            self,
+            browser_inst: BrowserInstance,
+            context: BrowserContext,
+            *,
+            max_size: int = 10,
+            owner_scoped: bool = False,
         ) -> PagePool: ...
 
         async def _get_least_loaded_browser(
@@ -180,7 +185,7 @@ class PoolAcquisitionMixin:
                     extension_attached=isinstance(browser_inst, ExtensionBrowserInstance),
                     guard_egress=self._guards_egress(browser_inst),
                 )
-                new_pool = self._make_page_pool(browser_inst, new_context)
+                new_pool = self._make_page_pool(browser_inst, new_context, owner_scoped=bool(context_key))
 
                 # Under lock: check and insert (prevent duplicate creation)
                 async with self._lock:

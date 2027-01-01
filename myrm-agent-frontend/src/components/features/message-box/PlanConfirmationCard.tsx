@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,7 +16,7 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { submitPlanConfirmResponse } from '@/services/chat';
 import { ApprovalAlreadyResolvedError } from '@/store/chat/streamErrors';

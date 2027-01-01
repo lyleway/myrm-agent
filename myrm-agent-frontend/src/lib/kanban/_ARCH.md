@@ -15,7 +15,7 @@ Frontend helpers for kanban chat activation: localStorage SSOT for target board 
 | `__tests__/kanbanChatBoard.test.ts`     | Test | SSOT, picker visibility, send-block rules, deep link shapes                                                             |
 | `__tests__/kanbanRepos.test.ts`         | Test | 文本拆分（空行、CRLF、重复保留）与每种拒绝原因的文案映射，过宽与受保护文件夹留给通用文案                                |
 | `__tests__/kanbanBlockedReason.test.ts` | Test | 已知原因译成界面语言、未知原因原样、继承属性名不被当成已知原因                                                          |
-| `__tests__/kanbanBlockedCopy.test.ts`   | Test | 用真实 next-intl 翻译器核对中英两个语言包：共享表里每个原因、每种阻塞类型（`BlockKind` 穷尽）与定时到点提示都有文案，没有缺键错误 |
+| `__tests__/kanbanBlockedCopy.test.ts`   | Test | 用真实 use-intl 翻译器核对中英两个语言包：共享表里每个原因、每种阻塞类型（`BlockKind` 穷尽）与定时到点提示都有文案，没有缺键错误 |
 | `__tests__/kanbanDecisionFrame.test.ts` | Test | 决策帧推导单元测试（in_review/blocked/failed/running 状态映射与责任矩阵过滤）                                           |
 
 ## Dependencies

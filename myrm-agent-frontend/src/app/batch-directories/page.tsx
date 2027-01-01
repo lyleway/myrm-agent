@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Batch directory parallel prompt runner — list + create wizard.
@@ -15,8 +14,8 @@
  */
 
 import { useCallback, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Skeleton } from '@/components/primitives/skeleton';

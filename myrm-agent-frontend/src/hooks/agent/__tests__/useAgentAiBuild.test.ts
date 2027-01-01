@@ -10,7 +10,7 @@ const { toastMock, riskToast, stableT } = vi.hoisted(() => ({
   stableT: (key: string) => key,
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: toastMock }));
 vi.mock('@/lib/utils/toast', () => ({ toast: riskToast }));
 vi.mock('@/lib/api', () => ({ getApiUrl: (path: string) => `/api/v1${path}` }));

@@ -8,7 +8,7 @@
  * - prism-react-renderer::Highlight (POS: 语法高亮引擎)
  * - lib/syntax/prism::resolveLanguage (POS: 已注册全部语法的 Prism 与语言校验)
  * - features/files/FileTypeIcon (POS: 文件图标组件)
- * - next-intl::useTranslations (POS: 工具栏与空态文案)
+ * - use-intl::useTranslations (POS: 工具栏与空态文案)
  *
  * [OUTPUT]
  * - DiffViewer: 通用 Diff 对比预览组件
@@ -22,17 +22,16 @@
  * 由 InlineDiffViewer 等表现层组件作为薄包装层引用。
  */
 
-'use client';
 
 import React, { memo, useState, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useTranslations } from 'use-intl';
+import { motion, AnimatePresence } from '@/lib/motion';
 import { X, Copy, Check, SplitSquareHorizontal, AlignJustify, FileEdit, Plus, Minus } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Highlight } from 'prism-react-renderer';
 import { resolveLanguage } from '@/lib/syntax/prism';
 import { syntaxThemeFor, type SyntaxTheme } from '@/lib/syntax/theme';
-import { useTheme } from 'next-themes';
+import { useTheme } from '@/lib/theme';
 import { useDiffParser } from '@/hooks/shared/useDiffParser';
 import type { DiffLine, DiffHunk, SplitPair } from '@/lib/diff/parseUnifiedDiff';
 import { buildSplitPairs, inferLanguage } from '@/lib/diff/parseUnifiedDiff';

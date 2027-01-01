@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * - `@/services/cron` (`getJobDeliveryHealth`, `DeliveryHealth`, `CronJob`)
  * - `./cron-utils` (`connectorCategoryLabelKey`, `connectorCategoryHintKey`, `formatTime`)
  * - `@/lib/utils/relativeTime` (`formatRelativeTime`: how long ago the newest delivery attempt finished)
- * - `next-intl` (`cron.connectorHealthStatus`, `cron.connectorStatus*`, `cron.connectorCategory*`, `cron.connectorFailureStreak`, `cron.connectorLastFailedAt`, `cron.connectorHealthBasis`)
+ * - `use-intl` (`cron.connectorHealthStatus`, `cron.connectorStatus*`, `cron.connectorCategory*`, `cron.connectorFailureStreak`, `cron.connectorLastFailedAt`, `cron.connectorHealthBasis`)
  * - `@/components/primitives/popover` (why a destination is failing and what to do about it, reachable by tap as well as by mouse)
  *
  * [OUTPUT]
@@ -19,7 +18,7 @@
  */
 
 import { memo, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Activity, ChevronDown } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
 import { cn } from '@/lib/utils/classnameUtils';

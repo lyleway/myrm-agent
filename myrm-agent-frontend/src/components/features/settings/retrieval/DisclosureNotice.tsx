@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconShield } from '@/components/features/icons/PremiumIcons';
 
 /** What leaves the machine for the chosen provider. */

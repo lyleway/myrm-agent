@@ -10,18 +10,17 @@
  * - citation：web / mcp / 知识库 / 会话历史四种来源的引用角标（知识库来源经 openKbDrawer 打开侧栏）
  */
 import type React from 'react';
+import dynamic from '@/lib/dynamic';
 import type { Components } from 'react-markdown';
 import { cn } from '@/lib/utils/classnameUtils';
 import { INLINE_CODE_CHIP } from '@/lib/constants/codeblock-theme';
 import LinkPopover from '@/components/features/markdown-render-tools/LinkPopover';
-import CodeBlock from '@/components/features/markdown-render-tools/CodeBlock';
 import InlineHtmlWidget from '@/components/features/markdown-render-tools/InlineHtmlWidget';
 import MermaidChart from '@/components/features/markdown-render-tools/MermaidChart';
 import ThinkTagProcessor from '../markdown-render-tools/ThinkTagProcessor';
 import MarkdownImage from '../markdown-render-tools/MarkdownImage';
 import { getChildrenAsText } from '@/lib/utils/reactUtils';
 import VaultArtifactCard from '../artifacts/VaultArtifactCard';
-import InlineDiffViewer from '../markdown-render-tools/InlineDiffViewer';
 import ResponsiveTable from '../markdown-render-tools/ResponsiveTable';
 import type { Artifact, Source, WikiSourceLevel } from '@/store/chat/types';
 import { buildWikiAssetUrl } from '@/services/wikiService';
@@ -31,6 +30,16 @@ import { detectEmbed, UrlEmbed } from '@/components/features/embeds';
 import { OgCard } from '@/components/features/embeds/OgCard';
 import DeliverableReferenceLink from './DeliverableReferenceLink';
 import { parseDeliverableReference } from '@/lib/deliverable-link/parseDeliverableReference';
+
+const CodeBlock = dynamic(() => import('@/components/features/markdown-render-tools/CodeBlock'), {
+  ssr: false,
+  loading: () => <div className="h-8 animate-pulse rounded bg-muted/50" />,
+});
+
+const InlineDiffViewer = dynamic(() => import('../markdown-render-tools/InlineDiffViewer'), {
+  ssr: false,
+  loading: () => <div className="h-8 animate-pulse rounded bg-muted/50" />,
+});
 
 const INLINE_RENDER_LANGUAGES = new Set(['html', 'svg']);
 

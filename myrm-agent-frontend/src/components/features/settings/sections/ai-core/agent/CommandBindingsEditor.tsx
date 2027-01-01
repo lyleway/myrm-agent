@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import { useId, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useSWR from 'swr';
 import { AlertCircle, ArrowRight, Plus, X } from 'lucide-react';
 import { Button } from '@/components/primitives/button';

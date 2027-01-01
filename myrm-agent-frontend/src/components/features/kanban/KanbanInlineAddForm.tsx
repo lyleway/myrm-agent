@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanInlineAddForm — Two variants of the create-task form embedded in a
@@ -20,7 +19,7 @@
  */
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { ExternalPermissionMode, KanbanTask } from '@/services/kanban';
 import type { AgentListItem } from '@/services/agent';
 import { TIMEOUT_PRESETS } from './kanban-styles';

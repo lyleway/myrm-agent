@@ -6,7 +6,7 @@ import type { SpawnOptionAgent, SpawnOptionProject } from '@/services/remoteAcce
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'zh',
 }));

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -8,7 +7,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { LazyMonacoDiffEditor } from '@/components/features/app-shell/lazy-monaco-editor';
 import type { ArtifactVersion } from '@/store/chat/types';

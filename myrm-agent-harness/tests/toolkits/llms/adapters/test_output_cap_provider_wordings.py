@@ -249,6 +249,40 @@ class TestParseContextWindowLimit:
                 8_192,
                 id="llamacpp-available-context",
             ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "This model's maximum context length is 1024 tokens."}},
+                ),
+                1_024,
+                id="plausible-lower-bound-1024",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "This model's maximum context length is 10485760 tokens."}},
+                ),
+                10_485_760,
+                id="llama4-scout-10m-plus",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {
+                        "error": {
+                            "message": (
+                                "This model's maximum context length is 131072 tokens. "
+                                "However, your messages (including your project plan) resulted in 150000 tokens."
+                            )
+                        }
+                    },
+                ),
+                131_072,
+                id="normal-overflow-mentioning-project-plan",
+            ),
         ],
     )
     def test_parses_explicit_total_context_windows(self, exc: Exception, expected: int) -> None:
@@ -314,6 +348,46 @@ class TestParseContextWindowLimit:
             pytest.param(
                 provider_error("openai", 413, {"error": {"message": "request body size 10485760 exceeds limit 5242880 bytes"}}),
                 id="payload-bytes-413",
+            ),
+            pytest.param(
+                provider_error("openai", 400, {"error": {"message": "This model's maximum context length is 100 tokens."}}),
+                id="implausibly-small-100",
+            ),
+            pytest.param(
+                provider_error("openai", 400, {"error": {"message": "This model's maximum context length is 1023 tokens."}}),
+                id="below-lower-bound-1023",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "This model's maximum context length is 50000000 tokens."}},
+                ),
+                id="above-upper-bound-50m",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "Your plan's maximum context limit is 32000 tokens for free tier users"}},
+                ),
+                id="free-tier-plan-context-limit",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "Your subscription tier has a maximum context window of 32000 tokens."}},
+                ),
+                id="subscription-tier-context-window",
+            ),
+            pytest.param(
+                provider_error(
+                    "openai",
+                    400,
+                    {"error": {"message": "Your plan context limit is 16000 tokens. Upgrade to increase."}},
+                ),
+                id="plan-context-limit-upgrade",
             ),
         ],
     )

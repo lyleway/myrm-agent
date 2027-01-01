@@ -1,5 +1,5 @@
 import { apiRequest } from '@/lib/api';
-import { isMobileRemoteSurface, mobileApiRequest, mobileRemotePost } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 import type { ActiveSessionsResponse } from '@/services/agentFleet';
 
 export type TunnelStatus = {
@@ -89,6 +89,7 @@ export const remoteAccessService = {
     const resolvedPurpose = purpose ?? (chatId ? 'mobile_hub' : 'mobile_hub_list');
     const body = { chat_id: chatId ?? null, purpose: resolvedPurpose };
     if (isMobileRemoteSurface()) {
+      const { mobileRemotePost } = await import('@/lib/mobileRemote');
       return mobileRemotePost<PairingTokenResponse>('/api/v1/remote-access/pairing-token', body);
     }
     return apiRequest<PairingTokenResponse>('/remote-access/pairing-token', {
@@ -99,6 +100,7 @@ export const remoteAccessService = {
 
   async refreshPairingToken(): Promise<PairingTokenResponse> {
     if (isMobileRemoteSurface()) {
+      const { mobileApiRequest } = await import('@/lib/mobileRemote');
       return mobileApiRequest<PairingTokenResponse>('/api/v1/remote-access/pairing-token/refresh', {
         method: 'POST',
       });
@@ -110,6 +112,7 @@ export const remoteAccessService = {
 
   async getMobileSessions(): Promise<ActiveSessionsResponse> {
     if (isMobileRemoteSurface()) {
+      const { mobileApiRequest } = await import('@/lib/mobileRemote');
       return mobileApiRequest<ActiveSessionsResponse>('/api/v1/remote-access/mobile/sessions');
     }
     return apiRequest<ActiveSessionsResponse>('/remote-access/mobile/sessions');
@@ -117,6 +120,7 @@ export const remoteAccessService = {
 
   async getSpawnOptions(): Promise<SpawnOptionsResponse> {
     if (isMobileRemoteSurface()) {
+      const { mobileApiRequest } = await import('@/lib/mobileRemote');
       return mobileApiRequest<SpawnOptionsResponse>('/api/v1/remote-access/mobile/spawn-options');
     }
     return apiRequest<SpawnOptionsResponse>('/remote-access/mobile/spawn-options');
@@ -129,6 +133,7 @@ export const remoteAccessService = {
       initial_message: params.initialMessage,
     };
     if (isMobileRemoteSurface()) {
+      const { mobileRemotePost } = await import('@/lib/mobileRemote');
       return mobileRemotePost<SpawnMobileSessionResponse>('/api/v1/remote-access/mobile/spawn', body);
     }
     return apiRequest<SpawnMobileSessionResponse>('/remote-access/mobile/spawn', {

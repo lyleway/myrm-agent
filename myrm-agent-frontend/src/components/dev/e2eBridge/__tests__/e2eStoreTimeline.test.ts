@@ -117,8 +117,8 @@ describe('condenseStack', () => {
     const raw = [
       'Error',
       '    at Object.setMessages (webpack-internal:///(app-pages-browser)/./src/store/useChatStore.ts:210:9)',
-      '    at loadMessages (http://localhost:3000/_next/static/chunks/messageManagement.ts?v=3:132:35)',
-      '    at http://localhost:3000/_next/static/chunks/app.js:88:12',
+      '    at loadMessages (http://localhost:3000/assets/messageManagement.ts?v=3:132:35)',
+      '    at http://localhost:3000/assets/app.js:88:12',
     ].join('\n');
 
     expect(condenseStack(raw)).toEqual([
@@ -145,12 +145,12 @@ describe('condenseStack', () => {
     // the function names tell the machinery (`setState`) from the writer (`setMessages` and its callers).
     const raw = [
       'Error',
-      '    at http://localhost:14000/_next/static/chunks/20q2_1q8nogq._.js:22864:9',
-      '    at setState (http://localhost:14000/_next/static/chunks/20q2_1q8nogq._.js:22864:9)',
-      '    at store.setState (http://localhost:14000/_next/static/chunks/20q2_1q8nogq._.js:22784:5)',
-      '    at Object.setMessages (http://localhost:14000/_next/static/chunks/store_0vs1bxq._.js:15858:3)',
-      '    at initializeChat (http://localhost:14000/_next/static/chunks/store_0vs1bxq._.js:1661:7)',
-      '    at attachToChat (http://localhost:14000/_next/static/chunks/dev_1kr5oga._.js:900:3)',
+      '    at http://localhost:14000/assets/20q2_1q8nogq._.js:22864:9',
+      '    at setState (http://localhost:14000/assets/20q2_1q8nogq._.js:22864:9)',
+      '    at store.setState (http://localhost:14000/assets/20q2_1q8nogq._.js:22784:5)',
+      '    at Object.setMessages (http://localhost:14000/assets/store_0vs1bxq._.js:15858:3)',
+      '    at initializeChat (http://localhost:14000/assets/store_0vs1bxq._.js:1661:7)',
+      '    at attachToChat (http://localhost:14000/assets/dev_1kr5oga._.js:900:3)',
     ].join('\n');
 
     expect(condenseStack(raw)).toEqual([

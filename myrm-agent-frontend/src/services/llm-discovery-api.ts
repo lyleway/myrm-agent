@@ -50,7 +50,7 @@ export interface ReachabilityResult {
 }
 
 export interface EndpointModelMetadata {
-  source?: 'openai_models' | 'ollama_show';
+  source?: 'openai_models' | 'ollama_show' | 'llamacpp_props';
   total_context_tokens?: number | null;
   max_input_tokens?: number | null;
   max_output_tokens?: number | null;
@@ -192,10 +192,22 @@ export const checkModelReachability = async (config: ModelConfig): Promise<Reach
   }
 };
 
+export const DEFAULT_DISCOVERY_TIMEOUT_SECONDS = 8;
+export const MIN_DISCOVERY_TIMEOUT_SECONDS = 3;
+export const MAX_DISCOVERY_TIMEOUT_SECONDS = 60;
+export const DISCOVERY_CLIENT_TIMEOUT_BUFFER_MS = 10_000;
+
+export function clampDiscoveryTimeoutSeconds(timeoutSeconds?: number): number {
+  if (typeof timeoutSeconds !== 'number' || !Number.isFinite(timeoutSeconds)) {
+    return DEFAULT_DISCOVERY_TIMEOUT_SECONDS;
+  }
+  return Math.min(Math.max(timeoutSeconds, MIN_DISCOVERY_TIMEOUT_SECONDS), MAX_DISCOVERY_TIMEOUT_SECONDS);
+}
+
 export const discoverModelsFromEndpoint = async (
   apiUrl: string,
   apiKey?: string,
-  options?: { providerId?: string; probeModels?: string[] },
+  options?: { providerId?: string; probeModels?: string[]; timeoutSeconds?: number },
 ): Promise<DiscoverModelsResult> => {
   try {
     const payload: Record<string, unknown> = {
@@ -208,9 +220,17 @@ export const discoverModelsFromEndpoint = async (
     if (options?.probeModels && options.probeModels.length > 0) {
       payload.probe_models = options.probeModels;
     }
+    const hasCustomTimeout =
+      typeof options?.timeoutSeconds === 'number' && Number.isFinite(options.timeoutSeconds);
+    const effectiveTimeoutS = clampDiscoveryTimeoutSeconds(options?.timeoutSeconds);
+    if (hasCustomTimeout) {
+      payload.timeout_seconds = effectiveTimeoutS;
+    }
+    const clientTimeoutMs = Math.round(effectiveTimeoutS * 1000) + DISCOVERY_CLIENT_TIMEOUT_BUFFER_MS;
     const response = await apiRequest<DiscoverModelsResult>('/integrations/llm/discover-models', {
       method: 'POST',
       body: JSON.stringify(payload),
+      timeout: clientTimeoutMs,
     });
     return {
       success: response.success ?? false,

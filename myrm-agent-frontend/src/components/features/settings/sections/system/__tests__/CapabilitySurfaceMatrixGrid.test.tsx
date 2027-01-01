@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -15,7 +14,7 @@ import {
 
 const stableT = (key: string, options?: { default?: string }) => options?.default ?? key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

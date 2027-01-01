@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AuthInitializer from '../auth-initializer';
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   usePathname: () => '/chat',
 }));
 vi.mock('@/store/useAuthStore', () => ({
@@ -27,7 +27,7 @@ const PAIRING_FRAGMENT = '#e2ee=desktop-key&pair=secret-token';
 describe('AuthInitializer fetch interceptor', () => {
   const originalLocation = window.location;
   const originalFetch = window.fetch;
-  const originalDeployMode = process.env.NEXT_PUBLIC_DEPLOY_MODE;
+  const originalDeployMode = process.env.VITE_DEPLOY_MODE;
   const network = vi.fn<typeof fetch>();
 
   /** Opens `pathname` as the current page, reached over the LAN. */
@@ -39,7 +39,7 @@ describe('AuthInitializer fetch interceptor', () => {
   }
 
   beforeEach(() => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+    process.env.VITE_DEPLOY_MODE = 'local';
     window.fetch = network;
   });
 
@@ -48,9 +48,9 @@ describe('AuthInitializer fetch interceptor', () => {
     window.fetch = originalFetch;
     Object.defineProperty(window, 'location', { value: originalLocation, writable: true });
     if (originalDeployMode === undefined) {
-      delete process.env.NEXT_PUBLIC_DEPLOY_MODE;
+      delete process.env.VITE_DEPLOY_MODE;
     } else {
-      process.env.NEXT_PUBLIC_DEPLOY_MODE = originalDeployMode;
+      process.env.VITE_DEPLOY_MODE = originalDeployMode;
     }
   });
 

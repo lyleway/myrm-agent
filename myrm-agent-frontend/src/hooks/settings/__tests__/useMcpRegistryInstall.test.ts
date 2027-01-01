@@ -18,7 +18,7 @@ const stableT = Object.assign(
   { has: () => false },
 );
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/hooks/settings/useMcpSecurityGate', () => ({
   gateMcpConfigBatch: mocks.gate,

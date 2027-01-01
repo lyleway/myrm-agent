@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/useProjectStore, @/services/projects, ./ProjectChip, ./ProjectContextMenu,
@@ -14,7 +13,7 @@ import { cn } from '@/lib/utils/classnameUtils';
 import { useProjectStore } from '@/store/useProjectStore';
 import { seedProjectsFromSnapshot } from '@/store/first-screen/restore';
 import type { Project } from '@/services/projects';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import ProjectWorkspaceMount from '@/components/features/project-workspace/ProjectWorkspaceMount';
 import ProjectWorkspaceAdoptDialog from '@/components/features/project-workspace/ProjectWorkspaceAdoptDialog';
 import { ProjectChip, ProjectChipInput } from './ProjectChip';

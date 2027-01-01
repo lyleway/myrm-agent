@@ -1,7 +1,7 @@
 /**
  * [INPUT] store/config/providerTypes::BuiltInProviderId (POS: 内置 LLM Provider ID 枚举)
  * [OUTPUT] BUILT_IN_PROVIDER_ICON_LOADERS: 内置 Provider 品牌 SVG 按需加载映射
- * [POS] model-service 层 LobeHub static SVG 加载器；每个 Provider 独立 dynamic import chunk，零 peer 依赖。
+ * [POS] model-service 层本地 Provider 品牌 SVG 加载器（源自 @lobehub/icons-static-svg v1.102.0，MIT）；每个 Provider 独立 dynamic import chunk，零 peer 依赖。
  */
 
 import type { BuiltInProviderId } from '@/store/config/providerCatalog';
@@ -43,38 +43,38 @@ export const BUILT_IN_PROVIDER_SVG_SLUGS: Record<BuiltInProviderId, string> = {
 };
 
 /**
- * Explicit per-provider dynamic imports — required for webpack/turbopack code splitting.
+ * Explicit per-provider dynamic imports — required for Vite code splitting.
  * Do not replace with template literals.
  */
 export const BUILT_IN_PROVIDER_ICON_LOADERS: Record<BuiltInProviderId, ProviderBrandIconLoader> = {
-  openai: () => import('@lobehub/icons-static-svg/icons/openai.svg'),
-  anthropic: () => import('@lobehub/icons-static-svg/icons/anthropic.svg'),
-  gemini: () => import('@lobehub/icons-static-svg/icons/gemini-color.svg'),
-  deepseek: () => import('@lobehub/icons-static-svg/icons/deepseek-color.svg'),
-  openrouter: () => import('@lobehub/icons-static-svg/icons/openrouter-color.svg'),
-  zai: () => import('@lobehub/icons-static-svg/icons/zai.svg'),
-  xai: () => import('@lobehub/icons-static-svg/icons/xai.svg'),
-  ollama: () => import('@lobehub/icons-static-svg/icons/ollama.svg'),
-  moonshot: () => import('@lobehub/icons-static-svg/icons/moonshot.svg'),
-  lm_studio: () => import('@lobehub/icons-static-svg/icons/lmstudio.svg'),
-  groq: () => import('@lobehub/icons-static-svg/icons/groq.svg'),
-  dashscope: () => import('@lobehub/icons-static-svg/icons/qwen-color.svg'),
-  minimax: () => import('@lobehub/icons-static-svg/icons/minimax-color.svg'),
-  mistral: () => import('@lobehub/icons-static-svg/icons/mistral-color.svg'),
-  together_ai: () => import('@lobehub/icons-static-svg/icons/together-color.svg'),
-  siliconflow: () => import('@lobehub/icons-static-svg/icons/siliconcloud-color.svg'),
-  volcengine: () => import('@lobehub/icons-static-svg/icons/doubao-color.svg'),
-  fireworks_ai: () => import('@lobehub/icons-static-svg/icons/fireworks-color.svg'),
-  azure: () => import('@lobehub/icons-static-svg/icons/azure-color.svg'),
-  spark: () => import('@lobehub/icons-static-svg/icons/spark-color.svg'),
-  perplexity: () => import('@lobehub/icons-static-svg/icons/perplexity-color.svg'),
-  jina_ai: () => import('@lobehub/icons-static-svg/icons/jina.svg'),
-  bedrock: () => import('@lobehub/icons-static-svg/icons/bedrock-color.svg'),
-  xiaomi_mimo: () => import('@lobehub/icons-static-svg/icons/xiaomimimo.svg'),
-  nvidia: () => import('@lobehub/icons-static-svg/icons/nvidia-color.svg'),
-  ai302: () => import('@lobehub/icons-static-svg/icons/ai302-color.svg'),
-  opencode_go: () => import('@lobehub/icons-static-svg/icons/opencode.svg'),
-  vercel_ai_gateway: () => import('@lobehub/icons-static-svg/icons/vercel.svg'),
+  openai: () => import('./icons/openai.svg'),
+  anthropic: () => import('./icons/anthropic.svg'),
+  gemini: () => import('./icons/gemini-color.svg'),
+  deepseek: () => import('./icons/deepseek-color.svg'),
+  openrouter: () => import('./icons/openrouter-color.svg'),
+  zai: () => import('./icons/zai.svg'),
+  xai: () => import('./icons/xai.svg'),
+  ollama: () => import('./icons/ollama.svg'),
+  moonshot: () => import('./icons/moonshot.svg'),
+  lm_studio: () => import('./icons/lmstudio.svg'),
+  groq: () => import('./icons/groq.svg'),
+  dashscope: () => import('./icons/qwen-color.svg'),
+  minimax: () => import('./icons/minimax-color.svg'),
+  mistral: () => import('./icons/mistral-color.svg'),
+  together_ai: () => import('./icons/together-color.svg'),
+  siliconflow: () => import('./icons/siliconcloud-color.svg'),
+  volcengine: () => import('./icons/doubao-color.svg'),
+  fireworks_ai: () => import('./icons/fireworks-color.svg'),
+  azure: () => import('./icons/azure-color.svg'),
+  spark: () => import('./icons/spark-color.svg'),
+  perplexity: () => import('./icons/perplexity-color.svg'),
+  jina_ai: () => import('./icons/jina.svg'),
+  bedrock: () => import('./icons/bedrock-color.svg'),
+  xiaomi_mimo: () => import('./icons/xiaomimimo.svg'),
+  nvidia: () => import('./icons/nvidia-color.svg'),
+  ai302: () => import('./icons/ai302-color.svg'),
+  opencode_go: () => import('./icons/opencode.svg'),
+  vercel_ai_gateway: () => import('./icons/vercel.svg'),
 };
 
 const iconUrlCache = new Map<BuiltInProviderId, string>();

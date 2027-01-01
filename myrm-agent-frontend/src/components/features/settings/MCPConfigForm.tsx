@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { MCPServiceConfig } from '@/store/useConfigStore';
 import type { MCPScanResult } from '@/store/config/types';
 import { useMCPConfig } from '@/hooks/settings/useMCPConfig';

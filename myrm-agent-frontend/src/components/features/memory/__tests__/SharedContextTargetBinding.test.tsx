@@ -15,7 +15,7 @@ const memoryApi = vi.hoisted(() => ({
 const toastMock = vi.hoisted(() => vi.fn());
 const translate = vi.hoisted(() => (key: string) => key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => translate,
 }));
 

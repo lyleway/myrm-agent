@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -11,8 +10,8 @@
  *
  * [POS]
  * Root-level localhost E2E bridge — mounts outside LocalizedProviders Suspense so
- * CDP Chrome E2E can reach attachToChat when Turbopack/RSC is slow under parallel load.
- * The root layout renders it only in non-production builds.
+ * CDP Chrome E2E can reach attachToChat when lazy route hydration is slow under parallel load.
+ * The SPA entry renders it only in non-production builds.
  */
 import E2EChatBridge from '@/components/dev/E2EChatBridge';
 import E2EWikiBridge from '@/components/dev/E2EWikiBridge';

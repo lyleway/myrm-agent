@@ -12,7 +12,6 @@
  * 看板里「由谁执行」选项的唯一数据源。两个答案都到手之前、以及被拒绝的连接上，名称清单是空，选项就不出现，
  * 也不会把一个注定被拒绝的请求发给服务端；`allowed` 让已经交给外部 Agent 的任务在这样的连接上只读。
  */
-'use client';
 
 import { useMemo } from 'react';
 import useSWR from 'swr';

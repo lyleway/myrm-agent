@@ -1,7 +1,6 @@
-'use client';
 
 import { type CSSProperties, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useEmbedConsentStore from '@/store/useEmbedConsentStore';
 import type { EmbedDescriptor } from './providers/types';
 

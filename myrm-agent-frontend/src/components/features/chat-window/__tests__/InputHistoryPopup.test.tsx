@@ -8,7 +8,7 @@ import InputHistoryPopup from '../InputHistoryPopup';
 
 const intl = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 const NOW = new Date('2026-03-15T12:00:00Z').getTime();
 const MINUTE = 60_000;

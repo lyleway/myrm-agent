@@ -1,4 +1,3 @@
-'use client';
 
 export { ModelBreakdown } from './UsageModelBreakdown';
 export { StatCard } from './UsageStatCard';

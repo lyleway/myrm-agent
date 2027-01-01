@@ -15,11 +15,12 @@ const stableT = (key: string, values?: Record<string, unknown>) => {
     quoteRowTooltip: 'Quote selected row to composer for targeted inquiry or partial edit',
     quote: 'Quote to Composer',
     rowScopeLabel: `Row ${values?.row ?? ''}`,
+    previewLimited: `Showing first ${values?.rows} rows and ${values?.columns} columns (preview limit reached)`,
   };
   return map[key] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -116,6 +117,14 @@ describe('DataGrid', () => {
   it('shows totalRows truncation info when provided', () => {
     render(<DataGrid headers={['A']} rows={[['1']]} totalRows={50000} />);
     expect(screen.getByText(/50,000/)).toBeDefined();
+  });
+
+  it('describes a preview-limited sheet without inventing a total row count', () => {
+    render(<DataGrid headers={['A', 'B']} rows={[['1', '2']]} truncated />);
+    expect(
+      screen.getByText('Showing first 1 rows and 2 columns (preview limit reached)'),
+    ).toBeDefined();
+    expect(screen.queryByText(/of/)).toBeNull();
   });
 
   it('gives a column the same width in the header and in every row, so the columns stay in line', () => {

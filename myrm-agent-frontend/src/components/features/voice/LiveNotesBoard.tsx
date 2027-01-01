@@ -10,10 +10,9 @@
  * items produced during a live meeting with a responsive, dual-theme layout.
  */
 
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ClipboardList, ListChecks, MessageSquareQuote, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { LiveMeetingSnapshot } from '@/services/liveMeeting';

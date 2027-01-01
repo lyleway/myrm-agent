@@ -7,7 +7,7 @@ import {
   IconTrash,
   IconUpload,
 } from '@/components/features/icons/PremiumIcons';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Switch } from '@/components/primitives/switch';
 import { Button } from '@/components/primitives/button';
 import { MCPServiceConfig } from '@/store/useConfigStore';

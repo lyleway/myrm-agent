@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +8,7 @@ import useDesktopControlApprovalStore from '@/store/useDesktopControlApprovalSto
 
 const mockApiRequest = vi.fn();
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 vi.mock('@/lib/api', () => ({
   apiRequest: (...args: unknown[]) => mockApiRequest(...args),

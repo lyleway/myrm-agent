@@ -1,4 +1,3 @@
-'use client';
 
 import { useVoicePttListener } from '@/hooks/voice/useVoicePttListener';
 

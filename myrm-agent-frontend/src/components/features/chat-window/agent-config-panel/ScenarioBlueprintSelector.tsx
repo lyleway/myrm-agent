@@ -1,8 +1,8 @@
-'use client';
 
+import { Network as AiNetworkIcon } from 'lucide-react';
 import { memo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
-import { AiNetworkIcon } from 'hugeicons-react';
+import { useTranslations } from 'use-intl';
+
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';

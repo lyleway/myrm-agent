@@ -25,10 +25,11 @@ afterEach(() => {
 });
 
 describe('prepareSttSocketUrl', () => {
-  it('starts the ticket trade at once, before anyone asks for the address', () => {
+  it('starts the ticket trade at once, before anyone asks for the address', async () => {
+    vi.useRealTimers();
     prepareSttSocketUrl();
 
-    expect(mintVoiceTicket).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mintVoiceTicket).toHaveBeenCalledTimes(1));
   });
 
   it('puts the ticket, and only the ticket, in the address of a paired phone', async () => {

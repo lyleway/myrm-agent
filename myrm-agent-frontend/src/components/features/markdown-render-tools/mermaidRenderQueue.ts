@@ -2,7 +2,7 @@
  * Global Mermaid Serial Render Queue and 10s Watchdog
  *
  * [WHY]
- * mermaid.js (especially v11+) uses internal temporary DOM elements during `render()`
+ * 渲染器可能在共享输出中产生临时 DOM；串行队列与 10 秒看门狗保证任务顺序与不永久卡死
  * and does not support concurrent renders. When multiple diagrams or documents render concurrently,
  * DOM race conditions cause pending promises that never resolve or reject, permanently locking up the UI.
  *
@@ -12,9 +12,9 @@
  * 3. 1-shot auto-retry with DOM cleanup before throwing non-blocking error.
  */
 
-import type mermaid from 'mermaid';
-
-type MermaidLib = typeof mermaid;
+export interface MermaidRenderEngine {
+  render(id: string, code: string): Promise<{ svg: string }>;
+}
 
 export interface MermaidRenderResult {
   svg: string;
@@ -30,7 +30,7 @@ export class MermaidRenderTimeoutError extends Error {
 interface QueueTask {
   chartId: string;
   code: string;
-  mermaidLib: MermaidLib;
+  mermaidLib: MermaidRenderEngine;
   timeoutMs: number;
   resolve: (result: MermaidRenderResult) => void;
   reject: (reason: unknown) => void;
@@ -43,7 +43,7 @@ class MermaidRenderQueue {
   private isProcessing = false;
 
   public async render(
-    mermaidLib: MermaidLib,
+    mermaidLib: MermaidRenderEngine,
     chartId: string,
     code: string,
     timeoutMs = DEFAULT_WATCHDOG_TIMEOUT_MS,

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * KanbanExternalModeField — whether the external agent a new task is given asks before it acts or works on its own.
@@ -19,7 +18,7 @@
  */
 
 import { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import type { ExternalPermissionMode } from '@/services/kanban';
 import { COMPACT_FIELD_CLASS } from './kanban-styles';

@@ -12,10 +12,9 @@
  * 与 YOLO 模式互斥：YOLO 开启时做任何选择（含点击当前项）都先关闭 YOLO。
  * 选择后通过 security_preset 字段随消息发送至 server。
  */
-'use client';
 
 import { cn } from '@/lib/utils/classnameUtils';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/primitives/tooltip';
 import {
   DropdownMenu,

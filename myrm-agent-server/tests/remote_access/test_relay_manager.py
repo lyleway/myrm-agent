@@ -13,6 +13,7 @@ from app.config.settings import settings
 from app.remote_access.relay import LinkState, RelayConfigError, RelayManager
 from app.remote_access.relay import manager as manager_module
 from app.remote_access.relay.config import load_settings
+from app.server.runtime_dev_info import get_runtime_dev_info
 from tests.support.relay_rig import FAST_BACKOFF, STEP_SECONDS, TOKEN, FakeRelay, WebUI
 
 _OTHER_TOKEN = "o" * 32
@@ -22,6 +23,7 @@ _OTHER_TOKEN = "o" * 32
 def _local_state(tmp_path: Path, webui: WebUI, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
     monkeypatch.setattr(settings.webui, "port", webui.port)
+    monkeypatch.setattr(manager_module, "get_runtime_dev_info", lambda: {**get_runtime_dev_info(), "backend_port": webui.port})
     monkeypatch.setattr(manager_module, "is_sandbox", lambda: False)
 
 

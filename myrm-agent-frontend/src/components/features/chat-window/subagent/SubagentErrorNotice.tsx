@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -12,7 +11,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ShieldAlert, XCircle } from 'lucide-react';
 import type { SubagentNode } from '@/store/chat/useSubagentStore';
 

@@ -9,7 +9,10 @@ vi.mock('@/lib/deploy-mode', () => ({
   isRemoteGatewayActive: () => deploy.remote,
 }));
 vi.mock('@/lib/tauri', () => tauri);
-vi.mock('@/lib/api', () => api);
+vi.mock('@/lib/api', async () => {
+  const { ApiError } = await import('@/lib/api-error');
+  return { ...api, ApiError };
+});
 
 import en from '../../../../locales/en.json';
 import { losesHistory } from '../counts';
@@ -124,6 +127,12 @@ describe('restart planning', () => {
     expect(planRestart('process')).toBe('desktop');
     await performRestart('desktop');
     expect(tauri.invokeTauriCommand).toHaveBeenCalledWith('restart_app');
+  });
+
+  it('maps a desktop busy-restart refusal to HTTP 409 for the UI', async () => {
+    deploy.tauri = true;
+    tauri.invokeTauriCommand.mockRejectedValueOnce(new Error('RESTART_BUSY: Cannot restart while 1 active agent task is running'));
+    await expect(performRestart('desktop')).rejects.toMatchObject({ name: 'ApiError', code: 409 });
   });
 
   it('does not restart the local app when the desktop talks to a remote backend', () => {

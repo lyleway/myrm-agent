@@ -8,6 +8,7 @@
 - CodedReason: the English reason text (for the model and the audit trail) that remembers its code and subject
 - HUMAN_ONLY_CODES / is_human_only: the asks no automatic approver may settle
 - is_protected_instruction_write: whether an ask is the one for a write to a protected instruction file
+- credential_fill_reason: the ask for filling a saved login, subject the credential's label
 
 [POS]
 The seam between the engine, which writes a reason once in English, and the cards (web, channel), which word the
@@ -32,14 +33,19 @@ class ApprovalReasonCode(StrEnum):
     SENSITIVE_FILE = "sensitive_file"
     DOMAIN_REQUIRES_APPROVAL = "domain_requires_approval"
     SHELL_THREAT = "shell_threat"
+    CREDENTIAL_FILL = "credential_fill"
 
 
 # The writes that decide what runs for the user later without their further say: the instruction files every session
-# obeys, and the hooks and settings git runs by itself. The automatic approvers judge a call by what the model says
-# about it, a page the agent just read can have written that text, and an allowlist entry answers for a call the
-# user saw earlier, so a person alone answers these.
+# obeys, and the hooks and settings git runs by itself; and a fill of a saved login, which hands a secret to the page
+# the agent is on. The automatic approvers judge a call by what the model says about it, a page the agent just read can
+# have written that text, and an allowlist entry answers for a call the user saw earlier, so a person alone answers these.
 HUMAN_ONLY_CODES: frozenset[ApprovalReasonCode] = frozenset(
-    {ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE, ApprovalReasonCode.GIT_METADATA_WRITE}
+    {
+        ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE,
+        ApprovalReasonCode.GIT_METADATA_WRITE,
+        ApprovalReasonCode.CREDENTIAL_FILL,
+    }
 )
 
 
@@ -81,3 +87,11 @@ def is_protected_instruction_write(reason: str) -> TypeGuard[CodedReason]:
     ask's subject, the file name.
     """
     return isinstance(reason, CodedReason) and reason.code is ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE
+
+
+def credential_fill_reason(label: str) -> CodedReason:
+    """The ask for filling a saved login; its subject is the credential's label, which the card names.
+
+    The secret never reaches the reason: it stays in the vault until the fill is approved.
+    """
+    return CodedReason("Filling a saved credential requires approval", ApprovalReasonCode.CREDENTIAL_FILL, label)

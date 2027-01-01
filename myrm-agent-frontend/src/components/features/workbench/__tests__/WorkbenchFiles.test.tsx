@@ -11,7 +11,7 @@ const WORKSPACE = '/vault/chat-1';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -40,7 +40,7 @@ const renderEntries = (entries: FileEntry[], onFileClick?: (file: FileEntry) => 
     </div>
   ));
 
-vi.mock('next/dynamic', () => ({
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     if (String(loader).includes('WorkspaceFilePreview')) {
       return ({ file, workspace, onClose }: PreviewStubProps) => (

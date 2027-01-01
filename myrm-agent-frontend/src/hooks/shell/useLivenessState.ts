@@ -15,6 +15,7 @@
  * share a single setInterval (no duplicate polling).
  */
 import { useSyncExternalStore } from 'react';
+import { getApiUrl } from '@/lib/api-url';
 
 export type LivenessState = 'busy' | 'idle' | 'degraded' | 'draining' | 'offline';
 
@@ -69,7 +70,7 @@ function notify(): void {
 
 async function poll(): Promise<void> {
   try {
-    const res = await fetch('/api/v1/health/liveness', { cache: 'no-store' });
+    const res = await fetch(getApiUrl('/health/liveness'), { cache: 'no-store' });
     if (!res.ok) {
       currentData = { state: 'degraded', activeCount: 0, tooltip: buildTooltip('degraded', 0) };
       notify();

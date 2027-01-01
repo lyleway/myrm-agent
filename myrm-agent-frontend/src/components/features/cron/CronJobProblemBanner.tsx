@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,7 @@
  * controls away, except after a loop-guard break, whose internal error text is not for the user.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { CronJob } from '@/services/cron';
 import { pauseReasonLabelKey } from './cron-utils';
 

@@ -1,8 +1,7 @@
-'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { getConfigSyncManager } from '@/services/config';
 import type { SecurityDashboardSettingsConfigValue } from '@/services/config/types';
 import type { SecuritySetupHints } from './types';

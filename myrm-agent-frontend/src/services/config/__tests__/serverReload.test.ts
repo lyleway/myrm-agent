@@ -3,7 +3,7 @@
  * base and reaches the subscribers, an edit the server has not seen survives, and nothing is announced twice.
  */
 
-import { cloneDeep } from 'lodash-es';
+import { deepClone } from '@/lib/utils/objectUtils';
 import { describe, expect, it, vi } from 'vitest';
 import { reloadKeysFromServer } from '../serverReload';
 import type { ConfigAdapter, ConfigKey, ConfigRecord } from '../types';
@@ -18,8 +18,8 @@ const record = (key: ConfigKey, value: unknown, version: string): ConfigRecord =
 function reloadContext(cached: ConfigRecord[], onServer: ConfigRecord[]) {
   const getAll = vi.fn().mockResolvedValue(new Map(onServer.map((entry) => [entry.key, entry])));
   const notify = vi.fn();
-  const cache = new Map(cached.map((entry) => [entry.key, cloneDeep(entry)]));
-  const baseCache = new Map(cached.map((entry) => [entry.key, cloneDeep(entry)]));
+  const cache = new Map(cached.map((entry) => [entry.key, deepClone(entry)]));
+  const baseCache = new Map(cached.map((entry) => [entry.key, deepClone(entry)]));
   return { ctx: { adapter: { getAll } as unknown as ConfigAdapter, cache, baseCache, notify }, getAll, notify };
 }
 
@@ -66,7 +66,7 @@ describe('reloadKeysFromServer', () => {
     const acknowledged = record('personalSettings', { systemInstructions: 'Answer in German.' }, '1000_9');
     getAll.mockImplementation(async () => {
       ctx.cache.set('personalSettings', acknowledged);
-      ctx.baseCache.set('personalSettings', cloneDeep(acknowledged));
+      ctx.baseCache.set('personalSettings', deepClone(acknowledged));
       return new Map([['personalSettings', answeredEarlier]]);
     });
 
@@ -79,7 +79,7 @@ describe('reloadKeysFromServer', () => {
 
   it('does not announce a key the cache already holds at the server version', async () => {
     const current = record('personalSettings', { systemInstructions: 'Answer in French.' }, '1000_5');
-    const { ctx, notify } = reloadContext([current], [cloneDeep(current)]);
+    const { ctx, notify } = reloadContext([current], [deepClone(current)]);
 
     await reloadKeysFromServer(ctx, ['personalSettings']);
 

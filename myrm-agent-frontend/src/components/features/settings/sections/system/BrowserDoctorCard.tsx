@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Browser diagnostics card: runs the doctor, shows a plain-language summary and cleans orphaned automation leftovers.
@@ -16,7 +15,8 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { getApiUrl } from '@/lib/api-url';
+import { useTranslations } from 'use-intl';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -142,7 +142,7 @@ const BrowserDoctorCard = memo(() => {
       setError(null);
       try {
         const qs = includeLaunchTest ? '?launch_test=true' : '?launch_test=false';
-        const resp = await fetch(`/api/v1/health/browser/doctor${qs}`);
+        const resp = await fetch(getApiUrl(`/health/browser/doctor${qs}`));
         if (!resp.ok) {
           throw new Error(await readApiErrorDetail(resp, t('loadFailed')));
         }

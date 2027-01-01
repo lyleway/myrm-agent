@@ -5,7 +5,7 @@
  * meanwhile).
  */
 
-import { cloneDeep } from 'lodash-es';
+import { deepClone } from '@/lib/utils/objectUtils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyReplayedChanges, buildLocalRecord, recordSyncedChanges } from '../localWrites';
 import type { ConfigChange, ConfigKey, ConfigRecord } from '../types';
@@ -30,8 +30,8 @@ const change = (key: ConfigKey, value: unknown): ConfigChange => ({
 /** Caches that hold `cached` as the copy and, separately, as the merge base. */
 function cachesHolding(cached: ConfigRecord[]) {
   return {
-    cache: new Map(cached.map((entry) => [entry.key, cloneDeep(entry)])),
-    baseCache: new Map(cached.map((entry) => [entry.key, cloneDeep(entry)])),
+    cache: new Map(cached.map((entry) => [entry.key, deepClone(entry)])),
+    baseCache: new Map(cached.map((entry) => [entry.key, deepClone(entry)])),
   };
 }
 

@@ -206,8 +206,8 @@ describe('single-message export', () => {
       const mockCanvas = {
         toBlob: vi.fn((cb: (blob: Blob | null) => void) => cb(mockBlob)),
       };
-      const mockHtml2canvas = vi.fn().mockResolvedValue(mockCanvas);
-      vi.doMock('html2canvas', () => ({ default: mockHtml2canvas }));
+      const mockDomToCanvas = vi.fn().mockResolvedValue(mockCanvas);
+      vi.doMock('modern-screenshot', () => ({ domToCanvas: mockDomToCanvas }));
 
       const origCreateElement = document.createElement.bind(document);
       const linkMock = { href: '', download: '', click: vi.fn(), style: {} };
@@ -227,28 +227,26 @@ describe('single-message export', () => {
       const message = createMockMessage();
       await downloadImage(element, message, false);
 
-      expect(mockHtml2canvas).toHaveBeenCalledWith(element, expect.objectContaining({ scale: 2 }));
+      expect(mockDomToCanvas).toHaveBeenCalledWith(element, expect.objectContaining({ scale: 2 }));
       expect(linkMock.click).toHaveBeenCalled();
       expect(linkMock.download).toContain('.png');
     });
 
-    it('should redact sensitive text in onclone sandbox without mutating original DOM', async () => {
+    it('should redact sensitive text in cloned sandbox without mutating original DOM', async () => {
       const mockBlob = new Blob(['test'], { type: 'image/png' });
       let clonedTargetCaptured: HTMLElement | null = null;
       const mockCanvas = {
         toBlob: vi.fn((cb: (blob: Blob | null) => void) => cb(mockBlob)),
       };
-      const mockHtml2canvas = vi
+      const mockDomToCanvas = vi
         .fn()
-        .mockImplementation((target: HTMLElement, options?: { onclone?: (doc: Document, el: HTMLElement) => void }) => {
-          if (options?.onclone) {
-            const cloned = target.cloneNode(true) as HTMLElement;
-            options.onclone(document, cloned);
-            clonedTargetCaptured = cloned;
-          }
+        .mockImplementation((target: HTMLElement, options?: { onCloneNode?: (cloned: Node) => void }) => {
+          const cloned = target.cloneNode(true) as HTMLElement;
+          options?.onCloneNode?.(cloned);
+          clonedTargetCaptured = cloned;
           return Promise.resolve(mockCanvas);
         });
-      vi.doMock('html2canvas', () => ({ default: mockHtml2canvas }));
+      vi.doMock('modern-screenshot', () => ({ domToCanvas: mockDomToCanvas }));
 
       const origCreateElement = document.createElement.bind(document);
       const linkMock = { href: '', download: '', click: vi.fn(), style: {} };
@@ -269,7 +267,7 @@ describe('single-message export', () => {
       const message = createMockMessage();
       await downloadImage(element, message, true);
 
-      expect(mockHtml2canvas).toHaveBeenCalledWith(element, expect.objectContaining({ scale: 2 }));
+      expect(mockDomToCanvas).toHaveBeenCalledWith(element, expect.objectContaining({ scale: 2 }));
       expect(clonedTargetCaptured).not.toBe(element);
       expect((clonedTargetCaptured as HTMLElement | null)?.textContent).toContain('[REDACTED_API_KEY]');
       expect(element.textContent).toContain('sk-proj-');
@@ -280,8 +278,8 @@ describe('single-message export', () => {
       const mockCanvas = {
         toBlob: vi.fn((cb: (blob: Blob | null) => void) => cb(null)),
       };
-      const mockHtml2canvas = vi.fn().mockResolvedValue(mockCanvas);
-      vi.doMock('html2canvas', () => ({ default: mockHtml2canvas }));
+      const mockDomToCanvas = vi.fn(async () => mockCanvas);
+      vi.doMock('modern-screenshot', () => ({ domToCanvas: mockDomToCanvas }));
 
       const { downloadMessageAsImage: downloadImage } = await import('../chatExport');
       const element = document.createElement('div');

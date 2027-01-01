@@ -22,7 +22,9 @@ Layer 2 (quote-stripped, BLOCK):
   ``;`` chains commands like ``&&`` does and is no threat of its own.
   Inline Python (``python -c`` among other commands) is no pattern of that text: ``inline_python`` reads it from the
   words of each command line, so a run behind a wrapper, a path or interpreter options is found and a sentence that
-  only names it is not.
+  only names it is not. A named-pipe reverse shell (``named_pipe_reverse_shell``), an awk program that starts a command
+  (``awk_program_escape``) and a deletion of the home directory (``home_directory_delete``) are read the same way, so the
+  quoting, escaping or spelling around them does not hide them.
 
 Layer 2.5 (ORIGINAL reading, ESCALATE):
   SQL statement guard — detects destructive SQL in DB client commands
@@ -56,6 +58,9 @@ Consumers:
 
 [INPUT]
 - security.inline_python::find_inline_python (POS: Word-level reader of ``python -c`` for the shell command analyzer, so the refusal judges what a shell starts and not what a command line mentions)
+- security.named_pipe_reverse_shell::find_named_pipe_reverse_shell (POS: Word-level reader of the named-pipe reverse shell, so the refusal judges what a shell runs and not how the line is spelled)
+- security.awk_program_escape::find_awk_program_escape (POS: Word-level reader of awk programs that start a command or open a socket, so quoting around the program does not hide it)
+- security.home_directory_delete::find_home_directory_delete (POS: Word-level reader of deletions of the home directory, so the refusal judges the path deleted and not its spelling)
 - security.shell_command_readings::command_readings, UNREAD_EVIDENCE (POS: The texts the rule tables are matched against, bounded; says when a line does not fit them)
 - security.protected_instruction_command::protected_instruction_mutation_target (POS: The shell-side reading of the protected instruction files, shared with the permission engine and the allow-always guard)
 - security.shell_command_rules (POS: Pattern catalogue for layers 1-3; this module holds the engine)
@@ -82,7 +87,10 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from .awk_program_escape import AWK_PROGRAM_ESCAPE, find_awk_program_escape
+from .home_directory_delete import HOME_DIRECTORY_DELETE, find_home_directory_delete
 from .inline_python import find_inline_python
+from .named_pipe_reverse_shell import NAMED_PIPE_REVERSE_SHELL, find_named_pipe_reverse_shell
 from .protected_instruction_command import protected_instruction_mutation_target
 from .shell_command_readings import UNREAD_EVIDENCE, command_readings
 from .shell_command_rules import (
@@ -269,6 +277,12 @@ def analyze_command(command: str) -> tuple[CommandThreat, ...]:
         threats.extend(_reading_threats(reading))
     if (inline_python := find_inline_python(readings.lines)) is not None:
         threats.append(CommandThreat(ThreatLevel.BLOCK, "dangerous_command", PYTHON_INLINE_EXECUTION, inline_python))
+    if (pipe_line := find_named_pipe_reverse_shell(readings.lines)) is not None:
+        threats.append(CommandThreat(ThreatLevel.BLOCK, "dangerous_command", NAMED_PIPE_REVERSE_SHELL, pipe_line))
+    if (awk_line := find_awk_program_escape(readings.lines)) is not None:
+        threats.append(CommandThreat(ThreatLevel.BLOCK, "dangerous_command", AWK_PROGRAM_ESCAPE, awk_line))
+    if (home_line := find_home_directory_delete(readings.lines)) is not None:
+        threats.append(CommandThreat(ThreatLevel.BLOCK, "dangerous_command", HOME_DIRECTORY_DELETE, home_line))
     if not readings.complete:
         threats.append(_UNREAD_THREAT)
     return tuple(sorted(dict.fromkeys(threats), key=lambda threat: threat.level is not ThreatLevel.BLOCK))

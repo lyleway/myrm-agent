@@ -9,7 +9,7 @@ import { useCompactedSummaryState, type ContextBranchForkDiag } from '../useComp
 import { archived, branch, kit } from './compactedSummaryKit';
 import { setUpSummaryTest } from './compactedSummarySetup';
 
-vi.mock('next/navigation', async () => (await import('./compactedSummaryKit')).navigationMock());
+vi.mock('@/lib/router', async () => (await import('./compactedSummaryKit')).navigationMock());
 vi.mock('@/services/chat', async () => (await import('./compactedSummaryKit')).chatServiceMock());
 vi.mock('@/services/i18nToastService', async () => (await import('./compactedSummaryKit')).toastServiceMock());
 

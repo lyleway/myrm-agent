@@ -29,7 +29,7 @@ def shared_ui_probe_ok(*, timeout_sec: float = 12.0) -> bool:
 
 
 def shared_client_hot_ok() -> bool:
-    """HTTP 200 alone is insufficient — Turbopack can stall with app-shell-skeleton."""
+    """HTTP 200 alone is insufficient — a stalled client hydration can leave only the app-shell skeleton."""
     try:
         from e2e_core.frontend_epoch import (
             read_frontend_epoch,

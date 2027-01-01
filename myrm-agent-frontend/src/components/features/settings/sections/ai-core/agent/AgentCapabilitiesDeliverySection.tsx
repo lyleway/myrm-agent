@@ -1,4 +1,3 @@
-'use client';
 
 import { Switch } from '@/components/primitives/switch';
 import type { CapabilitiesSectionProps } from './AgentCapabilitiesTab';

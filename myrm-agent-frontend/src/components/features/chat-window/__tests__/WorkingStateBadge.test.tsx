@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { render, screen, waitFor } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import useChatStore from '@/store/useChatStore';
@@ -11,13 +11,13 @@ import WorkingStateBadge from '../WorkingStateBadge';
 const getWorkingState = vi.hoisted(() => vi.fn());
 
 vi.mock('@/services/memory', () => ({ getWorkingState }));
-vi.mock('next-intl', async (importOriginal) => importOriginal<typeof import('next-intl')>());
+vi.mock('use-intl', async (importOriginal) => importOriginal<typeof import('use-intl')>());
 
 function renderBadge(chatId?: string) {
   return render(
-    <NextIntlClientProvider locale="en" messages={en}>
+    <IntlProvider locale="en" messages={en}>
       <WorkingStateBadge chatId={chatId} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

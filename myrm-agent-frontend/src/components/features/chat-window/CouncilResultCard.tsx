@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/store/chat/types/messages::CouncilResultView (POS: 多专家 Council 编排结构化会商结果数据模型)
- * - next-intl::useTranslations
+ * - use-intl::useTranslations
  *
  * [OUTPUT]
  * - CouncilResultCard: 结构化多专家交叉质询与首席仲裁折叠渲染卡片
@@ -13,7 +12,7 @@
  */
 
 import React, { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Users, CheckCircle2, AlertTriangle, ListOrdered, ChevronDown, ChevronUp, Bot } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { CouncilResultView } from '@/store/chat/types/messages';

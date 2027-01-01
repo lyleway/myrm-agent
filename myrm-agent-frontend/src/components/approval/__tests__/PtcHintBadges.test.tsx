@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, render, screen } from '@testing-library/react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '#locales/en.json';
 import zh from '#locales/zh.json';
@@ -8,7 +8,7 @@ import type { MockLocale } from '@/test-utils/realIntl';
 
 const { intl } = vi.hoisted(() => ({ intl: { locale: 'en' as MockLocale } }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 
 import PtcHintBadges from '../PtcHintBadges';
 

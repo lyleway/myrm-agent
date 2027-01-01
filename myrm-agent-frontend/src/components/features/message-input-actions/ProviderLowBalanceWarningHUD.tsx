@@ -1,11 +1,10 @@
-'use client';
 
 /**
  * [INPUT]
  * @/store/useProviderBalanceStore (POS: gauge state for current provider)
  * @/store/useProviderStore (POS: defaultModelConfig / providers)
  * @/store/useChatStore (POS: agentConfig & updateAgentConfig)
- * next-intl (POS: i18n copy)
+ * use-intl (POS: i18n copy)
  *
  * [OUTPUT]
  * ProviderLowBalanceWarningHUD: non-blocking floating banner warning about depleted provider quota
@@ -16,7 +15,7 @@
  */
 
 import { memo, useState, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, ArrowRight, X } from 'lucide-react';
 import useProviderBalanceStore from '@/store/useProviderBalanceStore';
 import useProviderStore from '@/store/useProviderStore';

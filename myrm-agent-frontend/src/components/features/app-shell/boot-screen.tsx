@@ -1,7 +1,6 @@
-'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import BrandLogo from '@/components/features/app-shell/BrandLogo';
 import { markBootScreenShown } from '@/components/features/app-shell/boot-screen-gate';
 import { cn } from '@/lib/utils/classnameUtils';

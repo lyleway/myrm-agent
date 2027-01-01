@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -13,7 +12,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, Database, GitFork, RefreshCw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/store/useRetrievalStore::embeddingApplied (POS: 向量模型是否已生效), @/components/primitives/tooltip (POS: 悬浮提示)
@@ -6,7 +5,7 @@
  * [POS] 记忆面板的头部展示组件：记忆开启但向量模型未生效时提示当前为关键词检索模式。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconBook, IconSparkles } from '@/components/features/icons/PremiumIcons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/primitives/tooltip';
 import { cn } from '@/lib/utils/classnameUtils';

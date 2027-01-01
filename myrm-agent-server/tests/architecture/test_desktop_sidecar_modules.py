@@ -26,11 +26,10 @@ from tests.support.desktop_release import sidecar_build_module, sidecar_module, 
 # The conftest leaves test_desktop_* to desktop-contracts.yml; this mark also puts the file in the architecture gate.
 pytestmark = pytest.mark.architecture
 
-# Code that loads Python from a file path rather than by module name. Such a file is not a module: it has to be shipped
-# as data (`script_data_options`), so a new reader must be registered here with how its files reach the bundle.
-_PATH_LOADERS = {
-    "myrm_agent_harness/toolkits/browser/tools/manage.py": "browser domain skill tool scripts, shipped by domain_tool_scripts",
-}
+# Code that loads Python from a file path rather than by module name. Such a file is not a module, so it has to be
+# shipped as data; a new reader must be registered here with how its files reach the bundle. None exists today: the
+# built-in domain tools are modules that a static registry imports.
+_PATH_LOADERS: dict[str, str] = {}
 _PATH_LOADING_CALLS = frozenset({"spec_from_file_location", "SourceFileLoader", "run_path"})
 
 # Provider code that imports an SDK at module level, where the import fails without the package: that channel cannot be
@@ -90,15 +89,12 @@ def test_every_provider_the_channel_registry_imports_by_name_is_in_the_inventory
     assert {name: module for name, module in wanted.items() if module not in in_inventory} == {}
 
 
-def test_every_python_file_of_the_server_and_the_harness_is_a_module_or_a_shipped_script(
-    build: ModuleType, inventory: ModuleType
-) -> None:
+def test_every_python_file_of_the_server_and_the_harness_is_a_module(build: ModuleType, inventory: ModuleType) -> None:
     modules = _modules(build, inventory)
-    scripts = inventory.domain_tool_scripts(build.HARNESS_SOURCE_DIR)
 
     # A file the inventory skipped changes these counts, which are taken by a walk of their own.
     assert len(modules[inventory.SERVER_PACKAGE]) == len(list(_python_files(build.SERVER_ROOT / "app")))
-    assert len(modules[inventory.HARNESS_PACKAGE]) + len(scripts) == len(list(_python_files(build.HARNESS_SOURCE_DIR)))
+    assert len(modules[inventory.HARNESS_PACKAGE]) == len(list(_python_files(build.HARNESS_SOURCE_DIR)))
     for names in modules.values():
         assert len(names) == len(set(names)), "a module appears twice"
 
@@ -115,36 +111,30 @@ def test_the_walk_finds_modules_whatever_the_init_files_say(inventory: ModuleTyp
     assert inventory.package_modules(tree, "pkg") == ["pkg", "pkg.a", "pkg.a.m", "pkg.b.n", "pkg.b.c.o"]
 
 
-def test_a_python_file_that_is_no_module_and_no_declared_script_fails_the_build(inventory: ModuleType, tmp_path: Path) -> None:
+def test_a_python_file_whose_name_is_no_identifier_fails_the_build(inventory: ModuleType, tmp_path: Path) -> None:
     script = tmp_path / "pkg" / "x-com" / "tool.py"
     script.parent.mkdir(parents=True)
     script.write_text("", encoding="utf-8")
 
     with pytest.raises(ValueError, match="cannot be imported by name"):
         inventory.package_modules(tmp_path / "pkg", "pkg")
-    assert inventory.package_modules(tmp_path / "pkg", "pkg", {script}) == []
 
 
-def test_the_domain_tool_scripts_are_the_python_files_of_the_builtin_skills_and_ship_as_data(
+def test_the_builtin_domain_tools_are_bundled_as_modules_and_their_manifests_as_data(
     build: ModuleType, inventory: ModuleType
 ) -> None:
     harness = build.HARNESS_SOURCE_DIR
-    declared = set(inventory.domain_tool_scripts(harness))
-    on_disk = set(_python_files(harness / inventory.DOMAIN_SKILLS_DIR))
-    sep = ";" if build.SYSTEM == "windows" else ":"
-    cmd = build.pyinstaller_command(Path("python"), Path("work"))
-    added = {
-        Path(source): PurePosixPath(destination)
-        for spec in (value for flag, value in zip(cmd, cmd[1:], strict=False) if flag == "--add-data")
-        for source, destination in [spec.rsplit(sep, 1)]
+    modules = set(_modules(build, inventory)[inventory.HARNESS_PACKAGE])
+    skill_modules = {
+        ".".join((inventory.HARNESS_PACKAGE, *path.relative_to(harness).with_suffix("").parts)).removesuffix(".__init__")
+        for path in _python_files(harness / inventory.DOMAIN_SKILLS_DIR)
     }
+    cmd = build.pyinstaller_command(Path("python"), Path("work"))
 
-    assert declared, "the built-in domain skills declare no tool script: nothing for the loader to read"
-    assert all(script.is_file() for script in declared), "a manifest names a script that is not there"
-    assert on_disk == declared, "a Python file under the built-in skills that no manifest names is shipped by nothing"
-    for script in declared:
-        mirrored = PurePosixPath(inventory.HARNESS_PACKAGE, *script.parent.relative_to(harness).parts)
-        assert added.get(script) == mirrored, f"{script.name} must land at {mirrored} inside the bundle"
+    assert skill_modules <= modules
+    assert inventory.domain_manifests(harness)
+    assert all(manifest.is_file() for manifest in inventory.domain_manifests(harness))
+    assert ("--collect-data", inventory.HARNESS_PACKAGE) in set(zip(cmd, cmd[1:], strict=False))
 
 
 def _loads_python_from_a_path(source: str) -> bool:
@@ -170,7 +160,7 @@ def test_every_code_path_that_loads_python_from_a_file_is_registered(build: Modu
 
     assert loaders - set(_PATH_LOADERS) == set(), (
         "these modules load Python from a file path; such files are not modules, so ship them as data "
-        "(script_data_options in sidecar/bundle_inventory.py) and register the reader in _PATH_LOADERS"
+        "and register the reader in _PATH_LOADERS"
     )
     assert set(_PATH_LOADERS) - loaders == set(), "these modules no longer load Python from a path; drop them from the registry"
     assert _loads_python_from_a_path("import importlib.util as u\nu.spec_from_file_location('m', path)")
@@ -268,9 +258,9 @@ def _complete_bundle_modules(build: ModuleType, inventory: ModuleType) -> set[st
 
 
 def _bundle_with(
-    tmp_path: Path, build: ModuleType, inventory: ModuleType, *, scripts: bool = True, data: bool = True, monty: bool = True
+    tmp_path: Path, build: ModuleType, inventory: ModuleType, *, manifests: bool = True, data: bool = True, monty: bool = True
 ) -> Path:
-    """A bundle directory whose `_internal` holds the tool scripts, the harness data files and the Monty worker (or not)."""
+    """A bundle directory whose `_internal` holds the domain skill manifests, the harness data files and the Monty worker (or not)."""
     executable = tmp_path / "bundle" / "backend"
     executable.parent.mkdir(parents=True)
     if monty:
@@ -280,7 +270,7 @@ def _bundle_with(
         worker.chmod(0o755)
     harness = build.HARNESS_SOURCE_DIR
     shipped = [
-        *(inventory.domain_tool_scripts(harness) if scripts else []),
+        *(inventory.domain_manifests(harness) if manifests else []),
         *(inventory.harness_data_files(harness) if data else []),
     ]
     for file in shipped:
@@ -305,19 +295,19 @@ def test_the_verifier_accepts_a_bundle_that_holds_everything_the_inventory_asks_
     assert _problems(verify, monkeypatch, build, executable, _complete_bundle_modules(build, inventory)) == []
 
 
-def test_the_verifier_names_a_lost_module_a_channel_sdk_that_got_in_and_a_script_that_is_absent(
+def test_the_verifier_names_a_lost_module_a_channel_sdk_that_got_in_and_a_manifest_that_is_absent(
     build: ModuleType, inventory: ModuleType, verify: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     everything = _complete_bundle_modules(build, inventory)
     assert _A_PROVIDER_MODULE in everything
-    executable = _bundle_with(tmp_path, build, inventory, scripts=False)
+    executable = _bundle_with(tmp_path, build, inventory, manifests=False)
 
     problems = _problems(verify, monkeypatch, build, executable, {*everything - {_A_PROVIDER_MODULE}, "mautrix.client"})
 
     assert len(problems) == 3
     assert "1 of" in problems[0] and _A_PROVIDER_MODULE in problems[0]
     assert "mautrix" in problems[1]
-    assert "domain tool scripts are not in the bundle" in problems[2]
+    assert "domain skill manifests are not in the bundle" in problems[2]
 
 
 def test_the_verifier_names_each_harness_data_file_the_bundle_lost(

@@ -1,7 +1,6 @@
-'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { formatRelativeTime } from '@/lib/utils/relativeTime';
 import { RefreshCw, Undo2, CheckCircle2, XCircle, FileClock, History } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

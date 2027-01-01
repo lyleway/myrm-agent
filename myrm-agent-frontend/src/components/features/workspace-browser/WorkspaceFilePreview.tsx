@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Workspace file content preview and editor
@@ -36,7 +35,7 @@
 
 import React, { memo, useEffect, useState, useCallback, useRef } from 'react';
 import { X, Download, RefreshCw, FileText, AlertTriangle, Pencil, Save, Eye, GitCommit, AtSign } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { chooseAction } from '@/lib/app-dialog';
 import { inferLanguage } from '@/lib/diff/parseUnifiedDiff';
 import { cn } from '@/lib/utils/classnameUtils';

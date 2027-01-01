@@ -73,8 +73,8 @@ def parse_and_validate_cors_origins(origins_str: str) -> list[str]:
 def resolve_cors_origins(origins_str: str) -> list[str]:
     """Return the configured origins plus the desktop shell's own frontend origin.
 
-    The WebView is served by a loopback Next server on a dedicated port. Calls that
-    bypass the Next proxy (notifications SSE, direct probes) are cross-origin from
+    The WebView is served by a loopback static SPA server on a dedicated port. Calls that
+    bypass the local web proxy (notifications SSE, direct probes) are cross-origin from
     that page, so the exact origin must be allowlisted or the browser drops them even
     though the backend is healthy. The shell passes its port through
     ``MYRM_DESKTOP_FRONTEND_PORT``; deriving the origin here keeps the allowlist in

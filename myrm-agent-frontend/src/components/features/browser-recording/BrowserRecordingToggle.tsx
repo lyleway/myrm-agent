@@ -1,9 +1,8 @@
-'use client';
 
 import React from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Circle } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useBrowserRecordingStore from '@/store/useBrowserRecordingStore';
 import useBrowserInspectorStore from '@/store/useBrowserInspectorStore';
 

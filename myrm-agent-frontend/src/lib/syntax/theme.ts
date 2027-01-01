@@ -6,7 +6,7 @@
  *
  * [OUTPUT]
  * - SyntaxTheme: the theme type a highlighter takes
- * - syntaxThemeFor: the theme of the current appearance (`resolvedTheme` of next-themes)
+ * - syntaxThemeFor: the theme of the current appearance (`resolvedTheme` of `@/lib/theme`)
  *
  * [POS]
  * One Light and One Dark with only the colours that fall under 4.5:1 (WCAG AA, the bar the theme engine's

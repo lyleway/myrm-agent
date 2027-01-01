@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { DashboardWorkspaceDrawer } from '../DashboardWorkspaceDrawer';
 import { useDashboardWorkspaceStore } from '../useDashboardWorkspaceStore';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 describe('DashboardWorkspaceDrawer', () => {
   beforeEach(() => {

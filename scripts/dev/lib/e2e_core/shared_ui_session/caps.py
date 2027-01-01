@@ -10,7 +10,7 @@ from typing import overload
 _PARALLEL_BRIDGE_READY_CAP_SEC = 180.0
 _SIGNOFF_PARALLEL_BRIDGE_READY_CAP_SEC = 240.0
 _SERIAL_BRIDGE_READY_CAP_SEC = 60.0
-# A saturated host compiles single Turbopack chunks in ~190s (measured 2026-10-17 at 6-way
+# A saturated host historically compiled a single frontend chunk in ~190s (measured 2026-10-17 at 6-way
 # parallel, load 64), so a fixed parallel cap killed pages that were still downloading scripts.
 _BRIDGE_READY_CAP_LOAD_MAX = 3.0
 

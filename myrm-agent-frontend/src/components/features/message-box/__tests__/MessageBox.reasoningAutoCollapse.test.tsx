@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * 思考块折叠语义：
@@ -20,7 +19,7 @@ const config = vi.hoisted(() => ({ reasoningDisplayMode: 'collapsed' as 'collaps
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

@@ -27,7 +27,7 @@ const stableAllowlistT = (key: string, values?: Record<string, string | number>)
   return dict[key] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'zh-CN',
   useTranslations: () => stableAllowlistT,
 }));

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { formatTime } from './cron-utils';
 
-/** Locale-aware translation function compatible with next-intl `useTranslations`. */
+/** Locale-aware translation function compatible with use-intl `useTranslations`. */
 export type ScheduleT = (key: string, values?: Record<string, string | number>) => string;
 
 // ==================== Types ====================

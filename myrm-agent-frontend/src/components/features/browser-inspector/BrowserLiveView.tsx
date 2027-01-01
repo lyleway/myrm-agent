@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,7 +15,7 @@
 import React, { useCallback, useRef, useState, useEffect } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Globe } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useBrowserInspectorStore, { selectScopedBrowserViewData } from '@/store/useBrowserInspectorStore';
 import useChatStore from '@/store/useChatStore';
 import type { BrowserRefInfo } from '@/store/chat/types';
@@ -184,7 +183,6 @@ const BrowserLiveView: React.FC<BrowserLiveViewProps> = ({ onSendInstruction }) 
         >
           {scopedViewData ? (
             <div className="relative" style={{ width: imageSize.width, height: imageSize.height }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`data:${scopedViewData.mimeType};base64,${scopedViewData.screenshotBase64}`}
                 alt={t('screenshotAlt')}

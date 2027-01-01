@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - react-textarea-autosize (POS: 随内容自增的多行输入)
+ * - @/components/primitives/autosize-textarea (POS: 随内容自增的多行输入)
  * - useDraftPersistence (POS: 以 chatId 隔离的草稿防抖持久化)
  * - useMobilePromptHistory (POS: 会话隔离的提示词历史漫游)
  * - SpeechInputButton (POS: 按住说话，转写先落草稿再由用户确认发送)
@@ -20,8 +19,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
-import TextareaAutosize from 'react-textarea-autosize';
-import { useTranslations } from 'next-intl';
+import TextareaAutosize from '@/components/primitives/autosize-textarea';
+import { useTranslations } from 'use-intl';
 
 import { Button } from '@/components/primitives/button';
 import SpeechInputButton from '@/components/features/message-input-actions/SpeechInputButton';

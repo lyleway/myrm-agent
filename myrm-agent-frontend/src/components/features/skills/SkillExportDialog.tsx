@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useEffect, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Download, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import {
   Dialog,

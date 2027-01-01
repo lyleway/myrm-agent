@@ -6,7 +6,7 @@ import type { SkillEvolutionEvent } from '@/services/statistics';
 
 const stableT = Object.assign((key: string) => key, { has: () => true });
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/sessionWorktreeTypes::Isolation, SkippedRoot (type only)
  * - ./folderName (POS: the name a repository is known by)
- * - useTranslations from next-intl (namespace: 'sessionWorktrees')
+ * - useTranslations from use-intl (namespace: 'sessionWorktrees')
  *
  * [OUTPUT]
  * - IsolationNotice: What giving the chat copies left for the person to know, or nothing when it was uneventful
@@ -15,7 +14,7 @@
  * command that failed in a new copy (the copy is kept; the end of its output says why).
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X } from 'lucide-react';
 import type { Isolation } from '@/services/sessionWorktreeTypes';
 import { folderName } from './folderName';

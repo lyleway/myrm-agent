@@ -13,7 +13,7 @@ import type { ProgressItem } from '@/store/chat/types';
 const progressSteps: Record<string, unknown> = en.progressSteps;
 const catalogT = (key: string) => (typeof progressSteps[key] === 'string' ? progressSteps[key] : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => catalogT,
   useLocale: () => 'en',
 }));

@@ -1,7 +1,6 @@
-'use client';
 
 import { useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from '@/lib/utils/toast';
 import { apiRequest } from '@/lib/api';
 import type { RiskRule } from './risk-rules-types';

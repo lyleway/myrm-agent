@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * 内容侧边栏组件
@@ -20,8 +19,8 @@
  */
 
 import { memo, useCallback } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useRouter, usePathname } from '@/lib/router';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import { ChatSidebarContent } from './ChatSidebarContent';

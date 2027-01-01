@@ -1,13 +1,11 @@
-import GrowthDashboard from '@/components/features/growth/GrowthDashboard';
-import { Metadata } from 'next';
-import { getTranslations } from 'next-intl/server';
 
-export async function generateMetadata(props: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const params = await props.params;
-  const t = await getTranslations({ locale: params.locale, namespace: 'growthDashboard' });
-  return { title: t('title') };
-}
+import { useTranslations } from 'use-intl';
+import GrowthDashboard from '@/components/features/growth/GrowthDashboard';
+import { useDocumentTitle } from '@/hooks/shared/useDocumentTitle';
 
 export default function JourneyPage() {
+  const t = useTranslations('growthDashboard');
+  useDocumentTitle(t('title'));
+
   return <GrowthDashboard />;
 }

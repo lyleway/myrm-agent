@@ -9,7 +9,6 @@
  * Lightweight cross-tree signal so chat approval cards reflect native overlay availability.
  */
 
-'use client';
 
 import { useSyncExternalStore } from 'react';
 

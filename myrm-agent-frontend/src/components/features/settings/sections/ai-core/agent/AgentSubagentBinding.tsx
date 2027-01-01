@@ -1,7 +1,6 @@
-'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useTranslations, useLocale } from 'next-intl';
+import { useTranslations, useLocale } from 'use-intl';
 import { IconPlus, IconX, IconBot } from '@/components/features/icons/PremiumIcons';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';

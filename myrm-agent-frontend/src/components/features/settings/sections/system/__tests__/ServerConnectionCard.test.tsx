@@ -4,7 +4,7 @@ import ServerConnectionCard from '../ServerConnectionCard';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
@@ -299,7 +299,7 @@ describe('ServerConnectionCard switch guard', () => {
     await testing.waitFor(() => {
       expect(vi.mocked(toast.error)).toHaveBeenCalledWith('restoredLastGood');
     });
-    // 本地回滚：显式重启本地后端，roster 归零，pending 清理。
+    // 本地回滚：确保本地后端在跑，roster 归零，pending 清理。
     expect(vi.mocked(switchRemoteFollow)).toHaveBeenCalledWith(false);
     const roster = JSON.parse(localStorage.getItem('myrm-remote-gateway-roster') ?? '{}');
     expect(roster.activeId).toBeNull();

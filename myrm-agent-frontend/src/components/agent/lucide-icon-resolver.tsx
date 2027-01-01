@@ -1,64 +1,86 @@
 /**
  * [INPUT]
- * lucide-react::Bot (POS: 回退图标)
- * lucide-react/dynamic::DynamicIcon, iconNames (POS: 按名称异步加载单个图标)
+ * lucide-react::Bot 与静态精选图标表 (POS: 内置头像可用的精选题标)
  *
  * [OUTPUT]
  * findLucideIcon: 按名称（kebab-case 或 PascalCase）解析图标组件，未知名称返回 null
- * resolveLucideIcon: 同上，未知名称回退为 Bot
+ * resolveLucideIcon: 同 findLucideIcon，未知名称回退为 Bot
  *
  * [POS]
- * 智能体/模板/蓝图的图标名来自服务端数据，集合不封闭。
- * 禁止 `import * as` 整库引入——会把约 2000 个图标全部打进共享 chunk；
- * 这里每个图标只在首次渲染时才异步加载自己的 chunk。
+ * 智能体头像的 lucide: 名称走静态精选白名单，不引入 lucide-react/dynamic 的全量 2,000+ 碎片。
+ * 未列入白名单的自定义图标按 avatarUtils 的其它格式（icon/emoji/图片/首字母）表达。
  */
-'use client';
 
-import { Bot } from 'lucide-react';
-import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic';
 import type { ComponentType } from 'react';
+import {
+  Bot,
+  Brain,
+  Calculator,
+  CheckSquare,
+  ClipboardCheck,
+  Code2,
+  Database,
+  FileSpreadsheet,
+  Heart,
+  Headphones,
+  Layers,
+  Layout,
+  LineChart,
+  Microscope,
+  Package,
+  Palette,
+  PenTool,
+  Rocket,
+  ShoppingBag,
+  Sparkles,
+  Stamp,
+  Store,
+  Sun,
+  Terminal,
+  TrendingUp,
+  UserCheck,
+  } from 'lucide-react';
 
 type LucideComponent = ComponentType<{ size?: number; className?: string }>;
 
-/** 去掉大小写与分隔符，让 `CheckSquare`、`check-square`、`grid-2x2` 落到同一个键。 */
+/** 去掉大小写与分隔符，让 CheckSquare、check-square、grid-2x2 落到同一个键。 */
 const normalizeIconName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-let canonicalNames: Map<string, IconName> | null = null;
-
-function getCanonicalNames(): Map<string, IconName> {
-  if (canonicalNames === null) {
-    canonicalNames = new Map(iconNames.map((name) => [normalizeIconName(name), name]));
-  }
-  return canonicalNames;
-}
-
-const componentCache = new Map<IconName, LucideComponent>();
-
-function createLazyIcon(name: IconName): LucideComponent {
-  function LazyLucideIcon({ size, className }: { size?: number; className?: string }) {
-    return (
-      <DynamicIcon
-        name={name}
-        size={size}
-        className={className}
-        fallback={() => <Bot size={size} className={className} />}
-      />
-    );
-  }
-  return LazyLucideIcon;
-}
+/** 静态白名单：覆盖全部内置预置智能体头像与常用通用图标，其余走 fallback。 */
+const CURATED_ICONS: Record<string, LucideComponent> = {
+  bot: Bot,
+  brain: Brain,
+  calculator: Calculator,
+  checksquare: CheckSquare,
+  clipboardcheck: ClipboardCheck,
+  code2: Code2,
+  database: Database,
+  filespreadsheet: FileSpreadsheet,
+  heart: Heart,
+  headphones: Headphones,
+  layers: Layers,
+  layout: Layout,
+  linechart: LineChart,
+  microscope: Microscope,
+  package: Package,
+  palette: Palette,
+  pentool: PenTool,
+  rocket: Rocket,
+  shoppingbag: ShoppingBag,
+  sparkles: Sparkles,
+  stamp: Stamp,
+  store: Store,
+  sun: Sun,
+  terminal: Terminal,
+  trendingup: TrendingUp,
+  usercheck: UserCheck,
+};
 
 export function findLucideIcon(iconName: string): LucideComponent | null {
-  const canonical = getCanonicalNames().get(normalizeIconName(iconName));
-  if (canonical === undefined) {
+  if (!iconName) {
     return null;
   }
-  let component = componentCache.get(canonical);
-  if (component === undefined) {
-    component = createLazyIcon(canonical);
-    componentCache.set(canonical, component);
-  }
-  return component;
+  return CURATED_ICONS[normalizeIconName(iconName)] ?? null;
 }
 
 export function resolveLucideIcon(iconName: string): LucideComponent {

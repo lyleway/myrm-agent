@@ -44,11 +44,13 @@ def backend() -> MagicMock:
     return backend
 
 
-def _session_holding(backend: MagicMock, *, app: str = "Mail", name: str = "Send") -> tuple[DesktopSession, str]:
+def _session_holding(
+    backend: MagicMock, *, app: str = "Mail", name: str = "Send", role: str = "AXButton"
+) -> tuple[DesktopSession, str]:
     """A session whose model has just seen one element of `app`; returns it and the element's @dref id."""
     session = DesktopSession(backend=backend, config=ComputerUseConfig(screenshot_delay=0.0))
     meta = SnapshotMeta(ref_count=1, app_name=app, window_title="Inbox", scope="target" if app else "foreground")
-    element = ElementRef(ref_id="c0", role="AXButton", name=name, bbox=BBox(10, 20, 100, 30), backend_key="3")
+    element = ElementRef(ref_id="c0", role=role, name=name, bbox=BBox(10, 20, 100, 30), backend_key="3")
     (ref_id,) = session._refs.adopt({"c0": element}, meta)
     session._last_snapshot_time = time.time()
     return session, ref_id
@@ -128,7 +130,7 @@ class TestAnOutcomeThatIsNotKnownToBeUndeliveredIsNeverRepeated:
         assert "desktop_snapshot_tool(scope='foreground')" in outcome.reply
 
     async def test_a_credential_is_not_typed_after_an_unknown_outcome(self, backend: MagicMock) -> None:
-        session, ref_id = _session_holding(backend, name="Password")
+        session, ref_id = _session_holding(backend, name="Password", role="AXSecureTextField")
 
         with (
             patch(_INVOKE, return_value=AxInvokeResult.failed(AxFailure.UNKNOWN, "AX invoke timed out")),
@@ -172,7 +174,8 @@ class TestAClickDeliveredForATextEntryIsGatedLikeAnyClick:
         outcome.follow_up.assert_not_called()
 
     async def test_a_credential_label_not_the_secret_goes_to_the_approval(self, backend: MagicMock) -> None:
-        session, ref_id = _session_holding(backend, name="Delete Account")
+        # The gate asks only about a destructive control, so the target is one; the payload names the label.
+        session, ref_id = _session_holding(backend, name="Delete Account", role="AXSecureTextField")
 
         with (
             patch("langgraph.types.interrupt", return_value={"decision": "reject"}) as ask,
@@ -181,9 +184,25 @@ class TestAClickDeliveredForATextEntryIsGatedLikeAnyClick:
             vault.return_value.get_password.return_value = "s3cret"
             outcome = await _interact(session, ref_id, self._NO_EDITABLE_TEXT, action="fill_credential", text="login")
 
+        ask.assert_called_once()
+        assert ask.call_args[0][0]["tool_input"] == {"action": "click", "ref": ref_id, "text": "login"}
         assert "s3cret" not in str(ask.call_args)
         assert "s3cret" not in outcome.reply
         outcome.coordinate_click.assert_not_called()
+
+    async def test_a_credential_on_an_ordinary_field_is_not_asked_again(self, backend: MagicMock) -> None:
+        # The fill was approved before it reached the session; the gate repeats only for a destructive control.
+        session, ref_id = _session_holding(backend, name="Password", role="AXSecureTextField")
+
+        with (
+            patch("langgraph.types.interrupt") as ask,
+            patch(_VAULT) as vault,
+        ):
+            vault.return_value.get_password.return_value = "s3cret"
+            outcome = await _interact(session, ref_id, self._NO_EDITABLE_TEXT, action="fill_credential", text="login")
+
+        ask.assert_not_called()
+        outcome.coordinate_click.assert_awaited_once()
 
     async def test_nothing_is_asked_when_the_native_route_entered_the_text(self, backend: MagicMock) -> None:
         session, ref_id = _session_holding(backend, name="Delete Account")

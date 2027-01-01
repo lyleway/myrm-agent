@@ -16,7 +16,6 @@ describe('tauri-system-config-cache', () => {
       ...DEFAULT_SYSTEM_CONFIG,
       enableWebUIMode: true,
       apiPort: 25808,
-      webuiPort: 3001,
     };
 
     persistTauriSystemConfigCache(config);

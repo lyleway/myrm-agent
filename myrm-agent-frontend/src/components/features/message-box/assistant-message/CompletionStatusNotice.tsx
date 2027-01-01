@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * @/store/chat/types::CompletionStatus (POS: How the reply of the model ended)
- * next-intl::useTranslations (POS: Localized banner text)
+ * use-intl::useTranslations (POS: Localized banner text)
  * lucide-react::{AlertTriangle,Ban,ShieldAlert} (POS: Banner icons)
  *
  * [OUTPUT]
@@ -15,7 +14,7 @@
  */
 
 import { AlertTriangle, Ban, ShieldAlert, type LucideIcon } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { CompletionStatus } from '@/store/chat/types';
 
 type NoticeSpec = {

@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 
 let openUrlHandler: ((urls: string[]) => void) | null = null;
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => mocks.router,
 }));
 

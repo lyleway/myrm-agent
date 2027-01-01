@@ -5,17 +5,17 @@
 # shellcheck shell=bash
 
 # --- Restart admission (frontend_lifecycle) ---------------------------------------------
-# A slow Next dev server is not a dead one. Every SIGTERM of the frontend asks the gate,
+# A slow Vite dev server is not a dead one. Every SIGTERM of the frontend asks the gate,
 # which admits heuristic restarts only on proof of a stall (flat CPU/log of the whole
 # process tree, or an unhealthy episode longer than three cold compiles) and journals the
-# caller and evidence. Deterministic reasons (operator reset, pause, API-binding mismatch,
-# Turbopack panic residue) carry their own proof and skip the gate.
+# caller and evidence. Deterministic reasons (operator reset, pause, API-binding mismatch)
+# carry their own proof and skip the gate.
 FRONTEND_GATE_HEALTHY=10
 FRONTEND_GATE_DENIED=11
 
 _frontend_restart_reason_deterministic() {
   case "$1" in
-    reset | pause | binding_mismatch | panic_residue) return 0 ;;
+    reset | pause | binding_mismatch) return 0 ;;
     *) return 1 ;;
   esac
 }

@@ -1,11 +1,11 @@
-'use client';
 
 import { useCallback, useEffect, useMemo, useState, Suspense } from 'react';
-import Link from 'next/link';
+import Link from '@/lib/router-link';
 import { flushSync } from 'react-dom';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ArrowLeft, ArrowRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
+import { useDebouncedValue } from '@/hooks/shared/useDebouncedValue';
 import { toast } from '@/lib/utils/toast';
 import useConfigStore from '@/store/useConfigStore';
 import useThemeStudioDraftStore, { type BuilderStep } from '@/store/useThemeStudioDraftStore';
@@ -50,15 +50,6 @@ import {
 } from '@/components/primitives/alert-dialog';
 
 const STEPS: BuilderStep[] = [1, 2, 3, 4];
-
-function useDebouncedValue<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delayMs);
-    return () => window.clearTimeout(timer);
-  }, [delayMs, value]);
-  return debounced;
-}
 
 const ThemeStudioSection = () => {
   const t = useTranslations('settings.themeStudio');

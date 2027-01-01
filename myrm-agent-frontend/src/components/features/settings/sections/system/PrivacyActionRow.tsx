@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- *   next-intl useTranslations
+ *   use-intl useTranslations
  *   PremiumIcons, shadcn Select
  *   services/config/types::PIIAction (POS: 隐私处理方式取值)
  * [OUTPUT]
@@ -12,7 +11,7 @@
  */
 
 import { memo, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconBan, IconEyeOff, IconRefresh, IconShieldAlert } from '@/components/features/icons/PremiumIcons';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import type { PIIAction } from '@/services/config/types';

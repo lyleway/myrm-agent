@@ -14,7 +14,6 @@
  * speaking cannot cut off another by stopping, unmounting or having nothing to say.
  */
 
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { stripMarkdown } from '@/lib/utils/messageUtils';

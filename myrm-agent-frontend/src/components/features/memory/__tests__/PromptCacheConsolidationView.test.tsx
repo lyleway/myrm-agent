@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
-vi.mock('next-intl', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next-intl')>();
+vi.mock('use-intl', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('use-intl')>();
   return {
     ...actual,
     useLocale: () => 'en',
@@ -10,7 +10,7 @@ vi.mock('next-intl', async (importOriginal) => {
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { NextIntlClientProvider } from 'next-intl';
+import { IntlProvider } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 
 import { promptCacheEnMessages } from './promptCacheTestMessages';
@@ -18,9 +18,9 @@ import { PromptCacheConsolidationView } from '../command-center/PromptCacheConso
 
 function renderView(props: React.ComponentProps<typeof PromptCacheConsolidationView>) {
   return render(
-    <NextIntlClientProvider locale="en" messages={promptCacheEnMessages}>
+    <IntlProvider locale="en" messages={promptCacheEnMessages}>
       <PromptCacheConsolidationView {...props} />
-    </NextIntlClientProvider>,
+    </IntlProvider>,
   );
 }
 

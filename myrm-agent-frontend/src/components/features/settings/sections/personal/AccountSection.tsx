@@ -1,9 +1,8 @@
-'use client';
 
 import { memo, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
+import Image from '@/lib/image';
 import {
   IconActivity,
   IconCalendar,
@@ -90,7 +89,8 @@ const AccountSection = memo(() => {
     const toastId = toast.loading(tSub('openingPortal'));
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/portal', {
+      const returnUrl = encodeURIComponent(`${window.location.origin}/subscription`);
+      const response = await fetch(`/api/billing/portal?return_url=${returnUrl}`, {
         method: 'GET',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });

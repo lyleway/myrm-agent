@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -14,7 +13,8 @@
  */
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { getApiUrl } from '@/lib/api-url';
+import { useLocale, useTranslations } from 'use-intl';
 import {
   IconGlobe,
   IconBook,
@@ -137,7 +137,7 @@ const AboutSection = memo(() => {
     }
 
     // Fetch engine & server version info from backend
-    fetch('/api/v1/health/info')
+    fetch(getApiUrl('/health/info'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && typeof data === 'object') {
@@ -274,7 +274,7 @@ const AboutSection = memo(() => {
             <h4 className="text-sm font-semibold text-foreground mb-3">{t('techStack.frontend')}</h4>
             <div className="flex flex-wrap gap-2">
               <TechBadge
-                name="Next.js 16"
+                name="Vite 8"
                 color="bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-600"
               />
               <TechBadge

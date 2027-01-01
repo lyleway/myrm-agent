@@ -588,6 +588,7 @@ DEFAULT_RULESET = (
     PermissionRule("browser_upload", "*", ASK),               # 浏览器上传需审批
     PermissionRule("browser_download", "*", ASK),             # 浏览器下载需审批
     PermissionRule("browser_fill", "*", ASK),                 # 浏览器表单填充需审批
+    PermissionRule("browser_credential", "*", ASK),           # 已保存登录的填写需人工审批（只有人能答复）
     PermissionRule("browser_session", "*", ASK),              # 浏览器会话管理需审批
     PermissionRule("browser_human_handover", "*", ASK),       # 浏览器人工接管需审批
     PermissionRule("browser_navigate", "127.0.0.1*", DENY),  # 内网导航禁止
@@ -680,7 +681,7 @@ Step 6:    Transcript Classifier → 当 auto_mode_enabled 时，对所有 engin
 - 渠道 `/yolo` 命令（Router 内存态，通过 `InboundMessage.metadata["yolo_state"]` 注入）
 - Agent 安全配置中显式启用（per-Agent YOLO）
 
-安全保证：YOLO 模式仅跳过 ASK 审批弹窗，不影响 DENY 规则、Layer 1-3 的权限检查和能力围栏。资金类、社交不可逆、破坏性的调用，以及写受保护指令文件、写 git 钩子与配置（`approval_reason.HUMAN_ONLY_CODES` 里的两个码）的调用不受 YOLO 放行，仍挂起等人审批（审计依次为 `YOLO_FINANCIAL_GATE_BLOCKED`、`YOLO_SOCIAL_IRREVERSIBLE_BLOCKED`、`YOLO_DESTRUCTIVE_IRREVERSIBLE_BLOCKED`、`YOLO_PROTECTED_WRITE_BLOCKED`）；写入类挂起时沿用引擎原样写下的理由，卡片与不开 YOLO 时一样按码出文案。这类写入与社交不可逆调用、资金类调用一样不交 auto-mode 的审核模型；审批过期设为「允许」时，含这类写入、社交不可逆调用或破坏性调用的批次改按拒绝处理（付款类的应答要带动作摘要，计时器带不了，本就被拒）。定时运行（定时作业本身与它委派的子智能体）里没有人能为 YOLO 开关负责，所以 `evaluate_tool_batch` 对它不走 YOLO 分支，结果与 YOLO 关闭时完全相同：每个调用由 `_cron_settle` 按作业声明裁决（声明了且不属于下面四类才放行，其余拒绝），都不会挂起；四类指付款类调用、集成写入命令、读过凭据文件后的外发请求、作业区之外的路径（含 shell 命令改写受保护指令文件），哪怕 allowlist 或审核模型已放行也照样拒绝（各类识别的范围见「Cron 渠道安全配置」，另见「Cron 安全策略」）。
+安全保证：YOLO 模式仅跳过 ASK 审批弹窗，不影响 DENY 规则、Layer 1-3 的权限检查和能力围栏。资金类、社交不可逆、破坏性的调用，以及写受保护指令文件、写 git 钩子与配置、填写已保存登录（`approval_reason.HUMAN_ONLY_CODES` 里的三个码）的调用不受 YOLO 放行，仍挂起等人审批（审计依次为 `YOLO_FINANCIAL_GATE_BLOCKED`、`YOLO_SOCIAL_IRREVERSIBLE_BLOCKED`、`YOLO_DESTRUCTIVE_IRREVERSIBLE_BLOCKED`、`YOLO_HUMAN_ONLY_BLOCKED`）；挂起时沿用引擎原样写下的理由，卡片与不开 YOLO 时一样按码出文案。这类调用与社交不可逆调用、资金类调用一样不交 auto-mode 的审核模型；审批过期设为「允许」时，含这类调用、社交不可逆调用或破坏性调用的批次改按拒绝处理（付款类的应答要带动作摘要，计时器带不了，本就被拒）。定时运行（定时作业本身与它委派的子智能体）里没有人能为 YOLO 开关负责，所以 `evaluate_tool_batch` 对它不走 YOLO 分支，结果与 YOLO 关闭时完全相同：每个调用由 `_cron_settle` 按作业声明裁决（声明了且不属于下面五类才放行，其余拒绝），都不会挂起；五类指付款类调用、集成写入命令、读过凭据文件后的外发请求、作业区之外的路径（含 shell 命令改写受保护指令文件）、填写已保存登录，哪怕 allowlist 或审核模型已放行也照样拒绝（各类识别的范围见「Cron 渠道安全配置」，另见「Cron 安全策略」）。
 
 ### 5.0.1 Managed Approval Policy (MAP) — 组织审批下限
 
@@ -840,22 +841,22 @@ class AllowlistEntry:
    - PTC 调用先过路径策略，并把服务端声明的 `destructiveHint` / `openWorldHint` 交给审批卡作提示
    - MCP 工具（直接或 PTC）没有任何「只读」放行：服务端的自报不能把 ASK 变成 ALLOW
 3. ASK → Allowlist：用户 allowlist 条目命中，或可信工作区声明的命令前缀命中（仅 bash 工具启动的单条非复合命令）→ ALLOW
-   批次高风险双保险、资金类工具、社交不可逆动作、只能由人答复的写入（都按引擎写下的码判定：受保护指令文件审计 `PROTECTED_INSTRUCTION_ALLOWLIST_BLOCKED`，git 钩子与配置审计 `PROTECTED_WRITE_ALLOWLIST_BLOCKED`）不可由两类命中放行；组织策略（MAP）可让该模型忽略 allowlist（前缀命中一并忽略）
+   批次高风险双保险、资金类工具、社交不可逆动作、只能由人答复的调用（都按引擎写下的码判定：受保护指令文件审计 `PROTECTED_INSTRUCTION_ALLOWLIST_BLOCKED`，git 钩子与配置及已保存登录的填写审计 `HUMAN_ONLY_ALLOWLIST_BLOCKED`）不可由两类命中放行；组织策略（MAP）可让该模型忽略 allowlist（前缀命中一并忽略）
 4. ALLOW → 升级检查（命中任一项即改为 ASK）：社交不可逆动作；资金类工具（审计 `FINANCIAL_GATE_ESCALATED`）；破坏性 shell（同时创建工作区快照）；auto-mode 下拒绝阈值被突破（定时运行除外）；
    污点冲突（auto-mode 下先交 LLM 审核：ALLOW 放行 / DENY 拒绝 / UNCERTAIN 回到 ASK）
    auto-mode 下，invoke_external_agent 与非平凡 shell 在放行前还要过一次 LLM 审核（拒绝、存疑或审核员没有结论时不放行）
    全部通过 → 执行工具
 5. DENY → 记录审计 → 记录拒绝计数 → 返回错误 ToolMessage
 6. ASK 的后续裁决，依次：
-     a. 定时运行 → `_cron_settle.settle_ask`（`resolve_cron_ask`）：能力声明视为预授权，四类调用除外（`cron_never_class`：付款类工具调用、读过凭据文件后的外发请求、越界路径（含 shell 命令改写受保护指令文件）、集成写入命令；识别范围见「Cron 渠道安全配置」）；未声明能力集 fail-closed 拒绝
+     a. 定时运行 → `_cron_settle.settle_ask`（`resolve_cron_ask`）：能力声明视为预授权，五类调用除外（`cron_never_class`：付款类工具调用、读过凭据文件后的外发请求、越界路径（含 shell 命令改写受保护指令文件）、集成写入命令、填写已保存登录；识别范围见「Cron 渠道安全配置」）；未声明能力集 fail-closed 拒绝
      b. domain_hitl_enabled 且域名已在会话运行时白名单 → ALLOW
-     c. auto-mode LLM 审核（社交不可逆动作、资金类工具与只能由人答复的写入（受保护指令文件、git 钩子与配置）不交审核模型，直接进 d）：ALLOW → 放行；DENY → 交互会话转为待审并附审核意见，非交互会话直接拒绝；UNCERTAIN（含审核员出错或超时）→ 待审
+     c. auto-mode LLM 审核（社交不可逆动作、资金类工具与只能由人答复的调用（受保护指令文件、git 钩子与配置、已保存登录的填写）不交审核模型，直接进 d）：ALLOW → 放行；DENY → 交互会话转为待审并附审核意见，非交互会话直接拒绝；UNCERTAIN（含审核员出错或超时）→ 待审
      d. 其余 → 待审，并附带风险上下文（高风险标记、隐藏 allow_always、资金/不可逆信息、受保护指令文件、脚本内容哈希）；资金类调用另带动作摘要，批准时须原样回传，不符即拒绝（`DIGEST_MISMATCH_REJECT`），社交不可逆调用不带摘要，批准即放行
-     定时运行没有人答复待审：本批做完后仍待审的调用（例如审核模型对外发检查或 shell 升级审核无法裁决的调用），由 `evaluate_tool_batch` 末尾交 `_cron_settle.settle_pending`，按 a 的规则放行或拒绝；allowlist 或审核模型已放行的调用也在这里过一遍 `_cron_settle.veto_never_classes`，落入 a 里那四类的改为拒绝（审计 `CRON_DENY`）；返回的待审列表恒为空
+     定时运行没有人答复待审：本批做完后仍待审的调用（例如审核模型对外发检查或 shell 升级审核无法裁决的调用），由 `evaluate_tool_batch` 末尾交 `_cron_settle.settle_pending`，按 a 的规则放行或拒绝；allowlist 或审核模型已放行的调用也在这里过一遍 `_cron_settle.veto_never_classes`，落入 a 里那五类的改为拒绝（审计 `CRON_DENY`）；返回的待审列表恒为空
 7. 限流（evaluate_target）：同一用户在滑动窗口内审批请求过多 → 本批待审调用全部拒绝
 8. 发问（ToolApprovalMiddleware）：被拒调用 → 错误 ToolMessage；待审调用合并为一次 interrupt(payload) 批量审批
      子 Agent 的 payload 带 action_type=subagent_approval 与 subagent_task_id（缺 task_id 时直接拒绝），待批的调用只以子 Agent 自己的 `actionRequests` 一份出现，不再派生另一份 `tool_calls`；影子 Agent 没有 UI 通道，直接拒绝
-     审批过期时各个计时器（前端倒计时、后端 WebUI 与渠道调度器）都按 payload 的 `extensions.timeout.behavior` 应答，且只带决定、不带动作摘要；配置为 allow 时，批次里只要有只能由人答复的写入、社交不可逆调用或破坏性调用，payload 就把它改成 deny（每个这样的调用的审查配置带 `heldForPerson`，由 `_interrupt_payload._is_held_for_a_person` 判定，付款类除外）
+     审批过期时各个计时器（前端倒计时、后端 WebUI 与渠道调度器）都按 payload 的 `extensions.timeout.behavior` 应答，且只带决定、不带动作摘要；配置为 allow 时，批次里只要有只能由人答复的调用、社交不可逆调用或破坏性调用，payload 就把它改成 deny（每个这样的调用的审查配置带 `heldForPerson`，由 `_interrupt_payload._is_held_for_a_person` 判定，付款类除外）
      match decision.type:
           approve → 执行（可选 allow_always 写入 Allowlist；批准的是 PTC 脚本时记下这次调用，见第 17 条）
           edit    → 替换参数后执行（可选 allow_always），并触发 APPROVAL_CORRECTION 钩子
@@ -1232,7 +1233,7 @@ ruleset = (
 )
 ```
 
-Cron 渠道采用 **fail-closed** 策略：`shell_exec`、`code_interpreter`、`mcp_invoke` 回落到 DEFAULT_RULESET 的 ASK，由 `_cron_settle` 按 `_cron_policy.resolve_cron_ask` 处理——无声明式能力围栏时 DENY，有声明式能力围栏时 pre-approval ALLOW，但落入 `_cron_policy.cron_never_class` 四类的调用即使声明了能力也 DENY，allowlist 或审核模型的放行同样解除不了（`evaluate_tool_batch` 末尾对已放行的调用再过一遍 `_cron_settle.veto_never_classes`）。四类的识别范围：付款类工具调用——工具名或参数命中资金类词表；集成写入命令——shell 与 code_interpreter 命令命中业务层注册的模式（注册表默认为空）；读过凭据文件后的外发请求——会话带 SECRET 污点后，`web_fetch`、浏览器的导航/快照/提取工具，以及 curl、wget、nc、ncat、socat、ssh、scp、rsync、ftp 后跟 http(s) 链接、或 curl、wget、nc、ncat、socat 带数据参数的 shell 命令（bash 工具的命令，以及写进运行中进程 stdin 的文字；`taint_tracker.py` 的 `TAINT_SINK_POLICIES` 与 `_BASH_EGRESS_RE`），但 `web_fetch` 与浏览器导航的每个网址（`url`、`urls`）都在域名白名单（`network_allowlist`，见 3.5 节「可信主机豁免」）内时不算外发，快照与提取工具不带网址、shell 命令与 stdin 文字不解析主机，均不享受豁免，多带一个 `url` 键也不例外；个人信息（`PII_SENSITIVE`）的外发不在这一类，有显式能力声明的作业对它仍按预批准放行，无声明的作业因 fail-closed 拒绝（网址发送汇与网络传输形态的命令，同一口径）；作业区之外的路径——路径分区检查不放行的文件调用（作业目录之外、敏感或受保护文件；把路径写成 `source` 的 wiki 入库按它打开的文件走同一份检查），以及 shell 命令改写受保护指令文件（bash 工具的命令，以及写进运行中进程 stdin 的文字；写形态见 3.2.1 节）。识别不到的形态（不带 http(s) 链接的 scp、rsync、ssh，nc 直连主机端口，经 code_interpreter 运行的脚本，未注册的集成写入，写形态之外的改写写法）、读过网页内容这类非凭据污点之后的 shell 命令、读取与发送写在同一条 shell 命令里的单行命令（检查时会话还没有 SECRET 污点），以及凭据经 stdin 里的命令或 `grep_tool` 读出的会话（污点源不认这两条读取通道），仍由声明放行，是设计内残余。YOLO 开关对 Cron 运行无效，拒绝累积也不会暂停它的 auto-mode。桌面控制（GUI 快照与操作）在 Cron 渠道一律 DENY。**Prompt injection 默认 `fail_closed`**（Cron 抓取的网页内容可能包含注入攻击）。
+Cron 渠道采用 **fail-closed** 策略：`shell_exec`、`code_interpreter`、`mcp_invoke` 回落到 DEFAULT_RULESET 的 ASK，由 `_cron_settle` 按 `_cron_policy.resolve_cron_ask` 处理——无声明式能力围栏时 DENY，有声明式能力围栏时 pre-approval ALLOW，但落入 `_cron_policy.cron_never_class` 五类的调用即使声明了能力也 DENY，allowlist 或审核模型的放行同样解除不了（`evaluate_tool_batch` 末尾对已放行的调用再过一遍 `_cron_settle.veto_never_classes`）。五类的识别范围：付款类工具调用——工具名或参数命中资金类词表；集成写入命令——shell 与 code_interpreter 命令命中业务层注册的模式（注册表默认为空）；读过凭据文件后的外发请求——会话带 SECRET 污点后，`web_fetch`、浏览器的导航/快照/提取工具，以及 curl、wget、nc、ncat、socat、ssh、scp、rsync、ftp 后跟 http(s) 链接、或 curl、wget、nc、ncat、socat 带数据参数的 shell 命令（bash 工具的命令，以及写进运行中进程 stdin 的文字；`taint_tracker.py` 的 `TAINT_SINK_POLICIES` 与 `_BASH_EGRESS_RE`），但 `web_fetch` 与浏览器导航的每个网址（`url`、`urls`）都在域名白名单（`network_allowlist`，见 3.5 节「可信主机豁免」）内时不算外发，快照与提取工具不带网址、shell 命令与 stdin 文字不解析主机，均不享受豁免，多带一个 `url` 键也不例外；个人信息（`PII_SENSITIVE`）的外发不在这一类，有显式能力声明的作业对它仍按预批准放行，无声明的作业因 fail-closed 拒绝（网址发送汇与网络传输形态的命令，同一口径）；作业区之外的路径——路径分区检查不放行的文件调用（作业目录之外、敏感或受保护文件；把路径写成 `source` 的 wiki 入库按它打开的文件走同一份检查），以及 shell 命令改写受保护指令文件（bash 工具的命令，以及写进运行中进程 stdin 的文字；写形态见 3.2.1 节）；填写已保存登录——`browser_credential` 权限的调用（即 `fill_credential`），不论能力声明如何都拒绝，定时运行里没有人能看到它填进了哪个页面。识别不到的形态（不带 http(s) 链接的 scp、rsync、ssh，nc 直连主机端口，经 code_interpreter 运行的脚本，未注册的集成写入，写形态之外的改写写法）、读过网页内容这类非凭据污点之后的 shell 命令、读取与发送写在同一条 shell 命令里的单行命令（检查时会话还没有 SECRET 污点），以及凭据经 stdin 里的命令或 `grep_tool` 读出的会话（污点源不认这两条读取通道），仍由声明放行，是设计内残余。YOLO 开关对 Cron 运行无效，拒绝累积也不会暂停它的 auto-mode。桌面控制（GUI 快照与操作）在 Cron 渠道一律 DENY。**Prompt injection 默认 `fail_closed`**（Cron 抓取的网页内容可能包含注入攻击）。
 
 ### 本地模式浏览器放宽
 
@@ -1253,7 +1254,7 @@ _LOCAL_BROWSER_RELAXATION = (
 )
 ```
 
-本地模式用户拥有本机和局域网控制权，内网导航、表单填充、上传下载和会话管理无需审批。放宽规则属于基线层（`DEFAULT_RULESET` 之后、用户与 Agent 规则之前）：用户、Agent 或渠道预设对同一权限写下的 deny / ask 盖得过它。Navigator 按私网源授权策略判定：会话显式导航（含 `download_url`）到的私网源放行，经重定向、脚本或 DNS 解析到的其他环回 / 链路本地地址仍拒绝，云元数据永远拒绝；URL scheme 检查与 URL 规范化照常执行。
+本地模式用户拥有本机和局域网控制权，内网导航、表单填充、上传下载和会话管理无需审批。已保存登录的填写（`browser_credential`）不在放宽之列：它是只能由人答复的调用，本地模式下也照样挂起。放宽规则属于基线层（`DEFAULT_RULESET` 之后、用户与 Agent 规则之前）：用户、Agent 或渠道预设对同一权限写下的 deny / ask 盖得过它。Navigator 按私网源授权策略判定：会话显式导航（含 `download_url`）到的私网源放行，经重定向、脚本或 DNS 解析到的其他环回 / 链路本地地址仍拒绝，云元数据永远拒绝；URL scheme 检查与 URL 规范化照常执行。
 
 **web_fetch 内网放宽**：本地模式下 `FetchEngine` 和 `web_fetch_tool` 跳过 SSRF 检查，允许抓取 `localhost`、`192.168.*`、`10.*`、`172.16-31.*` 等内网地址。三层 SSRF 检查（工具入口层 → 引擎层 → Navigator 层）均尊重 `allow_private_networks` 标志。
 
@@ -1342,7 +1343,7 @@ LangChain 工具有具体名称（如 `bash_code_execute_tool`），而安全策
 
 | 工具名 | 保留 ASK 的理由 |
 |--------|-----------------|
-| `browser_execute_script_tool` | 运行模型编写的脚本（在隔离 worker 里，只能调用两个由闸门把守的会话步骤）——保持 ASK |
+| `browser_execute_script_tool` | 运行模型编写的脚本（在隔离 worker 里，只能调用两个会话步骤，每一步按其单步工具的权限判定，拒绝或需要批准的步骤使脚本停止）——保持 ASK |
 
 门禁将本集合视为合法的第三治理状态，不会把它们标记为未覆盖。
 
@@ -1363,6 +1364,8 @@ LangChain 工具有具体名称（如 `bash_code_execute_tool`），而安全策
 | 工具 | action | 权限类型 |
 |------|--------|---------|
 | `browser_interact_tool` | `fill` / `type` | `browser_fill` |
+| `browser_interact_tool` | `fill_credential` | `browser_credential` |
+| `desktop_interact_tool` | `fill_credential` | `browser_credential` |
 | `browser_interact_tool` | `upload_file` | `browser_upload` |
 | `browser_interact_tool` | `scroll` | `browser_scroll` |
 | `browser_interact_tool` | 其他 | `browser_click` |
@@ -1444,7 +1447,7 @@ class SecurityDecision:
 | 防滥用 | `LOOP_WARN` / `LOOP_BREAK`、`TURN_BUDGET_BREAK`、`ESTOP_BLOCKED`、`SANDBOX_BOUNDARY_ESCALATE` |
 | 输入/输出检测 | `INJECTION_DETECTED` / `INJECTION_BLOCKED`、`DANGEROUS_INTENT_DETECTED` / `DANGEROUS_INTENT_BLOCKED`、`CANARY_LEAKED`、`CREDENTIAL_LEAK_DETECTED` / `CREDENTIAL_LEAK_BLOCKED`、`PII_DETECTED` / `PII_REDACTED` / `PII_BLOCKED`、`SSRF_BLOCKED`、`SCAN_FINDING` |
 | 自动审查 | `LLM_REVIEW_ALLOW` / `LLM_REVIEW_DENY` / `LLM_REVIEW_UNCERTAIN`、`SHELL_ESCALATION_ALLOW` / `SHELL_ESCALATION_DENY`、`OUTBOUND_ALLOW` / `OUTBOUND_DENY` |
-| YOLO 不可绕过的门禁 | `YOLO_DENY_OVERRIDE`、`YOLO_FINANCIAL_GATE_BLOCKED`、`YOLO_SOCIAL_IRREVERSIBLE_BLOCKED`、`YOLO_DESTRUCTIVE_IRREVERSIBLE_BLOCKED`、`YOLO_PROTECTED_WRITE_BLOCKED` |
+| YOLO 不可绕过的门禁 | `YOLO_DENY_OVERRIDE`、`YOLO_FINANCIAL_GATE_BLOCKED`、`YOLO_SOCIAL_IRREVERSIBLE_BLOCKED`、`YOLO_DESTRUCTIVE_IRREVERSIBLE_BLOCKED`、`YOLO_HUMAN_ONLY_BLOCKED` |
 | 完整性 | `DIGEST_MISMATCH_REJECT`、`SCRIPT_INTEGRITY_REJECT`、`SCRIPT_OPERAND_DRIFT_REJECT`、`PATH_MOVED_REJECT` |
 
 ### 工作机制
@@ -1473,7 +1476,7 @@ Cron 是非交互式的，运行时无人可以审批。因此：
 2. **声明式路径授权** — `CronJob.allowed_roots: tuple[str, ...]` 在创建时声明可访问的文件路径根目录
 3. **强制声明** — 每个 Cron Job 必须声明能力和路径，空声明 = 无能力 + 仅 workspace 内路径
 4. **fail-closed 策略** — Cron 渠道不强制 ALLOW `shell_exec/code_interpreter/mcp_invoke`，这些权限回落到 DEFAULT_RULESET 的 ASK，由 `_cron_settle` 按声明决策：无声明式能力围栏时 DENY（fail-closed），有声明式能力围栏时 pre-approval ALLOW
-5. **定时运行里没有调用会挂起等人** — 「定时运行」指作业本身与它委派的子智能体、工作流节点：`SecurityConfig.is_cron`（CRON 渠道的配置带此标记，委派出去的智能体继承同一份配置）为真，或会话键以 `cron:` 开头（`_cron_policy.is_cron_run`）。委派出去的智能体的会话键是任务 id，不带 `cron:` 前缀，所以判定不能只看会话键。`evaluate_tool_batch` 对定时运行不走 YOLO 分支；一般分支做完后，把已放行的调用交给 `_cron_settle.veto_never_classes`（落入 `cron_never_class` 四类的改为拒绝，不论谁放行），把仍待审的调用交给 `_cron_settle.settle_pending`，上述 fail-closed 规则对作业本身与委派出去的智能体一视同仁
+5. **定时运行里没有调用会挂起等人** — 「定时运行」指作业本身与它委派的子智能体、工作流节点：`SecurityConfig.is_cron`（CRON 渠道的配置带此标记，委派出去的智能体继承同一份配置）为真，或会话键以 `cron:` 开头（`_cron_policy.is_cron_run`）。委派出去的智能体的会话键是任务 id，不带 `cron:` 前缀，所以判定不能只看会话键。`evaluate_tool_batch` 对定时运行不走 YOLO 分支；一般分支做完后，把已放行的调用交给 `_cron_settle.veto_never_classes`（落入 `cron_never_class` 五类的改为拒绝，不论谁放行），把仍待审的调用交给 `_cron_settle.settle_pending`，上述 fail-closed 规则对作业本身与委派出去的智能体一视同仁
 
 ```python
 # channel_presets.py — Cron 构建声明式能力集并标记定时作业; declared_allowed_roots 适用于所有渠道
@@ -1486,7 +1489,7 @@ if declared_allowed_roots:
 
 SecurityConfig(..., is_cron=channel_type == ChannelType.CRON)
 
-# batch_processor/core.py — 定时运行不走 YOLO 分支；本批已放行的调用先过一遍四类检查，仍待审的调用在返回前一次裁决
+# batch_processor/core.py — 定时运行不走 YOLO 分支；本批已放行的调用先过一遍五类检查，仍待审的调用在返回前一次裁决
 if not is_cron:
     return auto_approved, auto_denied, pending_approval
 kept, vetoed = veto_never_classes(auto_approved, ...)

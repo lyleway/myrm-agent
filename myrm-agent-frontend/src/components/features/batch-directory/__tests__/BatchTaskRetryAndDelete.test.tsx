@@ -21,9 +21,9 @@ import {
   trigger,
 } from './batchTestKit';
 
-vi.mock('next-intl', () => import('./batchTestKit').then((m) => ({ useTranslations: () => m.t })));
-vi.mock('next/navigation', () => import('./batchTestKit').then((m) => ({ useRouter: () => m.router })));
-vi.mock('next/link', () => import('./batchTestKit').then((m) => ({ default: m.Link })));
+vi.mock('use-intl', () => import('./batchTestKit').then((m) => ({ useTranslations: () => m.t })));
+vi.mock('@/lib/router', () => import('./batchTestKit').then((m) => ({ useRouter: () => m.router, useParams: () => ({ projectId: 'p1' }) })));
+vi.mock('@/lib/router-link', () => import('./batchTestKit').then((m) => ({ default: m.Link })));
 vi.mock('@/hooks/shared/useToast', () => import('./batchTestKit').then((m) => ({ toast: m.toast })));
 vi.mock('@/services/batch-directory', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/batch-directory')>()),
@@ -32,7 +32,7 @@ vi.mock('@/services/batch-directory', async (importOriginal) => ({
 
 async function renderDetail(status: BatchProjectStatus) {
   serviceMocks.getBatchProject.mockResolvedValue(detailOf(status));
-  const view = render(<BatchProjectDetailPage params={Promise.resolve({ projectId: 'p1' })} />);
+  const view = render(<BatchProjectDetailPage />);
   await settle();
   return view;
 }

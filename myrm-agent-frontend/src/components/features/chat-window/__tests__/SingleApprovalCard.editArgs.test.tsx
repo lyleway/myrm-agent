@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Edit then approve on the real card: what the person did not touch goes back as it came, what they edited goes back
@@ -17,7 +16,7 @@ import { approvalRequest, kit } from './approvalKit';
 
 const stableT = (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key);
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));

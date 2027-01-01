@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconZap } from '@/components/features/icons/PremiumIcons';
 import type { CustomModelInfo, SingleModelSelection } from '@/store/config/providerTypes';
 import useProviderStore from '@/store/useProviderStore';

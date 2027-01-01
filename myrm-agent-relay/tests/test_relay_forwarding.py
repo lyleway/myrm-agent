@@ -27,7 +27,7 @@ async def test_a_request_reaches_the_desktop_with_its_target_intact_and_without_
                 phone.get(
                     "/api/v1/chats/a%2Fb/messages?x=%20y&z=1",
                     headers={
-                        "cookie": f"myrm_device={daemon.device_id}; NEXT_LOCALE=zh",
+                        "cookie": f"myrm_device={daemon.device_id}; MYRM_LOCALE=zh",
                         "connection": "keep-alive, x-private",
                         "x-private": "1",
                         "x-e2ee-session": "session-id",
@@ -47,7 +47,7 @@ async def test_a_request_reaches_the_desktop_with_its_target_intact_and_without_
         assert "connection" not in names
         assert "x-private" not in names  # named by Connection, so it describes only the phone's hop
         assert "myrm_device" not in dict(opened.headers)["cookie"]
-        assert dict(opened.headers)["cookie"] == "NEXT_LOCALE=zh"
+        assert dict(opened.headers)["cookie"] == "MYRM_LOCALE=zh"
         await daemon.close()
 
 
@@ -97,14 +97,14 @@ async def test_response_status_headers_and_body_pass_through() -> None:
             await _answer(
                 daemon,
                 status=203,
-                headers=[("content-type", "text/html"), ("x-thing", "1"), ("set-cookie", "NEXT_LOCALE=en; Path=/")],
+                headers=[("content-type", "text/html"), ("x-thing", "1"), ("set-cookie", "MYRM_LOCALE=en; Path=/")],
                 body=b"<p>hi</p>",
             )
             response = await request
         assert response.status_code == 203
         assert response.text == "<p>hi</p>"
         assert response.headers["x-thing"] == "1"
-        assert response.headers["set-cookie"] == "NEXT_LOCALE=en; Path=/"
+        assert response.headers["set-cookie"] == "MYRM_LOCALE=en; Path=/"
         await daemon.close()
 
 

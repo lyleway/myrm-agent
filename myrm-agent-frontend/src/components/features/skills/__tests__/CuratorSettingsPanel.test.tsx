@@ -6,7 +6,7 @@ import CuratorSettingsPanel from '../CuratorSettingsPanel';
 import * as skillService from '@/services/skill';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));

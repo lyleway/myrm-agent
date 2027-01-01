@@ -10,7 +10,7 @@ const { hook, intl } = vi.hoisted(() => ({
   intl: { locale: 'en' as MockLocale },
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => intl.locale));
 vi.mock('../useSkillDetailSheet', () => ({ useSkillDetailSheet: () => hook.state }));
 vi.mock('../useLiveSkill', () => ({ useLiveSkill: (skill: Skill) => skill }));
 vi.mock('../SkillDetailSheetContent', () => ({ SkillDetailSheetContent: () => null }));

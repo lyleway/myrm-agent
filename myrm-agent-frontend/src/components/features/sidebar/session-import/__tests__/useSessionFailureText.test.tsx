@@ -8,7 +8,7 @@ import { useSessionFailureText } from '../useSessionFailureText';
 
 const state = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => state.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => state.locale));
 
 const ALL_FAILURES: SessionFailure[] = [...SESSION_FAILURES, 'failed'];
 

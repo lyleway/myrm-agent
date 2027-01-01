@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/components/primitives/select (POS: 下拉选择), @/components/agent/builtin-agent-i18n::getBuiltinAgentName (POS: 内置智能体的本地化名称)
@@ -6,7 +5,7 @@
  * [POS] Wiki 面板顶部的范围切换区; 选择值 'default' 代表不带 agentId 的默认范围。
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import type { AgentListItem } from '@/services/agent';

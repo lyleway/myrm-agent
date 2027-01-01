@@ -15,7 +15,7 @@
 - settle_denied: refuse a DENY verdict with the wording the model reads
 - settle_cron_ask: answer an ASK of a run with no approver from the job's declaration
 - settle_runtime_domain: approve a browser call whose domains a person already approved in this session
-- review_before_asking: let auto mode's security reviewer settle an ASK (never a payment, a socially irreversible call or a write only a person may answer), or mark it high risk when auto mode is suspended
+- review_before_asking: let auto mode's security reviewer settle an ASK (never a payment, a socially irreversible call or an ask only a person may answer), or mark it high risk when auto mode is suspended
 
 [POS]
 Last settling stages of the decision loop, for a call that is not approved: a DENY is refused, an ASK of a scheduled
@@ -110,8 +110,8 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
     """Let auto mode's security reviewer judge an ASK; True when it approved the call or refused it.
 
     An uncertain verdict, and a reviewer that gave none, leave the ASK in place and mark it high risk. A call the
-    taint stage already put to the reviewer is not put to it again. A payment, a socially irreversible call and a
-    write only a person may answer are never put to the reviewer: it reads what the model says about the call, and
+    taint stage already put to the reviewer is not put to it again. A payment, a socially irreversible call and an
+    ask only a person may answer are never put to the reviewer: it reads what the model says about the call, and
     for these a person alone answers. While a denial threshold is breached, auto mode is suspended: the ASK is not
     reviewed and goes to a person marked high risk.
     """

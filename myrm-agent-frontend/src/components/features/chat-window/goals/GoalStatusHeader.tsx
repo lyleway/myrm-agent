@@ -1,7 +1,6 @@
-'use client';
 
 import { useId } from 'react';
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { TaskAirbagCapsule } from '@/components/features/checkpoint/TaskAirbagCapsule';
 import { canControlGoal, restartActionFor } from '@/store/chat/goals/goalControls';

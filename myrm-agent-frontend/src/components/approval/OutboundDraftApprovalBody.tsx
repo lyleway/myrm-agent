@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { MessageSquare, Paperclip } from 'lucide-react';
 import type { ApprovalPayloadData, OutboundDraftAttachment } from '@/store/useApprovalStore';
 

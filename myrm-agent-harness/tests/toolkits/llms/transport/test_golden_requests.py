@@ -37,11 +37,10 @@ def comparison(monkeypatch_module: pytest.MonkeyPatch) -> tuple[dict[str, list[s
     baseline = json.loads(_BASELINE.read_text(encoding="utf-8"))
     baseline.pop("_meta")
     pinned = json.loads(_CATALOG.read_text(encoding="utf-8"))
-    monkeypatch_module.setattr(store, "_snapshot", lambda: pinned)
     for region in ("AWS_REGION_NAME", "AWS_REGION", "AWS_DEFAULT_REGION"):  # the default endpoint's region
         monkeypatch_module.delenv(region, raising=False)
-    store._snapshot_by_lowercase.cache_clear()  # derived from the snapshot: must not keep the pinned subset
-    current = capture_all(install_recorder(monkeypatch_module))
+    with store.temporary_catalog_entries(pinned, replace=True):
+        current = capture_all(install_recorder(monkeypatch_module))
     assert set(current) == set(baseline), "the scenario matrix changed: re-record the baseline"
     unexplained: dict[str, list[str]] = {}
     used: Counter[str] = Counter()
@@ -57,7 +56,6 @@ def comparison(monkeypatch_module: pytest.MonkeyPatch) -> tuple[dict[str, list[s
 def monkeypatch_module() -> Iterator[pytest.MonkeyPatch]:
     with pytest.MonkeyPatch.context() as patch:
         yield patch
-    store._snapshot_by_lowercase.cache_clear()
 
 
 def test_every_difference_is_registered(comparison: tuple[dict[str, list[str]], Counter[str]]) -> None:

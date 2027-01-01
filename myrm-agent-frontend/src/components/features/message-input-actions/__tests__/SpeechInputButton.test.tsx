@@ -21,7 +21,7 @@ const kit = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => kit.t }));
+vi.mock('use-intl', () => ({ useTranslations: () => kit.t }));
 vi.mock('@/hooks/shared/useToast', () => ({ toast: kit.toast }));
 vi.mock('@/hooks/voice/useSpeechInput', () => ({
   useSpeechInput: (options: SpeechOptions) => {

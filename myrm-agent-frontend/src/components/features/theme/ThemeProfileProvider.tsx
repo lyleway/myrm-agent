@@ -1,11 +1,10 @@
 /**
  * ConfigSync theme profile runtime: compile Recipe → DOM tokens, Art Layer, preinit snapshot.
  */
-'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { usePathname } from 'next/navigation';
-import { useTheme } from 'next-themes';
+import { usePathname } from '@/lib/router';
+import { useTheme } from '@/lib/theme';
 import useConfigStore from '@/store/useConfigStore';
 import useThemeStudioDomPreviewStore from '@/store/useThemeStudioDomPreviewStore';
 import {

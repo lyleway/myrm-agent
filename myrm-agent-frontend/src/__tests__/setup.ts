@@ -107,38 +107,32 @@ afterEach(() => {
   }
 });
 
-// Mock next/font/google (compiler and fonts module import at load time)
-vi.mock('next/font/google', () => ({
-  Inter: () => ({ variable: '--font-sans', className: 'mock-inter' }),
-  JetBrains_Mono: () => ({ variable: '--font-mono', className: 'mock-jbm' }),
-}));
-
-// ===== next-intl Mock 强制规范（全员必须遵守，违反会导致 Vitest OOM） =====
+// ===== use-intl Mock 强制规范（全员必须遵守，违反会导致 Vitest OOM） =====
 // 根因：useTranslations() 若每次调用都返回一个新函数引用，
 // 依赖它的 useCallback/useEffect（dep 数组含 t）会在每次渲染时重建 → 组件无限重渲染 → 堆溢出 OOM。
 //
 // 规则：
 // 1. 本文件提供全局兜底：useTranslations 返回模块级单例 stableT（identity 实现，t(key)=key）。
-//    不覆盖 next-intl mock 的测试文件自动获得稳定引用。
+//    不覆盖 use-intl mock 的测试文件自动获得稳定引用。
 // 2. 测试文件需要自定义翻译时，【禁止】写成：
-//      vi.mock('next-intl', () => ({ useTranslations: () => (key) => key }))
+//      vi.mock('use-intl', () => ({ useTranslations: () => (key) => key }))
 //    （每次调用创建新函数 = 不稳定引用）
 //    必须先将逻辑提取为模块级 const，再在 mock 中返回该引用：
 //      const stableT = (key: string) => key;
-//      vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+//      vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 // 3. 自带的参数插值逻辑同样必须放进 stableT（参见测试文件中的自定义 stableT 模式）。
 // 4. `has` 也必须提供：组件用 t.has(code) 判断文案是否存在（未知码回退可读文本）。
 export const stableT: ((key: string) => string) & { has: (key: string) => boolean } = Object.assign(
   (key: string) => key,
   { has: (key: string) => key.trim().length > 0 },
 );
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
   useLocale: () => 'en',
 }));
 
-// Mock next/navigation
-vi.mock('next/navigation', () => ({
+// Mock router facade for navigation calls
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({
     push: vi.fn(),
     replace: vi.fn(),
@@ -146,7 +140,8 @@ vi.mock('next/navigation', () => ({
   }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => '/',
+  useParams: () => ({}),
 }));
 
 // Mock环境变量
-process.env.NEXT_PUBLIC_API_BASE_URL = 'http://localhost:8000';
+process.env.VITE_API_BASE_URL = 'http://localhost:8000/api/v1';

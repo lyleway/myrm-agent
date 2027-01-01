@@ -4,10 +4,9 @@
  * [POS] Features -> Dashboard Workspace -> DashboardWorkspaceDrawer
  */
 
-'use client';
 
 import React, { useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { LayoutDashboard, Search, X, Trash2, Maximize2, Minimize2, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useDashboardWorkspaceStore } from './useDashboardWorkspaceStore';

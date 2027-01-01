@@ -18,12 +18,12 @@
 
 [OUTPUT]
 - operator_as_key_deny_message: Fail-closed before HITL: lone printable operators are never key names.
-- _evaluate_yolo_batch: one verdict per call of a watched run: approved, refused, or pending for the four kinds only a person may accept
+- _evaluate_yolo_batch: one verdict per call of a watched run: approved, refused, or pending for the five kinds only a person may accept
 
 [POS]
 batch_processor 的 YOLO 分支；由 core 在确认 YOLO 可用、且不是定时运行时调用。
 定时运行里没有人能为 YOLO 负责，一律按任务声明的能力结算。YOLO 之下，资金、社交不可逆、破坏性、受保护写入
-（指令文件、git 钩子与配置）四类调用仍交给人审批。
+（指令文件、git 钩子与配置）、填写已保存登录，共五类调用仍交给人审批。
 """
 
 from __future__ import annotations
@@ -274,13 +274,11 @@ async def _evaluate_yolo_batch(
                 )
             elif is_human_only(reason):
                 logger.warning(
-                    "[YOLO_PROTECTED_WRITE_GATE] Tool %s blocked from YOLO auto-approval: %s",
+                    "[YOLO_HUMAN_ONLY_GATE] Tool %s blocked from YOLO auto-approval: %s",
                     tool_name,
                     reason,
                 )
-                record_decision(
-                    tool_name, "YOLO_PROTECTED_WRITE_BLOCKED", reason, tool_call_id=tool_call.get("id") or ""
-                )
+                record_decision(tool_name, "YOLO_HUMAN_ONLY_BLOCKED", reason, tool_call_id=tool_call.get("id") or "")
                 # The engine's own reason goes on: the card words it by its code, as it does without YOLO.
                 pending_approval.append(
                     (idx, tool_call, permission_type, reason, {"high_risk": True, "hide_allow_always": True})

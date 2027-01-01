@@ -3,7 +3,7 @@
 
 Every Python file below a top-level directory of the harness package must be used by production
 code, in this package or by live code of the server tree, except the files under
-``HARNESS_ROOT_DIRS`` (the public ``api/`` surface and the browser domain-skill scripts), which
+``HARNESS_ROOT_DIRS`` (the public ``api/`` surface), which
 are roots rather than units. ``--server`` audits the server tree's own files the same way, with
 ``SERVER_ROOT_DIRS`` as its roots. A unit that exists, passes its
 own tests and is re-exported from an ``__init__.py`` but is called by nothing is a dead feature
@@ -55,9 +55,8 @@ from scripts.tool_registry_config import HARNESS_SRC, SERVER_SRC  # noqa: E402
 
 HARNESS_PYPROJECT = _HARNESS_ROOT / "pyproject.toml"
 
-# Harness directories whose files are roots rather than units: the browser domain-skill scripts are
-# run from the directory listing of ``DomainSkillStore`` (domain_skills/store.py), never imported.
-HARNESS_ROOT_DIRS = (PUBLIC_SURFACE, "toolkits/browser/domain_skills/builtin")
+# Harness directories whose files are roots rather than units: the public ``api/`` surface only.
+HARNESS_ROOT_DIRS = (PUBLIC_SURFACE,)
 
 # Server directories whose files are roots rather than units, because the engine cannot see how
 # they are loaded: channel providers are imported by module name from the provider registry

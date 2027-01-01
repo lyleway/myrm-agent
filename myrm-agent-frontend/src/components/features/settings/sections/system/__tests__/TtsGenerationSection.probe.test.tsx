@@ -12,7 +12,7 @@ const kit = vi.hoisted(() => ({
   voice: {} as Record<string, unknown>,
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/lib/api', () => ({
   apiRequest: async () => ({ value: kit.voice, meta: { version: 'v1' } }),
 }));

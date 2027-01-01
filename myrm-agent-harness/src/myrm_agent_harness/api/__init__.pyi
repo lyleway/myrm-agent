@@ -246,10 +246,6 @@ from myrm_agent_harness.toolkits.browser.doctor.orphans import (
 from myrm_agent_harness.toolkits.browser.pool.driver_connection_guard import (
     keep_message_loop_alive as keep_message_loop_alive,
 )
-from myrm_agent_harness.toolkits.browser.session import (
-    RestrictedAccessibilityBrowserSession as RestrictedAccessibilityBrowserSession,
-    create_restricted_ax_browser_tools as create_restricted_ax_browser_tools,
-)
 from myrm_agent_harness.toolkits.browser.utils.page_health import (
     is_driver_closed_error as is_driver_closed_error,
 )
@@ -376,6 +372,11 @@ from myrm_agent_harness.toolkits.wiki.retrieval.tokenizer import (
 )
 from myrm_agent_harness.utils.db.fts5 import (
     CjkFtsQueryPlanner as CjkFtsQueryPlanner,
+)
+from myrm_agent_harness.utils.file_lock import (
+    exclusive_lock as exclusive_lock,
+    lock_exclusive as lock_exclusive,
+    unlock as unlock,
 )
 from myrm_agent_harness.utils.runtime.cancel_hook import (
     on_token_cancelled as on_token_cancelled,

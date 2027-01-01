@@ -31,11 +31,11 @@
  * 虚拟滚动模式在长对话场景下提供更好的性能，滚动容器是列表内部的 div 而非 window。
  */
 
-'use client';
 
+import dynamic from '@/lib/dynamic';
 import React, { Fragment, useEffect, useMemo } from 'react';
 
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams } from '@/lib/router';
 import MessageInput from './MessageInput';
 import CompanionWidget from '../companion/CompanionWidget';
 import MessageBox from '../message-box/MessageBox';
@@ -49,9 +49,7 @@ import AgentConfigPanel from './agent-config-panel/AgentConfigPanel';
 import { VirtualMessageList } from './virtual-message-list';
 import { useConfigErrorDetector } from '@/hooks/settings/useConfigErrorDetector';
 import ProviderConfigErrorDialog from '@/components/error-boundary/ProviderConfigErrorDialog';
-import { CompactedSummaryView } from './CompactedSummaryView';
 import { GoalControlPlane } from './goals/GoalControlPlane';
-import SessionAnalyticsDialog from '@/components/features/settings/sections/system/SessionAnalyticsDialog';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 import { TurnTimelineRail, MobileTurnOutlineSheet } from './TurnTimelineRail';
 import { useComposerFastFocus } from './useComposerFastFocus';
@@ -60,7 +58,7 @@ import { useChatScroll } from './useChatScroll';
 import { useMessageInputWidth } from './useMessageInputWidth';
 import { collapseResumedToolSteps } from './resumedToolSteps';
 import { ListTree } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import HumanAttentionBar from './approval/HumanAttentionBar';
 import VisualApprovalOsOverlaySync from './approval/VisualApprovalOsOverlaySync';
 import { useRewindStore } from '@/store/chat/useRewindStore';
@@ -68,6 +66,17 @@ import { RewindDialog } from './RewindDialog';
 import ScrollToBottomButton from './ScrollToBottomButton';
 import { UserQuestionNav, UserQuestionOutlineDrawer, useUserQuestionNavStore } from './question-nav';
 import type { Message } from '@/store/chat/types/messages';
+
+const CompactedSummaryView = dynamic(
+  () => import('./CompactedSummaryView').then((module) => ({ default: module.CompactedSummaryView })),
+  { ssr: false },
+);
+
+const SessionAnalyticsDialog = dynamic(
+  () => import('@/components/features/settings/sections/system/SessionAnalyticsDialog'),
+  { ssr: false },
+);
+
 
 const EMPTY_MESSAGES: Message[] = [];
 

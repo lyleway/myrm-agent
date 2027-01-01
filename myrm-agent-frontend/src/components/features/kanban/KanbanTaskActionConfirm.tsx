@@ -13,10 +13,9 @@
  * 重试会再次消耗模型额度（失败后已继续推进的下游任务不会重跑），归档后任务离开看板且无法恢复。
  * 卡片菜单、抽屉、拖拽只发起请求，用户确认后才调用执行函数。
  */
-'use client';
 
 import { useCallback, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';
 import { resolveMoveIntent } from './kanban-transitions';

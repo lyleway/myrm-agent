@@ -11,11 +11,10 @@
  * DataFlow 面板「您的数据权利」条：client-side 合规导出与 Memory 设置深链。
  */
 
-'use client';
 
 import { memo, useCallback, useState } from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import { IconDownload, IconArrowRight } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { toast } from '@/lib/utils/toast';

@@ -97,10 +97,10 @@ class SecurityConfig:
         allowed_roots: tuple[str, ...] = (),
         workspace_label: str | None = None,
     ) -> SecurityConfig:
-        """Read-only profile: no file writes, no shell, no browser mutations.
+        """Read-only profile: no file writes, no shell, no typing, uploads, downloads or page script evaluation.
 
-        Suitable for data-analysis or research agents that only need to read
-        files and browse the web without side effects.
+        Browsing stays allowed: clicks, navigation and scrolling pass, so a click can still submit a form.
+        Suitable for research agents that read files and browse the web.
         """
         read_only_rules: PermissionRuleset = (
             PermissionRule("*", "*", PermissionAction.ALLOW),
@@ -111,6 +111,7 @@ class SecurityConfig:
             PermissionRule("code_interpreter", "*", PermissionAction.DENY),
             PermissionRule("browser_evaluate", "*", PermissionAction.DENY),
             PermissionRule("browser_fill", "*", PermissionAction.DENY),
+            PermissionRule("browser_credential", "*", PermissionAction.DENY),
             PermissionRule("browser_upload", "*", PermissionAction.DENY),
             PermissionRule("browser_download", "*", PermissionAction.DENY),
             PermissionRule("skill_manage", "*", PermissionAction.DENY),
@@ -151,6 +152,7 @@ class SecurityConfig:
             PermissionRule("browser_upload", "*", PermissionAction.ASK),
             PermissionRule("browser_download", "*", PermissionAction.ASK),
             PermissionRule("browser_fill", "*", PermissionAction.ASK),
+            PermissionRule("browser_credential", "*", PermissionAction.ASK),
             PermissionRule("skill_manage", "*", PermissionAction.ASK),
             PermissionRule("cron_manage", "*", PermissionAction.ASK),
             PermissionRule("mcp_invoke", "*", PermissionAction.ASK),
@@ -188,6 +190,7 @@ class SecurityConfig:
             PermissionRule("browser_upload", "*", PermissionAction.DENY),
             PermissionRule("browser_download", "*", PermissionAction.DENY),
             PermissionRule("browser_fill", "*", PermissionAction.DENY),
+            PermissionRule("browser_credential", "*", PermissionAction.DENY),
             PermissionRule("browser_evaluate", "*", PermissionAction.DENY),
             PermissionRule("skill_manage", "*", PermissionAction.DENY),
             PermissionRule("cron_manage", "*", PermissionAction.DENY),

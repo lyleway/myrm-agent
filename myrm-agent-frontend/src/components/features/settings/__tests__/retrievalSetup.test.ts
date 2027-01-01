@@ -71,7 +71,7 @@ describe('retrieval quick setup', () => {
 
       await enableEmbedding(JINA);
 
-      expect(fetchMock.mock.calls[0][0]).toBe('/api/retrieval/validate/embedding');
+      expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/integrations/retrieval/embedding');
       expect(requestBody()).toMatchObject({
         model: 'jina_ai/jina-embeddings-v3',
         api_key: 'jina-key',

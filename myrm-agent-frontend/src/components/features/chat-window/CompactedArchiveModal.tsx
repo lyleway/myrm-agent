@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Context compaction history archive modal dialog.
@@ -15,12 +14,12 @@
  * Presentation layer component for inspecting compacted historical chat messages.
  */
 
+import { History as ClockCounterClockwise, X } from 'lucide-react';
 import React from 'react';
-import { ClockCounterClockwise, X } from '@phosphor-icons/react';
-import { format } from 'date-fns';
+
+import { formatLocalTimestamp } from '@/lib/utils/timeUtils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import 'katex/dist/katex.min.css';
 import { mathPlugins, normalizeMathDelimiters } from '@/lib/utils/markdownMath';
 import type { ArchivedChatMessage } from '@/services/chat';
 
@@ -56,7 +55,7 @@ export function CompactedArchiveModal({
       <div className="bg-background border shadow-xl rounded-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="p-4 border-b flex items-center justify-between bg-muted/30">
           <h2 className="text-lg font-semibold flex items-center gap-2">
-            <ClockCounterClockwise size={20} weight="duotone" />
+            <ClockCounterClockwise size={20} />
             {title}
           </h2>
           <button type="button" onClick={onClose} className="p-2 hover:bg-muted rounded-full">
@@ -76,7 +75,7 @@ export function CompactedArchiveModal({
               <div key={msg.id || idx} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                 <div className="text-xs text-muted-foreground mb-1">
                   {msg.role === 'user' ? roleUserLabel : roleAssistantLabel} •{' '}
-                  {msg.created_at ? format(new Date(msg.created_at), 'yyyy-MM-dd HH:mm:ss') : ''}
+                  {msg.created_at ? formatLocalTimestamp(new Date(msg.created_at), { seconds: true }) : ''}
                 </div>
                 <div
                   className={`prose dark:prose-invert prose-sm break-words w-full max-w-[85%] rounded-2xl px-4 py-3 text-sm ${

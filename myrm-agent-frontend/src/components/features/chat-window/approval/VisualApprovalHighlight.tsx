@@ -1,6 +1,5 @@
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import type { VisualApprovalContext } from '@/lib/approval/visualApprovalContext';
 import { mapScreenSpaceBBoxToImageSpace } from '@/lib/approval/visualApprovalContext';

@@ -1,4 +1,3 @@
-'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import {
@@ -10,7 +9,7 @@ import {
   IconFileText,
   IconShieldAlert,
 } from '@/components/features/icons/PremiumIcons';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import useConfigStore from '@/store/useConfigStore';
 import useProviderStore from '@/store/useProviderStore';
 import {

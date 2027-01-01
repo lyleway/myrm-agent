@@ -1,6 +1,6 @@
 """Tell a React dev page that is still loading from one that is stuck, for the E2E bridge wait.
 
-Hydrating a Next dev page on a loaded host takes minutes (every chunk is a slow request), far longer than the
+Hydrating a Vite dev page on a loaded host takes minutes (every chunk is a slow request), far longer than the
 bridge wait's heal reloads allow, and each reload restarts all of those downloads: reloading a page that is merely
 slow guarantees it never finishes. The wait therefore leaves a loading page alone and heals only a settled or
 stalled one.

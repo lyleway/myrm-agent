@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -8,11 +7,12 @@
  * [POS] HTML artifact 预览模式的"指哪改哪"UX 增强。
  */
 
+import { ArrowRight as ArrowRight01Icon, X as Cancel01Icon } from 'lucide-react';
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { PickedElement } from '../renderers/MediaPreview';
-import { ArrowRight01Icon, Cancel01Icon } from 'hugeicons-react';
+
 import { useSelectionAction } from './useSelectionAction';
 
 interface ElementPickerToolbarProps {

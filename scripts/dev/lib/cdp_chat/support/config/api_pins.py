@@ -86,7 +86,7 @@ def ensure_e2e_yolo_mode(*, api_url: str | None = None) -> None:
     """Enable YOLO mode for live Chrome agent E2E (skips tool approval gate).
 
     Pins private SHPOIB API **and** the shared backend (HITL dual-target SSOT).
-    Parallel LIVE HITL tests may leave ``computer_use: ask`` on shared; Next
+    Parallel LIVE HITL tests may leave ``computer_use: ask`` on shared; the local
     may briefly proxy via shared before ``__MYRM_E2E_API_BASE__`` inject.
     """
     targets: list[str] = []
@@ -232,7 +232,7 @@ def ensure_e2e_hitl_mode(*, api_url: str | None = None) -> None:
     target API (including SHPOIB private ``:180xx`` backends).
 
     Also pins the shared backend when it differs from the private API — SHPOIB UI
-    may briefly stream via Next ``/api/v1`` proxy before ``__MYRM_E2E_API_BASE__``
+    may briefly stream via the ``/api/v1`` proxy before ``__MYRM_E2E_API_BASE__``
     inject completes, and parallel LIVE tests leave YOLO on the shared backend.
 
     Also clears wildcard ``permissions.*=allow`` left by ``ensure_e2e_yolo_mode``.

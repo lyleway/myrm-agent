@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -11,9 +10,10 @@
  * Shared failure surface of the export, import and restore flows; never shows server wording.
  */
 
+import { CircleAlert as WarningCircle } from 'lucide-react';
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
-import { WarningCircle } from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+
 import { archiveErrorMessageKey } from '@/lib/instance-archive/errors';
 
 interface ArchiveErrorNoticeProps {
@@ -28,7 +28,7 @@ export const ArchiveErrorNotice = memo(function ArchiveErrorNotice({ code }: Arc
       role="alert"
       className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive-text"
     >
-      <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
+      <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" />
       <span className="leading-relaxed">{t(archiveErrorMessageKey(code))}</span>
     </div>
   );

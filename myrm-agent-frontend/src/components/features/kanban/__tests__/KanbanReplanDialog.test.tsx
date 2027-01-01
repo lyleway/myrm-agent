@@ -6,7 +6,7 @@ import * as kanbanService from '@/services/kanban';
 
 const stableT = (key: string, values?: Record<string, string>) =>
   values ? `${key}:${Object.values(values).join('|')}` : key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

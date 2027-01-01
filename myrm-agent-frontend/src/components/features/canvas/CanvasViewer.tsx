@@ -12,11 +12,10 @@
  * Strictly under 260 lines. Zero `any`.
  */
 
-'use client';
 
 import React, { memo, useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { ShieldCheck, ShieldAlert, Globe, Lock, Check, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   compileSandboxedHtml,
   STRICT_SANDBOX_POLICY,

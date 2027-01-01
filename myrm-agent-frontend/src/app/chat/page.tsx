@@ -1,8 +1,7 @@
-/**
- * [POS] `/chat` 路径别名。避免被 `[chatId]` 动态段解析为 id=`chat` 从而在会话不存在时显示 404。
- */
-import { redirect } from 'next/navigation';
 
+import { Navigate } from '@/lib/router';
+
+/** `/chat` is an alias for the home chat; otherwise `[chatId]` would resolve it as an id and show 404. */
 export default function ChatPathAlias() {
-  redirect('/');
+  return <Navigate to="/" replace />;
 }

@@ -259,7 +259,7 @@ describe('apiRequest local backend gate', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('maps Next proxy plain-text 500 to BACKEND_UNREACHABLE', async () => {
+  it('maps local proxy plain-text 500 to BACKEND_UNREACHABLE', async () => {
     (fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ok: false,
       status: 500,
@@ -295,7 +295,7 @@ describe('apiRequest local backend gate', () => {
     expect(resolveBackendUnreachableMessage).not.toHaveBeenCalled();
   });
 
-  it('fetchWithTimeout throws BACKEND_UNREACHABLE on Next proxy 500', async () => {
+  it('fetchWithTimeout throws BACKEND_UNREACHABLE on local proxy 500', async () => {
     (fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       ok: false,
       status: 500,

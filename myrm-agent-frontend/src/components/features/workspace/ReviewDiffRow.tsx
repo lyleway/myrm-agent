@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,12 +14,17 @@
  * 展开详情由 DiffViewer 渲染。
  */
 
+import dynamic from '@/lib/dynamic';
 import { memo, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FileEdit, ChevronDown, ChevronRight, Copy, Check, ChevronUp } from 'lucide-react';
 import { createPatch } from 'diff';
 import { cn } from '@/lib/utils/classnameUtils';
-import { DiffViewer } from '@/lib/diff/DiffViewer';
+
+const DiffViewer = dynamic(
+  () => import('@/lib/diff/DiffViewer').then((module) => ({ default: module.DiffViewer })),
+  { ssr: false },
+);
 
 export interface ReviewFileDiff {
   path: string;

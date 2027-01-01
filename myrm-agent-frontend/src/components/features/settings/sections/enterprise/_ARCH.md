@@ -47,5 +47,5 @@ EnterpriseOrgSection (Tab 容器)
 - `@/lib/cp-base-url` — `resolveCpBaseUrl` CP Base URL（部署模式感知）
 - `@/lib/utils/authHeaders` — Bearer 认证头（直连 CP 必需）
 - [`../SettingsSection.tsx`](../SettingsSection.tsx) — Section 容器
-- `recharts` — 数据可视化图表
+- `@/components/features/app-shell/lazy-recharts` — 零依赖 SVG 图表
 - 父模块 [`../_ARCH.md`](../_ARCH.md)

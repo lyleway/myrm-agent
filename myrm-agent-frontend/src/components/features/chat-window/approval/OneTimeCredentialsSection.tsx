@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/components/approval/MaskedCredentialInputCard (POS: 一次性凭据录入表单)
- * - next-intl::useTranslations (POS: toolApproval.maskedCredentials 文案)
+ * - use-intl::useTranslations (POS: toolApproval.maskedCredentials 文案)
  *
  * [OUTPUT]
  * - OneTimeCredentialsSection: 命令审批卡里「为这条命令添加密码或密钥」的折叠入口
@@ -13,7 +12,7 @@
  */
 
 import { ChevronDown, ChevronRight, Key } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useState } from 'react';
 
 import {

@@ -1,7 +1,6 @@
-'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import Link from '@/lib/router-link';
+import { useRouter } from '@/lib/router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';

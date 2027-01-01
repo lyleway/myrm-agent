@@ -3,7 +3,7 @@
 The card talks to the desktop shell over Tauri IPC, so a plain Chrome never mounts it. These nodes fake only that IPC
 boundary: a page-local shim answers ``privacy_curtain_status``, ``hide_privacy_curtain`` and ``screen_lock_platform_support``
 and carries the ``curtain:state-changed`` event, injected before the document loads through a DevTools session of its own.
-Everything on the web side is real: the Next dev server, the card component, the settings route, the shipped locale files and
+Everything on the web side is real: the Vite dev server, the card component, the settings route, the shipped locale files and
 the browser's layout. The shell side (a real re-lock against a real lock screen) needs a desktop session and is covered by the
 shell's own tests.
 

@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-'use client';
 
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -12,7 +11,7 @@ const { listSkillsMock } = vi.hoisted(() => ({ listSkillsMock: vi.fn() }));
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/services/skill', () => ({ listSkills: listSkillsMock }));
 
 import { CommandBindingsEditor } from '../CommandBindingsEditor';

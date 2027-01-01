@@ -6,7 +6,7 @@ import { deferred } from '@/test-utils/deferred';
 
 import { useWorktreeAction } from '../useWorktreeAction';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 
 const refusal = (reason: string) => new ApiError('English text for the log', 409, [{ field: 'reason', issue: reason }]);
 

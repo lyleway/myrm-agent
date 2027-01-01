@@ -1,4 +1,3 @@
-'use client';
 /**
  * [INPUT]
  * - src/services/runtime-health.ts::getRuntimeDoctor (POS: 运行时健康API客户端)
@@ -17,7 +16,7 @@
  */
 
 import { useEffect, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/primitives/card';
 import { Badge } from '@/components/primitives/badge';

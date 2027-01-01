@@ -24,7 +24,7 @@ import {
   type TopologyTone,
 } from '@/lib/utils/subagent/taskTopologyModel';
 import { fmtCost, fmtTokens } from '@/lib/utils/subagent/subagentTree';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Bot, CheckCircle2, CircleDashed, Loader2, ShieldAlert, XCircle, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/primitives/badge';

@@ -8,13 +8,13 @@ const PAIRED_PHONE_SURFACE = { pairedPhoneSurface: true };
 
 describe('shouldRedirectToLoginOnAuthFailure', () => {
   const originalWindow = globalThis.window;
-  const originalEnvMode = process.env.NEXT_PUBLIC_DEPLOY_MODE;
+  const originalEnvMode = process.env.VITE_DEPLOY_MODE;
 
   afterEach(() => {
     if (originalEnvMode === undefined) {
-      delete process.env.NEXT_PUBLIC_DEPLOY_MODE;
+      delete process.env.VITE_DEPLOY_MODE;
     } else {
-      process.env.NEXT_PUBLIC_DEPLOY_MODE = originalEnvMode;
+      process.env.VITE_DEPLOY_MODE = originalEnvMode;
     }
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
@@ -23,17 +23,17 @@ describe('shouldRedirectToLoginOnAuthFailure', () => {
   });
 
   it.each(FAILURES)('returns true for sandbox build on %s', (failure) => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
+    process.env.VITE_DEPLOY_MODE = 'sandbox';
     expect(shouldRedirectToLoginOnAuthFailure(failure, ORDINARY_PAGE)).toBe(true);
   });
 
   it.each(FAILURES)('keeps redirecting in a sandbox build on %s, the paired phone surface included', (failure) => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'sandbox';
+    process.env.VITE_DEPLOY_MODE = 'sandbox';
     expect(shouldRedirectToLoginOnAuthFailure(failure, PAIRED_PHONE_SURFACE)).toBe(true);
   });
 
   it.each(FAILURES)('returns false for local build on %s', (failure) => {
-    process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+    process.env.VITE_DEPLOY_MODE = 'local';
     expect(shouldRedirectToLoginOnAuthFailure(failure, ORDINARY_PAGE)).toBe(false);
   });
 
@@ -78,7 +78,7 @@ describe('shouldRedirectToLoginOnAuthFailure', () => {
     it.each(NETWORK_HOSTS)(
       'redirects an unauthenticated visitor that reaches this server over the network (%s): it has no other way to the login page',
       (hostname) => {
-        process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+        process.env.VITE_DEPLOY_MODE = 'local';
         openPageAt(hostname);
         expect(shouldRedirectToLoginOnAuthFailure('unauthenticated', ORDINARY_PAGE)).toBe(true);
       },
@@ -87,7 +87,7 @@ describe('shouldRedirectToLoginOnAuthFailure', () => {
     it.each(['192.168.1.50', 'demo.trycloudflare.com'])(
       'keeps a forbidden visitor on the page (%s): a feature or permission refusal is not lifted by signing in again',
       (hostname) => {
-        process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+        process.env.VITE_DEPLOY_MODE = 'local';
         openPageAt(hostname);
         expect(shouldRedirectToLoginOnAuthFailure('forbidden', ORDINARY_PAGE)).toBe(false);
       },
@@ -96,7 +96,7 @@ describe('shouldRedirectToLoginOnAuthFailure', () => {
     it.each(NETWORK_HOSTS)(
       'keeps a paired phone on its remote surface (%s): it holds a pair token, not the password, and its 401s come from requests outside the token',
       (hostname) => {
-        process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+        process.env.VITE_DEPLOY_MODE = 'local';
         openPageAt(hostname);
         for (const failure of FAILURES) {
           expect(shouldRedirectToLoginOnAuthFailure(failure, PAIRED_PHONE_SURFACE)).toBe(false);
@@ -105,7 +105,7 @@ describe('shouldRedirectToLoginOnAuthFailure', () => {
     );
 
     it.each(['127.0.0.1', 'localhost'])('never redirects on loopback (%s), which is never challenged', (hostname) => {
-      process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+      process.env.VITE_DEPLOY_MODE = 'local';
       openPageAt(hostname);
       for (const failure of FAILURES) {
         expect(shouldRedirectToLoginOnAuthFailure(failure, ORDINARY_PAGE)).toBe(false);
@@ -113,7 +113,7 @@ describe('shouldRedirectToLoginOnAuthFailure', () => {
     });
 
     it('never redirects when there is no page (server render)', () => {
-      process.env.NEXT_PUBLIC_DEPLOY_MODE = 'local';
+      process.env.VITE_DEPLOY_MODE = 'local';
       Object.defineProperty(globalThis, 'window', { configurable: true, value: undefined });
       for (const failure of FAILURES) {
         expect(shouldRedirectToLoginOnAuthFailure(failure, ORDINARY_PAGE)).toBe(false);

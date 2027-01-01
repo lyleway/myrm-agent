@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { AbstractIntlMessages } from 'next-intl';
+import type { AbstractIntlMessages } from 'use-intl';
 import { describe, expect, it, vi } from 'vitest';
 import blockedReasons from '@shared/config/kanban_blocked_reasons.json';
 import type { BlockKind } from '@/services/kanban';
 
-// The global test setup replaces next-intl with an identity translator, which cannot tell a missing message from a present one.
-const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
+// The global test setup replaces use-intl with an identity translator, which cannot tell a missing message from a present one.
+const { createTranslator } = await vi.importActual<typeof import('use-intl')>('use-intl');
 
 const LOCALES = ['en', 'zh'] as const;
 

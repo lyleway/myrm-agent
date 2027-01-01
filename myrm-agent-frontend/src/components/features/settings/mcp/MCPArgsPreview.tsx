@@ -1,4 +1,4 @@
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 /** 把 stdio 命令参数的原始输入（JSON 数组或每行一个）预览成最终传给命令的参数列表。 */
 export function MCPArgsPreview({ rawArgsInput }: { rawArgsInput: string }) {

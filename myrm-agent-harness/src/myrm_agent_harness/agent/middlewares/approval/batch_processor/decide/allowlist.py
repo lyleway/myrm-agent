@@ -19,7 +19,7 @@
 Third decision stage. Only an ASK is looked up. A match is an entry of the user's allowlist or, for a command the
 call starts in a trusted workspace, a prefix the repository declared and the user saw. Either kind of match is dropped
 when a gate that "always allow" must never lift applies (batch dual insurance, financial spend, irreversible social
-action, protected instruction file, any other write only a person may answer), and when the organization policy
+action, protected instruction file, any other ask only a person may answer), and when the organization policy
 ignores the allowlist for the agent's model.
 """
 
@@ -141,7 +141,7 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             tool_call_id=call.tool_call.get("id") or "",
         )
         return True
-    # The writes only a person may answer are named by the reason's code, not by what the call's arguments spell.
+    # The asks only a person may answer are named by the reason's code, not by what the call's arguments spell.
     if is_protected_instruction_write(call.reason):
         record_decision(
             tool_name,
@@ -150,12 +150,12 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             tool_call_id=call.tool_call.get("id") or "",
         )
         return True
-    # Any other of them (a git hook or config).
+    # Any other of them (a git hook or config, or a fill of a saved login).
     if is_human_only(call.reason):
         record_decision(
             tool_name,
-            "PROTECTED_WRITE_ALLOWLIST_BLOCKED",
-            f"Writes only a person may answer cannot be bypassed via allowlist: {effective_tool_name}",
+            "HUMAN_ONLY_ALLOWLIST_BLOCKED",
+            f"An ask only a person may answer cannot be bypassed via allowlist: {effective_tool_name}",
             tool_call_id=call.tool_call.get("id") or "",
         )
         return True

@@ -10,7 +10,7 @@ import { useWorkspaceMention } from '../useWorkspaceMention';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }));
 

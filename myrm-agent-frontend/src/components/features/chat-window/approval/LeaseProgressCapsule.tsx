@@ -13,7 +13,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Clock, Plus, AlertTriangle, CheckCircle2, Pause } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import useDesktopControlApprovalStore from '@/store/useDesktopControlApprovalStore';

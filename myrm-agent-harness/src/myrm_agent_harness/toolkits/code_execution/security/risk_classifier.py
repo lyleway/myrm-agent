@@ -22,6 +22,8 @@ Safety guarantees:
 
 [INPUT]
 - core.security.shell_command_lexer: Command boundaries, shell words and expansion detection.
+- core.security.shell_substitution::substitution_bodies, core.security.shell_wrapper_peel::DENY_WRAPPER_DEPTH: The
+  command substitutions a line runs, and the bound on how deep their nesting is judged.
 - path_operands::names_unresolvable_path: Paths that start with a variable.
 - safe_commands: Allow-list, wrapper unwrapping and argument guards.
 - safe_command_configs: Per-subcommand flag whitelists.
@@ -47,10 +49,8 @@ from myrm_agent_harness.core.security.shell_command_lexer import (
     shell_words,
     split_command_spans,
 )
-from myrm_agent_harness.core.security.shell_wrapper_peel import (
-    DENY_WRAPPER_DEPTH,
-    substitution_bodies,
-)
+from myrm_agent_harness.core.security.shell_substitution import substitution_bodies
+from myrm_agent_harness.core.security.shell_wrapper_peel import DENY_WRAPPER_DEPTH
 from myrm_agent_harness.toolkits.code_execution.security.path_operands import names_unresolvable_path
 from myrm_agent_harness.toolkits.code_execution.security.safe_command_configs import (
     SUBCOMMAND_CONFIGS,

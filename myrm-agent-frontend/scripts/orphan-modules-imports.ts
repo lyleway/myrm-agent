@@ -50,7 +50,6 @@ const REEXPORT = /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+([\w$]+))?|\{([^{}]*)\}
 const DEFAULT_ONLY = /^[\w$]+$/;
 const NAMED_ONLY = /^\{([^{}]*)\}$/;
 const DEFAULT_AND_NAMED = /^[\w$]+\s*,\s*\{([^{}]*)\}$/;
-const USE_CLIENT = /['"]use client['"]\s*;?/g;
 const BARREL_FILE = /(?:^|\/)index\.tsx?$/;
 
 export function stripComments(source: string): string {
@@ -104,7 +103,6 @@ function barrelTableOf(path: string, code: string): BarrelTable | null {
   }
   const remainder = code
     .replace(REEXPORT, '')
-    .replace(USE_CLIENT, '')
     .replace(/[\s;]+/g, '');
   if (remainder !== '') {
     return null;

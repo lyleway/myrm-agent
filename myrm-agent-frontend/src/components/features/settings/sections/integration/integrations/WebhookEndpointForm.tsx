@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: Settings lifecycle webhook localized copy)
+ * - use-intl::useTranslations (POS: Settings lifecycle webhook localized copy)
  * - @/components/primitives/* (POS: shared Settings form controls)
  *
  * [OUTPUT]
@@ -13,7 +12,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
 import { Input } from '@/components/primitives/input';

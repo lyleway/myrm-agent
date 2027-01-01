@@ -52,7 +52,7 @@ export const doubles = {
 
 const stableT = Object.assign((key: string) => key, { has: () => true });
 
-export const nextIntlMock = { useTranslations: () => stableT, useLocale: () => doubles.locale };
+export const intlMock = { useTranslations: () => stableT, useLocale: () => doubles.locale };
 export const deployModeOverrides = {
   getDocsUrl: (path: string, locale: string) => `https://docs.example.com${locale === 'zh' ? '/zh' : ''}${path}`,
   isLocalMode: () => doubles.isLocalMode(),
@@ -114,7 +114,7 @@ export interface CardOptions {
 
 export function cardProps({ config, ingress }: CardOptions = {}) {
   return {
-    config: { ...DEFAULT_SYSTEM_CONFIG, enableWebUIMode: true, webuiPort: PORT, ...config } satisfies SystemConfig,
+    config: { ...DEFAULT_SYSTEM_CONFIG, enableWebUIMode: true, apiPort: PORT, ...config } satisfies SystemConfig,
     ingressSnapshot: ingress === undefined ? requirement(false) : ingress,
   };
 }

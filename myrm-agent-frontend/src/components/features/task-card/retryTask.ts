@@ -1,3 +1,4 @@
+import { getApiUrl } from '@/lib/api-url';
 /**
  * [INPUT]
  * Browser fetch API (POS: Task retry request transport)
@@ -81,7 +82,7 @@ async function readTaskRetryErrorDetail(response: Response): Promise<TaskRetryEr
 }
 
 export async function retryTask(taskId: string): Promise<void> {
-  const response = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/retry`, { method: 'POST' });
+  const response = await fetch(getApiUrl(`/tasks/${encodeURIComponent(taskId)}/retry`), { method: 'POST' });
   if (response.ok) {
     return;
   }

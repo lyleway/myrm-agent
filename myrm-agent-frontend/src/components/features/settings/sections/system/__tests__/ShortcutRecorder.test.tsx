@@ -17,7 +17,7 @@ import { describe, it, expect, vi } from 'vitest';
 import ShortcutRecorder from '../ShortcutRecorder';
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

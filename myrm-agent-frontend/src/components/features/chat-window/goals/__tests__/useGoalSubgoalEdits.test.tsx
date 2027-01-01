@@ -17,7 +17,7 @@ const { addMock, removeMock, sonnerToast, stableT, storeActions } = vi.hoisted((
   storeActions: { refreshActiveGoal: vi.fn() },
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: sonnerToast }));
 vi.mock('@/store/chat/goals/goalSubgoalClient', () => ({ addGoalSubgoal: addMock, removeGoalSubgoal: removeMock }));
 vi.mock('@/store/chat/goals/useGoalStore', () => ({ useGoalStore: { getState: () => storeActions } }));

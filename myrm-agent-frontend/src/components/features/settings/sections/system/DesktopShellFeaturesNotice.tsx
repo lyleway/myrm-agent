@@ -1,7 +1,6 @@
-'use client';
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AppWindow, Shield } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { isTauriRuntime } from '@/lib/deploy-mode';

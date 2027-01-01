@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT] @/services/channels::ChannelIssue, installChannelDependencies (POS: 渠道问题与依赖安装接口), ./issueMessages (POS: 问题与修复提示的文案匹配)
@@ -7,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconAlertTriangle, IconXCircle, IconAlertCircle } from '@/components/features/icons/PremiumIcons';
 import { installChannelDependencies, type ChannelIssue } from '@/services/channels';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';

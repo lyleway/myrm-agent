@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,9 +14,9 @@
  */
 
 import { useMemo, useCallback, useEffect } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { ArrowsSplit } from '@phosphor-icons/react';
-import { useTranslations } from 'next-intl';
+import { ChevronDown, Split as ArrowsSplit } from 'lucide-react';
+
+import { useTranslations } from 'use-intl';
 import useProviderStore from '@/store/useProviderStore';
 import useChatStore from '@/store/useChatStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -295,6 +294,7 @@ const BaseModelSelector = () => {
         isSmartRoutingAvailable={triggerDisplay.canSelectSmartRouting}
         isSmartRoutingActive={triggerDisplay.isSmartRouting}
         onSelectSmartRouting={handleSelectSmartRouting}
+        pinnedFallbackNotice={triggerDisplay.pinnedFallbackNotice ?? null}
         estimatedTokens={estimatedTokens}
         compressStartRatio={compressStartRatio}
         turnCount={turnCount}
@@ -311,7 +311,6 @@ const BaseModelSelector = () => {
                 <ArrowsSplit
                   data-testid="smart-routing-trigger-icon"
                   size={14}
-                  weight="bold"
                   aria-hidden="true"
                   className="shrink-0 text-emerald-600 dark:text-emerald-400"
                 />
@@ -330,6 +329,15 @@ const BaseModelSelector = () => {
               <span className="inline text-xs font-medium text-black/60 dark:text-white/60 group-hover:text-black dark:group-hover:text-white transition-colors duration-300 truncate max-w-[120px] sm:max-w-none">
                 {currentModelName}
               </span>
+              {!triggerDisplay.isSmartRouting && triggerDisplay.pinnedFallbackNotice && (
+                <span
+                  data-testid="pinned-fallback-trigger-dot"
+                  title={defaultModelT('pinnedFallback.triggerTooltip', {
+                    model: triggerDisplay.pinnedFallbackNotice.pinnedSelection.model,
+                  })}
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                />
+              )}
               {currentSelection && !triggerDisplay.isSmartRouting && (
                 <ProviderBalanceIndicator providerId={currentSelection.providerId} />
               )}

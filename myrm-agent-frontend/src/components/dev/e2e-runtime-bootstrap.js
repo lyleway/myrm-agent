@@ -10,7 +10,7 @@
  *
  * [POS]
  * 把页面绑定到已校验的 E2E 私有后端的运行时绑定脚本。没有校验通过的绑定（页面与后端都是回环地址、`uiOrigin` 与页面同源）时什么都不做；
- * 只在非生产构建里由 `app/e2e-runtime-bootstrap.js/route.ts` 提供，根布局以 `beforeInteractive` 脚本引入。
+ * 只在开发构建里由 `vite.config.mts` 的 dev middleware 提供，并由 dev-only 插件注入到 index.html 头部；生产构建不输出该脚本或引用。
  */
 (() => {
   'use strict';

@@ -11,11 +11,10 @@
  * 被放弃的会话迟到的回复不会落到新会话上。
  */
 
-'use client';
 
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { buildVncWebSocketUrl, fetchSandboxVncUrl, fetchUserSandbox } from '@/lib/cp-sandbox';
 
 const VisualDesktop = dynamic(() => import('./VisualDesktop').then((module) => ({ default: module.VisualDesktop })), {

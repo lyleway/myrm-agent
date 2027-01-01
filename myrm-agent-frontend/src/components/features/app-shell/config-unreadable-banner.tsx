@@ -2,7 +2,7 @@
  * [INPUT]
  * - `@/services/config/ConfigSyncManager` (`getConfigSyncManager`: `initialize`, `getUnreadableKeys`, `subscribe`)
  * - `@/services/config/types` (`ALL_CONFIG_KEYS`: every key the banner re-checks when its config arrives or is saved)
- * - `next-intl` (`common.configUnreadable`, `common.close`)
+ * - `use-intl` (`common.configUnreadable`, `common.close`)
  *
  * [OUTPUT]
  * - `ConfigUnreadableBanner`: AppLayout top alert while a saved config is sealed under a key this device no longer has
@@ -10,10 +10,9 @@
  * [POS]
  * Explains why saved credentials show up empty, so the user does not read it as "nothing configured" and overwrite it.
  */
-'use client';
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, X } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getConfigSyncManager } from '@/services/config/ConfigSyncManager';

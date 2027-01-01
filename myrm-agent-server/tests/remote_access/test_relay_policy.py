@@ -32,7 +32,7 @@ def _request(
         "/mobile/",
         "/mobile/status/abc?view=live",
         "/mobile/takeover/c-1",
-        "/_next/static/chunks/main-1a2b.js",
+        "/assets/index-main-1a2b.js",
         "/icons/icon-192.png",
         "/brand/logo.svg",
         "/manifest.json",
@@ -68,7 +68,7 @@ def test_pages_are_read_only(method: str) -> None:
         "/settings",
         "/some-chat-id",
         "/mobile-app",
-        "/_next",
+        "/assets",
         "/api/v1/agents",
         "/api/v1/files/upload",
         "/api/v1/remote-access/tunnel/start",
@@ -193,7 +193,6 @@ def test_the_local_call_carries_the_allowlisted_headers_and_this_daemons_account
             ("Content-Length", "12"),
             ("X-E2EE-Session", "s1"),
             ("X-E2EE-Pair-Token", "ciphertext"),
-            ("Next-Router-State-Tree", "tree"),
             ("User-Agent", "Mobile Safari"),
         ],
     )
@@ -205,7 +204,6 @@ def test_the_local_call_carries_the_allowlisted_headers_and_this_daemons_account
         "content-length": "12",
         "x-e2ee-session": "s1",
         "x-e2ee-pair-token": "ciphertext",
-        "next-router-state-tree": "tree",
         "user-agent": "Mobile Safari",
         "host": "relay.example.net",
         "x-forwarded-host": "relay.example.net",
@@ -269,12 +267,12 @@ def test_a_phone_that_offers_no_encoding_is_given_identity() -> None:
 def test_only_the_locale_cookie_is_forwarded() -> None:
     request = _request(
         "/mobile",
-        headers=[("Cookie", "myrm_device=x; session=secret; NEXT_LOCALE=zh; other=1")],
+        headers=[("Cookie", "myrm_device=x; session=secret; MYRM_LOCALE=zh; other=1")],
     )
-    assert _as_dict(upstream_headers(request, _INGRESS))["cookie"] == "NEXT_LOCALE=zh"
+    assert _as_dict(upstream_headers(request, _INGRESS))["cookie"] == "MYRM_LOCALE=zh"
 
 
-@pytest.mark.parametrize("cookie", ["session=secret", "NEXT_LOCALE=", "NEXT_LOCALE=<script>", "NEXT_LOCALE=" + "a" * 40])
+@pytest.mark.parametrize("cookie", ["session=secret", "MYRM_LOCALE=", "MYRM_LOCALE=<script>", "MYRM_LOCALE=" + "a" * 40])
 def test_cookies_without_a_valid_locale_are_dropped_whole(cookie: str) -> None:
     assert "cookie" not in _as_dict(upstream_headers(_request("/mobile", headers=[("Cookie", cookie)]), _INGRESS))
 
@@ -309,8 +307,8 @@ def test_the_answer_loses_connection_state_banners_and_foreign_cookies() -> None
             ("Upgrade", "websocket"),
             ("Proxy-Authenticate", "Basic"),
             ("Server", "uvicorn"),
-            ("X-Powered-By", "Next.js"),
-            ("Set-Cookie", "NEXT_LOCALE=zh; Path=/"),
+            ("X-Powered-By", "Express"),
+            ("Set-Cookie", "MYRM_LOCALE=zh; Path=/"),
             ("Set-Cookie", "session=abc; HttpOnly"),
             ("Set-Cookie", "myrm_device=evil; Path=/"),
         ]
@@ -319,5 +317,5 @@ def test_the_answer_loses_connection_state_banners_and_foreign_cookies() -> None
         ("content-type", "text/html"),
         ("etag", '"abc"'),
         ("cache-control", "no-store"),
-        ("set-cookie", "NEXT_LOCALE=zh; Path=/"),
+        ("set-cookie", "MYRM_LOCALE=zh; Path=/"),
     ]

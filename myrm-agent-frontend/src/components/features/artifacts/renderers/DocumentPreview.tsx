@@ -1,9 +1,7 @@
-'use client';
 
 import React, { memo, Suspense, useMemo, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import 'katex/dist/katex.min.css';
 import { cn } from '@/lib/utils/classnameUtils';
 import { stripYamlFrontmatter } from '@/lib/utils/frontmatter';
 import { mathPlugins, normalizeMathDelimiters } from '@/lib/utils/markdownMath';
@@ -93,9 +91,8 @@ const ReactMarkdownRenderer: React.FC<MarkdownProps> = memo(({ content, resolveU
           );
         },
         img: ({ node: _node, src, alt, ...props }: { node?: unknown; src?: string | Blob; alt?: string }) => (
-          // oxlint-disable-next-line next/no-img-element -- src is an arbitrary address written in the document, which next/image cannot optimize
           <img
-            src={src && typeof src === 'string' && resolveUrl ? resolveUrl(src) : src}
+            src={typeof src === 'string' && resolveUrl ? resolveUrl(src) : typeof src === 'string' ? src : undefined}
             alt={alt || ''}
             loading="lazy"
             className="rounded-lg shadow-md max-w-full h-auto"

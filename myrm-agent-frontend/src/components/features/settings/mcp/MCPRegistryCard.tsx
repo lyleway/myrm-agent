@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconDownload, IconExternalLink } from '@/components/features/icons/PremiumIcons';
 import type { MCPRegistryServer } from '@/services/mcpRegistry';
 import { MCPRegistryIcon } from './MCPRegistryIcon';

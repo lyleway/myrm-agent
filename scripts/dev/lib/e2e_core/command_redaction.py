@@ -56,7 +56,7 @@ _APP_BUNDLE: Final = re.compile(r"([^/]+\.app)/Contents/")
 _PROCESS_TYPE: Final = re.compile(r"(?:^|\s)--type=([a-z][a-z-]{0,23})(?=\s|$)")
 
 # Interpreter options come before the program: an option only counts there, so
-# ``next dev -p 19460`` keeps its port while ``node -p "..."`` loses its code. Each option is
+# ``node --require ./gate.cjs app.js -p 19460`` keeps its port while ``node -p "..."`` loses its code. Each option is
 # (kind, text attached to it): "code" takes program text, "module" ends the options, "valued"
 # takes one value that is not program text.
 _PYTHON_ARGUMENT_OPTIONS: Final = {

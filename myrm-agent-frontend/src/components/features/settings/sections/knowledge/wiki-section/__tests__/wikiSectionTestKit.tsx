@@ -87,8 +87,8 @@ const hoisted = vi.hoisted(() => {
   };
 });
 
-vi.mock('next-intl', () => ({ useTranslations: () => hoisted.translate, useLocale: () => hoisted.world.locale }));
-vi.mock('next/navigation', async () => {
+vi.mock('use-intl', () => ({ useTranslations: () => hoisted.translate, useLocale: () => hoisted.world.locale }));
+vi.mock('@/lib/router', async () => {
   const { useSyncExternalStore } = await import('react');
   return {
     useSearchParams: () =>

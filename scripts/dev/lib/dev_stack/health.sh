@@ -17,7 +17,7 @@ _frontend_client_assets_ok() {
   local max_time="${1:-8}"
   local page chunk
   page="$(curl -sf --max-time "${max_time}" "${APP_URL}/" 2>/dev/null)" || return 1
-  chunk="$(printf '%s' "${page}" | grep -oE '/_next/static/chunks/[^"'"'"' ]+\.js' | head -1)"
+  chunk="$(printf '%s' "${page}" | grep -oE '/assets/[^"'"'"' ]+\.js' | head -1)"
   [[ -n "${chunk}" ]] || return 1
   _http_ok "${APP_URL}${chunk}" "${max_time}"
 }

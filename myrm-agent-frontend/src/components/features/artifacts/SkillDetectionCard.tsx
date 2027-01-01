@@ -1,7 +1,6 @@
-'use client';
 
 import React, { useState, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Artifact } from '@/store/chat/types';

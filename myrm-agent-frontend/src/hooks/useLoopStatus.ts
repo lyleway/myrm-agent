@@ -11,7 +11,6 @@
  * Client-side reactive polling and lifecycle hook for /loop scheduler.
  */
 
-'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { showI18nToast } from '@/services/i18nToastService';

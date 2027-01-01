@@ -13,10 +13,9 @@
  * 关闭面板即交还（除非 Agent 正在等 Done/Skip）。extension 模式 takeover 由 ExtensionTakeoverBanner 处理，本组件不脉冲/不自动打开。
  */
 
-'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { MonitorPlay, X, RefreshCw, CheckCircle2, XCircle, Eye, MousePointerClick, Undo2 } from 'lucide-react';
 import { useFeatureEntitlements } from '@/hooks/billing/useFeatureEntitlements';

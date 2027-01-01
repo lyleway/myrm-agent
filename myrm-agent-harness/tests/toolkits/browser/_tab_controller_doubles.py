@@ -22,9 +22,10 @@ from myrm_agent_harness.toolkits.browser.session.tab_controller import TabContro
 
 
 def make_mock_page(url: str = "about:blank") -> MagicMock:
-    """Create a lightweight mock Page for popup tests."""
+    """Create a lightweight mock Page for popup tests; it does not record video unless a test sets `video`."""
     page = MagicMock()
     page.url = url
+    page.video = None
     page.is_closed = MagicMock(return_value=False)
     page.close = AsyncMock()
     page.bring_to_front = AsyncMock()

@@ -41,7 +41,7 @@ _INSTRUCTION_WRITE = CodedReason(
     ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE,
     "AGENTS.md",
 )
-# What holds a call for the user: a write only a person may answer (named by its code), or a call that cannot be undone.
+# What holds a call for the user: an ask only a person may answer (named by its code), or a call that cannot be undone.
 HELD_CALLS = [
     pytest.param(HELD_CALL, id="git-hook-write"),
     pytest.param((SHELL_CALL, "file_write", _INSTRUCTION_WRITE, None), id="instruction-file-write"),

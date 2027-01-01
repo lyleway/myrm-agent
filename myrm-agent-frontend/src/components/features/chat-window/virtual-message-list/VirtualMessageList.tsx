@@ -33,7 +33,6 @@
  * 长对话场景下的流畅体验。是聊天性能优化的核心组件。
  */
 
-'use client';
 
 import { useRef, useEffect, useCallback, memo } from 'react';
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';

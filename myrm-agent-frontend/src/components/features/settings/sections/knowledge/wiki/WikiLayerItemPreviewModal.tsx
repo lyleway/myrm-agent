@@ -3,7 +3,7 @@
  * - @/services/wikiService::WikiLayerItem (POS: Wiki 分层词条摘要类型)
  * - @/components/primitives/button::Button (POS: 统一按钮原语)
  * - @/components/primitives/badge::Badge (POS: 统一徽标原语)
- * - next-intl::useTranslations (POS: Internationalization hook)
+ * - use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - WikiLayerItemPreviewModal: 只读词条 Markdown 摘要与元数据预览弹窗
@@ -13,7 +13,7 @@
  */
 
 import React, { useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { FileText, X, Copy, Check, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';

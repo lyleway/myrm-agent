@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
+use tauri::AppHandle;
 #[cfg(target_os = "macos")]
 use tauri::Url;
-use tauri::{AppHandle, Emitter};
 
 const MAX_THEME_PACKAGE_BYTES: u64 = 24 * 1024 * 1024;
 
@@ -62,9 +62,7 @@ pub fn emit_theme_package_open(app: &AppHandle, path: PathBuf) {
         filename: filename_from_path(&path),
         data_base64: STANDARD.encode(bytes),
     };
-    if let Err(error) = app.emit("theme-package-open", payload) {
-        eprintln!("Failed to emit theme-package-open: {error}");
-    }
+    crate::app::main_window::emit_to_main_or_queue(app, "theme-package-open", payload);
 }
 
 /// macOS delivers files opened from Finder as an Apple event; Windows and Linux pass the path as a

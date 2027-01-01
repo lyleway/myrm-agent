@@ -24,7 +24,8 @@ line, so they cost no more than its length.
 
 [INPUT]
 - core.security.shell_command_lexer::read_commands, split_command_spans (POS: Shared lexical layer of the shell command security checks)
-- core.security.shell_wrapper_peel::MAX_COMMAND_READINGS, SHELLS, shell_script, substitution_bodies (POS: Shared reading of shell prefixes, the single home of the transparent-wrapper table)
+- core.security.shell_wrapper_peel::MAX_COMMAND_READINGS, SHELLS, shell_script (POS: Shared reading of shell prefixes, the single home of the transparent-wrapper table)
+- core.security.shell_substitution::substitution_bodies (POS: The one scan for command substitutions, shared by the prefix peel, the command readings and the risk classifier)
 
 [OUTPUT]
 - MAX_READING_CHARS: The most characters the readings beside the line itself may add up to.
@@ -43,12 +44,8 @@ from collections.abc import Iterable, Iterator
 from typing import Final, NamedTuple
 
 from myrm_agent_harness.core.security.shell_command_lexer import read_commands, split_command_spans
-from myrm_agent_harness.core.security.shell_wrapper_peel import (
-    MAX_COMMAND_READINGS,
-    SHELLS,
-    shell_script,
-    substitution_bodies,
-)
+from myrm_agent_harness.core.security.shell_substitution import substitution_bodies
+from myrm_agent_harness.core.security.shell_wrapper_peel import MAX_COMMAND_READINGS, SHELLS, shell_script
 
 # Every reading is matched against the whole rule catalogue, so a line that nests the same long script hundreds of
 # times (``eval eval eval ...``) costs readings x length; the budget keeps that to a fraction of a second, far above

@@ -7,7 +7,7 @@ import {
   SpendProtectionBanner,
 } from '../ApprovalBanners';
 
-vi.mock('next-intl', async () => (await import('./approvalStubs')).nextIntlModule);
+vi.mock('use-intl', async () => (await import('./approvalStubs')).intlModule);
 
 afterEach(cleanup);
 

@@ -5,6 +5,7 @@
  * - isTauriEnvironment (lib/tauri)
  * - getClientLocale (lib/utils/locale) (POS: Locale 工具集)
  * - Locale (i18n/config) (POS: 支持 locale 列表)
+ * - pickBilingualText (lib/approval/bilingualText) (POS: the call summary's line in the viewer's language)
  *
  * [OUTPUT]
  * - OS-level system notifications when window is inactive and approval arrives
@@ -14,12 +15,14 @@
  * [POS]
  * Idle Approval Alert — bridges the gap between "approval waiting in UI" and
  * "user doesn't know because window is background". Prevents approval timeout
- * deny from silently killing tasks. A request's body names its reason as written
- * and the time left; a coded reason (English engine text) is left out because
- * only the approval card words it in the viewer's language.
+ * deny from silently killing tasks. A request's body names what approving does
+ * (its call summary, in the viewer's language) or else its reason as written, and
+ * the time left; a coded reason without a summary is left out because only the
+ * approval card words it in the viewer's language.
  */
 
 import type { Locale } from '@/i18n/config';
+import { pickBilingualText } from '@/lib/approval/bilingualText';
 import { isTauriEnvironment } from '@/lib/tauri';
 import { getClientLocale } from '@/lib/utils/locale';
 import { getConfigSyncManager } from '@/services/config';
@@ -77,9 +80,11 @@ function buildNotificationBody(requests: ToolApprovalRequest[]): { title: string
     const req = requests[0];
     const remaining = Math.max(0, Math.round(req.expiresAt - Date.now() / 1000));
     const remainingText = strings.remaining.replace('{seconds}', String(remaining));
-    // A coded reason is English engine text that the approval card words in the viewer's language; this notification
-    // has no such copy, so it states the time left instead of the English text.
-    const body = req.reasonCode || !req.reason ? remainingText : `${req.reason}, ${remainingText}`;
+    // The call summary is bilingual and says what approving does, so it stands for the request in the viewer's language.
+    // Without one, a coded reason is English engine text that this notification has no copy for: the time left stands alone.
+    const reasonLine = req.reasonCode || !req.reason ? null : req.reason;
+    const line = req.callSummary ? pickBilingualText(req.callSummary, getClientLocale() ?? 'en') : reasonLine;
+    const body = line ? `${line}, ${remainingText}` : remainingText;
     return { title: `${strings.pending} - ${req.toolName}`, body };
   }
   return {

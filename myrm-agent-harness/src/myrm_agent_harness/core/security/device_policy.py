@@ -41,6 +41,7 @@ _MUTATING_PERMISSIONS: frozenset[str] = frozenset(
         "code_interpreter",
         "browser_evaluate",
         "browser_fill",
+        "browser_credential",
         "browser_upload",
         "browser_download",
         "skill_manage",

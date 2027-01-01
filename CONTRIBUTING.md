@@ -89,10 +89,10 @@ See [scripts/_ARCH.md](scripts/_ARCH.md) for CLI details.
 | Background jobs | `myrm-agent-server/app/tasks/` | Async executors (image gen, etc.) |
 | HTTP middleware | `myrm-agent-server/app/middleware/` | Auth, security, rate limits |
 | Channels framework | `myrm-agent-server/app/channels/` | Provider bus, routing (see `CHANNELS_SYSTEM.md`) |
-| Web UI | `myrm-agent-frontend/src/` | Next.js; product UI in `features/` by domain; shared cross-feature primitives in `components/agent/`, `auth/`, `billing/`, `security/`, `approval/`, `error-boundary/`, `layout/`, `primitives/` |
-| Desktop shell | `myrm-agent-desktop/` | Tauri + sidecar packaging |
+| Web UI | `myrm-agent-frontend/src/` | Vite + React + React Router static SPA; product UI in `features/` by domain; shared cross-feature primitives in `components/agent/`, `auth/`, `billing/`, `security/`, `approval/`, `error-boundary/`, `layout/`, `primitives/` |
+| Desktop shell | `myrm-agent-desktop/` | Tauri v2 + Python sidecar; in-process Rust static server serves the Vite dist on `:13000` |
 | Browser extension | `myrm-agent-extension/` | Chrome MV3 CDP bridge (WebSocket client) |
-| Shared static config | `shared/` | Cross-end JSON; server Docker copies to `/shared`; frontend `@shared/*` in dev/build |
+| Shared static & pure-TS core | `shared/` | Cross-end JSON and `shared/client-core/app-manifest` (PWA manifest rules); server Docker copies to `/shared`; frontend imports `@shared/*` |
 
 **Dependency direction:** `api → services → ai_agents → core`. Never import `app.api` from `services/`.
 
@@ -154,6 +154,7 @@ Thin HTTP, harness, or DB-direct routes. Find logic in the linked column before 
 | `chats/` · `projects/` | `services/chat/` · `services/project/` |
 | `workspace/` | harness workspace rules scanner (see `api/workspace/_ARCH.md`) |
 | `datasets/` | harness event-log export pipeline |
+| `apps/` | `/apps/{artifact_id}/manifest.webmanifest` 公开安装清单（纯变换，无业务 service） |
 | `eval/` | `core/eval/` (+ harness eval executors) |
 | `openai_compat/` | `services/agent/` streaming + `services/config/` |
 | `remote_access/` | `app/remote_access/` (pair tokens, tunnel, mobile hub gate) |
@@ -218,7 +219,7 @@ CI enforces fractal docs, no-stub guards on `api/` and `channels/providers/`, an
 ## Code style
 
 - **Python:** Ruff + type hints (no `Any`). English for errors and logs.
-- **Frontend:** Bun, Next.js, Tailwind. `bun run dev` launches the Next dev server on Node.js ≥ 20.9 (taken from `PATH`, or a pinned build downloaded into `myrm-agent-frontend/.myrm/node`). User-facing copy must be bilingual (`locales/en.json` + `locales/zh.json`).
+- **Frontend:** Bun, Vite, React, React Router, Tailwind, `use-intl`. `bun run dev` launches Vite through Bun; static `bun run build` emits `dist/`. User-facing copy must be bilingual (`locales/en.json` + `locales/zh.json`).
 - **File size:** Prefer modules under ~400 lines; split when a file grows beyond ~500 lines.
 
 ## Questions

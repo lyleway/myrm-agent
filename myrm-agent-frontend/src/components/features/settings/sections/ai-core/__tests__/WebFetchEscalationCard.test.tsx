@@ -12,7 +12,7 @@ const getConfigMock = vi.fn((key: string) => configStore.get(key) ?? null);
 const ensureKeyLoadedMock = vi.fn(async (_key: string) => true);
 
 const stableT = (key: string) => key;
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

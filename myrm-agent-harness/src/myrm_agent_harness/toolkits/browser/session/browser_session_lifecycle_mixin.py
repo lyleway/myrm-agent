@@ -21,16 +21,17 @@ from __future__ import annotations
 import contextlib
 import logging
 from pathlib import Path
-from urllib.parse import urlparse
 
 from myrm_agent_harness.toolkits.browser.recording_manager import RecordingManager
 
 from ..navigation import Navigator
 from .extractor import Extractor
 from .interactor import Interactor
+from .origin_visits import origin_visit_log
 from .session_host import SessionHost
-from .session_persistence import SessionPersistence
+from .session_persistence import SessionPersistence, install_local_storage
 from .snapshot_manager import SnapshotManager
+from .storage_state import normalize_cookies, origin_of
 
 logger = logging.getLogger(__name__)
 
@@ -133,9 +134,7 @@ class BrowserSessionLifecycleMixin(SessionHost):
 
         # Migrate storage state to the new context
         if current_storage_state:
-            with contextlib.suppress(Exception):
-                from .storage_state import build_localstorage_script, normalize_cookies
-
+            try:
                 new_page = self._tab_controller.get_active_page()
 
                 cookies = normalize_cookies(current_storage_state.get("cookies", []))
@@ -143,35 +142,17 @@ class BrowserSessionLifecycleMixin(SessionHost):
                     await new_page.context.add_cookies(cookies)  # type: ignore[arg-type]  # patchright does not export SetCookieParam
                     logger.info(f"Successfully migrated {len(cookies)} cookies to new engine.")
 
-                local_storage_origins = current_storage_state.get("origins", [])
-                if local_storage_origins:
-                    injected_count = 0
-
-                    # Evaluate on pages already open at a matching origin: an init
-                    # script only reaches the documents loaded after it is
-                    # registered, so storage lands in an open page by evaluation.
-                    for origin_data in local_storage_origins:
-                        origin = origin_data.get("origin")
-                        local_storage = origin_data.get("localStorage", [])
-                        if not (local_storage and origin):
-                            continue
-
-                        script = build_localstorage_script(local_storage, origin)
-                        for page in new_page.context.pages:
-                            parsed = urlparse(page.url)
-                            page_origin = f"{parsed.scheme}://{parsed.netloc}"
-                            if page_origin != origin:
-                                continue
-                            try:
-                                await page.evaluate(script)
-                                injected_count += len(local_storage)
-                            except Exception as exc:
-                                logger.warning(f"localStorage evaluate failed for {origin}: {exc}")
-
-                        await new_page.context.add_init_script(script)
-                        injected_count += len(local_storage)
-
+                injected_count = 0
+                for origin_data in current_storage_state.get("origins", []):
+                    origin = origin_data.get("origin")
+                    local_storage = origin_data.get("localStorage", [])
+                    if origin and local_storage:
+                        injected_count += await install_local_storage(new_page.context, origin, local_storage)
+                if injected_count:
                     logger.info(f"Successfully migrated {injected_count} localStorage items to new engine.")
+            except Exception as exc:
+                # Best effort: the session stays usable on the new engine without the part of its state that failed
+                logger.warning("Failed to migrate session state to the new engine: %s", exc)
 
         if switch_error is not None:
             raise switch_error
@@ -197,14 +178,7 @@ class BrowserSessionLifecycleMixin(SessionHost):
             if self._recording_manager.har_active:
                 logger.warning("HAR recording was still active during session close, cleaning up state")
 
-        video_path = None
-        if self._observability and self._observability.recording_enabled:
-            try:
-                page = self._tab_controller.get_active_page()
-                if page.video:
-                    video_path = Path(await page.video.path())
-            except Exception as e:
-                logger.warning("Failed to get video path: %s", e)
+        reported_video, discarded_videos = await self._recording_files()
 
         if self._download_manager is not None:
             await self._download_manager.cleanup()
@@ -230,15 +204,45 @@ class BrowserSessionLifecycleMixin(SessionHost):
                 logger.warning(f"Failed to destroy context during session close: {e}")
 
         if self._observability:
-            self._observability.cleanup_recording(video_path)
+            self._observability.cleanup_recording(reported_video, discarded_videos)
 
         logger.info("BrowserSession: closed session")
+
+    async def _recording_files(self) -> tuple[Path | None, list[Path]]:
+        """The video of the reported page, and the videos of the session's other pages, which are not reported.
+
+        Resolved before the tabs close. A closed page names its file just the same, so the reported page's video is
+        read even when that page closed before the session ended.
+        """
+        if self._observability is None or not self._observability.recording_enabled:
+            return None, []
+        reported_page = self._tab_controller.reported_page()
+        reported: Path | None = None
+        discarded: list[Path] = []
+        for page in self._tab_controller.recording_pages():
+            video = page.video
+            if video is None:
+                continue
+            try:
+                path = Path(await video.path())
+            except Exception as exc:
+                logger.warning("Failed to get video path: %s", exc)
+                continue
+            if page is reported_page:
+                reported = path
+            else:
+                discarded.append(path)
+        return reported, discarded
 
     async def _auto_save_sessions_before_close(self) -> None:
         """Save the live login of each auto_restore domain before the context is released.
 
-        A domain this session has seen in the vault that the vault no longer holds was deleted or
-        expired on purpose, so its live cookies are stale and are not written back.
+        A session is written back under the origin the vault bound it to; a domain the vault has never held is
+        bound to the origin of the active page. That origin's localStorage is taken live only once a document of it has
+        loaded in this context since the stored copy reached it; before that the stored copy stands, so an origin this
+        session never opened keeps its saved login. A domain the vault no longer holds is not written back when it was
+        deleted (its deletion record stands in any session) or when this session saw it expire: its live cookies are
+        stale until save_session saves it again.
         """
         persistence = self._persistence
         if persistence is None:
@@ -251,16 +255,23 @@ class BrowserSessionLifecycleMixin(SessionHost):
             logger.warning("Auto-save skipped (cannot access browser context): %s", exc)
             return
 
+        active_origin = origin_of(page.url)
         cookies = storage_state.get("cookies", [])
         for domain in self._auto_restore_domains:
             try:
                 has_cookies = any(SessionPersistence.is_cookie_for_domain(c.get("domain", ""), domain) for c in cookies)
                 if not has_cookies:
                     continue
-                if domain in self._seen_vault_domains and not await persistence.exists(domain):
+                entry = await persistence.load_entry(domain)
+                if entry is None and domain in self._seen_vault_domains:
                     continue
 
-                result = await persistence.save(context, domain)
+                bound_origin = entry.origin if entry is not None else None
+                origin = bound_origin or active_origin
+                origin_loaded = origin in origin_visit_log(context)
+                result = await persistence.save(
+                    context, domain, origin, origin_loaded=origin_loaded, unless_deleted=True
+                )
                 if result.startswith("Error:"):
                     logger.warning("Auto-save skipped for %s: %s", domain, result)
                     continue

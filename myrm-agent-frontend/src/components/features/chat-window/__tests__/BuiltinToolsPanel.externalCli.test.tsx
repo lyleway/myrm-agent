@@ -1,4 +1,3 @@
-'use client';
 
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { BuiltinToolsPanel } from '../agent-config-panel/BuiltinToolsPanel';
 
-vi.mock('next/link', () => ({
+vi.mock('@/lib/router-link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 

@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - @/lib/app-manifest::appManifestHref (POS: the app's own manifest address)
+ * - @shared/client-core/app-manifest::appManifestHref (POS: the app's own manifest address)
  * - @/lib/deploy-mode::isTauriRuntime (POS: whether this is the desktop shell)
  *
  * [OUTPUT]
@@ -15,7 +14,7 @@
  */
 
 import { useEffect } from 'react';
-import { appManifestHref } from '@/lib/app-manifest';
+import { appManifestHref } from '@shared/client-core/app-manifest';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 
 export function useAppManifest(artifactId: string, appName: string | undefined): void {

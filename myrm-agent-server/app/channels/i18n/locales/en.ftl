@@ -31,6 +31,7 @@ approval_reason_git_metadata_write = This action would change Git settings that 
 approval_reason_sensitive_file = This file may contain private information: { $subject }
 approval_reason_domain_requires_approval = This domain is not on the allowed list: { $subject }
 approval_reason_shell_threat = This command needs confirmation before it runs: { $subject }
+approval_reason_credential_fill = This would fill a saved login into the page: { $subject }
 approval_button_approve = ✅ Approve
 approval_button_deny = ❌ Deny
 approval_button_approve_all = ✅ Approve All

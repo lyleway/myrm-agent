@@ -6,13 +6,13 @@
 
 | 层 | 路径 | 职责 |
 |----|------|------|
-| 路由壳 | `src/app/` | App Router 薄页面 |
+| 路由壳 | `src/app/` | React Router SPA 页面（`src/app/router.tsx` 懒加载路由表） |
 | UI | `src/components/` | `layout/`、`primitives/`、`features/` |
 | 状态 | `src/store/` | Zustand |
 | 副作用 | `src/hooks/` | React hooks（按域子目录：`message-input/`、`voice/`、`approval/` 等，见 [hooks/_ARCH.md](src/hooks/_ARCH.md)） |
 | API 客户端 | `src/services/` | REST/SSE 类型化客户端 |
 | 纯逻辑 | `src/lib/` | 无 React 工具与常量 |
-| i18n | `src/i18n/` + 根 `locales/` | next-intl；`locales/*.json` 为 SSOT |
+| i18n | `src/i18n/` + 根 `locales/` | `use-intl`；`locales/*.json` 为 SSOT |
 | 共享类型 | `src/types/` | 跨 feature 类型 |
 | 测试基建 | `src/__tests__/` | Vitest setup 与跨模块集成测 |
 

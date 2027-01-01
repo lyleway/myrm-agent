@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/services/sshVault (POS: SSH Vault API client and models)
- * - @phosphor-icons/react (POS: Secure iconography)
+ * - lucide-react (POS: Secure iconography)
  * - BreakGlassModal (POS: Emergency change window authorization dialog)
  *
  * [OUTPUT]
@@ -13,20 +12,10 @@
  * Integrated into settings credentials tab under integration sections.
  */
 
+import { RefreshCw as ArrowsClockwise, Check, CircleCheck as CheckCircle, Copy, Globe, LockKeyhole as LockKey, LockKeyholeOpen as LockKeyOpen, Activity as Pulse, ShieldCheck, CircleAlert as WarningCircle } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import {
-  ArrowsClockwise,
-  Check,
-  CheckCircle,
-  Copy,
-  Globe,
-  LockKey,
-  LockKeyOpen,
-  Pulse,
-  ShieldCheck,
-  WarningCircle,
-} from '@phosphor-icons/react';
+import { useTranslations } from 'use-intl';
+
 import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
 import { toast } from '@/hooks/shared/useToast';

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,9 +14,10 @@
  * is reported as such, never as "No backup yet": its backups are unknown, not gone.
  */
 
+import { CircleCheck as CheckCircle, LoaderCircle as CircleNotch, Clock, CircleAlert as WarningCircle } from 'lucide-react';
 import { memo } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
-import { CheckCircle, CircleNotch, Clock, WarningCircle } from '@phosphor-icons/react';
+import { useLocale, useTranslations } from 'use-intl';
+
 import { formatBackupDate, formatBytes } from '@/lib/instance-archive/format';
 import type { AutoBackup } from '@/services/instanceAutoBackup';
 import { ArchiveErrorNotice } from '../ArchiveErrorNotice';
@@ -45,13 +45,13 @@ export const AutoBackupStatus = memo(function AutoBackupStatus({ backup }: AutoB
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
         >
-          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" weight="fill" />
+          <WarningCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="leading-relaxed">{t('overdue')}</span>
         </div>
       )}
       {backup.last_success_at ? (
         <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-          <CheckCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" weight="fill" />
+          <CheckCircle className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
           {t('lastBackup', {
             date: formatBackupDate(backup.last_success_at, locale),
             size: formatBytes(backup.last_success_size ?? 0),
@@ -59,7 +59,7 @@ export const AutoBackupStatus = memo(function AutoBackupStatus({ backup }: AutoB
         </p>
       ) : !backup.folder_available ? (
         <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300">
-          <WarningCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" weight="fill" />
+          <WarningCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span className="leading-relaxed">{t('folderUnavailable')}</span>
         </p>
       ) : (

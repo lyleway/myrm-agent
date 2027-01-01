@@ -266,20 +266,44 @@ def finalize_stream(
     resolved_model = agg.last_model or model_name
 
     usage = agg.last_usage
-    if not usage:
+    sent_estimated_tokens: int | None = None
+    if usage:
+        from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
+
+        sent_estimated_tokens = estimate_messages_tokens(list(agg.prompt_messages))
+    else:
         # The provider ended the stream without a usage chunk: the call is still accounted, from a local count.
         from myrm_agent_harness.toolkits.llms.adapters.usage_estimate import estimate_stream_usage
 
         usage = estimate_stream_usage(
             agg.prompt_messages, text="".join([*agg.content, *agg.reasoning]), tool_calls=agg.tool_calls
         )
-    record_usage_fn(
-        usage,
-        model_name=resolved_model,
-        duration_ms=agg.duration_ms,
-        ttft_ms=agg.ttft_ms,
-        finish_reason=_reported_finish_reason(agg),
-    )
+    if sent_estimated_tokens is not None:
+        try:
+            record_usage_fn(
+                usage,
+                model_name=resolved_model,
+                duration_ms=agg.duration_ms,
+                ttft_ms=agg.ttft_ms,
+                finish_reason=_reported_finish_reason(agg),
+                sent_estimated_tokens=sent_estimated_tokens,
+            )
+        except TypeError:
+            record_usage_fn(
+                usage,
+                model_name=resolved_model,
+                duration_ms=agg.duration_ms,
+                ttft_ms=agg.ttft_ms,
+                finish_reason=_reported_finish_reason(agg),
+            )
+    else:
+        record_usage_fn(
+            usage,
+            model_name=resolved_model,
+            duration_ms=agg.duration_ms,
+            ttft_ms=agg.ttft_ms,
+            finish_reason=_reported_finish_reason(agg),
+        )
 
     if agg.reasoning:
         aggregated_message["reasoning_content"] = "".join(agg.reasoning)

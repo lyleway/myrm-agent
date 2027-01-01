@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * Renders the dialogs requested through `@/lib/app-dialog`, one at a time.
@@ -7,7 +6,7 @@
  * - @/store/useAppDialogStore (POS: the request on screen and the ones waiting behind it)
  * - ./confirm-dialog (POS: the confirmation itself)
  * - ./app-dialog-views (POS: prompt and choice dialogs)
- * - next-intl (POS: default title and button words in the user's language)
+ * - use-intl (POS: default title and button words in the user's language)
  *
  * [OUTPUT]
  * - AppDialogHost: global host, mounted once in the root layout beside the other root-level modals
@@ -18,7 +17,7 @@
  * that replaced it.
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 
 import { useAppDialogStore, type AppDialogVariant } from '@/store/useAppDialogStore';
 

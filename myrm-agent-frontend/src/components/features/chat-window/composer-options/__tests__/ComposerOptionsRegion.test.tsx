@@ -8,7 +8,7 @@ import useChatStore from '@/store/useChatStore';
 
 import { ComposerOptionsRegion } from '../ComposerOptionsRegion';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 /** The props each stand-in last received, for the controls whose wiring the region owns. */
 const received = vi.hoisted(() => ({

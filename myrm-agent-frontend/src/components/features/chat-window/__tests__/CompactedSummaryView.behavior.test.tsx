@@ -9,8 +9,8 @@ import { CompactedSummaryView } from '../CompactedSummaryView';
 import { archived, branch, kit } from './compactedSummaryKit';
 import { seedChat, setUpSummaryTest } from './compactedSummarySetup';
 
-vi.mock('next-intl', async () => (await import('./compactedSummaryKit')).nextIntlMock());
-vi.mock('next/navigation', async () => (await import('./compactedSummaryKit')).navigationMock());
+vi.mock('use-intl', async () => (await import('./compactedSummaryKit')).intlMock());
+vi.mock('@/lib/router', async () => (await import('./compactedSummaryKit')).navigationMock());
 vi.mock('@/services/chat', async () => (await import('./compactedSummaryKit')).chatServiceMock());
 vi.mock('@/services/i18nToastService', async () => (await import('./compactedSummaryKit')).toastServiceMock());
 

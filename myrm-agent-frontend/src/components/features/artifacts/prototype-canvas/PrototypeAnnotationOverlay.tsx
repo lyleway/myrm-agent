@@ -11,7 +11,6 @@
  * Strictly under 280 lines. Zero `any`.
  */
 
-'use client';
 
 import React, { memo, useState, useCallback } from 'react';
 import {
@@ -23,7 +22,7 @@ import {
   Send,
   CheckCircle2,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { usePrototypeCanvasStore } from './usePrototypeCanvasStore';
 
 interface SelectedElementPending {

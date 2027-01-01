@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -17,8 +16,9 @@
  * 审批卡的只读展示部分；不持有任何决定状态，决定与按钮在 SingleApprovalCard 与 ApprovalActions。
  */
 
+import dynamic from '@/lib/dynamic';
 import { Globe, ShieldAlert, Terminal } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { useMemo } from 'react';
 
 import ApprovalScopeNoteLine from '@/components/approval/ApprovalScopeNoteLine';
@@ -31,7 +31,6 @@ import { type BilingualText, pickBilingualText } from '@/lib/approval/bilingualT
 import type { BrowserSessionApproval } from '@/lib/approval/browserSession';
 import type { InputEntry } from '@/lib/approval/editedArgs';
 import { resolveVisualApprovalContextForRequest } from '@/lib/approval/visualApprovalContext';
-import { DiffViewer } from '@/lib/diff/DiffViewer';
 import { humanizeApprovalTitle } from '@/lib/humanize';
 import useBrowserInspectorStore, { selectScopedBrowserViewData } from '@/store/useBrowserInspectorStore';
 import useDesktopInspectorStore, { selectScopedDesktopViewData } from '@/store/useDesktopInspectorStore';
@@ -40,6 +39,11 @@ import type { ToolApprovalRequest } from '@/store/chat/types';
 import BrowserSessionView from './BrowserSessionView';
 import ShellCommandDisplay from './ShellCommandDisplay';
 import VisualApprovalHighlight from './VisualApprovalHighlight';
+
+const DiffViewer = dynamic(
+  () => import('@/lib/diff/DiffViewer').then((module) => ({ default: module.DiffViewer })),
+  { ssr: false },
+);
 
 interface ApprovalDetailsProps {
   request: ToolApprovalRequest;

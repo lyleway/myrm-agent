@@ -3,7 +3,7 @@
  * @/services/devPorts::DevPortInfo, listDevPorts, closeDevPort
  * @/components/features/dev-ports/DevPortPreviewModal::DevPortPreviewModal
  * @/components/features/icons/PremiumIcons (IconServer, IconGlobe, IconExternalLink, IconTrash, IconX)
- * next-intl::useTranslations (POS: Internationalization hook)
+ * use-intl::useTranslations (POS: Internationalization hook)
  *
  * [OUTPUT]
  * - DevPortsBar: HUD floating pill bar displaying active listening dev ports with quick preview & process management
@@ -13,10 +13,9 @@
  * Single file < 250 lines. Zero `any` types.
  */
 
-'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { DevPortInfo } from '@/services/devPorts';
 import { listDevPorts, closeDevPort } from '@/services/devPorts';
 import { DevPortPreviewModal } from './DevPortPreviewModal';

@@ -31,6 +31,7 @@ from myrm_agent_harness.agent.sub_agents.types import (
     DelegateRole,
     SubagentCatalog,
 )
+from myrm_agent_harness.core.config.model_identity import ModelPricing, ResolvedModelMetadata
 from myrm_agent_harness.runtime.events.system_events import (
     DelegationPolicyDecision,
     SubagentLifecycleData,
@@ -210,11 +211,35 @@ def _resolve_model_name(parent_agent: BaseAgent, config_model: str | None) -> st
     if config_model:
         return config_model
     llm = getattr(parent_agent, "llm", None)
+    resolved_meta = getattr(llm, "resolved_metadata", None)
+    if isinstance(resolved_meta, ResolvedModelMetadata) and resolved_meta.identity is not None:
+        return resolved_meta.identity.qualified_id
     for attr_name in ("model_name", "model", "model_id", "deployment_name"):
         value = getattr(llm, attr_name, None)
         if isinstance(value, str) and value:
             return value
     return None
+
+
+def _resolve_model_pricing_context(
+    parent_agent: BaseAgent,
+    config_model: str | None,
+    config_pricing_override: ModelPricing | None,
+) -> tuple[str | None, str | None, ModelPricing | None]:
+    """Return ``(model_name, custom_llm_provider, pricing_override)`` without leaking parent pricing onto distinct child models."""
+    if config_model:
+        provider = config_model.split("/", 1)[0].strip() or None if "/" in config_model else None
+        return config_model, provider, config_pricing_override
+    llm = getattr(parent_agent, "llm", None)
+    resolved_meta = getattr(llm, "resolved_metadata", None)
+    provider_hint: str | None = getattr(llm, "custom_llm_provider", None)
+    pricing_override: ModelPricing | None = None
+    if isinstance(resolved_meta, ResolvedModelMetadata):
+        pricing_override = resolved_meta.pricing
+        if resolved_meta.identity is not None:
+            meta_provider = resolved_meta.identity.provider_id or provider_hint
+            return resolved_meta.identity.qualified_id, meta_provider, pricing_override
+    return _resolve_model_name(parent_agent, None), provider_hint, pricing_override
 
 
 def _estimate_prompt_tokens(task: TaskRequest) -> int:
@@ -281,13 +306,19 @@ async def _estimate_batch_cost(
                 reason="task_budget_unconfigured",
                 remaining_budget_usd=remaining_budget_usd,
             )
-        model_name = _resolve_model_name(parent_agent, config.model)
+        model_name, provider, pricing_override = _resolve_model_pricing_context(
+            parent_agent,
+            config.model,
+            config.pricing_override,
+        )
         prompt_tokens = _estimate_prompt_tokens(task)
         completion_tokens = max(0, int(config.budget_tokens) - prompt_tokens)
         cost = compute_cost_by_tokens(
             model=model_name,
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
+            custom_llm_provider=provider,
+            pricing_override=pricing_override,
         )
         if not cost.is_known:
             return _BatchBudgetAdmission(

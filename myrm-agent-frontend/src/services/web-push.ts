@@ -14,7 +14,7 @@
  */
 
 import { getApiUrl } from '@/lib/api';
-import { isMobileRemoteSurface, mobileApiRequest, mobileRemotePost } from '@/lib/mobileRemote';
+import { isMobileRemoteSurface } from '@/lib/mobileRemotePath';
 
 interface WebPushVapidKeyResponse {
   public_key: string;
@@ -32,6 +32,7 @@ interface WebPushTestResponse {
 
 export async function fetchVapidPublicKey(): Promise<string> {
   if (isMobileRemoteSurface()) {
+    const { mobileApiRequest } = await import('@/lib/mobileRemote');
     const data = await mobileApiRequest<WebPushVapidKeyResponse>('/api/v1/web-push/vapid-key');
     return data.public_key;
   }
@@ -52,6 +53,7 @@ export async function registerSubscription(subscription: PushSubscription, userA
     user_agent: userAgent,
   };
   if (isMobileRemoteSurface()) {
+    const { mobileRemotePost } = await import('@/lib/mobileRemote');
     const data = await mobileRemotePost<WebPushSubscriptionResponse>('/api/v1/web-push/subscribe', body);
     return data.endpoint_hash;
   }
@@ -69,6 +71,7 @@ export async function registerSubscription(subscription: PushSubscription, userA
 
 export async function removeSubscription(endpoint: string): Promise<void> {
   if (isMobileRemoteSurface()) {
+    const { mobileRemotePost } = await import('@/lib/mobileRemote');
     await mobileRemotePost<{ status: string }>('/api/v1/web-push/unsubscribe', { endpoint });
     return;
   }

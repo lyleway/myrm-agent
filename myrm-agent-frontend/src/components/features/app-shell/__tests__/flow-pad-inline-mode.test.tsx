@@ -104,10 +104,6 @@ vi.mock('@/lib/utils/classnameUtils', () => ({
   cn: (...args: string[]) => args.filter(Boolean).join(' '),
 }));
 
-vi.mock('@radix-ui/react-visually-hidden', () => ({
-  VisuallyHidden: ({ children }: { children: React.ReactNode }) => <span style={{ display: 'none' }}>{children}</span>,
-}));
-
 vi.mock('@/lib/deploy-mode', () => ({
   isTauriRuntime: () => false,
   isLocalMode: () => true,

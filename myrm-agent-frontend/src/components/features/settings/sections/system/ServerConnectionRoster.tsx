@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
  * - @/lib/remote-profiles::RemoteConnectionProfile
- * - next-intl (settings.system.serverConnection)
+ * - use-intl (settings.system.serverConnection)
  *
  * [OUTPUT]
  * - ServerConnectionRoster: remote connection profile list with test / switch / remove actions
@@ -13,7 +12,7 @@
  */
 
 import { memo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { RemoteConnectionProfile } from '@/lib/remote-profiles';
 import { cn } from '@/lib/utils/classnameUtils';
 

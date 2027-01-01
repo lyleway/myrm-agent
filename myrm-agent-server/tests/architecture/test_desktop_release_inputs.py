@@ -4,7 +4,7 @@
 produces fails the build on every platform. This pins each resource group to what makes it:
 
 - the sidecar folder -> `sidecar/build.py`, run by every build job through one shared composite action
-- the Next server and client assets -> the frontend artifact the build jobs download
+- the Vite static dist -> the frontend artifact the build jobs download
 - the tokenizer tables -> harness package data (`utils/_tiktoken_tables`), collected with the package by the
   PyInstaller command, so no separate resource exists
 """
@@ -126,26 +126,23 @@ def test_the_macos_job_installs_the_rust_target_it_builds() -> None:
     assert f"--target {target}" in str(cast("YamlMapping", tauri["with"])["args"])
 
 
-def test_frontend_artifact_carries_every_next_output_the_bundle_declares() -> None:
-    next_dir = (FRONTEND / ".next").resolve()
+def test_frontend_artifact_carries_the_dist_the_bundle_declares() -> None:
+    dist_dir = (FRONTEND / "dist").resolve()
     declared = [
         resolved.relative_to(REPO_ROOT)
         for resolved in ((TAURI_CONF.parent / source).resolve() for source in _resource_sources())
-        if resolved.is_relative_to(next_dir)
+        if resolved.is_relative_to(dist_dir)
     ]
-    assert declared, "tauri.conf.json no longer bundles any .next output; update this contract"
+    assert declared, "tauri.conf.json no longer bundles the frontend dist; update this contract"
 
     uploaded = _uploaded_paths(_frontend_upload())
     missing = [str(path) for path in declared if not any(path.is_relative_to(root) for root in uploaded)]
     assert not missing, f"bundled but not in the frontend artifact: {missing}"
 
 
-def test_frontend_artifact_keeps_the_hidden_server_output_and_fails_when_empty() -> None:
+def test_frontend_artifact_fails_when_empty() -> None:
     upload = _frontend_upload()
 
-    # The standalone server keeps its compiled pages in a hidden `.next/` folder; upload-artifact
-    # skips hidden files unless told otherwise, and a server without them starts but serves nothing.
-    assert upload.get("include-hidden-files") is True
     assert upload.get("if-no-files-found") == "error"
 
 

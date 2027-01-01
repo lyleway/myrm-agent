@@ -14,12 +14,6 @@ from pathlib import Path
 import pytest
 
 
-def _domain_skills() -> Path:
-    from myrm_agent_harness.toolkits.browser.domain_skills.store import DomainSkillStore
-
-    return DomainSkillStore._resolve_user_dir(None)
-
-
 def _shadow_git_snapshots() -> Path:
     from myrm_agent_harness.agent.file_snapshot.shadow_git_store import _default_store_path
 
@@ -81,7 +75,6 @@ def _memory_config_blobs() -> Path:
 
 
 _DEFAULT_STATE_PATHS: dict[str, Callable[[], Path]] = {
-    "domain_skills": _domain_skills,
     "shadow_git_snapshots": _shadow_git_snapshots,
     "snapshot_factory": _snapshot_factory,
     "local_snapshots": _local_snapshots,

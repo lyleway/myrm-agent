@@ -137,8 +137,8 @@ class TestWhereAGlobAndADotDotLand:
     def test_a_glob_in_front_of_the_root_or_a_system_directory_is_refused(self, path: str, places: Places) -> None:
         assert not _is_path_allowed(path, get_allowed_paths(workspace_path=places.workspace))
 
-    @pytest.mark.parametrize("path", ["/tmp/*", "/tmp/a*/b", "*.py", "src/*"])
-    def test_a_glob_below_a_zone_is_judged_by_the_directory_in_front_of_it(self, path: str, places: Places) -> None:
+    @pytest.mark.parametrize("path", ["*.py", "src/*", "/tmp/bgate_no_such_entry_*/b"])
+    def test_a_glob_that_matches_nothing_outside_the_zones_is_allowed(self, path: str, places: Places) -> None:
         assert _is_path_allowed(path, get_allowed_paths(workspace_path=places.workspace))
 
     def test_dot_dot_is_resolved_from_the_workspace_not_from_the_process(
@@ -273,3 +273,108 @@ class TestExecutorRefusesBeforeRunning:
         assert not result.success
         assert result.error_category == "permission_denied"
         assert not (places.home / "created.txt").exists()
+
+
+class TestARelativeNameIsPlacedWhereTheShellOpensIt:
+    """A name spelled relatively is opened through the same symlinks as the absolute name it stands for."""
+
+    @pytest.fixture
+    def links(self, places: Places) -> Places:
+        """The workspace holds ``link`` and ``secret.txt``, both pointing outside every zone, and ``alias`` inside."""
+        outside = places.home.parent / "outside"
+        outside.mkdir()
+        (outside / "victim.txt").write_text("secret", encoding="utf-8")
+        (places.workspace / "src").mkdir()
+        os.symlink(outside, places.workspace / "link")
+        os.symlink(outside / "victim.txt", places.workspace / "secret.txt")
+        os.symlink(places.workspace / "src", places.workspace / "alias")
+        return places
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "rm -rf link/*",
+            "rm -rf ./link/*",
+            "rm -rf link/",
+            "rm -rf link/victim.txt",
+            "cat link/victim.txt",
+            "echo hi > link/new.txt",
+            "cat secret.txt",
+            "cat *.txt",
+            "cat sec*",
+            "cd link && cat victim.txt",
+        ],
+    )
+    def test_a_relative_name_that_reaches_outside_the_workspace_is_refused(self, command: str, links: Places) -> None:
+        assert not validate_command(command, workspace_path=links.workspace).is_safe
+
+    @pytest.mark.parametrize(
+        ("relative", "absolute"),
+        [("rm -rf link/*", "rm -rf {ws}/link/*"), ("cat secret.txt", "cat {ws}/secret.txt")],
+    )
+    def test_both_spellings_of_one_target_are_refused(self, relative: str, absolute: str, links: Places) -> None:
+        assert not validate_command(relative, workspace_path=links.workspace).is_safe
+        assert not validate_command(absolute.format(ws=links.workspace), workspace_path=links.workspace).is_safe
+
+    @pytest.mark.parametrize(
+        "command", ["cat alias/a.txt", "rm -rf alias/*", "ls src", "echo hi > src/out.txt", "rm -rf build"]
+    )
+    def test_a_name_that_stays_inside_the_workspace_is_allowed(self, command: str, links: Places) -> None:
+        assert validate_command(command, workspace_path=links.workspace).is_safe
+
+    def test_a_relative_symlink_into_a_forbidden_directory_is_refused(self, places: Places) -> None:
+        (places.home / ".ssh").mkdir()
+        os.symlink(places.home / ".ssh", places.workspace / "keys")
+
+        assert not validate_command("cat keys/id_rsa", workspace_path=places.workspace).is_safe
+
+
+class TestAWorkspaceThatHoldsTheHomeDirectory:
+    """In a workspace that is the home directory, or holds it, a deletion whose target is not known is refused."""
+
+    @pytest.fixture
+    def home_workspace(self, places: Places) -> Path:
+        (places.home / "projects" / "app").mkdir(parents=True)
+        os.symlink(places.home, places.home / "loop")
+        return places.home
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "rm -rf *",
+            "rm -rf ./*",
+            "rm -rf .",
+            "rm -rf */",
+            "rm -rf loop",
+            "rm -rf loop/*",
+            "find . -name '*.log' -delete",
+            "find -delete",
+            "find -L . -delete",
+            "rm -rf $TARGET",
+            "rm -rf",
+            "echo ~ | xargs rm -rf",
+            "printf '%s\\n' ~ | xargs -I{} rm -rf {}",
+        ],
+    )
+    def test_a_deletion_that_may_reach_the_home_directory_is_refused(self, command: str, home_workspace: Path) -> None:
+        assert not validate_command(command, workspace_path=home_workspace).is_safe
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "rm -rf projects/app/build",
+            "rm -rf projects",
+            "rm -rf projects/*",
+            "find projects -name '*.log' -delete",
+            "cat projects/app/README.md",
+        ],
+    )
+    def test_a_deletion_below_the_home_directory_is_allowed(self, command: str, home_workspace: Path) -> None:
+        assert validate_command(command, workspace_path=home_workspace).is_safe
+
+    def test_a_workspace_below_the_home_directory_keeps_its_deletions(self, home_workspace: Path) -> None:
+        app = home_workspace / "projects" / "app"
+        (app / "build").mkdir()
+
+        assert validate_command("rm -rf *", workspace_path=app).is_safe
+        assert validate_command("rm -rf build", workspace_path=app).is_safe

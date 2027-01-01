@@ -1,19 +1,18 @@
 /**
  * [INPUT]
  * - `@/components/primitives/alert-dialog` (POS: 确认对话框基础件)
- * - `next-intl` (`settings.system.serverConnection.activeSessionsDialog`)
+ * - `use-intl` (`settings.system.serverConnection.activeSessionsDialog`)
  *
  * [OUTPUT]
  * - `ActiveSessionsSwitchConfirmDialog`: 切断当前连接前的活跃会话确认对话框。
  *
  * [POS]
  * 切断当前连接前（含发起云端登录前）发现当前连接上有活跃生成会话时弹出，用户知情确认后才继续
- * （切换会中断进行中的轮次，已保存的会话记录保留）。父组件持有开关与回调，本组件无状态副作用。
+ * （切换连接后会话在原运行主机上继续，已保存的会话记录保留）。父组件持有开关与回调，本组件无状态副作用。
  */
 
-'use client';
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   AlertDialog,
   AlertDialogAction,

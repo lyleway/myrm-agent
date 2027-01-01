@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import Image from '@/lib/image';
 import { cn } from '@/lib/utils/classnameUtils';
 
 interface BrandLogoProps {

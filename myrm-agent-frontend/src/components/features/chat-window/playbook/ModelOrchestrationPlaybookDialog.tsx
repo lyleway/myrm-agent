@@ -1,9 +1,8 @@
-'use client';
 
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: 多语言国际化)
- * - next/navigation::useRouter (POS: 页面路由跳转)
+ * - use-intl::useTranslations (POS: 多语言国际化)
+ * - @/lib/router::useRouter (POS: 页面路由跳转)
  * - lucide-react::Icons (POS: 现代矢量图标)
  * - sonner::toast (POS: 全局通知提示)
  * - @/store/useProviderStore::useProviderStore (POS: 提供商与模型状态中枢)
@@ -18,8 +17,8 @@
  */
 
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';
 import { Button } from '@/components/primitives/button';
 import {

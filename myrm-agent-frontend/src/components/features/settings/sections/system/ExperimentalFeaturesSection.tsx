@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/primitives/skeleton';
 import { IconAlertTriangle, IconGlow } from '@/components/features/icons/PremiumIcons';
 import { toast } from 'sonner';
@@ -10,6 +9,7 @@ import { Badge } from '@/components/primitives/badge';
 import { cn } from '@/lib/utils/classnameUtils';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 import SettingsSection from '../SettingsSection';
+import { getApiUrl } from '@/lib/api-url';
 
 interface FeatureItem {
   id: string;
@@ -39,7 +39,7 @@ const ExperimentalFeaturesSection = memo(() => {
 
   const fetchFeatures = useCallback(async () => {
     try {
-      const res = await fetch('/api/v1/features/experimental');
+      const res = await fetch(getApiUrl('/features/experimental'));
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -62,7 +62,7 @@ const ExperimentalFeaturesSection = memo(() => {
       setTogglingIds((prev) => new Set(prev).add(featureId));
 
       try {
-        const res = await fetch(`/api/v1/features/${featureId}/toggle`, {
+        const res = await fetch(getApiUrl(`/features/${featureId}/toggle`), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ enabled }),

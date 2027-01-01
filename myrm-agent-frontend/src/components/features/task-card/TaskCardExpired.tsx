@@ -1,7 +1,7 @@
 /**
  * [INPUT]
- * next-intl::useTranslations (POS: Locale string resolver for task-card copy)
- * next/link::Link (POS: Client-side navigation)
+ * use-intl::useTranslations (POS: Locale string resolver for task-card copy)
+ * @/lib/router-link::Link (POS: Client-side navigation)
  * ./TaskCardNotice (POS: Neutral task state card shell)
  *
  * [OUTPUT]
@@ -13,8 +13,8 @@
  */
 
 import React from 'react';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useTranslations } from 'use-intl';
 import TaskCardNotice from './TaskCardNotice';
 
 interface TaskCardExpiredProps {

@@ -34,7 +34,6 @@ class FrontendEpoch(TypedDict):
     pid: int | None
     started_at: str
     port: int | None
-    bundler_mode: str
 
 
 class ChromeEpoch(TypedDict):

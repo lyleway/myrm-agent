@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -15,7 +14,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Download, LayoutGrid, ListOrdered, MonitorPlay, MoreHorizontal } from 'lucide-react';
 import {
   DropdownMenu,

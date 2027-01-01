@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - next-intl::useTranslations (POS: i18n message access)
+ * - use-intl::useTranslations (POS: i18n message access)
  * - `@/lib/intent-dispatcher`::IntentMessages (POS: user-facing copy contract of the UIP dispatcher)
  *
  * [OUTPUT]
@@ -11,7 +11,7 @@
  */
 
 import { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import type { IntentMessages } from '@/lib/intent-dispatcher';
 
 export function useIntentMessages(): IntentMessages {

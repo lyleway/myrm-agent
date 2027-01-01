@@ -1,12 +1,11 @@
-'use client';
 
 /**
- * [INPUT] ./useBatchProjects::BatchProjectsSummary (POS: 聚合统计), next-intl (POS: batchDirectory 文案)
+ * [INPUT] ./useBatchProjects::BatchProjectsSummary (POS: 聚合统计), use-intl (POS: batchDirectory 文案)
  * [OUTPUT] BatchProjectStats: 项目数 / 运行中 / 已完成任务 / 失败任务四张统计卡
  * [POS] 列表页顶部的聚合统计行；创建向导展开时由页面隐藏。
  */
 
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Card, CardContent } from '@/components/primitives/card';
 import type { BatchProjectsSummary } from './useBatchProjects';
 

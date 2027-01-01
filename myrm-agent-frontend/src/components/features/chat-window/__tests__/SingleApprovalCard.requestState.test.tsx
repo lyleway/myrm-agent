@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * What a card keeps while a person works on it (the text being edited, the folders ticked, the "always allow" scope)
@@ -15,7 +14,7 @@ import { approvalRequest } from './approvalKit';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));

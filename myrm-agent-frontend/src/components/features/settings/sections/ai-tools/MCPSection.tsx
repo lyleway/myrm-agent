@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useState, useEffect, useCallback, useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/primitives/skeleton';
 import useConfigStore from '@/store/useConfigStore';
 import MCPConfigForm from '../../MCPConfigForm';

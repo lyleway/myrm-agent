@@ -1,6 +1,5 @@
-'use client';
 
-import type { useTranslations } from 'next-intl';
+import type { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { Progress } from '@/components/primitives/progress';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';

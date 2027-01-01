@@ -111,8 +111,8 @@ def wait_for_state(
             and polls in {3, 9, 27, 60}
             and not dom_hidden
         ):
-            # Shared dev hot reload can invalidate Turbopack chunks mid-wait; the
-            # page then mounts a Next.js error overlay and React never hydrates
+            # Shared dev hot reload can invalidate Vite chunks mid-wait; the
+            # page then mounts a dev error overlay and React never hydrates
             # the store. Bypass the browser cache (about:blank → target) so the
             # freshly compiled bundle is pulled instead of failing the poll.
             reload_passes += 1

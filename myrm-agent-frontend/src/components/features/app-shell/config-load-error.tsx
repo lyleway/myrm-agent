@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/primitives/button';
 import { fetchBackendHealth } from '@/lib/backend-health';

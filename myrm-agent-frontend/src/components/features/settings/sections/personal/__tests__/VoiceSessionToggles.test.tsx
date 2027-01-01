@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VOICE_SETTING_KEYS, voiceDeviceSettings } from '@/hooks/voice/voiceDeviceSettings';
 import VoiceSessionToggles from '../VoiceSessionToggles';
 
-vi.mock('next-intl', () => {
+vi.mock('use-intl', () => {
   const t = (key: string) => key;
   return { useTranslations: () => t };
 });

@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from '@/lib/router';
 import useAuthStore from '@/store/useAuthStore';
 import useProviderStore from '@/store/useProviderStore';
 import { toast } from '@/hooks/shared/useToast';

@@ -54,3 +54,14 @@ def test_liveness_busy_while_background_agent_run_in_flight() -> None:
     assert body["state"] == "busy"
     assert body["agents"]["activeCount"] == 0
     assert body["agents"]["backgroundRunCount"] == 1
+
+
+def test_liveness_reports_running_background_shell_jobs() -> None:
+    with patch(
+        "app.api.health.liveness.count_running_background_shell_jobs",
+        return_value=2,
+    ):
+        body = _get_liveness(gateway_active_count=0)
+
+    assert body["state"] == "busy"
+    assert body["backgroundShellJobCount"] == 2

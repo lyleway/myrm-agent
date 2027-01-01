@@ -63,7 +63,7 @@ describe('messageRequest - reply locale contract', () => {
 
   afterEach(() => {
     useConfigStore.setState({ personalSettings: originalPersonalSettings });
-    document.cookie = 'NEXT_LOCALE=; path=/; max-age=0';
+    document.cookie = 'MYRM_LOCALE=; path=/; max-age=0';
   });
 
   async function requestedLocale(saved: string | undefined, cookie: string | null): Promise<unknown> {
@@ -72,7 +72,7 @@ describe('messageRequest - reply locale contract', () => {
     createAISearchStreamMock.mockResolvedValueOnce(new Response('', { status: 200 }));
     useConfigStore.setState({ personalSettings: { ...DEFAULT_PERSONAL_SETTINGS, locale: saved } });
     if (cookie) {
-      document.cookie = `NEXT_LOCALE=${cookie}; path=/`;
+      document.cookie = `MYRM_LOCALE=${cookie}; path=/`;
     }
 
     await createMessageRequest('which language', 'msg-locale', makeAgentState(), null);

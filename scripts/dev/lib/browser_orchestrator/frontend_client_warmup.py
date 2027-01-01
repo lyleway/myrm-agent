@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CDP client hydration warmup — compile Turbopack client chunks before MCP E2E."""
+"""CDP client hydration warmup — warm the Vite client module graph before MCP E2E."""
 
 from __future__ import annotations
 
@@ -189,7 +189,7 @@ async def _create_background_target(
                     break
             if target_id is not None:
                 # background:true tabs pause requestAnimationFrame, which stalls
-                # Next.js 16's $RV Suspense flush — SSR content stays in hidden
+                # Suspense/lazy route hydration can keep content in hidden
                 # placeholders and the UI stays blank (§19.11 TAB-6b). Follow the
                 # §26.26 OFFSCREEN-NORMAL SSOT: park the tab's window offscreen
                 # (windowState=normal + far offscreen) so visibilityState stays
@@ -679,7 +679,7 @@ async def _run_warmup(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Warm Next.js client bundles via CDP.")
+    parser = argparse.ArgumentParser(description="Warm Vite client bundles via CDP.")
     parser.add_argument("--cdp-port", type=int, default=9333)
     parser.add_argument("--url", default=f"{shared_ui_base()}/")
     parser.add_argument("--timeout-sec", type=float, default=120.0)

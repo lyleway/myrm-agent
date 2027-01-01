@@ -8,7 +8,7 @@ import { useWorktreeFailureText } from '../useWorktreeFailureText';
 
 const state = vi.hoisted(() => ({ locale: 'en' as 'en' | 'zh' }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => state.locale));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => state.locale));
 
 const ALL_FAILURES: WorktreeFailure[] = [...WORKTREE_REASONS, 'failed'];
 

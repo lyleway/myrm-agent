@@ -15,7 +15,7 @@ import {
   storeState,
 } from './connectDialogTestKit';
 
-vi.mock('next-intl', async () => (await import('./connectDialogTestKit')).nextIntlMock);
+vi.mock('use-intl', async () => (await import('./connectDialogTestKit')).intlMock);
 vi.mock('@/hooks/shared/useToast', async () => (await import('./connectDialogTestKit')).toastMock);
 vi.mock('@/store/useConfigStore', async () => (await import('./connectDialogTestKit')).configStoreMock);
 vi.mock('@/lib/api', async () => (await import('./connectDialogTestKit')).apiMock);

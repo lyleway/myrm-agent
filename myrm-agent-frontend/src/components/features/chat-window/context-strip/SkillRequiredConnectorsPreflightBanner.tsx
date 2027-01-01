@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -16,9 +15,9 @@
  */
 
 import React, { useMemo } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { AlertCircle, Link2, SlidersHorizontal, CheckCircle2, X } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/router';
 import { cn } from '@/lib/utils/classnameUtils';
 import useChatStore from '@/store/useChatStore';
 import { useSkillStore } from '@/store/skill';

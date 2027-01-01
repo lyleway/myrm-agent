@@ -22,7 +22,7 @@ import type { TranslationFn } from '../wizardShared';
 
 const wizardMessages = en.memory.migrationWizard as unknown as Record<string, unknown>;
 
-/** 缺键时返回键路径，与 next-intl 一致：测试因此分得出「显示了原值」和「露出了键路径」。 */
+/** 缺键时返回键路径，与 use-intl 一致：测试因此分得出「显示了原值」和「露出了键路径」。 */
 const t: TranslationFn = (key) => {
   const copy = key
     .split('.')

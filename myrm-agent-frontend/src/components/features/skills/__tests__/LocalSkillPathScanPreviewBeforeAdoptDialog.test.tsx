@@ -49,7 +49,7 @@ const stableT = (key: string, params?: Record<string, unknown>) => {
   return val;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace?: string) => (namespace === SCAN_RISK_NAMESPACE ? scanRiskT : stableT),
 }));
 

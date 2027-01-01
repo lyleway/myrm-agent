@@ -22,7 +22,7 @@ from app.core.security.auth.identity import (
     is_private_network_ip,
     resolve_identity,
 )
-from app.core.security.auth.public_paths import is_public_path
+from app.core.security.auth.public_paths import is_loopback_only_public_path, is_public_path
 from app.middleware.auth_audit import AuthEventType, log_auth_event
 from app.remote_access.mobile_gate import resolve_request_pair_token
 from app.remote_access.trust_zone import (
@@ -69,6 +69,15 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
         path = request.url.path
         if is_public_path(path, request.method):
+            from app.config.deploy_mode import is_local_mode, is_webui_remote_mode
+
+            if (
+                is_loopback_only_public_path(path)
+                and is_local_mode()
+                and not is_webui_remote_mode()
+                and not is_loopback_client(request)
+            ):
+                return _unauthorized_response()
             return await call_next(request)
 
         client_ip = request.client.host if request.client else ""

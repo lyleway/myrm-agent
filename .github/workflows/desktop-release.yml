@@ -49,22 +49,12 @@ jobs:
           cd myrm-agent-frontend
           bun run build:tauri
 
-      # The shell starts the frontend with this file preloaded and refuses to start without it, so an artifact
-      # that lacks it would only fail on a user's machine.
-      - name: Check the front door hook ships in the standalone output
-        run: test -s myrm-agent-frontend/.next/standalone/myrm-agent-frontend/scripts/front-door-peer-hook.cjs
-
-      # tauri.conf.json bundles `.next/standalone` (the server) and `.next/static` (client assets).
-      # The server's compiled output lives in `standalone/<app>/.next/`, a hidden folder that
-      # upload-artifact silently skips unless told otherwise; a server without it cannot start.
+      # tauri.conf.json bundles the Vite dist directory (index.html + hashed assets) as the "frontend" resource.
       - name: Upload frontend build artifact
         uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1 # v4.6.1
         with:
           name: frontend-tauri-build
-          path: |
-            myrm-agent-frontend/.next/standalone
-            myrm-agent-frontend/.next/static
-          include-hidden-files: true
+          path: myrm-agent-frontend/dist
           if-no-files-found: error
           retention-days: 1
 
@@ -84,9 +74,6 @@ jobs:
           arch: arm64
           rust-target: aarch64-apple-darwin
           managed-python: 'true'
-
-      - name: Fetch Node.js runtime
-        run: python myrm-agent-desktop/scripts/fetch_node_runtime.py --target aarch64-apple-darwin
 
       - name: Export Apple signing env (only when configured)
         env:
@@ -210,9 +197,6 @@ jobs:
         with:
           arch: x86_64
 
-      - name: Fetch Node.js runtime
-        run: python myrm-agent-desktop/scripts/fetch_node_runtime.py --target x86_64-pc-windows-msvc
-
       - name: Install Tauri CLI
         uses: ./.github/actions/install-tauri-cli
 
@@ -290,12 +274,6 @@ jobs:
         uses: ./.github/actions/build-sidecar
         with:
           arch: x86_64
-
-      - name: Prune linuxmusl native packages from frontend standalone
-        run: bash scripts/ci/desktop-release/prune-frontend-linuxmusl.sh
-
-      - name: Fetch Node.js runtime
-        run: python myrm-agent-desktop/scripts/fetch_node_runtime.py --target x86_64-unknown-linux-gnu
 
       - name: Install Tauri CLI
         uses: ./.github/actions/install-tauri-cli

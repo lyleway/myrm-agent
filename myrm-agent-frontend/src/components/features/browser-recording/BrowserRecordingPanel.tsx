@@ -1,10 +1,9 @@
-'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Circle, Square, Pause, Play, Sparkles, X, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
+import { useRouter } from '@/lib/router';
 import useBrowserRecordingStore from '@/store/useBrowserRecordingStore';
 import RecordingStepCard from './RecordingStepCard';
 

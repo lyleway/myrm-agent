@@ -148,7 +148,8 @@ def create_desktop_tools(session: DesktopSession) -> list[BaseTool]:
         action: DesktopInteractAction = Field(
             description=(
                 "Action to perform: 'click', 'dblclick', 'set_value' (atomic text replace, recommended for text inputs), "
-                "'fill' (focus and fill), 'type' (keyboard keystroke simulation), 'fill_credential' (inject vault credential), "
+                "'fill' (focus and fill), 'type' (keyboard keystroke simulation), 'fill_credential' (inject a vault password "
+                "into a secure input, or a TOTP code into a code field), "
                 "'press' (activate the @dref control — same family as click, not a keyboard key name), "
                 "'hover', 'focus', 'scroll', 'toggle'/'check'/'uncheck', 'expand'/'collapse', 'invoke'."
             ),
@@ -157,7 +158,7 @@ def create_desktop_tools(session: DesktopSession) -> list[BaseTool]:
             default="",
             description=(
                 f"Text for set_value/fill/type, or credential label for fill_credential "
-                f"(available: {labels_str}; append '-totp' for TOTP token). "
+                f"(available: {labels_str}; append '-totp' for a TOTP code, which only a code field takes). "
                 "Unused for press/click/hover/focus (those activate the @dref element). "
                 "For Return/Escape/hotkeys use desktop_vision_tool action=key — never pass printable operators "
                 "('*', '/', '+', '-', '%', '=') as key names; type them or click the calculator/@dref button."

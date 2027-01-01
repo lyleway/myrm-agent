@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import {
   IconActivity,
   IconBrain,

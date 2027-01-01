@@ -12,8 +12,10 @@ const mobile = vi.hoisted(() => ({
   post: vi.fn(),
 }));
 
-vi.mock('@/lib/mobileRemote', () => ({
+vi.mock('@/lib/mobileRemotePath', () => ({
   isMobileRemoteSurface: () => mobile.surface,
+}));
+vi.mock('@/lib/mobileRemote', () => ({
   mobileApiRequest: (path: string) => mobile.apiGet(path),
   mobileRemotePost: (path: string, body: Record<string, unknown>) => mobile.post(path, body),
 }));

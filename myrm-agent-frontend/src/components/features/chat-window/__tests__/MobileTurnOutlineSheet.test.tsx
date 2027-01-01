@@ -7,7 +7,7 @@ import { deferred } from '@/test-utils/deferred';
 import { MobileTurnOutlineSheet } from '../MobileTurnOutlineSheet';
 import { jumpHandlers, kit, LOADED_MESSAGES, OUTLINES, outline, userMessage } from './turnRailKit';
 
-vi.mock('next-intl', async () => (await import('./turnRailKit')).nextIntlMock());
+vi.mock('use-intl', async () => (await import('./turnRailKit')).intlMock());
 vi.mock('@/hooks/shared/useToast', async () => (await import('./turnRailKit')).toastHookMock());
 
 type SheetProps = ComponentProps<typeof MobileTurnOutlineSheet>;

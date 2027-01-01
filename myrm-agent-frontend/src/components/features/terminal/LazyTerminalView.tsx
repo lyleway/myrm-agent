@@ -1,8 +1,7 @@
-'use client';
 
 /**
  * [INPUT]
- * - next/dynamic (POS: client-only code splitting)
+ * - @/lib/dynamic (POS: client-only code splitting)
  * - ./TerminalView (POS: the emulator view, large)
  *
  * [OUTPUT]
@@ -14,7 +13,7 @@
  */
 
 import { Loader2 } from 'lucide-react';
-import dynamic from 'next/dynamic';
+import dynamic from '@/lib/dynamic';
 
 export const LazyTerminalView = dynamic(() => import('./TerminalView').then((module) => module.TerminalView), {
   ssr: false,

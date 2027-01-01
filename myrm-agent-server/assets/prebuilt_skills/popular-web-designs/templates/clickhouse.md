@@ -61,7 +61,7 @@ What makes ClickHouse distinctive is the electrifying tension between the near-b
 ## 3. Typography Rules
 
 ### Font Family
-- **Primary**: `Inter` (Next.js optimized variant `__Inter_d1b8ee`)
+- **Primary**: `Inter` (optimized variable variant `__Inter_d1b8ee`)
 - **Secondary Display**: `Basier` (`__basier_a58b65`), with fallbacks: `Arial, Helvetica`
 - **Code**: `Inconsolata` (`__Inconsolata_a25f62`)
 

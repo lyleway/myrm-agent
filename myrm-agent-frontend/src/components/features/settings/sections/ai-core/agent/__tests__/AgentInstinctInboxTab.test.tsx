@@ -22,7 +22,7 @@ vi.mock('@/hooks/shared/useToast', () => ({
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

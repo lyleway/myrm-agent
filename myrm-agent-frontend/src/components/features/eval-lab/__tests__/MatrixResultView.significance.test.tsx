@@ -4,7 +4,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 
 import MatrixResultView, { type MatrixReportData } from '../components/MatrixResultView';
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: (namespace: string) => (key: string) => `${namespace}.${key}`,
 }));
 

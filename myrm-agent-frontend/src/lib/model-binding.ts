@@ -29,6 +29,79 @@ export interface ResolvedModelConfig {
   modelKwargs: Record<string, unknown>;
 }
 
+export type PinnedModelFallbackReason =
+  | 'provider_missing'
+  | 'provider_disabled'
+  | 'provider_no_auth'
+  | 'model_not_enabled';
+
+export interface PinnedModelFallbackNotice {
+  /** Which pinned binding fell back to the global default (`agent` or `fast`). */
+  source: 'agent' | 'fast';
+  /** Original pinned selection (preserved untouched; never auto-rewritten). */
+  pinnedSelection: SingleModelSelection;
+  /** Why the pinned selection could not be used. */
+  reason: PinnedModelFallbackReason;
+  /** Global default selection currently used in its place (`null` if none configured). */
+  fallbackSelection: SingleModelSelection | null;
+}
+
+export interface ActiveModelBindingResolution {
+  selection: SingleModelSelection | null;
+  fallbackNotice: PinnedModelFallbackNotice | null;
+}
+
+/**
+ * 解析当前活动模型与显式回退原因（绝不改写用户的固定绑定）
+ */
+export function resolveActiveModelBinding(
+  actionMode: ActionMode,
+  agentConfig: AgentConfig | null,
+  defaultModelConfig: DefaultModelConfig,
+  providers: ProviderConfig[],
+): ActiveModelBindingResolution {
+  const defaultPrimary = defaultModelConfig.baseModel.primary;
+
+  if (actionMode === 'fast') {
+    const fastPrimary = defaultModelConfig.fastModeModel?.primary;
+    if (fastPrimary) {
+      const reason = getModelUnavailabilityReason(fastPrimary, providers);
+      if (reason === null) {
+        return { selection: fastPrimary, fallbackNotice: null };
+      }
+      return {
+        selection: defaultPrimary,
+        fallbackNotice: {
+          source: 'fast',
+          pinnedSelection: fastPrimary,
+          reason,
+          fallbackSelection: defaultPrimary,
+        },
+      };
+    }
+    return { selection: defaultPrimary, fallbackNotice: null };
+  }
+
+  if (actionMode === 'agent' && agentConfig?.modelSelection) {
+    const pinned = agentConfig.modelSelection;
+    const reason = getModelUnavailabilityReason(pinned, providers);
+    if (reason === null) {
+      return { selection: pinned, fallbackNotice: null };
+    }
+    return {
+      selection: defaultPrimary,
+      fallbackNotice: {
+        source: 'agent',
+        pinnedSelection: pinned,
+        reason,
+        fallbackSelection: defaultPrimary,
+      },
+    };
+  }
+
+  return { selection: defaultPrimary, fallbackNotice: null };
+}
+
 /**
  * 解析当前活动的模型选择
  *
@@ -43,22 +116,7 @@ export function resolveActiveModelSelection(
   defaultModelConfig: DefaultModelConfig,
   providers: ProviderConfig[],
 ): SingleModelSelection | null {
-  if (actionMode === 'fast') {
-    const fastPrimary = defaultModelConfig.fastModeModel?.primary;
-    if (fastPrimary && isModelAvailable(fastPrimary, providers)) {
-      return fastPrimary;
-    }
-    return defaultModelConfig.baseModel.primary;
-  }
-
-  if (actionMode === 'agent' && agentConfig?.modelSelection) {
-    if (isModelAvailable(agentConfig.modelSelection, providers)) {
-      return agentConfig.modelSelection;
-    }
-    return defaultModelConfig.baseModel.primary;
-  }
-
-  return defaultModelConfig.baseModel.primary;
+  return resolveActiveModelBinding(actionMode, agentConfig, defaultModelConfig, providers).selection;
 }
 
 /**
@@ -125,7 +183,8 @@ export function resolveActiveFallbackSelection(
 }
 
 /**
- * Model picker trigger display: primary model name plus optional session MoA preset chip and smart routing flags.
+ * Model picker trigger display: primary model name plus optional session MoA preset chip,
+ * smart routing flags, and explicit fallback notice when a pinned model falls back to global default.
  */
 export interface ModelPickerTriggerDisplay {
   modelName: string | null;
@@ -134,6 +193,8 @@ export interface ModelPickerTriggerDisplay {
   isSmartRouting: boolean;
   /** The picker may offer the "Smart Routing" entry; selecting it clears the agent's pinned model. */
   canSelectSmartRouting: boolean;
+  /** Non-null when an agent/fast pinned model was unavailable and the global default is temporarily used. */
+  pinnedFallbackNotice: PinnedModelFallbackNotice | null;
 }
 
 export function resolveModelPickerTriggerDisplay(
@@ -147,31 +208,61 @@ export function resolveModelPickerTriggerDisplay(
   const routing = resolveSmartRouting(actionMode, agentConfig, defaultModelConfig, providers, customModelInfo);
   const moaPresetId = actionMode === 'agent' && activeMoaPresetId ? activeMoaPresetId : null;
   if (routing.active) {
-    return { modelName: null, moaPresetId, isSmartRouting: true, canSelectSmartRouting: routing.canSelect };
+    return {
+      modelName: null,
+      moaPresetId,
+      isSmartRouting: true,
+      canSelectSmartRouting: routing.canSelect,
+      pinnedFallbackNotice: null,
+    };
   }
 
-  const selection = resolveActiveModelSelection(actionMode, agentConfig, defaultModelConfig, providers);
+  const { selection, fallbackNotice } = resolveActiveModelBinding(
+    actionMode,
+    agentConfig,
+    defaultModelConfig,
+    providers,
+  );
   let modelName: string | null = null;
   if (selection && isModelAvailable(selection, providers)) {
     modelName = selection.model;
   }
 
-  return { modelName, moaPresetId, isSmartRouting: false, canSelectSmartRouting: routing.canSelect };
+  return {
+    modelName,
+    moaPresetId,
+    isSmartRouting: false,
+    canSelectSmartRouting: routing.canSelect,
+    pinnedFallbackNotice: fallbackNotice,
+  };
+}
+
+/**
+ * 返回模型不可用的精确原因；可用时返回 `null`。
+ */
+export function getModelUnavailabilityReason(
+  selection: SingleModelSelection,
+  providers: ProviderConfig[],
+): PinnedModelFallbackReason | null {
+  const provider = providers.find((p) => p.id === selection.providerId);
+  if (!provider) {
+    return 'provider_missing';
+  }
+  if (!provider.isEnabled) {
+    return 'provider_disabled';
+  }
+  if (!hasUsableProviderAuth(provider)) {
+    return 'provider_no_auth';
+  }
+  if (!provider.enabledModels.includes(selection.model)) {
+    return 'model_not_enabled';
+  }
+  return null;
 }
 
 /**
  * 检查模型是否可用（Provider 启用 + 有可用认证能力 + 模型在启用列表中）
  */
 export function isModelAvailable(selection: SingleModelSelection, providers: ProviderConfig[]): boolean {
-  const provider = providers.find((p) => p.id === selection.providerId);
-  if (!provider?.isEnabled) {
-    return false;
-  }
-  if (!hasUsableProviderAuth(provider)) {
-    return false;
-  }
-  if (!provider.enabledModels.includes(selection.model)) {
-    return false;
-  }
-  return true;
+  return getModelUnavailabilityReason(selection, providers) === null;
 }

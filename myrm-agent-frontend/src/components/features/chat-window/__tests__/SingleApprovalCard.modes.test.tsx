@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * The answers of the card that are not an edit: allow the domain of the call, back out of a rejection, finish or give
@@ -14,7 +13,7 @@ import { approvalRequest } from './approvalKit';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => stableT,
 }));

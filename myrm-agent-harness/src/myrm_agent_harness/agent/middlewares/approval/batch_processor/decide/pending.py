@@ -147,7 +147,7 @@ def _annotate_protected_instruction(call: CallState) -> None:
 
 
 def _annotate_human_only(call: CallState) -> None:
-    """A write only a person may answer is never offered as "Allow Always", whatever paths the batch names."""
+    """An ask only a person may answer is never offered as "Allow Always", whatever paths the batch names."""
     if is_human_only(call.reason):
         extra_ctx = call.context()
         extra_ctx["high_risk"] = True

@@ -1,7 +1,6 @@
-'use client';
 
 import { memo, useCallback, useEffect, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { IconX, IconAlertCircle, IconCopy, IconCheck, IconDownload } from '@/components/features/icons/PremiumIcons';
 import { getSessionAnalytics, type SessionAnalytics } from '@/services/statistics';
 import { cn } from '@/lib/utils/classnameUtils';

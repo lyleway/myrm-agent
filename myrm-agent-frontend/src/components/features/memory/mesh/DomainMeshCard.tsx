@@ -1,10 +1,9 @@
-'use client';
 
 /**
  * [INPUT]
  * @/services/memory/domainMesh::DomainBucketOverview, ProgressiveHighlight
  * ./useMeshLabels::useMeshLabels
- * next-intl::useTranslations (memory.mesh.card)
+ * use-intl::useTranslations (memory.mesh.card)
  * lucide-react::User, Bot, CheckSquare, ChevronRight, Layers
  *
  * [OUTPUT]
@@ -16,7 +15,7 @@
  */
 
 import React from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { User, Bot, CheckSquare, ChevronRight, Layers } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { DomainBucketOverview, ProgressiveHighlight } from '@/services/memory/domainMesh';

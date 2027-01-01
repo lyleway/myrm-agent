@@ -21,7 +21,7 @@ vi.mock('@/services/kanban', () => ({
   raceLaneFile: vi.fn(),
 }));
 
-vi.mock('next-intl', () => {
+vi.mock('use-intl', () => {
   const stableT = (key: string) => key;
   return {
     useLocale: () => 'en',

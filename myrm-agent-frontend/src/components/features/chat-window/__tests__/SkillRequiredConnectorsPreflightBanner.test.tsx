@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 // @bun-test-dom
-'use client';
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -8,7 +7,7 @@ import React from 'react';
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
-vi.mock('next/navigation', () => ({
+vi.mock('@/lib/router', () => ({
   useRouter: () => ({ push }),
 }));
 
@@ -21,7 +20,7 @@ const stableT = (key: string) => {
   return messages[key] ?? key;
 };
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 

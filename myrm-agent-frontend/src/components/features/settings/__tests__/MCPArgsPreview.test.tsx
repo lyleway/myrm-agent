@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
+vi.mock('use-intl', () => ({ useTranslations: () => stableT }));
 
 import { TooltipProvider } from '@/components/primitives/tooltip';
 import type { MCPServiceConfig } from '@/store/config/types';

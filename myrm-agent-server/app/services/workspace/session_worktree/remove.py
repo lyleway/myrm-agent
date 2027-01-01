@@ -5,11 +5,12 @@
 - app.services.workspace.git_identity::AGENT_IDENTITY (POS: the author of the commit that saves a deleted chat's work)
 - .paths / .store / .guard / .lock / .hold / .types (POS: what the host owns, the stored copies, that a copy is a repository of its own, one operation at a time per chat with no turn running)
 - app.services.chat.chat_todo_sync::chat_list_folder, seed_todos_in_workspace (POS: the chat's list, which follows the folder it moves back to)
+- app.services.infra.sandbox_cleanup::reclaim_unused_sandboxes (POS: removes a kept sandbox once no copy and no chat depends on it)
 
 [OUTPUT]
 - remove_copy: remove one copy at the user's request and point the chat back at the repository
 - dispose_chat_worktrees: remove every copy of chats that are gone, saving what they changed on their branch first
-- sweep_orphans: the same for the chats that are gone but still hold copies
+- sweep_orphans: the same for the chats that are gone but still hold copies, then reclaims the sandboxes those copies kept
 
 [POS]
 No removal loses work silently. The user's removal refuses a copy that has uncommitted files unless they chose to discard
@@ -37,6 +38,7 @@ from myrm_agent_harness.api.git_workspace import (
 
 from app.database.dto import ChatDTO, ChatWorktreeDTO
 from app.services.chat.chat_todo_sync import chat_list_folder, seed_todos_in_workspace
+from app.services.infra.sandbox_cleanup import reclaim_unused_sandboxes
 from app.services.workspace.git_identity import AGENT_IDENTITY
 
 from .guard import is_own_repository, is_own_status
@@ -166,5 +168,10 @@ async def dispose_chat_worktrees(chat_ids: Iterable[str]) -> None:
 
 
 async def sweep_orphans() -> None:
-    """Remove the copies of chats that are gone: a deletion that was cut short or whose teardown failed leaves them."""
+    """Remove the copies of chats that are gone: a deletion that was cut short or whose teardown failed leaves them.
+
+    A sandbox kept only because one of those copies shares files with it goes with the copy, once no chat or other copy
+    depends on it either.
+    """
     await dispose_chat_worktrees(await orphaned_chat_ids())
+    await reclaim_unused_sandboxes()

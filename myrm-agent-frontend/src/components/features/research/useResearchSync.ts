@@ -1,4 +1,3 @@
-'use client';
 
 import { useEffect, useMemo } from 'react';
 import useChatStore from '@/store/useChatStore';

@@ -227,16 +227,20 @@ class GlobalBrowserPool(
         context: BrowserContext,
         *,
         max_size: int = 10,
+        owner_scoped: bool = False,
     ) -> PagePool:
-        """Create a PagePool; external CDP browsers preserve profile session state.
+        """Create a PagePool whose page reuse leaves the context's cookies and storage in place where they matter.
 
-        A page in the user's own browser (extension) is never kept idle: a tab the Agent let go of is closed
-        instead of staying open in the user's window.
+        An owner-keyed context holds that owner's login state. It outlives individual pages and is destroyed by its
+        last session, so reusing one page must not wipe what the owner's other live pages are logged in with. A
+        keyless context is shared by every caller of the process, so a managed one is wiped on reuse to keep callers
+        apart. External CDP browsers keep their profile state. A page in the user's own browser (extension) is never
+        kept idle: a tab the Agent let go of is closed instead of staying open in the user's window.
         """
         return PagePool(
             context,
             max_size=0 if isinstance(browser_inst, ExtensionBrowserInstance) else max_size,
-            preserve_session=not browser_inst.is_managed,
+            preserve_session=owner_scoped or not browser_inst.is_managed,
         )
 
     def _guards_egress(self, browser_inst: BrowserInstance) -> bool:

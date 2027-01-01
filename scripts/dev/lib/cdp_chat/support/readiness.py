@@ -8,7 +8,7 @@
 - wait_e2e_provider_ready, fetch_provider_readiness_snapshot, _api_provider_ready: provider readiness of the private pool
 - wait_e2e_backend_ready: backend health
 - wait_e2e_cdp_ready: Chrome CDP endpoint
-- warmup_frontend: first Next.js dev compile before navigation
+- warmup_frontend: first Vite dev compile before navigation
 
 [POS]
 Polls until the pieces under test accept work: provider, backend, Chrome CDP and the frontend dev server.
@@ -162,7 +162,7 @@ def wait_e2e_cdp_ready(
 
 
 def warmup_frontend(base_url: str, *, timeout_sec: float = 120.0) -> None:
-    """Warm Next.js dev compile before CDP navigation (avoids hung first paint)."""
+    """Warm Vite dev compile before CDP navigation (avoids hung first paint)."""
     deadline = time.monotonic() + timeout_sec
     last_error = "unknown"
     while time.monotonic() < deadline:

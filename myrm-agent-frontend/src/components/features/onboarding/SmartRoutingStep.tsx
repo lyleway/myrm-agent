@@ -1,7 +1,6 @@
-'use client';
 
 import { useMemo, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import useProviderStore from '@/store/useProviderStore';
 import { IconRoute, IconZap, IconBrain, IconCpu } from '@/components/features/icons/PremiumIcons';

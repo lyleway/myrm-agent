@@ -14,18 +14,9 @@
  * 使用 Hugeicons - 现代化风格，完全合规的 MIT 许可证
  */
 
+import { Search as Search01Icon, File as File01Icon, Atom as Atom01Icon, Database as Database01Icon, Wrench as ToolsIcon, Code as CodeIcon, WandSparkles as MagicWand02Icon, Video as AiVideoIcon, Shield as Shield02Icon } from 'lucide-react';
 import React from 'react';
-import {
-  Search01Icon,
-  File01Icon,
-  Atom01Icon,
-  Database01Icon,
-  ToolsIcon,
-  CodeIcon,
-  MagicWand02Icon,
-  AiVideoIcon,
-  Shield02Icon,
-} from 'hugeicons-react';
+
 
 // 工具类别定义
 export type ToolCategory =

@@ -7,12 +7,12 @@
 import { toast } from '@/lib/utils/toast';
 import type { ExternalToast } from 'sonner';
 
-/** 翻译参数值类型（与 next-intl 兼容） */
+/** 翻译参数值类型（与 use-intl 兼容） */
 type TranslationValues = Record<string, string | number | boolean | Date | null | undefined>;
 
 /**
  * 翻译函数类型
- * 使用更宽松的参数类型以兼容 next-intl 的 Translator 类型
+ * 使用更宽松的参数类型以兼容 use-intl 的 Translator 类型
  */
 type TranslatorFunction = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,7 +42,7 @@ export const translateI18nKey = (key: string, fallback: string = key, values?: T
   return globalTranslator(key, values);
 };
 
-/** A segment named like an `Object` member (`constructor`, `toString`): next-intl's `has` finds those on any message object. */
+/** A segment named like an `Object` member (`constructor`, `toString`): use-intl's `has` finds those on any message object. */
 const hasObjectMemberSegment = (key: string): boolean => key.split('.').some((segment) => segment in Object.prototype);
 
 /** Resolve a locale key when the locale files carry it, else `fallback` (a missing key must not surface as a path). */

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * The call summary on an approval card: one line in the viewer's language, and gone once the person edits the call,
@@ -15,7 +14,7 @@ import { approvalRequest } from './approvalKit';
 const { locale } = vi.hoisted(() => ({ locale: { current: 'en' } }));
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useLocale: () => locale.current,
   useTranslations: () => stableT,
 }));

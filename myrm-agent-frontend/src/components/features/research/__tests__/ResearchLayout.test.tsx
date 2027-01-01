@@ -6,12 +6,12 @@ import ResearchLayout from '../ResearchLayout';
 
 const stableT = (key: string) => key;
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-// The chat and the output panel load through next/dynamic; stubs keep this suite about the layout alone.
-vi.mock('next/dynamic', () => ({
+// The chat and the output panel load through @/lib/dynamic; stubs keep this suite about the layout alone.
+vi.mock('@/lib/dynamic', () => ({
   default: (loader: () => Promise<unknown>) => {
     const testId = String(loader).includes('ChatWindow') ? 'chat-window' : 'output-panel';
     return () => <div data-testid={testId} />;

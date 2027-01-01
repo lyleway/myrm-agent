@@ -1,7 +1,6 @@
-'use client';
 
 import React, { useState, useCallback } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { X, RotateCcw } from 'lucide-react';
 import { FileChange, restoreFileSnapshot } from '@/services/checkpoint';
 import { cn } from '@/lib/utils/classnameUtils';

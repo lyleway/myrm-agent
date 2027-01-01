@@ -26,7 +26,7 @@ const kit = vi.hoisted(() => ({
   fetch: vi.fn<(url: string, init: RequestInit) => Promise<{ json: () => Promise<unknown> }>>(),
 }));
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'en'));
 vi.mock('@/store/useConfigStore', () => ({
   default: (select: (state: object) => unknown) =>
     select({

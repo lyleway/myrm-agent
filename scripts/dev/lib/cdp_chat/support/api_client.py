@@ -98,7 +98,7 @@ def get_open_page_api_url() -> str:
     """Orchestrator page-open API base — epoch pin uses E2E_API_BASE; else SHARED hot API.
 
     The shared API is a sentinel for SHARED+RESOURCE_WRITE: skip CDP API inject and rely on
-    Next.js rewrites (including isolated stacks on custom UI/API ports).
+    The Vite dev proxy (including isolated stacks on custom UI/API ports).
     """
     try:
         from e2e_core.epoch_delivery_plane import epoch_pin_active

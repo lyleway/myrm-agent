@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [OUTPUT]
@@ -9,7 +8,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { Badge } from '@/components/primitives/badge';
 import {
   Sheet,

@@ -1,7 +1,6 @@
-'use client';
 
-import Link from 'next/link';
-import { useLocale, useTranslations } from 'next-intl';
+import Link from '@/lib/router-link';
+import { useLocale, useTranslations } from 'use-intl';
 import { useState } from 'react';
 import { Users, ShieldCheck, Zap, BadgeCheck, Ban, Undo2 } from 'lucide-react';
 import { IconAlertCircle, IconLoader } from '@/components/features/icons/PremiumIcons';
@@ -62,7 +61,6 @@ export function ChannelRoutingTopicRow({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           {topic.avatarUrl ? (
-            // oxlint-disable-next-line next/no-img-element -- avatars are arbitrary channel-platform URLs that next/image cannot optimize
             <img
               src={topic.avatarUrl}
               alt={topic.displayName || topic.topicId}

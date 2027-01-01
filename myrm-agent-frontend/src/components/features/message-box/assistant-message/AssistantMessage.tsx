@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -23,7 +22,7 @@
 
 import { useMemo, useRef, type RefObject } from 'react';
 import { Disc3 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import { findLastTurnAnswerId } from '@/lib/chat/lastTurnAnswer';
 import { buildCitationSources } from '@/lib/citations/buildCitationSources';

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * next-intl 忽略选项门禁（零容忍）：翻译调用里不得再出现 `defaultValue` / `defaultMessage`。
+ * use-intl 忽略选项门禁（零容忍）：翻译调用里不得再出现 `defaultValue` / `defaultMessage`。
  *
- * 背景：next-intl 不读这两个选项，缺键时返回键路径。它们在仓库里出现过两百多处，兜底串从不显示，
+ * 背景：use-intl 不读这两个选项，缺键时返回键路径。它们在仓库里出现过两百多处，兜底串从不显示，
  * 却掩盖过「读错命名空间」「键没加进语言包」这类真实错误；静态门禁只认字面量键，抓不到。
  * 判定规则见 `ignored-intl-options-scan.ts`；开放词表的兜底改用 `lib/i18n/translateOrRaw`。
  *
@@ -42,11 +42,11 @@ if (scanned === 0) {
   process.exit(1);
 }
 if (offenders.length > 0) {
-  console.error(`[intl-options] ${offenders.length} 处翻译调用带着 next-intl 不读取的选项：`);
+  console.error(`[intl-options] ${offenders.length} 处翻译调用带着 use-intl 不读取的选项：`);
   console.error(offenders.join('\n'));
   console.error('\n闭集键直接 t(key)；服务端开放词表用 lib/i18n/translateOrRaw（语言包有键就翻译，没有就原样显示）。');
   process.exit(1);
 }
 console.log(
-  `[intl-options] OK：扫描 ${scanned} 个源文件，没有被 next-intl 忽略的 defaultValue / defaultMessage 选项。`,
+  `[intl-options] OK：扫描 ${scanned} 个源文件，没有被 use-intl 忽略的 defaultValue / defaultMessage 选项。`,
 );

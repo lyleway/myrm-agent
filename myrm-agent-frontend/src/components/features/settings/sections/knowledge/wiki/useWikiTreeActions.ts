@@ -1,19 +1,18 @@
-'use client';
 
 /**
  * [INPUT] services/wikiService (POS: Wiki REST 客户端)
  * [OUTPUT] useWikiTreeActions: 树节点拖拽移动、新建文件夹、重命名与弹窗处理
  * [POS] Settings Wiki 目录与节点结构调整 Hook
  */
-import { useTranslations } from 'next-intl';
+import { useTranslations } from 'use-intl';
 import { toast } from 'sonner';
 import { wikiService } from '@/services/wikiService';
 import { getWikiOperationErrorMessage, resolveCreateParentFolder } from './wikiTreeUtils';
-import type { TreeApi } from 'react-arborist';
+import type { WikiTreeApi } from './wikiTreeModel';
 import type { TreeNode } from '@/services/wikiService';
 
 export interface UseWikiTreeActionsProps {
-  treeRef: React.RefObject<TreeApi<TreeNode> | null>;
+  treeRef: React.RefObject<WikiTreeApi | null>;
   agentScopeId?: string | null;
   fetchTree: () => Promise<void>;
   createParentFolder: string | null;

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ComposerPrimaryControls } from '../ComposerPrimaryControls';
 
-vi.mock('next-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
+vi.mock('use-intl', async () => (await import('@/test-utils/realIntl')).createRealIntlMock(() => 'zh'));
 
 /** The props the action-mode picker last received. */
 const received = vi.hoisted(() => ({ searchMode: undefined as Record<string, unknown> | undefined }));

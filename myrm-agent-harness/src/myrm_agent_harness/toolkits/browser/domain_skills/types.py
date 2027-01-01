@@ -4,7 +4,7 @@
 - (none)
 
 [OUTPUT]
-- DomainTool: Declaration of a single executable domain tool.
+- DomainTool: Agent-facing metadata of one builtin domain tool (the callable lives in builtin.BUILTIN_DOMAIN_TOOLS).
 - DomainSkillManifest: Manifest declaring tools for a specific domain set.
 
 [POS]
@@ -18,12 +18,10 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True, slots=True)
 class DomainTool:
-    """Declaration of a single executable domain tool."""
+    """Agent-facing metadata of one builtin domain tool."""
 
     name: str
     description: str
-    script_path: str
-    callable_name: str
     args: dict[str, dict[str, str]] = field(default_factory=dict)
     returns_description: str = ""
 

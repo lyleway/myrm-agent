@@ -7,7 +7,7 @@
   append(): one JSON line per event in frontend-restart-journal.jsonl (rotated at 2 MiB)
 
 [POS]
-  Attribution. frontend.log records that Next received SIGTERM but not who sent it or why;
+  Attribution. frontend.log records that the frontend received SIGTERM but not who sent it or why;
   this journal names the caller chain, the reason and the evidence behind each decision.
 """
 

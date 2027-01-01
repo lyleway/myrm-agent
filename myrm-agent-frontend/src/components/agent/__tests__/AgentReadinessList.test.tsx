@@ -24,7 +24,7 @@ function interpolate(text: string, values?: Record<string, unknown>): string {
   return Object.entries(values ?? {}).reduce((acc, [name, value]) => acc.replaceAll(`{${name}}`, String(value)), text);
 }
 
-vi.mock('next-intl', () => ({
+vi.mock('use-intl', () => ({
   useTranslations: () =>
     Object.assign((key: string, values?: Record<string, unknown>) => interpolate(MESSAGES[key] ?? key, values), {
       has: (key: string) => key in MESSAGES,

@@ -1,4 +1,3 @@
-'use client';
 
 /**
  * [INPUT]
@@ -18,7 +17,7 @@
  * are compiled.
  */
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'use-intl';
 import { Button } from '@/components/primitives/button';
 import { Progress } from '@/components/primitives/progress';
 import { cn } from '@/lib/utils/classnameUtils';

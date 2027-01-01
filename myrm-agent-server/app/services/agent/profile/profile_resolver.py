@@ -85,6 +85,7 @@ class ResolvedAgentProfile:
     engine_params: dict[str, object] | None = field(default=None, kw_only=True)
     auto_restore_domains: tuple[str, ...] = field(default_factory=tuple, kw_only=True)
     model_kwargs: dict[str, object] | None = field(default=None, kw_only=True)
+    model_selection: dict[str, object] | None = field(default=None, kw_only=True)
     openapi_services: list[dict[str, object]] = field(default_factory=list, kw_only=True)
     session_policy: dict[str, object] | None = field(default=None, kw_only=True)
     mcp_tool_selections: dict[str, tuple[str, ...]] = field(default_factory=dict, kw_only=True)
@@ -240,6 +241,7 @@ class AgentProfileResolver:
                     memory_extraction_preset=getattr(agent, "memory_extraction_preset", None),
                     enabled_builtin_tools=tools_tuple,
                     model_kwargs=model_kwargs,
+                    model_selection=(dict(raw_model_selection) if isinstance(raw_model_selection, dict) else None),
                     openapi_services=openapi_services,
                     auto_restore_domains=auto_domains_tuple,
                     engine_params=(raw_engine_params if isinstance(raw_engine_params, dict) else None),
