@@ -15,6 +15,9 @@ class TestFixedSettings:
     def test_kimi_never_updates_itself_whatever_the_user_configured(self) -> None:
         assert host_owned_env("kimi", {"KIMI_CODE_NO_AUTO_UPDATE": "0"}) == {"KIMI_CODE_NO_AUTO_UPDATE": "1"}
 
+    def test_pi_never_looks_for_a_newer_release_whatever_the_user_configured(self) -> None:
+        assert host_owned_env("pi", {"PI_SKIP_VERSION_CHECK": "0"}) == {"PI_SKIP_VERSION_CHECK": "1"}
+
     def test_an_agent_outside_the_contract_owns_nothing(self) -> None:
         assert host_owned_env("/opt/custom/agent", {"OPENCODE_CONFIG_CONTENT": "[]"}) == {}
 
