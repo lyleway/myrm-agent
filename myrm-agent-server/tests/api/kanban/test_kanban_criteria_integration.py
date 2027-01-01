@@ -106,8 +106,8 @@ class TestCompletionCriteriaRoundTrip:
         assert isinstance(updated["completion_criteria"], list)
         assert updated["completion_criteria"][0]["timeout_seconds"] == 10
 
-    def test_clear_criteria_with_empty_string(self, client: TestClient) -> None:
-        """PATCH with empty string clears completion_criteria (PATCH null = no-op)."""
+    def test_explicit_null_clears_while_empty_string_is_rejected(self, client: TestClient) -> None:
+        """PATCH null clears; blank string is rejected; omitted field leaves criteria untouched."""
         board_id = _create_board(client)
         create_resp = client.post(
             f"/api/v1/kanban/boards/{board_id}/tasks",
@@ -115,12 +115,24 @@ class TestCompletionCriteriaRoundTrip:
         )
         task_id = create_resp.json()["task_id"]
 
-        update_resp = client.patch(
+        rejected = client.patch(
             f"/api/v1/kanban/tasks/{task_id}",
             json={"completion_criteria": ""},
         )
-        assert update_resp.status_code == 200
-        assert update_resp.json()["completion_criteria"] is None
+        assert rejected.status_code in (400, 422)
+        still = client.get(f"/api/v1/kanban/tasks/{task_id}").json()
+        assert still["completion_criteria"] == "check"
+
+        omitted = client.patch(f"/api/v1/kanban/tasks/{task_id}", json={"title": "Renamed"})
+        assert omitted.status_code == 200
+        assert omitted.json()["completion_criteria"] == "check"
+
+        cleared = client.patch(
+            f"/api/v1/kanban/tasks/{task_id}",
+            json={"completion_criteria": None},
+        )
+        assert cleared.status_code == 200
+        assert cleared.json()["completion_criteria"] is None
 
     def test_list_tasks_includes_criteria(self, client: TestClient) -> None:
         board_id = _create_board(client)
@@ -178,11 +190,11 @@ class TestCompletionCriteriaRoundTrip:
         assert resp.status_code == 201
         assert resp.json()["completion_criteria"] == special
 
-    def test_empty_list_criteria_stored_as_none(self, client: TestClient) -> None:
-        """Empty list [] has no shell/semantic items, verifier treats as no criteria."""
+    def test_empty_list_criteria_rejected(self, client: TestClient) -> None:
+        """Explicit [] is an invalid empty value, not unconfigured criteria."""
         board_id = _create_board(client)
         resp = client.post(
             f"/api/v1/kanban/boards/{board_id}/tasks",
             json={"title": "EmptyList", "completion_criteria": []},
         )
-        assert resp.status_code == 201
+        assert resp.status_code in (400, 422)

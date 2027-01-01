@@ -1,11 +1,14 @@
 """[INPUT]
-- pydantic BaseModel / Field (POS: 请求/响应模型基类)
+- pydantic BaseModel / Field / field_validator (POS: 请求/响应模型基类)
+- app.core.kanban.criteria::parse_criteria (POS: 严格共享 completion_criteria 校验)
 
 [OUTPUT]
 TaskCreate, TaskUpdate, TaskMoveRequest, PromoteRequest, UnmetParent, PromoteResponse, ReclaimRequest, ApproveTaskRequest, RejectTaskRequest, BulkActionRequest, BulkActionItemResult, BulkActionResponse, ExternalAgentAvailability
 
 [POS]
 Kanban task mutation schemas. Task create/update/move, promotion, reclaim, review and bulk lifecycle bodies.
+`completion_criteria` is validated at the DTO boundary through the same strict shared parser used by task_ops and
+execution verification; null clears on update, while []/blank/mixed invalid items are rejected.
 """
 
 from __future__ import annotations
@@ -14,7 +17,15 @@ from datetime import datetime
 from typing import Annotated
 
 from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.kanban.criteria import parse_criteria
+
+
+def _validated_criteria(value: object) -> object:
+    if value is not None:
+        parse_criteria(value)
+    return value
 
 
 class TaskCreate(BaseModel):
@@ -81,7 +92,8 @@ class TaskCreate(BaseModel):
             "Acceptance criteria for completion verification. "
             "Plain string for semantic-only check, or structured list: "
             '[{"type": "shell", "command": "test -f /output.csv"}, '
-            '{"type": "semantic", "criteria": "report includes all data"}]'
+            '{"type": "semantic", "criteria": "report includes all data"}]. '
+            "Omit or pass null for unconfigured; []/blank/mixed invalid items are rejected."
         ),
     )
     max_runtime_seconds: int | None = Field(
@@ -113,8 +125,13 @@ class TaskCreate(BaseModel):
     )
     metadata: dict[str, object] | None = Field(
         None,
-        description="Structured metadata merged into task.metadata (e.g. source_chat_id).",
+        description="Structured metadata merged into task.metadata (e.g. source_chat_id). Cannot overwrite completion_criteria.",
     )
+
+    @field_validator("completion_criteria", mode="before")
+    @classmethod
+    def _check_completion_criteria(cls, value: object) -> object:
+        return _validated_criteria(value)
 
 
 class TaskUpdate(BaseModel):
@@ -155,7 +172,8 @@ class TaskUpdate(BaseModel):
         description=(
             "Acceptance criteria for completion verification. "
             "Plain string for semantic-only check, or structured list: "
-            '[{"type": "shell", "command": "..."}, {"type": "semantic", "criteria": "..."}]'
+            '[{"type": "shell", "command": "..."}, {"type": "semantic", "criteria": "..."}]. '
+            "Omit to leave unchanged; null clears; []/blank/mixed invalid items are rejected."
         ),
     )
     result: str | None = Field(
@@ -165,7 +183,7 @@ class TaskUpdate(BaseModel):
     )
     metadata: dict[str, object] | None = Field(
         None,
-        description="Structured metadata to merge into task.metadata (e.g. changed_files, test_count).",
+        description="Structured metadata to merge into task.metadata (e.g. changed_files, test_count). Cannot overwrite completion_criteria.",
     )
     require_approval: bool | None = Field(
         None,
@@ -176,6 +194,11 @@ class TaskUpdate(BaseModel):
             "enters IN_REVIEW or a terminal state."
         ),
     )
+
+    @field_validator("completion_criteria", mode="before")
+    @classmethod
+    def _check_completion_criteria(cls, value: object) -> object:
+        return _validated_criteria(value)
 
 
 class TaskMoveRequest(BaseModel):

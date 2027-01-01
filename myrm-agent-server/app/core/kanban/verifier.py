@@ -1,51 +1,69 @@
-"""Kanban completion verifier — hallucination gate.
+"""Kanban completion verifier — fail-closed hallucination gate.
 
-Implements the harness CompletionVerifier protocol. Determines whether a
-task truly completed its stated objective before allowing the dispatcher
-to mark it as COMPLETED.
+Implements the harness CompletionVerifier protocol. Determines whether a task truly completed its stated objective before
+allowing the dispatcher to mark it COMPLETED or IN_REVIEW.
 
-Verification strategy (layered):
-1. No criteria configured → skip verification (pass-through)
-2. Structured criteria list → execute shell + semantic criteria in order
-   - Shell criteria run first (zero LLM cost, objective check)
-   - Any shell failure → immediate reject (skip semantic)
-   - Semantic criteria → LLM judge (only if all shell criteria pass)
+Verification strategy (layered, fail-closed):
+1. No criteria configured → UNCONFIGURED pass-through, recorded explicitly
+2. Structured criteria list → shell criteria first (bound to candidate directory + repo/version/commit evidence), then
+   semantic criteria (LLM judge) only if all shell criteria pass
 3. Plain-text criteria → LLM semantic judge only
+4. Judge replies are parsed as one strict JSON object with native bool `done`; truncated/unreadable evidence rejects,
+   and judge timeout/exception/invalid verdict classifies as JUDGE_UNAVAILABLE so the dispatcher can retry semantics or
+   hand the preserved worker result to a human without re-running the worker.
 
 [INPUT]
-- myrm_agent_harness.toolkits.kanban.types::KanbanTask, VerificationResult (POS: Domain entity; the result type of the CompletionVerifier protocol)
-- myrm_agent_harness.agent.goals.verification.base::ReviewComment, ReviewSeverity (POS: Structured review feedback; serialized into the result's comments)
-- myrm_agent_harness.agent.goals.verification.shell::ShellCriterion (POS: Sandbox shell verifier)
+- myrm_agent_harness.toolkits.kanban.types::KanbanTask, VerificationOutcome, VerificationResult (POS: Domain entity and result type)
+- myrm_agent_harness.agent.goals.verification.base::ReviewComment, ReviewSeverity, VerificationResult (POS: Structured review feedback and criterion result)
+- myrm_agent_harness.agent.goals.verification.shell::ShellCriterion (POS: Sandbox shell verifier bound to candidate directory/version)
 - app.services.agent.platform_config::load_platform_llm (POS: WebUI 默认 wire-aware 对话模型)
 - app.core.utils.chat_utils::extract_answer_text (POS: LangChain 响应文本提取，含 reasoning 回退)
-- app.core.utils.chat_utils::parse_judge_json (POS: judge JSON 解析)
+- app.core.kanban.criteria::parse_criteria (POS: 共享严格条件解析)
+- app.core.kanban.judge_verdict::parse_strict_verdict (POS: 严格单对象判官 JSON 解析)
+- app.core.kanban.verification_target::resolve_verification_target (POS: 候选目录与仓/版本上下文解析)
 
 [OUTPUT]
 - KanbanCompletionVerifier: Server-side CompletionVerifier implementation.
+- _trim_result_for_judge, _parse_criteria: 保留给测试与解析契约的 helper。
 
 [POS]
-Kanban completion verifier — hallucination gate.
+Kanban completion verifier — fail-closed hallucination gate with strict JSON verdicts, evidence coverage and version
+binding, shell-result reuse across judge retries, and explicit unconfigured / quality-failed / judge-unavailable outcomes.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+from collections import OrderedDict
 
-from myrm_agent_harness.agent.goals.verification.base import ReviewComment, ReviewSeverity
+from myrm_agent_harness.agent.goals.verification.base import (
+    ReviewComment,
+    ReviewSeverity,
+)
+from myrm_agent_harness.agent.goals.verification.base import (
+    VerificationResult as CriterionVerificationResult,
+)
 from myrm_agent_harness.agent.goals.verification.shell import ShellCriterion
-from myrm_agent_harness.toolkits.kanban.types import KanbanTask, VerificationResult
+from myrm_agent_harness.toolkits.kanban.types import (
+    KanbanTask,
+    VerificationOutcome,
+    VerificationResult,
+)
 
-from app.core.utils.chat_utils import extract_answer_text, parse_judge_json
+from app.core.kanban.criteria import CriteriaValidationError, _parse_criteria, parse_criteria
+from app.core.kanban.judge_verdict import VerdictParseError, parse_strict_verdict
+from app.core.kanban.verification_target import VerificationTarget, resolve_verification_target
+from app.core.utils.chat_utils import extract_answer_text
 
 logger = logging.getLogger(__name__)
 
-# Budget for the judge's view of the agent result. Long outputs are sampled
-# from both ends — the head carries execution context while the tail usually
-# holds final confirmations (test results, produced files) that would be lost
-# by a head-only slice.
+__all__ = ["KanbanCompletionVerifier", "_parse_criteria", "_trim_result_for_judge"]
+
 _JUDGE_RESULT_BUDGET = 3000
 _JUDGE_RESULT_HEAD = 2000
 _JUDGE_RESULT_TAIL = 1000
+_SHELL_CACHE_MAX_ENTRIES = 128
 
 
 def _trim_result_for_judge(result: str) -> str:
@@ -57,42 +75,30 @@ def _trim_result_for_judge(result: str) -> str:
     return f"{head}\n...[truncated {len(result) - _JUDGE_RESULT_HEAD - _JUDGE_RESULT_TAIL} chars]...\n{tail}"
 
 
-def _parse_criteria(
-    raw: object,
-) -> tuple[list[dict[str, object]], list[str]]:
-    """Parse completion_criteria into (shell_configs, semantic_texts).
+def _target_record(
+    target: VerificationTarget,
+    *,
+    condition: str,
+    kind: str,
+    passed: bool,
+    detail: str = "",
+) -> dict[str, object]:
+    return {
+        "condition": condition,
+        "passed": passed,
+        "kind": kind,
+        "repo": target.repo,
+        "version": target.version,
+        "commit": target.commit,
+        "directory": target.directory,
+        "detail": detail,
+    }
 
-    Supports two formats:
-    - Plain string: treated as a single semantic criterion
-    - Structured list: ``[{"type": "shell", "command": "..."}, {"type": "semantic", "criteria": "..."}]``
-    """
-    if isinstance(raw, str) and raw.strip():
-        return [], [raw.strip()]
 
-    if not isinstance(raw, list) or not raw:
-        return [], []
-
-    shell_configs: list[dict[str, object]] = []
-    semantic_texts: list[str] = []
-
-    for item in raw:
-        if isinstance(item, str):
-            if item.strip():
-                semantic_texts.append(item.strip())
-            continue
-        if not isinstance(item, dict):
-            continue
-        crit_type = item.get("type", "")
-        if crit_type == "shell":
-            command = item.get("command")
-            if isinstance(command, str) and command.strip():
-                shell_configs.append(item)
-        elif crit_type == "semantic":
-            criteria = item.get("criteria")
-            if isinstance(criteria, str) and criteria.strip():
-                semantic_texts.append(criteria.strip())
-
-    return shell_configs, semantic_texts
+def _criteria_evidence(result: CriterionVerificationResult, fallback: dict[str, object]) -> list[dict[str, object]]:
+    if not result.evidence:
+        return [fallback]
+    return [item.to_dict() for item in result.evidence]
 
 
 class KanbanCompletionVerifier:
@@ -100,42 +106,135 @@ class KanbanCompletionVerifier:
 
     Layered verification: shell criteria first (objective, zero LLM cost),
     then semantic criteria (LLM judge) only when shell criteria all pass.
+    Passed shell results are cached by their immutable inputs so a judge retry never re-runs an unchanged
+    ShellCriterion.
     """
+
+    def __init__(self, *, default_workdir: str | None = None) -> None:
+        self._default_workdir = default_workdir
+        self._shell_cache: OrderedDict[str, tuple[CriterionVerificationResult, list[dict[str, object]]]] = OrderedDict()
 
     async def verify(self, task: KanbanTask, result: str) -> VerificationResult:
         """Verify task completion with layered shell + semantic strategy."""
         raw = task.metadata.get("completion_criteria")
         if raw is None:
-            return VerificationResult(passed=True)
+            return VerificationResult(passed=True, outcome=VerificationOutcome.UNCONFIGURED)
 
-        shell_configs, semantic_texts = _parse_criteria(raw)
-        if not shell_configs and not semantic_texts:
-            return VerificationResult(passed=True)
+        try:
+            parsed = parse_criteria(raw)
+        except CriteriaValidationError as exc:
+            target = await resolve_verification_target(task, self._default_workdir)
+            evidence = _target_record(
+                target,
+                condition="completion_criteria",
+                kind="configuration",
+                passed=False,
+                detail=str(exc),
+            )
+            return VerificationResult(
+                passed=False,
+                outcome=VerificationOutcome.JUDGE_UNAVAILABLE,
+                reason=f"Invalid completion_criteria: {exc}",
+                error_logs=str(exc),
+                evidence=[evidence],
+                retryable=False,
+            )
 
-        shell_failure = await self._run_shell_criteria(shell_configs)
+        target = await resolve_verification_target(task, self._default_workdir)
+        if not target.readable:
+            evidence = _target_record(
+                target,
+                condition="candidate_directory",
+                kind="evidence",
+                passed=False,
+                detail=target.detail,
+            )
+            return VerificationResult(
+                passed=False,
+                outcome=VerificationOutcome.QUALITY_FAILED,
+                reason=f"Verification evidence unreadable: {target.detail}",
+                error_logs=target.detail,
+                evidence=[evidence],
+                retryable=False,
+            )
+
+        shell_evidence: list[dict[str, object]] = []
+        shell_failure = await self._run_shell_criteria(task, parsed.shell_configs, target, shell_evidence)
         if shell_failure is not None:
             return shell_failure
 
-        if semantic_texts:
-            combined = "; ".join(semantic_texts)
-            return await self._judge_completion(task, result, combined)
+        if parsed.semantic_texts:
+            return await self._judge_completion(task, result, "; ".join(parsed.semantic_texts), target, shell_evidence)
 
-        return VerificationResult(passed=True)
+        return VerificationResult(passed=True, outcome=VerificationOutcome.PASSED, evidence=shell_evidence)
+
+    def _shell_cache_key(self, task: KanbanTask, cfg: dict[str, object], target: VerificationTarget) -> str:
+        return json.dumps(
+            {
+                "task_id": task.task_id,
+                "cfg": cfg,
+                "directory": target.directory,
+                "repo": target.repo,
+                "version": target.version,
+                "commit": target.commit,
+            },
+            sort_keys=True,
+            ensure_ascii=True,
+        )
 
     async def _run_shell_criteria(
         self,
-        configs: list[dict[str, object]],
+        task: KanbanTask,
+        configs: tuple[dict[str, object], ...],
+        target: VerificationTarget,
+        shell_evidence: list[dict[str, object]],
     ) -> VerificationResult | None:
-        """Execute shell criteria in order. Returns first failure or None."""
+        """Execute shell criteria in order, reusing cached passed results for unchanged inputs."""
         for cfg in configs:
-            command = str(cfg.get("command", ""))
-            raw_timeout: object = cfg.get("timeout_seconds", 60)
+            command = str(cfg["command"])
+            raw_timeout = cfg.get("timeout_seconds", 60)
+            timeout = raw_timeout if isinstance(raw_timeout, int) and not isinstance(raw_timeout, bool) else 60
+            cache_key = self._shell_cache_key(task, cfg, target)
+            cached = self._shell_cache.get(cache_key)
+            if cached is not None:
+                self._shell_cache.move_to_end(cache_key)
+                shell_evidence.extend(dict(item) for item in cached[1])
+                continue
+
+            criterion = ShellCriterion(
+                command=command,
+                timeout_seconds=timeout,
+                candidate_dir=target.directory,
+                repo=target.repo,
+                version=target.version,
+                commit=target.commit,
+            )
             try:
-                timeout = int(raw_timeout)  # type: ignore[call-overload]
-            except (TypeError, ValueError):
-                timeout = 60
-            criterion = ShellCriterion(command=command, timeout_seconds=timeout)
-            vr = await criterion.verify()
+                vr = await criterion.verify()
+            except Exception as exc:
+                failure_evidence = _target_record(
+                    target,
+                    condition=f"shell: {command}",
+                    kind="shell",
+                    passed=False,
+                    detail=f"shell verification error: {exc}",
+                )
+                return VerificationResult(
+                    passed=False,
+                    outcome=VerificationOutcome.JUDGE_UNAVAILABLE,
+                    reason=f"Shell verification error: {exc}",
+                    error_logs=str(exc),
+                    evidence=[*shell_evidence, failure_evidence],
+                    retryable=True,
+                )
+            fallback_evidence = _target_record(
+                target,
+                condition=f"shell: {command}",
+                kind="shell",
+                passed=vr.passed,
+                detail=vr.reason or "",
+            )
+            record = _criteria_evidence(vr, fallback_evidence)
             if not vr.passed:
                 comment = ReviewComment(
                     severity=ReviewSeverity.CRITICAL,
@@ -144,10 +243,17 @@ class KanbanCompletionVerifier:
                 )
                 return VerificationResult(
                     passed=False,
+                    outcome=VerificationOutcome.QUALITY_FAILED,
                     reason=f"Shell verification failed: {command}",
                     error_logs=vr.error_logs,
                     comments=[comment.to_dict()],
+                    evidence=[*shell_evidence, *record],
+                    retryable=True,
                 )
+            self._shell_cache[cache_key] = (vr, [dict(item) for item in record])
+            if len(self._shell_cache) > _SHELL_CACHE_MAX_ENTRIES:
+                self._shell_cache.popitem(last=False)
+            shell_evidence.extend(record)
         return None
 
     async def _judge_completion(
@@ -155,11 +261,54 @@ class KanbanCompletionVerifier:
         task: KanbanTask,
         result: str,
         criteria: str,
+        target: VerificationTarget,
+        shell_evidence: list[dict[str, object]],
     ) -> VerificationResult:
-        """Run LLM judge to verify completion against criteria."""
+        """Run LLM judge to verify completion against criteria with strict verdict/evidence checks."""
         from langchain_core.messages import HumanMessage, SystemMessage
 
         from app.services.agent.platform_config import load_platform_llm
+
+        condition = f"semantic: {criteria}"
+        if not isinstance(result, str) or not result.strip():
+            evidence = _target_record(
+                target,
+                condition=condition,
+                kind="semantic",
+                passed=False,
+                detail="worker result is empty/unreadable",
+            )
+            return VerificationResult(
+                passed=False,
+                outcome=VerificationOutcome.QUALITY_FAILED,
+                reason="Verification evidence unreadable: worker result is empty",
+                evidence=[*shell_evidence, evidence],
+                retryable=True,
+            )
+        if len(result) > _JUDGE_RESULT_BUDGET:
+            evidence = _target_record(
+                target,
+                condition=condition,
+                kind="semantic",
+                passed=False,
+                detail=f"result length {len(result)} exceeds judge budget {_JUDGE_RESULT_BUDGET}; middle evidence truncated",
+            )
+            comment = ReviewComment(
+                severity=ReviewSeverity.CRITICAL,
+                message="Worker result is too long to show complete evidence to the judge",
+                fix_suggestion="Summarize the result concisely so all supporting evidence fits within the verification budget",
+            )
+            return VerificationResult(
+                passed=False,
+                outcome=VerificationOutcome.QUALITY_FAILED,
+                reason=(
+                    f"Result exceeds judge evidence budget ({_JUDGE_RESULT_BUDGET} chars); "
+                    "truncated middle evidence cannot be verified"
+                ),
+                comments=[comment.to_dict()],
+                evidence=[*shell_evidence, evidence],
+                retryable=False,
+            )
 
         system_prompt = (
             "You are a strict judge evaluating whether an autonomous agent has "
@@ -181,45 +330,18 @@ class KanbanCompletionVerifier:
                 [SystemMessage(content=system_prompt), HumanMessage(content=user_content)],
             )
             raw = extract_answer_text(response).strip()
-
-            parsed = parse_judge_json(raw)
-            if parsed is not None:
-                done = bool(parsed.get("done", False))
-                reason = str(parsed.get("reason", ""))
-                raw_comments = parsed.get("comments")
-                comments: list[ReviewComment] = []
-                if isinstance(raw_comments, list):
-                    for rc in raw_comments:
-                        if isinstance(rc, dict):
-                            comments.append(ReviewComment.from_dict(rc))
-
-                # If judge rejected but gave no comments, generate a fallback critical comment
-                if not done and not comments and reason:
-                    comments.append(
-                        ReviewComment(
-                            severity=ReviewSeverity.CRITICAL,
-                            message=reason,
-                        )
-                    )
-
-                return VerificationResult(passed=done, reason=reason, comments=[c.to_dict() for c in comments])
-
-            lower = raw.lower()
-            is_pass = lower.startswith("pass") or '"done": true' in lower or '"done":true' in lower
-            comments_fallback: list[ReviewComment] = []
-            if not is_pass and raw:
-                comments_fallback.append(
-                    ReviewComment(
-                        severity=ReviewSeverity.CRITICAL,
-                        message=raw[:200],
-                    )
-                )
-            return VerificationResult(passed=is_pass, reason=raw, comments=[c.to_dict() for c in comments_fallback])
-
         except Exception as exc:
             logger.error("Kanban completion verification failed: %s", exc)
+            evidence = _target_record(
+                target,
+                condition=condition,
+                kind="semantic",
+                passed=False,
+                detail=f"judge call failed: {exc}",
+            )
             return VerificationResult(
                 passed=False,
+                outcome=VerificationOutcome.JUDGE_UNAVAILABLE,
                 reason="Verification judge call failed",
                 error_logs=str(exc),
                 comments=[
@@ -228,4 +350,47 @@ class KanbanCompletionVerifier:
                         message=f"Verification judge call failed: {exc}",
                     ).to_dict()
                 ],
+                evidence=[*shell_evidence, evidence],
+                retryable=True,
             )
+
+        try:
+            verdict = parse_strict_verdict(raw)
+        except VerdictParseError as exc:
+            logger.warning("Invalid judge verdict for task %s: %s", task.task_id[:8], exc)
+            evidence = _target_record(
+                target,
+                condition=condition,
+                kind="semantic",
+                passed=False,
+                detail=f"invalid judge verdict: {exc}",
+            )
+            return VerificationResult(
+                passed=False,
+                outcome=VerificationOutcome.JUDGE_UNAVAILABLE,
+                reason=f"Invalid judge verdict: {exc}",
+                error_logs=raw[:2000],
+                evidence=[*shell_evidence, evidence],
+                retryable=True,
+            )
+
+        done = verdict.done
+        reason = verdict.reason
+        comments = [ReviewComment.from_dict(rc) for rc in verdict.comments]
+        if not done and not comments and reason:
+            comments.append(ReviewComment(severity=ReviewSeverity.CRITICAL, message=reason))
+        evidence = _target_record(
+            target,
+            condition=condition,
+            kind="semantic",
+            passed=done,
+            detail=reason,
+        )
+        return VerificationResult(
+            passed=done,
+            outcome=VerificationOutcome.PASSED if done else VerificationOutcome.QUALITY_FAILED,
+            reason=reason,
+            comments=[c.to_dict() for c in comments],
+            evidence=[*shell_evidence, evidence],
+            retryable=False,
+        )

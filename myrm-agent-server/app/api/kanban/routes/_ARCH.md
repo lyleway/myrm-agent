@@ -16,7 +16,7 @@ Kanban HTTP 端点分域注册模块，共享 [../http_common.py](../http_common
 |------|------|------|-------|
 | `__init__.py` | 入口 | 触发子模块路由注册 | — |
 | `boards.py` | 路由 | Board CRUD、summary、board 级 events | ✅ |
-| `tasks.py` | 路由 | Task CRUD、move、promote、reclaim、approve/reject、retry（列表查询见 `tasks_list.py`）；创建时 `workspace_path` 经工作区路径闸门（拒绝时 400 + `ErrorDetail(field=workspace_path, issue)`） | ✅ |
+| `tasks.py` | 路由 | Task CRUD、move、promote、reclaim、approve/reject、retry（列表查询见 `tasks_list.py`）；创建时 `workspace_path` 经工作区路径闸门（拒绝时 400 + `ErrorDetail(field=workspace_path, issue)`）；PATCH 依 `model_fields_set` 区分 `completion_criteria` 未传与显式 `null`，创建/更新均经 DTO 与 service 共用严格条件校验 | ✅ |
 | `tasks_list.py` | 路由 | `GET /boards/{board_id}/tasks`：列表查询 + stats/attachments/diagnostics DTO 富化装配 | ✅ |
 | `skill_ids.py` | 辅助 | `validate_extra_skill_ids`：任务技能 id 存在性校验（非法 400） | ✅ |
 | `external_agent_gate.py` | 辅助 | `require_host_trust` / `require_host_trust_to_direct`：给任务（创建、更新、赛马车道）指定外部 Agent（创建时让它无人询问地做事 `external_permission_mode=allow_all` 必须同时指定外部 Agent，所以走同一道闸门），以及改写已在外部 Agent 上的任务（PATCH、评论、加依赖、驳回理由、应用规格与拆分、重排计划——它读到的文字），只对能以用户身份操作本机的连接开放，远程连接回 409 而不是 403（前端把任何 403 当作登录失效并登出，这个连接仍然登录着；判定与聊天直连、终端、交付同一个 `zone_trusts_host_tools`，本机连接不读任务就放行）；移动、重试、审批这类只排期的操作对所有连接开放 | ✅ |

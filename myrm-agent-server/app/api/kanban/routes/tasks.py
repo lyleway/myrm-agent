@@ -3,10 +3,12 @@
 [INPUT]
 app.api.kanban.http_common::router/get_kanban_service (POS: Kanban API 共享路由与 DTO 装配)
 app.api.kanban.extra_repos::resolve_extra_repos (POS: 新建任务时校验它横跨的其余仓库)
+app.api.kanban.risk_text::criteria_texts, metadata_texts (POS: 风控闸门读取的验收标准与移交元数据文本提取)
 app.api.kanban.routes.tasks_list::list_tasks (POS: 任务列表查询端点)
 app.api.kanban.routes.skill_ids::validate_extra_skill_ids (POS: 任务技能 id 存在性校验)
 app.api.kanban.routes.external_agent_gate::require_host_trust, require_host_trust_to_direct (POS: 外部 Agent 只对能以用户身份操作本机的连接开放：指定它，以及改写已在它上面的任务，含驳回理由）
 app.services.kanban::KanbanService (POS: Kanban 业务编排)
+app.services.kanban.service_mixins.types::UNSET (POS: 未传字段哨兵，区分 update 未传与显式 null)
 app.services.workspace.workspace_path_policy::resolve_optional_workspace_path (POS: 任务工作目录与其他工作区入口共用的路径闸门)
 app.services.kanban.task_attachment_ids::save_task_attachment_ids (POS: 任务附件 ID 持久化)
 app.services.risk.refusal::reject_if_risky (POS: 拒绝风险规则拦下的任务标题 / 描述 / 验收标准 / 结果 / 移交说明 / 驳回理由 / 回收理由)
@@ -35,6 +37,8 @@ from app.api.kanban.http_common import (
     get_kanban_service,
     router,
 )
+from app.api.kanban.risk_text import criteria_texts as _criteria_texts
+from app.api.kanban.risk_text import metadata_texts as _metadata_texts
 from app.api.kanban.routes.external_agent_gate import require_host_trust, require_host_trust_to_direct
 from app.api.kanban.routes.skill_ids import (
     validate_extra_skill_ids as _validate_extra_skill_ids,
@@ -55,6 +59,7 @@ from app.api.kanban.schemas import (
 from app.core.channel_bridge.config_loader import load_user_configs
 from app.core.channel_bridge.model_resolver import validate_model_override
 from app.services.kanban import DependencyUnmetError
+from app.services.kanban.service_mixins.types import UNSET
 from app.services.kanban.task_attachment_ids import save_task_attachment_ids as _save_task_attachment_ids
 from app.services.risk.refusal import reject_if_risky
 from app.services.workspace.workspace_path_policy import (
@@ -66,36 +71,6 @@ from app.services.workspace.workspace_path_policy import (
 # ---------------------------------------------------------------------------
 # Task endpoints
 # ---------------------------------------------------------------------------
-
-
-def _criteria_texts(criteria: str | list[dict[str, str | int]] | None) -> list[str]:
-    """Prose parts of completion criteria: the plain string, or the ``semantic`` entries of the list form.
-
-    ``shell`` entries are commands to run, not text a model reads, so they are not screened.
-    """
-    if isinstance(criteria, str):
-        return [criteria]
-    if isinstance(criteria, list):
-        return [str(entry["criteria"]) for entry in criteria if entry.get("type") == "semantic" and "criteria" in entry]
-    return []
-
-
-def _metadata_texts(metadata: dict[str, object] | None) -> list[str]:
-    """Every string a handoff ``metadata`` mapping holds, nested lists and mappings included.
-
-    The next agent receives the handoff as JSON (``context_builder``), so each string in it is text a model reads.
-    """
-    texts: list[str] = []
-    pending: list[object] = [metadata]
-    while pending:
-        item = pending.pop()
-        if isinstance(item, str):
-            texts.append(item)
-        elif isinstance(item, dict):
-            pending.extend(item.values())
-        elif isinstance(item, list):
-            pending.extend(item)
-    return texts
 
 
 class _TaskChanges(TypedDict, total=False):
@@ -176,7 +151,9 @@ async def create_task(board_id: str, body: TaskCreate, request: Request) -> Task
             max_retries=body.max_retries,
             depends_on=body.depends_on or None,
             extra_skill_ids=body.extra_skill_ids or None,
-            completion_criteria=body.completion_criteria,
+            completion_criteria=(
+                body.completion_criteria if "completion_criteria" in body.model_fields_set else UNSET
+            ),
             initial_status=initial_status,
             max_runtime_seconds=body.max_runtime_seconds,
             workspace_path=workspace_path,
@@ -234,8 +211,9 @@ async def update_task(task_id: str, body: TaskUpdate, request: Request) -> TaskR
             "title": body.title,
             "description": body.description,
             "priority": priority,
-            "completion_criteria": body.completion_criteria,
         }
+        if "completion_criteria" in body.model_fields_set:
+            changes["completion_criteria"] = body.completion_criteria
         if "agent_id" in body.model_fields_set:
             changes["agent_id"] = body.agent_id
         if "model_override" in body.model_fields_set:

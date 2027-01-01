@@ -14,6 +14,7 @@ claiming it, so a task the host cannot run right now (a server with no usable mo
 needs one) stays queued instead of failing in a burst at boot, while the tasks it can run go on; execution
 bookkeeping failures are absorbed into one log line per task. Stopping the dispatcher
 ends the loops at an iteration boundary (never inside a store call) with cancellation as a bounded fallback.
+Outcome handlers accept optional preserved-result / verification-metadata arguments for judge-fault blocking.
 Mixin host must provide the state and handlers declared in the class body.
 """
 
@@ -77,8 +78,17 @@ class KanbanDispatcherDispatchMixin:
             block_kind: BlockKind = ...,
             scheduled_until: datetime | None = ...,
             metadata_patch: dict[str, object] | None = ...,
+            result: str | None = ...,
         ) -> None: ...
-        async def _handle_failure(self, task_id: str, error: str, run_id: str) -> None: ...
+        async def _handle_failure(
+            self,
+            task_id: str,
+            error: str,
+            run_id: str,
+            *,
+            result: str | None = ...,
+            metadata_patch: dict[str, object] | None = ...,
+        ) -> None: ...
         async def _handle_timeout(
             self,
             task_id: str,

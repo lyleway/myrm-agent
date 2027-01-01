@@ -148,8 +148,8 @@ async def test_non_triage_task_rejected() -> None:
 
 
 @pytest.mark.asyncio
-async def test_child_checklist_parsed_into_metadata_patch() -> None:
-    """LLM-derived - [ ] checklist on a child body becomes completion_criteria."""
+async def test_child_checklist_parsed_into_explicit_completion_criteria() -> None:
+    """LLM-derived - [ ] checklist on a child body becomes the explicit completion_criteria field."""
     store = _make_store(_triage_task())
     add_calls: list[dict[str, object]] = []
 
@@ -173,12 +173,13 @@ async def test_child_checklist_parsed_into_metadata_patch() -> None:
         publish_event=AsyncMock(),
     )
     assert outcome.ok
-    assert add_calls[0]["metadata_patch"]["completion_criteria"] == [
+    assert add_calls[0]["completion_criteria"] == [
         {"type": "semantic", "criteria": "Item A"},
         {"type": "semantic", "criteria": "Item B"},
     ]
-    # No checklist -> no metadata patch at all (None), keeping inherited
-    # metadata semantics unchanged.
+    assert add_calls[0]["metadata_patch"] is None
+    # No checklist -> no criteria and no metadata patch at all (None).
+    assert add_calls[1]["completion_criteria"] is None
     assert add_calls[1]["metadata_patch"] is None
 
 
@@ -211,9 +212,8 @@ async def test_child_with_source_chat_keeps_metadata_plus_criteria() -> None:
     )
     assert outcome.ok
     patch = add_calls[0]["metadata_patch"]
-    assert patch is not None
-    assert patch["source_chat_id"] == "chat-123"
-    assert patch["completion_criteria"] == [{"type": "semantic", "criteria": "Item A"}]
+    assert patch == {"source_chat_id": "chat-123"}
+    assert add_calls[0]["completion_criteria"] == [{"type": "semantic", "criteria": "Item A"}]
 
 
 async def _decomposed_children(task: KanbanTask) -> list[dict[str, object]]:
