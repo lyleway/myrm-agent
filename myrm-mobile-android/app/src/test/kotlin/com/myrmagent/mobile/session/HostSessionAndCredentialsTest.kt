@@ -37,11 +37,11 @@ class HostSessionAndCredentialsTest {
     }
 
     private class XorCipher(private val mask: Int = 0x5A) : CredentialCipher {
-        private fun apply(bytes: ByteArray) = ByteArray(bytes.size) { index -> (bytes[index].toInt() xor mask).toByte() }
+        private fun xor(bytes: ByteArray) = ByteArray(bytes.size) { index -> (bytes[index].toInt() xor mask).toByte() }
 
-        override fun encrypt(plaintext: ByteArray): ByteArray = apply(plaintext)
+        override fun encrypt(plaintext: ByteArray): ByteArray = xor(plaintext)
 
-        override fun decrypt(payload: ByteArray): ByteArray = apply(payload)
+        override fun decrypt(payload: ByteArray): ByteArray = xor(payload)
     }
 
     @Test
@@ -92,29 +92,31 @@ class HostSessionAndCredentialsTest {
         val server = InteropServer.start()
         val store = InMemoryCredentialStore()
         val roster = HostRoster(FakeKeyValueStore())
-        val manager =
-            HostSessionManager(
-                roster = roster,
-                credentialStore = store,
-                transportFactory = { OkHttpTransport() },
-                clientFactory = { record, credentials -> MobileClient(record.toProfile(), credentials) },
-            )
+        var manager: HostSessionManager? = null
         try {
-            manager.start()
-            assertEquals("cloud", manager.activeHostId.value)
+            val active =
+                HostSessionManager(
+                    roster = roster,
+                    credentialStore = store,
+                    transportFactory = { OkHttpTransport() },
+                    clientFactory = { record, credentials -> MobileClient(record.toProfile(), credentials) },
+                )
+            manager = active
+            active.start()
+            assertEquals("cloud", active.activeHostId.value)
             val tokenCloud = makePairToken("chat-cloud")
-            manager.pairHost("cloud", pairingLink(server.baseUrl, server.desktopPublicKeyB64, tokenCloud))
+            active.pairHost("cloud", pairingLink(server.baseUrl, server.desktopPublicKeyB64, tokenCloud))
             assertEquals(tokenCloud, store.load("myrm-mobile-core:cloud:pair_token"))
             assertEquals(server.desktopPublicKeyB64, store.load("myrm-mobile-core:cloud:desktop_public_key"))
-            val cloudSession = manager.activeSession.value ?: error("cloud session was not created")
+            val cloudSession = active.activeSession.value ?: error("cloud session was not created")
             assertEquals("cloud", cloudSession.record.id)
             assertEquals(server.desktopPublicKeyB64, cloudSession.api.sessionState().serverPublicKeyB64)
 
             val tokenServer = makePairToken("chat-server")
-            manager.pairHost("server", pairingLink(server.baseUrl, server.desktopPublicKeyB64, tokenServer))
+            active.pairHost("server", pairingLink(server.baseUrl, server.desktopPublicKeyB64, tokenServer))
             assertEquals(tokenCloud, store.load("myrm-mobile-core:cloud:pair_token"))
             assertEquals(tokenServer, store.load("myrm-mobile-core:server:pair_token"))
-            assertEquals("cloud", manager.activeHostId.value)
+            assertEquals("cloud", active.activeHostId.value)
 
             val batch = sampleApprovalBatch()
             cloudSession.addApproval(batch)
@@ -122,26 +124,26 @@ class HostSessionAndCredentialsTest {
             cloudSession.chatController.stop()
             assertEquals(StreamStatus.STOPPED, cloudSession.chatState.value.status)
 
-            manager.switchHost("server")
-            assertEquals("server", manager.activeHostId.value)
+            active.switchHost("server")
+            assertEquals("server", active.activeHostId.value)
             assertTrue(cloudSession.approvals.value.isEmpty())
             assertEquals(ChatUiState(), cloudSession.chatState.value)
-            val serverSession = manager.activeSession.value!!
+            val serverSession = active.activeSession.value!!
             assertEquals("server", serverSession.record.id)
             assertTrue(serverSession.approvals.value.isEmpty())
             assertEquals(tokenServer, store.load("myrm-mobile-core:server:pair_token"))
 
-            manager.revokeHost("server")
+            active.revokeHost("server")
             assertNull(store.load("myrm-mobile-core:server:pair_token"))
             assertNull(store.load("myrm-mobile-core:server:desktop_public_key"))
             assertEquals(tokenCloud, store.load("myrm-mobile-core:cloud:pair_token"))
-            val afterRevoke = manager.activeSession.value
+            val afterRevoke = active.activeSession.value
             assertNotNull(afterRevoke)
             assertFalse(afterRevoke!!.api.sessionState().established)
             assertNull(afterRevoke.api.sessionState().serverPublicKeyB64)
             assertTrue(afterRevoke.approvals.value.isEmpty())
         } finally {
-            manager.close()
+            manager?.close()
             server.close()
         }
     }

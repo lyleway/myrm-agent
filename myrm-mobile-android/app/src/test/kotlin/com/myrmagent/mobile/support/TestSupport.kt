@@ -45,7 +45,12 @@ fun createPair(
         )
     val client = MobileClient(profile, store)
     val link = pairingLink(server.baseUrl, server.desktopPublicKeyB64, token)
-    client.adoptPairingLink(link)
+    try {
+        client.adoptPairingLink(link)
+    } catch (error: Throwable) {
+        client.close()
+        throw error
+    }
     return TestPair(client, token, store, store)
 }
 

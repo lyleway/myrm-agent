@@ -143,7 +143,7 @@ jobs:
       - name: Run JVM unit tests with real JNA/UniFFI and Python E2EE interop
         env:
           MYRM_MOBILE_PYTHON: ${{ runner.temp }}/android-core-venv/bin/python
-        run: ./gradlew --no-daemon --console=plain testDebugUnitTest
+        run: timeout --kill-after=30s 12m ./gradlew --no-daemon --console=plain testDebugUnitTest
 
       - name: Build Android arm64-v8a libmyrm_mobile_core.so
         run: bash scripts/build-mobile-core.sh android
