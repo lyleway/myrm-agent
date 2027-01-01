@@ -8,7 +8,7 @@
 //!
 //! [OUTPUT]
 //! - show_main_window / show_main_window_with_event: 唤起或重建主窗口（托盘、单实例、快捷键共用）
-//! - request_main_window_release: 保存草稿后销毁主窗口释放 WebView 内存，客户端与本地托管继续
+//! - request_main_window_release: 产品页确认草稿落盘后销毁主窗口释放 WebView 内存；确认失败或超时只隐藏保窗，壳页直接销毁
 //! - take_destroyed_release / is_main_window_released: 销毁事件区分释放窗口与退出客户端
 //! - emit_to_main_or_queue: 主窗口不在时排队关键事件，重建页面加载后由前端取回
 //!
@@ -147,6 +147,23 @@ fn capture_route_url(current: &Url, origin: &ProductOrigin) -> Option<String> {
     Some(route)
 }
 
+/// Product-origin pages may hold unsaved drafts and must hand-shake; the startup shell page
+/// never mounts the editor. A missing URL or ProductOrigin cannot prove the page is safe,
+/// so it falls back to the handshake (fail-closed).
+fn requires_draft_handshake(current: Option<&Url>, origin: Option<&ProductOrigin>) -> bool {
+    match (current, origin) {
+        (Some(current), Some(origin)) => {
+            current.origin().ascii_serialization() == origin.exact_origin()
+        }
+        _ => true,
+    }
+}
+
+/// No acknowledgement (timeout or dropped channel) must preserve the window instead of assuming saved.
+fn release_decision_from_ack(decision: Option<ReleaseDecision>) -> ReleaseDecision {
+    decision.unwrap_or(ReleaseDecision::KeepHidden)
+}
+
 /// Rebuilds a same-origin product URL from a captured route, rejecting protocol-relative or foreign paths.
 fn restored_route_url(origin: &ProductOrigin, route: &str) -> Option<Url> {
     if !route.starts_with('/') || route.starts_with("//") {
@@ -160,18 +177,11 @@ fn restored_route_url(origin: &ProductOrigin, route: &str) -> Option<Url> {
     Some(url)
 }
 
-fn remember_window_route<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
-    let Some(origin) = app.try_state::<ProductOrigin>() else {
-        return;
-    };
-    let Some(state) = app.try_state::<MainWindowLifecycleState>() else {
-        return;
-    };
-    let route = window
-        .url()
-        .ok()
-        .and_then(|current| capture_route_url(&current, &origin));
-    state.remember_route(route);
+fn product_route(current: Option<&Url>, origin: Option<&ProductOrigin>) -> Option<String> {
+    match (current, origin) {
+        (Some(current), Some(origin)) => capture_route_url(current, origin),
+        _ => None,
+    }
 }
 
 /// 按 tauri.conf.json 主窗口配置重建主窗口；直接加载产品来源，不经过壳页。
@@ -267,8 +277,8 @@ pub fn show_main_window_with_event<R: Runtime>(
     }
 }
 
-/// 关闭到托盘：通知页面保存草稿；前端确认落盘成功（或超时兜底）后销毁窗口，
-/// 若前端明确报告草稿落盘失败则退回仅隐藏窗口以保住内存中的未保存内容。
+/// 关闭到托盘：壳页没有可编辑内容，直接销毁释放 WebView；产品页发保存事件，
+/// 只有前端明确确认 drafts_saved=true 才销毁，失败、超时或事件不可达都只隐藏窗口保住内存草稿。
 pub fn request_main_window_release<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
         return;
@@ -279,8 +289,16 @@ pub fn request_main_window_release<R: Runtime>(app: &AppHandle<R>) {
         });
         return;
     };
-    remember_window_route(app, &window);
+    let current_url = window.url().ok();
+    let origin = app.try_state::<ProductOrigin>();
+    let origin_ref = origin.as_deref();
+    let requires_handshake = requires_draft_handshake(current_url.as_ref(), origin_ref);
+    state.remember_route(product_route(current_url.as_ref(), origin_ref));
     if state.release_in_progress.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if !requires_handshake {
+        finish_main_window_release(app.clone(), window, ReleaseDecision::Destroy);
         return;
     }
     let (ack_tx, ack_rx) = tokio::sync::oneshot::channel();
@@ -288,52 +306,79 @@ pub fn request_main_window_release<R: Runtime>(app: &AppHandle<R>) {
         *guard = Some(ack_tx);
     }
     if let Err(error) = window.emit(SAVE_DRAFTS_EVENT, ()) {
-        eprintln!("⚠️ Failed to ask page to save drafts before release: {error}");
+        eprintln!(
+            "⚠️ Failed to ask page to save drafts before release: {error}; hiding main window"
+        );
+        finish_main_window_release(app.clone(), window, ReleaseDecision::KeepHidden);
+        return;
     }
 
     let app_handle = app.clone();
-    let window_for_release = window.clone();
+    let window_for_release = window;
     tauri::async_runtime::spawn(async move {
         let decision = match tokio::time::timeout(RELEASE_ACK_TIMEOUT, ack_rx).await {
             Ok(Ok(decision)) => decision,
-            _ => ReleaseDecision::Destroy,
-        };
-        if let Some(state) = app_handle.try_state::<MainWindowLifecycleState>() {
-            if let Ok(mut guard) = state.draft_ack.lock() {
-                guard.take();
+            Ok(Err(_)) => {
+                eprintln!(
+                    "⚠️ Draft save acknowledgement channel closed before release; hiding main window"
+                );
+                release_decision_from_ack(None)
             }
-            if decision == ReleaseDecision::KeepHidden {
-                state.cancel_release();
+            Err(_) => {
+                eprintln!(
+                    "⚠️ Draft save acknowledgement timed out before release; hiding main window"
+                );
+                release_decision_from_ack(None)
+            }
+        };
+        finish_main_window_release(app_handle, window_for_release, decision);
+    });
+}
+
+fn finish_main_window_release<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    decision: ReleaseDecision,
+) {
+    if let Some(state) = app.try_state::<MainWindowLifecycleState>() {
+        if let Ok(mut guard) = state.draft_ack.lock() {
+            guard.take();
+        }
+    }
+    let app_on_main = app.clone();
+    let dispatched = app.run_on_main_thread(move || match decision {
+        ReleaseDecision::Destroy => {
+            if let Err(error) = window.destroy() {
+                eprintln!("⚠️ Failed to release main window: {error}");
+                if let Some(state) = app_on_main.try_state::<MainWindowLifecycleState>() {
+                    state.release_in_progress.store(false, Ordering::SeqCst);
+                }
             }
         }
-        let app_on_main = app_handle.clone();
-        let dispatched = app_handle.run_on_main_thread(move || match decision {
-            ReleaseDecision::Destroy => {
-                if let Err(error) = window_for_release.destroy() {
-                    eprintln!("⚠️ Failed to release main window: {error}");
-                    if let Some(state) = app_on_main.try_state::<MainWindowLifecycleState>() {
-                        state.release_in_progress.store(false, Ordering::SeqCst);
-                    }
-                }
+        ReleaseDecision::KeepHidden => {
+            eprintln!(
+                "⚠️ Draft persistence not confirmed before window release; hiding main window to preserve unsaved drafts"
+            );
+            if let Err(error) = window.hide() {
+                eprintln!("⚠️ Failed to hide main window after draft save failure: {error}");
             }
-            ReleaseDecision::KeepHidden => {
-                eprintln!(
-                    "⚠️ Draft persistence failed before window release; hiding main window to preserve unsaved drafts"
-                );
-                if let Err(error) = window_for_release.hide() {
-                    eprintln!("⚠️ Failed to hide main window after draft save failure: {error}");
-                }
-                #[cfg(target_os = "macos")]
-                crate::app::setup::settle_dock_icon(&app_on_main, MAIN_WINDOW_LABEL);
+            if let Some(state) = app_on_main.try_state::<MainWindowLifecycleState>() {
+                state.cancel_release();
             }
-        });
-        if let Err(error) = dispatched {
-            eprintln!("⚠️ Failed to schedule main window release: {error}");
-            if let Some(state) = app_handle.try_state::<MainWindowLifecycleState>() {
+            #[cfg(target_os = "macos")]
+            crate::app::setup::settle_dock_icon(&app_on_main, MAIN_WINDOW_LABEL);
+        }
+    });
+    if let Err(error) = dispatched {
+        eprintln!("⚠️ Failed to schedule main window release: {error}");
+        if let Some(state) = app.try_state::<MainWindowLifecycleState>() {
+            if decision == ReleaseDecision::KeepHidden {
+                state.cancel_release();
+            } else {
                 state.release_in_progress.store(false, Ordering::SeqCst);
             }
         }
-    });
+    }
 }
 
 /// Destroyed 事件里消费本次销毁的意图：只有“释放窗口”返回 true 并标记主窗口已释放。
@@ -384,13 +429,13 @@ pub fn emit_to_main_or_queue<R: Runtime, P: Serialize + Clone>(
     show_main_window(app);
 }
 
-/// 前端响应主窗口释放握手：drafts_saved 为 true（或缺省）时销毁窗口，false 时退回隐藏保住草稿。
+/// 前端响应主窗口释放握手：drafts_saved 必填；true 才销毁窗口，false 退回隐藏保住草稿。
 #[tauri::command]
 pub fn acknowledge_window_release(
-    drafts_saved: Option<bool>,
+    drafts_saved: bool,
     state: State<'_, MainWindowLifecycleState>,
 ) -> bool {
-    state.acknowledge_release(drafts_saved.unwrap_or(true))
+    state.acknowledge_release(drafts_saved)
 }
 
 /// 重建页面取走等待补发的关键事件（只取所请求的事件名，其余留给别的监听者）。

@@ -1,7 +1,8 @@
 use super::{
     capture_route_url, emit_to_main_or_queue, ensure_main_window,
-    keeps_client_alive_for_window_release, restored_route_url, show_main_window_with_event,
-    take_destroyed_release, MainWindowLifecycleState, PendingDesktopEvent, ReleaseDecision,
+    keeps_client_alive_for_window_release, release_decision_from_ack, requires_draft_handshake,
+    restored_route_url, show_main_window_with_event, take_destroyed_release,
+    MainWindowLifecycleState, PendingDesktopEvent, ReleaseDecision,
 };
 use crate::runtime::ProductOrigin;
 use std::sync::atomic::Ordering;
@@ -169,6 +170,55 @@ fn failed_draft_save_keeps_window_hidden_and_cancels_release_state() {
     assert!(!state.release_in_progress.load(Ordering::SeqCst));
     assert!(!state.main_released.load(Ordering::SeqCst));
     assert!(state.take_route().is_none());
+}
+
+#[test]
+fn shell_pages_skip_the_draft_handshake() {
+    let origin = ProductOrigin::new(3777);
+    let tauri_shell: tauri::Url = "tauri://localhost/?startup_error=boom"
+        .parse()
+        .expect("url");
+    let windows_shell: tauri::Url = "http://tauri.localhost/".parse().expect("url");
+
+    assert!(!requires_draft_handshake(Some(&tauri_shell), Some(&origin)));
+    assert!(!requires_draft_handshake(
+        Some(&windows_shell),
+        Some(&origin)
+    ));
+}
+
+#[test]
+fn product_origin_pages_require_the_draft_handshake() {
+    let origin = ProductOrigin::new(3777);
+    let product: tauri::Url = "http://127.0.0.1:3777/settings/account?tab=security"
+        .parse()
+        .expect("url");
+
+    assert!(requires_draft_handshake(Some(&product), Some(&origin)));
+}
+
+#[test]
+fn unreadable_url_or_missing_origin_fails_closed_to_handshake() {
+    let origin = ProductOrigin::new(3777);
+    let product: tauri::Url = "http://127.0.0.1:3777/".parse().expect("url");
+    let shell: tauri::Url = "tauri://localhost/".parse().expect("url");
+
+    assert!(requires_draft_handshake(None, Some(&origin)));
+    assert!(requires_draft_handshake(Some(&product), None));
+    assert!(requires_draft_handshake(Some(&shell), None));
+}
+
+#[test]
+fn missing_release_acknowledgement_fails_closed_to_keep_hidden() {
+    assert_eq!(release_decision_from_ack(None), ReleaseDecision::KeepHidden);
+    assert_eq!(
+        release_decision_from_ack(Some(ReleaseDecision::Destroy)),
+        ReleaseDecision::Destroy
+    );
+    assert_eq!(
+        release_decision_from_ack(Some(ReleaseDecision::KeepHidden)),
+        ReleaseDecision::KeepHidden
+    );
 }
 
 #[test]
