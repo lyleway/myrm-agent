@@ -1,4 +1,15 @@
-"""Task executors."""
+"""Task executors package facade.
+
+[INPUT]
+- app.tasks.executors.image_executor::ImageTaskExecutor (POS: image task executor)
+- app.tasks.executors.video_executor::VideoTaskExecutor (POS: video task executor)
+
+[OUTPUT]
+- ImageTaskExecutor, VideoTaskExecutor: lazy re-exports from the executor modules
+
+[POS]
+Package facade for task executors; concrete executors load on first attribute access so the task package stays light.
+"""
 
 from __future__ import annotations
 
