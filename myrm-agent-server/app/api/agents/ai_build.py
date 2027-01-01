@@ -25,6 +25,8 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncGenerator
+from importlib import import_module
+from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -44,9 +46,36 @@ from app.schemas.streaming import SSE_RESPONSE_HEADERS, SSEEnvelope
 from app.services.agent.builtin_specs.builtin_tool_ids import BUILTIN_TOOL_CATALOG
 from app.services.risk.refusal import reject_if_risky
 
+if TYPE_CHECKING:
+    from app.core.skills.store.service import SkillsService
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+skills_service: SkillsService | None = None
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "llm_manager": ("myrm_agent_harness.toolkits.llms.core.manager", "llm_manager"),
+}
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _LAZY_EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def _get_skills_service() -> SkillsService:
+    service = skills_service
+    if service is None:
+        from app.core.skills.store.service import skills_service as live
+
+        service = live
+    return service
 
 
 class AIBuildRequest(BaseModel):
@@ -56,11 +85,9 @@ class AIBuildRequest(BaseModel):
 
 async def _collect_available_resources() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Query installed skills and configured MCP servers, returning compact summaries."""
-    from app.core.skills.store.service import skills_service
-
     skill_summaries: list[dict[str, str]] = []
     try:
-        all_skills = await skills_service.list_skills()
+        all_skills = await _get_skills_service().list_skills()
         for s in all_skills:
             if s.available:
                 skill_summaries.append({"id": s.id, "name": s.name, "desc": s.description or ""})
