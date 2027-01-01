@@ -130,12 +130,13 @@ final class NotificationPayloadProcessorTests: XCTestCase {
         XCTAssertFalse(decision.requiresUnlockToAct)
         XCTAssertFalse(decision.allowsDirectApproval)
         XCTAssertFalse(decision.canAutoApprove)
-        XCTAssertEqual(decision.title, "Turn complete")
+        XCTAssertEqual(decision.title, "Turn finished")
+        XCTAssertEqual(decision.body, "Turn complete")
     }
 
     func testLongTextIsTruncated() throws {
-        let longTitle = String(repeating: "t", count: 200)
-        let longBody = String(repeating: "b", count: 500)
+        let longTitle = String(repeating: "word ", count: 60)
+        let longBody = String(repeating: "body ", count: 120)
         let decision = try NotificationPayloadProcessor().process(
             rawPayload: approvalPayload(title: longTitle, body: longBody),
             context: NotificationContext(isDeviceLocked: true)
