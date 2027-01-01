@@ -225,10 +225,9 @@ MIGRATION_STATEMENTS_3: list[str] = [
     """ALTER TABLE chat_parked_overlays_v2 RENAME TO chat_parked_overlays""",
     # Commands answered without a turn keep their ledger row and count toward no quota (ChannelMessageModel.is_command).
     "ALTER TABLE channel_messages ADD COLUMN is_command BOOLEAN NOT NULL DEFAULT 0",
-    # Blocked rows keep neither a summary nor a hash (see OutboundActionLedgerModel); this clears the ones already stored.
-    "UPDATE outbound_action_ledger SET content_summary = NULL, content_hash = NULL WHERE outcome = 'blocked'",
-    # The ledger keeps no message text in any outcome (see OutboundActionLedgerModel), so both text columns go.
-    # A replay against a database that no longer has the column is an idempotent skip in the engine, not a failure.
+    # The ledger keeps no message text in any outcome (see OutboundActionLedgerModel), so both text columns go, and with
+    # them every stored summary and hash, blocked rows included. A ledger created from the models has neither column;
+    # the engine skips the drop there as an idempotent no-op.
     "ALTER TABLE outbound_action_ledger DROP COLUMN content_summary",
     "ALTER TABLE outbound_action_ledger DROP COLUMN content_hash",
     # Failed attempts keep the exception class name only (see OutboundDispatchMixin._deliver); the exception text that

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -13,7 +14,8 @@ from app.database import migrations
 from app.database.models import Base
 
 _FULL_LIST = list(migrations.MIGRATION_STATEMENTS)
-_SCRUB = "UPDATE outbound_action_ledger SET content_summary = NULL, content_hash = NULL WHERE outcome = 'blocked'"
+# Every statement before the ledger's first change is a published one, which a database from before the change has recorded.
+_LEDGER_START = next(index for index, sql in enumerate(_FULL_LIST) if "outbound_action_ledger" in sql)
 _MODEL_COLUMNS = frozenset(Base.metadata.tables["outbound_action_ledger"].columns.keys())
 _SUMMARY = "call me on 13812345678"
 _HASH = "a" * 64
@@ -22,8 +24,7 @@ _ERROR_TEXT = "provider echoed 13812345678"
 
 @pytest.fixture
 async def legacy_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngine]:
-    """A database created before the ledger lost its text columns, with every migration up to the scrub recorded."""
-    assert _FULL_LIST.count(_SCRUB) == 1, "exactly one migration statement must scrub the blocked ledger rows"
+    """A database created before the ledger lost its text columns, with every published migration recorded."""
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'legacy.db'}")
     try:
         async with engine.begin() as conn:
@@ -31,7 +32,7 @@ async def legacy_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Asyn
             # The model no longer defines these two columns; ALTER restores the layout the old model created.
             await conn.execute(text("ALTER TABLE outbound_action_ledger ADD COLUMN content_hash VARCHAR(64)"))
             await conn.execute(text("ALTER TABLE outbound_action_ledger ADD COLUMN content_summary TEXT"))
-        monkeypatch.setattr(migrations, "MIGRATION_STATEMENTS", _FULL_LIST[: _FULL_LIST.index(_SCRUB)])
+        monkeypatch.setattr(migrations, "MIGRATION_STATEMENTS", _FULL_LIST[:_LEDGER_START])
         await migrations.run_migrations(engine)
         yield engine
     finally:
@@ -81,6 +82,28 @@ async def test_text_columns_drop_and_failure_text_clears_while_metadata_stays(
         "failed-1": ("slack", "#general", "failed", None),
         "unconfirmed-1": ("slack", "#general", "unconfirmed", None),
     }
+
+
+@pytest.mark.asyncio
+async def test_an_install_without_the_text_columns_upgrades_without_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A ledger built from the models has no text columns, so the drops find nothing: they skip quietly, nothing warns."""
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'upgrade.db'}")
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        monkeypatch.setattr(migrations, "MIGRATION_STATEMENTS", _FULL_LIST[:_LEDGER_START])
+        await migrations.run_migrations(engine)
+
+        monkeypatch.setattr(migrations, "MIGRATION_STATEMENTS", _FULL_LIST)
+        with caplog.at_level(logging.WARNING):
+            await migrations.run_migrations(engine)
+
+        assert caplog.records == []
+        assert await _ledger_columns(engine) == _MODEL_COLUMNS
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
