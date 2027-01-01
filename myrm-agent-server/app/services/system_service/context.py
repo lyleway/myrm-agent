@@ -74,6 +74,10 @@ def detect_platform() -> str:
     return "unsupported"
 
 
+def _resolve_home(home: Path | None) -> Path:
+    return (home or Path.home()).expanduser().resolve()
+
+
 def resolve_service_context(
     *,
     data_dir: str | None = None,
@@ -86,7 +90,7 @@ def resolve_service_context(
         raise ServiceError(
             "The Myrm service is only supported on macOS and Linux; Windows service support is not offered."
         )
-    resolved_home = (home or Path.home()).expanduser().resolve()
+    resolved_home = _resolve_home(home)
     project_root = Path(__file__).resolve().parents[4]
     script_path = project_root / "scripts" / "myrm"
     resolved_data_dir = resolve_data_dir(data_dir)
