@@ -30,7 +30,12 @@ from myrm_agent_harness.toolkits.code_execution.executors.common.venv_manager im
 from app.services.infra.python_env_reset import request_python_env_reset
 
 data_dir = Path(os.environ["MYRM_DATA_DIR"]).resolve()
-python = asyncio.run(VenvManager(get_execution_config()).get_python_executable())
+manager = VenvManager(get_execution_config())
+async def prepare():
+    python = await manager.get_python_executable()
+    await manager.ensure_pip_ready_for("pip")
+    return python
+python = asyncio.run(prepare())
 (data_dir / "venvs" / "installed-by-agent.txt").write_text("package")
 print(json.dumps({"placed": request_python_env_reset(), "python_under_data_dir": Path(python).is_relative_to(data_dir)}))
 """
