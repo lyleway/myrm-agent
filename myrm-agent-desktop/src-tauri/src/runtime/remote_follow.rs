@@ -109,14 +109,36 @@ pub async fn switch_remote_follow(
             let system_config = config_manager.load();
             let backend_config = BackendConfig::from_system_config(&system_config);
             let port = backend_config.port;
-
-            let managed_local_service =
-                crate::runtime::local_service::current_local_service(&app).is_some();
-            start_backend_with_config(app.clone(), backend, backend_config)
-                .await
-                .map_err(|e| format!("Failed to start local backend: {e}"))?;
-            if !managed_local_service {
-                spawn_backend_monitors(&app, port);
+            let data_dir =
+                crate::utils::data_dir::effective_dir(system_config.custom_data_dir.as_deref());
+            let probe = match tauri::async_runtime::spawn_blocking(move || {
+                crate::runtime::local_service::discover_local_service(&data_dir)
+            })
+            .await
+            {
+                Ok(probe) => probe,
+                Err(error) => crate::runtime::local_service::LocalServiceProbe::UnverifiedConflict(
+                    format!("local service probe failed: {error}"),
+                ),
+            };
+            if let Some(state) = app.try_state::<crate::runtime::LocalServiceState>() {
+                state.resolve(probe.clone());
+            }
+            match probe {
+                crate::runtime::local_service::LocalServiceProbe::Verified(_) => {
+                    // Managed service is already alive outside this desktop; do not spawn or monitor a sidecar.
+                }
+                crate::runtime::local_service::LocalServiceProbe::UnverifiedConflict(reason) => {
+                    return Err(format!(
+                        "A local Myrm service identity exists but could not be verified: {reason}; refusing to start a desktop backend"
+                    ));
+                }
+                crate::runtime::local_service::LocalServiceProbe::None => {
+                    start_backend_with_config(app.clone(), backend, backend_config)
+                        .await
+                        .map_err(|e| format!("Failed to start local backend: {e}"))?;
+                    spawn_backend_monitors(&app, port);
+                }
             }
             write_follow_deferred(&app, false)?;
         }

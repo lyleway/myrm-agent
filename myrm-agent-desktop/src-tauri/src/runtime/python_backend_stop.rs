@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager, State};
 
-use crate::config::ConfigManager;
+use crate::config::{BackendConfig, ConfigManager, SystemConfig};
+use crate::runtime::local_service;
 use crate::runtime::PythonBackend;
 use crate::utils::process_tree::kill_process_tree;
 
@@ -71,6 +72,34 @@ async fn wait_for_graceful_exit(backend: &State<'_, PythonBackend>, budget: Dura
     false
 }
 
+/// Only a live child spawned by this desktop is ours to shut down. A verified managed local service
+/// runs outside the desktop process and must survive desktop quit/restart.
+fn shutdown_port_for_owned_backend(
+    config: &SystemConfig,
+    owns_child: bool,
+    managed_service_active: bool,
+) -> Option<u16> {
+    if !owns_child || managed_service_active {
+        return None;
+    }
+    let port = BackendConfig::from_system_config(config).port;
+    (port > 0).then_some(port)
+}
+
+fn owns_live_backend_child(backend: &State<'_, PythonBackend>) -> bool {
+    let mut process_guard = backend.process.lock().unwrap();
+    match process_guard.as_mut() {
+        None => false,
+        Some(child) => match child.try_wait() {
+            Ok(Some(_)) => {
+                *process_guard = None;
+                false
+            }
+            _ => true,
+        },
+    }
+}
+
 /// Graceful backend stop sequence shared by every stop path (connection
 /// switch, config migration, app exit): stop monitors → request server-side
 /// drain (drain turns, WAL checkpoint, close resources) → wait for
@@ -79,21 +108,31 @@ async fn wait_for_graceful_exit(backend: &State<'_, PythonBackend>, budget: Dura
 /// still linked to it die with it).
 ///
 /// Stopping the monitors first is what keeps the watchdog from resurrecting
-/// a backend that was stopped intentionally.
-pub async fn graceful_stop_backend(
-    app: &AppHandle,
+/// a backend that was stopped intentionally. Never sends shutdown to a port not owned by a
+/// live desktop child, and never uses raw `api_port` (desktop mode runs on 8080 while `api_port`
+/// defaults to 25808, the managed service port).
+pub async fn graceful_stop_backend<R: tauri::Runtime>(
+    app: &AppHandle<R>,
     backend: &State<'_, PythonBackend>,
 ) -> Result<String, String> {
     println!("Stopping Python backend (graceful)...");
 
     crate::runtime::stop_backend_monitors(app);
 
+    if !owns_live_backend_child(backend) {
+        println!("No desktop-owned backend process is running; leaving any managed local service untouched");
+        return Ok("Backend is not running".to_string());
+    }
+    let managed_service_active = local_service::current_local_service(app).is_some();
+
     // Best-effort drain request: the server may already be down or the
     // config state unavailable; the force path below still force-kills the
     // backend process.
     if let Some(config_manager) = app.try_state::<ConfigManager>() {
-        let port = config_manager.load().api_port;
-        if port > 0 {
+        let system_config = config_manager.load();
+        if let Some(port) =
+            shutdown_port_for_owned_backend(&system_config, true, managed_service_active)
+        {
             let _ = request_graceful_shutdown(port).await;
             if wait_for_graceful_exit(backend, GRACEFUL_EXIT_BUDGET).await {
                 println!("Backend exited gracefully after shutdown signal");
@@ -162,5 +201,76 @@ pub async fn graceful_stop_backend(
         ))
     } else {
         Ok("Backend is not running".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{graceful_stop_backend, shutdown_port_for_owned_backend};
+    use crate::config::{ConfigManager, SystemConfig};
+    use crate::runtime::PythonBackend;
+    use tauri::Manager;
+
+    #[test]
+    fn stopping_without_an_owned_child_sends_no_http_shutdown_to_the_configured_api_port() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let port = listener.local_addr().expect("addr").port();
+        let app = tauri::test::mock_builder()
+            .build(tauri::test::mock_context(tauri::test::noop_assets()))
+            .expect("mock app");
+        let config_path = std::env::temp_dir().join(format!(
+            "myrm-backend-stop-test-{}-{port}.json",
+            std::process::id()
+        ));
+        let manager = ConfigManager::for_test(config_path.clone());
+        manager
+            .save(&SystemConfig {
+                api_port: port,
+                ..SystemConfig::default()
+            })
+            .expect("save config");
+        app.manage(manager);
+        app.manage(PythonBackend::new());
+        let backend = app.state::<PythonBackend>();
+
+        let result = tauri::async_runtime::block_on(graceful_stop_backend(app.handle(), &backend));
+
+        let _ = std::fs::remove_file(&config_path);
+        assert_eq!(result.unwrap(), "Backend is not running");
+        match listener.accept() {
+            Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock),
+            Ok(_) => panic!("graceful_stop_backend contacted a port it did not own"),
+        }
+    }
+
+    #[test]
+    fn shutdown_target_uses_the_actual_desktop_port_not_the_service_api_port() {
+        let config = SystemConfig::default();
+        assert_eq!(config.api_port, 25808);
+        assert_eq!(
+            shutdown_port_for_owned_backend(&config, true, false),
+            Some(8080)
+        );
+    }
+
+    #[test]
+    fn shutdown_target_follows_webui_mode_when_it_owns_the_child() {
+        let config = SystemConfig {
+            enable_webui_mode: true,
+            api_port: 25809,
+            ..SystemConfig::default()
+        };
+        assert_eq!(
+            shutdown_port_for_owned_backend(&config, true, false),
+            Some(25809)
+        );
+    }
+
+    #[test]
+    fn shutdown_is_skipped_without_an_owned_child_or_when_a_managed_service_is_active() {
+        let config = SystemConfig::default();
+        assert_eq!(shutdown_port_for_owned_backend(&config, false, false), None);
+        assert_eq!(shutdown_port_for_owned_backend(&config, true, true), None);
     }
 }

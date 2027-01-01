@@ -29,6 +29,9 @@ use tokio_util::io::ReaderStream;
 use crate::config::FrontendConfig;
 use crate::runtime::local_service::LocalServiceState;
 use crate::runtime::port::is_port_in_use;
+
+#[cfg(test)]
+use crate::runtime::local_service::{LocalServiceInfo, LocalServiceProbe};
 use crate::runtime::survivor_diag::{diagnose_and_reclaim_port, SurvivorDiagResult};
 
 const FRONTEND_DIST_ENV: &str = "MYRM_FRONTEND_DIST_DIR";
@@ -137,7 +140,7 @@ fn not_found() -> Response {
 #[derive(Clone)]
 struct SpaState {
     root: Arc<PathBuf>,
-    backend_port: Option<u16>,
+    service_state: LocalServiceState,
 }
 
 fn inject_runtime_config(html: String, port: u16) -> String {
@@ -203,7 +206,7 @@ async fn serve_spa(State(state): State<SpaState>, req: Request<Body>) -> Respons
             .unwrap_or(false)
         {
             if relative == "index.html" {
-                return index_response(candidate, state.backend_port, &method).await;
+                return index_response(candidate, state.service_state.port(), &method).await;
             }
             return file_response(candidate, relative, &method).await;
         }
@@ -219,7 +222,7 @@ async fn serve_spa(State(state): State<SpaState>, req: Request<Body>) -> Respons
     {
         return not_found();
     }
-    index_response(index, state.backend_port, &method).await
+    index_response(index, state.service_state.port(), &method).await
 }
 
 pub(crate) fn resolve_dist_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -292,12 +295,13 @@ pub async fn start_static_frontend(
                 config.host, config.port
             )
         })?;
-    let backend_port = app
+    let service_state = app
         .try_state::<LocalServiceState>()
-        .and_then(|service| service.port());
+        .map(|service| service.inner().clone())
+        .unwrap_or_default();
     let router = Router::new().fallback(serve_spa).with_state(SpaState {
         root: Arc::new(dist_dir),
-        backend_port,
+        service_state,
     });
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
@@ -358,7 +362,19 @@ mod tests {
     }
 
     fn state_for(root: Arc<PathBuf>, backend_port: Option<u16>) -> SpaState {
-        SpaState { root, backend_port }
+        let service_state = match backend_port {
+            Some(port) => LocalServiceState::verified(LocalServiceInfo {
+                host: "127.0.0.1".to_string(),
+                port,
+                pid: 42,
+                instance_id: "test".to_string(),
+            }),
+            None => LocalServiceState::resolved(LocalServiceProbe::None),
+        };
+        SpaState {
+            root,
+            service_state,
+        }
     }
 
     fn get(state: &SpaState, path: &str) -> Response {
@@ -448,6 +464,24 @@ mod tests {
         assert!(html.find("tauriBackendPort").unwrap() < html.find("</head>").unwrap());
         let asset = get(&state, "/assets/app-123.js");
         assert_eq!(body_text(asset), "console.log(1)");
+    }
+
+    #[test]
+    fn shared_service_state_is_read_dynamically_after_probe_resolves() {
+        let state = SpaState {
+            root: Arc::new(temp_dist()),
+            service_state: LocalServiceState::pending(),
+        };
+        assert!(!body_text(get(&state, "/")).contains("tauriBackendPort"));
+        state
+            .service_state
+            .resolve(LocalServiceProbe::Verified(LocalServiceInfo {
+                host: "127.0.0.1".to_string(),
+                port: 25808,
+                pid: 42,
+                instance_id: "late".to_string(),
+            }));
+        assert!(body_text(get(&state, "/")).contains("tauriBackendPort: 25808"));
     }
 
     #[test]

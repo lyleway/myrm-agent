@@ -74,7 +74,7 @@ pub fn spawn_backend_monitors(app: &AppHandle, backend_port: u16) {
 /// Cancelled handles stay managed until the next spawn overwrites them:
 /// `unmanage` is deprecated (dangling `State` risk) and dropping a cancelled
 /// handle is harmless (its task already observed the cancel).
-pub fn stop_backend_monitors(app: &AppHandle) {
+pub fn stop_backend_monitors<R: tauri::Runtime>(app: &AppHandle<R>) {
     if let Some(handle) = app.try_state::<watchdog::WatchdogHandle>() {
         handle.cancel();
     }

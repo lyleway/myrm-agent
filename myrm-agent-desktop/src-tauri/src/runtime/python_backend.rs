@@ -88,6 +88,11 @@ pub async fn start_backend_with_config(
         }
     }
 
+    if let Some(reason) = crate::runtime::local_service::current_local_service_conflict(&app) {
+        return Err(format!(
+            "A local Myrm service identity exists but could not be verified ({reason}); refusing to start a desktop backend"
+        ));
+    }
     if let Some(service) = crate::runtime::local_service::current_local_service(&app) {
         return match check_health_with_port(service.port).await {
             Ok(true) => Ok(format!(
@@ -388,18 +393,21 @@ pub async fn check_backend_health(app: AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn get_backend_status(
+pub async fn get_backend_status(
     app: AppHandle,
     backend: State<'_, PythonBackend>,
 ) -> Result<String, String> {
-    if crate::runtime::local_service::current_local_service(&app).is_some() {
-        return Ok("running".to_string());
+    if let Some(service) = crate::runtime::local_service::current_local_service(&app) {
+        let healthy = check_health_with_port(service.port).await.unwrap_or(false);
+        return Ok(if healthy { "running" } else { "stopped" }.to_string());
     }
-    let process_guard = backend.process.lock().unwrap();
-
-    if process_guard.is_some() {
-        Ok("running".to_string())
-    } else {
-        Ok("stopped".to_string())
+    let mut process_guard = backend.process.lock().unwrap();
+    let running = match process_guard.as_mut() {
+        None => false,
+        Some(child) => !matches!(child.try_wait(), Ok(Some(_))),
+    };
+    if !running {
+        *process_guard = None;
     }
+    Ok(if running { "running" } else { "stopped" }.to_string())
 }

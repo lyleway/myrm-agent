@@ -5,19 +5,20 @@
 //! - loopback `GET /api/v1/health` JSON (`service_identity`, POS: live server proof matching the record)
 //!
 //! [OUTPUT]
-//! - `LocalServiceInfo` / `LocalServiceState`: active verified service port and identity for this desktop session
+//! - `LocalServiceProbe` / `LocalServiceState`: three-state identity result (none / verified / conflict) shared across
+//!   desktop startup, remote-follow switching and the static SPA server
 //! - `discover_local_service`: reads the record and verifies it against the live server before any IPC trusts it
 //!
 //! [POS]
 //! Independent local identity check for desktop/service coexistence. `remote_follow` only stores a boolean intent and
-//! is never proof of service ownership; this module requires the loopback health payload to match the on-disk record
-//! (instance id, pid, boot, started) and fails closed on malformed, stale or mismatched records.
+//! never proves service ownership; this module requires the loopback health payload to match the on-disk record
+//! (instance id, pid, boot, started) and fails closed as `UnverifiedConflict` for malformed, stale or mismatched data.
 
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -35,6 +36,14 @@ pub struct LocalServiceInfo {
     pub port: u16,
     pub pid: u32,
     pub instance_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum LocalServiceProbe {
+    #[default]
+    None,
+    Verified(LocalServiceInfo),
+    UnverifiedConflict(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -75,23 +84,70 @@ struct HealthPayload {
 }
 
 #[derive(Default)]
+struct LocalServiceStateInner {
+    resolved: bool,
+    probe: LocalServiceProbe,
+}
+
+#[derive(Clone, Default)]
 pub struct LocalServiceState {
-    info: Mutex<Option<LocalServiceInfo>>,
+    inner: Arc<Mutex<LocalServiceStateInner>>,
 }
 
 impl LocalServiceState {
-    pub fn new(info: Option<LocalServiceInfo>) -> Self {
-        Self {
-            info: Mutex::new(info),
+    pub fn pending() -> Self {
+        Self::default()
+    }
+
+    #[cfg(test)]
+    pub fn resolved(probe: LocalServiceProbe) -> Self {
+        let state = Self::pending();
+        state.resolve(probe);
+        state
+    }
+
+    #[cfg(test)]
+    pub fn verified(info: LocalServiceInfo) -> Self {
+        Self::resolved(LocalServiceProbe::Verified(info))
+    }
+
+    pub fn resolve(&self, probe: LocalServiceProbe) {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.probe = probe;
+            guard.resolved = true;
+        }
+    }
+
+    pub fn is_resolved(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|guard| guard.resolved)
+            .unwrap_or(true)
+    }
+
+    pub fn probe(&self) -> LocalServiceProbe {
+        match self.inner.lock() {
+            Ok(guard) if guard.resolved => guard.probe.clone(),
+            _ => LocalServiceProbe::None,
         }
     }
 
     pub fn get(&self) -> Option<LocalServiceInfo> {
-        self.info.lock().ok().and_then(|guard| guard.clone())
+        match self.probe() {
+            LocalServiceProbe::Verified(info) => Some(info),
+            _ => None,
+        }
     }
 
     pub fn port(&self) -> Option<u16> {
         self.get().map(|info| info.port)
+    }
+
+    pub fn conflict_reason(&self) -> Option<String> {
+        match self.probe() {
+            LocalServiceProbe::UnverifiedConflict(reason) => Some(reason),
+            _ => None,
+        }
     }
 }
 
@@ -110,23 +166,26 @@ fn same_dir(recorded: &str, expected: &Path) -> bool {
     }
 }
 
-fn validate_record(raw: ServiceRecordFile, expected_data_dir: &Path) -> Option<ServiceRecord> {
+fn validate_record(
+    raw: ServiceRecordFile,
+    expected_data_dir: &Path,
+) -> Result<ServiceRecord, String> {
     if raw.schema != 1 || raw.kind != "myrm-service" {
-        return None;
+        return Err("service identity schema/kind is not supported".to_string());
     }
     if raw.pid == 0 || !raw.boot.is_finite() || raw.boot <= 0.0 {
-        return None;
+        return Err("service identity has an invalid pid/boot".to_string());
     }
     if !raw.started.is_finite() || raw.started <= 0.0 {
-        return None;
+        return Err("service identity has an invalid process start time".to_string());
     }
     if raw.host != "127.0.0.1" || raw.port == 0 || raw.instance_id.trim().is_empty() {
-        return None;
+        return Err("service identity has an invalid host/port/instance id".to_string());
     }
     if !same_dir(&raw.data_dir, expected_data_dir) {
-        return None;
+        return Err("service identity belongs to a different data directory".to_string());
     }
-    Some(ServiceRecord {
+    Ok(ServiceRecord {
         pid: raw.pid,
         boot: raw.boot,
         started: raw.started,
@@ -136,14 +195,17 @@ fn validate_record(raw: ServiceRecordFile, expected_data_dir: &Path) -> Option<S
     })
 }
 
-fn load_service_record(data_dir: &Path) -> Option<ServiceRecord> {
+fn load_service_record(data_dir: &Path) -> Result<ServiceRecord, String> {
     let path = record_path(data_dir);
-    let metadata = fs::metadata(&path).ok()?;
+    let metadata =
+        fs::metadata(&path).map_err(|error| format!("cannot read service identity: {error}"))?;
     if !metadata.is_file() || metadata.len() > MAX_RECORD_BYTES {
-        return None;
+        return Err("service identity is not a bounded regular file".to_string());
     }
-    let text = fs::read_to_string(&path).ok()?;
-    let parsed: ServiceRecordFile = serde_json::from_str(&text).ok()?;
+    let text = fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read service identity: {error}"))?;
+    let parsed: ServiceRecordFile = serde_json::from_str(&text)
+        .map_err(|error| format!("service identity is malformed: {error}"))?;
     validate_record(parsed, data_dir)
 }
 
@@ -197,14 +259,30 @@ fn fetch_service_identity(port: u16) -> Option<ServiceIdentity> {
     payload.service_identity
 }
 
-/// Verify the on-disk record against the live loopback health payload; unverified services are refused.
-pub fn discover_local_service(data_dir: &Path) -> Option<LocalServiceInfo> {
-    let record = load_service_record(data_dir)?;
-    let identity = fetch_service_identity(record.port)?;
-    if !identity_matches(&record, &identity) {
-        return None;
+/// Verify the on-disk record against the live loopback health payload. Missing record means no service;
+/// a present but unverifiable record is an explicit conflict so the desktop refuses to spawn a second backend.
+pub fn discover_local_service(data_dir: &Path) -> LocalServiceProbe {
+    let path = record_path(data_dir);
+    if !path.exists() {
+        return LocalServiceProbe::None;
     }
-    Some(LocalServiceInfo {
+    let record = match load_service_record(data_dir) {
+        Ok(record) => record,
+        Err(reason) => return LocalServiceProbe::UnverifiedConflict(reason),
+    };
+    let Some(identity) = fetch_service_identity(record.port) else {
+        return LocalServiceProbe::UnverifiedConflict(format!(
+            "service_owner.json declares port {} but the live loopback health proof was unavailable",
+            record.port
+        ));
+    };
+    if !identity_matches(&record, &identity) {
+        return LocalServiceProbe::UnverifiedConflict(format!(
+            "service_owner.json identity does not match the live server on port {}",
+            record.port
+        ));
+    }
+    LocalServiceProbe::Verified(LocalServiceInfo {
         host: record.host,
         port: record.port,
         pid: record.pid,
@@ -212,14 +290,19 @@ pub fn discover_local_service(data_dir: &Path) -> Option<LocalServiceInfo> {
     })
 }
 
-pub fn current_local_service(app: &AppHandle) -> Option<LocalServiceInfo> {
+pub fn current_local_service<R: tauri::Runtime>(app: &AppHandle<R>) -> Option<LocalServiceInfo> {
     app.try_state::<LocalServiceState>()
         .and_then(|state| state.get())
 }
 
-pub fn current_local_service_port(app: &AppHandle) -> Option<u16> {
+pub fn current_local_service_port<R: tauri::Runtime>(app: &AppHandle<R>) -> Option<u16> {
     app.try_state::<LocalServiceState>()
         .and_then(|state| state.port())
+}
+
+pub fn current_local_service_conflict<R: tauri::Runtime>(app: &AppHandle<R>) -> Option<String> {
+    app.try_state::<LocalServiceState>()
+        .and_then(|state| state.conflict_reason())
 }
 
 #[cfg(test)]
@@ -280,7 +363,11 @@ mod tests {
     }
 
     #[test]
-    fn verified_loopback_identity_is_accepted_and_mismatch_is_refused() {
+    fn missing_record_is_none_and_verified_loopback_identity_is_accepted() {
+        let empty = temp_data_dir();
+        assert_eq!(discover_local_service(&empty), LocalServiceProbe::None);
+        let _ = fs::remove_dir_all(&empty);
+
         let dir = temp_data_dir();
         let identity = serde_json::json!({
             "instance_id": "abc123",
@@ -290,41 +377,53 @@ mod tests {
         });
         let (port, handle) = serve_health(Some(identity));
         write_record(&dir, port, "abc123");
-        let info = discover_local_service(&dir).expect("verified service");
+        let probe = discover_local_service(&dir);
+        let LocalServiceProbe::Verified(info) = probe else {
+            panic!("expected verified service, got {probe:?}");
+        };
         assert_eq!(info.port, port);
         assert_eq!(info.pid, 4321);
         assert_eq!(info.instance_id, "abc123");
         handle.join().expect("server joined");
         let _ = fs::remove_dir_all(&dir);
+    }
 
-        let dir2 = temp_data_dir();
-        let (port2, handle2) = serve_health(Some(serde_json::json!({
+    #[test]
+    fn identity_mismatch_and_missing_health_proof_are_unverified_conflicts() {
+        let dir = temp_data_dir();
+        let (port, handle) = serve_health(Some(serde_json::json!({
             "instance_id": "other",
             "pid": 4321,
             "boot": 100.0,
             "started": 200.0,
         })));
+        write_record(&dir, port, "abc123");
+        assert!(matches!(
+            discover_local_service(&dir),
+            LocalServiceProbe::UnverifiedConflict(_)
+        ));
+        handle.join().expect("server joined");
+        let _ = fs::remove_dir_all(&dir);
+
+        let dir2 = temp_data_dir();
+        let (port2, handle2) = serve_health(None);
         write_record(&dir2, port2, "abc123");
-        assert!(discover_local_service(&dir2).is_none());
+        assert!(matches!(
+            discover_local_service(&dir2),
+            LocalServiceProbe::UnverifiedConflict(_)
+        ));
         handle2.join().expect("server joined");
         let _ = fs::remove_dir_all(&dir2);
     }
 
     #[test]
-    fn missing_identity_or_wrong_health_status_is_refused() {
-        let dir = temp_data_dir();
-        let (port, handle) = serve_health(None);
-        write_record(&dir, port, "abc123");
-        assert!(discover_local_service(&dir).is_none());
-        handle.join().expect("server joined");
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn malformed_foreign_or_mismatched_records_are_rejected_before_network() {
+    fn malformed_foreign_or_mismatched_records_are_conflicts_before_network() {
         let dir = temp_data_dir();
         fs::write(record_path(&dir), "not-json").expect("write");
-        assert!(discover_local_service(&dir).is_none());
+        assert!(matches!(
+            discover_local_service(&dir),
+            LocalServiceProbe::UnverifiedConflict(_)
+        ));
 
         let valid = serde_json::json!({
             "schema": 1,
@@ -348,8 +447,37 @@ mod tests {
             let mut mutated = valid.clone();
             mutated[key] = value;
             fs::write(record_path(&dir), mutated.to_string()).expect("write");
-            assert!(discover_local_service(&dir).is_none(), "key {key}");
+            assert!(
+                matches!(
+                    discover_local_service(&dir),
+                    LocalServiceProbe::UnverifiedConflict(_)
+                ),
+                "key {key}"
+            );
         }
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn state_tracks_pending_resolved_verified_and_conflict() {
+        let state = LocalServiceState::pending();
+        assert!(!state.is_resolved());
+        assert_eq!(state.port(), None);
+
+        state.resolve(LocalServiceProbe::UnverifiedConflict("boom".into()));
+        assert!(state.is_resolved());
+        assert_eq!(state.conflict_reason().as_deref(), Some("boom"));
+        assert_eq!(state.get(), None);
+
+        let info = LocalServiceInfo {
+            host: "127.0.0.1".into(),
+            port: 25808,
+            pid: 42,
+            instance_id: "id".into(),
+        };
+        let verified = LocalServiceState::verified(info.clone());
+        assert_eq!(verified.get(), Some(info));
+        assert_eq!(verified.port(), Some(25808));
+        assert_eq!(verified.conflict_reason(), None);
     }
 }
