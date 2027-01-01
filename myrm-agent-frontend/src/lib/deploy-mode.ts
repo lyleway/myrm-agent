@@ -71,6 +71,8 @@ export interface RuntimeConfig {
   apiBaseUrl?: string;
   backendBaseUrl?: string;
   docsUrl?: string;
+  /** Verified managed local service port injected into desktop SPA HTML by the Rust static server. */
+  tauriBackendPort?: number;
 }
 
 declare global {
@@ -334,6 +336,10 @@ export function getRuntimeTauriBackendPort(): number | null {
  * Mirrors Rust BackendConfig::from_system_config so browser access, tunnel and relay target the server that answers.
  */
 export function resolveTauriBackendPort(config?: { enableWebUIMode: boolean; apiPort: number }): number {
+  const injectedPort = readRuntimeConfig().tauriBackendPort;
+  if (typeof injectedPort === 'number' && Number.isInteger(injectedPort) && injectedPort > 0 && injectedPort <= 65535) {
+    return injectedPort;
+  }
   if (memoryTauriBackendPort && memoryTauriBackendPort > 0) {
     return memoryTauriBackendPort;
   }

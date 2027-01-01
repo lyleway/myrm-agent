@@ -30,9 +30,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from dataclasses import replace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-from langchain_core.tools import BaseTool, tool
+if TYPE_CHECKING:
+    from langchain_core.tools import BaseTool
+
 from myrm_agent_harness.toolkits.llms.image.async_image_engine import AsyncImageGenerationTools
 from myrm_agent_harness.toolkits.llms.image.image_engine import ImageGenerationTools
 from myrm_agent_harness.toolkits.llms.image.models import ImageGenerationConfig
@@ -163,6 +165,8 @@ def create_image_generation_tool(
     ``allowed_roots`` are the workspace folders the agent's file references may point into; the first one also receives
     the copies of the finished images.
     """
+    from langchain_core.tools import tool
+
     editor = ImageGenerationTools(config)
     policy = build_media_input_policy(allowed_roots)
     exporter = WorkspaceExporter.for_workspace(allowed_roots, user_id=task_user_id, chat_id=chat_id)

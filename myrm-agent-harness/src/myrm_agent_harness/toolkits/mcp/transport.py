@@ -19,19 +19,23 @@ Provides critical security and stability features for SaaS environments:
 Executor-backed MCP Stdio Transport.
 """
 
+from __future__ import annotations
+
 import asyncio
 import logging
 import pathlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import anyio
 from anyio.streams.memory import MemoryObjectReceiveStream, MemoryObjectSendStream
-from mcp.client.stdio import StdioServerParameters
 
 from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor, ExecutionContext
 from myrm_agent_harness.toolkits.code_execution.executors.models import AsyncProcessProtocol
+
+if TYPE_CHECKING:
+    from mcp.client.stdio import StdioServerParameters
 
 logger = logging.getLogger(__name__)
 
@@ -214,7 +218,7 @@ class ExecutorStdioTransport:
             logger.warning(f"[MCP Transport {self.server_name}] Error in stderr reader: {e}")
 
     @staticmethod
-    async def _rotate_if_needed(log_file: "pathlib.Path") -> None:
+    async def _rotate_if_needed(log_file: pathlib.Path) -> None:
         """Truncate the log file if it exceeds the size limit, keeping the tail."""
         import os
 

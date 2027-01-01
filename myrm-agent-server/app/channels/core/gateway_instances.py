@@ -37,6 +37,7 @@ class ChannelInstancesMixin(ChannelHealthMixin):
     _status_change_callback: Callable[[str, ChannelStatus, ChannelStatus], None] | None
     _groups_change_callback: Callable[[str, list[object]], None] | None
     _connection_change_callback: Callable[[str, bool], None] | None
+    _route_sync_callback: Callable[[str, BaseChannel | None], None] | None
 
     def register(self, channel: BaseChannel) -> None:
         """Register a channel provider and subscribe to its events."""
@@ -45,6 +46,20 @@ class ChannelInstancesMixin(ChannelHealthMixin):
         channel.on("status_change", self._on_status_change_event)
         channel.on("groups_change", self._on_groups_change_event)
         channel.on("connection_change", self._on_connection_change_event)
+        self._notify_route_sync(channel.name, channel)
+
+    def set_route_sync_callback(self, callback: Callable[[str, BaseChannel | None], None]) -> None:
+        """Install the business-layer hook kept in sync with route-bearing channels."""
+        self._route_sync_callback = callback
+
+    def _notify_route_sync(self, channel_name: str, channel: BaseChannel | None) -> None:
+        callback = getattr(self, "_route_sync_callback", None)
+        if callback is None:
+            return
+        try:
+            callback(channel_name, channel)
+        except Exception:
+            logger.warning("Channel route sync failed for '%s'", channel_name, exc_info=True)
 
     def set_status_change_callback(self, callback: Callable[[str, ChannelStatus, ChannelStatus], None]) -> None:
         """Register a callback for channel status changes."""
@@ -188,6 +203,7 @@ class ChannelInstancesMixin(ChannelHealthMixin):
             self._run_channel(channel.name, channel),
             name=f"channel-{channel.name}",
         )
+        self._notify_route_sync(channel.name, channel)
         logger.info("Channel '%s' hot-added", channel.name)
         return channel.name
 
@@ -243,6 +259,7 @@ class ChannelInstancesMixin(ChannelHealthMixin):
 
         channel.clear_listeners()
         self.bus.unregister_channel(name)
+        self._notify_route_sync(name, None)
         logger.info("Channel '%s' hot-removed", name)
         return True
 

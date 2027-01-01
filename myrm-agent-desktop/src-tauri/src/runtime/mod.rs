@@ -17,6 +17,7 @@
 mod appshot;
 pub mod child_reaper;
 mod inline_input;
+pub mod local_service;
 pub mod port;
 pub mod process_registry;
 mod product_origin;
@@ -37,6 +38,7 @@ pub use appshot::{
     handle_voice_ptt_stop, APPSHOT_SHORTCUT_STR, VOICE_PTT_SHORTCUT_STR,
 };
 pub use inline_input::{handle_inline_input_shortcut, paste_back, INLINE_INPUT_SHORTCUT_STR};
+pub use local_service::LocalServiceState;
 #[allow(unused_imports)]
 pub use process_registry::{ManagedProcessEntry, ProcessRegistry, ProcessRole, ProcessStatus};
 pub use product_origin::ProductOrigin;
@@ -72,7 +74,7 @@ pub fn spawn_backend_monitors(app: &AppHandle, backend_port: u16) {
 /// Cancelled handles stay managed until the next spawn overwrites them:
 /// `unmanage` is deprecated (dangling `State` risk) and dropping a cancelled
 /// handle is harmless (its task already observed the cancel).
-pub fn stop_backend_monitors(app: &AppHandle) {
+pub fn stop_backend_monitors<R: tauri::Runtime>(app: &AppHandle<R>) {
     if let Some(handle) = app.try_state::<watchdog::WatchdogHandle>() {
         handle.cancel();
     }

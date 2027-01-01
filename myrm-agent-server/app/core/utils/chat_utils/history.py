@@ -12,9 +12,12 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
+
 from myrm_agent_harness.utils.chat_utils import (
     ChatHistory,
 )
@@ -93,6 +96,8 @@ def _expand_agent_history(content: str) -> list[BaseMessage]:
     输出: AIMessage(tool_calls=[...]) + ToolMessage(...) × N + AIMessage(content=...)
     这样 LangGraph Agent 在后续决策时能原生识别之前的工具调用历史。
     """
+    from langchain_core.messages import AIMessage, ToolMessage
+
     data = _try_parse_agent_history(content)
     if data is None:
         return [AIMessage(content=content)]
@@ -165,6 +170,8 @@ async def convert_chat_history(
     """
     if not history:
         return []
+
+    from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
     if isinstance(history, list) and history and isinstance(history[0], BaseMessage):
         return history

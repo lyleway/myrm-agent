@@ -22,6 +22,7 @@ Bash, File Ops, File Search, and Skill system.
 
 from __future__ import annotations
 
+from importlib import import_module
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
@@ -29,34 +30,59 @@ from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 if TYPE_CHECKING:
     from langchain_core.tools import BaseTool
 
+    from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import create_bash_code_execute_tool
+    from myrm_agent_harness.agent.meta_tools.bash.bash_process_tools import create_bash_process_tool
+    from myrm_agent_harness.agent.meta_tools.file_ops.file_edit_tool import create_file_edit_tool
+    from myrm_agent_harness.agent.meta_tools.file_ops.file_read_tool import create_file_read_tool
+    from myrm_agent_harness.agent.meta_tools.file_ops.file_write_tool import create_file_write_tool
+    from myrm_agent_harness.agent.meta_tools.file_search.glob_tool import create_glob_tool
+    from myrm_agent_harness.agent.meta_tools.file_search.grep_tool import create_grep_tool
+    from myrm_agent_harness.agent.meta_tools.skills.manage import create_skill_manage_tool
+    from myrm_agent_harness.agent.meta_tools.skills.market import create_skill_market_tool
+    from myrm_agent_harness.agent.meta_tools.skills.select import create_select_skill_tool
+    from myrm_agent_harness.agent.meta_tools.spawn_subagent import (
+        create_delegate_task_tool,
+        create_subagent_control_tool,
+    )
+    from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
+    from myrm_agent_harness.agent.skills.runtime.catalog_display import L1_CATALOG_MAX_TOKENS
     from myrm_agent_harness.agent.tool_management.registry import ToolRegistry
     from myrm_agent_harness.backends.skills.protocols import SkillBackend
     from myrm_agent_harness.backends.skills.types import SkillInstance, SkillMetadata
 
-# Agent 专属工具(本模块)
-from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
-from myrm_agent_harness.agent.skills.runtime.catalog_display import (
-    L1_CATALOG_MAX_TOKENS,
-    resolve_catalog_display_skills,
-)
-
-from .bash import create_bash_code_execute_tool, create_bash_process_tool
-from .file_ops import (
-    create_file_edit_tool,
-    create_file_read_tool,
-    create_file_write_tool,
-)
-from .file_search import (
-    create_glob_tool,
-    create_grep_tool,
-)
-from .skills.manage import create_skill_manage_tool
-from .skills.market import create_skill_market_tool
-from .skills.select import create_select_skill_tool
-from .spawn_subagent import (
-    create_delegate_task_tool,
-    create_subagent_control_tool,
-)
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "L1_CATALOG_MAX_TOKENS": ("myrm_agent_harness.agent.skills.runtime.catalog_display", "L1_CATALOG_MAX_TOKENS"),
+    "create_bash_code_execute_tool": (
+        "myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool",
+        "create_bash_code_execute_tool",
+    ),
+    "create_bash_process_tool": (
+        "myrm_agent_harness.agent.meta_tools.bash.bash_process_tools",
+        "create_bash_process_tool",
+    ),
+    "create_delegate_task_tool": ("myrm_agent_harness.agent.meta_tools.spawn_subagent", "create_delegate_task_tool"),
+    "create_file_edit_tool": (
+        "myrm_agent_harness.agent.meta_tools.file_ops.file_edit_tool",
+        "create_file_edit_tool",
+    ),
+    "create_file_read_tool": (
+        "myrm_agent_harness.agent.meta_tools.file_ops.file_read_tool",
+        "create_file_read_tool",
+    ),
+    "create_file_write_tool": (
+        "myrm_agent_harness.agent.meta_tools.file_ops.file_write_tool",
+        "create_file_write_tool",
+    ),
+    "create_glob_tool": ("myrm_agent_harness.agent.meta_tools.file_search.glob_tool", "create_glob_tool"),
+    "create_grep_tool": ("myrm_agent_harness.agent.meta_tools.file_search.grep_tool", "create_grep_tool"),
+    "create_select_skill_tool": ("myrm_agent_harness.agent.meta_tools.skills.select", "create_select_skill_tool"),
+    "create_skill_manage_tool": ("myrm_agent_harness.agent.meta_tools.skills.manage", "create_skill_manage_tool"),
+    "create_skill_market_tool": ("myrm_agent_harness.agent.meta_tools.skills.market", "create_skill_market_tool"),
+    "create_subagent_control_tool": (
+        "myrm_agent_harness.agent.meta_tools.spawn_subagent",
+        "create_subagent_control_tool",
+    ),
+}
 
 
 def get_meta_tools(
@@ -72,11 +98,11 @@ def get_meta_tools(
     available_tool_groups: frozenset[str] | None = None,
     skill_instances: dict[str, SkillInstance] | None = None,
     locale: str | None = None,
-    mcp_skills: McpSkillSet = NO_MCP_SKILLS,
+    mcp_skills: McpSkillSet | None = None,
 ) -> list[BaseTool]:
     """获取元工具列表
 
-    返回所有元工具,用于在 create_agent 时传入 tools 参数.
+    返回所有元工具,用于 create_agent 时传入 tools 参数.
 
     **双层技能注入策略**:
     - 若提供非空 `skill_configs`:显式 `is_core` 标志优先, 未显式配置的技能仅在自身 `always=True` 时内联.
@@ -102,10 +128,20 @@ def get_meta_tools(
     """
     import logging
 
+    from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import create_bash_code_execute_tool
+    from myrm_agent_harness.agent.meta_tools.bash.bash_process_tools import create_bash_process_tool
+    from myrm_agent_harness.agent.meta_tools.file_ops.file_edit_tool import create_file_edit_tool
+    from myrm_agent_harness.agent.meta_tools.file_ops.file_read_tool import create_file_read_tool
+    from myrm_agent_harness.agent.meta_tools.file_ops.file_write_tool import create_file_write_tool
+    from myrm_agent_harness.agent.meta_tools.file_search.glob_tool import create_glob_tool
+    from myrm_agent_harness.agent.meta_tools.file_search.grep_tool import create_grep_tool
+    from myrm_agent_harness.agent.meta_tools.skills.select import create_select_skill_tool
+    from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS
+    from myrm_agent_harness.agent.skills.runtime.catalog_display import resolve_catalog_display_skills
     from myrm_agent_harness.backends.skills.types import skill_visible_for_tools
 
     logger = logging.getLogger(__name__)
-
+    resolved_mcp_skills = NO_MCP_SKILLS if mcp_skills is None else mcp_skills
     resolved_file_access = file_access_mode
 
     if registry is None:
@@ -130,6 +166,7 @@ def get_meta_tools(
             logger.info(
                 " Tool-based skill filtering: %d/%d skills hidden (tool_names=%d, tool_groups=%d)",
                 len(hidden_names),
+                len(skills),
                 pre_count,
                 len(_atn),
                 len(_atg),
@@ -202,7 +239,7 @@ def get_meta_tools(
             skill_env_map=skill_env_map,
             global_env=global_env,
             locale=locale,
-            mcp_skills=mcp_skills,
+            mcp_skills=resolved_mcp_skills,
         )
         tools.append(bash_code_execute)
         tools.append(create_bash_process_tool(locale=locale))
@@ -240,3 +277,18 @@ __all__ = [
     "create_subagent_control_tool",
     "get_meta_tools",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

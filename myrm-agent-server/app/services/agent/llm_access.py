@@ -14,7 +14,7 @@ app.core.channel_bridge.model_resolver (POS: 路由模型名解析)
 
 from __future__ import annotations
 
-from langchain_core.language_models.chat_models import BaseChatModel
+from app.core.llm_types import BaseChatModel
 
 
 async def get_llm_for_user(model_id: str | None = None, *, temperature: float | None = None) -> BaseChatModel:

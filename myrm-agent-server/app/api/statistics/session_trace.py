@@ -22,8 +22,6 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
-from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
-from myrm_agent_harness.agent.event_log.trace_builder import build_trace
 from myrm_agent_harness.infra.tracing import sanitize_trace_payload
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,6 +66,9 @@ async def get_session_execution_trace(
 
         if not event_log_file.exists():
             return success_response(data=sanitize_trace_payload(_empty_trace_payload(session_id, memory_events)))
+
+        from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
+        from myrm_agent_harness.agent.event_log.trace_builder import build_trace
 
         backend = FileEventLogBackend(log_dir=Path(settings.database.event_log_dir), session_id=session_id)
         trace = await build_trace(backend, session_id)

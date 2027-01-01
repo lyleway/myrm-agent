@@ -20,16 +20,18 @@ from __future__ import annotations
 import hashlib
 import threading
 from datetime import UTC, datetime
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
-from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage
 from myrm_agent_harness.toolkits.memory.ephemeral_delta import (
     DeltaActionKind,
     EphemeralDeltaItem,
     HumanTailDeltaInjector,
     get_shared_ephemeral_delta_store,
 )
+
+if TYPE_CHECKING:
+    from langchain_core.messages import AnyMessage
 
 from app.schemas.ephemeral_delta import (
     DeltaActionDTO,
@@ -109,6 +111,8 @@ class EphemeralDeltaService:
         )
 
     def preview_injection(self, payload: PreviewDeltaInjectionRequestDTO) -> PreviewDeltaInjectionResponseDTO:
+        from langchain_core.messages import HumanMessage, SystemMessage
+
         messages: list[AnyMessage] = [SystemMessage(content=payload.raw_system_prompt)]
         for prompt in payload.human_messages:
             messages.append(HumanMessage(content=prompt))

@@ -18,11 +18,13 @@ handling) share this pipeline and differ only in ``breaks``.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
-from markdown_it import MarkdownIt
-from markdown_it.renderer import RendererHTML
-from markdown_it.token import Token
-from markdown_it.utils import EnvType, OptionsDict
+if TYPE_CHECKING:
+    from markdown_it import MarkdownIt
+    from markdown_it.renderer import RendererHTML
+    from markdown_it.token import Token
+    from markdown_it.utils import EnvType, OptionsDict
 
 _TABLE_OPEN = '<div class="table-wrap">'
 _TABLE_CLOSE = "</div>"
@@ -38,6 +40,8 @@ def _close_table(renderer: RendererHTML, tokens: Sequence[Token], idx: int, opti
 
 def build_share_markdown(*, breaks: bool) -> MarkdownIt:
     """A CommonMark parser with tables, raw HTML off, and wide tables wrapped in a scrolling box."""
+    from markdown_it import MarkdownIt
+
     parser = MarkdownIt("commonmark", {"breaks": breaks, "html": False}).enable("table")
     parser.add_render_rule("table_open", _open_table)
     parser.add_render_rule("table_close", _close_table)

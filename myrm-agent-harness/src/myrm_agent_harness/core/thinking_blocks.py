@@ -28,9 +28,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final, Literal, TypedDict
+from typing import TYPE_CHECKING, Final, Literal, TypedDict
 
-from langchain_core.messages import AIMessage, BaseMessage
+if TYPE_CHECKING:
+    from langchain_core.messages import BaseMessage
 
 THINKING_BLOCKS_KEY: Final = "thinking_blocks"
 
@@ -124,6 +125,8 @@ class ThinkingBlockAssembler:
 
 def thinking_blocks_text(message: BaseMessage) -> str:
     """The reasoning a message's blocks put in the prompt: thinking text and redacted data, not the signature tag."""
+    from langchain_core.messages import AIMessage
+
     if not isinstance(message, AIMessage):
         return ""
     blocks = coerce_thinking_blocks(message.additional_kwargs.get(THINKING_BLOCKS_KEY))
@@ -131,6 +134,8 @@ def thinking_blocks_text(message: BaseMessage) -> str:
 
 
 def _is_signed(message: BaseMessage) -> bool:
+    from langchain_core.messages import AIMessage
+
     return isinstance(message, AIMessage) and bool(
         coerce_thinking_blocks(message.additional_kwargs.get(THINKING_BLOCKS_KEY))
     )
@@ -153,6 +158,8 @@ def first_signed_index(messages: Sequence[BaseMessage]) -> int | None:
 
 
 def _without_blocks[M: BaseMessage](message: M) -> M:
+    from langchain_core.messages import AIMessage
+
     if isinstance(message, AIMessage) and THINKING_BLOCKS_KEY in message.additional_kwargs:
         kwargs = {key: value for key, value in message.additional_kwargs.items() if key != THINKING_BLOCKS_KEY}
         return message.model_copy(update={"additional_kwargs": kwargs})

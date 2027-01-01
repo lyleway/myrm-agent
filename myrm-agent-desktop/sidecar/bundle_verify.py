@@ -1,7 +1,7 @@
 # [INPUT]
 # - bundle_inventory::first_party_modules, harness_data_files, domain_manifests, HARNESS_PACKAGE,
-#   CHANNEL_SDKS_NOT_SHIPPED, MONTY_REQUIRED_MODULES, MONTY_WORKER_DIR, WINPTY_PACKAGE, installed_package_dir,
-#   monty_worker_name, winpty_native_files (POS: what the bundle must contain and which channel SDKs stay out)
+#   CHANNEL_SDKS_NOT_SHIPPED, LAZY_THIRD_PARTY_PACKAGES, MONTY_REQUIRED_MODULES, MONTY_WORKER_DIR, WINPTY_PACKAGE,
+#   installed_package_dir, monty_worker_name, winpty_native_files (POS: what the bundle must contain and which channel SDKs stay out)
 # - PyInstaller.archive.readers::CArchiveReader (POS: reads the modules archived inside the bundle's executable)
 #
 # [OUTPUT]
@@ -10,9 +10,10 @@
 # - main: the CLI; exits 1 when the bundle has a problem
 #
 # [POS]
-# Post-build gate: the build fails when the finished bundle lacks an inventory item (a module, a data file, the Monty
-# worker that runs the agent's browser scripts, on Windows the files of the terminal's pseudo console), holds a channel
-# SDK that is meant to stay out, or (macOS) ships the standard library's extension modules as dozens of separate files.
+# Post-build gate: the build fails when the finished bundle lacks an inventory item (a module, a third-party package
+# first-party code imports lazily, a data file, the Monty worker that runs the agent's browser scripts, on Windows the
+# files of the terminal's pseudo console), holds a channel SDK that is meant to stay out, or (macOS) ships the
+# standard library's extension modules as dozens of separate files.
 #
 # The header is a comment because the docstring below is the CLI's --help text.
 """Check a built sidecar bundle against bundle_inventory: every first-party module and data file in, channel SDKs out.
@@ -39,6 +40,7 @@ from pathlib import Path
 from bundle_inventory import (
     CHANNEL_SDKS_NOT_SHIPPED,
     HARNESS_PACKAGE,
+    LAZY_THIRD_PARTY_PACKAGES,
     MONTY_REQUIRED_MODULES,
     MONTY_WORKER_DIR,
     WINPTY_PACKAGE,
@@ -79,6 +81,11 @@ def missing_modules(expected: Iterable[str], bundled: AbstractSet[str]) -> list[
 def bundled_sdks(bundled: AbstractSet[str]) -> list[str]:
     """The packages of CHANNEL_SDKS_NOT_SHIPPED of which the bundle holds a module."""
     return sorted({name.partition(".")[0] for name in bundled} & set(CHANNEL_SDKS_NOT_SHIPPED))
+
+
+def missing_lazy_third_party_packages(bundled: AbstractSet[str]) -> list[str]:
+    """Third-party packages first-party code imports lazily that the bundle does not hold."""
+    return [package for package in LAZY_THIRD_PARTY_PACKAGES if package not in bundled]
 
 
 def missing_files(internal: Path, harness_dir: Path, files: Iterable[Path]) -> list[Path]:
@@ -138,6 +145,8 @@ def bundle_problems(executable: Path, app_dir: Path, harness_dir: Path, *, platf
             )
     if sdks := bundled_sdks(bundled):
         problems.append(f"channel SDKs that are meant to stay out are in the bundle: {sdks}")
+    if missing := missing_lazy_third_party_packages(bundled):
+        problems.append(f"third-party packages used by lazy first-party imports are not in the bundle: {missing}")
     internal = executable.parent / "_internal"
     shipped_as_files = {
         "domain skill manifests": domain_manifests(harness_dir),
@@ -171,8 +180,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[bundle-verify] FAIL: {problem}", file=sys.stderr)
     if not problems:
         print(
-            "[bundle-verify] OK: first-party modules, domain skill manifests, harness data files and the Monty worker are bundled; "
-            "channel SDKs are not"
+            "[bundle-verify] OK: first-party modules, lazy third-party packages, domain skill manifests, harness data files "
+            "and the Monty worker are bundled; channel SDKs are not"
         )
     return 1 if problems else 0
 

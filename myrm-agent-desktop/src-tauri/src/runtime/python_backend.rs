@@ -67,7 +67,9 @@ pub async fn start_backend(
     // Command-layer starts own their monitors: retry paths (recovery guide)
     // reach the backend only through this command, so without this spawn
     // the backend would run unwatched until the next app restart.
-    crate::runtime::spawn_backend_monitors(&app, port);
+    if crate::runtime::local_service::current_local_service(&app).is_none() {
+        crate::runtime::spawn_backend_monitors(&app, port);
+    }
     Ok(result)
 }
 
@@ -86,6 +88,24 @@ pub async fn start_backend_with_config(
         }
     }
 
+    if let Some(reason) = crate::runtime::local_service::current_local_service_conflict(&app) {
+        return Err(format!(
+            "A local Myrm service identity exists but could not be verified ({reason}); refusing to start a desktop backend"
+        ));
+    }
+    if let Some(service) = crate::runtime::local_service::current_local_service(&app) {
+        return match check_health_with_port(service.port).await {
+            Ok(true) => Ok(format!(
+                "Connected to managed local service on port {}",
+                service.port
+            )),
+            _ => Err(format!(
+                "Managed Myrm service is configured on port {} but is not answering; run: myrm service restart",
+                service.port
+            )),
+        };
+    }
+
     if is_port_in_use(&config.host, config.port) {
         println!(
             "⚠️  Port {}:{} in use, diagnosing potential survivor processes...",
@@ -97,6 +117,12 @@ pub async fn start_backend_with_config(
                     "✅ Self survivor {} (PID: {}) reclaimed, proceeding with startup",
                     process_name, pid
                 );
+            }
+            SurvivorDiagResult::ManagedService { pid, process_name } => {
+                return Err(format!(
+                    "Port {}:{} is occupied by a Myrm managed service {} (PID: {}); refusing to kill or take over. Stop it with: myrm service stop",
+                    config.host, config.port, process_name, pid
+                ));
             }
             SurvivorDiagResult::ForeignConflict { pid, process_name } => {
                 return Err(format!(
@@ -357,6 +383,9 @@ pub async fn stop_backend(
 
 #[tauri::command]
 pub async fn check_backend_health(app: AppHandle) -> Result<bool, String> {
+    if let Some(port) = crate::runtime::local_service::current_local_service_port(&app) {
+        return check_health_with_port(port).await;
+    }
     let config_manager = ConfigManager::new(&app)?;
     let system_config = config_manager.load();
     let port = BackendConfig::from_system_config(&system_config).port;
@@ -364,12 +393,21 @@ pub async fn check_backend_health(app: AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn get_backend_status(backend: State<'_, PythonBackend>) -> Result<String, String> {
-    let process_guard = backend.process.lock().unwrap();
-
-    if process_guard.is_some() {
-        Ok("running".to_string())
-    } else {
-        Ok("stopped".to_string())
+pub async fn get_backend_status(
+    app: AppHandle,
+    backend: State<'_, PythonBackend>,
+) -> Result<String, String> {
+    if let Some(service) = crate::runtime::local_service::current_local_service(&app) {
+        let healthy = check_health_with_port(service.port).await.unwrap_or(false);
+        return Ok(if healthy { "running" } else { "stopped" }.to_string());
     }
+    let mut process_guard = backend.process.lock().unwrap();
+    let running = match process_guard.as_mut() {
+        None => false,
+        Some(child) => !matches!(child.try_wait(), Ok(Some(_))),
+    };
+    if !running {
+        *process_guard = None;
+    }
+    Ok(if running { "running" } else { "stopped" }.to_string())
 }

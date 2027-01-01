@@ -13,8 +13,9 @@ Resolves the user's configured model for ``compact_chat`` summarize calls.
 
 from __future__ import annotations
 
-from langchain_core.language_models.chat_models import BaseChatModel
 from myrm_agent_harness.api.config import DEFAULT_MAX_CONTEXT_TOKENS
+
+from app.core.llm_types import BaseChatModel
 
 
 async def get_llm_for_user() -> tuple[BaseChatModel, int]:

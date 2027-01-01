@@ -21,11 +21,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from langchain_core.language_models import BaseChatModel
 from myrm_agent_harness.toolkits.wiki.maintenance.modes import MaintainMode
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_optional_llm_for_user
+from app.core.llm_types import BaseChatModel
 from app.services.wiki.health_report_service import WikiHealthIssueResponse
 
 if TYPE_CHECKING:

@@ -27,7 +27,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from myrm_agent_harness.toolkits.web_fetch.processing.content_pruning import ContentPruningFilter
 from myrm_agent_harness.toolkits.web_fetch.processing.markdown_generator import MarkdownGenerator
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.pipeline.raw_gate import (
@@ -102,6 +101,8 @@ def _html_to_markdown(html: str, *, base_url: str, full_page: bool) -> tuple[str
     The pruned text exists only for a full-page clip within ``PRUNE_MAX_HTML_BYTES`` (UTF-8); otherwise it is None.
     Lossy decodes are sized with ``replace`` so a stray surrogate cannot fail the size check.
     """
+    from myrm_agent_harness.toolkits.web_fetch.processing.content_pruning import ContentPruningFilter
+
     prune = full_page and len(html.encode("utf-8", "replace")) <= PRUNE_MAX_HTML_BYTES
     generator = MarkdownGenerator(content_filter=ContentPruningFilter() if prune else None)
     result = generator.generate_markdown(html, base_url=base_url)

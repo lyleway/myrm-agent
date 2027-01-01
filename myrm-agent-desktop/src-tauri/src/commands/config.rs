@@ -144,6 +144,7 @@ fn liveness_http_block_reason(status: u16) -> Option<String> {
 async fn active_task_block_reason(app: &tauri::AppHandle) -> Option<String> {
     use tauri::Manager;
 
+    let managed_service_port = crate::runtime::local_service::current_local_service_port(app);
     let local_backend_running = app
         .try_state::<crate::runtime::PythonBackend>()
         .is_some_and(|backend| {
@@ -156,11 +157,12 @@ async fn active_task_block_reason(app: &tauri::AppHandle) -> Option<String> {
                 })
                 .unwrap_or(false)
         });
-    if !local_backend_running {
+    if managed_service_port.is_none() && !local_backend_running {
         return None;
     }
     let config = app.try_state::<ConfigManager>()?.load();
-    let port = BackendConfig::from_system_config(&config).port;
+    let port =
+        managed_service_port.unwrap_or_else(|| BackendConfig::from_system_config(&config).port);
     let client = reqwest::Client::builder()
         .timeout(Duration::from_millis(2500))
         .build()
@@ -273,6 +275,17 @@ pub async fn migrate_data_dir(
     backend: State<'_, crate::runtime::PythonBackend>,
 ) -> Result<String, String> {
     data_dir::ensure_relocatable()?;
+    if crate::runtime::local_service::current_local_service(&app).is_some() {
+        return Err(
+            "A managed Myrm local service is running for this data directory; stop it first with: myrm service stop"
+                .to_string(),
+        );
+    }
+    if let Some(reason) = crate::runtime::local_service::current_local_service_conflict(&app) {
+        return Err(format!(
+            "A local Myrm service identity exists but could not be verified ({reason}); stop the service or resolve the conflict before migrating data"
+        ));
+    }
 
     // 0. 全局互斥锁，防止并发重复触发导致数据污染与竞态
     let _migration_guard = super::data_migration::acquire_migration_lock()?;

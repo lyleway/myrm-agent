@@ -36,50 +36,85 @@ Kanban toolkit entry point. Aggregates dispatcher, protocols, built-in
 implementations, and data models for the protocol-first kanban framework.
 """
 
-from myrm_agent_harness.toolkits.kanban.context_builder import (
-    build_multimodal_query,
-    build_task_context,
-)
-from myrm_agent_harness.toolkits.kanban.diagnostics import (
-    DiagnosticAction,
-    DiagnosticContext,
-    DiagnosticEngine,
-    DiagnosticRule,
-    TaskDiagnostic,
-    TaskDiagnosticSeverity,
-)
-from myrm_agent_harness.toolkits.kanban.dispatch_gate import DispatchGate
-from myrm_agent_harness.toolkits.kanban.dispatcher import KanbanDispatcher
-from myrm_agent_harness.toolkits.kanban.kanban_agent_tools import (
-    KanbanToolMode,
-    create_kanban_tools,
-    get_worker_lifecycle_guidance,
-)
-from myrm_agent_harness.toolkits.kanban.protocols import (
-    KanbanStore,
-    SpecifyOutcome,
-    TaskRunner,
-    TaskSpecifier,
-)
-from myrm_agent_harness.toolkits.kanban.stores import InMemoryKanbanStore
-from myrm_agent_harness.toolkits.kanban.types import (
-    BlockKind,
-    BoardSettings,
-    KanbanBoard,
-    KanbanTask,
-    TaskAttachment,
-    TaskClaim,
-    TaskEdge,
-    TaskEvent,
-    TaskEventKind,
-    TaskExecutionOutcome,
-    TaskExecutionResult,
-    TaskPriority,
-    TaskRun,
-    TaskRunOutcome,
-    TaskStatus,
-    TaskTimeoutError,
-)
+from __future__ import annotations
+
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.kanban.context_builder import build_multimodal_query, build_task_context
+    from myrm_agent_harness.toolkits.kanban.diagnostics import (
+        DiagnosticAction,
+        DiagnosticContext,
+        DiagnosticEngine,
+        DiagnosticRule,
+        TaskDiagnostic,
+        TaskDiagnosticSeverity,
+    )
+    from myrm_agent_harness.toolkits.kanban.dispatch_gate import DispatchGate
+    from myrm_agent_harness.toolkits.kanban.dispatcher import KanbanDispatcher
+    from myrm_agent_harness.toolkits.kanban.kanban_agent_tools import (
+        KanbanToolMode,
+        create_kanban_tools,
+        get_worker_lifecycle_guidance,
+    )
+    from myrm_agent_harness.toolkits.kanban.protocols import KanbanStore, SpecifyOutcome, TaskRunner, TaskSpecifier
+    from myrm_agent_harness.toolkits.kanban.stores import InMemoryKanbanStore
+    from myrm_agent_harness.toolkits.kanban.types import (
+        BlockKind,
+        BoardSettings,
+        KanbanBoard,
+        KanbanTask,
+        TaskAttachment,
+        TaskClaim,
+        TaskEdge,
+        TaskEvent,
+        TaskEventKind,
+        TaskExecutionOutcome,
+        TaskExecutionResult,
+        TaskPriority,
+        TaskRun,
+        TaskRunOutcome,
+        TaskStatus,
+        TaskTimeoutError,
+    )
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "BlockKind": ("myrm_agent_harness.toolkits.kanban.types", "BlockKind"),
+    "BoardSettings": ("myrm_agent_harness.toolkits.kanban.types", "BoardSettings"),
+    "DiagnosticAction": ("myrm_agent_harness.toolkits.kanban.diagnostics", "DiagnosticAction"),
+    "DiagnosticContext": ("myrm_agent_harness.toolkits.kanban.diagnostics", "DiagnosticContext"),
+    "DiagnosticEngine": ("myrm_agent_harness.toolkits.kanban.diagnostics", "DiagnosticEngine"),
+    "DiagnosticRule": ("myrm_agent_harness.toolkits.kanban.diagnostics", "DiagnosticRule"),
+    "DispatchGate": ("myrm_agent_harness.toolkits.kanban.dispatch_gate", "DispatchGate"),
+    "InMemoryKanbanStore": ("myrm_agent_harness.toolkits.kanban.stores", "InMemoryKanbanStore"),
+    "KanbanBoard": ("myrm_agent_harness.toolkits.kanban.types", "KanbanBoard"),
+    "KanbanDispatcher": ("myrm_agent_harness.toolkits.kanban.dispatcher", "KanbanDispatcher"),
+    "KanbanStore": ("myrm_agent_harness.toolkits.kanban.protocols", "KanbanStore"),
+    "KanbanTask": ("myrm_agent_harness.toolkits.kanban.types", "KanbanTask"),
+    "KanbanToolMode": ("myrm_agent_harness.toolkits.kanban.kanban_agent_tools", "KanbanToolMode"),
+    "SpecifyOutcome": ("myrm_agent_harness.toolkits.kanban.protocols", "SpecifyOutcome"),
+    "TaskAttachment": ("myrm_agent_harness.toolkits.kanban.types", "TaskAttachment"),
+    "TaskClaim": ("myrm_agent_harness.toolkits.kanban.types", "TaskClaim"),
+    "TaskDiagnostic": ("myrm_agent_harness.toolkits.kanban.diagnostics", "TaskDiagnostic"),
+    "TaskDiagnosticSeverity": ("myrm_agent_harness.toolkits.kanban.diagnostics", "TaskDiagnosticSeverity"),
+    "TaskEdge": ("myrm_agent_harness.toolkits.kanban.types", "TaskEdge"),
+    "TaskEvent": ("myrm_agent_harness.toolkits.kanban.types", "TaskEvent"),
+    "TaskEventKind": ("myrm_agent_harness.toolkits.kanban.types", "TaskEventKind"),
+    "TaskExecutionOutcome": ("myrm_agent_harness.toolkits.kanban.types", "TaskExecutionOutcome"),
+    "TaskExecutionResult": ("myrm_agent_harness.toolkits.kanban.types", "TaskExecutionResult"),
+    "TaskPriority": ("myrm_agent_harness.toolkits.kanban.types", "TaskPriority"),
+    "TaskRun": ("myrm_agent_harness.toolkits.kanban.types", "TaskRun"),
+    "TaskRunOutcome": ("myrm_agent_harness.toolkits.kanban.types", "TaskRunOutcome"),
+    "TaskRunner": ("myrm_agent_harness.toolkits.kanban.protocols", "TaskRunner"),
+    "TaskSpecifier": ("myrm_agent_harness.toolkits.kanban.protocols", "TaskSpecifier"),
+    "TaskStatus": ("myrm_agent_harness.toolkits.kanban.types", "TaskStatus"),
+    "TaskTimeoutError": ("myrm_agent_harness.toolkits.kanban.types", "TaskTimeoutError"),
+    "build_multimodal_query": ("myrm_agent_harness.toolkits.kanban.context_builder", "build_multimodal_query"),
+    "build_task_context": ("myrm_agent_harness.toolkits.kanban.context_builder", "build_task_context"),
+    "create_kanban_tools": ("myrm_agent_harness.toolkits.kanban.kanban_agent_tools", "create_kanban_tools"),
+    "get_worker_lifecycle_guidance": ("myrm_agent_harness.toolkits.kanban.kanban_agent_tools", "get_worker_lifecycle_guidance"),
+}
 
 __all__ = [
     "BlockKind",
@@ -117,3 +152,18 @@ __all__ = [
     "create_kanban_tools",
     "get_worker_lifecycle_guidance",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

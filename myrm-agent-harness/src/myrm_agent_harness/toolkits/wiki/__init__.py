@@ -79,30 +79,61 @@ tools = create_wiki_tools(compiler, query_engine, structure)
 - **Parallel-optimized**: 10x faster compilation with concurrency
 """
 
-from .core.config import WikiCompileConfig, WikiConfig, WikiQueryConfig, WikiQueryMode
-from .core.structure import WikiStructure
-from .core.types import (
-    CompileResult,
-    ConceptInfo,
-    LintIssue,
-    LintResult,
-    QueryResult,
-    WikiArticle,
-    WikiMetadata,
-)
-from .maintenance.linter import WikiLinter
-from .mcp_server import (
-    register_wiki_mcp_tools,
-)
-from .pipeline.compiler import WikiCompiler
-from .pipeline.pending import WikiPendingEditsManager
-from .pipeline.queue import WikiIngestionQueue
-from .retrieval.query import WikiQueryEngine
-from .source_loader import SourceLoadError, fetch_url_markdown
-from .wiki_agent_tools import (
-    create_wiki_agent_tools,
-    create_wiki_tools,
-)
+from __future__ import annotations
+
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.wiki.core.config import (
+        WikiCompileConfig,
+        WikiConfig,
+        WikiQueryConfig,
+        WikiQueryMode,
+    )
+    from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
+    from myrm_agent_harness.toolkits.wiki.core.types import (
+        CompileResult,
+        ConceptInfo,
+        LintIssue,
+        LintResult,
+        QueryResult,
+        WikiArticle,
+        WikiMetadata,
+    )
+    from myrm_agent_harness.toolkits.wiki.maintenance.linter import WikiLinter
+    from myrm_agent_harness.toolkits.wiki.mcp_server import register_wiki_mcp_tools
+    from myrm_agent_harness.toolkits.wiki.pipeline.compiler import WikiCompiler
+    from myrm_agent_harness.toolkits.wiki.pipeline.pending import WikiPendingEditsManager
+    from myrm_agent_harness.toolkits.wiki.pipeline.queue import WikiIngestionQueue
+    from myrm_agent_harness.toolkits.wiki.retrieval.query import WikiQueryEngine
+    from myrm_agent_harness.toolkits.wiki.source_loader import SourceLoadError, fetch_url_markdown
+    from myrm_agent_harness.toolkits.wiki.wiki_agent_tools import create_wiki_agent_tools, create_wiki_tools
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "CompileResult": ("myrm_agent_harness.toolkits.wiki.core.types", "CompileResult"),
+    "ConceptInfo": ("myrm_agent_harness.toolkits.wiki.core.types", "ConceptInfo"),
+    "LintIssue": ("myrm_agent_harness.toolkits.wiki.core.types", "LintIssue"),
+    "LintResult": ("myrm_agent_harness.toolkits.wiki.core.types", "LintResult"),
+    "QueryResult": ("myrm_agent_harness.toolkits.wiki.core.types", "QueryResult"),
+    "SourceLoadError": ("myrm_agent_harness.toolkits.wiki.source_loader", "SourceLoadError"),
+    "WikiArticle": ("myrm_agent_harness.toolkits.wiki.core.types", "WikiArticle"),
+    "WikiCompileConfig": ("myrm_agent_harness.toolkits.wiki.core.config", "WikiCompileConfig"),
+    "WikiCompiler": ("myrm_agent_harness.toolkits.wiki.pipeline.compiler", "WikiCompiler"),
+    "WikiConfig": ("myrm_agent_harness.toolkits.wiki.core.config", "WikiConfig"),
+    "WikiIngestionQueue": ("myrm_agent_harness.toolkits.wiki.pipeline.queue", "WikiIngestionQueue"),
+    "WikiLinter": ("myrm_agent_harness.toolkits.wiki.maintenance.linter", "WikiLinter"),
+    "WikiMetadata": ("myrm_agent_harness.toolkits.wiki.core.types", "WikiMetadata"),
+    "WikiPendingEditsManager": ("myrm_agent_harness.toolkits.wiki.pipeline.pending", "WikiPendingEditsManager"),
+    "WikiQueryConfig": ("myrm_agent_harness.toolkits.wiki.core.config", "WikiQueryConfig"),
+    "WikiQueryEngine": ("myrm_agent_harness.toolkits.wiki.retrieval.query", "WikiQueryEngine"),
+    "WikiQueryMode": ("myrm_agent_harness.toolkits.wiki.core.config", "WikiQueryMode"),
+    "WikiStructure": ("myrm_agent_harness.toolkits.wiki.core.structure", "WikiStructure"),
+    "create_wiki_agent_tools": ("myrm_agent_harness.toolkits.wiki.wiki_agent_tools", "create_wiki_agent_tools"),
+    "create_wiki_tools": ("myrm_agent_harness.toolkits.wiki.wiki_agent_tools", "create_wiki_tools"),
+    "fetch_url_markdown": ("myrm_agent_harness.toolkits.wiki.source_loader", "fetch_url_markdown"),
+    "register_wiki_mcp_tools": ("myrm_agent_harness.toolkits.wiki.mcp_server", "register_wiki_mcp_tools"),
+}
 
 __all__ = [
     "CompileResult",
@@ -128,3 +159,18 @@ __all__ = [
     "fetch_url_markdown",
     "register_wiki_mcp_tools",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

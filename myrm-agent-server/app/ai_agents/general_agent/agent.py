@@ -22,7 +22,6 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from langchain_core.messages import BaseMessage
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 from myrm_agent_harness.agent.security import CredentialTrack
 from myrm_agent_harness.toolkits.memory.config import AgentMemoryPolicy, RecallMode
@@ -39,6 +38,7 @@ from .tool_setup import ToolSetupMixin
 
 if TYPE_CHECKING:
     from langchain_core.language_models.chat_models import BaseChatModel
+    from langchain_core.messages import BaseMessage
     from myrm_agent_harness.agent.event_log.protocols import EventLogBackend
     from myrm_agent_harness.api import SkillAgent
     from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
@@ -394,6 +394,8 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         from app.core.utils.media_file_reader import read_media_content
 
         context["file_content_reader"] = read_media_content
+
+        from langchain_core.messages import BaseMessage
 
         history_messages: Sequence[BaseMessage] | None = None
         if chat_history is not None and len(chat_history) > 0:

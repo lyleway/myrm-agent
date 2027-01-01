@@ -28,9 +28,7 @@ from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import HumanMessage, SystemMessage
 from myrm_agent_harness.api.config import ConfigIncompleteError
-from myrm_agent_harness.toolkits.llms import llm_manager
 from pydantic import BaseModel
 
 from app.core.channel_bridge.config_loader import load_user_configs
@@ -42,7 +40,6 @@ from app.core.channel_bridge.model_resolver import (
     enrich_model_context_window,
     resolve_model_config,
 )
-from app.core.skills.store.service import skills_service
 from app.schemas.streaming import SSE_RESPONSE_HEADERS, SSEEnvelope
 from app.services.agent.builtin_specs.builtin_tool_ids import BUILTIN_TOOL_CATALOG
 from app.services.risk.refusal import reject_if_risky
@@ -59,6 +56,8 @@ class AIBuildRequest(BaseModel):
 
 async def _collect_available_resources() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """Query installed skills and configured MCP servers, returning compact summaries."""
+    from app.core.skills.store.service import skills_service
+
     skill_summaries: list[dict[str, str]] = []
     try:
         all_skills = await skills_service.list_skills()
@@ -125,6 +124,9 @@ CRITICAL RULES:
 
 
 async def _ai_build_stream(intent: str, locale: str | None) -> AsyncGenerator[str, None]:
+    from langchain_core.messages import HumanMessage, SystemMessage
+    from myrm_agent_harness.toolkits.llms import llm_manager
+
     try:
         configs = await load_user_configs()
         providers_dict = configs.providers_dict if configs else None

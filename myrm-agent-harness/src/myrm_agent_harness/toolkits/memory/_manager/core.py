@@ -9,7 +9,6 @@ from myrm_agent_harness.toolkits.memory._internal.bm25_sparse import wrap_with_b
 from myrm_agent_harness.toolkits.memory._manager.host import MemoryManagerHost
 from myrm_agent_harness.toolkits.memory._manager.shared import (
     AgentMemoryPolicy,
-    BaseChatModel,
     EmbeddingCacheProtocol,
     EmbeddingProtocol,
     GovernanceService,
@@ -37,6 +36,8 @@ from myrm_agent_harness.toolkits.memory._manager.shared import (
 )
 
 if TYPE_CHECKING:
+    from langchain_core.language_models import BaseChatModel
+
     from myrm_agent_harness.toolkits.memory._internal.search_service.base import FTS5SearcherFunc
     from myrm_agent_harness.toolkits.memory.strategies.consolidation import (
         ConflictCallback,

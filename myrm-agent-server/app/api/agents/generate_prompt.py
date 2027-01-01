@@ -22,9 +22,7 @@ from collections.abc import AsyncGenerator
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from langchain_core.messages import HumanMessage, SystemMessage
 from myrm_agent_harness.api.config import ConfigIncompleteError
-from myrm_agent_harness.toolkits.llms import llm_manager
 from pydantic import BaseModel
 
 from app.core.channel_bridge.config_loader import load_user_configs
@@ -47,6 +45,9 @@ class PromptGenerateRequest(BaseModel):
 
 
 async def generate_prompt_stream(intent: str, locale: str | None, current_prompt: str | None) -> AsyncGenerator[str, None]:
+    from langchain_core.messages import HumanMessage, SystemMessage
+    from myrm_agent_harness.toolkits.llms import llm_manager
+
     try:
         configs = await load_user_configs()
         providers_dict = configs.providers_dict if configs else None

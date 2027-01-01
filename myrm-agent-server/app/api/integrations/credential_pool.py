@@ -17,7 +17,6 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter
-from myrm_agent_harness.toolkits.llms.core.manager import LLMManager
 from pydantic import BaseModel, Field
 
 from app.core.utils.response_utils import success_response
@@ -75,6 +74,8 @@ async def validate_external_secret_reference(body: ValidateExternalSecretRequest
 @router.get("/stats")
 async def get_credential_pool_stats() -> dict[str, object]:
     """Get active credential pool observability statistics across all cached models."""
+    from myrm_agent_harness.toolkits.llms.core.manager import LLMManager
+
     pools = LLMManager.get_pool_stats()
     return success_response(pools)
 
@@ -82,6 +83,8 @@ async def get_credential_pool_stats() -> dict[str, object]:
 @router.post("/reset-cooldowns")
 async def reset_credential_pool_cooldowns(body: ResetCooldownsRequest | None = None) -> dict[str, object]:
     """Reset cooldown timers and consecutive rate limit counters for matching keys."""
+    from myrm_agent_harness.toolkits.llms.core.manager import LLMManager
+
     key_suffix = body.key_suffix if body else None
     reset_count = LLMManager.reset_pool_cooldowns(key_suffix=key_suffix)
     return success_response({"reset_count": reset_count})

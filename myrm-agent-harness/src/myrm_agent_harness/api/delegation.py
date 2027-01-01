@@ -29,29 +29,66 @@ and credential state of the vendors' CLIs, installing a CLI and the inbound ACP 
 a subscription login runs the vendor's own login command.
 """
 
-from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_agent_tool
-from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
-from myrm_agent_harness.toolkits.acp.context_brief import HISTORY_RELAYED_STATUS, BriefTurn, HistoryProvider
-from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServerConfig, StdioMcpServer
-from myrm_agent_harness.toolkits.acp.runtime.acp.preflight import PreflightOutcome, PreflightResult, preflight
-from myrm_agent_harness.toolkits.acp.runtime.orphans import reap_orphaned_agents
-from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus, StopReason
-from myrm_agent_harness.toolkits.acp.types import (
-    AcpError,
-    AcpErrorCode,
-    AuthMode,
-    BackendType,
-    CliSessionRecord,
-    CliSessionStore,
-    PermissionBroker,
-    PermissionMode,
-    PermissionRequest,
-    PermissionVerdict,
-    RuntimeConfig,
-    RuntimeEvent,
-    RuntimeEventType,
-)
+from __future__ import annotations
+
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_agent_tool
+    from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
+    from myrm_agent_harness.toolkits.acp.context_brief import HISTORY_RELAYED_STATUS, BriefTurn, HistoryProvider
+    from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServerConfig, StdioMcpServer
+    from myrm_agent_harness.toolkits.acp.runtime.acp.preflight import PreflightOutcome, PreflightResult, preflight
+    from myrm_agent_harness.toolkits.acp.runtime.orphans import reap_orphaned_agents
+    from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+    from myrm_agent_harness.toolkits.acp.status_updates import ContinuityStatus, StopReason
+    from myrm_agent_harness.toolkits.acp.types import (
+        AcpError,
+        AcpErrorCode,
+        AuthMode,
+        BackendType,
+        CliSessionRecord,
+        CliSessionStore,
+        PermissionBroker,
+        PermissionMode,
+        PermissionRequest,
+        PermissionVerdict,
+        RuntimeConfig,
+        RuntimeEvent,
+        RuntimeEventType,
+    )
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "AcpError": ("myrm_agent_harness.toolkits.acp.types", "AcpError"),
+    "AcpErrorCode": ("myrm_agent_harness.toolkits.acp.types", "AcpErrorCode"),
+    "AuthMode": ("myrm_agent_harness.toolkits.acp.types", "AuthMode"),
+    "BackendType": ("myrm_agent_harness.toolkits.acp.types", "BackendType"),
+    "BriefTurn": ("myrm_agent_harness.toolkits.acp.context_brief", "BriefTurn"),
+    "CliSessionRecord": ("myrm_agent_harness.toolkits.acp.types", "CliSessionRecord"),
+    "CliSessionStore": ("myrm_agent_harness.toolkits.acp.types", "CliSessionStore"),
+    "ClientIdentity": ("myrm_agent_harness.toolkits.acp.client_identity", "ClientIdentity"),
+    "ContinuityStatus": ("myrm_agent_harness.toolkits.acp.status_updates", "ContinuityStatus"),
+    "HISTORY_RELAYED_STATUS": ("myrm_agent_harness.toolkits.acp.context_brief", "HISTORY_RELAYED_STATUS"),
+    "HistoryProvider": ("myrm_agent_harness.toolkits.acp.context_brief", "HistoryProvider"),
+    "HttpMcpServer": ("myrm_agent_harness.toolkits.acp.mcp_servers", "HttpMcpServer"),
+    "McpServerConfig": ("myrm_agent_harness.toolkits.acp.mcp_servers", "McpServerConfig"),
+    "PermissionBroker": ("myrm_agent_harness.toolkits.acp.types", "PermissionBroker"),
+    "PermissionMode": ("myrm_agent_harness.toolkits.acp.types", "PermissionMode"),
+    "PermissionRequest": ("myrm_agent_harness.toolkits.acp.types", "PermissionRequest"),
+    "PermissionVerdict": ("myrm_agent_harness.toolkits.acp.types", "PermissionVerdict"),
+    "PreflightOutcome": ("myrm_agent_harness.toolkits.acp.runtime.acp.preflight", "PreflightOutcome"),
+    "PreflightResult": ("myrm_agent_harness.toolkits.acp.runtime.acp.preflight", "PreflightResult"),
+    "RuntimeConfig": ("myrm_agent_harness.toolkits.acp.types", "RuntimeConfig"),
+    "RuntimeEvent": ("myrm_agent_harness.toolkits.acp.types", "RuntimeEvent"),
+    "RuntimeEventType": ("myrm_agent_harness.toolkits.acp.types", "RuntimeEventType"),
+    "RuntimePool": ("myrm_agent_harness.toolkits.acp.runtime.pool", "RuntimePool"),
+    "StdioMcpServer": ("myrm_agent_harness.toolkits.acp.mcp_servers", "StdioMcpServer"),
+    "StopReason": ("myrm_agent_harness.toolkits.acp.status_updates", "StopReason"),
+    "create_invoke_acp_agent_tool": ("myrm_agent_harness.toolkits.acp.acp_agent_tools", "create_invoke_acp_agent_tool"),
+    "preflight": ("myrm_agent_harness.toolkits.acp.runtime.acp.preflight", "preflight"),
+    "reap_orphaned_agents": ("myrm_agent_harness.toolkits.acp.runtime.orphans", "reap_orphaned_agents"),
+}
 
 __all__ = [
     "AcpError",
@@ -83,3 +120,18 @@ __all__ = [
     "preflight",
     "reap_orphaned_agents",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

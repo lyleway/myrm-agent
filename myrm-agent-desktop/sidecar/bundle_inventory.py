@@ -16,6 +16,12 @@ reads by path; `--collect-data` ships them, and `domain_manifests` lists them fo
 The data files the harness reads by `__file__` are shipped by `--collect-data`; the build does not take that on trust
 either, and bundle_verify.py looks for the files this module lists.
 
+The HTTP-server import path now loads third-party stacks lazily: the MCP SDK, LangChain/LangGraph, the HTML and image
+pipeline, and the QR/encoding helpers are imported only by the feature that needs them. PyInstaller's scan of the
+server's hidden imports still reaches them through bytecode, but a future module loaded under a computed name would
+leave one out without breaking the build. `LAZY_THIRD_PARTY_PACKAGES` names the packages measured out of
+`import app.main` for the bundle to carry and bundle_verify.py to require.
+
 The scripts of `browser_execute_script_tool` run in a worker executable of the Monty interpreter. The
 `pydantic-monty-runtime` wheel installs it into the environment's scripts directory, where no import scan looks, and the
 compiled client imports one of its own modules by name from start-up code that the scan cannot read. The bundle takes
@@ -37,6 +43,7 @@ builds and starts and then ends every terminal as soon as it opens.
 - domain_manifests: the built-in domain skill manifests, which the domain skill store reads as data
 - harness_data_files, HARNESS_DATA_DIRS: the data files the harness reads by `__file__`
 - CHANNEL_SDKS_NOT_SHIPPED, exclude_options: the channel SDKs the bundle leaves out
+- LAZY_THIRD_PARTY_PACKAGES: third-party import roots first-party code loads lazily that the bundle must still carry
 - installed_monty_worker, monty_options, monty_worker_name, MONTY_WORKER_DIR, MONTY_REQUIRED_MODULES: the Monty worker
   and client the bundle must carry
 - WINPTY_PACKAGE, winpty_options, winpty_native_files: pywinpty and the native files of it that a Windows bundle carries
@@ -104,6 +111,30 @@ CHANNEL_SDKS_NOT_SHIPPED = {
     "mautrix": LeftOut("matrix", "the Matrix client library (extra matrix)"),
     "aiohttp_socks": LeftOut("matrix", "SOCKS proxy support of the Matrix client (extra matrix)"),
 }
+
+# Third-party import roots that first-party code imports lazily: each one was loaded by `import app.main` before the
+# cold-start change (6,883 -> 4,584 modules) and is now imported only by the feature that needs it. PyInstaller must
+# still bundle them all; bundle_verify.py checks the finished PYZ and tests/architecture/test_desktop_sidecar_modules.py
+# pins each name to a real import in app/ or the harness package.
+LAZY_THIRD_PARTY_PACKAGES = (
+    "PIL",
+    "aiohttp",
+    "bs4",
+    "certifi",
+    "charset_normalizer",
+    "httpx2",
+    "langchain",
+    "langchain_core",
+    "langgraph",
+    "lxml",
+    "markdown_it",
+    "mcp",
+    "packaging",
+    "qrcode",
+    "tenacity",
+    "urllib3",
+    "uvicorn",
+)
 
 
 def installed_package_dir(python: Path, package: str) -> Path:

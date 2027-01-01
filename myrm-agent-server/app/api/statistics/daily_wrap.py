@@ -33,7 +33,6 @@ from datetime import datetime, timezone, tzinfo
 
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse
-from langchain_core.messages import HumanMessage, SystemMessage
 from myrm_agent_harness.api.config import ConfigIncompleteError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -152,6 +151,8 @@ async def _generate_wrap_via_llm(
         temperature=0.3,
         streaming=False,
     )
+
+    from langchain_core.messages import HumanMessage, SystemMessage
 
     user_prompt = _build_activity_prompt(date, sessions, approvals, cron_runs, kanban_events)
 

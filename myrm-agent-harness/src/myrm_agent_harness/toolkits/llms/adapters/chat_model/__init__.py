@@ -12,13 +12,28 @@ exception types.
 LangChain chat-model adapter layer.
 """
 
-from .exceptions import (
-    DEVELOPER_ROLE_PATTERN,
-    EmptyChoicesError,
-    EmptyStreamError,
-    StreamStallTimeoutError,
-)
-from .model import TransportChatModel, clean_model_kwargs
+from __future__ import annotations
+
+from importlib import import_module
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions import (
+        DEVELOPER_ROLE_PATTERN,
+        EmptyChoicesError,
+        EmptyStreamError,
+        StreamStallTimeoutError,
+    )
+    from myrm_agent_harness.toolkits.llms.adapters.chat_model.model import TransportChatModel, clean_model_kwargs
+
+_EXPORTS: dict[str, tuple[str, str]] = {
+    "DEVELOPER_ROLE_PATTERN": ("myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions", "DEVELOPER_ROLE_PATTERN"),
+    "TransportChatModel": ("myrm_agent_harness.toolkits.llms.adapters.chat_model.model", "TransportChatModel"),
+    "EmptyChoicesError": ("myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions", "EmptyChoicesError"),
+    "EmptyStreamError": ("myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions", "EmptyStreamError"),
+    "StreamStallTimeoutError": ("myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions", "StreamStallTimeoutError"),
+    "clean_model_kwargs": ("myrm_agent_harness.toolkits.llms.adapters.chat_model.model", "clean_model_kwargs"),
+}
 
 __all__ = [
     "DEVELOPER_ROLE_PATTERN",
@@ -28,3 +43,18 @@ __all__ = [
     "StreamStallTimeoutError",
     "clean_model_kwargs",
 ]
+
+
+def __getattr__(name: str) -> object:
+    try:
+        module_name, attr_name = _EXPORTS[name]
+    except KeyError as exc:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}") from exc
+
+    value = getattr(import_module(module_name), attr_name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted(set(__all__ + [name for name in globals() if not name.startswith("_")]))

@@ -25,7 +25,7 @@ import base64
 import io
 import wave
 from datetime import UTC, datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
@@ -38,12 +38,20 @@ from app.ai_agents.media_tools.media_persist import create_media_persist_callbac
 from app.config.deploy_mode import is_local_mode
 from app.core.media.reference import parse_media_reference
 from app.database.dto import ChatCreate
-from app.lifecycle.task_worker import get_task_store
 from app.services.agent.agent_service import AgentService
 from app.services.chat.chat_service import ChatService
-from app.tasks.executors.image_executor import image_task_result
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.tasks import SQLiteTaskStore
 
 router = APIRouter()
+
+
+def get_task_store() -> "SQLiteTaskStore":
+    """Lazy task-store accessor: the task worker stays off the fixture module import path."""
+    from app.lifecycle.task_worker import get_task_store as _get
+
+    return _get()
 
 MediaKind = Literal["image", "video", "image_edit", "tts"]
 MediaAddress = Literal["media", "file", "expired"]
@@ -109,6 +117,8 @@ async def _store(chat_id: str, kind: MediaKind) -> str:
 
 def _task_result(kind: Literal["image", "video"], reference: str) -> dict[str, object]:
     if kind == "image":
+        from app.tasks.executors.image_executor import image_task_result
+
         return image_task_result(reference, "image/png", prompt=_PROMPT, model=_MODEL, latency_ms=1)
     data, mime_type = _asset("video")
     result = VideoResult(

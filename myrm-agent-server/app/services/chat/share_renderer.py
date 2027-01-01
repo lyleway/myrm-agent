@@ -26,6 +26,7 @@ import asyncio
 import html
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.api import as_utc, redact_sensitive_text
 from sqlalchemy import select
@@ -38,8 +39,18 @@ from app.database.models.agent import Agent
 from app.services.chat.chat_helpers import exported_user_text, is_wakeup_notice
 from app.services.chat.chat_service import ChatService
 
+if TYPE_CHECKING:
+    from markdown_it import MarkdownIt
+
 # A message keeps its line breaks, and a wide table scrolls inside its message bubble.
-_md = build_share_markdown(breaks=True)
+_md: MarkdownIt | None = None
+
+
+def _markdown_renderer() -> MarkdownIt:
+    global _md
+    if _md is None:
+        _md = build_share_markdown(breaks=True)
+    return _md
 
 _OG_DESC_MAX = 200
 
@@ -136,7 +147,7 @@ def _render_message(role: str, content: str, ts: datetime, chrome: _Chrome) -> s
     role_label = chrome.you if role == "user" else chrome.assistant
     role_class = "user" if role == "user" else "assistant"
     time_str = _format_ts(ts)
-    body_html = _md.render(content) if role == "assistant" else f"<p>{_esc(content)}</p>"
+    body_html = _markdown_renderer().render(content) if role == "assistant" else f"<p>{_esc(content)}</p>"
     return f"""<div class="msg {role_class}">
 <div class="msg-header"><span class="role">{role_label}</span><span class="time">{time_str}</span></div>
 <div class="msg-body">{body_html}</div>

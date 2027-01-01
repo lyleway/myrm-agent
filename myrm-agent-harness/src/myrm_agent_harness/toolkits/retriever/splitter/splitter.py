@@ -19,10 +19,11 @@ and produces token-bounded Document chunks with contextual metadata.
 
 """
 
+from __future__ import annotations
+
 import logging
 import time
-
-from langchain_core.documents import Document
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.retriever.splitter.chunk_processor import (
     detect_content_type,
@@ -35,6 +36,9 @@ from myrm_agent_harness.toolkits.retriever.splitter.smart_markdown_header_text_s
     SmartMarkdownHeaderTextSplitter,
 )
 from myrm_agent_harness.utils.text_utils import detect_language, get_token_count
+
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
 logger = logging.getLogger(__name__)
 
@@ -251,6 +255,8 @@ class TextChunker:
         Returns:
             Chunked document list
         """
+        from langchain_core.documents import Document
+
         if not text or not isinstance(text, str):
             return []
 
