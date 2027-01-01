@@ -26,6 +26,7 @@ _ISOLATED = {
     "kimi": ({"KIMI_CODE_HOME": str(_ROOT)}, _ROOT),
     # OpenCode's variable is the XDG data directory, under which it keeps its own ``opencode`` directory.
     "opencode": ({"XDG_DATA_HOME": str(_ROOT)}, _ROOT / "opencode"),
+    "pi": ({"PI_CODING_AGENT_DIR": str(_ROOT)}, _ROOT),
 }
 
 # What the host sets on every launch of an agent, over the configured environment (``drivers.host_env``).
@@ -48,6 +49,7 @@ class TestResolveHome:
             ("qwen", ".qwen"),
             ("kimi", ".kimi-code"),
             ("opencode", ".local/share/opencode"),
+            ("pi", ".pi/agent"),
         ],
     )
     def test_without_a_variable_it_is_a_directory_of_the_users_home(self, backend: str, expected: str) -> None:

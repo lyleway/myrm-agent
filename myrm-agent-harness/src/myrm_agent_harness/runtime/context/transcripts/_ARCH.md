@@ -16,7 +16,7 @@
 | `__init__.py` | 入口 | 解析器、路径重锚器、规约器与规范数据结构的门面；会话来源模块要启动 Agent 进程，不在门面里导入，由使用方从各自模块导入 | ✅ |
 | `types.py` | 核心 | 统一多轮对话数据模型（`CanonicalTranscriptTurn`、`CanonicalToolCall`、`TranscriptParseResult`）与 `arguments_of` | ✅ |
 | `sessions.py` | 核心 | 会话来源契约：`SessionSource` 协议（`list_sessions` / `read_session`）、`SessionPage`、`SessionSummary`、`SessionSourceError`（NOT_FOUND / INVALID_CURSOR / UNSUPPORTED / UNAVAILABLE / TOO_LARGE）、`title_of` | ✅ |
-| `session_sources.py` | 核心 | `open_session_source(name, config)`：由命令所属的 Agent 契约（`DriverSpec`）选来源——`app_server` → Codex，`acp` → ACP，`claude` → 转录文件；不认识的命令没有来源 | ✅ |
+| `session_sources.py` | 核心 | `open_session_source(name, config)`：由命令所属的 Agent 契约（`DriverSpec`）选来源——`app_server` → Codex，`acp` → ACP，`claude` → 转录文件；`bridge_state` 的 Agent（Pi）没有来源；不认识的命令没有来源 | ✅ |
 | `codex_sessions.py` | 核心 | Codex 来源：每次调用起一个 `codex app-server`（不登录、不发密钥），经 `thread/list`（官方排序、游标、`cwd` 过滤，两种路径写法都认）与 `thread/read` + `thread/turns/list` 读取，调用结束即停 | ✅ |
 | `codex_items.py` | 核心 | Codex 线程条目 → 规范回合：用户消息、助手文本、推理、命令、文件改动、MCP 与动态工具调用、网页搜索 | ✅ |
 | `acp_sessions.py` | 核心 | ACP 来源：只在 Agent 在 `initialize` 里同时声明 `session/list` 与 `loadSession` 时才有会话可取；按文件夹找会话，Agent 在中性目录启动，文件夹只作为协议参数传入（不运行项目级工具服务与钩子），`session/load` 的回放即转录 | ✅ |

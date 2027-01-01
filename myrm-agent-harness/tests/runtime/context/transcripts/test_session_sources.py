@@ -70,3 +70,9 @@ def test_an_acp_agent_is_read_through_its_own_session_list(command: str) -> None
 )
 def test_an_agent_that_keeps_no_conversation_a_host_may_read_has_no_source(config: RuntimeConfig) -> None:
     assert open_session_source("agent", config) is None
+
+
+@pytest.mark.parametrize("command", ["pi-acp", "/usr/local/bin/pi-acp"])
+def test_an_agent_whose_adapter_index_every_account_shares_has_no_source(command: str) -> None:
+    """Reading Pi's conversations would spawn it outside the ask-proof gate, and record them with no account."""
+    assert open_session_source("pi", RuntimeConfig(backend_type="acp", command=command)) is None

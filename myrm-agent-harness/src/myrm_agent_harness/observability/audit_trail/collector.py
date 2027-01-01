@@ -92,7 +92,7 @@ class DualTrackAuditCollector:
             existing = self._active_intents.pop(entry_id, None)
             if existing is None:
                 # Search back in historical entries
-                for idx, item in enumerate(self._entries):
+                for item in self._entries:
                     if item.entry_id == entry_id:
                         existing = item
                         break
@@ -143,7 +143,7 @@ class DualTrackAuditCollector:
         with self._lock:
             existing = self._active_intents.pop(entry_id, None)
             if existing is None:
-                for idx, item in enumerate(self._entries):
+                for item in self._entries:
                     if item.entry_id == entry_id:
                         existing = item
                         break

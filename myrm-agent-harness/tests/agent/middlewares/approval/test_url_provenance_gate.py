@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from myrm_agent_harness.agent.security.guards.url_provenance_gate import (
     carries_data_shape,
     has_url_provenance,

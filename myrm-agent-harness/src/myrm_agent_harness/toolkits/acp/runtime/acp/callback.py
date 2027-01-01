@@ -128,6 +128,20 @@ def _tool_output_text(content: object) -> str:
     return "\n".join(lines)
 
 
+def _tool_output(update: object, content: object) -> str:
+    """The readable output of a finished tool call: its content's text, else the terminal output its metadata carries.
+
+    A shell that runs in a terminal keeps its output in the metadata of the update; its content is a reference to that
+    terminal, which carries no text, so the content alone would leave the result of the call empty.
+    """
+    text = _tool_output_text(content)
+    if text:
+        return text
+    meta = _get_attr(update, "field_meta", "_meta")
+    terminal = meta.get("terminal_output") if isinstance(meta, dict) else None
+    return terminal if isinstance(terminal, str) else ""
+
+
 class AcpCallbackHandler(RefusedCallbacks):
     """Implements acp.Client callbacks for the ACP runtime; the callbacks it does not serve are refused by its base.
 
@@ -239,7 +253,7 @@ class AcpCallbackHandler(RefusedCallbacks):
                         RuntimeEventType.TOOL_RESULT,
                         self._session_id,
                         tool_call_id=tool_id,
-                        output=_tool_output_text(content),
+                        output=_tool_output(update, content),
                         is_error=(status == "failed"),
                     )
                 )

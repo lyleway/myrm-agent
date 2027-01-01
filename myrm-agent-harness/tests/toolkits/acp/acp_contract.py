@@ -24,18 +24,19 @@ ACP_ARGS: dict[str, tuple[str, ...]] = {
 SESSION_CAPABILITIES = ("list", "delete", "additional_directories", "fork", "resume", "close")
 
 # The session capabilities each agent advertised when it was measured: kimi 2.9.1 and opencode 2.4.5 on 2026-12-08,
-# gemini 0.71.1 and qwen 0.28.6 on 2026-11-26.
+# gemini 0.71.1 and qwen 0.28.6 on 2026-11-26, pi-acp 0.0.34 to 0.0.36 on 2026-12-22 (the ones all three share).
 ADVERTISED_SESSION_CAPABILITIES: dict[str, frozenset[str]] = {
     "kimi": frozenset({"list", "delete", "additional_directories", "fork", "resume", "close"}),
     "opencode": frozenset({"list", "delete", "additional_directories", "fork", "resume", "close"}),
     "gemini": frozenset(),
     "qwen": frozenset({"list", "resume"}),
+    "pi": frozenset({"list", "delete"}),
 }
 
 # The agents whose answer said ``mcpCapabilities.http`` is false when it was measured. The runtime reads that answer and
 # names an HTTP MCP server of such an agent as not attached instead of handing it over, so the judge does not ask them
-# for it.
-WITHOUT_HTTP_MCP: frozenset[str] = frozenset()
+# for it. pi-acp answers false for both http and sse.
+WITHOUT_HTTP_MCP: frozenset[str] = frozenset({"pi"})
 
 
 def handshake_gaps(agent: str, init: InitializeResponse, *, protocol_version: int) -> list[str]:

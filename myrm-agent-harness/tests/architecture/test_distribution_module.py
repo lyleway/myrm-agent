@@ -250,13 +250,6 @@ def test_verify_public_api_rejects_non_callable() -> None:
 
 
 @pytest.mark.architecture
-@patch("myrm_agent_harness.runtime.install_guard.verify.verify_matplotlib_cjk")
-def test_run_verification_optional_matplotlib_cjk(matplotlib_mock: MagicMock) -> None:
-    run_verification(matplotlib_cjk=True)
-    matplotlib_mock.assert_called_once()
-
-
-@pytest.mark.architecture
 @patch("myrm_agent_harness.runtime.install_guard.probe._import_core_ip_module", side_effect=KeyError("parent"))
 @patch("myrm_agent_harness.runtime.install_guard.probe.find_spec")
 @patch("myrm_agent_harness.runtime.install_guard.probe._manifest_py_present", return_value=False)

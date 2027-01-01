@@ -16,7 +16,8 @@
 runtime/context/transcripts/session_sources.py
 Which agents keep readable conversations is decided here and nowhere else: a caller asks for a source and acts on None.
 An agent is read the way its transport says (Codex's app server, an ACP agent's ``session/list``), and only Claude Code,
-which has no command that lists its conversations, is read from its files.
+which has no command that lists its conversations, is read from its files. An agent whose adapter keeps one index for
+every account (``bridge_state``) is read by none.
 """
 
 from __future__ import annotations
@@ -36,6 +37,9 @@ def open_session_source(name: str, config: RuntimeConfig) -> SessionSource | Non
     if config.command is None:
         return None
     spec = command_driver(config.command)
+    if spec is not None and spec.bridge_state:
+        # An import spawns the agent outside the ask-proof gate, and a record it writes names no account.
+        return None
     match spec.transport if spec is not None else config.backend_type:
         case "app_server":
             return CodexSessionSource(name, config)

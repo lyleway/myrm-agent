@@ -29,11 +29,13 @@ from app.config.deploy_mode import DeployMode, get_deploy_mode, is_local_mode, i
 #   kimi    Its subscription terms limit it to personal, interactive use; the terms of its API-key route were not read.
 #   opencode  Without a login it sends prompts to its own hosted free models at opencode.ai, which a user of a managed
 #           deployment would not know of; the terms of those models were not read.
+#   pi      It signs in to whichever model provider the user picks, and the terms of those providers were not read; a
+#           managed deployment has no route for a key of its own to reach it.
 #   gemini, qwen   hosting terms not verified: neither blocked nor cleared by this table.
 #
 # The rule lives in the server, not in the harness: the harness runs any agent it is told to, and which of them a
 # deployment may offer is a decision of whoever operates it.
-_HOSTED_BLOCKED_EXTERNAL_BACKENDS: frozenset[str] = frozenset({"claude", "codex", "kimi", "opencode"})
+_HOSTED_BLOCKED_EXTERNAL_BACKENDS: frozenset[str] = frozenset({"claude", "codex", "kimi", "opencode", "pi"})
 
 
 @dataclass(frozen=True, slots=True)

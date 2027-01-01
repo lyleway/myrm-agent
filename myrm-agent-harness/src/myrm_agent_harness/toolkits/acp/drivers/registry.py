@@ -23,6 +23,7 @@ import re
 from collections.abc import Iterable, Mapping
 
 from myrm_agent_harness.toolkits.acp.drivers.spec import (
+    AcpAdapter,
     DriverSpec,
     InlineConfig,
     PermissionFlags,
@@ -189,6 +190,33 @@ _SPECS: tuple[DriverSpec, ...] = (
         permission_flags=PermissionFlags(
             names=frozenset({"--auto", "--yolo", "--dangerously-skip-permissions"}), value_names=frozenset()
         ),
+    ),
+    DriverSpec(
+        backend="pi",
+        title="Pi",
+        default_name="pi-coding-agent",
+        description="Pi coding agent, driven through its pi-acp bridge",
+        npm_package="@earendil-works/pi-coding-agent",
+        home_env="PI_CODING_AGENT_DIR",
+        home_dir=".pi/agent",
+        credential_files=("auth.json",),
+        # Pi logs in from its own prompt (``/login``), so no command starts the login.
+        login_args=(),
+        logout_args=None,
+        api_key_env=(),
+        transport="acp",
+        # Pi has no permission system (its README says so), so nothing shows that it asks: only ``allow_all`` runs it.
+        acp_no_ask_proof=True,
+        # The bridge is pinned to the release the contract was measured against; Pi itself installs its newest release.
+        adapter=AcpAdapter(package="pi-acp", version="0.0.36", executable="pi-acp"),
+        # The adapter keeps its session index in the process's home, shared by every account (``bridge_state``).
+        bridge_state=True,
+        # The oldest bridge the host speaks to: its ``initialize`` reply is the one the contract was checked against.
+        minimum_version=(0, 0, 34),
+        # Pi takes no approval flag: the host owns none of its arguments.
+        permission_flags=PermissionFlags(names=frozenset(), value_names=frozenset()),
+        # ``pi`` is too short to find anywhere in a name: ``copilot`` and ``spinner`` must not resolve to Pi.
+        match_whole_word=True,
     ),
 )
 

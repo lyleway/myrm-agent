@@ -11,8 +11,8 @@ import time
 from pathlib import Path
 
 import pytest
+
 from myrm_agent_harness.agent.security.jit_gate import (
-    AssetContentFingerprint,
     AssetTamperedDuringApprovalError,
     AssetType,
     JITDualVerificationGate,

@@ -24,11 +24,11 @@ from tests.toolkits.acp.cli_contract import agent_binary
 
 from ._real_agents import SCRIPTED_AGENTS, ScriptedAgent, asking_agents, default_mode, scripted_pool
 
-# How the test agent of ``ADAPTER_ENGINE`` is pointed at its scripted model: by a file below its home alone.
+# How the test agent of ``ADAPTER_ENGINE`` is pointed at its scripted model: by a file in its home alone.
 _ADAPTER_SCRIPT = ScriptedAgent(
     api=FakeOpenAiChatApi,
     env=lambda url: {},
-    files=lambda url: {".relay/models.json": json.dumps({"baseUrl": f"{url}/v1"})},
+    files=lambda url: {"models.json": json.dumps({"baseUrl": f"{url}/v1"})},
 )
 
 
@@ -94,9 +94,12 @@ def test_a_scripted_model_of_an_agent_the_registry_does_not_know_is_named(monkey
     ]
 
 
-def test_the_registered_agents_are_run_as_safe_and_are_all_asking_agents() -> None:
-    assert {name: default_mode(name) for name in SCRIPTED_AGENTS} == dict.fromkeys(SCRIPTED_AGENTS, "safe")
-    assert asking_agents() == sorted(SCRIPTED_AGENTS)
+def test_the_registered_agents_that_show_they_ask_are_run_as_safe_and_pi_as_allow_all() -> None:
+    assert {name: default_mode(name) for name in SCRIPTED_AGENTS} == {
+        **dict.fromkeys(SCRIPTED_AGENTS, "safe"),
+        "pi": "allow_all",
+    }
+    assert asking_agents() == ["gemini", "kimi", "opencode", "qwen"]
 
 
 @pytest.mark.usefixtures("adapter_engine")
@@ -133,6 +136,20 @@ def test_a_pool_writes_the_files_an_agent_reads_its_scripted_model_from_below_it
     scripted_pool("relay", api, tmp_path)
 
     assert json.loads((tmp_path / ".relay" / "models.json").read_text()) == {"baseUrl": f"{api.base_url}/v1"}
+
+
+@pytest.mark.usefixtures("adapter_engine")
+def test_a_pool_run_as_an_account_writes_the_files_into_that_accounts_home(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(SCRIPTED_AGENTS, "relay", _ADAPTER_SCRIPT)
+    _on_path(monkeypatch, "relay", "relay-acp")
+    account = tmp_path / "account"
+
+    scripted_pool("relay", FakeOpenAiChatApi(), tmp_path, account_home=account)
+
+    assert (account / "models.json").is_file()
+    assert not (tmp_path / ".relay").exists()
 
 
 @pytest.mark.usefixtures("adapter_engine")

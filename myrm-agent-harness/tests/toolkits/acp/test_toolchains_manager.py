@@ -264,7 +264,7 @@ class TestNpmInstall:
     async def test_unknown_backend_is_an_error_not_a_success(self, manager: IsolatedToolchainManager) -> None:
         with pytest.raises(
             ToolchainError,
-            match=r"Unknown backend 'not-a-backend'\. Known: claude, codex, gemini, kimi, opencode, qwen\.",
+            match=r"Unknown backend 'not-a-backend'\. Known: claude, codex, gemini, kimi, opencode, pi, qwen\.",
         ):
             await _run(manager, "not-a-backend")
 

@@ -46,7 +46,16 @@ def _registered(configs: list[dict[str, object]]) -> list[str]:
     return [call.args[0] for call in pool.register.call_args_list]
 
 
-_BLOCKED_COMMANDS = ["claude", "codex", "/usr/local/bin/claude", "C:\\tools\\codex.cmd", "claude-code", "CODEX"]
+_BLOCKED_COMMANDS = [
+    "claude",
+    "codex",
+    "/usr/local/bin/claude",
+    "C:\\tools\\codex.cmd",
+    "claude-code",
+    "CODEX",
+    "pi",
+    "/usr/local/bin/pi-acp",
+]
 
 
 class TestASandboxDoesNotRunBlockedAgents:
