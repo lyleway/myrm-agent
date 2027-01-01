@@ -190,9 +190,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
             }
             runtime::local_service::LocalServiceProbe::UnverifiedConflict(reason) => {
                 backend_start_state.store(2, std::sync::atomic::Ordering::SeqCst);
-                let error = format!(
-                    "A local Myrm service identity exists but could not be verified: {reason}. Refusing to start a desktop backend to avoid a data directory conflict."
-                );
+                let error = managed_service_conflict_message(&reason);
                 eprintln!("❌ {error}");
                 tray::update_native_tray_status(
                     &backend_app,
@@ -258,6 +256,7 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                 // A fast failure (foreign process owns the port) must keep the shell's error modal; a normal
                 // cold start is still "starting" after 2s and navigates without waiting for the backend.
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+                let service_probe_deadline = deadline + std::time::Duration::from_secs(2);
                 loop {
                     match backend_start_state_for_frontend.load(std::sync::atomic::Ordering::SeqCst)
                     {
@@ -270,9 +269,12 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                             let service_resolved = app_handle
                                 .try_state::<runtime::LocalServiceState>()
                                 .is_none_or(|state| state.is_resolved());
-                            if service_resolved {
+                            if service_resolved
+                                || std::time::Instant::now() >= service_probe_deadline
+                            {
                                 break;
                             }
+                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                         }
                         _ => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
                     }
@@ -309,6 +311,12 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     runtime::handle_startup_args(app.handle());
 
     Ok(())
+}
+
+fn managed_service_conflict_message(reason: &str) -> String {
+    format!(
+        "A local Myrm service identity exists but could not be verified: {reason}. Refusing to start a desktop backend to avoid a data directory conflict. Recover with: myrm service status, myrm service restart, or myrm service uninstall."
+    )
 }
 
 /// 把 SIGTERM / SIGINT 接入统一停机流程（仅 Unix；Windows 关闭走窗口/托盘事件）。
@@ -437,5 +445,17 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn managed_service_conflict_message_names_recovery_commands() {
+        let message = super::managed_service_conflict_message("identity mismatch");
+        assert!(message.contains("identity mismatch"));
+        assert!(message.contains("myrm service status"));
+        assert!(message.contains("myrm service restart"));
+        assert!(message.contains("myrm service uninstall"));
     }
 }

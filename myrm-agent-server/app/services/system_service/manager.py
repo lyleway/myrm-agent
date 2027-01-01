@@ -245,6 +245,12 @@ class ServiceManager:
         parsed = parse_unit_data_dir(self.context.unit_path(), self.context.platform)
         return parsed if parsed is not None else self.context.data_dir
 
+    def _clear_stale_service_identity(self, data_dir: Path | None = None) -> None:
+        target = data_dir if data_dir is not None else self._configured_data_dir()
+        record = read_service_record(target)
+        if record is not None and not record_is_live(record):
+            clear_service_identity(record.instance_id, data_dir=target)
+
     def install(self) -> OperationOutcome:
         self._validate_install()
         spec = self.context.spec()
@@ -321,9 +327,7 @@ class ServiceManager:
                 "systemctl --user daemon-reload",
             )
             self._run("systemctl", "--user", "reset-failed", SERVICE_UNIT)
-        record = read_service_record(configured_data_dir)
-        if record is not None and not record_is_live(record):
-            clear_service_identity(record.instance_id, data_dir=configured_data_dir)
+        self._clear_stale_service_identity(configured_data_dir)
         messages.append(f"Uninstalled {unit_path}" if was_installed else "Service was not installed")
         return OperationOutcome(self.status(), tuple(messages))
 
@@ -365,6 +369,7 @@ class ServiceManager:
                 self._run("systemctl", "--user", "stop", SERVICE_UNIT),
                 "systemctl --user stop",
             )
+        self._clear_stale_service_identity()
         return OperationOutcome(self.status())
 
     def restart(self) -> OperationOutcome:
