@@ -17,11 +17,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 
-class InvariantSeverity(str, Enum):
+class InvariantSeverity(StrEnum):
     """Severity of a detected invariant violation."""
 
     ERROR = "ERROR"

@@ -225,10 +225,9 @@ class TestStartupTimer:
         timer = StartupTimer()
 
         with pytest.raises(ValueError):
-            async with timer.phase("critical"):
-                async with timer.task("failing_task"):
-                    await asyncio.sleep(0.01)
-                    raise ValueError("test error")
+            async with timer.phase("critical"), timer.task("failing_task"):
+                await asyncio.sleep(0.01)
+                raise ValueError("test error")
 
         # Both phase and task timing should be recorded
         assert "critical" in timer.metrics.phase_timings

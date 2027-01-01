@@ -16,14 +16,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 @dataclass(slots=True)
 class ScratchpadDraft:
     title: str
     content: str
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
     temporary_tags: list[str] = field(default_factory=list)
     referenced_uris: list[str] = field(default_factory=list)
 
@@ -73,7 +73,7 @@ class ScratchpadPromotionEngine:
                 relative_path="docs/scratchpad_origin.md",
                 content=(
                     f"# Original Scratchpad: {draft.title}\n\n"
-                    f"- Promoted At: {datetime.now(timezone.utc).isoformat()}\n"
+                    f"- Promoted At: {datetime.now(UTC).isoformat()}\n"
                     f"- Tags: {', '.join(draft.temporary_tags) if draft.temporary_tags else 'None'}\n\n"
                     f"## Content\n\n{draft.content}\n"
                 ),
@@ -107,7 +107,7 @@ class ScratchpadPromotionEngine:
 
         provenance = {
             "source": "scratchpad",
-            "promoted_at": datetime.now(timezone.utc).isoformat(),
+            "promoted_at": datetime.now(UTC).isoformat(),
             "original_title": draft.title,
         }
 

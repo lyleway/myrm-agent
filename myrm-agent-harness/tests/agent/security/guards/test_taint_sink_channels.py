@@ -15,7 +15,6 @@ from collections.abc import Iterator
 import pytest
 
 from myrm_agent_harness.agent.middlewares.approval._cron_policy import cron_never_class
-from myrm_agent_harness.agent.security.guards.taint_tracker import reset_taint_session
 from myrm_agent_harness.agent.security.guards.taint_tracker import (
     TAINT_SINK_POLICIES,
     TaintLabel,
