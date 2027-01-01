@@ -157,6 +157,6 @@ class HostSessionAndCredentialsTest {
             "extensions":{"timeout":{"seconds":60,"expiresAt":1800000060,"behavior":"deny"},"approval":{"requestId":"req-1","sessionKey":"s","batchSize":1},"displayMode":"approval"}
             }}
 
-            """.trimIndent(),
+            """.trimIndent().replace("\n", " "),
         )!!
 }

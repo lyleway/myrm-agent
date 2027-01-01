@@ -106,7 +106,12 @@ class HandshakeTransportTest {
                     assertEquals(200, sessionsResponse.status.toInt())
                     assertEquals(ResponseKind.JSON, sessionsResponse.kind)
                     val sessionsText = SecureApiClient.bodyText(sessionsResponse)
-                    assertFalse(sessionsText.contains(pair.token))
+                    val rawSessions = recording.responses().last()
+                    assertFalse(String(rawSessions.body, Charsets.UTF_8).contains(pair.token))
+                    assertEquals(
+                        "application/e2ee+json",
+                        rawSessions.headers.first { it.name.equals("content-type", ignoreCase = true) }.value,
+                    )
                     val sessionsDto = parseMobileSessionsResponse(sessionsText)
                     assertEquals(1, sessionsDto.activeSessions.size)
                     assertEquals("chat-live", sessionsDto.activeSessions.first().chatId)
