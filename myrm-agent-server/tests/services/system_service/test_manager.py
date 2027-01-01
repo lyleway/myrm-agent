@@ -109,6 +109,35 @@ def test_install_requires_launcher_and_frontend_dist(tmp_path: Path) -> None:
         manager2.install()
 
 
+def test_stop_clears_a_stale_service_owner_record(tmp_path: Path) -> None:
+    import json
+
+    from app.services.system_service.models import SERVICE_KIND, SERVICE_OWNER_FILE, SERVICE_SCHEMA
+
+    context = make_context(tmp_path, "macos")
+    context.data_dir.mkdir(parents=True, exist_ok=True)
+    owner = context.data_dir / SERVICE_OWNER_FILE
+    owner.write_text(
+        json.dumps(
+            {
+                "schema": SERVICE_SCHEMA,
+                "kind": SERVICE_KIND,
+                "pid": 999_999_999,
+                "boot": 1.0,
+                "started": 1.0,
+                "host": "127.0.0.1",
+                "port": context.port,
+                "data_dir": str(context.data_dir.resolve()),
+                "instance_id": "stale",
+            }
+        ),
+        encoding="utf-8",
+    )
+    manager = ServiceManager(context, runner=FakeRunner(), health_fetcher=_healthy_fetcher)
+    manager.stop()
+    assert not owner.exists()
+
+
 def test_start_fails_when_service_exits_immediately(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from app.services.system_service import manager as manager_module
 
