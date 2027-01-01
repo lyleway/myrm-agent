@@ -17,10 +17,12 @@
 |------|------|
 | `HostIdentity.swift` | 由 origin/channel/relayDeviceId 推导稳定 `profileId`；构造 `HostProfile`；`ProjectSummary` 仅消费 `RegisteredProject` 的 id/name；桌面公钥 SHA-256 指纹格式化；`HostRecord`/`HostStore` 及 UserDefaults/内存实现 |
 | `HandshakeCoordinator.swift` | actor 单飞：并发首请求只创建一个 leader 发送 `e2ee_hello`， follower/其他调用等待同一结果；失败清理后进行中的尝试 |
-| `HostSession.swift` | 每宿主运行时：`SealedHTTPClient`、`ApprovalCoordinator`、可取消 SSE 包装、`refreshPairToken`/`adoptControlToken`/`spawnSession` 与 `close()` |
+| `HostTokenVault.swift` | 在宿主命名空间内保存 hub-list 令牌与按 chat 索引的 control 令牌；`seedFromCoreStore` 从核心凭据播种、刷新令牌后同步更新、移除宿主时清理 |
+| `HostSession.swift` | 每宿主运行时：`SealedHTTPClient`、`ApprovalCoordinator`、可取消 SSE 包装、`activateHubToken`/`activateChatToken`/`refreshPairToken`/`spawnSession` 与 `close()` |
 | `HostRegistry.swift` | 多宿主注册/选择/移除/恢复；每宿主 `NamespacedCredentialStore`；切换前创建新会话后关闭旧会话；移除时清理命名空间凭据；`updateProjects` 校验 |
 
 ## 约束
 
-- 禁止保存原始配对链接或 token 到 `HostStore`；桌面公钥与配对令牌只经 Rust 核写入注入的 `CredentialStore`。
+- 禁止保存原始配对链接或 token 到 `HostStore`；桌面公钥、核心配对令牌与 UI 级 hub/chat 令牌都只写入宿主命名空间内的注入 `CredentialStore`。
 - 宿主切换必须同步关闭上一会话的 SSE 注册并清空审批；`HostSession.close()` 负责取消流、清空审批与失效传输。
+- 重新配对当前活动宿主会关闭旧会话并清空 `activeHostID`，随后选择宿主时按新凭据创建客户端。

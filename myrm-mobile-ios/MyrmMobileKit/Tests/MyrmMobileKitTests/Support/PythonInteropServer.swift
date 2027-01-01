@@ -145,6 +145,10 @@ final class PythonInteropServer {
         stopped = true
         if process.isRunning {
             process.terminate()
+            let killer = ProcessKiller(process)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
+                killer.killIfRunning()
+            }
             process.waitUntilExit()
         }
         stdoutPipe.fileHandleForReading.closeFile()
@@ -180,6 +184,23 @@ final class PythonInteropServer {
         var buffer = Data()
         let deadline = Date().addingTimeInterval(20)
         while Date() < deadline {
+            var descriptor = pollfd(
+                fd: handle.fileDescriptor,
+                events: Int16(POLLIN),
+                revents: 0
+            )
+            let ready = poll(&descriptor, 1, 200)
+            if ready == 0 {
+                continue
+            }
+            if ready < 0 {
+                if errno == EINTR {
+                    continue
+                }
+                break
+            }
+            let interesting = Int16(POLLIN | POLLHUP | POLLERR)
+            guard (descriptor.revents & interesting) != 0 else { continue }
             let chunk = handle.availableData
             if chunk.isEmpty {
                 break
@@ -262,5 +283,20 @@ final class PythonInteropServer {
             throw PythonInteropServerError.spawnFailed("getsockname() failed")
         }
         return Int(UInt16(bigEndian: address.sin_port))
+    }
+}
+
+
+private final class ProcessKiller: @unchecked Sendable {
+    private let process: Process
+
+    init(_ process: Process) {
+        self.process = process
+    }
+
+    func killIfRunning() {
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+        }
     }
 }

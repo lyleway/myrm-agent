@@ -105,6 +105,42 @@ final class HostRegistryTests: XCTestCase {
         XCTAssertTrue(keys.contains { $0.hasPrefix("\(hostB.profileID):myrm-mobile-core:") })
     }
 
+    func testRepairingActiveHostClosesOldSessionAndUsesNewToken() throws {
+        let registry = makeRegistry()
+        let oldToken = TestFixtures.pairToken(jti: "old-jti")
+        let oldRecord = try registry.addHost(
+            pairingLink: TestFixtures.pairingLink(origin: "https://phone.example", token: oldToken)
+        )
+        let oldSession = try registry.selectHost(id: oldRecord.profileID)
+        XCTAssertEqual(oldSession.client.pairTokenClaims()?.jti, "old-jti")
+
+        let newToken = TestFixtures.pairToken(jti: "new-jti")
+        let newRecord = try registry.addHost(
+            pairingLink: TestFixtures.pairingLink(origin: "https://phone.example", token: newToken)
+        )
+        XCTAssertEqual(newRecord.profileID, oldRecord.profileID)
+        XCTAssertFalse(oldSession.isActive)
+        XCTAssertNil(registry.activeHostID())
+
+        let newSession = try registry.selectHost(id: newRecord.profileID)
+        XCTAssertFalse(newSession === oldSession)
+        XCTAssertEqual(newSession.client.pairTokenClaims()?.jti, "new-jti")
+    }
+
+    func testUpdatePairTokenExpiryPersists() throws {
+        let registry = makeRegistry()
+        let record = try registry.addHost(pairingLink: TestFixtures.pairingLink())
+        let updated = try registry.updatePairTokenExpiry(
+            hostID: record.profileID,
+            expiresAt: 1_950_000_000
+        )
+        XCTAssertEqual(updated.pairTokenExpiresAt, 1_950_000_000)
+        XCTAssertEqual(registry.host(id: record.profileID)?.pairTokenExpiresAt, 1_950_000_000)
+        XCTAssertThrowsError(try registry.updatePairTokenExpiry(hostID: "missing", expiresAt: nil)) { error in
+            XCTAssertEqual(error as? HostRegistryError, .unknownHost("missing"))
+        }
+    }
+
     func testRemovingActiveHostClearsRecordAndCredentials() throws {
         let credentials = MemoryCredentialStore()
         let registry = makeRegistry(credentials: credentials)
@@ -112,6 +148,12 @@ final class HostRegistryTests: XCTestCase {
         let hostB = try registry.addHost(pairingLink: TestFixtures.pairingLink(origin: "https://b.example"))
         let sessionB = try registry.selectHost(id: hostB.profileID)
         XCTAssertTrue(sessionB.isActive)
+        let scopedB = NamespacedCredentialStore(base: credentials, namespace: hostB.profileID)
+        scopedB.save(
+            key: HostTokenVault.hubTokenKey,
+            value: TestFixtures.pairToken(purpose: "mobile_hub_list", jti: "hub-b")
+        )
+        scopedB.save(key: HostTokenVault.chatTokensKey, value: "{}")
 
         registry.removeHost(id: hostB.profileID)
         XCTAssertFalse(sessionB.isActive)

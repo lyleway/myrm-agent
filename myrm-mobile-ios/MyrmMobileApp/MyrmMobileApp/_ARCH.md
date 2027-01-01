@@ -18,8 +18,8 @@
 |------|------|
 | `MyrmMobileApp.swift` | `@main` App；初始化注册 `MYRM_APPROVAL`（仅前台 Review 动作）与 `MYRM_GENERAL` 通知类别 |
 | `RootView.swift` | 五标签 TabView、启动 `bootstrap()` 与顶部状态横幅 |
-| `AppModel.swift` | `@MainActor ObservableObject` 状态根；宿主配对/切换/撤销/刷新令牌；每宿主重置 UI 状态并关闭 SSE |
-| `AppModel+HubChat.swift` | Hub 会话加载、spawn 选项与新建会话、领取控制令牌、进入聊天、SSE 流处理、发送/停止指令与 turn-state 刷新 |
+| `AppModel.swift` | `@MainActor ObservableObject` 状态根；宿主配对/切换/撤销/刷新令牌（同步更新过期时间）；每宿主重置 UI 状态、取消加载任务并关闭 SSE |
+| `AppModel+HubChat.swift` | Hub 会话加载（恢复 hub-list 令牌）、spawn 选项与新建会话、进入聊天领取 control 令牌、SSE 流处理与陈旧事件过滤、发送/停止指令与 turn-state 刷新 |
 | `AppModel+Approvals.swift` | 批准/拒绝/编辑后批准；404 视为已处理；错误映射 |
 | `AppModel+Tasks.swift` | 任务与 Cron 只读加载及分面错误汇总 |
 | `MobileAPIModels.swift` | spawn/任务/Cron 解码模型、`ChatLine`、`SSEEventParser` 与 `JSONValue` 辅助 |

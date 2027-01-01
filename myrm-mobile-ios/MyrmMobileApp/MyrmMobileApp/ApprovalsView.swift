@@ -183,6 +183,7 @@ private struct ApprovalEditSheet: View {
     let chatIDOverride: String?
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var texts: [String: String]
     @State private var errorText: String?
 
@@ -236,7 +237,7 @@ private struct ApprovalEditSheet: View {
                     Button("Approve") {
                         Task { await submit() }
                     }
-                    .disabled(model.isBusy)
+                    .disabled(model.isBusy || scenePhase != .active)
                 }
             }
         }

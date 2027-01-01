@@ -108,6 +108,8 @@ public final class HostRegistry: @unchecked Sendable {
         }
         lock.lock()
         let existing = records.first { $0.profileID == profileID }
+        let wasActive = activeSession?.record.profileID == profileID
+        let previous = wasActive ? activeSession : nil
         let trimmedName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedName: String
         if let trimmedName, !trimmedName.isEmpty {
@@ -130,7 +132,12 @@ public final class HostRegistry: @unchecked Sendable {
         records.removeAll { $0.profileID == profileID }
         records.append(record)
         hostStore.saveHosts(records)
+        if wasActive {
+            activeSession = nil
+            hostStore.saveActiveHostID(nil)
+        }
         lock.unlock()
+        previous?.close()
         return record
     }
 
@@ -156,7 +163,8 @@ public final class HostRegistry: @unchecked Sendable {
         let next = HostSession(
             record: record,
             client: client,
-            transport: transportFactory()
+            transport: transportFactory(),
+            credentials: scoped
         )
         activeSession = next
         hostStore.saveActiveHostID(id)
@@ -193,9 +201,34 @@ public final class HostRegistry: @unchecked Sendable {
         scoped.delete(keys: [
             "myrm-mobile-core:\(id):desktop_public_key",
             "myrm-mobile-core:\(id):pair_token",
+            HostTokenVault.hubTokenKey,
+            HostTokenVault.chatTokensKey,
         ])
         lock.unlock()
         previous?.close()
+    }
+
+    @discardableResult
+    public func updatePairTokenExpiry(hostID: String, expiresAt: Int64?) throws -> HostRecord {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let index = records.firstIndex(where: { $0.profileID == hostID }) else {
+            throw HostRegistryError.unknownHost(hostID)
+        }
+        let old = records[index]
+        let updated = HostRecord(
+            profileID: old.profileID,
+            displayName: old.displayName,
+            baseURL: old.baseURL,
+            channelCode: old.channelCode,
+            relayDeviceID: old.relayDeviceID,
+            projects: old.projects,
+            publicKeyFingerprint: old.publicKeyFingerprint,
+            pairTokenExpiresAt: expiresAt
+        )
+        records[index] = updated
+        hostStore.saveHosts(records)
+        return updated
     }
 
     @discardableResult

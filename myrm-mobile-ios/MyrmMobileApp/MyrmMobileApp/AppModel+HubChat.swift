@@ -1,6 +1,6 @@
 // [INPUT] `HostSession` sealed HTTP/SSE APIs, spawn endpoints and chat stream events.
 // [OUTPUT] Hub loading, session spawn, chat stream lifecycle, turn steering/cancellation and SSE handling.
-// [POS] Chat/logic extension of `AppModel`; all writes rely on the kit's no-replay policy.
+// [POS] Chat/logic extension of `AppModel`; guards async results by host/chat identity and restores hub/chat tokens.
 
 import Foundation
 import MyrmMobileKit
@@ -8,27 +8,39 @@ import MyrmMobileKit
 extension AppModel {
     func loadHub() async {
         guard let session = currentSession, session.isActive else { return }
+        _ = session.activateHubToken()
         hubLoading = true
-        defer { hubLoading = false }
+        defer {
+            if isCurrentSession(session) {
+                hubLoading = false
+            }
+        }
         do {
-            hubSessions = try await session.http.mobileSessions()
+            let dto = try await session.http.mobileSessions()
+            guard isCurrentSession(session), !Task.isCancelled else { return }
+            hubSessions = dto
         } catch {
+            guard isCurrentSession(session), !Task.isCancelled else { return }
             errorMessage = Self.describe(error)
         }
     }
 
     func loadSpawnOptions() async {
         guard let session = currentSession, session.isActive else { return }
+        _ = session.activateHubToken()
         do {
             let response = try await session.http.send(
                 method: "GET",
                 target: "/api/v1/remote-access/mobile/spawn-options"
             )
-            guard response.isSuccess else { return }
+            guard isCurrentSession(session), !Task.isCancelled, response.isSuccess else { return }
             let envelope = try response.decodeJSON(SpawnOptionsEnvelope.self)
+            guard isCurrentSession(session), !Task.isCancelled else { return }
             spawnOptions = envelope.data
-            if spawnAgentID.isEmpty, let defaultAgent = envelope.data.defaultAgentId {
-                spawnAgentID = defaultAgent
+            if spawnAgentID.isEmpty {
+                spawnAgentID = envelope.data.defaultAgentId
+                    ?? envelope.data.agents.first?.id
+                    ?? ""
             }
         } catch {
             // Agent choices are optional; spawn errors surface on the action itself.
@@ -49,16 +61,19 @@ extension AppModel {
         }
         isBusy = true
         defer { isBusy = false }
+        _ = session.activateHubToken()
         do {
             let spawned = try await session.spawnSession(
                 agentID: agentID,
                 projectID: spawnProjectID.isEmpty ? nil : spawnProjectID,
                 initialMessage: message
             )
+            guard isCurrentSession(session) else { return }
             spawnMessage = ""
             selectedTab = .chat
-            await enterChat(chatID: spawned.chatID, session: session, mintToken: false)
+            await enterChat(chatID: spawned.chatID, session: session)
         } catch {
+            guard isCurrentSession(session) else { return }
             errorMessage = Self.describe(error)
         }
     }
@@ -66,18 +81,18 @@ extension AppModel {
     func openExistingChat(_ chatID: String) async {
         guard let session = currentSession, session.isActive else { return }
         selectedTab = .chat
-        await enterChat(chatID: chatID, session: session, mintToken: true)
+        await enterChat(chatID: chatID, session: session)
     }
 
-    private func enterChat(chatID: String, session: HostSession, mintToken: Bool) async {
-        if mintToken {
-            do {
-                try await session.adoptControlToken(for: chatID)
-            } catch {
-                errorMessage = Self.describe(error)
-                return
-            }
+    private func enterChat(chatID: String, session: HostSession) async {
+        do {
+            try await session.activateChatToken(for: chatID)
+        } catch {
+            guard isCurrentSession(session) else { return }
+            errorMessage = Self.describe(error)
+            return
         }
+        guard isCurrentSession(session) else { return }
         closeChatStream()
         activeChatID = chatID
         chatLines = []
@@ -87,6 +102,7 @@ extension AppModel {
         isStreaming = true
         await loadChatApprovals()
         await refreshTurnState(chatID: chatID)
+        guard isCurrentSession(session), activeChatID == chatID else { return }
         startStream(chatID: chatID, session: session)
     }
 
@@ -97,17 +113,24 @@ extension AppModel {
             guard let self else { return }
             do {
                 let stream = try await session.openEventStream(target: target)
+                guard self.isCurrentSession(session), self.activeChatID == chatID else { return }
                 for try await event in stream {
+                    guard !Task.isCancelled,
+                          self.isCurrentSession(session),
+                          self.activeChatID == chatID
+                    else { return }
                     let block = String(decoding: event.plaintext, as: UTF8.self)
                     self.handleStreamBlock(block, session: session)
                 }
-                if self.activeChatID == chatID {
+                if self.isCurrentSession(session), self.activeChatID == chatID {
                     self.isStreaming = false
                 }
             } catch {
-                if !Task.isCancelled, !(error is CancellationError), self.activeChatID == chatID {
-                    self.isStreaming = false
-                }
+                guard !Task.isCancelled, !(error is CancellationError),
+                      self.isCurrentSession(session), self.activeChatID == chatID
+                else { return }
+                self.isStreaming = false
+                self.errorMessage = Self.describe(error)
             }
         }
     }
@@ -166,6 +189,14 @@ extension AppModel {
         guard let session = currentSession, session.isActive, let chatID = activeChatID else { return }
         let text = composerText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        do {
+            try await session.activateChatToken(for: chatID)
+        } catch {
+            guard isCurrentSession(session) else { return }
+            errorMessage = Self.describe(error)
+            return
+        }
+        guard isCurrentSession(session), activeChatID == chatID else { return }
         composerText = ""
         chatLines.append(ChatLine(role: .user, text: text))
         let target = "/api/v1/agents/chats/\(SealedHTTPClient.encodePathComponent(chatID))/steer"
@@ -174,6 +205,7 @@ extension AppModel {
                 target: target,
                 jsonObject: ["message": .string(text)]
             )
+            guard isCurrentSession(session), activeChatID == chatID else { return }
             guard response.isSuccess else {
                 throw SealedClientError.requestFailed(status: response.status, body: response.body)
             }
@@ -185,22 +217,36 @@ extension AppModel {
             }
             isStreaming = true
         } catch {
+            guard isCurrentSession(session), activeChatID == chatID else { return }
             errorMessage = Self.describe(error)
         }
     }
 
     func cancelTurn() async {
-        guard let session = currentSession, let chatID = activeChatID else { return }
+        guard let session = currentSession, session.isActive, let chatID = activeChatID else { return }
+        do {
+            try await session.activateChatToken(for: chatID)
+        } catch {
+            guard isCurrentSession(session) else { return }
+            errorMessage = Self.describe(error)
+            return
+        }
+        guard isCurrentSession(session), activeChatID == chatID else { return }
         let target = "/api/v1/agents/chats/\(SealedHTTPClient.encodePathComponent(chatID))/cancel"
         _ = try? await session.http.postJSON(target: target, jsonObject: [:])
+        guard isCurrentSession(session), activeChatID == chatID else { return }
         isStreaming = false
         await refreshTurnState(chatID: chatID)
     }
 
     func refreshTurnState(chatID: String) async {
-        guard let session = currentSession, session.isActive else { return }
+        guard let session = currentSession, session.isActive, activeChatID == chatID else { return }
+        try? await session.activateChatToken(for: chatID)
+        guard isCurrentSession(session), activeChatID == chatID else { return }
         do {
-            turnState = try await session.http.turnState(chatID: chatID)
+            let state = try await session.http.turnState(chatID: chatID)
+            guard isCurrentSession(session), activeChatID == chatID else { return }
+            turnState = state
         } catch {
             // Turn state is advisory; the stream remains authoritative.
         }
@@ -209,7 +255,14 @@ extension AppModel {
     func loadChatApprovals() async {
         guard let session = currentSession, session.isActive, let chatID = activeChatID else { return }
         do {
+            try await session.activateChatToken(for: chatID)
+        } catch {
+            return
+        }
+        guard isCurrentSession(session), activeChatID == chatID else { return }
+        do {
             let list = try await session.approvals.loadChatApprovals(chatID: chatID)
+            guard isCurrentSession(session), activeChatID == chatID else { return }
             desktopOnlyApprovals = list.desktopOnly
         } catch {
             // Approval refresh is best-effort; pending cards arrive on the stream.

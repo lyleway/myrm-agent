@@ -50,7 +50,7 @@ public final class MemoryCredentialStore: CredentialStore, CredentialBackend, @u
 }
 
 /// Prefixes every key so two hosts never observe each other's tokens even when profile ids collide.
-public final class NamespacedCredentialStore: CredentialStore, @unchecked Sendable {
+public final class NamespacedCredentialStore: CredentialStore, CredentialBackend, @unchecked Sendable {
     private let base: CredentialBackend
     private let namespace: String
 

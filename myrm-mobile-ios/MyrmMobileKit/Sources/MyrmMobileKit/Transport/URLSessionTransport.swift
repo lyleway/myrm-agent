@@ -171,13 +171,19 @@ public final class URLSessionTransport: HTTPTransport, @unchecked Sendable {
     }
 
     private static func shouldFlush(buffer: Data, threshold: Int) -> Bool {
-        if buffer.count >= threshold {
+        let count = buffer.count
+        if count >= threshold {
             return true
         }
-        if buffer.count >= 2, buffer.suffix(2) == Data([0x0A, 0x0A]) {
+        let end = buffer.endIndex
+        if count >= 2, buffer[end - 1] == 0x0A, buffer[end - 2] == 0x0A {
             return true
         }
-        if buffer.count >= 4, buffer.suffix(4) == Data([0x0D, 0x0A, 0x0D, 0x0A]) {
+        if count >= 4,
+           buffer[end - 1] == 0x0A,
+           buffer[end - 2] == 0x0D,
+           buffer[end - 3] == 0x0A,
+           buffer[end - 4] == 0x0D {
             return true
         }
         return false

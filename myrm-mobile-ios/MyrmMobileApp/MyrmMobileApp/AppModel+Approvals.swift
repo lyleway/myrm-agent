@@ -1,6 +1,6 @@
 // [INPUT] `ApprovalCoordinator`, batch/item DTO views and edited-field outcomes.
 // [OUTPUT] Approve, deny and edit-then-approve actions with pending list synchronization.
-// [POS] Approval actions extension of `AppModel`; invalid field types never reach the network.
+// [POS] Approval actions extension of `AppModel`; ensures chat token, guards host identity and fails closed on invalid edits.
 
 import Foundation
 import MyrmMobileKit
@@ -24,6 +24,10 @@ extension AppModel {
             errorMessage = "This approval has no chat context."
             return false
         }
+        if !(await prepareChatToken(session: session, chatID: chatID)) {
+            return false
+        }
+        guard isCurrentSession(session) else { return false }
         isBusy = true
         defer { isBusy = false }
         do {
@@ -32,12 +36,14 @@ extension AppModel {
                 item: item,
                 changedTexts: changedTexts
             )
+            guard isCurrentSession(session) else { return false }
             removePending(item)
             if outcome == .alreadyResolved {
                 infoMessage = "Approval was already resolved."
             }
             return true
         } catch {
+            guard isCurrentSession(session) else { return false }
             handleApprovalError(error, item: item)
             return false
         }
@@ -60,6 +66,10 @@ extension AppModel {
             errorMessage = "This approval has no chat context."
             return false
         }
+        if !(await prepareChatToken(session: session, chatID: chatID)) {
+            return false
+        }
+        guard isCurrentSession(session) else { return false }
         isBusy = true
         defer { isBusy = false }
         do {
@@ -68,13 +78,26 @@ extension AppModel {
                 approvalID: item.dto.requestId,
                 decision: decision
             )
+            guard isCurrentSession(session) else { return false }
             removePending(item)
             if outcome == .alreadyResolved {
                 infoMessage = "Approval was already resolved."
             }
             return true
         } catch {
+            guard isCurrentSession(session) else { return false }
             handleApprovalError(error, item: item)
+            return false
+        }
+    }
+
+    private func prepareChatToken(session: HostSession, chatID: String) async -> Bool {
+        do {
+            try await session.activateChatToken(for: chatID)
+            return isCurrentSession(session)
+        } catch {
+            guard isCurrentSession(session) else { return false }
+            errorMessage = Self.describe(error)
             return false
         }
     }
@@ -105,6 +128,10 @@ extension AppModel {
             if status == 404 {
                 removePending(item)
                 infoMessage = "Approval was already resolved elsewhere."
+                return
+            }
+            if status == 422 {
+                errorMessage = "This host refuses edited approvals on the phone route (HTTP 422). Approve without edits or decide on the desktop."
                 return
             }
             errorMessage = "Approval request failed (HTTP \(status))."

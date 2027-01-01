@@ -38,17 +38,28 @@ public final class HostSession: @unchecked Sendable {
     public let http: SealedHTTPClient
     public let approvals: ApprovalCoordinator
     private let transport: HTTPTransport
+    private let vault: HostTokenVault?
     private let lock = NSLock()
     private var active = true
     private var cancellations: [UUID: @Sendable () -> Void] = [:]
 
-    public init(record: HostRecord, client: MobileClient, transport: HTTPTransport) {
+    public init(
+        record: HostRecord,
+        client: MobileClient,
+        transport: HTTPTransport,
+        credentials: CredentialBackend? = nil
+    ) {
         self.record = record
         self.client = client
         let sealed = SealedHTTPClient(client: client, transport: transport)
         self.http = sealed
         self.approvals = ApprovalCoordinator(http: sealed)
         self.transport = transport
+        let tokenVault = credentials.map {
+            HostTokenVault(store: $0, profileID: record.profileID)
+        }
+        self.vault = tokenVault
+        tokenVault?.seedFromCoreStore()
     }
 
     public var profile: HostProfile {
@@ -140,16 +151,37 @@ public final class HostSession: @unchecked Sendable {
             throw HostSessionError.invalidPairingToken
         }
         client.storePairToken(token: envelope.data.token)
+        vault?.rememberRefreshedToken(envelope.data.token)
         return client.pairTokenClaims()
     }
 
-    /// Mints a chat-scoped control token from a hub-list pair token and stores it for subsequent chat calls.
-    public func adoptControlToken(for chatID: String) async throws {
+    /// Restores the saved hub-list token so mobile hub endpoints stay reachable after a chat used a control token.
+    @discardableResult
+    public func activateHubToken() -> Bool {
+        guard isActive, let vault else { return false }
+        vault.seedFromCoreStore()
+        guard let token = vault.savedHubToken(), Self.isUnexpired(token: token) else {
+            return false
+        }
+        client.storePairToken(token: token)
+        return true
+    }
+
+    /// Switches to a chat-scoped control token, reusing the saved one or minting it from the hub-list token.
+    public func activateChatToken(for chatID: String) async throws {
         guard isActive else { throw HostSessionError.closed }
+        vault?.seedFromCoreStore()
         let claims = client.pairTokenClaims()
-        if claims?.purpose == "mobile_hub", claims?.chatId == chatID {
+        if Self.isUnexpired(claims), claims?.purpose == "mobile_hub", claims?.chatId == chatID {
             return
         }
+        if let vault,
+           let saved = vault.savedChatToken(chatID: chatID),
+           Self.isUnexpired(token: saved) {
+            client.storePairToken(token: saved)
+            return
+        }
+        _ = activateHubToken()
         let response = try await http.postJSON(
             target: "/api/v1/remote-access/pairing-token",
             jsonObject: [
@@ -170,6 +202,7 @@ public final class HostSession: @unchecked Sendable {
             throw HostSessionError.invalidPairingToken
         }
         client.storePairToken(token: envelope.data.token)
+        vault?.rememberChatToken(envelope.data.token, chatID: chatID)
     }
 
     public func spawnSession(
@@ -178,6 +211,7 @@ public final class HostSession: @unchecked Sendable {
         initialMessage: String
     ) async throws -> SpawnedSession {
         guard isActive else { throw HostSessionError.closed }
+        vault?.seedFromCoreStore()
         var payload: [String: JSONValue] = [
             "agent_id": .string(agentID),
             "initial_message": .string(initialMessage),
@@ -200,8 +234,19 @@ public final class HostSession: @unchecked Sendable {
         }
         if let token = envelope.data.token, !token.isEmpty {
             client.storePairToken(token: token)
+            vault?.rememberChatToken(token, chatID: envelope.data.chatID)
         }
         return envelope.data
+    }
+
+    private static func isUnexpired(_ claims: PairTokenClaimsDto?) -> Bool {
+        guard let claims else { return false }
+        guard let exp = claims.exp else { return true }
+        return Int64(Date().timeIntervalSince1970) < exp
+    }
+
+    private static func isUnexpired(token: String) -> Bool {
+        isUnexpired(parsePairTokenClaims(token: token))
     }
 
     private func register(streamID: UUID, cancel: @escaping @Sendable () -> Void) -> Bool {
