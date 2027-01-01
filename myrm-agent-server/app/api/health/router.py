@@ -62,19 +62,6 @@ def _is_loopback_client(request: Request) -> bool:
         return False
 
 
-_FORWARDING_HEADERS = frozenset(
-    {
-        "cf-connecting-ip",
-        "cf-ray",
-        "cf-visitor",
-        "forwarded",
-        "x-forwarded-for",
-        "x-forwarded-host",
-        "x-forwarded-proto",
-        "x-real-ip",
-        "x-myrm-ingress",
-    }
-)
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -101,11 +88,16 @@ async def _is_direct_loopback_request(request: Request) -> bool:
     headers = request.headers
     if _host_only(headers.get("host", "")) not in _LOOPBACK_HOSTS:
         return False
-    if any(name in _FORWARDING_HEADERS and value.strip() for name, value in headers.items()):
-        return False
     from app.config.deploy_mode import is_local_mode, is_sandbox
     from app.core.infra.ingress import get_public_ingress_base_url
-    from app.remote_access.trust_zone import AdmissionPath, resolve_admission_path
+    from app.remote_access.trust_zone import (
+        AdmissionPath,
+        has_forwarding_headers,
+        resolve_admission_path,
+    )
+
+    if has_forwarding_headers(headers):
+        return False
 
     if is_local_mode():
         public_ingress_base_url = ""

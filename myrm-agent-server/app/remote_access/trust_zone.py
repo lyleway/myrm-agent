@@ -42,6 +42,23 @@ RELAY_INGRESS_HEADER = "x-myrm-ingress"
 RELAY_INGRESS_VALUE = "relay"
 
 
+_FORWARDING_HEADERS = frozenset(
+    {
+        "cf-connecting-ip",
+        "cf-ray",
+        "cf-visitor",
+        "forwarded",
+        "true-client-ip",
+        "x-client-ip",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+        "x-myrm-ingress",
+        "x-real-ip",
+    }
+)
+
+
 class AdmissionPath(str, Enum):
     """How the HTTP/WebSocket request reached agent-server."""
 
@@ -108,6 +125,14 @@ def _is_channel_webhook_path(path: str) -> bool:
     if _CHANNEL_PROVIDER_WEBHOOK_RE.match(path) or _CHANNEL_PROVIDER_WEBHOOK_V1_RE.match(path):
         return True
     return lowered.startswith("/api/v1/channels/") and "/ingress" in lowered
+
+
+def has_forwarding_headers(headers: Mapping[str, str]) -> bool:
+    """True when any forwarding/proxy/relay header carries a non-empty value."""
+    return any(
+        key.lower() in _FORWARDING_HEADERS and value.strip()
+        for key, value in headers.items()
+    )
 
 
 def has_tunnel_proxy_headers(headers: Mapping[str, str]) -> bool:
@@ -279,6 +304,7 @@ __all__ = [
     "AdmissionPath",
     "TrustZone",
     "admission_path_to_trust_zone",
+    "has_forwarding_headers",
     "has_tunnel_proxy_headers",
     "is_local_trusted_admission",
     "is_public_host",
