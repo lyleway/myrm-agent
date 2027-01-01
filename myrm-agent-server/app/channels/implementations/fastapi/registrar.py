@@ -59,6 +59,48 @@ logger = logging.getLogger(__name__)
 ChannelHandler = Callable[[GenericRequest], Awaitable[GenericResponse]]
 
 
+class ChannelRouteUnavailable(RuntimeError):
+    """Raised when a stable route slot has no bound handler for the live channel."""
+
+
+class StableRouteSlot:
+    """A FastAPI route endpoint whose channel handler can be swapped atomically."""
+
+    def __init__(self, channel_name: str, method: str, full_path: str) -> None:
+        self.channel_name = channel_name
+        self.method = method
+        self.full_path = full_path
+        self.handler: ChannelHandler | None = None
+
+    def set_handler(self, handler: ChannelHandler | None) -> None:
+        self.handler = handler
+
+    async def dispatch(self, request: GenericRequest) -> GenericResponse:
+        handler = self.handler
+        if handler is None:
+            raise ChannelRouteUnavailable(f"Channel route handler is not bound: {self.method} {self.full_path}")
+        return await handler(request)
+
+
+class StableRouteStore:
+    """Registry of stable proxy slots shared across channel route registrations."""
+
+    def __init__(self) -> None:
+        self._slots: dict[tuple[str, str], StableRouteSlot] = {}
+
+    def acquire(self, channel_name: str, method: HttpMethod, full_path: str) -> tuple[StableRouteSlot, bool]:
+        key = (method.value, full_path)
+        slot = self._slots.get(key)
+        if slot is not None:
+            return slot, False
+        slot = StableRouteSlot(channel_name, method.value, full_path)
+        self._slots[key] = slot
+        return slot, True
+
+    def slots_for_channel(self, channel_name: str) -> list[StableRouteSlot]:
+        return [slot for slot in self._slots.values() if slot.channel_name == channel_name]
+
+
 class FastAPIRouteRegistrar:
     """FastAPI-specific implementation of RouteRegistrar Protocol.
 
@@ -95,6 +137,8 @@ class FastAPIRouteRegistrar:
         apply_middleware: bool = True,
         rate_limiter: RateLimiterProtocol | None = None,
         auth_dependency: object | None = None,
+        route_store: StableRouteStore | None = None,
+        route_guard: Callable[[], int | None] | None = None,
     ) -> None:
         """Initialize FastAPI route registrar.
 
@@ -116,8 +160,13 @@ class FastAPIRouteRegistrar:
         self.rate_limiter = rate_limiter or NoOpRateLimiter()
         self.auth_dependency = auth_dependency
         self.registered_paths: set[str] = set()
+        self.registered_route_keys: set[tuple[str, str]] = set()
+        self.route_store = route_store
+        self.route_guard = route_guard
         self.request_adapter = FastAPIRequestAdapter()
         self.response_adapter = FastAPIResponseAdapter()
+        self._pending_bindings: list[tuple[StableRouteSlot, ChannelHandler]] = []
+        self._pending_fastapi_routes: list[tuple[str, str, StableRouteSlot, RouteMetadata]] = []
 
     def add_route(
         self,
@@ -148,17 +197,18 @@ class FastAPIRouteRegistrar:
         if full_path in self.registered_paths:
             raise ValueError(f"Route already registered: {full_path}")
 
+        if self.route_store is not None:
+            slot, is_new = self.route_store.acquire(self.channel_name, method, full_path)
+            self._pending_bindings.append((slot, handler))
+            self.registered_paths.add(full_path)
+            self.registered_route_keys.add((method.value, full_path))
+            if not is_new:
+                return
+            self._pending_fastapi_routes.append((full_path, method.value, slot, meta))
+            return
+
         wrapped_handler = self._wrap_handler(handler, meta)
-
-        self.app.add_api_route(
-            full_path,
-            wrapped_handler,
-            methods=[method.value],
-            tags=[f"channel-{self.channel_name}"],
-            description=meta.description,
-            deprecated=meta.deprecated,
-        )
-
+        self._mount_route(full_path, method.value, wrapped_handler, meta)
         self.registered_paths.add(full_path)
         logger.info(
             "Registered channel route",
@@ -171,9 +221,49 @@ class FastAPIRouteRegistrar:
                 "has_cors": meta.cors_config is not None,
             },
         )
-
         if meta.cors_config:
             self._register_options_handler(full_path, meta.cors_config)
+
+    def commit(self) -> None:
+        """Apply staged handler bindings and new FastAPI routes after registration succeeded."""
+        if self.route_store is None:
+            return
+        for slot, handler in self._pending_bindings:
+            slot.set_handler(handler)
+        for full_path, method, slot, meta in self._pending_fastapi_routes:
+            wrapped_handler = self._wrap_handler(slot.dispatch, meta)
+            self._mount_route(full_path, method, wrapped_handler, meta)
+            if meta.cors_config:
+                self._register_options_handler(full_path, meta.cors_config)
+        self._pending_bindings.clear()
+        self._pending_fastapi_routes.clear()
+
+    def _mount_route(
+        self,
+        full_path: str,
+        method: str,
+        wrapped_handler: Callable[..., Awaitable[Response]],
+        meta: RouteMetadata,
+    ) -> None:
+        self.app.add_api_route(
+            full_path,
+            wrapped_handler,
+            methods=[method],
+            tags=[f"channel-{self.channel_name}"],
+            description=meta.description,
+            deprecated=meta.deprecated,
+        )
+        logger.info(
+            "Registered channel route",
+            extra={
+                "channel": self.channel_name,
+                "method": method,
+                "path": full_path,
+                "requires_auth": meta.requires_auth,
+                "has_rate_limit": meta.rate_limit_policy is not None,
+                "has_cors": meta.cors_config is not None,
+            },
+        )
 
     def add_routes(self, routes: list[RouteDefinition]) -> None:
         """Register multiple routes at once.
@@ -283,6 +373,12 @@ class FastAPIRouteRegistrar:
         Handler failures are logged and answered with a generic 500 so internals
         never reach the caller.
         """
+        if self.route_guard is not None:
+            status_code = self.route_guard()
+            if status_code is not None:
+                message = "Channel not found" if status_code == 404 else "Channel is not running"
+                return self._error_response(request, metadata, status_code, message)
+
         if metadata.rate_limit_policy:
             allowed, _ = await self.rate_limiter.check_limit(
                 route_path=request.url.path,
@@ -298,6 +394,8 @@ class FastAPIRouteRegistrar:
             if metadata.cors_config:
                 self._apply_cors_headers(response, metadata.cors_config, request)
             return response
+        except ChannelRouteUnavailable:
+            return self._error_response(request, metadata, 503, "Channel is not running")
         except Exception as e:
             context: dict[str, str] = {"channel": self.channel_name, "path": request.url.path, "error": str(e)}
             if user_id is not None:

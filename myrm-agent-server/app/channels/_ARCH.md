@@ -3,7 +3,7 @@
 ## Overview
 Multi-platform messaging channel framework. Provides channel abstractions, message bus, gateway, provider implementations (Feishu/Slack/Discord/Telegram/WhatsApp/WeChat/DingTalk/Matrix/QQ/Mattermost/Line/GitHub etc.), inbound routing, outbound rendering, and reliability infrastructure.
 
-Business-layer adaptation (pairing, agent binding, config loading) lives in `app/core/channel_bridge/`.
+Business-layer adaptation (pairing, agent binding, config loading) lives in `app/core/channel_bridge/`. 内置 Provider 只在启用且凭据非空时由启动工厂懒加载，SDK 元数据探针不导入 provider；动态 HTTP 路由挂在稳定槽位上，随 channel 注册/热替换/移除同步并在请求时校验渠道运行状态。
 
 Detailed design: [CHANNELS_SYSTEM.md](CHANNELS_SYSTEM.md)
 
