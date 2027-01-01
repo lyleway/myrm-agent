@@ -11,7 +11,7 @@
  * flushPendingDraftPersistence，把尚在防抖窗口里的文字立即写入 localStorage，不丢最后一个字。
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 const DRAFT_KEY_PREFIX = 'myrm_draft_';
 const MAX_DRAFTS = 20;
@@ -21,33 +21,49 @@ interface DraftData {
   timestamp: number;
 }
 
-const pendingDraftFlushers = new Set<() => void>();
+const pendingDraftFlushers = new Set<() => boolean>();
 
-/** 主窗口释放前把所有尚未落盘的输入框草稿立即写入 localStorage。 */
-export function flushPendingDraftPersistence(): void {
+/**
+ * 主窗口释放前把所有尚未落盘的输入框草稿立即写入 localStorage。
+ * 任一非空草稿写入失败时返回 false，避免桌面壳销毁窗口造成未保存内容丢失。
+ */
+export function flushPendingDraftPersistence(): boolean {
+  let allSaved = true;
   for (const flush of [...pendingDraftFlushers]) {
     try {
-      flush();
+      if (!flush()) {
+        allSaved = false;
+      }
     } catch {
-      // 单个输入框的存储失败不阻塞其余草稿落盘
+      // 单个输入框的存储失败不阻塞其余草稿落盘，但向释放握手如实报告失败
+      allSaved = false;
     }
   }
+  return allSaved;
 }
 
-function writeDraftToStorage(storageKey: string, value: string): void {
+function writeDraftToStorage(storageKey: string, value: string): boolean {
   if (typeof window === 'undefined' || !storageKey) {
-    return;
+    return true;
   }
   const draftKey = `${DRAFT_KEY_PREFIX}${storageKey}`;
   if (!value.trim()) {
-    localStorage.removeItem(draftKey);
-    return;
+    try {
+      localStorage.removeItem(draftKey);
+    } catch {
+      // 空内容无未保存文字可丢
+    }
+    return true;
   }
-  localStorage.setItem(draftKey, JSON.stringify({ content: value, timestamp: Date.now() }));
+  try {
+    localStorage.setItem(draftKey, JSON.stringify({ content: value, timestamp: Date.now() }));
+  } catch {
+    return false;
+  }
   try {
     const allKeys = Object.keys(localStorage).filter((key) => key.startsWith(DRAFT_KEY_PREFIX));
     if (allKeys.length <= MAX_DRAFTS) {
-      return;
+      return true;
     }
     const drafts = allKeys.map((key) => {
       try {
@@ -61,7 +77,41 @@ function writeDraftToStorage(storageKey: string, value: string): void {
       localStorage.removeItem(draft.key);
     }
   } catch {
-    // 忽略容量控制时的错误，避免阻塞主流程
+    // 忽略容量控制时的错误，当前草稿已落盘成功
+  }
+  return true;
+}
+
+function readDraftFromStorage(storageKey: string | null | undefined): {
+  draft: string | null;
+  corruptKey: string | null;
+} {
+  if (typeof window === 'undefined' || !storageKey) {
+    return { draft: null, corruptKey: null };
+  }
+  const draftKey = `${DRAFT_KEY_PREFIX}${storageKey}`;
+  let savedDraft: string | null = null;
+  try {
+    savedDraft = localStorage.getItem(draftKey);
+  } catch {
+    return { draft: null, corruptKey: null };
+  }
+  if (!savedDraft) {
+    return { draft: null, corruptKey: null };
+  }
+  try {
+    const parsed = JSON.parse(savedDraft) as DraftData;
+    if (
+      parsed &&
+      typeof parsed.content === 'string' &&
+      parsed.content.trim() !== '' &&
+      parsed.content !== 'undefined'
+    ) {
+      return { draft: parsed.content, corruptKey: null };
+    }
+    return { draft: null, corruptKey: null };
+  } catch {
+    return { draft: null, corruptKey: draftKey };
   }
 }
 
@@ -72,41 +122,21 @@ function writeDraftToStorage(storageKey: string, value: string): void {
  * 包含 LRU (Least Recently Used) 淘汰机制，防止 localStorage 溢出。
  */
 export const useDraftPersistence = (storageKey: string | null | undefined, value: string, delay: number = 500) => {
-  const [initialDraft, setInitialDraft] = useState<string | null>(null);
+  const { draft: initialDraft, corruptKey } = useMemo(() => readDraftFromStorage(storageKey), [storageKey]);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestRef = useRef({ storageKey, value });
 
-  // 1. 挂载时恢复草稿
+  // 1. 清理损坏的历史草稿键（不在渲染阶段执行存储写入）
   useEffect(() => {
-    if (typeof window === 'undefined' || !storageKey) {
-      setInitialDraft(null);
+    if (!corruptKey || typeof window === 'undefined') {
       return;
     }
-
-    const draftKey = `${DRAFT_KEY_PREFIX}${storageKey}`;
-    const savedDraft = localStorage.getItem(draftKey);
-
-    if (savedDraft) {
-      try {
-        const parsed = JSON.parse(savedDraft) as DraftData;
-        if (
-          parsed &&
-          typeof parsed.content === 'string' &&
-          parsed.content.trim() !== '' &&
-          parsed.content !== 'undefined'
-        ) {
-          setInitialDraft(parsed.content);
-        } else {
-          setInitialDraft(null);
-        }
-      } catch {
-        localStorage.removeItem(draftKey);
-        setInitialDraft(null);
-      }
-    } else {
-      setInitialDraft(null);
+    try {
+      localStorage.removeItem(corruptKey);
+    } catch {
+      // ignore storage access denial
     }
-  }, [storageKey]);
+  }, [corruptKey]);
 
   // 2. 监听值变化并防抖保存
   useEffect(() => {
@@ -130,15 +160,16 @@ export const useDraftPersistence = (storageKey: string | null | undefined, value
 
   // 3. 主窗口释放前立即落盘当前值，不等待防抖计时器
   useEffect(() => {
-    const flush = () => {
+    const flush = (): boolean => {
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
         timeoutRef.current = null;
       }
       const latest = latestRef.current;
-      if (latest.storageKey) {
-        writeDraftToStorage(latest.storageKey, latest.value);
+      if (!latest.storageKey) {
+        return true;
       }
+      return writeDraftToStorage(latest.storageKey, latest.value);
     };
     pendingDraftFlushers.add(flush);
     return () => {

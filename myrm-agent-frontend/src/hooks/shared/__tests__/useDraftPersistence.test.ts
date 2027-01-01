@@ -41,10 +41,32 @@ describe('useDraftPersistence window-release flush', () => {
       'myrm_draft_chat-3',
       JSON.stringify({ content: 'old', timestamp: 1 }),
     );
-    renderHook(() => useDraftPersistence('chat-3', '   ', 5000));
+    const { unmount } = renderHook(() => useDraftPersistence('chat-3', '   ', 5000));
 
-    flushPendingDraftPersistence();
+    expect(flushPendingDraftPersistence()).toBe(true);
 
     expect(window.localStorage.getItem('myrm_draft_chat-3')).toBeNull();
+    unmount();
+  });
+
+  it('reports false when persisting a non-empty composer draft fails', () => {
+    const { unmount } = renderHook(() => useDraftPersistence('chat-4', 'cannot lose this', 5000));
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+    try {
+      expect(flushPendingDraftPersistence()).toBe(false);
+    } finally {
+      setItem.mockRestore();
+      unmount();
+    }
+  });
+
+  it('recovers cleanly and clears corrupt stored draft entries', () => {
+    window.localStorage.setItem('myrm_draft_chat-corrupt', '{not-json');
+    const { result, unmount } = renderHook(() => useDraftPersistence('chat-corrupt', '', 5000));
+    expect(result.current.initialDraft).toBeNull();
+    expect(window.localStorage.getItem('myrm_draft_chat-corrupt')).toBeNull();
+    unmount();
   });
 });

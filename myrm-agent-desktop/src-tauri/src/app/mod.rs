@@ -55,7 +55,7 @@ pub fn run() {
         // 必须先于 deep-link 插件注册：Windows/Linux 热启动时深链以新进程 argv 到达，
         // single-instance 的 `deep-link` 特性负责把它转交给已运行实例的 deep-link 插件。
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            crate::app::main_window::show_main_window(&app);
+            crate::app::main_window::show_main_window(app);
         }))
         .plugin(tauri_plugin_window_state::Builder::new().build());
 
@@ -102,7 +102,7 @@ pub fn run() {
                     api.prevent_exit();
                     return;
                 }
-                if main_window::keeps_client_alive_for_window_release(&app_handle) {
+                if main_window::keeps_client_alive_for_window_release(app_handle) {
                     println!(
                         "🪟 Main window released to tray; keeping client and local hosting alive"
                     );

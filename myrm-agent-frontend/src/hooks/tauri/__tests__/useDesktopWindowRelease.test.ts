@@ -72,7 +72,7 @@ describe('useDesktopWindowRelease', () => {
 
     listeners.get('app:save-drafts-and-release')?.();
 
-    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('acknowledge_window_release'));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('acknowledge_window_release', { draftsSaved: true }));
     const composer = JSON.parse(window.localStorage.getItem('myrm_draft_chat-9') ?? '{}') as {
       content?: string;
     };
@@ -80,6 +80,44 @@ describe('useDesktopWindowRelease', () => {
     const drafts = JSON.parse(window.localStorage.getItem(WORKSPACE_DRAFT_KEY) ?? '[]') as WorkspaceDraft[];
     expect(drafts).toHaveLength(1);
     expect(drafts[0].text).toBe('edited');
+  });
+
+  it('reports draftsSaved=false when localStorage rejects saving workspace drafts', async () => {
+    renderHook(() => useDesktopWindowRelease());
+    await waitFor(() => expect(listeners.has('app:save-drafts-and-release')).toBe(true));
+    useWorkspaceDraftStore.getState().keep('/ws', '/ws/a.txt', snapshot(), 'must keep');
+
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+    try {
+      listeners.get('app:save-drafts-and-release')?.();
+      await waitFor(() =>
+        expect(mockInvoke).toHaveBeenCalledWith('acknowledge_window_release', { draftsSaved: false }),
+      );
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it('reports draftsSaved=false when localStorage rejects flushing composer drafts', async () => {
+    renderHook(() => {
+      useDesktopWindowRelease();
+      useDraftPersistence('chat-fail', 'unsent prompt', 5000);
+    });
+    await waitFor(() => expect(listeners.has('app:save-drafts-and-release')).toBe(true));
+
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+    try {
+      listeners.get('app:save-drafts-and-release')?.();
+      await waitFor(() =>
+        expect(mockInvoke).toHaveBeenCalledWith('acknowledge_window_release', { draftsSaved: false }),
+      );
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it('restores workspace drafts saved by the previous released window', async () => {

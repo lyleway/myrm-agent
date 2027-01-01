@@ -232,7 +232,7 @@ describe('desktop window release handoff', () => {
   it('snapshots drafts for the released window and restores them once on recreation', () => {
     const original = base();
     state().keep(WORKSPACE, A, original, 'unsaved text');
-    exportWorkspaceDraftsForRelease();
+    expect(exportWorkspaceDraftsForRelease()).toBe(true);
 
     // The released WebView loses memory; the recreated page starts with an empty store.
     useWorkspaceDraftStore.setState({ drafts: {} });
@@ -249,8 +249,20 @@ describe('desktop window release handoff', () => {
 
   it('drops the snapshot when there is no unsaved draft to save', () => {
     window.localStorage.setItem(RELEASE_DRAFT_KEY, 'stale');
-    exportWorkspaceDraftsForRelease();
+    expect(exportWorkspaceDraftsForRelease()).toBe(true);
     expect(window.localStorage.getItem(RELEASE_DRAFT_KEY)).toBeNull();
+  });
+
+  it('returns false when persisting non-empty drafts fails so the window is not destroyed', () => {
+    state().keep(WORKSPACE, A, base(), 'unsaved text');
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+    try {
+      expect(exportWorkspaceDraftsForRelease()).toBe(false);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it('ignores a malformed release snapshot without poisoning the store', () => {

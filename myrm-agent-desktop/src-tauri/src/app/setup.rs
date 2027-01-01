@@ -308,9 +308,9 @@ fn register_shortcut_from_config(
 /// 主窗口藏进托盘、或一个用户窗口消失之后重新决定 macOS 的激活策略：没有任何窗口还在用才退成 Accessory。
 /// `leaving` 是正在被关闭或藏起来的窗口，此刻它的可见性读数不可信，一律不算。
 #[cfg(target_os = "macos")]
-fn settle_dock_icon(app: &tauri::AppHandle, leaving: &str) {
+pub(crate) fn settle_dock_icon<R: tauri::Runtime>(app: &tauri::AppHandle<R>, leaving: &str) {
     let windows = app.webview_windows();
-    let in_use = |label: &str, window: &tauri::WebviewWindow| {
+    let in_use = |label: &str, window: &tauri::WebviewWindow<R>| {
         label != leaving
             && (window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
     };

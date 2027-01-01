@@ -45,9 +45,9 @@ export function useDesktopWindowRelease(): void {
         restoreWorkspaceDraftsFromRelease();
         const { listen } = await import('@tauri-apps/api/event');
         const dispose = await listen(WINDOW_SAVE_DRAFTS_EVENT, () => {
-          exportWorkspaceDraftsForRelease();
-          flushPendingDraftPersistence();
-          void acknowledgeWindowRelease();
+          const workspaceSaved = exportWorkspaceDraftsForRelease();
+          const composerSaved = flushPendingDraftPersistence();
+          void acknowledgeWindowRelease(workspaceSaved && composerSaved);
         });
         if (disposed) {
           dispose();
