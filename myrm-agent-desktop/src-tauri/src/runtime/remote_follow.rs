@@ -110,10 +110,14 @@ pub async fn switch_remote_follow(
             let backend_config = BackendConfig::from_system_config(&system_config);
             let port = backend_config.port;
 
+            let managed_local_service =
+                crate::runtime::local_service::current_local_service(&app).is_some();
             start_backend_with_config(app.clone(), backend, backend_config)
                 .await
                 .map_err(|e| format!("Failed to start local backend: {e}"))?;
-            spawn_backend_monitors(&app, port);
+            if !managed_local_service {
+                spawn_backend_monitors(&app, port);
+            }
             write_follow_deferred(&app, false)?;
         }
     }

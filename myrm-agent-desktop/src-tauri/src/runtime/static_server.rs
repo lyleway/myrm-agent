@@ -27,6 +27,7 @@ use tokio::sync::oneshot;
 use tokio_util::io::ReaderStream;
 
 use crate::config::FrontendConfig;
+use crate::runtime::local_service::LocalServiceState;
 use crate::runtime::port::is_port_in_use;
 use crate::runtime::survivor_diag::{diagnose_and_reclaim_port, SurvivorDiagResult};
 
@@ -133,7 +134,50 @@ fn not_found() -> Response {
         .unwrap_or_else(|_| Response::new(Body::empty()))
 }
 
-async fn serve_spa(State(root): State<Arc<PathBuf>>, req: Request<Body>) -> Response {
+#[derive(Clone)]
+struct SpaState {
+    root: Arc<PathBuf>,
+    backend_port: Option<u16>,
+}
+
+fn inject_runtime_config(html: String, port: u16) -> String {
+    let script = format!(
+        "<script>window.MYRM_RUNTIME_CONFIG = Object.assign({{}}, window.MYRM_RUNTIME_CONFIG || {{}}, {{ tauriBackendPort: {port} }});</script>"
+    );
+    if let Some(index) = html.to_ascii_lowercase().find("</head>") {
+        let mut injected = String::with_capacity(html.len() + script.len());
+        injected.push_str(&html[..index]);
+        injected.push_str(&script);
+        injected.push_str(&html[index..]);
+        return injected;
+    }
+    format!("{script}{html}")
+}
+
+async fn index_response(path: PathBuf, backend_port: Option<u16>, method: &Method) -> Response {
+    let html = match tokio::fs::read_to_string(&path).await {
+        Ok(html) => html,
+        Err(_) => return not_found(),
+    };
+    let body = match backend_port {
+        Some(port) => inject_runtime_config(html, port),
+        None => html,
+    };
+    let bytes = body.into_bytes();
+    let builder = Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+        .header(header::CACHE_CONTROL, NO_STORE_CACHE)
+        .header(header::CONTENT_LENGTH, bytes.len().to_string());
+    if method == Method::HEAD {
+        return builder.body(Body::empty()).unwrap_or_else(|_| not_found());
+    }
+    builder
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| not_found())
+}
+
+async fn serve_spa(State(state): State<SpaState>, req: Request<Body>) -> Response {
     let method = req.method().clone();
     if method != Method::GET && method != Method::HEAD {
         return not_found();
@@ -149,8 +193,8 @@ async fn serve_spa(State(root): State<Arc<PathBuf>>, req: Request<Body>) -> Resp
     }
     let relative = raw_path.trim_start_matches('/');
     if !relative.is_empty() {
-        let candidate = root.join(relative);
-        if !candidate.starts_with(root.as_ref()) {
+        let candidate = state.root.join(relative);
+        if !candidate.starts_with(state.root.as_ref()) {
             return not_found();
         }
         if tokio::fs::metadata(&candidate)
@@ -158,13 +202,16 @@ async fn serve_spa(State(root): State<Arc<PathBuf>>, req: Request<Body>) -> Resp
             .map(|meta| meta.is_file())
             .unwrap_or(false)
         {
+            if relative == "index.html" {
+                return index_response(candidate, state.backend_port, &method).await;
+            }
             return file_response(candidate, relative, &method).await;
         }
         if Path::new(relative).extension().is_some() {
             return not_found();
         }
     }
-    let index = root.join("index.html");
+    let index = state.root.join("index.html");
     if !tokio::fs::metadata(&index)
         .await
         .map(|meta| meta.is_file())
@@ -172,7 +219,7 @@ async fn serve_spa(State(root): State<Arc<PathBuf>>, req: Request<Body>) -> Resp
     {
         return not_found();
     }
-    file_response(index, "index.html", &method).await
+    index_response(index, state.backend_port, &method).await
 }
 
 pub(crate) fn resolve_dist_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -213,6 +260,12 @@ pub async fn start_static_frontend(
             SurvivorDiagResult::SelfSurvivorReclaimed { pid, process_name } => {
                 println!("✅ Self survivor {process_name} (PID: {pid}) reclaimed, proceeding with static frontend");
             }
+            SurvivorDiagResult::ManagedService { pid, process_name } => {
+                return Err(format!(
+                    "Port {}:{} is occupied by Myrm managed service {} (PID: {}); refusing to kill or take over.",
+                    config.host, config.port, process_name, pid
+                ));
+            }
             SurvivorDiagResult::ForeignConflict { pid, process_name } => {
                 return Err(format!(
                     "Port {}:{} is in use by foreign process {} (PID: {}). Please close it or change port in settings.",
@@ -239,9 +292,13 @@ pub async fn start_static_frontend(
                 config.host, config.port
             )
         })?;
-    let router = Router::new()
-        .fallback(serve_spa)
-        .with_state(Arc::new(dist_dir));
+    let backend_port = app
+        .try_state::<LocalServiceState>()
+        .and_then(|service| service.port());
+    let router = Router::new().fallback(serve_spa).with_state(SpaState {
+        root: Arc::new(dist_dir),
+        backend_port,
+    });
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
     let handle = tokio::spawn(async move {
@@ -286,7 +343,11 @@ mod tests {
         let root =
             std::env::temp_dir().join(format!("myrm-static-server-{}-{id}", std::process::id()));
         std::fs::create_dir_all(root.join("assets")).unwrap();
-        std::fs::write(root.join("index.html"), "<!doctype html><title>spa</title>").unwrap();
+        std::fs::write(
+            root.join("index.html"),
+            "<!doctype html><html><head><title>spa</title></head><body></body></html>",
+        )
+        .unwrap();
         std::fs::write(root.join("assets/app-123.js"), "console.log(1)").unwrap();
         std::fs::write(
             root.join("sw.js"),
@@ -296,7 +357,11 @@ mod tests {
         root
     }
 
-    fn get(state: &Arc<PathBuf>, path: &str) -> Response {
+    fn state_for(root: Arc<PathBuf>, backend_port: Option<u16>) -> SpaState {
+        SpaState { root, backend_port }
+    }
+
+    fn get(state: &SpaState, path: &str) -> Response {
         let request = Request::builder()
             .uri(path)
             .header(header::ACCEPT, "text/html")
@@ -352,8 +417,8 @@ mod tests {
 
     #[test]
     fn serves_index_for_client_routes_and_assets_with_cache_headers() {
-        let root = Arc::new(temp_dist());
-        let root_index = get(&root, "/");
+        let state = state_for(Arc::new(temp_dist()), None);
+        let root_index = get(&state, "/");
         assert_eq!(root_index.status(), StatusCode::OK);
         assert_eq!(
             root_index.headers().get(header::CACHE_CONTROL).unwrap(),
@@ -361,11 +426,11 @@ mod tests {
         );
         assert!(body_text(root_index).contains("<title>spa</title>"));
 
-        let route = get(&root, "/settings/account");
+        let route = get(&state, "/settings/account");
         assert_eq!(route.status(), StatusCode::OK);
         assert!(body_text(route).contains("<title>spa</title>"));
 
-        let asset = get(&root, "/assets/app-123.js");
+        let asset = get(&state, "/assets/app-123.js");
         assert_eq!(asset.status(), StatusCode::OK);
         assert_eq!(
             asset.headers().get(header::CACHE_CONTROL).unwrap(),
@@ -375,15 +440,26 @@ mod tests {
     }
 
     #[test]
+    fn verified_service_port_is_injected_into_spa_index_only() {
+        let state = state_for(Arc::new(temp_dist()), Some(25808));
+        let index = get(&state, "/");
+        let html = body_text(index);
+        assert!(html.contains("tauriBackendPort: 25808"));
+        assert!(html.find("tauriBackendPort").unwrap() < html.find("</head>").unwrap());
+        let asset = get(&state, "/assets/app-123.js");
+        assert_eq!(body_text(asset), "console.log(1)");
+    }
+
+    #[test]
     fn missing_extension_files_reserved_paths_and_traversal_return_json_404() {
-        let root = Arc::new(temp_dist());
+        let state = state_for(Arc::new(temp_dist()), None);
         for path in [
             "/assets/missing.js",
             "/api/v1/missing",
             "/webui/missing",
             "/assets/%2e%2e/%2e%2e/index.html",
         ] {
-            let response = get(&root, path);
+            let response = get(&state, path);
             assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
             assert_eq!(
                 response.headers().get(header::CONTENT_TYPE).unwrap(),

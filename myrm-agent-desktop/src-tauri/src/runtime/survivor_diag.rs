@@ -5,8 +5,8 @@
 //! - 允许自愈的可执行文件签名/镜像名模式
 //!
 //! [OUTPUT]
-//! - `SurvivorDiagResult`: 诊断结果（Clean / SelfSurvivorReclaimed / ForeignConflict / CheckFailed）
-//! - 自动经 `kill_process_tree` 强杀占用端口的幸存进程并等待端口完全释放
+//! - `SurvivorDiagResult`: 诊断结果（Clean / SelfSurvivorReclaimed / ManagedService / ForeignConflict / UnknownConflict）
+//! - 自动经 `kill_process_tree` 强杀占用端口的自身幸存进程并等待端口完全释放（`--service` 受管服务绝不强杀）
 //!
 //! [POS]
 //! 解决 Windows 桌面端启动与热重启时，因历史孤儿进程死锁端口导致的闪退问题。
@@ -23,10 +23,19 @@ pub enum SurvivorDiagResult {
     Clean,
     /// 检测到自身历史遗留幸存者进程，已安全 Re-kill 并释放端口
     SelfSurvivorReclaimed { pid: u32, process_name: String },
+    /// 端口被受管的 Myrm 用户服务占用：拒绝强杀，由身份校验流程决定是否接入
+    ManagedService { pid: u32, process_name: String },
     /// 端口被外部非自身进程占用（触发防误杀保护，未杀进程）
     ForeignConflict { pid: u32, process_name: String },
     /// 诊断失败或无法确定 PID
     UnknownConflict,
+}
+
+/// 受管服务由 `scripts/myrm _service-run` 以 `run.py --service` 启动；带此标记的进程不得按幸存者强杀。
+pub fn is_managed_service_command(cmd_line: &str) -> bool {
+    cmd_line
+        .split_whitespace()
+        .any(|token| token == "--service" || token.starts_with("--service="))
 }
 
 /// 判定指定进程名/路径/命令行是否属于 Myrm 自身组件
@@ -200,6 +209,16 @@ pub async fn diagnose_and_reclaim_port(host: &str, port: u16) -> SurvivorDiagRes
             process_name: proc_name,
         };
     }
+    if is_managed_service_command(&cmd_line) {
+        eprintln!(
+            "⚠️  Port {}:{} is occupied by a Myrm managed service: {} (PID: {}, args: {}). Refusing to kill.",
+            host, port, proc_name, pid, cmd_line
+        );
+        return SurvivorDiagResult::ManagedService {
+            pid,
+            process_name: proc_name,
+        };
+    }
 
     println!(
         "🔄 Detected survivor process occupying port {}:{} -> {} (PID: {}, args: {}). Reclaiming...",
@@ -230,6 +249,18 @@ pub async fn diagnose_and_reclaim_port(host: &str, port: u16) -> SurvivorDiagRes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn managed_service_command_is_not_a_survivor() {
+        assert!(is_managed_service_command(
+            "/repo/myrm-agent-server/.venv/bin/python /repo/myrm-agent-server/run.py --webui --service --host 127.0.0.1"
+        ));
+        assert!(is_managed_service_command("python run.py --service=true"));
+        assert!(!is_managed_service_command(
+            "python /repo/myrm-agent-server/run.py --webui"
+        ));
+        assert!(!is_managed_service_command("python run.py --service-run"));
+    }
 
     #[test]
     fn test_is_self_process_detection() {
