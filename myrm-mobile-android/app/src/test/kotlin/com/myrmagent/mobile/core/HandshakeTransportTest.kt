@@ -127,7 +127,8 @@ class HandshakeTransportTest {
                     val posted = api.executeJson("POST", "/api/v1/echo", body)
                     assertEquals(200, posted.status.toInt())
                     val postText = SecureApiClient.bodyText(posted)
-                    assertFalse(postText.contains("hello"))
+                    val rawEcho = recording.responses().last()
+                    assertFalse(String(rawEcho.body, Charsets.UTF_8).contains("hello"))
                     val echoed = Json.parseToJsonElement(postText).jsonObject["data"]!!.jsonObject
                     assertEquals("hello", echoed["received"]!!.jsonObject["message"]!!.jsonPrimitive.content)
                     assertEquals(pair.token, echoed["pairToken"]!!.jsonPrimitive.content)
