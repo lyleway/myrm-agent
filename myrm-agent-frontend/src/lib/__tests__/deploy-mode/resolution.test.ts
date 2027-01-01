@@ -181,6 +181,53 @@ describe('deploy-mode base url resolution', () => {
     });
   });
 
+  it('uses the verified managed service port injected into the desktop runtime config', () => {
+    const originalWindow = globalThis.window;
+    const mockWindow = {
+      __TAURI__: {},
+      location: { hostname: 'desktop.myrm.local' },
+      MYRM_RUNTIME_CONFIG: { tauriBackendPort: 25808 },
+      localStorage: {
+        getItem: () => JSON.stringify({ enableWebUIMode: true, apiPort: 30000 }),
+        setItem: () => undefined,
+      },
+    };
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: mockWindow,
+    });
+
+    expect(getApiBaseUrl()).toBe('http://127.0.0.1:25808/api/v1');
+    expect(getBackendBaseUrl()).toBe('http://127.0.0.1:25808');
+    expect(getAgentApiBaseUrl()).toBe('http://127.0.0.1:25808/v1');
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: originalWindow,
+    });
+  });
+
+  it('ignores malformed injected desktop ports', () => {
+    const originalWindow = globalThis.window;
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        ...originalWindow,
+        __TAURI__: {},
+        location: { hostname: 'desktop.myrm.local' },
+        MYRM_RUNTIME_CONFIG: { tauriBackendPort: 70000 },
+        localStorage: { getItem: () => null, setItem: () => undefined },
+      },
+    });
+
+    expect(getApiBaseUrl()).toBe('http://127.0.0.1:8080/api/v1');
+
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: originalWindow,
+    });
+  });
+
   it('prioritizes memory runtime tauri backend port over localStorage cache', () => {
     const originalWindow = globalThis.window;
     const mockWindow = {

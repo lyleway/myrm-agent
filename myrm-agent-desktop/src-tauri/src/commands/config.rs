@@ -273,6 +273,12 @@ pub async fn migrate_data_dir(
     backend: State<'_, crate::runtime::PythonBackend>,
 ) -> Result<String, String> {
     data_dir::ensure_relocatable()?;
+    if crate::runtime::local_service::current_local_service(&app).is_some() {
+        return Err(
+            "A managed Myrm local service is running for this data directory; stop it first with: myrm service stop"
+                .to_string(),
+        );
+    }
 
     // 0. 全局互斥锁，防止并发重复触发导致数据污染与竞态
     let _migration_guard = super::data_migration::acquire_migration_lock()?;

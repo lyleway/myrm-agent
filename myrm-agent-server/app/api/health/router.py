@@ -22,10 +22,11 @@
 """
 
 import importlib.util
+import ipaddress
 import logging
 import os
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import text
 
 from app.api.health.browser import router as browser_router
@@ -51,8 +52,18 @@ router.include_router(pressure_router)
 router.include_router(update_status_router)
 
 
+def _is_loopback_client(request: Request) -> bool:
+    client = request.client
+    if client is None:
+        return False
+    try:
+        return ipaddress.ip_address(client.host).is_loopback
+    except ValueError:
+        return False
+
+
 @router.get("")
-async def health_check() -> dict[str, object]:
+async def health_check(request: Request) -> dict[str, object]:
     """健康检查端点
 
     基础健康检查，只检查服务是否运行。
@@ -88,6 +99,12 @@ async def health_check() -> dict[str, object]:
     runtime_id = os.environ.get("MYRM_RUNTIME_NAMESPACE", "").strip()
     if runtime_id:
         payload["runtime_id"] = runtime_id
+    if _is_loopback_client(request):
+        from app.services.system_service.identity import current_service_identity_summary
+
+        identity = current_service_identity_summary()
+        if identity is not None:
+            payload["service_identity"] = identity
     return payload
 
 

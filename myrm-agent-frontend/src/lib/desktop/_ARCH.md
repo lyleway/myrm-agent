@@ -15,7 +15,7 @@
 | `appWindow.ts`                         | 核心 | 已安装应用的桌面窗口控制：`openAppWindow` / `closeAppWindow` / `setAppWindowAlwaysOnTop` / `setAppWindowTitle` 各以布尔报告成败、不抛出，调用方失败时回落到页内路由 `/apps/[id]` | ✅    |
 | `appSurface.ts`                        | 核心 | 应用窗口的托盘项、全局组合键、置顶与壳事件：命令由壳按调用窗口的标签确定归属，页面碰不到别的应用的托盘项与组合键；被占用的组合键与失败分开报告（`conflict` / `failed`）；监听用窗口自己的监听器，因为壳按标签发的事件只有它收得到 | ✅    |
 | `appLauncher.ts`                       | 核心 | 应用的系统启动器（Spotlight / 开始菜单 / 应用菜单）：读取、创建、删除，启动器只打开 `myrmagent://app/<id>`；各以布尔报告成败、不抛出 | ✅    |
-| `windowLifecycle.ts`                    | 核心 | 主窗口「保存草稿后释放窗口」前端契约：`WINDOW_SAVE_DRAFTS_EVENT`、`takePendingWindowEvents` 取回主窗口释放期间排队的 Appshot/Inline/主题包关键事件、`acknowledgeWindowRelease` 草稿保存后确认销毁 | ✅    |
+| `windowLifecycle.ts`                    | 核心 | 主窗口「保存草稿后释放窗口」前端契约：`WINDOW_SAVE_DRAFTS_EVENT`、`takePendingWindowEvents` 取回主窗口释放期间排队的 Appshot/Inline/主题包关键事件、`acknowledgeWindowRelease(draftsSaved: boolean)` 必须显式传入并将草稿落盘成败回传 Rust（成功销毁；失败或未确认均由壳端隐藏保窗，不丢内存草稿） | ✅    |
 | `__tests__/permissionDeepLink.test.ts` | 测试 | pick meta / system URL / Tauri open / platform guide fallback（含 darwin≠win32 回归）                                                         | —     |
 | `__tests__/appWindow.test.ts`          | 测试 | 四个命令的参数与成败报告                                                                                                                             | —     |
 | `__tests__/appSurface.test.ts`         | 测试 | 各调用的命令与参数、组合键冲突与失败的区分、事件经窗口监听器收到、不抛出                                                                             | —     |

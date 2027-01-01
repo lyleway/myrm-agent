@@ -1,6 +1,6 @@
 """
 @input: 依赖 app.config.settings 的「全局配置」，依赖 psutil 外部库
-@output: 对外提供端口锁与数据目录锁，僵尸锁自动接管
+@output: 对外提供端口锁与数据目录锁，僵尸锁自动接管；接受 failure_exit_code（默认 1，受管服务传永久配置错误退出码）
 @pos: 服务器进程锁管理 —— 同一端口、同一数据目录都只允许一个实例
 
 端口锁与数据目录锁是两道独立闸：端口不同但数据目录相同的两个 server
@@ -85,6 +85,7 @@ def acquire_server_lock(
     target_host: str = "0.0.0.0",
     *,
     holder_listen_grace_sec: float = 5.0,
+    failure_exit_code: int = 1,
 ) -> None:
     """获取 OS 原子锁，保证单实例运行，支持僵尸锁接管。
 
@@ -153,7 +154,7 @@ def acquire_server_lock(
                 # 等线程，第二实例会被永久卡在 wait_for_thread_shutdown —— 进程
                 # 存活但僵尸化，持续占用数据库/端口探测，诱使 supervisor 误判
                 # "backend 活着但无响应"。
-                os._exit(1)
+                os._exit(failure_exit_code)
             # 持锁者 alive 但从未监听端口（僵尸 run.py）：落到下方僵尸锁接管。
 
         # 僵尸锁：持锁者已死或存活但不监听端口，清理锁文件并接管（无感重启）。
@@ -178,7 +179,7 @@ def acquire_server_lock(
             flush=True,
         )
         print("💡 若您确信没有其他实例，请手动删除锁文件后重试。", flush=True)
-        os._exit(1)
+        os._exit(failure_exit_code)
 
 
 _data_dir_lock = None
@@ -222,7 +223,7 @@ def _owner_is_live(owner: dict[str, object] | None) -> bool:
     return True
 
 
-def acquire_data_dir_lock() -> None:
+def acquire_data_dir_lock(*, failure_exit_code: int = 1) -> None:
     """Exclusive lock over the data directory; fail fast when another server owns it.
 
     The port lock only protects a port. Two servers on different ports still share
@@ -285,7 +286,7 @@ def acquire_data_dir_lock() -> None:
         print(f"❌ 启动失败：数据目录已被另一个实例占用: {data_dir}", flush=True)
         print(f"   持有进程 pid={pid}；同一数据目录不能同时运行两个 server。", flush=True)
         print("   💡 关闭另一个 Myrm/WebUI，或设置 MYRM_DATA_DIR 到独立目录后重试。", flush=True)
-        os._exit(1)
+        os._exit(failure_exit_code)
 
     # Stale lock (dead pid / rebooted host / reused pid): take over.
     for path in (lock_file, owner_file):
@@ -298,4 +299,4 @@ def acquire_data_dir_lock() -> None:
         _write_owner()
     except Timeout:
         print(f"❌ 启动失败：无法获取数据目录锁 {lock_file}", flush=True)
-        os._exit(1)
+        os._exit(failure_exit_code)

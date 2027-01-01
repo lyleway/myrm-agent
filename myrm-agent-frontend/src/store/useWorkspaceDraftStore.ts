@@ -134,20 +134,29 @@ function isWorkspaceDraft(value: unknown): value is WorkspaceDraft {
   );
 }
 
-/** Snapshot in-memory drafts before the desktop window is released to the tray. */
-export function exportWorkspaceDraftsForRelease(): void {
+/**
+ * Snapshot in-memory drafts before the desktop window is released to the tray.
+ * Returns `false` if unsaved drafts exist and persisting them to localStorage fails,
+ * so the desktop host keeps the window alive instead of destroying unsaved edits.
+ */
+export function exportWorkspaceDraftsForRelease(): boolean {
   if (typeof window === 'undefined') {
-    return;
+    return true;
   }
   const drafts = Object.values(useWorkspaceDraftStore.getState().drafts);
-  try {
-    if (drafts.length === 0) {
+  if (drafts.length === 0) {
+    try {
       window.localStorage.removeItem(RELEASE_DRAFT_KEY);
-    } else {
-      window.localStorage.setItem(RELEASE_DRAFT_KEY, JSON.stringify(drafts));
+    } catch {
+      // No unsaved drafts exist in memory, so cleanup failure does not risk data loss.
     }
+    return true;
+  }
+  try {
+    window.localStorage.setItem(RELEASE_DRAFT_KEY, JSON.stringify(drafts));
+    return true;
   } catch {
-    // Storage unavailable or full: drafts stay in memory until the window is actually destroyed.
+    return false;
   }
 }
 

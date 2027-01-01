@@ -36,15 +36,19 @@ export async function takePendingWindowEvents(events: string[]): Promise<Pending
   }
 }
 
-/** 草稿已保存：通知 Rust 立刻销毁主窗口释放 WebView 内存。 */
-export async function acknowledgeWindowRelease(): Promise<void> {
+/**
+ * 响应主窗口释放握手：草稿全部落盘成功（draftsSaved=true）时通知 Rust 销毁主窗口释放 WebView 内存；
+ * 落盘失败（draftsSaved=false）时通知 Rust 改为仅隐藏窗口，保住内存中的未保存草稿。
+ * draftsSaved 必须显式传入，禁止缺省 true 的 fail-open。
+ */
+export async function acknowledgeWindowRelease(draftsSaved: boolean): Promise<void> {
   if (!isTauriRuntime()) {
     return;
   }
   try {
     const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('acknowledge_window_release');
+    await invoke('acknowledge_window_release', { draftsSaved });
   } catch {
-    // Rust 侧超时会兜底销毁；确认失败不阻塞页面收尾。
+    // Rust 侧在未收到确认时会隐藏主窗口保住草稿；确认失败不阻塞页面。
   }
 }

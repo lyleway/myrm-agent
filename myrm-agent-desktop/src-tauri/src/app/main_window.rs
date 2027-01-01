@@ -8,7 +8,7 @@
 //!
 //! [OUTPUT]
 //! - show_main_window / show_main_window_with_event: 唤起或重建主窗口（托盘、单实例、快捷键共用）
-//! - request_main_window_release: 保存草稿后销毁主窗口释放 WebView 内存，客户端与本地托管继续
+//! - request_main_window_release: 产品页确认草稿落盘后销毁主窗口释放 WebView 内存；确认失败或超时只隐藏保窗，壳页直接销毁
 //! - take_destroyed_release / is_main_window_released: 销毁事件区分释放窗口与退出客户端
 //! - emit_to_main_or_queue: 主窗口不在时排队关键事件，重建页面加载后由前端取回
 //!
@@ -42,13 +42,20 @@ pub struct PendingDesktopEvent {
     pub payload: serde_json::Value,
 }
 
+/// 前端对主窗口释放握手的回应：草稿落盘成功才销毁窗口；失败则只藏入托盘保住内存草稿。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ReleaseDecision {
+    Destroy,
+    KeepHidden,
+}
+
 #[derive(Default)]
 pub struct MainWindowLifecycleState {
     /// `destroy()` 已在途：下一次主窗口 Destroyed 是释放窗口而非退出客户端。
     release_in_progress: AtomicBool,
     /// 主窗口已释放到托盘：Tauri 因“最后一个窗口消失”询问退出时要拦住，保留托盘与本地托管。
     main_released: AtomicBool,
-    draft_ack: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    draft_ack: Mutex<Option<tokio::sync::oneshot::Sender<ReleaseDecision>>>,
     pending_events: Mutex<Vec<PendingDesktopEvent>>,
     /// Path + query + fragment of the page that was open when the window was released.
     last_route: Mutex<Option<String>>,
@@ -59,7 +66,7 @@ impl MainWindowLifecycleState {
         Self::default()
     }
 
-    fn acknowledge_release(&self) -> bool {
+    fn acknowledge_release(&self, drafts_saved: bool) -> bool {
         let Some(sender) = self
             .draft_ack
             .lock()
@@ -68,7 +75,12 @@ impl MainWindowLifecycleState {
         else {
             return false;
         };
-        sender.send(()).is_ok()
+        let decision = if drafts_saved {
+            ReleaseDecision::Destroy
+        } else {
+            ReleaseDecision::KeepHidden
+        };
+        sender.send(decision).is_ok()
     }
 
     fn remember_route(&self, route: Option<String>) {
@@ -82,6 +94,11 @@ impl MainWindowLifecycleState {
             .lock()
             .ok()
             .and_then(|mut guard| guard.take())
+    }
+
+    fn cancel_release(&self) {
+        self.release_in_progress.store(false, Ordering::SeqCst);
+        self.take_route();
     }
 
     fn drain_pending(&self, events: &[String]) -> Vec<PendingDesktopEvent> {
@@ -130,6 +147,23 @@ fn capture_route_url(current: &Url, origin: &ProductOrigin) -> Option<String> {
     Some(route)
 }
 
+/// Product-origin pages may hold unsaved drafts and must hand-shake; the startup shell page
+/// never mounts the editor. A missing URL or ProductOrigin cannot prove the page is safe,
+/// so it falls back to the handshake (fail-closed).
+fn requires_draft_handshake(current: Option<&Url>, origin: Option<&ProductOrigin>) -> bool {
+    match (current, origin) {
+        (Some(current), Some(origin)) => {
+            current.origin().ascii_serialization() == origin.exact_origin()
+        }
+        _ => true,
+    }
+}
+
+/// No acknowledgement (timeout or dropped channel) must preserve the window instead of assuming saved.
+fn release_decision_from_ack(decision: Option<ReleaseDecision>) -> ReleaseDecision {
+    decision.unwrap_or(ReleaseDecision::KeepHidden)
+}
+
 /// Rebuilds a same-origin product URL from a captured route, rejecting protocol-relative or foreign paths.
 fn restored_route_url(origin: &ProductOrigin, route: &str) -> Option<Url> {
     if !route.starts_with('/') || route.starts_with("//") {
@@ -143,18 +177,11 @@ fn restored_route_url(origin: &ProductOrigin, route: &str) -> Option<Url> {
     Some(url)
 }
 
-fn remember_window_route<R: Runtime>(app: &AppHandle<R>, window: &WebviewWindow<R>) {
-    let Some(origin) = app.try_state::<ProductOrigin>() else {
-        return;
-    };
-    let Some(state) = app.try_state::<MainWindowLifecycleState>() else {
-        return;
-    };
-    let route = window
-        .url()
-        .ok()
-        .and_then(|current| capture_route_url(&current, &origin));
-    state.remember_route(route);
+fn product_route(current: Option<&Url>, origin: Option<&ProductOrigin>) -> Option<String> {
+    match (current, origin) {
+        (Some(current), Some(origin)) => capture_route_url(current, origin),
+        _ => None,
+    }
 }
 
 /// 按 tauri.conf.json 主窗口配置重建主窗口；直接加载产品来源，不经过壳页。
@@ -250,7 +277,8 @@ pub fn show_main_window_with_event<R: Runtime>(
     }
 }
 
-/// 关闭到托盘：通知页面保存草稿（前端确认后立即销毁），超时仍执行销毁保证关窗可完成。
+/// 关闭到托盘：壳页没有可编辑内容，直接销毁释放 WebView；产品页发保存事件，
+/// 只有前端明确确认 drafts_saved=true 才销毁，失败、超时或事件不可达都只隐藏窗口保住内存草稿。
 pub fn request_main_window_release<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
         return;
@@ -261,8 +289,16 @@ pub fn request_main_window_release<R: Runtime>(app: &AppHandle<R>) {
         });
         return;
     };
-    remember_window_route(app, &window);
+    let current_url = window.url().ok();
+    let origin = app.try_state::<ProductOrigin>();
+    let origin_ref = origin.as_deref();
+    let requires_handshake = requires_draft_handshake(current_url.as_ref(), origin_ref);
+    state.remember_route(product_route(current_url.as_ref(), origin_ref));
     if state.release_in_progress.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if !requires_handshake {
+        finish_main_window_release(app.clone(), window, ReleaseDecision::Destroy);
         return;
     }
     let (ack_tx, ack_rx) = tokio::sync::oneshot::channel();
@@ -270,34 +306,79 @@ pub fn request_main_window_release<R: Runtime>(app: &AppHandle<R>) {
         *guard = Some(ack_tx);
     }
     if let Err(error) = window.emit(SAVE_DRAFTS_EVENT, ()) {
-        eprintln!("⚠️ Failed to ask page to save drafts before release: {error}");
+        eprintln!(
+            "⚠️ Failed to ask page to save drafts before release: {error}; hiding main window"
+        );
+        finish_main_window_release(app.clone(), window, ReleaseDecision::KeepHidden);
+        return;
     }
 
     let app_handle = app.clone();
-    let window_for_destroy = window.clone();
+    let window_for_release = window;
     tauri::async_runtime::spawn(async move {
-        let _ = tokio::time::timeout(RELEASE_ACK_TIMEOUT, ack_rx).await;
-        if let Some(state) = app_handle.try_state::<MainWindowLifecycleState>() {
-            if let Ok(mut guard) = state.draft_ack.lock() {
-                guard.take();
+        let decision = match tokio::time::timeout(RELEASE_ACK_TIMEOUT, ack_rx).await {
+            Ok(Ok(decision)) => decision,
+            Ok(Err(_)) => {
+                eprintln!(
+                    "⚠️ Draft save acknowledgement channel closed before release; hiding main window"
+                );
+                release_decision_from_ack(None)
             }
+            Err(_) => {
+                eprintln!(
+                    "⚠️ Draft save acknowledgement timed out before release; hiding main window"
+                );
+                release_decision_from_ack(None)
+            }
+        };
+        finish_main_window_release(app_handle, window_for_release, decision);
+    });
+}
+
+fn finish_main_window_release<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    decision: ReleaseDecision,
+) {
+    if let Some(state) = app.try_state::<MainWindowLifecycleState>() {
+        if let Ok(mut guard) = state.draft_ack.lock() {
+            guard.take();
         }
-        let app_on_failure = app_handle.clone();
-        let dispatched = app_handle.run_on_main_thread(move || {
-            if let Err(error) = window_for_destroy.destroy() {
+    }
+    let app_on_main = app.clone();
+    let dispatched = app.run_on_main_thread(move || match decision {
+        ReleaseDecision::Destroy => {
+            if let Err(error) = window.destroy() {
                 eprintln!("⚠️ Failed to release main window: {error}");
-                if let Some(state) = app_on_failure.try_state::<MainWindowLifecycleState>() {
+                if let Some(state) = app_on_main.try_state::<MainWindowLifecycleState>() {
                     state.release_in_progress.store(false, Ordering::SeqCst);
                 }
             }
-        });
-        if let Err(error) = dispatched {
-            eprintln!("⚠️ Failed to schedule main window release: {error}");
-            if let Some(state) = app_handle.try_state::<MainWindowLifecycleState>() {
+        }
+        ReleaseDecision::KeepHidden => {
+            eprintln!(
+                "⚠️ Draft persistence not confirmed before window release; hiding main window to preserve unsaved drafts"
+            );
+            if let Err(error) = window.hide() {
+                eprintln!("⚠️ Failed to hide main window after draft save failure: {error}");
+            }
+            if let Some(state) = app_on_main.try_state::<MainWindowLifecycleState>() {
+                state.cancel_release();
+            }
+            #[cfg(target_os = "macos")]
+            crate::app::setup::settle_dock_icon(&app_on_main, MAIN_WINDOW_LABEL);
+        }
+    });
+    if let Err(error) = dispatched {
+        eprintln!("⚠️ Failed to schedule main window release: {error}");
+        if let Some(state) = app.try_state::<MainWindowLifecycleState>() {
+            if decision == ReleaseDecision::KeepHidden {
+                state.cancel_release();
+            } else {
                 state.release_in_progress.store(false, Ordering::SeqCst);
             }
         }
-    });
+    }
 }
 
 /// Destroyed 事件里消费本次销毁的意图：只有“释放窗口”返回 true 并标记主窗口已释放。
@@ -348,10 +429,13 @@ pub fn emit_to_main_or_queue<R: Runtime, P: Serialize + Clone>(
     show_main_window(app);
 }
 
-/// 前端保存完草稿后确认释放；Rust 收到后立即销毁主窗口。
+/// 前端响应主窗口释放握手：drafts_saved 必填；true 才销毁窗口，false 退回隐藏保住草稿。
 #[tauri::command]
-pub fn acknowledge_window_release(state: State<'_, MainWindowLifecycleState>) -> bool {
-    state.acknowledge_release()
+pub fn acknowledge_window_release(
+    drafts_saved: bool,
+    state: State<'_, MainWindowLifecycleState>,
+) -> bool {
+    state.acknowledge_release(drafts_saved)
 }
 
 /// 重建页面取走等待补发的关键事件（只取所请求的事件名，其余留给别的监听者）。
@@ -364,186 +448,5 @@ pub fn take_pending_window_events(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        capture_route_url, emit_to_main_or_queue, ensure_main_window,
-        keeps_client_alive_for_window_release, restored_route_url, show_main_window_with_event,
-        take_destroyed_release, MainWindowLifecycleState, PendingDesktopEvent,
-    };
-    use crate::runtime::ProductOrigin;
-    use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
-    use tauri::Manager;
-
-    fn mock_app() -> tauri::App<MockRuntime> {
-        let app = mock_builder()
-            .build(mock_context(noop_assets()))
-            .expect("mock app builds");
-        app.manage(ProductOrigin::new(3777));
-        app.manage(MainWindowLifecycleState::new());
-        app
-    }
-
-    #[test]
-    fn recreating_the_main_window_uses_the_managed_product_origin() {
-        let app = mock_app();
-        let window = ensure_main_window(app.handle()).expect("main window created");
-
-        assert_eq!(window.label(), "main");
-        assert_eq!(
-            window.url().expect("url").as_str(),
-            "http://127.0.0.1:3777/"
-        );
-        ensure_main_window(app.handle()).expect("existing main window is reused");
-        assert_eq!(app.webview_windows().len(), 1);
-    }
-
-    #[test]
-    fn tray_route_recreates_the_released_main_window_directly_on_its_route() {
-        let app = mock_app();
-        assert!(show_main_window_with_event(
-            app.handle(),
-            "tray:settings",
-            &["settings"]
-        ));
-        let window = app
-            .get_webview_window("main")
-            .expect("main window rebuilt for tray route");
-        assert_eq!(
-            window.url().expect("url").as_str(),
-            "http://127.0.0.1:3777/settings"
-        );
-    }
-
-    #[test]
-    fn events_raised_while_the_main_window_is_released_are_queued() {
-        let app = mock_app();
-        emit_to_main_or_queue(
-            app.handle(),
-            "appshot-captured",
-            serde_json::json!({ "windowTitle": "Editor" }),
-        );
-        assert!(app.get_webview_window("main").is_some());
-        let pending = app
-            .state::<MainWindowLifecycleState>()
-            .drain_pending(&["appshot-captured".to_string()]);
-        assert_eq!(pending.len(), 1);
-        assert_eq!(pending[0].event, "appshot-captured");
-        assert_eq!(pending[0].payload["windowTitle"], "Editor");
-    }
-
-    #[test]
-    fn window_release_survives_once_and_clears_after_recreation() {
-        let app = mock_app();
-        let state = app.state::<MainWindowLifecycleState>();
-        state
-            .release_in_progress
-            .store(true, std::sync::atomic::Ordering::SeqCst);
-
-        assert!(take_destroyed_release(app.handle(), "main"));
-        assert!(keeps_client_alive_for_window_release(app.handle()));
-        assert!(!take_destroyed_release(app.handle(), "main"));
-
-        ensure_main_window(app.handle()).expect("recreated main window");
-        assert!(!keeps_client_alive_for_window_release(app.handle()));
-    }
-
-    #[test]
-    fn route_capture_and_restore_round_trips_only_product_routes() {
-        let origin = ProductOrigin::new(3777);
-        let current: tauri::Url = "http://127.0.0.1:3777/settings/account?tab=security#top"
-            .parse()
-            .expect("url");
-        let route = capture_route_url(&current, &origin).expect("same origin route captured");
-        assert_eq!(route, "/settings/account?tab=security#top");
-        assert_eq!(
-            restored_route_url(&origin, &route)
-                .expect("route restored")
-                .as_str(),
-            current.as_str()
-        );
-        assert_eq!(
-            capture_route_url(
-                &"https://evil.example/settings".parse().expect("url"),
-                &origin
-            ),
-            None
-        );
-        assert_eq!(restored_route_url(&origin, "//evil.example/x"), None);
-        assert_eq!(restored_route_url(&origin, "relative"), None);
-    }
-
-    #[test]
-    fn released_route_is_restored_when_the_main_window_is_recreated() {
-        let app = mock_app();
-        app.state::<MainWindowLifecycleState>()
-            .remember_route(Some("/settings/account?tab=security".to_string()));
-
-        let window = ensure_main_window(app.handle()).expect("main window recreated");
-        assert_eq!(
-            window.url().expect("url").as_str(),
-            "http://127.0.0.1:3777/settings/account?tab=security"
-        );
-        assert!(app
-            .state::<MainWindowLifecycleState>()
-            .take_route()
-            .is_none());
-    }
-
-    #[test]
-    fn tray_route_clears_a_stale_released_route() {
-        let app = mock_app();
-        app.state::<MainWindowLifecycleState>()
-            .remember_route(Some("/settings/account".to_string()));
-        assert!(show_main_window_with_event(
-            app.handle(),
-            "tray:apps",
-            &["artifacts"]
-        ));
-        let window = app.get_webview_window("main").expect("window");
-        assert_eq!(
-            window.url().expect("url").as_str(),
-            "http://127.0.0.1:3777/artifacts"
-        );
-        assert!(app
-            .state::<MainWindowLifecycleState>()
-            .take_route()
-            .is_none());
-    }
-
-    #[test]
-    fn draft_ack_resolves_the_pending_release_once() {
-        let state = MainWindowLifecycleState::new();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        *state.draft_ack.lock().expect("ack lock") = Some(tx);
-
-        assert!(state.acknowledge_release());
-        assert!(rx.blocking_recv().is_ok());
-        assert!(!state.acknowledge_release());
-    }
-
-    #[test]
-    fn pending_events_are_drained_by_requested_names_only() {
-        let state = MainWindowLifecycleState::new();
-        state.pending_events.lock().expect("pending lock").extend([
-            PendingDesktopEvent {
-                event: "appshot-captured".into(),
-                payload: serde_json::json!({ "n": 1 }),
-            },
-            PendingDesktopEvent {
-                event: "theme-package-open".to_string(),
-                payload: serde_json::json!({"n": 2}),
-            },
-            PendingDesktopEvent {
-                event: "appshot-captured".into(),
-                payload: serde_json::json!({ "n": 3 }),
-            },
-        ]);
-
-        let shot = state.drain_pending(&["appshot-captured".to_string()]);
-        assert_eq!(shot.len(), 2);
-        assert!(shot.iter().all(|item| item.event == "appshot-captured"));
-        let rest = state.drain_pending(&[]);
-        assert_eq!(rest.len(), 1);
-        assert_eq!(rest[0].event, "theme-package-open");
-    }
-}
+#[path = "main_window_tests.rs"]
+mod tests;

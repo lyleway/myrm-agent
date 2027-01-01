@@ -113,6 +113,22 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     app.manage(PythonBackend::new());
     app.manage(StaticFrontend::new());
 
+    let remote_deferred = runtime::is_remote_follow_deferred(app.handle());
+    let local_service = if remote_deferred {
+        None
+    } else {
+        let data_dir =
+            crate::utils::data_dir::effective_dir(system_config.custom_data_dir.as_deref());
+        runtime::local_service::discover_local_service(&data_dir)
+    };
+    if let Some(service) = &local_service {
+        println!(
+            "🌐 Verified managed local service at http://{}:{} (pid {})",
+            service.host, service.port, service.pid
+        );
+    }
+    app.manage(runtime::LocalServiceState::new(local_service));
+
     // 工位防窥帷幕 watcher：锁屏触发自动拉起帷幕（独立于后端生命周期的隐私层）。
     commands::privacy_curtain_watcher::spawn_privacy_curtain_watcher(app.handle().clone());
 
@@ -130,7 +146,6 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
 
     let backend_config = BackendConfig::from_system_config(&system_config);
 
-    let remote_deferred = runtime::is_remote_follow_deferred(app.handle());
     if remote_deferred {
         println!("🌐 Remote follow active, deferring local Python backend autostart");
     }
@@ -155,6 +170,14 @@ pub fn on_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     tauri::async_runtime::spawn(async move {
         if runtime::is_remote_follow_deferred(&backend_app) {
             println!("🌐 Remote follow active, local backend stays deferred");
+            return;
+        }
+        if let Some(service) = runtime::local_service::current_local_service(&backend_app) {
+            println!(
+                "🌐 Using verified managed local service at http://{}:{} (pid {}); not spawning a desktop sidecar",
+                service.host, service.port, service.pid
+            );
+            backend_start_state.store(1, std::sync::atomic::Ordering::SeqCst);
             return;
         }
         let backend_state = backend_app.state::<PythonBackend>();
@@ -308,9 +331,9 @@ fn register_shortcut_from_config(
 /// 主窗口藏进托盘、或一个用户窗口消失之后重新决定 macOS 的激活策略：没有任何窗口还在用才退成 Accessory。
 /// `leaving` 是正在被关闭或藏起来的窗口，此刻它的可见性读数不可信，一律不算。
 #[cfg(target_os = "macos")]
-fn settle_dock_icon(app: &tauri::AppHandle, leaving: &str) {
+pub(crate) fn settle_dock_icon<R: tauri::Runtime>(app: &tauri::AppHandle<R>, leaving: &str) {
     let windows = app.webview_windows();
-    let in_use = |label: &str, window: &tauri::WebviewWindow| {
+    let in_use = |label: &str, window: &tauri::WebviewWindow<R>| {
         label != leaving
             && (window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
     };

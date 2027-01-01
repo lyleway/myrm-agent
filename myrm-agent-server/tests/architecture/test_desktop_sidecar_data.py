@@ -44,6 +44,7 @@ _OTHER_FILE_USES = {
     "app/services/agent/params/model_config/providers.py": "reads the provider remap from the bundle's shared/config before any checkout path",
     "app/startup/env_loader.py": "optional .env files and the checkout's harness browser directory, both skipped when absent",
     "app/startup/local_search_bootstrap.py": "docker-compose.yaml of a checkout, skipped with a warning when absent",
+    "app/services/system_service/context.py": "resolves the checkout repo root for the user-level service CLI and unit wrapper; the desktop sidecar never runs the service CLI and reads no bundle data through it",
 }
 
 # A `Path("assets/...")` built from a literal finds the file in a checkout run from the server root and nothing in an
