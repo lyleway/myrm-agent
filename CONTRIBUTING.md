@@ -188,6 +188,7 @@ Called from other HTTP trees or lifecycle hooks:
 | `meeting_notes/` | Live meeting notes: rolling LLM minutes distillation of finalized transcript lines + wiki raw publish |
 | `loop/` | Session-scoped loop scheduling with turn arbiter (`api/chats/{chat_id}/loop`) |
 | `ui_interaction/` | Reverse UI handshake between harness `ExtensionUIContext` and clients (`api/chats/chat/ui_interaction.py`) |
+| `system_service/` | User-level `myrm service` / `myrm doctor` CLI and `scripts/myrm`; service identity is read by `api/health/` and `startup/uvicorn_runner.py` |
 
 **Rule of thumb:** add HTTP in `api/`; add orchestration in `services/`; add reusable primitives in `core/`; never duplicate harness execution logic in server.
 

@@ -25,6 +25,7 @@ import uuid
 from pathlib import Path
 
 import psutil
+from myrm_agent_harness.api import resolve_data_dir as resolve_harness_data_dir
 
 from .models import (
     DEFAULT_SERVICE_HOST,
@@ -41,11 +42,11 @@ _STARTED_TOLERANCE_SECONDS = 5.0
 
 
 def resolve_data_dir(raw: str | None = None) -> Path:
-    """Resolve the state root the same way DatabaseSettings does: explicit, MYRM_DATA_DIR, then ~/.myrm."""
-    candidate = raw.strip() if isinstance(raw, str) and raw.strip() else os.getenv("MYRM_DATA_DIR", "").strip()
+    """Resolve the state root: explicit CLI override, else the harness SSOT resolver (MYRM_DATA_DIR/default)."""
+    candidate = raw.strip() if isinstance(raw, str) and raw.strip() else ""
     if candidate:
         return Path(candidate).expanduser().resolve()
-    return Path("~/.myrm").expanduser().resolve()
+    return resolve_harness_data_dir().expanduser().resolve()
 
 
 def service_owner_path(data_dir: Path) -> Path:
