@@ -45,16 +45,24 @@ fun createPair(
         )
     val client = MobileClient(profile, store)
     val link = pairingLink(server.baseUrl, server.desktopPublicKeyB64, token)
-    client.adoptPairingLink(link)
+    try {
+        client.adoptPairingLink(link)
+    } catch (error: Throwable) {
+        client.close()
+        throw error
+    }
     return TestPair(client, token, store, store)
 }
 
 class RecordingTransport(val delegate: CoreTransport = OkHttpTransport()) : CoreTransport {
     private val recorded = Collections.synchronizedList(mutableListOf<HttpRequestSpec>())
+    private val recordedResponses = Collections.synchronizedList(mutableListOf<HttpResponse>())
 
     override fun execute(request: HttpRequestSpec): HttpResponse {
         recorded.add(request)
-        return delegate.execute(request)
+        val response = delegate.execute(request)
+        recordedResponses.add(response)
+        return response
     }
 
     override fun openStream(request: HttpRequestSpec): HttpStream {
@@ -63,6 +71,8 @@ class RecordingTransport(val delegate: CoreTransport = OkHttpTransport()) : Core
     }
 
     fun requests(): List<HttpRequestSpec> = synchronized(recorded) { recorded.toList() }
+
+    fun responses(): List<HttpResponse> = synchronized(recordedResponses) { recordedResponses.toList() }
 
     fun count(predicate: (HttpRequestSpec) -> Boolean): Int = requests().count(predicate)
 

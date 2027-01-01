@@ -39,6 +39,11 @@ class HandshakeCoordinator(
             val ticket = client.beginHandshake()
             val attemptId = ticket.attemptId()
             if (ticket.isLeader()) {
+                val current = client.sessionState()
+                if (sessionReady(current, forceRenew, staleGeneration)) {
+                    ticket.close()
+                    return current
+                }
                 return leadHandshake(ticket, attemptId)
             }
             ticket.close()

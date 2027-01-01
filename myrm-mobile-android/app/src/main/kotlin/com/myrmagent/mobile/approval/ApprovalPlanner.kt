@@ -1,6 +1,5 @@
 package com.myrmagent.mobile.approval
 
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -188,7 +187,6 @@ object ApprovalPlanner {
 
     fun prettyArgsForDisplay(item: ToolApprovalItemDto): String {
         val element = runCatching { Json.parseToJsonElement(item.argsJson) }.getOrNull()
-        return element?.let { Json { prettyPrint = true }.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), it) }
-            ?: item.argsJson
+        return element?.let { ApprovalArgTexts.renderPretty(it) } ?: item.argsJson
     }
 }

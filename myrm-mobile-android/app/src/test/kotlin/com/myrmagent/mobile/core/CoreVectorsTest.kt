@@ -124,7 +124,7 @@ class CoreVectorsTest {
             "reviewConfigs":[{"allowedDecisions":["approve","reject","edit"],"isSpend":true,"actionDigest":"digest-9"}],
             "extensions":{"timeout":{"seconds":60,"expiresAt":1800000060,"behavior":"deny"},"approval":{"requestId":"req-9","sessionKey":"s","batchSize":1},"displayMode":"approval"}
             }}
-            """.trimIndent()
+            """.trimIndent().replace("\n", "")
         val batch = parseToolApprovalEvent("data: $payload\n\n")!!
         var draft = ApprovalPlanner.newBatchDraft(batch)
         draft = ApprovalPlanner.updateArgText(draft, 0, "timeout", "soon")
@@ -202,7 +202,7 @@ class CoreVectorsTest {
         ],
         "extensions":{"timeout":{"seconds":300,"expiresAt":1800000300,"behavior":"deny"},"approval":{"requestId":"req-base","sessionKey":"s","batchSize":$batchSize},"displayMode":"approval"}
         }}
-        """.trimIndent()
+        """.trimIndent().replace("\n", "")
 
     private fun truncateReviewConfig(payload: String): String {
         val marker = """{"allowedDecisions":["approve","reject"],"sociallyIrreversible":true,"isSpend":true,"spendAmount":"9.99","spendCurrency":"CNY","actionDigest":"digest-3","requiresDualInsurance":true}"""
