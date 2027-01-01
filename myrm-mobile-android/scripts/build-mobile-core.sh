@@ -58,8 +58,11 @@ build_android() {
     exit 1
   fi
   mkdir -p "$JNI_LIBS_OUT" "$ANDROID_TARGET_DIR"
-  CARGO_TARGET_DIR="$ANDROID_TARGET_DIR" cargo ndk -t arm64-v8a -o "$JNI_LIBS_OUT" \
-    build --locked --release --manifest-path "$CORE_DIR/Cargo.toml"
+  (
+    cd "$CORE_DIR"
+    CARGO_TARGET_DIR="$ANDROID_TARGET_DIR" cargo ndk -t arm64-v8a -o "$JNI_LIBS_OUT" \
+      build --locked --release
+  )
   test -s "$JNI_LIBS_OUT/arm64-v8a/libmyrm_mobile_core.so"
   echo "android core ready: $JNI_LIBS_OUT/arm64-v8a/libmyrm_mobile_core.so"
 }
