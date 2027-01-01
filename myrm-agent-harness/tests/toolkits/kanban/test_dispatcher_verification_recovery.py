@@ -227,6 +227,34 @@ async def test_unconfigured_verification_completes_and_records_outcome() -> None
 
 
 @pytest.mark.asyncio
+async def test_quality_failure_keeps_worker_retry_pipeline() -> None:
+    store = InMemoryKanbanStore()
+    _task, run_id = await _running_task(store)
+    verifier = _ScriptedVerifier(
+        [
+            VerificationResult(
+                passed=False,
+                outcome=VerificationOutcome.QUALITY_FAILED,
+                reason="criteria not met",
+                retryable=False,
+            )
+        ]
+    )
+    runner = _RecordingRunner()
+    dispatcher = KanbanDispatcher(store, runner, _board(), verifier=verifier)
+
+    await dispatcher._handle_success("t1", "worker result", run_id)
+
+    final = await store.get_task("t1")
+    assert final is not None
+    assert final.status == TaskStatus.READY
+    assert final.retry_count == 1
+    assert final.error == "criteria not met"
+    assert runner.calls == []
+    assert final.metadata["verification"]["outcome"] == "quality_failed"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mutation", ["cancel", "rewrite", "reassign", "requeue"])
 async def test_stale_snapshot_during_verification_aborts_writeback(mutation: str) -> None:
     store = InMemoryKanbanStore()

@@ -26,7 +26,6 @@ from myrm_agent_harness.toolkits.kanban.dispatcher_verification import (
     run_verification_with_recovery,
     task_snapshot_current,
     verification_evidence,
-    verification_is_retryable,
     verification_outcome,
     verification_record,
 )
@@ -135,11 +134,7 @@ class KanbanDispatcherOutcomeMixin:
                     run_id=run_id,
                 )
                 self.emit("verification_failed", task)
-                if (
-                    outcome == VerificationOutcome.JUDGE_UNAVAILABLE
-                    or loop.judge_fault
-                    or not verification_is_retryable(vr)
-                ):
+                if outcome == VerificationOutcome.JUDGE_UNAVAILABLE or loop.judge_fault:
                     if not await task_snapshot_current(self._store, task_id, run_id, loop.snapshot):
                         logger.warning("Task %s changed before unavailable-verification writeback", task_id[:8])
                         return
