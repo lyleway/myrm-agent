@@ -62,6 +62,66 @@ def _is_loopback_client(request: Request) -> bool:
         return False
 
 
+_FORWARDING_HEADERS = frozenset(
+    {
+        "cf-connecting-ip",
+        "cf-ray",
+        "cf-visitor",
+        "forwarded",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+        "x-real-ip",
+        "x-myrm-ingress",
+    }
+)
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _host_only(host_header: str) -> str:
+    clean = host_header.strip().lower()
+    if clean.startswith("["):
+        end = clean.find("]")
+        return clean[1:end] if end != -1 else clean
+    if clean.count(":") == 1:
+        return clean.split(":", 1)[0]
+    return clean
+
+
+async def _is_direct_loopback_request(request: Request) -> bool:
+    """Only strictly direct loopback requests may see the service identity.
+
+    A reverse proxy, Cloudflare tunnel, Tailscale Serve or relay can terminate at 127.0.0.1;
+    require loopback peer + loopback Host + no forwarding headers + AdmissionPath.LOOPBACK_DIRECT
+    so pid/boot/started/instance_id never leak through a tunneled or proxied response.
+    """
+    client = request.client
+    if client is None or not _is_loopback_client(request):
+        return False
+    headers = request.headers
+    if _host_only(headers.get("host", "")) not in _LOOPBACK_HOSTS:
+        return False
+    if any(name in _FORWARDING_HEADERS and value.strip() for name, value in headers.items()):
+        return False
+    from app.config.deploy_mode import is_local_mode, is_sandbox
+    from app.core.infra.ingress import get_public_ingress_base_url
+    from app.remote_access.trust_zone import AdmissionPath, resolve_admission_path
+
+    if is_local_mode():
+        public_ingress_base_url = ""
+    else:
+        public_ingress_base_url = await get_public_ingress_base_url()
+    admission = resolve_admission_path(
+        path=request.url.path,
+        client_ip=client.host,
+        host_header=headers.get("host", ""),
+        headers=headers,
+        public_ingress_base_url=public_ingress_base_url,
+        is_sandbox=is_sandbox(),
+    )
+    return admission is AdmissionPath.LOOPBACK_DIRECT
+
+
 @router.get("")
 async def health_check(request: Request) -> dict[str, object]:
     """健康检查端点
@@ -99,7 +159,7 @@ async def health_check(request: Request) -> dict[str, object]:
     runtime_id = os.environ.get("MYRM_RUNTIME_NAMESPACE", "").strip()
     if runtime_id:
         payload["runtime_id"] = runtime_id
-    if _is_loopback_client(request):
+    if await _is_direct_loopback_request(request):
         from app.services.system_service.identity import current_service_identity_summary
 
         identity = current_service_identity_summary()

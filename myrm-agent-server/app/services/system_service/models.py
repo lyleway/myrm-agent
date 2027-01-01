@@ -31,6 +31,7 @@ EX_CONFIG = 78
 class CheckStatus(StrEnum):
     OK = "ok"
     FAIL = "fail"
+    SKIP = "skip"
 
 
 @dataclass(frozen=True, slots=True)

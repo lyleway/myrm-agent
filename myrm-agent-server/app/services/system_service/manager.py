@@ -40,6 +40,8 @@ from .units import parse_unit_data_dir, parse_unit_port, render_unit, service_lo
 Runner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 HealthFetcher = Callable[[int], dict[str, object] | None]
 STOP_WAIT_SECONDS = 30.0
+STARTUP_PROBE_SECONDS = 3.0
+STARTUP_STABILITY_SECONDS = 0.2
 
 
 def _default_runner(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -144,6 +146,50 @@ class ServiceManager:
         match = re.search(r"^\s*pid\s*=\s*(\d+)\s*$", output, re.MULTILINE)
         return int(match.group(1)) if match else None
 
+    def _platform_state(self, installed: bool) -> tuple[bool, bool, int | None]:
+        if self.context.platform == "macos":
+            if not installed:
+                return False, False, None
+            result = self._run("launchctl", "print", self._service_target())
+            if result.returncode != 0:
+                return False, False, None
+            pid = self._parse_macos_pid(result.stdout)
+            running = pid is not None or "state = running" in result.stdout
+            return True, running, pid
+        if self.context.platform == "linux":
+            if not installed:
+                return False, False, None
+            active = self._run("systemctl", "--user", "is-active", SERVICE_UNIT)
+            state = active.stdout.strip()
+            running = active.returncode == 0 and state == "active"
+            loaded = running or state in {"activating", "reloading"}
+            pid = None
+            if running:
+                show = self._run("systemctl", "--user", "show", "-p", "MainPID", "--value", SERVICE_UNIT)
+                raw_pid = show.stdout.strip()
+                if raw_pid.isdigit() and int(raw_pid) > 0:
+                    pid = int(raw_pid)
+            return loaded, running, pid
+        raise ServiceError(f"Unsupported platform: {self.context.platform}")
+
+    def _require_started_alive(self) -> None:
+        deadline = time.monotonic() + STARTUP_PROBE_SECONDS
+        running_since: float | None = None
+        while time.monotonic() < deadline:
+            _, running, _ = self._platform_state(self.context.unit_path().is_file())
+            if running:
+                if running_since is None:
+                    running_since = time.monotonic()
+                elif time.monotonic() - running_since >= STARTUP_STABILITY_SECONDS:
+                    return
+            else:
+                running_since = None
+            time.sleep(0.05)
+        raise ServiceError(
+            "The service exited during startup instead of staying alive; "
+            "check the unit logs and configuration (permanent errors stop retrying)"
+        )
+
     def _healthy_identity(self, record: ServiceRecord | None) -> tuple[bool, dict[str, object] | None]:
         if record is None or not record_is_live(record):
             return False, None
@@ -157,29 +203,7 @@ class ServiceManager:
 
     def status(self) -> ServiceStatus:
         installed = self.context.unit_path().is_file()
-        loaded = False
-        running = False
-        pid: int | None = None
-        if self.context.platform == "macos":
-            if installed:
-                result = self._run("launchctl", "print", self._service_target())
-                loaded = result.returncode == 0
-                if loaded:
-                    pid = self._parse_macos_pid(result.stdout)
-                    running = pid is not None or "state = running" in result.stdout
-        elif self.context.platform == "linux":
-            if installed:
-                active = self._run("systemctl", "--user", "is-active", SERVICE_UNIT)
-                state = active.stdout.strip()
-                running = active.returncode == 0 and state == "active"
-                loaded = running or state in {"activating", "reloading"}
-                if running:
-                    show = self._run("systemctl", "--user", "show", "-p", "MainPID", "--value", SERVICE_UNIT)
-                    raw_pid = show.stdout.strip()
-                    if raw_pid.isdigit() and int(raw_pid) > 0:
-                        pid = int(raw_pid)
-        else:
-            raise ServiceError(f"Unsupported platform: {self.context.platform}")
+        loaded, running, pid = self._platform_state(installed)
 
         data_dir = self._configured_data_dir()
         configured_port = self._configured_port()
@@ -248,6 +272,7 @@ class ServiceManager:
                 self._run("launchctl", "enable", self._service_target()),
                 "launchctl enable",
             )
+            self._require_started_alive()
         else:
             _write_unit_atomic(unit_path, render_unit(spec))
             self._require_success(
@@ -263,6 +288,7 @@ class ServiceManager:
                 self._run("systemctl", "--user", "restart", SERVICE_UNIT),
                 "systemctl --user restart",
             )
+            self._require_started_alive()
             messages.extend(self._linger_messages())
         messages.append(f"Installed {unit_path}")
         return OperationOutcome(self.status(), tuple(messages))
@@ -322,6 +348,7 @@ class ServiceManager:
                 self._run("systemctl", "--user", "start", SERVICE_UNIT),
                 "systemctl --user start",
             )
+        self._require_started_alive()
         return OperationOutcome(self.status())
 
     def stop(self) -> OperationOutcome:
@@ -358,6 +385,7 @@ class ServiceManager:
                 self._run("systemctl", "--user", "restart", SERVICE_UNIT),
                 "systemctl --user restart",
             )
+        self._require_started_alive()
         return OperationOutcome(self.status())
 
 

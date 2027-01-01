@@ -183,3 +183,69 @@ async def test_collect_host_checks_items_and_all_green(tmp_path: Path, monkeypat
     ]
     assert all(check.status is CheckStatus.OK for check in checks)
     assert "OK" in doctor.format_checks(checks)
+
+
+@pytest.mark.asyncio
+async def test_non_service_doctor_skips_strict_service_and_disabled_backup_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    context = make_context(tmp_path, "macos")
+    status = ServiceStatus(
+        platform="macos",
+        installed=False,
+        loaded=False,
+        running=False,
+        unit_path=str(context.unit_path()),
+        port=context.port,
+        data_dir=str(context.data_dir),
+        pid=None,
+        identity_live=False,
+        healthy=False,
+        detail="not installed",
+    )
+
+    class FakeManager:
+        def status(self) -> ServiceStatus:
+            return status
+
+    def fake_url(url: str, timeout: float = 2.0) -> tuple[int, dict[str, object] | None, str]:
+        return 0, None, "connection refused"
+
+    async def fake_tailscale() -> tuple[object, str]:
+        return SimpleNamespace(installed=False, running=False), ""
+
+    monkeypatch.setattr(doctor, "_read_url_json", fake_url)
+    monkeypatch.setattr(doctor, "_probe_tailscale", fake_tailscale)
+    usage = shutil._ntuple_diskusage(100 * 1024**3, 40 * 1024**3, 60 * 1024**3)
+    monkeypatch.setattr(shutil, "disk_usage", lambda _path: usage)
+
+    checks = await doctor.collect_host_checks(context, manager=FakeManager(), strict_host=None)  # type: ignore[arg-type]
+    by_name = {check.name: check for check in checks}
+    assert by_name["Service unit"].status is CheckStatus.SKIP
+    assert by_name["Backend readiness (/api/v1/health/ready)"].status is CheckStatus.SKIP
+    assert by_name["Cloudflare tunnel"].status is CheckStatus.SKIP
+    assert by_name["Full-instance backup age"].status is CheckStatus.SKIP
+    assert by_name["Data disk"].status is CheckStatus.OK
+    assert not any(check.status is CheckStatus.FAIL for check in checks)
+    assert "[SKIP]" in doctor.format_checks(checks)
+
+    strict_checks = await doctor.collect_host_checks(context, manager=FakeManager(), strict_host=True)  # type: ignore[arg-type]
+    assert any(check.status is CheckStatus.FAIL for check in strict_checks)
+
+
+@pytest.mark.asyncio
+async def test_run_doctor_non_service_can_pass_with_skips(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from app.services.system_service.models import DoctorCheck
+
+    context = make_context(tmp_path, "macos")
+
+    async def fake_browser() -> tuple[bool, str]:
+        return True, "browser ok"
+
+    async def fake_host(_context: object, *, strict_host: bool | None = None) -> list[DoctorCheck]:
+        assert strict_host is None
+        return [DoctorCheck(name="Service unit", status=CheckStatus.SKIP, detail="not installed")]
+
+    monkeypatch.setattr(doctor, "_browser_doctor", fake_browser)
+    monkeypatch.setattr(doctor, "collect_host_checks", fake_host)
+    assert await doctor.run_doctor(context, strict_host=None) == 0

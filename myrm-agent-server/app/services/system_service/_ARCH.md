@@ -7,12 +7,12 @@
 核心约束（代码为准）：
 
 - **固定端口与单数据目录单宿主**：默认绑定 `127.0.0.1:25808`，服务模式禁用端口自动漂移和 `--skip-port-check`；`run.py` 复用 `server_lock.py` 的端口锁与数据目录锁，锁被占或端口不可绑按永久配置错误退出。多实例必须同时使用独立端口与独立数据目录。
-- **服务身份由后端在获锁且绑定成功后自写自清**：`uvicorn_runner` 的 `_ServiceServer.startup` 在 uvicorn 完成 lifespan 与 socket 绑定后发布 `{data_dir}/service_owner.json`（schema/kind/pid/boot/started/host/port/data_dir/instance_id，0600 原子写）；`/api/v1/health` 仅对回环客户端附带同一组身份字段；优雅退出只在 `instance_id` 仍匹配时删除，崩溃遗留由 liveness 校验忽略并由下一代覆盖。PID 文件只作发现，不作授权。
-- **永久错误止损**：缺前端构建、锁冲突、固定端口被占、服务模式启用远程/跳过端口检查等永久配置错误：systemd 退出 78（`RestartPreventExitStatus=78`）；macOS launchd 无此键，单元用 `KeepAlive.SuccessfulExit=false`（非零崩溃才重启），服务模式在 `MYRM_SERVICE_LAUNCHD=1` 下把永久错误按 0 退出以停止重试。瞬时崩溃仍非零退出，由 launchd `ThrottleInterval=10` / systemd `RestartSec=5` 退避。
-- **常驻日志零临时凭据**：服务模式拒绝远程绑定、强制无浏览器/无二维码，并在 `uvicorn_runner._setup_webui_mode` 不再生成或打印一次性入口链接；本机显式 `myrm service access` 才按需读取本地 WebUI URL 及（若存在）待消费的 setup 链接。显式远程需要另做鉴权与传输校验，本版不默认开启。
+- **服务身份由后端在获锁且绑定成功后自写自清**：`uvicorn_runner` 的 `_ServiceServer.startup` 在 uvicorn 完成 lifespan 与 socket 绑定后发布 `{data_dir}/service_owner.json`（schema/kind/pid/boot/started/host/port/data_dir/instance_id，0600 原子写）；`/api/v1/health` 仅对严格直连回环请求（回环 peer + 回环 Host + 无任何转发头 + `AdmissionPath.LOOPBACK_DIRECT`）附带同一组身份字段，反代/Tunnel/Tailscale Serve/Relay/带转发头请求一律不返回；优雅退出只在 `instance_id` 仍匹配时删除，崩溃遗留由 liveness 校验忽略并由下一代覆盖。PID 文件只作发现，不作授权；状态根统一走 harness `resolve_data_dir()`。
+- **永久错误止损**：缺前端构建、锁冲突、固定端口被占、服务模式启用远程/跳过端口检查、缺依赖（ImportError）与 uvicorn 启动 SystemExit 等明确永久错误：systemd 退出 78（`RestartPreventExitStatus=78`）；macOS launchd 无此键，单元用 `KeepAlive.SuccessfulExit=false`（非零崩溃才重启），服务模式在 `MYRM_SERVICE_LAUNCHD=1` 下把永久错误按 0 退出以停止重试。其他通用运行时异常固定退出 1（瞬态非零），由 launchd `ThrottleInterval=10` / systemd `RestartSec=5` 拉起；`manager.install/start/restart` 启动后做短暂存活探针，立即退出不会盲返 0。
+- **常驻日志零临时凭据**：服务模式拒绝远程绑定、强制无浏览器/无二维码，并在 `uvicorn_runner._setup_webui_mode` 不再生成或打印一次性入口链接；本机显式 `myrm service access` 通过后端回环 `POST /webui/auth/generate-setup-token` 按需签发入口，回退读取 `pending_setup.json` 时严格校验 `generation` 与当前管理员/签名密钥指纹一致（与 `temp_token.py` 代际口径一致）及有效期。显式远程需要另做鉴权与传输校验，本版不默认开启。
 - **升级路径稳定**：单元只指向仓库 `scripts/myrm _service-run`，每次启动解析当前 `.venv/bin/python` 并 `exec` 到 `run.py`，`uv sync`/前端重建或更新仓库后解释器与脚本路径保持有效，静态资源仍由 `spa_static.resolve_frontend_dist_dir` 解析。启动失败或缺失 `.venv` 时 `_service-run` 同样按平台永久错误语义退出（launchd 0 / 其他 78）。
 - **桌面共存**：受管服务进程命令行带 `--service`，桌面壳 `survivor_diag` 不得把它当自身幸存者强杀；桌面连入前必须用 `service_owner.json` 与回环 `/api/v1/health` 响应中的 `service_identity`（instance_id/pid/boot/started）交叉验证，未验证不接管。`remote_follow` 的布尔 defer 不充当归属证明。
-- **体检口径**：`doctor` 同批交付 `myrm doctor`：服务单元状态、后端 `/api/v1/health/ready` 的 `ready` 与逐项 `checks`（不把 HTTP 200 当就绪）、Tailscale 只读探测、Cloudflare tunnel 状态、最近一份整实例备份年龄（受 `auto_backup` 设置/频率/失败记录约束）、数据目录磁盘水位；任一项失败逐项给修复建议并以非零退出。
+- **体检口径**：`doctor` 同批交付 `myrm doctor`：服务单元状态、后端 `/api/v1/health/ready` 的 `ready` 与逐项 `checks`（不把 HTTP 200 当就绪）、Tailscale 只读探测、Cloudflare tunnel 状态、最近一份整实例备份年龄（受 `auto_backup` 设置/频率/失败记录约束）、数据目录磁盘水位；任一项失败逐项给修复建议并以非零退出。严格 7×24 红灯判定仅在服务已安装或显式 `myrm service doctor` 时执行；`scripts/myrm doctor` 以 `--auto` 运行，未安装服务的普通用户得到 SKIP、探测实际运行端口（owner 记录或 :8080/:25808）且不因默认关闭自动备份判红返 1。
 
 ## 文件清单
 

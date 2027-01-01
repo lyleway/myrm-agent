@@ -148,7 +148,7 @@ case "$COMMAND" in
         _py="${SERVER_DIR}/.venv/bin/python"
         [[ -x "$_py" ]] || { echo -e "${RED}.venv not found. Run: myrm setup${NC}"; exit 1; }
         cd "${SERVER_DIR}"
-        exec "$_py" -m app.services.system_service doctor "$@"
+        exec "$_py" -m app.services.system_service doctor --auto "$@"
         ;;
     searxng)
         SUBCMD=${1:-}

@@ -179,7 +179,7 @@ def start_with_uvicorn(
     except SystemExit as exc:
         if service_mode and exc.code not in (0, None):
             print(f"❌ Service startup failed (exit {exc.code})")
-            _hard_exit(permanent_exit_code())
+            _hard_exit(_service_failure_exit_code(exc, service_mode))
         raise
     except KeyboardInterrupt:
         print("\n📍 Server stopped by user")
@@ -189,13 +189,30 @@ def start_with_uvicorn(
         import traceback
 
         traceback.print_exc()
-        _hard_exit(permanent_exit_code() if service_mode else 1)
+        _hard_exit(_service_failure_exit_code(e, service_mode))
     except Exception as e:
         print(f"❌ Error starting uvicorn: {e}")
         import traceback
 
         traceback.print_exc()
-        _hard_exit(permanent_exit_code() if service_mode else 1)
+        _hard_exit(_service_failure_exit_code(e, service_mode))
+
+
+def _service_failure_exit_code(error: BaseException, service_mode: bool) -> int:
+    """Only explicit permanent errors stop service-manager retries.
+
+    Missing dependencies (ImportError) and uvicorn startup SystemExit (port/lifespan startup failure) are permanent;
+    any other runtime exception is transient and exits 1 so launchd/systemd restarts the service.
+    """
+    if not service_mode:
+        return 1
+    from app.services.system_service.exit_codes import permanent_exit_code
+
+    if isinstance(error, ImportError):
+        return permanent_exit_code()
+    if isinstance(error, SystemExit):
+        return permanent_exit_code() if error.code not in (0, None) else 0
+    return 1
 
 
 def _hard_exit(code: int) -> None:

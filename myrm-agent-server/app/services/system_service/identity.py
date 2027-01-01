@@ -46,7 +46,7 @@ def resolve_data_dir(raw: str | None = None) -> Path:
     candidate = raw.strip() if isinstance(raw, str) and raw.strip() else ""
     if candidate:
         return Path(candidate).expanduser().resolve()
-    return resolve_harness_data_dir().expanduser().resolve()
+    return Path(resolve_harness_data_dir()).expanduser().resolve()
 
 
 def service_owner_path(data_dir: Path) -> Path:

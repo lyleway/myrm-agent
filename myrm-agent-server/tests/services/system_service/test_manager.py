@@ -109,6 +109,28 @@ def test_install_requires_launcher_and_frontend_dist(tmp_path: Path) -> None:
         manager2.install()
 
 
+def test_start_fails_when_service_exits_immediately(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services.system_service import manager as manager_module
+
+    monkeypatch.setattr(manager_module, "STARTUP_PROBE_SECONDS", 0.15)
+    monkeypatch.setattr(manager_module, "STARTUP_STABILITY_SECONDS", 0.01)
+    context = make_context(tmp_path, "macos")
+    unit = context.unit_path()
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("plist", encoding="utf-8")
+    runner = FakeRunner(
+        {
+            ("launchctl", "print", f"gui/501/{SERVICE_LABEL}"): completed(
+                [], 0, "state = not running\n", ""
+            )
+        }
+    )
+    manager = ServiceManager(context, runner=runner, health_fetcher=_healthy_fetcher)
+    with pytest.raises(ServiceError, match="exited during startup"):
+        manager.start()
+    assert ["launchctl", "kickstart", f"gui/501/{SERVICE_LABEL}"] in runner.calls
+
+
 def test_platform_resolution_and_unsupported_platform(tmp_path: Path) -> None:
     assert detect_platform() in {"macos", "linux"}
     context = resolve_service_context(data_dir=str(tmp_path / "data"), port=25808, home=tmp_path / "home", platform="macos")
